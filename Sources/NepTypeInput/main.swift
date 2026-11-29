@@ -5,8 +5,75 @@ import NepaliCore
 
 enum SharedPanel {
     nonisolated(unsafe) static var instance: IMKCandidates?
-    static func show() { DispatchQueue.main.async { instance?.update(); instance?.show(kIMKLocateCandidatesBelowHint) } }
-    static func hide() { DispatchQueue.main.async { instance?.hide() } }
+    /// `selected` is the word now shown in the text. The panel keeps its own
+    /// highlight, so it must be moved to match after every update.
+    static func show(selected: String? = nil) {
+        DispatchQueue.main.async {
+            guard let panel = instance else { return }
+            panel.update()
+            panel.show(kIMKLocateCandidatesBelowHint)
+            if let selected {
+                let id = panel.candidateStringIdentifier(selected)
+                if id != NSNotFound { panel.selectCandidate(withIdentifier: id) }
+            }
+            MainActor.assumeIsolated { KeyHintStrip.shared.place(near: panel.candidateFrame()) }
+        }
+    }
+    static func hide() {
+        DispatchQueue.main.async {
+            instance?.hide()
+            MainActor.assumeIsolated { KeyHintStrip.shared.hide() }
+        }
+    }
+}
+
+/// A small read-only strip under the system word list that names the keys
+/// for choosing a word. The system panel cannot be restyled, so this is a
+/// separate window that never takes focus or mouse events.
+@MainActor
+final class KeyHintStrip {
+    static let shared = KeyHintStrip()
+    static let text = "Tab next  ·  ⇧Tab back  ·  Space pick  ·  Esc keep Roman"
+    private let window: NSPanel
+    private let label: NSTextField
+
+    private init() {
+        label = NSTextField(labelWithString: KeyHintStrip.text)
+        label.font = .systemFont(ofSize: 11)
+        label.textColor = .secondaryLabelColor
+        label.sizeToFit()
+        let size = NSSize(width: ceil(label.frame.width) + 16, height: ceil(label.frame.height) + 6)
+        window = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.level = .popUpMenu
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        background.material = .toolTip
+        background.state = .active
+        background.wantsLayer = true
+        background.layer?.cornerRadius = 6
+        background.layer?.masksToBounds = true
+        label.frame.origin = NSPoint(x: 8, y: 3)
+        background.addSubview(label)
+        window.contentView = background
+    }
+
+    /// Sits just under the word list, or just above it when there is no room below.
+    func place(near panelFrame: NSRect) {
+        guard panelFrame.width > 0, panelFrame.height > 0 else { hide(); return }
+        let size = window.frame.size
+        let screen = NSScreen.screens.first { $0.frame.intersects(panelFrame) }?.visibleFrame ?? .infinite
+        var origin = NSPoint(x: panelFrame.minX + 4, y: panelFrame.minY - size.height - 2)
+        if origin.y < screen.minY { origin.y = panelFrame.maxY + 2 }
+        origin.x = min(max(origin.x, screen.minX), screen.maxX - size.width)
+        window.setFrameOrigin(origin)
+        window.orderFrontRegardless()
+    }
+
+    func hide() { window.orderOut(nil) }
 }
 
 /// Local backing is injectable so persistence can be verified without writing
@@ -152,7 +219,7 @@ class NepTypeInputController: IMKInputController {
         let text = session.markedText
         client.setMarkedText(text, selectionRange: NSRange(location: (text as NSString).length, length: 0), replacementRange: replacement)
         if session.isComposing {
-            SharedPanel.show()
+            SharedPanel.show(selected: text)
         } else { SharedPanel.hide() }
     }
 
