@@ -5,8 +5,8 @@
   "published": "2026-11-06",
   "primaryQuery": "Nepali Unicode vs Preeti copy paste difference",
   "searchIntent": "Identify whether a copied Nepali word is Unicode text or legacy font-encoded text before choosing a font repair, conversion or retyping workflow.",
-  "originalValue": "A controlled Preeti-versus-Unicode specimen using a government-hosted font: both look like नेपाल, but native Chrome copy/paste yields different stored characters. A font change preserves those characters. Adds a bounded plain-text diagnostic, exact character-code comparison, separate missing-glyph path and a fresh engine-checked national-identity sentence. No converter provided or promised.",
-  "overlapReview": "The guide briefly states that Unicode and Preeti differ. Google Docs covers a named font menu, paste formatting, line breaks and reopening. This article starts before choosing that workflow: it shows a verified legacy-font specimen with an identical-looking Unicode word, copied underlying characters and a font-change test, then distinguishes legacy encoding, Unicode display failure and new Roman composition. Published mixed-language/layout/practice/offline answers solve other tasks. No repeat Docs instructions or Mac setup. The remaining generic copy-troubleshooting candidate must add diagnosis beyond this encoding check or be consolidated; phone and Word evidence holds remain unchanged.",
+  "originalValue": "A controlled Preeti-versus-Unicode specimen using a government-hosted font: both look like नेपाल, but native Chrome copy/paste yields different stored characters. A font change preserves those characters. Adds a bounded plain-text diagnostic, exact character-code comparison, separate missing-glyph path and a fresh engine-checked national-identity sentence. No converter provided or promised. 2026-11-29 revision (consolidates queue candidate unicode-copy-troubleshooting): separates three symptoms of already-Unicode text (boxes = missing glyphs; unjoined or trailing ि = no shaping; dotted circle = vowel sign stored before its consonant) and verifies the dotted-circle case in installed Chrome: U+093F stored before त renders ◌ि + तहार and survives native copy/paste unchanged, so a font change cannot repair it; retyping tihar/didi gives तिहार/दिदी.",
+  "overlapReview": "The guide briefly states that Unicode and Preeti differ. Google Docs covers a named font menu, paste formatting, line breaks and reopening. This article starts before choosing that workflow: it shows a verified legacy-font specimen with an identical-looking Unicode word, copied underlying characters and a font-change test, then distinguishes legacy encoding, Unicode display failure and new Roman composition. Published mixed-language/layout/practice/offline answers solve other tasks. No repeat Docs instructions or Mac setup. The remaining generic copy-troubleshooting candidate must add diagnosis beyond this encoding check or be consolidated; phone and Word evidence holds remain unchanged. 2026-11-29: the queued 'Why copied Nepali text shows boxes or wrong letters' candidate would have repeated this page's Preeti/Latin-letter diagnosis and the Docs font steps, so its only distinct part (Unicode display symptoms, including the dotted circle) was added here instead of a new URL. The vowel-sign article shows a dotted circle on deliberately bare signs; this page covers a sign stored in the wrong order inside a word.",
   "keywordEvidence": {
     "provider": "Google Ads Keyword Planner",
     "researchFile": "research/2026-11-01-keywords.json",
@@ -48,12 +48,30 @@
       "url": "https://github.com/anuphunt/nep-type/pull/5",
       "checked": "2026-11-10",
       "note": "Dictionary-migration recheck: the legacy g]kfn string renders जी॰]क्फ्न, still not नेपाल. The controlled font/copy specimen and its stored characters are unchanged."
+    },
+    {
+      "url": "https://www.unicode.org/versions/latest/core-spec/chapter-12/",
+      "checked": "2026-11-29",
+      "note": "Unicode Standard ch. 12 (Devanagari), 'Memory Representation and Rendering Order': a CV syllable is stored consonant then vowel sign (Figure 12-9: क + ◌ि → कि). Supports the storage-order statement."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/typography/script-development/devanagari",
+      "checked": "2026-11-29",
+      "note": "Microsoft Typography, Developing OpenType fonts for Devanagari: shaping engines may show an invalid mark on a dotted circle (U+25CC); if the font lacks that glyph, the sign shows on the missing-glyph white box. Supports the dotted-circle and box-instead statements."
+    },
+    {
+      "url": "https://www.unicode.org/help/display_problems.html",
+      "checked": "2026-11-29",
+      "note": "Rechecked: lack of font support shows 'tofu'/.notdef boxes or blank space; missing shaping support can show characters in logical order without the expected forms. Supports the s7 symptom split."
     }
   ],
   "exampleContexts": [
     "country name",
     "national identity sentence",
-    "legacy document diagnosis"
+    "legacy document diagnosis",
+    "festival name (Tihar)",
+    "family (didi)",
+    "dotted-circle repair"
   ],
   "checks": [
     {
@@ -79,18 +97,43 @@
         "mode": 0
       },
       "expectedText": "जी॰]क्फ्न"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tihar",
+        "mode": 0
+      },
+      "expectedText": "तिहार"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "didi",
+        "mode": 0
+      },
+      "expectedText": "दिदी"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "tihar"
+      },
+      "includes": [
+        "तिहार"
+      ]
     }
   ],
   "workflowVerification": {
     "checkedOn": "2026-11-06",
     "environment": "Installed Chrome on Mac, isolated local specimen, embedded research-only font",
     "evidence": "reports/articles/2026-11-06/encoding-fixture-results.json",
-    "scope": "Legacy specimen is a font-rendering/copy test, not a claim that the shared engine maps g]kfn to नेपाल. Native Command+C/Command+V verified both strings. Font switch changed display while preserving textContent. Screenshots visually inspected."
+    "scope": "Legacy specimen is a font-rendering/copy test, not a claim that the shared engine maps g]kfn to नेपाल. Native Command+C/Command+V verified both strings. Font switch changed display while preserving textContent. Screenshots visually inspected. 2026-11-29: Chrome specimen (reports/articles/2026-11-29/specimen-results.json, specimen.png) with Kohinoor Devanagari: तिहार [U+0924,U+093F,U+0939,U+093E,U+0930] renders normally; [U+093F,U+0924,U+0939,U+093E,U+0930] renders a dotted circle then तहार; native Command+C/Command+V kept the wrong order. Same for दिदी. No claim about which apps lack shaping."
   },
   "en": {
     "title": "Unicode vs Preeti: why copied Nepali text changes | NepType",
     "heading": "Unicode or Preeti? Check the text before changing its font",
-    "description": "See why a Preeti word can copy as Latin letters while Unicode keeps Nepali characters. Check a short sample and choose font repair, conversion or new typing.",
+    "description": "See why a Preeti word copies as Latin letters, and what boxes or a dotted circle mean in Unicode text. Check a short sample before you change the font, convert or retype.",
     "sections": [
       [
         "Check the stored text first",
@@ -167,8 +210,8 @@
         }
       ],
       [
-        "If Unicode still shows boxes or broken marks",
-        "A receiving app needs a font that covers the characters and software that shapes them correctly. Boxes do not by themselves identify Preeti text. If a known Unicode sample displays correctly but your copied word does not, inspect the source text too. For the already-Unicode Google Docs workflow, use the existing font instructions.",
+        "If Unicode text shows boxes or marks in the wrong place",
+        "If you see empty boxes or blank spaces where letters should be, the receiving app's font usually has no glyph for those characters. Unicode's help page calls them \"tofu\" glyphs. Pick a Unicode Devanagari font in that app, or paste into an app that has one. Boxes alone do not mean the text is Preeti. If ि appears after its letter, or half letters sit side by side without joining, and the same text looks right in a browser, the app is showing the stored characters without shaping them. The text may be fine, so open it in another app before you edit it.",
         {
           "links": [
             [
@@ -181,13 +224,47 @@
             ]
           ]
         }
+      ],
+      [
+        "A dotted circle means a vowel sign has no letter before it",
+        "Unicode stores कि as क followed by ि, even though ि is drawn on the left. If ि is stored before the consonant, it has nothing to attach to. In a Chrome test, the characters ि त ह ा र displayed as a dotted circle followed by तहार, and copy and paste kept them in that order. A different font will not reorder them. Microsoft's Devanagari font guidance adds that a font without a dotted-circle glyph can put the sign on a white box, so a box is not always a missing font. Delete the broken word and type it again. In Nepali + EN mode, tihar gives तिहार and didi gives दिदी. Copy the result back into your document.",
+        {
+          "examples": [
+            [
+              "tihar",
+              "तिहार"
+            ],
+            [
+              "didi",
+              "दिदी"
+            ]
+          ],
+          "links": [
+            [
+              "Type the word again",
+              "/#try"
+            ],
+            [
+              "Spelling choices and typing controls",
+              "/typing-guide/"
+            ],
+            [
+              "Unicode Standard, Devanagari chapter (storage order)",
+              "https://www.unicode.org/versions/latest/core-spec/chapter-12/"
+            ],
+            [
+              "Microsoft Devanagari font guidance",
+              "https://learn.microsoft.com/en-us/typography/script-development/devanagari"
+            ]
+          ]
+        }
       ]
     ]
   },
   "ne": {
     "title": "युनिकोड र प्रीतिको फरक: नेपाली पाठ कपी गर्दा के हुन्छ? | NepType",
     "heading": "युनिकोड कि प्रीति? फन्ट फेर्नुअघि पाठ चिन्नुहोस्",
-    "description": "प्रीतिमा नेपाली देखिएको शब्द कपी गर्दा किन अंग्रेजी अक्षर आउँछ? छोटो नमुना जाँचेर फन्ट सच्याउने, रूपान्तरण गर्ने वा नयाँ पाठ लेख्ने तरिका रोज्नुहोस्।",
+    "description": "प्रीतिमा नेपाली देखिएको शब्द कपी गर्दा किन अंग्रेजी अक्षर आउँछ, र युनिकोड पाठमा बाकस वा थोप्लाको गोलो देखिनुको अर्थ के हो? फन्ट फेर्नु, रूपान्तरण गर्नु वा फेरि लेख्नुअघि छोटो नमुना जाँच्नुहोस्।",
     "sections": [
       [
         "पहिले पाठमा कुन अक्षर छन् हेर्नुहोस्",
@@ -264,8 +341,8 @@
         }
       ],
       [
-        "युनिकोडमा पनि बाकस वा बिग्रिएका मात्रा देखिए",
-        "पेस्ट गर्ने एपमा ती अक्षर भएको फन्ट र अक्षर सही रूपमा जोडेर देखाउने सफ्टवेयर चाहिन्छ। बाकस देखिएकै भरमा पाठ प्रीतिमा छ भन्न मिल्दैन। युनिकोडको चिनेको नमुना ठीक देखिन्छ तर कपी गरेको शब्द बिग्रिन्छ भने मूल पाठ पनि जाँच्नुहोस्। पहिले नै युनिकोडमा भएको पाठ Google Docs मा राख्न फन्टसम्बन्धी निर्देशन हेर्नुहोस्।",
+        "युनिकोड पाठमा बाकस वा गलत ठाउँमा मात्रा देखिए",
+        "अक्षरको ठाउँमा खाली बाकस वा खाली ठाउँ देखियो भने प्रायः पेस्ट गर्ने एपको फन्टमा ती अक्षर छैनन्। युनिकोडको सहायता पृष्ठले यिनलाई \"tofu\" भन्छ। त्यो एपमा युनिकोड देवनागरी फन्ट छान्नुहोस्, वा त्यस्तो फन्ट भएको एपमा पेस्ट गर्नुहोस्। बाकस देखिँदैमा पाठ प्रीतिमा छ भन्न मिल्दैन। ि अक्षरको पछाडि देखियो वा आधा अक्षर नजोडिई छेउछेउ बसे, तर त्यही पाठ ब्राउजरमा ठीक देखिन्छ भने त्यो एपले अक्षर जोडेर देखाउन सकेको छैन। पाठमा गल्ती नहुन सक्छ, त्यसैले सच्याउनुअघि अर्को एपमा खोलेर हेर्नुहोस्।",
         {
           "links": [
             [
@@ -278,16 +355,51 @@
             ]
           ]
         }
+      ],
+      [
+        "थोप्लाको गोलो देखिए मात्राअघि अक्षर छैन",
+        "युनिकोडमा कि लेख्दा पहिले क र त्यसपछि ि राखिन्छ, ि बायाँतिर देखिए पनि। ि व्यञ्जनभन्दा अगाडि राखिएको छ भने त्यो कुनै अक्षरमा जोडिँदैन। Chrome मा गरेको परीक्षणमा ि त ह ा र क्रमका अक्षर थोप्लाको गोलो र त्यसपछि तहार भएर देखिए। कपी गरेर पेस्ट गर्दा पनि क्रम उही रह्यो। अर्को फन्ट छान्दा यो क्रम मिल्दैन। थोप्लाको गोलो नभएको फन्टमा मात्रा सेतो बाकसमा देखिन सक्छ भनी Microsoft को देवनागरी फन्ट निर्देशनमा लेखिएको छ। त्यसैले बाकस सधैँ फन्ट नभएर मात्र आउँदैन। बिग्रिएको शब्द मेटाएर फेरि लेख्नुहोस्। Nepali + EN मोडमा tihar ले तिहार र didi ले दिदी दिन्छ। तयार शब्द कपी गरेर आफ्नो कागजातमा राख्नुहोस्।",
+        {
+          "examples": [
+            [
+              "tihar",
+              "तिहार"
+            ],
+            [
+              "didi",
+              "दिदी"
+            ]
+          ],
+          "links": [
+            [
+              "शब्द फेरि लेख्नुहोस्",
+              "/#try"
+            ],
+            [
+              "हिज्जे छनोट र टाइपिङ नियन्त्रण",
+              "/typing-guide/"
+            ],
+            [
+              "युनिकोड मानक, देवनागरी अध्याय (अक्षर राख्ने क्रम)",
+              "https://www.unicode.org/versions/latest/core-spec/chapter-12/"
+            ],
+            [
+              "Microsoft को देवनागरी फन्ट निर्देशन",
+              "https://learn.microsoft.com/en-us/typography/script-development/devanagari"
+            ]
+          ]
+        }
       ]
     ]
   },
   "editorialReview": {
     "skill": "humanizer",
-    "reviewedOn": "2026-11-06",
+    "reviewedOn": "2026-11-29",
     "languages": [
       "en",
       "ne"
     ],
-    "pass": "Read both complete drafts including titles, headings, descriptions, steps and links. Removed a repeated readable-appearance-versus-Unicode warning already demonstrated by the specimen. Rewrote the indirect retyping-shortcut warning as the specific stored-string/Roman-spelling distinction in both languages. Replaced awkward Nepali sequence-to-sequence wording with the actual unchanged-file-characters result. Reread for equivalent meaning, natural Nepali, unnecessary contrasts, repetitive closers, inflated claims and unsupported converter/detection promises. Preserved examples, requests/expected results, literal legacy strings and code points, dates, URLs, evidence and metadata. Automated editorial review; no claim of human authorship or expert review."
-  }
+    "pass": "2026-11-29 revision: real humanizer pass on the rewritten boxes section, the new dotted-circle section and both descriptions (2026-11-06 pass on the unchanged sections kept on file). Cut the staged opener 'It's important to know that each symptom points to a different cause' / 'ध्यान दिनुपर्ने कुरा के हो भने…', 'simply', 'The fix is simple:' / 'उपाय सजिलो छ:', the self-referring 'covered in the next section' / 'अर्को खण्डमा लेखिएको छ', the 'In our Chrome test' first person, a colon-and-question heading ('…: what each one means' / 'कुनको अर्थ के?') and the triad descriptions ('boxes, dotted circles and misplaced marks'; 'font repair, conversion or new typing'). Split the long Nepali Microsoft sentence. Rechecked meaning and equivalent Nepali instructions; examples, code points, URLs and the tofu/Microsoft attributions asserted identical draft vs final in make-revision.py. Not human or expert review."
+  },
+  "modified": "2026-11-29"
 }

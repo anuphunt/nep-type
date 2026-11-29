@@ -120,7 +120,7 @@
     },
     {
       "id": "unicode-copy-troubleshooting",
-      "status": "eligible",
+      "status": "consolidated",
       "query": "Nepali Unicode text not displaying after copy paste",
       "intent": "Diagnose garbled or missing Nepali characters after pasting",
       "angle": "Troubleshoot missing glyphs, font choice and legacy text with a decision tree. Explain the additional value beyond the planned Unicode/Preeti introduction; merge if it would repeat the same answer.",
@@ -135,7 +135,10 @@
           "period": "2025-10-01/2026-09-30",
           "note": "Range for the reported keyword, not a guarantee of volume for the article title or all related queries."
         }
-      ]
+      ],
+      "articleSlug": "unicode-vs-preeti-copy-paste",
+      "consolidatedOn": "2026-11-29",
+      "consolidationNote": "Distinct part (Unicode display symptoms: boxes, unshaped marks, dotted circle) added to unicode-vs-preeti-copy-paste; a separate page would repeat its Preeti diagnosis and the Google Docs font steps. No Search Console query names copy/paste trouble (Oct 31–Nov 27)."
     },
     {
       "id": "offline-typing-choice",
