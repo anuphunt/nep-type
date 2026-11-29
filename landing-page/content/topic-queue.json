@@ -90,34 +90,6 @@
       "articleSlug": "nepali-font-google-docs-unicode"
     },
     {
-      "id": "nepali-phone-browser",
-      "status": "eligible",
-      "query": "type Nepali on phone without installing keyboard",
-      "intent": "Write a Nepali message in a mobile browser",
-      "angle": "Verified small-screen walkthrough, selecting spellings, clipboard behavior and app switching. Separate browser access from native keyboard installation.",
-      "title": "Type Nepali on iPhone or Android without installing a keyboard",
-      "keywordEvidence": [
-        {
-          "provider": "Google Ads Keyword Planner",
-          "keyword": "nepali keyboard for iphone",
-          "averageMonthlySearches": "10–100",
-          "location": "Nepal",
-          "language": "English",
-          "period": "2025-10-01/2026-09-30",
-          "note": "Range for the reported keyword, not a guarantee of volume for the article title or all related queries."
-        },
-        {
-          "provider": "Google Ads Keyword Planner",
-          "keyword": "nepali keyboard android",
-          "averageMonthlySearches": "10–100",
-          "location": "Nepal",
-          "language": "English",
-          "period": "2025-10-01/2026-09-30",
-          "note": "Range for the reported keyword, not a guarantee of volume for the article title or all related queries."
-        }
-      ]
-    },
-    {
       "id": "unicode-versus-preeti",
       "status": "published",
       "query": "Nepali Unicode vs Preeti copy paste difference",
