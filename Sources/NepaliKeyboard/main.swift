@@ -692,20 +692,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let guide = NSAlert()
         guide.window.appearance = NSAppearance(named: .darkAqua)
         guide.messageText = installed ? "NepType keyboard installed" : "Add NepType to your Mac keyboard"
-        var steps = installed ? [] : ["Click Install Keyboard below."]
-        steps += ["Open Keyboard Settings. Under Text Input, click Edit, then +.",
-                  "Select Nepali, choose NepType Nepali, then click Add.",
-                  "Choose NepType Nepali from the input menu in the menu bar."]
-        let uninstall = installed ? "\n\nTo uninstall, switch keyboards, remove NepType in Keyboard Settings, then delete NepType Input.app from Library/Input Methods in your home folder." : ""
-        guide.accessoryView = instructionList(steps, note: "Can't find NepType? Sign out of your Mac, then sign back in.\n\nTo switch back, choose your usual keyboard from the input menu." + uninstall)
-        if installed {
+        if !installed {
+            guide.accessoryView = instructionList(["Click Install Keyboard below.", "NepType adds itself to your keyboards and switches to it. If macOS asks, allow it."], note: "Prefer to do it yourself? Open Keyboard Settings, click Edit under Text Input, then + → Nepali → NepType Nepali.\n\nTo switch back, choose your usual keyboard from the input menu.")
+            guide.addButton(withTitle: "Install Keyboard")
             guide.addButton(withTitle: "Open Keyboard Settings")
-            guide.addButton(withTitle: "Later")
+            guide.addButton(withTitle: "Done")
             return guide
         }
-        guide.addButton(withTitle: "Install Keyboard")
+        let steps = ["Open Keyboard Settings. Under Text Input, click Edit, then +.",
+                     "Select Nepali, choose NepType Nepali, then click Add.",
+                     "Choose NepType Nepali from the input menu in the menu bar."]
+        let uninstall = "\n\nTo uninstall, switch keyboards, remove NepType in Keyboard Settings, then delete NepType Input.app from Library/Input Methods in your home folder."
+        guide.accessoryView = instructionList(steps, note: "macOS hasn't picked up the keyboard yet. Sign out of your Mac, sign back in, then add it in Keyboard Settings." + uninstall)
         guide.addButton(withTitle: "Open Keyboard Settings")
-        guide.addButton(withTitle: "Done")
+        guide.addButton(withTitle: "Later")
         return guide
     }
 
@@ -717,9 +717,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 guard let resources = Bundle.main.resourceURL else { throw InputMethodInstaller.Failure.invalidBundle }
                 let source = resources.appendingPathComponent("Input Methods/NepType Input.app")
                 let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Input Methods")
-                _ = try InputMethodInstaller.install(source: source, directory: directory)
-                let installed = keyboardSetupAlert(installed: true)
-                if installed.runModal() == .alertFirstButtonReturn { openKeyboardSettings() }
+                let bundle = try InputMethodInstaller.install(source: source, directory: directory)
+                let activation = InputMethodInstaller.activate(installed: bundle)
+                if activation == .needsSignIn {
+                    let installed = keyboardSetupAlert(installed: true)
+                    if installed.runModal() == .alertFirstButtonReturn { openKeyboardSettings() }
+                } else {
+                    keyboardReadyAlert(selected: activation == .selected).runModal()
+                }
             } catch {
                 let failure = NSAlert()
                 failure.messageText = "Keyboard installation"
@@ -730,6 +735,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         case .alertSecondButtonReturn: openKeyboardSettings()
         default: break
         }
+    }
+    func keyboardReadyAlert(selected: Bool) -> NSAlert {
+        let ready = NSAlert()
+        ready.window.appearance = NSAppearance(named: .darkAqua)
+        ready.messageText = selected ? "NepType keyboard is on" : "NepType keyboard added"
+        let steps = selected
+            ? ["You can type Roman Nepali in any app now.", "Switch keyboards from the input menu in the menu bar, or press Control-Space or the Globe key."]
+            : ["Choose NepType Nepali from the input menu in the menu bar.", "Switch keyboards any time with Control-Space or the Globe key."]
+        ready.accessoryView = instructionList(steps, note: "Tab cycles spellings, Space commits, Esc keeps the Roman word. Option-Z switches Nepali/English.")
+        ready.addButton(withTitle: "Done")
+        return ready
     }
     private func openKeyboardSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
@@ -1518,7 +1534,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                     check(installed ? "installed_instructions_fit" : "setup_instructions_fit",
                           rows.allSatisfy { instructions.bounds.insetBy(dx: -1, dy: -1).contains($0.alignmentRect(forFrame: $0.frame)) && $0.frame.height > 10 })
                     check(installed ? "installed_steps_spaced" : "setup_steps_spaced", instructions.spacing >= 14)
-                    check(installed ? "installed_bullet_count" : "setup_bullet_count", rows.count == (installed ? 4 : 5))
+                    check(installed ? "installed_bullet_count" : "setup_bullet_count", rows.count == (installed ? 4 : 3))
                 }
                 capture(guide.window.contentView!, installed ? "keyboard-installed.png" : "keyboard-setup.png")
                 guide.window.close()

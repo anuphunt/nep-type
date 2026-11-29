@@ -49,7 +49,7 @@ Mac pad shortcuts: **⌘⇧Space** switches languages, **⌘1–5** chooses a vi
 
 ## Scope and limits
 
-The standalone pad and Mac system keyboard work today. The product owner confirmed testing the Mac keyboard on 2026-11-04. Mac builds bundle the optional InputMethodKit input source and also place it in `build/NepType Input.app`. Installing the pad does not automatically enable the input source.
+The standalone pad and Mac system keyboard work today. The product owner confirmed testing the Mac keyboard on 2026-11-04. Mac builds bundle the optional InputMethodKit input source and also place it in `build/NepType Input.app`. Installing the pad does not enable the input source on its own. In the app, Keyboard setup → Install Keyboard copies the signed input source to `~/Library/Input Methods`, then registers, enables and selects it through the Text Input Sources API (macOS may ask the user to confirm). If macOS has not discovered it yet, the app falls back to the manual Keyboard Settings steps.
 
 Open **Keyboard setup** in the Mac app to install the bundled source into `~/Library/Input Methods/`. Then open System Settings → Keyboard → Text Input → Edit → Add Input Source and search for NepType under Nepali; a logout/login may be needed. Use the macOS input menu to switch keyboards. Type a Roman word, press Tab to cycle alternatives, Space to commit, or Escape to keep the original. Backspace edits the Roman word.
 

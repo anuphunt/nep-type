@@ -1,3 +1,4 @@
+import Carbon
 import Foundation
 
 enum InputMethodInstaller {
@@ -11,11 +12,24 @@ enum InputMethodInstaller {
         }
     }
 
-    /// Copies only our signed bundle, without enabling or selecting an input source.
+    static let bundleIdentifier = "local.anup.inputmethod.NepType"
+
+    /// What happened after asking macOS to turn the keyboard on.
+    enum Activation: Equatable {
+        /// Registered, enabled and selected as the current input source.
+        case selected
+        /// Registered and added to the input menu, but macOS did not switch to it.
+        case enabled
+        /// macOS has not discovered the bundle yet (usually fixed by signing out and back in).
+        case needsSignIn
+    }
+
+    /// Copies our signed bundle into place. An identical installed copy is kept;
+    /// an older or different copy is moved to the Trash and replaced.
     static func install(source: URL, directory: URL) throws -> URL {
         let fm = FileManager.default
         guard let bundle = Bundle(url: source),
-              bundle.bundleIdentifier == "local.anup.inputmethod.NepType",
+              bundle.bundleIdentifier == bundleIdentifier,
               let executable = bundle.executableURL, fm.isExecutableFile(atPath: executable.path)
         else { throw Failure.invalidBundle }
         let staging = fm.temporaryDirectory.appendingPathComponent("neptype-install-" + UUID().uuidString + ".app")
@@ -39,8 +53,53 @@ enum InputMethodInstaller {
         guard check.terminationStatus == 0 else { throw Failure.invalidBundle }
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent("NepType Input.app", isDirectory: true)
-        guard !fm.fileExists(atPath: destination.path) else { throw Failure.alreadyInstalled }
+        if fm.fileExists(atPath: destination.path) {
+            guard let existing = Bundle(url: destination), existing.bundleIdentifier == bundleIdentifier else { throw Failure.alreadyInstalled }
+            if version(of: existing) == version(of: bundle) { return destination }
+            try fm.trashItem(at: destination, resultingItemURL: nil)
+        }
         try fm.moveItem(at: staging, to: destination)
         return destination
+    }
+
+    private static func version(of bundle: Bundle) -> String {
+        let info = bundle.infoDictionary ?? [:]
+        return "\(info["CFBundleShortVersionString"] ?? "")-\(info["CFBundleVersion"] ?? "")"
+    }
+
+    /// Registers the installed bundle with macOS, adds it to the input menu and
+    /// switches to it. macOS may show its own confirmation; nothing here bypasses it.
+    static func activate(installed: URL) -> Activation {
+        TISRegisterInputSource(installed as CFURL)
+        guard let source = findSource() else { return .needsSignIn }
+        if !boolProperty(source, kTISPropertyInputSourceIsEnabled) { TISEnableInputSource(source) }
+        // macOS applies enable/select asynchronously; give each a moment to land.
+        guard waitFor(kTISPropertyInputSourceIsEnabled) else { return .needsSignIn }
+        guard let enabled = findSource(), boolProperty(enabled, kTISPropertyInputSourceIsSelectCapable) else { return .enabled }
+        TISSelectInputSource(enabled)
+        return waitFor(kTISPropertyInputSourceIsSelected) ? .selected : .enabled
+    }
+
+    private static func waitFor(_ key: CFString, seconds: TimeInterval = 3) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        repeat {
+            if let source = findSource(), boolProperty(source, key) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        } while Date() < deadline
+        return false
+    }
+
+    /// Whether NepType is already in the user's input menu.
+    static var isEnabled: Bool { findSource().map { boolProperty($0, kTISPropertyInputSourceIsEnabled) } ?? false }
+
+    private static func findSource() -> TISInputSource? {
+        let filter = [kTISPropertyBundleID as String: bundleIdentifier] as CFDictionary
+        guard let list = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource] else { return nil }
+        return list.first
+    }
+
+    private static func boolProperty(_ source: TISInputSource, _ key: CFString) -> Bool {
+        guard let raw = TISGetInputSourceProperty(source, key) else { return false }
+        return CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(raw).takeUnretainedValue())
     }
 }
