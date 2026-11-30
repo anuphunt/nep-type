@@ -32,7 +32,7 @@ test('new visits start measurement automatically without a prompt or recording f
   assert.equal(state.scripts.length,1);assert.deepEqual(state.events,['neptype_pageview']);
   assert.equal(state.created.some(el=>el.tag==='section'),false);assert.equal(state.dialog.open,false);
   assert.equal(state.saved.size,0);
-  assert.equal(state.win.dataLayer.filter(x=>x[0]==='event').length,1);
+  assert.equal(state.win.dataLayer.filter(x=>x[0]==='config').length,1);assert.equal(state.win.dataLayer.filter(x=>x[0]==='event').length,0);
   assert.equal(JSON.stringify(state.win.dataLayer).includes('PRIVATE'),false);
 });
 test('previous opt-outs, DNT, GPC and test visits suppress all measurement',async()=>{

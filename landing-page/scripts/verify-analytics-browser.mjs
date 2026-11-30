@@ -8,7 +8,7 @@ const root=path.resolve(fileURLToPath(new URL('../dist/',import.meta.url)));
 const reports=new URL('../reports/ga-automatic-2026-11-10/',import.meta.url);
 const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.png':'image/png','.woff2':'font/woff2','.wasm':'application/wasm'};
 const id='G-TEST000001',secret='SYNTHETIC_NEPTYPE_PRIVACY_SENTINEL';
-const stub=`(()=>{const id='${id}';const q=window.dataLayer||[];const existing=[...q];const push=q.push.bind(q);function handle(entry){const a=Array.from(entry);window.__vendorCalls||=[];window.__vendorCalls.push(a);if(a[0]==='config')window.__fixtureConfig=a[2];if(a[0]==='event'&&!window['ga-disable-'+id]){const c=window.__fixtureConfig||{};document.cookie='_ga=fixture; Path=/; SameSite=Lax; Secure';document.cookie='_ga_TEST000001=fixture; Path=/; SameSite=Lax; Secure';fetch('https://www.google-analytics.com/g/collect?'+new URLSearchParams({tid:id,en:a[1],dl:c.page_location||'',dr:c.page_referrer||'',dt:c.page_title||''}),{method:'POST',body:''});}}q.push=(...entries)=>{entries.forEach(handle);return push(...entries)};existing.forEach(handle);})();`;
+const stub=`(()=>{const id='${id}';const q=window.dataLayer||[];const existing=[...q];const push=q.push.bind(q);function handle(entry){const a=Array.from(entry);window.__vendorCalls||=[];window.__vendorCalls.push(a);if(a[0]==='config')window.__fixtureConfig=a[2];if(['config','event'].includes(a[0])&&!window['ga-disable-'+id]){const c=window.__fixtureConfig||{};document.cookie='_ga=fixture; Path=/; SameSite=Lax; Secure';document.cookie='_ga_TEST000001=fixture; Path=/; SameSite=Lax; Secure';fetch('https://www.google-analytics.com/g/collect?'+new URLSearchParams({tid:id,en:a[0]==='config'?'page_view':a[1],dl:c.page_location||'',dr:c.page_referrer||'',dt:c.page_title||''}),{method:'POST',body:''});}}q.push=(...entries)=>{entries.forEach(handle);return push(...entries)};existing.forEach(handle);})();`;
 const checks=[],errors=[],providerChecks=[],payloadReview=[];let browser;
 const expectPosthog=process.env.EXPECT_POSTHOG==='1';
 async function setup(options={},delay){
@@ -54,7 +54,7 @@ try{
   assert.equal(requests.filter(r=>r.url.includes('/g/collect')).length,1);
   const data=await p.evaluate(()=>window.__vendorCalls);const config=data.find(a=>a[0]==='config')[2];
   assert.equal(config.page_location,'https://neptype.com'+prefix);assert.equal(config.page_referrer,'https://google.com/');assert.equal(config.page_title,'NepType');
-  assert.equal(config.allow_google_signals,false);assert.equal(config.allow_ad_personalization_signals,false);assert.equal(config.send_page_view,false);
+  assert.equal(config.allow_google_signals,false);assert.equal(config.allow_ad_personalization_signals,false);assert.equal('send_page_view' in config,false);
   assert.ok(!JSON.stringify(data).includes(secret));
   assert.ok(!await p.evaluate(secret=>JSON.stringify({...localStorage,...sessionStorage}).includes(secret),secret));assert.ok(!JSON.stringify(requests).includes(secret));
   await p.locator('#web-input').fill('namaste');await settings(p).click();await p.locator('[data-revoke]').click();
@@ -92,7 +92,7 @@ try{
   await p.waitForTimeout(150);assert.equal(requests.length,count);
   const beforeResume=phCount(requests);
   await settings(p).click();await p.locator('.analytics-dialog [data-choice="granted"]').click();
-  await p.waitForFunction(()=>window.__vendorCalls.filter(x=>x[0]==='event').length===2);
+  await p.waitForFunction(()=>window.__vendorCalls.filter(x=>x[0]==='config').length===2);
   if(expectPosthog){
    await recorded(()=>phCount(requests)>beforeResume);
    const hits=requests.filter(r=>new URL(r.url).hostname==='events.invalid');

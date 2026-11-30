@@ -26,8 +26,9 @@ export function googleAnalytics({id, page, referrer, allowed, win = window, doc 
       const context = {page_location:page,page_referrer:referrer,page_title:'NepType'};
       gtag('set',{...context,allow_google_signals:false,allow_ad_personalization_signals:false,ads_data_redaction:true,url_passthrough:false});
       gtag('js',new Date());
-      gtag('config',id,{...context,send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,cookie_flags:'SameSite=Lax;Secure',linker:{accept_incoming:false}});
-      gtag('event','page_view',{...context,send_to:id});
+      // config sends the page view. Google's tag sends one even with send_page_view:false,
+      // so a manual page_view event would count every page twice.
+      gtag('config',id,{...context,allow_google_signals:false,allow_ad_personalization_signals:false,cookie_flags:'SameSite=Lax;Secure',linker:{accept_incoming:false}});
     },
     stop() {
       ++generation;

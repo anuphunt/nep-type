@@ -27,9 +27,10 @@ test('revoking while the Google tag loads prevents initialization; opt-in can re
   allowed=false;ga.stop();script.onload();await pending;
   assert.equal(win['ga-disable-G-TEST000001'],true);assert.ok(!win.dataLayer.some(x=>['config','event'].includes(x[0])));
   allowed=true;await ga.start();assert.equal(win['ga-disable-G-TEST000001'],false);
-  const config=win.dataLayer.find(x=>x[0]==='config')[2];assert.equal(config.send_page_view,false);assert.equal(config.allow_google_signals,false);assert.equal(config.allow_ad_personalization_signals,false);
+  const config=win.dataLayer.find(x=>x[0]==='config')[2];assert.equal('send_page_view' in config,false);assert.equal(config.allow_google_signals,false);assert.equal(config.allow_ad_personalization_signals,false);
   assert.equal(config.page_location,'https://neptype.com/');assert.equal(config.page_referrer,'https://google.com/');
-  assert.deepEqual(win.dataLayer.filter(x=>x[0]==='event').map(x=>x[1]),['page_view']);
+  // config sends the page view; a manual event as well counts each page twice.
+  assert.equal(win.dataLayer.filter(x=>x[0]==='config').length,1);assert.equal(win.dataLayer.filter(x=>x[0]==='event').length,0);
   ga.stop();assert.equal(win['ga-disable-G-TEST000001'],true);assert.ok(cookies.every(x=>x.includes('Max-Age=0')));
   assert.ok(!win.dataLayer.some(x=>x[0]==='consent'&&x[1]==='update'));
 });
