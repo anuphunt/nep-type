@@ -6,6 +6,7 @@ final class ViewEditor: NepTypeDocumentEditing {
     var hideContext = false
     var contextBefore: String? { hideContext ? nil : (view.text as NSString).substring(to: view.selectedRange.location) }
     var contextAfter: String? { if hideContext { return nil }; let s = view.text as NSString; return s.substring(from: NSMaxRange(view.selectedRange)) }
+    var hasSelection: Bool { view.selectedRange.length > 0 }
     let documentIdentifier: UUID?
     init(_ view: UITextView, documentIdentifier: UUID? = UUID()) { self.view = view; self.documentIdentifier = documentIdentifier }
     func setMarkedText(_ text: String, selectedRange: NSRange) { markedWrites += 1;  view.setMarkedText(text, selectedRange: selectedRange) }
@@ -29,7 +30,7 @@ extension UIInputViewController {
 
 /// UIKit has no public way to synthesize touches; the key grid only reads these.
 final class FakeTouch: UITouch {
-    private let point: CGPoint
+    var point: CGPoint
     private let root: UIView
     private let time: TimeInterval
     init(_ point: CGPoint, in root: UIView) { self.point = point; self.root = root; time = ProcessInfo.processInfo.systemUptime; super.init() }
@@ -261,6 +262,42 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("email_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .emailAddress))
         check("secure_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: true, content: nil, keyboard: .default))
         check("normal_trait_allows_nepali", !KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .default))
+
+        // Suggestions for a finished word
+        func wait(_ seconds: Double = 0.5) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        func caret(_ position: Int) { text.selectedRange = NSRange(location: position, length: 0); keyboard.textDidChange(text) }
+        clear("mero namaste ramro"); caret(8)
+        check("caret_roman_offers_spelling", find("Choose नमस्ते") != nil && find("Choose namaste")?.accessibilityTraits.contains(.selected) == true)
+        press("Choose नमस्ते"); wait(); textIs("caret_roman_replaced", "mero नमस्ते ramro")
+        check("caret_after_replacement", text.selectedRange.location == ("mero नमस्ते" as NSString).length)
+        clear("घर पनि छ"); caret(5); check("caret_nepali_offers_other", find("Choose पानी") != nil)
+        press("Choose पानी"); wait(); textIs("caret_nepali_replaced", "घर पानी छ")
+        for (original, choice) in [("कम", "काम"), ("पनि", "पानी")] {
+            clear(original); caret((original as NSString).length); press("Choose " + choice); wait(); textIs("caret_whole_document_" + choice, choice)
+        }
+        clear(); write("namaste"); press("Space"); caret(3); check("caret_typed_word_offers_roman", find("Choose namaste") != nil)
+        press("Choose namaste"); wait(); textIs("caret_typed_word_back_to_roman", "namaste ")
+        clear("ab  cd"); caret(3); check("caret_between_words_shows_nothing", find("Choose ab") == nil && find("Choose cd") == nil)
+        clear("mero"); caret(2); text.selectedRange = NSRange(location: 0, length: 4); keyboard.textDidChange(text); check("selection_shows_nothing", find("Choose मेरो") == nil)
+        clear("mero ghar"); caret(2); let staleChoice = find("Choose मेरो"); _ = staleChoice?.beginTracking(FakeTouch(.zero, in: view), with: nil); text.selectedRange = NSRange(location: 7, length: 0); keyboard.textDidChange(text); staleChoice?.sendActions(for: .touchUpInside); wait(); textIs("caret_moved_before_tap_changes_nothing", "mero ghar")
+        clear("namaste"); caret(3); keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("caret_literal_shows_nothing", find("Choose नमस्ते") == nil); keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+        clear("ghar namaste. ramro"); caret(7); press("Choose नमस्ते"); press("x"); press("Space"); wait(); textIs("keys_wait_for_replacement", "ghar नमस्ते. ramro")
+        clear("mero"); caret(4); press("o"); check("typing_after_word_still_composes", keyboard.testHasComposition)
+
+        // Hold Space to move the cursor
+        clear("नमस्ते ab"); caret(9)
+        let hold = down("Space")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        let start = hold.point
+        hold.point = CGPoint(x: start.x - 19, y: start.y); grid.touchesMoved([hold], with: nil); wait(0.15)
+        check("hold_space_moves_left", text.selectedRange.location == 7)
+        hold.point = CGPoint(x: start.x - 28, y: start.y); grid.touchesMoved([hold], with: nil); wait(0.15)
+        hold.point = CGPoint(x: start.x - 37, y: start.y); grid.touchesMoved([hold], with: nil); wait(0.15)
+        check("hold_space_crosses_nepali", text.selectedRange.location < 6 && text.selectedRange.location > 0)
+        tap("q"); up(hold); textIs("hold_space_types_nothing", "नमस्ते ab")
+        check("hold_space_restores_keys", find("q")?.titleLabel?.alpha == 1)
+        clear(); write("ma"); tap("Space"); textIs("quick_space_still_types", first("ma") + " ")
+        clear(); write("ma"); let composeHold = down("Space"); RunLoop.main.run(until: Date().addingTimeInterval(0.6)); up(composeHold); textIs("hold_space_finishes_word", first("ma"))
 
         // Emoji
         UserDefaults.standard.removeObject(forKey: "neptype.keyboard.recentEmoji"); UserDefaults.standard.removeObject(forKey: "neptype.keyboard.emojiTones")

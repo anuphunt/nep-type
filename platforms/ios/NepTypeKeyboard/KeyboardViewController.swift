@@ -5,6 +5,7 @@ protocol NepTypeDocumentEditing: AnyObject {
     var documentIdentifier: UUID? { get }
     var contextBefore: String? { get }
     var contextAfter: String? { get }
+    var hasSelection: Bool { get }
     func setMarkedText(_ text: String, selectedRange: NSRange)
     func unmarkText()
     func insertText(_ text: String)
@@ -24,6 +25,7 @@ private final class ProxyEditor: NepTypeDocumentEditing {
     }
     var contextBefore: String? { owner?.textDocumentProxy.documentContextBeforeInput }
     var contextAfter: String? { owner?.textDocumentProxy.documentContextAfterInput }
+    var hasSelection: Bool { owner?.textDocumentProxy.selectedText?.isEmpty == false }
     func setMarkedText(_ text: String, selectedRange: NSRange) { owner?.textDocumentProxy.setMarkedText(text, selectedRange: selectedRange) }
     func unmarkText() { owner?.textDocumentProxy.unmarkText() }
     func insertText(_ text: String) { owner?.textDocumentProxy.insertText(text) }
@@ -62,6 +64,14 @@ final class KeyboardViewController: UIInputViewController {
     /// A suggestion tap added the space after its word.
     private var automaticSpace = false
     private var lastSpaceTap: TimeInterval = 0
+    /// A finished word the caret touches, with other spellings for it.
+    private var caretWord: WordAtCaret?
+    private var caretChoices: [String] = []
+    private var replacingWord = false
+    private var pendingCursor = 0
+    private var cursorStepper: Timer?
+    /// Roman typed for words committed this session. Memory only, never stored.
+    private var typedRoman: [String: String] = [:]
     private lazy var savedSpellings: [String: String] =
         UserDefaults.standard.dictionary(forKey: "neptype.keyboard.spellings") as? [String: String] ?? [:]
 
@@ -141,6 +151,7 @@ final class KeyboardViewController: UIInputViewController {
         stopDeleting()
         hideEmoji()
         grid.cancelTouches()
+        stopCursor()
         releaseComposition()
         super.viewWillDisappear(animated)
     }
@@ -263,6 +274,14 @@ final class KeyboardViewController: UIInputViewController {
         grid.popupContainer = view
         grid.onDeleteDown = { [weak self] in self?.startDeleting() }
         grid.onDeleteUp = { [weak self] in self?.stopDeleting() }
+        grid.onCursorStart = { [weak self] in
+            guard let self else { return }
+            // The caret cannot leave a marked word, so finish it first.
+            self.commitAccepted(keepContext: false)
+            self.updateKeyboard()
+        }
+        grid.onCursorMove = { [weak self] in self?.queueCursor($0) }
+        grid.onCursorEnd = { [weak self] in self?.stopCursor() }
         pages = [
             .letters: buildRows(.letters, ["qwertyuiop", "asdfghjkl", "zxcvbnm"]),
             .symbols: buildRows(.symbols, ["1234567890", "-/:;()$&@\"", ".,?!'"]),
@@ -317,7 +336,7 @@ final class KeyboardViewController: UIInputViewController {
             row.append(globe)
         }
         row.append(emojiButton)
-        let space = key("", label: "Space", kind: .command, action: #selector(spaceKey(_:)))
+        let space = key("", label: "Space", kind: .space, action: #selector(spaceKey(_:)))
         spaceIndicator.font = .systemFont(ofSize: 10)
         spaceIndicator.textColor = KeyboardColors.secondaryText
         spaceIndicator.isAccessibilityElement = false
@@ -392,15 +411,17 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateBar(literal: Bool) {
-        let values = session.isComposing && !literal ? displayedCandidates() : []
-        let accepted = acceptedText
+        updateCaretWord(literal: literal)
+        let values = literal ? [] : session.isComposing ? displayedCandidates() : caretPage()
+        let accepted = session.isComposing ? acceptedText : caretWord?.text ?? ""
+        let original = session.isComposing ? session.roman : caretRoman
         for (index, button) in predictionButtons.enumerated() {
             guard index < values.count else {
                 button.show(nil, selected: false, original: false)
                 continue
             }
             let value = values[index]
-            button.show(value, selected: value == accepted, original: value == session.roman)
+            button.show(value, selected: value == accepted, original: value == original)
         }
         languageHint.isHidden = !values.isEmpty
         let hint = literal || session.language == .english ? "English" : "नेपाली"
@@ -509,6 +530,7 @@ final class KeyboardViewController: UIInputViewController {
         predictions.superview?.isHidden = hidden
     }
     private func insertEmoji(_ emoji: String) {
+        guard !replacingWord else { return }
         guard !literalField else { hideEmoji(); return }
         automaticSpace = false
         lastSpaceTap = 0
@@ -546,6 +568,12 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func changeCandidatePage(by offset: Int) {
+        if !session.isComposing, caretWord != nil, !literalField {
+            let pages = max(1, (caretChoices.count + 1) / 2)
+            candidatePage = (candidatePage + offset + pages) % pages
+            updateKeyboard()
+            return
+        }
         guard session.isComposing, !literalField else { return }
         let count = candidatePageCount()
         candidatePage = (candidatePage + offset + count) % count
@@ -559,7 +587,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func chooseCandidate(_ sender: PredictionButton) {
-        guard let value = sender.takeTouchedValue() else { return }
+        guard let value = sender.takeTouchedValue(), !replacingWord else { return }
+        if !session.isComposing { replaceCaretWord(with: value); return }
         confirmOwnership()
         guard !literalField, session.isComposing, displayedCandidates().contains(value) else { updateKeyboard(); return }
         if value != session.roman { remember(session.roman, value: value) }
@@ -568,6 +597,101 @@ final class KeyboardViewController: UIInputViewController {
         lastSpaceTap = 0
         shift = shift == .locked ? .locked : .automatic
         updateKeyboard()
+    }
+
+    // MARK: - Changing a finished word
+
+    private var caretRoman: String {
+        guard let caretWord else { return "" }
+        return caretWord.isRoman ? caretWord.text : typedRoman[caretWord.text] ?? ""
+    }
+    private func updateCaretWord(literal: Bool) {
+        guard !literal, !session.isComposing, !replacingWord, session.language != .english, editor.hasSelection == false,
+              let word = WordAtCaret(contextBefore: editor.contextBefore, contextAfter: editor.contextAfter) else {
+            if caretWord != nil { caretWord = nil; caretChoices = []; candidatePage = 0 }
+            return
+        }
+        guard word != caretWord else { return }
+        if word.text != caretWord?.text {
+            candidatePage = 0
+            let roman = word.isRoman ? word.text : typedRoman[word.text] ?? WordAtCaret.romanize(word.text)
+            var lookup = InputSession()
+            lookup.setLanguage(session.language)
+            var found: [String] = roman.isEmpty || !lookup.append(roman) ? [] : Array(lookup.candidates.prefix(12))
+            found.removeAll { $0 == word.text || ($0 == roman && typedRoman[word.text] == nil) }
+            caretChoices = found.filter { $0 != caretRomanFor(word) }
+        }
+        caretWord = word
+    }
+    private func caretRomanFor(_ word: WordAtCaret) -> String { word.isRoman ? word.text : typedRoman[word.text] ?? "" }
+
+    /// The word as it is, then other spellings; a word with none shows nothing.
+    private func caretPage() -> [String] {
+        guard let caretWord else { return [] }
+        let roman = caretRoman
+        let others = (roman.isEmpty || roman == caretWord.text ? [] : [roman]) + caretChoices
+        guard !others.isEmpty else { return [] }
+        return [caretWord.text] + Array(others.dropFirst(candidatePage * 2).prefix(2))
+    }
+
+    /// Replaces the word under the caret.
+    ///
+    /// The proxy has no range replacement, removes Nepali letters in pieces, and
+    /// for a few milliseconds after each edit reports a guess. So this deletes
+    /// in batches of at most the number of characters left in the word, which
+    /// cannot reach past it, waits until the host's text stops changing, and
+    /// gives up if what is left is not this word.
+    private func replaceCaretWord(with value: String) {
+        guard !literalField, let word = caretWord, value != word.text,
+              WordAtCaret(contextBefore: editor.contextBefore, contextAfter: editor.contextAfter) == word else { updateKeyboard(); return }
+        let roman = caretRoman.isEmpty ? (word.isRoman ? word.text : WordAtCaret.romanize(word.text)) : caretRoman
+        let document = editor.documentIdentifier
+        let host = editor
+        let lead = Array((host.contextBefore ?? "").unicodeScalars.dropLast(word.before.unicodeScalars.count).suffix(12))
+        let scalars = Array(word.text.unicodeScalars)
+        func stillOurs() -> Bool { editor === host && editor.documentIdentifier == document && !literalField }
+        replacingWord = true
+        func finish(_ replaced: Bool) {
+            replacingWord = false
+            if replaced {
+                if value != roman, !roman.isEmpty, typedRoman.count < 400 { typedRoman[value] = roman }
+                session.reset()
+                automaticSpace = false
+            }
+            updateKeyboard()
+        }
+        /// How much of the word is before the caret once the host settles.
+        func settle(_ then: @escaping (Int) -> Void) {
+            var last: String?, reads = 0
+            func read() {
+                guard stillOurs(), reads < 16 else { finish(false); return }
+                reads += 1
+                let context = host.contextBefore ?? ""
+                if context == last {
+                    let tail = Array(context.unicodeScalars)
+                    for count in (0...scalars.count).reversed() where tail.suffix(lead.count + count).elementsEqual(lead + scalars.prefix(count)) { then(count); return }
+                }
+                last = context
+                afterSettling(read)
+            }
+            afterSettling(read)
+        }
+        func remove(_ left: Int) {
+            if left == 0 {
+                edit { host.insertText(value) }
+                finish(true)
+                return
+            }
+            let batch = String(String.UnicodeScalarView(scalars.prefix(left))).count
+            edit { for _ in 0..<batch { host.deleteBackward() } }
+            settle { $0 < left ? remove($0) : finish(false) }
+        }
+        if word.after.isEmpty { remove(scalars.count); return }
+        edit { host.adjustTextPosition(byCharacterOffset: word.after.utf16.count) }
+        settle { $0 == scalars.count ? remove($0) : finish(false) }
+    }
+    private func afterSettling(_ work: @escaping () -> Void) {
+        Timer.scheduledTimer(withTimeInterval: 0.03, repeats: false) { _ in work() }
     }
 
     private func remember(_ roman: String, value: String) {
@@ -606,6 +730,7 @@ final class KeyboardViewController: UIInputViewController {
     /// with the word: UIKit's proxy can place a separate insertion before it.
     private func commit(_ value: String, adding boundary: String, keepContext: Bool) {
         guard session.isComposing else { return }
+        if value != session.roman, typedRoman.count < 400 { typedRoman[value.trimmingCharacters(in: .punctuationCharacters)] = session.roman.trimmingCharacters(in: .punctuationCharacters) }
         if session.select(value) { _ = session.commit(keepContext: keepContext, keepLiteralState: keepContext) }
         else { _ = session.cancel() }
         endComposition()
@@ -659,6 +784,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Hosts also send these callbacks for our own edits, sometimes late. Only
     /// a change that moved away from our word ends it; typing always continues.
     private func hostDidChange() {
+        guard !replacingWord else { return }
         refreshAppearance()
         if session.isComposing {
             let sameField = compositionEditor === editor && compositionDocumentID == editor.documentIdentifier
@@ -685,7 +811,7 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Keys
 
     @objc private func typeKey(_ sender: NativeKeyButton) {
-        guard let value = sender.currentTitle else { return }
+        guard let value = sender.currentTitle, !replacingWord else { return }
         confirmOwnership()
         if automaticSpace {
             automaticSpace = false
@@ -710,6 +836,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func spaceKey(_ sender: UIButton) {
+        guard !replacingWord else { return }
         let now = ProcessInfo.processInfo.systemUptime
         if automaticSpace {
             // The suggestion already added this space.
@@ -734,12 +861,14 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func returnKey(_ sender: UIButton) {
+        guard !replacingWord else { return }
         automaticSpace = false
         commitAccepted(adding: "\n", keepContext: false)
         updateKeyboard()
     }
 
     @objc private func deleteKey(_ sender: UIButton) {
+        guard !replacingWord else { return }
         automaticSpace = false
         confirmOwnership()
         if literalField && session.isComposing { forgetComposition() }
@@ -793,10 +922,31 @@ final class KeyboardViewController: UIInputViewController {
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 
+    /// One character per frame: right after a move the proxy reports a guess, and
+    /// a second step taken from it would land inside a Nepali letter.
+    private func queueCursor(_ direction: Int) {
+        pendingCursor += direction
+        guard cursorStepper == nil else { return }
+        stepCursor()
+        cursorStepper = Timer.scheduledTimer(withTimeInterval: 1.0 / 50, repeats: true) { [weak self] _ in self?.stepCursor() }
+    }
+    private func stepCursor() {
+        guard pendingCursor != 0 else { cursorStepper?.invalidate(); cursorStepper = nil; return }
+        let direction = pendingCursor > 0 ? 1 : -1
+        pendingCursor -= direction
+        moveCursor(direction)
+    }
+    private func stopCursor() {
+        pendingCursor = 0
+        cursorStepper?.invalidate()
+        cursorStepper = nil
+        afterSettling { [weak self] in self?.updateKeyboard() }
+    }
+
     /// Moves by the adjacent grapheme's UTF-16 length. Without context it does
     /// nothing instead of guessing a boundary.
     private func moveCursor(_ direction: Int) {
-        guard !session.isComposing else { return }
+        guard !session.isComposing, !replacingWord else { return }
         guard let adjacent = direction < 0 ? editor.contextBefore?.last : editor.contextAfter?.first else { return }
         edit { editor.adjustTextPosition(byCharacterOffset: String(adjacent).utf16.count * direction) }
         session.reset()
@@ -817,8 +967,9 @@ enum KeyboardColors {
 }
 
 private class NativeKeyButton: UIButton {
-    enum Kind { case character, command, immediate, delete, system }
+    enum Kind { case character, command, space, immediate, delete, system }
     var kind = Kind.command
+    var typesOnRelease: Bool { kind == .character || kind == .command || kind == .space }
     var restingFill: UIColor = .clear { didSet { if !isHighlighted { backgroundColor = restingFill } } }
     override var isHighlighted: Bool {
         didSet { if oldValue != isHighlighted { backgroundColor = isHighlighted ? KeyboardColors.pressed : restingFill } }
@@ -868,6 +1019,13 @@ private final class PredictionButton: NativeKeyButton {
 private final class KeyGridView: UIView {
     var onDeleteDown: () -> Void = {}
     var onDeleteUp: () -> Void = {}
+    var onCursorStart: () -> Void = {}
+    var onCursorMove: (Int) -> Void = { _ in }
+    var onCursorEnd: () -> Void = {}
+    var cursorHoldDelay: TimeInterval = 0.4
+    private var cursorTimer: Timer?
+    private var cursorTouch: UITouch?
+    private var cursorX: CGFloat = 0
     weak var popupContainer: UIView?
     var rowSpacing: CGFloat = 11 { didSet { setNeedsLayout() } }
     var topInset: CGFloat = 8 { didSet { setNeedsLayout() } }
@@ -961,20 +1119,22 @@ private final class KeyGridView: UIView {
     func cancelTouches() { for touch in Array(active.keys) { release(touch) } }
 
     private func began(_ touch: UITouch, at point: CGPoint) {
-        guard let key = nearestKey(to: point), key.isEnabled else { return }
+        guard cursorTouch == nil, let key = nearestKey(to: point), key.isEnabled else { return }
         // Fast typing overlaps fingers: finish the earlier key first, in order.
-        for earlier in active.filter({ $0.value.kind == .character || $0.value.kind == .command }).keys { ended(earlier) }
+        for earlier in active.filter({ $0.value.typesOnRelease }).keys { ended(earlier) }
         active[touch] = key
         key.isHighlighted = true
         switch key.kind {
         case .character: showPopup(key)
         case .delete: onDeleteDown()
         case .immediate: key.sendActions(for: .touchUpInside)
+        case .space: waitForCursorHold(touch, at: point)
         case .command, .system: break
         }
     }
 
     private func moved(_ touch: UITouch, to point: CGPoint) {
+        if cursorTouch === touch { moveCursor(to: point); return }
         guard let key = active[touch], key.kind == .character, distance(key.frame, point) > 64,
               let next = nearestKey(to: point), next !== key, next.kind == .character else { return }
         key.isHighlighted = false
@@ -985,15 +1145,44 @@ private final class KeyGridView: UIView {
 
     private func ended(_ touch: UITouch) {
         guard let key = active[touch] else { return }
+        let movedCursor = cursorTouch === touch
         release(touch)
-        if key.kind == .character || key.kind == .command { key.sendActions(for: .touchUpInside) }
+        if movedCursor { return }
+        if key.typesOnRelease { key.sendActions(for: .touchUpInside) }
     }
 
     private func release(_ touch: UITouch) {
         guard let key = active.removeValue(forKey: touch) else { return }
         key.isHighlighted = false
         if key.kind == .delete { onDeleteUp() }
+        if key.kind == .space { endCursorHold(touch) }
         if popup.key === key { popup.hide() }
+    }
+
+    // MARK: Hold Space to move the cursor
+
+    private func waitForCursorHold(_ touch: UITouch, at point: CGPoint) {
+        cursorTimer?.invalidate()
+        cursorTimer = Timer.scheduledTimer(withTimeInterval: cursorHoldDelay, repeats: false) { [weak self, weak touch] _ in
+            guard let self, let touch, self.active[touch] != nil, self.cursorTouch == nil else { return }
+            self.cursorTouch = touch
+            self.cursorX = touch.location(in: self).x
+            for key in self.rows.joined() { key.titleLabel?.alpha = 0.15; key.imageView?.alpha = 0.15 }
+            self.onCursorStart()
+        }
+    }
+    private func moveCursor(to point: CGPoint) {
+        let step: CGFloat = 9
+        while point.x - cursorX >= step { cursorX += step; onCursorMove(1) }
+        while cursorX - point.x >= step { cursorX -= step; onCursorMove(-1) }
+    }
+    private func endCursorHold(_ touch: UITouch) {
+        cursorTimer?.invalidate()
+        cursorTimer = nil
+        guard cursorTouch === touch else { return }
+        cursorTouch = nil
+        for key in rows.joined() { key.titleLabel?.alpha = 1; key.imageView?.alpha = 1 }
+        onCursorEnd()
     }
 
     private func showPopup(_ key: NativeKeyButton) {

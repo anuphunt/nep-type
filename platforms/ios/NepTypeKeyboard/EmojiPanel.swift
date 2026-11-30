@@ -64,6 +64,12 @@ final class EmojiPanel: UIView, UICollectionViewDataSource, UICollectionViewDele
         collection.showsVerticalScrollIndicator = false
         collection.delaysContentTouches = false
         collection.scrollsToTop = false
+        collection.contentInsetAdjustmentBehavior = .never
+        // iOS 26 blurs the edges of scrolling views under system bars; nothing overlaps this one.
+        if #available(iOS 26.0, *) {
+            collection.topEdgeEffect.isHidden = true
+            collection.bottomEdgeEffect.isHidden = true
+        }
         collection.register(EmojiCell.self, forCellWithReuseIdentifier: "emoji")
         collection.register(EmojiHeader.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "header")
         collection.accessibilityIdentifier = "emoji-grid"
