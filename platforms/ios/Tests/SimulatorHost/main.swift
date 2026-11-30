@@ -262,6 +262,42 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("secure_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: true, content: nil, keyboard: .default))
         check("normal_trait_allows_nepali", !KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .default))
 
+        // Emoji
+        UserDefaults.standard.removeObject(forKey: "neptype.keyboard.recentEmoji"); UserDefaults.standard.removeObject(forKey: "neptype.keyboard.emojiTones")
+        clear(); size(390)
+        func emojiGrid() -> UICollectionView? { keyboard.emojiPanel.flatMap { panel in descendants(panel).compactMap { $0 as? UICollectionView }.first } }
+        func pick(_ emoji: String) {
+            guard let grid = emojiGrid(), let path = keyboard.emojiPanel?.indexPath(showing: emoji) else { results["missing_emoji_" + emoji] = false; return }
+            grid.delegate?.collectionView?(grid, didSelectItemAt: path)
+        }
+        tap("Emoji"); size(390)
+        check("emoji_panel_opens_full_size", keyboard.emojiPanel?.frame == view.bounds && grid.isHidden)
+        check("emoji_no_recents_at_first", find("Recent", in: keyboard.emojiPanel!) == nil)
+        check("emoji_grid_filled", (emojiGrid()?.visibleCells.count ?? 0) >= 30)
+        capture("neptype-native-keyboard-emoji.png")
+        pick("😀"); textIs("emoji_inserted", "😀")
+        press("Flags"); size(390); check("flags_start_with_nepal", emojiGrid()?.visibleCells.contains { $0.accessibilityLabel == "🇳🇵" } == true)
+        pick("🇳🇵"); textIs("flag_inserted", "😀🇳🇵")
+        find("Delete", in: keyboard.emojiPanel!)?.sendActions(for: .touchDown); find("Delete", in: keyboard.emojiPanel!)?.sendActions(for: .touchUpInside)
+        textIs("emoji_delete_removes_whole_flag", "😀")
+        press("People"); size(390)
+        keyboard.emojiPanel?.showTones(at: IndexPath(item: 0, section: 1)); check("skin_tones_offered", find("👋🏽") != nil)
+        press("👋🏽"); textIs("skin_tone_inserted", "😀👋🏽")
+        pick("👋🏽"); textIs("skin_tone_remembered", "😀👋🏽👋🏽")
+        keyboard.emojiPanel?.showTones(at: IndexPath(item: 0, section: 0)); check("no_tones_for_smileys", find("😀🏽") == nil)
+        press("Letters"); check("emoji_returns_to_letters", keyboard.emojiPanel == nil && !grid.isHidden && find("q") != nil)
+        check("tone_after_presentation_selector", EmojiMemory.applying(tone: 1, to: "☝️") == "☝🏻" && EmojiMemory.applying(tone: 3, to: "👩‍❤️‍👨") == "👩🏽‍❤️‍👨🏽")
+        clear(); write("maya"); tap("Emoji"); size(390); check("recents_shown", find("Recent") != nil); pick("❤️")
+        textIs("emoji_accepts_word_first", first("maya") + "❤️"); press("Letters"); write("ma"); press("Space"); textIs("typing_after_emoji", first("maya") + "❤️" + first("ma") + " ")
+        tap("Emoji"); keyboard.didReceiveMemoryWarning(); check("memory_warning_closes_emoji", keyboard.emojiPanel == nil && !grid.isHidden)
+        tap("Emoji"); check("emoji_fits_narrow", fits(320)); check("emoji_fits_landscape", fits(800)); size(390)
+        keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("literal_field_closes_emoji", keyboard.emojiPanel == nil && find("Emoji")?.isEnabled == false)
+        tap("Emoji"); check("literal_field_blocks_emoji", keyboard.emojiPanel == nil); keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+        let opening = DispatchTime.now().uptimeNanoseconds; tap("Emoji"); size(390); CATransaction.flush()
+        metrics["emoji_open_ms"] = Double(DispatchTime.now().uptimeNanoseconds - opening) / 1e6; press("Letters")
+        check("emoji_key_layout", rect(find("Emoji")!).width >= 38 && rect(find("Emoji")!).minX > rect(find("Numbers and symbols")!).maxX)
+        size(380)
+
         // Cursor controls
         clear("ab"); press("Switch language"); press("Move cursor left"); press("x"); press("Move cursor right"); press("y"); textIs("cursor_buttons", "axby")
         clear("a🙂b"); press("Move cursor left"); press("Move cursor left"); press("x"); textIs("cursor_crosses_emoji", "ax🙂b")
@@ -292,7 +328,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             }
         }
         times.sort()
-        metrics = ["key_ms_median": times[times.count / 2], "key_ms_p95": times[times.count * 95 / 100], "key_ms_max": times.last!]
+        metrics.merge(["key_ms_median": times[times.count / 2], "key_ms_p95": times[times.count * 95 / 100], "key_ms_max": times.last!]) { $1 }
         check("median_key_under_8ms", metrics["key_ms_median"]! < 8)
         let path = ProcessInfo.processInfo.environment["NEPTYPE_TEST_RESULT"] ?? NSTemporaryDirectory() + "neptype-simulator-host.json"
         let passed = results.values.allSatisfy { $0 }

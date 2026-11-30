@@ -96,6 +96,8 @@ final class KeyboardViewController: UIInputViewController {
     private var menuState = ""
     private var menuGeneration = 0
     private var deleteTimer: Timer?
+    private var emojiButton: NativeKeyButton!
+    private(set) var emojiPanel: EmojiPanel?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -137,6 +139,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         stopDeleting()
+        hideEmoji()
         grid.cancelTouches()
         releaseComposition()
         super.viewWillDisappear(animated)
@@ -266,7 +269,10 @@ final class KeyboardViewController: UIInputViewController {
             .moreSymbols: buildRows(.moreSymbols, ["[]{}#%^*+=", "_\\|~<>€£¥", ".,?!'"])
         ]
         numbersButton = key("123", label: "Numbers and symbols", kind: .immediate, action: #selector(toggleSymbols(_:)))
-        numbersButton.titleLabel?.font = .systemFont(ofSize: 20)
+        numbersButton.titleLabel?.font = .systemFont(ofSize: 18)
+        emojiButton = key("", label: "Emoji", kind: .command, action: #selector(showEmoji(_:)))
+        emojiButton.setImage(UIImage(systemName: "face.smiling"), for: .normal)
+        emojiButton.setPreferredSymbolConfiguration(.init(pointSize: 21), forImageIn: .normal)
     }
 
     private func buildRows(_ page: Page, _ rows: [String]) -> [[NativeKeyButton]] {
@@ -310,6 +316,7 @@ final class KeyboardViewController: UIInputViewController {
             globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
             row.append(globe)
         }
+        row.append(emojiButton)
         let space = key("", label: "Space", kind: .command, action: #selector(spaceKey(_:)))
         spaceIndicator.font = .systemFont(ofSize: 10)
         spaceIndicator.textColor = KeyboardColors.secondaryText
@@ -375,6 +382,8 @@ final class KeyboardViewController: UIInputViewController {
     private func updateKeyboard() {
         guard viewsReady else { return }
         let literal = literalField
+        if literal { hideEmoji() }
+        if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
         updateBar(literal: literal)
         updatePage()
         updateCase()
@@ -462,6 +471,54 @@ final class KeyboardViewController: UIInputViewController {
             actions.append(action("More suggestions", subtitle: position) { $0.changeCandidatePage(by: 1) })
         }
         return UIMenu(title: "Keyboard options", children: actions)
+    }
+
+    // MARK: - Emoji
+
+    /// iOS lets no keyboard open Apple's emoji keyboard, so this is our own page.
+    @objc private func showEmoji(_ sender: UIButton) {
+        guard emojiPanel == nil, !literalField else { return }
+        grid.cancelTouches()
+        let panel = EmojiPanel(frame: view.bounds)
+        panel.onEmoji = { [weak self] in self?.insertEmoji($0) }
+        panel.onLetters = { [weak self] in self?.hideEmoji() }
+        panel.onDeleteDown = { [weak self] in self?.startDeleting() }
+        panel.onDeleteUp = { [weak self] in self?.stopDeleting() }
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: view.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        setKeysHidden(true)
+        emojiPanel = panel
+        page = .letters
+    }
+    private func hideEmoji() {
+        guard let panel = emojiPanel else { return }
+        stopDeleting()
+        panel.removeFromSuperview()
+        emojiPanel = nil
+        setKeysHidden(false)
+        updateKeyboard()
+    }
+    private func setKeysHidden(_ hidden: Bool) {
+        grid.isHidden = hidden
+        predictions.superview?.isHidden = hidden
+    }
+    private func insertEmoji(_ emoji: String) {
+        guard !literalField else { hideEmoji(); return }
+        automaticSpace = false
+        lastSpaceTap = 0
+        commitAccepted(adding: emoji, keepContext: false)
+        updateKeyboard()
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        hideEmoji()
     }
 
     // MARK: - Suggestions
@@ -748,7 +805,7 @@ final class KeyboardViewController: UIInputViewController {
 }
 
 
-private enum KeyboardColors {
+enum KeyboardColors {
     static let background = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 22/255, green: 22/255, blue: 24/255, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.85, alpha: 1) }
     static let key = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 59/255, alpha: 1) : .white }
     static let text = UIColor { $0.userInterfaceStyle == .dark ? .white : .black }
@@ -849,12 +906,14 @@ private final class KeyGridView: UIView {
             guard let first = buttons.first, let last = buttons.last else { continue }
             switch index {
             case rows.count - 1:
-                let end = width * 0.24
-                let globe = buttons.count == 4
-                place(first, 0, globe ? (end - gap) / 2 : end)
-                if globe { place(buttons[1], (end - gap) / 2 + gap, (end - gap) / 2) }
+                // Page, globe (older iPhones) and emoji keys share the left side.
+                let leading = buttons.dropLast(2)
+                let small = (width * 0.25 - gap) / 2
+                let end = leading.count > 2 ? width * 0.2 : width * 0.24
+                for (offset, button) in leading.enumerated() { place(button, CGFloat(offset) * (small + gap), small) }
+                let spaceStart = CGFloat(leading.count) * (small + gap)
                 place(last, width - end, end)
-                place(buttons[buttons.count - 2], end + gap, width - 2 * end - 2 * gap)
+                place(buttons[buttons.count - 2], spaceStart, width - end - gap - spaceStart)
             case 2:
                 let function = keyWidth * 1.35
                 place(first, 0, function)
@@ -902,7 +961,7 @@ private final class KeyGridView: UIView {
     func cancelTouches() { for touch in Array(active.keys) { release(touch) } }
 
     private func began(_ touch: UITouch, at point: CGPoint) {
-        guard let key = nearestKey(to: point) else { return }
+        guard let key = nearestKey(to: point), key.isEnabled else { return }
         // Fast typing overlaps fingers: finish the earlier key first, in order.
         for earlier in active.filter({ $0.value.kind == .character || $0.value.kind == .command }).keys { ended(earlier) }
         active[touch] = key

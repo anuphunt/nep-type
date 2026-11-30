@@ -123,4 +123,10 @@ Space and Return insert the highlighted suggestion, which is the engine's first 
 
 Input never pauses. When the host reports a change that is not an echo of our own edit, the Roman word is left in place with `unmarkText`, which writes no characters, and typing continues as a new word. A word is never written to a different editor, document or protected field. Apple's in-process proxy excludes marked text from the surrounding context and echoes a commit within about 30 ms. A word and its following space must be one `insertText`: with the real proxy a separate space landed before the word.
 
-`Tests/SimulatorHost/run.sh` covers 106 checks, including fake multi-touch and a speed check. On an iPhone 17 simulator the median tap took 2.2 ms including layout and commit. The controller was also driven through UIKit's real document proxy as a `UITextView` and `UITextField` input controller. Physical-device timing and other apps' editors remain unmeasured.
+`Tests/SimulatorHost/run.sh` covers 128 checks, including fake multi-touch and a speed check. On an iPhone 17 simulator the median tap took 2.2 ms including layout and commit. The controller was also driven through UIKit's real document proxy as a `UITextView` and `UITextField` input controller. Physical-device timing and other apps' editors remain unmeasured.
+
+### Emoji
+
+iOS lets no keyboard open Apple's emoji keyboard, so the 😀 key opens NepType's own page of 1,870 emoji (Emoji 15.0, which iOS 17.0 can draw). `generate-emoji.mjs` writes `EmojiData.swift` and rejects entries that are not RGI, duplicates and omissions. Recents and skin tones stay in the extension's `UserDefaults`.
+
+Drawing emoji in labels raised the footprint from 35 MB to 155 MB, because the system keeps every color glyph while its font lives. `EmojiRenderer` draws with a private instance of the same system font and replaces it every 120 glyphs. Its output matched the shared font pixel for pixel. Scrolling the full set then peaked at 51 MB in the test host and returned to 39 MB when closed. If the font file cannot be opened, it draws 2x bitmaps with the shared font (about 34 MB for the full set). Physical-device memory is unmeasured.
