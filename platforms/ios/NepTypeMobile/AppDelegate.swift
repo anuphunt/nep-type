@@ -134,7 +134,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         mode.widthAnchor.constraint(equalToConstant: 166).isActive = true
         mode.heightAnchor.constraint(equalToConstant: 36).isActive = true
         mode.addTarget(self, action: #selector(modeChanged), for: .valueChanged)
-        let help = icon("questionmark.circle", label: "Typing settings and help", action: #selector(showHelp))
+        let help = icon("gearshape", label: "Settings and help", action: #selector(showHelp))
         help.accessibilityIdentifier = "typing-help"
         let share = icon("square.and.arrow.up", label: "Share output", action: #selector(shareOutput(_:)))
         shareButton = share
@@ -551,7 +551,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         style.baseForegroundColor = .white
         style.baseBackgroundColor = state == .notOn ? SetupStyle.blue : UIColor(red: 23/255, green: 56/255, blue: 110/255, alpha: 1)
         setupLink.configuration = style
-        let finished = state == .done
+        let finished = !keyboardSetup.showsBanner
         setupBanner.isHidden = finished
         scrollBelowBanner?.isActive = false
         scrollBelowToolbar?.isActive = false
@@ -588,7 +588,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let help = UIViewController()
         help.overrideUserInterfaceStyle = .dark
         help.view.backgroundColor = Graphite.background
-        let guidance = label("Use NepType in other apps\n\n1. Open NepType settings (tap NepType if you see a list of apps), tap Keyboards and turn on NepType.\n2. If you don’t see Keyboards, go to Settings → General → Keyboard → Keyboards, tap Add New Keyboard and choose NepType.\n3. Hold the globe or emoji key to choose NepType.\n\nSpace or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
+        let guidance = label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
         let slider = UISlider()
         slider.minimumValue = 16; slider.maximumValue = 28; slider.value = Float(points)
         slider.tintColor = Graphite.accent
@@ -608,6 +608,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
         let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: Graphite.ink), UIView(), analytics], spacing: 12)
         let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, coarse conversion timing and numeric OS health reports with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard in other apps stays offline. Turn this off to stop collecting usage events.", size: 12)
+        let setUp = SetupStyle.primary("Set up keyboard", nil, id: "help-keyboard-setup")
+        setUp.addAction(UIAction { [weak self] _ in
+            self?.presentedViewController?.dismiss(animated: true) { self?.showKeyboardSetup() }
+        }, for: .touchUpInside)
         let practice = UIButton(type: .system)
         practice.setTitle("Try typing a message", for: .normal)
         practice.addAction(UIAction { [weak self] _ in
@@ -616,7 +620,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let feedback = UIButton(type: .system)
         feedback.setTitle("Report a typing problem", for: .normal)
         feedback.addAction(UIAction { [weak self] _ in self?.openFeedback() }, for: .touchUpInside)
-        let content = UIStackView(arrangedSubviews: [guidance, practice, sizeValue, slider, open,
+        let content = UIStackView(arrangedSubviews: [setUp, guidance, practice, sizeValue, slider, open,
             label("Your draft is saved locally as you edit. Clear deletes it. Your spelling choices are saved locally in this pad.", size: 12),
             feedback, analyticsRow, privacy])
         content.axis = .vertical; content.spacing = 14; content.translatesAutoresizingMaskIntoConstraints = false

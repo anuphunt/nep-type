@@ -11,6 +11,7 @@ final class KeyboardSetup {
     enum State: String { case notOn, on, done }
 
     private static let stateKey = "neptype.keyboardSetup.state"
+    private static let closedKey = "neptype.keyboardSetup.closed"
     private static let modesKey = "neptype.keyboardSetup.modesBeforeSettings"
     private static let copiesKey = "neptype.keyboardSetup.copies"
     private static let promptsKey = "neptype.keyboardSetup.copyPrompts"
@@ -34,6 +35,12 @@ final class KeyboardSetup {
     /// Progress only moves forward; a person who finished is not asked again.
     func markOn() { if state == .notOn { defaults.set(State.on.rawValue, forKey: Self.stateKey) } }
     func markDone() { defaults.set(State.done.rawValue, forKey: Self.stateKey) }
+
+    /// Closing the guide unfinished means not now; the pad stops asking and setup
+    /// stays available from settings.
+    var wasClosed: Bool { defaults.bool(forKey: Self.closedKey) }
+    func markClosed() { defaults.set(true, forKey: Self.closedKey) }
+    var showsBanner: Bool { state != .done && !wasClosed }
 
     func willOpenSettings() { defaults.set(activeModes(), forKey: Self.modesKey) }
 
@@ -192,6 +199,13 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if stage == .practice { practiceField?.becomeFirstResponder() }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard isBeingDismissed else { return }
+        setup.markClosed()
+        onChange()
     }
 
     @objc private func becameActive() {

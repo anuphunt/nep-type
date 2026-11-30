@@ -103,6 +103,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["not_seen_without_change"] = { limits.willOpenSettings(); return !limits.returnedFromSettings() }()
         limits.markOn(); limits.markDone(); limits.markOn()
         checks["state_only_moves_forward"] = limits.state == .done && !limits.shouldPromptAfterCopy()
+        let fresh = KeyboardSetup(defaults: limitDefaults); limitDefaults.removePersistentDomain(forName: limitSuite)
+        checks["banner_before_closing"] = fresh.showsBanner
+        fresh.markClosed(); checks["banner_hidden_after_closing"] = !fresh.showsBanner && fresh.state == .notOn
         limitDefaults.removePersistentDomain(forName: limitSuite)
         waitFor("flow_done_screen", { guideFlow.stage == .done }) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
@@ -119,14 +122,18 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         waitFor("setup_can_be_dismissed", { self.controller.presentedViewController == nil }) {
             self.controller = WelcomeViewController(setupDefaults: self.setupDefaults)
             self.window?.rootViewController = self.controller
-            self.waitFor("initial_local_conversion", { self.field("nepali-output")?.text == "" && (self.button("keyboard-setup-link")?.bounds.height ?? 0) >= 44 }) {
+            self.waitFor("initial_local_conversion", { self.field("nepali-output")?.text == "" && true }) {
                 self.controller.viewDidAppear(false)
                 self.checks["setup_only_once_across_controllers"] = self.controller.presentedViewController == nil
-                let link = self.button("keyboard-setup-link")
-                self.checks["setup_link_visible"] = link?.configuration?.title == "Turn on keyboard" && (link?.bounds.height ?? 0) >= 44
-                link?.sendActions(for: .touchUpInside)
-                self.waitFor("setup_link_reopens_guide", { self.controller.presentedViewController is KeyboardSetupViewController }) {
+                self.checks["setup_banner_gone_after_closing"] = self.view("keyboard-setup-banner")?.isHidden == true
+                self.button("typing-help")?.sendActions(for: .touchUpInside)
+                self.waitFor("settings_open_for_setup", { self.controller.presentedViewController?.viewIfLoaded?.window != nil }) {
+                let help = self.controller.presentedViewController!
+                let setUp = self.descendants(help.view).first { $0.accessibilityIdentifier == "help-keyboard-setup" } as? UIButton
+                setUp?.sendActions(for: .touchUpInside)
+                self.waitFor("settings_reopen_guide", { self.controller.presentedViewController is KeyboardSetupViewController }) {
                     self.controller.presentedViewController?.dismiss(animated: false) { self.checkTyping() }
+                }
                 }
             }
         }
@@ -237,7 +244,8 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             help.view.layoutIfNeeded()
             let all = self.descendants(help.view)
             let labels = all.compactMap { ($0 as? UILabel)?.text }
-            self.checks["setup_guidance_retained"] = labels.contains { $0.contains("Add New Keyboard") && $0.contains("choose NepType") }
+self.checks["setup_available_in_settings"] = all.contains { $0.accessibilityIdentifier == "help-keyboard-setup" }
+            try? UIGraphicsImageRenderer(size: help.view.bounds.size).image { _ in help.view.drawHierarchy(in: help.view.bounds, afterScreenUpdates: true) }.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-settings.png"))
             self.checks["privacy_and_limits_retained"] = labels.contains { $0.contains("works offline") && $0.contains("does not need Full Access") }
             let analytics = all.compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "usage-analytics" }
             self.checks["analytics_control_available"] = analytics?.accessibilityLabel == "Share anonymous usage analytics"
