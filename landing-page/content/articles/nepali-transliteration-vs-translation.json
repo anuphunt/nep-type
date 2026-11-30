@@ -113,25 +113,23 @@
         "source": "malai bhok lagyo",
         "mode": 0
       },
-      "expectedText": "मलाई भोक लग्यो"
-    },
-    {
-      "request": {
-        "op": "render",
-        "source": "malai bhok laagyo",
-        "mode": 0
-      },
       "expectedText": "मलाई भोक लाग्यो"
     },
     {
       "request": {
-        "op": "candidates",
-        "source": "lagyo"
+        "op": "render",
+        "source": "malai tirkha lagyo",
+        "mode": 0
       },
-      "includes": [
-        "लग्यो",
-        "लाग्यो"
-      ]
+      "expectedText": "मलाई तिर्ख लाग्यो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "malai tirkhaa lagyo",
+        "mode": 0
+      },
+      "expectedText": "मलाई तिर्खा लाग्यो"
     }
   ],
   "en": {
@@ -203,16 +201,20 @@
       ],
       [
         "Check the spelling after you type",
-        "Even when you type Nepali words, the pad can pick a spelling you did not mean. For a message saying you are hungry, I am hungry became इ अम हुङ्र्य in All Nepali mode. Typed in Nepali, malai bhok lagyo gave लग्यो with a short vowel. लाग्यो was in the suggestions, and typing laagyo gave it directly. Read each word before you copy the message.",
+        "Even when you type Nepali words, the pad can pick a spelling you did not mean. For a message saying you are hungry, I am hungry became इ अम हुङ्र्य in All Nepali mode. Typed in Nepali, malai bhok lagyo gave मलाई भोक लाग्यो. For thirst, malai tirkha lagyo gave तिर्ख without the last ा, and tirkhaa gave तिर्खा. Read each word before you copy the message.",
         {
           "examples": [
             [
               "malai bhok lagyo",
-              "मलाई भोक लग्यो"
+              "मलाई भोक लाग्यो"
             ],
             [
-              "malai bhok laagyo",
-              "मलाई भोक लाग्यो"
+              "malai tirkha lagyo",
+              "मलाई तिर्ख लाग्यो"
+            ],
+            [
+              "malai tirkhaa lagyo",
+              "मलाई तिर्खा लाग्यो"
             ]
           ],
           "links": [
@@ -294,16 +296,20 @@
       ],
       [
         "लेखिसकेपछि हिज्जे जाँच्नुहोस्",
-        "नेपाली शब्द लेख्दा पनि प्याडले तपाईंले नचाहेको हिज्जे रोज्न सक्छ। भोक लागेको सन्देशमा I am hungry लेख्दा All Nepali मोडमा इ अम हुङ्र्य बन्यो। नेपालीमा malai bhok lagyo लेख्दा ह्रस्व स्वरसहित लग्यो आयो। सुझावमा लाग्यो थियो, र laagyo लेख्दा सिधै त्यही आयो। सन्देश कपी गर्नुअघि हरेक शब्द पढ्नुहोस्।",
+        "नेपाली शब्द लेख्दा पनि प्याडले तपाईंले नचाहेको हिज्जे रोज्न सक्छ। भोक लागेको सन्देशमा I am hungry लेख्दा All Nepali मोडमा इ अम हुङ्र्य बन्यो। नेपालीमा malai bhok lagyo लेख्दा मलाई भोक लाग्यो आयो। तिर्खाको सन्देशमा malai tirkha lagyo लेख्दा अन्तिम ा छुटेर तिर्ख आयो, र tirkhaa लेख्दा तिर्खा आयो। सन्देश कपी गर्नुअघि हरेक शब्द पढ्नुहोस्।",
         {
           "examples": [
             [
               "malai bhok lagyo",
-              "मलाई भोक लग्यो"
+              "मलाई भोक लाग्यो"
             ],
             [
-              "malai bhok laagyo",
-              "मलाई भोक लाग्यो"
+              "malai tirkha lagyo",
+              "मलाई तिर्ख लाग्यो"
+            ],
+            [
+              "malai tirkhaa lagyo",
+              "मलाई तिर्खा लाग्यो"
             ]
           ],
           "links": [
@@ -318,11 +324,12 @@
   },
   "editorialReview": {
     "skill": "humanizer",
-    "reviewedOn": "2026-11-20",
+    "reviewedOn": "2026-11-29",
     "languages": [
       "en",
       "ne"
     ],
-    "pass": "Humanizer pass on 2026-11-20 over the first draft, both languages. Marked tells: staged question heading (Transliteration or translation? ...), staged lead-in before the Pokhara example (A photo caption shows the difference:), restating opener in the last section (Typing the Nepali words is the right step, but ...), a disconnected example sentence, and an overbroad description implying every mode respells English. Nepali equivalents: question heading, फोटोको क्याप्सनमा फरक देखिन्छ lead-in, नेपाली शब्द लेख्नु सही बाटो हो, तर opener and चाहिए phrasing. Rewrote both headings as statements, scoped both descriptions to All Nepali mode, folded the Pokhara and hunger examples into their sentences, and replaced NepType cannot do that step with NepType does not translate. Kept one contrast in the descriptions (letters, not meaning) because it corrects the belief the page answers. Rechecked for dashes, triads and closers. Every input/output string, URL, check and metadata field preserved. AI editorial pass, not human authorship or expert review."
-  }
+    "pass": "Humanizer pass on 2026-11-20 over the first draft, both languages. Marked tells: staged question heading (Transliteration or translation? ...), staged lead-in before the Pokhara example (A photo caption shows the difference:), restating opener in the last section (Typing the Nepali words is the right step, but ...), a disconnected example sentence, and an overbroad description implying every mode respells English. Nepali equivalents: question heading, फोटोको क्याप्सनमा फरक देखिन्छ lead-in, नेपाली शब्द लेख्नु सही बाटो हो, तर opener and चाहिए phrasing. Rewrote both headings as statements, scoped both descriptions to All Nepali mode, folded the Pokhara and hunger examples into their sentences, and replaced NepType cannot do that step with NepType does not translate. Kept one contrast in the descriptions (letters, not meaning) because it corrects the belief the page answers. Rechecked for dashes, triads and closers. Every input/output string, URL, check and metadata field preserved. AI editorial pass, not human authorship or expert review. 2026-11-29 revision: lagyo now gives लाग्यो, so the spelling check section uses tirkha and tirkhaa, checked against the current engine, in both languages. This is an AI editing pass, not human or expert review."
+  },
+  "modified": "2026-11-29"
 }

@@ -5,7 +5,7 @@
   "published": "2026-11-18",
   "primaryQuery": "type Nepali chandrabindu with Roman letters",
   "searchIntent": "Write words containing chandrabindu in a Roman-input pad, distinguish the stored mark from anusvara, and check that the mark survives copying.",
-  "originalValue": "Six current-engine checks, an explicit failed borrowed-symbol shortcut, and a copy/readback check that detects U+0901 rather than relying on a tiny glyph. Four word examples span village, animal, body and question vocabulary; no fixed-layout or universal Roman mapping is invented. 2026-11-25 revision adds a dictionary-checked list of eight more chandrabindu words that the pad writes correctly, four common words where the current engine drops the mark (दाँत, पाँच, साँप, यहाँ) with no correct suggestion, and an in-pad repair: Devanagari pasted into the Roman box passes through unchanged.",
+  "originalValue": "Six current-engine checks, an explicit failed borrowed-symbol shortcut, and a copy/readback check that detects U+0901 rather than relying on a tiny glyph. Four word examples span village, animal, body and question vocabulary; no fixed-layout or universal Roman mapping is invented. 2026-11-25 revision adds a dictionary-checked list of eight more chandrabindu words that the pad writes correctly, four common words where the current engine drops the mark (दाँत, पाँच, साँप, यहाँ) with no correct suggestion, and an in-pad repair: Devanagari pasted into the Roman box passes through unchanged. 2026-11-29 revision: पाँच and यहाँ are now written with the mark, so the failing examples are दाँत and साँप.",
   "overlapReview": "Existing conjunct article concerns consonant/halant joins, not nasal marks. Layout comparison distinguishes input methods but does not identify U+0901 versus U+0902 or test borrowed asterisks. Practice and mixed-language articles do not provide a nasal-mark-focused copy check. Unicode/Preeti addresses legacy encoding; this article concerns the precise combining mark in newly composed Unicode. No general orthography lesson or duplicate beginner guide.",
   "keywordEvidence": {
     "measured": false,
@@ -188,10 +188,10 @@
     {
       "request": {
         "op": "render",
-        "source": "tyaha",
+        "source": "haasnu",
         "mode": 0
       },
-      "expectedText": "त्यहा"
+      "expectedText": "हास्नु"
     },
     {
       "request": {
@@ -199,7 +199,7 @@
         "source": "paanch",
         "mode": 0
       },
-      "expectedText": "पान्च"
+      "expectedText": "पाँच"
     },
     {
       "request": {
@@ -215,7 +215,7 @@
         "source": "yaha",
         "mode": 0
       },
-      "expectedText": "यह"
+      "expectedText": "यहाँ"
     },
     {
       "request": {
@@ -223,7 +223,7 @@
         "source": "yahan",
         "mode": 0
       },
-      "expectedText": "यहन"
+      "expectedText": "यहाँ"
     },
     {
       "request": {
@@ -290,7 +290,7 @@
       ],
       [
         "More chandrabindu words you can type",
-        "Schmidt's A Practical Dictionary of Modern Nepali spells each word below with chandrabindu, and the pad writes the mark when you type the Roman spelling shown. Keep to that spelling: tyahan gives त्यहाँ, but tyaha gives त्यहा without the mark.",
+        "Schmidt's A Practical Dictionary of Modern Nepali spells each word below with chandrabindu, and the pad writes the mark when you type the Roman spelling shown. Keep to that spelling: haansnu gives हाँस्नु, but haasnu gives हास्नु without the mark.",
         {
           "examples": [
             [
@@ -336,7 +336,7 @@
       ],
       [
         "What to do when the mark is missing",
-        "Some common words come out without chandrabindu. In the current pad daant gives दान्त instead of दाँत, paanch gives पान्च instead of पाँच, saanp gives सान्प instead of साँप and yaha gives यह instead of यहाँ. In our check their suggestion lists did not offer the correct form, and yahan or yahaan gives यहन or यहान. To keep the right spelling, copy the Devanagari word from a dictionary or from this page and paste it into the Roman box. The pad leaves Devanagari unchanged and still converts the Roman words around it.",
+        "Some common words come out without chandrabindu. In the current pad daant gives दान्त instead of दाँत and saanp gives सान्प instead of साँप. In our check their suggestion lists did not offer the correct form. yaha and yahan give यहाँ, but yahaan gives यहान. To keep the right spelling, copy the Devanagari word from a dictionary or from this page and paste it into the Roman box. The pad leaves Devanagari unchanged and still converts the Roman words around it.",
         {
           "examples": [
             [
@@ -457,7 +457,7 @@
       ],
       [
         "टाइप गर्न सकिने थप चन्द्रबिन्दु शब्द",
-        "Schmidt को A Practical Dictionary of Modern Nepali मा तलका सबै शब्द चन्द्रबिन्दुसहित लेखिएका छन्। देखाइएको रोमन हिज्जे लेख्दा प्याडले चिह्नसहित शब्द लेख्छ। हिज्जे त्यही राख्नुहोस्: tyahan लेख्दा त्यहाँ आउँछ, तर tyaha लेख्दा चिह्नबिनाको त्यहा आउँछ।",
+        "Schmidt को A Practical Dictionary of Modern Nepali मा तलका सबै शब्द चन्द्रबिन्दुसहित लेखिएका छन्। देखाइएको रोमन हिज्जे लेख्दा प्याडले चिह्नसहित शब्द लेख्छ। हिज्जे त्यही राख्नुहोस्: haansnu लेख्दा हाँस्नु आउँछ, तर haasnu लेख्दा चिह्नबिनाको हास्नु आउँछ।",
         {
           "examples": [
             [
@@ -503,7 +503,7 @@
       ],
       [
         "चिह्न छुटेमा के गर्ने",
-        "केही चलनचल्तीका शब्दमा चन्द्रबिन्दु आउँदैन। हालको प्याडमा daant लेख्दा दाँतको सट्टा दान्त, paanch लेख्दा पाँचको सट्टा पान्च, saanp लेख्दा साँपको सट्टा सान्प र yaha लेख्दा यहाँको सट्टा यह आउँछ। हाम्रो जाँचमा यिनका सुझावमा पनि सही रूप थिएन, र yahan वा yahaan लेख्दा यहन वा यहान आयो। सही हिज्जे राख्न शब्दकोश वा यही पेजबाट देवनागरी शब्द कपी गरेर रोमन बाकसमा पेस्ट गर्नुहोस्। प्याडले देवनागरी शब्द जस्ताको तस्तै राख्छ र वरपरका रोमन शब्द नेपालीमा बदल्छ।",
+        "केही चलनचल्तीका शब्दमा चन्द्रबिन्दु आउँदैन। हालको प्याडमा daant लेख्दा दाँतको सट्टा दान्त र saanp लेख्दा साँपको सट्टा सान्प आउँछ। हाम्रो जाँचमा यिनका सुझावमा पनि सही रूप थिएन। yaha वा yahan लेख्दा यहाँ आउँछ, तर yahaan लेख्दा यहान आउँछ। सही हिज्जे राख्न शब्दकोश वा यही पेजबाट देवनागरी शब्द कपी गरेर रोमन बाकसमा पेस्ट गर्नुहोस्। प्याडले देवनागरी शब्द जस्ताको तस्तै राख्छ र वरपरका रोमन शब्द नेपालीमा बदल्छ।",
         {
           "examples": [
             [
@@ -579,12 +579,12 @@
   },
   "editorialReview": {
     "skill": "humanizer",
-    "reviewedOn": "2026-11-25",
+    "reviewedOn": "2026-11-29",
     "languages": [
       "en",
       "ne"
     ],
-    "pass": "2026-11-18 pass retained for unchanged sections. 2026-11-25 pass on the revised prose in both languages: cut a 'Here is a list of' run-up, the staged 'It is important to note that' lead-in (it also overstated 'only when'), a sentence describing what the list contains, 'The solution is simple:' and the closer 'That way, your spelling stays correct.'; rewrote the description to drop 'easily' and the three-verb sequence. Matching Nepali cuts (ध्यान दिनुपर्ने कुरा के हो भने, सूचीमा ... छन्, उपाय सजिलो छ, यसरी ... सही रहन्छ, सजिलै). Rechecked dashes, contrasts and closers; the 'X instead of Y' lines state expected versus actual output and stay. Examples, checks, URLs and metadata unchanged by the pass. AI editorial pass, not human authorship or expert review."
+    "pass": "2026-11-18 pass retained for unchanged sections. 2026-11-25 pass on the revised prose in both languages: cut a 'Here is a list of' run-up, the staged 'It is important to note that' lead-in (it also overstated 'only when'), a sentence describing what the list contains, 'The solution is simple:' and the closer 'That way, your spelling stays correct.'; rewrote the description to drop 'easily' and the three-verb sequence. Matching Nepali cuts (ध्यान दिनुपर्ने कुरा के हो भने, सूचीमा ... छन्, उपाय सजिलो छ, यसरी ... सही रहन्छ, सजिलै). Rechecked dashes, contrasts and closers; the 'X instead of Y' lines state expected versus actual output and stay. Examples, checks, URLs and metadata unchanged by the pass. AI editorial pass, not human authorship or expert review. 2026-11-29 revision: paanch, tyaha, yaha and yahan now write the mark, so those failing examples were removed or corrected and checked against the current engine, in both languages. This is an AI editing pass, not human or expert review."
   },
-  "modified": "2026-11-25"
+  "modified": "2026-11-29"
 }

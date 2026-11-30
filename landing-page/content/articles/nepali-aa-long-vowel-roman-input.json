@@ -5,7 +5,7 @@
   "published": "2026-11-23",
   "primaryQuery": "when to type aa for आ in Roman Nepali typing",
   "searchIntent": "Get the long vowel आ right when typing Nepali in Roman letters: know when a single a is enough, when aa is needed, and what to do when one spelling can be two words.",
-  "originalValue": "Thirty current-engine checks, with every sentence and single word also typed key by key in the real pad in both locales with Copy and clipboard readback. Findings shown: aa writes आ and a final single a is dropped in words the pad does not know (jhola झोल, jholaa झोला); casual one-a spellings work only for known words (khana, nam, kam) while bajar and kera lose their आ and sag and mama stay Roman in Nepali + EN; doubling only one a gives another real word (tara तर, taara तार, taaraa तारा; khaana खान; chhaata छात); two common words go wrong when doubled (bhaat भाट, haami हामि); and kam gives काम first, with कम picked from the suggestion bar (clicked in the pad: पैसा कम छ।). No spelling rule, dictionary coverage or spell-check feature is claimed.",
+  "originalValue": "Thirty current-engine checks, with every sentence and single word also typed key by key in the real pad in both locales with Copy and clipboard readback. Findings shown: aa writes आ and a final single a is dropped in words the pad does not know (jhola झोल, jholaa झोला); casual one-a spellings work only for known words (khana, nam, kam) while gajar loses its आ and sag and mama stay Roman in Nepali + EN; doubling only one a gives another real word (tara तर, taara तार, taaraa तारा; khaana खान; chhaata छात); two common words go wrong when doubled (bhaat भाट, haami हामि); and kam gives काम first, with कम picked from the suggestion bar (clicked in the pad: पैसा कम छ।). No spelling rule, dictionary coverage or spell-check feature is claimed.",
   "overlapReview": "The typing guide and the mixed-language article each explain in a short passage that pani offers पानी and पनि and that a suggestion applies to one occurrence; the Romanized-keyboard article mentions the same pair once. None explains the a/aa rule, the dropped final a, half-doubled spellings or doubled spellings that go wrong. The short and long vowels article covers only ि/ी and ु/ू and is linked here. The practice article has one missing-ा repair (bihan) without a rule. This page takes over the queued pani candidate: pani/paani appears as one line with a link to the mixed-language article rather than a second walkthrough. The dental-retroflex candidate (त/ट) stays separate and held. Broad tool and beginner intent stay on the homepage and guide.",
   "keywordEvidence": {
     "measured": false,
@@ -32,7 +32,7 @@
   "exampleContexts": [
     "maternal uncle visiting",
     "cloth bag",
-    "buying greens and bananas",
+    "buying greens and carrots",
     "dinner is ready",
     "stars at night",
     "umbrella",
@@ -99,34 +99,34 @@
     {
       "request": {
         "op": "render",
-        "source": "bajar",
+        "source": "gajar",
         "mode": 0
       },
-      "expectedText": "बजर"
+      "expectedText": "गजर"
     },
     {
       "request": {
         "op": "render",
-        "source": "bajaar",
+        "source": "gaajar",
         "mode": 0
       },
-      "expectedText": "बजार"
+      "expectedText": "गाजर"
     },
     {
       "request": {
         "op": "render",
-        "source": "sag ra kera kinnu.",
+        "source": "sag ra gajar kinnu.",
         "mode": 0
       },
-      "expectedText": "sag र केर किन्नु।"
+      "expectedText": "sag र गजर किन्नु।"
     },
     {
       "request": {
         "op": "render",
-        "source": "saag ra keraa kinnu.",
+        "source": "saag ra gaajar kinnu.",
         "mode": 0
       },
-      "expectedText": "साग र केरा किन्नु।"
+      "expectedText": "साग र गाजर किन्नु।"
     },
     {
       "request": {
@@ -287,7 +287,7 @@
   "en": {
     "title": "When to type aa for आ in Roman Nepali typing | NepType",
     "heading": "When to type aa for आ: खाना, मामा and तारा with Roman input",
-    "description": "In NepType, aa writes आ and a single a writes अ. See why bajar and khaana come out short, how tara, taara and taaraa differ, and how to pick कम when kam gives काम.",
+    "description": "In NepType, aa writes आ and a single a writes अ. See why gajar and khaana come out short, how tara, taara and taaraa differ, and how to pick कम when kam gives काम.",
     "sections": [
       [
         "aa writes आ and a single a writes अ",
@@ -325,7 +325,7 @@
       ],
       [
         "Common words work with one a; less common words lose their आ",
-        "Words the pad knows come out right with one a: khana pakyo. gives खाना पक्यो।, nam gives नाम and kam gives काम. Less common words lose their आ. bajar gave बजर, and sag ra kera kinnu. gave sag र केर किन्नु।. In Nepali + EN mode a spelling the pad does not recognise as Nepali can stay in Roman letters, as sag did here and mama did in aaja mama aaunuhunchha. With aa in each place, saag ra keraa kinnu. gives साग र केरा किन्नु।. When a word comes out short or stays in Roman letters, add the missing a.",
+        "Words the pad knows come out right with one a: khana pakyo. gives खाना पक्यो।, nam gives नाम and kam gives काम. Less common words lose their आ. gajar gave गजर, and sag ra gajar kinnu. gave sag र गजर किन्नु।. In Nepali + EN mode a spelling the pad does not recognise as Nepali can stay in Roman letters, as sag did here and mama did in aaja mama aaunuhunchha. With aa in each place, saag ra gaajar kinnu. gives साग र गाजर किन्नु।. When a word comes out short or stays in Roman letters, add the missing a.",
         {
           "examples": [
             [
@@ -333,12 +333,12 @@
               "खाना पक्यो।"
             ],
             [
-              "sag ra kera kinnu.",
-              "sag र केर किन्नु।"
+              "sag ra gajar kinnu.",
+              "sag र गजर किन्नु।"
             ],
             [
-              "saag ra keraa kinnu.",
-              "साग र केरा किन्नु।"
+              "saag ra gaajar kinnu.",
+              "साग र गाजर किन्नु।"
             ]
           ],
           "links": [
@@ -410,7 +410,7 @@
   "ne": {
     "title": "रोमनबाट नेपाली लेख्दा आ का लागि aa कहिले लेख्ने | NepType",
     "heading": "आ का लागि aa कहिले लेख्ने: रोमनबाट खाना, मामा र तारा",
-    "description": "NepType मा aa ले आ र एउटा a ले अ लेख्छ। bajar र khaana किन छोटो आउँछन्, tara, taara र taaraa मा के फरक छ, र kam लेख्दा काम आए कम कसरी रोज्ने, हेर्नुहोस्।",
+    "description": "NepType मा aa ले आ र एउटा a ले अ लेख्छ। gajar र khaana किन छोटो आउँछन्, tara, taara र taaraa मा के फरक छ, र kam लेख्दा काम आए कम कसरी रोज्ने, हेर्नुहोस्।",
     "sections": [
       [
         "aa लेख्दा आ, एउटा a लेख्दा अ",
@@ -448,7 +448,7 @@
       ],
       [
         "चलनचल्तीका शब्द एउटा a ले आउँछन्, अरूमा आ हराउँछ",
-        "प्याडले चिनेका शब्द एउटा a लेख्दा पनि ठीक आउँछन्: khana pakyo. लेख्दा खाना पक्यो। आउँछ, nam लेख्दा नाम र kam लेख्दा काम। कम चल्ने शब्दमा भने आ हराउँछ। bajar लेख्दा बजर आयो, र sag ra kera kinnu. लेख्दा sag र केर किन्नु। आयो। Nepali + EN मोडमा प्याडले नेपाली भनेर नचिनेको हिज्जे रोमनमै रहन सक्छ; यहाँ sag रह्यो, र aaja mama aaunuhunchha. मा mama। हरेक आ मा aa राखेर saag ra keraa kinnu. लेख्दा साग र केरा किन्नु। आउँछ। शब्द छोटो आयो वा रोमनमै रह्यो भने छुटेको a थप्नुहोस्।",
+        "प्याडले चिनेका शब्द एउटा a लेख्दा पनि ठीक आउँछन्: khana pakyo. लेख्दा खाना पक्यो। आउँछ, nam लेख्दा नाम र kam लेख्दा काम। कम चल्ने शब्दमा भने आ हराउँछ। gajar लेख्दा गजर आयो, र sag ra gajar kinnu. लेख्दा sag र गजर किन्नु। आयो। Nepali + EN मोडमा प्याडले नेपाली भनेर नचिनेको हिज्जे रोमनमै रहन सक्छ; यहाँ sag रह्यो, र aaja mama aaunuhunchha. मा mama। हरेक आ मा aa राखेर saag ra gaajar kinnu. लेख्दा साग र गाजर किन्नु। आउँछ। शब्द छोटो आयो वा रोमनमै रह्यो भने छुटेको a थप्नुहोस्।",
         {
           "examples": [
             [
@@ -456,12 +456,12 @@
               "खाना पक्यो।"
             ],
             [
-              "sag ra kera kinnu.",
-              "sag र केर किन्नु।"
+              "sag ra gajar kinnu.",
+              "sag र गजर किन्नु।"
             ],
             [
-              "saag ra keraa kinnu.",
-              "साग र केरा किन्नु।"
+              "saag ra gaajar kinnu.",
+              "साग र गाजर किन्नु।"
             ]
           ],
           "links": [
@@ -532,11 +532,12 @@
   },
   "editorialReview": {
     "skill": "humanizer",
-    "reviewedOn": "2026-11-23",
+    "reviewedOn": "2026-11-29",
     "languages": [
       "en",
       "ne"
     ],
-    "pass": "Humanizer pass on 2026-11-23 over the first draft, both languages (draft kept in the run report). Marked tells in English: the staged heading opener 'The simple rule:'; the not-X-but-Y line 'It is not enough to remember this for one letter; it applies to every आ'; the unsupported 'Many people write'; the staging sentence 'Less common words are a different story'; the short emphatic 'The a at the end of the word matters too.' followed by a bare instruction; 'actually'; the filler contrast 'and aa cannot help there'; 'works the other way round'; and the generic closer 'The pad does not check your spelling, so read the output once before you copy', the same closing shape as earlier articles. In Nepali the matching सजिलो नियम opener, the मात्र होइन contrast, धेरै जनाले, कुरा भने अर्कै छ, महत्त्वपूर्ण छ, वास्तवमा, उल्टो हुन्छ and the प्याडले हिज्जे जाँच्दैन closer. Rewrites: each staged line replaced by the result it introduced; the dropped final a is now scoped to words the pad does not know; the Roman-letters sentence now says what was observed (a spelling not recognised as Nepali) instead of 'a short spelling'; an explicit instruction to return to the usual spelling was added from the bhaat/bhat result already in the draft; the closer became a specific check for a missing ा. Reread both versions for equal instructions. Examples, links, checks and research are identical between draft and final. This is an AI editing pass, not human or expert review."
-  }
+    "pass": "Humanizer pass on 2026-11-23 over the first draft, both languages (draft kept in the run report). Marked tells in English: the staged heading opener 'The simple rule:'; the not-X-but-Y line 'It is not enough to remember this for one letter; it applies to every आ'; the unsupported 'Many people write'; the staging sentence 'Less common words are a different story'; the short emphatic 'The a at the end of the word matters too.' followed by a bare instruction; 'actually'; the filler contrast 'and aa cannot help there'; 'works the other way round'; and the generic closer 'The pad does not check your spelling, so read the output once before you copy', the same closing shape as earlier articles. In Nepali the matching सजिलो नियम opener, the मात्र होइन contrast, धेरै जनाले, कुरा भने अर्कै छ, महत्त्वपूर्ण छ, वास्तवमा, उल्टो हुन्छ and the प्याडले हिज्जे जाँच्दैन closer. Rewrites: each staged line replaced by the result it introduced; the dropped final a is now scoped to words the pad does not know; the Roman-letters sentence now says what was observed (a spelling not recognised as Nepali) instead of 'a short spelling'; an explicit instruction to return to the usual spelling was added from the bhaat/bhat result already in the draft; the closer became a specific check for a missing ा. Reread both versions for equal instructions. Examples, links, checks and research are identical between draft and final. This is an AI editing pass, not human or expert review. 2026-11-29 revision: bajar and kera now convert correctly, so the examples use gajar and gaajar, checked against the current engine. Only example words changed in both languages. This is an AI editing pass, not human or expert review."
+  },
+  "modified": "2026-11-29"
 }
