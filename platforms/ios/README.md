@@ -2,7 +2,9 @@
 
 All current builds use the standalone Roman Nepali v2 + pilot dictionary through the shared Rust engine. The old per-source Nepali dictionaries are removed. See [migration details](../../docs/DICTIONARY_MIGRATION.md) for the pack size and known vocabulary regressions. Historical test results below predate this data replacement.
 
-**Current behavior:** The security-review section at the end supersedes earlier dated experiment descriptions. The production proxy now pauses when ownership is uncertain; earlier descriptions of committing on callbacks are historical.
+**Keyboard behavior since 0.1.1:** see [Responsive keyboard (0.1.1)](#responsive-keyboard-011). Where older sections describe asynchronous lookup, per-key redraws, generation guards, paused input or Space keeping Roman text, that section replaces them.
+
+**Earlier behavior:** The security-review section at the end supersedes earlier dated experiment descriptions. The production proxy now pauses when ownership is uncertain; earlier descriptions of committing on callbacks are historical.
 
 This project builds a container and an iOS custom-keyboard extension with the same shared Rust engine and embedded dictionary as the Mac prototype. Roman text is displayed as marked text; tap a candidate to select it, then use Space or Return to commit it. The selected candidate is highlighted while the text remains Roman until acceptance. Delete restores the exact Roman token while a preview is active; without a preview, Space commits the original. The language toggle switches to literal English. It does not request Full Access. No keyboard has been installed or enabled, and its behavior in a real host has not been verified; it is not production-ready.
 
@@ -112,3 +114,13 @@ includes the native keyboard layout updates and canonical shared engine/dictiona
 Build 3 sets the installed app display name to exactly `NepType`. The App Store
 Connect/TestFlight listing was also renamed to `NepType`; the registered bundle
 identifiers stay stable for existing testers.
+
+## Responsive keyboard (0.1.1)
+
+Keys are created once and stay on screen. A keystroke calls the engine once and `InputSession` caches the reply; earlier builds made about 95 engine calls and two full redraws per letter, and dropped a touch whose key was redrawn. `KeyGridView` owns all key touches: gaps go to the nearest key, a second finger completes the first letter, and Delete repeats while held.
+
+Space and Return insert the highlighted suggestion, which is the engine's first choice; the Roman spelling is always the first slot. Tapping a suggestion inserts it with a space. Double-tap Shift locks capitals, and a double space after a word types "। " in Nepali or ". " in Latin text. The engine keeps some words in Roman by default (for example "office").
+
+Input never pauses. When the host reports a change that is not an echo of our own edit, the Roman word is left in place with `unmarkText`, which writes no characters, and typing continues as a new word. A word is never written to a different editor, document or protected field. Apple's in-process proxy excludes marked text from the surrounding context and echoes a commit within about 30 ms. A word and its following space must be one `insertText`: with the real proxy a separate space landed before the word.
+
+`Tests/SimulatorHost/run.sh` covers 102 checks, including fake multi-touch and a speed check. On an iPhone 17 simulator the median tap took 2.2 ms including layout and commit. The controller was also driven through UIKit's real document proxy as a `UITextView` and `UITextField` input controller. Physical-device timing and other apps' editors remain unmeasured.

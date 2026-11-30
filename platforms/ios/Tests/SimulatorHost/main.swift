@@ -8,8 +8,7 @@ final class ViewEditor: NepTypeDocumentEditing {
     var contextAfter: String? { if hideContext { return nil }; let s = view.text as NSString; return s.substring(from: NSMaxRange(view.selectedRange)) }
     let documentIdentifier: UUID?
     init(_ view: UITextView, documentIdentifier: UUID? = UUID()) { self.view = view; self.documentIdentifier = documentIdentifier }
-    func ownsSelectionSource(_ input: UITextInput?) -> Bool { (input as AnyObject?) === view }
-    func setMarkedText(_ text: String, selectedRange: NSRange) { markedWrites += 1; view.setMarkedText(text, selectedRange: selectedRange) }
+    func setMarkedText(_ text: String, selectedRange: NSRange) { markedWrites += 1;  view.setMarkedText(text, selectedRange: selectedRange) }
     func unmarkText() { view.unmarkText() }
     func insertText(_ text: String) { view.insertText(text) }
     func deleteBackward() { view.deleteBackward() }
@@ -21,449 +20,255 @@ final class ViewEditor: NepTypeDocumentEditing {
     }
 }
 
-@main final class HostApp: UIResponder, UIApplicationDelegate {
+/// UIKit has no public way to synthesize touches; the key grid only reads these.
+final class FakeTouch: UITouch {
+    private let point: CGPoint
+    private let root: UIView
+    private let time: TimeInterval
+    init(_ point: CGPoint, in root: UIView) { self.point = point; self.root = root; time = ProcessInfo.processInfo.systemUptime; super.init() }
+    override func location(in view: UIView?) -> CGPoint { root.convert(point, to: view) }
+    override var timestamp: TimeInterval { time }
+}
+
+@main final class TestApp: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        configuration.delegateClass = HostScene.self
+        return configuration
+    }
+}
+
+final class HostScene: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        let window = UIWindow(frame: UIScreen.main.bounds)
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        let window = UIWindow(windowScene: scene as! UIWindowScene)
         let host = UIViewController(); host.overrideUserInterfaceStyle = .dark; host.view.backgroundColor = .systemBackground
         let text = UITextView(frame: CGRect(x: 20, y: 90, width: 340, height: 180)); text.font = .systemFont(ofSize: 24)
+        text.inputView = UIView(); text.autocorrectionType = .no
         host.view.addSubview(text)
-        let keyboard = KeyboardViewController(); keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testEditor = ViewEditor(text)
-        host.addChild(keyboard); keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 300); host.view.addSubview(keyboard.view); keyboard.didMove(toParent: host)
+        let keyboard = KeyboardViewController(); keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testEditor = ViewEditor(text); keyboard.testOwnEditGrace = 0
+        keyboard.testLiteralField = false
+        host.addChild(keyboard); keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 271); host.view.addSubview(keyboard.view); keyboard.didMove(toParent: host)
         window.rootViewController = host; window.makeKeyAndVisible(); self.window = window
         text.becomeFirstResponder()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.run(keyboard, text) }
-        return true
     }
+
     func run(_ keyboard: KeyboardViewController, _ text: UITextView) {
         var results: [String: Bool] = [:]
-        func find(_ label: String, in view: UIView) -> UIButton? {
+        var metrics: [String: Double] = [:]
+        let view = keyboard.view!
+        func find(_ label: String, in view: UIView = keyboard.view) -> UIButton? {
             if let b = view as? UIButton, b.accessibilityLabel == label { return b }
             return view.subviews.lazy.compactMap { find(label, in: $0) }.first
         }
-        func command(_ label: String, in root: UIView) -> (UIButton, UIAction)? {
+        func command(_ label: String, in root: UIView = keyboard.view) -> (UIButton, UIAction)? {
             if let button = root as? UIButton, let action = button.menu?.children.compactMap({ $0 as? UIAction }).first(where: { $0.title == label }) { return (button, action) }
             return root.subviews.lazy.compactMap { command(label, in: $0) }.first
         }
         func press(_ label: String) {
-            if let button = find(label, in: keyboard.view) { button.sendActions(for: .touchUpInside) }
-            else if let (button, action) = command(label, in: keyboard.view) { button.sendAction(action) }
+            if let button = find(label) { button.sendActions(for: .touchUpInside) }
+            else if let (button, action) = command(label) { button.sendAction(action) }
             else { results["missing_" + label] = false }
         }
-        func visiblySelected(_ button: UIButton?) -> Bool {
-            guard let button, let fill = button.backgroundColor else { return false }
-            return button.accessibilityTraits.contains(.selected)
-                && fill.resolvedColor(with: keyboard.traitCollection).cgColor.alpha > 0.9
-        }
         func write(_ string: String) { for char in string { press(String(char)) } }
-        func textIs(_ name: String, _ expected: String) { results[name] = text.text == expected }
-        // A queued key from a prior render must not affect the current word.
-        if let staleSpace = find("Space", in: keyboard.view) {
-            press("m")
-            staleSpace.sendActions(for: .touchUpInside)
-            textIs("stale_space_does_not_commit_new_word", "m")
-            press("Delete")
-        } else { results["stale_space_does_not_commit_new_word"] = false }
-
-        results["language_accessibility_state_nepali"] = find("Switch language", in: keyboard.view)?.accessibilityValue == "Nepali"
-        results["shift_accessibility_state_off"] = find("Shift", in: keyboard.view)?.accessibilityValue == "Off"
-        press("Shift")
-        results["shift_accessibility_state_on"] = find("Shift", in: keyboard.view)?.accessibilityValue == "On"
-        press("Shift")
-        func buttonsFit(_ width: CGFloat) -> Bool {
-            keyboard.view.frame = CGRect(x: 0, y: 340, width: width, height: 300)
-            keyboard.view.setNeedsLayout(); keyboard.view.layoutIfNeeded()
-            func allButtons(_ view: UIView) -> [UIButton] {
-                (view as? UIButton).map { [$0] } ?? view.subviews.flatMap(allButtons)
-            }
-            return allButtons(keyboard.view).allSatisfy { button in
-                let rect = button.convert(button.bounds, to: keyboard.view)
-                return rect.minX >= -1 && rect.maxX <= width + 1 && rect.width > 0
-            }
+        func check(_ name: String, _ passed: Bool) { results[name] = passed }
+        func textIs(_ name: String, _ expected: String) {
+            check(name, text.text == expected)
+            if text.text != expected { print("FAIL \(name): '\(text.text ?? "")' expected '\(expected)'") }
         }
-        results["controls_fit_narrow_width"] = buttonsFit(320)
-        results["controls_fit_wide_width"] = buttonsFit(430)
-        for width in [CGFloat(320), 393, 430] {
-            _ = buttonsFit(width)
-            guard let q = find("q", in: keyboard.view), let a = find("a", in: keyboard.view),
-                  let s = find("s", in: keyboard.view), let z = find("z", in: keyboard.view),
-                  let x = find("x", in: keyboard.view), let space = find("Space", in: keyboard.view),
-                  let shift = find("Shift", in: keyboard.view), let backspace = find("Delete", in: keyboard.view),
-                  let numbers = find("Numbers and symbols", in: keyboard.view), let enter = find("Return", in: keyboard.view) else { results["native_layout_\(Int(width))"] = false; continue }
-            func rect(_ v: UIView) -> CGRect { v.convert(v.bounds, to: keyboard.view) }
-            let pitch = rect(s).minX - rect(a).minX
-            results["home_row_half_key_stagger_\(Int(width))"] = abs(rect(a).minX - rect(q).minX - pitch / 2) < 0.5
-            results["letter_keys_same_width_\(Int(width))"] = abs(q.bounds.width - a.bounds.width) < 0.5 && abs(q.bounds.width - z.bounds.width) < 0.5
-            results["third_row_centered_\(Int(width))"] = abs((rect(z).midX + rect(x).midX + 5 * pitch) / 2 - width / 2) < 0.5
-            results["spacebar_is_largest_\(Int(width))"] = space.bounds.width > numbers.bounds.width * 1.6 && space.bounds.width > enter.bounds.width * 1.6
-            results["shift_delete_align_\(Int(width))"] = abs(rect(shift).minY - rect(backspace).minY) < 0.5 && abs(rect(shift).minX - rect(q).minX) < 0.5
-            results["numbers_space_return_baseline_\(Int(width))"] = abs(rect(space).midY - rect(numbers).midY) < 0.5 && abs(rect(space).midY - rect(enter).midY) < 0.5
-            results["no_extra_bottom_punctuation_\(Int(width))"] = find("Comma", in: keyboard.view) == nil && find("Period", in: keyboard.view) == nil
-            results["cursor_controls_in_options_\(Int(width))"] = find("Move cursor left", in: keyboard.view) == nil && command("Move cursor left", in: keyboard.view) != nil
+        func clear(_ value: String = "") {
+            keyboard.testReset(); text.unmarkText()
+            text.text = value; text.selectedRange = NSRange(location: (value as NSString).length, length: 0)
+            keyboard.testReset()
         }
-        keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 271)
-        keyboard.view.setNeedsLayout(); keyboard.view.layoutIfNeeded()
+        func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
+        func size(_ width: CGFloat) { view.frame = CGRect(x: 0, y: 340, width: width, height: 271); view.setNeedsLayout(); view.layoutIfNeeded(); descendants(view).forEach { $0.layoutIfNeeded() } }
+        func rect(_ v: UIView) -> CGRect { v.convert(v.bounds, to: view) }
+        func fits(_ width: CGFloat) -> Bool {
+            size(width)
+            return descendants(view).compactMap { $0 as? UIButton }.filter { !$0.isHidden }.allSatisfy { rect($0).minX >= -1 && rect($0).maxX <= width + 1 && rect($0).width > 0 }
+        }
         func capture(_ name: String) {
-            keyboard.view.setNeedsLayout(); keyboard.view.layoutIfNeeded()
-            let preview = UIGraphicsImageRenderer(size: keyboard.view.bounds.size).image { _ in keyboard.view.drawHierarchy(in: keyboard.view.bounds, afterScreenUpdates: true) }
-            try? preview.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + name))
+            size(view.bounds.width)
+            let image = UIGraphicsImageRenderer(size: view.bounds.size).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
+            try? image.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + name))
         }
-        keyboard.view.frame = CGRect(x: 0, y: 340, width: 440, height: 271)
-        capture("neptype-native-keyboard-dark.png")
-        press("Shift")
-        capture("neptype-native-keyboard-shift.png")
-        press("Shift")
-        keyboard.overrideUserInterfaceStyle = .light
-        capture("neptype-native-keyboard-light.png")
-        results["light_appearance_uses_dark_key_labels"] = (find("q", in: keyboard.view) ?? find("Q", in: keyboard.view))?.titleColor(for: .normal)?.resolvedColor(with: keyboard.traitCollection) == UIColor.black
-        keyboard.overrideUserInterfaceStyle = .unspecified
-        keyboard.testResetAfterHostResolution()
-        keyboard.testAutoCapitalization = .sentences
-        keyboard.textDidChange(nil)
-        results["host_sentence_capitalization"] = find("Q", in: keyboard.view) != nil
-        press("Shift")
-        results["shift_can_override_sentence_capitalization"] = find("q", in: keyboard.view) != nil
-        press("Shift"); press("N"); press("a")
-        textIs("sentence_capitalization_types_only_first_uppercase", "Na")
-        text.unmarkText(); keyboard.testResetAfterHostResolution()
-        text.text = ""; text.selectedRange = NSRange(location: 0, length: 0)
-        keyboard.testAutoCapitalization = UITextAutocapitalizationType.none
-        keyboard.textDidChange(nil)
-        keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 271)
-        write("ma"); textIs("roman_marked", "ma")
-        // The live controller now computes candidates away from the UI thread.
-        // Poll rather than sleeping for a fixed index load time.
-        let deadline = Date().addingTimeInterval(10)
-        var staleCheckDone = false
-        func continueWhenReady() {
-            if find("Choose म", in: keyboard.view) == nil && Date() < deadline {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { continueWhenReady() }
-                return
-            }
-            results["async_candidate_arrived"] = find("Choose म", in: keyboard.view) != nil
-        if !staleCheckDone {
-            let frame = keyboard.view.frame
-            keyboard.view.frame = CGRect(x: 0, y: 340, width: 440, height: 271)
-            capture("neptype-native-keyboard-suggestions.png")
-            results["three_prediction_slots"] = find("Choose ma", in: keyboard.view)?.superview?.subviews.filter { $0 is UIButton }.count == 3
-            keyboard.view.frame = frame
-            keyboard.view.setNeedsLayout(); keyboard.view.layoutIfNeeded()
+        let grid = descendants(view).first { String(describing: type(of: $0)).contains("KeyGridView") }!
+        func down(_ point: CGPoint) -> FakeTouch { let t = FakeTouch(point, in: view); grid.touchesBegan([t], with: nil); return t }
+        func down(_ label: String) -> FakeTouch { if find(label) == nil { print("FAIL missing key \(label)"); fflush(stdout); exit(1) }; return down(CGPoint(x: rect(find(label)!).midX, y: rect(find(label)!).midY)) }
+        func up(_ touch: FakeTouch) { grid.touchesEnded([touch], with: nil) }
+        func tap(_ label: String) { up(down(label)) }
+        func popup() -> UIView? { descendants(view).first { String(describing: type(of: $0)).contains("KeyPopup") && !$0.isHidden } }
+        func first(_ word: String) -> String { var s = InputSession(); _ = s.append(word); return s.candidates.first ?? "" }
 
-            let original = find("Choose ma", in: keyboard.view)
-            results["original_visibly_selected_by_default"] = visiblySelected(original) && original?.accessibilityValue == "Original selected"
+        // Layout
+        check("controls_fit_narrow_width", fits(320)); check("controls_fit_wide_width", fits(430))
+        for width in [CGFloat(320), 393, 430] {
+            size(width)
+            let q = find("q")!, a = find("a")!, s = find("s")!, z = find("z")!, x = find("x")!, space = find("Space")!, shift = find("Shift")!, delete = find("Delete")!, numbers = find("Numbers and symbols")!, enter = find("Return")!
+            let pitch = rect(s).minX - rect(a).minX, n = "_\(Int(width))"
+            check("home_row_stagger" + n, abs(rect(a).minX - rect(q).minX - pitch / 2) < 0.5)
+            check("letter_keys_same_width" + n, abs(q.bounds.width - a.bounds.width) < 0.5 && abs(q.bounds.width - z.bounds.width) < 0.5)
+            check("third_row_centered" + n, abs((rect(z).midX + rect(x).midX + 5 * pitch) / 2 - width / 2) < 0.5)
+            check("spacebar_is_largest" + n, space.bounds.width > numbers.bounds.width * 1.6 && space.bounds.width > enter.bounds.width * 1.6)
+            check("shift_delete_align" + n, abs(rect(shift).minY - rect(delete).minY) < 0.5 && abs(rect(shift).minX - rect(q).minX) < 0.5)
+            check("bottom_row_aligned" + n, abs(rect(space).midY - rect(numbers).midY) < 0.5 && abs(rect(space).midY - rect(enter).midY) < 0.5)
         }
-            if !staleCheckDone, let old = find("Choose म", in: keyboard.view) {
-                press("n") // change the token before delivering the queued old tap
-                old.sendActions(for: .touchUpInside)
-                textIs("stale_candidate_tap_does_not_rewrite_new_token", "man")
-                let pageDeadline = Date().addingTimeInterval(10)
-                func checkPages() {
-                    guard let (_, more) = command("More suggestions", in: keyboard.view) else {
-                        if Date() < pageDeadline { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { checkPages() }; return }
-                        results["candidate_page_available"] = false
-                        press("Delete"); staleCheckDone = true; continueWhenReady(); return
-                    }
-                    results["candidate_page_available"] = more.subtitle == "Page 1 of 3"
-                    results["paged_controls_fit_narrow_width"] = buttonsFit(320)
-                    let pageControls = ["Choose man", "Choose मन"]
-                    results["paged_controls_minimum_width_320"] = pageControls.allSatisfy { label in
-                        guard let button = find(label, in: keyboard.view) else { return false }
-                        return button.bounds.width >= 44
-                    }
-                    keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 300)
-                    let oldPageChoice = find("Choose मन", in: keyboard.view)
-                    press("Choose मन")
-                    results["first_page_preview_selected"] = find("Choose मन", in: keyboard.view)?.accessibilityValue == "Selected preview"
-                    press("More suggestions")
-                    results["candidate_page_advances"] = command("More suggestions", in: keyboard.view)?.1.subtitle == "Page 2 of 3"
-                    results["original_available_on_second_page"] = find("Choose man", in: keyboard.view) != nil
-                    results["previous_page_accessibility"] = command("Previous suggestions", in: keyboard.view)?.1.subtitle == "Page 2 of 3"
-                    oldPageChoice?.sendActions(for: .touchUpInside)
-                    let oldPrevious = command("Previous suggestions", in: keyboard.view)
-                    press("Previous suggestions")
-                    results["candidate_page_reverses"] = command("More suggestions", in: keyboard.view)?.1.subtitle == "Page 1 of 3"
-                    if let (button, action) = oldPrevious { button.sendAction(action) }
-                    results["stale_previous_page_tap_ignored"] = command("More suggestions", in: keyboard.view)?.1.subtitle == "Page 1 of 3"
-                    results["page_change_clears_preview_and_stale_tap"] = find("Choose मन", in: keyboard.view)?.accessibilityValue != "Selected preview"
-                    press("Delete") // restore ma and let its new candidates arrive
-                    staleCheckDone = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { continueWhenReady() }
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { checkPages() }
-                return
-            }
-            finishTests()
-        }
-        func finishTests() {
-        press("Choose म"); textIs("candidate_selected_keeps_roman_marked", "ma")
-        let selected = find("Choose म", in: keyboard.view)
-        results["candidate_preview_accessibility"] = selected?.accessibilityValue == "Selected preview" && selected?.accessibilityTraits.contains(.selected) == true
-        results["candidate_preview_visibly_selected"] = visiblySelected(selected) && selected?.titleColor(for: .normal)?.resolvedColor(with: keyboard.traitCollection) == UIColor.white
-        results["original_deselected_on_preview"] = find("Choose ma", in: keyboard.view)?.accessibilityTraits.contains(.selected) == false
-        press("Delete"); textIs("delete_restores_original_preview", "ma")
-        results["delete_reselects_original"] = find("Choose ma", in: keyboard.view)?.accessibilityValue == "Original selected"
-        press("Choose म"); textIs("candidate_reselected_keeps_roman_marked", "ma")
-        let committedCandidateButton = find("Choose म", in: keyboard.view)
-        press("Space"); textIs("space_after_candidate", "म ")
-        // Once committed, there is no reliable owned range to undo through
-        // UITextDocumentProxy. A queued candidate tap must not rewrite it,
-        // and Delete must remain an ordinary host deletion rather than
-        // pretending it can safely restore the earlier Roman word.
-        committedCandidateButton?.sendActions(for: .touchUpInside)
-        textIs("stale_tap_after_commit_does_not_rewrite", "म ")
-        press("Delete"); textIs("delete_after_commit_is_ordinary", "म")
-        press("Space"); textIs("ordinary_delete_keeps_surrounding_text", "म ")
-        write("pani"); press("Space"); textIs("space_preserves_original", "म pani ")
-        write("ma"); press("Delete"); textIs("delete_during_composition", "म pani m")
-        press("Switch language"); textIs("switch_preserves_original", "म pani m")
-        results["language_accessibility_state_english"] = find("Switch language", in: keyboard.view)?.accessibilityValue == "English"
-        write("hello"); textIs("english_passthrough", "म pani mhello")
-        press("Delete"); textIs("english_delete", "म pani mhell")
-        press("Numbers and symbols"); press("More symbols"); press("#"); press("+"); press("Letters")
-        textIs("additional_symbols_english_literal", "म pani mhell#+")
-        press("Delete"); press("Delete")
-        // Editing outside the controller, as a user moving the caret, while a word is active.
-        press("Switch language"); write("ma")
-        keyboard.selectionWillChange(text) // Injected host proves this exact UITextView.
-        text.selectedRange = NSRange(location: 0, length: 0)
-        let movedLocation = text.selectedRange.location
-        results["caret_was_moved"] = movedLocation == 0
-        press("Space")
-        results["caret_move_does_not_overwrite_existing"] = text.text.contains("pani") && text.text.contains("mhell") && text.text.contains("ma")
-        results["space_inserts_at_moved_caret"] = text.text == " म pani mhellma"
-        press("Delete"); results["delete_at_moved_caret"] = text.text == "म pani mhellma"
-        text.selectedRange = NSRange(location: (text.text as NSString).length, length: 0)
-        write("ma")
-        let beforeDisappear = text.text
-        keyboard.viewWillDisappear(false)
-        results["focus_loss_preserves_original"] = keyboard.testOwnershipPaused && text.text == beforeDisappear
-        text.unmarkText(); keyboard.testResetAfterHostResolution()
-        // Cursor movement only applies when there is no owned marked word.
-        keyboard.selectionWillChange(text)
-        text.text = "ab"; text.selectedRange = NSRange(location: 2, length: 0)
-        press("Switch language") // English uses literal insertion.
-        press("Move cursor left"); press("x"); press("Move cursor right"); press("y")
-        textIs("cursor_buttons_move_and_insert", "axby")
-        results["cursor_controls_fit_narrow_width"] = buttonsFit(320)
-        text.text = "a🙂b"; text.selectedRange = NSRange(location: (text.text as NSString).length, length: 0)
-        press("Move cursor left"); press("Move cursor left"); press("x")
-        textIs("cursor_moves_across_emoji", "ax🙂b")
-        text.text = "aकिब"; text.selectedRange = NSRange(location: (text.text as NSString).length, length: 0)
-        press("Move cursor left"); press("Move cursor left"); press("x")
-        textIs("cursor_moves_across_devanagari_cluster", "axकिब")
-        if let viewEditor = keyboard.testEditor as? ViewEditor {
-            viewEditor.hideContext = true
-            let before = text.selectedRange
-            press("Move cursor left")
-            results["cursor_missing_context_does_not_move"] = text.selectedRange == before
-            viewEditor.hideContext = false
-        } else { results["cursor_missing_context_does_not_move"] = false }
-        let oldCursor = command("Move cursor left", in: keyboard.view)
-        press("Switch language"); write("ma")
-        let beforeStaleCursor = text.selectedRange
-        if let (button, action) = oldCursor { button.sendAction(action) }
-        results["stale_cursor_ignored_during_composition"] = text.selectedRange == beforeStaleCursor && keyboard.testHasComposition
-        press("Space")
-        // Number/symbol mode preserves identifiers and returns to letters.
-        keyboard.selectionWillChange(text)
-        text.text = ""; text.selectedRange = NSRange(location: 0, length: 0)
-        press("Numbers and symbols"); press("1"); press("2"); press("@"); press("Letters"); write("ma"); press("Space")
-        textIs("symbols_and_identifier_preserved", "12@ma ")
-        press("Numbers and symbols")
-        let staleMoreSymbols = find("More symbols", in: keyboard.view)
-        press("More symbols"); press("#"); press("_"); press("["); press("]"); press("+")
-        results["additional_symbols_fit_narrow_width"] = buttonsFit(320)
-        staleMoreSymbols?.sendActions(for: .touchUpInside)
-        results["stale_symbol_page_control_ignored"] = find("Basic symbols", in: keyboard.view) != nil
-        press("Basic symbols"); press("1"); press("Letters"); press("Space")
-        textIs("additional_symbols_and_page_switch", "12@ma #_[]+1 ")
-        text.text = "12@ma "; text.selectedRange = NSRange(location: (text.text as NSString).length, length: 0)
-        press("Shift"); press("A"); press("Space")
-        textIs("shift_returns_to_lowercase", "12@ma A ")
-        write("ma"); press("Delete"); press("Delete"); press("Space")
-        textIs("delete_entire_composition_then_space", "12@ma A  ")
-        // Structured/sensitive field traits disable conversion without changing
-        // the user's selected language. The host may misdeclare traits.
-        results["url_trait_is_literal"] = KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .URL)
-        results["email_trait_is_literal"] = KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .emailAddress)
-        results["secure_trait_is_literal"] = KeyboardViewController.requiresLiteralInput(secure: true, content: nil, keyboard: .default)
-        results["normal_trait_allows_nepali"] = !KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .default)
-        keyboard.selectionWillChange(text)
-        text.text = ""; text.selectedRange = NSRange(location: 0, length: 0)
-        keyboard.testLiteralField = true
-        write("ma")
-        textIs("literal_field_preserves_roman", "ma")
-        results["literal_field_disables_switch"] = find("Switch language", in: keyboard.view)?.isEnabled == false
-        results["literal_field_hides_candidates"] = find("Choose म", in: keyboard.view) == nil
-        results["literal_field_hides_all_nepali"] = command("All Nepali suggestions", in: keyboard.view) == nil
-        keyboard.testLiteralField = false
-        press("Space")
-        results["language_restored_after_literal_field"] = find("Switch language", in: keyboard.view)?.accessibilityValue == "Nepali"
-        // A distinct normal document without callbacks must not receive the
-        // prior word or a queued candidate. The old mark is not rewritten.
-        keyboard.selectionWillChange(text)
-        text.text = ""; text.selectedRange = NSRange(location: 0, length: 0)
-        write("ma")
-        let oldWordButton = committedCandidateButton
-        results["different_document_stale_button_exists"] = oldWordButton != nil
-        let otherText = UITextView(frame: CGRect(x: 20, y: 270, width: 340, height: 50))
-        text.superview?.addSubview(otherText)
-        otherText.text = "target"; otherText.becomeFirstResponder()
-        otherText.selectedRange = NSRange(location: 6, length: 0)
-        keyboard.testEditor = ViewEditor(otherText)
-        oldWordButton?.sendActions(for: .touchUpInside)
-        press("Space")
-        results["different_document_stale_choice_cannot_rewrite"] = otherText.text == "target" && keyboard.testOwnershipPaused
-        results["different_document_leaves_old_mark_roman"] = text.text == "ma" && keyboard.testHasComposition
-        text.unmarkText(); keyboard.testResetAfterHostResolution()
-        otherText.removeFromSuperview()
-        keyboard.testEditor = ViewEditor(text)
-        text.becomeFirstResponder()
-        // Two text fields may share a document identifier. A selection callback
-        // delivered after the active proxy changes must never copy the old word
-        // into the new field, even when that coarse identifier matches.
-        keyboard.selectionWillChange(text)
-        text.text = ""; text.selectedRange = NSRange(location: 0, length: 0)
-        let sharedDocument = UUID()
-        keyboard.testEditor = ViewEditor(text, documentIdentifier: sharedDocument)
-        write("ma")
-        results["same_document_test_has_active_mark"] = text.markedTextRange != nil
-        let sameDocumentField = UITextView(frame: CGRect(x: 20, y: 270, width: 340, height: 50))
-        text.superview?.addSubview(sameDocumentField)
-        sameDocumentField.text = "target"
-        sameDocumentField.selectedRange = NSRange(location: 6, length: 0)
-        let sameDocumentEditor = ViewEditor(sameDocumentField, documentIdentifier: sharedDocument)
-        keyboard.testEditor = sameDocumentEditor
-        results["same_document_test_session_active_before_callback"] = keyboard.testHasComposition
-        keyboard.selectionWillChange(sameDocumentField)
-        results["same_document_other_field_callback_does_not_write"] = sameDocumentEditor.markedWrites == 0
-        results["same_document_other_field_callback_does_not_copy_old_word"] = sameDocumentField.text == "target"
-        results["same_document_old_field_not_rewritten"] = text.text == "ma"
-        results["same_document_change_pauses_input"] = keyboard.testOwnershipPaused
-        func hasAccessibilityLabel(_ label: String, in view: UIView) -> Bool {
-            view.accessibilityLabel == label || view.subviews.contains { hasAccessibilityLabel(label, in: $0) }
-        }
-        let staleReveal = find("Show retained Roman text", in: keyboard.view)
-        results["recovery_hidden_by_default"] = !hasAccessibilityLabel("Retained Roman text: ma", in: keyboard.view)
-        press("Show retained Roman text")
-        results["recovery_explicit_reveal"] = hasAccessibilityLabel("Retained Roman text: ma", in: keyboard.view)
-        results["recovery_reveal_does_not_edit_host"] = sameDocumentField.text == "target" && sameDocumentEditor.markedWrites == 0
-        press("Hide retained Roman text")
-        results["recovery_hide"] = !hasAccessibilityLabel("Retained Roman text: ma", in: keyboard.view)
-        staleReveal?.sendActions(for: .touchUpInside)
-        results["recovery_stale_button_ignored"] = !hasAccessibilityLabel("Retained Roman text: ma", in: keyboard.view)
-        keyboard.testLiteralField = true
-        keyboard.textDidChange(sameDocumentField)
-        results["recovery_not_offered_in_literal_field"] = find("Show retained Roman text", in: keyboard.view) == nil && !hasAccessibilityLabel("Retained Roman text: ma", in: keyboard.view)
-        keyboard.testLiteralField = false
-        keyboard.textDidChange(sameDocumentField)
-        results["recovery_stays_hidden_after_trait_change"] = !hasAccessibilityLabel("Retained Roman text: ma", in: keyboard.view)
-        let beforeRepeatedCallback = sameDocumentEditor.markedWrites
-        keyboard.selectionWillChange(sameDocumentField)
-        results["same_document_repeated_callback_remains_paused"] = keyboard.testOwnershipPaused && sameDocumentEditor.markedWrites == beforeRepeatedCallback
-        let fieldBeforePausedKey = sameDocumentField.text
-        press("Space")
-        results["same_document_paused_key_does_not_edit_new_field"] = sameDocumentField.text == fieldBeforePausedKey
-        text.unmarkText(); keyboard.testResetAfterHostResolution()
-        sameDocumentField.removeFromSuperview()
-        keyboard.testEditor = ViewEditor(text)
-        text.becomeFirstResponder()
-        text.selectedRange = NSRange(location: (text.text as NSString).length, length: 0)
-        // Simulate the proxy being replaced by a sensitive field without an
-        // intervening selection callback. The old Roman composition must not
-        // be inserted into the new field when the user types a boundary.
-        write("ma")
-        let protectedText = UITextView(frame: CGRect(x: 20, y: 270, width: 340, height: 50))
-        text.superview?.addSubview(protectedText)
-        protectedText.text = "secret"
-        protectedText.becomeFirstResponder()
-        protectedText.selectedRange = NSRange(location: 6, length: 0)
-        keyboard.testEditor = ViewEditor(protectedText)
-        keyboard.testLiteralField = true
-        press("Space")
-        results["literal_transition_does_not_insert_previous_token"] = protectedText.text == "secret" && keyboard.testOwnershipPaused
-        results["literal_transition_does_not_modify_old_text"] = text.text.hasSuffix("ma")
-        text.unmarkText(); keyboard.testResetAfterHostResolution()
-        keyboard.testEditor = ViewEditor(text)
-        keyboard.testLiteralField = false
-        text.becomeFirstResponder()
-        text.selectedRange = NSRange(location: (text.text as NSString).length, length: 0)
-        write("ma")
-        protectedText.text = "secret"
-        protectedText.becomeFirstResponder()
-        protectedText.selectedRange = NSRange(location: 6, length: 0)
-        keyboard.testEditor = ViewEditor(protectedText)
-        keyboard.testLiteralField = true
-        press("Delete")
-        results["literal_transition_delete_targets_new_field"] = protectedText.text == "secret" && keyboard.testOwnershipPaused
-        text.unmarkText(); keyboard.testResetAfterHostResolution()
-        keyboard.testEditor = ViewEditor(text)
-        keyboard.testLiteralField = false
-        text.becomeFirstResponder()
-        text.selectedRange = NSRange(location: (text.text as NSString).length, length: 0)
-        write("ma")
-        protectedText.text = "secret"
-        protectedText.becomeFirstResponder()
-        protectedText.selectedRange = NSRange(location: 6, length: 0)
-        keyboard.testEditor = ViewEditor(protectedText)
-        keyboard.testLiteralField = true
-        keyboard.textDidChange(protectedText)
-        results["literal_transition_callback_does_not_mutate_new_field"] = protectedText.text == "secret"
-        results["literal_transition_callback_refreshes_ui"] = find("Switch language", in: keyboard.view)?.isEnabled == false
-        text.unmarkText(); keyboard.testResetAfterHostResolution()
-        protectedText.removeFromSuperview()
-        text.becomeFirstResponder()
-        text.selectedRange = NSRange(location: (text.text as NSString).length, length: 0)
-        keyboard.testEditor = ViewEditor(text)
-        keyboard.testLiteralField = false
-        // Keep one lookup in flight while its word is committed. A late result
-        // must not appear in the following, empty composition.
-        keyboard.testCandidateDelay = 0.3
-        write("ma")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+        size(440); capture("neptype-native-keyboard-dark.png")
+        press("Shift"); capture("neptype-native-keyboard-shift.png"); clear()
+        keyboard.overrideUserInterfaceStyle = .light; capture("neptype-native-keyboard-light.png")
+        check("light_appearance", find("q")?.titleColor(for: .normal)?.resolvedColor(with: keyboard.traitCollection) == .black)
+        keyboard.overrideUserInterfaceStyle = .unspecified
+        size(380)
+
+        // Keys stay on screen while typing
+        let m = find("m")!, space = find("Space")!
+        write("namaste")
+        check("keys_survive_typing", find("m") === m && find("Space") === space && m.window != nil)
+        textIs("roman_marked", "namaste")
+        check("top_suggestion_selected", find("Choose " + first("namaste"))?.accessibilityTraits.contains(.selected) == true)
+        check("roman_offered", find("Choose namaste") != nil)
+        size(440); capture("neptype-native-keyboard-suggestions.png"); size(380)
+        press("Space"); textIs("space_inserts_top_suggestion", first("namaste") + " ")
+        check("top_suggestion_is_nepali", first("namaste") == "नमस्ते")
+        write("mero"); press("Choose mero"); textIs("roman_is_one_tap", "नमस्ते mero ")
+        press("Space"); textIs("space_after_tapped_suggestion_not_doubled", "नमस्ते mero ")
+        clear(); write("ma"); press("Return"); textIs("return_inserts_top_suggestion", first("ma") + "\n")
+        clear(); write("office"); press("Space"); textIs("engine_default_kept_for_english", first("office") + " ")
+        clear(); write("namaste"); press("Choose नमस्ते"); press("Numbers and symbols"); press("?")
+        textIs("punctuation_replaces_automatic_space", "नमस्ते?")
+        press("Letters")
+
+        // Multi-touch
+        clear(); var t1 = down("a"); let t2 = down("m"); up(t1); up(t2); textIs("overlapping_fingers_keep_both_letters", "am")
+        clear(); t1 = down("k"); tap("h"); up(t1); textIs("late_release_not_repeated", "kh")
+        clear(); tap("b"); t1 = down("c"); view.layoutIfNeeded(); up(t1); textIs("held_key_survives_suggestions", "bc")
+        clear(); t1 = down("m"); let s1 = down("Space"); up(t1); up(s1); textIs("letter_then_space_overlap", first("m") + " ")
+        clear()
+        let gap = CGPoint(x: (rect(find("g")!).maxX + rect(find("h")!).minX) / 2 - 1, y: rect(find("g")!).midY)
+        up(down(gap)); textIs("gap_between_keys_types_nearest", "g")
+        clear(); up(down(CGPoint(x: 1, y: rect(find("a")!).midY))); textIs("edge_of_home_row_types_a", "a")
+        clear(); up(down(CGPoint(x: rect(find("t")!).midX, y: rect(find("t")!).maxY + 4))); textIs("gap_between_rows_types_nearest", "t")
+        clear(); t1 = down("e"); check("popup_shows_letter", popup() != nil && (popup()!.subviews.first as? UILabel)?.text == "e" && rect(popup()!).minY >= 0)
+        up(t1); check("popup_hides", popup() == nil)
+        clear(); t1 = down("w"); grid.touchesCancelled([t1], with: nil); textIs("cancelled_touch_types_nothing", "")
+
+        // Shift and caps lock
+        clear(); check("shift_off", find("Shift")?.accessibilityValue == "Off")
+        tap("Shift"); check("shift_on", find("Shift")?.accessibilityValue == "On"); tap("N"); tap("a"); textIs("shift_types_one_capital", "Na")
+        clear(); tap("Shift"); tap("Shift"); check("double_tap_caps_lock", find("Shift")?.accessibilityValue == "Caps lock")
+        tap("N"); tap("A"); textIs("caps_lock_stays", "NA"); tap("Shift"); check("caps_lock_off", find("Shift")?.accessibilityValue == "Off")
+        clear(); keyboard.testAutoCapitalization = .sentences; keyboard.textDidChange(nil)
+        check("host_sentence_capitalization", find("Q") != nil)
+        press("Shift"); check("shift_overrides_capitalization", find("q") != nil)
+        clear(); keyboard.textDidChange(nil); press("M"); write("ero"); textIs("sentence_capitalizes_first_only", "Mero")
+        press("Space"); textIs("capitalized_word_still_converts", "मेरो ")
+        keyboard.testAutoCapitalization = UITextAutocapitalizationType.none
+
+        // Double space
+        clear(); write("ma"); press("Space"); press("Space"); textIs("double_space_nepali_full_stop", first("ma") + "। ")
+        clear(); press("Switch language"); write("ok"); press("Space"); press("Space"); textIs("double_space_english_full_stop", "ok. ")
+        check("language_english", find("Switch language")?.accessibilityValue == "English")
+        press("Delete"); press("Delete"); textIs("english_delete", "ok"); press("Switch language")
+
+        // Delete, stale suggestion, paging
+        clear(); write("ma"); press("Delete"); textIs("delete_one_letter", "m"); press("Delete"); textIs("delete_whole_word", ""); check("composition_ended", !keyboard.testHasComposition)
+        clear("ab"); press("Delete"); textIs("ordinary_delete", "a")
+        clear(); write("ma")
+        let suggestion = find("Choose म")
+        _ = suggestion?.beginTracking(FakeTouch(.zero, in: view), with: nil)
+        press("n"); suggestion?.sendActions(for: .touchUpInside); textIs("suggestion_changed_under_finger_ignored", "man")
+        check("paging_available", command("More suggestions") != nil)
+        let oldMore = command("More suggestions")
+        press("More suggestions"); check("page_advances", command("More suggestions")?.1.subtitle?.hasPrefix("Page 2") == true)
+        let paged = descendants(view).compactMap { $0 as? UIButton }.first { $0.accessibilityTraits.contains(.selected) && !$0.isHidden }
+        check("paged_selection_visible", paged != nil); let pagedWord = paged?.currentTitle ?? "?"
+        if let (button, action) = oldMore { button.sendAction(action) }
+        check("stale_page_tap_ignored", command("More suggestions")?.1.subtitle?.hasPrefix("Page 2") == true)
+        press("Space"); textIs("space_accepts_visible_paged_choice", pagedWord + " ")
+
+        // Symbols
+        clear(); press("Numbers and symbols"); press("1"); press("2"); press("More symbols"); press("#"); press("Basic symbols"); press("Letters"); press("Space")
+        textIs("symbols_kept", "12# ")
+        clear(); press("Numbers and symbols"); press("1"); press("Space"); check("space_returns_to_letters", find("q") != nil)
+        press("Numbers and symbols"); press("More symbols"); check("symbols_fit_narrow", fits(320)); size(380); clear()
+        press("Letters"); write("ma"); press("Numbers and symbols"); press("More symbols"); press("€"); textIs("non_ascii_symbol_accepts_word", first("ma") + "€"); press("Letters")
+
+        // Host changes never lock the keyboard
+        clear(); write("ma"); keyboard.textDidChange(text); write("n"); textIs("own_edit_echo_keeps_word", "man")
+        check("echo_keeps_composition", keyboard.testHasComposition)
+        text.selectedRange = NSRange(location: 0, length: 0); keyboard.textDidChange(text)
+        check("caret_move_ends_word", !keyboard.testHasComposition); textIs("caret_move_keeps_text", "man")
+        write("k"); check("typing_continues_after_caret_move", keyboard.testHasComposition && text.text == "kman")
+        clear("x "); write("ma"); text.unmarkText(); text.selectedRange = NSRange(location: 0, length: 0)
+        press("Space"); textIs("silent_caret_move_does_not_rewrite", " x ma")
+        clear(); write("ma"); keyboard.viewWillDisappear(false); textIs("dismissal_keeps_roman", "ma"); check("dismissal_ends_word", !keyboard.testHasComposition)
+
+        // Another field never receives the earlier word
+        for (name, shared) in [("other_document", false), ("same_document", true)] {
+            clear()
+            let id = UUID(); keyboard.testEditor = ViewEditor(text, documentIdentifier: id); write("ma")
+            let other = UITextView(frame: CGRect(x: 20, y: 270, width: 340, height: 50)); other.inputView = UIView()
+            text.superview?.addSubview(other); other.text = "target"; other.becomeFirstResponder(); other.selectedRange = NSRange(location: 6, length: 0)
+            let editor = ViewEditor(other, documentIdentifier: shared ? id : UUID()); keyboard.testEditor = editor
             press("Space")
-            let textAfterCommit = text.text
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-                results["late_result_does_not_change_text"] = text.text == textAfterCommit
-                results["late_result_does_not_show_stale_candidate"] = find("Choose म", in: keyboard.view) == nil
-                keyboard.testCandidateDelay = 0
-                text.text = ""; text.selectedRange = NSRange(location: 0, length: 0)
-                let staleAll = command("All Nepali suggestions", in: keyboard.view)
-                press("All Nepali suggestions")
-                results["all_nepali_mode_enabled"] = command("All Nepali suggestions", in: keyboard.view)?.1.state == .on
-                results["all_nepali_mode_fits_narrow"] = buttonsFit(320)
-                write("office")
-                if let (button, action) = staleAll { button.sendAction(action) }
-                results["all_nepali_stale_control_ignored"] = find("Switch language", in: keyboard.view)?.accessibilityValue == "All Nepali" && text.text == "office"
-                var expectedSession = InputSession(); expectedSession.setLanguage(.allNepali); _ = expectedSession.append("office")
-                let expected = expectedSession.candidates.first ?? ""
-                let allDeadline = Date().addingTimeInterval(10)
-                func finishAllNepali() {
-                    if find("Choose " + expected, in: keyboard.view) == nil && Date() < allDeadline {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { finishAllNepali() }; return
-                    }
-                    results["all_nepali_candidate_offered"] = !expected.isEmpty && expected != "office" && find("Choose " + expected, in: keyboard.view) != nil
-                    results["all_nepali_original_available"] = find("Choose office", in: keyboard.view) != nil
-                    if !expected.isEmpty, find("Choose " + expected, in: keyboard.view) != nil {
-                        press("Choose " + expected)
-                        results["all_nepali_preview_preserves_mark"] = text.text == "office"
-                        press("Space")
-                        results["all_nepali_choice_commits"] = text.text == expected + " "
-                    } else {
-                        results["all_nepali_preview_preserves_mark"] = false
-                        results["all_nepali_choice_commits"] = false
-                    }
-                    press("Switch language")
-                    results["all_nepali_can_switch_to_english"] = find("Switch language", in: keyboard.view)?.accessibilityValue == "English"
-                    let path = ProcessInfo.processInfo.environment["NEPTYPE_TEST_RESULT"] ?? NSTemporaryDirectory() + "neptype-simulator-host.json"
-                    let payload: [String: Any] = ["checks": results, "passed": results.values.allSatisfy { $0 }, "final_text": text.text ?? "", "note": "UITextView-backed injected editor; not a system keyboard extension host"]
-                    do { let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]); try data.write(to: URL(fileURLWithPath: path)); print(String(decoding: data, as: UTF8.self)) } catch { print("RESULT ERROR: \(error)") }
-                    exit(results.values.allSatisfy { $0 } ? 0 : 1)
-                }
-                finishAllNepali()
+            check(name + "_only_gets_space", other.text == "target "); check(name + "_old_text_kept", text.text == "ma"); check(name + "_no_marked_write", editor.markedWrites == 0)
+            keyboard.testEditor = ViewEditor(text); other.removeFromSuperview(); text.becomeFirstResponder()
+        }
+        for label in ["Space", "Delete"] {
+            clear(); write("ma")
+            let secret = UITextView(frame: CGRect(x: 20, y: 270, width: 340, height: 50)); secret.inputView = UIView()
+            text.superview?.addSubview(secret); secret.text = "secret"; secret.becomeFirstResponder(); secret.selectedRange = NSRange(location: 6, length: 0)
+            let editor = ViewEditor(secret); keyboard.testEditor = editor; keyboard.testLiteralField = true
+            press(label)
+            check("protected_field_\(label)", secret.text == (label == "Space" ? "secret " : "secre") && editor.markedWrites == 0)
+            keyboard.testLiteralField = false; keyboard.testEditor = ViewEditor(text); secret.removeFromSuperview(); text.becomeFirstResponder()
+        }
+        clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("ma"); textIs("literal_field_types_letters", "ma")
+        check("literal_disables_switch", find("Switch language")?.isEnabled == false); check("literal_no_suggestions", find("Choose ma") == nil && command("All Nepali suggestions") == nil)
+        keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+        check("url_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .URL))
+        check("email_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .emailAddress))
+        check("secure_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: true, content: nil, keyboard: .default))
+        check("normal_trait_allows_nepali", !KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .default))
+
+        // Cursor controls
+        clear("ab"); press("Switch language"); press("Move cursor left"); press("x"); press("Move cursor right"); press("y"); textIs("cursor_buttons", "axby")
+        clear("a🙂b"); press("Move cursor left"); press("Move cursor left"); press("x"); textIs("cursor_crosses_emoji", "ax🙂b")
+        clear("aकिब"); press("Move cursor left"); press("Move cursor left"); press("x"); textIs("cursor_crosses_devanagari", "axकिब")
+        (keyboard.testEditor as? ViewEditor)?.hideContext = true
+        let before = text.selectedRange; press("Move cursor left"); check("cursor_without_context_stays", text.selectedRange == before)
+        (keyboard.testEditor as? ViewEditor)?.hideContext = false
+        press("Switch language")
+        let oldCursor = command("Move cursor left"); write("ma"); let caret = text.selectedRange
+        if let (button, action) = oldCursor { button.sendAction(action) }
+        check("stale_cursor_ignored", text.selectedRange == caret && keyboard.testHasComposition)
+
+        // All Nepali
+        clear(); press("All Nepali suggestions"); check("all_nepali_on", command("All Nepali suggestions")?.1.state == .on)
+        var session = InputSession(); session.setLanguage(.allNepali); _ = session.append("office")
+        write("office"); press("Space"); textIs("all_nepali_space", (session.candidates.first ?? "") + " ")
+        press("Switch language"); check("all_nepali_to_english", find("Switch language")?.accessibilityValue == "English"); press("Switch language")
+
+        // Speed: full cost of each tap, including layout and drawing commit.
+        clear(); size(393)
+        var times: [Double] = []
+        for word in ["mero", "namaste", "dhanyabaad", "kathmandu", "garnuhunchha", "kasto", "chha", "tapaailaai"] {
+            for label in word.map(String.init) + ["Space"] {
+                let touch = down(label)
+                let start = DispatchTime.now().uptimeNanoseconds
+                up(touch); view.layoutIfNeeded(); CATransaction.flush()
+                times.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
             }
         }
-        }
-        continueWhenReady()
+        times.sort()
+        metrics = ["key_ms_median": times[times.count / 2], "key_ms_p95": times[times.count * 95 / 100], "key_ms_max": times.last!]
+        check("median_key_under_8ms", metrics["key_ms_median"]! < 8)
+        let path = ProcessInfo.processInfo.environment["NEPTYPE_TEST_RESULT"] ?? NSTemporaryDirectory() + "neptype-simulator-host.json"
+        let passed = results.values.allSatisfy { $0 }
+        let payload: [String: Any] = ["checks": results, "count": results.count, "metrics": metrics, "passed": passed, "note": "UITextView-backed injected editor; not a system keyboard extension host"]
+        do { let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]); try data.write(to: URL(fileURLWithPath: path)); print(String(decoding: data, as: UTF8.self)) } catch { print("RESULT ERROR: \(error)") }
+        exit(passed ? 0 : 1)
     }
 }

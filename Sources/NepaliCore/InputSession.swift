@@ -1,21 +1,28 @@
 import Foundation
 
 /// Swift transport and value semantics; Rust owns composition and context state.
+/// Each change crosses to Rust once. Reads come from the cached reply, so they
+/// are free to use in loops and while drawing.
 public struct InputSession: Sendable {
     private var payload = Data("{}".utf8)
+    public private(set) var roman = ""
+    public private(set) var context: [String] = []
+    public private(set) var selection = 0
+    public private(set) var language = TypingLanguage.nepali
+    public private(set) var candidates: [String] = []
+    public private(set) var markedText = ""
     public init(engine: Transliterator = Transliterator()) { _ = engine }
-    private var response: [String:Any] { RustEngine.query(["op":"session","state":RustEngine.decode(payload)]) as! [String:Any] }
-    private var state: [String:Any] { response["state"] as! [String:Any] }
-    public var roman: String { state["roman"] as! String }
-    public var context: [String] { state["context"] as! [String] }
-    public var selection: Int { state["selection"] as! Int }
-    public var language: TypingLanguage { RustEngine.language(state["mode"] as! Int) }
     public var isComposing: Bool { !roman.isEmpty }
-    public var candidates: [String] { response["candidates"] as! [String] }
-    public var markedText: String { response["markedText"] as! String }
     private mutating func change(_ action: [String:Any]) -> [String:Any] {
         let r=RustEngine.query(["op":"session","state":RustEngine.decode(payload),"actions":[action]]) as! [String:Any]
-        payload=RustEngine.encode(r["state"]!)
+        let state=r["state"] as! [String:Any]
+        payload=RustEngine.encode(state)
+        roman=state["roman"] as! String
+        context=state["context"] as! [String]
+        selection=state["selection"] as! Int
+        language=RustEngine.language(state["mode"] as! Int)
+        candidates=r["candidates"] as! [String]
+        markedText=r["markedText"] as! String
         return (r["trace"] as! [[String:Any]]).first!
     }
     public mutating func append(_ text: String) -> Bool { change(["op":"append","text":text])["accepted"] as! Bool }
