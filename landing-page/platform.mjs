@@ -1,3 +1,6 @@
+// Without a country code, Apple opens the visitor's own storefront.
+export const iosAppUrl = 'https://apps.apple.com/app/id6829130224';
+
 // Best-effort presentation only. Every platform remains available on /download/.
 export function detectPlatform(device = {}) {
   const ua = device.userAgent || '';
@@ -23,14 +26,16 @@ export function downloadAction(platform, locale, releases) {
     event: 'neptype_download_clicked', platform,
     note: ne ? 'Windows 10 वा 11 · Intel वा AMD x64' : 'Windows 10 or 11 · Intel or AMD x64'
   };
-  if (['iOS', 'Android', 'Linux'].includes(platform)) return {
+  if (platform === 'iOS') return {
+    href: iosAppUrl, label: ne ? 'App Store मा हेर्नुहोस्' : 'Get on the App Store',
+    event: 'neptype_download_clicked', platform, note: ne ? 'iOS 17 वा पछिल्लो' : 'iOS 17 or later'
+  };
+  if (['Android', 'Linux'].includes(platform)) return {
     href: prefix + '/#try', label: ne ? 'अनलाइन नेपाली लेख्नुहोस्' : 'Type Nepali online',
     event: 'neptype_tool_cta_clicked', platform,
-    note: platform === 'iOS'
-      ? (ne ? 'iPhone एप हाल Apple को समीक्षामा छ। अहिले ब्राउजरमा लेख्नुहोस्।' : 'The iPhone app is currently under review by Apple. Try it in your browser.')
-      : (ne ? 'यो उपकरणको एप आउँदैछ। अहिले ब्राउजरमा लेख्नुहोस्।' : 'The app for your device is coming soon. Try it in your browser.')
+    note: ne ? 'यो उपकरणको एप आउँदैछ। अहिले ब्राउजरमा लेख्नुहोस्।' : 'The app for your device is coming soon. Try it in your browser.'
   };
-  return {href: prefix + '/download/', label: ne ? 'NepType लिनुहोस्' : 'Get NepType', event: 'neptype_app_cta_clicked', platform: 'unknown', note: ne ? 'Mac र Windows एप उपलब्ध छन्।' : 'Available for Mac and Windows.'};
+  return {href: prefix + '/download/', label: ne ? 'NepType लिनुहोस्' : 'Get NepType', event: 'neptype_app_cta_clicked', platform: 'unknown', note: ne ? 'iPhone, Mac र Windows एप उपलब्ध छन्।' : 'Available for iPhone, Mac and Windows.'};
 }
 
 export function configureDownloads(document, device) {

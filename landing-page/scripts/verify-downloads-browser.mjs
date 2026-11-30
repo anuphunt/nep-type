@@ -5,7 +5,7 @@ import {readFile, mkdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {detectPlatform, downloadAction} from '../platform.mjs';
+import {detectPlatform, downloadAction, iosAppUrl} from '../platform.mjs';
 import {windowsDownload} from '../windows-release.mjs';
 
 const root = fileURLToPath(new URL('../dist/',import.meta.url));
@@ -56,7 +56,9 @@ try {
             assert.equal(await page.locator('main .platform-download[data-platform="Windows"]').getAttribute('href'),windows.url);
             assert.equal((await page.locator('[data-platform-card="Windows"] .release-status').innerText()).trim(),locale==='ne'?'उपलब्ध छ':'Available now');
           }
-          for (const platform of ['iOS','Android','Linux']) {
+          assert.equal(await page.locator('main .platform-download[data-platform="iOS"]').getAttribute('href'),iosAppUrl);
+          assert.equal((await page.locator('[data-platform-card="iOS"] .release-status').innerText()).trim(),locale==='ne'?'उपलब्ध छ':'Available now');
+          for (const platform of ['Android','Linux']) {
             assert.equal(await page.locator(`[data-platform-card="${platform}"] .platform-download`).count(),0);
             assert.ok(await page.locator(`[data-platform-card="${platform}"] .coming-soon`).isVisible());
             assert.equal(await page.locator(`[data-platform-card="${platform}"] .coming-soon`).innerText(),locale==='ne'?'छिट्टै आउँदैछ':'Coming soon');
@@ -79,7 +81,7 @@ try {
         } else {
           const cards = page.locator('#downloads [data-platform-card]');
           assert.equal(await cards.count(),5);
-          assert.equal(await page.locator('#downloads .platform-download').count(),windows?2:1);
+          assert.equal(await page.locator('#downloads .platform-download').count(),windows?3:2);
           assert.equal(await page.locator('#downloads .download-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>1100?5:width>600?2:1);
           const pad = await page.locator('#try').boundingBox(), downloads = await page.locator('#downloads').boundingBox();
           assert.ok(downloads.y >= pad.y + pad.height);
@@ -125,7 +127,7 @@ try {
       assert.equal(await primary.getAttribute('data-platform'),expected.platform);
       assert.equal(await devicePage.locator('#downloads [data-platform-card]').count(),5);
       assert.equal(await devicePage.locator('#downloads [data-current-device]:visible').count(),['macOS','Windows','iOS','Android','Linux'].includes(platform)?1:0);
-      if (['iOS','Android','Linux'].includes(platform)) {
+      if (['Android','Linux'].includes(platform)) {
         assert.equal(await devicePage.locator('#web-input').count(),1);
         await devicePage.locator('.mobile-menu').click();
         await primary.click();
@@ -149,10 +151,10 @@ try {
   for (const prefix of ['/','/ne/']) {
     await plainPage.goto(base+prefix);
     assert.equal(await plainPage.locator('#downloads [data-platform-card]').count(),5);
-    assert.equal(await plainPage.locator('#downloads .platform-download').count(),windows?2:1);
+    assert.equal(await plainPage.locator('#downloads .platform-download').count(),windows?3:2);
     await plainPage.locator('.site-footer a[href$="/download/"]').click();
     assert.equal(new URL(plainPage.url()).pathname,prefix+'download/');
-    assert.equal(await plainPage.locator('main .platform-download').count(),windows?2:1);
+    assert.equal(await plainPage.locator('main .platform-download').count(),windows?3:2);
     checks.push(`No JavaScript ${prefix}: fallback and installers`);
   }
   await page.setViewportSize({width:1440,height:900});

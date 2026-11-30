@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import {iosAppUrl} from '../platform.mjs';
 
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
 const reports=new URL('../reports/homepage/',import.meta.url);
@@ -62,14 +63,15 @@ try {
       assert.equal(await downloads.locator('[data-platform-card]').count(),5);
       assert.equal(await downloads.locator('h2').count(),1);
       assert.equal(await downloads.locator('h3').count(),5);
-      assert.equal(await downloads.locator('.platform-download').count(),2);
+      assert.equal(await downloads.locator('.platform-download').count(),3);
       assert.equal(await downloads.locator('[data-current-device]:visible').count(),1);
       const columns = await downloads.locator('.download-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
       assert.equal(columns,device.width>1100?5:device.width>600?2:1);
       const editorBox = await page.locator('#try').boundingBox(), downloadBox = await downloads.boundingBox();
       assert.ok(downloadBox.y >= editorBox.y + editorBox.height);
       assert.ok(downloadBox.y < (await page.locator('.typing-help').boundingBox()).y);
-      for (const platform of ['iOS','Android','Linux']) {
+      assert.equal(await downloads.locator('[data-platform-card="iOS"] .platform-download').getAttribute('href'),iosAppUrl);
+      for (const platform of ['Android','Linux']) {
         assert.equal(await downloads.locator(`[data-platform-card="${platform}"] .platform-download`).count(),0);
         assert.equal(await downloads.locator(`[data-platform-card="${platform}"] .setup-link`).getAttribute('href'),prefix+'#try');
       }
@@ -147,7 +149,7 @@ try {
     assert.equal(await page.locator('#web-input').count(),1);
     assert.ok(await page.locator('noscript').isVisible());
     assert.equal(await page.locator('#downloads [data-platform-card]').count(),5);
-    assert.equal(await page.locator('#downloads .platform-download').count(),2);
+    assert.equal(await page.locator('#downloads .platform-download').count(),3);
     await page.locator('.site-footer a[href$="/download/"]').click();assert.equal(new URL(page.url()).pathname,prefix+'download/');
     checks.push(`${prefix}: no-JavaScript editor explanation and crawlable downloads`);
   }
