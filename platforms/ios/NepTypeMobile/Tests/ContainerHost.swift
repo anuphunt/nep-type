@@ -31,9 +31,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         root.layoutIfNeeded()
         let all = descendants(root)
         let labels = all.compactMap { ($0 as? UILabel)?.text }
-        checks["setup_two_steps"] = all.contains { $0.accessibilityLabel == "Step 1. Tap Keyboards." } && all.contains { $0.accessibilityLabel == "Step 2. Turn on NepType." }
-        checks["setup_bilingual"] = labels.contains("सबै एपमा नेपाली लेख्नुहोस्")
-        checks["setup_does_not_require_full_access"] = labels.contains { $0.contains("No Full Access needed") }
+        checks["setup_three_steps"] = (1...3).allSatisfy { number in all.contains { $0.accessibilityLabel?.hasPrefix("Step \(number). ") == true } }
+        checks["setup_explains_app_list"] = labels.contains { $0.contains("list of apps") }
+        checks["setup_english_only"] = !labels.contains { $0.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) } }
         let originalFrame = root.frame
         for (width, height) in [(320, 568), (393, 812), (700, 430), (768, 1024)] {
             root.frame = CGRect(x: 0, y: 0, width: width, height: height)

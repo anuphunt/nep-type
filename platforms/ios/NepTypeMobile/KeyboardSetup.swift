@@ -238,40 +238,23 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         UIAccessibility.post(notification: .screenChanged, argument: content.arrangedSubviews.first { $0.accessibilityTraits.contains(.header) })
     }
 
-    private func heading(_ english: String, _ nepali: String) {
-        let title = SetupStyle.label(english, .title1, Graphite.ink, weight: .bold)
+    private func heading(_ text: String, _ detail: String) {
+        let title = SetupStyle.label(text, .title1, Graphite.ink, weight: .bold)
         title.accessibilityTraits.insert(.header)
         content.addArrangedSubview(title)
-        content.addArrangedSubview(SetupStyle.label(nepali, .body, nepali: true))
+        content.addArrangedSubview(SetupStyle.label(detail, .body))
     }
 
     private func showInvite() {
-        let bubbleText = SetupStyle.label("नमस्ते", .title1, .white, weight: .medium, nepali: true)
-        let bubble = UIView()
-        bubble.backgroundColor = SetupStyle.blue
-        bubble.layer.cornerRadius = 18
-        bubbleText.translatesAutoresizingMaskIntoConstraints = false
-        bubble.addSubview(bubbleText)
-        NSLayoutConstraint.activate([
-            bubbleText.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: 18), bubbleText.trailingAnchor.constraint(equalTo: bubble.trailingAnchor, constant: -18),
-            bubbleText.topAnchor.constraint(equalTo: bubble.topAnchor, constant: 10), bubbleText.bottomAnchor.constraint(equalTo: bubble.bottomAnchor, constant: -10)
-        ])
-        let sample = SetupStyle.stack([SetupStyle.label("namaste", .callout), bubble])
-        sample.alignment = .trailing
-        sample.isAccessibilityElement = true
-        sample.accessibilityLabel = "Typing namaste becomes नमस्ते"
-        content.addArrangedSubview(sample)
-        content.setCustomSpacing(16, after: sample)
-        heading("Type Nepali in every app", "सबै एपमा नेपाली लेख्नुहोस्")
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(18, after: last) }
-        addSteps(title: "Two taps in Settings, then come back here", nepali: "सेटिङमा दुई ठाउँ थिच्नुहोस्, अनि यहाँ फर्कनुहोस्")
-        content.addArrangedSubview(SetupStyle.label("Works offline. No Full Access needed.", .footnote))
-        let turnOn = SetupStyle.primary("Turn on keyboard", "किबोर्ड अन गर्नुहोस्", id: "keyboard-setup-settings")
+        heading("Turn on NepType", "Three taps in Settings, then come back here.")
+        content.setCustomSpacing(16, after: content.arrangedSubviews[1])
+        addSteps()
+        let turnOn = SetupStyle.primary("Open Settings", nil, id: "keyboard-setup-settings")
         turnOn.accessibilityHint = "Opens NepType settings."
         turnOn.addAction(UIAction { [weak self] _ in self?.goToSettings() }, for: .touchUpInside)
         let on = SetupStyle.link("It's already on", id: "keyboard-setup-already-on")
         on.addAction(UIAction { [weak self] _ in self?.alreadyOn() }, for: .touchUpInside)
-        let later = SetupStyle.link("Later / पछि", id: "keyboard-setup-later")
+        let later = SetupStyle.link("Later", id: "keyboard-setup-later")
         later.addAction(UIAction { [weak self] _ in self?.finish(later: true) }, for: .touchUpInside)
         let links = SetupStyle.stack([on, later], axis: .horizontal)
         links.distribution = .fillEqually
@@ -280,20 +263,14 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func showNotSeen() {
-        let icon = UIImageView(image: UIImage(systemName: "keyboard.badge.ellipsis"))
-        icon.tintColor = SetupStyle.warning
-        icon.contentMode = .left
-        icon.preferredSymbolConfiguration = .init(pointSize: 28)
-        content.addArrangedSubview(icon)
-        heading("Not on yet", "अझै अन भएको छैन")
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(18, after: last) }
-        addSteps(title: "In Settings", nepali: "सेटिङमा")
-        content.addArrangedSubview(SetupStyle.label("Turned it on before? Choose It's already on.", .footnote))
-        let path = SetupStyle.label("Or go to Settings → General → Keyboard → Keyboards → Add New Keyboard, then choose NepType.", .callout, Graphite.ink)
+        heading("Not on yet", "Follow these three taps. If you already turned it on, choose It's already on.")
+        content.setCustomSpacing(16, after: content.arrangedSubviews[1])
+        addSteps()
+        let path = SetupStyle.label("Or open the Settings app and go to Settings → General → Keyboard → Keyboards → Add New Keyboard, then choose NepType.", .callout, Graphite.ink)
         path.accessibilityIdentifier = "keyboard-setup-long-path"
         path.isHidden = !showsLongPath
         content.addArrangedSubview(path)
-        let help = SetupStyle.link("Can't find Keyboards?", id: "keyboard-setup-help")
+        let help = SetupStyle.link("I can't find it", id: "keyboard-setup-help")
         help.isHidden = showsLongPath
         help.addAction(UIAction { [weak self, weak path, weak help] _ in
             self?.showsLongPath = true
@@ -301,7 +278,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
             help?.isHidden = true
             UIAccessibility.post(notification: .layoutChanged, argument: path)
         }, for: .touchUpInside)
-        let open = SetupStyle.primary("Open Settings", "सेटिङ खोल्नुहोस्", id: "keyboard-setup-settings")
+        let open = SetupStyle.primary("Open Settings", nil, id: "keyboard-setup-settings")
         open.addAction(UIAction { [weak self] _ in self?.goToSettings() }, for: .touchUpInside)
         let on = SetupStyle.link("It's already on", id: "keyboard-setup-already-on")
         on.addAction(UIAction { [weak self] _ in self?.alreadyOn() }, for: .touchUpInside)
@@ -317,7 +294,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         check.setContentHuggingPriority(.required, for: .horizontal)
         let status = SetupStyle.stack([check, SetupStyle.label("Keyboard is on", .callout, SetupStyle.success)], spacing: 8, axis: .horizontal)
         content.addArrangedSubview(status)
-        heading("Now switch to it", "अब NepType छान्नुहोस्")
+        heading("Now switch to it", "Hold the globe key, then choose NepType.")
         if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
         let field = UITextField()
         field.placeholder = "namaste"
@@ -343,22 +320,10 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         field.addTarget(self, action: #selector(practiceChanged(_:)), for: .editingChanged)
         content.addArrangedSubview(field)
         practiceField = field
-        let globe = UIImageView(image: UIImage(systemName: "globe"))
-        globe.tintColor = Graphite.ink
-        globe.preferredSymbolConfiguration = .init(pointSize: 22)
-        globe.contentMode = .center
-        globe.backgroundColor = Graphite.line
-        globe.layer.cornerRadius = 8
-        globe.layer.borderWidth = 2
-        globe.layer.borderColor = SetupStyle.ring.cgColor
-        globe.clipsToBounds = true
-        NSLayoutConstraint.activate([globe.widthAnchor.constraint(equalToConstant: 46), globe.heightAnchor.constraint(equalToConstant: 46)])
-        let hint = SetupStyle.label("Hold the globe or emoji key on the keyboard and choose NepType.", .callout, Graphite.ink)
-        let nepali = SetupStyle.label("ग्लोब थिचिराख्नुहोस् र NepType छान्नुहोस्", .callout, nepali: true)
+        content.addArrangedSubview(SetupPicture.switcher())
+        let hint = SetupStyle.label("No globe? Hold the emoji key instead.", .callout)
         practiceHint = hint
-        let row = SetupStyle.stack([globe, SetupStyle.stack([hint, nepali])], spacing: 12, axis: .horizontal)
-        row.alignment = .center
-        content.addArrangedSubview(row)
+        content.addArrangedSubview(hint)
         let skip = SetupStyle.link("Finish later", id: "keyboard-setup-finish-later")
         skip.addAction(UIAction { [weak self] _ in self?.finish(later: false) }, for: .touchUpInside)
         let off = SetupStyle.link("NepType isn't in the list", id: "keyboard-setup-not-listed")
@@ -379,13 +344,12 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         check.preferredSymbolConfiguration = .init(pointSize: 44)
         let title = SetupStyle.label("You're set", .title1, Graphite.ink, weight: .bold)
         title.accessibilityTraits.insert(.header)
-        let nepali = SetupStyle.label("तयार भयो", .title3, nepali: true)
         let detail = SetupStyle.label("Use NepType in Messages, Notes, and your other apps.", .body)
-        for label in [title, nepali, detail] { label.textAlignment = .center }
+        for label in [title, detail] { label.textAlignment = .center }
         content.addArrangedSubview(UIView())
         content.setCustomSpacing(40, after: content.arrangedSubviews[0])
-        for item in [check, word, title, nepali, detail] { content.addArrangedSubview(item) }
-        let start = SetupStyle.primary("Start typing", "लेख्न सुरु गर्नुहोस्", id: "keyboard-setup-finish")
+        for item in [check, word, title, detail] { content.addArrangedSubview(item) }
+        let start = SetupStyle.primary("Start typing", nil, id: "keyboard-setup-finish")
         start.addAction(UIAction { [weak self] _ in self?.finish(later: false) }, for: .touchUpInside)
         footer.addArrangedSubview(start)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -395,36 +359,30 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         }
     }
 
-    /// Drawn steps. Setting names stay in English because that is what iOS shows.
-    private func addSteps(title: String, nepali: String) {
-        let header = SetupStyle.label(title, .callout, Graphite.ink)
-        content.addArrangedSubview(header)
-        content.addArrangedSubview(SetupStyle.label(nepali, .callout, nepali: true))
-        let arrow = UIImageView(image: UIImage(systemName: "chevron.right"))
-        arrow.tintColor = Graphite.muted
-        let toggle = UISwitch()
-        toggle.isOn = true
-        toggle.isUserInteractionEnabled = false
-        toggle.isAccessibilityElement = false
-        content.addArrangedSubview(step(1, "Keyboards", arrow, "Step 1. Tap Keyboards."))
-        content.addArrangedSubview(step(2, "NepType", toggle, "Step 2. Turn on NepType."))
+    /// iOS decides where the settings link lands: usually NepType's own page, but
+    /// sometimes the list of apps, so the list is a step that can be skipped.
+    private func addSteps() {
+        addStep(1, "Tap NepType", "Skip this if you don't see a list of apps.", SetupPicture.appList())
+        addStep(2, "Tap Keyboards", nil, SetupPicture.settingsPage())
+        addStep(3, "Turn on NepType", nil, SetupPicture.toggle())
     }
-    private func step(_ number: Int, _ name: String, _ accessory: UIView, _ spoken: String) -> UIView {
-        let text = SetupStyle.label("\(number).  \(name)", .headline, Graphite.ink, weight: .semibold)
-        accessory.setContentHuggingPriority(.required, for: .horizontal)
-        accessory.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let row = SetupStyle.stack([text, accessory], spacing: 8, axis: .horizontal)
-        row.alignment = .center
-        row.isLayoutMarginsRelativeArrangement = true
-        row.layoutMargins = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
-        row.backgroundColor = Graphite.surface
-        row.layer.cornerRadius = 12
-        row.layer.borderWidth = 2
-        row.layer.borderColor = SetupStyle.ring.cgColor
-        row.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
-        row.isAccessibilityElement = true
-        row.accessibilityLabel = spoken
-        return row
+    private func addStep(_ number: Int, _ title: String, _ note: String?, _ picture: UIView) {
+        let badge = SetupStyle.label(String(number), .headline, .white, weight: .bold)
+        badge.textAlignment = .center
+        badge.backgroundColor = SetupStyle.blue
+        badge.layer.cornerRadius = 15
+        badge.clipsToBounds = true
+        NSLayoutConstraint.activate([badge.widthAnchor.constraint(equalToConstant: 30), badge.heightAnchor.constraint(equalToConstant: 30)])
+        var texts: [UIView] = [SetupStyle.label(title, .headline, Graphite.ink, weight: .semibold)]
+        if let note { texts.append(SetupStyle.label(note, .footnote)) }
+        let line = SetupStyle.stack([badge, SetupStyle.stack(texts, spacing: 1)], spacing: 12, axis: .horizontal)
+        line.alignment = .center
+        line.isAccessibilityElement = true
+        line.accessibilityLabel = "Step \(number). \(title)." + (note.map { " " + $0 } ?? "")
+        content.addArrangedSubview(line)
+        content.setCustomSpacing(8, after: line)
+        content.addArrangedSubview(picture)
+        content.setCustomSpacing(18, after: picture)
     }
 
     // MARK: Practice
@@ -439,7 +397,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
             // Let the keyboard finish the word before the field goes away.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in if self?.stage == .practice { self?.show(.done) } }
         } else if text.hasSuffix(" ") {
-            practiceHint?.text = "That was another keyboard. Hold the globe or emoji key and choose NepType."
+            practiceHint?.text = "That was another keyboard. Hold the globe or emoji key, then choose NepType."
         }
     }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { false }
@@ -460,7 +418,7 @@ final class CopyPromptView: UIView {
         notNow.addAction(UIAction { _ in dismiss() }, for: .touchUpInside)
         let title = SetupStyle.label("Skip copying next time", .headline, Graphite.ink, weight: .semibold)
         title.accessibilityTraits.insert(.header)
-        let stack = SetupStyle.stack([title, SetupStyle.label("कपी नगरी सिधै लेख्नुहोस्", .callout, nepali: true), button, notNow])
+        let stack = SetupStyle.stack([title, SetupStyle.label("Type Nepali right inside your other apps.", .callout), button, notNow])
         stack.setCustomSpacing(12, after: stack.arrangedSubviews[1])
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -470,4 +428,99 @@ final class CopyPromptView: UIView {
         ])
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+/// Simple drawings of what to tap. Drawn rather than captured, so they stay sharp
+/// and do not go stale with each iOS version. Hidden from VoiceOver, which reads
+/// the step text instead.
+enum SetupPicture {
+    static func appList() -> UIView {
+        panel([placeholder(0.34), row("NepType", icon: logo(), accessory: chevron(), target: true), placeholder(0.46)])
+    }
+    static func settingsPage() -> UIView {
+        panel([row("Keyboards", icon: symbol("keyboard"), accessory: chevron(), target: true), placeholder(0.4)])
+    }
+    static func toggle() -> UIView {
+        let on = UISwitch()
+        on.isOn = true
+        on.isUserInteractionEnabled = false
+        return panel([row("NepType", icon: nil, accessory: on, target: true)])
+    }
+    static func switcher() -> UIView {
+        let menu = panel([placeholder(0.4), row("NepType", icon: nil, accessory: nil, target: true)])
+        menu.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        let globe = UIImageView(image: UIImage(systemName: "globe"))
+        globe.tintColor = Graphite.ink
+        globe.contentMode = .center
+        globe.preferredSymbolConfiguration = .init(pointSize: 22)
+        ring(globe)
+        globe.layer.cornerRadius = 10
+        NSLayoutConstraint.activate([globe.widthAnchor.constraint(equalToConstant: 48), globe.heightAnchor.constraint(equalToConstant: 48)])
+        let arrow = UIImageView(image: UIImage(systemName: "arrow.right"))
+        arrow.tintColor = Graphite.muted
+        let stack = SetupStyle.stack([globe, arrow, menu, UIView()], spacing: 12, axis: .horizontal)
+        stack.alignment = .center
+        stack.accessibilityElementsHidden = true
+        return stack
+    }
+
+    private static func panel(_ rows: [UIView]) -> UIView {
+        let stack = SetupStyle.stack(rows, spacing: 0)
+        stack.backgroundColor = Graphite.surface
+        stack.layer.cornerRadius = 14
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.layoutMargins = UIEdgeInsets(top: 5, left: 5, bottom: 5, right: 5)
+        stack.accessibilityElementsHidden = true
+        return stack
+    }
+    private static func row(_ title: String, icon: UIView?, accessory: UIView?, target: Bool) -> UIView {
+        let label = SetupStyle.label(title, .body, Graphite.ink, weight: .medium)
+        var views: [UIView] = []
+        if let icon { views.append(icon) }
+        views += [label, UIView()]
+        if let accessory { views.append(accessory) }
+        let row = SetupStyle.stack(views, spacing: 10, axis: .horizontal)
+        row.alignment = .center
+        row.isLayoutMarginsRelativeArrangement = true
+        row.layoutMargins = UIEdgeInsets(top: 5, left: 10, bottom: 5, right: 10)
+        row.layer.cornerRadius = 10
+        row.heightAnchor.constraint(greaterThanOrEqualToConstant: 42).isActive = true
+        if target {
+            ring(row)
+            row.backgroundColor = SetupStyle.blue.withAlphaComponent(0.22)
+        }
+        return row
+    }
+    private static func placeholder(_ width: CGFloat) -> UIView {
+        let square = UIView(), bar = UIView()
+        for view in [square, bar] { view.backgroundColor = Graphite.line; view.layer.cornerRadius = 5 }
+        NSLayoutConstraint.activate([square.widthAnchor.constraint(equalToConstant: 20), square.heightAnchor.constraint(equalToConstant: 20), bar.heightAnchor.constraint(equalToConstant: 9)])
+        let spacer = UIView()
+        let row = SetupStyle.stack([square, bar, spacer], spacing: 12, axis: .horizontal)
+        row.alignment = .center
+        row.isLayoutMarginsRelativeArrangement = true
+        row.layoutMargins = UIEdgeInsets(top: 7, left: 12, bottom: 7, right: 12)
+        bar.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: width).isActive = true
+        return row
+    }
+    private static func ring(_ view: UIView) {
+        view.layer.borderWidth = 2
+        view.layer.borderColor = SetupStyle.ring.cgColor
+    }
+    private static func chevron() -> UIView { symbol("chevron.right", color: Graphite.muted) }
+    private static func symbol(_ name: String, color: UIColor = Graphite.ink) -> UIView {
+        let image = UIImageView(image: UIImage(systemName: name))
+        image.tintColor = color
+        image.setContentHuggingPriority(.required, for: .horizontal)
+        return image
+    }
+    private static func logo() -> UIView {
+        let image = UIImageView(image: UIImage(named: "NepTypeMark"))
+        image.contentMode = .scaleAspectFit
+        image.backgroundColor = .black
+        image.layer.cornerRadius = 6
+        image.clipsToBounds = true
+        NSLayoutConstraint.activate([image.widthAnchor.constraint(equalToConstant: 26), image.heightAnchor.constraint(equalToConstant: 26)])
+        return image
+    }
 }

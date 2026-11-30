@@ -588,7 +588,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let help = UIViewController()
         help.overrideUserInterfaceStyle = .dark
         help.view.backgroundColor = Graphite.background
-        let guidance = label("Use NepType in other apps\n\n1. Open NepType settings, tap Keyboards and turn on NepType.\n2. If you don’t see Keyboards, go to Settings → General → Keyboard → Keyboards, tap Add New Keyboard and choose NepType.\n3. Hold the globe or emoji key to choose NepType.\n\nSpace or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
+        let guidance = label("Use NepType in other apps\n\n1. Open NepType settings (tap NepType if you see a list of apps), tap Keyboards and turn on NepType.\n2. If you don’t see Keyboards, go to Settings → General → Keyboard → Keyboards, tap Add New Keyboard and choose NepType.\n3. Hold the globe or emoji key to choose NepType.\n\nSpace or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
         let slider = UISlider()
         slider.minimumValue = 16; slider.maximumValue = 28; slider.value = Float(points)
         slider.tintColor = Graphite.accent
