@@ -20,6 +20,13 @@ final class ViewEditor: NepTypeDocumentEditing {
     }
 }
 
+/// Delivers an event the moment the controller first asks for its proxy, which
+/// is how a host can reach a keyboard that is still loading.
+nonisolated(unsafe) var duringProxyRead: (() -> Void)?
+extension UIInputViewController {
+    @objc var testProxy: UITextDocumentProxy { let event = duringProxyRead; duringProxyRead = nil; event?(); return testProxy }
+}
+
 /// UIKit has no public way to synthesize touches; the key grid only reads these.
 final class FakeTouch: UITouch {
     private let point: CGPoint
@@ -101,6 +108,28 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func tap(_ label: String) { up(down(label)) }
         func popup() -> UIView? { descendants(view).first { String(describing: type(of: $0)).contains("KeyPopup") && !$0.isHidden } }
         func first(_ word: String) -> String { var s = InputSession(); _ = s.append(word); return s.candidates.first ?? "" }
+
+        // Events that arrive while the keyboard is loading
+        let original = class_getInstanceMethod(UIInputViewController.self, #selector(getter: UIInputViewController.textDocumentProxy))!
+        let hooked = class_getInstanceMethod(UIInputViewController.self, #selector(getter: UIInputViewController.testProxy))!
+        method_exchangeImplementations(original, hooked)
+        for width in [CGFloat(390), 800, 0] {
+            let loading = KeyboardViewController()
+            duringProxyRead = { [unowned loading] in
+                if width == 0 { loading.textDidChange(nil); loading.selectionDidChange(nil) }
+                else { loading.view.frame = CGRect(x: 0, y: 0, width: width, height: 271); loading.view.setNeedsLayout(); loading.view.layoutIfNeeded() }
+            }
+            loading.loadViewIfNeeded()
+            check("survives_event_while_loading_\(Int(width))", find("q", in: loading.view) != nil || find("Q", in: loading.view) != nil)
+        }
+        method_exchangeImplementations(original, hooked)
+
+        // UIKit's own proxy with no document attached
+        text.resignFirstResponder()
+        let detached = KeyboardViewController(); detached.loadViewIfNeeded()
+        for label in ["m", "M", "Space", "Return", "Delete"] { find(label, in: detached.view)?.sendActions(for: .touchUpInside) }
+        check("survives_keys_without_document", true)
+        text.becomeFirstResponder()
 
         // Layout
         check("controls_fit_narrow_width", fits(320)); check("controls_fit_wide_width", fits(430))

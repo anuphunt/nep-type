@@ -93,6 +93,10 @@
     "stale_cursor_ignored" : true,
     "stale_page_tap_ignored" : true,
     "suggestion_changed_under_finger_ignored" : true,
+    "survives_event_while_loading_0" : true,
+    "survives_event_while_loading_390" : true,
+    "survives_event_while_loading_800" : true,
+    "survives_keys_without_document" : true,
     "symbols_fit_narrow" : true,
     "symbols_kept" : true,
     "third_row_centered_320" : true,
@@ -103,11 +107,11 @@
     "typing_continues_after_caret_move" : true,
     "url_trait_is_literal" : true
   },
-  "count" : 102,
+  "count" : 106,
   "metrics" : {
-    "key_ms_max" : 9.1466659999999997,
-    "key_ms_median" : 2.2248329999999998,
-    "key_ms_p95" : 5.7822089999999999
+    "key_ms_max" : 5.2053330000000004,
+    "key_ms_median" : 2.1537500000000001,
+    "key_ms_p95" : 3.4910000000000001
   },
   "note" : "UITextView-backed injected editor; not a system keyboard extension host",
   "passed" : true

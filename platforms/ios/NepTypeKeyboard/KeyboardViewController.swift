@@ -15,7 +15,13 @@ protocol NepTypeDocumentEditing: AnyObject {
 private final class ProxyEditor: NepTypeDocumentEditing {
     private weak var owner: UIInputViewController?
     init(_ owner: UIInputViewController) { self.owner = owner }
-    var documentIdentifier: UUID? { owner?.textDocumentProxy.documentIdentifier }
+    /// UIKit declares this nonnull but returns nil while no document is attached,
+    /// and bridging that nil to `UUID` traps. Read the object without bridging.
+    var documentIdentifier: UUID? {
+        let getter = #selector(getter: UITextDocumentProxy.documentIdentifier)
+        guard let proxy = owner?.textDocumentProxy as? NSObject, proxy.responds(to: getter) else { return nil }
+        return proxy.perform(getter)?.takeUnretainedValue() as? UUID
+    }
     var contextBefore: String? { owner?.textDocumentProxy.documentContextBeforeInput }
     var contextAfter: String? { owner?.textDocumentProxy.documentContextAfterInput }
     func setMarkedText(_ text: String, selectedRange: NSRange) { owner?.textDocumentProxy.setMarkedText(text, selectedRange: selectedRange) }
@@ -42,7 +48,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Test hosts run through many fields at once; they opt out of the grace
     /// period in which a host callback is assumed to echo our own edit.
     var testOwnEditGrace: TimeInterval?
-    func testReset() { forgetComposition(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; if isViewLoaded { updateKeyboard() } }
+    func testReset() { forgetComposition(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
 
     // MARK: Typing state
     private var session = InputSession()
@@ -70,6 +76,7 @@ final class KeyboardViewController: UIInputViewController {
     private var editor: NepTypeDocumentEditing { testEditor ?? proxyEditor }
 
     // MARK: Views
+    private var viewsReady = false
     private var preferredHeight: NSLayoutConstraint!
     private var barHeight: NSLayoutConstraint!
     private var compactKeyboard = false
@@ -94,14 +101,17 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidLoad()
         // Load dictionary metadata before the first key rather than during it.
         DispatchQueue.global(qos: .userInitiated).async { var warm = InputSession(); _ = warm.append("namaste") }
-        refreshAppearance()
-        view.backgroundColor = KeyboardColors.background
-        inputView?.allowsSelfSizing = true
-        buildBar()
-        buildGrid()
+        // Build everything first. Asking UIKit for the host's traits or sizing
+        // can lay out this view or deliver a host change before this returns.
         preferredHeight = view.heightAnchor.constraint(equalToConstant: 271)
         preferredHeight.priority = .init(999)
+        buildBar()
+        buildGrid()
+        viewsReady = true
+        view.backgroundColor = KeyboardColors.background
         preferredHeight.isActive = true
+        inputView?.allowsSelfSizing = true
+        refreshAppearance()
         updateKeyboard()
     }
 
@@ -111,14 +121,9 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        // System edge gestures otherwise hold back touches on the outer keys.
-        view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
-    }
-
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        guard viewsReady else { return }
         let compact = UIDevice.current.userInterfaceIdiom == .phone && view.bounds.width > 600
         if compactKeyboard != compact {
             compactKeyboard = compact
@@ -368,6 +373,7 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Updating views (every key, only what changed)
 
     private func updateKeyboard() {
+        guard viewsReady else { return }
         let literal = literalField
         updateBar(literal: literal)
         updatePage()
@@ -606,7 +612,7 @@ final class KeyboardViewController: UIInputViewController {
             if !session.context.isEmpty { session.reset() }
             automaticSpace = false
         }
-        if isViewLoaded { updateKeyboard() }
+        updateKeyboard()
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
