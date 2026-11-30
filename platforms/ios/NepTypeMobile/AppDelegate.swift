@@ -38,7 +38,7 @@ enum DeviceCopy {
     static var name: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
 }
 
-private enum Graphite {
+enum Graphite {
     static let background = UIColor(white: 30/255, alpha: 1)
     static let surface = UIColor(white: 39/255, alpha: 1)
     static let ink = UIColor(white: 232/255, alpha: 1)
@@ -54,7 +54,13 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private let setupDefaults: UserDefaults
     private let experience: LocalExperience
     private var draftSave: DispatchWorkItem?
-    private var practicing = false
+    private let keyboardSetup: KeyboardSetup
+    private let setupLink = UIButton(type: .system)
+    private let setupBanner = UIStackView()
+    private var scrollBelowBanner: NSLayoutConstraint?
+    private var scrollBelowToolbar: NSLayoutConstraint?
+    private var copyPrompt: CopyPromptView?
+    private weak var suggestionDock: UIView?
     private var shareButton: UIButton?
     private let input = UITextView()
     private let inputHint = UILabel()
@@ -75,8 +81,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private var userEditedPad = false
     private var analyticsMode: AppAnalytics.Mode { mode.selectedSegmentIndex == 0 ? .mixed : .allNepali }
 
-    init(setupDefaults: UserDefaults = .standard) {
+    init(setupDefaults: UserDefaults = .standard, keyboardSetup: KeyboardSetup? = nil) {
         self.setupDefaults = setupDefaults
+        self.keyboardSetup = keyboardSetup ?? KeyboardSetup(defaults: setupDefaults)
         #if NEPTYPE_CONTAINER_TEST
         experience = LocalExperience(defaults: setupDefaults, persistent: false)
         #else
@@ -86,6 +93,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     }
     required init?(coder: NSCoder) {
         setupDefaults = .standard
+        keyboardSetup = KeyboardSetup()
         experience = LocalExperience()
         super.init(coder: coder)
     }
@@ -136,31 +144,13 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         toolbar.heightAnchor.constraint(equalToConstant: 44).isActive = true
         toolbar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(toolbar)
-        let setup = UIButton(type: .system)
-        var setupStyle = UIButton.Configuration.plain()
-        setupStyle.title = "Add NepType to your \(DeviceCopy.name) keyboard"
-        setupStyle.titleLineBreakMode = .byWordWrapping
-        setupStyle.image = UIImage(systemName: "keyboard")
-        setupStyle.imagePadding = 7
-        setupStyle.baseForegroundColor = Graphite.muted
-        setupStyle.contentInsets = .zero
-        setup.titleLabel?.adjustsFontForContentSizeCategory = true
-        setupStyle.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = UIFont.preferredFont(forTextStyle: .footnote)
-            return attributes
-        }
-        setup.configuration = setupStyle
-        setup.titleLabel?.numberOfLines = 0
-        setup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        setup.contentHorizontalAlignment = .trailing
-        setup.accessibilityIdentifier = "keyboard-setup-link"
-        setup.accessibilityHint = "Shows instructions for adding and choosing the NepType keyboard."
-        setup.addTarget(self, action: #selector(showKeyboardSetup), for: .touchUpInside)
-        let setupInfo = icon("info.circle", label: "How to add NepType to your \(DeviceCopy.name) keyboard", action: #selector(showKeyboardSetup))
-        setupInfo.accessibilityIdentifier = "keyboard-setup-info"
-        setupInfo.accessibilityHint = "Opens the step-by-step keyboard setup guide."
-        let setupBanner = row([setup, setupInfo], spacing: 4)
+        setupLink.accessibilityIdentifier = "keyboard-setup-link"
+        setupLink.accessibilityHint = "Shows how to turn on and choose the NepType keyboard."
+        setupLink.addTarget(self, action: #selector(showKeyboardSetup), for: .touchUpInside)
+        setupBanner.addArrangedSubview(setupLink)
+        setupBanner.alignment = .center
+        setupBanner.distribution = .equalCentering
+        setupBanner.axis = .vertical
         setupBanner.accessibilityIdentifier = "keyboard-setup-banner"
         setupBanner.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(setupBanner)
@@ -285,8 +275,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             setupBanner.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
             setupBanner.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             setupBanner.widthAnchor.constraint(equalTo: toolbar.widthAnchor),
-            setup.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            scroll.topAnchor.constraint(equalTo: setupBanner.bottomAnchor),
+            setupLink.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             scroll.bottomAnchor.constraint(equalTo: dock.topAnchor),
             canvas.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
             canvas.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
@@ -304,6 +293,12 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             content.topAnchor.constraint(greaterThanOrEqualTo: canvas.topAnchor, constant: 12),
             content.bottomAnchor.constraint(lessThanOrEqualTo: canvas.bottomAnchor, constant: -12)
         ])
+        scrollBelowBanner = scroll.topAnchor.constraint(equalTo: setupBanner.bottomAnchor)
+        scrollBelowToolbar = scroll.topAnchor.constraint(equalTo: toolbar.bottomAnchor)
+        suggestionDock = dock
+        updateSetupBanner()
+        // Settings can also be opened from help, with no setup sheet to return to.
+        NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
         applyFonts()
         input.text = ""
         composer.setSource(input.text)
@@ -400,10 +395,6 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         if !input.text.isEmpty { AppAnalytics.shared.usedPad(mode: analyticsMode) }
         composer.setSource(input.text)
         scheduleDraftSave()
-        if practicing, !input.text.isEmpty {
-            practicing = false
-            AppAnalytics.shared.capture(.practiceCompleted)
-        }
         refresh()
     }
     func textViewDidChangeSelection(_ textView: UITextView) {
@@ -511,13 +502,11 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         draftSave?.cancel()
         _ = experience.saveDraft(composer.state)
     }
-    private func startPractice() {
-        input.becomeFirstResponder()
-    }
     @objc private func copyText() {
         guard copy.isEnabled, !output.text.isEmpty else { return }
         UIPasteboard.general.string = output.text
         AppAnalytics.shared.capture(.outputCopied, mode: analyticsMode, origin: userEditedPad ? .edited : .example)
+        if keyboardSetup.shouldPromptAfterCopy() { showCopyPrompt() }
         copyGeneration &+= 1
         let current = copyGeneration
         copy.setImage(UIImage(systemName: "checkmark"), for: .normal)
@@ -536,10 +525,62 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         guard presentedViewController == nil else { return }
         view.endEditing(true)
         AppAnalytics.shared.capture(.setupGuideOpened)
-        let guide = KeyboardSetupViewController(openSettings: { [weak self] in self?.openSettings() }, practice: { [weak self] in self?.startPractice() })
+        hideCopyPrompt()
+        let guide = KeyboardSetupViewController(setup: keyboardSetup, openSettings: { [weak self] in self?.openSettings() },
+                                                onChange: { [weak self] in self?.updateSetupBanner() })
         present(guide, animated: true)
         // This records that the guide was shown, never that the keyboard was enabled.
         setupDefaults.set(true, forKey: Self.setupPresentedKey)
+    }
+
+    @objc private func becameActive() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self else { return }
+            _ = self.keyboardSetup.returnedFromSettings()
+            self.updateSetupBanner()
+        }
+    }
+    /// The banner names the next step and goes away once setup is finished.
+    private func updateSetupBanner() {
+        let state = keyboardSetup.state
+        var style = UIButton.Configuration.filled()
+        style.title = state == .notOn ? "Turn on keyboard" : "Finish: choose NepType"
+        style.image = UIImage(systemName: state == .notOn ? "keyboard" : "globe")
+        style.imagePadding = 8
+        style.cornerStyle = .capsule
+        style.baseForegroundColor = .white
+        style.baseBackgroundColor = state == .notOn ? SetupStyle.blue : UIColor(red: 23/255, green: 56/255, blue: 110/255, alpha: 1)
+        setupLink.configuration = style
+        let finished = state == .done
+        setupBanner.isHidden = finished
+        scrollBelowBanner?.isActive = false
+        scrollBelowToolbar?.isActive = false
+        (finished ? scrollBelowToolbar : scrollBelowBanner)?.isActive = true
+        if state != .notOn { hideCopyPrompt() }
+    }
+    private func showCopyPrompt() {
+        guard copyPrompt == nil, let dock = suggestionDock else { return }
+        AppAnalytics.shared.capture(.copyPromptShown)
+        view.endEditing(true)
+        let card = CopyPromptView(turnOn: { [weak self] in
+            AppAnalytics.shared.capture(.copyPromptAccepted)
+            self?.showKeyboardSetup()
+        }, dismiss: { [weak self] in self?.hideCopyPrompt() })
+        card.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(card)
+        let width = card.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -32)
+        width.priority = .init(999)
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor), width,
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
+            card.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -10)
+        ])
+        copyPrompt = card
+        UIAccessibility.post(notification: .layoutChanged, argument: card)
+    }
+    private func hideCopyPrompt() {
+        copyPrompt?.removeFromSuperview()
+        copyPrompt = nil
     }
 
     @objc private func showHelp() {
@@ -547,7 +588,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let help = UIViewController()
         help.overrideUserInterfaceStyle = .dark
         help.view.backgroundColor = Graphite.background
-        let guidance = label("Use NepType in other apps\n\n1. Open \(DeviceCopy.name) Settings → General → Keyboard → Keyboards.\n2. Tap Add New Keyboard and choose NepType.\n3. Hold the globe key to choose NepType.\n\nSpace or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
+        let guidance = label("Use NepType in other apps\n\n1. Open NepType settings, tap Keyboards and turn on NepType.\n2. If you don’t see Keyboards, go to Settings → General → Keyboard → Keyboards, tap Add New Keyboard and choose NepType.\n3. Hold the globe or emoji key to choose NepType.\n\nSpace or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
         let slider = UISlider()
         slider.minimumValue = 16; slider.maximumValue = 28; slider.value = Float(points)
         slider.tintColor = Graphite.accent
@@ -566,11 +607,11 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         analytics.accessibilityIdentifier = "usage-analytics"
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
         let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: Graphite.ink), UIView(), analytics], spacing: 12)
-        let privacy = label("PostHog counts app opens, typing-pad actions, coarse conversion timing and numeric OS health reports with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard in other apps stays offline. Turn this off to stop collecting usage events.", size: 12)
+        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, coarse conversion timing and numeric OS health reports with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard in other apps stays offline. Turn this off to stop collecting usage events.", size: 12)
         let practice = UIButton(type: .system)
         practice.setTitle("Try typing a message", for: .normal)
         practice.addAction(UIAction { [weak self] _ in
-            self?.presentedViewController?.dismiss(animated: true) { self?.startPractice() }
+            self?.presentedViewController?.dismiss(animated: true) { self?.input.becomeFirstResponder() }
         }, for: .touchUpInside)
         let feedback = UIButton(type: .system)
         feedback.setTitle("Report a typing problem", for: .normal)
@@ -613,143 +654,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     }
     @objc private func openSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString), UIApplication.shared.canOpenURL(url) else { return }
+        keyboardSetup.willOpenSettings()
         UIApplication.shared.open(url) { opened in
             if opened { AppAnalytics.shared.capture(.keyboardSettingsOpened) }
         }
     }
-}
-
-/// Uses only the public app-settings URL. iOS owns keyboard installation and selection.
-final class KeyboardSetupViewController: UIViewController {
-    private let openSettings: () -> Void
-    private let practice: (() -> Void)?
-
-    init(openSettings: @escaping () -> Void, practice: (() -> Void)? = nil) {
-        self.openSettings = openSettings
-        self.practice = practice
-        super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .pageSheet
-        sheetPresentationController?.detents = [.large()]
-        sheetPresentationController?.prefersGrabberVisible = true
-    }
-    required init?(coder: NSCoder) { fatalError("Use init(openSettings:)") }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        overrideUserInterfaceStyle = .dark
-        view.backgroundColor = Graphite.background
-        view.accessibilityIdentifier = "keyboard-setup-guide"
-
-        let done = UIButton(type: .system)
-        done.setTitle("Done", for: .normal)
-        done.titleLabel?.font = .preferredFont(forTextStyle: .body)
-        done.titleLabel?.adjustsFontForContentSizeCategory = true
-        done.tintColor = Graphite.ink
-        done.accessibilityIdentifier = "keyboard-setup-done"
-        done.addTarget(self, action: #selector(closeGuide), for: .touchUpInside)
-        done.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(done)
-
-        let title = text("Add NepType to your \(DeviceCopy.name) keyboard", style: .largeTitle, color: Graphite.ink)
-        title.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: 28, weight: .bold))
-        title.accessibilityTraits.insert(.header)
-        let subtitle = text("Type Nepali in Messages and your other apps.", style: .body)
-        let steps = UIStackView(arrangedSubviews: [
-            step(1, title: "Open keyboard settings", detail: "On your \(DeviceCopy.name), go to Settings → General → Keyboard → Keyboards."),
-            step(2, title: "Add NepType", detail: "Tap Add New Keyboard… and choose NepType under Third-Party Keyboards."),
-            step(3, title: "Switch to NepType", detail: "In any text field, touch and hold the globe key, then choose NepType.")
-        ])
-        steps.axis = .vertical
-        steps.spacing = 24
-        let privacy = text("Works offline. No Full Access needed.", style: .footnote)
-        let fallback = text("The button below opens NepType’s settings. If you don’t see a Keyboards option there, follow the Settings path above.", style: .footnote)
-        let tryTyping = UIButton(type: .system)
-        tryTyping.setTitle("Try typing a message", for: .normal)
-        tryTyping.accessibilityIdentifier = "keyboard-setup-practice"
-        tryTyping.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        tryTyping.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            self.dismiss(animated: true) { self.practice?() }
-        }, for: .touchUpInside)
-        let content = UIStackView(arrangedSubviews: [title, subtitle, steps, privacy, fallback, tryTyping])
-        content.axis = .vertical
-        content.spacing = 18
-        content.setCustomSpacing(28, after: subtitle)
-        content.translatesAutoresizingMaskIntoConstraints = false
-        let scroll = UIScrollView()
-        scroll.accessibilityIdentifier = "keyboard-setup-scroll"
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(scroll)
-        scroll.addSubview(content)
-
-        let open = UIButton(type: .system)
-        var style = UIButton.Configuration.filled()
-        style.title = "Open Settings"
-        style.image = UIImage(systemName: "gearshape")
-        style.imagePadding = 8
-        style.baseBackgroundColor = Graphite.accent
-        style.baseForegroundColor = Graphite.onAccent
-        style.cornerStyle = .medium
-        style.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 20, bottom: 14, trailing: 20)
-        open.configuration = style
-        open.titleLabel?.adjustsFontForContentSizeCategory = true
-        open.accessibilityIdentifier = "keyboard-setup-settings"
-        open.addAction(UIAction { [weak self] _ in self?.openSettings() }, for: .touchUpInside)
-        open.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(open)
-
-        let preferredWidth = content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
-        preferredWidth.priority = .init(999)
-        NSLayoutConstraint.activate([
-            done.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            done.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
-            done.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            done.widthAnchor.constraint(greaterThanOrEqualToConstant: 60),
-            scroll.topAnchor.constraint(equalTo: done.bottomAnchor, constant: 8),
-            scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: open.topAnchor, constant: -12),
-            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 8),
-            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -20),
-            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 20),
-            content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -20),
-            content.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
-            content.widthAnchor.constraint(lessThanOrEqualToConstant: 480), preferredWidth,
-            open.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            open.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            open.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
-            open.heightAnchor.constraint(greaterThanOrEqualToConstant: 52)
-        ])
-    }
-
-    private func text(_ value: String, style: UIFont.TextStyle, color: UIColor = Graphite.muted) -> UILabel {
-        let label = UILabel()
-        label.text = value
-        label.font = .preferredFont(forTextStyle: style)
-        label.textColor = color
-        label.numberOfLines = 0
-        label.adjustsFontForContentSizeCategory = true
-        return label
-    }
-    private func step(_ number: Int, title: String, detail: String) -> UIStackView {
-        let badge = text(String(number), style: .headline, color: Graphite.ink)
-        badge.textAlignment = .center
-        badge.backgroundColor = Graphite.line
-        badge.layer.cornerRadius = 17
-        badge.clipsToBounds = true
-        badge.isAccessibilityElement = false
-        badge.widthAnchor.constraint(equalToConstant: 34).isActive = true
-        badge.heightAnchor.constraint(equalToConstant: 34).isActive = true
-        let heading = text(title, style: .headline, color: Graphite.ink)
-        heading.accessibilityTraits.insert(.header)
-        let body = UIStackView(arrangedSubviews: [heading, text(detail, style: .body)])
-        body.axis = .vertical
-        body.spacing = 6
-        let row = UIStackView(arrangedSubviews: [badge, body])
-        row.axis = .horizontal
-        row.alignment = .top
-        row.spacing = 14
-        return row
-    }
-    @objc private func closeGuide() { dismiss(animated: true) }
 }

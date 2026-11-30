@@ -31,11 +31,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         root.layoutIfNeeded()
         let all = descendants(root)
         let labels = all.compactMap { ($0 as? UILabel)?.text }
-        checks["setup_has_settings_path"] = labels.contains { $0.contains("Settings → General → Keyboard → Keyboards") }
-        checks["setup_has_add_neptype_step"] = labels.contains { $0.contains("Add New Keyboard") && $0.contains("choose NepType") }
-        checks["setup_has_globe_step"] = labels.contains { $0.contains("globe key") && $0.contains("choose NepType") }
+        checks["setup_two_steps"] = all.contains { $0.accessibilityLabel == "Step 1. Tap Keyboards." } && all.contains { $0.accessibilityLabel == "Step 2. Turn on NepType." }
+        checks["setup_bilingual"] = labels.contains("सबै एपमा नेपाली लेख्नुहोस्")
         checks["setup_does_not_require_full_access"] = labels.contains { $0.contains("No Full Access needed") }
-        checks["setup_explains_settings_destination"] = labels.contains { $0.contains("opens NepType’s settings") && $0.contains("path above") }
         let originalFrame = root.frame
         for (width, height) in [(320, 568), (393, 812), (700, 430), (768, 1024)] {
             root.frame = CGRect(x: 0, y: 0, width: width, height: height)
@@ -44,19 +42,78 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             let open = all.first { $0.accessibilityIdentifier == "keyboard-setup-settings" } as! UIButton
             let tag = "\(width)x\(height)"
             checks["setup_no_horizontal_overflow_" + tag] = scroll.contentSize.width <= scroll.bounds.width + 1
-            checks["setup_cta_reachable_" + tag] = open.frame.minY >= scroll.frame.maxY && open.frame.maxY <= root.bounds.height && open.bounds.height >= 44
+            let ctaFrame = open.convert(open.bounds, to: root)
+            checks["setup_cta_reachable_" + tag] = ctaFrame.minY >= scroll.frame.maxY - 1 && ctaFrame.maxY <= root.bounds.height && open.bounds.height >= 44 && scroll.bounds.height >= 60
         }
         root.frame = originalFrame; root.setNeedsLayout(); root.layoutIfNeeded()
-        let renderer = UIGraphicsImageRenderer(size: root.bounds.size)
-        let snapshot = renderer.image { _ in root.drawHierarchy(in: root.bounds, afterScreenUpdates: true) }
-        try? snapshot.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-keyboard-setup.png"))
-        var settingsRequests = 0
-        let isolatedGuide = KeyboardSetupViewController(openSettings: { settingsRequests += 1 })
-        isolatedGuide.loadViewIfNeeded()
-        let open = descendants(isolatedGuide.view).first { $0.accessibilityIdentifier == "keyboard-setup-settings" } as! UIButton
+        func shot(_ view: UIView, _ name: String) {
+            let image = UIGraphicsImageRenderer(size: view.bounds.size).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
+            try? image.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-\(name).png"))
+        }
+        shot(root, "invite")
+        // The whole flow, with a fake keyboard count and Settings.
+        let suite = "app.neptype.containerhost.flow", flowDefaults = UserDefaults(suiteName: suite)!
+        flowDefaults.removePersistentDomain(forName: suite)
+        var keyboards = 2, settingsRequests = 0, changes = 0
+        let flow = KeyboardSetup(defaults: flowDefaults, activeModes: { keyboards })
+        let guideFlow = KeyboardSetupViewController(setup: flow, openSettings: { settingsRequests += 1 }, onChange: { changes += 1 })
+        controller.presentedViewController!.addChild(guideFlow)
+        guideFlow.view.frame = root.bounds
+        root.addSubview(guideFlow.view)
+        guideFlow.didMove(toParent: guide)
+        func find(_ id: String) -> UIView? { descendants(guideFlow.view).first { $0.accessibilityIdentifier == id && !$0.isHidden } }
+        func tap(_ id: String) { (find(id) as? UIButton)?.sendActions(for: .touchUpInside) }
+        func fits(_ name: String) {
+            for (width, height) in [(320, 568), (393, 812), (700, 430), (768, 1024)] {
+                guideFlow.view.frame = CGRect(x: 0, y: 0, width: width, height: height); guideFlow.view.setNeedsLayout(); guideFlow.view.layoutIfNeeded()
+                let scroll = find("keyboard-setup-scroll") as! UIScrollView
+                checks["flow_\(name)_no_overflow_\(width)"] = scroll.contentSize.width <= scroll.bounds.width + 1 && scroll.bounds.height >= 60
+            }
+            guideFlow.view.frame = root.bounds; guideFlow.view.layoutIfNeeded()
+        }
         checks["setup_does_not_automatically_open_settings"] = settingsRequests == 0
-        open.sendActions(for: .touchUpInside)
+        tap("keyboard-setup-settings")
         checks["setup_settings_requires_explicit_tap"] = settingsRequests == 1
+        guideFlow.checkReturn()
+        checks["flow_not_seen"] = guideFlow.stage == .notSeen && flow.state == .notOn
+        fits("notseen"); shot(root, "notseen")
+        checks["flow_long_path_hidden"] = find("keyboard-setup-long-path") == nil
+        tap("keyboard-setup-help")
+        checks["flow_long_path_shown"] = (find("keyboard-setup-long-path") as? UILabel)?.text?.contains("Settings → General → Keyboard → Keyboards") == true
+        tap("keyboard-setup-settings"); keyboards = 3; guideFlow.checkReturn()
+        checks["flow_keyboard_seen"] = guideFlow.stage == .practice && flow.state == .on && changes > 0
+        fits("practice")
+        guideFlow.view.layoutIfNeeded(); shot(root, "practice")
+        let practice = find("keyboard-setup-practice") as! UITextField
+        practice.text = "namaste "; practice.sendActions(for: .editingChanged)
+        checks["flow_roman_not_accepted"] = flow.state == .on && descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("another keyboard") == true }
+        practice.text = "नमस्ते "; practice.sendActions(for: .editingChanged)
+        checks["flow_nepali_completes"] = flow.state == .done
+        // Copy prompt limits and "already on".
+        let limitSuite = "app.neptype.containerhost.limits", limitDefaults = UserDefaults(suiteName: limitSuite)!
+        limitDefaults.removePersistentDomain(forName: limitSuite)
+        var date = Date(timeIntervalSince1970: 1_800_000_000)
+        let limits = KeyboardSetup(defaults: limitDefaults, activeModes: { 2 }, now: { date })
+        checks["copy_prompt_not_first_copy"] = !limits.shouldPromptAfterCopy()
+        checks["copy_prompt_second_copy"] = limits.shouldPromptAfterCopy()
+        checks["copy_prompt_once_a_day"] = !limits.shouldPromptAfterCopy()
+        var shown = 1
+        for _ in 0..<6 { date = date.addingTimeInterval(86_400); if limits.shouldPromptAfterCopy() { shown += 1 } }
+        checks["copy_prompt_three_times"] = shown == KeyboardSetup.maximumPrompts
+        checks["not_seen_without_change"] = { limits.willOpenSettings(); return !limits.returnedFromSettings() }()
+        limits.markOn(); limits.markDone(); limits.markOn()
+        checks["state_only_moves_forward"] = limits.state == .done && !limits.shouldPromptAfterCopy()
+        limitDefaults.removePersistentDomain(forName: limitSuite)
+        waitFor("flow_done_screen", { guideFlow.stage == .done }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                fits("done"); shot(root, "done")
+                guideFlow.willMove(toParent: nil); guideFlow.view.removeFromSuperview(); guideFlow.removeFromParent()
+                flowDefaults.removePersistentDomain(forName: suite)
+                self.checkDismissal(all)
+            }
+        }
+    }
+    func checkDismissal(_ all: [UIView]) {
         let done = all.first { $0.accessibilityIdentifier == "keyboard-setup-done" } as! UIButton
         done.sendActions(for: .touchUpInside)
         waitFor("setup_can_be_dismissed", { self.controller.presentedViewController == nil }) {
@@ -66,10 +123,8 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 self.controller.viewDidAppear(false)
                 self.checks["setup_only_once_across_controllers"] = self.controller.presentedViewController == nil
                 let link = self.button("keyboard-setup-link")
-                self.checks["setup_link_visible"] = link?.configuration?.title == "Add NepType to your \(DeviceCopy.name) keyboard" && (link?.bounds.height ?? 0) >= 44
-                let info = self.button("keyboard-setup-info")
-                self.checks["setup_info_accessible"] = info?.accessibilityLabel == "How to add NepType to your \(DeviceCopy.name) keyboard" && (info?.bounds.width ?? 0) >= 44 && (info?.bounds.height ?? 0) >= 44
-                info?.sendActions(for: .touchUpInside)
+                self.checks["setup_link_visible"] = link?.configuration?.title == "Turn on keyboard" && (link?.bounds.height ?? 0) >= 44
+                link?.sendActions(for: .touchUpInside)
                 self.waitFor("setup_link_reopens_guide", { self.controller.presentedViewController is KeyboardSetupViewController }) {
                     self.controller.presentedViewController?.dismiss(animated: false) { self.checkTyping() }
                 }
@@ -77,6 +132,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         }
     }
     func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
+    func view(_ id: String) -> UIView? { descendants(controller.view).first { $0.accessibilityIdentifier == id } }
     func field(_ id: String) -> UITextView? { descendants(controller.view).first { $0.accessibilityIdentifier == id } as? UITextView }
     func button(_ id: String) -> UIButton? { descendants(controller.view).first { $0.accessibilityIdentifier == id } as? UIButton }
     func waitFor(_ name: String, _ condition: @escaping () -> Bool, then next: @escaping () -> Void) {
@@ -118,6 +174,15 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 self.button("copy-output")?.sendActions(for: .touchUpInside)
                 self.checks["copy_output"] = UIPasteboard.general.string == "👋 म पानी"
                 self.checks["copy_feedback"] = self.button("copy-output")?.accessibilityValue == "Copied"
+                self.checks["copy_prompt_waits_for_second_copy"] = self.view("copy-prompt") == nil
+                self.button("copy-output")?.sendActions(for: .touchUpInside)
+                self.controller.view.layoutIfNeeded()
+                let card = self.view("copy-prompt")
+                self.checks["copy_prompt_shown"] = card != nil && (card?.frame.minX ?? -1) >= 0 && (card?.frame.maxX ?? 9999) <= root.bounds.width
+                let image = UIGraphicsImageRenderer(size: root.bounds.size).image { _ in root.drawHierarchy(in: root.bounds, afterScreenUpdates: true) }
+                try? image.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-copyprompt.png"))
+                self.button("copy-prompt-not-now")?.sendActions(for: .touchUpInside)
+                self.checks["copy_prompt_dismissed"] = self.view("copy-prompt") == nil
                 self.write("ma office janchu")
                 candidate.sendActions(for: .touchUpInside)
                 self.waitFor("stale_candidate_ignored", { self.field("nepali-output")?.text == "म office जान्छु" }) { self.checkMode() }

@@ -132,3 +132,9 @@ The cross-platform feature map, storage and privacy behavior, setup instructions
 validation status, and remaining native-host checks are documented in
 [product experience](../../../docs/product-experience.md). Setup is always user-driven;
 opening an app never registers or enables a system keyboard.
+
+## Keyboard setup
+
+`KeyboardSetup.swift` holds the guided sheet shown at first launch and from the banner: turn it on, return, switch to it, type one word. It opens only the app's own settings page, after a tap. iOS has no public "is my keyboard on" check; the app compares the number of public active input modes before and after Settings, and offers "It's already on" when that misses. It does not read `AppleKeyboards`, which the declared UserDefaults reason (CA92.1) does not cover. Nepali letters in the practice field finish setup; Apple's Nepali keyboard would also pass. After the second copy a card offers setup, once a day and three times in all. Practice text is never stored or sent.
+
+Not verified on a device: the Keyboards row on the app's settings page, and whether the count includes a newly added third-party keyboard.
