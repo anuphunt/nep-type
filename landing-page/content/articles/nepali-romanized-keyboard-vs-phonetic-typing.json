@@ -7,11 +7,13 @@
   "queryVariants": [
     "romanized keyboard vs transliteration",
     "Nepali phonetic typing",
-    "रोमनाइज्ड किबोर्ड र रोमनबाट नेपाली टाइपिङ"
+    "रोमनाइज्ड किबोर्ड र रोमनबाट नेपाली टाइपिङ",
+    "nepali unicode traditional",
+    "traditional nepali keyboard"
   ],
   "searchIntent": "Choose between learning a named fixed Nepali Romanized keyboard layout and writing Roman words in a word-based transliteration pad.",
-  "originalValue": "A task-based choice between key mapping and word conversion, with fresh home, family and village-travel examples executed against NepType, a named layout reference, and explicit limits on keyboard installation and old setup instructions.",
-  "overlapReview": "The homepage owns the broad typing tool query and the guide explains NepType controls. The mixed-language article solves English preservation. None compares the named MPP/LTK Romanized layout's key mapping with dictionary-based Roman-word input or helps a reader choose the appropriate reference. This comparison links to those pages instead of repeating their complete setup or mixed-language walkthrough. It does not claim a new download, exam compatibility or platform integration.",
+  "originalValue": "A task-based choice between key mapping and word conversion, with fresh home, family and village-travel examples executed against NepType, a named layout reference, and explicit limits on keyboard installation and old setup instructions. Revised 2026-12-01: same-key results on the MPP Traditional and Romanized layouts typed in KeymanWeb, a one-word mero test that separates five layouts, and what the pad does when a Nepali layout is still on.",
+  "overlapReview": "The homepage owns the broad typing tool query and the guide explains NepType controls. The mixed-language article solves English preservation. None compares the named MPP/LTK Romanized layout's key mapping with dictionary-based Roman-word input or helps a reader choose the appropriate reference. This comparison links to those pages instead of repeating their complete setup or mixed-language walkthrough. It does not claim a new download, exam compatibility or platform integration. 2026-12-01: no other page explains the Traditional layout or how to identify an active layout (text search of all articles, guide, homepage and page content).",
   "keywordEvidence": {
     "provider": "Google Ads Keyword Planner",
     "researchFile": "research/2026-11-01-keywords.json",
@@ -21,7 +23,8 @@
     "language": "English",
     "network": "Google",
     "period": "2025-10-01/2026-09-30",
-    "note": "Related measured query range, not predicted article traffic. Search Console is unavailable; no ranking or exact long-tail volume is claimed."
+    "note": "Related measured query range, not predicted article traffic. Search Console is unavailable; no ranking or exact long-tail volume is claimed.",
+    "traditionalNote": "2026-12-01, same Nov 1 2026 report (Nepal, English, Google, Oct 2025-Sep 2026): full export has nepali unicode traditional (rep 5000, 1K-10K), nepali traditional unicode (rep 500, 100-1K), nepali unicode traditional keyboard, unicode nepali traditional and traditional nepali keyboard (rep 50 each, 10-100). Ranges inferred from the curated representative-to-range pairing, not re-read in the UI, not summed; intent may be download. Search Console Nov 2-29 2026: page 21 impressions at 8.4 (en), 4 at 5.8 (ne), 0 clicks; no query row names Traditional. Sparse."
   },
   "research": [
     {
@@ -48,12 +51,39 @@
       "url": "https://github.com/anuphunt/nep-type/blob/132e97a58334bc6c84fcd00e81eede2be38916cc/landing-page/typing-guide.mjs",
       "checked": "2026-11-02",
       "note": "Reviewed both guide languages and existing mixed-language article for overlap, modes, ambiguous spellings and read-only output behavior."
+    },
+    {
+      "url": "https://www.ltk.org.np/keyboard_layouts.php",
+      "checked": "2026-12-01",
+      "note": "Opened in the built-in browser (automated curl gets 406): names Traditional and Romanized layouts; Traditional designed for TTF (Preeti, Kantipur) users; Romanized semi-phonetic."
+    },
+    {
+      "url": "https://help.keyman.com/keyboard/nepali_mpp_traditional/1.0.0/nepali_mpp_traditional",
+      "checked": "2026-12-01",
+      "note": "HTTP 200. MPP Traditional 1.0.0 help; its source and KeymanWeb typing checked for mero, ghar, kitab, namaste and the key sequences quoted."
+    },
+    {
+      "url": "https://keymanweb.com/",
+      "checked": "2026-12-01",
+      "note": "Real key presses in headless Chrome with Keyboard_nepali_mpp_traditional and Keyboard_nepali_mpp_romanized active; results in ignored reports keyman-results.txt."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/globalization/keyboards/kbdnepr",
+      "checked": "2026-12-01",
+      "note": "HTTP 200. Microsoft Nepali layout (KLID 00000461) chart: unshifted m=फ, e=भ, r=च, o=य. Not typed on Windows. The Windows layout list page has one Nepali entry."
+    },
+    {
+      "url": "https://bugs.launchpad.net/ubuntu/+source/xkeyboard-config/+bug/34700/comments/8",
+      "checked": "2026-12-01",
+      "note": "Historical 2006 discussion in which a maintainer misreads the Romanized name as Latin output and a Nepali speaker explains Traditional versus Romanized. Qualitative reader confusion, not volume."
     }
   ],
   "exampleContexts": [
     "home location",
     "family",
-    "village travel"
+    "village travel",
+    "book",
+    "greeting"
   ],
   "checks": [
     {
@@ -90,12 +120,60 @@
         "पानी",
         "pani"
       ]
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero",
+        "mode": 0
+      },
+      "expectedText": "मेरो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ghar",
+        "mode": 0
+      },
+      "expectedText": "घर"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kitab",
+        "mode": 0
+      },
+      "expectedText": "किताब"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "namaste",
+        "mode": 0
+      },
+      "expectedText": "नमस्ते"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ःभचय",
+        "mode": 0
+      },
+      "expectedText": "ःभचय"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "मेरो घर",
+        "mode": 0
+      },
+      "expectedText": "मेरो घर"
     }
   ],
   "en": {
     "title": "Nepali Romanized keyboard vs phonetic typing | NepType",
     "heading": "Nepali Romanized keyboard or phonetic typing?",
-    "description": "See how a fixed Romanized key layout differs from NepType's word conversion, with tested examples and links to named keyboard references.",
+    "description": "See what the same keys write on Nepali Traditional and Romanized layouts, check which layout is on by typing mero, and compare both with typing Roman words in NepType.",
     "sections": [
       [
         "Choose an input method",
@@ -126,6 +204,65 @@
         }
       ],
       [
+        "Traditional and Romanized put different letters on the same keys",
+        "Language Technology Kendra names two Nepali layouts, Traditional and Romanized. It says Traditional was designed for users of fonts such as Preeti and Kantipur. We pressed the same keys on the MPP version of each layout in KeymanWeb, Keyman's online keyboard. The table has NepType's results for the same words. On MPP Romanized, घर is Shift+G then r, and नमस्ते is n m s / t e, where / adds the half-letter mark. On MPP Traditional, मेरो is d ] / Shift+J and घर is Shift+3 then /.",
+        {
+          "steps": [
+            "mero gave ःभचय on MPP Traditional and मेरो on MPP Romanized",
+            "ghar gave नजबच on MPP Traditional and गहार on MPP Romanized",
+            "kitab gave पषतबद on MPP Traditional and किताब on MPP Romanized",
+            "namaste gave लबःबकतभ on MPP Traditional and नामासते on MPP Romanized"
+          ],
+          "examples": [
+            [
+              "mero",
+              "मेरो"
+            ],
+            [
+              "ghar",
+              "घर"
+            ],
+            [
+              "kitab",
+              "किताब"
+            ],
+            [
+              "namaste",
+              "नमस्ते"
+            ]
+          ],
+          "links": [
+            [
+              "MPP Traditional keyboard help",
+              "https://help.keyman.com/keyboard/nepali_mpp_traditional/1.0.0/nepali_mpp_traditional"
+            ],
+            [
+              "How half letters are typed in NepType",
+              "/articles/nepali-half-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Type mero to check which layout is on",
+        "Computers do not always call a layout Traditional or Romanized. macOS 26.6 lists Nepali – InScript and Nepali – Remington, and Microsoft's list of Windows layouts has one entry, Nepali. Turn on the layout, press m, e, r and o in a blank document, and compare the result with the list here. The MPP results were typed in KeymanWeb. The macOS results come from the layout data on one Mac and the Microsoft result from its published key chart; we have not typed on Windows. A result that starts with a sign may show a dotted circle. If you get मेरो, type ghar too. MPP Romanized gives गहार, and NepType gives घर. Other packages can differ.",
+        {
+          "steps": [
+            "मेरो: MPP Romanized, or word typing such as NepType",
+            "ःभचय: MPP Traditional",
+            "फभचय: Microsoft's Nepali layout",
+            "ोभचय: macOS Nepali – Remington",
+            "साीद: macOS Nepali – InScript"
+          ],
+          "links": [
+            [
+              "Microsoft's Nepali layout chart",
+              "https://learn.microsoft.com/en-us/globalization/keyboards/kbdnepr"
+            ]
+          ]
+        }
+      ],
+      [
         "NepType converts the Roman words you write",
         "In NepType, leave your usual English keyboard active and type into the Roman input box. The shared engine produces Nepali words and offers spelling choices. These examples use Nepali + EN mode. They are tested NepType inputs, not keystroke instructions for the LTK or Keyman layout.",
         {
@@ -141,6 +278,18 @@
             [
               "bholi gau janchu.",
               "भोलि गाउँ जान्छु।"
+            ]
+          ]
+        }
+      ],
+      [
+        "If Nepali letters appear in the Roman box",
+        "NepType's Roman input expects English letters. If a Nepali layout is still on, its letters go into the box and come out unchanged: ःभचय stays ःभचय. Switch the computer back to an English layout, clear the box and type the word again. Correct Nepali typed with your own layout, such as मेरो घर, is kept as well.",
+        {
+          "links": [
+            [
+              "Open the typing pad",
+              "/#try"
             ]
           ]
         }
@@ -193,7 +342,7 @@
   "ne": {
     "title": "रोमनाइज्ड नेपाली किबोर्ड कि रोमनबाट टाइपिङ? | NepType",
     "heading": "रोमनाइज्ड किबोर्ड सिक्ने कि रोमनबाट नेपाली लेख्ने?",
-    "description": "निश्चित कुञ्जी भएको रोमनाइज्ड नेपाली किबोर्ड र रोमन शब्दबाट नेपाली बनाउने तरिकाको फरक बुझ्नुहोस्। उदाहरण जाँच्नुहोस् र आफ्नो कामअनुसार तरिका रोज्नुहोस्।",
+    "description": "Traditional र Romanized नेपाली लेआउटमा उही कुञ्जीले के लेख्छ हेर्नुहोस्। mero लेखेर चलिरहेको लेआउट चिन्नुहोस् र NepType मा रोमनबाट लेख्ने तरिकासँग दाँज्नुहोस्।",
     "sections": [
       [
         "लेख्ने तरिका रोज्नुहोस्",
@@ -224,6 +373,65 @@
         }
       ],
       [
+        "Traditional र Romanized मा एउटै कुञ्जीले फरक अक्षर लेख्छ",
+        "Language Technology Kendra ले नेपालीका Traditional र Romanized गरी दुई लेआउट उल्लेख गरेको छ। त्यसका अनुसार Traditional लेआउट Preeti र Kantipur जस्ता फन्ट चलाउनेका लागि बनाइएको हो। हामीले Keyman को अनलाइन किबोर्ड KeymanWeb मा दुवै लेआउटको MPP संस्करणमा उही कुञ्जी थिच्यौँ। तिनै शब्दमा NepType को नतिजा तालिकामा छ। MPP Romanized मा घर लेख्न Shift+G अनि r, र नमस्ते लेख्न n m s / t e थिच्नुपर्छ। यहाँ / ले आधा अक्षरको चिन्ह थप्छ। MPP Traditional मा मेरो लेख्न d ] / Shift+J र घर लेख्न Shift+3 अनि / थिच्नुपर्छ।",
+        {
+          "steps": [
+            "mero थिच्दा MPP Traditional मा ःभचय र MPP Romanized मा मेरो",
+            "ghar थिच्दा MPP Traditional मा नजबच र MPP Romanized मा गहार",
+            "kitab थिच्दा MPP Traditional मा पषतबद र MPP Romanized मा किताब",
+            "namaste थिच्दा MPP Traditional मा लबःबकतभ र MPP Romanized मा नामासते"
+          ],
+          "examples": [
+            [
+              "mero",
+              "मेरो"
+            ],
+            [
+              "ghar",
+              "घर"
+            ],
+            [
+              "kitab",
+              "किताब"
+            ],
+            [
+              "namaste",
+              "नमस्ते"
+            ]
+          ],
+          "links": [
+            [
+              "MPP Traditional किबोर्डको विवरण",
+              "https://help.keyman.com/keyboard/nepali_mpp_traditional/1.0.0/nepali_mpp_traditional"
+            ],
+            [
+              "NepType मा आधा अक्षर लेख्ने तरिका",
+              "/articles/nepali-half-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "कुन लेआउट चलिरहेको छ, mero लेखेर हेर्नुहोस्",
+        "कम्प्युटरमा लेआउटको नाम सधैँ Traditional वा Romanized नै हुँदैन। macOS 26.6 मा Nepali – InScript र Nepali – Remington छन्। Microsoft को Windows लेआउट सूचीमा Nepali भन्ने एउटै नाम छ। लेआउट छानेर खाली कागजातमा m, e, r र o थिच्नुहोस् र नतिजा यहाँको सूचीसँग दाँज्नुहोस्। MPP का नतिजा KeymanWeb मा टाइप गरेर हेरिएका हुन्। macOS का नतिजा एउटा Mac को लेआउट डेटाबाट र Microsoft को नतिजा उसको कुञ्जी नक्साबाट लिइएका हुन्। हामीले Windows मा टाइप गरेर जाँचेका छैनौँ। चिन्हबाट सुरु हुने नतिजामा थोप्लाले बनेको गोलो देखिन सक्छ। मेरो आयो भने ghar पनि लेख्नुहोस्। MPP Romanized ले गहार दिन्छ, NepType ले घर। अरू प्याकेजको नतिजा फरक हुन सक्छ।",
+        {
+          "steps": [
+            "मेरो: MPP Romanized वा NepType जस्तो शब्द टाइपिङ",
+            "ःभचय: MPP Traditional",
+            "फभचय: Microsoft को Nepali लेआउट",
+            "ोभचय: macOS को Nepali – Remington",
+            "साीद: macOS को Nepali – InScript"
+          ],
+          "links": [
+            [
+              "Microsoft को नेपाली लेआउट नक्सा",
+              "https://learn.microsoft.com/en-us/globalization/keyboards/kbdnepr"
+            ]
+          ]
+        }
+      ],
+      [
         "NepType ले रोमनमा लेखेका शब्द बदल्छ",
         "NepType मा आफ्नो सामान्य अंग्रेजी किबोर्ड चलिरहेकै अवस्थामा रोमन बाकसमा लेख्नुहोस्। साझा इन्जिनले नेपाली शब्द बनाउँछ र हिज्जेका विकल्प दिन्छ। यी उदाहरण Nepali + EN मोडका हुन्। यी NepType मा जाँचिएका रोमन वाक्य हुन्; LTK वा Keyman लेआउटमा थिच्नुपर्ने कुञ्जीको क्रम होइनन्।",
         {
@@ -239,6 +447,18 @@
             [
               "bholi gau janchu.",
               "भोलि गाउँ जान्छु।"
+            ]
+          ]
+        }
+      ],
+      [
+        "रोमन बाकसमा नेपाली अक्षर आए",
+        "NepType को रोमन बाकसमा अंग्रेजी अक्षर लेख्नुपर्छ। नेपाली लेआउट खुलै छ भने त्यसका अक्षर बाकसमा जान्छन् र उस्तै निस्कन्छन्। ःभचय लेखे ःभचय नै रहन्छ। कम्प्युटरलाई अंग्रेजी लेआउटमा फर्काएर बाकस खाली गर्नुहोस् र शब्द फेरि लेख्नुहोस्। आफ्नै लेआउटबाट सही लेखिएको नेपाली, जस्तै मेरो घर, पनि जस्ताको तस्तै रहन्छ।",
+        {
+          "links": [
+            [
+              "टाइपिङ प्याड खोल्नुहोस्",
+              "/#try"
             ]
           ]
         }
@@ -295,6 +515,21 @@
       "en",
       "ne"
     ],
-    "pass": "Read both complete drafts, marked the font not-just/but contrast and its Nepali equivalent, repeated guide narration and repeated closing workflow. Rewrote those passages directly, simplified the English description and opening headings, then reread both versions for equivalent practical instructions. Kept corrective distinctions about input methods, read-only output and old setup steps because they affect reader choices. Compared all example strings, checks, links, source URLs, dates and metadata against the pre-pass file; they are unchanged."
+    "pass": "Read both complete drafts, marked the font not-just/but contrast and its Nepali equivalent, repeated guide narration and repeated closing workflow. Rewrote those passages directly, simplified the English description and opening headings, then reread both versions for equivalent practical instructions. Kept corrective distinctions about input methods, read-only output and old setup steps because they affect reader choices. Compared all example strings, checks, links, source URLs, dates and metadata against the pre-pass file; they are unchanged.",
+    "revision": {
+      "skill": "humanizer",
+      "reviewedOn": "2026-12-01",
+      "languages": [
+        "en",
+        "ne"
+      ],
+      "pass": "New sections and descriptions only. Removed question headings, a staged opener, 'It is important to note', an unsupported not-based-on-sound contrast, 'completely different', 'simply', a 'not the whole story' saying, 'The fix is simple', an idle 'However' and a generic closer, with matching Nepali cuts. Examples, key sequences, results and links asserted unchanged."
+    }
+  },
+  "modified": "2026-12-01",
+  "workflowVerification": {
+    "checked": "2026-12-01",
+    "macLayouts": "macOS 26.6.2 input source list and UCKeyTranslate on installed layout data: com.apple.keylayout.Nepali (Nepali - Remington) m e r o = ोभचय; com.apple.keylayout.Nepali-IS16350 (Nepali - InScript) = साीद. System input sources were not changed.",
+    "pad": "Every render check typed in the real pad in both locales with Copy and clipboard readback."
   }
 }
