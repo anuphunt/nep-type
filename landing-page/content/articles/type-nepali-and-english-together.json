@@ -10,8 +10,8 @@
     "नेपाली र अंग्रेजी मिसाएर लेख्ने"
   ],
   "searchIntent": "Write a mixed-script Nepali message while keeping selected English words, names and email addresses readable.",
-  "originalValue": "Tested messages about school, photos, coffee and exams, an occurrence-specific correction workflow, and email preservation, with clear limits on recognizing unfamiliar English words.",
-  "overlapReview": "The homepage demonstrates conversion and the typing guide introduces controls. This article targets the narrower mixed-script workflow: which mode to choose, how to keep an original word, how to correct an ambiguous word inside a mixed sentence, and how to check the final message. It does not retarget the general Nepali typing online query.",
+  "originalValue": "Tested messages about school, photos, coffee and exams, an occurrence-specific correction workflow, and email preservation, with clear limits on recognizing unfamiliar English words. Revision 2026-12-03: tested the postposition मा after English words (ma gives म, maa gives मा, joined schoolmaa fails) while को, लाई, बाट and ले work with the usual spelling, and showed English words such as bus, train and hospital changing script inside a sentence, with the suggestion pick that keeps bus in English.",
+  "overlapReview": "The homepage demonstrates conversion and the typing guide introduces controls. This article targets the narrower mixed-script workflow: which mode to choose, how to keep an original word, how to correct an ambiguous word inside a mixed sentence, and how to check the final message. It does not retarget the general Nepali typing online query. 2026-12-03 revision: no other page covers मा after an English word or English words changing script in Nepali + EN; the a/aa article covers आ inside Nepali words (maamaa, khaanaa), not the postposition after English words, and is linked rather than repeated.",
   "research": [
     {
       "url": "https://www.reddit.com/r/Nepal/comments/1tn60jf/what_do_you_use_to_type_nepali_on_laptopdesktop/",
@@ -27,6 +27,11 @@
       "url": "https://github.com/anuphunt/nep-type/blob/516237a80dfd3eb3f8073f8996494d15bcc3d67d/landing-page/tests/web-engine.test.mjs",
       "checked": "2026-11-01",
       "note": "Shared engine baseline and correction tests. The article examples were also executed locally against this engine version."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/blob/1079693d4430a7cce114515856d869136b45afc4/landing-page/web-tool.mjs",
+      "checked": "2026-12-03",
+      "note": "Suggestion picking in the pad at the revision commit. The new examples were run against the shared engine built from origin/main 1079693 (dictionary id 77fb2c90cd99ef66…) and repeated by typing in the real pad in both locales, including picking bus and मा from the suggestions."
     }
   ],
   "checks": [
@@ -88,12 +93,122 @@
         "mode": 0
       },
       "expectedText": "भोलि exam छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero bag ma phone chha.",
+        "mode": 0
+      },
+      "expectedText": "मेरो bag म phone छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero bag maa phone chha.",
+        "mode": 0
+      },
+      "expectedText": "मेरो bag मा phone छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aama kitchen maa hunuhunchha.",
+        "mode": 0
+      },
+      "expectedText": "आमा kitchen मा हुनुहुन्छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "school ko bag",
+        "mode": 0
+      },
+      "expectedText": "school को bag"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "schoolmaa",
+        "mode": 0
+      },
+      "expectedText": "स्चूल्मा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bus",
+        "mode": 0
+      },
+      "expectedText": "bus"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ma bus maa chhu.",
+        "mode": 0
+      },
+      "expectedText": "म बुश मा छु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "train maa",
+        "mode": 0
+      },
+      "expectedText": "ट्राइन मा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hospital maa",
+        "mode": 0
+      },
+      "expectedText": "होस्पिटल मा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "teacher le bhannubhayo.",
+        "mode": 0
+      },
+      "expectedText": "teacher ले भन्नुभयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "phone bata photo lai",
+        "mode": 0
+      },
+      "expectedText": "phone बाट photo लाई"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "bus"
+      },
+      "includes": [
+        "बुश",
+        "बुस",
+        "bus"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "ma"
+      },
+      "includes": [
+        "म",
+        "मा",
+        "ma"
+      ]
     }
   ],
   "en": {
     "title": "Type Nepali and English together | NepType",
     "heading": "How to type Nepali and English in the same sentence",
-    "description": "Keep English words in Nepali sentences with NepType. Try tested mixed-script examples, choose individual spellings, and copy your message without changing keyboards.",
+    "description": "Keep English words in Nepali sentences with NepType: tested examples, maa for मा after an English word, and how to keep words like bus in English.",
     "sections": [
       [
         "Start with Nepali + EN mode",
@@ -136,8 +251,62 @@
         }
       ],
       [
+        "Type maa for मा after an English word",
+        "Nepali words that follow an English word, such as को, लाई, बाट and ले, come out right with their usual spelling: school ko bag gave school को bag. The exception is मा. ma gives म first, so mero bag ma phone chha. came out as मेरो bag म phone छ।. Type maa for मा: mero bag maa phone chha. gives मेरो bag मा phone छ।. You can also select ma and pick मा from the suggestions. Write maa as a separate word. Joined to the English word it fails: schoolmaa came out as स्चूल्मा. Where you mean म (I), as in ma school janchu, ma is right.",
+        {
+          "examples": [
+            [
+              "mero bag ma phone chha.",
+              "मेरो bag म phone छ।"
+            ],
+            [
+              "mero bag maa phone chha.",
+              "मेरो bag मा phone छ।"
+            ],
+            [
+              "aama kitchen maa hunuhunchha.",
+              "आमा kitchen मा हुनुहुन्छ।"
+            ],
+            [
+              "school ko bag",
+              "school को bag"
+            ]
+          ],
+          "links": [
+            [
+              "When to type aa for आ",
+              "/articles/nepali-aa-long-vowel-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
         "Keep one word in Roman letters",
         "An unfamiliar English word or a name may be converted even in mixed mode. Select that word in the Roman input or Nepali output and look at the suggestions. Choose its original Roman spelling to keep that occurrence unchanged. The original is available on each suggestion page. If you use the word again, check the later occurrence too: a choice is not a global replacement rule."
+      ],
+      [
+        "Some English words change script inside a sentence",
+        "Nepali + EN can still write some English words in Nepali letters, depending on the words around them. On its own, bus stayed bus, but ma bus maa chhu. came out as म बुश मा छु।. train maa gave ट्राइन मा, and hospital maa gave होस्पिटल मा. To keep the English word, select it and pick its Roman spelling from the suggestions. For bus they were बुश, बुस and bus; picking bus gives म bus मा छु।. Read the output for words like these before you copy.",
+        {
+          "examples": [
+            [
+              "bus",
+              "bus"
+            ],
+            [
+              "ma bus maa chhu.",
+              "म बुश मा छु।"
+            ],
+            [
+              "train maa",
+              "ट्राइन मा"
+            ],
+            [
+              "hospital maa",
+              "होस्पिटल मा"
+            ]
+          ]
+        }
       ],
       [
         "Correct a Nepali word without switching the whole sentence",
@@ -214,7 +383,7 @@
   "ne": {
     "title": "नेपाली र अंग्रेजी एउटै वाक्यमा लेख्ने तरिका | NepType",
     "heading": "नेपाली र अंग्रेजी मिसाएर कसरी लेख्ने?",
-    "description": "NepType मा नेपाली वाक्यभित्र अंग्रेजी शब्द उस्तै राख्नुहोस्। उदाहरण हेर्नुहोस्, शब्दको हिज्जे रोज्नुहोस् र तयार सन्देश कपी गर्नुहोस्।",
+    "description": "NepType मा नेपाली वाक्यभित्र अंग्रेजी शब्द उस्तै राख्नुहोस्: जाँचेका उदाहरण, अंग्रेजी शब्दपछि मा का लागि maa, र bus जस्ता शब्द अंग्रेजीमै राख्ने तरिका।",
     "sections": [
       [
         "Nepali + EN मोडबाट सुरु गर्नुहोस्",
@@ -257,8 +426,62 @@
         }
       ],
       [
+        "अंग्रेजी शब्दपछि मा लेख्न maa टाइप गर्नुहोस्",
+        "अंग्रेजी शब्दपछि आउने को, लाई, बाट, ले जस्ता शब्द सधैँको हिज्जेमै ठीक आउँछन्: school ko bag लेख्दा school को bag आयो। मा चाहिँ फरक छ। ma लेख्दा पहिले म आउँछ, त्यसैले mero bag ma phone chha. लेख्दा मेरो bag म phone छ। आयो। मा का लागि maa लेख्नुहोस्: mero bag maa phone chha. लेख्दा मेरो bag मा phone छ। आउँछ। ma छानेर सुझावबाट मा रोज्न पनि सकिन्छ। maa अंग्रेजी शब्दबाट छुट्टै लेख्नुहोस्। जोडेर schoolmaa लेख्दा स्चूल्मा आयो। ma school janchu जस्तो वाक्यमा म नै चाहिने भएकाले त्यहाँ ma ठीक छ।",
+        {
+          "examples": [
+            [
+              "mero bag ma phone chha.",
+              "मेरो bag म phone छ।"
+            ],
+            [
+              "mero bag maa phone chha.",
+              "मेरो bag मा phone छ।"
+            ],
+            [
+              "aama kitchen maa hunuhunchha.",
+              "आमा kitchen मा हुनुहुन्छ।"
+            ],
+            [
+              "school ko bag",
+              "school को bag"
+            ]
+          ],
+          "links": [
+            [
+              "आ का लागि aa कहिले लेख्ने",
+              "/articles/nepali-aa-long-vowel-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
         "कुनै एउटा शब्द रोमनमै राख्नुहोस्",
         "अपरिचित अंग्रेजी शब्द वा नाम मिश्रित मोडमा पनि नेपाली अक्षरमा बदलिन सक्छ। रोमन वा नेपाली बाकसमा त्यो शब्द छानेर सुझाव हेर्नुहोस्। मूल रोमन हिज्जे रोज्दा छानेको शब्द उस्तै रहन्छ। सुझावको हरेक पृष्ठमा मूल शब्द उपलब्ध हुन्छ। एउटै शब्द फेरि आएमा त्यसलाई पनि जाँच्नुहोस्। एउटा छनोट सबै ठाउँमा लागू हुँदैन।"
+      ],
+      [
+        "केही अंग्रेजी शब्द वाक्यभित्र नेपाली अक्षरमा बदलिन्छन्",
+        "Nepali + EN मा पनि केही अंग्रेजी शब्द वरपरका शब्दअनुसार नेपाली अक्षरमा बदलिन सक्छन्। bus एक्लै लेख्दा bus नै रह्यो, तर ma bus maa chhu. लेख्दा म बुश मा छु। आयो। train maa लेख्दा ट्राइन मा र hospital maa लेख्दा होस्पिटल मा आयो। अंग्रेजी शब्द नै राख्न त्यो शब्द छानेर सुझावबाट रोमन हिज्जे रोज्नुहोस्। bus का सुझाव बुश, बुस र bus थिए; bus रोज्दा म bus मा छु। हुन्छ। कपी गर्नुअघि यस्ता शब्द नतिजामा जाँच्नुहोस्।",
+        {
+          "examples": [
+            [
+              "bus",
+              "bus"
+            ],
+            [
+              "ma bus maa chhu.",
+              "म बुश मा छु।"
+            ],
+            [
+              "train maa",
+              "ट्राइन मा"
+            ],
+            [
+              "hospital maa",
+              "होस्पिटल मा"
+            ]
+          ]
+        }
       ],
       [
         "पूरै वाक्यको मोड नफेरी नेपाली हिज्जे सच्याउनुहोस्",
@@ -337,9 +560,11 @@
     "photos",
     "food",
     "spelling",
-    "contacts"
+    "contacts",
+    "family",
+    "travel"
   ],
-  "modified": "2026-11-01",
+  "modified": "2026-12-03",
   "editorialReview": {
     "skill": "neptype-seo-articles",
     "prosePass": "humanizer",
@@ -348,6 +573,15 @@
       "en",
       "ne"
     ],
-    "scope": "Reviewed and revised both language versions; preserved executable examples, checks, sources, links and publication dates. Automated editorial work, not human expert review."
+    "scope": "Reviewed and revised both language versions; preserved executable examples, checks, sources, links and publication dates. Automated editorial work, not human expert review.",
+    "revision": {
+      "skill": "humanizer",
+      "reviewedOn": "2026-12-03",
+      "languages": [
+        "en",
+        "ne"
+      ],
+      "pass": "New sections and descriptions only. Cut 'It's important to know that' / 'ध्यान दिनुपर्ने कुरा के हो भने', the 'exception, not the rule' contrast / 'नियम होइन, अपवाद हो', 'The fix is simple' / 'उपाय सजिलो छ', a question heading in both languages, a dash with an unsupported 'seamlessly and without warning' / 'कुनै सूचना बिना', and the closer 'That one check matters' / 'यो एउटा जाँच महत्त्वपूर्ण छ'; replaced an unverified dictionary explanation with the observed behaviour; recast the triad description. Examples, results and suggestion lists asserted unchanged."
+    }
   }
 }

@@ -10,8 +10,8 @@
     "Google Docs मा नेपाली फन्ट"
   ],
   "searchIntent": "Choose and apply a Devanagari font in Google Docs, paste Nepali Unicode with intentional line breaks, and check that the saved document reopens correctly.",
-  "originalValue": "A verified Google Docs font-menu search and application of Noto Sans Devanagari, actual paste-without-formatting from NepType, a fresh two-line outing note, and save/reopen confirmation with exact Unicode, newline, font and size readback. Separates display problems from wrong text and explains where Docs saves the pasted document.",
-  "overlapReview": "The homepage owns general online typing and the guide introduces Unicode copying. Published articles cover mixed-script composition, fixed-layout choice and practice exercises. None walks through Google Docs More fonts search, named Devanagari font application, destination-format paste and a saved two-paragraph note that survives reopening. The Word candidate remains held and is not substituted with imaginary editor evidence. The future font-troubleshooting/Preeti candidates must add their own distinct diagnosis beyond this scoped Docs workflow.",
+  "originalValue": "A verified Google Docs font-menu search and application of Noto Sans Devanagari, actual paste-without-formatting from NepType, a fresh two-line outing note, and save/reopen confirmation with exact Unicode, newline, font and size readback. Separates display problems from wrong text and explains where Docs saves the pasted document. 2026-11-30 revision: the Docs Scripts filter for Devanagari, observed in the Fonts dialog, and a 20-family specimen of Google Fonts in Chrome, with and without lang=ne, showing which families draw Nepali letters themselves, which fall back to a computer font, and which draw Nepali digits with Western shapes.",
+  "overlapReview": "The homepage owns general online typing and the guide introduces Unicode copying. Published articles cover mixed-script composition, fixed-layout choice and practice exercises. None walks through Google Docs More fonts search, named Devanagari font application, destination-format paste and a saved two-paragraph note that survives reopening. The Word candidate remains held and is not substituted with imaginary editor evidence. The future font-troubleshooting/Preeti candidates must add their own distinct diagnosis beyond this scoped Docs workflow. 2026-11-30: the Unicode/Preeti article explains missing glyphs and shaping in general; no page names the Scripts filter, compares font families or mentions digit shapes. The full stop and numbers article covers digit characters, not their appearance, and is linked.",
   "keywordEvidence": {
     "provider": "Google Ads Keyword Planner",
     "researchFile": "research/2026-11-01-keywords.json",
@@ -53,12 +53,34 @@
       "url": "https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Aneptype.com&start_date=20261006&end_date=20261102&compare_start_date=20260908&compare_end_date=20261005",
       "checked": "2026-11-04",
       "note": "Reviewed authorized same-day evidence file search-console-2026-11-04.md: both explicit 28-day periods show zero clicks/impressions, Queries/Pages No data; indexing processing. These data do not establish absent demand or indexing/ranking outcomes. No GSC settings or submission changed."
+    },
+    {
+      "url": "https://docs.google.com/document/",
+      "checked": "2026-11-30",
+      "note": "Signed-in Docs Fonts dialog in the pipeline's private test document: Scripts filter lists Devanagari; the filtered list had 50 loaded entries with a देवनागरी specimen each, including all recommended families; Show lists Display, Handwriting, Monospace, Serif, Sans Serif and was tested with Serif. Cancelled; document and font list unchanged. Applying the new fonts inside a document was not tested."
+    },
+    {
+      "url": "https://fonts.google.com/metadata/fonts",
+      "checked": "2026-11-30",
+      "note": "Google Fonts metadata: devanagari subset present for Noto Sans Devanagari, Noto Serif Devanagari, Mukta, Martel, Yatra One, Kalam, Poppins, Baloo 2 and Tiro Devanagari Hindi; absent for Open Sans, Roboto, Montserrat and Lato. 63 families carry the subset."
+    },
+    {
+      "url": "https://fonts.google.com/?script=Deva",
+      "checked": "2026-11-30",
+      "note": "Linked Google Fonts listing filtered to Devanagari, HTTP 200."
+    },
+    {
+      "url": "https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Aneptype.com&start_date=20261101&end_date=20261128",
+      "checked": "2026-11-30",
+      "note": "From the same-day SEO review: google font nepali 4 impressions at 7.5 (2 in the previous window), page 73 impressions at 11.3 with 1 click. Page and query rows are separate, so attribution is plausible only. Small sample; the review judged the query alone too few. Revised on the verified content gap. Comparison window from about 2026-12-14."
     }
   ],
   "exampleContexts": [
     "outing plans",
     "packing food and water",
-    "two-paragraph document formatting"
+    "two-paragraph document formatting",
+    "father's birthday invitation",
+    "choosing a heading font"
   ],
   "checks": [
     {
@@ -84,6 +106,30 @@
         "mode": 0
       },
       "expectedText": "भोलि घुम्न जाने।\nखाना र पानी ल्याउनु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "buwako janmadinko nimto",
+        "mode": 0
+      },
+      "expectedText": "बुवाको जन्मदिनको निम्तो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shanibar ४ baje ghar aaunuhos.",
+        "mode": 0
+      },
+      "expectedText": "शनिबार ४ बजे घर आउनुहोस्।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shanibar 4 baje ghar aaunuhos.",
+        "mode": 0
+      },
+      "expectedText": "शनिबार 4 बजे घर आउनुहोस्।"
     }
   ],
   "workflowVerification": {
@@ -95,7 +141,7 @@
   "en": {
     "title": "Nepali font in Google Docs: Unicode paste and saving | NepType",
     "heading": "Type Nepali in Google Docs with a Devanagari font",
-    "description": "Use Noto Sans Devanagari in Google Docs, paste a two-line Nepali note from NepType, and check the letters, line breaks and saved document.",
+    "description": "Filter Google Docs fonts to Devanagari, see which fonts show Nepali letters and digits, then paste a note from NepType and check it after saving.",
     "sections": [
       [
         "Use a font that covers Devanagari",
@@ -148,6 +194,52 @@
         }
       ],
       [
+        "See which fonts in Docs can show Nepali",
+        "Nepali is written in Devanagari, and that is the name Google Docs uses in its Fonts dialog. The Scripts filter there leaves only the fonts Google lists for Devanagari. Beside each name is the word देवनागरी drawn in that font, so you can compare designs before adding one.",
+        {
+          "steps": [
+            "Open the Font menu and choose More fonts.",
+            "Open the Scripts list, which starts at All scripts, and choose Devanagari.",
+            "To narrow the list, open Show and choose Serif, Sans Serif, Display or Handwriting.",
+            "Tick a font and press Done, or press Cancel to leave your list unchanged."
+          ],
+          "links": [
+            [
+              "Devanagari fonts on Google Fonts",
+              "https://fonts.google.com/?script=Deva"
+            ]
+          ]
+        }
+      ],
+      [
+        "Pick one font for the heading and one for the text",
+        "Open Sans, Roboto, Montserrat and Lato appear near the top of the Docs list when it is sorted by popularity, but Google Fonts does not list Devanagari for them. In a Chrome test page, Nepali text set in these four came out in a font from the computer. The invitation lines below were drawn by the chosen font in Noto Sans Devanagari, Noto Serif Devanagari, Mukta and Martel, which have plain shapes for paragraphs. Yatra One is heavy and Kalam looks handwritten, so keep them for a short heading.",
+        {
+          "examples": [
+            [
+              "buwako janmadinko nimto",
+              "बुवाको जन्मदिनको निम्तो"
+            ],
+            [
+              "shanibar ४ baje ghar aaunuhos.",
+              "शनिबार ४ बजे घर आउनुहोस्।"
+            ]
+          ]
+        }
+      ],
+      [
+        "Check the digits if you write ४ or २०८३",
+        "On the same test page, Poppins, Hind, Teko and Rozha One drew the Nepali digits ०१२३४५६७८९ as 0123456789. The text still contained Nepali digits. Noto Sans Devanagari, Noto Serif Devanagari, Mukta, Martel, Baloo 2 and Yatra One showed Nepali shapes. The two Noto fonts and Martel changed the look of ५ when the page language was set to Nepali; the stored digit was the same. The test used a web page, so look at the digits in your own document before you print it. NepType keeps a digit the way you typed it, 4 or ४.",
+        {
+          "links": [
+            [
+              "How NepType handles numbers",
+              "/articles/nepali-full-stop-numbers-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
         "Paste using the document’s formatting",
         "Use Copy text in NepType, then place the cursor in Google Docs. Paste without formatting with Command+Shift+V on Mac or Ctrl+Shift+V on Windows/ChromeOS. This keeps the destination formatting. NepType’s copy button already copies plain text, so you can apply the font in Docs before or after the paste.",
         {
@@ -192,7 +284,7 @@
   "ne": {
     "title": "Google Docs मा नेपाली फन्ट र युनिकोड पाठ | NepType",
     "heading": "Google Docs मा नेपाली फन्ट छानेर लेख्ने तरिका",
-    "description": "Google Docs मा Noto Sans Devanagari छान्नुहोस् र NepType को दुई हरफको नेपाली टिपोट पेस्ट गर्नुहोस्। अक्षर र हरफ जाँचेर कागजात फेरि खोल्नुहोस्।",
+    "description": "Google Docs मा देवनागरी फन्ट छुट्याउनुहोस्, कुन फन्टले नेपाली अक्षर र अङ्क देखाउँछ हेर्नुहोस्, अनि NepType को टिपोट पेस्ट गरेर जाँच्नुहोस्।",
     "sections": [
       [
         "देवनागरी देखाउने फन्ट रोज्नुहोस्",
@@ -245,6 +337,52 @@
         }
       ],
       [
+        "Docs का कुन फन्टले नेपाली देखाउँछन्, हेर्नुहोस्",
+        "नेपाली देवनागरीमा लेखिन्छ, र Google Docs को Fonts बाकसमा पनि यही नाम छ। Scripts फिल्टरले Google ले देवनागरीका लागि सूचीमा राखेका फन्ट मात्र देखाउँछ। हरेक नामको छेउमा देवनागरी शब्द त्यही फन्टमा देखिन्छ। थप्नुअघि ती रूप दाँज्नुहोस्।",
+        {
+          "steps": [
+            "Font मेनु खोलेर More fonts रोज्नुहोस्।",
+            "सुरुमा All scripts देखिने Scripts सूची खोलेर Devanagari रोज्नुहोस्।",
+            "सूची अझ छोट्याउन Show खोलेर Serif, Sans Serif, Display वा Handwriting रोज्नुहोस्।",
+            "फन्टमा चिनो लगाएर Done थिच्नुहोस्। आफ्नो सूची नबदल्न Cancel थिच्नुहोस्।"
+          ],
+          "links": [
+            [
+              "Google Fonts मा देवनागरी फन्ट",
+              "https://fonts.google.com/?script=Deva"
+            ]
+          ]
+        }
+      ],
+      [
+        "शीर्षकलाई एउटा र पाठलाई अर्को फन्ट रोज्नुहोस्",
+        "Open Sans, Roboto, Montserrat र Lato Docs को सूची लोकप्रियताअनुसार मिलाउँदा माथितिर आउँछन्, तर Google Fonts ले तिनमा देवनागरी जनाएको छैन। Chrome को परीक्षण पृष्ठमा यी चार फन्ट लगाएको नेपाली पाठ कम्प्युटरकै अर्को फन्टमा देखियो। तलका निम्तोका हरफ भने Noto Sans Devanagari, Noto Serif Devanagari, Mukta र Martel मा छानिएकै फन्टबाट देखिए। यिनका सादा अक्षर अनुच्छेदमा मिल्छन्। Yatra One का अक्षर मोटा छन् र Kalam हातले लेखेजस्तो देखिन्छ, त्यसैले छोटो शीर्षकमा मात्र राख्नुहोस्।",
+        {
+          "examples": [
+            [
+              "buwako janmadinko nimto",
+              "बुवाको जन्मदिनको निम्तो"
+            ],
+            [
+              "shanibar ४ baje ghar aaunuhos.",
+              "शनिबार ४ बजे घर आउनुहोस्।"
+            ]
+          ]
+        }
+      ],
+      [
+        "४ वा २०८३ लेख्ने भए अङ्क जाँच्नुहोस्",
+        "त्यही परीक्षण पृष्ठमा Poppins, Hind, Teko र Rozha One ले नेपाली अङ्क ०१२३४५६७८९ लाई 0123456789 जस्तो देखाए। पाठमा भने नेपाली अङ्क नै थिए। Noto Sans Devanagari, Noto Serif Devanagari, Mukta, Martel, Baloo 2 र Yatra One मा नेपाली रूप देखियो। पृष्ठको भाषा नेपाली राख्दा दुवै Noto फन्ट र Martel मा ५ को रूप फेरियो, तर पाठको अङ्क उही थियो। परीक्षण वेब पृष्ठमा गरिएको हो, त्यसैले छाप्नुअघि आफ्नो कागजातका अङ्क हेर्नुहोस्। NepType ले 4 वा ४ जे टाइप गरे पनि त्यस्तै राख्छ।",
+        {
+          "links": [
+            [
+              "NepType मा अङ्क कसरी आउँछन्",
+              "/articles/nepali-full-stop-numbers-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
         "कागजातको ढाँचामा पेस्ट गर्नुहोस्",
         "NepType मा पाठ कपी गर्नुहोस् थिचेर Google Docs मा कर्सर राख्नुहोस्। पुरानो ढाँचा नल्याई पेस्ट गर्न Mac मा Command+Shift+V वा Windows/ChromeOS मा Ctrl+Shift+V थिच्नुहोस्। यसरी कागजातमा रोजिएको ढाँचा कायम रहन्छ। NepType को कपी बटनले सादा पाठ कपी गर्छ, त्यसैले Docs मा फन्ट पेस्ट गर्नुअघि वा पछि लगाउन सक्नुहुन्छ।",
         {
@@ -288,11 +426,17 @@
   },
   "editorialReview": {
     "skill": "humanizer",
-    "reviewedOn": "2026-11-04",
+    "reviewedOn": "2026-11-30",
     "languages": [
       "en",
       "ne"
     ],
-    "pass": "Read both complete drafts, titles/descriptions/headings, steps and link labels. Replaced the indirect English working-font introduction with the specific Unicode display behavior. Removed the repeated copy-and-proofread closer from the Preeti limitation in both versions. Simplified the Nepali description, replacing stiff सुरक्षित कागजात wording with the actual reopen action. Tightened the last font-dialog step in both languages to avoid repeating font application and to reflect the observed dialog-to-editor transition. Reread for natural Nepali, equivalent instructions, unnecessary contrasts, decorative rhythm, inflated claims and unsupported platform/learning claims. All literal input/output pairs, executable requests/results, source URLs, dates and structured research evidence were compared unchanged. Automated editorial review, not human authorship or expert review."
+    "pass": "Read both complete drafts, titles/descriptions/headings, steps and link labels. Replaced the indirect English working-font introduction with the specific Unicode display behavior. Removed the repeated copy-and-proofread closer from the Preeti limitation in both versions. Simplified the Nepali description, replacing stiff सुरक्षित कागजात wording with the actual reopen action. Tightened the last font-dialog step in both languages to avoid repeating font application and to reflect the observed dialog-to-editor transition. Reread for natural Nepali, equivalent instructions, unnecessary contrasts, decorative rhythm, inflated claims and unsupported platform/learning claims. All literal input/output pairs, executable requests/results, source URLs, dates and structured research evidence were compared unchanged. Automated editorial review, not human authorship or expert review. 2026-11-30 revision, new sections and descriptions in both languages: cut 'It is important to know that', the no-menu-called-Nepali denial, 'simply'/'easily', the 'Not every popular font is' opener, 'quietly', a three-adjective description, the 'That way, your document will look right' closer, 'Some fonts have a surprise', the not-X-only-Y digit contrast and 'However'; matching Nepali cuts. Replaced the Docs-availability implication with the tested scope. After screenshot review and a lang=ne rerun, a Tiro/Kalam digit comparison was removed because digit shapes depend on page language. Examples, steps and links identical between draft and final (asserted). Automated editorial review, not human authorship or expert review."
+  },
+  "modified": "2026-11-30",
+  "fontSpecimen": {
+    "checkedOn": "2026-11-30",
+    "environment": "Chrome headless on Mac, Google Fonts CSS2, CDP platform fonts per line",
+    "evidence": "Ignored reports/articles/2026-11-30/fonts-specimen.json and png"
   }
 }

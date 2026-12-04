@@ -1,0 +1,305 @@
+{
+  "researchedOn": "2026-12-02",
+  "provider": "Google Ads Keyword Planner",
+  "method": "Signed-in browser keyword ideas lookup (Discover new keywords, same eight seeds as the November 1 report). Ranges were read from the displayed results table for all 393 ideas; no file was downloaded. The full table is kept in the private evidence folder, not in this repository.",
+  "sourceUrl": "https://ads.google.com/aw/keywordplanner/home",
+  "location": "Nepal",
+  "language": "English",
+  "network": "Google",
+  "period": {
+    "start": "2025-11-01",
+    "end": "2026-10-31"
+  },
+  "ideaCount": 393,
+  "seeds": [
+    "nepali typing",
+    "roman to nepali",
+    "nepali unicode",
+    "nepali keyboard",
+    "nepali typing mac",
+    "nepali typing iphone",
+    "preeti unicode",
+    "nepali typing word"
+  ],
+  "previousReport": "research/2026-11-01-keywords.json",
+  "interpretation": [
+    "Average monthly searches are broad ranges shown by this account, not exact counts. They were copied from the visible table, so there is no representative export number to misread.",
+    "Competition is paid-advertiser competition, not organic SEO difficulty.",
+    "Related variants may overlap. Do not add volumes together.",
+    "A missing or omitted keyword is not proven to have zero searches.",
+    "These numbers apply to the exact reported keyword, geography, language and period. An article long tail can have different or unmeasured volume.",
+    "Three-month and year-over-year changes on ranged data are coarse (0%, -90%, +900%, +∞) and are not treated as trend evidence here.",
+    "No account was reactivated, campaign launched, budget set or paid subscription purchased. The account banner still shows the account as canceled."
+  ],
+  "changesFromPreviousReport": {
+    "summary": "Same eight seeds, period moved forward one month. No keyword appeared that was absent from the November 1 report, so no queue candidates were added.",
+    "newKeywords": [],
+    "droppedFromIdeas": [
+      "preeti to unicode software download",
+      "unicode to preeti converter software free download"
+    ],
+    "rangeChanges": [
+      {
+        "keyword": "english to nepali type translation",
+        "from": "100–1K",
+        "to": "10–100"
+      },
+      {
+        "keyword": "english to nepali typing translation",
+        "from": "100–1K",
+        "to": "10–100"
+      },
+      {
+        "keyword": "nepali type app",
+        "from": "100–1K",
+        "to": "10–100"
+      },
+      {
+        "keyword": "easy nepali telugu typing",
+        "from": "10–100",
+        "to": "0–10"
+      }
+    ],
+    "note": "\"nepali typing mac\" is shown as 0–10 in this table; the November export had no range value for it. All 20 curated keywords from the November report kept the same displayed range."
+  },
+  "keywords": [
+    {
+      "keyword": "nepali typing",
+      "averageMonthlySearches": "10K–100K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "english to nepali typing",
+      "averageMonthlySearches": "10K–100K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "roman to nepali",
+      "averageMonthlySearches": "1K–10K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali unicode",
+      "averageMonthlySearches": "10K–100K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali keyboard",
+      "averageMonthlySearches": "10K–100K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "+900%"
+    },
+    {
+      "keyword": "nepali romanized keyboard",
+      "averageMonthlySearches": "1K–10K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "-90%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali roman typing",
+      "averageMonthlySearches": "1K–10K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "preeti unicode",
+      "averageMonthlySearches": "10K–100K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "converter preeti to unicode",
+      "averageMonthlySearches": "1K–10K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali font converter",
+      "averageMonthlySearches": "100–1K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali unicode font",
+      "averageMonthlySearches": "100–1K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali keyboard for pc",
+      "averageMonthlySearches": "100–1K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "-90%",
+      "yoyChange": "-90%"
+    },
+    {
+      "keyword": "nepali keyboard for mac",
+      "averageMonthlySearches": "10–100",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali keyboard for iphone",
+      "averageMonthlySearches": "10–100",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali keyboard android",
+      "averageMonthlySearches": "10–100",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "english to nepali typing in ms word",
+      "averageMonthlySearches": "10–100",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "ms word nepali typing",
+      "averageMonthlySearches": "10–100",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali font in google docs",
+      "averageMonthlySearches": "10–100",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali typing offline",
+      "averageMonthlySearches": "10–100",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali typing practice app",
+      "averageMonthlySearches": "10–100",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali unicode traditional",
+      "averageMonthlySearches": "1K–10K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali traditional unicode",
+      "averageMonthlySearches": "100–1K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali unicode romanized",
+      "averageMonthlySearches": "1K–10K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "nepali typing easy",
+      "averageMonthlySearches": "10K–100K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "-90%",
+      "yoyChange": "-90%"
+    },
+    {
+      "keyword": "nepali language type",
+      "averageMonthlySearches": "10K–100K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    },
+    {
+      "keyword": "english to nepali writing",
+      "averageMonthlySearches": "10K–100K",
+      "adsCompetition": "Low",
+      "threeMonthChange": "0%",
+      "yoyChange": "0%"
+    }
+  ],
+  "pageStrategy": [
+    {
+      "page": "/",
+      "terms": [
+        "nepali typing",
+        "english to nepali typing",
+        "roman to nepali"
+      ],
+      "action": "Improve the existing tool and introduction. Do not create a separate thin page for each variation."
+    },
+    {
+      "page": "/typing-guide/",
+      "terms": [
+        "nepali unicode",
+        "nepali roman typing"
+      ],
+      "action": "Keep the beginner introduction here. Articles must add a distinct workflow or problem."
+    },
+    {
+      "page": "/mac/",
+      "terms": [
+        "nepali keyboard for mac"
+      ],
+      "action": "Update the existing Mac page after checking actual installer/system-keyboard availability."
+    },
+    {
+      "page": "/articles/",
+      "terms": [
+        "Word workflows",
+        "Google Docs workflows",
+        "Romanized layout versus transliteration",
+        "Unicode/font troubleshooting",
+        "phone browser typing",
+        "offline typing"
+      ],
+      "action": "Prioritize distinct tasks and link to the tool. Do not promise unavailable native downloads, Preeti conversion or scored typing tests."
+    }
+  ],
+  "supportingEvidence": [
+    {
+      "url": "https://www.reddit.com/r/technepal/comments/1x40f8h/people_who_regularly_work_with_nepali_documents/",
+      "note": "Recent discussion of Word/PDF/Unicode/typing workflow frustrations; qualitative evidence only."
+    },
+    {
+      "url": "https://www.reddit.com/r/technepal/comments/1omavfd",
+      "note": "Question about Roman-to-Nepali typing alternatives on iOS; qualitative evidence only."
+    },
+    {
+      "url": "https://www.ltk.org.np/keyboard_layouts.php",
+      "note": "Primary Nepali keyboard-layout reference for a future layout/transliteration explanation."
+    },
+    {
+      "url": "https://support.microsoft.com/en-us/word/choose-text-encoding-when-you-open-and-save-files",
+      "note": "Official encoding documentation for future Word troubleshooting research."
+    }
+  ]
+}
