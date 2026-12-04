@@ -156,7 +156,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var status: NSTextField!
     var copyButton: CopyIconButton!
     var shareButton: NSButton?
-    var moreButton: NSButton?
     var keyboardSetupButton: NSButton?
     var composer = Composer()
     var experience = LocalExperience()
@@ -490,13 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         status.setAccessibilityIdentifier("status")
         let setup = button("Keyboard setup", action: #selector(keyboardSetupAction(_:)), id: "keyboard-setup")
         keyboardSetupButton = setup
-        let more = button("More", action: #selector(moreAction(_:)), id: "more-tools")
-        moreButton = more
-        more.controlSize = .small
-        more.setAccessibilityLabel("More")
-        more.toolTip = "More tools"
-        let footer = stack([shield, status!, flexible(), setup, more], vertical: false, spacing: 6)
-        more.setContentHuggingPriority(.required, for: .horizontal)
+        let footer = stack([shield, status!, flexible(), setup], vertical: false, spacing: 6)
         footer.heightAnchor.constraint(greaterThanOrEqualToConstant: 24).isActive = true
         let setupLink = button("Add NepType to your Mac keyboard", action: #selector(keyboardSetupAction(_:)), id: "keyboard-setup-link")
         setupLink.isBordered = false
@@ -758,21 +751,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     @objc func shareAction(_ sender: Any?) {
         guard !composer.output.isEmpty else { return }
         NSSharingServicePicker(items: [composer.output]).show(relativeTo: copyButton.bounds, of: copyButton, preferredEdge: .minY)
-    }
-    @objc func feedbackAction(_ sender: Any?) {
-        if let url = URL(string: "https://github.com/anuphunt/nep-type/issues/new?template=typing-problem.yml") { NSWorkspace.shared.open(url) }
-    }
-    @objc func moreAction(_ sender: Any?) {
-        guard window.attachedSheet == nil else { return }
-        modeInfoPopover?.performClose(nil)
-        let tools = NSAlert()
-        tools.messageText = "More tools"
-        tools.informativeText = "Found a spelling that needs fixing? Send us the Roman word and the Nepali spelling you expected."
-        tools.addButton(withTitle: "Report a typing problem")
-        tools.addButton(withTitle: "Done")
-        tools.beginSheetModal(for: window) { [weak self] response in
-            if response == .alertFirstButtonReturn { self?.feedbackAction(nil) }
-        }
     }
     func applicationWillTerminate(_ notification: Notification) {
         draftSave?.cancel()
@@ -1502,26 +1480,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                     if let png = rep.representation(using: .png, properties: [:]) {
                         try? png.write(to: URL(fileURLWithPath: destination).appendingPathComponent(name))
                     }
-                }
-            }
-            if let more = moreButton, let setup = keyboardSetupButton {
-                let moreFrame = more.convert(more.bounds, to: view)
-                let setupFrame = setup.convert(setup.bounds, to: view)
-                check("more_compact_button", more.frame.width < setup.frame.width && more.menu == nil)
-                check("more_bottom_right", moreFrame.maxX >= view.bounds.maxX - 24 && moreFrame.midY < 50)
-                check("more_clear_of_setup", setup.convert(setup.alignmentRect(forFrame: setup.bounds), to: view).maxX <= more.convert(more.alignmentRect(forFrame: more.bounds), to: view).minX)
-                for attempt in 1...2 {
-                    more.performClick(nil)
-                    let sheet = window.attachedSheet
-                    check("more_opens_sheet_\(attempt)", sheet != nil)
-                    moreAction(nil)
-                    check("more_repeated_click_keeps_one_sheet_\(attempt)", window.attachedSheet === sheet)
-                    if let sheet {
-                        capture(sheet.contentView!, "more-tools.png")
-                        window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
-                        sheet.orderOut(nil)
-                    }
-                    check("more_dismisses_\(attempt)", window.attachedSheet == nil)
                 }
             }
             for installed in [false, true] {
