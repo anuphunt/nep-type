@@ -1,0 +1,42 @@
+# Batch 6: joined endings, joined words and nasal verb endings. Same columns as
+# sentences.tsv, except that here endings are typed joined to the word the way many
+# people type them (gharma, sathiharulai), and the answer is the joined Nepali word.
+#
+# Added 2026-12-05, before the work on Nepalipi's benchmark (splitting unknown words
+# into a word plus endings, nasal marks on verb endings), so that work is measured on
+# sentences it was not written from. Written without looking at the engine's output.
+# Nepali only.
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. Report this batch separately.
+chat	timro gharma ko ko chan?	तिम्रो घरमा को को छन्?
+chat	sathiharulai bolauna birsiyo	साथीहरूलाई/साथीहरुलाई बोलाउन बिर्सियो
+chat	malai timrobare thaha thiyo	मलाई तिम्रोबारे थाहा थियो
+chat	bholipalta aaula	भोलिपल्ट आउला
+chat	hijobelukadekhi pet dukhyo	हिजोबेलुकादेखि पेट दुख्यो
+chat	hami tyaha pugyau	हामी त्यहाँ पुग्यौँ/पुग्यौं
+chat	timi kata basyau?	तिमी कता बस्यौ?
+chat	yo thau ramro cha	यो ठाउँ राम्रो छ
+everyday	bajarbata tarkari lyaunu	बजारबाट तरकारी ल्याउनु
+everyday	khetharuma dhan pakeko cha	खेतहरूमा/खेतहरुमा धान पाकेको छ
+everyday	bachchaharulai khana deu	बच्चाहरूलाई/बच्चाहरुलाई खाना देऊ/देउ
+everyday	aamasanga mandir gaye	आमासँग/आमासंग मन्दिर गएँ/गएं/गए
+everyday	kitabharuko mol badhyo	किताबहरूको/किताबहरुको मोल बढ्यो
+everyday	gaunbata sahar sammako bato lamo cha	गाउँबाट सहर/शहर सम्मको बाटो लामो छ
+everyday	dhokamathi ghanti cha	ढोकामाथि घण्टी/घन्टी छ
+everyday	rukhmuni basera aram garyau	रुखमुनि बसेर आराम गर्यौँ/गर्यौं
+everyday	kakako chhoraharu aaye	काकाको छोराहरू/छोराहरु आए
+everyday	pasalbhitra bheed thiyo	पसलभित्र भिड/भीड थियो
+everyday	nadikinarma ketaharu kheldai thiye	नदीकिनारमा केटाहरू/केटाहरु खेल्दै थिए
+everyday	hamile dherai thau ghumyau	हामीले धेरै ठाउँ घुम्यौँ/घुम्यौं
+formal	sarkarle niyamharuma sansodhan garyo	सरकारले नियमहरूमा/नियमहरुमा संशोधन गर्यो
+formal	nagarikharuko gunaso sunuwai bhayo	नागरिकहरूको/नागरिकहरुको गुनासो सुनुवाइ/सुनुवाई भयो
+formal	pradeshharubich samanwaya badhyo	प्रदेशहरूबीच/प्रदेशहरुबीच समन्वय बढ्यो
+formal	bidyalayaharuma shikshak abhav cha	विद्यालयहरूमा/विद्यालयहरुमा शिक्षक अभाव छ
+formal	mantrisamitile prastav parit garyo	मन्त्रिसमितिले/मन्त्रीसमितिले प्रस्ताव पारित गर्यो
+formal	adalatdwara faisala sunaiyo	अदालतद्वारा फैसला सुनाइयो
+formal	jillaharuma bipad byawasthapan samiti cha	जिल्लाहरूमा/जिल्लाहरुमा विपद् व्यवस्थापन समिति छ
+formal	samudayasanga milera kam garincha	समुदायसँग/समुदायसंग मिलेर काम गरिन्छ
+formal	karmachariharuko talab samayama diyincha	कर्मचारीहरूको/कर्मचारीहरुको तलब समयमा दिइन्छ
+formal	parikshyadekhi natija samma ko prakriya	परीक्षादेखि नतिजा सम्म को प्रक्रिया
+formal	sanghiya sansadma bidheyak pesh bhayo	संघीय/सङ्घीय संसदमा विधेयक पेश भयो
+formal	swasthya chaukiharuma ausadhi pugyo	स्वास्थ्य चौकीहरूमा/चौकीहरुमा औषधि/औषधी पुग्यो

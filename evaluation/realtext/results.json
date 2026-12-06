@@ -1,14 +1,16 @@
 {
-  "sentences": 322,
-  "words": 1678,
+  "sentences": 369,
+  "words": 1866,
   "batches": [
     "sentences",
     "mixed-1",
     "mixed-2",
+    "mixed-3",
     "sentences-2-context",
     "sentences-3-general",
     "sentences-4-patterns",
-    "sentences-5-final"
+    "sentences-5-final",
+    "sentences-6-joined"
   ],
   "dictionary": "77fb2c90cd99ef6687f508c965af49d794a2dfe415281249f3bbf58e7aec32d7",
   "modes": {
@@ -29,18 +31,18 @@
           "perfect": 92
         },
         "all batches|chat": {
-          "words": 314,
-          "first": 294,
-          "topFive": 305,
-          "sentences": 89,
-          "perfect": 70
+          "words": 341,
+          "first": 317,
+          "topFive": 329,
+          "sentences": 97,
+          "perfect": 75
         },
         "all batches|all": {
-          "words": 1678,
-          "first": 1582,
-          "topFive": 1652,
-          "sentences": 322,
-          "perfect": 240
+          "words": 1866,
+          "first": 1743,
+          "topFive": 1831,
+          "sentences": 369,
+          "perfect": 265
         },
         "sentences|everyday": {
           "words": 209,
@@ -50,11 +52,11 @@
           "perfect": 30
         },
         "all batches|everyday": {
-          "words": 481,
-          "first": 447,
-          "topFive": 471,
-          "sentences": 94,
-          "perfect": 65
+          "words": 524,
+          "first": 479,
+          "topFive": 511,
+          "sentences": 106,
+          "perfect": 69
         },
         "sentences|formal": {
           "words": 302,
@@ -64,11 +66,11 @@
           "perfect": 27
         },
         "all batches|formal": {
-          "words": 687,
-          "first": 661,
-          "topFive": 684,
-          "sentences": 94,
-          "perfect": 75
+          "words": 736,
+          "first": 706,
+          "topFive": 731,
+          "sentences": 106,
+          "perfect": 83
         },
         "mixed-1|mixed": {
           "words": 125,
@@ -85,11 +87,11 @@
           "perfect": 21
         },
         "all batches|mixed": {
-          "words": 196,
-          "first": 180,
-          "topFive": 192,
-          "sentences": 45,
-          "perfect": 30
+          "words": 265,
+          "first": 241,
+          "topFive": 260,
+          "sentences": 60,
+          "perfect": 38
         },
         "mixed-2|mixed": {
           "words": 71,
@@ -104,6 +106,20 @@
           "topFive": 68,
           "sentences": 15,
           "perfect": 9
+        },
+        "mixed-3|mixed": {
+          "words": 69,
+          "first": 61,
+          "topFive": 68,
+          "sentences": 15,
+          "perfect": 8
+        },
+        "mixed-3|all": {
+          "words": 69,
+          "first": 61,
+          "topFive": 68,
+          "sentences": 15,
+          "perfect": 8
         },
         "sentences-2-context|chat": {
           "words": 62,
@@ -216,12 +232,40 @@
           "topFive": 109,
           "sentences": 16,
           "perfect": 13
+        },
+        "sentences-6-joined|chat": {
+          "words": 27,
+          "first": 23,
+          "topFive": 24,
+          "sentences": 8,
+          "perfect": 5
+        },
+        "sentences-6-joined|all": {
+          "words": 119,
+          "first": 100,
+          "topFive": 111,
+          "sentences": 32,
+          "perfect": 17
+        },
+        "sentences-6-joined|everyday": {
+          "words": 43,
+          "first": 32,
+          "topFive": 40,
+          "sentences": 12,
+          "perfect": 4
+        },
+        "sentences-6-joined|formal": {
+          "words": 49,
+          "first": 45,
+          "topFive": 47,
+          "sentences": 12,
+          "perfect": 8
         }
       },
       "focusWords": {
         "ma": {
-          "seen": 113,
-          "first": 112
+          "seen": 118,
+          "first": 117
         },
         "pani": {
           "seen": 28,
@@ -681,6 +725,79 @@
           ]
         },
         {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "hospital",
+          "got": "होस्पिटल",
+          "want": [
+            "hospital"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "news",
+          "got": "नेव्स",
+          "want": [
+            "news"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "band",
+          "got": "band",
+          "want": [
+            "बन्द"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "bus",
+          "got": "बुश",
+          "want": [
+            "bus"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "station",
+          "got": "स्टेशन",
+          "want": [
+            "station"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "ko",
+          "got": "ko",
+          "want": [
+            "को"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "account",
+          "got": "अकान्ट",
+          "want": [
+            "account"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "jaun",
+          "got": "जोन",
+          "want": [
+            "जाऔँ",
+            "जाऔं"
+          ]
+        },
+        {
           "batch": "sentences-2-context",
           "kind": "chat",
           "typed": "jaanchhau",
@@ -1113,6 +1230,184 @@
             "अन्तर्राष्ट्रिय",
             "अन्तर्राष्ट्रीय"
           ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "chat",
+          "typed": "hijobelukadekhi",
+          "got": "हिजोबेलुकदेखि",
+          "want": [
+            "हिजोबेलुकादेखि"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "chat",
+          "typed": "pet",
+          "got": "pet",
+          "want": [
+            "पेट"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "chat",
+          "typed": "pugyau",
+          "got": "पुग्यो",
+          "want": [
+            "पुग्यौँ",
+            "पुग्यौं"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "chat",
+          "typed": "thau",
+          "got": "ठाउ",
+          "want": [
+            "ठाउँ"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "khetharuma",
+          "got": "खेथरुम",
+          "want": [
+            "खेतहरुमा",
+            "खेतहरूमा"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "dhan",
+          "got": "धन",
+          "want": [
+            "धान"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "kitabharuko",
+          "got": "कितभरुको",
+          "want": [
+            "किताबहरुको",
+            "किताबहरूको"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "mol",
+          "got": "mol",
+          "want": [
+            "मोल"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "ghanti",
+          "got": "घाँटी",
+          "want": [
+            "घण्टी",
+            "घन्टी"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "garyau",
+          "got": "गर्यौ",
+          "want": [
+            "गर्यौँ",
+            "गर्यौं"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "aaye",
+          "got": "आएँ",
+          "want": [
+            "आए"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "pasalbhitra",
+          "got": "पसल्भित्र",
+          "want": [
+            "पसलभित्र"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "thiye",
+          "got": "थिएँ",
+          "want": [
+            "थिए"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "thau",
+          "got": "ठाउ",
+          "want": [
+            "ठाउँ"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "ghumyau",
+          "got": "घुम्यौ",
+          "want": [
+            "घुम्यौँ",
+            "घुम्यौं"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "formal",
+          "typed": "pradeshharubich",
+          "got": "प्रदेश्हरुबिच",
+          "want": [
+            "प्रदेशहरुबीच",
+            "प्रदेशहरूबीच"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "formal",
+          "typed": "adalatdwara",
+          "got": "अदलत्द्वर",
+          "want": [
+            "अदालतद्वारा"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "formal",
+          "typed": "diyincha",
+          "got": "दियिन्च",
+          "want": [
+            "दिइन्छ"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "formal",
+          "typed": "parikshyadekhi",
+          "got": "परिक्ष्यदेखि",
+          "want": [
+            "परीक्षादेखि"
+          ]
         }
       ]
     },
@@ -1133,18 +1428,18 @@
           "perfect": 94
         },
         "all batches|chat": {
-          "words": 314,
-          "first": 294,
-          "topFive": 305,
-          "sentences": 89,
-          "perfect": 70
+          "words": 341,
+          "first": 317,
+          "topFive": 329,
+          "sentences": 97,
+          "perfect": 75
         },
         "all batches|all": {
-          "words": 1678,
-          "first": 1534,
-          "topFive": 1616,
-          "sentences": 322,
-          "perfect": 218
+          "words": 1866,
+          "first": 1679,
+          "topFive": 1786,
+          "sentences": 369,
+          "perfect": 235
         },
         "sentences|everyday": {
           "words": 209,
@@ -1154,11 +1449,11 @@
           "perfect": 31
         },
         "all batches|everyday": {
-          "words": 481,
-          "first": 450,
-          "topFive": 471,
-          "sentences": 94,
-          "perfect": 68
+          "words": 524,
+          "first": 483,
+          "topFive": 511,
+          "sentences": 106,
+          "perfect": 72
         },
         "sentences|formal": {
           "words": 302,
@@ -1168,11 +1463,11 @@
           "perfect": 28
         },
         "all batches|formal": {
-          "words": 687,
-          "first": 665,
-          "topFive": 684,
-          "sentences": 94,
-          "perfect": 77
+          "words": 736,
+          "first": 710,
+          "topFive": 731,
+          "sentences": 106,
+          "perfect": 85
         },
         "mixed-1|mixed": {
           "words": 125,
@@ -1189,10 +1484,10 @@
           "perfect": 2
         },
         "all batches|mixed": {
-          "words": 196,
-          "first": 125,
-          "topFive": 156,
-          "sentences": 45,
+          "words": 265,
+          "first": 169,
+          "topFive": 215,
+          "sentences": 60,
           "perfect": 3
         },
         "mixed-2|mixed": {
@@ -1208,6 +1503,20 @@
           "topFive": 55,
           "sentences": 15,
           "perfect": 1
+        },
+        "mixed-3|mixed": {
+          "words": 69,
+          "first": 44,
+          "topFive": 59,
+          "sentences": 15,
+          "perfect": 0
+        },
+        "mixed-3|all": {
+          "words": 69,
+          "first": 44,
+          "topFive": 59,
+          "sentences": 15,
+          "perfect": 0
         },
         "sentences-2-context|chat": {
           "words": 62,
@@ -1320,12 +1629,40 @@
           "topFive": 109,
           "sentences": 16,
           "perfect": 13
+        },
+        "sentences-6-joined|chat": {
+          "words": 27,
+          "first": 23,
+          "topFive": 24,
+          "sentences": 8,
+          "perfect": 5
+        },
+        "sentences-6-joined|all": {
+          "words": 119,
+          "first": 101,
+          "topFive": 111,
+          "sentences": 32,
+          "perfect": 17
+        },
+        "sentences-6-joined|everyday": {
+          "words": 43,
+          "first": 33,
+          "topFive": 40,
+          "sentences": 12,
+          "perfect": 4
+        },
+        "sentences-6-joined|formal": {
+          "words": 49,
+          "first": 45,
+          "topFive": 47,
+          "sentences": 12,
+          "perfect": 8
         }
       },
       "focusWords": {
         "ma": {
-          "seen": 113,
-          "first": 113
+          "seen": 118,
+          "first": 118
         },
         "pani": {
           "seen": 28,
@@ -2259,6 +2596,239 @@
           ]
         },
         {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "mobile",
+          "got": "मोबिले",
+          "want": [
+            "मोबाइल"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "charger",
+          "got": "चर्गेर",
+          "want": [
+            "चार्जर"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "college",
+          "got": "चोल्लेगे",
+          "want": [
+            "कलेज"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "hospital",
+          "got": "होस्पिटल",
+          "want": [
+            "अस्पताल",
+            "हस्पिटल"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "doctor",
+          "got": "दोच्तोर",
+          "want": [
+            "डाक्टर"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "news",
+          "got": "नेव्स",
+          "want": [
+            "न्युज"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "police",
+          "got": "पोलिचे",
+          "want": [
+            "पुलिस",
+            "प्रहरी"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "road",
+          "got": "रोअद",
+          "want": [
+            "रोड"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "hotel",
+          "got": "होटेल",
+          "want": [
+            "होटल"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "room",
+          "got": "रूम",
+          "want": [
+            "रुम"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "bus",
+          "got": "बुश",
+          "want": [
+            "बस"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "chocolate",
+          "got": "चोचोलते",
+          "want": [
+            "चकलेट"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "number",
+          "got": "नुम्बेर",
+          "want": [
+            "नम्बर"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "save",
+          "got": "सवे",
+          "want": [
+            "सेभ"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "office",
+          "got": "ओफ्फिचे",
+          "want": [
+            "अफिस"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "meeting",
+          "got": "मीटिङ",
+          "want": [
+            "मिटिङ"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "cancel",
+          "got": "चन्चेल",
+          "want": [
+            "क्यान्सिल"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "video",
+          "got": "विदेओ",
+          "want": [
+            "भिडियो"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "call",
+          "got": "चल्ल",
+          "want": [
+            "कल"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "teacher",
+          "got": "तेअचेर",
+          "want": [
+            "टिचर",
+            "शिक्षक"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "homework",
+          "got": "होमेवोर्क",
+          "want": [
+            "गृहकार्य",
+            "होमवर्क"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "bank",
+          "got": "बन्क",
+          "want": [
+            "बैंक",
+            "बैङ्क"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "account",
+          "got": "अकान्ट",
+          "want": [
+            "एकाउन्ट",
+            "खाता"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "music",
+          "got": "मुसिच",
+          "want": [
+            "म्युजिक",
+            "संगीत"
+          ]
+        },
+        {
+          "batch": "mixed-3",
+          "kind": "mixed",
+          "typed": "jaun",
+          "got": "जोन",
+          "want": [
+            "जाऔँ",
+            "जाऔं"
+          ]
+        },
+        {
           "batch": "sentences-2-context",
           "kind": "chat",
           "typed": "jaanchhau",
@@ -2663,6 +3233,175 @@
           "want": [
             "अन्तर्राष्ट्रिय",
             "अन्तर्राष्ट्रीय"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "chat",
+          "typed": "hijobelukadekhi",
+          "got": "हिजोबेलुकदेखि",
+          "want": [
+            "हिजोबेलुकादेखि"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "chat",
+          "typed": "pet",
+          "got": "पेत",
+          "want": [
+            "पेट"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "chat",
+          "typed": "pugyau",
+          "got": "पुग्यो",
+          "want": [
+            "पुग्यौँ",
+            "पुग्यौं"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "chat",
+          "typed": "thau",
+          "got": "ठाउ",
+          "want": [
+            "ठाउँ"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "khetharuma",
+          "got": "खेथरुम",
+          "want": [
+            "खेतहरुमा",
+            "खेतहरूमा"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "dhan",
+          "got": "धन",
+          "want": [
+            "धान"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "kitabharuko",
+          "got": "कितभरुको",
+          "want": [
+            "किताबहरुको",
+            "किताबहरूको"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "ghanti",
+          "got": "घाँटी",
+          "want": [
+            "घण्टी",
+            "घन्टी"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "garyau",
+          "got": "गर्यौ",
+          "want": [
+            "गर्यौँ",
+            "गर्यौं"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "aaye",
+          "got": "आएँ",
+          "want": [
+            "आए"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "pasalbhitra",
+          "got": "पसल्भित्र",
+          "want": [
+            "पसलभित्र"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "thiye",
+          "got": "थिएँ",
+          "want": [
+            "थिए"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "thau",
+          "got": "ठाउ",
+          "want": [
+            "ठाउँ"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "everyday",
+          "typed": "ghumyau",
+          "got": "घुम्यौ",
+          "want": [
+            "घुम्यौँ",
+            "घुम्यौं"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "formal",
+          "typed": "pradeshharubich",
+          "got": "प्रदेश्हरुबिच",
+          "want": [
+            "प्रदेशहरुबीच",
+            "प्रदेशहरूबीच"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "formal",
+          "typed": "adalatdwara",
+          "got": "अदलत्द्वर",
+          "want": [
+            "अदालतद्वारा"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "formal",
+          "typed": "diyincha",
+          "got": "दियिन्च",
+          "want": [
+            "दिइन्छ"
+          ]
+        },
+        {
+          "batch": "sentences-6-joined",
+          "kind": "formal",
+          "typed": "parikshyadekhi",
+          "got": "परिक्ष्यदेखि",
+          "want": [
+            "परीक्षादेखि"
           ]
         }
       ]
