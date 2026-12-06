@@ -350,14 +350,17 @@
     },
     {
       "id": "nepali-dental-retroflex",
-      "status": "research_needed",
+      "status": "consolidated",
       "query": "Nepali typing dental retroflex letters",
       "title": "Choose त or ट, द or ड when typing Nepali",
       "intent": "Correct similar-sounding consonants in Roman-to-Nepali output",
       "angle": "Use sourced minimal examples and verified candidate behavior; distinguish spelling from pronunciation without a fabricated keyboard mapping.",
       "overlapBoundary": "Specific consonant contrasts, separate from vowels, conjuncts and homonymous words.",
       "keywordEvidence": [],
-      "evidenceNote": "Candidate topic, not a measured keyword. Validate demand, current platform behavior and distinct value before promotion; consolidate or reject if those checks fail. Engine probe 2026-11-20 (origin/main 39baa83): tika→तिक (टीका absent from top candidates), tamatar→टमटर, tarkari→तर्करि, ghanta→घन्त, dhoka→ढोक; few clean dental/retroflex examples, so an article would mostly document engine misses. Keep held."
+      "evidenceNote": "Candidate topic, not a measured keyword. Validate demand, current platform behavior and distinct value before promotion; consolidate or reject if those checks fail. Engine probe 2026-11-20 (origin/main 39baa83): tika→तिक (टीका absent from top candidates), tamatar→टमटर, tarkari→तर्करि, ghanta→घन्त, dhoka→ढोक; few clean dental/retroflex examples, so an article would mostly document engine misses. Keep held.",
+      "articleSlug": "type-single-nepali-letters-roman-input",
+      "consolidatedOn": "2026-12-06",
+      "consolidationNote": "Engine re-probe 2026-12-06 after the December 5 engine update (origin/main 94f3cf1): tika→टीका, tamatar→टमाटर, tarkari→तरकारी, ghanta→घण्टा, dhoka→ढोका (धोका suggested), tato→तातो, tin→तीन (टिन suggested), danda→दण्ड (डाँडा suggested). The November 20 blocker no longer stands, but there is still no measured demand or sourced reader question for a separate page (no Search Console query, nothing in the Dec 2 Keyword Planner table). The distinct part (whole-word त/ट choices and same-spelling pairs, plus ट ठ ड ढ ण ष in the suggestions) was added to type-single-nepali-letters-roman-input instead of a new URL."
     },
     {
       "id": "nepali-long-paragraph-editing",

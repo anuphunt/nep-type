@@ -5,7 +5,7 @@
   "published": "2026-11-21",
   "primaryQuery": "type single Nepali alphabet letters ka kha ga",
   "searchIntent": "Type the Nepali alphabet one letter at a time (क ख ग and the other rows) in a Roman-input pad, for example for a child's alphabet chart, and fix the letters that come out in Roman or as the wrong letter.",
-  "originalValue": "Current-engine and real-pad checks of whole alphabet rows in both output modes: Nepali + EN leaves ka, ga, ja, jha, da, na, pa, ba, ya, wa, sha, sa and ha in Roman letters, while All Nepali converts every syllable. Six rows needed no correction, three letters (च, झ, उ) were the second suggestion, and six letters (ट, ठ, ड, ढ, ण, ष) plus अं and ऋ were not produced by the row spellings and are shown inside whole words instead. Suggestion picks and copy were verified in the pad in both locales. No fixed keyboard layout, complete alphabet guarantee or universal Roman mapping is claimed.",
+  "originalValue": "Current-engine and real-pad checks of whole alphabet rows in both output modes: Nepali + EN leaves ka, ga, ja, jha, da, na, pa, ba, ya, wa, sha, sa and ha in Roman letters, while All Nepali converts every syllable. Six rows needed no correction. With the December 5 engine, च, झ and उ are on the first suggestion page; ट, ठ, ढ, ण, ष and ऋ are on the first page for ta, tha, dha, na, sha and ri, ड is on the second page for da, and अं is still not offered for am. A 2026-12-06 section adds whole-word dental/retroflex choices (टमाटर/तातो, ढोका with धोका and तीन with टिन as suggestions), consolidating the held nepali-dental-retroflex topic. Suggestion picks and copy were verified in the pad in both locales. No fixed keyboard layout, complete alphabet guarantee or universal Roman mapping is claimed.",
   "overlapReview": "The typing guide and the mixed-language article explain the two output modes for English words inside sentences; neither shows what the mode does to single syllables such as ka. The Romanized-keyboard comparison explains fixed key layouts versus word typing without testing letter rows in this pad. The half-letter article covers conjuncts inside words (it is linked for क्ष, त्र, ज्ञ), the vowel article covers ि/ी and ु/ू length inside words, and the chandrabindu article covers nasal marks. The practice article uses full sentences. This page covers bare letters and alphabet-chart lines only. Broad tool and beginner intent stay on the homepage and guide.",
   "keywordEvidence": {
     "measured": true,
@@ -22,13 +22,19 @@
       "url": "https://neptype.com/",
       "checked": "2026-11-21",
       "note": "Shared Rust/Wasm engine built from origin/main 0b29d2a (dictionary 77fb2c90...) verifies every displayed pair, the All Nepali rows and the three suggestion claims. The built pad was driven in Chrome in both locales: nine rows in both modes, then च, झ and उ picked from the suggestion bar (each listed second) and the corrected rows copied and read back from the clipboard. Probe notes not shown as examples: capital Ta gave त; kakhaga without spaces gave कखग; gai, topi, jahaj and machha gave poor whole-word results, so a full word-per-letter chart was not attempted."
+    },
+    {
+      "url": "https://neptype.com/",
+      "checked": "2026-12-06",
+      "note": "Revision re-check after the December 5 engine update (PR 7, origin/main 94f3cf1, wasm sha256 f8d349583c52040e..., dictionary id unchanged). Candidate lists and pad suggestion pages (4 per page, Roman active word excluded) computed with the shared engine's PadEngine in both modes, then repeated in the built pad in Chrome. Stale claims corrected: च and झ are now third candidates (first suggestion page), and ट ठ ड ढ ण ष ऋ are now offered. Still not offered: अं for am."
     }
   ],
   "exampleContexts": [
     "child's alphabet chart",
     "alphabet rows",
     "rabbit, house and maize chart words",
-    "road, big, drum, slow, Ganesh and language words for retroflex letters"
+    "road, big, drum, slow, Ganesh and language words for retroflex letters",
+    "tomato, hot, stone, door and three words for dental/retroflex pairs"
   ],
   "checks": [
     {
@@ -252,12 +258,152 @@
         "mode": 2
       },
       "expectedText": "क बाट कलम"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "ta"
+      },
+      "includes": [
+        "त",
+        "ट"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "Ta"
+      },
+      "includes": [
+        "त",
+        "ट"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "tha"
+      },
+      "includes": [
+        "थ",
+        "ठ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "da"
+      },
+      "includes": [
+        "द",
+        "ड"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "dha"
+      },
+      "includes": [
+        "ध",
+        "ढ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "na"
+      },
+      "includes": [
+        "न",
+        "ण"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "sha"
+      },
+      "includes": [
+        "श",
+        "ष"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "ri"
+      },
+      "includes": [
+        "रि",
+        "ऋ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "dhoka"
+      },
+      "includes": [
+        "ढोका",
+        "धोका"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "tin"
+      },
+      "includes": [
+        "तीन",
+        "टिन"
+      ]
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tamatar",
+        "mode": 0
+      },
+      "expectedText": "टमाटर"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tato",
+        "mode": 0
+      },
+      "expectedText": "तातो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dhunga",
+        "mode": 0
+      },
+      "expectedText": "ढुङ्गा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dhoka",
+        "mode": 0
+      },
+      "expectedText": "ढोका"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tin",
+        "mode": 0
+      },
+      "expectedText": "तीन"
     }
   ],
   "en": {
     "title": "How to type single Nepali letters (क ख ग) with Roman input | NepType",
     "heading": "Type single Nepali letters like क, ख and ग with Roman input",
-    "description": "In NepType's default mode, ka kha ga gha nga comes out as ka ख ga घ ङ. All Nepali mode gives the full rows. See which letters need a suggestion and which only appear inside a word.",
+    "description": "In NepType's default mode, ka kha ga gha nga comes out as ka ख ga घ ङ. All Nepali mode gives the full rows. See which letters, ट and ड among them, you pick from the suggestions.",
     "sections": [
       [
         "Switch to All Nepali before typing letter rows",
@@ -305,7 +451,7 @@
       ],
       [
         "Pick च, झ and उ from the suggestions",
-        "Three letters came out wrong on the first try. cha gave छ, jha gave झा and u gave ऊ, so the row cha chha ja jha nya read छ छ ज झा ञ. Click the syllable in the Roman input and choose च, झ or उ from the suggestions. Each was the second suggestion in our check. With च and झ picked, the row read च छ ज झ ञ. The vowel row a aa i ii u uu e ai o au gave अ आ इ ई ऊ ऊ ए ऐ ओ औ until उ was picked for u.",
+        "Three letters came out wrong on the first try. cha gave छ, jha gave झा and u gave ऊ, so the row cha chha ja jha nya read छ छ ज झा ञ. Click the syllable in the Roman input and choose च, झ or उ from the suggestions. All three were on the first page of suggestions in our check. With च and झ picked, the row read च छ ज झ ञ. The vowel row a aa i ii u uu e ai o au gave अ आ इ ई ऊ ऊ ए ऐ ओ औ until उ was picked for u.",
         {
           "links": [
             [
@@ -316,35 +462,9 @@
         }
       ],
       [
-        "Type a whole word for ट, ठ, ड, ढ, ण and ष",
-        "The row spellings did not reach ट, ठ, ड, ढ, ण or ष. ta and tha gave त and थ, and a capital T made no difference. am gave अम and ri gave रि, so अं and ऋ did not come from those spellings either. These letters do appear when you type a word that contains them. If you need one of them alone, enter it with a Devanagari keyboard layout instead.",
+        "Pick ट, ठ, ड, ढ, ण and ष from the suggestions",
+        "The row spellings give त, थ, द, ध, न and श first. The matching letters ट, ठ, ढ, ण and ष are on the first page of suggestions for ta, tha, dha, na and sha. For ड, type da and press Next to open the second page of suggestions. A capital T makes no difference: Ta gives त and the same suggestions as ta. ri also offers ऋ. am gives अम and does not offer अं, so enter अं with a Devanagari keyboard layout.",
         {
-          "examples": [
-            [
-              "bato",
-              "बाटो"
-            ],
-            [
-              "thulo",
-              "ठूलो"
-            ],
-            [
-              "damaru",
-              "डमरू"
-            ],
-            [
-              "dhilo",
-              "ढिलो"
-            ],
-            [
-              "ganesh",
-              "गणेश"
-            ],
-            [
-              "bhasha",
-              "भाषा"
-            ]
-          ],
           "links": [
             [
               "Fixed Nepali keyboard layouts and word typing compared",
@@ -353,6 +473,50 @@
             [
               "Unicode Devanagari chart",
               "https://www.unicode.org/charts/PDF/U0900.pdf"
+            ]
+          ]
+        }
+      ],
+      [
+        "Whole words choose त or ट for you",
+        "In a whole word the pad chooses between त and ट, द and ड and the other pairs from the word itself. tamatar gave टमाटर and tato gave तातो, though both start with t. dhunga gave ढुङ्गा and thulo gave ठूलो. Two words can share a Roman spelling: dhoka gave ढोका (door), with धोका (deceit) in the suggestions, and tin gave तीन (three), with टिन (a tin sheet or can) in the suggestions. Read these pairs once before you copy a chart.",
+        {
+          "examples": [
+            [
+              "tamatar",
+              "टमाटर"
+            ],
+            [
+              "tato",
+              "तातो"
+            ],
+            [
+              "thulo",
+              "ठूलो"
+            ],
+            [
+              "dhunga",
+              "ढुङ्गा"
+            ],
+            [
+              "dhoka",
+              "ढोका"
+            ],
+            [
+              "tin",
+              "तीन"
+            ],
+            [
+              "damaru",
+              "डमरू"
+            ],
+            [
+              "ganesh",
+              "गणेश"
+            ],
+            [
+              "bhasha",
+              "भाषा"
             ]
           ]
         }
@@ -382,7 +546,7 @@
   "ne": {
     "title": "क, ख, ग जस्ता एक्ला नेपाली अक्षर रोमनबाट कसरी लेख्ने | NepType",
     "heading": "रोमन लेखाइबाट क, ख, ग जस्ता एक्ला अक्षर लेख्नुहोस्",
-    "description": "NepType को सुरुको मोडमा ka kha ga gha nga लेख्दा ka ख ga घ ङ आउँछ। All Nepali मोडमा पूरा पङ्क्ति आउँछ। कुन अक्षर सुझावबाट छान्नुपर्छ र कुन अक्षर शब्दभित्र मात्र आउँछ, हेर्नुहोस्।",
+    "description": "NepType को सुरुको मोडमा ka kha ga gha nga लेख्दा ka ख ga घ ङ आउँछ। All Nepali मोडमा पूरा पङ्क्ति आउँछ। ट, ड जस्ता कुन अक्षर सुझावबाट छान्ने, हेर्नुहोस्।",
     "sections": [
       [
         "अक्षरका पङ्क्ति लेख्नुअघि All Nepali रोज्नुहोस्",
@@ -430,7 +594,7 @@
       ],
       [
         "च, झ र उ सुझावबाट छान्नुहोस्",
-        "तीन अक्षर पहिलो पटकमा मिलेनन्। cha बाट छ, jha बाट झा र u बाट ऊ आयो, त्यसैले cha chha ja jha nya लेख्दा छ छ ज झा ञ देखियो। रोमन लेखाइमा त्यो अक्षरमा थिचेर सुझावबाट च, झ वा उ छान्नुहोस्। हाम्रो जाँचमा तीनवटै दोस्रो सुझावमा थिए। च र झ छानेपछि पङ्क्ति च छ ज झ ञ भयो। स्वरको पङ्क्ति a aa i ii u uu e ai o au बाट अ आ इ ई ऊ ऊ ए ऐ ओ औ आयो, र u का लागि उ छानेपछि मिल्यो।",
+        "तीन अक्षर पहिलो पटकमा मिलेनन्। cha बाट छ, jha बाट झा र u बाट ऊ आयो, त्यसैले cha chha ja jha nya लेख्दा छ छ ज झा ञ देखियो। रोमन लेखाइमा त्यो अक्षरमा थिचेर सुझावबाट च, झ वा उ छान्नुहोस्। हाम्रो जाँचमा तीनवटै सुझावको पहिलो पानामै थिए। च र झ छानेपछि पङ्क्ति च छ ज झ ञ भयो। स्वरको पङ्क्ति a aa i ii u uu e ai o au बाट अ आ इ ई ऊ ऊ ए ऐ ओ औ आयो, र u का लागि उ छानेपछि मिल्यो।",
         {
           "links": [
             [
@@ -441,35 +605,9 @@
         }
       ],
       [
-        "ट, ठ, ड, ढ, ण र ष का लागि पूरा शब्द लेख्नुहोस्",
-        "पङ्क्तिका यी लेखाइबाट ट, ठ, ड, ढ, ण र ष आएनन्। ta र tha बाट त र थ आयो, ठूलो T लेख्दा पनि उही आयो। am बाट अम र ri बाट रि आएकाले अं र ऋ पनि यसरी बनेनन्। यी अक्षर भएका शब्द लेख्दा भने ती अक्षर आउँछन्। एक्लै अक्षर चाहिएमा देवनागरी किबोर्ड लेआउटबाट लेख्नुहोस्।",
+        "ट, ठ, ड, ढ, ण र ष सुझावबाट छान्नुहोस्",
+        "पङ्क्तिका लेखाइले पहिले त, थ, द, ध, न र श दिन्छन्। ta, tha, dha, na र sha का सुझावको पहिलो पानामा ट, ठ, ढ, ण र ष हुन्छन्। ड का लागि da लेखेर अर्को थिच्नुहोस्; सुझावको दोस्रो पाना खुल्छ। ठूलो T लेख्दा केही फरक पर्दैन: Ta बाट पनि त र ta कै सुझाव आउँछन्। ri ले ऋ पनि सुझाउँछ। am बाट अम आउँछ र सुझावमा अं हुँदैन, त्यसैले अं देवनागरी किबोर्ड लेआउटबाट लेख्नुहोस्।",
         {
-          "examples": [
-            [
-              "bato",
-              "बाटो"
-            ],
-            [
-              "thulo",
-              "ठूलो"
-            ],
-            [
-              "damaru",
-              "डमरू"
-            ],
-            [
-              "dhilo",
-              "ढिलो"
-            ],
-            [
-              "ganesh",
-              "गणेश"
-            ],
-            [
-              "bhasha",
-              "भाषा"
-            ]
-          ],
           "links": [
             [
               "नेपाली किबोर्ड लेआउट र शब्द लेखाइको तुलना",
@@ -478,6 +616,50 @@
             [
               "देवनागरी अक्षरको Unicode सूची",
               "https://www.unicode.org/charts/PDF/U0900.pdf"
+            ]
+          ]
+        }
+      ],
+      [
+        "पूरा शब्दमा त वा ट प्याड आफैँ छान्छ",
+        "पूरा शब्द लेख्दा त र ट, द र ड जस्ता जोडीमध्ये कुन अक्षर चाहिन्छ, प्याडले शब्द हेरेर छान्छ। tamatar बाट टमाटर र tato बाट तातो आयो, दुवै t बाट सुरु भए पनि। dhunga बाट ढुङ्गा र thulo बाट ठूलो आयो। कहिलेकाहीँ दुई शब्दको रोमन लेखाइ एउटै हुन्छ: dhoka बाट ढोका आयो र धोका सुझावमा थियो। tin बाट तीन आयो र टिन सुझावमा थियो। चार्ट कपी गर्नुअघि यस्ता जोडी एक पटक पढ्नुहोस्।",
+        {
+          "examples": [
+            [
+              "tamatar",
+              "टमाटर"
+            ],
+            [
+              "tato",
+              "तातो"
+            ],
+            [
+              "thulo",
+              "ठूलो"
+            ],
+            [
+              "dhunga",
+              "ढुङ्गा"
+            ],
+            [
+              "dhoka",
+              "ढोका"
+            ],
+            [
+              "tin",
+              "तीन"
+            ],
+            [
+              "damaru",
+              "डमरू"
+            ],
+            [
+              "ganesh",
+              "गणेश"
+            ],
+            [
+              "bhasha",
+              "भाषा"
             ]
           ]
         }
@@ -506,11 +688,12 @@
   },
   "editorialReview": {
     "skill": "humanizer",
-    "reviewedOn": "2026-11-21",
+    "reviewedOn": "2026-12-06",
     "languages": [
       "en",
       "ne"
     ],
-    "pass": "Humanizer pass on 2026-11-21 over the first draft, both languages (draft kept in the run report). Marked tells: a staged opening contrast (typing the alphabet is not the same as typing words), a three-imperative description, a section body that restated its heading, the filler lead-in 'It is worth noting that', a not-X-but-Y closer (a typing tool, not an alphabet checker) and an unclear 'both fixes'; in Nepali the matching एउटै कुरा होइन opener, three-command description, restated heading, ध्यान दिनुपर्ने कुरा के छ भने lead-in and साधन हो ... होइन contrast. Cut the openers and lead-ins, rewrote the descriptions as plain statements, replaced the restating body with an instruction, named च and झ instead of 'both', and stated the pad's limit directly. Rechecked for dashes, triads and closers. Every input/output string, check, code point, URL and metadata field preserved. AI editorial pass, not human authorship or expert review."
-  }
+    "pass": "Humanizer pass on 2026-12-06 over the revised description and the changed/new sections, both languages (draft in the run report). Marked: staged opener 'It's important to note' / 'ध्यान दिनुपर्ने कुरा के छ भने', dashes, a contrast ('ta gives त, not ट'; 'doesn't just guess, it uses its word list', which also carried an unverified mechanism claim), sales phrasing 'just one click away' / 'एक क्लिकमै', change narration ('now', 'still', 'अब', 'अझै') about the page itself, and a closer 'In short...' / 'छोटकरीमा'. Rewrote as plain statements of observed results, removed the word-list claim, kept every example, check, URL and code point. Earlier 2026-11-21 pass record kept in git history. AI editorial pass, not human authorship or expert review."
+  },
+  "modified": "2026-12-06"
 }
