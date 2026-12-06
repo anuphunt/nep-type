@@ -390,3 +390,110 @@ Wikipedia does not contain; real chat text would help most here. In All Nepali m
 English words are spelled letter by letter (computer → चोम्पुतेर); a table of common
 English loanwords with their Nepali spellings would fix most of the mixed sets' All
 Nepali misses.
+
+## Step 5: should NepType build in a small model? (measured offline; nothing built in)
+
+**What was measured.** `evaluation/model/bigram_rerank.py` builds the smallest
+sentence-level model worth testing: a word-pair (bigram) model from Nepali Wikipedia
+that reorders the engine's top five suggestions using the previous word (Viterbi
+search, stupid backoff). Counts come from even-numbered articles; its one weight was
+chosen on 591 held-out sentences from odd-numbered articles typed with random casual
+habits; the test sets were then scored once. Results in
+`evaluation/model/bigram-results.json`.
+
+| | Engine alone | Model reorders every word | Model reorders only words without a reviewed entry |
+|---|---|---|---|
+| Held-out Wikipedia sentences (dev) | 79.2% | 82.4% | 82.2% |
+| Batch 1, mixed | 94.8% | 91.1% | 94.8% |
+| Batch 2, mixed | 95.1% | 76.6% | 94.1% |
+| Batch 3, mixed | 96.5% | 95.2% | 96.5% |
+| Batch 4, mixed | 91.3% | 94.6% | 94.0% |
+| **Batch 5 (never used), mixed** | 94.2% | 93.3% | **95.6%** |
+
+- Size: 255,380 word pairs seen twice or more, 9.6 MB as plain text pairs with counts;
+  stored as word IDs into the trusted list with 1-byte counts it would be roughly
+  1.5 MB (estimate, not built). Memory can stay flat by searching the file in place,
+  as the trusted list already does.
+- Speed: 0.003–0.006 ms per word for the reordering in Python, on top of the engine's
+  own candidate lookups; negligible on a phone in Rust.
+- A neural model (like the transliterationlm comparison) was not measured: there is no
+  training data with a clear licence (the Aksharantar notice is unresolved) and no
+  phone or iOS keyboard extension test rig here. Apple does not publish the memory
+  limit for keyboard extensions; developers commonly report terminations around a few
+  tens of MB, so any model must be searched in place or kept very small.
+
+**Findings.**
+
+1. The word list already did most of what a model was expected to do: formal text went
+   from 53% to about 95%. On batch 1 the top five already hold 98.6% of answers, so even
+   a perfect reordering could add at most about 4 points there.
+2. A model trained on Wikipedia learns Wikipedia's register. Reordering every word made
+   real sentences worse, badly so for chat (म becomes मा because encyclopedias rarely say
+   "I"; batch 2 fell from 95.1% to 76.6%).
+3. With reviewed entries protected (the shape the plan proposes), the same model is
+   neutral to slightly positive: +1.4 points on the never-used batch 5, +2.7 on batch 4,
+   −1.0 on batch 2.
+
+**Recommendation.** Do not build a neural model now. The next model-like step worth
+doing is the protected word-pair model, but only after collecting conversational
+Nepali text (chat, comments, messages) with a clear licence, so that it learns how
+people write to each other rather than how Wikipedia writes. Until then the gain is
+about one point and comes with a 1.5 MB data file. Revisit a neural model for names
+and unknown words once real typing logs (opt-in) or a licensed transliteration corpus
+exist.
+
+## Final summary (2026-12-05)
+
+**Targets.**
+
+1. Real-sentence set (batch 1), mixed mode, first choice: **met.** Formal 53.3% →
+   94.7% (target 60%); chat 90.7% → 96.1% and everyday 82.3% → 94.3% (neither
+   dropped); overall 70.3% → 94.8%. The never-used batch 5 confirms it: 64.9% → 94.2%.
+2. Nepalipi balanced-2000 first match: **met in All Nepali mode** (52.15% → 57.70%,
+   above Nepalipi 2.4.8's 54.75%). **Not met in mixed mode** (46.25% → 53.05%): the
+   remaining gap is English words and foreign names (class, city, smith, detroit)
+   that mixed mode keeps in Roman on purpose; converting them would make
+   mixed-language typing worse. The gain does not come from preferring words of the
+   old 2.4 million list.
+
+**Real sentences (first choice, mixed mode, start → now):** batch 1 70.3 → 94.8%,
+batch 2 68.3 → 95.1%, batch 3 71.5 → 96.5%, batch 4 61.4 → 91.3%, batch 5 64.9 →
+94.2%, mixed set 1 87.2 → 92.8%, mixed set 2 84.5 → 90.1%. Top five on batch 1: 82.5 →
+98.6%. Whole sentences right on batch 1: 43 → 92 of 116.
+
+**Nepalipi first match (All Nepali / mixed, start → now; Nepalipi 2.4.8):** balanced
+52.15/46.25 → 57.70/53.05 (54.75); frequent words 72.45/70.55 → 78.70/77.80 (78.50);
+named entities 31.00/21.65 → 36.55/28.70 (28.95).
+
+**Size.** WebAssembly 288,896,133 → 292,126,775 bytes (+3.23 MB, +1.1%); macOS library
+292,339,264 → 295,626,288 (+3.29 MB, +1.1%). New data: trusted word list 2.83 MB,
+common English words 0.36 MB, spelling preferences +11 KB. The 287 MB pack is unchanged.
+
+**For the owner to decide or check.**
+
+- Licences: the trusted list is CC BY-SA 4.0 (Wikipedia); the share-alike condition
+  applies to the list file, which is redistributed with attribution
+  (`data/sources/WIKIPEDIA-NE-ATTRIBUTION.txt`). The common-English list is SCOWL
+  (permissive notice in `data/sources/SCOWL-COPYRIGHT.txt`). Please confirm both are
+  acceptable for the store apps and the website.
+- Review `data/review/spelling-audit-2026-12-05.tsv` (120 corrected reviewed entries)
+  and the new test sets (batches 2–5, mixed sets 1–2), all LLM-written.
+- Behaviour changes users will notice: `ma` after a noun gives मा; common formal words
+  come out right without aa; Nepali words and surnames that are also in the English
+  list (mahila, sharma) are written in Nepali in mixed mode; six website articles were
+  updated to match (they go live only on merge).
+- Built-in model: recommendation above (not now).
+- Release: still on hold; nothing was merged, deployed or packaged.
+
+**Suggestions, highest expected gain first.**
+
+1. Collect real chat text with a clear licence (or opt-in typed lines): chat is now the
+   weakest style (88.9% on batch 5) and its misses are spellings Wikipedia lacks.
+2. Person agreement for verbs (गए/गएँ, थिए/थिएँ, छौ/छौँ) from the subject in the same
+   clause, in `context()`, the way `ma` works; needs a fresh batch first.
+3. A table of common English loanwords with their Nepali spellings for All Nepali mode
+   (computer → कम्प्युटर); the mixed sets score only 64% there.
+4. Let hyphenated Nepali compounds (riti-thiti, ghar-ghar) convert instead of being
+   treated as literal text.
+5. Allow 3-letter words such as dar, jan, rog in the English check, with a fresh batch.
+6. The protected word-pair model from step 5, once conversational text exists.
