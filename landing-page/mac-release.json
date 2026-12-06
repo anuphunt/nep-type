@@ -1,13 +1,13 @@
 {
-  "version": "0.1.6",
+  "version": "0.1.7",
   "minimumMacOS": "13.0",
   "architectures": [
     "arm64",
     "x86_64"
   ],
-  "url": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.6/NepType-0.1.6-macos-universal.dmg",
-  "sha256": "c435207600843b24c93d31274b734718debb164b39edfa1351325f6d6d843b0f",
-  "bytes": 546701136,
-  "sourceCommit": "b047b20c5d3f1c30374b28def63d5db17f51d256",
-  "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.6/NepType-0.1.6-macos-universal.dmg.sha256"
+  "url": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.7/NepType-0.1.7-macos-universal.dmg",
+  "sha256": "90fb8d17dba571a684146bfe626bda33955f115b7c7c9253efb243a51b825493",
+  "bytes": 551785438,
+  "sourceCommit": "15f8321906342e7037c534da1af708a7f9643a82",
+  "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.7/NepType-0.1.7-macos-universal.dmg.sha256"
 }
