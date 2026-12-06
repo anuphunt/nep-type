@@ -9,7 +9,7 @@ fn main() {
         println!("{word}");
         println!("  reviewed:    {:?}", d.lexicon.get(&key));
         println!("  intentional: {:?}", d.intentional(&key));
-        println!("  english:     common {} known {}", d.common.contains(&key), d.known(&key));
+        println!("  english:     common {} known {} english_common {}", d.common.contains(&key), d.known(&key), d.english_common(&key));
         println!("  inventory:   {:?}", fallback::known(&key, 5));
         println!("  readings:    {:?}", fallback::raw(&key, 5));
         println!("  candidates:  {:?}", core::candidates(&word));

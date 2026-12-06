@@ -220,3 +220,71 @@ chhana, tokyo).
 **Next.** These groups are general reading rules and one mixed-mode decision. Because
 they were found in the test-set misses, a fresh batch goes first (step 2d), then the
 fix, reported per batch. That moves more than step 3 would right now.
+
+## Step 2d (added): reading rules and the English decision (done)
+
+**Change of plan.** The misses after step 2 were mostly a few general patterns, which
+would move the score more than step 3. Because the patterns were found in test-set
+misses, two new sets were written and committed first (1618a73): **batch 4**
+`sentences-4-patterns.tsv` (36 sentences using the same patterns with other words) and
+the step 4 **mixed set** `mixed-1.tsv` (30 Nepali-English sentences with separate mixed
+and All Nepali answers; `run.py` reads its fourth column).
+
+**What changed.**
+
+- Reading rules (`fallback.rs`): a ँ that was not typed may follow a vowel before a
+  consonant (cost 5, "jadai" → जाँदै); b may be read as व (cost 6, was 20);
+  m before y, r, l, v, w, s or h may be read as ं (cost 2, "samvidhan" → संविधान);
+  "ye" after a vowel may be read as ए (cost 3, "banayeko" → बनाएको). These only add
+  readings; the trusted list decides between them.
+- English decision (`core.rs`, `dictionary.rs`): `engine/data/english-common-words.txt`
+  holds the 40,196 lower-case words of SCOWL sizes 10–35 (SCOWL 2020.12.07, permissive
+  licence, notice in `data/sources/SCOWL-COPYRIGHT.txt`; built by
+  `scripts/build-english-common.py`; 360 KB). A word that is in the big English list
+  but not a common English word (dar, mahila, sharma) is written in Nepali when its
+  Nepali reading is an ordinary reading of the letters, it has 4+ letters and the
+  Nepali word appears 20+ times in the trusted list. This guess does not count as
+  Nepali evidence for its neighbours ("the baba was sleeping" keeps "was").
+
+**Numbers (first choice, mixed mode unless stated).**
+
+| Set | Before 2d | After 2d |
+|---|---|---|
+| Batch 1: chat / everyday / formal / all | 95.3 / 93.3 / 91.4 / 92.8% | 96.1 / 94.3 / 94.4 / **94.7%** |
+| Batch 1, top 5 / whole sentences | 97.8% / 84 of 116 | 98.6% / 91 of 116 |
+| Batch 1, All Nepali | 93.6% | 95.3% |
+| Batch 2 | 92.7% | 95.1% |
+| Batch 3 | 94.7% | 96.1% |
+| Batch 4 (held out for 2d): chat / everyday / formal / all | 80.0 / 83.3 / 91.0 / 87.0% | 83.3 / 85.2 / 97.0 / **91.3%** |
+| Mixed set, mixed mode | 92.0% | 92.8% |
+| Mixed set, All Nepali mode | 64.8% | 65.6% |
+| Synthetic dev / reviewed-entry guard | 82.2% / 97.9% | 83.8% / 97.9% |
+| Nepalipi balanced, All Nepali / mixed | 57.75% / 50.75% | 57.70% / **53.05%** |
+
+**Snapshot.** Six more outputs differ from main than after step 2, all improvements:
+bissvama → विश्वमा, janbarima → जनवरीमा, banayeko → बनाएको (each in mixed and All
+Nepali mode). An intermediate version also changed "Café" to कफ́ and "the baba was
+sleeping" to वस; both were fixed before committing (natural-reading check, no spread).
+
+**Behaviour change to note for the owner.** Nepali surnames and words that the English
+list contains (sharma, thapa, mahila) are now written in Nepali in mixed mode when
+Wikipedia shows them as common Nepali words. The Swift test
+`testNepaliSentenceStopsPreserveProtectedDots` expected "म Dr. Sharma सँग।"; it now
+expects "म Dr. शर्मा सँग।" (the test is about the dot after Dr., which is unchanged).
+
+**Why mixed mode stays below Nepalipi on its benchmark.** Of the balanced-sample words
+that All Nepali mode gets right and mixed mode does not, 93 remain, and nearly all are
+English words or foreign names (class, city, round, smith, detroit, orlando, felix).
+Mixed mode keeps those in Roman letters on purpose, which the mixed set checks
+(it would lose bus, hospital, photo and the like). Converting them would raise the
+benchmark score by making mixed-language typing worse, so it was not done. All Nepali
+mode, which writes every word in Nepali, is 57.70% against Nepalipi's 54.75%.
+
+**Remaining misses** (batches 1–4): chat verb forms Wikipedia lacks (जाँदैन, हाँस्दै,
+पकाउँदै, हिँड्न: the generated entry wins and the word list has no evidence); person
+agreement (गए/गएँ, थिए/थिएँ, छौ/छौँ, पुग्यौँ); 3-letter Nepali words the English list
+contains (dar, jan, rog, mai: the rule needs 4+ letters; relaxing it after seeing batch
+4 would be tuning, so it waits for a fresh batch); hyphenated compounds such as
+riti-thiti, which the tokenizer treats as literal; Nepali particles pulled into English
+next to English words in the mixed set (ma, malai, le); and ambiguous pairs (kar कर/कार,
+saman सामान/समान, madhyam).

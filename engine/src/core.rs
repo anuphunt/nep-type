@@ -280,9 +280,19 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             let known = common || d.known(&key);
             let a = d.intentional(&key);
             let promoted = if w.literal || curated.is_some() { None } else { promoted(&key) };
-            // A common Nepali reading of an English word ("had" as हाड) is not evidence
-            // that the word is Nepali; the English check below decides those.
-            let trusted_nepali = promoted.is_some() && !known;
+            // A word in the large English list that is not a common English word is often
+            // a name or a Nepali word (dar, jan, mahila); a common Nepali reading decides it.
+            let rare_english = known && !common && !d.english_common(&key);
+            let nepali = promoted.clone().or_else(|| a.first().cloned()).unwrap_or_else(|| phonetic(&key));
+            let rare_but_nepali = rare_english
+                && curated.is_none()
+                && key.len() > 3
+                && d.frequency(&nepali) >= fallback::WEIGHTS.min_count_over_generated
+                && fallback::natural_reading(&key, &nepali);
+            // A common Nepali reading of a common English word ("had" as हाड) is not
+            // evidence that the word is Nepali; the English check below decides those.
+            let trusted_nepali = (promoted.is_some() && !known) || rare_but_nepali;
+            let promoted = if rare_but_nepali { Some(nepali) } else { promoted };
             if w.literal {
                 return Evidence {
                     e: 0,
@@ -296,7 +306,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 e: if common {
                     5
                 } else if known {
-                    if curated.is_none() {
+                    if curated.is_none() && !rare_but_nepali {
                         3
                     } else {
                         1
@@ -314,7 +324,9 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     0
                 },
                 ea: common && curated.is_none(),
-                na: (curated.is_some() || trusted_nepali) && !common,
+                // Only firm evidence spreads to neighbours; a rare English word read as
+                // Nepali is a guess ("the baba was sleeping" must keep "was").
+                na: (curated.is_some() || (trusted_nepali && !rare_but_nepali)) && !common,
                 preferred: curated.and_then(|v| v.first().cloned()).or(promoted.filter(|_| trusted_nepali)).or_else(|| {
                     if !a.is_empty() && key.len() >= 3 {
                         a.first().cloned()

@@ -297,7 +297,9 @@ final class ComposerTests: XCTestCase {
         XCTAssertEqual(engine.render("namaste. mero naam anup ho."), "नमस्ते। मेरो नाम अनुप हो।")
         XCTAssertEqual(engine.render("Hello world. ma office janchu."), "Hello world. म office जान्छु।")
         XCTAssertEqual(engine.render("ma 3.14 test. mero `a.b` thiyo..."), "म 3.14 test। मेरो `a.b` थियो...")
-        XCTAssertEqual(engine.render("ma Dr. Sharma sanga. (namaste.)"), "म Dr. Sharma सँग। (नमस्ते।)")
+        // "Sharma" is in the English word list but not a common English word; its common Nepali
+        // reading wins in a Nepali sentence. The dot after "Dr." stays a dot either way.
+        XCTAssertEqual(engine.render("ma Dr. Sharma sanga. (namaste.)"), "म Dr. शर्मा सँग। (नमस्ते।)")
         XCTAssertEqual(engine.render("namaste. ma https://example.com/test.com"), "नमस्ते। म https://example.com/test.com")
         XCTAssertEqual(engine.render("नमस्ते. ma test@example.com"), "नमस्ते। म test@example.com")
         XCTAssertEqual(engine.render("namaste.", language: .english), "namaste.")

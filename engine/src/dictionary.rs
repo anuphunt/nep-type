@@ -9,6 +9,8 @@ pub const MANIFEST: &str = include_str!("../data/manifest.json");
 /// Word forms from Nepali Wikipedia with how often each appears, sorted by UTF-8 bytes.
 /// Built by scripts/build-trusted-wordlist.py; see data/sources/WIKIPEDIA-NE-ATTRIBUTION.txt.
 pub static TRUSTED: &str = include_str!("../data/trusted-words.tsv");
+/// Common English words (SCOWL sizes 10-35), sorted; built by scripts/build-english-common.py.
+pub static ENGLISH_COMMON: &str = include_str!("../data/english-common-words.txt");
 #[derive(Deserialize)]
 struct CommonPreferences {
     spellings: HashMap<String, Vec<String>>,
@@ -141,6 +143,13 @@ impl Dictionaries {
         let word = parts.next()?;
         let count = std::str::from_utf8(parts.next()?).ok()?.parse().ok()?;
         Some((word, count))
+    }
+    /// Whether `key` is a common English word, as opposed to a rare word, a name or a
+    /// Nepali-looking word that the larger English list also contains.
+    pub fn english_common(&self, key: &str) -> bool {
+        static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
+        let words = WORDS.get_or_init(|| ENGLISH_COMMON.lines().filter(|l| !l.starts_with('#')).collect());
+        words.binary_search(&key).is_ok()
     }
     /// How often `word` appears in the trusted list; 0 when it is not there.
     pub fn frequency(&self, word: &str) -> u32 {

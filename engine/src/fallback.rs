@@ -36,6 +36,12 @@ const FINAL_HALANT: u32 = 8;
 const HIATUS: u32 = 2;
 /// "aau" is आउ, not अ followed by औ.
 const HIATUS_AFTER_INHERENT: u32 = 6;
+/// A chandrabindu nobody typed, as in "jadai" for जाँदै.
+const UNTYPED_CANDRA: u32 = 5;
+/// "ye" after a vowel written as the vowel ए, as in "gaye" for गए.
+const YE_AS_E: u32 = 3;
+/// m written as ं before य, र, ल, व, श, स or ह, as in "samvidhan" for संविधान.
+const ANUSVARA_BEFORE_GLIDE: u32 = 2;
 /// न written before a velar instead of ङ or a nasal mark.
 const DENTAL_BEFORE_VELAR: u32 = 3;
 /// How much cheaper a direct reading must be than a known word to be listed
@@ -81,7 +87,7 @@ fn consonant(chunk: &[u8]) -> Option<Options> {
         b"d" => &[("द", 0), ("ड", 3)],
         b"n" => &[("न", 0), ("ण", 4), ("ङ", 5)],
         b"p" => &[("प", 0)],
-        b"b" => &[("ब", 0), ("व", 20)],
+        b"b" => &[("ब", 0), ("व", 6)],
         b"m" => &[("म", 0)],
         b"y" => &[("य", 0)],
         b"r" => &[("र", 0)],
@@ -117,6 +123,7 @@ fn vowel(chunk: &[u8]) -> Option<(Options, Options)> {
         b"ey" => (&[("े", 3), ("ी", 4)], &[("ए", 3)]),
         b"ay" => (&[("े", 4)], &[("ए", 4)]),
         b"ew" => (&[("्यू", 20), ("्यु", 20)], &[]),
+        b"ye" => (&[], &[("ए", YE_AS_E)]),
         b"a" => (&[("", 0), ("ा", 4), ("े", 24), ("्या", 26)], &[("अ", 0), ("आ", 3), ("ए", 24)]),
         b"i" => (&[("ि", 0), ("ी", 3), ("ाइ", 24)], &[("इ", 0), ("ई", 2), ("आइ", 24)]),
         b"u" => (
@@ -163,6 +170,10 @@ fn is_vowel_last(last: Last) -> bool {
 fn steps(word: &[u8], i: usize, pending: bool, last: Last, out: &mut Vec<Step>) {
     let n = word.len();
     let after_consonant = matches!(last, Last::First | Last::Consonant);
+    // A chandrabindu after a vowel, before a consonant, that was not typed.
+    if i > 0 && i < n && !pending && is_vowel_last(last) && !b"aeiouy".contains(&word[i]) {
+        out.push(Step { next: i, text: "ँ".into(), cost: UNTYPED_CANDRA, pending: false, last: Last::Nasal });
+    }
     for size in [3, 2, 1] {
         if i + size > n {
             continue;
@@ -227,7 +238,7 @@ fn steps(word: &[u8], i: usize, pending: bool, last: Last, out: &mut Vec<Step>) 
                 }
             }
         }
-        if let Some((matra, independent)) = vowel(chunk) {
+        if let Some((matra, independent)) = vowel(chunk).filter(|_| chunk != b"ye" || is_vowel_last(last)) {
             let final_letter = chunk[size - 1];
             let vowel_last = if b"iey".contains(&final_letter) {
                 Last::VowelI
@@ -238,7 +249,7 @@ fn steps(word: &[u8], i: usize, pending: bool, last: Last, out: &mut Vec<Step>) 
             };
             for &(dev, base) in if pending { matra } else { independent } {
                 let mut cost = base;
-                if !pending && last != Last::Start {
+                if !pending && last != Last::Start && chunk != b"ye" {
                     cost += if last == Last::Inherent { HIATUS_AFTER_INHERENT } else { HIATUS };
                 }
                 if end {
@@ -288,6 +299,9 @@ fn steps(word: &[u8], i: usize, pending: bool, last: Last, out: &mut Vec<Step>) 
         {
             out.push(Step { next: i + 1, text: "ं".into(), cost: ANUSVARA, pending: false, last: Last::Nasal });
             out.push(Step { next: i + 1, text: "ँ".into(), cost: CHANDRABINDU, pending: false, last: Last::Nasal });
+        }
+        if size == 1 && chunk == b"m" && i > 0 && is_vowel_last(last) && !end && b"yrlvwsh".contains(&word[i + 1]) {
+            out.push(Step { next: i + 1, text: "ं".into(), cost: ANUSVARA_BEFORE_GLIDE, pending: false, last: Last::Nasal });
         }
     }
 }
@@ -352,6 +366,11 @@ pub fn trusted(word: &str, want: usize) -> Vec<(u32, String, u32)> {
             (cost, w, count)
         })
         .collect()
+}
+
+/// Whether `target` is an ordinary reading of `word`, one that needs no unusual step.
+pub fn natural_reading(word: &str, target: &str) -> bool {
+    reading_cost(word, target).is_some_and(|cost| cost < UNUSUAL)
 }
 
 /// The cost of reading `word` as `target`, if the reading rules allow it at all.
