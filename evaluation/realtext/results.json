@@ -21,10 +21,10 @@
         },
         "sentences|all": {
           "words": 640,
-          "first": 606,
+          "first": 607,
           "topFive": 631,
           "sentences": 116,
-          "perfect": 91
+          "perfect": 92
         },
         "all batches|chat": {
           "words": 269,
@@ -35,10 +35,10 @@
         },
         "all batches|all": {
           "words": 1382,
-          "first": 1304,
+          "first": 1306,
           "topFive": 1363,
           "sentences": 266,
-          "perfect": 200
+          "perfect": 202
         },
         "sentences|everyday": {
           "words": 209,
@@ -49,24 +49,24 @@
         },
         "all batches|everyday": {
           "words": 410,
-          "first": 380,
+          "first": 381,
           "topFive": 402,
           "sentences": 81,
-          "perfect": 56
+          "perfect": 57
         },
         "sentences|formal": {
           "words": 302,
-          "first": 285,
+          "first": 286,
           "topFive": 299,
           "sentences": 36,
-          "perfect": 26
+          "perfect": 27
         },
         "all batches|formal": {
           "words": 578,
-          "first": 554,
+          "first": 555,
           "topFive": 575,
           "sentences": 78,
-          "perfect": 61
+          "perfect": 62
         },
         "mixed-1|mixed": {
           "words": 125,
@@ -126,17 +126,17 @@
         },
         "sentences-3-general|all": {
           "words": 228,
-          "first": 219,
+          "first": 220,
           "topFive": 225,
           "sentences": 44,
-          "perfect": 36
+          "perfect": 37
         },
         "sentences-3-general|everyday": {
           "words": 69,
-          "first": 64,
+          "first": 65,
           "topFive": 67,
           "sentences": 14,
-          "perfect": 10
+          "perfect": 11
         },
         "sentences-3-general|formal": {
           "words": 111,
@@ -411,15 +411,6 @@
           "got": "thiti",
           "want": [
             "थिति"
-          ]
-        },
-        {
-          "batch": "sentences",
-          "kind": "formal",
-          "typed": "adhikar",
-          "got": "अंधिकार",
-          "want": [
-            "अधिकार"
           ]
         },
         {
@@ -731,15 +722,6 @@
         },
         {
           "batch": "sentences-3-general",
-          "kind": "everyday",
-          "typed": "agami",
-          "got": "अगामी",
-          "want": [
-            "आगामी"
-          ]
-        },
-        {
-          "batch": "sentences-3-general",
           "kind": "formal",
           "typed": "tokyo",
           "got": "टोक्यो",
@@ -915,10 +897,10 @@
         },
         "sentences|all": {
           "words": 640,
-          "first": 610,
+          "first": 611,
           "topFive": 631,
           "sentences": 116,
-          "perfect": 93
+          "perfect": 94
         },
         "all batches|chat": {
           "words": 269,
@@ -929,10 +911,10 @@
         },
         "all batches|all": {
           "words": 1382,
-          "first": 1277,
+          "first": 1279,
           "topFive": 1340,
           "sentences": 266,
-          "perfect": 186
+          "perfect": 188
         },
         "sentences|everyday": {
           "words": 209,
@@ -943,24 +925,24 @@
         },
         "all batches|everyday": {
           "words": 410,
-          "first": 383,
+          "first": 384,
           "topFive": 402,
           "sentences": 81,
-          "perfect": 59
+          "perfect": 60
         },
         "sentences|formal": {
           "words": 302,
-          "first": 288,
+          "first": 289,
           "topFive": 299,
           "sentences": 36,
-          "perfect": 27
+          "perfect": 28
         },
         "all batches|formal": {
           "words": 578,
-          "first": 558,
+          "first": 559,
           "topFive": 575,
           "sentences": 78,
-          "perfect": 63
+          "perfect": 64
         },
         "mixed-1|mixed": {
           "words": 125,
@@ -1020,17 +1002,17 @@
         },
         "sentences-3-general|all": {
           "words": 228,
-          "first": 219,
+          "first": 220,
           "topFive": 225,
           "sentences": 44,
-          "perfect": 36
+          "perfect": 37
         },
         "sentences-3-general|everyday": {
           "words": 69,
-          "first": 64,
+          "first": 65,
           "topFive": 67,
           "sentences": 14,
-          "perfect": 10
+          "perfect": 11
         },
         "sentences-3-general|formal": {
           "words": 111,
@@ -1296,15 +1278,6 @@
           "got": "thiti",
           "want": [
             "थिति"
-          ]
-        },
-        {
-          "batch": "sentences",
-          "kind": "formal",
-          "typed": "adhikar",
-          "got": "अंधिकार",
-          "want": [
-            "अधिकार"
           ]
         },
         {
@@ -1891,15 +1864,6 @@
           "got": "हिड्न",
           "want": [
             "हिँड्न"
-          ]
-        },
-        {
-          "batch": "sentences-3-general",
-          "kind": "everyday",
-          "typed": "agami",
-          "got": "अगामी",
-          "want": [
-            "आगामी"
           ]
         },
         {

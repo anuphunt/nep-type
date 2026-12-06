@@ -288,3 +288,59 @@ contains (dar, jan, rog, mai: the rule needs 4+ letters; relaxing it after seein
 riti-thiti, which the tokenizer treats as literal; Nepali particles pulled into English
 next to English words in the mixed set (ma, malai, le); and ambiguous pairs (kar कर/कार,
 saman सामान/समान, madhyam).
+
+## Step 3: audit of first choices for the most-typed words (done)
+
+**How.** `evaluation/wordlist/audit.py` takes the 3,000 most frequent words in the trusted
+list (test-set words left out), types each one casually (a for ा, short a dropped,
+chandrabindu left out) and carefully (aa for ा, chandrabindu as n), and checks the
+engine's first Nepali suggestion. No LLM judge was used (no API key); the review below
+is by Claude and needs the owner's check.
+
+| Engine | Casual typing | Careful typing |
+|---|---|---|
+| Start of this work (1fd7dc8) | 1,247 / 2,997 = 41.6% | 1,836 / 2,997 = 61.3% |
+| After step 2d (d0085b1) | 2,663 = 88.9% | 2,757 = 92.0% |
+| After step 3 corrections | 2,686 = 89.6% | 2,773 = 92.5% |
+
+Caveat: these are Wikipedia words, so this audit naturally favours the Wikipedia list;
+read it as "the most frequent words come out right", not as general accuracy.
+
+**What the misses showed.** Of 412 distinct misses after step 2d, 64 were blocked by a
+reviewed entry, 164 by a generated entry and 184 had no entry. Many are not mistakes:
+a Roman form that spells two common words (kam काम/कम, bhai भाइ/भई, dal दाल/दल,
+tara तर/तारा) or a standard spelling against a Wikipedia variant (छन् against छन,
+लागि against लागी, माथि against माथी, तीन against तिन). The reviewed entries also had
+systematic faults, which nothing else can override because reviewed entries always win.
+Scanning all 63,276 reviewed keys (`engine/examples/calibration_pool.rs -- 1`) found
+three kinds, mostly in keys starting with "a" (it looks like one damaged batch):
+
+- a stray visarga: agrasar → अग्रसरः, anchal → अञ्चलः, aktobar → अक्टोबरः;
+- the abbreviation sign: ji → जी॰, je → जे॰, si → सी॰;
+- spellings that never occur in Wikipedia while an ordinary reading is common:
+  adhikaar → अंधिकार (अधिकार 2,537), aakraman → अक्रमण (आक्रमण 1,928),
+  sambhaw → शम्भव (सम्भव 404), atyadhik → अत्त्याधिक, agyat → अज्ञात्त.
+
+**Corrections.** `evaluation/wordlist/audit_corrections.py` applies three conservative
+rules (listed in its docstring) and wrote 120 corrections into
+`engine/data/common-spelling-preferences.json` (27 visarga, 11 abbreviation, 82 unseen),
+with the correct spelling first and the old spellings kept after it. Spellings ending
+in ँ or ं were skipped (pade पढेँ "I read" would otherwise have become पाँडे; Wikipedia
+has few first-person verbs). **Every correction is listed in
+`data/review/spelling-audit-2026-12-05.tsv` with its evidence and an empty "owner
+check" column; none has been checked by a Nepali reader.** Manifest source hash
+updated.
+
+Two corrected keys also appear in the test sets: adhikar (batch 1) and agami
+(batch 3). They were found by the rule over all reviewed keys, not picked from the
+tests; they account for the whole real-sentence change below.
+
+**Numbers (first choice, mixed mode).** Batch 1: 94.7% → 94.8% (formal 94.4 → 94.7;
+the change is adhikar). Batch 3: 96.1% → 96.5% (agami). Batches 2 and 4 and the mixed
+set unchanged. Nepalipi balanced: All Nepali 57.70%, mixed 53.05% (unchanged).
+No snapshot output changed.
+
+**Next.** Step 4 is partly done (mixed set, batches 2–4). The remaining step-4 work
+needs people: real typed lines from the owner and others, and the owner's review of
+the LLM-written answers. Step 5 (built-in model) is a decision; the offline
+measurements follow.

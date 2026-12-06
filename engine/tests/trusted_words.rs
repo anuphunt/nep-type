@@ -56,3 +56,16 @@ fn generated_entries_need_strong_evidence_to_move() {
     // the meaning must not flip on weak evidence.
     assert_eq!(core::candidates("aaen")[0], "आएँ");
 }
+
+#[test]
+fn audited_entries_put_the_correct_spelling_first() {
+    // Corrections from evaluation/wordlist/audit_corrections.py (stray visarga,
+    // abbreviation sign, spellings absent from the word list); the old spelling stays.
+    for (roman, right, old) in [("anchal", "अञ्चल", "अञ्चलः"), ("ji", "जी", "जी॰"), ("adhikaar", "अधिकार", "अंधिकार"), ("sambhaw", "सम्भव", "शम्भव")] {
+        let values = core::candidates(roman);
+        assert_eq!(values.iter().find(|c| core::native(c)).unwrap(), right, "{roman}");
+        assert!(values.contains(&old.to_string()), "{roman}: {values:?}");
+    }
+    // First-person verbs, which Wikipedia rarely has, were left alone.
+    assert_eq!(core::candidates("pade").iter().find(|c| core::native(c)).unwrap(), "पढेँ");
+}
