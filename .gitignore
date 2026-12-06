@@ -46,3 +46,4 @@ platforms/ios/Analytics.local.xcconfig
 
 # Nepalipi benchmark download; fetched again by evaluation/nepalipi/run.py.
 evaluation/nepalipi/large-comparison-*.json
+evaluation/nepalipi/long-sentences-*.json
