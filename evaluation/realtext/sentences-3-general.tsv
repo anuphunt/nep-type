@@ -1,0 +1,53 @@
+# Batch 3: general sentences. Same columns and rules as sentences.tsv.
+#
+# Added 2026-12-05, before step 2 of docs/ACCURACY_PLAN.md (the trusted word list), so that
+# step is measured on sentences it was not written from. Written without looking at the
+# engine's output for them. Formal lines are news- and notice-style; chat and everyday
+# lines include words that are rare in Wikipedia, to catch a word list that favours
+# formal words over everyday ones.
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. Report this batch separately.
+chat	k gardai chau?	के गर्दै छौ?
+chat	ma ta sutna lagya	म त सुत्न लागेँ/लागें
+chat	hijo kina jawaf dienau?	हिजो किन जवाफ दिएनौ?
+chat	ramro cha ni	राम्रो छ नि
+chat	khana pakaudai chu	खाना पकाउँदै छु
+chat	bholi bhetau la	भोलि भेटौँ/भेटौं ल
+chat	malai thaha chaina	मलाई थाहा छैन
+chat	timro kam sakiyo?	तिम्रो काम सकियो?
+chat	aba ghar farkanu parcha	अब घर फर्कनु पर्छ
+chat	kati ramailo bhayo	कति रमाइलो भयो
+chat	yo luga ramro cha	यो लुगा राम्रो छ
+chat	dai lai sodhera bhanchu	दाइ लाई सोधेर भन्छु
+chat	kasto mitho khana	कस्तो मिठो खाना
+chat	ali pachhi kura garchu	अलि पछि कुरा गर्छु
+everyday	aama le bihana chiya banaunu bhayo	आमा ले बिहान चिया बनाउनु भयो
+everyday	bajar bata tarkari kinera lyaye	बजार बाट तरकारी किनेर ल्याएँ/ल्याएं
+everyday	choraharu khelna gaye	छोराहरू/छोराहरु खेल्न गए
+everyday	yo barsa dasain ma ghar janchhu	यो वर्ष/बर्ष दसैं/दशैं/दसैँ/दशैँ मा घर जान्छु
+everyday	buba ko swasthya ahile thik cha	बुबा को स्वास्थ्य अहिले ठिक/ठीक छ
+everyday	gaun ma bijuli aayo	गाउँ मा बिजुली आयो
+everyday	gadi ma dherai bhid thiyo	गाडी मा धेरै भिड/भीड थियो
+everyday	hamro chhimeki dherai sajjan hunuhuncha	हाम्रो छिमेकी धेरै सज्जन हुनुहुन्छ
+everyday	pasal ma chamal sakiyo	पसल मा चामल सकियो
+everyday	bihana sabere hidna janu ramro ho	बिहान सबेरै हिँड्न जानु राम्रो हो
+everyday	bachcha haru pathshala bata farke	बच्चा हरू/हरु पाठशाला बाट फर्के
+everyday	aaja bazar band cha	आज बजार बन्द छ
+everyday	didi ko bihe agami mahina cha	दिदी को बिहे आगामी महिना छ
+everyday	kheti garna pani chahincha	खेती गर्न पानी चाहिन्छ
+formal	sarkar le naya niti ghoshana garyo	सरकार ले नयाँ नीति घोषणा गर्यो
+formal	nirvachan aayog le matdan ko miti tokyo	निर्वाचन आयोग ले मतदान को मिति तोक्यो
+formal	pradesh sarkar le bajet sarvajanik garyo	प्रदेश सरकार ले बजेट सार्वजनिक गर्यो
+formal	gramin kshetra ma swasthya sewa kamjor cha	ग्रामीण क्षेत्र मा स्वास्थ्य सेवा कमजोर छ
+formal	vidyarthi haru ko sankhya badhdai gayeko cha	विद्यार्थी हरू/हरु को संख्या/सङ्ख्या बढ्दै गएको छ
+formal	mantralaya le suchana jari garyo	मन्त्रालय ले सूचना जारी गर्यो
+formal	nepal ma paryatak ko aagaman badheko cha	नेपाल मा पर्यटक को आगमन बढेको छ
+formal	prahari le ghatana ko anusandhan suru garyo	प्रहरी ले घटना को अनुसन्धान सुरु/शुरु गर्यो
+formal	sthaniya taha ko nirvachan sampanna bhayo	स्थानीय तह को निर्वाचन सम्पन्न भयो
+formal	samvidhan le nagarik ko maulik hak suniscit gareko cha	संविधान ले नागरिक को मौलिक हक सुनिश्चित गरेको छ
+formal	arthik barsa ko pratham chaumasik ma rajaswa badhyo	आर्थिक वर्ष को प्रथम चौमासिक मा राजस्व बढ्यो
+formal	baadhi pahiro bata dherai ghar kshatigrasta bhae	बाढी पहिरो बाट धेरै घर क्षतिग्रस्त भए
+formal	rashtriya sabha ko baithak bhayo	राष्ट्रिय सभा को बैठक भयो
+formal	bidyut pradhikaran le bijuli katauti ko samaya talika prakashit garyo	विद्युत प्राधिकरण ले बिजुली कटौती को समय तालिका प्रकाशित गर्यो
+formal	jilla prashasan karyalaya ma nagarikta vitaran bhayo	जिल्ला प्रशासन कार्यालय मा नागरिकता वितरण भयो
+formal	antarrashtriya samudaya le sahayog ko pratibaddhata janayo	अन्तर्राष्ट्रिय समुदाय ले सहयोग को प्रतिबद्धता जनायो

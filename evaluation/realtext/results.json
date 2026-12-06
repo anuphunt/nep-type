@@ -1,9 +1,10 @@
 {
-  "sentences": 156,
-  "words": 845,
+  "sentences": 200,
+  "words": 1073,
   "batches": [
     "sentences",
-    "sentences-2-context"
+    "sentences-2-context",
+    "sentences-3-general"
   ],
   "dictionary": "77fb2c90cd99ef6687f508c965af49d794a2dfe415281249f3bbf58e7aec32d7",
   "modes": {
@@ -24,18 +25,18 @@
           "perfect": 53
         },
         "all batches|chat": {
-          "words": 191,
-          "first": 177,
-          "topFive": 180,
-          "sentences": 55,
-          "perfect": 42
+          "words": 239,
+          "first": 223,
+          "topFive": 226,
+          "sentences": 69,
+          "perfect": 54
         },
         "all batches|all": {
-          "words": 845,
-          "first": 646,
-          "topFive": 712,
-          "sentences": 156,
-          "perfect": 69
+          "words": 1073,
+          "first": 818,
+          "topFive": 902,
+          "sentences": 200,
+          "perfect": 88
         },
         "sentences|everyday": {
           "words": 209,
@@ -45,11 +46,11 @@
           "perfect": 21
         },
         "all batches|everyday": {
-          "words": 287,
-          "first": 250,
-          "topFive": 269,
-          "sentences": 55,
-          "perfect": 26
+          "words": 356,
+          "first": 309,
+          "topFive": 334,
+          "sentences": 69,
+          "perfect": 33
         },
         "sentences|formal": {
           "words": 302,
@@ -59,10 +60,10 @@
           "perfect": 0
         },
         "all batches|formal": {
-          "words": 367,
-          "first": 219,
-          "topFive": 263,
-          "sentences": 46,
+          "words": 478,
+          "first": 286,
+          "topFive": 342,
+          "sentences": 62,
           "perfect": 1
         },
         "sentences-2-context|chat": {
@@ -92,16 +93,44 @@
           "topFive": 54,
           "sentences": 10,
           "perfect": 1
+        },
+        "sentences-3-general|chat": {
+          "words": 48,
+          "first": 46,
+          "topFive": 46,
+          "sentences": 14,
+          "perfect": 12
+        },
+        "sentences-3-general|all": {
+          "words": 228,
+          "first": 172,
+          "topFive": 190,
+          "sentences": 44,
+          "perfect": 19
+        },
+        "sentences-3-general|everyday": {
+          "words": 69,
+          "first": 59,
+          "topFive": 65,
+          "sentences": 14,
+          "perfect": 7
+        },
+        "sentences-3-general|formal": {
+          "words": 111,
+          "first": 67,
+          "topFive": 79,
+          "sentences": 16,
+          "perfect": 0
         }
       },
       "focusWords": {
         "ma": {
-          "seen": 74,
-          "first": 74
+          "seen": 83,
+          "first": 83
         },
         "pani": {
-          "seen": 27,
-          "first": 23
+          "seen": 28,
+          "first": 24
         }
       },
       "misses": [
@@ -1911,6 +1940,514 @@
           "want": [
             "सहमत"
           ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "chat",
+          "typed": "lagya",
+          "got": "लज्ञ",
+          "want": [
+            "लागेँ",
+            "लागें"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "chat",
+          "typed": "pakaudai",
+          "got": "पकाउदै",
+          "want": [
+            "पकाउँदै"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "lyaye",
+          "got": "ल्याये",
+          "want": [
+            "ल्याएँ",
+            "ल्याएं"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "choraharu",
+          "got": "चोरहरू",
+          "want": [
+            "छोराहरु",
+            "छोराहरू"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "gaye",
+          "got": "गएँ",
+          "want": [
+            "गए"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "chamal",
+          "got": "चमल",
+          "want": [
+            "चामल"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "sabere",
+          "got": "सबेरे",
+          "want": [
+            "सबेरै"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "hidna",
+          "got": "हिड्न",
+          "want": [
+            "हिँड्न"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "bachcha",
+          "got": "बच्च",
+          "want": [
+            "बच्चा"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "pathshala",
+          "got": "पथ्शल",
+          "want": [
+            "पाठशाला"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "agami",
+          "got": "अगामी",
+          "want": [
+            "आगामी"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "kheti",
+          "got": "खेति",
+          "want": [
+            "खेती"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "niti",
+          "got": "निति",
+          "want": [
+            "नीति"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "ghoshana",
+          "got": "घोशन",
+          "want": [
+            "घोषणा"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "nirvachan",
+          "got": "निर्वचन",
+          "want": [
+            "निर्वाचन"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "matdan",
+          "got": "मत्दन",
+          "want": [
+            "मतदान"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "miti",
+          "got": "मिटी",
+          "want": [
+            "मिति"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "tokyo",
+          "got": "tokyo",
+          "want": [
+            "तोक्यो"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "bajet",
+          "got": "बजेत",
+          "want": [
+            "बजेट"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sarvajanik",
+          "got": "सर्वजनिक",
+          "want": [
+            "सार्वजनिक"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "gramin",
+          "got": "ग्रमिन",
+          "want": [
+            "ग्रामीण"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sewa",
+          "got": "शेवा",
+          "want": [
+            "सेवा"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "kamjor",
+          "got": "कम्जोर",
+          "want": [
+            "कमजोर"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "vidyarthi",
+          "got": "विद्यर्थि",
+          "want": [
+            "विद्यार्थी"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sankhya",
+          "got": "शंख्या",
+          "want": [
+            "संख्या",
+            "सङ्ख्या"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "suchana",
+          "got": "शुचना",
+          "want": [
+            "सूचना"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "jari",
+          "got": "जरि",
+          "want": [
+            "जारी"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "paryatak",
+          "got": "पर्यतक",
+          "want": [
+            "पर्यटक"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "prahari",
+          "got": "प्रहरि",
+          "want": [
+            "प्रहरी"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "ghatana",
+          "got": "घतन",
+          "want": [
+            "घटना"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "anusandhan",
+          "got": "अनुसन्धन",
+          "want": [
+            "अनुसन्धान"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sthaniya",
+          "got": "स्थनिय",
+          "want": [
+            "स्थानीय"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "nirvachan",
+          "got": "निर्वचन",
+          "want": [
+            "निर्वाचन"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "samvidhan",
+          "got": "सम्विधान",
+          "want": [
+            "संविधान"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "nagarik",
+          "got": "नगरिक",
+          "want": [
+            "नागरिक"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "suniscit",
+          "got": "सुनिस्चित",
+          "want": [
+            "सुनिश्चित"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "arthik",
+          "got": "अर्थिक",
+          "want": [
+            "आर्थिक"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "pratham",
+          "got": "प्रथम्",
+          "want": [
+            "प्रथम"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "rajaswa",
+          "got": "रजस्व",
+          "want": [
+            "राजस्व"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "baadhi",
+          "got": "बाधि",
+          "want": [
+            "बाढी"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "kshatigrasta",
+          "got": "क्षतिग्रस्ता",
+          "want": [
+            "क्षतिग्रस्त"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "rashtriya",
+          "got": "रश्त्रिय",
+          "want": [
+            "राष्ट्रिय"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sabha",
+          "got": "शाभा",
+          "want": [
+            "सभा"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "baithak",
+          "got": "बैथक",
+          "want": [
+            "बैठक"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "bidyut",
+          "got": "बिद्युत",
+          "want": [
+            "विद्युत"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "katauti",
+          "got": "कटौटी",
+          "want": [
+            "कटौती"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "talika",
+          "got": "तालिक",
+          "want": [
+            "तालिका"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "prakashit",
+          "got": "प्रकशित",
+          "want": [
+            "प्रकाशित"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "prashasan",
+          "got": "प्रशसन",
+          "want": [
+            "प्रशासन"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "karyalaya",
+          "got": "कर्यलय",
+          "want": [
+            "कार्यालय"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "nagarikta",
+          "got": "नगरिक्त",
+          "want": [
+            "नागरिकता"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "vitaran",
+          "got": "वितरन",
+          "want": [
+            "वितरण"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "antarrashtriya",
+          "got": "अंतर्राष्ट्रीय",
+          "want": [
+            "अन्तर्राष्ट्रिय"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "samudaya",
+          "got": "समुदय",
+          "want": [
+            "समुदाय"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sahayog",
+          "got": "शाहयोग",
+          "want": [
+            "सहयोग"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "pratibaddhata",
+          "got": "प्रतिबद्धत",
+          "want": [
+            "प्रतिबद्धता"
+          ]
         }
       ]
     },
@@ -1931,18 +2468,18 @@
           "perfect": 54
         },
         "all batches|chat": {
-          "words": 191,
-          "first": 177,
-          "topFive": 180,
-          "sentences": 55,
-          "perfect": 42
+          "words": 239,
+          "first": 223,
+          "topFive": 226,
+          "sentences": 69,
+          "perfect": 54
         },
         "all batches|all": {
-          "words": 845,
-          "first": 652,
-          "topFive": 712,
-          "sentences": 156,
-          "perfect": 71
+          "words": 1073,
+          "first": 825,
+          "topFive": 902,
+          "sentences": 200,
+          "perfect": 90
         },
         "sentences|everyday": {
           "words": 209,
@@ -1952,11 +2489,11 @@
           "perfect": 22
         },
         "all batches|everyday": {
-          "words": 287,
-          "first": 252,
-          "topFive": 269,
-          "sentences": 55,
-          "perfect": 28
+          "words": 356,
+          "first": 311,
+          "topFive": 334,
+          "sentences": 69,
+          "perfect": 35
         },
         "sentences|formal": {
           "words": 302,
@@ -1966,10 +2503,10 @@
           "perfect": 0
         },
         "all batches|formal": {
-          "words": 367,
-          "first": 223,
-          "topFive": 263,
-          "sentences": 46,
+          "words": 478,
+          "first": 291,
+          "topFive": 342,
+          "sentences": 62,
           "perfect": 1
         },
         "sentences-2-context|chat": {
@@ -1999,16 +2536,44 @@
           "topFive": 54,
           "sentences": 10,
           "perfect": 1
+        },
+        "sentences-3-general|chat": {
+          "words": 48,
+          "first": 46,
+          "topFive": 46,
+          "sentences": 14,
+          "perfect": 12
+        },
+        "sentences-3-general|all": {
+          "words": 228,
+          "first": 173,
+          "topFive": 190,
+          "sentences": 44,
+          "perfect": 19
+        },
+        "sentences-3-general|everyday": {
+          "words": 69,
+          "first": 59,
+          "topFive": 65,
+          "sentences": 14,
+          "perfect": 7
+        },
+        "sentences-3-general|formal": {
+          "words": 111,
+          "first": 68,
+          "topFive": 79,
+          "sentences": 16,
+          "perfect": 0
         }
       },
       "focusWords": {
         "ma": {
-          "seen": 74,
-          "first": 74
+          "seen": 83,
+          "first": 83
         },
         "pani": {
-          "seen": 27,
-          "first": 23
+          "seen": 28,
+          "first": 24
         }
       },
       "misses": [
@@ -3763,6 +4328,505 @@
           "got": "सहमत्",
           "want": [
             "सहमत"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "chat",
+          "typed": "lagya",
+          "got": "लज्ञ",
+          "want": [
+            "लागेँ",
+            "लागें"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "chat",
+          "typed": "pakaudai",
+          "got": "पकाउदै",
+          "want": [
+            "पकाउँदै"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "lyaye",
+          "got": "ल्याये",
+          "want": [
+            "ल्याएँ",
+            "ल्याएं"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "choraharu",
+          "got": "चोरहरू",
+          "want": [
+            "छोराहरु",
+            "छोराहरू"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "gaye",
+          "got": "गएँ",
+          "want": [
+            "गए"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "chamal",
+          "got": "चमल",
+          "want": [
+            "चामल"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "sabere",
+          "got": "सबेरे",
+          "want": [
+            "सबेरै"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "hidna",
+          "got": "हिड्न",
+          "want": [
+            "हिँड्न"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "bachcha",
+          "got": "बच्च",
+          "want": [
+            "बच्चा"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "pathshala",
+          "got": "पथ्शल",
+          "want": [
+            "पाठशाला"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "agami",
+          "got": "अगामी",
+          "want": [
+            "आगामी"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "everyday",
+          "typed": "kheti",
+          "got": "खेति",
+          "want": [
+            "खेती"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "niti",
+          "got": "निति",
+          "want": [
+            "नीति"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "ghoshana",
+          "got": "घोशन",
+          "want": [
+            "घोषणा"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "nirvachan",
+          "got": "निर्वचन",
+          "want": [
+            "निर्वाचन"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "matdan",
+          "got": "मत्दन",
+          "want": [
+            "मतदान"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "miti",
+          "got": "मिटी",
+          "want": [
+            "मिति"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "bajet",
+          "got": "बजेत",
+          "want": [
+            "बजेट"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sarvajanik",
+          "got": "सर्वजनिक",
+          "want": [
+            "सार्वजनिक"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "gramin",
+          "got": "ग्रमिन",
+          "want": [
+            "ग्रामीण"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sewa",
+          "got": "शेवा",
+          "want": [
+            "सेवा"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "kamjor",
+          "got": "कम्जोर",
+          "want": [
+            "कमजोर"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "vidyarthi",
+          "got": "विद्यर्थि",
+          "want": [
+            "विद्यार्थी"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sankhya",
+          "got": "शंख्या",
+          "want": [
+            "संख्या",
+            "सङ्ख्या"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "suchana",
+          "got": "शुचना",
+          "want": [
+            "सूचना"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "jari",
+          "got": "जरि",
+          "want": [
+            "जारी"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "paryatak",
+          "got": "पर्यतक",
+          "want": [
+            "पर्यटक"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "prahari",
+          "got": "प्रहरि",
+          "want": [
+            "प्रहरी"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "ghatana",
+          "got": "घतन",
+          "want": [
+            "घटना"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "anusandhan",
+          "got": "अनुसन्धन",
+          "want": [
+            "अनुसन्धान"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sthaniya",
+          "got": "स्थनिय",
+          "want": [
+            "स्थानीय"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "nirvachan",
+          "got": "निर्वचन",
+          "want": [
+            "निर्वाचन"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "samvidhan",
+          "got": "सम्विधान",
+          "want": [
+            "संविधान"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "nagarik",
+          "got": "नगरिक",
+          "want": [
+            "नागरिक"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "suniscit",
+          "got": "सुनिस्चित",
+          "want": [
+            "सुनिश्चित"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "arthik",
+          "got": "अर्थिक",
+          "want": [
+            "आर्थिक"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "pratham",
+          "got": "प्रथम्",
+          "want": [
+            "प्रथम"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "rajaswa",
+          "got": "रजस्व",
+          "want": [
+            "राजस्व"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "baadhi",
+          "got": "बाधि",
+          "want": [
+            "बाढी"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "kshatigrasta",
+          "got": "क्षतिग्रस्ता",
+          "want": [
+            "क्षतिग्रस्त"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "rashtriya",
+          "got": "रश्त्रिय",
+          "want": [
+            "राष्ट्रिय"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sabha",
+          "got": "शाभा",
+          "want": [
+            "सभा"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "baithak",
+          "got": "बैथक",
+          "want": [
+            "बैठक"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "bidyut",
+          "got": "बिद्युत",
+          "want": [
+            "विद्युत"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "katauti",
+          "got": "कटौटी",
+          "want": [
+            "कटौती"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "talika",
+          "got": "तालिक",
+          "want": [
+            "तालिका"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "prakashit",
+          "got": "प्रकशित",
+          "want": [
+            "प्रकाशित"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "prashasan",
+          "got": "प्रशसन",
+          "want": [
+            "प्रशासन"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "karyalaya",
+          "got": "कर्यलय",
+          "want": [
+            "कार्यालय"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "nagarikta",
+          "got": "नगरिक्त",
+          "want": [
+            "नागरिकता"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "vitaran",
+          "got": "वितरन",
+          "want": [
+            "वितरण"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "antarrashtriya",
+          "got": "अंतर्राष्ट्रीय",
+          "want": [
+            "अन्तर्राष्ट्रिय"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "samudaya",
+          "got": "समुदय",
+          "want": [
+            "समुदाय"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "sahayog",
+          "got": "शाहयोग",
+          "want": [
+            "सहयोग"
+          ]
+        },
+        {
+          "batch": "sentences-3-general",
+          "kind": "formal",
+          "typed": "pratibaddhata",
+          "got": "प्रतिबद्धत",
+          "want": [
+            "प्रतिबद्धता"
           ]
         }
       ]
