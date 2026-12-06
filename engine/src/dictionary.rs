@@ -18,6 +18,8 @@ struct Meta {
 pub struct Dictionaries {
     pub lexicon: HashMap<String, Vec<String>>,
     pub common: HashSet<String>,
+    /// Reviewed spellings, sorted. Many everyday words exist only here and not in the pool.
+    reviewed: Vec<String>,
     english: &'static [u8],
     pool: &'static [u8],
     aliases: &'static [u8],
@@ -58,7 +60,11 @@ impl Dictionaries {
                 "../data/common-spelling-preferences.json"
             )).expect("Common spelling preferences");
             meta.lexicon.extend(preferences.spellings);
+            let mut reviewed: Vec<String> = meta.lexicon.values().flatten().cloned().collect();
+            reviewed.sort();
+            reviewed.dedup();
             Self {
+                reviewed,
                 lexicon: meta.lexicon,
                 common: meta.common,
                 english: part(),
@@ -108,6 +114,51 @@ impl Dictionaries {
             at += len;
         }
         String::from_utf8(value).expect("UTF-8 dictionary spelling")
+    }
+    /// The first inventory spelling that is not before `target` in byte order.
+    fn spelling_from(&self, target: &[u8]) -> Option<Vec<u8>> {
+        let pool = self.pool;
+        let count = u32at(pool, 0);
+        let blocks = u32at(pool, 4);
+        let base = 8 + blocks * 4;
+        let first = |block: usize| {
+            let mut at = base + u32at(pool, 8 + block * 4);
+            varint(pool, &mut at);
+            let len = varint(pool, &mut at);
+            &pool[at..at + len]
+        };
+        let (mut low, mut high) = (0, blocks);
+        while low < high {
+            let mid = (low + high) / 2;
+            if first(mid) <= target { low = mid + 1 } else { high = mid }
+        }
+        if low == 0 {
+            return (blocks > 0).then(|| first(0).to_vec());
+        }
+        let block = low - 1;
+        let mut at = base + u32at(pool, 8 + block * 4);
+        let mut value = Vec::new();
+        for _ in 0..(count - block * 32).min(32) {
+            let prefix = varint(pool, &mut at);
+            let len = varint(pool, &mut at);
+            value.truncate(prefix);
+            value.extend_from_slice(&pool[at..at + len]);
+            at += len;
+            if value.as_slice() >= target {
+                return Some(value);
+            }
+        }
+        (low < blocks).then(|| first(low).to_vec())
+    }
+    /// Whether `word` is a spelling in the inventory.
+    pub fn spelled(&self, word: &str) -> bool {
+        self.reviewed.binary_search_by(|w| w.as_str().cmp(word)).is_ok()
+            || self.spelling_from(word.as_bytes()).is_some_and(|found| found == word.as_bytes())
+    }
+    /// Whether any inventory spelling starts with `prefix`.
+    pub fn spelling_starts(&self, prefix: &str) -> bool {
+        let at = self.reviewed.partition_point(|w| w.as_str() < prefix);
+        self.reviewed.get(at).is_some_and(|w| w.starts_with(prefix)) || self.spelling_from(prefix.as_bytes()).is_some_and(|found| found.starts_with(prefix.as_bytes()))
     }
     fn lookup(&self, key: &str, data: &[u8]) -> Vec<String> {
         if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase()) {

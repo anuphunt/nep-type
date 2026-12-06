@@ -43,3 +43,6 @@ data/compiled/roman-nepali-*
 
 # iOS public project configuration supplied per build machine.
 platforms/ios/Analytics.local.xcconfig
+
+# Nepalipi benchmark download; fetched again by evaluation/nepalipi/run.py.
+evaluation/nepalipi/large-comparison-*.json

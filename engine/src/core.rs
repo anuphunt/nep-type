@@ -1,4 +1,4 @@
-use crate::dictionary::Dictionaries;
+use crate::{dictionary::Dictionaries, fallback};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -167,15 +167,26 @@ pub fn base(input: &str) -> Vec<String> {
     // generated intentional spellings. Typo suggestions remain separate.
     let mut choices = d.lexicon.get(&key).cloned().unwrap_or_default();
     choices.extend(d.intentional(&key));
+    // Real words the spelling could stand for come before the letter-by-letter
+    // reading, and are the only Nepali suggestions for words without an entry.
+    let suggested = fallback::suggestions(&key, !choices.is_empty());
     if d.common.contains(&key)
         || (input.graphemes(true).count() > 1 && input == input.to_uppercase())
         || (choices.is_empty() && d.known(&key))
     {
         choices.insert(0, input.into());
     }
+    choices.extend(suggested);
     choices.push(phonetic(&key));
     choices.push(input.into());
     unique(choices)
+}
+/// The best Nepali spelling for a word the dictionary has no entry for.
+pub fn guess(input: &str) -> String {
+    fallback::suggestions(&input.to_lowercase(), false)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| phonetic(input))
 }
 pub fn experimental(input: &str) -> Vec<String> {
     let b = base(input);
@@ -344,7 +355,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 if item.e == 0 && item.n == 0 {
                     Choice {
                         token: w.clone(),
-                        preferred: phonetic(&w.text),
+                        preferred: guess(&w.text),
                         uncertain: true,
                     }
                 } else if e >= n + 2 && item.e > 0 {
