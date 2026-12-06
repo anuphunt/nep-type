@@ -47,6 +47,8 @@ const MARGIN: u32 = 30;
 const SEARCH_LIMIT: usize = 6000;
 const BEAM_WIDTH: usize = 12;
 const MAX_LETTERS: usize = 40;
+/// Inputs this short are letters or syllables; the trusted list does not reorder them.
+const SHORT_INPUT: usize = 3;
 const GLIDES: &str = "रयवल";
 
 fn consonant(chunk: &[u8]) -> Option<Options> {
@@ -290,9 +292,9 @@ fn steps(word: &[u8], i: usize, pending: bool, last: Last, out: &mut Vec<Step>) 
     }
 }
 
-/// Inventory words that `word` can be read as, most likely first.
-pub fn known(word: &str, want: usize) -> Vec<(u32, String)> {
-    let d = Dictionaries::shared();
+/// Readings of `word` that `member` accepts, cheapest first. `prefix` prunes readings
+/// no accepted word can start with.
+fn search(word: &str, want: usize, member: impl Fn(&str) -> bool, prefix: impl Fn(&str) -> bool) -> Vec<(u32, String)> {
     let letters = word.as_bytes();
     let mut heap = BinaryHeap::new();
     heap.push(Reverse((0u32, 0usize, String::new(), false, Last::Start)));
@@ -306,7 +308,7 @@ pub fn known(word: &str, want: usize) -> Vec<(u32, String)> {
         }
         visited += 1;
         if i == letters.len() {
-            if found.iter().all(|(_, word)| word != &out) && d.spelled(&out) {
+            if found.iter().all(|(_, word)| word != &out) && member(&out) {
                 found.push((cost, out));
                 best.get_or_insert(cost);
                 if found.len() >= want {
@@ -319,12 +321,12 @@ pub fn known(word: &str, want: usize) -> Vec<(u32, String)> {
         steps(letters, i, pending, last, &mut next);
         for step in next.drain(..) {
             let text = format!("{out}{}", step.text);
-            if !d.spelling_starts(&text) {
+            if !prefix(&text) {
                 continue;
             }
             if step.next == letters.len() && step.pending {
                 let closed = format!("{text}्");
-                if d.spelled(&closed) {
+                if member(&closed) {
                     heap.push(Reverse((cost + step.cost + FINAL_HALANT, step.next, closed, false, Last::Halant)));
                 }
             }
@@ -332,6 +334,117 @@ pub fn known(word: &str, want: usize) -> Vec<(u32, String)> {
         }
     }
     found
+}
+
+/// Inventory words that `word` can be read as, most likely first.
+pub fn known(word: &str, want: usize) -> Vec<(u32, String)> {
+    let d = Dictionaries::shared();
+    search(word, want, |w| d.spelled(w), |p| d.spelling_starts(p))
+}
+
+/// Trusted-list words that `word` can be read as, cheapest reading first, with counts.
+pub fn trusted(word: &str, want: usize) -> Vec<(u32, String, u32)> {
+    let d = Dictionaries::shared();
+    search(word, want, |w| d.frequency(w) > 0, |p| d.trusted_starts(p))
+        .into_iter()
+        .map(|(cost, w)| {
+            let count = d.frequency(&w);
+            (cost, w, count)
+        })
+        .collect()
+}
+
+/// The cost of reading `word` as `target`, if the reading rules allow it at all.
+pub fn reading_cost(word: &str, target: &str) -> Option<u32> {
+    search(word, 1, |w| w == target, |p| target.starts_with(p)).first().map(|(cost, _)| *cost)
+}
+
+/// How a reading's cost trades against how common its word is.
+#[derive(Clone, Copy, Debug)]
+pub struct Weights {
+    /// Cost units one step of natural-log frequency is worth.
+    pub frequency: f64,
+    /// Cost given to a generated dictionary entry the reading rules cannot reach.
+    pub generated: u32,
+    /// Fewest appearances for a word to count as trusted.
+    pub min_count: u32,
+    /// Fewest appearances for a trusted word to go before a generated entry, which
+    /// already carries typing knowledge; Wikipedia has few chat verbs.
+    pub min_count_over_generated: u32,
+    /// How many times more common than the generated entry it must be. Wikipedia has few
+    /// first-person verbs, so आएन (didn't come) must not replace आएँ (came) on a 20-to-6 count.
+    pub ratio_over_generated: u32,
+}
+/// Calibrated on the reviewed dictionary entries (see evaluation/wordlist/), never on
+/// the test sets.
+pub const WEIGHTS: Weights = Weights { frequency: 4.0, generated: 12, min_count: 5, min_count_over_generated: 20, ratio_over_generated: 10 };
+
+fn score(cost: u32, count: u32, weights: &Weights) -> f64 {
+    let bonus = if count >= weights.min_count { weights.frequency * (count as f64).ln() } else { 0.0 };
+    cost as f64 - bonus
+}
+
+/// Trusted words `word` can be read as, best score first, as (score, word, count).
+pub fn trusted_ranked(word: &str, weights: &Weights) -> Vec<(f64, String, u32)> {
+    if word.is_empty() || word.len() > MAX_LETTERS || !word.bytes().all(|b| b.is_ascii_lowercase()) {
+        return vec![];
+    }
+    let mut out: Vec<(f64, String, u32)> = trusted(word, 10)
+        .into_iter()
+        .filter(|(_, _, count)| *count >= weights.min_count)
+        .map(|(cost, w, count)| (score(cost, count, weights), w, count))
+        .collect();
+    out.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    out
+}
+
+/// Whether `nepali` keeps what the typist spelled out on purpose: every ii, ee, uu or oo
+/// as a long vowel and every doubled consonant as a joined pair ("kk" as क्क).
+fn respects_typing(roman: &str, nepali: &str) -> bool {
+    let r = roman.as_bytes();
+    let pairs = |a: &[u8]| r.windows(2).filter(|w| w == &a).count();
+    let long_i = pairs(b"ii") + pairs(b"ee");
+    let long_u = pairs(b"uu") + pairs(b"oo");
+    let has = |set: &str| nepali.chars().filter(|c| set.contains(*c)).count();
+    let doubled = r.windows(2).any(|w| w[0] == w[1] && !b"aeiouhy".contains(&w[0]));
+    has("ीई") >= long_i && has("ूऊ") >= long_u && (!doubled || nepali.contains('्'))
+}
+
+/// The trusted word that should come before `current`, the spelling that would otherwise
+/// be first (a generated entry or the plain reading), when it scores better.
+pub fn promoted(word: &str, current: &str, generated: bool) -> Option<String> {
+    static CACHE: OnceLock<Mutex<HashMap<(String, String), Option<String>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    let key = (word.to_string(), current.to_string());
+    if let Some(hit) = cache.lock().unwrap().get(&key) {
+        return hit.clone();
+    }
+    let weights = &WEIGHTS;
+    // Letters and syllables keep the plain typing rules (ka is क, kaa is का).
+    if word.len() <= SHORT_INPUT {
+        return None;
+    }
+    let result = trusted_ranked(word, weights).into_iter().find(|(_, w, _)| respects_typing(word, w)).and_then(|(best, w, count)| {
+        if w == current {
+            return None;
+        }
+        let d = Dictionaries::shared();
+        // A generated entry already carries typing knowledge, so a trusted word replaces it
+        // only on strong evidence.
+        let current_count = d.frequency(current);
+        if generated && (count < weights.min_count_over_generated || count < weights.ratio_over_generated * current_count.max(1)) {
+            return None;
+        }
+        let cost = reading_cost(word, current).unwrap_or(weights.generated);
+        let cost = if generated { cost.min(weights.generated) } else { cost };
+        (best < score(cost, d.frequency(current), weights)).then_some(w)
+    });
+    let mut cache = cache.lock().unwrap();
+    if cache.len() >= 4096 {
+        cache.clear();
+    }
+    cache.insert(key, result.clone());
+    result
 }
 
 /// The most likely readings of `word`, whether or not they are known words.

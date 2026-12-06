@@ -165,28 +165,54 @@ pub fn base(input: &str) -> Vec<String> {
     let key = input.to_lowercase();
     // Established common spellings and individually reviewed aliases precede
     // generated intentional spellings. Typo suggestions remain separate.
-    let mut choices = d.lexicon.get(&key).cloned().unwrap_or_default();
-    choices.extend(d.intentional(&key));
+    let reviewed = d.lexicon.get(&key).cloned().unwrap_or_default();
+    let generated = d.intentional(&key);
+    let mut choices = reviewed.clone();
+    choices.extend(generated.iter().cloned());
     let covered = !choices.is_empty();
     let suggested = fallback::suggestions(&key, covered);
+    // Without a reviewed entry, a common word from the trusted list goes first when it
+    // beats the generated entry or the plain reading on reading cost and frequency.
+    let promoted = promoted(&key);
+    let trusted: Vec<String> = fallback::trusted_ranked(&key, &fallback::WEIGHTS)
+        .into_iter()
+        .take(3)
+        .map(|(_, w, _)| w)
+        .collect();
+    if let Some(word) = &promoted {
+        choices.insert(0, word.clone());
+    }
     if d.common.contains(&key)
         || (input.graphemes(true).count() > 1 && input == input.to_uppercase())
-        || (choices.is_empty() && d.known(&key))
+        || (!covered && d.known(&key))
     {
         choices.insert(0, input.into());
     }
-    // The word list holds misspellings and lacks many common words, so for a
-    // word without an entry the letter-by-letter reading stays first and words
-    // from the list are offered after it.
+    // The old word list holds misspellings and lacks many common words, so its
+    // words never go before the letter-by-letter reading; trusted words may.
     if covered {
+        choices.extend(trusted);
         choices.extend(suggested);
         choices.push(phonetic(&key));
     } else {
         choices.push(phonetic(&key));
+        choices.extend(trusted);
         choices.extend(suggested);
     }
     choices.push(input.into());
     unique(choices)
+}
+/// The trusted-list word that goes first for `key`, if any. Reviewed entries always win.
+pub fn promoted(key: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    if d.lexicon.contains_key(key) {
+        return None;
+    }
+    let generated = d.intentional(key);
+    match generated.first() {
+        Some(first) => fallback::promoted(key, first, true),
+        None => fallback::promoted(key, &phonetic(key), false),
+    }
 }
 pub fn experimental(input: &str) -> Vec<String> {
     let b = base(input);
@@ -253,6 +279,10 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             let common = d.common.contains(&key);
             let known = common || d.known(&key);
             let a = d.intentional(&key);
+            let promoted = if w.literal || curated.is_some() { None } else { promoted(&key) };
+            // A common Nepali reading of an English word ("had" as हाड) is not evidence
+            // that the word is Nepali; the English check below decides those.
+            let trusted_nepali = promoted.is_some() && !known;
             if w.literal {
                 return Evidence {
                     e: 0,
@@ -276,7 +306,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 },
                 n: if curated.is_some() {
                     5
-                } else if a.len() == 1 && key.len() >= 3 {
+                } else if trusted_nepali || (a.len() == 1 && key.len() >= 3) {
                     4
                 } else if !a.is_empty() && key.len() >= 3 {
                     3
@@ -284,8 +314,8 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     0
                 },
                 ea: common && curated.is_none(),
-                na: curated.is_some() && !common,
-                preferred: curated.and_then(|v| v.first().cloned()).or_else(|| {
+                na: (curated.is_some() || trusted_nepali) && !common,
+                preferred: curated.and_then(|v| v.first().cloned()).or(promoted.filter(|_| trusted_nepali)).or_else(|| {
                     if !a.is_empty() && key.len() >= 3 {
                         a.first().cloned()
                     } else {

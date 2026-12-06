@@ -18,33 +18,43 @@ fn inventory_lookup_matches_exact_words_and_prefixes() {
 }
 
 #[test]
-fn words_without_an_entry_offer_known_spellings_after_the_plain_reading() {
+fn words_without_an_entry_offer_known_spellings() {
+    // A spelling that is common in the trusted word list may go first when its reading
+    // is cheap enough; otherwise the plain reading stays first and the spelling follows.
+    let d = Dictionaries::shared();
     for (roman, nepali) in [
         ("vibhagharulai", "विभागहरूलाई"),
         ("jawaharlal", "जवाहरलाल"),
         ("jagdalpur", "जगदलपुर"),
         ("wyapta", "व्याप्त"),
     ] {
-        assert!(Dictionaries::shared().intentional(roman).iter().all(|s| s != nepali), "{roman} now has an entry");
+        assert!(d.intentional(roman).iter().all(|s| s != nepali), "{roman} now has an entry");
         let values = candidates(roman);
-        assert_eq!(first(roman), phonetic(roman), "{roman}");
+        if d.frequency(nepali) < fallback::WEIGHTS.min_count {
+            assert_eq!(first(roman), phonetic(roman), "{roman}");
+        } else {
+            assert!(first(roman) == nepali || first(roman) == phonetic(roman), "{roman}");
+        }
         assert!(values.iter().take(6).any(|s| s == nepali), "{roman}: {values:?}");
     }
 }
 
 #[test]
-fn plain_readings_are_not_displaced_by_misspellings_in_the_word_list() {
-    for (roman, nepali) in [("vyakta", "व्यक्त"), ("kartavya", "कर्तव्य"), ("utpanna", "उत्पन्न"), ("yadyapi", "यद्यपि"), ("shiksha", "शिक्ष")] {
+fn misspellings_in_the_old_word_list_do_not_go_first() {
+    // वयक्त, कर्तवय and the like are in the old 2.4 million list; the trusted list
+    // decides instead.
+    for (roman, nepali) in [("vyakta", "व्यक्त"), ("kartavya", "कर्तव्य"), ("utpanna", "उत्पन्न"), ("yadyapi", "यद्यपि"), ("shiksha", "शिक्षा")] {
         assert_eq!(first(roman), nepali, "{roman}");
     }
 }
 
 #[test]
-fn covered_words_gain_known_alternatives() {
-    // The dictionary's own entry stays first; the standard spelling is added after it.
+fn common_spellings_go_before_generated_misspellings() {
+    // The generated entry इतिहाशलाई is rare; the common spelling goes first and the
+    // generated entry stays among the suggestions.
     let values = candidates("itihaslai");
-    assert_eq!(values[0], Dictionaries::shared().intentional("itihaslai")[0]);
-    assert!(values[..3].contains(&"इतिहासलाई".to_string()), "{values:?}");
+    assert_eq!(values[0], "इतिहासलाई");
+    assert!(values.contains(&Dictionaries::shared().intentional("itihaslai")[0]), "{values:?}");
 }
 
 #[test]

@@ -4161,11 +4161,20 @@
     ],
     "yo": [
       "यो"
+    ],
+    "kei": [
+      "केही",
+      "केइ"
+    ],
+    "koi": [
+      "कोही",
+      "कोइ"
     ]
   },
   "additional_provenance": {
     "confirm": "Existing published example-bank sentence; preserve the documented borrowed-word spelling.",
     "najik": "Existing published Romanized-keyboard comparison example; preserve its short-i spelling.",
-    "0.1.2": "Authored common chat spellings, number words and regular present-tense forms; checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader."
+    "0.1.2": "Authored common chat spellings, number words and regular present-tense forms; checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader.",
+    "2026-12-05": "kei and koi restored to the spellings in shared/fixtures/common-words.tsv (added 2026-11-29) after the trusted Wikipedia word list started putting कै and Hindi कोई first. Awaiting review by a Nepali reader."
   }
 }

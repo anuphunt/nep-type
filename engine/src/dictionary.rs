@@ -6,6 +6,9 @@ use std::{
 
 pub static PACK: &[u8] = include_bytes!("../data/neptype.pack");
 pub const MANIFEST: &str = include_str!("../data/manifest.json");
+/// Word forms from Nepali Wikipedia with how often each appears, sorted by UTF-8 bytes.
+/// Built by scripts/build-trusted-wordlist.py; see data/sources/WIKIPEDIA-NE-ATTRIBUTION.txt.
+pub static TRUSTED: &str = include_str!("../data/trusted-words.tsv");
 #[derive(Deserialize)]
 struct CommonPreferences {
     spellings: HashMap<String, Vec<String>>,
@@ -98,6 +101,54 @@ impl Dictionaries {
             }
         }
         false
+    }
+    /// The trusted list's body: every line after the header.
+    fn trusted_body() -> &'static [u8] {
+        let data = TRUSTED.as_bytes();
+        let start = if data.first() == Some(&b'#') {
+            data.iter().position(|b| *b == b'\n').map_or(data.len(), |i| i + 1)
+        } else {
+            0
+        };
+        &data[start..]
+    }
+    /// The first trusted line whose word is not before `target`, as (word, count).
+    fn trusted_from(target: &[u8]) -> Option<(&'static [u8], u32)> {
+        let data = Self::trusted_body();
+        let line_at = |mut at: usize| {
+            while at > 0 && data[at - 1] != b'\n' {
+                at -= 1;
+            }
+            let end = data[at..].iter().position(|b| *b == b'\n').map_or(data.len(), |i| at + i);
+            (at, end)
+        };
+        let (mut low, mut high) = (0, data.len());
+        // Find the first line whose word is >= target.
+        while low < high {
+            let (start, end) = line_at((low + high) / 2);
+            let word = data[start..end].split(|b| *b == b'\t').next().unwrap_or(&[]);
+            if word < target {
+                low = end + 1;
+            } else {
+                high = start;
+            }
+        }
+        if low >= data.len() {
+            return None;
+        }
+        let (start, end) = line_at(low);
+        let mut parts = data[start..end].split(|b| *b == b'\t');
+        let word = parts.next()?;
+        let count = std::str::from_utf8(parts.next()?).ok()?.parse().ok()?;
+        Some((word, count))
+    }
+    /// How often `word` appears in the trusted list; 0 when it is not there.
+    pub fn frequency(&self, word: &str) -> u32 {
+        Self::trusted_from(word.as_bytes()).filter(|(w, _)| *w == word.as_bytes()).map_or(0, |(_, c)| c)
+    }
+    /// Whether any trusted word starts with `prefix`.
+    pub fn trusted_starts(&self, prefix: &str) -> bool {
+        Self::trusted_from(prefix.as_bytes()).is_some_and(|(w, _)| w.starts_with(prefix.as_bytes()))
     }
     fn spelling(&self, id: usize) -> String {
         let count = u32at(self.pool, 0);

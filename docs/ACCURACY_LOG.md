@@ -92,3 +92,131 @@ for. Leipzig could be added later if the owner confirms its terms. Sample misspe
 seen: आफनो, एतिहासिक, पैंसा, भईरहेका, हिडेपछि; these are much rarer than their correct
 forms, so ranking by count should keep them behind. Source notes are in
 `data/sources/WIKIPEDIA-NE-ATTRIBUTION.txt`.
+
+**Batch 3** `sentences-3-general.tsv` (44 sentences: chat, everyday, news-style formal)
+was written and committed (6ff752b) before any step 2 code, without looking at the
+engine's output for it, as a held-out check for this step. Baseline with the step 1
+engine: chat 95.8%, everyday 85.5%, formal 60.4%, all 75.4%.
+
+## Step 2b/2c: trusted word list in the engine (done)
+
+**Data.** `scripts/build-trusted-wordlist.py` reads the Wikipedia dump, strips markup,
+tables, templates and references, splits Devanagari words (NFC, joiners removed) and
+keeps the 109,913 words seen at least 3 times, sorted by UTF-8 bytes with their counts:
+`engine/data/trusted-words.tsv`, 2.83 MB (0.54 MB gzipped). The header line records the
+dump name, SHA-1, article and word counts and the licence. Attribution:
+`data/sources/WIKIPEDIA-NE-ATTRIBUTION.txt`. The dump itself is in `build/wordlist/`
+(ignored by Git).
+
+**Engine.**
+
+- `dictionary.rs`: the list is embedded with `include_str!` and searched in place by
+  binary search (`frequency`, `trusted_starts`); nothing is loaded into a table, which
+  matters for the iOS keyboard's memory limit.
+- `fallback.rs`: the reading search is shared; `trusted()` finds trusted words the
+  Roman letters can be read as, with their reading cost. A word scores
+  `cost − 4 × ln(count)` (counts below 5 get no bonus). `promoted()` puts the best
+  trusted word before the spelling that would otherwise be first when it scores better,
+  with these guards:
+  - reviewed entries and `common-spelling-preferences.json` always win;
+  - inputs of 3 letters or fewer are letters or syllables and are never reordered
+    (ka stays क, am stays अम);
+  - a typed ii/ee/uu/oo must stay long and a doubled consonant must stay joined
+    (ghuu, kk);
+  - over a generated entry, the trusted word needs at least 20 appearances and 10 times
+    the generated entry's own count (आएँ "I came" must not become आएन "did not come";
+    भइसकेको must not become भैसकेको; पक्यो must not become पाक्यो).
+- `core.rs`: `base()` puts the promoted word first, and trusted words are listed before
+  the old 2.4 million list's words, never the other way round. In `context()` a promoted
+  word counts as Nepali evidence and becomes the sentence choice, except for Roman words
+  that are also English words (otherwise "we had tea" gave हाड and "photo" became फोटो
+  in mixed mode).
+
+**Calibration (no test-set data).** `evaluation/wordlist/devset.py` samples 4,000
+Wikipedia words by frequency and types each one with randomly chosen casual habits
+(a or aa for ा, s or sh for श/ष, b, v or w for व, dropped short a, missing ँ…); the
+4,505 words that appear in either test set are excluded. A second guard set is every
+12th reviewed dictionary entry (5,274), scored as if the entry did not exist.
+`engine/examples/calibration_pool.rs` dumps candidates; `evaluation/wordlist/calibrate.py`
+grid-searches the weights.
+
+| Setting | Synthetic dev (4,000) | Reviewed-entry guard (5,274) |
+|---|---|---|
+| Before (step 1 engine) | 47.9% | 98.4% |
+| weight 4, min count 5, no guards | 85.5% | 96.6% |
+| + short-input and spelled-out guards, 20 and 10× over generated (shipped) | 82.2% | 97.9% |
+
+The synthetic set favours Wikipedia words and the guard set favours the old generated
+table, so the weight was chosen where both are reasonable. The guards cost about 3
+points on the synthetic set; they were added because of regressions found in the
+snapshot and the website's article examples, not because of test-set results.
+
+**Numbers (first choice).**
+
+| Set | Mode | chat | everyday | formal | all | top 5 | whole sentences |
+|---|---|---|---|---|---|---|---|
+| Batch 1, before (step 1) | mixed | 93.8% | 88.0% | 56.6% | 74.4% | 82.5% | 53/116 |
+| Batch 1, after | mixed | 95.3% | 93.3% | 91.4% | 92.8% | 97.8% | 84/116 |
+| Batch 1, after | All Nepali | 95.3% | 93.8% | 92.7% | 93.6% | 97.8% | 86/116 |
+| Batch 2, before | mixed | 90.3% | 84.6% | 73.8% | 82.9% | 89.8% | 16/40 |
+| Batch 2, after | mixed | 93.5% | 91.0% | 93.8% | 92.7% | 97.1% | 28/40 |
+| Batch 3 (held out), before | mixed | 95.8% | 85.5% | 60.4% | 75.4% | 83.3% | 19/44 |
+| Batch 3 (held out), after | mixed | 95.8% | 92.8% | 95.5% | 94.7% | 97.4% | 34/44 |
+
+During the work an earlier version without the guards scored batch 1 94.2% (formal
+93.0%); the guards were kept although they cost about 1 point there, because they fix
+real regressions elsewhere and were chosen on the dev sets.
+
+Nepalipi first match (NepType All Nepali / mixed; Nepalipi 2.4.8 for comparison):
+
+| Suite | Before | After | Nepalipi 2.4.8 |
+|---|---|---|---|
+| Balanced public sample (2,000) | 52.15% / 46.25% | **57.75%** / 50.75% | 54.75% |
+| Public union (4,092) | | 57.92% / 51.22% | 54.08% |
+| Frequent-word corpus (2,000) | 72.45% / 70.55% | 78.60% / 76.55% | 78.50% |
+| Named entities (2,000) | 31.00% / 21.65% | 36.50% / 24.90% | 28.95% |
+
+All Nepali mode is now above Nepalipi on the balanced sample. Mixed mode is not: on
+single words with no context, mixed mode keeps any word found in the English word
+list in Roman letters (yes, dar, jan, mahila…). This gain does not come from the old
+2.4 million list: that list was used before and still only follows the plain reading.
+
+**Snapshot.** 57 of 2,286 outputs differ from main (27 mixed-mode, the rest All Nepali
+mode). All were read. Improvements include प्रणाम, नगरपालिका, तयार, समूहद्वारा,
+हिमालहरूमा, हेलो, फस्ट. Debatable: skine → सकिने, laginch → लगिन्छ (from लागिन्छ),
+bhutani → भुटानी, and All Nepali "Dr." → दर.
+
+**Other changes in this step.**
+
+- `kei` and `koi` added to `common-spelling-preferences.json` with the spellings that
+  `shared/fixtures/common-words.tsv` (2026-11-29) already required (केही/केइ, कोही/कोइ);
+  the word list had put कै and Hindi कोई first. Note: `koi` also occurs in batch 2, where
+  it now scores right because of this entry. Manifest source hash updated.
+- Three engine tests in `engine/tests/fallback.rs` pinned the old order (shiksha →
+  शिक्ष, jawaharlal → plain reading, इतिहाशलाई first); they now state the new rule.
+- Swift test `LocalExperienceTests` used "pani ma office janchu" as filler and
+  expected पनि; since step 1 "pani ma" reads as पानी मा (in water). The filler is now
+  "pani office janchu"; the test is about saved preferences, not this word.
+- Website articles whose examples showed mistakes the engine no longer makes were
+  updated in both languages (they reach the live site only on merge):
+  `edit-nepali-paragraph-keep-spelling-choices` (yatra → यत्र replaced by gana → गान /
+  gaanaa → गाना), `nepali-aa-long-vowel-roman-input` (gajar, taara, chhaata, haami now
+  right; examples use saman/saamaan), `nepali-half-letters-roman-input` (kshtra now gives
+  क्षत्र), `nepali-short-long-vowels-roman-input` (khii now gives खी),
+  `type-nepali-chandrabindu-roman-input` (daant now gives दाँत; example uses saanp),
+  `nepali-transliteration-vs-translation` (All Nepali respellings, tirkha now right;
+  example uses chhata → छत).
+
+**Size.** WebAssembly 288,896,133 → 291,752,681 bytes (+2.86 MB, +1.0%); the macOS
+shared library grows by the same amount. The old pack is unchanged.
+
+**Remaining misses, grouped** (batch 1–3, mixed): unwritten ँ (jadai, chado, pakaudai,
+hidna, paunda, jaadina); b typed for व (bidyarthi, bisaya, bidyut, pratibedan,
+sambidhan); ं before र/व/स (samrakshan, samvidhan); "ye" for ए (aayena, lyaye);
+Nepali words left in Roman in mixed mode (yes, varga, riti, thiti, dar, jan, rog, mai);
+person agreement (thiye थिए/थिएँ, chhau छौ/छौँ); and ambiguous pairs (shrota, palana,
+chhana, tokyo).
+
+**Next.** These groups are general reading rules and one mixed-mode decision. Because
+they were found in the test-set misses, a fresh batch goes first (step 2d), then the
+fix, reported per batch. That moves more than step 3 would right now.
