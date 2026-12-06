@@ -703,3 +703,45 @@ translating, still holds.
 दी मन इस हीर; in mixed mode only resortdekhi → रिसोर्टदेखि changed. All read.
 
 **Size.** WebAssembly 292,130,517 → 293,405,841 bytes (+1.28 MB).
+
+### Result of the 60% goal (2026-12-05)
+
+Balanced-2000 first match: **All Nepali 63.10%** (1,262 of 2,000; was 57.65%),
+**mixed 55.50%** (was 53.00%); Nepalipi 2.4.8: 54.75%.
+
+NepType's rank among the 11 engines Nepalipi publishes (1 = best):
+
+| Set | Mode | First | Within 3 | Within 5 | Character error |
+|---|---|---|---|---|---|
+| Balanced (2,000) | All Nepali | 63.10% #1 | 80.35% #1 | 87.20% #1 | 14.96% #4 |
+| | mixed | 55.50% #2 | 80.15% #2 | 87.20% #1 | 30.82% #7 |
+| Public union (4,092) | All Nepali | 63.17% #1 | 79.35% #1 | 86.63% #1 | 14.78% #4 |
+| | mixed | 55.89% #2 | 79.15% #2 | 86.63% #1 | 30.33% #7 |
+| Frequent words (2,000) | All Nepali | 83.45% #1 | 93.45% #1 | 95.20% #1 | 5.22% #4 |
+| | mixed | 82.10% #2 | 93.30% #2 | 95.20% #1 | 6.70% #5 |
+| Named entities (2,000) | All Nepali | 42.15% #1 | 64.80% #1 | 77.85% #1 | 28.26% #4 |
+| | mixed | 28.70% #4 | 64.55% #2 | 77.85% #1 | 63.66% #11 |
+
+| Long sentences (120) | Mode | Word error | Character error | Exact |
+|---|---|---|---|---|
+| | All Nepali | 16.10% #1 | 3.54% #1 | 5 #1 |
+| | mixed | 17.43% #2 | 5.21% #5 | 3 #2 |
+
+Character error on the word sets stays behind the three Nepalipi/Nepali Writer
+versions (they rank #1–#3): when NepType's first guess is wrong it is often far off,
+while theirs is usually one letter off. In mixed mode names stay in Roman letters, which
+counts as fully wrong there (named entities #11).
+
+Real-sentence first choice, before this goal → after, mixed / All Nepali: batch 1
+94.8 / 95.5% → 94.8 / 95.5%; batches 2, 3, 5 unchanged; batch 4 91.3 / 92.4% →
+91.3 / 92.9%; batch 6 (held out) 84.0 / 84.9% → 88.2 / 89.9%; mixed sets 1–3 in All
+Nepali mode 65.6 / 60.6 / 63.8% → 77.6 / 77.5 / 79.7%, in mixed mode unchanged. No style
+dropped in any batch or mode.
+
+**Next, by expected gain:** (1) nasal marks on verb endings and common words
+(ठाउँ, -यौँ forms), with a fresh batch; (2) in mixed mode, write uncommon English-list
+words in Nepali when the Nepali reading is a known word (anandale, bolda), checked
+against the mixed sets; (3) closer second guesses to cut character error (prefer
+spellings one letter from the trusted word); (4) two known words joined without an
+ending (khetbari), with its own dev set; (5) the Hindi-to-Nepali table for words such
+as aur → अरू.
