@@ -420,6 +420,101 @@ pub fn trusted_ranked(word: &str, weights: &Weights) -> Vec<(f64, String, u32)> 
     out
 }
 
+/// Nepali postpositions and endings typed joined to a word, with their Roman spellings.
+/// हरू also stacks with the others (हरूलाई, हरूको).
+const ENDINGS: &[(&str, &[&str])] = &[
+    ("लाई", &["lai", "laai"]),
+    ("को", &["ko"]),
+    ("का", &["ka", "kaa"]),
+    ("की", &["ki", "kee"]),
+    ("ले", &["le"]),
+    ("मा", &["ma", "maa"]),
+    ("बाट", &["bata", "baata", "baat"]),
+    ("सँग", &["sanga", "saga", "sang"]),
+    ("सँगै", &["sangai", "sagai"]),
+    ("सित", &["sita"]),
+    ("देखि", &["dekhi"]),
+    ("सम्म", &["samma"]),
+    ("द्वारा", &["dwara", "dvara", "dwaara", "duwara"]),
+    ("मध्ये", &["madhye"]),
+    ("माथि", &["mathi", "maathi"]),
+    ("मुनि", &["muni"]),
+    ("बीच", &["bich", "beech"]),
+    ("भित्र", &["bhitra"]),
+    ("बाहिर", &["bahira", "baahira"]),
+    ("तिर", &["tira"]),
+    ("पछि", &["pachhi", "pachi"]),
+    ("बारे", &["bare", "baare"]),
+    ("जस्तो", &["jasto"]),
+    ("भन्दा", &["bhanda"]),
+];
+const PLURAL: (&str, &[&str]) = ("हरू", &["haru", "haroo"]);
+/// Fewest appearances for a trusted word to serve as the stem of a joined word.
+const MIN_STEM: u32 = 20;
+
+fn endings() -> &'static [(String, String)] {
+    static ALL: OnceLock<Vec<(String, String)>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut all = Vec::new();
+        for (dev, romans) in ENDINGS.iter().chain(std::iter::once(&PLURAL)) {
+            for roman in *romans {
+                all.push((roman.to_string(), dev.to_string()));
+            }
+        }
+        for plural in PLURAL.1 {
+            for (dev, romans) in ENDINGS {
+                for roman in *romans {
+                    all.push((format!("{plural}{roman}"), format!("{}{dev}", PLURAL.0)));
+                }
+            }
+        }
+        all
+    })
+}
+
+/// A word the lists do not hold whole, read as a known word plus endings typed joined to
+/// it: "sansthanharuko" as संस्थान + हरूको. The stem is a reviewed entry or a trusted word
+/// seen at least 20 times; the endings come from a fixed table.
+pub fn compound(word: &str) -> Option<String> {
+    if word.len() < 5 || word.len() > MAX_LETTERS || !word.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().unwrap().get(word) {
+        return hit.clone();
+    }
+    let d = Dictionaries::shared();
+    let mut best: Option<(f64, usize, String)> = None;
+    for (roman, dev) in endings() {
+        let Some(stem) = word.strip_suffix(roman.as_str()) else { continue };
+        if stem.len() < 3 {
+            continue;
+        }
+        let reviewed = d.lexicon.get(stem).and_then(|v| v.iter().find(|s| crate::core::native(s))).cloned();
+        let found = match reviewed {
+            Some(spelling) => Some((-1000.0, spelling)),
+            None => trusted_ranked(stem, &WEIGHTS)
+                .into_iter()
+                .find(|(_, w, count)| *count >= MIN_STEM && respects_typing(stem, w) && natural_reading(stem, w))
+                .map(|(score, w, _)| (score, w)),
+        };
+        if let Some((score, spelling)) = found {
+            let better = best.as_ref().map_or(true, |(s, len, _)| score < *s || (score == *s && roman.len() > *len));
+            if better {
+                best = Some((score, roman.len(), format!("{spelling}{dev}")));
+            }
+        }
+    }
+    let result = best.map(|(_, _, w)| w);
+    let mut cache = cache.lock().unwrap();
+    if cache.len() >= 4096 {
+        cache.clear();
+    }
+    cache.insert(word.to_string(), result.clone());
+    result
+}
+
 /// Whether `nepali` keeps what the typist spelled out on purpose: every ii, ee, uu or oo
 /// as a long vowel and every doubled consonant as a joined pair ("kk" as क्क).
 fn respects_typing(roman: &str, nepali: &str) -> bool {

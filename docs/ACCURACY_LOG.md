@@ -593,3 +593,52 @@ deshharuko stays देशहरूको.
 94.8%, batch 5 94.2%, mixed sets 92.8% and 90.1%). Nepalipi balanced: All Nepali
 57.70% → 57.65% (the lost word is गया), mixed 53.05% → 53.00%; still above Nepalipi's
 54.75% in All Nepali mode. No snapshot output changed. WebAssembly 292,130,517 bytes.
+
+## Goal: above 60% on Nepalipi's balanced set (2026-12-05)
+
+The coordinating session relayed a new goal from the owner: Nepalipi balanced-2000
+first match above 60% in All Nepali mode (it was 57.65%), honestly, with the same
+rules: no benchmark words or answers in engine data, no promoting old-list words, no
+style may drop in any real-sentence batch, Nepali only.
+
+**Fifth Nepalipi set.** `evaluation/nepalipi/run.py` now also downloads and scores
+the 120 long everyday sentences (word and character error, exact sentences). The
+scorer reproduces all 45 published summaries (36 word-set and 9 sentence-set).
+Before this goal: NepType All Nepali word error 18.91%, character error 4.70%, 3 exact;
+Nepalipi 2.4.8 18.34%, 4.35%, 2.
+
+**New held-out sets, written before any fix (474992d).** Batch 6
+`sentences-6-joined.tsv` (32 sentences with endings typed joined: gharma,
+sathiharulai) and mixed set 3 `mixed-3.tsv` (15 sentences with loanwords). Baselines:
+batch 6 84.0% mixed (chat 85.2, everyday 74.4, formal 91.8); mixed set 3 88.4% mixed,
+63.8% All Nepali.
+
+### Step A: endings typed joined to a word (done)
+
+`fallback::compound` reads an unknown word as a stem plus endings from a fixed table
+of Nepali postpositions (लाई, को, का, की, ले, मा, बाट, सँग, देखि, सम्म, द्वारा, मध्ये,
+माथि, मुनि, बीच, भित्र, बाहिर, तिर, पछि, बारे, जस्तो, भन्दा) and हरू, alone or stacked
+(हरूलाई, हरूको…). The stem must be a reviewed entry or a trusted word seen 20+ times
+whose reading is ordinary (no unusual step) and keeps typed long vowels and doubled
+letters. It is used only when the whole word has no reviewed entry, no promoted
+trusted reading, and its current first spelling is not a known word.
+
+Dev set (`evaluation/wordlist/compound_dev.py`): 1,499 inflected words seen once or
+twice in Wikipedia (so not in the trusted list) built from a trusted stem and an
+ending, typed with random habits, test-set words excluded. First choice 37.4% → 69.2%.
+A guard that rejected stems typed with a final "a" over a bare consonant was tried and
+dropped: it cost 11 points there. "hajurama" (हजुरआमा) was then read as हजुर + मा;
+it is added to the spelling preferences with the spellings
+`shared/fixtures/common-words.tsv` already requires (not in any test set).
+
+| Set | Before | After |
+|---|---|---|
+| Batch 6 (held out), mixed: chat / everyday / formal / all | 85.2 / 74.4 / 91.8 / 84.0% | 85.2 / 81.4 / 95.9 / 88.2% |
+| Batches 1–5, mixed sets 1–3 | | unchanged on every style |
+| Nepalipi balanced, All Nepali / mixed | 57.65% / 53.00% | 59.70% / **55.05%** |
+| Nepalipi frequent words, All Nepali | 78.70% | 82.65% |
+| Nepalipi long sentences, All Nepali word / character error | 18.91% / 4.70% | **16.97% / 4.13%** |
+
+Mixed mode is now above Nepalipi (54.75%) on the balanced set, and All Nepali beats
+Nepalipi's word error on the long sentences. Snapshot: four more outputs changed, read:
+साधनाद्वारा, समुद्रभन्दा, सर्लाहीमा (right) and harakoma → हारकोमा (debatable).

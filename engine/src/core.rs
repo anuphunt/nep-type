@@ -222,10 +222,13 @@ pub fn promoted(key: &str) -> Option<String> {
         return None;
     }
     let generated = d.intentional(key);
-    match generated.first() {
-        Some(first) => fallback::promoted(key, first, true),
-        None => fallback::promoted(key, &phonetic(key), false),
+    let current = generated.first().cloned().unwrap_or_else(|| phonetic(key));
+    let promoted = fallback::promoted(key, &current, !generated.is_empty());
+    if promoted.is_some() || d.frequency(&current) >= fallback::WEIGHTS.min_count {
+        return promoted;
     }
+    // A word with endings typed joined to it: build it from its stem and endings.
+    fallback::compound(key).filter(|w| w != &current)
 }
 pub fn experimental(input: &str) -> Vec<String> {
     let b = base(input);

@@ -4686,13 +4686,17 @@
     "tyagaha": [
       "त्याग",
       "त्यागः"
+    ],
+    "hajurama": [
+      "हजुरआमा",
+      "हजुरामा"
     ]
   },
   "additional_provenance": {
     "confirm": "Existing published example-bank sentence; preserve the documented borrowed-word spelling.",
     "najik": "Existing published Romanized-keyboard comparison example; preserve its short-i spelling.",
     "0.1.2": "Authored common chat spellings, number words and regular present-tense forms; checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader.",
-    "2026-12-05": "kei and koi restored to the spellings in shared/fixtures/common-words.tsv (added 2026-11-29) after the trusted Wikipedia word list started putting कै and Hindi कोई first. Awaiting review by a Nepali reader.",
+    "2026-12-05": "kei and koi restored to the spellings in shared/fixtures/common-words.tsv (added 2026-11-29) after the trusted Wikipedia word list started putting कै and Hindi कोई first. Awaiting review by a Nepali reader. hajurama added with the spellings shared/fixtures/common-words.tsv requires, after joined endings started reading it as हजुर + मा.",
     "audit-2026-12-05": "120 reviewed entries whose first spelling was a clear misspelling (stray visarga, abbreviation sign, or a spelling absent from Nepali Wikipedia while an ordinary reading is common), corrected by evaluation/wordlist/audit_corrections.py; old spellings kept after the new one. Listed in data/review/spelling-audit-2026-12-05.tsv. Awaiting review by a Nepali reader."
   }
 }

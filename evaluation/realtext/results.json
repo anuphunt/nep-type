@@ -39,10 +39,10 @@
         },
         "all batches|all": {
           "words": 1866,
-          "first": 1743,
+          "first": 1748,
           "topFive": 1831,
           "sentences": 369,
-          "perfect": 265
+          "perfect": 268
         },
         "sentences|everyday": {
           "words": 209,
@@ -53,10 +53,10 @@
         },
         "all batches|everyday": {
           "words": 524,
-          "first": 479,
+          "first": 482,
           "topFive": 511,
           "sentences": 106,
-          "perfect": 69
+          "perfect": 70
         },
         "sentences|formal": {
           "words": 302,
@@ -67,10 +67,10 @@
         },
         "all batches|formal": {
           "words": 736,
-          "first": 706,
+          "first": 708,
           "topFive": 731,
           "sentences": 106,
-          "perfect": 83
+          "perfect": 85
         },
         "mixed-1|mixed": {
           "words": 125,
@@ -242,24 +242,24 @@
         },
         "sentences-6-joined|all": {
           "words": 119,
-          "first": 100,
+          "first": 105,
           "topFive": 111,
           "sentences": 32,
-          "perfect": 17
+          "perfect": 20
         },
         "sentences-6-joined|everyday": {
           "words": 43,
-          "first": 32,
+          "first": 35,
           "topFive": 40,
           "sentences": 12,
-          "perfect": 4
+          "perfect": 5
         },
         "sentences-6-joined|formal": {
           "words": 49,
-          "first": 45,
+          "first": 47,
           "topFive": 47,
           "sentences": 12,
-          "perfect": 8
+          "perfect": 10
         }
       },
       "focusWords": {
@@ -1271,30 +1271,10 @@
         {
           "batch": "sentences-6-joined",
           "kind": "everyday",
-          "typed": "khetharuma",
-          "got": "खेथरुम",
-          "want": [
-            "खेतहरुमा",
-            "खेतहरूमा"
-          ]
-        },
-        {
-          "batch": "sentences-6-joined",
-          "kind": "everyday",
           "typed": "dhan",
           "got": "धन",
           "want": [
             "धान"
-          ]
-        },
-        {
-          "batch": "sentences-6-joined",
-          "kind": "everyday",
-          "typed": "kitabharuko",
-          "got": "कितभरुको",
-          "want": [
-            "किताबहरुको",
-            "किताबहरूको"
           ]
         },
         {
@@ -1338,15 +1318,6 @@
         {
           "batch": "sentences-6-joined",
           "kind": "everyday",
-          "typed": "pasalbhitra",
-          "got": "पसल्भित्र",
-          "want": [
-            "पसलभित्र"
-          ]
-        },
-        {
-          "batch": "sentences-6-joined",
-          "kind": "everyday",
           "typed": "thiye",
           "got": "थिएँ",
           "want": [
@@ -1370,25 +1341,6 @@
           "want": [
             "घुम्यौँ",
             "घुम्यौं"
-          ]
-        },
-        {
-          "batch": "sentences-6-joined",
-          "kind": "formal",
-          "typed": "pradeshharubich",
-          "got": "प्रदेश्हरुबिच",
-          "want": [
-            "प्रदेशहरुबीच",
-            "प्रदेशहरूबीच"
-          ]
-        },
-        {
-          "batch": "sentences-6-joined",
-          "kind": "formal",
-          "typed": "adalatdwara",
-          "got": "अदलत्द्वर",
-          "want": [
-            "अदालतद्वारा"
           ]
         },
         {
@@ -1436,10 +1388,10 @@
         },
         "all batches|all": {
           "words": 1866,
-          "first": 1679,
+          "first": 1684,
           "topFive": 1786,
           "sentences": 369,
-          "perfect": 235
+          "perfect": 239
         },
         "sentences|everyday": {
           "words": 209,
@@ -1450,10 +1402,10 @@
         },
         "all batches|everyday": {
           "words": 524,
-          "first": 483,
+          "first": 486,
           "topFive": 511,
           "sentences": 106,
-          "perfect": 72
+          "perfect": 74
         },
         "sentences|formal": {
           "words": 302,
@@ -1464,10 +1416,10 @@
         },
         "all batches|formal": {
           "words": 736,
-          "first": 710,
+          "first": 712,
           "topFive": 731,
           "sentences": 106,
-          "perfect": 85
+          "perfect": 87
         },
         "mixed-1|mixed": {
           "words": 125,
@@ -1639,24 +1591,24 @@
         },
         "sentences-6-joined|all": {
           "words": 119,
-          "first": 101,
+          "first": 106,
           "topFive": 111,
           "sentences": 32,
-          "perfect": 17
+          "perfect": 21
         },
         "sentences-6-joined|everyday": {
           "words": 43,
-          "first": 33,
+          "first": 36,
           "topFive": 40,
           "sentences": 12,
-          "perfect": 4
+          "perfect": 6
         },
         "sentences-6-joined|formal": {
           "words": 49,
-          "first": 45,
+          "first": 47,
           "topFive": 47,
           "sentences": 12,
-          "perfect": 8
+          "perfect": 10
         }
       },
       "focusWords": {
@@ -3275,30 +3227,10 @@
         {
           "batch": "sentences-6-joined",
           "kind": "everyday",
-          "typed": "khetharuma",
-          "got": "खेथरुम",
-          "want": [
-            "खेतहरुमा",
-            "खेतहरूमा"
-          ]
-        },
-        {
-          "batch": "sentences-6-joined",
-          "kind": "everyday",
           "typed": "dhan",
           "got": "धन",
           "want": [
             "धान"
-          ]
-        },
-        {
-          "batch": "sentences-6-joined",
-          "kind": "everyday",
-          "typed": "kitabharuko",
-          "got": "कितभरुको",
-          "want": [
-            "किताबहरुको",
-            "किताबहरूको"
           ]
         },
         {
@@ -3333,15 +3265,6 @@
         {
           "batch": "sentences-6-joined",
           "kind": "everyday",
-          "typed": "pasalbhitra",
-          "got": "पसल्भित्र",
-          "want": [
-            "पसलभित्र"
-          ]
-        },
-        {
-          "batch": "sentences-6-joined",
-          "kind": "everyday",
           "typed": "thiye",
           "got": "थिएँ",
           "want": [
@@ -3365,25 +3288,6 @@
           "want": [
             "घुम्यौँ",
             "घुम्यौं"
-          ]
-        },
-        {
-          "batch": "sentences-6-joined",
-          "kind": "formal",
-          "typed": "pradeshharubich",
-          "got": "प्रदेश्हरुबिच",
-          "want": [
-            "प्रदेशहरुबीच",
-            "प्रदेशहरूबीच"
-          ]
-        },
-        {
-          "batch": "sentences-6-joined",
-          "kind": "formal",
-          "typed": "adalatdwara",
-          "got": "अदलत्द्वर",
-          "want": [
-            "अदालतद्वारा"
           ]
         },
         {

@@ -69,3 +69,16 @@ fn audited_entries_put_the_correct_spelling_first() {
     // First-person verbs, which Wikipedia rarely has, were left alone.
     assert_eq!(core::candidates("pade").iter().find(|c| core::native(c)).unwrap(), "पढेँ");
 }
+
+#[test]
+fn endings_typed_joined_to_a_known_word() {
+    // Our own examples; none is in the test sets or the Nepalipi benchmark.
+    for (roman, nepali) in [("nadiharuma", "नदीहरूमा"), ("pahadmathi", "पहाडमाथि"), ("gaunharubata", "गाउँहरूबाट")] {
+        let first = core::candidates(roman).into_iter().find(|c| core::native(c)).unwrap();
+        assert_eq!(first, nepali, "{roman}");
+    }
+    // The stem must be an ordinary reading: "maguma" is not read as माग (u dropped) + मा.
+    assert_ne!(fallback::compound("maguma").as_deref(), Some("मागमा"));
+    // A reviewed spelling of the whole word still wins.
+    assert_eq!(core::candidates("hajurama")[0], "हजुरआमा");
+}
