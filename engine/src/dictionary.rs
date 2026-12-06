@@ -11,6 +11,18 @@ pub const MANIFEST: &str = include_str!("../data/manifest.json");
 pub static TRUSTED: &str = include_str!("../data/trusted-words.tsv");
 /// Common English words (SCOWL sizes 10-35), sorted; built by scripts/build-english-common.py.
 pub static ENGLISH_COMMON: &str = include_str!("../data/english-common-words.txt");
+/// Hindi and other non-Nepali words that are never suggested; written by
+/// scripts/build-trusted-wordlist.py. NepType works only with Nepali.
+pub static NON_NEPALI: &str = include_str!("../data/non-nepali-words.txt");
+/// Whether `word` is a Hindi (or other non-Nepali) word that must not be suggested. A
+/// single syllable such as भी or था is a letter combination people practise, so it is
+/// not blocked; only longer words are.
+pub fn non_nepali(word: &str) -> bool {
+    use unicode_segmentation::UnicodeSegmentation;
+    static WORDS: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    WORDS.get_or_init(|| NON_NEPALI.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).collect()).contains(word)
+        && word.graphemes(true).count() > 1
+}
 #[derive(Deserialize)]
 struct CommonPreferences {
     spellings: HashMap<String, Vec<String>>,
@@ -65,6 +77,11 @@ impl Dictionaries {
                 "../data/common-spelling-preferences.json"
             )).expect("Common spelling preferences");
             meta.lexicon.extend(preferences.spellings);
+            // NepType works only with Nepali: drop Hindi spellings from every entry.
+            for values in meta.lexicon.values_mut() {
+                values.retain(|v| !non_nepali(v));
+            }
+            meta.lexicon.retain(|_, values| !values.is_empty());
             let mut reviewed: Vec<String> = meta.lexicon.values().flatten().cloned().collect();
             reviewed.sort();
             reviewed.dedup();
@@ -279,14 +296,18 @@ impl Dictionaries {
         self.typos(key)
     }
     pub fn typos(&self, key: &str) -> Vec<String> {
-        self.lookup(key, self.aliases)
+        let mut values = self.lookup(key, self.aliases);
+        values.retain(|v| !non_nepali(v));
+        values
     }
     pub fn aksh(&self, key: &str) -> Vec<String> {
         // Compatibility method; no Aksharantar dictionary remains in the pack.
         self.intentional(key)
     }
     pub fn intentional(&self, key: &str) -> Vec<String> {
-        self.lookup(key, self.aksh)
+        let mut values = self.lookup(key, self.aksh);
+        values.retain(|v| !non_nepali(v));
+        values
     }
     /// Stream the embedded rows for exhaustive source verification without
     /// materializing the 29 million Roman keys in memory.

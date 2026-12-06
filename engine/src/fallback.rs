@@ -60,6 +60,9 @@ const GLIDES: &str = "रयवल";
 fn consonant(chunk: &[u8]) -> Option<Options> {
     Some(match chunk {
         b"ksh" => &[("क्ष", 0)],
+        // "shh" may be typed for ष, but it also occurs in compounds (desh + haru), so it
+        // is only an extra reading, never forced.
+        b"shh" => &[("ष", 3)],
         b"chh" => &[("छ", 0), ("च्छ", 8)],
         b"tch" => &[("च", 4)],
         b"kh" => &[("ख", 0)],

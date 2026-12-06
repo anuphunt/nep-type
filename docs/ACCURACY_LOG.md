@@ -524,5 +524,72 @@ lost the counts it had from Hindi lines), so the half-letters article is restore
 its original text; the step 2 list of edited articles is now five. No snapshot output
 changed.
 
-**Not changed.** The old generated dictionary also has Hindi spellings in places
-("aur" gives और first). Cleaning that table is a separate task.
+**Not changed then.** The old generated dictionary also had Hindi spellings ("aur"
+gave और first); see the next section.
+
+## Follow-up: Nepali only, and reaching ष (2026-12-05)
+
+The coordinating session relayed the owner's rule (now in "Rules for this work" in
+`docs/ACCURACY_PLAN.md`): NepType works only with Nepali; no Hindi anywhere. It also
+relayed a user report: "Santosh is सन्तोश in NepType. It should have been सन्तोष."
+
+**Filter, final form** (`scripts/build-trusted-wordlist.py`):
+
+- Never kept: 30 Hindi-only words (कोई, नहीं, में, और, भी, क्या, मैं, था, वाला…) and
+  23 Maithili, Bhojpuri and Marathi words (अछि, छैक, अपन, बाटे, आहे, आणि, नाही…).
+- A line is skipped when its Hindi/other-language markers (those words, है, सभ,
+  Sanskrit words such as इति, च, एव, नमः, and the verse mark ॥ counted twice)
+  number two or more and outnumber clear Nepali words (छ, थियो, मा, ले, लाई, पनि, र…).
+- Kept on purpose because Nepali uses them: है (tag particle), रही, लिए ("took":
+  every sampled use was Nepali, e.g. "भाग लिए"), अस्ति (day before yesterday), का, को.
+- Result: 460 lines skipped; 240 words and 7,626 word occurrences removed compared with
+  the first list; 109,673 words kept.
+
+**Language check of the list.** 300 words sampled at random (100 from the 1,000 most
+frequent, 100 from ranks 1,001–20,000, 100 from the rest), judged by Claude: **0 are
+Hindi or another language.** The tail still has Nepali misspellings (जिर्ण, सहभगिता,
+भुमिकाहरू); that is a spelling question, not a language one.
+
+**Hindi never suggested.** The builder also writes `engine/data/non-nepali-words.txt`
+(the 53 blocked words). The engine removes them from reviewed entries, generated
+entries, readings and suggestions, and never uses one as the sentence choice. Before:
+aur → और, gaya → गया, lekin → लेकिन, yah → यह, wah → वह came first. After: none of the
+blocked words is offered. Single syllables are exempt (भी, था, हैं, क्या are typed in
+letter practice, as the short/long vowels article does). Costs: aur now gives एअर (the
+Nepali word people mean is अरू, which needs a small Hindi-to-Nepali table, not done);
+गया (the city Gaya) can no longer be typed on its own (बोधगया still can).
+
+**Test sentences.** Every answer in batches 2–5 and both mixed sets was checked
+against the blocked words and a wider list of Hindi-looking words: no Hindi-only word.
+The only matches are words Nepali shares (गए "went", अब, यहाँ, the particle है in
+"pheri bhetaula hai"). The sentences were reread and are Nepali.
+
+**Reaching ष and other letters.**
+
+| Letter | Known words (from the lists) | Words no list knows | Syllable typed alone |
+|---|---|---|---|
+| ष | santosh सन्तोष, dosh दोष, vishesh विशेष, manushya मनुष्य: first | the ष spelling now comes right after the plain श one (santhosh: सन्थोश, सन्थोष) | sha: 4th (श, शा, ष) |
+| ण | ganesh गणेश, kantha कण्ठ: first | offered only if the lists know it | na: 3rd |
+| ञ | | | nya: first |
+| ङ | | | nga: first |
+| ट ठ ड ढ | paathak पाठक, kantha कण्ठ: first | offered only if the lists know it | ta 3rd, tha 2nd, da 6th, dha 2nd |
+| ऋ | krishi कृषि (via ृ) | | ri: 3rd |
+| ज्ञ | gyan ज्ञान | | gya: first, jna: first |
+
+No explicit Roman spelling for ष was added. "shh" was tried and withdrawn: it occurs
+inside ordinary compounds (desh + haru → देशहरू) and made them wrong. Because the
+engine lowercases input, case cannot be used either (Sh would clash with Shyam श्याम).
+An always-available way to type ष, ण and ट/ठ/ड/ढ needs a product decision (for
+example a long-press or a dedicated key); the help text can say for now that the
+other spelling is in the suggestions.
+
+**Tests.** `engine/tests/nepali_only.rs`: Hindi-style input (mein, nahin, aur, hain,
+liye, kya, kuch, koi, lekin, gaya, yah) never gets a blocked word in either mode;
+blocked words are absent from the list; shared words stay; santosh, dosh, manushya,
+vishesh, pushpa give ष first in both modes; santhosh offers ष in the top three;
+deshharuko stays देशहरूको.
+
+**Numbers after these changes.** Real sentences unchanged on every set (batch 1
+94.8%, batch 5 94.2%, mixed sets 92.8% and 90.1%). Nepalipi balanced: All Nepali
+57.70% → 57.65% (the lost word is गया), mixed 53.05% → 53.00%; still above Nepalipi's
+54.75% in All Nepali mode. No snapshot output changed. WebAssembly 292,130,517 bytes.

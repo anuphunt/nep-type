@@ -190,16 +190,29 @@ pub fn base(input: &str) -> Vec<String> {
     }
     // The old word list holds misspellings and lacks many common words, so its
     // words never go before the letter-by-letter reading; trusted words may.
+    // "sh" may be श or ष; for a word no list knows, offer the ष spelling right after
+    // the plain one (सन्थोश, then सन्थोष) so ष can always be reached.
+    let plain = phonetic(&key);
+    let mut retroflex = Vec::new();
+    if key.contains("sh") && plain.contains('श') {
+        if let Some(at) = plain.rfind('श') {
+            retroflex.push(format!("{}ष{}", &plain[..at], &plain[at + 'श'.len_utf8()..]));
+        }
+        retroflex.push(plain.replace('श', "ष"));
+    }
     if covered {
         choices.extend(trusted);
         choices.extend(suggested);
-        choices.push(phonetic(&key));
+        choices.push(plain);
+        choices.extend(retroflex);
     } else {
-        choices.push(phonetic(&key));
+        choices.push(plain);
+        choices.extend(retroflex);
         choices.extend(trusted);
         choices.extend(suggested);
     }
     choices.push(input.into());
+    choices.retain(|c| !crate::dictionary::non_nepali(c));
     unique(choices)
 }
 /// The trusted-list word that goes first for `key`, if any. Reviewed entries always win.
@@ -425,6 +438,12 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     }
                 }
             };
+            // NepType works only with Nepali: a Hindi word is never the sentence choice,
+            // even when the plain reading spells one ("aur" as और).
+            if !w.literal && crate::dictionary::non_nepali(&c.preferred) {
+                c.preferred = candidates(&w.text).into_iter().next().unwrap_or_else(|| w.text.clone());
+                c.uncertain = true;
+            }
             if mode == 2 && !w.literal && !native(&c.preferred) {
                 c.preferred = candidates(&w.text)
                     .into_iter()

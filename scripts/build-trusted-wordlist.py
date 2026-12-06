@@ -41,14 +41,20 @@ REMOVE = [
     re.compile(r"\[\[(?:[^\]|]*:)[^\]]*\]\]"),  # files, categories, interlanguage links
     re.compile(r"https?://\S+"),
 ]
-# Nepali Wikipedia quotes Hindi songs, films and speeches. These words are Hindi and not
+# NepType works only with Nepali. Nepali Wikipedia quotes Hindi songs, films and speeches. These words are Hindi and not
 # Nepali; none of them is ever kept. A line with two or more of them and fewer clear
 # Nepali words is treated as Hindi and skipped. है is not among them: Nepali uses it as
 # a tag particle ("ल है"); nor is रही ("स्थिर रही").
 HINDI_ONLY = frozenset(
     "कोई नहीं में भी क्या कुछ मैं तुम लेकिन क्योंकि किया करना होता अपने जाता हूँ हुआ हुई था थी "
-    "वाले वाली सकता यह वह और हैं गया रहा".split())
-HINDI_MARKERS = HINDI_ONLY | {"है"}
+    "वाले वाली वाला सकता यह वह और हैं गया रहा".split())
+# Other Devanagari languages quoted in Nepali Wikipedia: Maithili, Bhojpuri and Marathi
+# words that are not Nepali (never kept), and Sanskrit words that only mark a line.
+OTHER_ONLY = frozenset(
+    "अछि छैक छथि अपन हमर तोहर आओर सभकेँ रहल बाटे बाड़े हमनी तोहार गइल कइले "
+    "आहे आणि आहेत नाही मध्ये झाला केला".split())
+SANSKRIT_MARKERS = frozenset("इति च एव तस्य यः सः नमः भवति स्मृतम् तत् अहम् त्वम्".split())
+HINDI_MARKERS = HINDI_ONLY | OTHER_ONLY | SANSKRIT_MARKERS | {"है", "सभ"}
 NEPALI_MARKERS = frozenset(
     "छ छन् छु छौ छैन थियो थिए हो हुन् हुन्छ मा को का ले लाई पनि र भएको गरेको यो त्यो उनी".split())
 LINK = re.compile(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]")
@@ -123,14 +129,14 @@ def main():
         articles += 1
         for line in clean(text).split("\n"):
             tokens = [normalize(w) for w in WORD.findall(line)]
-            hindi = sum(w in HINDI_MARKERS for w in tokens)
+            hindi = sum(w in HINDI_MARKERS for w in tokens) + 2 * line.count("॥")
             if hindi >= 2 and hindi > sum(w in NEPALI_MARKERS for w in tokens):
                 hindi_lines += 1
                 continue
             # Sentence pieces: split at danda and other punctuation so pairs stay inside a clause.
             for piece in re.split(r"[।॥.,;:!?()\[\]\"'|=*#]", line):
                 words = [normalize(w) for w in WORD.findall(piece)]
-                words = [w for w in words if valid(w) and w not in HINDI_ONLY]
+                words = [w for w in words if valid(w) and w not in HINDI_ONLY and w not in OTHER_ONLY]
                 counts.update(words)
                 if args.bigrams:
                     pairs.update(zip(words, words[1:]))
@@ -145,13 +151,19 @@ def main():
         "distinct": len(counts),
         "kept": len(kept),
         "minCount": args.min_count,
-        "hindiLinesSkipped": hindi_lines,
+        "otherLanguageLinesSkipped": hindi_lines,
         "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)",
     }
     with args.out.open("w", encoding="utf8") as out:
         out.write("# " + json.dumps(header, ensure_ascii=False) + "\n")
         for word, count in kept:
             out.write(f"{word}\t{count}\n")
+    # The engine never suggests these words, whichever dictionary they come from.
+    blocked = args.out.parent / "non-nepali-words.txt"
+    blocked.write_text("# Hindi, Maithili, Bhojpuri and Marathi words that are not Nepali; NepType never "
+                       "suggests them. Written by scripts/build-trusted-wordlist.py.\n"
+                       + "\n".join(sorted(HINDI_ONLY | OTHER_ONLY, key=lambda w: w.encode("utf8"))) + "\n",
+                       encoding="utf8")
     if args.bigrams:
         with args.bigrams.open("w", encoding="utf8") as out:
             for (a, b), c in pairs.most_common():

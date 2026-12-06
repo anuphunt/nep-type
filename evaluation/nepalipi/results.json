@@ -228,10 +228,10 @@
       "rows": [
         {
           "engine": "NepType, All Nepali mode",
-          "firstCount": 1154,
-          "withinThreeCount": 1595,
-          "withinFiveCount": 1714,
-          "cer": 0.19219615080411284
+          "firstCount": 1153,
+          "withinThreeCount": 1586,
+          "withinFiveCount": 1713,
+          "cer": 0.1922620616925916
         },
         {
           "engine": "Nepalipi 2.4.8",
@@ -256,10 +256,10 @@
         },
         {
           "engine": "NepType, mixed mode (default)",
-          "firstCount": 1061,
-          "withinThreeCount": 1592,
-          "withinFiveCount": 1714,
-          "cer": 0.3271816504086475
+          "firstCount": 1060,
+          "withinThreeCount": 1583,
+          "withinFiveCount": 1713,
+          "cer": 0.3272475612971263
         },
         {
           "engine": "Google Input Tools Saved response",
@@ -312,10 +312,10 @@
       "rows": [
         {
           "engine": "NepType, All Nepali mode",
-          "firstCount": 2374,
-          "withinThreeCount": 3236,
-          "withinFiveCount": 3487,
-          "cer": 0.18910575902762147
+          "firstCount": 2373,
+          "withinThreeCount": 3214,
+          "withinFiveCount": 3486,
+          "cer": 0.18913791440239236
         },
         {
           "engine": "Nepalipi 2.4.8",
@@ -333,10 +333,10 @@
         },
         {
           "engine": "NepType, mixed mode (default)",
-          "firstCount": 2198,
-          "withinThreeCount": 3231,
-          "withinFiveCount": 3487,
-          "cer": 0.3209427955882826
+          "firstCount": 2197,
+          "withinThreeCount": 3209,
+          "withinFiveCount": 3486,
+          "cer": 0.32097495096305345
         },
         {
           "engine": "Nepali Writer 2.2.0",
@@ -397,7 +397,7 @@
         {
           "engine": "NepType, All Nepali mode",
           "firstCount": 1574,
-          "withinThreeCount": 1857,
+          "withinThreeCount": 1848,
           "withinFiveCount": 1889,
           "cer": 0.08624856156501726
         },
@@ -425,7 +425,7 @@
         {
           "engine": "NepType, mixed mode (default)",
           "firstCount": 1556,
-          "withinThreeCount": 1857,
+          "withinThreeCount": 1848,
           "withinFiveCount": 1889,
           "cer": 0.09620253164556962
         },
@@ -480,10 +480,10 @@
       "rows": [
         {
           "engine": "NepType, All Nepali mode",
-          "firstCount": 732,
-          "withinThreeCount": 1298,
-          "withinFiveCount": 1514,
-          "cer": 0.33338504498914057
+          "firstCount": 731,
+          "withinThreeCount": 1285,
+          "withinFiveCount": 1513,
+          "cer": 0.33346261247285136
         },
         {
           "engine": "Nepalipi 2.4.8",
@@ -501,10 +501,10 @@
         },
         {
           "engine": "NepType, mixed mode (default)",
-          "firstCount": 575,
-          "withinThreeCount": 1293,
-          "withinFiveCount": 1514,
-          "cer": 0.636984176233323
+          "firstCount": 574,
+          "withinThreeCount": 1280,
+          "withinFiveCount": 1513,
+          "cer": 0.6370617437170338
         },
         {
           "engine": "Nepali Writer 2.2.0",

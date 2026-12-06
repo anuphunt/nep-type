@@ -52,6 +52,13 @@ word accuracy, mixed mode: 70.3% today** (chat 90.7%, everyday 82.3%, formal 53.
   engine. Do not tune rule costs against the real-sentence set; when a fix is aimed at
   misses seen there, first add a fresh batch of sentences that test the same thing, and
   report the old and new batches separately.
+- **NepType works only with Nepali** (owner's rule, 2026-12-05). No Hindi words or
+  sentences anywhere: not in word lists, suggestions, test sentences or answers,
+  examples or articles. Every data source must be Nepali text, with Hindi and other
+  Devanagari languages (Maithili, Bhojpuri, Marathi, Sanskrit passages) filtered out,
+  and the filter described and counted. When a Roman input could be a Nepali or a Hindi
+  word, the Nepali word wins; a Hindi-only word is never suggested. Words Nepali shares
+  with Hindi (का, की, के, को, से, एक, लिए, the particle है) are Nepali.
 - **Every change is judged by the real-sentence score**, with chat and everyday not
   allowed to drop. Report first choice, top five and whole-sentence counts per style.
 - **Review first-choice changes.** After any engine change, regenerate the snapshot (see

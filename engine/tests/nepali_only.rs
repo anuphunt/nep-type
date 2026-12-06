@@ -1,0 +1,61 @@
+//! NepType works only with Nepali: Hindi words are never suggested, and ष can always be
+//! reached. Examples are our own, not taken from evaluation/realtext.
+use neptype_engine::{core, dictionary};
+
+fn first_nepali(roman: &str, mode: u8) -> String {
+    let session = core::Session { roman: roman.into(), mode, ..Default::default() };
+    session.candidates().into_iter().find(|c| core::native(c)).unwrap_or_default()
+}
+
+#[test]
+fn hindi_words_are_never_suggested() {
+    for roman in ["mein", "nahin", "nahi", "aur", "hain", "liye", "kya", "kuch", "koi", "lekin", "gaya", "yah"] {
+        for mode in [0, 2] {
+            let all: Vec<String> = core::Session { roman: roman.into(), mode, ..Default::default() }.candidates();
+            assert!(all.iter().all(|c| !dictionary::non_nepali(c)), "{roman}: {all:?}");
+        }
+        assert!(core::render(roman, 2, &Default::default()).text.chars().any(|c| c.is_alphabetic()));
+        assert!(!dictionary::non_nepali(&core::render(roman, 2, &Default::default()).text), "{roman}");
+    }
+    // Hindi-only words are not in the trusted word list at all.
+    let d = dictionary::Dictionaries::shared();
+    for word in ["कोई", "नहीं", "में", "और", "हैं", "था", "मैं", "क्या"] {
+        assert_eq!(d.frequency(word), 0, "{word}");
+    }
+    for word in ["कोई", "नहीं", "और", "लेकिन", "क्योंकि", "कुछ"] {
+        assert!(dictionary::non_nepali(word), "{word}");
+    }
+    // Single syllables stay typable for letter practice: bhii is भी, thaa is था.
+    assert!(!dictionary::non_nepali("भी") && !dictionary::non_nepali("था"));
+    assert_eq!(first_nepali("bhii", 2), "भी");
+    // Words Nepali shares with Hindi stay: the tag particle है, लिए (took), का, को.
+    for word in ["है", "लिए", "का", "को", "से", "एक"] {
+        assert!(!dictionary::non_nepali(word), "{word}");
+    }
+    assert_eq!(first_nepali("liye", 2), "लिए");
+}
+
+#[test]
+fn common_sha_words_use_the_retroflex_letter() {
+    for (roman, nepali) in [("santosh", "सन्तोष"), ("dosh", "दोष"), ("manushya", "मनुष्य"), ("vishesh", "विशेष"), ("pushpa", "पुष्प")] {
+        for mode in [0, 2] {
+            assert_eq!(first_nepali(roman, mode), nepali, "{roman} in mode {mode}");
+        }
+    }
+}
+
+#[test]
+fn sha_can_always_be_reached() {
+    // A word no list knows offers the ष spelling right after the plain one.
+    for mode in [0, 2] {
+        let values = core::Session { roman: "santhosh".into(), mode, ..Default::default() }.candidates();
+        assert!(values.iter().take(3).any(|c| c.contains('ष')), "{values:?}");
+    }
+    // Every plain "sh" spelling is followed by its ष spelling among the suggestions.
+    for roman in ["kashat", "bisheri"] {
+        let values = core::candidates(roman);
+        assert!(values.iter().take(4).any(|c| c.contains('ष')), "{roman}: {values:?}");
+    }
+    // "shh" is not forced to ष: it also occurs in compounds such as desh + haru.
+    assert_eq!(first_nepali("deshharuko", 0), "देशहरूको");
+}
