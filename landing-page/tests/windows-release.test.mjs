@@ -16,10 +16,25 @@ test('pending Windows builds never expose an installer download', async () => {
 });
 test('a Windows preview requires an immutable installer, checksum, source and CI evidence', () => {
   assert.equal(windowsDownload(verifiedFixture), verifiedFixture);
-  for (const [key,value] of Object.entries({sha256:null,sourceCommit:null,bytes:0,signing:'signed',systemKeyboard:true,verificationUrl:null,url:'https://example.com/setup.exe'})) {
+  for (const [key,value] of Object.entries({sha256:null,sourceCommit:null,bytes:0,signing:'signed',systemKeyboard:undefined,verificationUrl:null,url:'https://example.com/setup.exe'})) {
     assert.throws(()=>windowsDownload({...verifiedFixture,[key]:value}), undefined, key);
   }
   for (const locale of ['en','ne']) assert.equal(windowsPage(verifiedFixture,locale).sections.length,5);
   assert.match(JSON.stringify(windowsPage(verifiedFixture,'en')), /not digitally signed/);
   assert.match(JSON.stringify(windowsPage(verifiedFixture,'en')), /does not install a system keyboard/);
+});
+test('the system keyboard preview says it installs for every user, needs approval and is unsigned', () => {
+  const keyboard = {...verifiedFixture, systemKeyboard:true};
+  assert.equal(windowsDownload(keyboard), keyboard);
+  for (const locale of ['en','ne']) {
+    const page = windowsPage(keyboard, locale);
+    assert.equal(page.sections.length, 5);
+    assert.equal(page.sections[0][2].steps.length, 4);
+    assert.match(JSON.stringify(page), /Win\+Space/);
+    assert.doesNotMatch(JSON.stringify(page), /does not install a system keyboard|सिस्टम किबोर्ड इन्स्टल गर्दैन/);
+  }
+  const english = JSON.stringify(windowsPage(keyboard, 'en'));
+  assert.match(english, /unsigned preview/);
+  assert.match(english, /administrator approval/);
+  assert.match(english, /every user of the PC/);
 });
