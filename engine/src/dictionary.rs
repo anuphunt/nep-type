@@ -11,6 +11,16 @@ pub const MANIFEST: &str = include_str!("../data/manifest.json");
 pub static TRUSTED: &str = include_str!("../data/trusted-words.tsv");
 /// Common English words (SCOWL sizes 10-35), sorted; built by scripts/build-english-common.py.
 pub static ENGLISH_COMMON: &str = include_str!("../data/english-common-words.txt");
+/// English words as written in Nepali (स्कुल for school), from CMUdict pronunciations;
+/// built by scripts/build-english-nepali.py.
+pub static ENGLISH_NEPALI: &str = include_str!("../data/english-nepali.tsv");
+pub fn english_nepali(key: &str) -> Option<&'static str> {
+    static WORDS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    WORDS
+        .get_or_init(|| ENGLISH_NEPALI.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('\t')).collect())
+        .get(key)
+        .copied()
+}
 /// Hindi and other non-Nepali words that are never suggested; written by
 /// scripts/build-trusted-wordlist.py. NepType works only with Nepali.
 pub static NON_NEPALI: &str = include_str!("../data/non-nepali-words.txt");

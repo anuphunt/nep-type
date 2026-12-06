@@ -642,3 +642,64 @@ it is added to the spelling preferences with the spellings
 Mixed mode is now above Nepalipi (54.75%) on the balanced set, and All Nepali beats
 Nepalipi's word error on the long sentences. Snapshot: four more outputs changed, read:
 साधनाद्वारा, समुद्रभन्दा, सर्लाहीमा (right) and harakoma → हारकोमा (debatable).
+
+### Step B: English words written the Nepali way (done; goal reached)
+
+**Why this next.** After step A, about 120 balanced-set misses were English words or
+names in the English list (table, side, light, town, nurse), many more were English
+stems with endings (policele, officebata), and All Nepali mode spelled English letter
+by letter on the mixed sets (computer → चोम्पुतेर).
+
+**Data.** `scripts/build-english-nepali.py` spells each CMUdict word (project source,
+BSD-style licence) from its pronunciation with Nepali loanword conventions (t and d as
+ट and ड, the vowel of "cat" as ्या, -er as र, …), tries up to two changes from the
+default for uncertain sounds, and keeps the variant with the fewest changes that Nepali
+Wikipedia uses 5+ times, breaking ties by frequency. Kept: all common English words
+(SCOWL list) and any other CMUdict word whose spelling is attested.
+`engine/data/english-nepali.tsv`: 41,996 words, 13,031 attested, 1.26 MB. Built from
+CMUdict and the trusted list only; no benchmark or test data.
+
+**Engine.** For an English word, `core::english_spelling` gives its Nepali spelling
+(always for a common English word, otherwise only when attested). In the suggestions it
+goes first among the Nepali spellings, except: reviewed entries win; a Nepali reading
+five times more common wins; for a word that is not a common English word (dar, jan,
+mai, kar, rog: names in CMUdict), a Nepali reading that is itself a known word stays
+first; inputs of one or two letters (pa, ha, am) never get a loan spelling. Joined
+endings may use it as the stem (officebata → अफिसबाट). Mixed mode still keeps English
+words in Roman letters.
+
+Fixes made during the step: the first table version put a half letter after unstressed
+vowels (टेब्ल) and picked the most frequent variant, which landed on unrelated Nepali
+words (bus → बास, dam → दाम, newton → नुतन); both fixed (vowels close the consonant;
+fewest changes first; no त/द alternatives). A first engine version took dar → डर,
+jan → ज्यान and mai → माइ in All Nepali mode (a style drop in batches 1 and 4); fixed
+by the "not a common English word" rule before committing.
+
+| Set (first choice) | Before (after step A) | After |
+|---|---|---|
+| Batch 1 All Nepali: chat / everyday / formal | 96.1 / 94.7 / 95.7% | 96.1 / 94.7 / 95.7% |
+| Batch 4 All Nepali | 92.4% | 92.9% |
+| Batch 6 (held out) All Nepali | 89.1% | 89.9% |
+| Mixed sets 1 / 2 / 3, All Nepali mode | 65.6 / 60.6 / 63.8% | 77.6 / 77.5 / 79.7% |
+| All batches and mixed sets, mixed mode | | unchanged on every style |
+| **Nepalipi balanced, All Nepali** | 59.70% | **63.10%** (Nepalipi 54.75%) |
+| Nepalipi balanced, mixed | 55.05% | 55.50% |
+| Nepalipi named entities, All Nepali | 36.55% | 42.15% |
+| Long sentences, All Nepali word / character error | 16.97% / 4.13% | 16.10% / 3.54% |
+
+Mixed set 1 in All Nepali mode was briefly 79.2% before the rule that keeps Nepali
+readings of uncommon English-list words; it settled at 77.6% (ok became ओक, since "ok"
+is not in SCOWL's lower-case list).
+
+**Articles.** `type-nepali-and-english-together`: "schoolmaa" now gives स्कुलमा (the
+article said it fails); the text now says the joined word becomes Nepali and to write
+maa separately to keep school in English. `nepali-transliteration-vs-translation`: the
+quoted All Nepali respellings changed (ह्यापी बर्थ्डे, इ रीच्ट होम।, दिस फोटो इस फ्रम पोखरा।,
+इ अम हङ्ग्री); the article's point, that All Nepali mode spells English sounds rather than
+translating, still holds.
+
+**Snapshot.** In All Nepali mode office → अफिस, the long chat sentence now reads
+टाइपिङ किबोर्ड … इजी, architecture → आर्कटेक्चर, hello → हेलो, the man is here →
+दी मन इस हीर; in mixed mode only resortdekhi → रिसोर्टदेखि changed. All read.
+
+**Size.** WebAssembly 292,130,517 → 293,405,841 bytes (+1.28 MB).

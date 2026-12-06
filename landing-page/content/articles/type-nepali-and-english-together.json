@@ -132,7 +132,7 @@
         "source": "schoolmaa",
         "mode": 0
       },
-      "expectedText": "स्चूल्मा"
+      "expectedText": "स्कुलमा"
     },
     {
       "request": {
@@ -252,7 +252,7 @@
       ],
       [
         "Typing मा after an English word",
-        "Nepali words that follow an English word, such as को, लाई, बाट and ले, come out right with their usual spelling: school ko bag gave school को bag. मा works the same way: after a word, ma gives मा, so mero bag ma phone chha. gives मेरो bag मा phone छ।. maa also gives मा: mero bag maa phone chha. gives the same sentence. If ma comes out wrong, select it and pick म or मा from the suggestions. Write ma or maa as a separate word. Joined to the English word it fails: schoolmaa came out as स्चूल्मा. Where you mean म (I), as in ma school janchu, ma is right.",
+        "Nepali words that follow an English word, such as को, लाई, बाट and ले, come out right with their usual spelling: school ko bag gave school को bag. मा works the same way: after a word, ma gives मा, so mero bag ma phone chha. gives मेरो bag मा phone छ।. maa also gives मा: mero bag maa phone chha. gives the same sentence. If ma comes out wrong, select it and pick म or मा from the suggestions. Write ma or maa as a separate word. Joined to the English word, the whole word becomes Nepali: schoolmaa gave स्कुलमा. To keep school in English letters, write maa as a separate word. Where you mean म (I), as in ma school janchu, ma is right.",
         {
           "examples": [
             [
@@ -427,7 +427,7 @@
       ],
       [
         "अंग्रेजी शब्दपछि मा लेख्ने तरिका",
-        "अंग्रेजी शब्दपछि आउने को, लाई, बाट, ले जस्ता शब्द सधैँको हिज्जेमै ठीक आउँछन्: school ko bag लेख्दा school को bag आयो। मा पनि त्यस्तै आउँछ: कुनै शब्दपछि ma लेख्दा मा आउँछ, त्यसैले mero bag ma phone chha. लेख्दा मेरो bag मा phone छ। आउँछ। maa लेख्दा पनि मा नै आउँछ: mero bag maa phone chha. लेख्दा त्यही वाक्य आउँछ। ma गलत आएमा त्यसलाई छानेर सुझावबाट म वा मा रोज्नुहोस्। ma वा maa अंग्रेजी शब्दबाट छुट्टै लेख्नुहोस्। जोडेर schoolmaa लेख्दा स्चूल्मा आयो। ma school janchu जस्तो वाक्यमा म नै चाहिने भएकाले त्यहाँ ma ठीक छ।",
+        "अंग्रेजी शब्दपछि आउने को, लाई, बाट, ले जस्ता शब्द सधैँको हिज्जेमै ठीक आउँछन्: school ko bag लेख्दा school को bag आयो। मा पनि त्यस्तै आउँछ: कुनै शब्दपछि ma लेख्दा मा आउँछ, त्यसैले mero bag ma phone chha. लेख्दा मेरो bag मा phone छ। आउँछ। maa लेख्दा पनि मा नै आउँछ: mero bag maa phone chha. लेख्दा त्यही वाक्य आउँछ। ma गलत आएमा त्यसलाई छानेर सुझावबाट म वा मा रोज्नुहोस्। ma वा maa अंग्रेजी शब्दबाट छुट्टै लेख्नुहोस्। जोडेर schoolmaa लेख्दा पूरै शब्द नेपालीमा स्कुलमा आयो। school अङ्ग्रेजी अक्षरमै राख्न maa छुट्टै लेख्नुहोस्। ma school janchu जस्तो वाक्यमा म नै चाहिने भएकाले त्यहाँ ma ठीक छ।",
         {
           "examples": [
             [

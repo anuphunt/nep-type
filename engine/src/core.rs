@@ -182,6 +182,24 @@ pub fn base(input: &str) -> Vec<String> {
     if let Some(word) = &promoted {
         choices.insert(0, word.clone());
     }
+    // An English word gets its usual Nepali spelling (school → स्कुल) first among the
+    // Nepali suggestions, unless a Nepali reading of the same letters is far more common.
+    if let Some(loan) = english_spelling(&key) {
+        let at = choices.iter().position(|c| native(c)).unwrap_or(choices.len());
+        let nepali_first = choices.get(at).cloned().or_else(|| Some(phonetic(&key)));
+        // For a word that is not a common English word (dar, jan: names in the English
+        // list), a Nepali reading that is itself a known word stays first.
+        let keep_nepali = !reviewed.is_empty()
+            || nepali_first.as_ref().is_some_and(|n| {
+                n != loan
+                    && (d.frequency(n) >= 5 * d.frequency(loan).max(fallback::WEIGHTS.min_count)
+                        || (!d.english_common(&key) && d.frequency(n) >= fallback::WEIGHTS.min_count))
+            });
+        if keep_nepali && at == choices.len() {
+            choices.push(nepali_first.clone().unwrap_or_default());
+        }
+        choices.insert(if keep_nepali { (at + 1).min(choices.len()) } else { at }, loan.to_string());
+    }
     if d.common.contains(&key)
         || (input.graphemes(true).count() > 1 && input == input.to_uppercase())
         || (!covered && d.known(&key))
@@ -214,6 +232,17 @@ pub fn base(input: &str) -> Vec<String> {
     choices.push(input.into());
     choices.retain(|c| !crate::dictionary::non_nepali(c));
     unique(choices)
+}
+/// The Nepali spelling of an English word: for a common English word always, for any
+/// other word in the English list only when Nepali Wikipedia uses that spelling.
+pub fn english_spelling(key: &str) -> Option<&'static str> {
+    let d = Dictionaries::shared();
+    // One- and two-letter inputs are letters and syllables (pa, ha, am), never loanwords.
+    if key.len() <= 2 {
+        return None;
+    }
+    let loan = crate::dictionary::english_nepali(key)?;
+    (d.english_common(key) || d.frequency(loan) >= fallback::WEIGHTS.min_count).then_some(loan)
 }
 /// The trusted-list word that goes first for `key`, if any. Reviewed entries always win.
 pub fn promoted(key: &str) -> Option<String> {

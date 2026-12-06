@@ -59,3 +59,16 @@ fn sha_can_always_be_reached() {
     // "shh" is not forced to ष: it also occurs in compounds such as desh + haru.
     assert_eq!(first_nepali("deshharuko", 0), "देशहरूको");
 }
+
+#[test]
+fn english_words_get_their_nepali_spelling_in_all_nepali_mode() {
+    // Our own examples, not from the test sets or the Nepalipi benchmark.
+    for (roman, nepali) in [("doctor", "डाक्टर"), ("ticket", "टिकट"), ("station", "स्टेशन")] {
+        let values = core::candidates(roman);
+        assert_eq!(values.iter().find(|c| core::native(c)).unwrap(), nepali, "{roman}: {values:?}");
+    }
+    // Mixed mode still keeps the English word.
+    assert_eq!(core::render("ma doctor sanga gaye", 0, &Default::default()).text, "म doctor सँग गएँ");
+    // A Nepali word that is also a name in the English list keeps its Nepali reading.
+    assert_eq!(first_nepali("jan", 2), "जन");
+}

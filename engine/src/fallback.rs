@@ -492,7 +492,9 @@ pub fn compound(word: &str) -> Option<String> {
             continue;
         }
         let reviewed = d.lexicon.get(stem).and_then(|v| v.iter().find(|s| crate::core::native(s))).cloned();
-        let found = match reviewed {
+        // An English stem written the Nepali way: "officebata" is अफिस + बाट.
+        let loan = crate::core::english_spelling(stem).filter(|w| d.frequency(w) >= MIN_STEM || d.english_common(stem));
+        let found = match reviewed.or(loan.map(str::to_string)) {
             Some(spelling) => Some((-1000.0, spelling)),
             None => trusted_ranked(stem, &WEIGHTS)
                 .into_iter()
