@@ -39,7 +39,7 @@ const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&l
 const route = (locale, slug = '') => `${locale === 'ne' ? '/ne' : ''}/${slug ? slug + '/' : ''}`;
 const canonical = (locale, slug) => origin + route(locale, slug);
 const template = await readFile(path.join(root, 'index.html'), 'utf8');
-const header = template.match(/<header class="site-header">[\s\S]*?<\/header>/)[0];
+const header = template.match(/<a class="app-bar"[\s\S]*?<\/header>/)[0];
 const footer = template.match(/<footer class="site-footer">[\s\S]*?<\/footer>/)[0];
 
 function localize(html, locale, slug = '') {
@@ -51,6 +51,7 @@ function localize(html, locale, slug = '') {
   for (const [english, nepali] of Object.entries(labels)) {
     html = html.replaceAll(`>${english}<`, `>${nepali}<`);
   }
+  html = html.replaceAll('>NepType is also an app<', '>NepType एप पनि छ<').replaceAll('>Get it for iPhone, Mac or Windows<', '>iPhone, Mac वा Windows मा लिनुहोस्<');
   html = html.replaceAll('Local processing</span>', 'उपकरणमै प्रशोधन</span>')
     .replaceAll('Works offline</span>', 'अफलाइन चल्छ</span>')
     .replaceAll('No connection needed</span>', 'इन्टरनेट चाहिँदैन</span>')
@@ -223,7 +224,7 @@ for (const locale of ['en', 'ne']) {
     const pageAction = (linkText ? `<p><a class="button" href="${escape(linkUrl)}" data-analytics-event="${linkEvent}" data-placement="${slug}"${slug === 'windows' ? ' data-platform="Windows"' : ''}${nativeDownload ? '' : ' target="_blank" rel="noopener noreferrer"'}>${escape(linkText)}</a></p>` : '');
     const nativePage = slug === 'mac' || slug === 'windows';
     const body = slug === 'download' ? renderDownloadPage(locale, releases, escape) : `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><h1>${escape(content.heading)}</h1>${byline}${nativePage ? pageAction + (nativeDownload ? `<p>${locale === 'ne' ? 'निःशुल्क डाउनलोड' : 'Free download'}${(facts => facts ? ' · ' + escape(facts) : '')(releaseFacts(locale, slug === 'mac' ? releases.macInfo : releases.windowsInfo))}${locale === 'ne' ? '।' : '.'}</p>` : '') : ''}${sections}${renderArticleList(content,locale)}${related}${nativePage ? '' : pageAction}${privacyControl}</main>`;
-    let html = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title><link rel="icon" href="/assets/neptype-icon.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"><script src="/analytics.js" defer></script><script type="module" src="/site.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${header}${body}${footer}</body></html>`;
+    let html = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title><link rel="icon" href="/assets/neptype-icon.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"><script src="/analytics.js" defer></script><script type="module" src="/site.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${slug === 'download' ? header.replace(/<a class="app-bar"[\s\S]*?<\/a>/, '') : header}${body}${footer}</body></html>`;
     html = localize(html, locale, slug).replaceAll('href="#features"', `href="${route(locale)}#features"`).replaceAll('href="#platforms"', `href="${route(locale)}#platforms"`).replaceAll('href="#try"', `href="${route(locale)}#try"`);
     html = finish(html, locale, slug, content.title, content.description);
     const pageDirectory = path.join(output, route(locale, slug));

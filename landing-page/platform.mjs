@@ -38,8 +38,22 @@ export function downloadAction(platform, locale, releases) {
   return {href: prefix + '/download/', label: ne ? 'NepType लिनुहोस्' : 'Get NepType', event: 'neptype_app_cta_clicked', platform: 'unknown', note: ne ? 'iPhone, Mac र Windows एप उपलब्ध छन्।' : 'Available for iPhone, Mac and Windows.'};
 }
 
+// The label of the bar shown above the header on phones. It always opens the download page.
+export function appBarLabel(platform, locale) {
+  const ne = locale === 'ne';
+  if (platform === 'iOS') return ne ? 'App Store बाट डाउनलोड गर्नुहोस्' : 'Download on the App Store';
+  if (platform === 'macOS') return ne ? 'Mac का लागि डाउनलोड गर्नुहोस्' : 'Download for Mac';
+  if (platform === 'Windows') return ne ? 'Windows का लागि डाउनलोड गर्नुहोस्' : 'Download for Windows';
+  return ne ? 'iPhone, Mac वा Windows मा लिनुहोस्' : 'Get it for iPhone, Mac or Windows';
+}
+
 export function configureDownloads(document, device) {
   const platform = detectPlatform(device);
+  document.querySelectorAll('[data-app-bar]').forEach(bar => {
+    bar.dataset.platform = ['iOS', 'macOS', 'Windows'].includes(platform) ? platform : 'unknown';
+    const label = bar.querySelector('[data-app-bar-label]');
+    if (label) label.textContent = appBarLabel(platform, document.documentElement.lang);
+  });
   const first = document.querySelector('[data-device-download]');
   if (first) {
     const action = downloadAction(platform, document.documentElement.lang, {mac:first.dataset.macUrl, windows:first.dataset.windowsUrl});

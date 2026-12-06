@@ -90,3 +90,12 @@ test('homepage embeds the complete download component with a valid heading hiera
     assert.deepEqual(links(home),links(page),'homepage and downloads page use the same verified destinations');
   }
 });
+
+test('the phone app bar names the visitor\'s device in both languages', async () => {
+  const {appBarLabel} = await import('../platform.mjs');
+  assert.equal(appBarLabel('iOS', 'en'), 'Download on the App Store');
+  assert.equal(appBarLabel('macOS', 'en'), 'Download for Mac');
+  assert.equal(appBarLabel('Windows', 'en'), 'Download for Windows');
+  assert.equal(appBarLabel('Android', 'en'), 'Get it for iPhone, Mac or Windows');
+  for (const platform of ['iOS', 'macOS', 'Windows', 'Android', 'unknown']) assert.match(appBarLabel(platform, 'ne'), /[ऀ-ॿ]/);
+});

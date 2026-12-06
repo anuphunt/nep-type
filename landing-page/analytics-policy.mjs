@@ -23,7 +23,7 @@ export function analyticsReferrer(referrer) {
 export const safeEvents = new Set(['neptype_pageview','neptype_app_cta_clicked','neptype_download_clicked','neptype_source_opened','neptype_tool_cta_clicked','neptype_tool_used','neptype_tool_word_selected','neptype_tool_mode_changed','neptype_tool_output_copied']);
 const values = {
   mode:new Set(['mixed','all']), entry_method:new Set(['typing','paste','example']),
-  placement:new Set(['navigation','hero','page','mac','windows','download','articles','faq','typing-guide','footer','other-platforms']),
+  placement:new Set(['navigation','app-banner','hero','page','mac','windows','download','articles','faq','typing-guide','footer','other-platforms']),
   platform:new Set(['web','macOS','Windows','iOS','Android','Linux','unknown'])
 };
 export function coarseProperties(input = {}) {
