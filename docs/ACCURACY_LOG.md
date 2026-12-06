@@ -344,3 +344,49 @@ No snapshot output changed.
 needs people: real typed lines from the owner and others, and the owner's review of
 the LLM-written answers. Step 5 (built-in model) is a decision; the offline
 measurements follow.
+
+## Step 4: strengthening the test set (partly done; the rest needs people)
+
+**Done.**
+
+- Mixed Nepali-English sets with separate answers for mixed and All Nepali mode:
+  `mixed-1.tsv` (30 sentences, added before step 2d) and `mixed-2.tsv` (15 sentences,
+  added after every engine change and used for no decision). `run.py` reads the
+  fourth column.
+- Batches 2, 3 and 4 (see steps 1, 2 and 2d), each added before the change it measures.
+- **Batch 5** `sentences-5-final.tsv` (41 sentences, new topics: health, sport, weather,
+  farming, festivals, technology in Nepali words), written after all engine changes and
+  used for no decision: the most honest estimate of the finished engine.
+- Accepted variants are listed with slashes where both spellings are in common use
+  (हरू/हरु, संघ/सङ्घ, सञ्चार/संचार, अन्तर्राष्ट्रिय/अन्तर्राष्ट्रीय in batch 5 only).
+- `evaluation/wordlist/audit.py` (step 3) is a fourth, word-level check.
+
+**Not done, and why.**
+
+- Real typed lines from the owner and other people: needs them. All sets are written by
+  Claude and are marked unreviewed; batch 1's answers also still await step 0.
+- LLM judge (G-Eval style): no API key, and the owner had not agreed to send sentences
+  to a service. Scoring stays plain word matching.
+
+**All sets, engine at the start of this work (1fd7dc8) against now (first choice):**
+
+| Set | Mode | Start | Now | Top 5 now | Whole sentences |
+|---|---|---|---|---|---|
+| Batch 1 (116) | mixed | 70.3% | 94.8% | 98.6% | 43 → 92 of 116 |
+| — chat / everyday / formal | mixed | 90.7 / 82.3 / 53.3% | 96.1 / 94.3 / 94.7% | | |
+| Batch 1 | All Nepali | 71.1% | 95.5% | 98.6% | 44 → 94 |
+| Batch 2 (40) | mixed | 68.3% | 95.1% | 98.0% | 6 → 30 |
+| Batch 3 (44) | mixed | 71.5% | 96.5% | 98.7% | 16 → 37 |
+| Batch 4 (36) | mixed | 61.4% | 91.3% | 98.9% | 5 → 22 |
+| **Batch 5 (41), never used** | mixed | 64.9% | **94.2%** | 98.2% | 9 → 29 |
+| — chat / everyday / formal | mixed | 84.4 / 69.0 / 54.1% | 88.9 / 93.0 / 97.2% | | |
+| Mixed set 1 (30) | mixed | 87.2% | 92.8% | 99.2% | 16 → 21 |
+| Mixed set 2 (15), never used | mixed | 84.5% | 90.1% | 95.8% | 8 → 9 |
+| Mixed sets 1+2 | All Nepali | 51.5% | 63.8% | 79.6% | |
+
+Chat is the weakest style on batch 5 (88.9%): ज्वरो typed "jaro", आएको typed "aako",
+हिँडौँ, खाइसक्यौ, थाकेको (typed "thakeko", read as ठ). These are chat spellings that
+Wikipedia does not contain; real chat text would help most here. In All Nepali mode
+English words are spelled letter by letter (computer → चोम्पुतेर); a table of common
+English loanwords with their Nepali spellings would fix most of the mixed sets' All
+Nepali misses.
