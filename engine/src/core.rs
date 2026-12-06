@@ -167,26 +167,26 @@ pub fn base(input: &str) -> Vec<String> {
     // generated intentional spellings. Typo suggestions remain separate.
     let mut choices = d.lexicon.get(&key).cloned().unwrap_or_default();
     choices.extend(d.intentional(&key));
-    // Real words the spelling could stand for come before the letter-by-letter
-    // reading, and are the only Nepali suggestions for words without an entry.
-    let suggested = fallback::suggestions(&key, !choices.is_empty());
+    let covered = !choices.is_empty();
+    let suggested = fallback::suggestions(&key, covered);
     if d.common.contains(&key)
         || (input.graphemes(true).count() > 1 && input == input.to_uppercase())
         || (choices.is_empty() && d.known(&key))
     {
         choices.insert(0, input.into());
     }
-    choices.extend(suggested);
-    choices.push(phonetic(&key));
+    // The word list holds misspellings and lacks many common words, so for a
+    // word without an entry the letter-by-letter reading stays first and words
+    // from the list are offered after it.
+    if covered {
+        choices.extend(suggested);
+        choices.push(phonetic(&key));
+    } else {
+        choices.push(phonetic(&key));
+        choices.extend(suggested);
+    }
     choices.push(input.into());
     unique(choices)
-}
-/// The best Nepali spelling for a word the dictionary has no entry for.
-pub fn guess(input: &str) -> String {
-    fallback::suggestions(&input.to_lowercase(), false)
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| phonetic(input))
 }
 pub fn experimental(input: &str) -> Vec<String> {
     let b = base(input);
@@ -355,7 +355,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 if item.e == 0 && item.n == 0 {
                     Choice {
                         token: w.clone(),
-                        preferred: guess(&w.text),
+                        preferred: phonetic(&w.text),
                         uncertain: true,
                     }
                 } else if e >= n + 2 && item.e > 0 {

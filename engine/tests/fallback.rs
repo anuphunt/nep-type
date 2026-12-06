@@ -18,7 +18,7 @@ fn inventory_lookup_matches_exact_words_and_prefixes() {
 }
 
 #[test]
-fn words_without_an_entry_resolve_to_known_spellings() {
+fn words_without_an_entry_offer_known_spellings_after_the_plain_reading() {
     for (roman, nepali) in [
         ("vibhagharulai", "विभागहरूलाई"),
         ("jawaharlal", "जवाहरलाल"),
@@ -26,6 +26,15 @@ fn words_without_an_entry_resolve_to_known_spellings() {
         ("wyapta", "व्याप्त"),
     ] {
         assert!(Dictionaries::shared().intentional(roman).iter().all(|s| s != nepali), "{roman} now has an entry");
+        let values = candidates(roman);
+        assert_eq!(first(roman), phonetic(roman), "{roman}");
+        assert!(values.iter().take(6).any(|s| s == nepali), "{roman}: {values:?}");
+    }
+}
+
+#[test]
+fn plain_readings_are_not_displaced_by_misspellings_in_the_word_list() {
+    for (roman, nepali) in [("vyakta", "व्यक्त"), ("kartavya", "कर्तव्य"), ("utpanna", "उत्पन्न"), ("yadyapi", "यद्यपि"), ("shiksha", "शिक्ष")] {
         assert_eq!(first(roman), nepali, "{roman}");
     }
 }

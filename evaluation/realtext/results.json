@@ -1,0 +1,3097 @@
+{
+  "sentences": 116,
+  "words": 640,
+  "dictionary": "77fb2c90cd99ef6687f508c965af49d794a2dfe415281249f3bbf58e7aec32d7",
+  "modes": {
+    "mixed (default)": {
+      "tally": {
+        "chat": {
+          "words": 129,
+          "first": 117,
+          "topFive": 122,
+          "sentences": 40,
+          "perfect": 28
+        },
+        "all": {
+          "words": 640,
+          "first": 450,
+          "topFive": 528,
+          "sentences": 116,
+          "perfect": 43
+        },
+        "everyday": {
+          "words": 209,
+          "first": 172,
+          "topFive": 197,
+          "sentences": 40,
+          "perfect": 15
+        },
+        "formal": {
+          "words": 302,
+          "first": 161,
+          "topFive": 209,
+          "sentences": 36,
+          "perfect": 0
+        }
+      },
+      "misses": [
+        {
+          "kind": "chat",
+          "typed": "jadai",
+          "got": "जदै",
+          "want": [
+            "जाँदै"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "khayau",
+          "got": "खयौ",
+          "want": [
+            "खायौ"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "pani",
+          "got": "पनि",
+          "want": [
+            "पानी"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "chin",
+          "got": "chin",
+          "want": [
+            "छिन"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "pugisake",
+          "got": "पुगिसके",
+          "want": [
+            "पुगिसकेँ",
+            "पुगिसकें"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "naaeko",
+          "got": "नाएको",
+          "want": [
+            "नआएको"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "lageko",
+          "got": "लगेको",
+          "want": [
+            "लागेको"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "nindra",
+          "got": "निन्द्रा",
+          "want": [
+            "निद्रा"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "subha",
+          "got": "सुभ",
+          "want": [
+            "शुभ"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pariwar",
+          "got": "परिवर",
+          "want": [
+            "परिवार"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "bidyalaya",
+          "got": "बिद्यलय",
+          "want": [
+            "विद्यालय"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "padhauchhin",
+          "got": "पढाउछिन",
+          "want": [
+            "पढाउँछिन्"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "lyau",
+          "got": "ल्याउ",
+          "want": [
+            "ल्याऊ"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "mausam",
+          "got": "मौशम",
+          "want": [
+            "मौसम"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "chau",
+          "got": "छौ",
+          "want": [
+            "छौँ",
+            "छौं"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "sahayog",
+          "got": "शाहयोग",
+          "want": [
+            "सहयोग"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pani",
+          "got": "पनि",
+          "want": [
+            "पानी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "herna",
+          "got": "हेर्ना",
+          "want": [
+            "हेर्न"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "mulya",
+          "got": "मुल्य",
+          "want": [
+            "मूल्य"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "chado",
+          "got": "चदो",
+          "want": [
+            "चाँडो"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ketaketi",
+          "got": "केटकेटि",
+          "want": [
+            "केटाकेटी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pani",
+          "got": "पनि",
+          "want": [
+            "पानी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "banau",
+          "got": "बनाउ",
+          "want": [
+            "बनाऊ"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pariksha",
+          "got": "परिक्ष",
+          "want": [
+            "परीक्षा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "chhana",
+          "got": "छन",
+          "want": [
+            "छाना"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pani",
+          "got": "पनि",
+          "want": [
+            "पानी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "chuhincha",
+          "got": "चुहिन्च",
+          "want": [
+            "चुहिन्छ"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "nadi",
+          "got": "नदि",
+          "want": [
+            "नदी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pani",
+          "got": "पनि",
+          "want": [
+            "पानी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "tika",
+          "got": "तिक",
+          "want": [
+            "टिका",
+            "टीका"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "kisan",
+          "got": "किसन",
+          "want": [
+            "किसान"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "dhan",
+          "got": "धन",
+          "want": [
+            "धान"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "aspatal",
+          "got": "आस्पताल",
+          "want": [
+            "अस्पताल"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "thiye",
+          "got": "थिएँ",
+          "want": [
+            "थिए"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "mai",
+          "got": "mai",
+          "want": [
+            "मै"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "nyano",
+          "got": "ञनो",
+          "want": [
+            "न्यानो"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "adhyakshya",
+          "got": "अध्यक्ष्य",
+          "want": [
+            "अध्यक्ष"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "yes",
+          "got": "yes",
+          "want": [
+            "यस"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vishishta",
+          "got": "विशिश्त",
+          "want": [
+            "विशिष्ट"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "goshthi",
+          "got": "गोश्थि",
+          "want": [
+            "गोष्ठी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sampurna",
+          "got": "सम्पुर्न",
+          "want": [
+            "सम्पूर्ण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vidwan",
+          "got": "विद्वन",
+          "want": [
+            "विद्वान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "varga",
+          "got": "varga",
+          "want": [
+            "वर्ग"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pradhyapak",
+          "got": "प्रध्यपक",
+          "want": [
+            "प्राध्यापक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "shrota",
+          "got": "श्रोत",
+          "want": [
+            "श्रोता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "aabhar",
+          "got": "आभर",
+          "want": [
+            "आभार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "Prakritik",
+          "got": "प्रक्रितिक",
+          "want": [
+            "प्राकृतिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "saundarya",
+          "got": "शौन्दर्य",
+          "want": [
+            "सौन्दर्य"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "rashtra",
+          "got": "रश्त्र",
+          "want": [
+            "राष्ट्र"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "aithihasik",
+          "got": "ऐथिहसिक",
+          "want": [
+            "ऐतिहासिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sampada",
+          "got": "सम्पद",
+          "want": [
+            "सम्पदा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "bhashik",
+          "got": "भशिक",
+          "want": [
+            "भाषिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samriddhi",
+          "got": "शमृद्धि",
+          "want": [
+            "समृद्धि"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samrakshan",
+          "got": "सम्रक्षण",
+          "want": [
+            "संरक्षण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sabaiko",
+          "got": "सबाईको",
+          "want": [
+            "सबैको"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "adhunikikaran",
+          "got": "अधुनिकिकरन",
+          "want": [
+            "आधुनिकीकरण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vaishwikaran",
+          "got": "वैश्विकरन",
+          "want": [
+            "वैश्वीकरण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "prabhav",
+          "got": "प्रभव",
+          "want": [
+            "प्रभाव"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "hamra",
+          "got": "हम्रा",
+          "want": [
+            "हाम्रा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "paramparagat",
+          "got": "परम्परगत",
+          "want": [
+            "परम्परागत"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "mulyamanyata",
+          "got": "मुल्यमान्यता",
+          "want": [
+            "मूल्यमान्यता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "riti",
+          "got": "riti",
+          "want": [
+            "रिति",
+            "रीति"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "thiti",
+          "got": "thiti",
+          "want": [
+            "थिति"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pahichan",
+          "got": "पहिचान्",
+          "want": [
+            "पहिचान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sankat",
+          "got": "सन्कत",
+          "want": [
+            "संकट",
+            "सङ्कट"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vaigyanik",
+          "got": "वैज्ञनिक",
+          "want": [
+            "वैज्ञानिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "anusandhan",
+          "got": "अनुसन्धन",
+          "want": [
+            "अनुसन्धान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pravidhik",
+          "got": "प्रविधिक",
+          "want": [
+            "प्राविधिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vikas",
+          "got": "विकस",
+          "want": [
+            "विकास"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "naitik",
+          "got": "नाइटिक",
+          "want": [
+            "नैतिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "shiksha",
+          "got": "शिक्ष",
+          "want": [
+            "शिक्षा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samanwaya",
+          "got": "समन्वया",
+          "want": [
+            "समन्वय"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samriddha",
+          "got": "सम्रिद्ध",
+          "want": [
+            "समृद्ध"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samaj",
+          "got": "शमाज",
+          "want": [
+            "समाज"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nirman",
+          "got": "निर्मन",
+          "want": [
+            "निर्माण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "niti",
+          "got": "निति",
+          "want": [
+            "नीति"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ghoshana",
+          "got": "घोशन",
+          "want": [
+            "घोषणा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "rashtra",
+          "got": "रश्त्र",
+          "want": [
+            "राष्ट्र"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "shiksha",
+          "got": "शिक्ष",
+          "want": [
+            "शिक्षा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sudhar",
+          "got": "शुधार",
+          "want": [
+            "सुधार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "krishi",
+          "got": "क्रिशि",
+          "want": [
+            "कृषि"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nirbhar",
+          "got": "निर्भार",
+          "want": [
+            "निर्भर"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sambidhan",
+          "got": "संबिधान",
+          "want": [
+            "संविधान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nagarik",
+          "got": "नगरिक",
+          "want": [
+            "नागरिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "adhikar",
+          "got": "अंधिकार",
+          "want": [
+            "अधिकार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jalvayu",
+          "got": "जल्वयु",
+          "want": [
+            "जलवायु"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "himali",
+          "got": "हिमली",
+          "want": [
+            "हिमाली"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sewa",
+          "got": "शेवा",
+          "want": [
+            "सेवा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nagarik",
+          "got": "नगरिक",
+          "want": [
+            "नागरिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pahunch",
+          "got": "पाहुँच",
+          "want": [
+            "पहुँच"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "hunuparcha",
+          "got": "हुनुपर्च",
+          "want": [
+            "हुनुपर्छ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "bidyarthi",
+          "got": "बिद्यार्थी",
+          "want": [
+            "विद्यार्थी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "anushasan",
+          "got": "अनुशसन",
+          "want": [
+            "अनुशासन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "palana",
+          "got": "पलाना",
+          "want": [
+            "पालना"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "garnuparcha",
+          "got": "गर्नुपर्च",
+          "want": [
+            "गर्नुपर्छ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nirvachan",
+          "got": "निर्वचन",
+          "want": [
+            "निर्वाचन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "matdata",
+          "got": "मत्दत",
+          "want": [
+            "मतदाता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "namavali",
+          "got": "नमवलि",
+          "want": [
+            "नामावली"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "paryatan",
+          "got": "पर्यतन",
+          "want": [
+            "पर्यटन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "rojgari",
+          "got": "रोज्गरि",
+          "want": [
+            "रोजगारी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samajik",
+          "got": "समजिक",
+          "want": [
+            "सामाजिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sanjal",
+          "got": "संजल",
+          "want": [
+            "संजाल",
+            "सञ्जाल"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "adalat",
+          "got": "अदलत",
+          "want": [
+            "अदालत"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "faisala",
+          "got": "फैशला",
+          "want": [
+            "फैसला"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "bikas",
+          "got": "बिकास",
+          "want": [
+            "विकास"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nirman",
+          "got": "निर्मन",
+          "want": [
+            "निर्माण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ka",
+          "got": "ka",
+          "want": [
+            "का"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "mai",
+          "got": "mai",
+          "want": [
+            "मै"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "hunuparcha",
+          "got": "हुनुपर्च",
+          "want": [
+            "हुनुपर्छ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "mahila",
+          "got": "mahila",
+          "want": [
+            "महिला"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sashaktikaran",
+          "got": "सशक्तिकरन",
+          "want": [
+            "सशक्तिकरण",
+            "सशक्तीकरण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samaj",
+          "got": "शमाज",
+          "want": [
+            "समाज"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "aawashyakta",
+          "got": "आवश्यक्त",
+          "want": [
+            "आवश्यकता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "bhrashtachar",
+          "got": "भ्रश्तचर",
+          "want": [
+            "भ्रष्टाचार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "dayitwa",
+          "got": "दयित्व",
+          "want": [
+            "दायित्व"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vishwavidyalaya",
+          "got": "विश्वविद्यलय",
+          "want": [
+            "विश्वविद्यालय"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "anusandhan",
+          "got": "अनुसन्धन",
+          "want": [
+            "अनुसन्धान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "prathamikta",
+          "got": "प्रथमिक्त",
+          "want": [
+            "प्राथमिकता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "dinuparcha",
+          "got": "दिनुपर्च",
+          "want": [
+            "दिनुपर्छ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sanskriti",
+          "got": "साँस्कृति",
+          "want": [
+            "संस्कृति"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pahichan",
+          "got": "पहिचान्",
+          "want": [
+            "पहिचान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "aadhar",
+          "got": "आधर",
+          "want": [
+            "आधार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vatavaran",
+          "got": "वतवरन",
+          "want": [
+            "वातावरण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samrakshan",
+          "got": "सम्रक्षण",
+          "want": [
+            "संरक्षण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jimmewari",
+          "got": "जिम्मेवरि",
+          "want": [
+            "जिम्मेवारी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "yuva",
+          "got": "युव",
+          "want": [
+            "युवा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "bhavishya",
+          "got": "भविश्य",
+          "want": [
+            "भविष्य"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "antarrashtriya",
+          "got": "अंतर्राष्ट्रीय",
+          "want": [
+            "अन्तर्राष्ट्रिय"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "majbut",
+          "got": "मज्बुत",
+          "want": [
+            "मजबुत",
+            "मजबूत"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jaruri",
+          "got": "जरुरि",
+          "want": [
+            "जरुरी",
+            "जरूरी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "prakritik",
+          "got": "प्रक्रितिक",
+          "want": [
+            "प्राकृतिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "purva",
+          "got": "पुर्व",
+          "want": [
+            "पूर्व"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "tayari",
+          "got": "तयरि",
+          "want": [
+            "तयारी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sanghiya",
+          "got": "संघिया",
+          "want": [
+            "संघीय",
+            "सङ्घीय"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sansad",
+          "got": "शंसद",
+          "want": [
+            "संसद"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "baithak",
+          "got": "बैथक",
+          "want": [
+            "बैठक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "arthik",
+          "got": "अर्थिक",
+          "want": [
+            "आर्थिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vriddhi",
+          "got": "व्रिद्धि",
+          "want": [
+            "वृद्धि"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "dar",
+          "got": "dar",
+          "want": [
+            "दर"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sahitya",
+          "got": "शाहित्य",
+          "want": [
+            "साहित्य"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samaj",
+          "got": "शमाज",
+          "want": [
+            "समाज"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "yatharth",
+          "got": "यथर्थ",
+          "want": [
+            "यथार्थ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jhalkaucha",
+          "got": "झल्कौच",
+          "want": [
+            "झल्काउँछ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "itihas",
+          "got": "इतिहाश",
+          "want": [
+            "इतिहास"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sakchau",
+          "got": "सक्छौ",
+          "want": [
+            "सक्छौँ",
+            "सक्छौं"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pratibedan",
+          "got": "प्रतिबेदन",
+          "want": [
+            "प्रतिवेदन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "anusar",
+          "got": "अनुशर",
+          "want": [
+            "अनुसार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "berojgari",
+          "got": "बेरोज्गरि",
+          "want": [
+            "बेरोजगारी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samasya",
+          "got": "समश्या",
+          "want": [
+            "समस्या"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "loktantra",
+          "got": "लोक्तन्त्र",
+          "want": [
+            "लोकतन्त्र"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "janata",
+          "got": "जनत",
+          "want": [
+            "जनता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sarvabhaum",
+          "got": "सर्वभौम",
+          "want": [
+            "सार्वभौम"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vigyan",
+          "got": "विज्ञन",
+          "want": [
+            "विज्ञान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "prabidhi",
+          "got": "प्रबिधि",
+          "want": [
+            "प्रविधि"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jivan",
+          "got": "जिवन",
+          "want": [
+            "जीवन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sahaj",
+          "got": "शहज",
+          "want": [
+            "सहज"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "karyakram",
+          "got": "कर्यक्रम",
+          "want": [
+            "कार्यक्रम"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jan",
+          "got": "jan",
+          "want": [
+            "जन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "chetana",
+          "got": "चेतन",
+          "want": [
+            "चेतना"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "dharmik",
+          "got": "धर्मिक",
+          "want": [
+            "धार्मिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samaj",
+          "got": "शमाज",
+          "want": [
+            "समाज"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "visheshta",
+          "got": "विशेश्त",
+          "want": [
+            "विशेषता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "suchana",
+          "got": "शुचना",
+          "want": [
+            "सूचना"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jari",
+          "got": "जरि",
+          "want": [
+            "जारी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sampurna",
+          "got": "सम्पुर्न",
+          "want": [
+            "सम्पूर्ण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nagarik",
+          "got": "नगरिक",
+          "want": [
+            "नागरिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "hardik",
+          "got": "हर्दिक",
+          "want": [
+            "हार्दिक"
+          ]
+        }
+      ]
+    },
+    "All Nepali": {
+      "tally": {
+        "chat": {
+          "words": 129,
+          "first": 117,
+          "topFive": 122,
+          "sentences": 40,
+          "perfect": 28
+        },
+        "all": {
+          "words": 640,
+          "first": 455,
+          "topFive": 528,
+          "sentences": 116,
+          "perfect": 44
+        },
+        "everyday": {
+          "words": 209,
+          "first": 173,
+          "topFive": 197,
+          "sentences": 40,
+          "perfect": 16
+        },
+        "formal": {
+          "words": 302,
+          "first": 165,
+          "topFive": 209,
+          "sentences": 36,
+          "perfect": 0
+        }
+      },
+      "misses": [
+        {
+          "kind": "chat",
+          "typed": "jadai",
+          "got": "जदै",
+          "want": [
+            "जाँदै"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "khayau",
+          "got": "खयौ",
+          "want": [
+            "खायौ"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "pani",
+          "got": "पनि",
+          "want": [
+            "पानी"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "chin",
+          "got": "चिन",
+          "want": [
+            "छिन"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "pugisake",
+          "got": "पुगिसके",
+          "want": [
+            "पुगिसकेँ",
+            "पुगिसकें"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "naaeko",
+          "got": "नाएको",
+          "want": [
+            "नआएको"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "lageko",
+          "got": "लगेको",
+          "want": [
+            "लागेको"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "nindra",
+          "got": "निन्द्रा",
+          "want": [
+            "निद्रा"
+          ]
+        },
+        {
+          "kind": "chat",
+          "typed": "subha",
+          "got": "सुभ",
+          "want": [
+            "शुभ"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pariwar",
+          "got": "परिवर",
+          "want": [
+            "परिवार"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "bidyalaya",
+          "got": "बिद्यलय",
+          "want": [
+            "विद्यालय"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "padhauchhin",
+          "got": "पढाउछिन",
+          "want": [
+            "पढाउँछिन्"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "lyau",
+          "got": "ल्याउ",
+          "want": [
+            "ल्याऊ"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "mausam",
+          "got": "मौशम",
+          "want": [
+            "मौसम"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "chau",
+          "got": "छौ",
+          "want": [
+            "छौँ",
+            "छौं"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "sahayog",
+          "got": "शाहयोग",
+          "want": [
+            "सहयोग"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pani",
+          "got": "पनि",
+          "want": [
+            "पानी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "herna",
+          "got": "हेर्ना",
+          "want": [
+            "हेर्न"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "mulya",
+          "got": "मुल्य",
+          "want": [
+            "मूल्य"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "chado",
+          "got": "चदो",
+          "want": [
+            "चाँडो"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ketaketi",
+          "got": "केटकेटि",
+          "want": [
+            "केटाकेटी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pani",
+          "got": "पनि",
+          "want": [
+            "पानी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "banau",
+          "got": "बनाउ",
+          "want": [
+            "बनाऊ"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pariksha",
+          "got": "परिक्ष",
+          "want": [
+            "परीक्षा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "chhana",
+          "got": "छन",
+          "want": [
+            "छाना"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pani",
+          "got": "पनि",
+          "want": [
+            "पानी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "chuhincha",
+          "got": "चुहिन्च",
+          "want": [
+            "चुहिन्छ"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "nadi",
+          "got": "नदि",
+          "want": [
+            "नदी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "pani",
+          "got": "पनि",
+          "want": [
+            "पानी"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "tika",
+          "got": "तिक",
+          "want": [
+            "टिका",
+            "टीका"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "kisan",
+          "got": "किसन",
+          "want": [
+            "किसान"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "dhan",
+          "got": "धन",
+          "want": [
+            "धान"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "aspatal",
+          "got": "आस्पताल",
+          "want": [
+            "अस्पताल"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "thiye",
+          "got": "थिएँ",
+          "want": [
+            "थिए"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "everyday",
+          "typed": "nyano",
+          "got": "ञनो",
+          "want": [
+            "न्यानो"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "adhyakshya",
+          "got": "अध्यक्ष्य",
+          "want": [
+            "अध्यक्ष"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "yes",
+          "got": "येस",
+          "want": [
+            "यस"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vishishta",
+          "got": "विशिश्त",
+          "want": [
+            "विशिष्ट"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "goshthi",
+          "got": "गोश्थि",
+          "want": [
+            "गोष्ठी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sampurna",
+          "got": "सम्पुर्न",
+          "want": [
+            "सम्पूर्ण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vidwan",
+          "got": "विद्वन",
+          "want": [
+            "विद्वान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pradhyapak",
+          "got": "प्रध्यपक",
+          "want": [
+            "प्राध्यापक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "shrota",
+          "got": "श्रोत",
+          "want": [
+            "श्रोता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "aabhar",
+          "got": "आभर",
+          "want": [
+            "आभार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "Prakritik",
+          "got": "प्रक्रितिक",
+          "want": [
+            "प्राकृतिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "saundarya",
+          "got": "शौन्दर्य",
+          "want": [
+            "सौन्दर्य"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "rashtra",
+          "got": "रश्त्र",
+          "want": [
+            "राष्ट्र"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "aithihasik",
+          "got": "ऐथिहसिक",
+          "want": [
+            "ऐतिहासिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sampada",
+          "got": "सम्पद",
+          "want": [
+            "सम्पदा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "bhashik",
+          "got": "भशिक",
+          "want": [
+            "भाषिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samriddhi",
+          "got": "शमृद्धि",
+          "want": [
+            "समृद्धि"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samrakshan",
+          "got": "सम्रक्षण",
+          "want": [
+            "संरक्षण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sabaiko",
+          "got": "सबाईको",
+          "want": [
+            "सबैको"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "adhunikikaran",
+          "got": "अधुनिकिकरन",
+          "want": [
+            "आधुनिकीकरण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vaishwikaran",
+          "got": "वैश्विकरन",
+          "want": [
+            "वैश्वीकरण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "prabhav",
+          "got": "प्रभव",
+          "want": [
+            "प्रभाव"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "hamra",
+          "got": "हम्रा",
+          "want": [
+            "हाम्रा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "paramparagat",
+          "got": "परम्परगत",
+          "want": [
+            "परम्परागत"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "mulyamanyata",
+          "got": "मुल्यमान्यता",
+          "want": [
+            "मूल्यमान्यता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "riti",
+          "got": "riti",
+          "want": [
+            "रिति",
+            "रीति"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "thiti",
+          "got": "thiti",
+          "want": [
+            "थिति"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pahichan",
+          "got": "पहिचान्",
+          "want": [
+            "पहिचान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sankat",
+          "got": "सन्कत",
+          "want": [
+            "संकट",
+            "सङ्कट"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vaigyanik",
+          "got": "वैज्ञनिक",
+          "want": [
+            "वैज्ञानिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "anusandhan",
+          "got": "अनुसन्धन",
+          "want": [
+            "अनुसन्धान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pravidhik",
+          "got": "प्रविधिक",
+          "want": [
+            "प्राविधिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vikas",
+          "got": "विकस",
+          "want": [
+            "विकास"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "naitik",
+          "got": "नाइटिक",
+          "want": [
+            "नैतिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "shiksha",
+          "got": "शिक्ष",
+          "want": [
+            "शिक्षा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samanwaya",
+          "got": "समन्वया",
+          "want": [
+            "समन्वय"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samriddha",
+          "got": "सम्रिद्ध",
+          "want": [
+            "समृद्ध"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samaj",
+          "got": "शमाज",
+          "want": [
+            "समाज"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nirman",
+          "got": "निर्मन",
+          "want": [
+            "निर्माण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "niti",
+          "got": "निति",
+          "want": [
+            "नीति"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ghoshana",
+          "got": "घोशन",
+          "want": [
+            "घोषणा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "rashtra",
+          "got": "रश्त्र",
+          "want": [
+            "राष्ट्र"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "shiksha",
+          "got": "शिक्ष",
+          "want": [
+            "शिक्षा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sudhar",
+          "got": "शुधार",
+          "want": [
+            "सुधार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "krishi",
+          "got": "क्रिशि",
+          "want": [
+            "कृषि"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nirbhar",
+          "got": "निर्भार",
+          "want": [
+            "निर्भर"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sambidhan",
+          "got": "संबिधान",
+          "want": [
+            "संविधान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nagarik",
+          "got": "नगरिक",
+          "want": [
+            "नागरिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "adhikar",
+          "got": "अंधिकार",
+          "want": [
+            "अधिकार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jalvayu",
+          "got": "जल्वयु",
+          "want": [
+            "जलवायु"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "himali",
+          "got": "हिमली",
+          "want": [
+            "हिमाली"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sewa",
+          "got": "शेवा",
+          "want": [
+            "सेवा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nagarik",
+          "got": "नगरिक",
+          "want": [
+            "नागरिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pahunch",
+          "got": "पाहुँच",
+          "want": [
+            "पहुँच"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "hunuparcha",
+          "got": "हुनुपर्च",
+          "want": [
+            "हुनुपर्छ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "bidyarthi",
+          "got": "बिद्यार्थी",
+          "want": [
+            "विद्यार्थी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "anushasan",
+          "got": "अनुशसन",
+          "want": [
+            "अनुशासन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "palana",
+          "got": "पलाना",
+          "want": [
+            "पालना"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "garnuparcha",
+          "got": "गर्नुपर्च",
+          "want": [
+            "गर्नुपर्छ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nirvachan",
+          "got": "निर्वचन",
+          "want": [
+            "निर्वाचन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "matdata",
+          "got": "मत्दत",
+          "want": [
+            "मतदाता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "namavali",
+          "got": "नमवलि",
+          "want": [
+            "नामावली"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "paryatan",
+          "got": "पर्यतन",
+          "want": [
+            "पर्यटन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "rojgari",
+          "got": "रोज्गरि",
+          "want": [
+            "रोजगारी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samajik",
+          "got": "समजिक",
+          "want": [
+            "सामाजिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sanjal",
+          "got": "संजल",
+          "want": [
+            "संजाल",
+            "सञ्जाल"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "adalat",
+          "got": "अदलत",
+          "want": [
+            "अदालत"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "faisala",
+          "got": "फैशला",
+          "want": [
+            "फैसला"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "bikas",
+          "got": "बिकास",
+          "want": [
+            "विकास"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nirman",
+          "got": "निर्मन",
+          "want": [
+            "निर्माण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ka",
+          "got": "क",
+          "want": [
+            "का"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "hunuparcha",
+          "got": "हुनुपर्च",
+          "want": [
+            "हुनुपर्छ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "mahila",
+          "got": "माहिला",
+          "want": [
+            "महिला"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sashaktikaran",
+          "got": "सशक्तिकरन",
+          "want": [
+            "सशक्तिकरण",
+            "सशक्तीकरण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samaj",
+          "got": "शमाज",
+          "want": [
+            "समाज"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "aawashyakta",
+          "got": "आवश्यक्त",
+          "want": [
+            "आवश्यकता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "bhrashtachar",
+          "got": "भ्रश्तचर",
+          "want": [
+            "भ्रष्टाचार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "dayitwa",
+          "got": "दयित्व",
+          "want": [
+            "दायित्व"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vishwavidyalaya",
+          "got": "विश्वविद्यलय",
+          "want": [
+            "विश्वविद्यालय"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "anusandhan",
+          "got": "अनुसन्धन",
+          "want": [
+            "अनुसन्धान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "prathamikta",
+          "got": "प्रथमिक्त",
+          "want": [
+            "प्राथमिकता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "dinuparcha",
+          "got": "दिनुपर्च",
+          "want": [
+            "दिनुपर्छ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sanskriti",
+          "got": "साँस्कृति",
+          "want": [
+            "संस्कृति"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pahichan",
+          "got": "पहिचान्",
+          "want": [
+            "पहिचान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "aadhar",
+          "got": "आधर",
+          "want": [
+            "आधार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vatavaran",
+          "got": "वतवरन",
+          "want": [
+            "वातावरण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samrakshan",
+          "got": "सम्रक्षण",
+          "want": [
+            "संरक्षण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jimmewari",
+          "got": "जिम्मेवरि",
+          "want": [
+            "जिम्मेवारी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "yuva",
+          "got": "युव",
+          "want": [
+            "युवा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "bhavishya",
+          "got": "भविश्य",
+          "want": [
+            "भविष्य"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "antarrashtriya",
+          "got": "अंतर्राष्ट्रीय",
+          "want": [
+            "अन्तर्राष्ट्रिय"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "majbut",
+          "got": "मज्बुत",
+          "want": [
+            "मजबुत",
+            "मजबूत"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jaruri",
+          "got": "जरुरि",
+          "want": [
+            "जरुरी",
+            "जरूरी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "prakritik",
+          "got": "प्रक्रितिक",
+          "want": [
+            "प्राकृतिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "purva",
+          "got": "पुर्व",
+          "want": [
+            "पूर्व"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "tayari",
+          "got": "तयरि",
+          "want": [
+            "तयारी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sanghiya",
+          "got": "संघिया",
+          "want": [
+            "संघीय",
+            "सङ्घीय"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sansad",
+          "got": "शंसद",
+          "want": [
+            "संसद"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "baithak",
+          "got": "बैथक",
+          "want": [
+            "बैठक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "arthik",
+          "got": "अर्थिक",
+          "want": [
+            "आर्थिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vriddhi",
+          "got": "व्रिद्धि",
+          "want": [
+            "वृद्धि"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sahitya",
+          "got": "शाहित्य",
+          "want": [
+            "साहित्य"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samaj",
+          "got": "शमाज",
+          "want": [
+            "समाज"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "yatharth",
+          "got": "यथर्थ",
+          "want": [
+            "यथार्थ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jhalkaucha",
+          "got": "झल्कौच",
+          "want": [
+            "झल्काउँछ"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "itihas",
+          "got": "इतिहाश",
+          "want": [
+            "इतिहास"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sakchau",
+          "got": "सक्छौ",
+          "want": [
+            "सक्छौँ",
+            "सक्छौं"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "pratibedan",
+          "got": "प्रतिबेदन",
+          "want": [
+            "प्रतिवेदन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "anusar",
+          "got": "अनुशर",
+          "want": [
+            "अनुसार"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "berojgari",
+          "got": "बेरोज्गरि",
+          "want": [
+            "बेरोजगारी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samasya",
+          "got": "समश्या",
+          "want": [
+            "समस्या"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "loktantra",
+          "got": "लोक्तन्त्र",
+          "want": [
+            "लोकतन्त्र"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "ma",
+          "got": "म",
+          "want": [
+            "मा"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "janata",
+          "got": "जनत",
+          "want": [
+            "जनता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sarvabhaum",
+          "got": "सर्वभौम",
+          "want": [
+            "सार्वभौम"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "vigyan",
+          "got": "विज्ञन",
+          "want": [
+            "विज्ञान"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "prabidhi",
+          "got": "प्रबिधि",
+          "want": [
+            "प्रविधि"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jivan",
+          "got": "जिवन",
+          "want": [
+            "जीवन"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sahaj",
+          "got": "शहज",
+          "want": [
+            "सहज"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "karyakram",
+          "got": "कर्यक्रम",
+          "want": [
+            "कार्यक्रम"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "chetana",
+          "got": "चेतन",
+          "want": [
+            "चेतना"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "dharmik",
+          "got": "धर्मिक",
+          "want": [
+            "धार्मिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "samaj",
+          "got": "शमाज",
+          "want": [
+            "समाज"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "visheshta",
+          "got": "विशेश्त",
+          "want": [
+            "विशेषता"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "suchana",
+          "got": "शुचना",
+          "want": [
+            "सूचना"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "jari",
+          "got": "जरि",
+          "want": [
+            "जारी"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "sampurna",
+          "got": "सम्पुर्न",
+          "want": [
+            "सम्पूर्ण"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "nagarik",
+          "got": "नगरिक",
+          "want": [
+            "नागरिक"
+          ]
+        },
+        {
+          "kind": "formal",
+          "typed": "hardik",
+          "got": "हर्दिक",
+          "want": [
+            "हार्दिक"
+          ]
+        }
+      ]
+    }
+  }
+}

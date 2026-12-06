@@ -123,7 +123,7 @@ def main():
     print(f"\nScorer check against Nepalipi's own summaries: match counts {counts_ok}/{len(checks)}, "
           f"character error within 0.1 point {cer_ok}/{len(checks)}")
     args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
-    print(f"Wrote {args.out.relative_to(ROOT)}")
+    print(f"Wrote {args.out}")
 
 
 if __name__ == "__main__":
