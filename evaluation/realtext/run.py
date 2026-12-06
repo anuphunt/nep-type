@@ -5,7 +5,7 @@ the dictionary was built from. They are for measuring only: never tune on them.
 
     python3 evaluation/realtext/run.py
 
-Every sentences*.tsv file here is one batch. sentences.tsv is batch 1; later batches were
+Every sentences*.tsv and mixed-*.tsv file here is one batch. sentences.tsv is batch 1; later batches were
 added before a fix aimed at misses seen in earlier ones, and each is reported on its own.
 
 Build the shared engine first (scripts/build-shared-engine.sh).
@@ -31,15 +31,22 @@ def clean(word):
 
 
 def load(path):
+    """Rows of a batch. mixed-*.tsv files have a fourth column with the All Nepali answer;
+    in sentences*.tsv one answer serves both modes."""
     rows = []
+    mixed = path.name.startswith("mixed")
     for number, line in enumerate(path.read_text(encoding="utf8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
-        kind, roman, nepali, *_ = line.split("\t")
+        kind, roman, nepali, *rest = line.split("\t")
         typed = WORD.findall(roman)
-        accepted = [{clean(w) for w in word.split("/")} for word in WORD.findall(nepali)]
-        if len(typed) != len(accepted):
-            raise SystemExit(f"Line {number}: {len(typed)} Roman words but {len(accepted)} Nepali words")
+        answers = {0: nepali, 2: rest[0] if mixed else nepali}
+        accepted = {}
+        for mode, answer in answers.items():
+            accepted[mode] = [{clean(w) for w in word.split("/")} for word in WORD.findall(answer)]
+            if len(typed) != len(accepted[mode]):
+                raise SystemExit(f"{path.name} line {number}: {len(typed)} Roman words but "
+                                 f"{len(accepted[mode])} words in the mode {mode} answer")
         rows.append({"kind": kind, "roman": roman, "typed": typed, "accepted": accepted, "batch": path.stem})
     return rows
 
@@ -50,7 +57,8 @@ def keys(row):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--data", type=Path, nargs="+", default=sorted(HERE.glob("sentences*.tsv"), key=lambda p: (p.stem != "sentences", p.stem)))
+    parser.add_argument("--data", type=Path, nargs="+", default=sorted([*HERE.glob("sentences*.tsv"), *HERE.glob("mixed-*.tsv")],
+                                         key=lambda p: (p.stem != "sentences", p.stem)))
     parser.add_argument("--out", type=Path, default=HERE / "results.json")
     parser.add_argument("--misses", action="store_true", help="print every wrong word")
     parser.add_argument("--words", default="ma,pani", help="comma-separated Roman words to report one by one")
@@ -69,7 +77,7 @@ def main():
             for row in rows:
                 written = [clean(w) for w in WORD.findall(engine.document(row["roman"], mode)["output"])]
                 aligned = len(written) == len(row["typed"])
-                for i, (typed, accepted) in enumerate(zip(row["typed"], row["accepted"])):
+                for i, (typed, accepted) in enumerate(zip(row["typed"], row["accepted"][mode])):
                     first = aligned and written[i] in accepted
                     top = {clean(w) for w in engine.candidates(typed.lower(), mode)[:5]}
                     if typed.lower() in focus:
@@ -84,7 +92,7 @@ def main():
                     if not first:
                         misses.append({"batch": row["batch"], "kind": row["kind"], "typed": typed,
                                        "got": written[i] if aligned else None, "want": sorted(accepted)})
-                perfect = aligned and all(w in a for w, a in zip(written, row["accepted"]))
+                perfect = aligned and all(w in a for w, a in zip(written, row["accepted"][mode]))
                 for key in keys(row):
                     tally[key]["sentences"] += 1
                     tally[key]["perfect"] += perfect

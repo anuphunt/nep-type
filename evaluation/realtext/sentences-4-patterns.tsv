@@ -1,0 +1,46 @@
+# Batch 4: typing patterns. Same columns and rules as sentences.tsv.
+#
+# Added 2026-12-05, before the step 2d fixes in docs/ACCURACY_LOG.md, so those fixes are
+# measured on sentences they were not written from. The fixes target patterns seen in
+# the misses of batches 1-3: a chandrabindu nobody types (jadai for जाँदै), b typed for व,
+# ं before र, व, स (sanstha), "ye" typed for ए (gaye), and Nepali words that are also in
+# the English word list (dar, kar, man). These sentences exercise the same patterns with
+# other words, written without looking at the engine's output for them.
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. Report this batch separately.
+chat	u hasdai bhanyo	ऊ/उ हाँस्दै भन्यो
+chat	bhai khelna jadaina	भाइ खेल्न जाँदैन
+chat	ma tyaha pugdai chu	म त्यहाँ पुग्दै छु
+chat	timi kahile aaudai chau?	तिमी कहिले आउँदै छौ?
+chat	kaka ra kaki gau gaye	काका र काकी गाउँ गए
+chat	uniharu hijo aaye	उनीहरू/उनीहरु हिजो आए
+chat	mero man ramro chaina	मेरो मन राम्रो छैन
+chat	tapai kata hidnu bhayo?	तपाईं/तपाई कता हिँड्नु भयो?
+everyday	aama khana pakaudai hunuhuncha	आमा खाना पकाउँदै हुनुहुन्छ
+everyday	bachcha haru nachdai thiye	बच्चा हरू/हरु नाच्दै थिए
+everyday	didi ko bibah phagun ma huncha	दिदी को विवाह फागुन मा हुन्छ
+everyday	dai bidesh bata farkanu bhayo	दाइ विदेश बाट फर्कनु भयो
+everyday	yo samanko dam kati ho?	यो सामानको दाम कति हो?
+everyday	bajar ma pyaj ko dar badhyo	बजार मा प्याज को दर बढ्यो
+everyday	khola tarera par pugyau	खोला तरेर पार पुग्यौँ/पुग्यौं
+everyday	gau ko sadak bigreko cha	गाउँ को सडक बिग्रेको छ
+everyday	pasal bata saman lyaye	पसल बाट सामान ल्याएँ/ल्याएं
+everyday	aja ghaam lageko cha	आज घाम लागेको छ
+everyday	bihana chiso hawa chalyo	बिहान चिसो हावा चल्यो
+everyday	kukur bhukdai thiyo	कुकुर भुक्दै थियो
+formal	sarkar le naya kar lagayo	सरकार ले नयाँ कर लगायो
+formal	sanstha ko sadharan sabha sampanna bhayo	संस्था को साधारण सभा सम्पन्न भयो
+formal	samvidhan sansodhan ko prastav sansad ma pesh bhayo	संविधान संशोधन को प्रस्ताव संसद मा पेश भयो
+formal	samyukta rashtra sangh ko baithak basyo	संयुक्त राष्ट्र संघ/सङ्घ को बैठक बस्यो
+formal	bidyalaya ko bhawan nirman sampanna bhayo	विद्यालय को भवन निर्माण सम्पन्न भयो
+formal	bibhag le bisesh suchana prakashit garyo	विभाग ले विशेष सूचना प्रकाशित गर्यो
+formal	nagarik samaj le bichar gosthi ayojana garyo	नागरिक समाज ले विचार गोष्ठी आयोजना गर्यो
+formal	bigyan ra prabidhi mantralaya ko bajet badhyo	विज्ञान र प्रविधि मन्त्रालय को बजेट बढ्यो
+formal	sanchar madhyam ko bhumika mahattvapurna cha	सञ्चार/संचार माध्यम को भूमिका महत्त्वपूर्ण/महत्वपूर्ण छ
+formal	pahiro le dherai ghar bagayo	पहिरो ले धेरै घर बगायो
+formal	nirvachan ma dherai matdata sahabhagi bhaye	निर्वाचन मा धेरै मतदाता सहभागी भए
+formal	pratinidhi sabha ko baithak sthagit bhayo	प्रतिनिधि सभा को बैठक स्थगित भयो
+formal	samsthagat sudhar ko lagi samiti gathan bhayo	संस्थागत सुधार को लागि समिति गठन भयो
+formal	sanrakshit kshetra ma sikar garna nishedh cha	संरक्षित क्षेत्र मा सिकार गर्न निषेध छ
+formal	adalat le faisala sunayo	अदालत ले फैसला सुनायो
+formal	jan swasthya ko lagi naya karyakram sanchalan bhayo	जन स्वास्थ्य को लागि नयाँ कार्यक्रम सञ्चालन/संचालन भयो
