@@ -172,10 +172,10 @@
     {
       "request": {
         "op": "render",
-        "source": "mero daant dukhyo.",
+        "source": "baari ma saanp dekhiyo.",
         "mode": 0
       },
-      "expectedText": "मेरो दान्त दुख्यो।"
+      "expectedText": "बारी मा सान्प देखियो।"
     },
     {
       "request": {
@@ -336,12 +336,12 @@
       ],
       [
         "What to do when the mark is missing",
-        "Some common words come out without chandrabindu. In the current pad daant gives दान्त instead of दाँत and saanp gives सान्प instead of साँप. In our check their suggestion lists did not offer the correct form. yaha and yahan give यहाँ, but yahaan gives यहान. To keep the right spelling, copy the Devanagari word from a dictionary or from this page and paste it into the Roman box. The pad leaves Devanagari unchanged and still converts the Roman words around it.",
+        "Some common words come out without chandrabindu. In the current pad saanp gives सान्प instead of साँप, and in our check its suggestion list did not offer the correct form. daant now gives दाँत. yaha and yahan give यहाँ, but yahaan gives यहान. To keep the right spelling, copy the Devanagari word from a dictionary or from this page and paste it into the Roman box. The pad leaves Devanagari unchanged and still converts the Roman words around it.",
         {
           "examples": [
             [
-              "mero daant dukhyo.",
-              "मेरो दान्त दुख्यो।"
+              "baari ma saanp dekhiyo.",
+              "बारी मा सान्प देखियो।"
             ],
             [
               "mero दाँत dukhyo.",
@@ -503,12 +503,12 @@
       ],
       [
         "चिह्न छुटेमा के गर्ने",
-        "केही चलनचल्तीका शब्दमा चन्द्रबिन्दु आउँदैन। हालको प्याडमा daant लेख्दा दाँतको सट्टा दान्त र saanp लेख्दा साँपको सट्टा सान्प आउँछ। हाम्रो जाँचमा यिनका सुझावमा पनि सही रूप थिएन। yaha वा yahan लेख्दा यहाँ आउँछ, तर yahaan लेख्दा यहान आउँछ। सही हिज्जे राख्न शब्दकोश वा यही पेजबाट देवनागरी शब्द कपी गरेर रोमन बाकसमा पेस्ट गर्नुहोस्। प्याडले देवनागरी शब्द जस्ताको तस्तै राख्छ र वरपरका रोमन शब्द नेपालीमा बदल्छ।",
+        "केही चलनचल्तीका शब्दमा चन्द्रबिन्दु आउँदैन। हालको प्याडमा saanp लेख्दा साँपको सट्टा सान्प आउँछ, र हाम्रो जाँचमा यसको सुझावमा पनि सही रूप थिएन। daant लेख्दा भने अब दाँत आउँछ। yaha वा yahan लेख्दा यहाँ आउँछ, तर yahaan लेख्दा यहान आउँछ। सही हिज्जे राख्न शब्दकोश वा यही पेजबाट देवनागरी शब्द कपी गरेर रोमन बाकसमा पेस्ट गर्नुहोस्। प्याडले देवनागरी शब्द जस्ताको तस्तै राख्छ र वरपरका रोमन शब्द नेपालीमा बदल्छ।",
         {
           "examples": [
             [
-              "mero daant dukhyo.",
-              "मेरो दान्त दुख्यो।"
+              "baari ma saanp dekhiyo.",
+              "बारी मा सान्प देखियो।"
             ],
             [
               "mero दाँत dukhyo.",

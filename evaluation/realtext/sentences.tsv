@@ -1,0 +1,127 @@
+# Real-sentence test set for NepType. Columns: kind, Roman as typed, expected Nepali.
+#
+# Rules:
+# - Never tune the engine or the dictionary on these sentences, and never add them to engine data.
+#   They are only for measuring. Add new sentences here; do not edit answers to fit the engine.
+# - Each Roman word lines up with one Nepali word, in order. Particles typed as separate
+#   words (ma, ko, le, lai, bata, haru) stay separate in the answer.
+# - A slash inside a Nepali word lists accepted spellings, for example हरू/हरु.
+# - No English words in this version; mixed Nepali and English needs its own set.
+# - Status: written with an LLM, not yet fully checked by a Nepali reader. The formal lines
+#   marked "x-post" are the paragraph from the public comparison posted on X on 2026-12-04.
+chat	timi kaha chau?	तिमी कहाँ छौ?
+chat	ma ghar jadai chu	म घर जाँदै छु
+chat	khana khayau?	खाना खायौ?
+chat	aaja ke garne?	आज के गर्ने?
+chat	ma bholi aauchu	म भोलि आउँछु
+chat	timilai kasto cha?	तिमीलाई कस्तो छ?
+chat	malai thik cha	मलाई ठिक/ठीक छ
+chat	kati baje aaune?	कति बजे आउने?
+chat	ma ali dhilo hunchu	म अलि ढिलो हुन्छु
+chat	pani pareko cha yaha	पानी परेको छ यहाँ
+chat	timro ghar kaha ho?	तिम्रो घर कहाँ हो?
+chat	ma pasal ma chu	म पसल मा छु
+chat	aamale bolaunubhayo	आमाले बोलाउनुभयो
+chat	bhok lagyo malai	भोक लाग्यो मलाई
+chat	ek chin parkha hai	एक छिन पर्ख है
+chat	ma pugisake	म पुगिसकेँ/पुगिसकें
+chat	kaam sakiyo?	काम सकियो?
+chat	hijo kina naaeko?	हिजो किन नआएको?
+chat	dherai garmi cha aaja	धेरै गर्मी छ आज
+chat	ma sutna lageko	म सुत्न लागेको
+chat	timi kahile aauchau?	तिमी कहिले आउँछौ?
+chat	paisa pathaidinu na	पैसा पठाइदिनु न
+chat	huncha, ma garchu	हुन्छ, म गर्छु
+chat	thaha chaina malai	थाहा छैन मलाई
+chat	dai ghar ma hunuhuncha?	दाइ घर मा हुनुहुन्छ?
+chat	sanchai hunuhuncha?	सन्चै हुनुहुन्छ?
+chat	pheri bhetaula	फेरि भेटौँला/भेटौंला
+chat	chiya piune ho?	चिया पिउने हो?
+chat	ma timilai maya garchu	म तिमीलाई माया गर्छु
+chat	janmadin ko subhakamana	जन्मदिन को शुभकामना
+chat	dhanyabad sathi	धन्यवाद साथी
+chat	kehi chahincha bhane bhana	केही चाहिन्छ भने भन
+chat	ma kaam bata niskeko chu	म काम बाट निस्केको छु
+chat	bato ma dherai bhid cha	बाटो मा धेरै भिड/भीड छ
+chat	bholi bihana bhetau	भोलि बिहान भेटौँ/भेटौं
+chat	timi sanga kura garnu cha	तिमी सँग कुरा गर्नु छ
+chat	ramro sanga basa	राम्रो सँग बस
+chat	kasto ramailo bhayo hijo	कस्तो रमाइलो भयो हिजो
+chat	malai nindra lagyo	मलाई निद्रा लाग्यो
+chat	subha ratri	शुभ रात्रि/रात्री
+everyday	mero ghar kathmandu ma cha	मेरो घर काठमाडौँ/काठमाडौं मा छ
+everyday	hamro pariwar ma panch jana chan	हाम्रो परिवार मा पाँच जना छन्
+everyday	ma harek din bihana chiya khanchu	म हरेक दिन बिहान चिया खान्छु
+everyday	uni bidyalaya ma padhauchhin	उनी विद्यालय मा पढाउँछिन्
+everyday	bajar bata tarkari kinera lyau	बजार बाट तरकारी किनेर ल्याऊ
+everyday	aaja mausam ramro cha	आज मौसम राम्रो छ
+everyday	nepal ek sundar desh ho	नेपाल एक सुन्दर देश हो
+everyday	dashain ma sabai jana ghar farkanchan	दसैँ/दशैँ/दसैं/दशैं मा सबै जना घर फर्कन्छन्
+everyday	mero bhai kitab padhdai cha	मेरो भाइ किताब पढ्दै छ
+everyday	hami bholi pokhara jane chau	हामी भोलि पोखरा जाने छौँ/छौं
+everyday	yo bato dherai lamo cha	यो बाटो धेरै लामो छ
+everyday	usle malai sahayog garyo	उसले मलाई सहयोग गर्यो
+everyday	pani umalera matra piunu parcha	पानी उमालेर मात्र पिउनु पर्छ
+everyday	buwa khet ma kaam gardai hunuhuncha	बुवा खेत मा काम गर्दै हुनुहुन्छ
+everyday	aama le mitho khana pakaunu bhayo	आमा ले मिठो/मीठो खाना पकाउनु भयो
+everyday	ma nepali bhasha sikdai chu	म नेपाली भाषा सिक्दै छु
+everyday	himal herna dherai manche aauchan	हिमाल हेर्न धेरै मान्छे आउँछन्
+everyday	yo kitab ko mulya kati ho?	यो किताब को मूल्य कति हो?
+everyday	bihana chado uthnu swasthya ko lagi ramro ho	बिहान चाँडो उठ्नु स्वास्थ्य को लागि राम्रो हो
+everyday	gaun ma bijuli aayeko cha	गाउँ मा बिजुली आएको छ
+everyday	ketaketi haru chaur ma kheldai chan	केटाकेटी हरू/हरु चौर मा खेल्दै छन्
+everyday	mero sathi bidesh gayeko cha	मेरो साथी विदेश गएको छ
+everyday	hijo rati thulo pani paryo	हिजो राति ठूलो/ठुलो पानी पर्यो
+everyday	ma sanga paisa chaina	म सँग पैसा छैन
+everyday	tapai ko naam ke ho?	तपाईं/तपाई को नाम के हो?
+everyday	yaha bata bajar kati tadha cha?	यहाँ बाट बजार कति टाढा छ?
+everyday	dudh ra chini halera chiya banau	दूध/दुध र चिनी हालेर चिया बनाऊ
+everyday	uniharu sabai khusi dekhinchan	उनीहरू/उनीहरु सबै खुसी/खुशी देखिन्छन्
+everyday	pariksha najik aayo	परीक्षा नजिक आयो
+everyday	daju bhai milera basnu parcha	दाजु भाइ मिलेर बस्नु पर्छ
+everyday	ma lai tato bhat man parcha	म लाई तातो भात मन पर्छ
+everyday	ghar ko chhana bata pani chuhincha	घर को छाना बाट पानी चुहिन्छ
+everyday	nadi ko pani chiso cha	नदी को पानी चिसो छ
+everyday	kukur le rati bhari bhukyo	कुकुर ले राति भरि भुक्यो
+everyday	sabai lai mero namaskar	सबै लाई मेरो नमस्कार
+everyday	tihar ma didi le tika lagaidinu huncha	तिहार मा दिदी ले टीका/टिका लगाइदिनु हुन्छ
+everyday	kisan le dhan ropdai chan	किसान ले धान रोप्दै छन्
+everyday	aspatal ma dherai birami thiye	अस्पताल मा धेरै बिरामी थिए
+everyday	samay mai kaam sakaunu parcha	समय मै काम सकाउनु पर्छ
+everyday	jado mahina ma nyano luga lagaunu	जाडो महिना मा न्यानो लुगा लगाउनु
+formal	Shraddheya adhyakshya mahodaya, aaja ko yes vishishta goshthi ma upasthit sampurna vidwan varga, pradhyapak, ra jigyasu shrota haru ma mero hridayadekhi nai aabhar vyakta garna chahanchu.	श्रद्धेय अध्यक्ष महोदय/महोदया, आज को यस विशिष्ट गोष्ठी मा उपस्थित सम्पूर्ण विद्वान वर्ग, प्राध्यापक, र जिज्ञासु श्रोता हरू/हरु मा मेरो हृदयदेखि नै आभार व्यक्त गर्न चाहन्छु।	x-post
+formal	Prakritik saundarya le bharipurna hamro rashtra ma sanskritik vividhata, aithihasik sampada, ra bhashik samriddhi ko samrakshan garnu hami sabaiko param kartavya ho.	प्राकृतिक सौन्दर्य ले भरिपूर्ण हाम्रो राष्ट्र मा सांस्कृतिक/साँस्कृतिक विविधता, ऐतिहासिक सम्पदा, र भाषिक समृद्धि को संरक्षण गर्नु हामी सबैको परम कर्तव्य हो।	x-post
+formal	Yadyapi, adhunikikaran ra vaishwikaran ko prabhav le hamra paramparagat mulyamanyata, riti-thiti, ra maulik pahichan ma sankat utpanna bhayeko chha.	यद्यपि, आधुनिकीकरण र वैश्वीकरण को प्रभाव ले हाम्रा परम्परागत मूल्यमान्यता, रीति/रिति-थिति, र मौलिक पहिचान मा सङ्कट/संकट उत्पन्न भएको छ।	x-post
+formal	Tyasaile, vaigyanik anusandhan, pravidhik vikas, ra naitik shiksha ko samanwaya garera matrai hamile samriddha, sushil, ra atmanirbhar samaj ko nirman garna sakchhaun.	त्यसैले, वैज्ञानिक अनुसन्धान, प्राविधिक विकास, र नैतिक शिक्षा को समन्वय गरेर मात्रै हामीले समृद्ध, सुशील/सुशिल, र आत्मनिर्भर समाज को निर्माण गर्न सक्छौँ/सक्छौं।	x-post
+formal	sarkar le naya niti ghoshana gareko cha	सरकार ले नयाँ नीति घोषणा गरेको छ
+formal	pradhanmantri le rashtra ko nam ma sambodhan garnubhayo	प्रधानमन्त्री ले राष्ट्र को नाम मा सम्बोधन गर्नुभयो
+formal	shiksha kshetra ma sudhar aawashyak cha	शिक्षा क्षेत्र मा सुधार आवश्यक छ
+formal	nepal ko arthatantra krishi ma nirbhar cha	नेपाल को अर्थतन्त्र कृषि मा निर्भर छ
+formal	sambidhan le nagarik ko adhikar surakshit gareko cha	संविधान ले नागरिक को अधिकार सुरक्षित गरेको छ
+formal	jalvayu parivartan le himali kshetra ma asar pareko cha	जलवायु परिवर्तन ले हिमाली क्षेत्र मा असर परेको छ
+formal	swasthya sewa sabai nagarik ko pahunch ma hunuparcha	स्वास्थ्य सेवा सबै नागरिक को पहुँच मा हुनुपर्छ
+formal	bidyarthi haru le anushasan palana garnuparcha	विद्यार्थी हरू/हरु ले अनुशासन पालना गर्नुपर्छ
+formal	nirvachan aayog le matdata namavali adyavadhik gareko cha	निर्वाचन आयोग ले मतदाता नामावली अद्यावधिक गरेको छ
+formal	paryatan udyog le rojgari srijana garcha	पर्यटन उद्योग ले रोजगारी सिर्जना/सृजना गर्छ
+formal	samajik sanjal ko prayog badhdai gaeko cha	सामाजिक सञ्जाल/संजाल को प्रयोग बढ्दै गएको छ
+formal	sarvochcha adalat le faisala sunayo	सर्वोच्च अदालत ले फैसला सुनायो
+formal	bikas nirman ka kaam samay mai sampanna hunuparcha	विकास निर्माण का काम समय मै सम्पन्न हुनुपर्छ
+formal	mahila sashaktikaran samaj ko aawashyakta ho	महिला सशक्तीकरण/सशक्तिकरण समाज को आवश्यकता हो
+formal	bhrashtachar niyantran sarkar ko pramukh dayitwa ho	भ्रष्टाचार नियन्त्रण सरकार को प्रमुख दायित्व हो
+formal	vishwavidyalaya le anusandhan lai prathamikta dinuparcha	विश्वविद्यालय ले अनुसन्धान लाई प्राथमिकता दिनुपर्छ
+formal	sanskriti hamro pahichan ko aadhar ho	संस्कृति हाम्रो पहिचान को आधार हो
+formal	vatavaran samrakshan sabai ko jimmewari ho	वातावरण संरक्षण सबै को जिम्मेवारी हो
+formal	yuva pusta desh ko bhavishya ho	युवा पुस्ता देश को भविष्य हो
+formal	antarrashtriya sambandha majbut banaunu jaruri cha	अन्तर्राष्ट्रिय सम्बन्ध मजबुत/मजबूत बनाउनु जरुरी/जरूरी छ
+formal	prakritik prakop bata bachna purva tayari chahincha	प्राकृतिक प्रकोप बाट बच्न पूर्व तयारी चाहिन्छ
+formal	sanghiya sansad ko baithak aaja basdai cha	सङ्घीय/संघीय संसद को बैठक आज बस्दै छ
+formal	arthik vriddhi dar ghateko cha	आर्थिक वृद्धि दर घटेको छ
+formal	sahitya le samaj ko yatharth jhalkaucha	साहित्य ले समाज को यथार्थ झल्काउँछ
+formal	itihas bata hamile dherai kura sikna sakchau	इतिहास बाट हामीले धेरै कुरा सिक्न सक्छौँ/सक्छौं
+formal	pratibedan anusar berojgari samasya badheko cha	प्रतिवेदन अनुसार बेरोजगारी समस्या बढेको छ
+formal	loktantra ma janata sarvabhaum hunchan	लोकतन्त्र मा जनता सार्वभौम हुन्छन्
+formal	vigyan ra prabidhi le jivan sahaj banaeko cha	विज्ञान र प्रविधि ले जीवन सहज बनाएको छ
+formal	karyakram ko uddeshya jan chetana failaunu ho	कार्यक्रम को उद्देश्य जन चेतना फैलाउनु हो
+formal	dharmik sahishnuta nepali samaj ko visheshta ho	धार्मिक सहिष्णुता नेपाली समाज को विशेषता हो
+formal	mantralaya le suchana jari gareko cha	मन्त्रालय ले सूचना जारी गरेको छ
+formal	sampurna nagarik lai hardik shubhakamana	सम्पूर्ण नागरिक लाई हार्दिक शुभकामना

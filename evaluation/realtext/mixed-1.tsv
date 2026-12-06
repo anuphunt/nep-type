@@ -1,0 +1,41 @@
+# Mixed Nepali and English, batch 1. Columns: kind, Roman as typed, expected output in
+# mixed mode (Nepali + EN, the default), expected output in All Nepali mode.
+#
+# In mixed mode an English word should stay in Roman letters and a Nepali word should be
+# written in Nepali. In All Nepali mode every word is written in Nepali; English words
+# are given their usual Nepali spelling, with common variants after a slash.
+# Same rules as sentences.tsv: never tune on these lines or add them to engine data.
+# Added 2026-12-05 (step 4 of docs/ACCURACY_PLAN.md), before the step 2d change to how
+# mixed mode decides between English and Nepali, so that change is measured here too.
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. The All Nepali spellings of English words are the least certain part.
+mixed	aaja office ma meeting cha	आज office मा meeting छ	आज अफिस मा मिटिङ छ
+mixed	ma late hunchu sorry	म late हुन्छु sorry	म लेट हुन्छु सरी/सरि/सोरी
+mixed	mero phone ko battery sakiyo	मेरो phone को battery सकियो	मेरो फोन को ब्याट्री/ब्याट्रि सकियो
+mixed	bholi exam cha ani padhna baki cha	भोलि exam छ अनि पढ्न बाँकी छ	भोलि एक्जाम/इक्जाम छ अनि पढ्न बाँकी छ
+mixed	timi party ma aauchau?	तिमी party मा आउँछौ?	तिमी पार्टी मा आउँछौ?
+mixed	yo video share gara	यो video share गर	यो भिडियो सेयर/शेयर गर
+mixed	aaja class cancel bhayo	आज class cancel भयो	आज क्लास क्यान्सिल भयो
+mixed	ma bus ma chu	म bus मा छु	म बस मा छु
+mixed	coffee khana jaau	coffee खान जाऊ/जाउ	कफी खान जाऊ/जाउ
+mixed	project ko deadline bholi ho	project को deadline भोलि हो	प्रोजेक्ट को डेडलाइन भोलि हो
+mixed	mero laptop slow bhayo	मेरो laptop slow भयो	मेरो ल्यापटप स्लो भयो
+mixed	please malai call gara	please मलाई call गर	प्लिज मलाई कल गर
+mixed	internet chaliraheko chaina	internet चलिरहेको छैन	इन्टरनेट चलिरहेको छैन
+mixed	birthday ko lagi cake kinyau?	birthday को लागि cake किन्यौ?	बर्थडे को लागि केक किन्यौ?
+mixed	school ko bag kaha cha?	school को bag कहाँ छ?	स्कुल को ब्याग कहाँ छ?
+mixed	ok bholi bhetaula	ok भोलि भेटौँला/भेटौंला	ओके भोलि भेटौँला/भेटौंला
+mixed	thank you dai	thank you दाइ	थ्याङ्क/थ्यांक यु दाइ
+mixed	movie herna jaane plan cha	movie हेर्न जाने plan छ	मुभी हेर्न जाने प्लान छ
+mixed	salary aayo ki nai?	salary आयो कि नाइँ/नाई?	सेलरी/सालरी आयो कि नाइँ/नाई?
+mixed	team le match jityo	team ले match जित्यो	टिम ले म्याच जित्यो
+mixed	message pathaideu na	message पठाइदेऊ/पठाइदेउ न	म्यासेज पठाइदेऊ/पठाइदेउ न
+mixed	password birsiye	password बिर्सिएँ/बिर्सिएं	पासवर्ड बिर्सिएँ/बिर्सिएं
+mixed	online class ma join gara	online class मा join गर	अनलाइन क्लास मा जोइन/ज्वाइन गर
+mixed	room ko light nibhaideu	room को light निभाइदेऊ/निभाइदेउ	रुम को लाइट निभाइदेऊ/निभाइदेउ
+mixed	hospital ma check up garna gaye	hospital मा check up गर्न गएँ/गएं/गए	अस्पताल/हस्पिटल मा चेक अप गर्न गएँ/गएं/गए
+mixed	weekend ma ghar jane	weekend मा घर जाने	विकेन्ड मा घर जाने
+mixed	boss le report magyo	boss ले report माग्यो	बस ले रिपोर्ट माग्यो
+mixed	yo photo ramro aayo	यो photo राम्रो आयो	यो फोटो राम्रो आयो
+mixed	ma ready chu	म ready छु	म रेडी/रेडि छु
+mixed	kati baje ko flight ho?	कति बजे को flight हो?	कति बजे को फ्लाइट हो?

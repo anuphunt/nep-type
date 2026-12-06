@@ -1,0 +1,23 @@
+Trusted Nepali word-frequency list (engine/data/trusted-words.*)
+
+Source: Nepali Wikipedia (https://ne.wikipedia.org), article namespace, from the dump
+newiki-20261201-pages-articles.xml.bz2
+(https://dumps.wikimedia.org/newiki/20261201/), SHA-1
+3df9c383451ca0d277b377c7efef7c2509d63d4b.
+
+Authors: Nepali Wikipedia contributors.
+Licence of the source text: Creative Commons Attribution-ShareAlike 4.0 International
+(CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/.
+
+What NepType ships: only a list of single word forms with how often each appears
+(no sentences or passages), built by scripts/build-trusted-wordlist.py. This derived
+list is distributed under CC BY-SA 4.0 with this attribution. The licence allows
+commercial use. The share-alike condition applies to the list itself, not to the rest
+of the app.
+
+Changes made: markup, tables, references and templates removed; text split into
+Devanagari words; Unicode NFC normalisation; joiners removed; counts kept for words seen
+at least the minimum number of times recorded in the list's header.
+
+Neither NepType test set (evaluation/realtext, evaluation/nepalipi) was used to build or
+filter this list.

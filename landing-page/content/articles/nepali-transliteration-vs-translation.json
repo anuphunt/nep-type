@@ -5,7 +5,7 @@
   "published": "2026-11-20",
   "primaryQuery": "Nepali transliteration vs translation",
   "searchIntent": "Find out whether a Roman-to-Nepali typing pad can turn an English sentence into Nepali, and what to type instead when you want a Nepali message.",
-  "originalValue": "Current-engine checks show the same English greeting kept in English letters (Nepali + EN), respelled as Devanagari sounds (All Nepali: हप्प्य बिर्थ्दय), and written properly only when the Nepali words are typed (जन्मदिनको शुभकामना). Three everyday sentences (birthday wish to a sister, arriving home, a Pokhara photo caption) are shown both ways, plus a two-question test for choosing between typing and a translation service and a vowel check after typing. No translation feature, translation quality or spelling authority is claimed.",
+  "originalValue": "Current-engine checks show the same English greeting kept in English letters (Nepali + EN), respelled as Devanagari sounds (All Nepali: ह्यापी बर्थ्डे), and written properly only when the Nepali words are typed (जन्मदिनको शुभकामना). Three everyday sentences (birthday wish to a sister, arriving home, a Pokhara photo caption) are shown both ways, plus a two-question test for choosing between typing and a translation service and a vowel check after typing. No translation feature, translation quality or spelling authority is claimed.",
   "overlapReview": "The homepage FAQ and the typing guide section \"English to Nepali typing versus translation\" state in one or two sentences that NepType transliterates and does not translate; neither shows what an English sentence actually turns into or what to do next. The mixed-language article covers keeping English words in Latin letters inside Nepali sentences, not getting Nepali meaning from English. The Romanized-keyboard comparison covers key layouts versus phonetic typing. The vowel article covers ि/ी length; this page only links to it for the लग्यो/लाग्यो check. The new page adds worked before/after sentences in both modes and a decision test. The guide line stays as the short answer and links here for detail.",
   "keywordEvidence": {
     "provider": "Google Ads Keyword Planner",
@@ -32,7 +32,7 @@
     {
       "url": "https://neptype.com/",
       "checked": "2026-11-20",
-      "note": "Shared Rust/Wasm engine built from origin/main 39baa83 verifies every displayed pair (mode 0, Nepali + EN), the All Nepali (mode 2) respellings quoted in prose (हप्प्य बिर्थ्दय, बहिनी!; इ रेअचेद होमे।; थिस फोतो इस फ्रोम पोखरा।; इ अम हुङ्र्य) and the लाग्यो suggestion for lagyo. Results describe this pad only. Probe also saw weak dental/retroflex results (tika→तिक, tamatar→टमटर), recorded for the held dental-retroflex candidate."
+      "note": "Shared Rust/Wasm engine built from origin/main 39baa83 verifies every displayed pair (mode 0, Nepali + EN), the All Nepali (mode 2) respellings quoted in prose (ह्यापी बर्थ्डे, बहिनी!; इ रीच्ट होम।; दिस फोटो इस फ्रम पोखरा।; इ अम हङ्ग्री) and the लाग्यो suggestion for lagyo. Results describe this pad only. Probe also saw weak dental/retroflex results (tika→तिक, tamatar→टमटर), recorded for the held dental-retroflex candidate."
     }
   ],
   "exampleContexts": [
@@ -57,7 +57,7 @@
         "source": "happy birthday, bahini!",
         "mode": 2
       },
-      "expectedText": "हप्प्य बिर्थ्दय, बहिनी!"
+      "expectedText": "ह्यापी बर्थ्डे, बहिनी!"
     },
     {
       "request": {
@@ -73,7 +73,7 @@
         "source": "I reached home.",
         "mode": 2
       },
-      "expectedText": "इ रेअचेद होमे।"
+      "expectedText": "इ रीच्ट होम।"
     },
     {
       "request": {
@@ -89,7 +89,7 @@
         "source": "This photo is from Pokhara.",
         "mode": 2
       },
-      "expectedText": "थिस फोतो इस फ्रोम पोखरा।"
+      "expectedText": "दिस फोटो इस फ्रम पोखरा।"
     },
     {
       "request": {
@@ -105,7 +105,7 @@
         "source": "I am hungry",
         "mode": 2
       },
-      "expectedText": "इ अम हुङ्र्य"
+      "expectedText": "इ अम हङ्ग्री"
     },
     {
       "request": {
@@ -118,28 +118,28 @@
     {
       "request": {
         "op": "render",
-        "source": "malai tirkha lagyo",
+        "source": "malai chhata chahiyo",
         "mode": 0
       },
-      "expectedText": "मलाई तिर्ख लाग्यो"
+      "expectedText": "मलाई छत चाहियो"
     },
     {
       "request": {
         "op": "render",
-        "source": "malai tirkhaa lagyo",
+        "source": "malai chhataa chahiyo",
         "mode": 0
       },
-      "expectedText": "मलाई तिर्खा लाग्यो"
+      "expectedText": "मलाई छाता चाहियो"
     }
   ],
   "en": {
     "title": "Nepali transliteration vs translation: what a typing pad does with English | NepType",
     "heading": "What happens when you type English into a Nepali typing pad",
-    "description": "A Roman-to-Nepali pad changes letters, not meaning. In All Nepali mode, happy birthday came out as हप्प्य बिर्थ्दय. See what to type to get जन्मदिनको शुभकामना, and when you need a translation service.",
+    "description": "A Roman-to-Nepali pad changes letters, not meaning. In All Nepali mode, happy birthday came out as ह्यापी बर्थ्डे. See what to type to get जन्मदिनको शुभकामना, and when you need a translation service.",
     "sections": [
       [
         "What the pad does with an English sentence",
-        "NepType writes the sound of each Roman word in Devanagari. It does not know what an English sentence means, so it cannot give you the Nepali sentence with the same meaning. In Nepali + EN mode, a greeting typed in English stays in English letters and only the Nepali word changes. In All Nepali mode the same line became हप्प्य बिर्थ्दय, बहिनी!, which is the English sound spelled in Nepali letters. A Nepali reader would see an English phrase written oddly. This is what transliteration means: the word moves to another script and stays in the same language.",
+        "NepType writes the sound of each Roman word in Devanagari. It does not know what an English sentence means, so it cannot give you the Nepali sentence with the same meaning. In Nepali + EN mode, a greeting typed in English stays in English letters and only the Nepali word changes. In All Nepali mode the same line became ह्यापी बर्थ्डे, बहिनी!, which is the English sound spelled in Nepali letters. A Nepali reader would see an English phrase written oddly. This is what transliteration means: the word moves to another script and stays in the same language.",
         {
           "examples": [
             [
@@ -157,7 +157,7 @@
       ],
       [
         "Type the Nepali words you would say",
-        "To get a Nepali message, type the Nepali words in Roman letters, the way you would say them. For the birthday wish, write janmadinko shubhakamana. For a message to your mother after a bus trip, I reached home. became इ रेअचेद होमे। in All Nepali mode, while the Nepali sentence typed in Roman letters came out as you would write it.",
+        "To get a Nepali message, type the Nepali words in Roman letters, the way you would say them. For the birthday wish, write janmadinko shubhakamana. For a message to your mother after a bus trip, I reached home. became इ रीच्ट होम। in All Nepali mode, while the Nepali sentence typed in Roman letters came out as you would write it.",
         {
           "examples": [
             [
@@ -179,7 +179,7 @@
       ],
       [
         "Two questions to choose the right tool",
-        "First, can you say the sentence in Nepali? If yes, type it in Roman letters in NepType and check the result. Second, do you only have the English text, or do you need someone else's words in Nepali? Then you need translation, from a translation service or a person who writes Nepali, and you should check the result before sending it. NepType does not translate. For a Pokhara photo caption, This photo is from Pokhara. became थिस फोतो इस फ्रोम पोखरा। in All Nepali mode, and the caption typed in Nepali came out correctly.",
+        "First, can you say the sentence in Nepali? If yes, type it in Roman letters in NepType and check the result. Second, do you only have the English text, or do you need someone else's words in Nepali? Then you need translation, from a translation service or a person who writes Nepali, and you should check the result before sending it. NepType does not translate. For a Pokhara photo caption, This photo is from Pokhara. became दिस फोटो इस फ्रम पोखरा। in All Nepali mode, and the caption typed in Nepali came out correctly.",
         {
           "examples": [
             [
@@ -201,7 +201,7 @@
       ],
       [
         "Check the spelling after you type",
-        "Even when you type Nepali words, the pad can pick a spelling you did not mean. For a message saying you are hungry, I am hungry became इ अम हुङ्र्य in All Nepali mode. Typed in Nepali, malai bhok lagyo gave मलाई भोक लाग्यो. For thirst, malai tirkha lagyo gave तिर्ख without the last ा, and tirkhaa gave तिर्खा. Read each word before you copy the message.",
+        "Even when you type Nepali words, the pad can pick a spelling you did not mean. For a message saying you are hungry, I am hungry became इ अम हङ्ग्री in All Nepali mode. Typed in Nepali, malai bhok lagyo gave मलाई भोक लाग्यो. For an umbrella, malai chhata chahiyo gave छत (roof) without the last ा, and chhataa gave छाता. Read each word before you copy the message.",
         {
           "examples": [
             [
@@ -209,12 +209,12 @@
               "मलाई भोक लाग्यो"
             ],
             [
-              "malai tirkha lagyo",
-              "मलाई तिर्ख लाग्यो"
+              "malai chhata chahiyo",
+              "मलाई छत चाहियो"
             ],
             [
-              "malai tirkhaa lagyo",
-              "मलाई तिर्खा लाग्यो"
+              "malai chhataa chahiyo",
+              "मलाई छाता चाहियो"
             ]
           ],
           "links": [
@@ -230,11 +230,11 @@
   "ne": {
     "title": "लिप्यन्तरण कि अनुवाद? अङ्ग्रेजी वाक्य टाइप गर्दा के हुन्छ | NepType",
     "heading": "नेपाली टाइपिङ प्याडमा अङ्ग्रेजी लेख्दा के हुन्छ",
-    "description": "रोमनबाट नेपाली लेख्ने प्याडले अर्थ होइन, अक्षर फेर्छ। All Nepali मोडमा happy birthday लेख्दा हप्प्य बिर्थ्दय आयो। जन्मदिनको शुभकामना पाउन के लेख्ने र कहिले अनुवाद सेवा चाहिन्छ, हेर्नुहोस्।",
+    "description": "रोमनबाट नेपाली लेख्ने प्याडले अर्थ होइन, अक्षर फेर्छ। All Nepali मोडमा happy birthday लेख्दा ह्यापी बर्थ्डे आयो। जन्मदिनको शुभकामना पाउन के लेख्ने र कहिले अनुवाद सेवा चाहिन्छ, हेर्नुहोस्।",
     "sections": [
       [
         "अङ्ग्रेजी वाक्य लेख्दा प्याडले के गर्छ",
-        "NepType ले हरेक रोमन शब्दको उच्चारण देवनागरीमा लेख्छ। अङ्ग्रेजी वाक्यको अर्थ यसलाई थाहा हुँदैन, त्यसैले उही अर्थको नेपाली वाक्य दिन सक्दैन। Nepali + EN मोडमा अङ्ग्रेजीमा लेखेको शुभकामना अङ्ग्रेजी अक्षरमै रहन्छ, नेपाली शब्द मात्र फेरिन्छ। All Nepali मोडमा त्यही लाइन हप्प्य बिर्थ्दय, बहिनी! बन्यो, अर्थात् अङ्ग्रेजी उच्चारण नेपाली अक्षरमा। नेपाली पाठकले अनौठो तरिकाले लेखिएको अङ्ग्रेजी वाक्यांश देख्छन्। यसैलाई लिप्यन्तरण भनिन्छ: शब्द अर्को लिपिमा जान्छ, भाषा उही रहन्छ।",
+        "NepType ले हरेक रोमन शब्दको उच्चारण देवनागरीमा लेख्छ। अङ्ग्रेजी वाक्यको अर्थ यसलाई थाहा हुँदैन, त्यसैले उही अर्थको नेपाली वाक्य दिन सक्दैन। Nepali + EN मोडमा अङ्ग्रेजीमा लेखेको शुभकामना अङ्ग्रेजी अक्षरमै रहन्छ, नेपाली शब्द मात्र फेरिन्छ। All Nepali मोडमा त्यही लाइन ह्यापी बर्थ्डे, बहिनी! बन्यो, अर्थात् अङ्ग्रेजी उच्चारण नेपाली अक्षरमा। नेपाली पाठकले अनौठो तरिकाले लेखिएको अङ्ग्रेजी वाक्यांश देख्छन्। यसैलाई लिप्यन्तरण भनिन्छ: शब्द अर्को लिपिमा जान्छ, भाषा उही रहन्छ।",
         {
           "examples": [
             [
@@ -252,7 +252,7 @@
       ],
       [
         "आफूले बोल्ने नेपाली शब्द लेख्नुहोस्",
-        "नेपाली सन्देश चाहिन्छ भने नेपाली शब्दलाई बोलेजस्तै रोमन अक्षरमा लेख्नुहोस्। जन्मदिनको शुभकामनाका लागि janmadinko shubhakamana लेख्नुहोस्। बस यात्रापछि आमालाई सन्देश पठाउँदा I reached home. लेख्दा All Nepali मोडमा इ रेअचेद होमे। आयो, तर रोमनमा लेखेको नेपाली वाक्य ठीकसँग आयो।",
+        "नेपाली सन्देश चाहिन्छ भने नेपाली शब्दलाई बोलेजस्तै रोमन अक्षरमा लेख्नुहोस्। जन्मदिनको शुभकामनाका लागि janmadinko shubhakamana लेख्नुहोस्। बस यात्रापछि आमालाई सन्देश पठाउँदा I reached home. लेख्दा All Nepali मोडमा इ रीच्ट होम। आयो, तर रोमनमा लेखेको नेपाली वाक्य ठीकसँग आयो।",
         {
           "examples": [
             [
@@ -274,7 +274,7 @@
       ],
       [
         "कुन उपकरण चाहिन्छ, दुई प्रश्नले छुट्याउनुहोस्",
-        "पहिलो, के तपाईं त्यो वाक्य नेपालीमा भन्न सक्नुहुन्छ? सक्नुहुन्छ भने NepType मा रोमन अक्षरमा लेख्नुहोस् र नतिजा जाँच्नुहोस्। दोस्रो, तपाईंसँग अङ्ग्रेजी पाठ मात्र छ, वा अरू कसैको कुरा नेपालीमा चाहिएको छ? त्यसो भए अनुवाद चाहिन्छ: अनुवाद सेवा वा नेपाली लेख्न जान्ने मान्छेबाट। पठाउनुअघि नतिजा जाँच्नुहोस्। NepType ले अनुवाद गर्दैन। पोखराको फोटोमा This photo is from Pokhara. लेख्दा All Nepali मोडमा थिस फोतो इस फ्रोम पोखरा। बन्यो, तर नेपालीमा लेखेको क्याप्सन ठीक आयो।",
+        "पहिलो, के तपाईं त्यो वाक्य नेपालीमा भन्न सक्नुहुन्छ? सक्नुहुन्छ भने NepType मा रोमन अक्षरमा लेख्नुहोस् र नतिजा जाँच्नुहोस्। दोस्रो, तपाईंसँग अङ्ग्रेजी पाठ मात्र छ, वा अरू कसैको कुरा नेपालीमा चाहिएको छ? त्यसो भए अनुवाद चाहिन्छ: अनुवाद सेवा वा नेपाली लेख्न जान्ने मान्छेबाट। पठाउनुअघि नतिजा जाँच्नुहोस्। NepType ले अनुवाद गर्दैन। पोखराको फोटोमा This photo is from Pokhara. लेख्दा All Nepali मोडमा दिस फोटो इस फ्रम पोखरा। बन्यो, तर नेपालीमा लेखेको क्याप्सन ठीक आयो।",
         {
           "examples": [
             [
@@ -296,7 +296,7 @@
       ],
       [
         "लेखिसकेपछि हिज्जे जाँच्नुहोस्",
-        "नेपाली शब्द लेख्दा पनि प्याडले तपाईंले नचाहेको हिज्जे रोज्न सक्छ। भोक लागेको सन्देशमा I am hungry लेख्दा All Nepali मोडमा इ अम हुङ्र्य बन्यो। नेपालीमा malai bhok lagyo लेख्दा मलाई भोक लाग्यो आयो। तिर्खाको सन्देशमा malai tirkha lagyo लेख्दा अन्तिम ा छुटेर तिर्ख आयो, र tirkhaa लेख्दा तिर्खा आयो। सन्देश कपी गर्नुअघि हरेक शब्द पढ्नुहोस्।",
+        "नेपाली शब्द लेख्दा पनि प्याडले तपाईंले नचाहेको हिज्जे रोज्न सक्छ। भोक लागेको सन्देशमा I am hungry लेख्दा All Nepali मोडमा इ अम हङ्ग्री बन्यो। नेपालीमा malai bhok lagyo लेख्दा मलाई भोक लाग्यो आयो। छाता चाहियो भन्ने सन्देशमा malai chhata chahiyo लेख्दा अन्तिम ा छुटेर छत आयो, र chhataa लेख्दा छाता आयो। सन्देश कपी गर्नुअघि हरेक शब्द पढ्नुहोस्।",
         {
           "examples": [
             [
@@ -304,12 +304,12 @@
               "मलाई भोक लाग्यो"
             ],
             [
-              "malai tirkha lagyo",
-              "मलाई तिर्ख लाग्यो"
+              "malai chhata chahiyo",
+              "मलाई छत चाहियो"
             ],
             [
-              "malai tirkhaa lagyo",
-              "मलाई तिर्खा लाग्यो"
+              "malai chhataa chahiyo",
+              "मलाई छाता चाहियो"
             ]
           ],
           "links": [

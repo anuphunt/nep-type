@@ -72,10 +72,10 @@
     {
       "request": {
         "op": "render",
-        "source": "yatra ramailo bhayo.",
+        "source": "gana mitho thiyo.",
         "mode": 0
       },
-      "expectedText": "यत्र रमाइलो भयो।"
+      "expectedText": "गान मिठो थियो।"
     },
     {
       "request": {
@@ -88,10 +88,10 @@
     {
       "request": {
         "op": "render",
-        "source": "yaatraa ramailo bhayo.",
+        "source": "gaanaa mitho thiyo.",
         "mode": 0
       },
-      "expectedText": "यात्रा रमाइलो भयो।"
+      "expectedText": "गाना मिठो थियो।"
     },
     {
       "request": {
@@ -104,18 +104,18 @@
     {
       "request": {
         "op": "render",
-        "source": "bato lamo thiyo. bihana himal ramro dekhiyo.\npani chiso thiyo. didi pani aaunubhayo. yatra ramailo bhayo.",
+        "source": "bato lamo thiyo. bihana himal ramro dekhiyo.\npani chiso thiyo. didi pani aaunubhayo. gana mitho thiyo.",
         "mode": 0
       },
-      "expectedText": "बाटो लामो थियो। बिहान हिमाल राम्रो देखियो।\nपनि चिसो थियो। दिदी पनि आउनुभयो। यत्र रमाइलो भयो।"
+      "expectedText": "बाटो लामो थियो। बिहान हिमाल राम्रो देखियो।\nपनि चिसो थियो। दिदी पनि आउनुभयो। गान मिठो थियो।"
     },
     {
       "request": {
         "op": "render",
-        "source": "bato dherai lamo thiyo. bihana himal ramro dekhiyo.\npani chiso thiyo. didi pani aaunubhayo. yaatraa ramailo bhayo.",
+        "source": "bato dherai lamo thiyo. bihana himal ramro dekhiyo.\npani chiso thiyo. didi pani aaunubhayo. gaanaa mitho thiyo.",
         "mode": 0
       },
-      "expectedText": "बाटो धेरै लामो थियो। बिहान हिमाल राम्रो देखियो।\nपनि चिसो थियो। दिदी पनि आउनुभयो। यात्रा रमाइलो भयो।"
+      "expectedText": "बाटो धेरै लामो थियो। बिहान हिमाल राम्रो देखियो।\nपनि चिसो थियो। दिदी पनि आउनुभयो। गाना मिठो थियो।"
     },
     {
       "request": {
@@ -142,7 +142,7 @@
     "sections": [
       [
         "Correct the Roman letters where the mistake is",
-        "To fix one word in a long draft, click in the Roman box where the mistake is and correct the letters. The Nepali box follows each change. A spelling you picked from the suggestions stays in place while you edit other words, and is reset only when you change the letters of that word itself. Take a two-line travel note with three problems: the first sentence is missing dherai, pani chiso thiyo. came out with पनि where पानी was meant, and yatra gave यत्र.",
+        "To fix one word in a long draft, click in the Roman box where the mistake is and correct the letters. The Nepali box follows each change. A spelling you picked from the suggestions stays in place while you edit other words, and is reset only when you change the letters of that word itself. Take a two-line travel note with three problems: the first sentence is missing dherai, pani chiso thiyo. came out with पनि where पानी was meant, and gana gave गान (an anthem) where गाना (a song) was meant.",
         {
           "examples": [
             [
@@ -154,8 +154,8 @@
               "पनि चिसो थियो।"
             ],
             [
-              "yatra ramailo bhayo.",
-              "यत्र रमाइलो भयो।"
+              "gana mitho thiyo.",
+              "गान मिठो थियो।"
             ]
           ],
           "links": [
@@ -168,12 +168,12 @@
       ],
       [
         "Repair a two-line travel note",
-        "Type the note as two lines. First line: bato lamo thiyo. bihana himal ramro dekhiyo. Second line: pani chiso thiyo. didi pani aaunubhayo. yatra ramailo bhayo. Then make these edits.",
+        "Type the note as two lines. First line: bato lamo thiyo. bihana himal ramro dekhiyo. Second line: pani chiso thiyo. didi pani aaunubhayo. gana mitho thiyo. Then make these edits.",
         {
           "steps": [
             "Click just before lamo in the Roman box and type dherai and a space. The sentence becomes बाटो धेरै लामो थियो।.",
             "Click the पनि that begins the second line, in either box. The suggestions under the Roman box show पनि, पानी and other spellings. Click पानी. Only that word changes; didi pani aaunubhayo. keeps its पनि.",
-            "Select yatra in the Roman box and type yaatraa. यत्र becomes यात्रा, and पानी is still in place.",
+            "Select gana in the Roman box and type gaanaa. गान becomes गाना, and पानी is still in place.",
             "Press Copy text. Both lines are copied with the line break between them."
           ],
           "examples": [
@@ -186,8 +186,8 @@
               "दिदी पनि आउनुभयो।"
             ],
             [
-              "yaatraa ramailo bhayo.",
-              "यात्रा रमाइलो भयो।"
+              "gaanaa mitho thiyo.",
+              "गाना मिठो थियो।"
             ]
           ],
           "links": [
@@ -196,7 +196,7 @@
               "/typing-guide/"
             ],
             [
-              "Why yatra needs aa: the long आ in Roman input",
+              "Why some words need aa: the long आ in Roman input",
               "/articles/nepali-aa-long-vowel-roman-input/"
             ]
           ]
@@ -241,7 +241,7 @@
     "sections": [
       [
         "गल्ती भएकै ठाउँमा रोमन अक्षर सच्याउनुहोस्",
-        "लामो मस्यौदाको एउटा शब्द सच्याउन रोमन बाकसमा गल्ती भएकै ठाउँमा क्लिक गरेर अक्षर सच्याउनुहोस्। नेपाली बाकस हरेक परिवर्तनसँगै बदलिन्छ। सुझावबाट रोजेको हिज्जे अरू शब्द सम्पादन गर्दा जस्ताको तस्तै रहन्छ; त्यही शब्दका अक्षर फेर्दा मात्र हट्छ। दुई लाइनको एउटा यात्रा टिपोट लिऔँ, जसमा तीन समस्या छन्: पहिलो वाक्यमा dherai छुटेको छ, pani chiso thiyo. मा पानी हुनुपर्नेमा पनि आयो, र yatra लेख्दा यत्र आयो।",
+        "लामो मस्यौदाको एउटा शब्द सच्याउन रोमन बाकसमा गल्ती भएकै ठाउँमा क्लिक गरेर अक्षर सच्याउनुहोस्। नेपाली बाकस हरेक परिवर्तनसँगै बदलिन्छ। सुझावबाट रोजेको हिज्जे अरू शब्द सम्पादन गर्दा जस्ताको तस्तै रहन्छ; त्यही शब्दका अक्षर फेर्दा मात्र हट्छ। दुई लाइनको एउटा यात्रा टिपोट लिऔँ, जसमा तीन समस्या छन्: पहिलो वाक्यमा dherai छुटेको छ, pani chiso thiyo. मा पानी हुनुपर्नेमा पनि आयो, र gana लेख्दा गाना होइन गान आयो।",
         {
           "examples": [
             [
@@ -253,8 +253,8 @@
               "पनि चिसो थियो।"
             ],
             [
-              "yatra ramailo bhayo.",
-              "यत्र रमाइलो भयो।"
+              "gana mitho thiyo.",
+              "गान मिठो थियो।"
             ]
           ],
           "links": [
@@ -267,12 +267,12 @@
       ],
       [
         "दुई लाइनको यात्रा टिपोट सच्याऔँ",
-        "टिपोट दुई लाइनमा लेख्नुहोस्। पहिलो लाइन: bato lamo thiyo. bihana himal ramro dekhiyo. दोस्रो लाइन: pani chiso thiyo. didi pani aaunubhayo. yatra ramailo bhayo. त्यसपछि यी सम्पादन गर्नुहोस्।",
+        "टिपोट दुई लाइनमा लेख्नुहोस्। पहिलो लाइन: bato lamo thiyo. bihana himal ramro dekhiyo. दोस्रो लाइन: pani chiso thiyo. didi pani aaunubhayo. gana mitho thiyo. त्यसपछि यी सम्पादन गर्नुहोस्।",
         {
           "steps": [
             "रोमन बाकसमा lamo को ठीक अगाडि क्लिक गरेर dherai र एउटा स्पेस लेख्नुहोस्। वाक्य बाटो धेरै लामो थियो। बन्छ।",
             "दोस्रो लाइनको सुरुमा रहेको पनि शब्दमा क्लिक गर्नुहोस्; दुईमध्ये जुन बाकसमा गरे पनि हुन्छ। रोमन बाकसमुनिका सुझावमा पनि, पानी र अरू हिज्जे देखिन्छन्। पानी मा क्लिक गर्नुहोस्। त्यही शब्द मात्र बदलिन्छ; didi pani aaunubhayo. को पनि जस्ताको तस्तै रहन्छ।",
-            "रोमन बाकसमा yatra छानेर yaatraa लेख्नुहोस्। यत्र को ठाउँमा यात्रा आउँछ, र पानी यथावत् रहन्छ।",
+            "रोमन बाकसमा gana छानेर gaanaa लेख्नुहोस्। गान को ठाउँमा गाना आउँछ, र पानी यथावत् रहन्छ।",
             "पाठ कपी गर्नुहोस् थिच्नुहोस्। दुवै लाइन बीचको लाइन ब्रेकसहित कपी हुन्छन्।"
           ],
           "examples": [
@@ -285,8 +285,8 @@
               "दिदी पनि आउनुभयो।"
             ],
             [
-              "yaatraa ramailo bhayo.",
-              "यात्रा रमाइलो भयो।"
+              "gaanaa mitho thiyo.",
+              "गाना मिठो थियो।"
             ]
           ],
           "links": [
@@ -295,7 +295,7 @@
               "/typing-guide/"
             ],
             [
-              "yatra मा aa किन चाहिन्छ: रोमनबाट लामो आ",
+              "केही शब्दमा aa किन चाहिन्छ: रोमनबाट लामो आ",
               "/articles/nepali-aa-long-vowel-roman-input/"
             ]
           ]

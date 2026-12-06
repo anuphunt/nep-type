@@ -4161,11 +4161,542 @@
     ],
     "yo": [
       "यो"
+    ],
+    "kei": [
+      "केही",
+      "केइ"
+    ],
+    "koi": [
+      "कोही",
+      "कोइ"
+    ],
+    "aakraman": [
+      "आक्रमण",
+      "अक्रमण"
+    ],
+    "aanshika": [
+      "आंशिक",
+      "अंशिका"
+    ],
+    "achaanaka": [
+      "अचानक",
+      "अचानका"
+    ],
+    "acham": [
+      "अछाम",
+      "अचम",
+      "अछम"
+    ],
+    "achama": [
+      "अछाम",
+      "अचम",
+      "अचम्म",
+      "अचम्मः",
+      "अछामा"
+    ],
+    "achanaka": [
+      "अचानक",
+      "अचानका"
+    ],
+    "achanka": [
+      "अचानक",
+      "अचानका"
+    ],
+    "achhaama": [
+      "अछाम",
+      "अछामा"
+    ],
+    "achham": [
+      "अछाम",
+      "अछम",
+      "अछाम्म"
+    ],
+    "achhama": [
+      "अछाम",
+      "अछामा"
+    ],
+    "adalt": [
+      "अदालत",
+      "अडल्ट"
+    ],
+    "adalta": [
+      "अदालत",
+      "अडल्ट"
+    ],
+    "adars": [
+      "आदर्श",
+      "अडर्स"
+    ],
+    "adarsa": [
+      "आदर्श",
+      "अडर्स"
+    ],
+    "adesa": [
+      "आदेश",
+      "अडेसा"
+    ],
+    "adhikaans": [
+      "अधिकांश",
+      "अंधिकांस"
+    ],
+    "adhikaar": [
+      "अधिकार",
+      "अंधिकार"
+    ],
+    "adhikans": [
+      "अधिकांश",
+      "अंधिकांस"
+    ],
+    "adhikansh": [
+      "अधिकांश",
+      "अंधिकांश"
+    ],
+    "adhikar": [
+      "अधिकार",
+      "अंधिकार"
+    ],
+    "adiko": [
+      "आदिको",
+      "अड्डीको"
+    ],
+    "adima": [
+      "आदिमा",
+      "अड्डिमा",
+      "अड्डीमा"
+    ],
+    "adrs": [
+      "आदर्श",
+      "अडर्स"
+    ],
+    "aepachhi": [
+      "आएपछि",
+      "अएपछि"
+    ],
+    "aepachi": [
+      "आएपछि",
+      "अएपछि"
+    ],
+    "agaami": [
+      "आगामी",
+      "अगामी"
+    ],
+    "agamee": [
+      "आगामी",
+      "अगामी"
+    ],
+    "agami": [
+      "आगामी",
+      "अगामी"
+    ],
+    "agamii": [
+      "आगामी",
+      "अगामी"
+    ],
+    "agasht": [
+      "अगष्ट",
+      "अगाष्ट"
+    ],
+    "agashta": [
+      "अगष्ट",
+      "अगाष्ट"
+    ],
+    "aggarwal": [
+      "अग्रवाल",
+      "अग्रवालः"
+    ],
+    "aggranee": [
+      "अग्रणी",
+      "अग्ग्रणी"
+    ],
+    "aggrani": [
+      "अग्रणी",
+      "अग्ग्रणी"
+    ],
+    "aggranii": [
+      "अग्रणी",
+      "अग्ग्रणी"
+    ],
+    "aghi": [
+      "अघि",
+      "अँघी",
+      "अघिः",
+      "अग्घि"
+    ],
+    "agrah": [
+      "आग्रह",
+      "अंग्रह"
+    ],
+    "agraney": [
+      "अग्रणी",
+      "अग्रने"
+    ],
+    "agrany": [
+      "अग्रणी",
+      "अग्रण्य"
+    ],
+    "agrasar": [
+      "अग्रसर",
+      "अग्रसरः",
+      "अग्रशर"
+    ],
+    "agrasara": [
+      "अग्रसर",
+      "अग्रसरः"
+    ],
+    "agraval": [
+      "अग्रवाल",
+      "अग्रवालः"
+    ],
+    "agyaata": [
+      "अज्ञात",
+      "अज्ञाता"
+    ],
+    "agyaatt": [
+      "अज्ञात",
+      "अज्ञात्त"
+    ],
+    "agyat": [
+      "अज्ञात",
+      "अज्ञात्त"
+    ],
+    "agyata": [
+      "अज्ञात",
+      "अज्ञाता",
+      "अज्ञात्त"
+    ],
+    "agyatt": [
+      "अज्ञात",
+      "अज्ञात्त"
+    ],
+    "agyatta": [
+      "अज्ञात",
+      "अज्ञात्त"
+    ],
+    "akaarma": [
+      "आकारमा",
+      "अकारमा"
+    ],
+    "akar": [
+      "आकार",
+      "अक्कर",
+      "अकारः",
+      "अक्कार"
+    ],
+    "akara": [
+      "आकार",
+      "अकारः",
+      "अक्करा"
+    ],
+    "akarama": [
+      "आकारमा",
+      "अकारमा"
+    ],
+    "akarko": [
+      "आकारको",
+      "अक्करको"
+    ],
+    "akarma": [
+      "आकारमा",
+      "अकारमा",
+      "अक्करमा",
+      "अकर्ममा"
+    ],
+    "akarmaa": [
+      "आकारमा",
+      "अकारमा",
+      "अकर्ममा"
+    ],
+    "akraman": [
+      "आक्रमण",
+      "अक्रमण"
+    ],
+    "akramana": [
+      "आक्रमण",
+      "अक्रमण"
+    ],
+    "aksara": [
+      "अक्षर",
+      "अक्सरा",
+      "अक्षरा"
+    ],
+    "aksaya": [
+      "अक्षय",
+      "अक्षयः"
+    ],
+    "aksha": [
+      "अक्ष",
+      "अक्षः"
+    ],
+    "akshar": [
+      "अक्षर",
+      "अक्षरः"
+    ],
+    "akshay": [
+      "अक्षय",
+      "अक्षयः"
+    ],
+    "akshaya": [
+      "अक्षय",
+      "अक्षयः"
+    ],
+    "aksijan": [
+      "अक्सिजन",
+      "अक्सिजनः"
+    ],
+    "aksijana": [
+      "अक्सिजन",
+      "अक्सिजनः"
+    ],
+    "aktobar": [
+      "अक्टोबर",
+      "अक्टोबरः",
+      "अक्टोवर"
+    ],
+    "anchal": [
+      "अञ्चल",
+      "अञ्चलः"
+    ],
+    "anchala": [
+      "अञ्चल",
+      "अञ्चलः"
+    ],
+    "ang": [
+      "अंग",
+      "अंगः",
+      "अङ्ग",
+      "अङ्गः"
+    ],
+    "anga": [
+      "अङ्ग",
+      "अँगा",
+      "अंगः",
+      "अङ्गः"
+    ],
+    "angka": [
+      "अङ्क",
+      "अँगका",
+      "अंगका",
+      "अङका",
+      "अङ्गका"
+    ],
+    "angrej": [
+      "अङ्ग्रेज",
+      "अंग्रेज़"
+    ],
+    "angrejee": [
+      "अङ्ग्रेजी",
+      "अंग्रेजिः",
+      "अंग्रेजीः"
+    ],
+    "angreji": [
+      "अङ्ग्रेजी",
+      "अंग्रेजिः",
+      "अंग्रेजीः"
+    ],
+    "angrez": [
+      "अङ्ग्रेज",
+      "अंग्रेज़"
+    ],
+    "angrezeema": [
+      "अङ्ग्रेजीमा",
+      "अंग्रेज़ीमा"
+    ],
+    "angrezi": [
+      "अङ्ग्रेजी",
+      "अंग्रेजिः",
+      "अंग्रेजीः",
+      "अंग्रेसी"
+    ],
+    "angrezima": [
+      "अङ्ग्रेजीमा",
+      "अंग्रेज़ीमा",
+      "अंग्रेजीमा",
+      "अंग्रेजीमाः"
+    ],
+    "anjalee": [
+      "अञ्जली",
+      "अञ्जलीः"
+    ],
+    "anjali": [
+      "अञ्जली",
+      "अञ्जलीः"
+    ],
+    "anjalii": [
+      "अञ्जली",
+      "अञ्जलीः"
+    ],
+    "ank": [
+      "अंक",
+      "अंकः"
+    ],
+    "anka": [
+      "अंक",
+      "अंकः",
+      "अङका"
+    ],
+    "ansharu": [
+      "अंशहरू",
+      "अंशहरूः"
+    ],
+    "anshika": [
+      "आंशिक",
+      "अंशिका"
+    ],
+    "ansika": [
+      "आंशिक",
+      "अंशिका"
+    ],
+    "antarashtriya": [
+      "अन्तराष्ट्रिय",
+      "अंतराष्ट्रीय",
+      "अंतर्राष्ट्रीय"
+    ],
+    "antarastriya": [
+      "अन्तराष्ट्रिय",
+      "अंतराष्ट्रीय",
+      "अंतर्राष्ट्रीय"
+    ],
+    "antargatako": [
+      "अन्तर्गतको",
+      "अंतर्गतको"
+    ],
+    "antargatko": [
+      "अन्तर्गतको",
+      "अंतर्गतको"
+    ],
+    "antarim": [
+      "अन्तरिम",
+      "अंतरिम"
+    ],
+    "antarraashtriya": [
+      "अन्तर्राष्ट्रिय",
+      "अंतराष्ट्रीय",
+      "अंतर्राष्ट्रीय"
+    ],
+    "atha": [
+      "आठ",
+      "अत्था"
+    ],
+    "atithi": [
+      "अतिथि",
+      "अतिथिः"
+    ],
+    "atithiha": [
+      "अतिथि",
+      "अतिथिः"
+    ],
+    "attyaadhik": [
+      "अत्याधिक",
+      "अत्त्याधिक"
+    ],
+    "attyadhik": [
+      "अत्यधिक",
+      "अत्त्याधिक"
+    ],
+    "attyantai": [
+      "अत्यन्तै",
+      "अत्त्यन्तै"
+    ],
+    "atyadhik": [
+      "अत्यधिक",
+      "अत्त्याधिक",
+      "अत्यधिकः"
+    ],
+    "atyadhika": [
+      "अत्यधिक",
+      "अत्यधिकः"
+    ],
+    "atyadhikaha": [
+      "अत्यधिक",
+      "अत्यधिकः"
+    ],
+    "atyantai": [
+      "अत्यन्तै",
+      "अत्त्यन्तै"
+    ],
+    "ayepachhi": [
+      "आएपछि",
+      "अएपछि"
+    ],
+    "ayepachi": [
+      "आएपछि",
+      "अएपछि"
+    ],
+    "bee": [
+      "बी",
+      "बी॰"
+    ],
+    "bi": [
+      "बी",
+      "बी॰",
+      "बिआई"
+    ],
+    "cee": [
+      "सी",
+      "सी॰"
+    ],
+    "gee": [
+      "जी",
+      "जी॰"
+    ],
+    "jay": [
+      "जे",
+      "जे॰"
+    ],
+    "je": [
+      "जे",
+      "जे॰"
+    ],
+    "jee": [
+      "जी",
+      "जी॰"
+    ],
+    "jey": [
+      "जे",
+      "जे॰"
+    ],
+    "ji": [
+      "जी",
+      "जी॰"
+    ],
+    "sambhaw": [
+      "सम्भव",
+      "शम्भव"
+    ],
+    "sayar": [
+      "सेयर",
+      "शयर"
+    ],
+    "see": [
+      "सी",
+      "सी॰"
+    ],
+    "shayar": [
+      "शेयर",
+      "शयर"
+    ],
+    "si": [
+      "सी",
+      "सी॰"
+    ],
+    "tyaagaha": [
+      "त्याग",
+      "त्यागः"
+    ],
+    "tyagaha": [
+      "त्याग",
+      "त्यागः"
+    ],
+    "hajurama": [
+      "हजुरआमा",
+      "हजुरामा"
     ]
   },
   "additional_provenance": {
     "confirm": "Existing published example-bank sentence; preserve the documented borrowed-word spelling.",
     "najik": "Existing published Romanized-keyboard comparison example; preserve its short-i spelling.",
-    "0.1.2": "Authored common chat spellings, number words and regular present-tense forms; checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader."
+    "0.1.2": "Authored common chat spellings, number words and regular present-tense forms; checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader.",
+    "2026-12-05": "kei and koi restored to the spellings in shared/fixtures/common-words.tsv (added 2026-11-29) after the trusted Wikipedia word list started putting कै and Hindi कोई first. Awaiting review by a Nepali reader. hajurama added with the spellings shared/fixtures/common-words.tsv requires, after joined endings started reading it as हजुर + मा.",
+    "audit-2026-12-05": "120 reviewed entries whose first spelling was a clear misspelling (stray visarga, abbreviation sign, or a spelling absent from Nepali Wikipedia while an ordinary reading is common), corrected by evaluation/wordlist/audit_corrections.py; old spellings kept after the new one. Listed in data/review/spelling-audit-2026-12-05.tsv. Awaiting review by a Nepali reader."
   }
 }

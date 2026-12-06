@@ -1,0 +1,50 @@
+# Batch 5: final held-out check. Same columns and rules as sentences.tsv.
+#
+# Added 2026-12-05 after steps 1-3 and 2d were finished and committed, and used for no
+# decision: it estimates how the finished engine does on sentences none of that work saw.
+# Topics differ from earlier batches (health, sport, weather, school, farming, travel,
+# festivals, technology described in Nepali). Written without looking at the engine's
+# output for them.
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. Report this batch separately.
+chat	timi kasto chau aajkal?	तिमी कस्तो छौ आजकल?
+chat	malai ali jaro aako cha	मलाई अलि ज्वरो आएको छ
+chat	bholi bihana sangai hidaun	भोलि बिहान सँगै/संगै हिँडौँ/हिँडौं
+chat	khana khaisakyau?	खाना खाइसक्यौ?
+chat	ghar pugera khabar garnu	घर पुगेर खबर गर्नु
+chat	ma ali thakeko chu	म अलि थाकेको छु
+chat	yo kura kasailai nabhana	यो कुरा कसैलाई नभन
+chat	aaja dherai garmi cha	आज धेरै गर्मी छ
+chat	pheri bhetaula hai	फेरि भेटौँला/भेटौंला है
+chat	timro bahini lai sodhideu	तिम्रो बहिनी लाई सोधिदेऊ/सोधिदेउ
+chat	kati paisa lagyo?	कति पैसा लाग्यो?
+chat	ma ahile byasta chu	म अहिले व्यस्त छु
+everyday	bihana uthera chiya piunchu	बिहान उठेर चिया पिउँछु
+everyday	aaja aakash badali cha	आज आकाश बदली छ
+everyday	hamro gaun ma dhan katne bela bhayo	हाम्रो गाउँ मा धान काट्ने बेला भयो
+everyday	bajar ma tarkari mahango bhayo	बजार मा तरकारी महँगो भयो
+everyday	bachcha haru le grihakarya sakaye	बच्चा हरू/हरु ले गृहकार्य सकाए
+everyday	buba ko aankha ko upachar bhayo	बुबा को आँखा को उपचार भयो
+everyday	tihar ma didi bahini le tika lagaidinchhan	तिहार मा दिदी बहिनी ले टीका/टिका लगाइदिन्छन्
+everyday	kheti ko lagi mal kinnu parcha	खेती को लागि मल किन्नु पर्छ
+everyday	hamro kukur lai bhok lagyo	हाम्रो कुकुर लाई भोक लाग्यो
+everyday	saanjh ma pariwar sanga gaph garchhau	साँझ मा परिवार सँग/संग गफ गर्छौँ/गर्छौं
+everyday	baato ma dherai hilo thiyo	बाटो मा धेरै हिलो थियो
+everyday	aama le mitho achar banaunu bhayo	आमा ले मिठो अचार बनाउनु भयो
+everyday	yo barsa ramro bali bhayo	यो वर्ष/बर्ष राम्रो बाली भयो
+formal	swasthya mantralaya le khop abhiyan suru garyo	स्वास्थ्य मन्त्रालय ले खोप अभियान सुरु/शुरु गर्यो
+formal	rashtriya khelkud parishad le naya niyam lyayo	राष्ट्रिय खेलकुद परिषद्/परिषद ले नयाँ नियम ल्यायो
+formal	mausam bibhag le bhari barsha ko purvanuman garyo	मौसम विभाग ले भारी वर्षा को पूर्वानुमान गर्यो
+formal	shikshak haru le talab briddhi ko maag gare	शिक्षक हरू/हरु ले तलब वृद्धि को माग गरे
+formal	krishak haru lai anudan vitaran garincha	कृषक हरू/हरु लाई अनुदान वितरण गरिन्छ
+formal	paryatan ko vikas ko lagi naya yojana lyaiyo	पर्यटन को विकास को लागि नयाँ योजना ल्याइयो
+formal	sadak durghatana ma tin jana ghaite bhae	सडक दुर्घटना मा तीन जना घाइते भए
+formal	gaunpalika le khanepani yojana sampanna garyo	गाउँपालिका ले खानेपानी योजना सम्पन्न गर्यो
+formal	aarthik sankat le udyog haru prabhavit bhae	आर्थिक संकट/सङ्कट ले उद्योग हरू/हरु प्रभावित भए
+formal	sarvochcha adalat ko nirnaya sarvajanik bhayo	सर्वोच्च अदालत को निर्णय सार्वजनिक भयो
+formal	vidyutiya sawari sadhan ko prayog badhdai cha	विद्युतीय सवारी साधन को प्रयोग बढ्दै छ
+formal	sanchar pravidhi le jivan sajilo banayo	सञ्चार/संचार प्रविधि ले जीवन सजिलो बनायो
+formal	mahila sahabhagita ma ullekhaniya sudhar bhayo	महिला सहभागिता मा उल्लेखनीय सुधार भयो
+formal	nadi kinar ma batabaran sarsafai karyakram bhayo	नदी किनार मा वातावरण सरसफाइ/सरसफाई कार्यक्रम भयो
+formal	sangh ra pradesh bich samanwaya avashyak cha	संघ/सङ्घ र प्रदेश बीच समन्वय आवश्यक छ
+formal	antarrashtriya bimanasthal ko nirman rokiyeko cha	अन्तर्राष्ट्रिय/अन्तर्राष्ट्रीय विमानस्थल को निर्माण रोकिएको छ

@@ -196,7 +196,7 @@
         "source": "khii",
         "mode": 0
       },
-      "expectedText": "खिइ"
+      "expectedText": "खी"
     },
     {
       "request": {
@@ -284,7 +284,7 @@
       ],
       [
         "Type a syllable row such as घ घा घि घी घु घू",
-        "For a school chart that puts one letter with each vowel sign, type the syllables with a space between them. gha ghaa ghi ghii ghu ghuu gave घ घा घि घी घु घू, and bha bhaa bhi bhii bhu bhuu gave भ भा भि भी भु भू. Other letters went wrong: ti gave the long ती, and khii gave खिइ, two letters where you wanted one. Click the wrong syllable in the Roman box and pick the right form from the suggestions, ति for ti and खी for khii. A row that starts with ka needs All Nepali mode, where ka kaa ki kii ku kuu gave क का कि की कु कू.",
+        "For a school chart that puts one letter with each vowel sign, type the syllables with a space between them. gha ghaa ghi ghii ghu ghuu gave घ घा घि घी घु घू, and bha bhaa bhi bhii bhu bhuu gave भ भा भि भी भु भू. Other letters went wrong: ti gave the long ती. Click the wrong syllable in the Roman box and pick the right form from the suggestions, ति for ti. khii gives खी. A row that starts with ka needs All Nepali mode, where ka kaa ki kii ku kuu gave क का कि की कु कू.",
         {
           "examples": [
             [
@@ -301,7 +301,7 @@
             ],
             [
               "khii",
-              "खिइ"
+              "खी"
             ]
           ],
           "links": [
@@ -445,7 +445,7 @@
       ],
       [
         "घ घा घि घी घु घू जस्तो पङ्क्ति लेख्नुहोस्",
-        "एउटै अक्षरमा हरेक मात्रा लगाएको विद्यालयको चार्टका लागि अक्षरहरूबीच स्पेस राखेर लेख्नुहोस्। gha ghaa ghi ghii ghu ghuu बाट घ घा घि घी घु घू, र bha bhaa bhi bhii bhu bhuu बाट भ भा भि भी भु भू आयो। अरू अक्षरमा मिलेन: ti बाट दीर्घ ती आयो, र khii बाट एउटा अक्षरको सट्टा दुई अक्षर खिइ आयो। रोमन बक्समा गलत अक्षरमा थिचेर सुझावबाट सही रूप छान्नुहोस्, ti का लागि ति र khii का लागि खी। ka बाट सुरु हुने पङ्क्तिका लागि All Nepali मोड चाहिन्छ, जहाँ ka kaa ki kii ku kuu बाट क का कि की कु कू आयो।",
+        "एउटै अक्षरमा हरेक मात्रा लगाएको विद्यालयको चार्टका लागि अक्षरहरूबीच स्पेस राखेर लेख्नुहोस्। gha ghaa ghi ghii ghu ghuu बाट घ घा घि घी घु घू, र bha bhaa bhi bhii bhu bhuu बाट भ भा भि भी भु भू आयो। अरू अक्षरमा मिलेन: ti बाट दीर्घ ती आयो। रोमन बक्समा गलत अक्षरमा थिचेर सुझावबाट सही रूप छान्नुहोस्, ti का लागि ति। khii बाट खी आउँछ। ka बाट सुरु हुने पङ्क्तिका लागि All Nepali मोड चाहिन्छ, जहाँ ka kaa ki kii ku kuu बाट क का कि की कु कू आयो।",
         {
           "examples": [
             [
@@ -462,7 +462,7 @@
             ],
             [
               "khii",
-              "खिइ"
+              "खी"
             ]
           ],
           "links": [

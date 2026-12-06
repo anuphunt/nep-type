@@ -1070,8 +1070,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         shortcutSmokeChecks(check: check)
         check("copy_enabled_for_output", copyButton.isEnabled)
         check("guide_available", NSApp.mainMenu?.items.first?.submenu?.items.contains { $0.action == #selector(guideAction(_:)) } == true)
+        // All Nepali writes an English word with the engine's first Nepali spelling.
+        let officeInNepali = composer.engine.candidates(for: "office").first { $0.unicodeScalars.contains { $0.value >= 0x900 && $0.value <= 0x97F } } ?? ""
         toggleLanguage(nil)
-        check("english_switch", output.string == "म \(composer.engine.phonetic("office")) जान्छु")
+        check("english_switch", output.string == "म \(officeInNepali) जान्छु")
         settingsAction(nil)
         check("settings_reflect_language", settingsMode?.selectedSegment == 1)
         check("settings_popover_controls", settingsMode?.window === window && modeInfo?.window === window && modeInfoPopover?.isShown == true && settingsTextSize?.window != nil && settingsTextSize?.window === settingsReset?.window)
@@ -1134,7 +1136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         modeInfoPopover?.performClose(nil)
         check("menu_displays_language", statusLanguageItem?.title.contains("Nepali") == true)
         toggleLanguageFromMenu(nil)
-        check("menu_changes_language", output.string == "म \(composer.engine.phonetic("office")) जान्छु" && settingsMode?.selectedSegment == 1)
+        check("menu_changes_language", output.string == "म \(officeInNepali) जान्छु" && settingsMode?.selectedSegment == 1)
         toggleLanguageFromMenu(nil)
         settingsMode?.selectedSegment = 1
         if let settingsMode { settingsLanguageChanged(settingsMode) }
@@ -1142,7 +1144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         undoAction(nil)
         check("undo_language_switch", output.string == "म office जान्छु")
         redoAction(nil)
-        check("redo_language_switch", output.string == "म \(composer.engine.phonetic("office")) जान्छु")
+        check("redo_language_switch", output.string == "म \(officeInNepali) जान्छु")
         toggleLanguage(nil)
         input.string = "👋 ma pani"
         input.setSelectedRange(NSRange(location: (input.string as NSString).length, length: 0))
@@ -1205,14 +1207,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             check("selected_word_survives_continued_typing", false)
             check("selected_word_survives_earlier_edit", false)
         }
-        input.string = "bato"
+        input.string = "dudh"
         input.setSelectedRange(NSRange(location: 4, length: 0))
         textDidChange(Notification(name: NSText.didChangeNotification, object: input))
         let originalPreview = output.string
-        if let index = choices.firstIndex(of: "बटी"), let button = candidateRow.arrangedSubviews[index] as? NSButton {
+        // Any generated spelling on show will do; which ones appear depends on the dictionary.
+        let generated = candidateRow.arrangedSubviews.firstIndex { ($0 as? NSButton)?.title.contains("·") == true }
+        if let index = generated, index < choices.count, let button = candidateRow.arrangedSubviews[index] as? NSButton {
+            let spelling = choices[index]
             check("generated_candidate_marked", button.title.contains("·"))
             button.performClick(nil)
-            check("generated_candidate_selection", output.string == "बटी")
+            check("generated_candidate_selection", output.string == spelling)
             undoAction(nil)
             check("generated_candidate_undo", output.string == originalPreview)
         } else {

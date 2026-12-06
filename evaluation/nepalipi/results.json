@@ -1,0 +1,688 @@
+{
+  "source": "https://nepalipi.github.io/benchmark/large-comparison-2.4.8-v2.json",
+  "nepalipiVersion": "2.4.8",
+  "neptypeDictionary": "77fb2c90cd99ef6687f508c965af49d794a2dfe415281249f3bbf58e7aec32d7",
+  "scorerChecks": [
+    {
+      "suite": "balanced-2000",
+      "engine": "current",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "balanced-2000",
+      "engine": "previous",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "balanced-2000",
+      "engine": "writer-2.2",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "balanced-2000",
+      "engine": "nepscript",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "balanced-2000",
+      "engine": "google",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "balanced-2000",
+      "engine": "lekhika",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "balanced-2000",
+      "engine": "nepali-unicoder",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "balanced-2000",
+      "engine": "nepali-transliteration",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "balanced-2000",
+      "engine": "quillpad",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "public-full",
+      "engine": "current",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "public-full",
+      "engine": "previous",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "public-full",
+      "engine": "writer-2.2",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "public-full",
+      "engine": "nepscript",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "public-full",
+      "engine": "google",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "public-full",
+      "engine": "lekhika",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "public-full",
+      "engine": "nepali-unicoder",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "public-full",
+      "engine": "nepali-transliteration",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "public-full",
+      "engine": "quillpad",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "frequent-2000",
+      "engine": "current",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "frequent-2000",
+      "engine": "previous",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "frequent-2000",
+      "engine": "writer-2.2",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "frequent-2000",
+      "engine": "nepscript",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "frequent-2000",
+      "engine": "google",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "frequent-2000",
+      "engine": "lekhika",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "frequent-2000",
+      "engine": "nepali-unicoder",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "frequent-2000",
+      "engine": "nepali-transliteration",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "frequent-2000",
+      "engine": "quillpad",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "entities-2000",
+      "engine": "current",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "entities-2000",
+      "engine": "previous",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "entities-2000",
+      "engine": "writer-2.2",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "entities-2000",
+      "engine": "nepscript",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "entities-2000",
+      "engine": "google",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "entities-2000",
+      "engine": "lekhika",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "entities-2000",
+      "engine": "nepali-unicoder",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "entities-2000",
+      "engine": "nepali-transliteration",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "entities-2000",
+      "engine": "quillpad",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "long-sentences",
+      "engine": "current",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "long-sentences",
+      "engine": "previous",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "long-sentences",
+      "engine": "writer-2.2",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "long-sentences",
+      "engine": "nepscript",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "long-sentences",
+      "engine": "google",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "long-sentences",
+      "engine": "lekhika",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "long-sentences",
+      "engine": "nepali-unicoder",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "long-sentences",
+      "engine": "nepali-transliteration",
+      "countsMatch": true,
+      "cerMatch": true
+    },
+    {
+      "suite": "long-sentences",
+      "engine": "quillpad",
+      "countsMatch": true,
+      "cerMatch": true
+    }
+  ],
+  "suites": [
+    {
+      "id": "balanced-2000",
+      "label": "Balanced public sample",
+      "n": 2000,
+      "rows": [
+        {
+          "engine": "NepType, All Nepali mode",
+          "firstCount": 1262,
+          "withinThreeCount": 1607,
+          "withinFiveCount": 1744,
+          "cer": 0.14960785606010676
+        },
+        {
+          "engine": "NepType, mixed mode (default)",
+          "firstCount": 1110,
+          "withinThreeCount": 1603,
+          "withinFiveCount": 1744,
+          "cer": 0.30824490871943583
+        },
+        {
+          "engine": "Nepalipi 2.4.8",
+          "firstCount": 1095,
+          "withinThreeCount": 1362,
+          "withinFiveCount": 1466,
+          "cer": 0.13503361012257808
+        },
+        {
+          "engine": "Nepali Writer 2.4.7",
+          "firstCount": 1094,
+          "withinThreeCount": 1362,
+          "withinFiveCount": 1466,
+          "cer": 0.13516541452484512
+        },
+        {
+          "engine": "Nepali Writer 2.2.0",
+          "firstCount": 1083,
+          "withinThreeCount": 1354,
+          "withinFiveCount": 1467,
+          "cer": 0.13641755634638197
+        },
+        {
+          "engine": "Google Input Tools Saved response",
+          "firstCount": 685,
+          "withinThreeCount": 942,
+          "withinFiveCount": 1015,
+          "cer": 0.25729914980557567
+        },
+        {
+          "engine": "Quillpad Saved response",
+          "firstCount": 667,
+          "withinThreeCount": 858,
+          "withinFiveCount": 871,
+          "cer": 0.19752191392605287
+        },
+        {
+          "engine": "Lekhika 0.2.0",
+          "firstCount": 271,
+          "withinThreeCount": 271,
+          "withinFiveCount": 271,
+          "cer": 0.3125741399762752
+        },
+        {
+          "engine": "Nepali Transliteration 0.1.1",
+          "firstCount": 240,
+          "withinThreeCount": 246,
+          "withinFiveCount": 246,
+          "cer": 0.3406709286232123
+        },
+        {
+          "engine": "nepscript 1.0.18",
+          "firstCount": 180,
+          "withinThreeCount": 180,
+          "withinFiveCount": 180,
+          "cer": 0.3451525736505635
+        },
+        {
+          "engine": "Nepali Unicoder 0.2.1",
+          "firstCount": 141,
+          "withinThreeCount": 141,
+          "withinFiveCount": 141,
+          "cer": 0.3871095294582839
+        }
+      ]
+    },
+    {
+      "id": "public-full",
+      "label": "Public union: test + 7 validation names",
+      "n": 4092,
+      "rows": [
+        {
+          "engine": "NepType, All Nepali mode",
+          "firstCount": 2585,
+          "withinThreeCount": 3247,
+          "withinFiveCount": 3545,
+          "cer": 0.14779085471734515
+        },
+        {
+          "engine": "NepType, mixed mode (default)",
+          "firstCount": 2287,
+          "withinThreeCount": 3239,
+          "withinFiveCount": 3545,
+          "cer": 0.30326709113126243
+        },
+        {
+          "engine": "Nepalipi 2.4.8",
+          "firstCount": 2213,
+          "withinThreeCount": 2755,
+          "withinFiveCount": 2975,
+          "cer": 0.13991253456813943
+        },
+        {
+          "engine": "Nepali Writer 2.4.7",
+          "firstCount": 2212,
+          "withinThreeCount": 2755,
+          "withinFiveCount": 2975,
+          "cer": 0.13997684738568397
+        },
+        {
+          "engine": "Nepali Writer 2.2.0",
+          "firstCount": 2197,
+          "withinThreeCount": 2753,
+          "withinFiveCount": 2971,
+          "cer": 0.13956330192623081
+        },
+        {
+          "engine": "Google Input Tools Saved response",
+          "firstCount": 1404,
+          "withinThreeCount": 1923,
+          "withinFiveCount": 2071,
+          "cer": 0.25685713366989293
+        },
+        {
+          "engine": "Quillpad Saved response",
+          "firstCount": 1364,
+          "withinThreeCount": 1780,
+          "withinFiveCount": 1809,
+          "cer": 0.19952410045339078
+        },
+        {
+          "engine": "Lekhika 0.2.0",
+          "firstCount": 548,
+          "withinThreeCount": 548,
+          "withinFiveCount": 548,
+          "cer": 0.3147909967845659
+        },
+        {
+          "engine": "Nepali Transliteration 0.1.1",
+          "firstCount": 488,
+          "withinThreeCount": 500,
+          "withinFiveCount": 500,
+          "cer": 0.34194025531367567
+        },
+        {
+          "engine": "nepscript 1.0.18",
+          "firstCount": 375,
+          "withinThreeCount": 375,
+          "withinFiveCount": 375,
+          "cer": 0.34519904817030034
+        },
+        {
+          "engine": "Nepali Unicoder 0.2.1",
+          "firstCount": 294,
+          "withinThreeCount": 294,
+          "withinFiveCount": 294,
+          "cer": 0.3884369272323869
+        }
+      ]
+    },
+    {
+      "id": "frequent-2000",
+      "label": "Frequent-word corpus",
+      "n": 2000,
+      "rows": [
+        {
+          "engine": "NepType, All Nepali mode",
+          "firstCount": 1669,
+          "withinThreeCount": 1869,
+          "withinFiveCount": 1904,
+          "cer": 0.05224696472754474
+        },
+        {
+          "engine": "NepType, mixed mode (default)",
+          "firstCount": 1642,
+          "withinThreeCount": 1866,
+          "withinFiveCount": 1904,
+          "cer": 0.06697738650094942
+        },
+        {
+          "engine": "Nepalipi 2.4.8",
+          "firstCount": 1570,
+          "withinThreeCount": 1798,
+          "withinFiveCount": 1841,
+          "cer": 0.04683544303797468
+        },
+        {
+          "engine": "Nepali Writer 2.4.7",
+          "firstCount": 1570,
+          "withinThreeCount": 1798,
+          "withinFiveCount": 1841,
+          "cer": 0.04683544303797468
+        },
+        {
+          "engine": "Nepali Writer 2.2.0",
+          "firstCount": 1560,
+          "withinThreeCount": 1791,
+          "withinFiveCount": 1838,
+          "cer": 0.04660529344073648
+        },
+        {
+          "engine": "Google Input Tools Saved response",
+          "firstCount": 917,
+          "withinThreeCount": 1196,
+          "withinFiveCount": 1238,
+          "cer": 0.16822967608307923
+        },
+        {
+          "engine": "Quillpad Saved response",
+          "firstCount": 870,
+          "withinThreeCount": 1140,
+          "withinFiveCount": 1158,
+          "cer": 0.13037224555549162
+        },
+        {
+          "engine": "Lekhika 0.2.0",
+          "firstCount": 315,
+          "withinThreeCount": 315,
+          "withinFiveCount": 315,
+          "cer": 0.2561845587389253
+        },
+        {
+          "engine": "Nepali Transliteration 0.1.1",
+          "firstCount": 286,
+          "withinThreeCount": 291,
+          "withinFiveCount": 291,
+          "cer": 0.27426500201369314
+        },
+        {
+          "engine": "nepscript 1.0.18",
+          "firstCount": 245,
+          "withinThreeCount": 245,
+          "withinFiveCount": 245,
+          "cer": 0.27915539957424773
+        },
+        {
+          "engine": "Nepali Unicoder 0.2.1",
+          "firstCount": 244,
+          "withinThreeCount": 244,
+          "withinFiveCount": 244,
+          "cer": 0.28241859394776203
+        }
+      ]
+    },
+    {
+      "id": "entities-2000",
+      "label": "Named entities: test + 7 validation inputs",
+      "n": 2000,
+      "rows": [
+        {
+          "engine": "NepType, All Nepali mode",
+          "firstCount": 843,
+          "withinThreeCount": 1296,
+          "withinFiveCount": 1557,
+          "cer": 0.28257834315854796
+        },
+        {
+          "engine": "Nepalipi 2.4.8",
+          "firstCount": 579,
+          "withinThreeCount": 884,
+          "withinFiveCount": 1058,
+          "cer": 0.26995578310449153
+        },
+        {
+          "engine": "Nepali Writer 2.4.7",
+          "firstCount": 578,
+          "withinThreeCount": 884,
+          "withinFiveCount": 1058,
+          "cer": 0.2701109301062757
+        },
+        {
+          "engine": "NepType, mixed mode (default)",
+          "firstCount": 574,
+          "withinThreeCount": 1291,
+          "withinFiveCount": 1557,
+          "cer": 0.6365963388147688
+        },
+        {
+          "engine": "Nepali Writer 2.2.0",
+          "firstCount": 570,
+          "withinThreeCount": 887,
+          "withinFiveCount": 1054,
+          "cer": 0.27036462373933284
+        },
+        {
+          "engine": "Quillpad Saved response",
+          "firstCount": 459,
+          "withinThreeCount": 597,
+          "withinFiveCount": 606,
+          "cer": 0.29532231789620667
+        },
+        {
+          "engine": "Google Input Tools Saved response",
+          "firstCount": 450,
+          "withinThreeCount": 675,
+          "withinFiveCount": 780,
+          "cer": 0.3803428748739431
+        },
+        {
+          "engine": "Lekhika 0.2.0",
+          "firstCount": 216,
+          "withinThreeCount": 216,
+          "withinFiveCount": 216,
+          "cer": 0.3971763245675277
+        },
+        {
+          "engine": "Nepali Transliteration 0.1.1",
+          "firstCount": 191,
+          "withinThreeCount": 197,
+          "withinFiveCount": 197,
+          "cer": 0.4372042510278489
+        },
+        {
+          "engine": "nepscript 1.0.18",
+          "firstCount": 119,
+          "withinThreeCount": 119,
+          "withinFiveCount": 119,
+          "cer": 0.4370054305663305
+        },
+        {
+          "engine": "Nepali Unicoder 0.2.1",
+          "firstCount": 38,
+          "withinThreeCount": 38,
+          "withinFiveCount": 38,
+          "cer": 0.5375484871993793
+        }
+      ]
+    },
+    {
+      "id": "long-sentences",
+      "label": "Long everyday sentences",
+      "n": 120,
+      "rows": [
+        {
+          "engine": "NepType, All Nepali mode",
+          "exactCount": 5,
+          "wer": 0.1609719058466211,
+          "cer": 0.03538928210313448
+        },
+        {
+          "engine": "NepType, mixed mode (default)",
+          "exactCount": 3,
+          "wer": 0.17425968109339407,
+          "cer": 0.052072800808897875
+        },
+        {
+          "engine": "Nepalipi 2.4.8",
+          "exactCount": 2,
+          "wer": 0.18337129840546698,
+          "cer": 0.043478260869565216
+        },
+        {
+          "engine": "Nepali Writer 2.4.7",
+          "exactCount": 2,
+          "wer": 0.18602885345482156,
+          "cer": 0.04417340748230536
+        },
+        {
+          "engine": "Nepali Writer 2.2.0",
+          "exactCount": 1,
+          "wer": 0.2137433561123766,
+          "cer": 0.050682507583417594
+        },
+        {
+          "engine": "Google Input Tools Saved response",
+          "exactCount": 0,
+          "wer": 0.24069855732725892,
+          "cer": 0.057444388270980785
+        },
+        {
+          "engine": "Quillpad Saved response",
+          "exactCount": 0,
+          "wer": 0.2999240698557327,
+          "cer": 0.08537664307381193
+        },
+        {
+          "engine": "Nepali Transliteration 0.1.1",
+          "exactCount": 0,
+          "wer": 0.5368261199696279,
+          "cer": 0.163422649140546
+        },
+        {
+          "engine": "Lekhika 0.2.0",
+          "exactCount": 0,
+          "wer": 0.6211085801063022,
+          "cer": 0.1761880687563195
+        },
+        {
+          "engine": "nepscript 1.0.18",
+          "exactCount": 0,
+          "wer": 0.6302201974183751,
+          "cer": 0.18870070778564207
+        },
+        {
+          "engine": "Nepali Unicoder 0.2.1",
+          "exactCount": 0,
+          "wer": 0.6776765375854215,
+          "cer": 0.20456268958543983
+        }
+      ]
+    }
+  ]
+}

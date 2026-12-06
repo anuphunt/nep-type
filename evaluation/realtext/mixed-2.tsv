@@ -1,0 +1,20 @@
+# Mixed Nepali and English, batch 2. Columns as in mixed-1.tsv: kind, Roman as typed,
+# expected output in mixed mode, expected output in All Nepali mode.
+# Added 2026-12-05 after all engine changes of this round; used for no decision.
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. The All Nepali spellings of English words are the least certain part.
+mixed	mero computer restart gardai chu	मेरो computer restart गर्दै छु	मेरो कम्प्युटर रिस्टार्ट गर्दै छु
+mixed	aaja gym jana man chaina	आज gym जान मन छैन	आज जिम जान मन छैन
+mixed	timro email address pathau	तिम्रो email address पठाऊ/पठाउ	तिम्रो इमेल ठेगाना/एड्रेस पठाऊ/पठाउ
+mixed	bholi ko interview ko lagi ready hudai chu	भोलि को interview को लागि ready हुँदै छु	भोलि को अन्तर्वार्ता/इन्टरभ्यु को लागि रेडी/रेडि हुँदै छु
+mixed	shop ma discount chalirako cha	shop मा discount चलिरहेको/चलिराको छ	सप/पसल मा डिस्काउन्ट चलिरहेको/चलिराको छ
+mixed	ma train ma chadhe	म train मा चढेँ/चढें	म ट्रेन मा चढेँ/चढें
+mixed	assignment submit garna birse	assignment submit गर्न बिर्सेँ/बिर्सें	एसाइनमेन्ट सबमिट गर्न बिर्सेँ/बिर्सें
+mixed	group ma photo halnu na	group मा photo हाल्नु न	ग्रुप मा फोटो हाल्नु न
+mixed	ticket book garisakyau?	ticket book गरिसक्यौ?	टिकट बुक गरिसक्यौ?
+mixed	wifi ko password ke ho?	wifi को password के हो?	वाइफाइ को पासवर्ड के हो?
+mixed	dinner ma momo khaum	dinner मा मोमो खाऔँ/खाऔं	डिनर मा मोमो खाऔँ/खाऔं
+mixed	mero battery low cha	मेरो battery low छ	मेरो ब्याट्री/ब्याट्रि लो छ
+mixed	sir le notice pathaunu bhayo	sir ले notice पठाउनु भयो	सर ले सूचना/नोटिस पठाउनु भयो
+mixed	weekend ko plan ke cha?	weekend को plan के छ?	विकेन्ड को प्लान के छ?
+mixed	online payment garda problem aayo	online payment गर्दा problem आयो	अनलाइन पेमेन्ट गर्दा प्रोब्लेम/समस्या आयो

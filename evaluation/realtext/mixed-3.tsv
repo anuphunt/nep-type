@@ -1,0 +1,22 @@
+# Mixed Nepali and English, batch 3. Columns as in mixed-1.tsv: kind, Roman as typed,
+# expected output in mixed mode, expected output in All Nepali mode.
+# Added 2026-12-05 before the work on English words in All Nepali mode (loanword
+# spellings, pronunciation-based spelling) and on which English words mixed mode keeps,
+# so that work is measured here. Written without looking at the engine's output.
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. The All Nepali spellings of English words are the least certain part.
+mixed	mero mobile ko charger kaha cha?	मेरो mobile को charger कहाँ छ?	मेरो मोबाइल को चार्जर कहाँ छ?
+mixed	bhai college bata aayo	भाइ college बाट आयो	भाइ कलेज बाट आयो
+mixed	hospital ma doctor thiyena	hospital मा doctor थिएन	अस्पताल/हस्पिटल मा डाक्टर थिएन
+mixed	aaja ko news herna paiyena	आज को news हेर्न पाइएन	आज को न्युज हेर्न पाइएन
+mixed	police le road band garyo	police ले road बन्द गर्यो	पुलिस/प्रहरी ले रोड बन्द गर्यो
+mixed	hotel ko room sano thiyo	hotel को room सानो थियो	होटल को रुम सानो थियो
+mixed	bus station ma bheed cha	bus station मा भिड/भीड छ	बस स्टेसन/स्टेशन मा भिड/भीड छ
+mixed	market bata chocolate lyaideu	market बाट chocolate ल्याइदेऊ/ल्याइदेउ	मार्केट/बजार बाट चकलेट ल्याइदेऊ/ल्याइदेउ
+mixed	timro number save gare	तिम्रो number save गरेँ/गरें/गरे	तिम्रो नम्बर सेभ गरेँ/गरें/गरे
+mixed	office ko meeting cancel bhayo	office को meeting cancel भयो	अफिस को मिटिङ क्यान्सिल भयो
+mixed	ma video call garchu	म video call गर्छु	म भिडियो कल गर्छु
+mixed	teacher le homework diyo	teacher ले homework दियो	टिचर/शिक्षक ले होमवर्क/गृहकार्य दियो
+mixed	bank ma account kholnu cha	bank मा account खोल्नु छ	बैंक/बैङ्क मा एकाउन्ट/खाता खोल्नु छ
+mixed	party ma music ramro thiyo	party मा music राम्रो थियो	पार्टी मा म्युजिक/संगीत राम्रो थियो
+mixed	cricket match herna jaun	cricket match हेर्न जाऔँ/जाऔं	क्रिकेट म्याच हेर्न जाऔँ/जाऔं

@@ -1,5 +1,6 @@
 pub mod core;
 pub mod dictionary;
+pub mod fallback;
 mod ffi;
 use core::*;
 use dictionary::Dictionaries;

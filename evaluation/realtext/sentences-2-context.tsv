@@ -1,0 +1,47 @@
+# Batch 2: context words. Same columns and rules as sentences.tsv.
+#
+# Added 2026-12-05, before the context fix for "ma" (म or मा) and "pani" (पनि or पानी), so
+# that fix is measured on sentences it was not written from. Each line uses ma or pani,
+# both ways, including traps such as "timi ra ma" and "pani pani".
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. Report this batch separately from batch 1.
+chat	ma ghar ma chu	म घर मा छु
+chat	timi ra ma sangai jaanchhau	तिमी र म सँगै/संगै जान्छौँ/जान्छौं
+chat	ma pani aauchu	म पनि आउँछु
+chat	ma pani thakeko chu	म पनि थाकेको छु
+chat	malai ek gilas pani deu	मलाई एक गिलास पानी देऊ/देउ
+chat	chiso pani nakhau	चिसो पानी नखाऊ/नखाउ
+chat	tato pani piu	तातो पानी पिऊ/पिउ
+chat	ma ta kotha ma chu	म त कोठा मा छु
+chat	bhai ghar ma chaina	भाइ घर मा छैन
+chat	ma ali dhilo pugchu	म अलि ढिलो पुग्छु
+chat	kotha ma koi chaina	कोठा मा कोही/कोइ छैन
+chat	ma ra bahini bajar jadai chhau	म र बहिनी बजार जाँदै छौँ/छौं
+chat	bajar ma bheed cha	बजार मा भिड/भीड छ
+chat	timi pani aau na	तिमी पनि आऊ/आउ न
+chat	ma pani pani khanchu	म पनि पानी खान्छु
+everyday	ma bihana chha baje uthchu	म बिहान छ बजे उठ्छु
+everyday	gau ma pani aba sadak pugyo	गाउँ मा पनि अब सडक पुग्यो
+everyday	dhara ma pani aayena	धारा मा पानी आएन
+everyday	khola ko pani dhamilo cha	खोला को पानी धमिलो छ
+everyday	ma pani tapai sanga jaanchu	म पनि तपाईं/तपाई सँग/संग जान्छु
+everyday	bari ma makai lagaeko cha	बारी मा मकै लगाएको छ
+everyday	ma aaja bajar jaanchu	म आज बजार जान्छु
+everyday	aaja ma kam ma jaadina	आज म काम मा जाँदिनँ/जाँदिन
+everyday	pani umalera piyo bhane rog lagdaina	पानी उमालेर पियो भने रोग लाग्दैन
+everyday	hijo rati dherai pani paryo	हिजो राति धेरै पानी पर्यो
+everyday	bato ma hilo cha	बाटो मा हिलो छ
+everyday	ma pani tyo kitab padhdai chu	म पनि त्यो किताब पढ्दै छु
+everyday	sahar ma pani pani ko samasya cha	सहर/शहर मा पनि पानी को समस्या छ
+everyday	ma ra mero sathi milera kam garchhau	म र मेरो साथी मिलेर काम गर्छौँ/गर्छौं
+everyday	keta pani ma khasyo	केटा पानी मा खस्यो
+formal	sabha ma dherai janata upasthit thiye	सभा मा धेरै जनता उपस्थित थिए
+formal	nagarik ma pani chetana badheko cha	नागरिक मा पनि चेतना बढेको छ
+formal	desh ma khanepani ko abhav cha	देश मा खानेपानी को अभाव छ
+formal	ma yo prastav ko samarthan garchu	म यो प्रस्ताव को समर्थन गर्छु
+formal	ma sabailai dhanyabad dinchu	म सबैलाई धन्यवाद दिन्छु
+formal	pahad ma pani yatayat ko suvidha pugeko cha	पहाड मा पनि यातायात को सुविधा पुगेको छ
+formal	sahar ma swachchha pani ko abhav cha	सहर/शहर मा स्वच्छ पानी को अभाव छ
+formal	ma yas karyakram ma sahabhagi huna paunda khusi chu	म यस कार्यक्रम मा सहभागी हुन पाउँदा खुसी/खुशी छु
+formal	tarai ma pani ko satah ghatdai cha	तराई मा पानी को सतह घट्दै छ
+formal	ma yas bisaya ma sahamat chu	म यस विषय मा सहमत छु

@@ -9,7 +9,7 @@ final class LocalExperienceTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
         let store = LocalExperience(defaults: defaults, directory: directory)
         var composer = Composer()
-        composer.setSource("pani ma office janchu")
+        composer.setSource("pani office janchu")
         store.remember("pani", value: "पानी", candidates: ["पानी"])
         XCTAssertTrue(store.spellings.isEmpty)
         let offered = composer.engine.candidates(for: "pani")

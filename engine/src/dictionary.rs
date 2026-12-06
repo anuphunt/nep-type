@@ -6,6 +6,33 @@ use std::{
 
 pub static PACK: &[u8] = include_bytes!("../data/neptype.pack");
 pub const MANIFEST: &str = include_str!("../data/manifest.json");
+/// Word forms from Nepali Wikipedia with how often each appears, sorted by UTF-8 bytes.
+/// Built by scripts/build-trusted-wordlist.py; see data/sources/WIKIPEDIA-NE-ATTRIBUTION.txt.
+pub static TRUSTED: &str = include_str!("../data/trusted-words.tsv");
+/// Common English words (SCOWL sizes 10-35), sorted; built by scripts/build-english-common.py.
+pub static ENGLISH_COMMON: &str = include_str!("../data/english-common-words.txt");
+/// English words as written in Nepali (स्कुल for school), from CMUdict pronunciations;
+/// built by scripts/build-english-nepali.py.
+pub static ENGLISH_NEPALI: &str = include_str!("../data/english-nepali.tsv");
+pub fn english_nepali(key: &str) -> Option<&'static str> {
+    static WORDS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    WORDS
+        .get_or_init(|| ENGLISH_NEPALI.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('\t')).collect())
+        .get(key)
+        .copied()
+}
+/// Hindi and other non-Nepali words that are never suggested; written by
+/// scripts/build-trusted-wordlist.py. NepType works only with Nepali.
+pub static NON_NEPALI: &str = include_str!("../data/non-nepali-words.txt");
+/// Whether `word` is a Hindi (or other non-Nepali) word that must not be suggested. A
+/// single syllable such as भी or था is a letter combination people practise, so it is
+/// not blocked; only longer words are.
+pub fn non_nepali(word: &str) -> bool {
+    use unicode_segmentation::UnicodeSegmentation;
+    static WORDS: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    WORDS.get_or_init(|| NON_NEPALI.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).collect()).contains(word)
+        && word.graphemes(true).count() > 1
+}
 #[derive(Deserialize)]
 struct CommonPreferences {
     spellings: HashMap<String, Vec<String>>,
@@ -18,6 +45,8 @@ struct Meta {
 pub struct Dictionaries {
     pub lexicon: HashMap<String, Vec<String>>,
     pub common: HashSet<String>,
+    /// Reviewed spellings, sorted. Many everyday words exist only here and not in the pool.
+    reviewed: Vec<String>,
     english: &'static [u8],
     pool: &'static [u8],
     aliases: &'static [u8],
@@ -58,7 +87,16 @@ impl Dictionaries {
                 "../data/common-spelling-preferences.json"
             )).expect("Common spelling preferences");
             meta.lexicon.extend(preferences.spellings);
+            // NepType works only with Nepali: drop Hindi spellings from every entry.
+            for values in meta.lexicon.values_mut() {
+                values.retain(|v| !non_nepali(v));
+            }
+            meta.lexicon.retain(|_, values| !values.is_empty());
+            let mut reviewed: Vec<String> = meta.lexicon.values().flatten().cloned().collect();
+            reviewed.sort();
+            reviewed.dedup();
             Self {
+                reviewed,
                 lexicon: meta.lexicon,
                 common: meta.common,
                 english: part(),
@@ -93,6 +131,61 @@ impl Dictionaries {
         }
         false
     }
+    /// The trusted list's body: every line after the header.
+    fn trusted_body() -> &'static [u8] {
+        let data = TRUSTED.as_bytes();
+        let start = if data.first() == Some(&b'#') {
+            data.iter().position(|b| *b == b'\n').map_or(data.len(), |i| i + 1)
+        } else {
+            0
+        };
+        &data[start..]
+    }
+    /// The first trusted line whose word is not before `target`, as (word, count).
+    fn trusted_from(target: &[u8]) -> Option<(&'static [u8], u32)> {
+        let data = Self::trusted_body();
+        let line_at = |mut at: usize| {
+            while at > 0 && data[at - 1] != b'\n' {
+                at -= 1;
+            }
+            let end = data[at..].iter().position(|b| *b == b'\n').map_or(data.len(), |i| at + i);
+            (at, end)
+        };
+        let (mut low, mut high) = (0, data.len());
+        // Find the first line whose word is >= target.
+        while low < high {
+            let (start, end) = line_at((low + high) / 2);
+            let word = data[start..end].split(|b| *b == b'\t').next().unwrap_or(&[]);
+            if word < target {
+                low = end + 1;
+            } else {
+                high = start;
+            }
+        }
+        if low >= data.len() {
+            return None;
+        }
+        let (start, end) = line_at(low);
+        let mut parts = data[start..end].split(|b| *b == b'\t');
+        let word = parts.next()?;
+        let count = std::str::from_utf8(parts.next()?).ok()?.parse().ok()?;
+        Some((word, count))
+    }
+    /// Whether `key` is a common English word, as opposed to a rare word, a name or a
+    /// Nepali-looking word that the larger English list also contains.
+    pub fn english_common(&self, key: &str) -> bool {
+        static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
+        let words = WORDS.get_or_init(|| ENGLISH_COMMON.lines().filter(|l| !l.starts_with('#')).collect());
+        words.binary_search(&key).is_ok()
+    }
+    /// How often `word` appears in the trusted list; 0 when it is not there.
+    pub fn frequency(&self, word: &str) -> u32 {
+        Self::trusted_from(word.as_bytes()).filter(|(w, _)| *w == word.as_bytes()).map_or(0, |(_, c)| c)
+    }
+    /// Whether any trusted word starts with `prefix`.
+    pub fn trusted_starts(&self, prefix: &str) -> bool {
+        Self::trusted_from(prefix.as_bytes()).is_some_and(|(w, _)| w.starts_with(prefix.as_bytes()))
+    }
     fn spelling(&self, id: usize) -> String {
         let count = u32at(self.pool, 0);
         assert!(id < count);
@@ -108,6 +201,51 @@ impl Dictionaries {
             at += len;
         }
         String::from_utf8(value).expect("UTF-8 dictionary spelling")
+    }
+    /// The first inventory spelling that is not before `target` in byte order.
+    fn spelling_from(&self, target: &[u8]) -> Option<Vec<u8>> {
+        let pool = self.pool;
+        let count = u32at(pool, 0);
+        let blocks = u32at(pool, 4);
+        let base = 8 + blocks * 4;
+        let first = |block: usize| {
+            let mut at = base + u32at(pool, 8 + block * 4);
+            varint(pool, &mut at);
+            let len = varint(pool, &mut at);
+            &pool[at..at + len]
+        };
+        let (mut low, mut high) = (0, blocks);
+        while low < high {
+            let mid = (low + high) / 2;
+            if first(mid) <= target { low = mid + 1 } else { high = mid }
+        }
+        if low == 0 {
+            return (blocks > 0).then(|| first(0).to_vec());
+        }
+        let block = low - 1;
+        let mut at = base + u32at(pool, 8 + block * 4);
+        let mut value = Vec::new();
+        for _ in 0..(count - block * 32).min(32) {
+            let prefix = varint(pool, &mut at);
+            let len = varint(pool, &mut at);
+            value.truncate(prefix);
+            value.extend_from_slice(&pool[at..at + len]);
+            at += len;
+            if value.as_slice() >= target {
+                return Some(value);
+            }
+        }
+        (low < blocks).then(|| first(low).to_vec())
+    }
+    /// Whether `word` is a spelling in the inventory.
+    pub fn spelled(&self, word: &str) -> bool {
+        self.reviewed.binary_search_by(|w| w.as_str().cmp(word)).is_ok()
+            || self.spelling_from(word.as_bytes()).is_some_and(|found| found == word.as_bytes())
+    }
+    /// Whether any inventory spelling starts with `prefix`.
+    pub fn spelling_starts(&self, prefix: &str) -> bool {
+        let at = self.reviewed.partition_point(|w| w.as_str() < prefix);
+        self.reviewed.get(at).is_some_and(|w| w.starts_with(prefix)) || self.spelling_from(prefix.as_bytes()).is_some_and(|found| found.starts_with(prefix.as_bytes()))
     }
     fn lookup(&self, key: &str, data: &[u8]) -> Vec<String> {
         if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase()) {
@@ -168,14 +306,18 @@ impl Dictionaries {
         self.typos(key)
     }
     pub fn typos(&self, key: &str) -> Vec<String> {
-        self.lookup(key, self.aliases)
+        let mut values = self.lookup(key, self.aliases);
+        values.retain(|v| !non_nepali(v));
+        values
     }
     pub fn aksh(&self, key: &str) -> Vec<String> {
         // Compatibility method; no Aksharantar dictionary remains in the pack.
         self.intentional(key)
     }
     pub fn intentional(&self, key: &str) -> Vec<String> {
-        self.lookup(key, self.aksh)
+        let mut values = self.lookup(key, self.aksh);
+        values.retain(|v| !non_nepali(v));
+        values
     }
     /// Stream the embedded rows for exhaustive source verification without
     /// materializing the 29 million Roman keys in memory.

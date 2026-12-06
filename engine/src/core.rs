@@ -1,4 +1,4 @@
-use crate::dictionary::Dictionaries;
+use crate::{dictionary::Dictionaries, fallback};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -165,17 +165,99 @@ pub fn base(input: &str) -> Vec<String> {
     let key = input.to_lowercase();
     // Established common spellings and individually reviewed aliases precede
     // generated intentional spellings. Typo suggestions remain separate.
-    let mut choices = d.lexicon.get(&key).cloned().unwrap_or_default();
-    choices.extend(d.intentional(&key));
+    let reviewed = d.lexicon.get(&key).cloned().unwrap_or_default();
+    let generated = d.intentional(&key);
+    let mut choices = reviewed.clone();
+    choices.extend(generated.iter().cloned());
+    let covered = !choices.is_empty();
+    let suggested = fallback::suggestions(&key, covered);
+    // Without a reviewed entry, a common word from the trusted list goes first when it
+    // beats the generated entry or the plain reading on reading cost and frequency.
+    let promoted = promoted(&key);
+    let trusted: Vec<String> = fallback::trusted_ranked(&key, &fallback::WEIGHTS)
+        .into_iter()
+        .take(3)
+        .map(|(_, w, _)| w)
+        .collect();
+    if let Some(word) = &promoted {
+        choices.insert(0, word.clone());
+    }
+    // An English word gets its usual Nepali spelling (school → स्कुल) first among the
+    // Nepali suggestions, unless a Nepali reading of the same letters is far more common.
+    if let Some(loan) = english_spelling(&key) {
+        let at = choices.iter().position(|c| native(c)).unwrap_or(choices.len());
+        let nepali_first = choices.get(at).cloned().or_else(|| Some(phonetic(&key)));
+        // For a word that is not a common English word (dar, jan: names in the English
+        // list), a Nepali reading that is itself a known word stays first.
+        let keep_nepali = !reviewed.is_empty()
+            || nepali_first.as_ref().is_some_and(|n| {
+                n != loan
+                    && (d.frequency(n) >= 5 * d.frequency(loan).max(fallback::WEIGHTS.min_count)
+                        || (!d.english_common(&key) && d.frequency(n) >= fallback::WEIGHTS.min_count))
+            });
+        if keep_nepali && at == choices.len() {
+            choices.push(nepali_first.clone().unwrap_or_default());
+        }
+        choices.insert(if keep_nepali { (at + 1).min(choices.len()) } else { at }, loan.to_string());
+    }
     if d.common.contains(&key)
         || (input.graphemes(true).count() > 1 && input == input.to_uppercase())
-        || (choices.is_empty() && d.known(&key))
+        || (!covered && d.known(&key))
     {
         choices.insert(0, input.into());
     }
-    choices.push(phonetic(&key));
+    // The old word list holds misspellings and lacks many common words, so its
+    // words never go before the letter-by-letter reading; trusted words may.
+    // "sh" may be श or ष; for a word no list knows, offer the ष spelling right after
+    // the plain one (सन्थोश, then सन्थोष) so ष can always be reached.
+    let plain = phonetic(&key);
+    let mut retroflex = Vec::new();
+    if key.contains("sh") && plain.contains('श') {
+        if let Some(at) = plain.rfind('श') {
+            retroflex.push(format!("{}ष{}", &plain[..at], &plain[at + 'श'.len_utf8()..]));
+        }
+        retroflex.push(plain.replace('श', "ष"));
+    }
+    if covered {
+        choices.extend(trusted);
+        choices.extend(suggested);
+        choices.push(plain);
+        choices.extend(retroflex);
+    } else {
+        choices.push(plain);
+        choices.extend(retroflex);
+        choices.extend(trusted);
+        choices.extend(suggested);
+    }
     choices.push(input.into());
+    choices.retain(|c| !crate::dictionary::non_nepali(c));
     unique(choices)
+}
+/// The Nepali spelling of an English word: for a common English word always, for any
+/// other word in the English list only when Nepali Wikipedia uses that spelling.
+pub fn english_spelling(key: &str) -> Option<&'static str> {
+    let d = Dictionaries::shared();
+    // One- and two-letter inputs are letters and syllables (pa, ha, am), never loanwords.
+    if key.len() <= 2 {
+        return None;
+    }
+    let loan = crate::dictionary::english_nepali(key)?;
+    (d.english_common(key) || d.frequency(loan) >= fallback::WEIGHTS.min_count).then_some(loan)
+}
+/// The trusted-list word that goes first for `key`, if any. Reviewed entries always win.
+pub fn promoted(key: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    if d.lexicon.contains_key(key) {
+        return None;
+    }
+    let generated = d.intentional(key);
+    let current = generated.first().cloned().unwrap_or_else(|| phonetic(key));
+    let promoted = fallback::promoted(key, &current, !generated.is_empty());
+    if promoted.is_some() || d.frequency(&current) >= fallback::WEIGHTS.min_count {
+        return promoted;
+    }
+    // A word with endings typed joined to it: build it from its stem and endings.
+    fallback::compound(key).filter(|w| w != &current)
 }
 pub fn experimental(input: &str) -> Vec<String> {
     let b = base(input);
@@ -242,6 +324,20 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             let common = d.common.contains(&key);
             let known = common || d.known(&key);
             let a = d.intentional(&key);
+            let promoted = if w.literal || curated.is_some() { None } else { promoted(&key) };
+            // A word in the large English list that is not a common English word is often
+            // a name or a Nepali word (dar, jan, mahila); a common Nepali reading decides it.
+            let rare_english = known && !common && !d.english_common(&key);
+            let nepali = promoted.clone().or_else(|| a.first().cloned()).unwrap_or_else(|| phonetic(&key));
+            let rare_but_nepali = rare_english
+                && curated.is_none()
+                && key.len() > 3
+                && d.frequency(&nepali) >= fallback::WEIGHTS.min_count_over_generated
+                && fallback::natural_reading(&key, &nepali);
+            // A common Nepali reading of a common English word ("had" as हाड) is not
+            // evidence that the word is Nepali; the English check below decides those.
+            let trusted_nepali = (promoted.is_some() && !known) || rare_but_nepali;
+            let promoted = if rare_but_nepali { Some(nepali) } else { promoted };
             if w.literal {
                 return Evidence {
                     e: 0,
@@ -255,7 +351,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 e: if common {
                     5
                 } else if known {
-                    if curated.is_none() {
+                    if curated.is_none() && !rare_but_nepali {
                         3
                     } else {
                         1
@@ -265,7 +361,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 },
                 n: if curated.is_some() {
                     5
-                } else if a.len() == 1 && key.len() >= 3 {
+                } else if trusted_nepali || (a.len() == 1 && key.len() >= 3) {
                     4
                 } else if !a.is_empty() && key.len() >= 3 {
                     3
@@ -273,8 +369,10 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     0
                 },
                 ea: common && curated.is_none(),
-                na: curated.is_some() && !common,
-                preferred: curated.and_then(|v| v.first().cloned()).or_else(|| {
+                // Only firm evidence spreads to neighbours; a rare English word read as
+                // Nepali is a guess ("the baba was sleeping" must keep "was").
+                na: (curated.is_some() || (trusted_nepali && !rare_but_nepali)) && !common,
+                preferred: curated.and_then(|v| v.first().cloned()).or(promoted.filter(|_| trusted_nepali)).or_else(|| {
                     if !a.is_empty() && key.len() >= 3 {
                         a.first().cloned()
                     } else {
@@ -292,7 +390,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 .iter()
                 .all(|v| *v == 32 || *v == 9)
     };
-    words
+    let mut choices: Vec<Choice> = words
         .iter()
         .enumerate()
         .map(|(i, w)| {
@@ -372,6 +470,12 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     }
                 }
             };
+            // NepType works only with Nepali: a Hindi word is never the sentence choice,
+            // even when the plain reading spells one ("aur" as और).
+            if !w.literal && crate::dictionary::non_nepali(&c.preferred) {
+                c.preferred = candidates(&w.text).into_iter().next().unwrap_or_else(|| w.text.clone());
+                c.uncertain = true;
+            }
             if mode == 2 && !w.literal && !native(&c.preferred) {
                 c.preferred = candidates(&w.text)
                     .into_iter()
@@ -381,8 +485,77 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             }
             c
         })
-        .collect()
+        .collect();
+    if mode != 1 {
+        let lower: Vec<String> = words.iter().map(|w| w.text.to_lowercase()).collect();
+        let before = |i: usize| (i > 0 && contiguous(i - 1, i)).then(|| lower[i - 1].as_str());
+        let after = |i: usize| (i + 1 < words.len() && contiguous(i, i + 1)).then(|| lower[i + 1].as_str());
+        let set = |choice: &mut Choice, value: &str| {
+            if native(&choice.preferred) && choice.preferred != value && candidates(&choice.token.text).iter().any(|c| c == value) {
+                choice.preferred = value.into();
+                choice.uncertain = true;
+            }
+        };
+        // "ma" is म (I) at the start of a clause and मा (in) after a noun.
+        for i in 0..words.len() {
+            if lower[i] == "ma" && !words[i].literal {
+                let previous = before(i).map(|w| (w, choices[i - 1].preferred.as_str()));
+                let value = if locative(previous) { "मा" } else { "म" };
+                set(&mut choices[i], value);
+            }
+        }
+        // "pani" is पनि (also) unless a neighbour says it means water.
+        for i in 0..words.len() {
+            if lower[i] == "pani" && !words[i].literal {
+                let subject = before(i).is_some_and(|w| SUBJECTS.contains(&w))
+                    && (lower[i - 1] != "ma" || choices[i - 1].preferred == "म");
+                let water = before(i).is_some_and(|w| WATER_BEFORE.contains(&w))
+                    || after(i).is_some_and(|w| WATER_AFTER.contains(&w) || w.starts_with("piu") || w.starts_with("piy"));
+                set(&mut choices[i], if water && !subject { "पानी" } else { "पनि" });
+            }
+        }
+    }
+    choices
 }
+/// Words after which "ma" starts a clause, so it is म rather than मा.
+const CLAUSE_OPENERS: [&str; 25] = [
+    "ra", "ani", "tara", "ki", "ta", "ni", "la", "hai", "ke", "kina", "aba", "ahile", "aile",
+    "aaja", "aja", "bholi", "hijo", "pheri", "feri", "sadhai", "jaba", "yadi", "bhane", "ho",
+    "hoina",
+];
+/// Endings of finite verbs as written in Nepali: after a finished clause "ma" starts a new one.
+const VERB_ENDINGS: [&str; 16] = [
+    "छु", "छ", "छौ", "छौँ", "छौं", "छन्", "छिन्", "छस्", "थियो", "थिए", "थिएँ", "थिइन्", "छैन",
+    "होला", "भयो", "गयो",
+];
+fn locative(previous: Option<(&str, &str)>) -> bool {
+    let Some((roman, written)) = previous else { return false };
+    // A single letter before it is a list of letters, not a noun: "pa pha ba bha ma".
+    if CLAUSE_OPENERS.contains(&roman) || roman.ends_with("lai") || written.graphemes(true).count() < 2 {
+        return false;
+    }
+    let past = written.ends_with("यो") && written.chars().count() >= 3 && written != "त्यो";
+    !(past || VERB_ENDINGS.iter().any(|e| written.ends_with(e)))
+}
+/// Pronouns and possessives: "pani" after them means "also".
+const SUBJECTS: [&str; 24] = [
+    "ma", "malai", "timi", "timilai", "tapai", "tapain", "tapailai", "hami", "hamilai", "u",
+    "uni", "unlai", "unilai", "uslai", "usle", "yo", "tyo", "mero", "timro", "hamro",
+    "tapaiko", "usko", "uniko", "uniharu",
+];
+/// Words that come before पानी (water): temperature, cleanness, amounts, containers.
+const WATER_BEFORE: [&str; 21] = [
+    "chiso", "tato", "taato", "sapha", "safa", "fohor", "fohori", "swachha", "swachchha", "ek",
+    "dui", "gilas", "glass", "botal", "bottle", "jug", "litre", "liter", "khane", "piune",
+    "umaleko",
+];
+/// Words that come after पानी: rain falling, drinking, boiling, postpositions.
+const WATER_AFTER: [&str; 31] = [
+    "paryo", "parcha", "parchha", "pardai", "parne", "pareko", "parera", "parda", "parena",
+    "pardaina", "khanu", "khanchu", "khanus", "khau", "khayo", "piu", "piunu", "piune", "piyo",
+    "piunus", "chahiyo", "chaiyo", "chahincha", "ma", "ko", "le", "umalnu", "umaleko", "umalera",
+    "sukyo", "bharnu",
+];
 pub fn active(source: &str, caret: usize) -> Option<Token> {
     tokens(source)
         .into_iter()
