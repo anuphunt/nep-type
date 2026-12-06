@@ -303,7 +303,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 .iter()
                 .all(|v| *v == 32 || *v == 9)
     };
-    words
+    let mut choices: Vec<Choice> = words
         .iter()
         .enumerate()
         .map(|(i, w)| {
@@ -392,8 +392,77 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             }
             c
         })
-        .collect()
+        .collect();
+    if mode != 1 {
+        let lower: Vec<String> = words.iter().map(|w| w.text.to_lowercase()).collect();
+        let before = |i: usize| (i > 0 && contiguous(i - 1, i)).then(|| lower[i - 1].as_str());
+        let after = |i: usize| (i + 1 < words.len() && contiguous(i, i + 1)).then(|| lower[i + 1].as_str());
+        let set = |choice: &mut Choice, value: &str| {
+            if native(&choice.preferred) && choice.preferred != value && candidates(&choice.token.text).iter().any(|c| c == value) {
+                choice.preferred = value.into();
+                choice.uncertain = true;
+            }
+        };
+        // "ma" is म (I) at the start of a clause and मा (in) after a noun.
+        for i in 0..words.len() {
+            if lower[i] == "ma" && !words[i].literal {
+                let previous = before(i).map(|w| (w, choices[i - 1].preferred.as_str()));
+                let value = if locative(previous) { "मा" } else { "म" };
+                set(&mut choices[i], value);
+            }
+        }
+        // "pani" is पनि (also) unless a neighbour says it means water.
+        for i in 0..words.len() {
+            if lower[i] == "pani" && !words[i].literal {
+                let subject = before(i).is_some_and(|w| SUBJECTS.contains(&w))
+                    && (lower[i - 1] != "ma" || choices[i - 1].preferred == "म");
+                let water = before(i).is_some_and(|w| WATER_BEFORE.contains(&w))
+                    || after(i).is_some_and(|w| WATER_AFTER.contains(&w) || w.starts_with("piu") || w.starts_with("piy"));
+                set(&mut choices[i], if water && !subject { "पानी" } else { "पनि" });
+            }
+        }
+    }
+    choices
 }
+/// Words after which "ma" starts a clause, so it is म rather than मा.
+const CLAUSE_OPENERS: [&str; 25] = [
+    "ra", "ani", "tara", "ki", "ta", "ni", "la", "hai", "ke", "kina", "aba", "ahile", "aile",
+    "aaja", "aja", "bholi", "hijo", "pheri", "feri", "sadhai", "jaba", "yadi", "bhane", "ho",
+    "hoina",
+];
+/// Endings of finite verbs as written in Nepali: after a finished clause "ma" starts a new one.
+const VERB_ENDINGS: [&str; 16] = [
+    "छु", "छ", "छौ", "छौँ", "छौं", "छन्", "छिन्", "छस्", "थियो", "थिए", "थिएँ", "थिइन्", "छैन",
+    "होला", "भयो", "गयो",
+];
+fn locative(previous: Option<(&str, &str)>) -> bool {
+    let Some((roman, written)) = previous else { return false };
+    // A single letter before it is a list of letters, not a noun: "pa pha ba bha ma".
+    if CLAUSE_OPENERS.contains(&roman) || roman.ends_with("lai") || written.graphemes(true).count() < 2 {
+        return false;
+    }
+    let past = written.ends_with("यो") && written.chars().count() >= 3 && written != "त्यो";
+    !(past || VERB_ENDINGS.iter().any(|e| written.ends_with(e)))
+}
+/// Pronouns and possessives: "pani" after them means "also".
+const SUBJECTS: [&str; 24] = [
+    "ma", "malai", "timi", "timilai", "tapai", "tapain", "tapailai", "hami", "hamilai", "u",
+    "uni", "unlai", "unilai", "uslai", "usle", "yo", "tyo", "mero", "timro", "hamro",
+    "tapaiko", "usko", "uniko", "uniharu",
+];
+/// Words that come before पानी (water): temperature, cleanness, amounts, containers.
+const WATER_BEFORE: [&str; 21] = [
+    "chiso", "tato", "taato", "sapha", "safa", "fohor", "fohori", "swachha", "swachchha", "ek",
+    "dui", "gilas", "glass", "botal", "bottle", "jug", "litre", "liter", "khane", "piune",
+    "umaleko",
+];
+/// Words that come after पानी: rain falling, drinking, boiling, postpositions.
+const WATER_AFTER: [&str; 31] = [
+    "paryo", "parcha", "parchha", "pardai", "parne", "pareko", "parera", "parda", "parena",
+    "pardaina", "khanu", "khanchu", "khanus", "khau", "khayo", "piu", "piunu", "piune", "piyo",
+    "piunus", "chahiyo", "chaiyo", "chahincha", "ma", "ko", "le", "umalnu", "umaleko", "umalera",
+    "sukyo", "bharnu",
+];
 pub fn active(source: &str, caret: usize) -> Option<Token> {
     tokens(source)
         .into_iter()
