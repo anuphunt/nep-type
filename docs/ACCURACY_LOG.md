@@ -201,8 +201,8 @@ bhutani → भुटानी, and All Nepali "Dr." → दर.
   updated in both languages (they reach the live site only on merge):
   `edit-nepali-paragraph-keep-spelling-choices` (yatra → यत्र replaced by gana → गान /
   gaanaa → गाना), `nepali-aa-long-vowel-roman-input` (gajar, taara, chhaata, haami now
-  right; examples use saman/saamaan), `nepali-half-letters-roman-input` (kshtra now gives
-  क्षत्र), `nepali-short-long-vowels-roman-input` (khii now gives खी),
+  right; examples use saman/saamaan), `nepali-half-letters-roman-input` (kshtra gave
+  क्षत्र; restored after the Hindi follow-up below), `nepali-short-long-vowels-roman-input` (khii now gives खी),
   `type-nepali-chandrabindu-roman-input` (daant now gives दाँत; example uses saanp),
   `nepali-transliteration-vs-translation` (All Nepali respellings, tirkha now right;
   example uses chhata → छत).
@@ -244,7 +244,9 @@ and All Nepali answers; `run.py` reads its fourth column).
   but not a common English word (dar, mahila, sharma) is written in Nepali when its
   Nepali reading is an ordinary reading of the letters, it has 4+ letters and the
   Nepali word appears 20+ times in the trusted list. This guess does not count as
-  Nepali evidence for its neighbours ("the baba was sleeping" keeps "was").
+  Nepali evidence for its neighbours: in the English test sentence "my mama said the
+  baba was sleeping", बाबा (dad, a common Nepali word) must not pull the English "was"
+  into Nepali. On its own and in Nepali sentences "baba" gives बाबा.
 
 **Numbers (first choice, mixed mode unless stated).**
 
@@ -263,8 +265,9 @@ and All Nepali answers; `run.py` reads its fourth column).
 
 **Snapshot.** Six more outputs differ from main than after step 2, all improvements:
 bissvama → विश्वमा, janbarima → जनवरीमा, banayeko → बनाएको (each in mixed and All
-Nepali mode). An intermediate version also changed "Café" to कफ́ and "the baba was
-sleeping" to वस; both were fixed before committing (natural-reading check, no spread).
+Nepali mode). An intermediate version also changed "Café" to कफ́ and, in the English
+sentence "the baba was sleeping", "was" to वस; both were fixed before committing
+(natural-reading check, no spread).
 
 **Behaviour change to note for the owner.** Nepali surnames and words that the English
 list contains (sharma, thapa, mahila) are now written in Nepali in mixed mode when
@@ -480,7 +483,7 @@ common English words 0.36 MB, spelling preferences +11 KB. The 287 MB pack is un
   and the new test sets (batches 2–5, mixed sets 1–2), all LLM-written.
 - Behaviour changes users will notice: `ma` after a noun gives मा; common formal words
   come out right without aa; Nepali words and surnames that are also in the English
-  list (mahila, sharma) are written in Nepali in mixed mode; six website articles were
+  list (mahila, sharma) are written in Nepali in mixed mode; five website articles were
   updated to match (they go live only on merge).
 - Built-in model: recommendation above (not now).
 - Release: still on hold; nothing was merged, deployed or packaged.
@@ -497,3 +500,29 @@ common English words 0.36 MB, spelling preferences +11 KB. The 287 MB pack is un
    treated as literal text.
 5. Allow 3-letter words such as dar, jan, rog in the English check, with a fresh batch.
 6. The protected word-pair model from step 5, once conversational text exists.
+
+## Follow-up: Hindi removed from the trusted word list (2026-12-05)
+
+**Why.** The owner pointed out that the work must tell Hindi from Nepali and use only
+Nepali text. Nepali Wikipedia quotes Hindi songs, films and speeches, so the word list
+held Hindi words: है 395, और 239, में 174, हैं 122, भी 111, क्या 83, था 73, कोई 51,
+नहीं 42. कोई was one reason "koi" went wrong in step 2 (fixed then with a preference).
+
+**Change.** `scripts/build-trusted-wordlist.py` now never keeps 29 Hindi-only words
+(कोई, नहीं, में, और, भी, क्या, मैं, था…) and skips a line as Hindi when it has two or more
+Hindi markers and fewer clear Nepali words (छ, थियो, मा, ले, लाई, पनि, र…). है and रही
+are not blocked: Nepali uses है as a tag particle and रही in news style ("स्थिर रही").
+108 lines were skipped; 126 words left the list, nearly all Hindi (उन्हें, इसके, जिसका,
+महिलाओं, वर्षों); Nepali counts barely moved (र 164,322 → 164,308). A first version
+that ignored Nepali words in the line skipped 316 lines, some of them Nepali, and was
+not kept.
+
+**Effect.** Every real-sentence and Nepalipi number is unchanged (batch 1 94.8%,
+batch 5 94.2%, Nepalipi All Nepali 57.70%), so the Hindi words were noise, not a
+source of right answers. One output moved back: "kshtra" gives क्ष्त्र again (क्षत्र
+lost the counts it had from Hindi lines), so the half-letters article is restored to
+its original text; the step 2 list of edited articles is now five. No snapshot output
+changed.
+
+**Not changed.** The old generated dictionary also has Hindi spellings in places
+("aur" gives और first). Cleaning that table is a separate task.

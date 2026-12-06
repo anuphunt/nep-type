@@ -109,7 +109,7 @@
         "source": "kshtra",
         "mode": 0
       },
-      "expectedText": "क्षत्र"
+      "expectedText": "क्ष्त्र"
     },
     {
       "request": {
@@ -367,12 +367,12 @@
       ],
       [
         "Correct the Roman spelling when the cluster is wrong",
-        "Compare these two inputs. kshtra came out as क्षत्र, without the vowel mark े. In the intended word क्षेत्र, the vowel mark े follows क्ष before त्र. Use kshetra to include that vowel. Edit the Roman input and read the new output before copying. Changing a font will not supply the missing vowel mark.",
+        "Compare these two inputs. In क्ष्त्र, ष is joined onward to त. In the intended word क्षेत्र, the vowel mark े follows क्ष before त्र. Use kshetra to include that vowel. Edit the Roman input and read the new output before copying. Changing a font will not supply the missing vowel mark.",
         {
           "examples": [
             [
               "kshtra",
-              "क्षत्र"
+              "क्ष्त्र"
             ],
             [
               "kshetra",
@@ -568,12 +568,12 @@
       ],
       [
         "जोडिएको अक्षर गलत भए रोमन हिज्जे सच्याउनुहोस्",
-        "यी दुई लेखाइ दाँज्नुहोस्। kshtra लेख्दा े को मात्रा बिना क्षत्र आयो। क्षेत्र शब्दमा क्ष पछि े को मात्रा आउँछ र त्यसपछि त्र हुन्छ। त्यो मात्रा राख्न kshetra लेख्नुहोस्। रोमन लेखाइ सच्याएर कपी गर्नुअघि नयाँ नतिजा पढ्नुहोस्। फन्ट बदल्दा छुटेको मात्रा थपिँदैन।",
+        "यी दुई लेखाइ दाँज्नुहोस्। क्ष्त्र मा ष र त पनि हलन्तले जोडिएका छन्। क्षेत्र शब्दमा क्ष पछि े को मात्रा आउँछ र त्यसपछि त्र हुन्छ। त्यो मात्रा राख्न kshetra लेख्नुहोस्। रोमन लेखाइ सच्याएर कपी गर्नुअघि नयाँ नतिजा पढ्नुहोस्। फन्ट बदल्दा छुटेको मात्रा थपिँदैन।",
         {
           "examples": [
             [
               "kshtra",
-              "क्षत्र"
+              "क्ष्त्र"
             ],
             [
               "kshetra",
