@@ -199,7 +199,7 @@ html[lang=ne] .document-page h2{line-height:1.8}
 .web-shortcut-help{font-size:12px;line-height:1.7;color:var(--muted);margin:12px 0 0}
 .web-suggestions button{min-height:40px}
 .web-suggestions .suggestion-number{margin:0 8px 0 0;font:12px var(--font);font-variant-numeric:tabular-nums}
-#web-input:focus::placeholder{color:transparent}
+#web-input:focus::placeholder,.web-editors:has(#web-input:focus) #web-output::placeholder{color:transparent}
 @media(max-width:600px){.final-site .editor-hero{padding:18px 0 12px}.web-toolbar{flex-wrap:wrap}.web-tools{flex:1;justify-content:flex-end}.web-tools button,.web-tools select{min-height:40px}.web-panel-heading button{min-height:32px}.web-panel textarea{min-height:115px}.web-suggestions button{min-height:44px}}
 
 /* Keep suggestions beside the active input on phones, above the output. */
