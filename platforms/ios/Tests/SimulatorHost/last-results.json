@@ -152,10 +152,10 @@
   },
   "count" : 149,
   "metrics" : {
-    "emoji_open_ms" : 19.582374999999999,
-    "key_ms_max" : 3.8471660000000001,
-    "key_ms_median" : 2.09375,
-    "key_ms_p95" : 3.1865000000000001
+    "emoji_open_ms" : 21.207417,
+    "key_ms_max" : 9.3500420000000002,
+    "key_ms_median" : 3.3935,
+    "key_ms_p95" : 5.279833
   },
   "note" : "UITextView-backed injected editor; not a system keyboard extension host",
   "passed" : true

@@ -168,6 +168,15 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Sensitive or structured host fields use literal input. Host traits can
     /// be absent or misdeclared, so this is a guard, not a security guarantee.
+    /// The word typed so far, for settling taps between two letter keys. Nil off the letter page
+    /// and in literal fields, where taps go to the nearest key.
+    private var letterContext: Substring? {
+        guard shownPage == .letters, !literalField else { return nil }
+        if session.isComposing { return Substring(session.roman) }
+        let before = editor.contextBefore ?? ""
+        return before[(before.lastIndex { !($0.isASCII && $0.isLetter) }.map { before.index(after: $0) } ?? before.startIndex)...]
+    }
+
     private var literalField: Bool {
         if let testLiteralField { return testLiteralField }
         let proxy = textDocumentProxy
@@ -282,6 +291,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         grid.onCursorMove = { [weak self] in self?.queueCursor($0) }
         grid.onCursorEnd = { [weak self] in self?.stopCursor() }
+        grid.letterContext = { [weak self] in self?.letterContext }
         pages = [
             .letters: buildRows(.letters, ["qwertyuiop", "asdfghjkl", "zxcvbnm"]),
             .symbols: buildRows(.symbols, ["1234567890", "-/:;()$&@\"", ".,?!'"]),
@@ -970,6 +980,12 @@ private class NativeKeyButton: UIButton {
     enum Kind { case character, command, space, immediate, delete, system }
     var kind = Kind.command
     var typesOnRelease: Bool { kind == .character || kind == .command || kind == .space }
+    /// The a-z letter this key types, if any.
+    var letter: Character? {
+        guard kind == .character, let title = title(for: .normal), title.count == 1,
+              let ch = title.lowercased().first, ch.isASCII, ch.isLetter else { return nil }
+        return ch
+    }
     var restingFill: UIColor = .clear { didSet { if !isHighlighted { backgroundColor = restingFill } } }
     override var isHighlighted: Bool {
         didSet { if oldValue != isHighlighted { backgroundColor = isHighlighted ? KeyboardColors.pressed : restingFill } }
@@ -1030,6 +1046,10 @@ private final class KeyGridView: UIView {
     var rowSpacing: CGFloat = 11 { didSet { setNeedsLayout() } }
     var topInset: CGFloat = 8 { didSet { setNeedsLayout() } }
     private var rows: [[NativeKeyButton]] = []
+    /// Asked on each tap; see KeyboardViewController.letterContext.
+    var letterContext: () -> Substring? = { nil }
+    private var targets: [NativeKeyButton] = []
+    private var targetKeys: [KeyDecoder.Key] = []
     private var active: [UITouch: NativeKeyButton] = [:]
     private let popup = KeyPopup()
 
@@ -1046,11 +1066,17 @@ private final class KeyGridView: UIView {
         for button in rows.joined() where !nextKeys.contains(ObjectIdentifier(button)) { button.isHighlighted = false; button.removeFromSuperview() }
         for button in next.joined() where button.superview !== self { addSubview(button) }
         rows = next
+        targets = []
+        targetKeys = []
         setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        defer {
+            targets = Array(rows.joined())
+            targetKeys = targets.map { KeyDecoder.Key(frame: $0.frame, letter: $0.letter) }
+        }
         guard !rows.isEmpty else { return }
         let inset: CGFloat = 6.5, gap: CGFloat = 6
         let width = bounds.width - 2 * inset
@@ -1087,6 +1113,11 @@ private final class KeyGridView: UIView {
         }
     }
 
+    private func intendedKey(at point: CGPoint) -> NativeKeyButton? {
+        if targets.isEmpty { layoutIfNeeded() }
+        return KeyDecoder.choose(point, keys: targetKeys, context: letterContext()).map { targets[$0] }
+    }
+
     private func nearestKey(to point: CGPoint) -> NativeKeyButton? {
         rows.joined().min { distance($0.frame, point) < distance($1.frame, point) }
     }
@@ -1119,7 +1150,7 @@ private final class KeyGridView: UIView {
     func cancelTouches() { for touch in Array(active.keys) { release(touch) } }
 
     private func began(_ touch: UITouch, at point: CGPoint) {
-        guard cursorTouch == nil, let key = nearestKey(to: point), key.isEnabled else { return }
+        guard cursorTouch == nil, let key = intendedKey(at: point), key.isEnabled else { return }
         // Fast typing overlaps fingers: finish the earlier key first, in order.
         for earlier in active.filter({ $0.value.typesOnRelease }).keys { ended(earlier) }
         active[touch] = key
