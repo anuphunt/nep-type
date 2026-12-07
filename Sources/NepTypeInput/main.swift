@@ -9,14 +9,14 @@ enum SharedPanel {
     /// highlight, so it must be moved to match after every update.
     nonisolated(unsafe) private static var expanded = false
     /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in a grid.
-    static func show(selected: String? = nil, hidden: Int = 0, expanded: Bool = false) {
+    static func show(selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "") {
         DispatchQueue.main.async {
             guard let panel = instance else { return }
             if expanded != SharedPanel.expanded {
                 SharedPanel.expanded = expanded
                 panel.setPanelType(expanded ? kIMKScrollingGridCandidatePanel : kIMKSingleRowSteppingCandidatePanel)
             }
-            MainActor.assumeIsolated { KeyHintStrip.shared.setMore(hidden: hidden, expanded: expanded) }
+            MainActor.assumeIsolated { KeyHintStrip.shared.setMore(hidden: hidden, expanded: expanded, mode: mode) }
             panel.update()
             panel.show(kIMKLocateCandidatesBelowHint)
             if let selected {
@@ -69,20 +69,39 @@ final class KeyHintStrip {
         window.contentView = background
     }
 
-    nonisolated static func text(hidden: Int, expanded: Bool) -> String {
-        if expanded { return text + "  ·  ↑ fewer" }
-        return hidden > 0 ? text + "  ·  ↓ all \(hidden) more" : text
+    /// `mode` ("Nepali + EN" or "All Nepali") leads the strip so the mode is in view while typing.
+    nonisolated static func text(hidden: Int, expanded: Bool, mode: String = "") -> String {
+        let keys = mode.isEmpty ? text : mode + "  ·  " + text
+        if expanded { return keys + "  ·  ↑ fewer" }
+        return hidden > 0 ? keys + "  ·  ↓ all \(hidden) more" : keys
     }
 
     /// Adds "↓ all N more" when the row leaves suggestions out, or "↑ fewer" when all are shown.
-    func setMore(hidden: Int, expanded: Bool) {
-        let value = KeyHintStrip.text(hidden: hidden, expanded: expanded)
+    func setMore(hidden: Int, expanded: Bool, mode: String = "") {
+        flashGeneration &+= 1
+        setText(KeyHintStrip.text(hidden: hidden, expanded: expanded, mode: mode))
+    }
+
+    private func setText(_ value: String) {
         guard label.stringValue != value else { return }
         label.stringValue = value
         label.sizeToFit()
         let size = NSSize(width: ceil(label.frame.width) + 16, height: ceil(label.frame.height) + 6)
         window.setContentSize(size)
         background.frame = NSRect(origin: .zero, size: size)
+    }
+
+    private var flashGeneration = 0
+    /// Shows just the new mode name under the caret for a moment after a switch.
+    func flash(_ value: String, under caret: NSRect) {
+        flashGeneration &+= 1
+        let generation = flashGeneration
+        setText(value)
+        place(near: caret)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.flashGeneration == generation else { return }
+            self.hide()
+        }
     }
 
     /// Sits just under the word list, or just above it when there is no room below.
@@ -186,6 +205,23 @@ final class ModeMemory: @unchecked Sendable {
 }
 enum SharedModeMemory { static let instance = ModeMemory(backing: DefaultsModeBacking()) }
 
+/// Nepali + EN or All Nepali, for every app, kept until the person picks the other.
+/// Only this one word is stored. English is a per-app choice (ModeMemory), so
+/// switching English off always comes back to this mode.
+final class NepaliModePreference: @unchecked Sendable {
+    nonisolated(unsafe) static var shared = NepaliModePreference(.standard)
+    private let defaults: UserDefaults
+    private let key = "NepType.NepaliMode.v1"
+    init(_ defaults: UserDefaults) { self.defaults = defaults }
+    var mode: TypingLanguage {
+        get { defaults.string(forKey: key) == TypingLanguage.allNepali.rawValue ? .allNepali : .nepali }
+        set { if newValue != .english { defaults.set(newValue.rawValue, forKey: key) } }
+    }
+    static func name(_ language: TypingLanguage) -> String {
+        switch language { case .nepali: "Nepali + EN"; case .allNepali: "All Nepali"; case .english: "English" }
+    }
+}
+
 /// A conservative local identity guard, not proof that a host's selected
 /// document or marked range is unchanged. IMK may supply a new proxy for the
 /// same client; in that case this deliberately pauses rather than guessing.
@@ -197,6 +233,29 @@ private final class CompositionOwner {
         return owner === candidate
     }
     func clear() { owner = nil }
+}
+
+/// A stand-in text field for --mode-menu-check. It records inserts and reports a caret.
+final class ShortcutProbe: NSObject, IMKTextInput {
+    var inserted: [String] = []
+    func insertText(_ string: Any!, replacementRange: NSRange) { inserted.append("\(string ?? "")") }
+    func setMarkedText(_ string: Any!, selectionRange: NSRange, replacementRange: NSRange) {}
+    func selectedRange() -> NSRange { NSRange(location: 0, length: 0) }
+    func markedRange() -> NSRange { NSRange(location: NSNotFound, length: 0) }
+    func attributedSubstring(from range: NSRange) -> NSAttributedString! { NSAttributedString() }
+    func length() -> Int { 0 }
+    func characterIndex(for point: NSPoint, tracking mappingMode: IMKLocationToOffsetMappingMode, inMarkedRange: UnsafeMutablePointer<ObjCBool>!) -> Int { 0 }
+    func attributes(forCharacterIndex index: Int, lineHeightRectangle lineRect: UnsafeMutablePointer<NSRect>!) -> [AnyHashable: Any]! { [:] }
+    func validAttributesForMarkedText() -> [Any]! { [] }
+    func overrideKeyboard(withKeyboardNamed keyboardUniqueName: String!) {}
+    func selectMode(_ modeIdentifier: String!) {}
+    func supportsUnicode() -> Bool { true }
+    func bundleIdentifier() -> String! { "local.neptype.shortcut-probe" }
+    func windowLevel() -> CGWindowLevel { 0 }
+    func supportsProperty(_ property: TSMDocumentPropertyTag) -> Bool { false }
+    func uniqueClientIdentifierString() -> String! { "probe" }
+    func string(from range: NSRange, actualRange: NSRangePointer!) -> String! { "" }
+    func firstRect(forCharacterRange aRange: NSRange, actualRange: NSRangePointer!) -> NSRect { .zero }
 }
 
 @objc(NepTypeInputController)
@@ -234,8 +293,9 @@ class NepTypeInputController: IMKInputController {
         lastEventClient = nil
         // Unknown identity stays in this controller's own session mode.
         // Known clients without a prior explicit choice start in Nepali.
-        let selected = clientID(sender).map { SharedModeMemory.instance.get($0) ?? .nepali } ?? session.language
-        session.setLanguage(selected)
+        // Only English is per app; Nepali + EN or All Nepali is the same everywhere.
+        let saved = clientID(sender).map { SharedModeMemory.instance.get($0) == .english ? .english : NepaliModePreference.shared.mode }
+        session.setLanguage(saved ?? (session.language == .english ? .english : NepaliModePreference.shared.mode))
     }
 
     private func refresh(_ sender: Any!) {
@@ -243,7 +303,8 @@ class NepTypeInputController: IMKInputController {
         let text = session.markedText
         client.setMarkedText(text, selectionRange: NSRange(location: (text as NSString).length, length: 0), replacementRange: replacement)
         if session.isComposing {
-            SharedPanel.show(selected: text, hidden: hiddenCandidateCount(), expanded: showsAllCandidates)
+            SharedPanel.show(selected: text, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
+                             mode: NepaliModePreference.name(session.language))
         } else { showsAllCandidates = false; SharedPanel.hide() }
     }
 
@@ -269,11 +330,11 @@ class NepTypeInputController: IMKInputController {
     override func menu() -> NSMenu! {
         let menu = NSMenu(title: "NepType")
         menu.autoenablesItems = false
-        let nepali = NSMenuItem(title: "Nepali + EN · NepType session", action: #selector(selectNepali(_:)), keyEquivalent: "")
+        let nepali = NSMenuItem(title: "Nepali + EN", action: #selector(selectNepali(_:)), keyEquivalent: "")
         nepali.state = session.language == .nepali ? .on : .off
-        let english = NSMenuItem(title: "English · NepType session", action: #selector(selectEnglish(_:)), keyEquivalent: "")
+        let english = NSMenuItem(title: "English", action: #selector(selectEnglish(_:)), keyEquivalent: "")
         english.state = session.language == .english ? .on : .off
-        let allNepali = NSMenuItem(title: "All Nepali · NepType session", action: #selector(selectAllNepali(_:)), keyEquivalent: "")
+        let allNepali = NSMenuItem(title: "All Nepali", action: #selector(selectAllNepali(_:)), keyEquivalent: "")
         allNepali.state = session.language == .allNepali ? .on : .off
         nepali.isEnabled = !activationBlocked
         english.isEnabled = !activationBlocked
@@ -289,7 +350,7 @@ class NepTypeInputController: IMKInputController {
         let privacy = NSMenuItem(title: "Local hashed app IDs · turning off clears saved choices", action: nil, keyEquivalent: "")
         privacy.isEnabled = false
         menu.addItem(privacy)
-        let hint = NSMenuItem(title: activationBlocked ? "Input paused: composition ownership unresolved" : "Option-Z: switch mixed / English · choose All Nepali above", action: nil, keyEquivalent: "")
+        let hint = NSMenuItem(title: activationBlocked ? "Input paused: composition ownership unresolved" : "Option-Z: English on/off · Option-Shift-Z: Nepali + EN / All Nepali", action: nil, keyEquivalent: "")
         hint.isEnabled = false
         menu.addItem(.separator())
         menu.addItem(hint)
@@ -370,8 +431,23 @@ class NepTypeInputController: IMKInputController {
             guard !session.isComposing else { return }
         }
         session.setLanguage(language)
+        NepaliModePreference.shared.mode = language
         rememberMode(for: currentClient)
         SharedPanel.hide()
+        announce(language)
+    }
+
+    /// Names the new mode under the caret for a moment, and to VoiceOver.
+    private func announce(_ language: TypingLanguage, client: Any? = nil) {
+        let name = NepaliModePreference.name(language)
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: name, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        guard let client = client as? IMKTextInput else { return }
+        var caret = NSRect.zero
+        let at = client.selectedRange().location
+        _ = client.attributes(forCharacterIndex: at == NSNotFound ? 0 : at, lineHeightRectangle: &caret)
+        guard caret != .zero else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { KeyHintStrip.shared.flash(name, under: caret) } }
     }
 
     // Exercised only by --mode-menu-check. No host client is used here.
@@ -384,6 +460,26 @@ class NepTypeInputController: IMKInputController {
         let preserved = session.isComposing && session.roman == "ma" && session.language == .nepali
         _ = session.cancel()
         return preserved
+    }
+
+    /// Option-Shift-Z swaps Nepali + EN and All Nepali and saves it; Option-Z turns English
+    /// on and back off to the saved mode. Runs the key handling without a text client.
+    func checkModeShortcuts(shiftZ: NSEvent, optionZ: NSEvent, defaults: UserDefaults) -> Bool {
+        session.reset(); activationBlocked = false
+        NepaliModePreference.shared.mode = .nepali; session.setLanguage(.nepali)
+        let probe = ShortcutProbe()
+        guard handle(shiftZ, client: probe), session.language == .allNepali, NepaliModePreference(defaults).mode == .allNepali else { return false }
+        guard handle(optionZ, client: probe), session.language == .english else { return false }
+        guard handle(optionZ, client: probe), session.language == .allNepali else { return false }
+        guard handle(optionZ, client: probe), handle(shiftZ, client: probe), session.language == .nepali,
+              NepaliModePreference(defaults).mode == .nepali else { return false }
+        // A new app (no per-app choice) starts in the saved mode.
+        NepaliModePreference.shared.mode = .allNepali
+        activateServer(probe)
+        let fresh = session.language == .allNepali
+        NepaliModePreference.shared.mode = .nepali
+        activateServer(probe)
+        return fresh && session.language == .nepali && probe.inserted.isEmpty
     }
 
     func checkAllNepaliComposition() -> Bool {
@@ -457,7 +553,8 @@ class NepTypeInputController: IMKInputController {
         guard everything.count == 13, everything.last == "original", everything.contains("candidate-11") else { return false }
         guard KeyHintStrip.text(hidden: 4, expanded: false).hasSuffix("↓ all 4 more"),
               KeyHintStrip.text(hidden: 0, expanded: false) == KeyHintStrip.text,
-              KeyHintStrip.text(hidden: 0, expanded: true).hasSuffix("↑ fewer") else { return false }
+              KeyHintStrip.text(hidden: 0, expanded: true).hasSuffix("↑ fewer"),
+              KeyHintStrip.text(hidden: 2, expanded: false, mode: "All Nepali").hasPrefix("All Nepali  ·  Tab next") else { return false }
         cycleVisibleCandidate(1)
         let selected = session.markedText
         guard visible.contains(selected), selected != initial else { return false }
@@ -562,11 +659,20 @@ class NepTypeInputController: IMKInputController {
         let mods = event.modifierFlags.intersection([.command, .control, .option])
         // An explicit language toggle is handled before passing shortcuts to the host.
         // Commit first: changing language must never silently discard marked text.
+        // Option-Z: English on/off. Option-Shift-Z: Nepali + EN / All Nepali (kept for every app).
         if mods == .option && event.charactersIgnoringModifiers?.lowercased() == "z" {
             commitOriginal(sender)
-            session.toggleLanguage()
+            let saved = NepaliModePreference.shared.mode
+            if event.modifierFlags.contains(.shift) {
+                let next: TypingLanguage = (session.language == .english ? saved : session.language) == .allNepali ? .nepali : .allNepali
+                NepaliModePreference.shared.mode = next
+                session.setLanguage(next)
+            } else {
+                session.setLanguage(session.language == .english ? saved : .english)
+            }
             rememberMode(for: sender)
             SharedPanel.hide()
+            announce(session.language, client: sender)
             return true
         }
         if !mods.isEmpty {
@@ -667,6 +773,10 @@ let application = NSApplication.shared
 let server = IMKServer(name: "NepTypeInput_Connection", bundleIdentifier: Bundle.main.bundleIdentifier!)
 if CommandLine.arguments.contains("--mode-menu-check") {
     guard let server else { fputs("IMKServer unavailable\n", stderr); exit(1) }
+    // The saved mode goes to a throwaway preferences suite, never the person's own.
+    let modeSuite = "local.neptype.test.mode." + UUID().uuidString
+    guard let modeDefaults = UserDefaults(suiteName: modeSuite) else { exit(2) }
+    NepaliModePreference.shared = NepaliModePreference(modeDefaults)
     guard let controller = NepTypeInputController(server: server, delegate: nil, client: nil) else { fputs("Controller unavailable\n", stderr); exit(1) }
     let initial = controller.menu()!
     let nepaliInitially = initial.items[0].state == .on && initial.items[1].state == .off
@@ -676,9 +786,18 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     controller.selectAllNepali(nil)
     let allMode = controller.menu()!
     let allSelected = allMode.items[0].state == .off && allMode.items[1].state == .off && allMode.items[2].state == .on
+    let allKept = NepaliModePreference.shared.mode == .allNepali && NepaliModePreference(modeDefaults).mode == .allNepali
+    controller.selectEnglish(nil)
+    let englishLeavesSaved = NepaliModePreference(modeDefaults).mode == .allNepali
+    let shiftZ = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.option, .shift], timestamp: 0, windowNumber: 0, context: nil, characters: "¸", charactersIgnoringModifiers: "z", isARepeat: false, keyCode: 6)!
+    let optionZ = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.option], timestamp: 0, windowNumber: 0, context: nil, characters: "Ω", charactersIgnoringModifiers: "z", isARepeat: false, keyCode: 6)!
+    let client = NSObject()  // not a text client: the shortcuts must still not reach it
+    let shortcutsSafe = !controller.handle(optionZ, client: client)
     controller.selectNepali(nil)
     let restored = controller.menu()!
-    let nepaliRestored = restored.items[0].state == .on && restored.items[1].state == .off
+    let nepaliRestored = restored.items[0].state == .on && restored.items[1].state == .off && NepaliModePreference(modeDefaults).mode == .nepali
+    let names = restored.items.prefix(3).map(\.title) == ["Nepali + EN", "English", "All Nepali"]
+    let modeSwitch = controller.checkModeShortcuts(shiftZ: shiftZ, optionZ: optionZ, defaults: modeDefaults)
     let memory = ModeMemory()
     memory.set(.english, for: "org.example.one")
     let isolated = memory.get("org.example.one") == .english && memory.get("org.example.two") == nil
@@ -726,8 +845,12 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     let contextSafe = controller.checkContextBoundary()
     let candidateSafe = controller.checkCandidateNavigationAndRecovery()
     let allCompositionSafe = controller.checkAllNepaliComposition()
+    print("Saved Nepali mode: all-nepali-kept=\(allKept) english-leaves-saved=\(englishLeavesSaved) names=\(names) shortcuts=\(modeSwitch) non-client-ignored=\(shortcutsSafe)")
     print("Mode menu: initial=\(nepaliInitially) english=\(englishSelected) all-nepali=\(allSelected) all-composition=\(allCompositionSafe) restored=\(nepaliRestored) missing-client-preserves=\(preserved) isolated=\(isolated) bounded=\(bounded) activation-blocked=\(activationSafe) deactivation-preserves=\(deactivationSafe) owner-guard=\(ownerSafe) invalid-event-preserves=\(invalidEventSafe) context-boundary=\(contextSafe) candidate-navigation-recovery=\(candidateSafe) persistence=\(persistenceSafe)")
-    exit(nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
+    modeDefaults.removePersistentDomain(forName: modeSuite)
+    try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Preferences/\(modeSuite).plist"))
+    exit(allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
 }
 if CommandLine.arguments.contains("--server-check") {
     print(server == nil ? "IMKServer unavailable" : "IMKServer created")

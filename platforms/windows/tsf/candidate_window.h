@@ -1,6 +1,7 @@
 #pragma once
 #include "windows_support.h"
 #include "candidate_rows.h"
+#include "input_mode.h"
 #include <vector>
 #include <algorithm>
 
@@ -10,7 +11,7 @@ namespace neptype::tsf {
 class CandidateWindow {
 public:
     ~CandidateWindow() { hide(); }
-    void hide() { if (window_) DestroyWindow(window_); window_ = nullptr; }
+    void hide() { if (window_) DestroyWindow(window_); window_ = nullptr; notice_ = false; }
     void show(ITfContext* context, TfEditCookie cookie,
               const std::vector<std::u16string>& choices, std::size_t selected, int mode) {
         if (choices.empty()) { hide(); return; }
@@ -18,13 +19,8 @@ public:
         if (choices != shown_) { shown_ = choices; expanded_ = false; }
         rows_ = candidate_rows(choices.size(), selected, expanded_);
         const std::wstring more = candidate_more_line(rows_, expanded_);
-        ComPtr<ITfContextView> view;
-        TF_SELECTION selection{}; ULONG count = 0; RECT caret{}; BOOL clipped = FALSE;
-        if (FAILED(context->GetActiveView(view.put())) || !view ||
-            FAILED(context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selection, &count)) || !selection.range) { hide(); return; }
-        const auto hr = view->GetTextExt(cookie, selection.range, &caret, &clipped);
-        selection.range->Release();
-        if (FAILED(hr) || clipped) { hide(); return; }
+        RECT caret{};
+        if (!caret_rect(context, cookie, caret)) { hide(); return; }
         hide();
         const auto monitor = MonitorFromRect(&caret, MONITOR_DEFAULTTONEAREST);
         MONITORINFO info{}; info.cbSize = sizeof(info); GetMonitorInfoW(monitor, &info);
@@ -42,7 +38,7 @@ public:
                 8, y, width - 16, row_height, window_, nullptr, module, nullptr);
             SendMessageW(text, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), FALSE);
         };
-        label(mode == 2 ? L"Nepali · Ctrl+Shift+Space: change mode" : L"Mixed · Ctrl+Shift+Space: change mode", 6, 22);
+        label(mode_line(mode), 6, 22);
         for (std::size_t row = 0; row < rows_.count; ++row) {
             const std::size_t i = rows_.first + row;
             std::wstring caption = i == selected ? L"▶ " : L"   ";
@@ -55,12 +51,48 @@ public:
         label(L"Space: accept  ·  ↑/↓: choose  ·  Esc: keep Roman", below + more_height + 2, 22);
         ShowWindow(window_, SW_SHOWNOACTIVATE);
     }
+    // A one-line note by the caret naming the new mode after Ctrl+Shift+Space. It hides
+    // itself after 2 seconds, or with the next key. Its text is read by Narrator as a
+    // live region (EVENT_OBJECT_LIVEREGIONCHANGED needs no focus).
+    void show_mode(ITfContext* context, TfEditCookie cookie, int mode) {
+        hide();
+        RECT caret{};
+        if (!caret_rect(context, cookie, caret)) return;
+        const std::wstring text = mode_notice(mode);
+        const int width = 320, height = 26;
+        const auto monitor = MonitorFromRect(&caret, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO info{}; info.cbSize = sizeof(info); GetMonitorInfoW(monitor, &info);
+        const int x = std::max(info.rcWork.left, std::min(caret.left, info.rcWork.right - width));
+        const int y = caret.bottom + height < info.rcWork.bottom ? caret.bottom + 3 : std::max(info.rcWork.top, caret.top - height);
+        window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+            L"STATIC", text.c_str(), WS_POPUP | WS_BORDER | SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE,
+            x, y, width, height, nullptr, nullptr, module, nullptr);
+        if (!window_) return;
+        SendMessageW(window_, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), FALSE);
+        ShowWindow(window_, SW_SHOWNOACTIVATE);
+        NotifyWinEvent(EVENT_OBJECT_LIVEREGIONCHANGED, window_, OBJID_CLIENT, CHILDID_SELF);
+        // Only hides; hide() still owns destroying it, so the handle is never reused.
+        SetTimer(window_, 1, 2000, hide_note);
+        notice_ = true;
+    }
+    bool showing_mode() const { return window_ && notice_; }
     // PgDn shows up to 9 rows for the current word; PgUp goes back to 4.
     void expand(bool expanded) { expanded_ = expanded; }
     // The suggestion Ctrl+N (0-based) picks in what is on screen, or `total` for an empty row.
     std::size_t choice_for_row(std::size_t total, std::size_t n) const { return candidate_for_row(rows_, total, n); }
 private:
+    static void CALLBACK hide_note(HWND note, UINT, UINT_PTR id, DWORD) { KillTimer(note, id); ShowWindow(note, SW_HIDE); }
+    static bool caret_rect(ITfContext* context, TfEditCookie cookie, RECT& caret) {
+        ComPtr<ITfContextView> view;
+        TF_SELECTION selection{}; ULONG count = 0; BOOL clipped = FALSE;
+        if (FAILED(context->GetActiveView(view.put())) || !view ||
+            FAILED(context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selection, &count)) || !selection.range) return false;
+        const auto hr = view->GetTextExt(cookie, selection.range, &caret, &clipped);
+        selection.range->Release();
+        return SUCCEEDED(hr) && !clipped;
+    }
     HWND window_ = nullptr;
+    bool notice_ = false;
     std::vector<std::u16string> shown_;
     bool expanded_ = false;
     CandidateRows rows_;

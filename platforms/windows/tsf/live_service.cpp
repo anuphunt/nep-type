@@ -4,6 +4,7 @@
 #include "owned_range.h"
 #include "keyboard_session.h"
 #include "keyboard_engine.h"
+#include "input_mode.h"
 #include <array>
 #include <functional>
 #include <map>
@@ -162,6 +163,7 @@ public:
             activation_trace("advise-keys",hr,client);
             if (FAILED(hr)) { source_->UnadviseSink(sink_cookie_); sink_cookie_ = TF_INVALID_COOKIE; source_.reset(); keys_.reset(); engine_.reset(); return hr; }
             thread_ = ComPtr<ITfThreadMgr>(thread); client_ = client; active_ = true;
+            mode_ = load_mode();
             return S_OK;
         } catch (...) { activation_trace("exception",E_FAIL,client); engine_.reset(); return E_FAIL; }
     }
@@ -238,10 +240,16 @@ public:
                 if (value.mode()) {
                     if (!state->host.finish(cookie)) { state->disabled = true; return E_FAIL; }
                     state->reset(); window_.hide();
-                    if (!value.repeat) mode_ = mode_ == 0 ? 2 : mode_ == 2 ? 1 : 0;
+                    if (!value.repeat) {
+                        mode_ = next_mode(mode_);
+                        if (saves_mode(mode_)) save_mode(mode_);
+                        window_.show_mode(context, cookie, mode_);
+                    }
                     state->literal_tail = false;
                     consumed = true; return S_OK;
                 }
+                // The mode note goes away with the next key.
+                if (window_.showing_mode()) window_.hide();
                 if (mode_ == 1) return S_OK;
                 if (state->literal_tail) {
                     if (key == VK_SPACE || key == VK_RETURN || key == VK_TAB || value.shortcut() || !value.text)
@@ -332,6 +340,17 @@ public:
         if (!eaten) return E_POINTER; *eaten = FALSE; return S_OK;
     }
 private:
+    // Nepali + EN or All Nepali, kept per Windows user. Only this one number is stored.
+    static constexpr const wchar_t* kModeKey = L"Software\\NepType\\Keyboard";
+    static int load_mode() {
+        DWORD value = 0, size = sizeof(value);
+        if (RegGetValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) return kNepaliEn;
+        return saved_mode(value);
+    }
+    static void save_mode(int mode) {
+        const DWORD value = static_cast<DWORD>(mode);
+        RegSetKeyValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", REG_DWORD, &value, sizeof(value));
+    }
     std::shared_ptr<State> get(ITfContext* context) {
         auto found = states_.find(context);
         if (found != states_.end()) return found->second;
