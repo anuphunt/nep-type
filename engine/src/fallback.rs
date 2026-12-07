@@ -44,6 +44,11 @@ const YE_AS_E: u32 = 3;
 const ANUSVARA_BEFORE_GLIDE: u32 = 2;
 /// न written before a velar instead of ङ or a nasal mark.
 const DENTAL_BEFORE_VELAR: u32 = 3;
+/// x read as छ where no vowel follows, as in "garxn".
+const X_AS_CHHA: u32 = 6;
+/// x read as क्स before a vowel at the start of a word or after a consonant, where
+/// chat Nepali means छ (xa, garxu).
+const X_BEFORE_VOWEL: u32 = 3;
 /// How much cheaper a direct reading must be than a known word to be listed
 /// before it. Unusual readings cost 20 or more, so a known word that needs one
 /// gives way to a clean direct reading; the inventory lacks some everyday words.
@@ -101,7 +106,7 @@ fn consonant(chunk: &[u8]) -> Option<Options> {
         b"h" => &[("ह", 0)],
         b"f" => &[("फ", 0)],
         b"q" => &[("क", 0)],
-        b"x" => &[("क्स", 0), ("क्ष", 6)],
+        b"x" => &[("क्स", 0), ("छ", X_AS_CHHA), ("क्ष", 6)],
         b"z" => &[("ज", 0)],
         _ => return None,
     })
@@ -191,6 +196,18 @@ fn steps(word: &[u8], i: usize, pending: bool, last: Last, out: &mut Vec<Step>) 
                     match dev {
                         "स" => cost -= 5,
                         "क" => cost += 5,
+                        _ => {}
+                    }
+                }
+                if chunk == b"x" && i + 1 < n && b"aeiou".contains(&word[i + 1]) {
+                    // Nepali chat writes छ as x before a vowel at the start of a word or
+                    // after a consonant: xa, xoro, garxas. Between vowels x is usually
+                    // English क्स (taxi, dixon, laxer), so छ is not offered there.
+                    let chat = i == 0 || !b"aeiouy".contains(&word[i - 1]);
+                    match dev {
+                        "छ" if !chat => continue,
+                        "छ" => cost = 0,
+                        "क्स" if chat => cost += X_BEFORE_VOWEL,
                         _ => {}
                     }
                 }

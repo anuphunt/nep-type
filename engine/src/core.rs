@@ -138,7 +138,14 @@ pub fn phonetic(input: &str) -> String {
     };
     while !s.is_empty() {
         if let Some((key, value)) = consonants.iter().find(|(key, _)| starts(s, key)) {
-            out.push_str(value);
+            // Nepali chat writes छ as x before a vowel at the start of a word or after a
+            // consonant: xa, xoro, garxas. Between vowels it is English क्स: taxi, dixon.
+            let after_vowel = text[..text.len() - s.len()]
+                .chars()
+                .last()
+                .is_some_and(|c| "aeiouy".contains(c));
+            let chha = *key == "x" && !after_vowel && vowels.iter().any(|(v, _, _)| starts(&s[1..], v));
+            out.push_str(if chha { "छ" } else { value });
             s = &s[key.len()..];
             if let Some((key, _, value)) = vowels.iter().find(|(key, _, _)| starts(s, key)) {
                 out.push_str(value);
