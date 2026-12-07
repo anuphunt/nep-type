@@ -44,6 +44,14 @@ jobs:
         env:
           NEPTYPE_ENGINE_LIBRARY: '${{ github.workspace }}/${{ matrix.library }}'
           NEPTYPE_DICTIONARY_DIR: '${{ github.workspace }}/engine/data'
+      - name: Accuracy check (no word that worked may break)
+        if: runner.os == 'Linux'
+        run: python evaluation/verify/verify.py --report "$RUNNER_TEMP/accuracy-check.md"
+        env:
+          NEPTYPE_ENGINE_LIBRARY: '${{ github.workspace }}/${{ matrix.library }}'
+          NEPTYPE_DICTIONARY_DIR: '${{ github.workspace }}/engine/data'
+      - if: always() && runner.os == 'Linux'
+        run: test -f "$RUNNER_TEMP/accuracy-check.md" && cat "$RUNNER_TEMP/accuracy-check.md" >> "$GITHUB_STEP_SUMMARY" || true
       - run: python portable-core/tests/conformance.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python portable-core/tests/safety_corpus.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
       - if: runner.os == 'macOS'

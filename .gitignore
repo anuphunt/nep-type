@@ -47,3 +47,6 @@ platforms/ios/Analytics.local.xcconfig
 # Nepalipi benchmark download; fetched again by evaluation/nepalipi/run.py.
 evaluation/nepalipi/large-comparison-*.json
 evaluation/nepalipi/long-sentences-*.json
+
+# Accuracy-check baseline for sets built from the private dictionary exports
+evaluation/verify/private-baseline/
