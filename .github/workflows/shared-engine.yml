@@ -57,6 +57,7 @@ jobs:
         run: test -f "$RUNNER_TEMP/accuracy-check.md" && cat "$RUNNER_TEMP/accuracy-check.md" >> "$GITHUB_STEP_SUMMARY" || true
       - run: python portable-core/tests/conformance.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python portable-core/tests/safety_corpus.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python portable-core/tests/corrupt-index-check.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
       - if: runner.os == 'macOS'
         run: |
           JDK_BIN="$JAVA_HOME/bin" bash shared/tests/run.sh
