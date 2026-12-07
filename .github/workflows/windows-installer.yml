@@ -9,13 +9,9 @@ on:
       - 'engine/**'
       - 'shared/**'
       - 'scripts/engine-data.py'
-  pull_request:
-    paths:
-      - '.github/workflows/windows-installer.yml'
-      - 'platforms/windows/**'
-      - 'engine/**'
-      - 'shared/**'
-      - 'scripts/engine-data.py'
+  # Pull requests that touch Windows or installer files run this through the
+  # CI workflow (shared-engine.yml).
+  workflow_call:
 permissions:
   contents: read
 env:
@@ -32,6 +28,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
       - run: python scripts/fetch-runtime-dictionary.py
       - run: python scripts/engine-data.py check
       - run: cargo test --locked --release --manifest-path engine/Cargo.toml
