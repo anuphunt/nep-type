@@ -10,7 +10,7 @@
     "नेपाली र अंग्रेजी मिसाएर लेख्ने"
   ],
   "searchIntent": "Write a mixed-script Nepali message while keeping selected English words, names and email addresses readable.",
-  "originalValue": "Tested messages about school, photos, coffee and exams, an occurrence-specific correction workflow, and email preservation, with clear limits on recognizing unfamiliar English words. Revision 2026-12-03: tested the postposition मा after English words (ma gives म, maa gives मा, joined schoolmaa fails) while को, लाई, बाट and ले work with the usual spelling, and showed English words such as bus, train and hospital changing script inside a sentence, with the suggestion pick that keeps bus in English.",
+  "originalValue": "Tested messages about school, photos, coffee and exams, an occurrence-specific correction workflow, and email preservation, with clear limits on recognizing unfamiliar English words. Revision 2026-12-03: tested the postposition मा after English words (ma gives म, maa gives मा, joined schoolmaa fails) while को, लाई, बाट and ले work with the usual spelling, and showed English words such as bus, train and hospital changing script inside a sentence, with the suggestion pick that keeps bus in English. Revision 2026-12-07: after the December 6 engine change, a new section shows names in Nepali sentences coming out in Nepali letters in Nepali + EN (टोरोन्टो, एम्मा), a name with no Nepali spelling staying Roman (oliver), a mostly English sentence staying English, a misleading output (john gave जान) and two repairs: picking the Roman spelling, or typing the Nepali spelling in Devanagari. The All Nepali section no longer says Nepali + EN keeps names in Roman letters.",
   "overlapReview": "The homepage demonstrates conversion and the typing guide introduces controls. This article targets the narrower mixed-script workflow: which mode to choose, how to keep an original word, how to correct an ambiguous word inside a mixed sentence, and how to check the final message. It does not retarget the general Nepali typing online query. 2026-12-03 revision: no other page covers मा after an English word or English words changing script in Nepali + EN; the a/aa article covers आ inside Nepali words (maamaa, khaanaa), not the postposition after English words, and is linked rather than repeated.",
   "research": [
     {
@@ -32,6 +32,11 @@
       "url": "https://github.com/anuphunt/nep-type/blob/1079693d4430a7cce114515856d869136b45afc4/landing-page/web-tool.mjs",
       "checked": "2026-12-03",
       "note": "Suggestion picking in the pad at the revision commit. The new examples were run against the shared engine built from origin/main 1079693 (dictionary id 77fb2c90cd99ef66…) and repeated by typing in the real pad in both locales, including picking bus and मा from the suggestions."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/commit/bfaaa5daeeb7e41d4a23a873dc8521e32da1d5b3",
+      "checked": "2026-12-07",
+      "note": "Engine commit 'Write names in Nepali in mixed mode when the sentence is Nepali' (merged afe0d19, origin/main fb53d05, dictionary id 77fb2c90… unchanged). It made the old line 'To keep ... a person's name in Roman letters, use Nepali + EN' inaccurate. New examples were run against the shared engine built from fb53d05 and repeated by typing in the built pad in Chrome in both locales: suggestion buttons for john were जान, जोह्न, जोहन, john; Roman spellings appear after the Nepali ones for toronto, emma and oliver; picking john gives मेरो साथी john हो।. The mechanism (attested spellings, English-sentence test) is recorded here only; the article states observed behaviour."
     }
   ],
   "checks": [
@@ -203,12 +208,89 @@
         "मा",
         "ma"
       ]
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "didi toronto ma basnuhunchha.",
+        "mode": 0
+      },
+      "expectedText": "दिदी टोरोन्टो मा बस्नुहुन्छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "emma ko janmadin bholi ho.",
+        "mode": 0
+      },
+      "expectedText": "एम्मा को जन्मदिन भोलि हो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "oliver ghar aayo.",
+        "mode": 0
+      },
+      "expectedText": "oliver घर आयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "i love paris",
+        "mode": 0
+      },
+      "expectedText": "i love paris"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero sathi john ho.",
+        "mode": 0
+      },
+      "expectedText": "मेरो साथी जान हो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero sathi जोन ho.",
+        "mode": 0
+      },
+      "expectedText": "मेरो साथी जोन हो।"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "john"
+      },
+      "includes": [
+        "जान",
+        "john"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "toronto"
+      },
+      "includes": [
+        "टोरोन्टो",
+        "toronto"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "oliver"
+      },
+      "includes": [
+        "oliver"
+      ]
     }
   ],
   "en": {
     "title": "Type Nepali and English together | NepType",
     "heading": "How to type Nepali and English in the same sentence",
-    "description": "Keep English words in Nepali sentences with NepType: tested examples, maa for मा after an English word, and how to keep words like bus in English.",
+    "description": "Keep English words in Nepali sentences with NepType: tested examples, maa for मा after an English word, and what happens to words like bus and to names.",
     "sections": [
       [
         "Start with Nepali + EN mode",
@@ -309,6 +391,34 @@
         }
       ],
       [
+        "Names in a Nepali sentence",
+        "When the sentence around it is Nepali, Nepali + EN writes many English and foreign names in Nepali letters. didi toronto ma basnuhunchha. gives दिदी टोरोन्टो मा बस्नुहुन्छ।, and emma ko janmadin bholi ho. gives एम्मा को जन्मदिन भोलि हो।. A name the pad has no Nepali spelling for stays in Roman letters: oliver ghar aayo. gives oliver घर आयो।. In a mostly English sentence such as i love paris, the name stays in English too. Read each name before you copy. john gave जान, which is also an ordinary Nepali word. To keep a name in Roman letters, select it and pick its Roman spelling, shown after the Nepali spellings in the suggestions. If the suggestions don't have the Nepali spelling you want, type that spelling in Devanagari in the Roman box: mero sathi जोन ho. gives मेरो साथी जोन हो।.",
+        {
+          "examples": [
+            [
+              "didi toronto ma basnuhunchha.",
+              "दिदी टोरोन्टो मा बस्नुहुन्छ।"
+            ],
+            [
+              "emma ko janmadin bholi ho.",
+              "एम्मा को जन्मदिन भोलि हो।"
+            ],
+            [
+              "oliver ghar aayo.",
+              "oliver घर आयो।"
+            ],
+            [
+              "i love paris",
+              "i love paris"
+            ],
+            [
+              "mero sathi john ho.",
+              "मेरो साथी जान हो।"
+            ]
+          ]
+        }
+      ],
+      [
         "Correct a Nepali word without switching the whole sentence",
         "Some Roman spellings have more than one Nepali reading. Select pani and choose पानी when you mean water, or पनि when you mean also. The choice applies to that occurrence; school or photo stays in English. To rewrite a phrase, edit the Roman input. The output box is read-only. Review your spelling choices again after a larger edit.",
         {
@@ -334,7 +444,7 @@
       ],
       [
         "When to choose All Nepali",
-        "All Nepali writes English words in Nepali letters too. It does not translate an English sentence into Nepali. Check the phonetic spelling and correct it when needed. To keep school, photo or a person's name in Roman letters, use Nepali + EN. Select the original spelling for any word the pad guesses incorrectly."
+        "All Nepali writes English words in Nepali letters too. It does not translate an English sentence into Nepali. Check the phonetic spelling and correct it when needed. To keep English words such as school and photo in Roman letters, use Nepali + EN, and check any names in the output. Select the original spelling for any word the pad guesses incorrectly."
       ],
       [
         "Review and copy your final message",
@@ -383,7 +493,7 @@
   "ne": {
     "title": "नेपाली र अंग्रेजी एउटै वाक्यमा लेख्ने तरिका | NepType",
     "heading": "नेपाली र अंग्रेजी मिसाएर कसरी लेख्ने?",
-    "description": "NepType मा नेपाली वाक्यभित्र अंग्रेजी शब्द उस्तै राख्नुहोस्: जाँचेका उदाहरण, अंग्रेजी शब्दपछि मा का लागि maa, र bus जस्ता शब्द अंग्रेजीमै राख्ने तरिका।",
+    "description": "NepType मा नेपाली वाक्यभित्र अंग्रेजी शब्द उस्तै राख्नुहोस्: जाँचेका उदाहरण, अंग्रेजी शब्दपछि मा का लागि maa, र bus जस्ता शब्द तथा नाममा के हुन्छ।",
     "sections": [
       [
         "Nepali + EN मोडबाट सुरु गर्नुहोस्",
@@ -484,6 +594,34 @@
         }
       ],
       [
+        "नेपाली वाक्यभित्रका नाम",
+        "वरपरको वाक्य नेपाली हुँदा Nepali + EN ले धेरै अंग्रेजी र विदेशी नाम नेपाली अक्षरमा लेख्छ। didi toronto ma basnuhunchha. लेख्दा दिदी टोरोन्टो मा बस्नुहुन्छ। आयो, र emma ko janmadin bholi ho. लेख्दा एम्मा को जन्मदिन भोलि हो। आयो। प्याडसँग नेपाली हिज्जे नभएको नाम रोमनमै रहन्छ: oliver ghar aayo. लेख्दा oliver घर आयो। आयो। i love paris जस्तो धेरैजसो अंग्रेजी शब्द भएको वाक्यमा नाम पनि अंग्रेजीमै रहन्छ। कपी गर्नुअघि हरेक नाम पढ्नुहोस्। john लेख्दा जान आयो, जुन नेपालीको साधारण शब्द पनि हो। नाम रोमनमै राख्न त्यो नाम छानेर सुझावबाट रोमन हिज्जे रोज्नुहोस्; यो नेपाली हिज्जेहरूपछि देखिन्छ। चाहिएको नेपाली हिज्जे सुझावमा छैन भने त्यो हिज्जे रोमन बाकसमै देवनागरीमा लेख्नुहोस्: mero sathi जोन ho. लेख्दा मेरो साथी जोन हो। आयो।",
+        {
+          "examples": [
+            [
+              "didi toronto ma basnuhunchha.",
+              "दिदी टोरोन्टो मा बस्नुहुन्छ।"
+            ],
+            [
+              "emma ko janmadin bholi ho.",
+              "एम्मा को जन्मदिन भोलि हो।"
+            ],
+            [
+              "oliver ghar aayo.",
+              "oliver घर आयो।"
+            ],
+            [
+              "i love paris",
+              "i love paris"
+            ],
+            [
+              "mero sathi john ho.",
+              "मेरो साथी जान हो।"
+            ]
+          ]
+        }
+      ],
+      [
         "पूरै वाक्यको मोड नफेरी नेपाली हिज्जे सच्याउनुहोस्",
         "एउटै रोमन हिज्जेबाट फरक नेपाली शब्द बन्न सक्छन्। पानीको अर्थ चाहिएको हो भने pani को सुझावबाट पानी रोज्नुहोस्। “म पनि” जस्तो अर्थ चाहिएको हो भने पनि रोज्नुहोस्। छनोट छानेको शब्दमा लागू हुन्छ; school वा photo अंग्रेजीमै रहन्छ। वाक्यांश फेर्न रोमन बाकस सम्पादन गर्नुहोस्। नेपाली नतिजाको बाकस सिधै सम्पादन हुँदैन। ठूलो परिवर्तन गरेपछि हिज्जेका छनोट फेरि जाँच्नुहोस्।",
         {
@@ -509,7 +647,7 @@
       ],
       [
         "All Nepali कहिले रोज्ने?",
-        "अंग्रेजी शब्द पनि नेपाली अक्षरमा लेख्न All Nepali रोज्नुहोस्। यसले अंग्रेजी वाक्यको अर्थ नेपालीमा अनुवाद गर्दैन। उच्चारणका आधारमा आएको हिज्जे जाँचेर आवश्यक परे सच्याउनुहोस्। school, photo वा कसैको नाम रोमनमै राख्न Nepali + EN प्रयोग गर्नुहोस्। प्याडले गलत अनुमान गरेको शब्दको मूल हिज्जे रोज्नुहोस्।"
+        "अंग्रेजी शब्द पनि नेपाली अक्षरमा लेख्न All Nepali रोज्नुहोस्। यसले अंग्रेजी वाक्यको अर्थ नेपालीमा अनुवाद गर्दैन। उच्चारणका आधारमा आएको हिज्जे जाँचेर आवश्यक परे सच्याउनुहोस्। school, photo जस्ता अंग्रेजी शब्द रोमनमै राख्न Nepali + EN प्रयोग गर्नुहोस्, र नतिजामा आएका नाम जाँच्नुहोस्। प्याडले गलत अनुमान गरेको शब्दको मूल हिज्जे रोज्नुहोस्।"
       ],
       [
         "अन्तिम सन्देश जाँचेर कपी गर्नुहोस्",
@@ -562,9 +700,11 @@
     "spelling",
     "contacts",
     "family",
-    "travel"
+    "travel",
+    "names",
+    "celebrations"
   ],
-  "modified": "2026-12-03",
+  "modified": "2026-12-07",
   "editorialReview": {
     "skill": "neptype-seo-articles",
     "prosePass": "humanizer",
@@ -582,6 +722,15 @@
         "ne"
       ],
       "pass": "New sections and descriptions only. Cut 'It's important to know that' / 'ध्यान दिनुपर्ने कुरा के हो भने', the 'exception, not the rule' contrast / 'नियम होइन, अपवाद हो', 'The fix is simple' / 'उपाय सजिलो छ', a question heading in both languages, a dash with an unsupported 'seamlessly and without warning' / 'कुनै सूचना बिना', and the closer 'That one check matters' / 'यो एउटा जाँच महत्त्वपूर्ण छ'; replaced an unverified dictionary explanation with the observed behaviour; recast the triad description. Examples, results and suggestion lists asserted unchanged."
+    },
+    "revision2": {
+      "skill": "humanizer",
+      "reviewedOn": "2026-12-07",
+      "languages": [
+        "en",
+        "ne"
+      ],
+      "pass": "New names section, the changed All Nepali sentence and both descriptions. Cut the staged opener 'It's important to note' / 'ध्यान दिनुपर्ने कुरा के छ भने', the dash and 'not just Nepali names, but English and foreign ones too' / 'नेपाली नाम मात्र होइन' contrast, 'now' / 'अब' change narration, 'simply' / 'सजिलै', sales phrasing 'just one click away' / 'एक क्लिकमै', 'Always', the closer 'That way, every name comes out exactly the way you want' / 'यसरी हरेक नाम…', 'seamlessly' / 'सहजै' in the description, and the 'but remember' dash in the All Nepali line. Replaced 'one click' with where the Roman spelling appears (observed in the pad). Examples and results asserted unchanged. AI editorial pass, not human authorship or expert review."
     }
   }
 }
