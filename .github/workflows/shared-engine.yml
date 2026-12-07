@@ -70,6 +70,7 @@ jobs:
           "$RUNNER_TEMP/neptype-installer-test" "$GITHUB_WORKSPACE/build/NepType.app/Contents/Resources/Input Methods/NepType Input.app"
           bash tools/build-hygiene/tests.sh "$GITHUB_WORKSPACE/build/NepType.app"
           swift build --disable-sandbox --package-path portable-core
+          python3 -m unittest discover -s tools/fresh-build/tests -v
       - name: Repository guards (shared engine only, fresh-build safety)
         if: runner.os == 'Linux'
         run: |
