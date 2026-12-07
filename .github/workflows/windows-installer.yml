@@ -9,13 +9,8 @@ on:
       - 'engine/**'
       - 'shared/**'
       - 'scripts/engine-data.py'
-  pull_request:
-    paths:
-      - '.github/workflows/windows-installer.yml'
-      - 'platforms/windows/**'
-      - 'engine/**'
-      - 'shared/**'
-      - 'scripts/engine-data.py'
+  # Every pull request runs this through the CI workflow (shared-engine.yml).
+  workflow_call:
 permissions:
   contents: read
 env:
