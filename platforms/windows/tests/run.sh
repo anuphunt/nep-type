@@ -10,6 +10,8 @@ else
   "${TMPDIR:-/tmp}/neptype-keyboard-session-test"
 fi
 output="${TMPDIR:-/tmp}/neptype-windows-composition-test"
+clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/candidate_rows_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-candidate-rows-test"
+"${TMPDIR:-/tmp}/neptype-windows-candidate-rows-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/pad_candidate_view_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-pad-candidate-view-test"
 "${TMPDIR:-/tmp}/neptype-windows-pad-candidate-view-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/composition.cpp" "$root/tests/composition_test.cpp" -o "$output"

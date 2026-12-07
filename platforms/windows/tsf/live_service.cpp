@@ -97,7 +97,7 @@ struct Key {
     char16_t text = 0;
     bool control = false, shift = false, alt = false, windows = false, repeat = false;
     bool mode() const { return control && shift && !alt && !windows && virtual_key == VK_SPACE; }
-    int choice() const { return control && !shift && !alt && !windows && virtual_key >= '1' && virtual_key <= '4' ? static_cast<int>(virtual_key - '1') : -1; }
+    int choice() const { return control && !shift && !alt && !windows && virtual_key >= '1' && virtual_key <= '9' ? static_cast<int>(virtual_key - '1') : -1; }
     bool shortcut() const { return control || alt || windows; }
 };
 bool modifier_key(WPARAM key) {
@@ -251,8 +251,15 @@ public:
                 Intent intent;
                 bool forward = false;
                 if (composing && value.choice() >= 0) {
-                    intent = state->policy.choose(static_cast<std::size_t>(value.choice()));
+                    const auto total = state->adapter.candidates().size();
+                    const auto index = window_.choice_for_row(total, static_cast<std::size_t>(value.choice()));
+                    if (index >= total) { consumed = true; return S_OK; }
+                    intent = state->policy.choose(index);
                     if (intent.kind == Kind::Block) return S_OK;
+                } else if (composing && !value.shortcut() && (key == VK_NEXT || key == VK_PRIOR)) {
+                    window_.expand(key == VK_NEXT);
+                    window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
+                    consumed = true; return S_OK;
                 } else if (composing && !value.shortcut() && (key == VK_UP || key == VK_DOWN)) {
                     state->policy.cycle(key == VK_UP ? -1 : 1);
                     window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);

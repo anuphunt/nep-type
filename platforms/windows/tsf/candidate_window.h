@@ -1,5 +1,6 @@
 #pragma once
 #include "windows_support.h"
+#include "candidate_rows.h"
 #include <vector>
 #include <algorithm>
 
@@ -13,6 +14,10 @@ public:
     void show(ITfContext* context, TfEditCookie cookie,
               const std::vector<std::u16string>& choices, std::size_t selected, int mode) {
         if (choices.empty()) { hide(); return; }
+        // A new word starts collapsed; PgDn expands it for that word.
+        if (choices != shown_) { shown_ = choices; expanded_ = false; }
+        rows_ = candidate_rows(choices.size(), selected, expanded_);
+        const std::wstring more = candidate_more_line(rows_, expanded_);
         ComPtr<ITfContextView> view;
         TF_SELECTION selection{}; ULONG count = 0; RECT caret{}; BOOL clipped = FALSE;
         if (FAILED(context->GetActiveView(view.put())) || !view ||
@@ -24,7 +29,8 @@ public:
         const auto monitor = MonitorFromRect(&caret, MONITOR_DEFAULTTONEAREST);
         MONITORINFO info{}; info.cbSize = sizeof(info); GetMonitorInfoW(monitor, &info);
         const int width = std::min<int>(480, info.rcWork.right - info.rcWork.left);
-        const int height = 160;
+        const int more_height = more.empty() ? 0 : 22;
+        const int height = 30 + static_cast<int>(rows_.count) * 24 + more_height + 30;
         const int x = std::max(info.rcWork.left, std::min(caret.left, info.rcWork.right - width));
         const int y = caret.bottom + height < info.rcWork.bottom ? caret.bottom + 3 : std::max(info.rcWork.top, caret.top - height);
         window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
@@ -37,16 +43,26 @@ public:
             SendMessageW(text, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), FALSE);
         };
         label(mode == 2 ? L"Nepali · Ctrl+Shift+Space: change mode" : L"Mixed · Ctrl+Shift+Space: change mode", 6, 22);
-        for (std::size_t i = 0; i < std::min<std::size_t>(choices.size(), 4); ++i) {
+        for (std::size_t row = 0; row < rows_.count; ++row) {
+            const std::size_t i = rows_.first + row;
             std::wstring caption = i == selected ? L"▶ " : L"   ";
-            caption += L"Ctrl+" + std::to_wstring(i + 1) + L"  ";
+            caption += L"Ctrl+" + std::to_wstring(row + 1) + L"  ";
             caption.append(reinterpret_cast<const wchar_t*>(choices[i].data()), choices[i].size());
-            label(caption, 30 + static_cast<int>(i) * 24, 24);
+            label(caption, 30 + static_cast<int>(row) * 24, 24);
         }
-        label(L"Space: accept  ·  ↑/↓: choose  ·  Esc: keep Roman", 130, 22);
+        const int below = 30 + static_cast<int>(rows_.count) * 24;
+        if (!more.empty()) label(more, below, 22);
+        label(L"Space: accept  ·  ↑/↓: choose  ·  Esc: keep Roman", below + more_height + 2, 22);
         ShowWindow(window_, SW_SHOWNOACTIVATE);
     }
+    // PgDn shows up to 9 rows for the current word; PgUp goes back to 4.
+    void expand(bool expanded) { expanded_ = expanded; }
+    // The suggestion Ctrl+N (0-based) picks in what is on screen, or `total` for an empty row.
+    std::size_t choice_for_row(std::size_t total, std::size_t n) const { return candidate_for_row(rows_, total, n); }
 private:
     HWND window_ = nullptr;
+    std::vector<std::u16string> shown_;
+    bool expanded_ = false;
+    CandidateRows rows_;
 };
 }

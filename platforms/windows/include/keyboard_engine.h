@@ -37,7 +37,7 @@ inline std::vector<std::u16string> keyboard_candidates(Engine& engine, const std
     std::vector<std::u16string> values;
     if (!document.output.empty()) values.push_back(keyboard_utf16(document.output));
     for (const auto& candidate : document.candidates) {
-        if (values.size() >= 3) break;
+        if (values.size() >= 12) break;  // the window shows 4, or 9 after PgDn
         const auto chosen = engine.document(source, mode, static_cast<int32_t>(token.size()), candidate.c_str());
         auto text = keyboard_utf16(chosen.output);
         if (!text.empty() && std::find(values.begin(), values.end(), text) == values.end()) values.push_back(std::move(text));
