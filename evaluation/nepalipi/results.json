@@ -289,10 +289,10 @@
         },
         {
           "engine": "NepType, mixed mode (default)",
-          "firstCount": 1110,
-          "withinThreeCount": 1603,
+          "firstCount": 1149,
+          "withinThreeCount": 1605,
           "withinFiveCount": 1744,
-          "cer": 0.30824490871943583
+          "cer": 0.2850458050484413
         },
         {
           "engine": "Nepalipi 2.4.8",
@@ -373,10 +373,10 @@
         },
         {
           "engine": "NepType, mixed mode (default)",
-          "firstCount": 2287,
-          "withinThreeCount": 3239,
+          "firstCount": 2366,
+          "withinThreeCount": 3243,
           "withinFiveCount": 3545,
-          "cer": 0.30326709113126243
+          "cer": 0.27847449996784357
         },
         {
           "engine": "Nepalipi 2.4.8",
@@ -457,10 +457,10 @@
         },
         {
           "engine": "NepType, mixed mode (default)",
-          "firstCount": 1642,
-          "withinThreeCount": 1866,
+          "firstCount": 1649,
+          "withinThreeCount": 1869,
           "withinFiveCount": 1904,
-          "cer": 0.06697738650094942
+          "cer": 0.06421543241843604
         },
         {
           "engine": "Nepalipi 2.4.8",
@@ -540,6 +540,13 @@
           "cer": 0.28257834315854796
         },
         {
+          "engine": "NepType, mixed mode (default)",
+          "firstCount": 645,
+          "withinThreeCount": 1292,
+          "withinFiveCount": 1557,
+          "cer": 0.5807477505429723
+        },
+        {
           "engine": "Nepalipi 2.4.8",
           "firstCount": 579,
           "withinThreeCount": 884,
@@ -552,13 +559,6 @@
           "withinThreeCount": 884,
           "withinFiveCount": 1058,
           "cer": 0.2701109301062757
-        },
-        {
-          "engine": "NepType, mixed mode (default)",
-          "firstCount": 574,
-          "withinThreeCount": 1291,
-          "withinFiveCount": 1557,
-          "cer": 0.6365963388147688
         },
         {
           "engine": "Nepali Writer 2.2.0",
@@ -625,8 +625,8 @@
         {
           "engine": "NepType, mixed mode (default)",
           "exactCount": 3,
-          "wer": 0.17425968109339407,
-          "cer": 0.052072800808897875
+          "wer": 0.17350037965072135,
+          "cer": 0.05156723963599596
         },
         {
           "engine": "Nepalipi 2.4.8",

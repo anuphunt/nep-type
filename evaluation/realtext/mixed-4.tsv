@@ -1,0 +1,29 @@
+# Mixed Nepali and English, batch 4: names. Columns as in mixed-1.tsv: kind, Roman as
+# typed, expected output in mixed mode, expected output in All Nepali mode.
+# Added 2026-12-06 before the change that lets mixed mode write names and other uncommon
+# English-list words in Nepali, so that change is measured here. Written without looking
+# at the engine's output for these sentences; no name here is from the Nepalipi sets.
+# A foreign name in a Nepali sentence is written in Nepali; common English words keep
+# their mixed-mode Roman letters; in an English sentence every word stays in English.
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. The Nepali spellings of foreign names are the least certain part.
+mixed	jonathan le malai phone garyo	जोनाथन ले मलाई phone गर्यो	जोनाथन ले मलाई फोन गर्यो
+mixed	mero bhai dubai ma kaam garchha	मेरो भाइ दुबई मा काम गर्छ	मेरो भाइ दुबई मा काम गर्छ
+mixed	patrick ra michelle bholi aaunchhan	प्याट्रिक/पेट्रिक र मिशेल/मिसेल भोलि आउँछन्/आउछन्	प्याट्रिक/पेट्रिक र मिशेल/मिसेल भोलि आउँछन्/आउछन्
+mixed	shakespeare ko natak padhyau?	शेक्सपियर को नाटक पढ्यौ?	शेक्सपियर को नाटक पढ्यौ?
+mixed	einstein ko bare ma kitab cha	आइन्स्टाइन/आइनस्टाइन को बारे मा किताब छ	आइन्स्टाइन/आइनस्टाइन को बारे मा किताब छ
+mixed	didi toronto ma basnuhuncha	दिदी टोरन्टो/टोरोन्टो मा बस्नुहुन्छ	दिदी टोरन्टो/टोरोन्टो मा बस्नुहुन्छ
+mixed	lincoln ko katha ramro thiyo	लिंकन/लिङ्कन को कथा राम्रो थियो	लिंकन/लिङ्कन को कथा राम्रो थियो
+mixed	oliver le cricket kheldai cha	ओलिभर ले cricket खेल्दै छ	ओलिभर ले क्रिकेट खेल्दै छ
+mixed	victoria ko ghar sydney ma cha	भिक्टोरिया को घर सिड्नी/सिड्नि मा छ	भिक्टोरिया को घर सिड्नी/सिड्नि मा छ
+mixed	tokyo ko visa aayo	टोकियो को visa आयो	टोकियो को भिसा आयो
+mixed	beethoven ko sangeet sunchu	बिथोभेन/बेथोभेन को संगीत सुन्छु	बिथोभेन/बेथोभेन को संगीत सुन्छु
+mixed	nelson mandela ko jeevani padhe	नेल्सन मन्डेला/मण्डेला को जीवनी पढेँ/पढें/पढे	नेल्सन मन्डेला/मण्डेला को जीवनी पढेँ/पढें/पढे
+mixed	qatar bata saathi aayo	कतार बाट साथी आयो	कतार बाट साथी आयो
+mixed	boston ma jaado huncha	बोस्टन मा जाडो हुन्छ	बोस्टन मा जाडो हुन्छ
+mixed	edison le bulb banayo	एडिसन ले bulb बनायो	एडिसन ले बल्ब बनायो
+mixed	texas ma mama basnuhuncha	टेक्सास मा मामा बस्नुहुन्छ	टेक्सास मा मामा बस्नुहुन्छ
+mixed	i met jonathan at the office	i met jonathan at the office	आइ/आई मेट जोनाथन एट द/दी अफिस
+mixed	we flew to dubai last year	we flew to dubai last year	वी फ्लु टु दुबई लास्ट इयर
+mixed	patrick is my best friend	patrick is my best friend	प्याट्रिक/पेट्रिक इज/इस माई/माइ बेस्ट फ्रेन्ड
+mixed	she lives in toronto now	she lives in toronto now	शी लिभ्स इन टोरन्टो/टोरोन्टो नाउ
