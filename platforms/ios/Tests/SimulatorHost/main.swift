@@ -168,6 +168,32 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); write("office"); press("Space"); textIs("engine_default_kept_for_english", first("office") + " ")
         clear(); write("namaste"); press("Choose नमस्ते"); press("Numbers and symbols"); press("?")
         textIs("punctuation_replaces_automatic_space", "नमस्ते?")
+
+        // All suggestions behind the chevron
+        clear()
+        let wasOnSymbols = find("Letters") != nil
+        if wasOnSymbols { press("Letters") }
+        let chevron = descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" } as? UIButton
+        check("all_suggestions_chevron_hidden_without_word", chevron?.isHidden == true)
+        var lookup = InputSession(); _ = lookup.append("afnai")
+        let others = lookup.candidates.filter { $0 != "afnai" }
+        write("afnai")
+        check("all_suggestions_chevron_shown_when_some_hidden", others.count > 2 && chevron?.isHidden == false)
+        press("Show all \(others.count + 1) suggestions")
+        let panel = keyboard.candidatePanel
+        check("all_suggestions_panel_lists_every_suggestion", panel?.values == ["afnai"] + others)
+        check("all_suggestions_panel_hides_keys", grid.isHidden && panel?.window != nil)
+        size(440); capture("neptype-native-keyboard-all-suggestions.png"); size(380)
+        if let last = others.last, let button = panel.flatMap({ find("Choose " + last, in: $0) }) {
+            button.sendActions(for: .touchUpInside)
+            textIs("all_suggestions_choice_inserted", last + " ")
+        } else { check("all_suggestions_choice_inserted", false) }
+        check("all_suggestions_panel_closes_after_choice", keyboard.candidatePanel == nil && !grid.isHidden)
+        clear(); write("afnai"); press("Show all \(others.count + 1) suggestions"); press("Hide all suggestions")
+        check("all_suggestions_chevron_closes_panel", keyboard.candidatePanel == nil && !grid.isHidden)
+        textIs("all_suggestions_close_keeps_typing", "afnai")
+        clear()
+        if wasOnSymbols { press("Numbers and symbols") }
         press("Letters")
 
         // Multi-touch

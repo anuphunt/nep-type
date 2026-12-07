@@ -94,6 +94,8 @@ final class KeyboardViewController: UIInputViewController {
     private var predictionButtons: [PredictionButton] = []
     private let languageHint = UILabel()
     private let languageButton = NativeKeyButton(type: .custom)
+    private let moreButton = NativeKeyButton(type: .custom)
+    private(set) var candidatePanel: CandidatePanel?
     private let spaceIndicator = UILabel()
     private let grid = KeyGridView()
     private var pages: [Page: [[NativeKeyButton]]] = [:]
@@ -148,6 +150,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        hideAllSuggestions()
         stopDeleting()
         hideEmoji()
         grid.cancelTouches()
@@ -249,6 +252,17 @@ final class KeyboardViewController: UIInputViewController {
         languageHint.translatesAutoresizingMaskIntoConstraints = false
         predictions.addSubview(languageHint)
         bar.addArrangedSubview(predictions)
+
+        style(moreButton, title: "", label: "Show all suggestions")
+        moreButton.restingFill = .clear
+        moreButton.layer.shadowOpacity = 0
+        moreButton.setImage(UIImage(systemName: "chevron.down"), for: .normal)
+        moreButton.setPreferredSymbolConfiguration(.init(pointSize: 17, weight: .medium), forImageIn: .normal)
+        moreButton.accessibilityIdentifier = "all-suggestions-button"
+        moreButton.addTarget(self, action: #selector(toggleAllSuggestions(_:)), for: .touchUpInside)
+        moreButton.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        moreButton.isHidden = true
+        bar.addArrangedSubview(moreButton)
 
         style(languageButton, title: "अA", label: "Switch language")
         languageButton.titleLabel?.font = .systemFont(ofSize: 17)
@@ -434,6 +448,7 @@ final class KeyboardViewController: UIInputViewController {
             button.show(value, selected: value == accepted, original: value == original)
         }
         languageHint.isHidden = !values.isEmpty
+        updateAllSuggestions(literal: literal)
         let hint = literal || session.language == .english ? "English" : "नेपाली"
         if languageHint.text != hint { languageHint.text = hint }
         let state = literal ? "Literal field" : (session.language == .english ? "English" : (session.language == .allNepali ? "All Nepali" : "Nepali"))
@@ -509,6 +524,7 @@ final class KeyboardViewController: UIInputViewController {
     /// iOS lets no keyboard open Apple's emoji keyboard, so this is our own page.
     @objc private func showEmoji(_ sender: UIButton) {
         guard emojiPanel == nil, !literalField else { return }
+        hideAllSuggestions()
         grid.cancelTouches()
         let panel = EmojiPanel(frame: view.bounds)
         panel.onEmoji = { [weak self] in self?.insertEmoji($0) }
@@ -562,7 +578,7 @@ final class KeyboardViewController: UIInputViewController {
         candidatePage = 0
         pagedChoice = nil
         guard session.isComposing else { orderedCandidates = []; return }
-        var values = Array(session.candidates.prefix(12))
+        var values = Array(session.candidates.prefix(30))
         if let saved = savedSpellings[session.roman.lowercased()], let index = session.candidates.firstIndex(of: saved) {
             values.removeAll { $0 == saved }
             values.insert(session.candidates[index], at: 0)
@@ -597,16 +613,77 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func chooseCandidate(_ sender: PredictionButton) {
-        guard let value = sender.takeTouchedValue(), !replacingWord else { return }
+        guard let value = sender.takeTouchedValue() else { return }
+        choose(value)
+    }
+
+    private func choose(_ value: String) {
+        guard !replacingWord else { return }
+        hideAllSuggestions()
         if !session.isComposing { replaceCaretWord(with: value); return }
         confirmOwnership()
-        guard !literalField, session.isComposing, displayedCandidates().contains(value) else { updateKeyboard(); return }
+        guard !literalField, session.isComposing, ([session.roman] + alternatives).contains(value) else { updateKeyboard(); return }
         if value != session.roman { remember(session.roman, value: value) }
         commit(value, adding: " ", keepContext: true)
         automaticSpace = true
         lastSpaceTap = 0
         shift = shift == .locked ? .locked : .automatic
         updateKeyboard()
+    }
+
+    // MARK: - All suggestions
+
+    /// Everything the bar could show for the word being typed or the word at the caret.
+    private func allSuggestions(literal: Bool) -> (values: [String], selected: String, original: String)? {
+        guard !literal else { return nil }
+        if session.isComposing { return ([session.roman] + alternatives, acceptedText, session.roman) }
+        guard let caretWord else { return nil }
+        let roman = caretRoman
+        let others = (roman.isEmpty || roman == caretWord.text ? [] : [roman]) + caretChoices
+        return others.isEmpty ? nil : ([caretWord.text] + others, caretWord.text, roman)
+    }
+
+    /// The chevron appears only when the bar cannot show every suggestion.
+    private func updateAllSuggestions(literal: Bool) {
+        let all = allSuggestions(literal: literal)
+        let count = all?.values.count ?? 0
+        if let panel = candidatePanel {
+            guard let all, count > 1 else { hideAllSuggestions(); return }
+            panel.show(all.values, selected: all.selected, original: all.original)
+        }
+        let hidden = candidatePanel == nil && count <= predictionButtons.count
+        if moreButton.isHidden != hidden { moreButton.isHidden = hidden }
+        moreButton.accessibilityLabel = candidatePanel == nil ? "Show all \(count) suggestions" : "Hide all suggestions"
+    }
+
+    @objc private func toggleAllSuggestions(_ sender: UIButton) {
+        if candidatePanel != nil { hideAllSuggestions(); updateKeyboard(); return }
+        guard let all = allSuggestions(literal: literalField), !replacingWord else { return }
+        grid.cancelTouches()
+        let panel = CandidatePanel(frame: grid.frame)
+        panel.onChoose = { [weak self] in self?.choose($0) }
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: grid.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: grid.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: grid.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: grid.bottomAnchor)
+        ])
+        panel.show(all.values, selected: all.selected, original: all.original)
+        candidatePanel = panel
+        grid.isHidden = true
+        moreButton.setImage(UIImage(systemName: "chevron.up"), for: .normal)
+        updateKeyboard()
+        UIAccessibility.post(notification: .layoutChanged, argument: panel)
+    }
+
+    private func hideAllSuggestions() {
+        guard let panel = candidatePanel else { return }
+        panel.removeFromSuperview()
+        candidatePanel = nil
+        grid.isHidden = emojiPanel != nil
+        moreButton.setImage(UIImage(systemName: "chevron.down"), for: .normal)
     }
 
     // MARK: - Changing a finished word
@@ -627,7 +704,7 @@ final class KeyboardViewController: UIInputViewController {
             let roman = word.isRoman ? word.text : typedRoman[word.text] ?? WordAtCaret.romanize(word.text)
             var lookup = InputSession()
             lookup.setLanguage(session.language)
-            var found: [String] = roman.isEmpty || !lookup.append(roman) ? [] : Array(lookup.candidates.prefix(12))
+            var found: [String] = roman.isEmpty || !lookup.append(roman) ? [] : Array(lookup.candidates.prefix(30))
             found.removeAll { $0 == word.text || ($0 == roman && typedRoman[word.text] == nil) }
             caretChoices = found.filter { $0 != caretRomanFor(word) }
         }
