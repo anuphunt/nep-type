@@ -200,7 +200,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let mode = descendants(controller.view).first { $0.accessibilityIdentifier == "language-switch" } as! UISegmentedControl
         mode.selectedSegmentIndex = 1
         mode.sendActions(for: .valueChanged)
-        waitFor("all_nepali_mode", { self.field("nepali-output")?.text == "म ओफ्फिचे जान्छु" }) {
+        waitFor("all_nepali_mode", { self.field("nepali-output")?.text == "म अफिस जान्छु" }) {
             self.button("clear")?.sendActions(for: .touchUpInside)
             self.waitFor("clear_updates_both_fields", { self.field("roman-input")?.text.isEmpty == true && self.field("nepali-output")?.text.isEmpty == true }) {
                 self.checks["empty_copy_disabled"] = self.button("copy-output")?.isEnabled == false
