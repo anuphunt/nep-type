@@ -50,3 +50,9 @@ evaluation/nepalipi/long-sentences-*.json
 
 # Accuracy-check baseline for sets built from the private dictionary exports
 evaluation/verify/private-baseline/
+
+# Internal planning notes, kept local only
+NEPTYPE_PRODUCT_PLAN.md
+NEPTYPE_READINESS.md
+NEPTYPE_RELEASE_AUDIT.md
+PLATFORM_SETUP.md
