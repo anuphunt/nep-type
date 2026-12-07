@@ -194,6 +194,34 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         textIs("all_suggestions_close_keeps_typing", "afnai")
         clear()
         if wasOnSymbols { press("Numbers and symbols") }
+
+        // Purnabiram after a Nepali word, and remembered spellings need two choices
+        do {
+            let wasSymbols = find("Letters") != nil
+            if wasSymbols { press("Letters") }
+            func dot() { press("Numbers and symbols"); press("."); press("Letters") }
+            let ghar = first("ghar")
+            clear(); write("ghar"); dot(); press("Space"); textIs("purnabiram_typed_in_word", ghar + "। ")
+            clear(); write("ghar"); press("Choose " + ghar); dot(); textIs("purnabiram_after_chosen_suggestion", ghar + "।")
+            clear(); write("ghar"); press("Space"); dot(); textIs("purnabiram_after_space", ghar + "।")
+            clear(); write("office"); dot(); press("Space"); textIs("full_stop_after_english", "office. ")
+            clear("३"); dot(); textIs("full_stop_after_nepali_digit", "३.")
+            clear("ok "); dot(); textIs("full_stop_after_english_space", "ok .")
+            var afnai = InputSession(); _ = afnai.append("afnai")
+            let top = afnai.candidates[0], other = afnai.candidates.first { $0 != top && $0 != "afnai" }!
+            clear(); write("afnai"); press("Choose " + top); clear()
+            write("afnai"); press("Show all \(afnai.candidates.count) suggestions")
+            if let b = keyboard.candidatePanel.flatMap({ find("Choose " + other, in: $0) }) { b.sendActions(for: .touchUpInside) }
+            clear(); write("afnai"); press("Space"); textIs("one_choice_does_not_replace_first", top + " ")
+            write("afnai"); press("Show all \(afnai.candidates.count) suggestions")
+            if let b = keyboard.candidatePanel.flatMap({ find("Choose " + other, in: $0) }) { b.sendActions(for: .touchUpInside) }
+            clear(); write("afnai"); press("Space"); textIs("second_choice_comes_first", other + " ")
+            clear(); write("afnai"); press("Show all \(afnai.candidates.count) suggestions")
+            if let b = keyboard.candidatePanel.flatMap({ find("Choose " + top, in: $0) }) { b.sendActions(for: .touchUpInside) }
+            clear(); write("afnai"); press("Space"); textIs("engine_choice_restores_first", top + " ")
+            clear()
+            if wasSymbols { press("Numbers and symbols") }
+        }
         press("Letters")
 
         // Multi-touch

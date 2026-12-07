@@ -72,8 +72,15 @@ final class KeyboardViewController: UIInputViewController {
     private var cursorStepper: Timer?
     /// Roman typed for words committed this session. Memory only, never stored.
     private var typedRoman: [String: String] = [:]
+    /// Spellings chosen twice over the engine's first choice; they then come first.
+    /// (Version 2: before, one tap was enough, so a single mistaken tap stuck.)
     private lazy var savedSpellings: [String: String] =
-        UserDefaults.standard.dictionary(forKey: "neptype.keyboard.spellings") as? [String: String] ?? [:]
+        UserDefaults.standard.dictionary(forKey: Self.spellingsKey) as? [String: String] ?? [:]
+    /// Spellings chosen once, waiting for a second choice.
+    private lazy var pendingSpellings: [String: String] =
+        UserDefaults.standard.dictionary(forKey: Self.pendingSpellingsKey) as? [String: String] ?? [:]
+    static let spellingsKey = "neptype.keyboard.spellings.v2"
+    static let pendingSpellingsKey = "neptype.keyboard.spellings.pending"
 
     // MARK: Ownership of the marked word
     private var editingDocument = false
@@ -786,12 +793,21 @@ final class KeyboardViewController: UIInputViewController {
               let first = session.candidates.first else { return }
         let key = roman.lowercased()
         if value == first {
-            guard savedSpellings.removeValue(forKey: key) != nil else { return }
-        } else {
+            let saved = savedSpellings.removeValue(forKey: key), pending = pendingSpellings.removeValue(forKey: key)
+            guard saved != nil || pending != nil else { return }
+        } else if savedSpellings[key] == value {
+            pendingSpellings.removeValue(forKey: key)
+        } else if pendingSpellings[key] == value {
+            // Chosen a second time: now it comes first.
+            pendingSpellings.removeValue(forKey: key)
             if savedSpellings.count >= 256, savedSpellings[key] == nil, let oldest = savedSpellings.keys.min() { savedSpellings.removeValue(forKey: oldest) }
             savedSpellings[key] = value
+        } else {
+            if pendingSpellings.count >= 256, let oldest = pendingSpellings.keys.min() { pendingSpellings.removeValue(forKey: oldest) }
+            pendingSpellings[key] = value
         }
-        UserDefaults.standard.set(savedSpellings, forKey: "neptype.keyboard.spellings")
+        UserDefaults.standard.set(savedSpellings, forKey: Self.spellingsKey)
+        UserDefaults.standard.set(pendingSpellings, forKey: Self.pendingSpellingsKey)
     }
 
     // MARK: - Editing the host
@@ -898,11 +914,22 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Keys
 
     @objc private func typeKey(_ sender: NativeKeyButton) {
-        guard let value = sender.currentTitle, !replacingWord else { return }
+        guard let title = sender.currentTitle, !replacingWord else { return }
         confirmOwnership()
+        var value = title
         if automaticSpace {
             automaticSpace = false
             if ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { edit { editor.deleteBackward() } }
+        }
+        // A full stop after a Nepali word is the purnabiram, as it is inside a typed word.
+        if value == ".", !literalField, !session.isComposing, session.language != .english {
+            let before = editor.contextBefore ?? ""
+            if Self.endsNepaliWord(before) {
+                value = "।"
+            } else if before.hasSuffix(" "), !before.hasSuffix("  "), Self.endsNepaliWord(String(before.dropLast())) {
+                edit { editor.deleteBackward() }
+                value = "।"
+            }
         }
         if literalField {
             forgetComposition()
@@ -920,6 +947,12 @@ final class KeyboardViewController: UIInputViewController {
         if shift != .locked { shift = .automatic }
         lastShiftTap = 0
         updateKeyboard()
+    }
+
+    /// True when the text ends in a Devanagari letter or sign (not a Devanagari digit, so ३.५ stays a number).
+    static func endsNepaliWord(_ text: String) -> Bool {
+        guard let last = text.unicodeScalars.last?.value else { return false }
+        return (0x0900...0x0963).contains(last) || (0x0970...0x097F).contains(last)
     }
 
     @objc private func spaceKey(_ sender: UIButton) {
