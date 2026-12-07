@@ -745,3 +745,51 @@ against the mixed sets; (3) closer second guesses to cut character error (prefer
 spellings one letter from the trusted word); (4) two known words joined without an
 ending (khetbari), with its own dev set; (5) the Hindi-to-Nepali table for words such
 as aur → अरू.
+
+## Names in mixed mode (2026-12-06)
+
+**Why.** On Nepalipi's tables NepType's mixed mode (the app default) was #2 on named
+entities (574 vs Nepalipi's 579 first matches) and only 15 words ahead on the balanced
+set: it kept names and other uncommon English-list words in Roman letters even inside
+Nepali sentences (patrick ra michelle, didi toronto ma).
+
+**New held-out set, written before the change.** `mixed-4.tsv` (20 sentences: 16 Nepali
+sentences with foreign names, 4 English sentences that must stay English). No name is
+from the Nepalipi sets. Baseline, mixed mode: 80.4%.
+
+**Engine.** In `context()`, a word in the large English list that is not a common
+English word, has no reviewed entry, is plain a–z (not part of a word split at an accent)
+and has an attested Nepali spelling (`english_spelling`) is now treated like the
+existing rare-but-Nepali words, with All Nepali mode's first Nepali spelling. It stays in
+Roman letters when the sentence holds more common English words (love, met) than words
+with reviewed Nepali entries (ko, cha), so "i love paris" stays English while
+"paris ko visa aayo" gives पेरिस. Common English words keep their Roman letters as before.
+Tests: `engine/tests/mixed_names.rs` (own examples). Snapshot: 0 of 2,286 outputs changed.
+
+| Set (mixed mode, first choice) | Before | After |
+|---|---|---|
+| Mixed set 4 (held out) | 80.4% | 89.7% |
+| Batch 1: everyday / formal / all | 94.3 / 94.7 / 94.8% | 94.7 / 95.7 / 95.5% |
+| Batch 3 everyday | 93.6% | 94.9% |
+| Batch 4: everyday / formal | 85.2 / 97.0% | 87.0 / 98.0% |
+| Batch 6 everyday | 81.4% | 83.7% |
+| All batches | 93.0% | 93.9% |
+| All Nepali mode, every batch | | unchanged (mixed set 4 81.4 → 82.5%) |
+
+No style dropped in any batch or mode.
+
+| Nepalipi, mixed mode | Before | After | Nepalipi 2.4.8 |
+|---|---|---|---|
+| Balanced first match | 55.50% | **57.45%** | 54.75% |
+| Public union | 55.89% | **57.82%** | 54.08% |
+| Frequent words | 82.10% | **82.45%** | 78.50% |
+| Named entities | 28.70% | **32.25%** | 28.95% |
+| Long sentences, word error | 17.43% | **17.35%** | 18.34% |
+
+All Nepali mode is unchanged. Both NepType modes now rank above every other engine on
+first match in all four word sets and on long-sentence word error. Character error is
+still behind Nepalipi and Nepali Writer on the word sets.
+
+Seen but not fixed: "Café" gives चफé in mixed mode (the tokenizer splits at é; also on
+main). Names with no attested Nepali spelling (oliver, victoria, beethoven) stay in Roman
+letters in mixed mode and are spelled letter by letter in All Nepali mode.

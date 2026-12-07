@@ -312,6 +312,11 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
         ea: bool,
         na: bool,
         preferred: Option<String>,
+        // A name or uncommon English word that would be written in Nepali (rare_loan).
+        loan: bool,
+        // A word that says the sentence is English (love, met) or Nepali (ko, cha).
+        english: bool,
+        nepali: bool,
     }
     let words = tokens(source);
     let text: Vec<u16> = source.encode_utf16().collect();
@@ -334,6 +339,24 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 && key.len() > 3
                 && d.frequency(&nepali) >= fallback::WEIGHTS.min_count_over_generated
                 && fallback::natural_reading(&key, &nepali);
+            // A name or other uncommon English word whose Nepali spelling Nepali text uses
+            // (toronto → टोरन्टो) is written in Nepali too, unless English words around it
+            // say the sentence is English. Common English words keep their Roman letters.
+            let rare_loan = rare_english
+                && !rare_but_nepali
+                && curated.is_none()
+                && key.len() > 2
+                && key.bytes().all(|b| b.is_ascii_lowercase())
+                // Not part of a longer word the tokenizer split at a non-ASCII letter (Café).
+                && !text.get(w.end).is_some_and(|u| *u > 127)
+                && !w.start.checked_sub(1).and_then(|s| text.get(s)).is_some_and(|u| *u > 127)
+                && english_spelling(&key).is_some();
+            let nepali = if rare_loan {
+                base(&key).into_iter().find(|c| native(c)).unwrap_or(nepali)
+            } else {
+                nepali
+            };
+            let rare_but_nepali = rare_but_nepali || rare_loan;
             // A common Nepali reading of a common English word ("had" as हाड) is not
             // evidence that the word is Nepali; the English check below decides those.
             let trusted_nepali = (promoted.is_some() && !known) || rare_but_nepali;
@@ -343,6 +366,9 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     e: 0,
                     n: 0,
                     ea: false,
+                    loan: false,
+                    english: false,
+                    nepali: false,
                     na: false,
                     preferred: None,
                 };
@@ -369,6 +395,9 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     0
                 },
                 ea: common && curated.is_none(),
+                loan: rare_loan,
+                english: d.english_common(&key) && curated.is_none(),
+                nepali: curated.is_some() && !common,
                 // Only firm evidence spreads to neighbours; a rare English word read as
                 // Nepali is a guess ("the baba was sleeping" must keep "was").
                 na: (curated.is_some() || (trusted_nepali && !rare_but_nepali)) && !common,
@@ -382,6 +411,8 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             }
         })
         .collect();
+    // A name is written in Nepali only in a sentence that is not mostly English.
+    let english_sentence = evidence.iter().filter(|v| v.english).count() > evidence.iter().filter(|v| v.nepali).count();
     let contiguous = |a: usize, b: usize| {
         !words[a].literal
             && !words[b].literal
@@ -439,7 +470,13 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 {
                     e += 4;
                 }
-                if item.e == 0 && item.n == 0 {
+                if item.loan && english_sentence {
+                    Choice {
+                        token: w.clone(),
+                        preferred: w.text.clone(),
+                        uncertain: true,
+                    }
+                } else if item.e == 0 && item.n == 0 {
                     Choice {
                         token: w.clone(),
                         preferred: phonetic(&w.text),
