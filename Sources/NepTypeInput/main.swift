@@ -7,9 +7,16 @@ enum SharedPanel {
     nonisolated(unsafe) static var instance: IMKCandidates?
     /// `selected` is the word now shown in the text. The panel keeps its own
     /// highlight, so it must be moved to match after every update.
-    static func show(selected: String? = nil) {
+    nonisolated(unsafe) private static var expanded = false
+    /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in a grid.
+    static func show(selected: String? = nil, hidden: Int = 0, expanded: Bool = false) {
         DispatchQueue.main.async {
             guard let panel = instance else { return }
+            if expanded != SharedPanel.expanded {
+                SharedPanel.expanded = expanded
+                panel.setPanelType(expanded ? kIMKScrollingGridCandidatePanel : kIMKSingleRowSteppingCandidatePanel)
+            }
+            MainActor.assumeIsolated { KeyHintStrip.shared.setMore(hidden: hidden, expanded: expanded) }
             panel.update()
             panel.show(kIMKLocateCandidatesBelowHint)
             if let selected {
@@ -33,9 +40,10 @@ enum SharedPanel {
 @MainActor
 final class KeyHintStrip {
     static let shared = KeyHintStrip()
-    static let text = "Tab next  ·  ⇧Tab back  ·  Space pick  ·  Esc keep Roman"
+    nonisolated static let text = "Tab next  ·  ⇧Tab back  ·  Space pick  ·  Esc keep Roman"
     private let window: NSPanel
     private let label: NSTextField
+    private let background: NSVisualEffectView
 
     private init() {
         label = NSTextField(labelWithString: KeyHintStrip.text)
@@ -50,7 +58,7 @@ final class KeyHintStrip {
         window.ignoresMouseEvents = true
         window.level = .popUpMenu
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        background = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
         background.material = .toolTip
         background.state = .active
         background.wantsLayer = true
@@ -59,6 +67,22 @@ final class KeyHintStrip {
         label.frame.origin = NSPoint(x: 8, y: 3)
         background.addSubview(label)
         window.contentView = background
+    }
+
+    nonisolated static func text(hidden: Int, expanded: Bool) -> String {
+        if expanded { return text + "  ·  ↑ fewer" }
+        return hidden > 0 ? text + "  ·  ↓ all \(hidden) more" : text
+    }
+
+    /// Adds "↓ all N more" when the row leaves suggestions out, or "↑ fewer" when all are shown.
+    func setMore(hidden: Int, expanded: Bool) {
+        let value = KeyHintStrip.text(hidden: hidden, expanded: expanded)
+        guard label.stringValue != value else { return }
+        label.stringValue = value
+        label.sizeToFit()
+        let size = NSSize(width: ceil(label.frame.width) + 16, height: ceil(label.frame.height) + 6)
+        window.setContentSize(size)
+        background.frame = NSRect(origin: .zero, size: size)
     }
 
     /// Sits just under the word list, or just above it when there is no room below.
@@ -219,8 +243,8 @@ class NepTypeInputController: IMKInputController {
         let text = session.markedText
         client.setMarkedText(text, selectionRange: NSRange(location: (text as NSString).length, length: 0), replacementRange: replacement)
         if session.isComposing {
-            SharedPanel.show(selected: text)
-        } else { SharedPanel.hide() }
+            SharedPanel.show(selected: text, hidden: hiddenCandidateCount(), expanded: showsAllCandidates)
+        } else { showsAllCandidates = false; SharedPanel.hide() }
     }
 
     private func commit(_ sender: Any!, keepContext: Bool, keepLiteralState: Bool = false) {
@@ -297,15 +321,25 @@ class NepTypeInputController: IMKInputController {
         board.setString(original, forType: .string)
     }
 
-    private func visibleCandidateList(_ candidates: [String], original: String) -> [String] {
-        var list = Array(candidates.prefix(8))
+    /// Down arrow shows every suggestion in a grid; Up arrow goes back to the row.
+    private var showsAllCandidates = false
+
+    private func visibleCandidateList(_ candidates: [String], original: String, all: Bool = false) -> [String] {
+        var list = all ? candidates : Array(candidates.prefix(8))
         if !list.contains(original) { list.append(original) }
         return list
     }
 
     private func visibleCandidates() -> [String] {
         guard session.isComposing else { return [] }
-        return visibleCandidateList(session.candidates, original: session.roman)
+        return visibleCandidateList(session.candidates, original: session.roman, all: showsAllCandidates)
+    }
+
+    /// Suggestions the row leaves out; zero while all are shown.
+    private func hiddenCandidateCount() -> Int {
+        guard session.isComposing, !showsAllCandidates else { return 0 }
+        let all = visibleCandidateList(session.candidates, original: session.roman, all: true)
+        return all.count - visibleCandidateList(session.candidates, original: session.roman).count
     }
 
     private func cycleVisibleCandidate(_ delta: Int) {
@@ -419,6 +453,11 @@ class NepTypeInputController: IMKInputController {
         let synthetic = (0..<12).map { "candidate-\($0)" }
         let limited = visibleCandidateList(synthetic, original: "original")
         guard limited.count == 9, limited.last == "original", !limited.contains("candidate-8") else { return false }
+        let everything = visibleCandidateList(synthetic, original: "original", all: true)
+        guard everything.count == 13, everything.last == "original", everything.contains("candidate-11") else { return false }
+        guard KeyHintStrip.text(hidden: 4, expanded: false).hasSuffix("↓ all 4 more"),
+              KeyHintStrip.text(hidden: 0, expanded: false) == KeyHintStrip.text,
+              KeyHintStrip.text(hidden: 0, expanded: true).hasSuffix("↑ fewer") else { return false }
         cycleVisibleCandidate(1)
         let selected = session.markedText
         guard visible.contains(selected), selected != initial else { return false }
@@ -551,11 +590,22 @@ class NepTypeInputController: IMKInputController {
             cycleVisibleCandidate(event.modifierFlags.contains(.shift) ? -1 : 1)
             refresh(sender); return true
         }
+        if event.keyCode == 125, session.isComposing, showsAllCandidates || hiddenCandidateCount() > 0 {
+            showsAllCandidates = true
+            refresh(sender); return true
+        }
+        if event.keyCode == 126, session.isComposing, showsAllCandidates {
+            showsAllCandidates = false
+            // The word in the text must stay one the row can show.
+            if !visibleCandidates().contains(session.markedText) { _ = session.select(session.roman) }
+            refresh(sender); return true
+        }
         if [123, 124, 125, 126, 115, 119].contains(event.keyCode) {
             commitOriginal(sender); session.reset(); return false
         }
         guard let text = event.characters, !text.isEmpty else { return false }
         let wasComposing = session.isComposing
+        if !wasComposing { showsAllCandidates = false }
         if session.append(text) {
             if !wasComposing { compositionOwner.bind(sender as AnyObject) }
             refresh(sender); return true
