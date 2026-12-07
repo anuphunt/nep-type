@@ -41,6 +41,7 @@ class GuardTests(unittest.TestCase):
             self.assertIn('outside the source project', p.stderr)
             self.assertFalse(output.exists())
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'quarantine attribute and xattr exist only on macOS')
     def test_refuses_quarantined_input(self):
         with tempfile.TemporaryDirectory(prefix='neptype-quarantine-guard-') as tmp:
             root = Path(tmp)
@@ -51,6 +52,7 @@ class GuardTests(unittest.TestCase):
                 module.checked_input(root, Path('file.swift'))
             self.assertEqual(subprocess.run(['xattr', '-p', 'com.apple.quarantine', str(path)], capture_output=True).returncode, 0)
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'quarantine attribute and xattr exist only on macOS')
     def test_refuses_quarantined_parent(self):
         with tempfile.TemporaryDirectory(prefix='neptype-quarantine-parent-') as tmp:
             root = Path(tmp)

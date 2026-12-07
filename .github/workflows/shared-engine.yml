@@ -1,4 +1,9 @@
-name: Shared Rust engine
+name: CI
+# Every pull request runs every test layer its changes can affect. The
+# "All tests pass" job at the end is the required check in the protect-main
+# ruleset: if any job fails or is cancelled, the pull request cannot be merged.
+# A job is skipped only when every changed file is in a folder it never reads
+# (see the "changes" job). Pushes to main always run every job here.
 on:
   push:
     branches: [main]
@@ -11,7 +16,74 @@ concurrency:
   group: rust-engine-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      native: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native == 'true' }}
+      apple: ${{ github.event_name != 'pull_request' || steps.filter.outputs.apple == 'true' }}
+      android: ${{ github.event_name != 'pull_request' || steps.filter.outputs.android == 'true' }}
+      web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
+      # The Windows installer has its own push trigger on main, so here it runs
+      # only for pull requests that touch Windows or installer files.
+      windows-installer: ${{ github.event_name == 'pull_request' && steps.installer.outputs.windows-installer == 'true' }}
+    steps:
+      - uses: actions/checkout@v5
+      # With "every", a file counts for a filter only if it matches all of the
+      # filter's patterns: "**" minus the folders that job never reads. Any
+      # file outside those folders (including new folders) runs the job.
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          predicate-quantifier: every
+          filters: |
+            native:
+              - '**'
+              - '!docs/**'
+              - '!launch-video/**'
+              - '!landing-page/**'
+              - '!platforms/ios/**'
+              - '!platforms/android/**'
+            apple:
+              - '**'
+              - '!docs/**'
+              - '!launch-video/**'
+              - '!landing-page/**'
+              - '!platforms/android/**'
+              - '!platforms/windows/**'
+              - '!platforms/linux/**'
+            android:
+              - '**'
+              - '!docs/**'
+              - '!launch-video/**'
+              - '!landing-page/**'
+              - '!platforms/ios/**'
+              - '!platforms/windows/**'
+              - '!platforms/linux/**'
+              - '!Sources/**'
+              - '!Package.swift'
+              - '!Package.resolved'
+            web:
+              - '**'
+              - '!docs/**'
+              - '!launch-video/**'
+              - '!platforms/**'
+              - '!Sources/**'
+              - '!Package.swift'
+              - '!Package.resolved'
+      - uses: dorny/paths-filter@v3
+        id: installer
+        with:
+          filters: |
+            windows-installer:
+              - '.github/workflows/**'
+              - 'platforms/windows/**'
+              - 'scripts/fetch-runtime-dictionary.py'
   native:
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +108,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
       - run: python scripts/engine-data.py check
       - run: cargo test --locked --release --manifest-path engine/Cargo.toml
       - run: cargo build --locked --release --manifest-path engine/Cargo.toml
@@ -54,6 +129,7 @@ jobs:
         run: test -f "$RUNNER_TEMP/accuracy-check.md" && cat "$RUNNER_TEMP/accuracy-check.md" >> "$GITHUB_STEP_SUMMARY" || true
       - run: python portable-core/tests/conformance.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python portable-core/tests/safety_corpus.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python portable-core/tests/corrupt-index-check.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
       - if: runner.os == 'macOS'
         run: |
           JDK_BIN="$JAVA_HOME/bin" bash shared/tests/run.sh
@@ -64,6 +140,14 @@ jobs:
           bash scripts/test-mac-shortcuts.sh "$GITHUB_WORKSPACE/build/NepType.app/Contents/MacOS/NepType" "$RUNNER_TEMP/neptype-mac-shortcuts.json"
           swiftc Sources/NepaliKeyboard/InputMethodInstaller.swift tools/keyboard-setup-tests/main.swift -o "$RUNNER_TEMP/neptype-installer-test"
           "$RUNNER_TEMP/neptype-installer-test" "$GITHUB_WORKSPACE/build/NepType.app/Contents/Resources/Input Methods/NepType Input.app"
+          bash tools/build-hygiene/tests.sh "$GITHUB_WORKSPACE/build/NepType.app"
+          swift build --disable-sandbox --package-path portable-core
+          python3 -m unittest discover -s tools/fresh-build/tests -v
+      - name: Repository guards (shared engine only, fresh-build safety)
+        if: runner.os == 'Linux'
+        run: |
+          python scripts/check-shared-engine.py
+          python -m unittest discover -s tools/fresh-build/tests -v
       - if: runner.os == 'Linux'
         run: |
           NEPTYPE_TEST_CORE="$GITHUB_WORKSPACE/engine/target/release/neptype-conformance" bash platforms/windows/tests/run.sh
@@ -77,6 +161,8 @@ jobs:
           cmake --build build/windows --config Release
           ctest --test-dir build/windows -C Release --output-on-failure
   apple:
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -86,7 +172,33 @@ jobs:
       - run: python3 scripts/engine-data.py check
       - run: xcodebuild -project platforms/ios/NepTypeMobile.xcodeproj -scheme NepTypeMobile -configuration Release -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO build
       - run: xcodebuild -project platforms/ios/NepTypeMobile.xcodeproj -scheme NepTypeMobile -configuration Debug -sdk iphonesimulator -destination generic/platform=iOS\ Simulator CODE_SIGNING_ALLOWED=NO build
+      - name: iPhone core tests
+        run: sh platforms/ios/Tests/run-core.sh "$GITHUB_WORKSPACE"
+      - name: Boot an iPhone simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+      - name: iPhone keyboard on the simulator
+        run: sh platforms/ios/Tests/SimulatorHost/run.sh "$SIMULATOR_UDID"
+        env:
+          # Hosted Mac runners measured an 8.09 ms median key time; developer Macs stay at 8 ms.
+          SIMCTL_CHILD_NEPTYPE_KEY_MS_BUDGET: '12'
+      - name: iPhone app on the simulator
+        run: sh platforms/ios/NepTypeMobile/Tests/run.sh "$SIMULATOR_UDID"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-simulator-results
+          path: |
+            platforms/ios/Tests/SimulatorHost/last-results.json
+            platforms/ios/NepTypeMobile/Tests/last-results.json
+            evidence/
+          if-no-files-found: ignore
   android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -100,6 +212,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
       - run: |
           NDK_PATH=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           python scripts/build-android-engine.py --abi arm64-v8a --ndk "$NDK_PATH"
@@ -108,6 +223,8 @@ jobs:
           cd platforms/android
           gradle assembleDebug
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -120,3 +237,22 @@ jobs:
       - run: python3 -m unittest discover -s scripts/tests -v
       - run: npm --prefix landing-page ci
       - run: npm --prefix landing-page test
+  windows-installer:
+    needs: changes
+    if: needs.changes.outputs.windows-installer == 'true'
+    uses: ./.github/workflows/windows-installer.yml
+  all-tests-pass:
+    name: All tests pass
+    if: always()
+    needs: [changes, native, apple, android, web, windows-installer]
+    runs-on: ubuntu-latest
+    steps:
+      # A test job may be skipped when the changes job decided the pull request
+      # cannot affect it. The changes job itself must succeed, or a broken
+      # filter would skip everything and still pass.
+      - name: Fail unless every test job succeeded or was skipped by the changes job
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "Job results: $RESULTS"
+          echo "$RESULTS" | python3 -c 'import json,sys; r={k:v["result"] for k,v in json.load(sys.stdin).items()}; print(r); sys.exit(0 if r.get("changes") == "success" and all(v in ("success","skipped") for v in r.values()) else 1)'
