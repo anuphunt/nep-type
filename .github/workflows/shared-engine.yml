@@ -1,7 +1,9 @@
 name: CI
-# Every pull request runs every test layer. The "All tests pass" job at the end
-# is the required check in the protect-main ruleset: if any job fails or is
-# cancelled, the pull request cannot be merged.
+# Every pull request runs every test layer its changes can affect. The
+# "All tests pass" job at the end is the required check in the protect-main
+# ruleset: if any job fails or is cancelled, the pull request cannot be merged.
+# A job is skipped only when every changed file is in a folder it never reads
+# (see the "changes" job). Pushes to main always run every job here.
 on:
   push:
     branches: [main]
@@ -14,7 +16,74 @@ concurrency:
   group: rust-engine-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      native: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native == 'true' }}
+      apple: ${{ github.event_name != 'pull_request' || steps.filter.outputs.apple == 'true' }}
+      android: ${{ github.event_name != 'pull_request' || steps.filter.outputs.android == 'true' }}
+      web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
+      # The Windows installer has its own push trigger on main, so here it runs
+      # only for pull requests that touch Windows or installer files.
+      windows-installer: ${{ github.event_name == 'pull_request' && steps.installer.outputs.windows-installer == 'true' }}
+    steps:
+      - uses: actions/checkout@v5
+      # With "every", a file counts for a filter only if it matches all of the
+      # filter's patterns: "**" minus the folders that job never reads. Any
+      # file outside those folders (including new folders) runs the job.
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          predicate-quantifier: every
+          filters: |
+            native:
+              - '**'
+              - '!docs/**'
+              - '!launch-video/**'
+              - '!landing-page/**'
+              - '!platforms/ios/**'
+              - '!platforms/android/**'
+            apple:
+              - '**'
+              - '!docs/**'
+              - '!launch-video/**'
+              - '!landing-page/**'
+              - '!platforms/android/**'
+              - '!platforms/windows/**'
+              - '!platforms/linux/**'
+            android:
+              - '**'
+              - '!docs/**'
+              - '!launch-video/**'
+              - '!landing-page/**'
+              - '!platforms/ios/**'
+              - '!platforms/windows/**'
+              - '!platforms/linux/**'
+              - '!Sources/**'
+              - '!Package.swift'
+              - '!Package.resolved'
+            web:
+              - '**'
+              - '!docs/**'
+              - '!launch-video/**'
+              - '!platforms/**'
+              - '!Sources/**'
+              - '!Package.swift'
+              - '!Package.resolved'
+      - uses: dorny/paths-filter@v3
+        id: installer
+        with:
+          filters: |
+            windows-installer:
+              - '.github/workflows/**'
+              - 'platforms/windows/**'
+              - 'scripts/fetch-runtime-dictionary.py'
   native:
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +108,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
       - run: python scripts/engine-data.py check
       - run: cargo test --locked --release --manifest-path engine/Cargo.toml
       - run: cargo build --locked --release --manifest-path engine/Cargo.toml
@@ -89,6 +161,8 @@ jobs:
           cmake --build build/windows --config Release
           ctest --test-dir build/windows -C Release --output-on-failure
   apple:
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -123,6 +197,8 @@ jobs:
             evidence/
           if-no-files-found: ignore
   android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -136,6 +212,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
       - run: |
           NDK_PATH=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           python scripts/build-android-engine.py --abi arm64-v8a --ndk "$NDK_PATH"
@@ -144,6 +223,8 @@ jobs:
           cd platforms/android
           gradle assembleDebug
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -157,16 +238,21 @@ jobs:
       - run: npm --prefix landing-page ci
       - run: npm --prefix landing-page test
   windows-installer:
+    needs: changes
+    if: needs.changes.outputs.windows-installer == 'true'
     uses: ./.github/workflows/windows-installer.yml
   all-tests-pass:
     name: All tests pass
     if: always()
-    needs: [native, apple, android, web, windows-installer]
+    needs: [changes, native, apple, android, web, windows-installer]
     runs-on: ubuntu-latest
     steps:
-      - name: Fail unless every test job succeeded
+      # A test job may be skipped when the changes job decided the pull request
+      # cannot affect it. The changes job itself must succeed, or a broken
+      # filter would skip everything and still pass.
+      - name: Fail unless every test job succeeded or was skipped by the changes job
         env:
-          RESULTS: ${{ toJSON(needs.*.result) }}
+          RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "Job results: $RESULTS"
-          echo "$RESULTS" | python3 -c 'import json,sys; r=json.load(sys.stdin); sys.exit(0 if r and all(x == "success" for x in r) else 1)'
+          echo "$RESULTS" | python3 -c 'import json,sys; r={k:v["result"] for k,v in json.load(sys.stdin).items()}; print(r); sys.exit(0 if r.get("changes") == "success" and all(v in ("success","skipped") for v in r.values()) else 1)'
