@@ -5,7 +5,12 @@ const pad = document.getElementById('web-pad');
 if (pad) {
   const input = pad.querySelector('#web-input'), output = pad.querySelector('#web-output');
   const status = pad.querySelector('#web-status'), suggestions = pad.querySelector('#web-suggestions');
-  const copy = pad.querySelector('#web-copy'), mode = pad.querySelector('#web-mode');
+  const copy = pad.querySelector('#web-copy'), share = pad.querySelector('#web-share'), mode = pad.querySelector('#web-mode');
+  // Share appears only where the browser has a native share sheet (iPhone, Android, Mac Safari).
+  const canShare = typeof navigator.share === 'function';
+  if (share && canShare) share.hidden = false;
+  let copiedTimer;
+  function setOutputActions(enabled) { copy.disabled = !enabled; if (share) share.disabled = !enabled; }
   const ne = document.documentElement.lang === 'ne';
   const mac = /Mac|iPhone|iPad/i.test(navigator.userAgentData?.platform || navigator.platform);
   const numberSuggestions = usesNumberSuggestions(navigator, window.matchMedia('(pointer: coarse)').matches);
@@ -101,7 +106,7 @@ if (pad) {
       current=value;
       if (extra.operation) { input.value=value.source; mode.value=value.mode===2?'all':'mixed'; input.setSelectionRange(Math.min(caret,input.value.length),Math.min(caret,input.value.length)); lastKey=JSON.stringify([input.value,mode.value,input.selectionStart]); }
       beforeApply();
-      output.value=value.rendered.text; copy.disabled=!output.value; setStatus('ready', words.ready); drawSuggestions();
+      output.value=value.rendered.text; setOutputActions(!!output.value); setStatus('ready', words.ready); drawSuggestions();
       // Typing at the end: keep the newest Nepali in view in the short phone output box (#24).
       if (document.activeElement===input && input.selectionStart>=input.value.length) output.scrollTop=output.scrollHeight;
       if (!used&&input.value.trim()) { used=true;track('neptype_tool_used',{entry_method:entry}); }
@@ -158,10 +163,17 @@ if (pad) {
   }
   mode.addEventListener('change',async()=>{await update();track('neptype_tool_mode_changed');});
   pad.querySelector('#web-example').addEventListener('click',()=>{input.value=input.placeholder;input.setSelectionRange(input.value.length-1,input.value.length-1);update('example');});
-  pad.querySelector('#web-clear').addEventListener('click',()=>{input.value='';output.value='';copy.disabled=true;page=0;pageWord='';suggestions.replaceChildren();lastKey='';input.focus();update();});
+  pad.querySelector('#web-clear').addEventListener('click',()=>{input.value='';output.value='';setOutputActions(false);page=0;pageWord='';suggestions.replaceChildren();lastKey='';input.focus();update();});
   copy.addEventListener('click',async()=>{
-    try {await navigator.clipboard.writeText(output.value);setStatus('ready', words.copied);track('neptype_tool_output_copied');}
+    try {
+      await navigator.clipboard.writeText(output.value);setStatus('ready', words.copied);track('neptype_tool_output_copied');
+      copy.classList.add('copied'); clearTimeout(copiedTimer); copiedTimer=setTimeout(()=>copy.classList.remove('copied'),1500);
+    }
     catch {output.focus();output.select();setStatus('error', words.copyFailed);}
+  });
+  share?.addEventListener('click',async()=>{
+    if (!canShare || !output.value) return;
+    try { await navigator.share({text:output.value}); } catch {} // Closing the share sheet rejects; nothing to do.
   });
   status.addEventListener('click',()=>{if(!engine){lastKey='';update();}});
   if ('IntersectionObserver' in window) {const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){load().catch(()=>{});observer.disconnect();}},{rootMargin:'150px'});observer.observe(pad);}
