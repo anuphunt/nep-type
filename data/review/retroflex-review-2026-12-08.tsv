@@ -9,6 +9,8 @@
 #            as a later suggestion
 #   context  two real words typed the same way; a list entry would break the other one, so
 #            only the sentence around it can decide (an engine change, measured on batch 7)
+#   (jauli is not retroflex: the owner reported it on 2026-12-08 and it goes in with the
+#   same batch.)
 #   english  right in All Nepali, but the default Nepali + EN mode keeps the English word
 #            even inside a Nepali sentence (pet दुख्यो); needs the same kind of sentence rule
 #            the mixed-mode names change added
@@ -43,3 +45,4 @@ ita	इँटा	ita	ita	इँटा	english	trusted list
 lade	लडे	lade	lade	लडे	english	trusted list
 mod	मोड	mod	mod	मोड	english	trusted list
 math	मठ	math	math	मठ	english	trusted list
+jauli	जाऊली	जाउँली, जाउली, जौली	जौली	जौली	add	owner	ok (owner reported, 2026-12-08)
