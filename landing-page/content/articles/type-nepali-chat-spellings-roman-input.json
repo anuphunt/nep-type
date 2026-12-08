@@ -5,7 +5,7 @@
   "published": "2026-12-08",
   "primaryQuery": "type Nepali with chat spellings like xa for छ",
   "searchIntent": "Type Nepali the way it is written in chat (x for छ, tmi for तिमी, v for भ) and know which shortcuts the pad reads correctly and which need a fuller spelling or a suggestion pick before the message is sent.",
-  "originalValue": "Current-engine results for chat Roman Nepali after the December 7 engine change (origin/main 2b4dd4e): x before a vowel at a word start or after a consonant gives छ (k xa?, xaina, xito, aauxu, hunuhunxa) while x between vowels does not (taxi, ट्याक्सी in All Nepali); tmi, tmro and tmle are known but hjr gives ह्ज्र; v gives भ only in known words (vai, vayo) and वोक/वेतौल elsewhere, with the bh repairs; jam stays English in Nepali + EN (repair: pick जाम or type jaam); garxas loses its final ् (repair: pick गर्छस् or type garchhas); khayau gives खयौ (repair: khaayau). Every example and repair was typed key by key in the built pad in both locales with Copy and clipboard readback, and the two picks were made in the suggestion bar. No autocorrect, chat-app integration or complete shorthand coverage is claimed.",
+  "originalValue": "Current-engine results for chat Roman Nepali after the December 7 engine change (origin/main 2b4dd4e): x before a vowel at a word start or after a consonant gives छ (k xa?, xaina, xito, aauxu, hunuhunxa) while x between vowels does not (taxi, ट्याक्सी in All Nepali); tmi, tmro and tmle are known but hjr gives ह्ज्र; v gives भ only in known words (vai, vayo) and वोक/वेतौला elsewhere, with the bh repairs; jam stays English in Nepali + EN (repair: pick जाम or type jaam); garxas loses its final ् (repair: pick गर्छस् or type garchhas); khayau gives खयौ (repair: khaayau). Every example and repair was typed key by key in the built pad in both locales with Copy and clipboard readback, and the two picks were made in the suggestion bar. No autocorrect, chat-app integration or complete shorthand coverage is claimed.",
   "overlapReview": "No published page covers chat spellings. The Romanized-keyboard article compares a fixed layout with phonetic typing; the mixed-language article covers English words and names staying Roman (mummy is mentioned here only for its mode difference and linked there); the aa article covers आ length (khaayau is linked there, not explained again); the practice article uses full spellings (chha, bhayo). The full stop article owns ।. The typing guide's homepage examples also use chha. This page is limited to chat shorthand: x for छ, dropped vowels (tmi, hjr) and v for भ, plus the repairs for results that come out wrong. The held nepali-whatsapp-web topic (line breaks) stays separate.",
   "keywordEvidence": {
     "measured": true,
@@ -169,7 +169,7 @@
         "source": "pheri vetaula.",
         "mode": 0
       },
-      "expectedText": "फेरि वेतौल।"
+      "expectedText": "फेरि वेतौला।"
     },
     {
       "request": {
@@ -289,11 +289,11 @@
   "en": {
     "title": "Chat-style Roman Nepali: x for छ, tmi and vai | NepType",
     "heading": "Type Nepali the way you chat: xa, tmi and vai in Roman input",
-    "description": "NepType reads chat spellings such as k xa, tmi kaha xau and vai ghar aayo. Some shortcuts (hjr, vok, jam) still need a fuller spelling or a suggestion pick before you send.",
+    "description": "Writing a Nepali message for Messenger or Facebook in Roman letters? NepType reads chat spellings such as k xa, tmi kaha xau and vai ghar aayo. Some shortcuts (hjr, vok, jam) need a fuller spelling or a suggestion pick.",
     "sections": [
       [
         "Type x for छ",
-        "In chat, छ is often written as x: xa, xaina, xito. NepType reads x as छ when a vowel follows it at the start of a word or after a consonant. k xa? gives के छ? and malai thaha xaina. gives मलाई थाहा छैन।. The longer spelling works too: k chha? also gives के छ?. An x between two vowels keeps its English sound. taxi ma aaudai xu. gave taxi मा आउँदै छु। in Nepali + EN and ट्याक्सी मा आउँदै छु। in All Nepali.",
+        "When you type a Nepali message for Messenger, Facebook or another chat in Roman letters, छ is often written as x: xa, xaina, xito. NepType reads x as छ when a vowel follows it at the start of a word or after a consonant. k xa? gives के छ? and malai thaha xaina. gives मलाई थाहा छैन।. The longer spelling works too: k chha? also gives के छ?. An x between two vowels keeps its English sound. taxi ma aaudai xu. gave taxi मा आउँदै छु। in Nepali + EN and ट्याक्सी मा आउँदै छु। in All Nepali.",
         {
           "examples": [
             [
@@ -365,7 +365,7 @@
       ],
       [
         "v for भ works in common words",
-        "Chat spellings also use v for भ. In words the pad knows, that gives भ: vai ghar aayo. gives भाइ घर आयो। and mummy le momo pakaunu vayo. gives mummy ले मोमो पकाउनु भयो।. Elsewhere v stays व. vok lagyo. gave वोक लाग्यो। where भोक (hunger) was meant, and pheri vetaula. gave फेरि वेतौल।. If you see व where you meant भ, retype the word with bh: bhok lagyo. gives भोक लाग्यो। and pheri bhetaula. gives फेरि भेटौँला।. The English word mummy stays in Roman letters in Nepali + EN and becomes मम्मी in All Nepali.",
+        "Chat spellings also use v for भ. In words the pad knows, that gives भ: vai ghar aayo. gives भाइ घर आयो। and mummy le momo pakaunu vayo. gives mummy ले मोमो पकाउनु भयो।. Elsewhere v stays व. vok lagyo. gave वोक लाग्यो। where भोक (hunger) was meant, and pheri vetaula. gave फेरि वेतौला।. If you see व where you meant भ, retype the word with bh: bhok lagyo. gives भोक लाग्यो। and pheri bhetaula. gives फेरि भेटौँला।. The English word mummy stays in Roman letters in Nepali + EN and becomes मम्मी in All Nepali.",
         {
           "examples": [
             [
@@ -386,7 +386,7 @@
             ],
             [
               "pheri vetaula.",
-              "फेरि वेतौल।"
+              "फेरि वेतौला।"
             ],
             [
               "pheri bhetaula.",
@@ -456,11 +456,11 @@
   "ne": {
     "title": "च्याटमा लेखेजस्तै रोमन नेपाली: छ का लागि x, tmi र vai | NepType",
     "heading": "च्याटमा लेखेजस्तै नेपाली टाइप गर्नुहोस्: xa, tmi र vai",
-    "description": "NepType ले k xa, tmi kaha xau र vai ghar aayo जस्ता च्याट हिज्जे पढ्छ। hjr, vok र jam जस्ता केही छोटो रूप भने पठाउनुअघि पूरा लेख्नुपर्छ वा सुझावबाट छान्नुपर्छ।",
+    "description": "Messenger वा Facebook का लागि रोमनमा नेपाली सन्देश लेख्दै हुनुहुन्छ? NepType ले k xa, tmi kaha xau र vai ghar aayo जस्ता च्याट हिज्जे पढ्छ। hjr, vok र jam जस्ता केही छोटो रूप भने पूरा लेख्नुपर्छ वा सुझावबाट छान्नुपर्छ।",
     "sections": [
       [
         "छ का लागि x लेख्नुहोस्",
-        "च्याटमा छ लाई धेरैजसो x लेखिन्छ: xa, xaina, xito। शब्दको सुरुमा वा व्यञ्जनपछि आएको x का पछाडि स्वर छ भने NepType ले त्यसलाई छ पढ्छ। k xa? ले के छ? र malai thaha xaina. ले मलाई थाहा छैन। दिन्छ। chha लेख्दा पनि हुन्छ: k chha? ले पनि के छ? नै दिन्छ। दुई स्वरबीचको x ले अंग्रेजीकै आवाज राख्छ। taxi ma aaudai xu. ले Nepali + EN मा taxi मा आउँदै छु। र All Nepali मा ट्याक्सी मा आउँदै छु। दियो।",
+        "Messenger, Facebook वा अरू च्याटका लागि रोमनमा नेपाली सन्देश लेख्दा छ लाई धेरैजसो x लेखिन्छ: xa, xaina, xito। शब्दको सुरुमा वा व्यञ्जनपछि आएको x का पछाडि स्वर छ भने NepType ले त्यसलाई छ पढ्छ। k xa? ले के छ? र malai thaha xaina. ले मलाई थाहा छैन। दिन्छ। chha लेख्दा पनि हुन्छ: k chha? ले पनि के छ? नै दिन्छ। दुई स्वरबीचको x ले अंग्रेजीकै आवाज राख्छ। taxi ma aaudai xu. ले Nepali + EN मा taxi मा आउँदै छु। र All Nepali मा ट्याक्सी मा आउँदै छु। दियो।",
         {
           "examples": [
             [
@@ -532,7 +532,7 @@
       ],
       [
         "भ का लागि v चिनेका शब्दमा चल्छ",
-        "च्याटमा भ का लागि v पनि लेखिन्छ। प्याडले चिनेका शब्दमा यसले भ नै दिन्छ: vai ghar aayo. ले भाइ घर आयो। र mummy le momo pakaunu vayo. ले mummy ले मोमो पकाउनु भयो। दिन्छ। अरू शब्दमा v ले व दिन्छ। भोक लेख्न खोज्दा vok lagyo. ले वोक लाग्यो। दियो, र pheri vetaula. ले फेरि वेतौल। दियो। भ चाहिने ठाउँमा व देखियो भने त्यो शब्द bh लगाएर फेरि लेख्नुहोस्: bhok lagyo. ले भोक लाग्यो। र pheri bhetaula. ले फेरि भेटौँला। दिन्छ। अंग्रेजी शब्द mummy चाहिँ Nepali + EN मा रोमनमै रहन्छ र All Nepali मा मम्मी बन्छ।",
+        "च्याटमा भ का लागि v पनि लेखिन्छ। प्याडले चिनेका शब्दमा यसले भ नै दिन्छ: vai ghar aayo. ले भाइ घर आयो। र mummy le momo pakaunu vayo. ले mummy ले मोमो पकाउनु भयो। दिन्छ। अरू शब्दमा v ले व दिन्छ। भोक लेख्न खोज्दा vok lagyo. ले वोक लाग्यो। दियो, र pheri vetaula. ले फेरि वेतौला। दियो। भ चाहिने ठाउँमा व देखियो भने त्यो शब्द bh लगाएर फेरि लेख्नुहोस्: bhok lagyo. ले भोक लाग्यो। र pheri bhetaula. ले फेरि भेटौँला। दिन्छ। अंग्रेजी शब्द mummy चाहिँ Nepali + EN मा रोमनमै रहन्छ र All Nepali मा मम्मी बन्छ।",
         {
           "examples": [
             [
@@ -553,7 +553,7 @@
             ],
             [
               "pheri vetaula.",
-              "फेरि वेतौल।"
+              "फेरि वेतौला।"
             ],
             [
               "pheri bhetaula.",
@@ -627,6 +627,6 @@
       "en",
       "ne"
     ],
-    "pass": "Humanizer pass on 2026-12-08 over the first draft of both languages (draft kept in the run report as before-humanizer.json). English tells marked and rewritten: the staged opener 'It's important to know that' and the 'now reads' change narration in the description, plus a triad-shaped description; the dash heading 'Type x for छ — just like in chat'; the clipped contrast 'keeps its English sound and isn't turned into छ'; 'seamlessly'; the unsupported 'Lots of people'; 'In other words, v stays व' (ambiguous connector, now 'Elsewhere'); 'Not every short form is known, though'; 'Always read'; and the closer 'In short, chat spellings save time, but a quick check makes sure your message says exactly what you mean', cut. Nepali: 'ध्यान दिनुपर्ने कुरा के छ भने' and 'अब' in the description, the dash heading, 'सहजै', the contrast 'भोक होइन, वोक' (now 'भोक लेख्न खोज्दा'), the unclear 'स्वरबिनाका अक्षरको झुप्पो' (now 'बीचमा स्वर नभएका तीन व्यञ्जन'), 'सधैँ', and the closer 'छोटकरीमा … सुनिश्चित गर्छ', cut; 'धेरैले … लेख्छन्' became the impersonal 'लेखिन्छ'. Nepali link paths were corrected to the shared paths used by the other pairs. Examples, inputs, outputs and links were checked unchanged against the draft. AI editorial pass, not human or expert review."
+    "pass": "Humanizer pass on 2026-12-08 over the first draft of both languages (draft kept in the run report as before-humanizer.json). English tells marked and rewritten: the staged opener 'It's important to know that' and the 'now reads' change narration in the description, plus a triad-shaped description; the dash heading 'Type x for छ — just like in chat'; the clipped contrast 'keeps its English sound and isn't turned into छ'; 'seamlessly'; the unsupported 'Lots of people'; 'In other words, v stays व' (ambiguous connector, now 'Elsewhere'); 'Not every short form is known, though'; 'Always read'; and the closer 'In short, chat spellings save time, but a quick check makes sure your message says exactly what you mean', cut. Nepali: 'ध्यान दिनुपर्ने कुरा के छ भने' and 'अब' in the description, the dash heading, 'सहजै', the contrast 'भोक होइन, वोक' (now 'भोक लेख्न खोज्दा'), the unclear 'स्वरबिनाका अक्षरको झुप्पो' (now 'बीचमा स्वर नभएका तीन व्यञ्जन'), 'सधैँ', and the closer 'छोटकरीमा … सुनिश्चित गर्छ', cut; 'धेरैले … लेख्छन्' became the impersonal 'लेखिन्छ'. Nepali link paths were corrected to the shared paths used by the other pairs. Examples, inputs, outputs and links were checked unchanged against the draft. AI editorial pass, not human or expert review. Same-day keyword placement (2026-12-08, owner request): the measured related terms 'nepali typing in messenger' and 'nepali type for facebook' (Keyword Planner, 10 – 100 each) were not in the visible text; Messenger and Facebook were added to the description and first paragraph in both languages as the reader's context only. No claim about how those apps handle pasted text was added (not tested). The description's question opener was kept because it names the reader's task; no other prose changed. Same day, after engine PR #42 merged: pheri vetaula. now gives फेरि वेतौला। (was फेरि वेतौल।); the example, its check and the prose in both languages were updated. v still gives व here, so the advice is unchanged."
   }
 }
