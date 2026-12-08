@@ -72,6 +72,8 @@ public static class PadUI {
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="FindWindowW")] public static extern IntPtr FindWindow(string kind, string title);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    // A real null title: PowerShell would pass $null as "" and match nothing.
+    public static IntPtr FindPad() { return FindWindow("NepTypePrototypeWindow", null); }
     public static IntPtr SetupDialog(int process) {
         IntPtr found = IntPtr.Zero;
         EnumWindows((window, data) => {
@@ -377,8 +379,8 @@ try {
     # A sign-in start runs in the notification area with no window; opening
     # NepType again shows that copy, and closing it hides it again.
     $background = Start-Process $padPath -ArgumentList '--background' -WorkingDirectory $env:TEMP -Environment @{ LOCALAPPDATA = $stateDirectory } -PassThru
-    Wait-For { [PadUI]::FindWindow('NepTypePrototypeWindow', $null) -ne [IntPtr]::Zero } 'Background start creates the pad'
-    $padWindow = [PadUI]::FindWindow('NepTypePrototypeWindow', $null)
+    Wait-For { [PadUI]::FindPad() -ne [IntPtr]::Zero } 'Background start creates the pad'
+    $padWindow = [PadUI]::FindPad()
     Start-Sleep -Milliseconds 500
     Check (![PadUI]::IsWindowVisible($padWindow)) 'Background start shows no window'
     $second = Start-Process $padPath -WorkingDirectory $env:TEMP -Environment @{ LOCALAPPDATA = $stateDirectory } -PassThru
