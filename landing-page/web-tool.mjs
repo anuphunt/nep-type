@@ -21,7 +21,9 @@ if (pad) {
     error: ne ? 'प्याड लोड भएन। फेरि प्रयास गर्न यहाँ क्लिक गर्नुहोस्।' : 'The pad couldn’t load. Click here to retry.',
     copied: ne ? 'कपी भयो।' : 'Copied.',
     copyFailed: ne ? 'पाठ छानेर कपी गर्नुहोस्।' : 'Select the output and copy it.',
-    pick: ne ? 'शब्द छानेर हिज्जे रोज्नुहोस्।' : 'Select a word to see other spellings.'
+    pick: ne ? 'शब्द छानेर हिज्जे रोज्नुहोस्।' : 'Select a word to see other spellings.',
+    asTyped: ne ? 'रोमनमै' : 'as typed',
+    asTypedLong: ne ? 'टाइप गरेजस्तै रोमनमै राख्नुहोस्' : 'keep it as typed'
   };
   let engine, loading, used = false, revision = 0, page = 0, pageWord = '', lastKey = '';
   let current = {source:'', rendered:{text:'',words:[]}, active:null, candidates:[]};
@@ -57,10 +59,14 @@ if (pad) {
     const selected = current.rendered.words.find(value=>value.start===word.start)?.value;
     for (const [index,value] of visibleCandidates().entries()) {
       const button = document.createElement('button'); button.type = 'button'; button.textContent = value;
+      // The word exactly as typed: label it so it reads as "keep this", not another spelling (#26).
+      const original = value === word.text;
+      if (original) { const tag = document.createElement('span'); tag.className = 'suggestion-original'; tag.textContent = words.asTyped; button.append(tag); }
       const hint = document.createElement('kbd'); hint.textContent = shortcut(index+1); hint.setAttribute('aria-hidden','true');
       if (numberSuggestions) { hint.className = 'suggestion-number'; button.prepend(hint); } else button.append(hint);
       button.setAttribute('aria-pressed',String(value===selected)); button.setAttribute('aria-keyshortcuts',numberSuggestions ? String(index+1) : `Alt+${index+1}`);
-      button.title = numberSuggestions ? `${index+1} · ${value}` : `${value} · ${mac?'Option':'Alt'} + ${index+1}`; button.setAttribute('aria-label',button.title);
+      const named = original ? `${value} (${words.asTypedLong})` : value;
+      button.title = numberSuggestions ? `${index+1} · ${named}` : `${named} · ${mac?'Option':'Alt'} + ${index+1}`; button.setAttribute('aria-label',button.title);
       if (/[\u0900-\u097f]/u.test(value)) button.lang = 'ne';
       button.addEventListener('mousedown',event=>event.preventDefault()); button.addEventListener('click',()=>choose(value)); suggestions.append(button);
     }

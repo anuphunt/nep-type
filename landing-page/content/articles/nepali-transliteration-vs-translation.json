@@ -5,7 +5,7 @@
   "published": "2026-11-20",
   "primaryQuery": "Nepali transliteration vs translation",
   "searchIntent": "Find out whether a Roman-to-Nepali typing pad can turn an English sentence into Nepali, and what to type instead when you want a Nepali message.",
-  "originalValue": "Current-engine checks show the same English greeting kept in English letters (Nepali + EN), respelled as Devanagari sounds (All Nepali: ह्यापी बर्थ्डे), and written properly only when the Nepali words are typed (जन्मदिनको शुभकामना). Three everyday sentences (birthday wish to a sister, arriving home, a Pokhara photo caption) are shown both ways, plus a two-question test for choosing between typing and a translation service and a vowel check after typing. No translation feature, translation quality or spelling authority is claimed.",
+  "originalValue": "Current-engine checks show the same English greeting kept in English letters (Nepali + EN), respelled as Devanagari sounds (All Nepali: ह्यापी बर्थडे), and written properly only when the Nepali words are typed (जन्मदिनको शुभकामना). Three everyday sentences (birthday wish to a sister, arriving home, a Pokhara photo caption) are shown both ways, plus a two-question test for choosing between typing and a translation service and a vowel check after typing. No translation feature, translation quality or spelling authority is claimed.",
   "overlapReview": "The homepage FAQ and the typing guide section \"English to Nepali typing versus translation\" state in one or two sentences that NepType transliterates and does not translate; neither shows what an English sentence actually turns into or what to do next. The mixed-language article covers keeping English words in Latin letters inside Nepali sentences, not getting Nepali meaning from English. The Romanized-keyboard comparison covers key layouts versus phonetic typing. The vowel article covers ि/ी length; this page only links to it for the लग्यो/लाग्यो check. The new page adds worked before/after sentences in both modes and a decision test. The guide line stays as the short answer and links here for detail.",
   "keywordEvidence": {
     "provider": "Google Ads Keyword Planner",
@@ -32,7 +32,7 @@
     {
       "url": "https://neptype.com/",
       "checked": "2026-11-20",
-      "note": "Shared Rust/Wasm engine built from origin/main 39baa83 verifies every displayed pair (mode 0, Nepali + EN), the All Nepali (mode 2) respellings quoted in prose (ह्यापी बर्थ्डे, बहिनी!; इ रीच्ट होम।; दिस फोटो इस फ्रम पोखरा।; इ अम हङ्ग्री) and the लाग्यो suggestion for lagyo. Results describe this pad only. Probe also saw weak dental/retroflex results (tika→तिक, tamatar→टमटर), recorded for the held dental-retroflex candidate."
+      "note": "Shared Rust/Wasm engine built from origin/main 39baa83 verifies every displayed pair (mode 0, Nepali + EN), the All Nepali (mode 2) respellings quoted in prose (ह्यापी बर्थडे, बहिनी!; इ रीच्ट होम।; दिस फोटो इस फ्रम पोखरा।; इ अम हङ्ग्री) and the लाग्यो suggestion for lagyo. Results describe this pad only. Probe also saw weak dental/retroflex results (tika→तिक, tamatar→टमटर), recorded for the held dental-retroflex candidate."
     }
   ],
   "exampleContexts": [
@@ -57,7 +57,7 @@
         "source": "happy birthday, bahini!",
         "mode": 2
       },
-      "expectedText": "ह्यापी बर्थ्डे, बहिनी!"
+      "expectedText": "ह्यापी बर्थडे, बहिनी!"
     },
     {
       "request": {
@@ -135,11 +135,11 @@
   "en": {
     "title": "Nepali transliteration vs translation: what a typing pad does with English | NepType",
     "heading": "What happens when you type English into a Nepali typing pad",
-    "description": "A Roman-to-Nepali pad changes letters, not meaning. In All Nepali mode, happy birthday came out as ह्यापी बर्थ्डे. See what to type to get जन्मदिनको शुभकामना, and when you need a translation service.",
+    "description": "A Roman-to-Nepali pad changes letters, not meaning. In All Nepali mode, happy birthday came out as ह्यापी बर्थडे. See what to type to get जन्मदिनको शुभकामना, and when you need a translation service.",
     "sections": [
       [
         "What the pad does with an English sentence",
-        "NepType writes the sound of each Roman word in Devanagari. It does not know what an English sentence means, so it cannot give you the Nepali sentence with the same meaning. In Nepali + EN mode, a greeting typed in English stays in English letters and only the Nepali word changes. In All Nepali mode the same line became ह्यापी बर्थ्डे, बहिनी!, which is the English sound spelled in Nepali letters. A Nepali reader would see an English phrase written oddly. This is what transliteration means: the word moves to another script and stays in the same language.",
+        "NepType writes the sound of each Roman word in Devanagari. It does not know what an English sentence means, so it cannot give you the Nepali sentence with the same meaning. In Nepali + EN mode, a greeting typed in English stays in English letters and only the Nepali word changes. In All Nepali mode the same line became ह्यापी बर्थडे, बहिनी!, which is the English sound spelled in Nepali letters. A Nepali reader would see an English phrase written oddly. This is what transliteration means: the word moves to another script and stays in the same language.",
         {
           "examples": [
             [
@@ -230,11 +230,11 @@
   "ne": {
     "title": "लिप्यन्तरण कि अनुवाद? अङ्ग्रेजी वाक्य टाइप गर्दा के हुन्छ | NepType",
     "heading": "नेपाली टाइपिङ प्याडमा अङ्ग्रेजी लेख्दा के हुन्छ",
-    "description": "रोमनबाट नेपाली लेख्ने प्याडले अर्थ होइन, अक्षर फेर्छ। All Nepali मोडमा happy birthday लेख्दा ह्यापी बर्थ्डे आयो। जन्मदिनको शुभकामना पाउन के लेख्ने र कहिले अनुवाद सेवा चाहिन्छ, हेर्नुहोस्।",
+    "description": "रोमनबाट नेपाली लेख्ने प्याडले अर्थ होइन, अक्षर फेर्छ। All Nepali मोडमा happy birthday लेख्दा ह्यापी बर्थडे आयो। जन्मदिनको शुभकामना पाउन के लेख्ने र कहिले अनुवाद सेवा चाहिन्छ, हेर्नुहोस्।",
     "sections": [
       [
         "अङ्ग्रेजी वाक्य लेख्दा प्याडले के गर्छ",
-        "NepType ले हरेक रोमन शब्दको उच्चारण देवनागरीमा लेख्छ। अङ्ग्रेजी वाक्यको अर्थ यसलाई थाहा हुँदैन, त्यसैले उही अर्थको नेपाली वाक्य दिन सक्दैन। Nepali + EN मोडमा अङ्ग्रेजीमा लेखेको शुभकामना अङ्ग्रेजी अक्षरमै रहन्छ, नेपाली शब्द मात्र फेरिन्छ। All Nepali मोडमा त्यही लाइन ह्यापी बर्थ्डे, बहिनी! बन्यो, अर्थात् अङ्ग्रेजी उच्चारण नेपाली अक्षरमा। नेपाली पाठकले अनौठो तरिकाले लेखिएको अङ्ग्रेजी वाक्यांश देख्छन्। यसैलाई लिप्यन्तरण भनिन्छ: शब्द अर्को लिपिमा जान्छ, भाषा उही रहन्छ।",
+        "NepType ले हरेक रोमन शब्दको उच्चारण देवनागरीमा लेख्छ। अङ्ग्रेजी वाक्यको अर्थ यसलाई थाहा हुँदैन, त्यसैले उही अर्थको नेपाली वाक्य दिन सक्दैन। Nepali + EN मोडमा अङ्ग्रेजीमा लेखेको शुभकामना अङ्ग्रेजी अक्षरमै रहन्छ, नेपाली शब्द मात्र फेरिन्छ। All Nepali मोडमा त्यही लाइन ह्यापी बर्थडे, बहिनी! बन्यो, अर्थात् अङ्ग्रेजी उच्चारण नेपाली अक्षरमा। नेपाली पाठकले अनौठो तरिकाले लेखिएको अङ्ग्रेजी वाक्यांश देख्छन्। यसैलाई लिप्यन्तरण भनिन्छ: शब्द अर्को लिपिमा जान्छ, भाषा उही रहन्छ।",
         {
           "examples": [
             [

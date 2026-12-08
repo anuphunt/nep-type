@@ -1164,9 +1164,12 @@ private final class PredictionButton: NativeKeyButton {
     private var touching = false
 
     func show(_ newValue: String?, selected: Bool, original: Bool) {
-        if newValue != value {
+        // The word exactly as typed is shown in quotes, like Apple's keyboard, so it reads
+        // as "keep what I typed" rather than another spelling (#26).
+        let title = newValue.map { original ? "“\($0)”" : $0 }
+        if newValue != value || title != currentTitle {
             value = newValue
-            setTitle(newValue, for: .normal)
+            setTitle(title, for: .normal)
             accessibilityLabel = newValue.map { "Choose " + $0 }
             isHidden = newValue == nil
         }
