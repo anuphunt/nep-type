@@ -28,4 +28,15 @@ do {
     fatalError("Must reject a missing bundle")
 } catch InputMethodInstaller.Failure.invalidBundle { }
 assert(!fm.fileExists(atPath: root.appendingPathComponent("Invalid").path))
-print("Installer passed: signed bundle copied, same-version install kept, foreign bundle preserved, missing bundle rejected. No system input sources changed.")
+// After an app update: refresh only an existing install of a different version.
+let installDirectory = destination.deletingLastPathComponent()
+assert(!InputMethodInstaller.needsRefresh(source: source, directory: installDirectory), "Same version must not refresh")
+assert(!InputMethodInstaller.needsRefresh(source: source, directory: root.appendingPathComponent("Empty")), "Never install where the user did not")
+assert(!InputMethodInstaller.needsRefresh(source: source, directory: foreignDirectory), "Never replace a foreign bundle")
+let installedInfo = destination.appendingPathComponent("Contents/Info.plist")
+let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: installedInfo), format: nil) as! NSDictionary
+let older = plist.mutableCopy() as! NSMutableDictionary
+older["CFBundleVersion"] = "0"
+try PropertyListSerialization.data(fromPropertyList: older, format: .xml, options: 0).write(to: installedInfo)
+assert(InputMethodInstaller.needsRefresh(source: source, directory: installDirectory), "An older installed keyboard must refresh")
+print("Installer passed: signed bundle copied, same-version install kept, foreign bundle preserved, missing bundle rejected, refresh only for an older existing install. No system input sources changed.")
