@@ -71,6 +71,8 @@ int main() {
     prepare(L"pani");
     assert(editorText(result)==L"पनि");
     assert(editorText(suggestions[1])==L"पानी  Ctrl+2");
+    // A 720-wide window fits more than the old fixed three short choices.
+    assert(shownCandidates.size()>=std::min<size_t>(allCandidates.size(),4));
     key(source,'2',true);
     waitFor([] { return candidateView.ready && editorText(result)==L"पानी"; });
     assert(editorText(source)==L"pani");
@@ -90,7 +92,13 @@ int main() {
     waitFor([] { return candidateView.ready && editorText(result)==L"पानी"; });
     key(source,'2',true);
     waitFor([] { return candidateView.ready && editorText(result)==L"पनि"; });
-    key(source,'3',true);
+    // The row fills its width, so the original's slot depends on how many fit;
+    // it is always shown, and its own Ctrl+number restores it.
+    const auto original=std::find(shownCandidates.begin(),shownCandidates.end(),std::string("pani"));
+    assert(original!=shownCandidates.end());
+    const auto originalSlot=static_cast<size_t>(original-shownCandidates.begin());
+    assert(originalSlot<neptype::kMaxPadCandidates && editorText(suggestions[originalSlot])==L"pani  Ctrl+"+std::to_wstring(originalSlot+1));
+    key(source,static_cast<UINT>('1'+originalSlot),true);
     waitFor([] { return candidateView.ready && editorText(result)==L"pani"; });
 
     prepare(L"pani");
