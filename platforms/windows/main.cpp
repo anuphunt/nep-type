@@ -44,18 +44,24 @@ std::unique_ptr<neptype::PadWorker> worker;
 std::shared_ptr<std::atomic<bool>> windowAlive;
 uint64_t generation = 0;
 int32_t outputMode = 0;
-HWND suggestions[3]{};
+HWND suggestions[neptype::kMaxPadCandidates]{};
 HWND tools[6]{};
 HWND keyboardSetupLink{}, keyboardSetupInfo{};
 std::unique_ptr<neptype::LocalExperience> local;
 std::string shownToken;
 std::vector<std::string> shownCandidates;
+std::vector<std::string> allCandidates; // the engine's full list for the shown word
+bool candidatesReady = false;
 neptype::PadCandidateView candidateView;
 std::wstring requestedSource;
 DWORD requestedStart = 0, requestedEnd = 0;
 bool sourceComposing = false, resultComposing = false;
 constexpr const wchar_t* suggestionHints[]={L"Choose visible suggestion · Ctrl+1",
-    L"Choose visible suggestion · Ctrl+2",L"Choose visible suggestion · Ctrl+3"};
+    L"Choose visible suggestion · Ctrl+2",L"Choose visible suggestion · Ctrl+3",
+    L"Choose visible suggestion · Ctrl+4",L"Choose visible suggestion · Ctrl+5",
+    L"Choose visible suggestion · Ctrl+6",L"Choose visible suggestion · Ctrl+7",
+    L"Choose visible suggestion · Ctrl+8",L"Choose visible suggestion · Ctrl+9"};
+static_assert(std::size(suggestionHints)==neptype::kMaxPadCandidates);
 std::string utf8(const std::wstring& value) {
     if(value.empty()) return {};
     int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),nullptr,0,nullptr,nullptr);
@@ -94,7 +100,7 @@ void updateDocument(const char* choice=nullptr) {
         auto text=editorText(source);
         DWORD start=0, end=0; SendMessageW(source,EM_GETSEL,reinterpret_cast<WPARAM>(&start),reinterpret_cast<LPARAM>(&end));
         ++generation; copied=false;
-        candidateView.ready=false; shownCandidates.clear();
+        candidateView.ready=false; shownCandidates.clear(); candidatesReady=false;
         requestedSource=text; requestedStart=start; requestedEnd=end;
         for(auto button:suggestions) EnableWindow(button,FALSE);
         EnableWindow(copyButton,FALSE);
@@ -105,7 +111,7 @@ void updateDocument(const char* choice=nullptr) {
 void chooseCandidate(size_t index) {
     DWORD start=0, end=0;
     SendMessageW(source,EM_GETSEL,reinterpret_cast<WPARAM>(&start),reinterpret_cast<LPARAM>(&end));
-    if(sourceComposing || resultComposing || index>=3 || index>=shownCandidates.size()
+    if(sourceComposing || resultComposing || index>=std::size(suggestions) || index>=shownCandidates.size()
         || !IsWindowEnabled(suggestions[index])
         || !candidateView.matches(generation,editorText(source),start,end)) return;
     const auto choice=shownCandidates[index]; // updateDocument invalidates the displayed row.
@@ -125,8 +131,8 @@ bool consumeCandidateShortcut(const MSG& message) {
         || (GetKeyState(VK_MENU)&0x8000) || (GetKeyState(VK_SHIFT)&0x8000)
         || (GetKeyState(VK_LWIN)&0x8000) || (GetKeyState(VK_RWIN)&0x8000)) return false;
     const auto key=message.wParam;
-    const int index=key>='1' && key<='3' ? static_cast<int>(key-'1')
-        : key>=VK_NUMPAD1 && key<=VK_NUMPAD3 ? static_cast<int>(key-VK_NUMPAD1) : -1;
+    const int index=key>='1' && key<='9' ? static_cast<int>(key-'1')
+        : key>=VK_NUMPAD1 && key<=VK_NUMPAD9 ? static_cast<int>(key-VK_NUMPAD1) : -1;
     if(index<0) return false;
     // Reserve these pad commands even when unavailable. Do not let Rich Edit
     // interpret Ctrl+1/2 as paragraph formatting, or repeat a held selection.
@@ -147,6 +153,43 @@ RECT sourceRect{}, resultRect{};
 void place(HWND control, int x, int y, int width, int height) {
     MoveWindow(control,px(x),px(y),px(width),px(height),TRUE);
 }
+std::wstring suggestionTitle(const std::string& value, size_t index) {
+    return wide(value)+L"  Ctrl+"+std::to_wstring(index+1);
+}
+// Fills the suggestion row as far as its width allows (up to Ctrl+9), each
+// button sized to its word. `width` is the client width in 96-DPI units.
+void layoutSuggestions(int width) {
+    const int available=width-32, spacing=6, padding=24;
+    std::vector<int> widths;
+    if(candidatesReady) {
+        HDC dc=GetDC(suggestions[0]);
+        const auto previous=SelectObject(dc,smallFont);
+        for(const auto& value:allCandidates) {
+            // Measure with the widest shortcut so a choice never grows when it moves.
+            const auto title=suggestionTitle(value,8);
+            SIZE size{}; GetTextExtentPoint32W(dc,title.c_str(),static_cast<int>(title.size()),&size);
+            widths.push_back(MulDiv(size.cx,96,dpi)+padding);
+        }
+        SelectObject(dc,previous); ReleaseDC(suggestions[0],dc);
+        shownCandidates=neptype::visible_pad_candidates(allCandidates,shownToken,widths,available,spacing);
+    }
+    int x=16;
+    for(size_t i=0;i<std::size(suggestions);++i) {
+        const bool present=candidatesReady && i<shownCandidates.size();
+        if(!present) {
+            SetWindowTextW(suggestions[i],L""); EnableWindow(suggestions[i],FALSE);
+            ShowWindow(suggestions[i],i==0?SW_SHOW:SW_HIDE); // keep one placeholder for focus order
+            if(i==0) place(suggestions[0],16,256,std::min(available,160),34);
+            continue;
+        }
+        const auto at=std::find(allCandidates.begin(),allCandidates.end(),shownCandidates[i]);
+        const int buttonWidth=std::min(available-(x-16),widths[static_cast<size_t>(at-allCandidates.begin())]);
+        SetWindowTextW(suggestions[i],suggestionTitle(shownCandidates[i],i).c_str());
+        EnableWindow(suggestions[i],TRUE); ShowWindow(suggestions[i],SW_SHOW);
+        place(suggestions[i],x,256,buttonWidth,34);
+        x+=buttonWidth+spacing;
+    }
+}
 void layout(HWND window) {
     RECT client{}; GetClientRect(window,&client);
     const int width = MulDiv(client.right,96,dpi), height = MulDiv(client.bottom,96,dpi);
@@ -163,8 +206,7 @@ void layout(HWND window) {
     place(nepaliButton,width-167,16,76,28);
     place(tools[2],width-84,12,30,36);
     place(helpButton,width-46,12,30,36);
-    const int suggestionWidth=(width-44)/3;
-    for(int i=0;i<3;++i) place(suggestions[i],16+i*(suggestionWidth+6),256,suggestionWidth,34);
+    layoutSuggestions(width);
     const int actionWidth=(width-32)/3;
     place(tools[0],16,54,actionWidth-3,28);
     place(tools[1],16+actionWidth,54,actionWidth-3,28);
@@ -243,7 +285,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         nepaliButton=control(window,L"BUTTON",L"All Nepali",BS_OWNERDRAW,nepaliID);
         helpButton=control(window,L"BUTTON",L"?",WS_TABSTOP|BS_OWNERDRAW,helpID);
         EnableWindow(copyButton,FALSE);
-        for(int i=0;i<3;++i) {
+        for(int i=0;i<static_cast<int>(std::size(suggestions));++i) {
             suggestions[i]=control(window,L"BUTTON",L"",WS_TABSTOP|BS_OWNERDRAW,201+i);
             EnableWindow(suggestions[i],FALSE);
             addTip(window,suggestions[i],suggestionHints[i]);
@@ -329,13 +371,10 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         shownToken=reply->document.token;
         candidateView={reply->generation,requestedSource,requestedStart,requestedEnd,
             reply->document.start,reply->document.length,reply->success};
-        shownCandidates=neptype::visible_pad_candidates(reply->document.candidates, reply->document.token);
-        for(int i=0;i<3;++i) {
-            bool present=reply->success && i<static_cast<int>(shownCandidates.size());
-            const auto title=present ? wide(shownCandidates[i])+L"  Ctrl+"+std::to_wstring(i+1) : L"";
-            SetWindowTextW(suggestions[i],title.c_str());
-            EnableWindow(suggestions[i],present);
-        }
+        allCandidates=reply->success ? reply->document.candidates : std::vector<std::string>{};
+        candidatesReady=reply->success && !allCandidates.empty();
+        shownCandidates.clear();
+        { RECT client{}; GetClientRect(window,&client); layoutSuggestions(MulDiv(client.right,96,dpi)); }
         EnableWindow(copyButton,reply->success && !reply->document.output.empty());
         return 0;
     }
@@ -346,7 +385,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         if(LOWORD(wParam)==inputID && HIWORD(wParam)==EN_CHANGE) updateDocument();
         if(LOWORD(wParam)==mixedID) { outputMode=0; InvalidateRect(mixedButton,nullptr,TRUE); InvalidateRect(nepaliButton,nullptr,TRUE); updateDocument(); }
         if(LOWORD(wParam)==nepaliID) { outputMode=2; InvalidateRect(mixedButton,nullptr,TRUE); InvalidateRect(nepaliButton,nullptr,TRUE); updateDocument(); }
-        if(LOWORD(wParam)>=201 && LOWORD(wParam)<=203) chooseCandidate(LOWORD(wParam)-201);
+        if(LOWORD(wParam)>=201 && LOWORD(wParam)<201+std::size(suggestions)) chooseCandidate(LOWORD(wParam)-201);
         if(LOWORD(wParam)==clearID) { SetWindowTextW(source,L""); SetWindowTextW(result,L""); copied=false; EnableWindow(copyButton,FALSE); SetFocus(source); }
         if(LOWORD(wParam)==copyID) copyOutput(window);
         if(LOWORD(wParam)==301 || LOWORD(wParam)==307 || LOWORD(wParam)==308 || LOWORD(wParam)==helpID) {
