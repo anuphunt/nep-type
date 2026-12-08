@@ -442,7 +442,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         // (simctl hands SIMCTL_CHILD_NEPTYPE_KEY_MS_BUDGET to the app as NEPTYPE_KEY_MS_BUDGET).
         let keyBudget = ProcessInfo.processInfo.environment["NEPTYPE_KEY_MS_BUDGET"].flatMap(Double.init) ?? 8
         metrics["key_ms_budget"] = keyBudget
-        check("median_key_under_8ms", metrics["key_ms_median"]! < keyBudget)
+        check("median_key_within_budget", metrics["key_ms_median"]! < keyBudget)
         let path = ProcessInfo.processInfo.environment["NEPTYPE_TEST_RESULT"] ?? NSTemporaryDirectory() + "neptype-simulator-host.json"
         let passed = results.values.allSatisfy { $0 }
         let payload: [String: Any] = ["checks": results, "count": results.count, "metrics": metrics, "passed": passed, "note": "UITextView-backed injected editor; not a system keyboard extension host"]

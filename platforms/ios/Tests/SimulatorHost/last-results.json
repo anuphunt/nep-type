@@ -100,7 +100,7 @@
     "literal_field_closes_emoji" : true,
     "literal_field_types_letters" : true,
     "literal_no_suggestions" : true,
-    "median_key_under_8ms" : true,
+    "median_key_within_budget" : true,
     "memory_warning_closes_emoji" : true,
     "menu_back_to_nepali_en" : true,
     "mode_hidden_while_suggesting" : true,
