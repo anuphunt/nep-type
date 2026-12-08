@@ -60,3 +60,44 @@ Retain the [source notice](data/sources/AKSHARANTAR-ATTRIBUTION.txt).
 See the [rights audit](evaluation/phase1/REPORT.md#aksharantar-archive-and-source-rights)
 for the evidence and limits of that assessment. The current local builds include
 this index; the repository's MIT license does not represent clearance for it.
+
+## Sparkle (Mac app updates)
+
+The Mac app embeds [Sparkle](https://sparkle-project.org) 2.x
+(`NepType.app/Contents/Frameworks/Sparkle.framework`) to install updates from
+inside the app. Sparkle is distributed under the MIT license, with portions
+under other permissive licenses listed in its license file. The full text is
+copied into the app at `Contents/Resources/Licenses/SPARKLE-LICENSE.txt`.
+
+## WinSparkle (Windows app updates)
+
+The Windows pad installs `WinSparkle.dll` from
+[WinSparkle](https://github.com/vslavik/winsparkle) 0.9.4 to install updates
+from inside the app. `platforms/windows/installer/fetch-winsparkle.ps1` pins the
+release by SHA-256. WinSparkle is distributed under the MIT license:
+
+```text
+Copyright (c) 2009-2026 Vaclav Slavik
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+WinSparkle's own license file also carries the OpenSSL Project acknowledgement:
+"This product includes software developed by the OpenSSL Project for use in the
+OpenSSL Toolkit (http://www.openssl.org/)."
