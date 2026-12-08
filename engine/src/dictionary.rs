@@ -33,6 +33,31 @@ pub fn non_nepali(word: &str) -> bool {
     WORDS.get_or_init(|| NON_NEPALI.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).collect()).contains(word)
         && word.graphemes(true).count() > 1
 }
+/// Evaluation only (`--features holdout`): words listed one per line in the file named by
+/// NEPTYPE_HOLDOUT_WORDS are treated as absent from the bundled dictionary. The inventory
+/// was built from all Aksharantar splits, so it holds the benchmark's test words; hiding
+/// them shows what the engine does for words it has never seen. Never built into an app.
+#[cfg(feature = "holdout")]
+pub fn held_out(word: &str) -> bool {
+    static WORDS: OnceLock<HashSet<String>> = OnceLock::new();
+    WORDS
+        .get_or_init(|| {
+            std::env::var("NEPTYPE_HOLDOUT_WORDS")
+                .ok()
+                .map(|path| std::fs::read_to_string(path).expect("Readable holdout word list"))
+                .unwrap_or_default()
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect()
+        })
+        .contains(word)
+}
+#[cfg(not(feature = "holdout"))]
+#[inline(always)]
+pub fn held_out(_word: &str) -> bool {
+    false
+}
 #[derive(Deserialize)]
 struct CommonPreferences {
     spellings: HashMap<String, Vec<String>>,
@@ -86,6 +111,9 @@ impl Dictionaries {
             let preferences: CommonPreferences = serde_json::from_str(include_str!(
                 "../data/common-spelling-preferences.json"
             )).expect("Common spelling preferences");
+            for values in meta.lexicon.values_mut() {
+                values.retain(|v| !held_out(v));
+            }
             meta.lexicon.extend(preferences.spellings);
             // NepType works only with Nepali: drop Hindi spellings from every entry.
             for values in meta.lexicon.values_mut() {
@@ -240,7 +268,7 @@ impl Dictionaries {
     /// Whether `word` is a spelling in the inventory.
     pub fn spelled(&self, word: &str) -> bool {
         self.reviewed.binary_search_by(|w| w.as_str().cmp(word)).is_ok()
-            || self.spelling_from(word.as_bytes()).is_some_and(|found| found == word.as_bytes())
+            || (!held_out(word) && self.spelling_from(word.as_bytes()).is_some_and(|found| found == word.as_bytes()))
     }
     /// Whether any inventory spelling starts with `prefix`.
     pub fn spelling_starts(&self, prefix: &str) -> bool {
@@ -307,7 +335,7 @@ impl Dictionaries {
     }
     pub fn typos(&self, key: &str) -> Vec<String> {
         let mut values = self.lookup(key, self.aliases);
-        values.retain(|v| !non_nepali(v));
+        values.retain(|v| !non_nepali(v) && !held_out(v));
         values
     }
     pub fn aksh(&self, key: &str) -> Vec<String> {
@@ -316,7 +344,7 @@ impl Dictionaries {
     }
     pub fn intentional(&self, key: &str) -> Vec<String> {
         let mut values = self.lookup(key, self.aksh);
-        values.retain(|v| !non_nepali(v));
+        values.retain(|v| !non_nepali(v) && !held_out(v));
         values
     }
     /// Stream the embedded rows for exhaustive source verification without

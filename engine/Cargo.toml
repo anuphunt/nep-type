@@ -8,6 +8,10 @@ license = "MIT"
 name = "neptype_engine"
 crate-type = ["rlib", "staticlib", "cdylib"]
 
+[features]
+# Evaluation only: hide the words named in NEPTYPE_HOLDOUT_WORDS (see dictionary::held_out).
+holdout = []
+
 [dependencies]
 regex = "1"
 serde = {version = "1", features = ["derive"]}

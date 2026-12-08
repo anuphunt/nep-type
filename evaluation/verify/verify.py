@@ -36,7 +36,8 @@ PRIVATE_FILES = [ROOT / "data/compiled" / n for n in
                  ("roman-nepali-reviewed.json", "roman-nepali-intentional.tsv.gz", "roman-nepali-typos.tsv.gz")]
 CHANGES = HERE / "CHANGES.md"
 MODE_NAMES = {0: "mixed", 2: "all-nepali"}
-WORD = re.compile(r"[A-Za-zऀ-ॣ०-ॿ/]+")
+# Joiners stay inside a word (गर्‍यो is one word); clean() drops them before comparing.
+WORD = re.compile("[A-Za-zऀ-ॣ०-ॿ/\u200c\u200d]+")
 sys.path.insert(0, str(ROOT / "shared/python"))
 
 

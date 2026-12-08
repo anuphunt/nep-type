@@ -231,10 +231,21 @@ pub fn base(input: &str) -> Vec<String> {
         choices.push(plain);
         choices.extend(retroflex);
     } else {
+        // No list covers the word: the spelling model's best guesses come first, and the
+        // letter-by-letter reading stays within the first few choices.
+        let modelled: Vec<String> = fallback::modelled(&key).into_iter().take(2).map(|(w, _, _)| w).collect();
+        let has_model = !modelled.is_empty();
+        // A plain reading that is itself a common word stays ahead of the model (feri is फेरि).
+        if d.frequency(&plain) >= fallback::WEIGHTS.min_count {
+            choices.push(plain.clone());
+        }
+        choices.extend(modelled);
         choices.push(plain);
         choices.extend(retroflex);
         choices.extend(trusted);
-        choices.extend(suggested);
+        // The model's guesses replace the other letter-by-letter readings; those are
+        // offered later as spare choices (see `spare`).
+        choices.extend(suggested.into_iter().filter(|w| !has_model || d.spelled(w)));
     }
     choices.push(input.into());
     choices.retain(|c| !crate::dictionary::non_nepali(c));
@@ -257,14 +268,62 @@ pub fn promoted(key: &str) -> Option<String> {
     if d.lexicon.contains_key(key) {
         return None;
     }
+    static CACHE: OnceLock<std::sync::Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().unwrap().get(key) {
+        return hit.clone();
+    }
+    let chosen = promoted_word(key);
+    // The word that would be first: a nasal vowel that was not typed out is still written
+    // when Nepali text spells the word with it more often (thau is ठाउँ).
+    let first = chosen.clone().or_else(|| d.intentional(key).into_iter().next()).or_else(|| {
+        let plain = phonetic(key);
+        if d.frequency(&plain) >= fallback::WEIGHTS.min_count {
+            Some(plain)
+        } else {
+            fallback::modelled(key).into_iter().next().map(|(w, _, _)| w)
+        }
+    });
+    let result = first.and_then(|first| fallback::nasalised(key, &first).or_else(|| fallback::glide_dropped(&first))).or(chosen);
+    let mut cache = cache.lock().unwrap();
+    if cache.len() >= 4096 {
+        cache.clear();
+    }
+    cache.insert(key.to_string(), result.clone());
+    result
+}
+fn promoted_word(key: &str) -> Option<String> {
+    let d = Dictionaries::shared();
     let generated = d.intentional(key);
     let current = generated.first().cloned().unwrap_or_else(|| phonetic(key));
     let promoted = fallback::promoted(key, &current, !generated.is_empty());
-    if promoted.is_some() || d.frequency(&current) >= fallback::WEIGHTS.min_count {
+    if promoted.is_some() {
         return promoted;
     }
+    if d.frequency(&current) >= fallback::WEIGHTS.min_count {
+        // A generated entry gives way to a clearly more common word the spelling model
+        // reads the letters as; an English word keeps its usual Nepali spelling.
+        return if generated.is_empty() || english_spelling(key).is_some() { None } else { fallback::overrules(key, &current) };
+    }
     // A word with endings typed joined to it: build it from its stem and endings.
-    fallback::compound(key).filter(|w| w != &current)
+    let joined = fallback::compound(key).filter(|w| w != &current);
+    if joined.is_some() || !generated.is_empty() {
+        // A generated entry for a word Nepali text never uses gives way to a trusted word
+        // the spelling model reads the letters as.
+        // An English word keeps its usual Nepali spelling (uses is not उस).
+        return joined.or_else(|| if english_spelling(key).is_some() { None } else { fallback::overrules(key, &current) });
+    }
+    // A word no list covers and no rule above settles: the spelling model's first choice
+    // counts as a known Nepali word when the trusted list backs it. Against an English
+    // word's usual Nepali spelling it must also be the model's own choice, not a looser
+    // reading that is merely common (nurses is not नर्स), of a word long enough to be
+    // unambiguous (bag stays ब्याग), and more common than that spelling (michael stays माइकल).
+    let (word, trusted, own) = fallback::modelled(key).into_iter().next()?;
+    // It must also keep every consonant sound of that spelling (juices is not जुस).
+    let consonants = |w: &str| w.chars().filter(|c| ('क'..='ह').contains(c)).count();
+    let beats_loan = english_spelling(key)
+        .is_none_or(|loan| own && key.len() >= 4 && d.frequency(&word) > d.frequency(loan) && consonants(&word) >= consonants(loan));
+    (trusted && beats_loan).then_some(word)
 }
 pub fn experimental(input: &str) -> Vec<String> {
     let b = base(input);
@@ -291,7 +350,42 @@ pub fn uses_aksh(input: &str) -> bool {
         && a.len() == 1
         && base(input).first() == a.first()
 }
+/// Further guesses for a word no list covers: the model's lower-ranked spellings, then
+/// other letter-by-letter readings. They fill a short suggestion list and never push a
+/// dictionary suggestion or the Roman letters down.
+pub fn spare(input: &str) -> Vec<String> {
+    let key = input.to_lowercase();
+    let d = Dictionaries::shared();
+    if d.lexicon.contains_key(&key) || !d.intentional(&key).is_empty() {
+        return vec![];
+    }
+    let modelled = fallback::modelled(&key);
+    if modelled.is_empty() {
+        return vec![];
+    }
+    let mut out: Vec<String> = modelled.into_iter().skip(2).map(|(w, _, _)| w).collect();
+    out.extend(fallback::raw(&key, 3).into_iter().map(|(_, w)| w));
+    out.retain(|c| !crate::dictionary::non_nepali(c));
+    unique(out)
+}
+/// How many Nepali suggestions the spare guesses may fill a list up to.
+const SPARE_FILL: usize = 4;
+/// A past form of a verb whose stem ends in र is written with the half र before य
+/// (गर्‍यो, पर्‍यौँ), the way Nepali is printed, not with the र as a mark above (गर्यो).
+pub fn eyelash(word: &str) -> String {
+    for ending in ["र्यो", "र्यौ", "र्यौँ", "र्यौं"] {
+        if let Some(stem) = word.strip_suffix(ending) {
+            if !stem.is_empty() {
+                return format!("{stem}र्\u{200d}{}", &ending["र्".len()..]);
+            }
+        }
+    }
+    word.to_string()
+}
 pub fn candidates(input: &str) -> Vec<String> {
+    unique(listed(input).iter().map(|w| eyelash(w)))
+}
+fn listed(input: &str) -> Vec<String> {
     let mut b = base(input);
     if b.is_empty() {
         return b;
@@ -301,14 +395,37 @@ pub fn candidates(input: &str) -> Vec<String> {
     }
     b.extend(aksharantar(input).into_iter().filter(|s| s != input));
     b.extend(experimental(input).into_iter().filter(|s| s != input));
+    let mut b = unique(b);
+    for word in spare(input) {
+        if b.iter().filter(|s| native(s)).count() >= SPARE_FILL {
+            break;
+        }
+        if !b.contains(&word) {
+            b.push(word);
+        }
+    }
     b.push(input.into());
     unique(b)
 }
-pub fn contextual_candidates(choice: &Choice) -> Vec<String> {
+/// Suggestions for a word in its sentence, the sentence's choice first. In All Nepali
+/// mode (2) a word written in Nepali lists every Nepali spelling before the Roman
+/// letters, which stay available as the last choice.
+pub fn contextual_candidates(choice: &Choice, mode: u8) -> Vec<String> {
     let mut c = candidates(&choice.token.text);
     if c.contains(&choice.preferred) {
         c.retain(|s| s != &choice.preferred);
         c.insert(0, choice.preferred.clone());
+    }
+    if mode == 2 && c.first().is_some_and(|s| native(s)) {
+        let (mut nepali, roman): (Vec<String>, Vec<String>) = c.into_iter().partition(|s| native(s));
+        // Every choice is Nepali here, so there is room for one more spare guess.
+        if let Some(word) = spare(&choice.token.text).into_iter().find(|w| !nepali.contains(w)) {
+            if nepali.len() <= SPARE_FILL {
+                nepali.push(word);
+            }
+        }
+        c = nepali;
+        c.extend(roman);
     }
     c
 }
@@ -486,7 +603,17 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 } else if item.e == 0 && item.n == 0 {
                     Choice {
                         token: w.clone(),
-                        preferred: phonetic(&w.text),
+                        // Nothing is known about the word: the typed reading, or the spelling
+                        // model's choice for a lowercase word whose typed reading is no
+                        // common word.
+                        preferred: {
+                            let plain = phonetic(&w.text);
+                            if w.text != key || d.frequency(&plain) >= fallback::WEIGHTS.min_count {
+                                plain
+                            } else {
+                                fallback::modelled(&key).into_iter().next().map_or(plain, |(word, _, _)| word)
+                            }
+                        },
                         uncertain: true,
                     }
                 } else if e >= n + 2 && item.e > 0 {
@@ -519,6 +646,13 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             if !w.literal && crate::dictionary::non_nepali(&c.preferred) {
                 c.preferred = candidates(&w.text).into_iter().next().unwrap_or_else(|| w.text.clone());
                 c.uncertain = true;
+            }
+            // In All Nepali mode an English word inside a Nepali sentence is written the way
+            // it is written alone (bus is बस, not a rarer reading of the same letters).
+            if mode == 2 && !w.literal && item.e > 0 && native(&c.preferred) && !d.lexicon.contains_key(&key) && english_spelling(&key).is_some() {
+                if let Some(alone) = base(&key).into_iter().find(|s| native(s)).filter(|s| d.frequency(s) > d.frequency(&c.preferred)) {
+                    c.preferred = alone;
+                }
             }
             if mode == 2 && !w.literal && !native(&c.preferred) {
                 c.preferred = candidates(&w.text)
@@ -553,14 +687,148 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             if lower[i] == "pani" && !words[i].literal {
                 let subject = before(i).is_some_and(|w| SUBJECTS.contains(&w))
                     && (lower[i - 1] != "ma" || choices[i - 1].preferred == "म");
-                let water = before(i).is_some_and(|w| WATER_BEFORE.contains(&w))
+                let source = i >= 2
+                    && ["ko", "ma", "bata"].contains(&lower[i - 1].as_str())
+                    && contiguous(i - 2, i - 1)
+                    && contiguous(i - 1, i)
+                    && WATER_SOURCES.contains(&lower[i - 2].as_str());
+                let water = source
+                    || before(i).is_some_and(|w| WATER_BEFORE.contains(&w))
                     || after(i).is_some_and(|w| WATER_AFTER.contains(&w) || w.starts_with("piu") || w.starts_with("piy"));
                 set(&mut choices[i], if water && !subject { "पानी" } else { "पनि" });
             }
         }
+        // "satta" after a word ending in को is सट्टा (instead of), not सत्ता (power).
+        for i in 0..words.len() {
+            if lower[i] == "satta" && !words[i].literal && i > 0 && contiguous(i - 1, i) && choices[i - 1].preferred.ends_with("को") {
+                set(&mut choices[i], "सट्टा");
+            }
+        }
+        // A past verb agrees with the subject of its sentence. After म or मैले it takes its
+        // chandrabindu at the end of a clause (maile gare is गरेँ); after हामी so do यौ and
+        // छौ (hamile garyau is गर्‍यौँ); with another subject, or before पछि or पनि, it has
+        // none (uniharu aaye is आए, khaye pachhi is खाए पछि).
+        #[derive(PartialEq, Clone, Copy)]
+        enum Subject {
+            Unknown,
+            I,
+            We,
+            Other,
+        }
+        let gap = |i: usize| if i + 1 < words.len() { &text[words[i].end..words[i + 1].start] } else { &text[words[i].end..] };
+        let ends_sentence = |i: usize| gap(i).iter().any(|u| [46, 63, 33, 10, 0x964].contains(u));
+        let ends_clause =
+            |i: usize| i + 1 >= words.len() || gap(i).iter().any(|u| *u != 32 && *u != 9) || CLAUSE_JOINERS.contains(&lower[i + 1].as_str());
+        // A form is known when a list has it, with its chandrabindu or the older anusvara.
+        let known = |w: &str| {
+            let older = w.strip_suffix('ँ').map(|stem| format!("{stem}ं"));
+            d.spelled(w) || d.frequency(w) > 0 || older.is_some_and(|o| d.spelled(&o) || d.frequency(&o) > 0)
+        };
+        let mut subject = Subject::Unknown;
+        for i in 0..words.len() {
+            if i > 0 && ends_sentence(i - 1) {
+                subject = Subject::Unknown;
+            }
+            if words[i].literal || !native(&choices[i].preferred) {
+                continue;
+            }
+            let roman = lower[i].as_str();
+            let written = choices[i].preferred.clone();
+            // A pronoun or plural before a postposition is not the subject (timi sanga).
+            let marked = after(i).is_some_and(|w| POSTPOSITIONS.contains(&w));
+            if (roman == "ma" && written == "म") || roman == "maile" {
+                // "bahini ra ma", "ma ra sathi": म with someone else is हामी.
+                let with_another = after(i) == Some("ra") || (before(i) == Some("ra") && subject != Subject::I);
+                if with_another {
+                    subject = Subject::We;
+                } else if !marked {
+                    subject = if subject == Subject::We { Subject::We } else { Subject::I };
+                }
+                continue;
+            }
+            if ["hami", "haami", "hamile", "haamile", "hamiharu", "hamiharule"].contains(&roman) {
+                if !marked {
+                    subject = Subject::We;
+                }
+                continue;
+            }
+            if OTHER_SUBJECTS.contains(&roman) {
+                if !marked {
+                    subject = Subject::Other;
+                }
+                continue;
+            }
+            // A verb ending in छु has म as its subject even when it is not written.
+            if written.ends_with("छु") && written.chars().count() >= 3 {
+                if subject != Subject::We {
+                    subject = Subject::I;
+                }
+                continue;
+            }
+            // A noun with ले or हरू is the subject only when no pronoun has named one.
+            if roman == "le"
+                || roman == "haru"
+                || (written.chars().count() >= 3 && !NOT_SUBJECTS.contains(&written.as_str()) && (written.ends_with("ले") || written.ends_with("हरू")))
+            {
+                if subject == Subject::Unknown && !marked {
+                    subject = Subject::Other;
+                }
+                continue;
+            }
+            if roman.len() < 3 || written.chars().count() < 2 {
+                continue;
+            }
+            let nasal = written.ends_with("एँ") || written.ends_with("ेँ");
+            let participle = after(i).is_some_and(|w| AFTER_PARTICIPLE.contains(&w));
+            let agreed = if nasal && (participle || matches!(subject, Subject::Other | Subject::We)) {
+                Some(written.trim_end_matches('ँ').to_string())
+            } else if subject == Subject::I
+                && !participle
+                && roman.ends_with('e')
+                && !NOT_VERBS.contains(&roman)
+                && (written.ends_with('ए') || written.ends_with('े'))
+                && !written.ends_with("ने")
+                && ends_clause(i)
+            {
+                Some(format!("{written}ँ"))
+            } else if subject == Subject::I && roman.ends_with("en") && written.ends_with("ेन") && ends_clause(i) {
+                // "maile garen" is गरेँ (I did); "didn't" is typed garina.
+                Some(format!("{}ँ", written.trim_end_matches('न')))
+            } else if subject == Subject::We && (written.ends_with("यौ") || written.ends_with("छौ")) {
+                Some(format!("{written}ँ"))
+            } else {
+                None
+            };
+            // The new form must be a word a list has, a regular यौँ or छौँ ending, or the
+            // first-person form of a past verb Nepali text uses (चढे gives चढेँ; गर्ने is no past).
+            let past_verb = written.ends_with('े') && !written.ends_with("ने") && d.frequency(&written) >= fallback::WEIGHTS.min_count;
+            if let Some(form) = agreed.filter(|form| known(form) || form.ends_with("यौँ") || form.ends_with("छौँ") || (past_verb && form.ends_with("ेँ"))) {
+                choices[i].preferred = form;
+                choices[i].uncertain = true;
+            }
+        }
+    }
+    for choice in choices.iter_mut().filter(|c| !c.token.literal && native(&c.preferred)) {
+        choice.preferred = eyelash(&choice.preferred);
     }
     choices
 }
+/// Words that join two clauses: a verb before one ends its clause.
+const CLAUSE_JOINERS: [&str; 10] = ["ra", "ani", "tara", "ki", "ta", "tyasaile", "kinaki", "kinabhane", "tesaile", "tyaspachhi"];
+/// Postpositions typed as separate words.
+const POSTPOSITIONS: [&str; 16] =
+    ["lai", "sanga", "sang", "sangai", "sita", "ko", "ka", "ki", "bata", "tira", "dekhi", "bare", "barema", "samma", "bhanda", "jasto"];
+/// Words ending in ले that do not name who did something.
+const NOT_SUBJECTS: [&str; 8] = ["पहिले", "अहिले", "कहिले", "जहिले", "त्यसैले", "यसैले", "किनकि", "तैले"];
+/// Second- and third-person pronouns that name the subject of a sentence.
+const OTHER_SUBJECTS: [&str; 18] = [
+    "u", "uni", "unle", "unile", "usle", "uniharu", "uniharule", "tiniharu", "tiniharule", "timi", "timile", "timiharu",
+    "tapai", "tapain", "tapaile", "tapainle", "tapaiharu", "yiniharu",
+];
+/// After a past form these make it a participle, which has no chandrabindu (गए पनि, खाए पछि).
+const AFTER_PARTICIPLE: [&str; 9] = ["pachhi", "pachi", "pani", "bhane", "samma", "dekhi", "jasto", "jhai", "pachhiko"];
+/// Words ending in e that are not past verbs.
+const NOT_VERBS: [&str; 9] = ["bhane", "pahile", "ahile", "aile", "kahile", "jahile", "tyahile", "sabaile", "kasaile"];
 /// Words after which "ma" starts a clause, so it is म rather than मा.
 const CLAUSE_OPENERS: [&str; 25] = [
     "ra", "ani", "tara", "ki", "ta", "ni", "la", "hai", "ke", "kina", "aba", "ahile", "aile",
@@ -568,9 +836,9 @@ const CLAUSE_OPENERS: [&str; 25] = [
     "hoina",
 ];
 /// Endings of finite verbs as written in Nepali: after a finished clause "ma" starts a new one.
-const VERB_ENDINGS: [&str; 16] = [
+const VERB_ENDINGS: [&str; 22] = [
     "छु", "छ", "छौ", "छौँ", "छौं", "छन्", "छिन्", "छस्", "थियो", "थिए", "थिएँ", "थिइन्", "छैन",
-    "होला", "भयो", "गयो",
+    "होला", "भयो", "गयो", "होस्", "नुस्", "पछि", "अघि", "एकाले", "एकोले",
 ];
 fn locative(previous: Option<(&str, &str)>) -> bool {
     let Some((roman, written)) = previous else { return false };
@@ -588,17 +856,20 @@ const SUBJECTS: [&str; 24] = [
     "tapaiko", "usko", "uniko", "uniharu",
 ];
 /// Words that come before पानी (water): temperature, cleanness, amounts, containers.
-const WATER_BEFORE: [&str; 21] = [
+const WATER_BEFORE: [&str; 30] = [
     "chiso", "tato", "taato", "sapha", "safa", "fohor", "fohori", "swachha", "swachchha", "ek",
     "dui", "gilas", "glass", "botal", "bottle", "jug", "litre", "liter", "khane", "piune",
-    "umaleko",
+    "umaleko", "dhara", "dharako", "khola", "kholako", "nadi", "nadiko", "kuwa", "inar", "niyamit",
 ];
+/// Where water comes from: "khola ko pani", "dhara ma pani" mean its water.
+const WATER_SOURCES: [&str; 8] = ["dhara", "khola", "nadi", "kuwa", "inar", "pokhari", "tanki", "akash"];
 /// Words that come after पानी: rain falling, drinking, boiling, postpositions.
-const WATER_AFTER: [&str; 31] = [
+const WATER_AFTER: [&str; 41] = [
     "paryo", "parcha", "parchha", "pardai", "parne", "pareko", "parera", "parda", "parena",
     "pardaina", "khanu", "khanchu", "khanus", "khau", "khayo", "piu", "piunu", "piune", "piyo",
     "piunus", "chahiyo", "chaiyo", "chahincha", "ma", "ko", "le", "umalnu", "umaleko", "umalera",
-    "sukyo", "bharnu",
+    "sukyo", "bharnu", "parnu", "parla", "halne", "halnu", "haleko", "chuhincha", "chuhinchha", "aayena", "dhamilo",
+    "bagcha",
 ];
 pub fn active(source: &str, caret: usize) -> Option<Token> {
     tokens(source)
@@ -980,7 +1251,7 @@ impl Session {
         let Some(choice) = context(&preceding.join(" "), self.mode).pop() else {
             return vec![self.roman.clone()];
         };
-        let alternatives = contextual_candidates(&choice);
+        let alternatives = contextual_candidates(&choice, self.mode);
         let mut out = Vec::new();
         for (i, value) in alternatives.iter().enumerate() {
             let mut ending = suffix.clone();

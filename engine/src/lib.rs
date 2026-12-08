@@ -1,6 +1,7 @@
 pub mod core;
 pub mod dictionary;
 pub mod fallback;
+pub mod translit;
 mod ffi;
 use core::*;
 use dictionary::Dictionaries;
@@ -40,7 +41,8 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
         "usesAksharantar" => json!(uses_aksh(s)),
         "context" => json!(context(s, m)),
         "contextualCandidates" => json!(contextual_candidates(
-            &serde_json::from_value(request["choice"].clone()).map_err(|e| e.to_string())?
+            &serde_json::from_value(request["choice"].clone()).map_err(|e| e.to_string())?,
+            m
         )),
         "render" => json!(render(s, m, &overrides)),
         "pad" | "composer" => {
@@ -174,7 +176,7 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
                     .into_iter()
                     .find(|v| v.token == *token)
             })
-            .map(|v| contextual_candidates(&v))
+            .map(|v| contextual_candidates(&v, c.current.mode))
             .unwrap_or_default();
         if let Some(ref token) = token {
             c.order_preferences(&token.text, &mut candidates);

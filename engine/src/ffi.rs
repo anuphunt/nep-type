@@ -143,7 +143,7 @@ pub unsafe extern "C" fn neptype_engine_document(
             .into_iter()
             .find(|c| c.token == *token)
         {
-            values = contextual_candidates(&c);
+            values = contextual_candidates(&c, mode as u8);
             composer.order_preferences(&token.text, &mut values);
         }
         if let Some(value) = selected {

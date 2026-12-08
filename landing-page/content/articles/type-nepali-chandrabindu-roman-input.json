@@ -175,7 +175,7 @@
         "source": "baari ma saanp dekhiyo.",
         "mode": 0
       },
-      "expectedText": "बारी मा सान्प देखियो।"
+      "expectedText": "बारी मा साँप देखियो।"
     },
     {
       "request": {
@@ -207,7 +207,7 @@
         "source": "saanp",
         "mode": 0
       },
-      "expectedText": "सान्प"
+      "expectedText": "साँप"
     },
     {
       "request": {
@@ -231,7 +231,7 @@
         "source": "yahaan",
         "mode": 0
       },
-      "expectedText": "यहान"
+      "expectedText": "यहाँ"
     },
     {
       "request": {
@@ -336,12 +336,12 @@
       ],
       [
         "What to do when the mark is missing",
-        "Some common words come out without chandrabindu. In the current pad saanp gives सान्प instead of साँप, and in our check its suggestion list did not offer the correct form. daant now gives दाँत. yaha and yahan give यहाँ, but yahaan gives यहान. To keep the right spelling, copy the Devanagari word from a dictionary or from this page and paste it into the Roman box. The pad leaves Devanagari unchanged and still converts the Roman words around it.",
+        "Common words now come out with chandrabindu. saanp gives साँप, daant gives दाँत, and yaha, yahan and yahaan all give यहाँ. A less common word can still come out without the mark. To keep the right spelling, copy the Devanagari word from a dictionary or from this page and paste it into the Roman box. The pad leaves Devanagari unchanged and still converts the Roman words around it.",
         {
           "examples": [
             [
               "baari ma saanp dekhiyo.",
-              "बारी मा सान्प देखियो।"
+              "बारी मा साँप देखियो।"
             ],
             [
               "mero दाँत dukhyo.",
@@ -503,12 +503,12 @@
       ],
       [
         "चिह्न छुटेमा के गर्ने",
-        "केही चलनचल्तीका शब्दमा चन्द्रबिन्दु आउँदैन। हालको प्याडमा saanp लेख्दा साँपको सट्टा सान्प आउँछ, र हाम्रो जाँचमा यसको सुझावमा पनि सही रूप थिएन। daant लेख्दा भने अब दाँत आउँछ। yaha वा yahan लेख्दा यहाँ आउँछ, तर yahaan लेख्दा यहान आउँछ। सही हिज्जे राख्न शब्दकोश वा यही पेजबाट देवनागरी शब्द कपी गरेर रोमन बाकसमा पेस्ट गर्नुहोस्। प्याडले देवनागरी शब्द जस्ताको तस्तै राख्छ र वरपरका रोमन शब्द नेपालीमा बदल्छ।",
+        "चलनचल्तीका शब्दमा अब चन्द्रबिन्दु आउँछ। saanp लेख्दा साँप, daant लेख्दा दाँत, र yaha, yahan वा yahaan लेख्दा यहाँ आउँछ। कम चल्ने शब्दमा भने चिह्न छुट्न सक्छ। सही हिज्जे राख्न शब्दकोश वा यही पेजबाट देवनागरी शब्द कपी गरेर रोमन बाकसमा पेस्ट गर्नुहोस्। प्याडले देवनागरी शब्द जस्ताको तस्तै राख्छ र वरपरका रोमन शब्द नेपालीमा बदल्छ।",
         {
           "examples": [
             [
               "baari ma saanp dekhiyo.",
-              "बारी मा सान्प देखियो।"
+              "बारी मा साँप देखियो।"
             ],
             [
               "mero दाँत dukhyo.",
@@ -586,5 +586,5 @@
     ],
     "pass": "2026-11-18 pass retained for unchanged sections. 2026-11-25 pass on the revised prose in both languages: cut a 'Here is a list of' run-up, the staged 'It is important to note that' lead-in (it also overstated 'only when'), a sentence describing what the list contains, 'The solution is simple:' and the closer 'That way, your spelling stays correct.'; rewrote the description to drop 'easily' and the three-verb sequence. Matching Nepali cuts (ध्यान दिनुपर्ने कुरा के हो भने, सूचीमा ... छन्, उपाय सजिलो छ, यसरी ... सही रहन्छ, सजिलै). Rechecked dashes, contrasts and closers; the 'X instead of Y' lines state expected versus actual output and stay. Examples, checks, URLs and metadata unchanged by the pass. AI editorial pass, not human authorship or expert review. 2026-11-29 revision: paanch, tyaha, yaha and yahan now write the mark, so those failing examples were removed or corrected and checked against the current engine, in both languages. This is an AI editing pass, not human or expert review."
   },
-  "modified": "2026-11-29"
+  "modified": "2026-12-08"
 }
