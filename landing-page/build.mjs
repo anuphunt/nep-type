@@ -8,6 +8,7 @@ import {gzipSync} from 'node:zlib';
 import {build as bundle} from 'esbuild';
 import {homeTitle, homeDescriptions, labels, nepaliCopy, pages, repository} from './page-content.mjs';
 import {siteConfig} from './site-config.mjs';
+import {cdnSettings, engineConfig, engineFiles, pruneEngine, uploadEngine} from './engine-cdn.mjs';
 import {windowsDownload, windowsPage} from './windows-release.mjs';
 import {downloadPage, releaseFacts, renderDownloadPage, renderHomeDownloads} from './download-page.mjs';
 import {homeHelp, typingGuide} from './typing-guide.mjs';
@@ -190,10 +191,20 @@ const compressed = gzipSync(wasm, {level:9});
 const assetPath = `/engine/${wasmSha256}`;
 await mkdir(path.join(output, assetPath), {recursive:true});
 await copyFile(path.join(root, 'engine-build/neptype_engine.js'), path.join(output, assetPath, 'neptype_engine.js'));
-await writeFile(path.join(output, assetPath, 'neptype_engine_bg.wasm'), wasm);
-await writeFile(path.join(output, assetPath, 'neptype_engine_bg.wasm.bin'), compressed);
+// With ENGINE_CDN_BASE set, the two large files go to Cloudflare R2 instead of dist/ (issue 17).
+// A failed upload throws, so the deploy stops rather than publishing a site with no engine.
+const cdn = cdnSettings();
+if (cdn) {
+  await uploadEngine({settings:cdn, assetPath, wasm, compressed});
+  // Only production prunes, so a deploy preview can never delete the engine the live site uses.
+  if (production) await pruneEngine({settings:cdn, currentAssetPath:assetPath});
+}
+else {
+  await writeFile(path.join(output, assetPath, engineFiles.wasm.name), wasm);
+  await writeFile(path.join(output, assetPath, engineFiles.compressed.name), compressed);
+}
 const dictionary = JSON.parse(await readFile(path.join(root, '../engine/data/manifest.json'), 'utf8'));
-await writeFile(path.join(output, 'engine-config.json'), JSON.stringify({module:assetPath+'/neptype_engine.js',wasm:assetPath+'/neptype_engine_bg.wasm',compressed:assetPath+'/neptype_engine_bg.wasm.bin',wasmSha256,wasmBytes:wasm.length,compressedBytes:compressed.length,compressedSha256:createHash('sha256').update(compressed).digest('hex'),dictionaryId:dictionary.id}));
+await writeFile(path.join(output, 'engine-config.json'), JSON.stringify(engineConfig({assetPath, cdnBase:cdn?.base, wasmSha256, wasmBytes:wasm.length, compressedBytes:compressed.length, compressedSha256:createHash('sha256').update(compressed).digest('hex'), dictionaryId:dictionary.id})));
 await writeFile(path.join(output, 'assets/neptype-dictionaries.json'), JSON.stringify(dictionary));
 await copyFile(path.join(root, '../engine/data/RUST-LICENSES.txt'), path.join(output, 'assets/RUST-LICENSES.txt'));
 for (const license of ['CMUDICT-LICENSE.txt','GOOGLE-NE-ATTRIBUTION.txt','AKSHARANTAR-ATTRIBUTION.txt']) await copyFile(path.join(root, '../data/sources', license), path.join(output, 'assets', license));
