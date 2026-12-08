@@ -5,7 +5,7 @@ import re
 import time
 from pathlib import Path
 
-root = Path('/Users/anupdhakal/Desktop/apps/nepali-keyboard-prototype')
+root = Path(__file__).resolve().parents[2]
 authored = json.loads((root / 'data/sources/nepali-authored-v1.json').read_text())
 english = set()
 with (root / 'data/sources/cmudict.dict').open(encoding='utf-8') as f:

@@ -2,7 +2,7 @@
 """Small hand-labelled development diagnostic, not independent accuracy evaluation."""
 import json, os, subprocess
 from pathlib import Path
-p=Path('/Users/anupdhakal/Desktop/apps/nepali-keyboard-prototype')
+p=Path(__file__).resolve().parents[2]
 # Intent labels are illustrative and need native-speaker review; no private text.
 cases=[('mero','man','मन'),('the','man','man'),('mero','ghar','घर'),('the','home','home'),('yo','pani','पानी'),('ma','pani','पनि'),('the','book','book'),('mero','kitab','किताब'),('ramro','cha','छ'),('a','car','car'),('mero','phone','phone'),('the','phone','phone'),('tapai','le','ले'),('yo','kalam','कलम'),('ma','bholi','भोलि'),('the','bank','bank'),('ma','bank','bank'),('aaja','office','office'),('the','school','school'),('mero','sathi','साथी'),('yo','kukur','कुकुर'),('the','cat','cat'),('ma','khana','खाना'),('aaja','padhchu','पढ्छु'),('mero','naam','नाम'),('the','name','name'),('mero','football','फुटबल'),('the','football','football'),('this','is','is'),('malai','geet','गीत')]
 requests=[]
