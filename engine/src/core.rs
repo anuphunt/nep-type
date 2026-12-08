@@ -164,6 +164,64 @@ pub fn phonetic(input: &str) -> String {
     }
     out
 }
+/// Endings that show a Devanagari stem is a verb: the trusted list must hold the stem with
+/// some of them (जा: जाने, जाएको; गर: गर्ने, गरेको) before a future form is built from it.
+const VOWEL_STEM_ENDINGS: [&str; 12] = ["नु", "ने", "न", "एको", "एका", "एर", "ए", "यो", "इन्छ", "उँछ", "उँदै", "उने"];
+const CONSONANT_STEM_ENDINGS: [&str; 10] = ["्नु", "्ने", "्न", "ेको", "ेका", "ेर", "े", "्यो", "्छ", "्दै"];
+/// How often the verb behind a stem appears, counting its common forms.
+const VERB_EVIDENCE: u32 = 10;
+
+/// A first-person future verb typed the chat way, built from the verb's dictionary form:
+/// jaula → जाउँला, jauli → जाउँली, garula → गरुँला, and the slang jamla → जाम्ला.
+/// The part before the ending must
+/// look like a verb stem (it has a vowel: chuli and mula are not verbs), and the verb has to
+/// be common in the trusted list, so बिजुली and other look-alikes are left alone.
+pub fn future_form(key: &str) -> Option<String> {
+    let (stem, ending) = ["ula", "uli", "mla"].iter().find_map(|e| key.strip_suffix(e).map(|s| (s, *e)))?;
+    if stem.len() < 2 || !stem.contains(['a', 'e', 'i', 'o', 'u']) || !stem.is_ascii() {
+        return None;
+    }
+    let d = Dictionaries::shared();
+    let mut best: Option<(u32, String, bool)> = None;
+    // A long aa may be typed for the short one in the dictionary form (aamla, aunu → आउनु).
+    let stems = [stem.to_string(), stem.replace("aa", "a")];
+    for infinitive in stems.iter().flat_map(|s| [format!("{s}nu"), format!("{s}unu")]) {
+        let spellings = d.lexicon.get(&infinitive).cloned().unwrap_or_default().into_iter().chain(d.intentional(&infinitive));
+        for spelling in spellings {
+            // उनु and a vowel sign before नु leave a vowel stem (सुनाउनु → सुना, जानु → जा);
+            // ्नु leaves a consonant stem (गर्नु → गर).
+            let (verb, consonant) = if let Some(v) = spelling.strip_suffix("उनु") {
+                (v.to_string(), false)
+            } else if let Some(v) = spelling.strip_suffix("्नु") {
+                (v.to_string(), true)
+            } else if let Some(v) = spelling.strip_suffix("नु").filter(|v| v.chars().last().is_some_and(|c| ('\u{093e}'..='\u{094c}').contains(&c))) {
+                (v.to_string(), false)
+            } else {
+                continue;
+            };
+            let endings: &[&str] = if consonant { &CONSONANT_STEM_ENDINGS } else { &VOWEL_STEM_ENDINGS };
+            let counts: Vec<u32> = endings.iter().map(|e| d.frequency(&format!("{verb}{e}"))).collect();
+            let evidence: u32 = counts.iter().sum();
+            // Two different verb endings, so one look-alike word (बेन, a name) is not enough.
+            let forms = counts.iter().filter(|n| **n > 0).count();
+            if forms >= 2 && evidence >= VERB_EVIDENCE && best.as_ref().is_none_or(|(n, _, _)| evidence > *n) {
+                best = Some((evidence, verb, consonant));
+            }
+        }
+    }
+    let (_, verb, consonant) = best?;
+    let form = match (ending, consonant) {
+        ("ula", false) => format!("{verb}उँला"),
+        ("uli", false) => format!("{verb}उँली"),
+        ("ula", true) => format!("{verb}ुँला"),
+        ("uli", true) => format!("{verb}ुँली"),
+        // The slang form is known for verbs whose stem ends in आ (आम्ला, जाम्ला, बोलाम्ला).
+        ("mla", false) if verb.ends_with(['ा', 'आ']) => format!("{verb}म्ला"),
+        _ => return None,
+    };
+    Some(form)
+}
+
 pub fn base(input: &str) -> Vec<String> {
     if input.is_empty() {
         return vec![];
@@ -196,7 +254,9 @@ pub fn base(input: &str) -> Vec<String> {
         let nepali_first = choices.get(at).cloned().or_else(|| Some(phonetic(&key)));
         // For a word that is not a common English word (dar, jan: names in the English
         // list), a Nepali reading that is itself a known word stays first.
+        // A future verb also stays first (paula is पाउँला, not the name Paula).
         let keep_nepali = !reviewed.is_empty()
+            || promoted.as_ref().is_some_and(|p| future_form(&key).is_some_and(|f| &f == p))
             || nepali_first.as_ref().is_some_and(|n| {
                 n != loan
                     && (d.frequency(n) >= 5 * d.frequency(loan).max(fallback::WEIGHTS.min_count)
@@ -272,6 +332,13 @@ pub fn promoted(key: &str) -> Option<String> {
     let cache = CACHE.get_or_init(Default::default);
     if let Some(hit) = cache.lock().unwrap().get(key) {
         return hit.clone();
+    }
+    // A first-person future verb (jaula → जाउँला, jamla → जाम्ला) is built from the verb
+    // itself and goes first. A rare word typed the same way gives way (gamla is also गमला,
+    // a flower pot, which stays a suggestion).
+    if let Some(form) = future_form(key) {
+        cache.lock().unwrap().insert(key.to_string(), Some(form.clone()));
+        return Some(form);
     }
     let chosen = promoted_word(key);
     // The word that would be first: a nasal vowel that was not typed out is still written
