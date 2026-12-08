@@ -88,9 +88,8 @@ builds, the Android build and the website tests on every pull request.
   Only public, browser-visible IDs (such as the GA measurement ID in
   `netlify.toml`) belong in committed files.
 - **Mac updates are signed.** The Sparkle EdDSA private key lives only in the
-  release maintainer's Keychain. Only the public key is committed. See
-  [docs/MAC_UPDATES.md](docs/MAC_UPDATES.md). Never generate, export or commit
-  a private key into the repository folder.
+  release maintainer's Keychain. Only the public key is committed. Never
+  generate, export or commit a private key into the repository folder.
 - **No personal data in commits.** Do not commit absolute home paths
   (`/Users/<name>/...`), email addresses, screenshots of personal desktops,
   device logs or browser captures of signed-in dashboards. Use paths relative
