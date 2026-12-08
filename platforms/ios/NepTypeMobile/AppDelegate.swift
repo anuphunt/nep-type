@@ -139,7 +139,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let share = icon("square.and.arrow.up", label: "Share output", action: #selector(shareOutput(_:)))
         shareButton = share
         share.accessibilityIdentifier = "share-output"
-        let toolbar = row([brand, UIView(), mode, share, help], spacing: 8)
+        share.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 17, weight: .regular), forImageIn: .normal)
+        let toolbar = row([brand, UIView(), mode, help], spacing: 8)
         toolbar.accessibilityIdentifier = "typing-toolbar"
         toolbar.heightAnchor.constraint(equalToConstant: 44).isActive = true
         toolbar.translatesAutoresizingMaskIntoConstraints = false
@@ -232,7 +233,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         status.textColor = Graphite.muted
         status.accessibilityIdentifier = "status"
         status.isHidden = true
-        let result = panel(output, heading: "नेपाली", action: copy, feedback: status)
+        // Share sits next to Copy: both act on the Nepali text.
+        let result = panel(output, heading: "नेपाली", action: row([share, copy], spacing: 0), feedback: status)
         let content = UIStackView(arrangedSubviews: [source, result])
         content.accessibilityIdentifier = "document-stack"
         content.axis = .vertical

@@ -86,6 +86,26 @@ def spellings(phones):
     return sorted(((c, w) for w, c in results.items()), key=lambda x: x[0])
 
 
+# Reviewed spellings for everyday chat loanwords where the CMUdict reading is not how
+# Nepali writes the word (papa -> पाप, mobile -> मोबल). Applied after generation. See #23.
+OVERRIDES = {
+    "birthday": "बर्थडे",
+    "call": "कल",
+    "college": "कलेज",
+    "cousin": "कजिन",
+    "homework": "होमवर्क",
+    "message": "म्यासेज",
+    "mobile": "मोबाइल",
+    "mummy": "मम्मी",
+    "papa": "पापा",
+    "password": "पासवर्ड",
+    "result": "रिजल्ट",
+    "sorry": "सरी",
+    "update": "अपडेट",
+    "video": "भिडियो",
+}
+
+
 def main():
     freq = {}
     for line in (ROOT / "engine/data/trusted-words.tsv").read_text(encoding="utf8").splitlines():
@@ -124,6 +144,7 @@ def main():
             kept[word] = best[2]
         elif word in common:
             kept[word] = best[2]
+    kept.update(OVERRIDES)
     out = ROOT / "engine/data/english-nepali.tsv"
     lines = [f"# English words as written in Nepali, from CMUdict pronunciations (see "
              f"scripts/build-english-nepali.py); {len(kept)} words, {attested} attested in the trusted list."]

@@ -25,7 +25,8 @@ final class CandidatePanel: UIView {
             buttons.forEach { $0.removeFromSuperview() }
             buttons = values.map { value in
                 let button = UIButton(type: .custom)
-                button.setTitle(value, for: .normal)
+                // The word exactly as typed is in quotes, as in the suggestion bar (#26).
+                button.setTitle(value == original ? "“\(value)”" : value, for: .normal)
                 button.titleLabel?.font = .systemFont(ofSize: 20)
                 button.titleLabel?.lineBreakMode = .byTruncatingTail
                 button.setTitleColor(KeyboardColors.text, for: .normal)

@@ -55,3 +55,34 @@ fn roman_input_stays_available() {
         assert!(session["candidates"].as_array().unwrap().iter().any(|v| v == roman), "{roman}");
     }
 }
+
+/// Everyday English words in Nepali chat: kept in English in Nepali + EN, and written
+/// the way Nepali writes them in All Nepali (#23).
+#[test]
+fn chat_loanwords_keep_english_or_use_the_nepali_spelling() {
+    for (roman, nepali) in [
+        ("uncle", "अङ्कल"),
+        ("sir", "सर"),
+        ("mobile", "मोबाइल"),
+        ("college", "कलेज"),
+        ("sorry", "सरी"),
+        ("password", "पासवर्ड"),
+        ("cousin", "कजिन"),
+        ("call", "कल"),
+        ("video", "भिडियो"),
+        ("birthday", "बर्थडे"),
+        ("homework", "होमवर्क"),
+        ("result", "रिजल्ट"),
+        ("message", "म्यासेज"),
+        ("update", "अपडेट"),
+        ("laptop", "ल्यापटप"),
+        ("facebook", "फेसबुक"),
+        ("online", "अनलाइन"),
+        ("offline", "अफलाइन"),
+    ] {
+        assert_eq!(render(roman, 0, &HashMap::new()).text, roman, "{roman} in Nepali + EN");
+        assert_eq!(render(roman, 2, &HashMap::new()).text, nepali, "{roman} in All Nepali");
+    }
+    assert_eq!(render("papa lai call garchu", 0, &HashMap::new()).text, "पापा लाई call गर्छु");
+    assert_eq!(render("college ko result aayo", 2, &HashMap::new()).text, "कलेज को रिजल्ट आयो");
+}

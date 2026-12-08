@@ -142,6 +142,7 @@ html[lang="ne"] .download-card .platform-download{font-size:11px}
 .web-suggestions .suggestion-source{margin-right:5px;color:#888}
 .web-suggestions button{border:1px solid var(--line);border-radius:5px;padding:6px 12px;font:13px/1.5 'Noto Sans Devanagari',var(--font);background:var(--bg)}
 .web-suggestions button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.web-suggestions .suggestion-original{margin-left:8px;font:10px var(--font);opacity:.65;text-transform:uppercase;letter-spacing:.04em}
 .web-suggestions kbd{font:10px var(--font);margin-left:10px;opacity:.65;white-space:nowrap}
 .web-status{margin:0 0 16px;padding:12px 15px;border:1px solid;border-radius:8px;font-size:13px;font-weight:500;line-height:1.6}
 .web-status[data-state="loading"]{color:#ffe08a;background:#332a12;border-color:#8a6d24}
