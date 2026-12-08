@@ -489,6 +489,19 @@ fn endings() -> &'static [(String, String)] {
     })
 }
 
+/// How often the trusted list has `word` with one joined ending removed (घरहरूमा → घर),
+/// or 0 when `word` does not end in one or the stem is not a trusted word.
+pub fn stem_count(word: &str) -> u32 {
+    let d = Dictionaries::shared();
+    endings()
+        .iter()
+        .filter_map(|(_, dev)| word.strip_suffix(dev.as_str()))
+        .filter(|stem| stem.chars().count() >= 2)
+        .map(|stem| d.frequency(stem))
+        .max()
+        .unwrap_or(0)
+}
+
 /// A word the lists do not hold whole, read as a known word plus endings typed joined to
 /// it: "sansthanharuko" as संस्थान + हरूको. The stem is a reviewed entry or a trusted word
 /// seen at least 20 times; the endings come from a fixed table.
@@ -509,14 +522,17 @@ pub fn compound(word: &str) -> Option<String> {
             continue;
         }
         let reviewed = d.lexicon.get(stem).and_then(|v| v.iter().find(|s| crate::core::native(s))).cloned();
-        // An English stem written the Nepali way: "officebata" is अफिस + बाट.
-        let loan = crate::core::english_spelling(stem).filter(|w| d.frequency(w) >= MIN_STEM || d.english_common(stem));
-        let found = match reviewed.or(loan.map(str::to_string)) {
+        // An English stem written the Nepali way: "officebata" is अफिस + बाट. A stem that
+        // is not a common English word is read as a Nepali word first (mitra is मित्र).
+        let loan = crate::core::english_spelling(stem);
+        let common = loan.filter(|_| d.english_common(stem));
+        let found = match reviewed.or(common.map(str::to_string)) {
             Some(spelling) => Some((-1000.0, spelling)),
             None => trusted_ranked(stem, &WEIGHTS)
                 .into_iter()
                 .find(|(_, w, count)| *count >= MIN_STEM && respects_typing(stem, w) && natural_reading(stem, w))
-                .map(|(score, w, _)| (score, w)),
+                .map(|(score, w, _)| (score, w))
+                .or_else(|| loan.filter(|w| d.frequency(w) >= MIN_STEM).map(|w| (-1000.0, w.to_string()))),
         };
         if let Some((score, spelling)) = found {
             let better = best.as_ref().map_or(true, |(s, len, _)| score < *s || (score == *s && roman.len() > *len));
@@ -537,13 +553,18 @@ pub fn compound(word: &str) -> Option<String> {
 /// Whether `nepali` keeps what the typist spelled out on purpose: every ii, ee, uu or oo
 /// as a long vowel and every doubled consonant as a joined pair ("kk" as क्क).
 fn respects_typing(roman: &str, nepali: &str) -> bool {
+    let doubled = roman.as_bytes().windows(2).any(|w| w[0] == w[1] && !b"aeiouhy".contains(&w[0]));
+    keeps_long_vowels(roman, nepali) && (!doubled || nepali.contains('्'))
+}
+
+/// Whether `nepali` has a long vowel for every ii, ee, uu or oo that was typed. The
+/// spelling model is held to this alone: in the names it mostly decides, a doubled
+/// consonant is English spelling (miller is मिलर), not a joined pair.
+fn keeps_long_vowels(roman: &str, nepali: &str) -> bool {
     let r = roman.as_bytes();
     let pairs = |a: &[u8]| r.windows(2).filter(|w| w == &a).count();
-    let long_i = pairs(b"ii") + pairs(b"ee");
-    let long_u = pairs(b"uu") + pairs(b"oo");
     let has = |set: &str| nepali.chars().filter(|c| set.contains(*c)).count();
-    let doubled = r.windows(2).any(|w| w[0] == w[1] && !b"aeiouhy".contains(&w[0]));
-    has("ीई") >= long_i && has("ूऊ") >= long_u && (!doubled || nepali.contains('्'))
+    has("ीई") >= pairs(b"ii") + pairs(b"ee") && has("ूऊ") >= pairs(b"uu") + pairs(b"oo")
 }
 
 /// The trusted word that should come before `current`, the spelling that would otherwise
@@ -656,4 +677,236 @@ pub fn suggestions(word: &str, covered: bool) -> Vec<String> {
     }
     cache.insert(key, result.clone());
     result
+}
+
+/// How much one step of natural-log frequency in the trusted list adds to a modelled
+/// spelling's score, and how much the frequency of its stem (the word without a joined
+/// ending) adds. Fitted on the validation split of the source pairs with the benchmark's
+/// words hidden from the dictionary (engine/examples/chooser_pool.rs), never on a test set.
+const MODEL_FREQUENCY: f64 = 2.0;
+const MODEL_STEM: f64 = 0.25;
+/// Inputs shorter than this are letters and syllables and keep the plain typing rules.
+const MODEL_MIN_LETTERS: usize = 3;
+
+/// A spelling this much less likely than the model's best (in natural-log units) is a
+/// loose reading of the letters and cannot win on being a common word (ark is not एक).
+const MODEL_MARGIN: f64 = 8.0;
+/// A spelling within this much of the model's best counts as the model's own choice.
+const MODEL_OWN: f64 = 1.0;
+
+/// When the model's best spelling is less likely than this per typed letter, the input is
+/// not something it knows (chat spellings such as garxas, or random letters), and its
+/// guess goes first only when the trusted list knows the word.
+const MODEL_FLOOR: f64 = 4.0;
+
+/// Whether `word` is a possible Nepali spelling: every vowel sign and halant follows a
+/// consonant, and every nasal mark follows a consonant or vowel.
+fn well_formed(word: &str) -> bool {
+    #[derive(PartialEq, Clone, Copy)]
+    enum Kind {
+        Start,
+        Consonant,
+        Vowel,
+        Sign,
+        Halant,
+        Mark,
+    }
+    let mut last = Kind::Start;
+    for c in word.chars() {
+        last = match c {
+            'क'..='ह' | '\u{958}'..='\u{95f}' => Kind::Consonant,
+            'अ'..='औ' | 'ॠ' => Kind::Vowel,
+            '\u{93c}' if last == Kind::Consonant => Kind::Consonant,
+            '\u{93e}'..='\u{94c}' | '\u{962}' | '\u{963}' if last == Kind::Consonant => Kind::Sign,
+            '\u{94d}' if last == Kind::Consonant => Kind::Halant,
+            'ँ' | 'ं' | 'ः' if matches!(last, Kind::Consonant | Kind::Vowel | Kind::Sign) => Kind::Mark,
+            '\u{200c}' | '\u{200d}' if last == Kind::Halant => Kind::Halant,
+            _ => return false,
+        };
+    }
+    last != Kind::Start
+}
+
+/// The likeliest Nepali spellings of a word no list covers, best first, as (word, whether
+/// the trusted list knows it or it is a trusted word with endings joined, whether the
+/// model alone would have chosen it). The spelling model proposes them; the plain
+/// reading, trusted words and joined-ending readings compete on the model's score plus
+/// how common they are.
+pub fn modelled(word: &str) -> Vec<(String, bool, bool)> {
+    if word.len() < MODEL_MIN_LETTERS || word.len() > MAX_LETTERS || !word.bytes().all(|b| b.is_ascii_lowercase()) {
+        return vec![];
+    }
+    let Some(model) = crate::translit::Model::shared() else { return vec![] };
+    // A single syllable (kshtra is क्ष्त्र) is a spelled-out sound and keeps the typing rules.
+    if unicode_segmentation::UnicodeSegmentation::graphemes(crate::core::phonetic(word).as_str(), true).count() < 2 {
+        return vec![];
+    }
+    static CACHE: OnceLock<Mutex<HashMap<String, Vec<(String, bool, bool)>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().unwrap().get(word) {
+        return hit.clone();
+    }
+    let d = Dictionaries::shared();
+    // The model never undoes what was typed on purpose (ii is ी) or writes an impossible
+    // spelling.
+    let mut pool: Vec<(Option<i32>, String, bool)> = model
+        .decode(word, 16, 8)
+        .into_iter()
+        .filter(|(_, w)| keeps_long_vowels(word, w) && well_formed(w))
+        .map(|(score, w)| (Some(score), w, false))
+        .collect();
+    let sure = !word.contains('x') && pool.first().is_some_and(|(score, _, _)| score.unwrap_or(0) as f64 / crate::translit::SCALE >= -MODEL_FLOOR * word.len() as f64);
+    let joined = compound(word);
+    let others = std::iter::once(crate::core::phonetic(word))
+        .chain(trusted_ranked(word, &WEIGHTS).into_iter().take(3).map(|(_, w, _)| w))
+        .chain(joined.clone());
+    for (at, w) in others.enumerate() {
+        // The typed reading (first here) always stands; a listed word must keep what was
+        // typed on purpose, as the model's own spellings must.
+        if (at == 0 || respects_typing(word, &w)) && pool.iter().all(|(_, seen, _)| seen != &w) {
+            pool.push((model.score(word, &w), w, false));
+        }
+    }
+    let top = pool.iter().filter_map(|(score, _, _)| *score).max().unwrap_or(0) as f64 / crate::translit::SCALE;
+    let mut ranked: Vec<(f64, String, bool, bool)> = pool
+        .into_iter()
+        .filter_map(|(score, w, _)| {
+            let likely = score? as f64 / crate::translit::SCALE;
+            if top - likely > MODEL_MARGIN {
+                return None;
+            }
+            let count = d.frequency(&w);
+            let stem = stem_count(&w);
+            let total = likely + MODEL_FREQUENCY * (count as f64).ln_1p() + MODEL_STEM * (stem as f64).ln_1p();
+            let trusted = count >= WEIGHTS.min_count || (stem >= MIN_STEM && joined.as_ref() == Some(&w));
+            Some((total, w, trusted, top - likely < MODEL_OWN))
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then_with(|| a.1.cmp(&b.1)));
+    let mut result: Vec<(String, bool, bool)> = ranked.into_iter().take(5).map(|(_, w, trusted, own)| (w, trusted, own)).collect();
+    if !sure && !result.first().is_some_and(|(_, trusted, _)| *trusted) {
+        // Not sure: the typed reading stays first and the model's guesses follow it.
+        let plain = crate::core::phonetic(word);
+        result.retain(|(w, _, _)| w != &plain);
+        result.insert(0, (plain, false, false));
+    }
+    let mut cache = cache.lock().unwrap();
+    if cache.len() >= 4096 {
+        cache.clear();
+    }
+    cache.insert(word.to_string(), result.clone());
+    result
+}
+
+/// How much better than a generated entry a trusted word must score to replace it.
+const MODEL_OVER_GENERATED: f64 = 2.0;
+
+/// How many times more common than a generated entry a trusted word must be to replace it.
+const MODEL_OVER_COUNT: u32 = 2;
+
+/// Whether two spellings differ only in vowel length (ि and ी, ु and ू) or in how a nasal
+/// before a consonant is written (ं, ङ्, ञ्, ण्, न्, म्): two ways to write one word.
+fn same_word(a: &str, b: &str) -> bool {
+    fn plain(word: &str) -> String {
+        let chars: Vec<char> = word.chars().collect();
+        let mut out = String::with_capacity(word.len());
+        let mut i = 0;
+        while i < chars.len() {
+            match chars[i] {
+                'ी' => out.push('ि'),
+                'ू' => out.push('ु'),
+                'ई' => out.push('इ'),
+                'ऊ' => out.push('उ'),
+                'ङ' | 'ञ' | 'ण' | 'न' | 'म' if chars.get(i + 1) == Some(&'्') && chars.get(i + 2).is_some_and(|c| ('क'..='ह').contains(c)) => {
+                    out.push('ं');
+                    i += 1;
+                }
+                c => out.push(c),
+            }
+            i += 1;
+        }
+        out
+    }
+    plain(a) == plain(b)
+}
+
+/// The trusted word that should replace `current`, a generated entry. An entry Nepali
+/// text never uses gives way to a word the spelling model reads the letters as clearly
+/// more readily; an entry it does use gives way only to another spelling of the same
+/// word that is at least twice as common (najikko is नजिकको, not नजीकको).
+pub fn overrules(word: &str, current: &str) -> Option<String> {
+    if word.len() < MODEL_MIN_LETTERS || word.len() > MAX_LETTERS || !word.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let d = Dictionaries::shared();
+    let current_count = d.frequency(current);
+    let model = crate::translit::Model::shared()?;
+    let score = |likely: i32, w: &str| likely as f64 / crate::translit::SCALE + MODEL_FREQUENCY * (d.frequency(w) as f64).ln_1p() + MODEL_STEM * (stem_count(w) as f64).ln_1p();
+    let bar = score(model.score(word, current)?, current) + MODEL_OVER_GENERATED;
+    let mut pool: Vec<(i32, String)> = model.decode(word, 16, 8).into_iter().filter(|(_, w)| keeps_long_vowels(word, w) && well_formed(w)).collect();
+    let top = pool.first()?.0;
+    for w in trusted_ranked(word, &WEIGHTS).into_iter().take(3).map(|(_, w, _)| w).chain(compound(word)) {
+        if respects_typing(word, &w) && pool.iter().all(|(_, seen)| seen != &w) {
+            if let Some(likely) = model.score(word, &w) {
+                pool.push((likely, w));
+            }
+        }
+    }
+    pool.into_iter()
+        .filter(|(likely, w)| {
+            w != current
+                && (top - likely) as f64 / crate::translit::SCALE <= MODEL_MARGIN
+                && d.frequency(w) >= WEIGHTS.min_count.max(MODEL_OVER_COUNT * current_count)
+                // An entry Nepali text uses gives way only to another spelling of the same word.
+                && (current_count == 0 || same_word(w, current))
+        })
+        .map(|(likely, w)| (score(likely, &w), w))
+        .filter(|(total, _)| *total > bar)
+        .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then_with(|| b.1.cmp(&a.1)))
+        .map(|(_, w)| w)
+}
+
+/// The spelling of `current` with one more chandrabindu, when Nepali text uses it more
+/// often than `current` itself (thau is ठाउँ, hidna is हिँड्न): a nasal vowel is rarely
+/// typed out.
+pub fn nasalised(word: &str, current: &str) -> Option<String> {
+    if word.len() < MODEL_MIN_LETTERS || word.len() > MAX_LETTERS || !word.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let d = Dictionaries::shared();
+    let chars: Vec<char> = current.chars().collect();
+    let carries = |c: char| matches!(c, 'क'..='ह' | 'अ'..='औ' | '\u{93e}'..='\u{94c}');
+    let follows = |c: Option<&char>| c.is_none_or(|c| !matches!(c, '\u{93c}'..='\u{94d}' | 'ँ' | 'ं' | 'ः'));
+    let floor = d.frequency(current).max(WEIGHTS.min_count - 1);
+    (0..chars.len())
+        .filter(|i| carries(chars[*i]) && follows(chars.get(i + 1)))
+        .map(|i| chars[..=i].iter().chain(std::iter::once(&'ँ')).chain(chars[i + 1..].iter()).collect::<String>())
+        .map(|w| (d.frequency(&w), w))
+        .filter(|(count, _)| *count > floor)
+        .max_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)))
+        .map(|(_, w)| w)
+}
+
+/// `current` with ए in place of ये after a vowel, when that is a word the lists know and
+/// `current` is not (sukayeka is सुकाएका): Nepali writes these verb forms with ए.
+pub fn glide_dropped(current: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    if !current.contains("ये") || d.frequency(current) > 0 {
+        return None;
+    }
+    let chars: Vec<char> = current.chars().collect();
+    let mut out = String::with_capacity(current.len());
+    let mut changed = false;
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == 'य' && chars.get(i + 1) == Some(&'े') && i > 0 && matches!(chars[i - 1], 'ा' | 'ि' | 'ी' | 'ु' | 'ू' | 'ो' | 'आ' | 'इ' | 'उ' | 'ओ') {
+            out.push('ए');
+            changed = true;
+            i += 2;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    (changed && (d.frequency(&out) > 0 || (d.spelled(&out) && !d.spelled(current)))).then_some(out)
 }

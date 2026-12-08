@@ -20,7 +20,8 @@ fn inventory_lookup_matches_exact_words_and_prefixes() {
 #[test]
 fn words_without_an_entry_offer_known_spellings() {
     // A spelling that is common in the trusted word list may go first when its reading
-    // is cheap enough; otherwise the plain reading stays first and the spelling follows.
+    // is cheap enough; otherwise the plain reading or the spelling model's choice is first
+    // and the spelling follows.
     let d = Dictionaries::shared();
     for (roman, nepali) in [
         ("vibhagharulai", "विभागहरूलाई"),
@@ -30,11 +31,9 @@ fn words_without_an_entry_offer_known_spellings() {
     ] {
         assert!(d.intentional(roman).iter().all(|s| s != nepali), "{roman} now has an entry");
         let values = candidates(roman);
-        if d.frequency(nepali) < fallback::WEIGHTS.min_count {
-            assert_eq!(first(roman), phonetic(roman), "{roman}");
-        } else {
-            assert!(first(roman) == nepali || first(roman) == phonetic(roman), "{roman}");
-        }
+        // The spelling model may put the right spelling first even when the trusted list
+        // does not know it (jagdalpur); nothing else may displace the plain reading.
+        assert!(first(roman) == nepali || first(roman) == phonetic(roman), "{roman}");
         assert!(values.iter().take(6).any(|s| s == nepali), "{roman}: {values:?}");
     }
 }

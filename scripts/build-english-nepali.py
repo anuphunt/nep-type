@@ -12,7 +12,8 @@ uses (engine/data/trusted-words.tsv) when one appears there.
 
 Kept: every common English word (engine/data/english-common-words.txt) with a
 pronunciation, and any other CMUdict word whose spelling is attested 5+ times in the
-trusted list. Nothing here reads either test set or the Nepalipi benchmark.
+trusted list. Everyday words reviewed by hand (data/sources/english-nepali-reviewed.tsv)
+take precedence. Nothing here reads either test set or the Nepalipi benchmark.
 """
 import itertools
 from pathlib import Path
@@ -35,7 +36,7 @@ VOWELS = {
     "AW": (["ाउ"], ["आउ"]),
     "AY": (["ाइ"], ["आइ"]),
     "EH": (["े"], ["ए"]),
-    "ER": (["र", "र्"], ["अर"]),
+    "ER": (["र"], ["अर"]),
     "EY": (["े"], ["ए"]),
     "IH": (["ि", "ी"], ["इ"]),
     "IY": (["ी", "ि"], ["ई", "इ"]),
@@ -44,43 +45,79 @@ VOWELS = {
     "UH": (["ु"], ["उ"]),
     "UW": (["ु", "ू"], ["उ", "ऊ"]),
 }
-MAX_VARIANTS = 64
+def joined(a, b):
+    """Whether Nepali writes the consonant sounds a, b inside a word as a joined pair:
+    न्ट, स्ट, ल्ड, क्ट and a consonant before र or य are; the two halves of a compound are
+    not (डेडलाइन, होमवर्क, वेबसाइट)."""
+    return (
+        b in ("R", "Y")
+        or a == "R"
+        or (a == "N" and b in ("T", "D", "S", "CH", "JH", "TH", "Z", "SH", "ZH", "F", "V", "K", "G"))
+        or (a == "M" and b in ("P", "B", "F"))
+        or (a == "NG" and b in ("K", "G"))
+        or (a == "S" and b in ("T", "K", "P"))
+        or (a == "L" and b not in ("L", "N", "HH", "W"))
+        or (a in ("K", "P") and b in ("T", "S", "SH"))
+        or (a == "F" and b == "T")
+        or (a == "G" and b in ("N", "Z", "M"))
+        or (a == "B" and b in ("JH", "S", "Z"))
+        or (a == "D" and b == "V")
+        or (a in ("P", "B", "K", "G", "F") and b == "L")
+        or (a in ("K", "G", "S") and b == "W")
+    )
 
 
 def spellings(phones):
     """Nepali spellings for an ARPAbet pronunciation as (changes from the default, word),
-    fewest changes first."""
-    slots = []  # (kind, options)
-    for p in phones:
-        base = p.rstrip("012")
-        if base in CONSONANTS:
-            slots.append(("C", CONSONANTS[base]))
-        elif base in VOWELS:
-            slots.append(("V", VOWELS[base]))
+    fewest changes first. Writing a vowel long or short, or a pair of consonants joined
+    or apart, is not counted as a change: Nepali text decides those (टिम, not टीम)."""
+    sounds = [p.rstrip("012") for p in phones]
+    if any(p not in CONSONANTS and p not in VOWELS for p in sounds):
+        return []
+    vowels = [i for i, p in enumerate(sounds) if p in VOWELS]
+    slots = []  # (kind, options, whether a change of this slot is free)
+    for i, p in enumerate(sounds):
+        if p in CONSONANTS:
+            if i and sounds[i - 1] in CONSONANTS:
+                inside = vowels and vowels[0] < i < vowels[-1]
+                options = ["्"] if not inside else ["्", ""] if joined(sounds[i - 1], p) else ["", "्"]
+                slots.append(("H", options, True))
+            slots.append(("C", CONSONANTS[p], False))
         else:
-            return []
-    choices = [range(len(o if k == "C" else o[0])) for k, o in slots]
+            signs, alone = VOWELS[p]
+            if p == "IY" and i != len(sounds) - 1:
+                # Long only at the end of a word (पार्टी); inside one Nepali writes it short.
+                signs, alone = signs[::-1], alone[::-1]
+            slots.append(("V", (signs, alone), p in ("IY", "IH", "UW")))
+    sizes = [len(o[0]) if k == "V" else len(o) for k, o, _ in slots]
+    open_slots = [i for i, n in enumerate(sizes) if n > 1]
+    picks = [()]
+    picks += [((i, a),) for i in open_slots for a in range(1, sizes[i])]
+    picks += [((i, a), (j, b)) for i, j in itertools.combinations(open_slots, 2) for a in range(1, sizes[i]) for b in range(1, sizes[j])]
     results = {}
-    for combo in itertools.islice(itertools.product(*choices), 4096):
-        changes = sum(1 for c in combo if c)
-        if changes > 2:
-            continue
-        out, pending = [], False
-        for (kind, options), pick in zip(slots, combo):
-            if kind == "C":
-                if pending:
+    for changed in picks[:4096]:
+        pick = dict(changed)
+        out, pending, after_er = [], False, False
+        for at, (kind, options, _) in enumerate(slots):
+            choice = pick.get(at, 0)
+            if kind == "H":
+                out.append(options[choice])
+            elif kind == "C":
+                if after_er:
                     out.append("्")
-                out.append(options[pick])
-                pending = True
+                out.append(options[choice])
+                pending, after_er = True, False
             elif pending:
-                sign = options[0][pick]
+                sign = options[0][choice]
                 out.append(sign)
-                # A vowel closes the consonant; -er leaves र open so the next one joins it.
-                pending = sign == "र"
+                # -er leaves र open so the next consonant joins it.
+                after_er = sign == "र"
+                pending = after_er
             else:
-                out.append(options[1][min(pick, len(options[1]) - 1)])
-                pending = False
-        word = "".join(out)
+                out.append(options[1][min(choice, len(options[1]) - 1)])
+                pending, after_er = False, False
+        word = "".join(out).replace("र््", "र्")
+        changes = sum(1 for at, _ in changed if not slots[at][2])
         if word not in results or changes < results[word]:
             results[word] = changes
     return sorted(((c, w) for w, c in results.items()), key=lambda x: x[0])
@@ -133,7 +170,16 @@ def main():
             if not options:
                 continue
             attested_options = [(c, w) for c, w in options if freq.get(w, 0) >= 5]
-            seen = min(attested_options, key=lambda cw: (cw[0], -freq[cw[1]])) if attested_options else None
+            # Fewest changes first; among those the default spelling (short vowels inside
+            # a word, as Nepali writes loanwords) when Nepali text uses it, else the most
+            # used one.
+            seen = None
+            if attested_options:
+                fewest = min(c for c, _ in attested_options)
+                level = [w for c, w in attested_options if c == fewest]
+                top = max(level, key=lambda w: freq[w])
+                default = options[0][1]
+                seen = (fewest, default if default in level else top)
             candidate = (1, -seen[0], seen[1]) if seen else (0, 0, options[0][1])
             if best is None or candidate > best:
                 best = candidate
@@ -144,10 +190,16 @@ def main():
             kept[word] = best[2]
         elif word in common:
             kept[word] = best[2]
+    reviewed = 0
+    for line in (ROOT / "data/sources/english-nepali-reviewed.tsv").read_text(encoding="utf8").splitlines():
+        if line and not line.startswith("#"):
+            english, nepali = line.split("\t")
+            kept[english] = nepali
+            reviewed += 1
     kept.update(OVERRIDES)
     out = ROOT / "engine/data/english-nepali.tsv"
     lines = [f"# English words as written in Nepali, from CMUdict pronunciations (see "
-             f"scripts/build-english-nepali.py); {len(kept)} words, {attested} attested in the trusted list."]
+             f"scripts/build-english-nepali.py); {len(kept)} words, {attested} attested in the trusted list, {reviewed} reviewed by hand."]
     lines += [f"{w}\t{kept[w]}" for w in sorted(kept)]
     out.write_text("\n".join(lines) + "\n", encoding="utf8")
     print(f"{len(kept)} words ({attested} attested in Nepali Wikipedia) -> {out}")
