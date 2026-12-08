@@ -24,6 +24,7 @@
 #include <memory>
 #include "../../shared/cpp/pad_worker.hpp"
 #include "include/pad_candidate_view.hpp"
+#include "include/pad_updater.hpp"
 
 // Standalone Graphite UI. The separate TSF keyboard is installed explicitly.
 namespace {
@@ -418,10 +419,17 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         if(LOWORD(wParam)==302){SetWindowTextW(statusLabel,L"Try: ma office janchu - Your draft stays here");SetFocus(source);}
         if(LOWORD(wParam)==304){
             HMENU menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING,305,L"Report a typing problem");
+            if(neptype::updater::available()){
+                AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+                AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
+                AppendMenuW(menu,MF_STRING|(neptype::updater::automaticChecks()?MF_CHECKED:MF_UNCHECKED),309,L"Check for updates automatically");
+            }
             RECT rect{};GetWindowRect(tools[3],&rect);
             const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,rect.right,rect.bottom,0,window,nullptr);
-            DestroyMenu(menu);if(choice==305)PostMessageW(window,WM_COMMAND,305,0);
+            DestroyMenu(menu);if(choice==305||choice==306||choice==309)PostMessageW(window,WM_COMMAND,choice,0);
         }
+        if(LOWORD(wParam)==306)neptype::updater::checkNow();
+        if(LOWORD(wParam)==309)neptype::updater::setAutomaticChecks(!neptype::updater::automaticChecks());
         if(LOWORD(wParam)==305)ShellExecuteW(window,L"open",L"https://github.com/anuphunt/nep-type/issues/new?template=typing-problem.yml",nullptr,nullptr,SW_SHOWNORMAL);
         if(LOWORD(wParam)==303){
             wchar_t path[32768]=L"NepType.txt";
@@ -471,8 +479,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show) {
         FreeLibrary(dwm);
     }
     ShowWindow(window,show); UpdateWindow(window);
+    // Release builds only: signed updates for the pad and the system keyboard.
+    neptype::updater::start(window);
     MSG message{}; int code=0;
     while((code=GetMessageW(&message,nullptr,0,0))>0) dispatchPadMessage(window,message);
+    neptype::updater::stop();
     for(auto handle:{bodyFont,inputFont,outputFont,smallFont,brandFont}) DeleteObject(handle);
     DeleteObject(backgroundBrush); DeleteObject(surfaceBrush); FreeLibrary(richEdit);
     return code<0?1:static_cast<int>(message.wParam);

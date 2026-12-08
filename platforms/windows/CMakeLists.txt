@@ -79,6 +79,35 @@ if(WIN32)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     find_package(Threads REQUIRED)
     target_link_libraries(NepTypeWindows PRIVATE Threads::Threads)
+    # Release installers only: the pad (never the TSF keyboard) checks
+    # neptype.com daily for EdDSA-signed updates through WinSparkle.
+    option(NEPTYPE_ENABLE_UPDATES "Build the pad with in-app updates (release installers)" OFF)
+    set(NEPTYPE_WINSPARKLE_DLL "" CACHE FILEPATH "x64 WinSparkle.dll from installer/fetch-winsparkle.ps1")
+    if(NEPTYPE_ENABLE_UPDATES)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/installer/version.txt" "${CMAKE_CURRENT_SOURCE_DIR}/installer/update-public-key.txt")
+        file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/installer/version.txt" NEPTYPE_VERSION LIMIT_COUNT 1)
+        if(NOT NEPTYPE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)-preview\\.([0-9]+)$")
+            message(FATAL_ERROR "installer/version.txt must hold an x.y.z-preview.n version")
+        endif()
+        set(NEPTYPE_BUILD_VERSION "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3}.${CMAKE_MATCH_4}")
+        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/installer/update-public-key.txt" NEPTYPE_UPDATE_PUBLIC_KEY)
+        string(STRIP "${NEPTYPE_UPDATE_PUBLIC_KEY}" NEPTYPE_UPDATE_PUBLIC_KEY)
+        if(NOT NEPTYPE_UPDATE_PUBLIC_KEY MATCHES "^[A-Za-z0-9+/]+=$")
+            message(FATAL_ERROR "installer/update-public-key.txt must hold the base64 EdDSA public key")
+        endif()
+        if(NOT EXISTS "${NEPTYPE_WINSPARKLE_DLL}")
+            message(FATAL_ERROR "Run installer/fetch-winsparkle.ps1 and set NEPTYPE_WINSPARKLE_DLL")
+        endif()
+        target_compile_definitions(NepTypeWindows PRIVATE
+            NEPTYPE_UPDATE_FEED_URL="https://neptype.com/updates/windows/appcast.xml"
+            NEPTYPE_UPDATE_PUBLIC_KEY="${NEPTYPE_UPDATE_PUBLIC_KEY}"
+            NEPTYPE_DISPLAY_VERSION="${NEPTYPE_VERSION}"
+            NEPTYPE_BUILD_VERSION="${NEPTYPE_BUILD_VERSION}")
+        add_custom_command(TARGET NepTypeWindows POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${NEPTYPE_WINSPARKLE_DLL}" "$<TARGET_FILE_DIR:NepTypeWindows>/WinSparkle.dll")
+        install(FILES "${NEPTYPE_WINSPARKLE_DLL}" DESTINATION . RENAME WinSparkle.dll)
+    endif()
     set(NEPTYPE_ENGINE_BINARY_DIR "" CACHE PATH "Directory containing NepTypeEngine.dll and its embedded dictionary")
     if(NOT EXISTS "${NEPTYPE_ENGINE_BINARY_DIR}/NepTypeEngine.dll")
         message(FATAL_ERROR "Build the shared Rust DLL with cargo build --release and set NEPTYPE_ENGINE_BINARY_DIR")

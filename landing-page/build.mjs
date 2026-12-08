@@ -10,6 +10,7 @@ import {homeTitle, homeDescriptions, labels, nepaliCopy, pages, repository} from
 import {siteConfig} from './site-config.mjs';
 import {cdnSettings, engineConfig, engineFiles, pruneEngine, uploadEngine} from './engine-cdn.mjs';
 import {windowsDownload, windowsPage} from './windows-release.mjs';
+import {windowsAppcast, windowsAppcastPath} from './windows-appcast.mjs';
 import {downloadPage, releaseFacts, renderDownloadPage, renderHomeDownloads} from './download-page.mjs';
 import {homeHelp, typingGuide} from './typing-guide.mjs';
 import {macAppcast, macAppcastPath} from './mac-appcast.mjs';
@@ -262,6 +263,12 @@ const appcast = macAppcast(macRelease);
 if (appcast) {
   await mkdir(path.dirname(path.join(output, macAppcastPath)), {recursive: true});
   await writeFile(path.join(output, macAppcastPath), appcast);
+}
+// WinSparkle in-app update feed for the Windows pad (absent until a release carries a signature).
+const windowsFeed = windowsAppcast(JSON.parse(await readFile(path.join(root, 'windows-release.json'), 'utf8')));
+if (windowsFeed) {
+  await mkdir(path.dirname(path.join(output, windowsAppcastPath)), {recursive: true});
+  await writeFile(path.join(output, windowsAppcastPath), windowsFeed);
 }
 // Crawlers must be allowed to fetch previews to see their noindex directive.
 await writeFile(path.join(output, 'robots.txt'), `User-agent: *\nAllow: /\n${production ? `Sitemap: ${origin}/sitemap.xml\n` : ''}`);

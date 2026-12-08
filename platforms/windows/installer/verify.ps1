@@ -146,6 +146,21 @@ function Install-Package([string]$path, [string]$label, [bool]$expectFailure = $
         Check ((Get-Content "$output/$label.log" -Raw) -notmatch '(?i)(raised an exception|Runtime error)') "$label has no ignored installer exceptions"
     }
 }
+# Exactly what the pad's WinSparkle update runs (windowsUpdateArguments in
+# landing-page/windows-appcast.mjs): no /DIR, so the previous folder is reused.
+$updateArguments = '/SILENT /SP- /NORESTART /RELAUNCH=1'
+function Install-Update([string]$path, [string]$label) {
+    Get-Process NepType -ErrorAction SilentlyContinue | Stop-Process -Force
+    # Not -Wait: it also waits for descendants, and the reopened pad is one.
+    $process = Start-Process $path -ArgumentList (@($updateArguments -split ' ') + "/LOG=`"$output/$label.log`"") -PassThru
+    $null = $process.Handle # keep the handle so ExitCode is readable after exit
+    Check ($process.WaitForExit(600000)) "$label finishes"
+    Check ($process.ExitCode -eq 0) "$label succeeds"
+    Check ((Get-Content "$output/$label.log" -Raw) -notmatch '(?i)(raised an exception|Runtime error)') "$label has no ignored installer exceptions"
+    $padPath = Join-Path $installed 'NepType.exe'
+    Wait-For { @(Get-Process NepType -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $padPath }).Count -gt 0 } "$label reopens the updated pad"
+    Get-Process NepType -ErrorAction SilentlyContinue | Stop-Process -Force
+}
 function Verify-InstalledKeyboard {
     $path = Read-RegisteredKeyboard
     Check (![string]::IsNullOrEmpty($path) -and (Test-Path -LiteralPath $path)) 'Registered keyboard DLL exists'
@@ -232,13 +247,15 @@ try {
     $python = (Get-Command python).Source
     $hold = Start-Process $python -ArgumentList @('-u', "`"$PSScriptRoot/hold_dlls.py`"", "`"$oldKeyboard`"", "`"$(Join-Path (Split-Path $oldKeyboard) 'NepTypeEngine.dll')`"", "`"$holdReady`"", "`"$holdStop`"") -PassThru
     Wait-For { Test-Path $holdReady } 'Old keyboard DLL and engine are held by another process'
-    Install-Package $installer 'upgrade-to-keyboard-package'
+    Install-Update $installer 'in-app-update-to-keyboard-package'
     $activeKeyboard = Read-RegisteredKeyboard
     Check ($activeKeyboard -ne $oldKeyboard) 'Upgrade switches registration to a new immutable folder'
     Check ((Get-FileHash -LiteralPath $oldKeyboard).Hash -eq $oldHash -and !$hold.HasExited) 'Loaded old DLL bytes are untouched and its host is not terminated'
     Check (Test-Path "$installed/NepType.exe") 'Pad executable installed'
     Check (Test-Path "$installed/NepTypeEngine.dll") 'Offline pad engine installed'
     Check (Test-Path "$installed/NepTypeKeyboardSetup.exe") 'Native setup helper installed'
+    Check ($package.updates -and (Test-Path "$installed/WinSparkle.dll")) 'In-app updater installed beside the pad'
+    Check (!(Test-Path "$installed/keyboard-payload/WinSparkle.dll")) 'Keyboard payload carries no updater'
     Check (Test-Path "$installed/dictionaries/neptype-dictionaries.json") 'Dictionary identity and attribution installed'
     Check (Test-Path $shortcut) 'Common Start menu shortcut created'
     Check (Test-Path $uninstallKey) 'Machine uninstall entry created'
@@ -260,14 +277,24 @@ try {
     $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
     $dumpbin = (& $vswhere -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | Select-Object -First 1)
     Check (![string]::IsNullOrWhiteSpace($dumpbin)) 'Windows SDK dependency inspection available'
-    foreach ($binary in @('NepType.exe','NepTypeEngine.dll','NepTypeKeyboardSetup.exe','keyboard-payload/NepTypeTsf.dll')) {
+    foreach ($binary in @('NepType.exe','NepTypeEngine.dll','NepTypeKeyboardSetup.exe','keyboard-payload/NepTypeTsf.dll','keyboard-payload/NepTypeEngine.dll','WinSparkle.dll')) {
         $dependencies = & $dumpbin /DEPENDENTS (Join-Path $installed $binary) | Out-String
         if ($LASTEXITCODE) { throw 'dumpbin failed' }
         $dependencies | Set-Content (Join-Path $output ($binary.Replace('/', '-') + '.dependencies.txt'))
         Check ($dependencies -notmatch '(?i)(VCRUNTIME|MSVCP|CONCRT)\d+.*\.dll') "$binary needs no separate Visual C++ runtime"
+        # Privacy rule: the keyboard, the engine and the pad's static imports never
+        # include a network or updater library. Only the pad loads WinSparkle, at run time.
+        if ($binary -ne 'WinSparkle.dll') {
+            Check ($dependencies -notmatch '(?i)(winsparkle|winhttp|wininet|ws2_32|urlmon|webio)\.dll') "$binary links no network library"
+        }
     }
     $app = Launch-Pad
     $window = $app.MainWindowHandle
+    # The release pad turned on daily update checks for this account, with the
+    # first check a day away rather than at first launch.
+    $updateSettings = Get-ItemProperty 'HKCU:/Software/NepType/Updates' -ErrorAction SilentlyContinue
+    Check ($updateSettings.CheckForUpdates -eq '1') 'Release pad enables daily update checks'
+    Check ([Math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$updateSettings.LastCheckTime) -lt 7200) 'First update check is deferred by a day'
     $inputBox = [PadUI]::GetDlgItem($window, 101)
     $result = [PadUI]::GetDlgItem($window, 102)
     $status = [PadUI]::GetDlgItem($window, 110)
