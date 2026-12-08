@@ -35,7 +35,7 @@ function Record-PadState([string]$label) {
         input = [PadUI]::Text([PadUI]::GetDlgItem($window, 101))
         output = [PadUI]::Text([PadUI]::GetDlgItem($window, 102))
         status = [PadUI]::Text([PadUI]::GetDlgItem($window, 110))
-        candidates = @(201..203 | ForEach-Object { [PadUI]::Text([PadUI]::GetDlgItem($window, $_)) })
+        candidates = @(201..209 | ForEach-Object { [PadUI]::Text([PadUI]::GetDlgItem($window, $_)) })
     }
     $observations.Add($snapshot)
     Write-Host ('PAD STATE: ' + ($snapshot | ConvertTo-Json -Compress))
@@ -287,7 +287,7 @@ try {
     Record-PadState 'Pani default before selection'
     $candidate = [IntPtr]::Zero
     Wait-For {
-        foreach ($id in 201..203) {
+        foreach ($id in 201..209) {
             $button = [PadUI]::GetDlgItem($window, $id)
             if ([PadUI]::CandidateText($button) -eq 'पानी') { $script:candidate = $button; return $true }
         }
@@ -299,7 +299,7 @@ try {
     Record-PadState 'Pani alternative selected'
     $candidate = [IntPtr]::Zero
     Wait-For {
-        foreach ($id in 201..203) {
+        foreach ($id in 201..209) {
             $button = [PadUI]::GetDlgItem($window, $id)
             if ([PadUI]::CandidateText($button) -eq 'pani') { $script:candidate = $button; return $true }
         }
