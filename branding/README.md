@@ -30,7 +30,7 @@ Generated using the built-in imagegen tool. The full prompts are recorded in [lo
 
 The current app labels, source namespaces, build products, setup instructions, and project documents use NepType. The language corpus retains ordinary Nepali words and Roman transliterations.
 
-Pre-rebrand source backups, compiled previews, and screenshots are preserved outside the project at `/Users/anupdhakal/Desktop/apps/nepali-keyboard-archives/pre-neptype-2026-11-01`. The backup includes a file-change and path-rename manifest. Rebuilt previews belong in `build/`; new verification evidence belongs in `evidence/`.
+Pre-rebrand source backups, compiled previews, and screenshots are preserved in a private archive outside the repository (`nepali-keyboard-archives/pre-neptype-2026-11-01`). The backup includes a file-change and path-rename manifest. Rebuilt previews belong in `build/`; new verification evidence belongs in `evidence/`.
 
 Historical evaluation results retain their original measured values and digest values. Namespace paths were updated for navigation; those historical digests describe the source at measurement time and are not a checksum of the rebranded source. New verification results must be distinguished from those historical measurements. The portable-core source manifest was refreshed for the current snapshot.
 
