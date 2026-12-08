@@ -142,6 +142,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var statusItem: NSStatusItem?
     var statusLanguageItem: NSMenuItem?
     var updater: AppUpdater?
+    /// Last known Open at Login state. Menu validation runs on every keyboard
+    /// shortcut, and asking ServiceManagement there can stall key handling.
+    var openAtLoginShown = false
+    /// Off for smoke, shortcut and benchmark runs, which never touch login items.
+    var readsLoginItemState = false
     var input: NSTextView!
     var output: InteractiveOutputTextView!
     var selectedOutputSource: WordToken?
@@ -192,6 +197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let quietStart = !testRun && LoginItem.launchedAtLogin
         if quietStart { NSApp.setActivationPolicy(.accessory) }
         updater = AppUpdater(enabled: !testRun)
+        readsLoginItemState = !testRun
+        refreshOpenAtLoginShown()
         makeMenu()
         makeWindow()
         makeStatusMenu()
@@ -256,6 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         guard !LoginItem.isEnabled else { return }
         do { try LoginItem.set(true) }
         catch { NSLog("NepType could not turn on Open at Login: %@", error.localizedDescription) }
+        refreshOpenAtLoginShown()
     }
     static let openAtLoginOfferedKey = "neptypeOpenAtLoginOffered"
 
@@ -623,8 +631,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         setOpenAtLogin(!LoginItem.isEnabled)
     }
 
+    /// Reads the login item state once, outside menu validation.
+    func refreshOpenAtLoginShown() {
+        openAtLoginShown = readsLoginItemState && LoginItem.isSupported && LoginItem.isEnabled
+    }
+
+    // Catch changes made in System Settings › Login Items while NepType was in the background.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        refreshOpenAtLoginShown()
+    }
+
     /// Turns the login item on or off, explaining any step macOS leaves to the user.
     func setOpenAtLogin(_ enabled: Bool) {
+        defer { refreshOpenAtLoginShown() }
         do {
             try LoginItem.set(enabled)
             if enabled, LoginItem.needsApproval {
@@ -1070,7 +1089,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleOpenAtLogin(_:)) {
-            item.state = LoginItem.isEnabled ? .on : .off
+            item.state = openAtLoginShown ? .on : .off
             return true
         }
         guard item.action == #selector(candidateAction(_:)) else { return true }
