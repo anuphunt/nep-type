@@ -151,7 +151,10 @@ function Install-Package([string]$path, [string]$label, [bool]$expectFailure = $
 $updateArguments = '/SILENT /SP- /NORESTART /RELAUNCH=1'
 function Install-Update([string]$path, [string]$label) {
     Get-Process NepType -ErrorAction SilentlyContinue | Stop-Process -Force
-    $process = Start-Process $path -ArgumentList (@($updateArguments -split ' ') + "/LOG=`"$output/$label.log`"") -Wait -PassThru
+    # Not -Wait: it also waits for descendants, and the reopened pad is one.
+    $process = Start-Process $path -ArgumentList (@($updateArguments -split ' ') + "/LOG=`"$output/$label.log`"") -PassThru
+    $null = $process.Handle # keep the handle so ExitCode is readable after exit
+    Check ($process.WaitForExit(600000)) "$label finishes"
     Check ($process.ExitCode -eq 0) "$label succeeds"
     Check ((Get-Content "$output/$label.log" -Raw) -notmatch '(?i)(raised an exception|Runtime error)') "$label has no ignored installer exceptions"
     $padPath = Join-Path $installed 'NepType.exe'
