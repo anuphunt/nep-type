@@ -152,6 +152,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var candidateNext: NSButton!
     var candidatePage = 0
     var candidatePageWord: WordToken?
+    /// Alternative index shown first, so a resize keeps the same words in view.
+    var candidateFirstIndex = 0
+    var candidatePageStarts: [Int] = [0]
+    var candidateBar: NSStackView!
+    var candidateTitles: [String] = []
+    var candidateOriginalTitle = ""
+    let candidateMeasure = CandidateChoiceButton(title: "", target: nil, action: nil)
+    /// ⌘1–⌘9: at most eight alternatives plus the original word per page.
+    static let maxCandidatesPerPage = 9
     var candidateGeneration = 0
     var status: NSTextField!
     var copyButton: CopyIconButton!
@@ -465,6 +474,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         candidateRow.setAccessibilityLabel("Word suggestions")
         let suggestions = stack([candidateRow!, candidatePageLabel!, candidatePrevious!, candidateNext!], vertical: false, spacing: 6)
         suggestions.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        candidateBar = suggestions
+        candidateMeasure.bezelStyle = .rounded; candidateMeasure.controlSize = .large
+        candidateMeasure.font = NSFont.systemFont(ofSize: 14, weight: .regular)
+        suggestions.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: suggestions, queue: .main) { [weak self] _ in
+            // Refit the row after layout settles; only rebuild if the pages change.
+            DispatchQueue.main.async {
+                guard let self, self.active != nil, !self.candidateTitles.isEmpty,
+                      self.candidatePageLayout() != self.candidatePageStarts else { return }
+                self.refreshCandidates()
+            }
+        }
 
         let (resultScroll, resultText) = textArea(editable: false, id: "nepali-output")
         output = resultText as? InteractiveOutputTextView
@@ -543,7 +564,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         previousPage.target = self; previousPage.keyEquivalentModifierMask = [.command, .option]
         let nextPage = typing.addItem(withTitle: "Next Suggestions", action: #selector(nextCandidates(_:)), keyEquivalent: "]")
         nextPage.target = self; nextPage.keyEquivalentModifierMask = [.command, .option]
-        for index in 0..<5 {
+        for index in 0..<Self.maxCandidatesPerPage {
             let item = typing.addItem(withTitle: "Choose Suggestion \(index + 1)", action: #selector(candidateAction(_:)), keyEquivalent: "\(index + 1)")
             item.target = self; item.tag = index; item.keyEquivalentModifierMask = [.command]
         }
@@ -884,7 +905,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         active = composer.engine.activeToken(in: input.string, caret: input.selectedRange().location)
         choices = []
         guard !suppressCandidateSuggestions, composer.state.language != .english, let word = active else {
-            candidatePageWord = nil; candidatePage = 0
+            candidatePageWord = nil; candidatePage = 0; candidateFirstIndex = 0
+            candidateTitles = []; candidatePageStarts = [0]
             candidatePageLabel.stringValue = ""
             candidatePrevious.isEnabled = false; candidateNext.isEnabled = false
             candidatePrevious.isHidden = true; candidateNext.isHidden = true
@@ -893,7 +915,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             candidateRow.addArrangedSubview(label(composer.state.language == .english ? "Original text" : "Select a word for suggestions.", size: 13, color: muted))
             return
         }
-        if candidatePageWord != word { candidatePageWord = word; candidatePage = 0 }
+        if candidatePageWord != word { candidatePageWord = word; candidatePage = 0; candidateFirstIndex = 0 }
         let context = composer.engine.contextChoices(in: input.string, language: composer.state.language).first { $0.token == word }
         let uncertain = context?.uncertain == true && composer.state.overrides[word.range.location] == nil
         candidateTitle.stringValue = (uncertain ? "UNSURE — CHOOSE FOR “" : "SUGGESTIONS FOR “") + word.text.uppercased() + "”"
@@ -901,10 +923,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         candidateRow.toolTip = candidateTitle.stringValue
         let all = composer.orderedCandidates(context.map { composer.engine.contextualCandidates(for: $0) } ?? composer.engine.candidates(for: word.text), for: word.text)
         let alternatives = all.filter { $0 != word.text }
-        let pageCount = max(1, (alternatives.count + 3) / 4)
-        candidatePage = min(candidatePage, pageCount - 1)
-        let start = candidatePage * 4
-        choices = Array(alternatives.dropFirst(start).prefix(4))
+        let experimental = Set(composer.engine.typoCandidates(for: word.text))
+        let aksharantar = Set(composer.engine.dictionaryCandidates(for: word.text))
+        let automaticAksharantar = composer.engine.usesAksharantarAsDefault(for: word.text) && context?.preferred == composer.engine.candidates(for: word.text).first
+        func marker(_ choice: String, first: Bool) -> String {
+            aksharantar.contains(choice) || (first && automaticAksharantar) ? " †" : (experimental.contains(choice) && choice != word.text ? " ·" : "")
+        }
+        // Fill the row as far as its width allows; page only the overflow.
+        candidateTitles = alternatives.enumerated().map { "\($1)\(marker($1, first: $0 == 0))  ⌘9" }
+        candidateOriginalTitle = "\(word.text)\(marker(word.text, first: alternatives.isEmpty))  ⌘9"
+        candidatePageStarts = candidatePageLayout()
+        let pageCount = candidatePageStarts.count
+        candidateFirstIndex = min(candidateFirstIndex, max(0, alternatives.count - 1))
+        candidatePage = candidatePageStarts.lastIndex { $0 <= candidateFirstIndex } ?? 0
+        let start = candidatePageStarts[candidatePage]
+        let end = candidatePage + 1 < pageCount ? candidatePageStarts[candidatePage + 1] : alternatives.count
+        candidateFirstIndex = start
+        choices = Array(alternatives[start..<end])
         choices.append(word.text) // original is accessible on every page
         candidatePageLabel.stringValue = pageCount > 1 ? "\(candidatePage + 1) of \(pageCount)" : ""
         candidatePageLabel.setAccessibilityValue(pageCount > 1 ? "Page \(candidatePage + 1) of \(pageCount)" : "One page")
@@ -914,11 +949,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         candidateNext.isHidden = pageCount == 1
         candidatePageLabel.isHidden = pageCount == 1
         let selected = composer.state.overrides[word.range.location] ?? context?.preferred ?? all.first
-        let experimental = Set(composer.engine.typoCandidates(for: word.text))
-        let aksharantar = Set(composer.engine.dictionaryCandidates(for: word.text))
-        let automaticAksharantar = composer.engine.usesAksharantarAsDefault(for: word.text) && context?.preferred == composer.engine.candidates(for: word.text).first
         for (index, choice) in choices.enumerated() {
-            let marker = aksharantar.contains(choice) || (candidatePage == 0 && index == 0 && automaticAksharantar) ? " †" : (experimental.contains(choice) && choice != word.text ? " ·" : "")
+            let marker = marker(choice, first: start + index == 0)
             let item = CandidateChoiceButton(title: "\(choice)\(marker)  ⌘\(index + 1)", target: self, action: #selector(candidateAction(_:)))
             item.bezelStyle = .rounded; item.controlSize = .large
             item.isBordered = false
@@ -942,17 +974,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item.setAccessibilityValue(choice == selected ? "Selected" : "Not selected")
             item.setAccessibilityHelp((uncertain ? "Spelling uncertain. " : "") + "Command \(index + 1). The choice can be undone.")
             candidateRow.addArrangedSubview(item)
-            item.widthAnchor.constraint(lessThanOrEqualTo: candidateRow.widthAnchor, multiplier: 0.18).isActive = true
         }
     }
 
+    /// Start index of each page of alternatives for the row's current width.
+    /// Every page also shows the original word, so its width is reserved.
+    func candidatePageLayout() -> [Int] {
+        guard !candidateTitles.isEmpty else { return [0] }
+        func width(_ title: String) -> CGFloat {
+            candidateMeasure.title = title
+            return ceil(candidateMeasure.intrinsicContentSize.width)
+        }
+        let widths = candidateTitles.map(width)
+        let original = width(candidateOriginalTitle)
+        var bar = candidateBar.bounds.width
+        if bar < 100 { bar = (window.contentView?.bounds.width ?? 720) - 50 }
+        let spacing: CGFloat = 6, perPage = Self.maxCandidatesPerPage - 1
+        func fits(_ slice: ArraySlice<CGFloat>, in available: CGFloat) -> Bool {
+            slice.reduce(original, +) + spacing * CGFloat(slice.count) <= available
+        }
+        if widths.count <= perPage, fits(widths[...], in: bar) { return [0] }
+        // Room for the page label and the ‹ › buttons.
+        let available = bar - (44 + 24 + 24 + spacing * 3)
+        var starts: [Int] = [], start = 0
+        while start < widths.count {
+            starts.append(start)
+            var end = start + 1
+            while end < widths.count, end - start < perPage, fits(widths[start...end], in: available) { end += 1 }
+            start = end
+        }
+        return starts
+    }
+
     @objc func previousCandidates(_ sender: Any?) {
-        guard candidatePrevious.isEnabled else { return }
-        candidatePage -= 1; refreshCandidates()
+        guard candidatePrevious.isEnabled, candidatePage > 0 else { return }
+        candidateFirstIndex = candidatePageStarts[candidatePage - 1]; refreshCandidates()
     }
     @objc func nextCandidates(_ sender: Any?) {
-        guard candidateNext.isEnabled else { return }
-        candidatePage += 1; refreshCandidates()
+        guard candidateNext.isEnabled, candidatePage + 1 < candidatePageStarts.count else { return }
+        candidateFirstIndex = candidatePageStarts[candidatePage + 1]; refreshCandidates()
     }
 
     @objc func candidateAction(_ sender: Any) {

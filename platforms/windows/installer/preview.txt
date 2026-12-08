@@ -10,7 +10,7 @@ An older per-user NepType pad must be removed from that user's Windows Apps sett
 
 Keyboard upgrades use new protected DLL folders. Apps already using an older keyboard DLL are not forcibly closed. Removal unregisters the keyboard first; locked keyboard files are removed at restart. Reinstallation uses a fresh folder so pending cleanup cannot delete the new keyboard. Keep another Windows keyboard available while switching or removing it.
 
-The pad still supports Roman input, suggestions, local draft and spelling memory, Unicode copy and saved output. Its Ctrl+1–3 shortcuts choose visible pad suggestions.
+The pad still supports Roman input, suggestions, local draft and spelling memory, Unicode copy and saved output. Its Ctrl+1–9 shortcuts choose visible pad suggestions; the row shows as many as fit the window.
 
 This preview is unsigned. No verified publisher or SmartScreen reputation is claimed. Automated Windows Server checks do not replace consumer Windows 10/11, Office/browser, accessibility, high-DPI or ARM64 testing.
 
