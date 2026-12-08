@@ -70,6 +70,10 @@ Filename: "{app}\NepType.exe"; Description: "Open NepType"; Flags: nowait postin
 const
   LegacyUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5E4BC5AE-0272-4601-9D59-3018815A456C}_is1';
   KeyboardRegistry = 'Software\Classes\CLSID\{B6A68F96-5819-4B7F-8569-A11590D12001}\InprocServer32';
+  PadWindowClass = 'NepTypePrototypeWindow';
+  PadQuitMessage = $8015; { WM_APP + 21, neptype::updater::quitMessage in pad_updater.hpp }
+  StartupRunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  StartupApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
 var
   KeyboardPending, KeyboardPrepared, KeyboardWasRegistered, KeyboardRestart, SetupFailed: Boolean;
   KeyboardToken, TemporaryHelper, RollbackHelper: String;
@@ -79,6 +83,25 @@ var
 function RelaunchAfterUpdate: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
+end;
+
+function IsWindowVisible(Wnd: HWND): BOOL;
+  external 'IsWindowVisible@user32.dll stdcall';
+
+{ A pad that Windows started at sign-in runs hidden in the notification area.
+  Ask it to exit (it saves the draft first) so its files can be replaced or
+  removed. A pad window the user has open is left alone, as before. }
+procedure CloseBackgroundPad;
+var Wnd: HWND; Tries: Integer;
+begin
+  Tries := 0;
+  Wnd := FindWindowByClassName(PadWindowClass);
+  while (Wnd <> 0) and not IsWindowVisible(Wnd) and (Tries < 50) do begin
+    PostMessage(Wnd, PadQuitMessage, 0, 0);
+    Sleep(100);
+    Tries := Tries + 1;
+    Wnd := FindWindowByClassName(PadWindowClass);
+  end;
 end;
 
 function IsFreshKeyboard: Boolean;
@@ -107,6 +130,7 @@ begin
     Result := 'An older per-user NepType typing pad is installed. Remove that copy through Windows Settings > Apps first, then run this installer again. Your draft and spelling preferences are kept in your user account. The new installer will not run a user-writable uninstaller with administrator rights.';
     Exit;
   end;
+  CloseBackgroundPad;
   ExtractTemporaryFile('NepTypeKeyboardSetup.exe');
   TemporaryHelper := ExpandConstant('{tmp}\NepTypeKeyboardSetup.exe');
   if not RunHelper(TemporaryHelper, 'probe ' + AddQuotes(ExpandConstant('{app}')), Code) or (Code <> 0) then
@@ -176,6 +200,7 @@ function InitializeUninstall: Boolean;
 var Code: Integer;
 begin
   Result := RunHelper(ExpandConstant('{app}\NepTypeKeyboardSetup.exe'), 'probe', Code) and (Code = 0);
+  if Result then CloseBackgroundPad;
   if not Result then
     SuppressibleMsgBox('Keyboard setup is missing or conflicts with another registration. Repair NepType before uninstalling; no installed files have been removed.', mbError, MB_OK, IDOK);
 end;
@@ -187,6 +212,11 @@ begin
     if not RunHelper(ExpandConstant('{app}\NepTypeKeyboardSetup.exe'), 'uninstall', Code) or ((Code <> 0) and (Code <> 3010)) then
       RaiseException('The Windows keyboard could not be unregistered. Installed files were kept. Repair NepType and try again.');
     KeyboardRestart := Code = 3010;
+  end;
+  { Start with Windows is a per-account Run entry the pad created. }
+  if CurUninstallStep = usPostUninstall then begin
+    RegDeleteValue(HKCU, StartupRunKey, 'NepType');
+    RegDeleteValue(HKCU, StartupApprovedKey, 'NepType');
   end;
 end;
 

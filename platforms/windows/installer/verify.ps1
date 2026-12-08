@@ -70,6 +70,8 @@ public static class PadUI {
     [DllImport("user32.dll")] public static extern bool EnumWindows(WindowCallback callback, IntPtr data);
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr window, WindowCallback callback, IntPtr data);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="FindWindowW")] public static extern IntPtr FindWindow(string kind, string title);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     public static IntPtr SetupDialog(int process) {
         IntPtr found = IntPtr.Zero;
         EnumWindows((window, data) => {
@@ -178,6 +180,7 @@ function Uninstall-Package([string]$label) {
     Check ($process.ExitCode -eq 0) "$label succeeds without restarting Windows automatically"
 }
 $app = $null
+$background = $null
 try {
     Check (!(Test-Path $installed)) 'Fresh machine-wide install destination'
     Check (!(Test-Path $keyboardRoot)) 'Fresh protected keyboard root'
@@ -367,7 +370,25 @@ try {
     Check ($app.WaitForExit(30000)) 'App exits cleanly'
     Check ($app.ExitCode -eq 0) 'App exit code'
     $app = $null
+    # Start with Windows: the release pad registered itself for this account.
+    $padPath = Join-Path $installed 'NepType.exe'
+    $runEntry = (Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run' -ErrorAction SilentlyContinue).NepType
+    Check ($runEntry -ieq ('"' + $padPath + '" --background')) 'Release pad starts with Windows from the installed copy'
+    # A sign-in start runs in the notification area with no window; opening
+    # NepType again shows that copy, and closing it hides it again.
+    $background = Start-Process $padPath -ArgumentList '--background' -WorkingDirectory $env:TEMP -Environment @{ LOCALAPPDATA = $stateDirectory } -PassThru
+    Wait-For { [PadUI]::FindWindow('NepTypePrototypeWindow', $null) -ne [IntPtr]::Zero } 'Background start creates the pad'
+    $padWindow = [PadUI]::FindWindow('NepTypePrototypeWindow', $null)
+    Start-Sleep -Milliseconds 500
+    Check (![PadUI]::IsWindowVisible($padWindow)) 'Background start shows no window'
+    $second = Start-Process $padPath -WorkingDirectory $env:TEMP -Environment @{ LOCALAPPDATA = $stateDirectory } -PassThru
+    Check ($second.WaitForExit(30000)) 'Opening NepType again hands over to the running pad'
+    Wait-For { [PadUI]::IsWindowVisible($padWindow) } 'Running background pad shows its window'
+    [void][PadUI]::Message($padWindow, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) # WM_CLOSE
+    Check (!$background.HasExited -and ![PadUI]::IsWindowVisible($padWindow)) 'Closing the window keeps the background pad in the notification area'
     Install-Package $installer 'same-version-reinstall'
+    Check ($background.WaitForExit(10000)) 'Installer closes the background pad before replacing files'
+    $background = $null
     Check ((Read-RegisteredKeyboard) -eq $activeKeyboard) 'Same-version reinstall reuses the intact active payload'
     Remove-Item -LiteralPath (Join-Path (Split-Path $activeKeyboard) 'NepTypeKeyboardSetup.exe') -Force
     Install-Package $installer 'repair-damaged-keyboard-generation'
@@ -380,6 +401,7 @@ try {
     [void]$app.CloseMainWindow(); Check ($app.WaitForExit(30000)) 'Reinstalled pad exits'; $app = $null
     Uninstall-Package 'uninstall-with-loaded-old-keyboard'
     Check (!(Test-Path $keyboardRegistry)) 'Uninstall removes COM registration before deleting keyboard files'
+    Check ($null -eq (Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run' -ErrorAction SilentlyContinue).NepType) 'Uninstall removes Start with Windows'
     Check (!(Test-Path $uninstallKey) -and !(Test-Path $shortcut)) 'Machine uninstall entry and shortcut removed'
     Check (!(Test-Path $installed)) 'Pad installation directory removed'
     Check (!$hold.HasExited -and (Test-Path -LiteralPath $oldKeyboard)) 'Uninstall keeps loaded DLLs without terminating their host'
@@ -413,6 +435,7 @@ try {
     if (Test-Path $aclFixture) { Remove-Item $aclFixture -Recurse -Force -ErrorAction SilentlyContinue }
     if ($hold -and !$hold.HasExited) { New-Item -ItemType File $holdStop -Force | Out-Null; if (!$hold.WaitForExit(10000)) { $hold.Kill(); $hold.WaitForExit() } }
     if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+    if ($background -and !$background.HasExited) { $background.Kill(); $background.WaitForExit() }
     $package | ConvertTo-Json | Set-Content $packagePath -Encoding utf8
     [ordered]@{
         sourceCommit = $package.sourceCommit

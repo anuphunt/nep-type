@@ -17,6 +17,9 @@
 #include <string>
 
 namespace neptype::updater {
+// Asks the pad to exit, even when it is running in the notification area
+// (where closing the window only hides it). The installer posts the same value.
+constexpr UINT quitMessage = WM_APP + 21;
 #if defined(NEPTYPE_UPDATE_FEED_URL) && defined(NEPTYPE_UPDATE_PUBLIC_KEY) \
     && defined(NEPTYPE_DISPLAY_VERSION) && defined(NEPTYPE_BUILD_VERSION)
 #define NEPTYPE_UPDATER_WIDEN2(value) L##value
@@ -37,7 +40,7 @@ template<class Function> bool resolve(HMODULE module, const char* name, Function
 inline int __cdecl canShutdown() { return TRUE; } // The draft is saved when the window closes.
 inline void __cdecl requestShutdown() {
     // Called from a WinSparkle thread after the installer has started.
-    if(HWND target=window.load()) PostMessageW(target,WM_CLOSE,0,0);
+    if(HWND target=window.load()) PostMessageW(target,quitMessage,0,0);
 }
 inline bool configured() {
     return RegGetValueW(HKEY_CURRENT_USER,registryPathW,L"CheckForUpdates",RRF_RT_REG_SZ,nullptr,nullptr,nullptr)==ERROR_SUCCESS;
