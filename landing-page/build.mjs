@@ -13,6 +13,7 @@ import {windowsDownload, windowsPage} from './windows-release.mjs';
 import {windowsAppcast, windowsAppcastPath} from './windows-appcast.mjs';
 import {downloadPage, releaseFacts, renderDownloadPage, renderHomeDownloads} from './download-page.mjs';
 import {homeHelp, typingGuide} from './typing-guide.mjs';
+import {macAppcast, macAppcastPath} from './mac-appcast.mjs';
 import {loadArticles, articlePages} from './article-content.mjs';
 const articles = await loadArticles();
 Object.assign(pages, articlePages(articles));
@@ -253,6 +254,12 @@ await writeFile(path.join(output, 'sitemap.xml'), sitemap);
 for (const locale of ['en','ne']) {
   const feed = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>NepType ${locale === 'ne' ? 'लेखहरू' : 'typing articles'}</title><link>${canonical(locale,'articles')}</link><description>${escape(pages.articles[locale].description)}</description><language>${locale}</language>${articles.slice(0,20).map(article => `<item><title>${escape(article[locale].heading)}</title><link>${canonical(locale,'articles/'+article.slug)}</link><guid isPermaLink="true">${canonical(locale,'articles/'+article.slug)}</guid><description>${escape(article[locale].description)}</description></item>`).join('')}</channel></rss>`;
   await writeFile(path.join(output,route(locale,'articles'),'feed.xml'),feed);
+}
+// Sparkle in-app update feed for the Mac app (absent until a release carries a signature).
+const appcast = macAppcast(macRelease);
+if (appcast) {
+  await mkdir(path.dirname(path.join(output, macAppcastPath)), {recursive: true});
+  await writeFile(path.join(output, macAppcastPath), appcast);
 }
 // WinSparkle in-app update feed for the Windows pad (absent until a release carries a signature).
 const windowsFeed = windowsAppcast(JSON.parse(await readFile(path.join(root, 'windows-release.json'), 'utf8')));

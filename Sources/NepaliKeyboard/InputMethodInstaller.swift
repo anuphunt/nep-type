@@ -1,3 +1,4 @@
+import AppKit
 import Carbon
 import Foundation
 
@@ -62,9 +63,48 @@ enum InputMethodInstaller {
         return destination
     }
 
-    private static func version(of bundle: Bundle) -> String {
-        let info = bundle.infoDictionary ?? [:]
-        return "\(info["CFBundleShortVersionString"] ?? "")-\(info["CFBundleVersion"] ?? "")"
+    /// True when the user already installed our keyboard and the copy bundled
+    /// in this app is a different version (for example after an app update).
+    /// Never true for a fresh Mac or a foreign bundle at our path.
+    static func needsRefresh(source: URL, directory: URL) -> Bool {
+        guard let bundled = info(source), let installed = info(installedURL(in: directory)) else { return false }
+        return version(installed) != version(bundled)
+    }
+
+    /// True when our keyboard (not a foreign bundle) is in the Input Methods folder.
+    static func isInstalled(in directory: URL) -> Bool { info(installedURL(in: directory)) != nil }
+
+    private static func installedURL(in directory: URL) -> URL {
+        directory.appendingPathComponent("NepType Input.app", isDirectory: true)
+    }
+
+    /// Reads Info.plist directly: Bundle caches it per path for the life of the process.
+    private static func info(_ app: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              plist["CFBundleIdentifier"] as? String == bundleIdentifier else { return nil }
+        return plist
+    }
+
+    /// After an app update, replace the installed keyboard with the bundled one
+    /// and restart its process so the next keystroke uses the new engine.
+    /// Only acts when the user installed the keyboard before; never enables it.
+    @discardableResult
+    static func refreshAfterAppUpdate(source: URL, directory: URL) throws -> Bool {
+        guard needsRefresh(source: source, directory: directory) else { return false }
+        let installed = try install(source: source, directory: directory)
+        for running in NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier) {
+            // The old process still runs from the trashed copy. macOS relaunches
+            // the input method from the new copy the next time it is used.
+            if !running.terminate() { running.forceTerminate() }
+        }
+        TISRegisterInputSource(installed as CFURL)
+        return true
+    }
+
+    private static func version(of bundle: Bundle) -> String { version(bundle.infoDictionary ?? [:]) }
+    private static func version(_ info: [String: Any]) -> String {
+        "\(info["CFBundleShortVersionString"] ?? "")-\(info["CFBundleVersion"] ?? "")"
     }
 
     /// Registers the installed bundle with macOS, adds it to the input menu and

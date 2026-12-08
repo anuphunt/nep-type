@@ -19,6 +19,12 @@ cp data/compiled/roman-nepali.manifest.json "$APP/Contents/Resources/Licenses/RO
 cp data/sources/AKSHARANTAR-ATTRIBUTION.txt "$APP/Contents/Resources/Licenses/AKSHARANTAR-ATTRIBUTION.txt"
 cp data/sources/GOOGLE-NE-ATTRIBUTION.txt "$APP/Contents/Resources/Licenses/GOOGLE-NE-ATTRIBUTION.txt"
 cp "$NEPTYPE_BIN_PATH/NepType" "$APP/Contents/MacOS/NepType"
+# The app links Sparkle (in-app updates) from Contents/Frameworks. ditto keeps
+# the framework's symlinks, which its code signature depends on.
+rm -rf "$APP/Contents/Frameworks"
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$NEPTYPE_BIN_PATH/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+cp "$SCRATCH/artifacts/sparkle/Sparkle/LICENSE" "$APP/Contents/Resources/Licenses/SPARKLE-LICENSE.txt"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
