@@ -1,7 +1,7 @@
 {
-  "url": "https://6af2bd949ef3390c9f380333--neptype-app.netlify.app/engine/d685bcc63b9631d189faf922c9d7285afc25bd50bc9a856059fbbc11aa846565/neptype_engine_bg.wasm.bin",
-  "compressed_sha256": "2ecd12f3f9433c0cf64d7c4d667e5818e48a3a54dad13213fd0d09f24c7ad96d",
-  "wasm_sha256": "d685bcc63b9631d189faf922c9d7285afc25bd50bc9a856059fbbc11aa846565",
-  "wasm_bytes": 288945854,
-  "pack_offset": 823373
+  "url": "https://neptype-engine.anuphunt1.workers.dev/engine/07fe4e2b81ba3f2860296a150971114f9a54d199d0265351089d088daf754652/neptype_engine_bg.wasm.bin",
+  "compressed_sha256": "9d1adc7cd267ef6c0e31d26be5a99b841707aa4c5c249dedace501de35619a02",
+  "wasm_sha256": "07fe4e2b81ba3f2860296a150971114f9a54d199d0265351089d088daf754652",
+  "wasm_bytes": 293408952,
+  "pack_offset": 2562519
 }

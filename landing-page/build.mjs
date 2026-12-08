@@ -197,7 +197,10 @@ const cdn = cdnSettings();
 if (cdn) {
   await uploadEngine({settings:cdn, assetPath, wasm, compressed});
   // Only production prunes, so a deploy preview can never delete the engine the live site uses.
-  if (production) await pruneEngine({settings:cdn, currentAssetPath:assetPath});
+  // Also keep the engine that engine/data/runtime-source.json pins: clean checkouts and Windows CI
+  // download it to recover the native dictionary pack.
+  const pinned = JSON.parse(await readFile(path.join(root, '../engine/data/runtime-source.json'), 'utf8')).url.match(/\/engine\/[0-9a-f]{64}(?=\/)/)?.[0];
+  if (production) await pruneEngine({settings:cdn, currentAssetPath:assetPath, keepAssetPaths:pinned ? [pinned] : []});
 }
 else {
   await writeFile(path.join(output, assetPath, engineFiles.wasm.name), wasm);

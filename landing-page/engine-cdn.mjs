@@ -110,12 +110,13 @@ export async function listEngineObjects({settings, fetchImpl = fetch}) {
   return objects;
 }
 
-// Deletes engine versions last uploaded more than keepDays ago, never the version being deployed.
+// Deletes engine versions last uploaded more than keepDays ago, never the version being deployed
+// or any in keepAssetPaths (the version engine/data/runtime-source.json pins for clean checkouts).
 // Age-based R2 lifecycle rules can't do this safely: they would also delete a live engine that
 // simply hasn't changed in a while. Recent versions stay so visitors mid-load on an older deploy
 // (and deploy previews) keep working.
-export async function pruneEngine({settings, currentAssetPath, keepDays = 7, now = new Date(), fetchImpl = fetch, log = console.log}) {
-  const current = currentAssetPath.replace(/^\/+/, '') + '/';
+export async function pruneEngine({settings, currentAssetPath, keepAssetPaths = [], keepDays = 7, now = new Date(), fetchImpl = fetch, log = console.log}) {
+  const keep = new Set([currentAssetPath, ...keepAssetPaths].map(assetPath => assetPath.replace(/^\/+/, '') + '/'));
   const cutoff = now.getTime() - keepDays * 86400000;
   const versions = new Map();
   for (const object of await listEngineObjects({settings, fetchImpl})) {
@@ -129,7 +130,7 @@ export async function pruneEngine({settings, currentAssetPath, keepDays = 7, now
   const credentials = {accessKeyId: settings.accessKeyId, secretAccessKey: settings.secretAccessKey};
   const deleted = [];
   for (const [version, {newest, keys}] of versions) {
-    if (version === current || newest >= cutoff) continue;
+    if (keep.has(version) || newest >= cutoff) continue;
     for (const key of keys) {
       const url = `${bucketUrl(settings)}/${encodeKey(key)}`;
       const response = await fetchImpl(url, {method: 'DELETE', headers: signS3Request({method: 'DELETE', url, payloadHash: sha256(''), ...credentials})});

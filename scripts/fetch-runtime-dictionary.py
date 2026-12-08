@@ -19,7 +19,9 @@ if not pack.exists() or hashlib.sha256(pack.read_bytes()).hexdigest() != manifes
     cache = ROOT / 'build/runtime-download'
     cache.mkdir(parents=True, exist_ok=True)
     compressed = cache / 'engine.wasm.gz'
-    with urllib.request.urlopen(source['url'], timeout=120) as response, compressed.open('wb') as output:
+    # Cloudflare (which serves the engine from R2) rejects Python's default User-Agent with error 1010.
+    request = urllib.request.Request(source['url'], headers={'User-Agent': 'neptype-runtime-fetch/1.0'})
+    with urllib.request.urlopen(request, timeout=120) as response, compressed.open('wb') as output:
         shutil.copyfileobj(response, output)
     assert hashlib.sha256(compressed.read_bytes()).hexdigest() == source['compressed_sha256'], 'Downloaded engine hash mismatch'
     wasm = gzip.decompress(compressed.read_bytes())
