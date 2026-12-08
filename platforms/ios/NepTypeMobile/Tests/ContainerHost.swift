@@ -232,8 +232,12 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 let documentFrame = document.convert(document.bounds, to: outer)
                 checks["entire_document_reachable_" + tag] = documentFrame.minY >= -1 && documentFrame.maxY <= outer.contentSize.height + 1
                 let copy = button("copy-output")!, clear = button("clear")!
-                let copyHeader = copy.superview!, clearHeader = clear.superview!
-                checks["copy_aligned_" + tag] = abs(copy.superview!.convert(copy.center, to: copyHeader).y - copyHeader.bounds.midY) <= 1 && abs(copy.superview!.convert(copy.frame, to: copyHeader).maxX - clear.frame.maxX) <= 1 && abs(clear.center.y - clearHeader.bounds.midY) <= 1
+                // Copy may sit in a share+copy group inside the output header, so compare in root coordinates:
+                // copy and clear share a right edge, and each is vertically centred in its panel header.
+                let clearHeader = clear.superview!, copyHeader = copy.superview is UIStackView && copy.superview!.superview is UIStackView ? copy.superview!.superview! : copy.superview!
+                let copyFrame = copy.convert(copy.bounds, to: root), clearFrame = clear.convert(clear.bounds, to: root)
+                let copyHeaderFrame = copyHeader.convert(copyHeader.bounds, to: root), clearHeaderFrame = clearHeader.convert(clearHeader.bounds, to: root)
+                checks["copy_aligned_" + tag] = abs(copyFrame.midY - copyHeaderFrame.midY) <= 1 && abs(copyFrame.maxX - clearFrame.maxX) <= 1 && abs(clearFrame.midY - clearHeaderFrame.midY) <= 1
             }
         }
         controller.additionalSafeAreaInsets = .zero
