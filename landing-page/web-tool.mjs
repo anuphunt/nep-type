@@ -51,7 +51,7 @@ if (pad) {
     suggestions.replaceChildren();
     if (!current.active || current.source !== input.value) { const hint = document.createElement('span'); hint.textContent = words.pick; suggestions.append(hint); return; }
     const word = current.active, identity = `${word.start}:${word.text}`;
-    if (identity !== pageWord) { pageWord = identity; page = 0; }
+    if (identity !== pageWord) { pageWord = identity; page = 0; suggestions.scrollLeft = 0; }
     const pages = Math.max(1,Math.ceil(current.candidates.filter(v=>v!==word.text).length/4)); page = Math.min(page,pages-1);
     const label = document.createElement('span'); label.textContent = word.text; label.className = 'suggestion-source'; suggestions.append(label);
     const selected = current.rendered.words.find(value=>value.start===word.start)?.value;
@@ -73,6 +73,17 @@ if (pad) {
       const counter=document.createElement('span'); counter.textContent=`${page+1} / ${pages}`; suggestions.append(counter);
     }
   }
+  // Phones (#24): the layout alone keeps input, output and suggestions short enough to fit above
+  // the keyboard. This only helps if the browser's own focus scroll left the bottom of them hidden.
+  const editors = pad.querySelector('.web-editors');
+  function revealEditors() {
+    if (!editors || !window.matchMedia('(max-width: 600px)').matches) return;
+    setTimeout(() => {
+      const visible = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      const box = editors.getBoundingClientRect();
+      if (box.bottom > visible || box.top < 0) editors.scrollIntoView({block:'start', behavior:'smooth'});
+    }, 400);
+  }
   function sourceCaret(editor = document.activeElement) {
     if (editor !== output) return input.selectionStart;
     const word = current.rendered.words.find(w=>output.selectionStart>=w.outputStart&&output.selectionStart<=w.outputEnd);
@@ -91,6 +102,8 @@ if (pad) {
       if (extra.operation) { input.value=value.source; mode.value=value.mode===2?'all':'mixed'; input.setSelectionRange(Math.min(caret,input.value.length),Math.min(caret,input.value.length)); lastKey=JSON.stringify([input.value,mode.value,input.selectionStart]); }
       beforeApply();
       output.value=value.rendered.text; copy.disabled=!output.value; setStatus('ready', words.ready); drawSuggestions();
+      // Typing at the end: keep the newest Nepali in view in the short phone output box (#24).
+      if (document.activeElement===input && input.selectionStart>=input.value.length) output.scrollTop=output.scrollHeight;
       if (!used&&input.value.trim()) { used=true;track('neptype_tool_used',{entry_method:entry}); }
       return true;
     } catch { if (generation===revision) {lastKey='';setStatus('error', words.error);} }
@@ -123,7 +136,7 @@ if (pad) {
     // IME composition and non-cancelable input must keep their normal behavior.
     if (event.cancelable && !event.isComposing && event.inputType === 'insertText' && chooseNumber(event.data, input)) event.preventDefault();
   });
-  input.addEventListener('focus',()=>load().catch(()=>{}));
+  input.addEventListener('focus',()=>{ load().catch(()=>{}); revealEditors(); });
   input.addEventListener('input',event=>{if(!event.isComposing)update();}); input.addEventListener('compositionend',()=>update());
   for (const editor of [input,output]) {
     for (const event of ['click','keyup','select']) editor.addEventListener(event,()=>{if(engine)update('typing',{caret:sourceCaret(editor)});});
