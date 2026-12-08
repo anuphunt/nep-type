@@ -422,6 +422,18 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         mode()?.sendActions(for: .touchUpInside); check("bar_tap_switches_to_all_nepali", mode()?.accessibilityValue == "All Nepali")
         size(440); capture("neptype-native-keyboard-typing-mode.png"); size(380)
         press("Switch language"); check("bar_names_english", mode()?.accessibilityValue == "English")
+        // Issue #19: English, once picked, survives a reload; the key still returns to the saved mode.
+        let reloadedEnglish = KeyboardViewController(); reloadedEnglish.loadViewIfNeeded()
+        check("english_survives_reload", find("Switch language", in: reloadedEnglish.view)?.accessibilityValue == "English")
+        find("Switch language", in: reloadedEnglish.view)?.sendActions(for: .touchUpInside)
+        check("reloaded_english_returns_to_saved_mode", find("Switch language", in: reloadedEnglish.view)?.accessibilityValue == "All Nepali")
+        let reloadedNepali = KeyboardViewController(); reloadedNepali.loadViewIfNeeded()
+        check("leaving_english_survives_reload", find("Switch language", in: reloadedNepali.view)?.accessibilityValue == "All Nepali")
+        reloadedNepali.testLiteralField = true; reloadedNepali.textDidChange(nil)
+        let afterLiteral = KeyboardViewController(); afterLiteral.loadViewIfNeeded()
+        check("literal_field_keeps_saved_language", find("Switch language", in: afterLiteral.view)?.accessibilityValue == "All Nepali")
+        // This keyboard is still in English from before the reloads.
+        check("open_keyboard_still_english", mode()?.accessibilityValue == "English")
         mode()?.sendActions(for: .touchUpInside); check("bar_english_returns_to_saved_mode", mode()?.accessibilityValue == "All Nepali")
         press("Nepali + EN"); check("menu_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN")
 
@@ -442,7 +454,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         // (simctl hands SIMCTL_CHILD_NEPTYPE_KEY_MS_BUDGET to the app as NEPTYPE_KEY_MS_BUDGET).
         let keyBudget = ProcessInfo.processInfo.environment["NEPTYPE_KEY_MS_BUDGET"].flatMap(Double.init) ?? 8
         metrics["key_ms_budget"] = keyBudget
-        check("median_key_under_8ms", metrics["key_ms_median"]! < keyBudget)
+        check("median_key_within_budget", metrics["key_ms_median"]! < keyBudget)
         let path = ProcessInfo.processInfo.environment["NEPTYPE_TEST_RESULT"] ?? NSTemporaryDirectory() + "neptype-simulator-host.json"
         let passed = results.values.allSatisfy { $0 }
         let payload: [String: Any] = ["checks": results, "count": results.count, "metrics": metrics, "passed": passed, "note": "UITextView-backed injected editor; not a system keyboard extension host"]
