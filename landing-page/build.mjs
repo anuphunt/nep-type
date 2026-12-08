@@ -10,6 +10,7 @@ import {homeTitle, homeDescriptions, labels, nepaliCopy, pages, repository} from
 import {siteConfig} from './site-config.mjs';
 import {cdnSettings, engineConfig, engineFiles, pruneEngine, uploadEngine} from './engine-cdn.mjs';
 import {windowsDownload, windowsPage} from './windows-release.mjs';
+import {windowsAppcast, windowsAppcastPath} from './windows-appcast.mjs';
 import {downloadPage, releaseFacts, renderDownloadPage, renderHomeDownloads} from './download-page.mjs';
 import {homeHelp, typingGuide} from './typing-guide.mjs';
 import {loadArticles, articlePages} from './article-content.mjs';
@@ -252,6 +253,12 @@ await writeFile(path.join(output, 'sitemap.xml'), sitemap);
 for (const locale of ['en','ne']) {
   const feed = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>NepType ${locale === 'ne' ? 'लेखहरू' : 'typing articles'}</title><link>${canonical(locale,'articles')}</link><description>${escape(pages.articles[locale].description)}</description><language>${locale}</language>${articles.slice(0,20).map(article => `<item><title>${escape(article[locale].heading)}</title><link>${canonical(locale,'articles/'+article.slug)}</link><guid isPermaLink="true">${canonical(locale,'articles/'+article.slug)}</guid><description>${escape(article[locale].description)}</description></item>`).join('')}</channel></rss>`;
   await writeFile(path.join(output,route(locale,'articles'),'feed.xml'),feed);
+}
+// WinSparkle in-app update feed for the Windows pad (absent until a release carries a signature).
+const windowsFeed = windowsAppcast(JSON.parse(await readFile(path.join(root, 'windows-release.json'), 'utf8')));
+if (windowsFeed) {
+  await mkdir(path.dirname(path.join(output, windowsAppcastPath)), {recursive: true});
+  await writeFile(path.join(output, windowsAppcastPath), windowsFeed);
 }
 // Crawlers must be allowed to fetch previews to see their noindex directive.
 await writeFile(path.join(output, 'robots.txt'), `User-agent: *\nAllow: /\n${production ? `Sitemap: ${origin}/sitemap.xml\n` : ''}`);

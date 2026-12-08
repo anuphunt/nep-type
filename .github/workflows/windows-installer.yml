@@ -43,12 +43,15 @@ jobs:
           NEPTYPE_DICTIONARY_DIR: ${{ github.workspace }}/engine/data
       - run: python portable-core/tests/conformance.py engine/target/x86_64-pc-windows-msvc/release/neptype-conformance.exe
       - run: python portable-core/tests/safety_corpus.py engine/target/x86_64-pc-windows-msvc/release/neptype-conformance.exe
-      - name: Build pad, system keyboard, native setup helper and test fixtures
+      - name: Fetch pinned WinSparkle for in-app pad updates
+        shell: pwsh
+        run: ./platforms/windows/installer/fetch-winsparkle.ps1
+      - name: Build pad (with in-app updates), system keyboard, native setup helper and test fixtures
         shell: pwsh
         run: |
           New-Item -ItemType Directory build/rust-windows -Force | Out-Null
           Copy-Item engine/target/x86_64-pc-windows-msvc/release/neptype_engine.dll build/rust-windows/NepTypeEngine.dll
-          cmake -S platforms/windows -B build/windows -A x64 "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/rust-windows"
+          cmake -S platforms/windows -B build/windows -A x64 "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/rust-windows" -DNEPTYPE_ENABLE_UPDATES=ON "-DNEPTYPE_WINSPARKLE_DLL=$pwd/build/winsparkle/WinSparkle.dll"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build/windows --config Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

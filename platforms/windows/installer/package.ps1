@@ -1,5 +1,5 @@
 param(
-    [string]$Version = '0.1.4-preview.1',
+    [string]$Version = '',
     [string]$OutputDirectory = '',
     [switch]$TestFixture,
     [switch]$TestRollback
@@ -7,6 +7,13 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($TestRollback -and !$TestFixture) { throw 'Rollback injection is only allowed in a separately marked CI test fixture.' }
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
+# The pad compares this version with the update feed, so a release installer
+# must carry exactly the version the pad was built with (installer/version.txt).
+$builtVersion = (Get-Content "$PSScriptRoot/version.txt" -Raw).Trim()
+if (!$Version) { $Version = $builtVersion }
+if (!$TestFixture -and $Version -ne $builtVersion) { throw "Release version $Version must match installer/version.txt ($builtVersion)." }
+$updates = (Get-Content "$root/build/windows/CMakeCache.txt" -ErrorAction SilentlyContinue) -contains 'NEPTYPE_ENABLE_UPDATES:BOOL=ON'
+if (!$TestFixture -and !$updates) { throw 'Release installers need in-app updates: configure CMake with -DNEPTYPE_ENABLE_UPDATES=ON.' }
 if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)-preview\.(\d+)$') { throw 'Use an immutable x.y.z-preview.n version.' }
 $numericVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$($Matches[4])"
 $output = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $root 'build/windows-installer' }
@@ -20,11 +27,14 @@ Copy-Item "$root/build/windows/Release/NepTypeKeyboardSetup.exe" $payload
 Copy-Item "$root/build/windows/Release/NepTypeTsf.dll" "$payload/keyboard"
 Copy-Item "$root/build/windows/Release/NepTypeEngine.dll" "$payload/keyboard"
 Copy-Item "$root/build/windows/Release/dictionaries" $payload -Recurse -Force
+if ($updates) { Copy-Item "$root/build/windows/Release/WinSparkle.dll" $payload }
 Copy-Item "$root/LICENSE" "$payload/LICENSE.txt"
 Copy-Item "$root/THIRD_PARTY_NOTICES.md" $payload
 Copy-Item "$PSScriptRoot/preview.txt" "$payload/README.txt"
 # Explicit payload: the pad, bounded native setup helper and actual TSF keyboard.
 $expected = @('NepType.exe', 'NepTypeEngine.dll', 'NepTypeKeyboardSetup.exe', 'keyboard', 'dictionaries', 'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'README.txt')
+# WinSparkle is loaded only by the pad; the keyboard payload below never gets it.
+if ($updates) { $expected += 'WinSparkle.dll' }
 foreach ($item in Get-ChildItem $payload) {
     if ($item.Name -notin $expected) { throw "Unexpected payload file: $($item.Name)" }
 }
@@ -57,6 +67,12 @@ $manifest = [ordered]@{
     requiresAdministrator = $true
     payloadDirectory = $payload
     testFixture = [bool]$TestFixture
+    updates = if ($updates) { [ordered]@{
+        feed = 'https://neptype.com/updates/windows/appcast.xml'
+        padVersion = $builtVersion
+        winSparkleSha256 = (Get-FileHash "$payload/WinSparkle.dll" -Algorithm SHA256).Hash.ToLowerInvariant()
+        publicKey = (Get-Content "$PSScriptRoot/update-public-key.txt" -Raw).Trim()
+    } } else { $null }
     rollbackInjection = [bool]$TestRollback
     keyboardPayload = [ordered]@{
         tsfSha256 = (Get-FileHash "$payload/keyboard/NepTypeTsf.dll" -Algorithm SHA256).Hash.ToLowerInvariant()

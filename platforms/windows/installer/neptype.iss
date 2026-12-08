@@ -52,6 +52,10 @@ Source: "{#PayloadDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignorev
 Source: "{#PayloadDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\dictionaries\*"; DestDir: "{app}\dictionaries"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#PayloadDir}\NepTypeKeyboardSetup.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete
+#if FileExists(AddBackslash(PayloadDir) + "WinSparkle.dll")
+; In-app updates for the pad only; the keyboard payload never loads it.
+Source: "{#PayloadDir}\WinSparkle.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+#endif
 
 [Icons]
 Name: "{autoprograms}\NepType"; Filename: "{app}\NepType.exe"; WorkingDir: "{app}"
@@ -69,6 +73,13 @@ const
 var
   KeyboardPending, KeyboardPrepared, KeyboardWasRegistered, KeyboardRestart, SetupFailed: Boolean;
   KeyboardToken, TemporaryHelper, RollbackHelper: String;
+
+{ The pad's in-app update runs this installer with /SILENT ... /RELAUNCH=1
+  (landing-page/windows-appcast.mjs) and closes itself; reopen it afterwards. }
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
+end;
 
 function IsFreshKeyboard: Boolean;
 begin
@@ -138,6 +149,10 @@ begin
       if not ExecAsOriginalUser(ExpandConstant('{app}\NepTypeKeyboardSetup.exe'), 'enable-user', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
         Log('The keyboard is installed. This account must add/enable it in Windows language settings.');
     end;
+    { Only after the keyboard upgrade has committed, as the signed-in user. }
+    if RelaunchAfterUpdate then
+      if not ExecAsOriginalUser(ExpandConstant('{app}\NepType.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code) then
+        Log('The updated pad could not be reopened; open NepType from Start.');
   end;
 end;
 
