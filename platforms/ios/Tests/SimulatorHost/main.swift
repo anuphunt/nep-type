@@ -310,7 +310,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testLiteralField = false; keyboard.testEditor = ViewEditor(text); secret.removeFromSuperview(); text.becomeFirstResponder()
         }
         clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("ma"); textIs("literal_field_types_letters", "ma")
-        check("literal_disables_switch", find("Switch language")?.isEnabled == false); check("literal_no_suggestions", find("Choose ma") == nil && command("All Nepali suggestions") == nil)
+        check("literal_disables_switch", find("Switch language")?.isEnabled == false); check("literal_no_suggestions", find("Choose ma") == nil && command("All Nepali") == nil)
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
         check("url_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .URL))
         check("email_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .emailAddress))
@@ -402,10 +402,28 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("stale_cursor_ignored", text.selectedRange == caret && keyboard.testHasComposition)
 
         // All Nepali
-        clear(); press("All Nepali suggestions"); check("all_nepali_on", command("All Nepali suggestions")?.1.state == .on)
+        func mode(in root: UIView = keyboard.view) -> UIButton? { descendants(root).first { $0.accessibilityIdentifier == "typing-mode" } as? UIButton }
+        clear(); check("mode_starts_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && !(mode()?.isHidden ?? true))
+        press("All Nepali"); check("all_nepali_on", command("All Nepali")?.1.state == .on && command("Nepali + EN")?.1.state == .off)
+        check("all_nepali_named_in_bar", mode()?.accessibilityValue == "All Nepali")
         var session = InputSession(); session.setLanguage(.allNepali); _ = session.append("office")
-        write("office"); press("Space"); textIs("all_nepali_space", (session.candidates.first ?? "") + " ")
-        press("Switch language"); check("all_nepali_to_english", find("Switch language")?.accessibilityValue == "English"); press("Switch language")
+        write("office"); check("mode_hidden_while_suggesting", mode()?.isHidden == true)
+        press("Space"); textIs("all_nepali_space", (session.candidates.first ?? "") + " ")
+        press("Switch language"); check("all_nepali_to_english", find("Switch language")?.accessibilityValue == "English")
+        press("Switch language"); check("english_back_to_all_nepali", find("Switch language")?.accessibilityValue == "All Nepali")
+        // A new keyboard (iOS reloads it often) starts in the mode last picked.
+        let reloaded = KeyboardViewController(); reloaded.loadViewIfNeeded()
+        check("all_nepali_survives_reload", find("Switch language", in: reloaded.view)?.accessibilityValue == "All Nepali")
+        // The mode name in the empty bar switches with one tap.
+        clear(); mode()?.sendActions(for: .touchUpInside)
+        check("bar_tap_switches_to_nepali_en", find("Switch language")?.accessibilityValue == "Nepali + EN" && mode()?.accessibilityValue == "Nepali + EN")
+        let reloadedAgain = KeyboardViewController(); reloadedAgain.loadViewIfNeeded()
+        check("nepali_en_survives_reload", find("Switch language", in: reloadedAgain.view)?.accessibilityValue == "Nepali + EN")
+        mode()?.sendActions(for: .touchUpInside); check("bar_tap_switches_to_all_nepali", mode()?.accessibilityValue == "All Nepali")
+        size(440); capture("neptype-native-keyboard-typing-mode.png"); size(380)
+        press("Switch language"); check("bar_names_english", mode()?.accessibilityValue == "English")
+        mode()?.sendActions(for: .touchUpInside); check("bar_english_returns_to_saved_mode", mode()?.accessibilityValue == "All Nepali")
+        press("Nepali + EN"); check("menu_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN")
 
         // Speed: full cost of each tap, including layout and drawing commit.
         clear(); size(393)

@@ -4690,6 +4690,59 @@
     "hajurama": [
       "हजुरआमा",
       "हजुरामा"
+    ],
+    "buda": [
+      "बुढा",
+      "बुँदा"
+    ],
+    "budo": [
+      "बुढो"
+    ],
+    "budi": [
+      "बुढी"
+    ],
+    "vidhalaya": [
+      "विद्यालय"
+    ],
+    "vidhyalaya": [
+      "विद्यालय"
+    ],
+    "bidhyalaya": [
+      "विद्यालय"
+    ],
+    "bidhalaya": [
+      "विद्यालय"
+    ],
+    "vidyalaya": [
+      "विद्यालय"
+    ],
+    "bidyalaya": [
+      "विद्यालय"
+    ],
+    "vidyalay": [
+      "विद्यालय"
+    ],
+    "tmi": [
+      "तिमी"
+    ],
+    "tmle": [
+      "तिमीले"
+    ],
+    "tmro": [
+      "तिम्रो"
+    ],
+    "tmlai": [
+      "तिमीलाई"
+    ],
+    "vai": [
+      "भाइ"
+    ],
+    "xas": [
+      "छस्"
+    ],
+    "taile": [
+      "तैँले",
+      "तैले"
     ]
   },
   "additional_provenance": {
@@ -4697,6 +4750,7 @@
     "najik": "Existing published Romanized-keyboard comparison example; preserve its short-i spelling.",
     "0.1.2": "Authored common chat spellings, number words and regular present-tense forms; checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader.",
     "2026-12-05": "kei and koi restored to the spellings in shared/fixtures/common-words.tsv (added 2026-11-29) after the trusted Wikipedia word list started putting कै and Hindi कोई first. Awaiting review by a Nepali reader. hajurama added with the spellings shared/fixtures/common-words.tsv requires, after joined endings started reading it as हजुर + मा.",
-    "audit-2026-12-05": "120 reviewed entries whose first spelling was a clear misspelling (stray visarga, abbreviation sign, or a spelling absent from Nepali Wikipedia while an ordinary reading is common), corrected by evaluation/wordlist/audit_corrections.py; old spellings kept after the new one. Listed in data/review/spelling-audit-2026-12-05.tsv. Awaiting review by a Nepali reader."
+    "audit-2026-12-05": "120 reviewed entries whose first spelling was a clear misspelling (stray visarga, abbreviation sign, or a spelling absent from Nepali Wikipedia while an ordinary reading is common), corrected by evaluation/wordlist/audit_corrections.py; old spellings kept after the new one. Listed in data/review/spelling-audit-2026-12-05.tsv. Awaiting review by a Nepali reader.",
+    "issues-8-9-2026-12-07": "Spellings reported in GitHub issues 8 and 9: buda/budo/budi as बुढा/बुढो/बुढी (बुँदा kept second), vidhalaya and its variants as विद्यालय instead of the misspelling विधालय, chat shorthand tmi/tmle/tmro/tmlai, vai for भाइ, xas for छस् and taile for तैँले (ताईले had gone first). Checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader."
   }
 }

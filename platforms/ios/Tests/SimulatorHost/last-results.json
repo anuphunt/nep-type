@@ -1,7 +1,9 @@
 {
   "checks" : {
+    "all_nepali_named_in_bar" : true,
     "all_nepali_on" : true,
     "all_nepali_space" : true,
+    "all_nepali_survives_reload" : true,
     "all_nepali_to_english" : true,
     "all_suggestions_chevron_closes_panel" : true,
     "all_suggestions_chevron_hidden_without_word" : true,
@@ -11,6 +13,10 @@
     "all_suggestions_panel_closes_after_choice" : true,
     "all_suggestions_panel_hides_keys" : true,
     "all_suggestions_panel_lists_every_suggestion" : true,
+    "bar_english_returns_to_saved_mode" : true,
+    "bar_names_english" : true,
+    "bar_tap_switches_to_all_nepali" : true,
+    "bar_tap_switches_to_nepali_en" : true,
     "bottom_row_aligned_320" : true,
     "bottom_row_aligned_393" : true,
     "bottom_row_aligned_430" : true,
@@ -61,6 +67,7 @@
     "emoji_returns_to_letters" : true,
     "engine_choice_restores_first" : true,
     "engine_default_kept_for_english" : true,
+    "english_back_to_all_nepali" : true,
     "english_delete" : true,
     "flag_inserted" : true,
     "flags_start_with_nepal" : true,
@@ -95,6 +102,10 @@
     "literal_no_suggestions" : true,
     "median_key_under_8ms" : true,
     "memory_warning_closes_emoji" : true,
+    "menu_back_to_nepali_en" : true,
+    "mode_hidden_while_suggesting" : true,
+    "mode_starts_nepali_en" : true,
+    "nepali_en_survives_reload" : true,
     "no_tones_for_smileys" : true,
     "non_ascii_symbol_accepts_word" : true,
     "normal_trait_allows_nepali" : true,
@@ -167,12 +178,12 @@
     "typing_continues_after_caret_move" : true,
     "url_trait_is_literal" : true
   },
-  "count" : 166,
+  "count" : 177,
   "metrics" : {
-    "emoji_open_ms" : 19.825917,
-    "key_ms_max" : 9.0442090000000004,
-    "key_ms_median" : 3.3247499999999999,
-    "key_ms_p95" : 4.9267089999999998
+    "emoji_open_ms" : 23.944917,
+    "key_ms_max" : 31.011875,
+    "key_ms_median" : 3.7163330000000001,
+    "key_ms_p95" : 8.3931249999999995
   },
   "note" : "UITextView-backed injected editor; not a system keyboard extension host",
   "passed" : true

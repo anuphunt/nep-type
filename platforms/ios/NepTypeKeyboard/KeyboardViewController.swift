@@ -53,7 +53,11 @@ final class KeyboardViewController: UIInputViewController {
     func testReset() { forgetComposition(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
 
     // MARK: Typing state
-    private var session = InputSession()
+    private var session: InputSession = {
+        var session = InputSession()
+        session.setLanguage(KeyboardViewController.savedNepaliMode)
+        return session
+    }()
     private var shift = Shift.automatic
     private var lastShiftTap: TimeInterval = 0
     private var page = Page.letters
@@ -81,6 +85,15 @@ final class KeyboardViewController: UIInputViewController {
         UserDefaults.standard.dictionary(forKey: Self.pendingSpellingsKey) as? [String: String] ?? [:]
     static let spellingsKey = "neptype.keyboard.spellings.v2"
     static let pendingSpellingsKey = "neptype.keyboard.spellings.pending"
+    /// Nepali + EN or All Nepali, kept until the person picks the other one. English is not kept:
+    /// the language key always comes back to this mode.
+    static let nepaliModeKey = "neptype.keyboard.nepaliMode"
+    static var savedNepaliMode: TypingLanguage {
+        UserDefaults.standard.string(forKey: nepaliModeKey) == TypingLanguage.allNepali.rawValue ? .allNepali : .nepali
+    }
+    static func modeName(_ language: TypingLanguage) -> String {
+        switch language { case .nepali: "Nepali + EN"; case .allNepali: "All Nepali"; case .english: "English" }
+    }
 
     // MARK: Ownership of the marked word
     private var editingDocument = false
@@ -99,7 +112,8 @@ final class KeyboardViewController: UIInputViewController {
     private var compactKeyboard = false
     private let predictions = UIStackView()
     private var predictionButtons: [PredictionButton] = []
-    private let languageHint = UILabel()
+    /// Shown in the suggestion bar when it has no words: the typing mode, tap to switch.
+    private let modeButton = UIButton(type: .custom)
     private let languageButton = NativeKeyButton(type: .custom)
     private let moreButton = NativeKeyButton(type: .custom)
     private(set) var candidatePanel: CandidatePanel?
@@ -253,11 +267,18 @@ final class KeyboardViewController: UIInputViewController {
             swipe.direction = direction
             predictions.addGestureRecognizer(swipe)
         }
-        languageHint.font = .systemFont(ofSize: 16)
-        languageHint.textColor = KeyboardColors.secondaryText
-        languageHint.textAlignment = .center
-        languageHint.translatesAutoresizingMaskIntoConstraints = false
-        predictions.addSubview(languageHint)
+        modeButton.titleLabel?.font = .systemFont(ofSize: 16)
+        modeButton.setTitleColor(KeyboardColors.secondaryText, for: .normal)
+        modeButton.setImage(UIImage(systemName: "arrow.left.arrow.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .medium)), for: .normal)
+        modeButton.tintColor = KeyboardColors.secondaryText
+        modeButton.semanticContentAttribute = .forceRightToLeft
+        modeButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        modeButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 22)
+        modeButton.accessibilityLabel = "Typing mode"
+        modeButton.accessibilityIdentifier = "typing-mode"
+        modeButton.addTarget(self, action: #selector(switchModeFromBar(_:)), for: .touchUpInside)
+        modeButton.translatesAutoresizingMaskIntoConstraints = false
+        predictions.addSubview(modeButton)
         bar.addArrangedSubview(predictions)
 
         style(moreButton, title: "", label: "Show all suggestions")
@@ -287,8 +308,9 @@ final class KeyboardViewController: UIInputViewController {
             bar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6.5),
             bar.topAnchor.constraint(equalTo: view.topAnchor),
             barHeight,
-            languageHint.centerXAnchor.constraint(equalTo: predictions.centerXAnchor),
-            languageHint.centerYAnchor.constraint(equalTo: predictions.centerYAnchor)
+            modeButton.centerXAnchor.constraint(equalTo: predictions.centerXAnchor),
+            modeButton.topAnchor.constraint(equalTo: predictions.topAnchor),
+            modeButton.bottomAnchor.constraint(equalTo: predictions.bottomAnchor)
         ])
         grid.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(grid)
@@ -437,7 +459,7 @@ final class KeyboardViewController: UIInputViewController {
         updateBar(literal: literal)
         updatePage()
         updateCase()
-        let indicator = literal || session.language == .english ? "EN" : "ने"
+        let indicator = literal || session.language == .english ? "EN" : session.language == .allNepali ? "ने" : "ने+EN"
         if spaceIndicator.text != indicator { spaceIndicator.text = indicator }
     }
 
@@ -454,11 +476,18 @@ final class KeyboardViewController: UIInputViewController {
             let value = values[index]
             button.show(value, selected: value == accepted, original: value == original)
         }
-        languageHint.isHidden = !values.isEmpty
+        modeButton.isHidden = !values.isEmpty
         updateAllSuggestions(literal: literal)
-        let hint = literal || session.language == .english ? "English" : "नेपाली"
-        if languageHint.text != hint { languageHint.text = hint }
-        let state = literal ? "Literal field" : (session.language == .english ? "English" : (session.language == .allNepali ? "All Nepali" : "Nepali"))
+        let mode = literal ? "English" : Self.modeName(session.language)
+        if modeButton.currentTitle != mode {
+            modeButton.setTitle(mode, for: .normal)
+            modeButton.accessibilityValue = mode
+            modeButton.accessibilityHint = session.language == .english
+                ? "Switches back to " + Self.modeName(Self.savedNepaliMode)
+                : "Switches to " + Self.modeName(session.language == .allNepali ? .nepali : .allNepali)
+        }
+        if modeButton.isEnabled == literal { modeButton.isEnabled = !literal }
+        let state = literal ? "Literal field" : Self.modeName(session.language)
         if languageButton.accessibilityValue != state { languageButton.accessibilityValue = state }
         if languageButton.isEnabled == literal { languageButton.isEnabled = !literal }
         let menu = literal ? "literal" : "\(state)-\(session.isComposing)-\(session.isComposing ? candidatePageCount() : 0)-\(candidatePage)"
@@ -515,7 +544,10 @@ final class KeyboardViewController: UIInputViewController {
         }
         var actions: [UIMenuElement] = []
         if !session.isComposing {
-            actions.append(action("All Nepali suggestions", state: session.language == .allNepali ? .on : .off) { $0.toggleAllNepali() })
+            actions.append(action("Nepali + EN", state: session.language == .nepali ? .on : .off,
+                                  subtitle: "Nepali, English words stay English") { $0.setNepaliMode(.nepali) })
+            actions.append(action("All Nepali", state: session.language == .allNepali ? .on : .off,
+                                  subtitle: "Every word in Nepali") { $0.setNepaliMode(.allNepali) })
             actions.append(action("Move cursor left") { $0.moveCursor(-1) })
             actions.append(action("Move cursor right") { $0.moveCursor(1) })
         } else if candidatePageCount() > 1 {
@@ -1028,15 +1060,29 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func toggleLanguage(_ sender: UIButton) {
         guard !literalField else { return }
         commitAccepted(keepContext: false)
-        session.setLanguage(session.language == .english ? .nepali : .english)
+        session.setLanguage(session.language == .english ? Self.savedNepaliMode : .english)
         updateKeyboard()
-        announce(session.language == .nepali ? "Nepali" : "English")
+        announce(Self.modeName(session.language))
     }
-    private func toggleAllNepali() {
-        guard !session.isComposing else { return }
-        session.setLanguage(session.language == .allNepali ? .nepali : .allNepali)
+    /// The mode name in the empty suggestion bar: English goes back to the saved Nepali mode;
+    /// otherwise it swaps Nepali + EN and All Nepali.
+    @objc private func switchModeFromBar(_ sender: UIButton) {
+        guard !literalField, !session.isComposing else { return }
+        if session.language == .english {
+            session.setLanguage(Self.savedNepaliMode)
+            updateKeyboard()
+            announce(Self.modeName(session.language))
+        } else {
+            setNepaliMode(session.language == .allNepali ? .nepali : .allNepali)
+        }
+    }
+    /// Picks Nepali + EN or All Nepali and keeps it across apps and keyboard reloads.
+    private func setNepaliMode(_ mode: TypingLanguage) {
+        guard mode != .english, !session.isComposing else { return }
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey)
+        session.setLanguage(mode)
         updateKeyboard()
-        announce(session.language == .allNepali ? "All Nepali suggestions" : "Nepali suggestions")
+        announce(Self.modeName(mode))
     }
     private func announce(_ text: String) {
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: text) }
