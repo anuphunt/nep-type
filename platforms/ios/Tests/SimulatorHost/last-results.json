@@ -69,6 +69,7 @@
     "engine_default_kept_for_english" : true,
     "english_back_to_all_nepali" : true,
     "english_delete" : true,
+    "english_survives_reload" : true,
     "flag_inserted" : true,
     "flags_start_with_nepal" : true,
     "full_stop_after_english" : true,
@@ -90,6 +91,7 @@
     "keys_wait_for_replacement" : true,
     "language_english" : true,
     "late_release_not_repeated" : true,
+    "leaving_english_survives_reload" : true,
     "letter_keys_same_width_320" : true,
     "letter_keys_same_width_393" : true,
     "letter_keys_same_width_430" : true,
@@ -98,6 +100,7 @@
     "literal_disables_switch" : true,
     "literal_field_blocks_emoji" : true,
     "literal_field_closes_emoji" : true,
+    "literal_field_keeps_saved_language" : true,
     "literal_field_types_letters" : true,
     "literal_no_suggestions" : true,
     "median_key_under_8ms" : true,
@@ -110,6 +113,7 @@
     "non_ascii_symbol_accepts_word" : true,
     "normal_trait_allows_nepali" : true,
     "one_choice_does_not_replace_first" : true,
+    "open_keyboard_still_english" : true,
     "ordinary_delete" : true,
     "other_document_no_marked_write" : true,
     "other_document_old_text_kept" : true,
@@ -129,6 +133,7 @@
     "purnabiram_typed_in_word" : true,
     "quick_space_still_types" : true,
     "recents_shown" : true,
+    "reloaded_english_returns_to_saved_mode" : true,
     "return_inserts_top_suggestion" : true,
     "roman_is_one_tap" : true,
     "roman_marked" : true,
@@ -178,12 +183,13 @@
     "typing_continues_after_caret_move" : true,
     "url_trait_is_literal" : true
   },
-  "count" : 177,
+  "count" : 182,
   "metrics" : {
-    "emoji_open_ms" : 23.944917,
-    "key_ms_max" : 31.011875,
-    "key_ms_median" : 3.7163330000000001,
-    "key_ms_p95" : 8.3931249999999995
+    "emoji_open_ms" : 19.770333000000001,
+    "key_ms_budget" : 8,
+    "key_ms_max" : 6.4687089999999996,
+    "key_ms_median" : 2.9912920000000001,
+    "key_ms_p95" : 4.6019579999999998
   },
   "note" : "UITextView-backed injected editor; not a system keyboard extension host",
   "passed" : true

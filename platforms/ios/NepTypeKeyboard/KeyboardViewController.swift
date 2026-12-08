@@ -55,7 +55,7 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: Typing state
     private var session: InputSession = {
         var session = InputSession()
-        session.setLanguage(KeyboardViewController.savedNepaliMode)
+        session.setLanguage(KeyboardViewController.savedLanguage)
         return session
     }()
     private var shift = Shift.automatic
@@ -85,11 +85,22 @@ final class KeyboardViewController: UIInputViewController {
         UserDefaults.standard.dictionary(forKey: Self.pendingSpellingsKey) as? [String: String] ?? [:]
     static let spellingsKey = "neptype.keyboard.spellings.v2"
     static let pendingSpellingsKey = "neptype.keyboard.spellings.pending"
-    /// Nepali + EN or All Nepali, kept until the person picks the other one. English is not kept:
-    /// the language key always comes back to this mode.
+    /// Nepali + EN or All Nepali, kept until the person picks the other one. The language key
+    /// always comes back from English to this mode.
     static let nepaliModeKey = "neptype.keyboard.nepaliMode"
     static var savedNepaliMode: TypingLanguage {
         UserDefaults.standard.string(forKey: nepaliModeKey) == TypingLanguage.allNepali.rawValue ? .allNepali : .nepali
+    }
+    /// Whether the person last chose English. iOS reloads the keyboard often, so a new keyboard
+    /// starts in the language last picked (issue #19). Literal fields never change it.
+    static let englishKey = "neptype.keyboard.english"
+    static var savedLanguage: TypingLanguage {
+        UserDefaults.standard.bool(forKey: englishKey) ? .english : savedNepaliMode
+    }
+    /// Sets the language the person picked and keeps it for the next keyboard.
+    private func chooseLanguage(_ language: TypingLanguage) {
+        session.setLanguage(language)
+        UserDefaults.standard.set(language == .english, forKey: Self.englishKey)
     }
     static func modeName(_ language: TypingLanguage) -> String {
         switch language { case .nepali: "Nepali + EN"; case .allNepali: "All Nepali"; case .english: "English" }
@@ -1060,7 +1071,7 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func toggleLanguage(_ sender: UIButton) {
         guard !literalField else { return }
         commitAccepted(keepContext: false)
-        session.setLanguage(session.language == .english ? Self.savedNepaliMode : .english)
+        chooseLanguage(session.language == .english ? Self.savedNepaliMode : .english)
         updateKeyboard()
         announce(Self.modeName(session.language))
     }
@@ -1069,7 +1080,7 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func switchModeFromBar(_ sender: UIButton) {
         guard !literalField, !session.isComposing else { return }
         if session.language == .english {
-            session.setLanguage(Self.savedNepaliMode)
+            chooseLanguage(Self.savedNepaliMode)
             updateKeyboard()
             announce(Self.modeName(session.language))
         } else {
@@ -1080,7 +1091,7 @@ final class KeyboardViewController: UIInputViewController {
     private func setNepaliMode(_ mode: TypingLanguage) {
         guard mode != .english, !session.isComposing else { return }
         UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey)
-        session.setLanguage(mode)
+        chooseLanguage(mode)
         updateKeyboard()
         announce(Self.modeName(mode))
     }
