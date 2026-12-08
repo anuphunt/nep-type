@@ -76,6 +76,8 @@ function localize(html, locale, slug = '') {
     .replaceAll('Skip to content', 'मुख्य सामग्रीमा जानुहोस्')
     .replaceAll('aria-label="Main navigation"', 'aria-label="मुख्य नेभिगेसन"')
     .replaceAll('aria-label="Spelling suggestions"', 'aria-label="हिज्जेका सुझाव"')
+    .replaceAll('aria-label="Copy text" title="Copy text"', 'aria-label="पाठ कपी गर्नुहोस्" title="पाठ कपी गर्नुहोस्"')
+    .replaceAll('aria-label="Share text" title="Share text"', 'aria-label="पाठ सेयर गर्नुहोस्" title="पाठ सेयर गर्नुहोस्"')
     .replaceAll('aria-label="Platform availability"', 'aria-label="प्लेटफर्मको उपलब्धता"')
     .replaceAll('aria-label="NepType on Mac"', 'aria-label="Mac मा NepType"')
     .replaceAll('aria-label="Choose the meaning of pani"', 'aria-label="pani को हिज्जे रोज्नुहोस्"')

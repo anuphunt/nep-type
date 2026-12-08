@@ -117,6 +117,13 @@ test('production pages expose unique crawlable content, correct locales and vali
   for (const pathname of ['/','/ne/']) {
     const html = documents.get(pathname), locale = pathname === '/' ? 'en' : 'ne';
     assert.equal(matches(html, /id="web-input"/g).length,1);
+    // iOS Safari autocorrects Roman Nepali (bholi -> Holi) unless autocorrect is off (#24).
+    assert.match(html, /<textarea id="web-input"[^>]*autocorrect="off"[^>]*spellcheck="false"/);
+    // Output actions are icons like the iPhone app: share (shown only where supported) then copy, with localized labels.
+    const copyLabel = locale === 'ne' ? 'पाठ कपी गर्नुहोस्' : 'Copy text', shareLabel = locale === 'ne' ? 'पाठ सेयर गर्नुहोस्' : 'Share text';
+    assert.ok(html.includes(`id="web-share" class="web-icon-button" disabled hidden aria-label="${shareLabel}"`), `${pathname}: share icon`);
+    assert.ok(html.includes(`id="web-copy" class="web-icon-button" disabled aria-label="${copyLabel}"`), `${pathname}: copy icon`);
+    assert.ok(html.indexOf('id="web-share"') < html.indexOf('id="web-copy"'));
     assert.ok(html.indexOf('id="web-pad"') < html.indexOf('id="downloads"'));
     assert.ok(!html.includes('class="hero-visual"'));
     assert.ok(!html.includes('<!-- HOME_DOWNLOADS -->'));

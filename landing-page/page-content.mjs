@@ -32,7 +32,7 @@ export const nepaliCopy = {
   footerTagline: 'नेपाली लेख्ने प्याड।',
   tryLink: 'नेपाली टाइप गर्नुहोस्', tryTitle: 'रोमनबाट नेपाली टाइपिङ प्याड।', tryDescription: 'namaste लेख्दा नमस्ते आउँछ। पाठ यही उपकरणमा प्रशोधन हुन्छ। खाता चाहिँदैन।',
   webShortcutHelp: 'शब्द छानेर चाहिएको सुझाव थिच्नुहोस्। कम्प्युटरमा Option/Alt र सुझावको नम्बर थिच्न सक्नुहुन्छ।',
-  webModeLabel: 'लेखाइको मोड', webExample: 'उदाहरण हेर्नुहोस्', webInputLabel: 'रोमन लेखाइ', webOutputLabel: 'नेपाली लेखाइ', webClear: 'खाली गर्नुहोस्', webCopy: 'पाठ कपी गर्नुहोस्', webSuggestions: 'अर्को हिज्जे हेर्न शब्द छान्नुहोस्।', webLocal: 'उपकरणमै प्रशोधन', webReady: 'तपाईंको लेखाइ यही ब्राउजरमा रहन्छ।'
+  webModeLabel: 'लेखाइको मोड', webExample: 'उदाहरण हेर्नुहोस्', webInputLabel: 'रोमन लेखाइ', webOutputLabel: 'नेपाली लेखाइ', webClear: 'खाली गर्नुहोस्', webSuggestions: 'अर्को हिज्जे हेर्न शब्द छान्नुहोस्।', webLocal: 'उपकरणमै प्रशोधन', webReady: 'तपाईंको लेखाइ यही ब्राउजरमा रहन्छ।'
 };
 
 export const labels = {
