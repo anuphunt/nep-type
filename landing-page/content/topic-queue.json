@@ -461,6 +461,37 @@
       ],
       "evidenceNote": "Added and validated 2026-11-21 after phone (device-gated) and copy-troubleshooting (overlap) were skipped again: the November 1 export has several alphabet/letter keyboard searches (nepali alphabet in keyboard, nepali letter in keyboard, nepali alphabet keyboard, all nepali alphabet; not summed), and no existing page shows what the output mode does to single syllables. Twenty-seven current-engine checks plus real-pad suggestion picks in both locales. A word-per-letter chart was rejected because several whole-word results were poor (gai, topi, jahaj, machha).",
       "articleSlug": "type-single-nepali-letters-roman-input"
+    },
+    {
+      "id": "nepali-chat-spellings",
+      "status": "published",
+      "query": "type Nepali with chat spellings like xa for छ",
+      "title": "Type Nepali the way you chat: xa, tmi and vai in Roman input",
+      "intent": "Type chat-style Roman Nepali (x for छ, tmi, v for भ) and fix the shortcuts that come out wrong before sending",
+      "angle": "Engine-checked chat shorthand after the December 7 x-as-छ change, with the repairs for spellings that still fail (hjr, vok, vetaula, jam, garxas, khayau). No autocorrect or chat-app integration claimed.",
+      "overlapBoundary": "Chat shorthand only. English words and names stay on the mixed-language page, आ length on the aa page, । on the full stop page; WhatsApp line breaks stay with the held nepali-whatsapp-web topic.",
+      "keywordEvidence": [
+        {
+          "provider": "Google Ads Keyword Planner",
+          "keyword": "nepali typing in messenger",
+          "averageMonthlySearches": "10 – 100",
+          "location": "Nepal",
+          "language": "English",
+          "period": "2025-11-01/2026-10-31",
+          "note": "Displayed range in the December 2 refresh. Related chat-app intent, not a volume for the exact primary query, which is unmeasured. Not summed with the next row."
+        },
+        {
+          "provider": "Google Ads Keyword Planner",
+          "keyword": "nepali type for facebook",
+          "averageMonthlySearches": "10 – 100",
+          "location": "Nepal",
+          "language": "English",
+          "period": "2025-11-01/2026-10-31",
+          "note": "Displayed range in the December 2 refresh. Related, not exact."
+        }
+      ],
+      "evidenceNote": "Added and validated 2026-12-08 when no eligible topic remained and the handoff had no proposal: GitHub issue #9 (outside user, 2026-12-07) is a screenshot of chat input (k xa, xas, vai, tmle, vidhalaya) coming out wrong, and the December 7 engine change made x before a vowel read as छ. No existing page covers chat shorthand. Demand is sparse (two related 10 – 100 Keyword Planner rows, no Search Console row). 29 current-engine checks plus real-pad picks in both locales.",
+      "articleSlug": "type-nepali-chat-spellings-roman-input"
     }
   ],
   "researchFile": "research/2026-12-02-keywords.json",

@@ -1,0 +1,632 @@
+{
+  "slug": "type-nepali-chat-spellings-roman-input",
+  "topicId": "nepali-chat-spellings",
+  "status": "published",
+  "published": "2026-12-08",
+  "primaryQuery": "type Nepali with chat spellings like xa for छ",
+  "searchIntent": "Type Nepali the way it is written in chat (x for छ, tmi for तिमी, v for भ) and know which shortcuts the pad reads correctly and which need a fuller spelling or a suggestion pick before the message is sent.",
+  "originalValue": "Current-engine results for chat Roman Nepali after the December 7 engine change (origin/main 2b4dd4e): x before a vowel at a word start or after a consonant gives छ (k xa?, xaina, xito, aauxu, hunuhunxa) while x between vowels does not (taxi, ट्याक्सी in All Nepali); tmi, tmro and tmle are known but hjr gives ह्ज्र; v gives भ only in known words (vai, vayo) and वोक/वेतौल elsewhere, with the bh repairs; jam stays English in Nepali + EN (repair: pick जाम or type jaam); garxas loses its final ् (repair: pick गर्छस् or type garchhas); khayau gives खयौ (repair: khaayau). Every example and repair was typed key by key in the built pad in both locales with Copy and clipboard readback, and the two picks were made in the suggestion bar. No autocorrect, chat-app integration or complete shorthand coverage is claimed.",
+  "overlapReview": "No published page covers chat spellings. The Romanized-keyboard article compares a fixed layout with phonetic typing; the mixed-language article covers English words and names staying Roman (mummy is mentioned here only for its mode difference and linked there); the aa article covers आ length (khaayau is linked there, not explained again); the practice article uses full spellings (chha, bhayo). The full stop article owns ।. The typing guide's homepage examples also use chha. This page is limited to chat shorthand: x for छ, dropped vowels (tmi, hjr) and v for भ, plus the repairs for results that come out wrong. The held nepali-whatsapp-web topic (line breaks) stays separate.",
+  "keywordEvidence": {
+    "measured": true,
+    "researchFile": "research/2026-12-02-keywords.json",
+    "note": "Related terms only. The December 2 Keyword Planner refresh (Google, Nepal, English, November 2025–October 2026, 393 ideas; raw export evidence/seo/2026-12-02/keyword-planner-nepal-2026-12-02.txt) displays 10 – 100 average monthly searches for 'nepali typing in messenger' and 10 – 100 for 'nepali type for facebook' (not summed; Ads competition is not organic difficulty). They show people typing Nepali for chat apps, not demand for the exact primary query, which is unmeasured. Search Console (Nov 9–Dec 6, 81 query rows) has no chat or x/छ query. The main evidence is a sourced reader report: GitHub issue #9 (an outside user, 2026-12-07) shows a screenshot of chat input such as k xa, xas, vai, kay ha, tmle and vidhalaya coming out wrong before the December 7 engine change. Sparse demand; labelled as such."
+  },
+  "research": [
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/9",
+      "checked": "2026-12-08",
+      "note": "Reader report 'Typing problem:' by an outside GitHub user, 2026-12-07, closed. Its screenshot (read in this run) shows the browser pad with chat-style input: k xa mero vai bhai sanchai xas chas khaish khayesh ,kay ha , vidhalaya , jam hed ghumna ,neptype , taile, huhu , tmle maya mareu, and the old output (क्सस for xas, विधालय, त्म्ले). This is the reader question behind the page. The same input now gives के छ मेरो भाइ भाइ सन्चै छस् … , विद्यालय , jam … , तिमीले माया मरेउ in Nepali + EN; kay ha still gives के ha and neptype gives नेप्त्य्पे."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/commit/2f92ebb09dfb520bcfbeb1e6d7b20594939e97be",
+      "checked": "2026-12-08",
+      "note": "Engine change 'Read chat x as छ and fix spellings from issues 8 and 9' (2026-12-07): x before a vowel at the start of a word or after a consonant reads as छ; between vowels it stays क्स (taxi, dixon). Read to state the rule; every result on the page was then checked against the engine built from origin/main 2b4dd4e rather than taken from the commit message."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/commit/1176fbdecd161caee5f451f4e28a00bbe2a73b59",
+      "checked": "2026-12-08",
+      "note": "Same-day change: common chat loanwords keep English in Nepali + EN and get the usual Nepali spelling in All Nepali (mummy → मम्मी); the web pad labels the original word 'as typed'. Supports the mummy line only."
+    },
+    {
+      "url": "https://neptype.com/",
+      "checked": "2026-12-08",
+      "note": "Shared Rust/Wasm engine from origin/main 2b4dd4e (dictionary id 77fb2c90…, local wasm sha256 81f54de3…) verifies every displayed pair and every result quoted in prose (27 render checks and 2 candidate checks). The built pad was driven in Chrome in both locales: every mode-0 check typed key by key, output read, Copy clicked and the clipboard read back; in the suggestion bar, jam (in la jam.) offered जाम and picking it gave ल जाम।, and garxas (in k garxas?) offered गर्छस् and picking it gave के गर्छस्?. Probe results not used: kay ha → के ha; khaish/khayesh garbled; janxe → जान्छ; pathau → पठाउ; vetaula suggestions include भेटौला but not भेटौँला."
+    }
+  ],
+  "exampleContexts": [
+    "asking how someone is",
+    "cold weather",
+    "coming home soon",
+    "taxi ride",
+    "sister's wedding date",
+    "visiting a friend tomorrow",
+    "grandmother's health",
+    "younger brother home",
+    "mother cooking momo",
+    "hunger",
+    "see you again",
+    "let's go out",
+    "asking what someone is doing",
+    "asking whether someone has eaten"
+  ],
+  "checks": [
+    {
+      "request": {
+        "op": "render",
+        "source": "k xa?",
+        "mode": 0
+      },
+      "expectedText": "के छ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "malai thaha xaina.",
+        "mode": 0
+      },
+      "expectedText": "मलाई थाहा छैन।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aaja ta jado xa.",
+        "mode": 0
+      },
+      "expectedText": "आज त जाडो छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xito ghar aau.",
+        "mode": 0
+      },
+      "expectedText": "छिटो घर आऊ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "taxi ma aaudai xu.",
+        "mode": 0
+      },
+      "expectedText": "taxi मा आउँदै छु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tmi kaha xau?",
+        "mode": 0
+      },
+      "expectedText": "तिमी कहाँ छौ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tmro didi ko bihe kahile ho?",
+        "mode": 0
+      },
+      "expectedText": "तिम्रो दिदी को बिहे कहिले हो?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bholi tmro ghar aauxu.",
+        "mode": 0
+      },
+      "expectedText": "भोलि तिम्रो घर आउँछु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hjr",
+        "mode": 0
+      },
+      "expectedText": "ह्ज्र"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hajuraama sanchai hunuhunxa?",
+        "mode": 0
+      },
+      "expectedText": "हजुरआमा सन्चै हुनुहुन्छ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vai ghar aayo.",
+        "mode": 0
+      },
+      "expectedText": "भाइ घर आयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mummy le momo pakaunu vayo.",
+        "mode": 0
+      },
+      "expectedText": "mummy ले मोमो पकाउनु भयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vok lagyo.",
+        "mode": 0
+      },
+      "expectedText": "वोक लाग्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bhok lagyo.",
+        "mode": 0
+      },
+      "expectedText": "भोक लाग्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pheri vetaula.",
+        "mode": 0
+      },
+      "expectedText": "फेरि वेतौल।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pheri bhetaula.",
+        "mode": 0
+      },
+      "expectedText": "फेरि भेटौँला।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "la jam.",
+        "mode": 0
+      },
+      "expectedText": "ल jam।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "la jaam.",
+        "mode": 0
+      },
+      "expectedText": "ल जाम।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "k garxas?",
+        "mode": 0
+      },
+      "expectedText": "के गर्छस?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "k garchhas?",
+        "mode": 0
+      },
+      "expectedText": "के गर्छस्?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "khana khayau?",
+        "mode": 0
+      },
+      "expectedText": "खाना खयौ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "khana khaayau?",
+        "mode": 0
+      },
+      "expectedText": "खाना खायौ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "k chha?",
+        "mode": 0
+      },
+      "expectedText": "के छ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "taxi ma aaudai xu.",
+        "mode": 2
+      },
+      "expectedText": "ट्याक्सी मा आउँदै छु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mummy le momo pakaunu vayo.",
+        "mode": 2
+      },
+      "expectedText": "मम्मी ले मोमो पकाउनु भयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "k",
+        "mode": 0
+      },
+      "expectedText": "के"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tmle",
+        "mode": 0
+      },
+      "expectedText": "तिमीले"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "jam"
+      },
+      "includes": [
+        "जाम"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "garxas"
+      },
+      "includes": [
+        "गर्छस्"
+      ]
+    }
+  ],
+  "en": {
+    "title": "Chat-style Roman Nepali: x for छ, tmi and vai | NepType",
+    "heading": "Type Nepali the way you chat: xa, tmi and vai in Roman input",
+    "description": "NepType reads chat spellings such as k xa, tmi kaha xau and vai ghar aayo. Some shortcuts (hjr, vok, jam) still need a fuller spelling or a suggestion pick before you send.",
+    "sections": [
+      [
+        "Type x for छ",
+        "In chat, छ is often written as x: xa, xaina, xito. NepType reads x as छ when a vowel follows it at the start of a word or after a consonant. k xa? gives के छ? and malai thaha xaina. gives मलाई थाहा छैन।. The longer spelling works too: k chha? also gives के छ?. An x between two vowels keeps its English sound. taxi ma aaudai xu. gave taxi मा आउँदै छु। in Nepali + EN and ट्याक्सी मा आउँदै छु। in All Nepali.",
+        {
+          "examples": [
+            [
+              "k xa?",
+              "के छ?"
+            ],
+            [
+              "malai thaha xaina.",
+              "मलाई थाहा छैन।"
+            ],
+            [
+              "aaja ta jado xa.",
+              "आज त जाडो छ।"
+            ],
+            [
+              "xito ghar aau.",
+              "छिटो घर आऊ।"
+            ],
+            [
+              "taxi ma aaudai xu.",
+              "taxi मा आउँदै छु।"
+            ]
+          ],
+          "links": [
+            [
+              "Open the typing pad",
+              "/#try"
+            ],
+            [
+              "How the full stop becomes ।",
+              "/articles/nepali-full-stop-numbers-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Short forms: tmi, tmro and tmle",
+        "Chat Nepali often drops the vowels from तिमी. The pad knows tmi, tmro and tmle: tmi kaha xau? gives तिमी कहाँ छौ? and bholi tmro ghar aauxu. gives भोलि तिम्रो घर आउँछु।. A single k gives के. Some short forms are not in its word list. hjr gave ह्ज्र, three consonants with no vowel between them. For those, type the whole word: hajuraama sanchai hunuhunxa? gives हजुरआमा सन्चै हुनुहुन्छ?.",
+        {
+          "examples": [
+            [
+              "tmi kaha xau?",
+              "तिमी कहाँ छौ?"
+            ],
+            [
+              "tmro didi ko bihe kahile ho?",
+              "तिम्रो दिदी को बिहे कहिले हो?"
+            ],
+            [
+              "bholi tmro ghar aauxu.",
+              "भोलि तिम्रो घर आउँछु।"
+            ],
+            [
+              "hjr",
+              "ह्ज्र"
+            ],
+            [
+              "hajuraama sanchai hunuhunxa?",
+              "हजुरआमा सन्चै हुनुहुन्छ?"
+            ]
+          ],
+          "links": [
+            [
+              "Suggestions and modes in the typing guide",
+              "/typing-guide/"
+            ]
+          ]
+        }
+      ],
+      [
+        "v for भ works in common words",
+        "Chat spellings also use v for भ. In words the pad knows, that gives भ: vai ghar aayo. gives भाइ घर आयो। and mummy le momo pakaunu vayo. gives mummy ले मोमो पकाउनु भयो।. Elsewhere v stays व. vok lagyo. gave वोक लाग्यो। where भोक (hunger) was meant, and pheri vetaula. gave फेरि वेतौल।. If you see व where you meant भ, retype the word with bh: bhok lagyo. gives भोक लाग्यो। and pheri bhetaula. gives फेरि भेटौँला।. The English word mummy stays in Roman letters in Nepali + EN and becomes मम्मी in All Nepali.",
+        {
+          "examples": [
+            [
+              "vai ghar aayo.",
+              "भाइ घर आयो।"
+            ],
+            [
+              "mummy le momo pakaunu vayo.",
+              "mummy ले मोमो पकाउनु भयो।"
+            ],
+            [
+              "vok lagyo.",
+              "वोक लाग्यो।"
+            ],
+            [
+              "bhok lagyo.",
+              "भोक लाग्यो।"
+            ],
+            [
+              "pheri vetaula.",
+              "फेरि वेतौल।"
+            ],
+            [
+              "pheri bhetaula.",
+              "फेरि भेटौँला।"
+            ]
+          ],
+          "links": [
+            [
+              "Keep English words in a Nepali sentence",
+              "/articles/type-nepali-and-english-together/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Fix chat words that stay English or lose a mark",
+        "Some chat words are also English words. jam, as in la jam (let's go), stays jam in Nepali + EN: la jam. gave ल jam।. Select jam and click जाम in the suggestions, or type jaam: la jaam. gives ल जाम।. A word can also come out one mark short. k garxas? gave के गर्छस? without the final ्. गर्छस् is among the suggestions for garxas, and k garchhas? gives के गर्छस्? straight away. khana khayau? gave खाना खयौ?; khaayau gives खाना खायौ?.",
+        {
+          "examples": [
+            [
+              "la jam.",
+              "ल jam।"
+            ],
+            [
+              "la jaam.",
+              "ल जाम।"
+            ],
+            [
+              "k garxas?",
+              "के गर्छस?"
+            ],
+            [
+              "k garchhas?",
+              "के गर्छस्?"
+            ],
+            [
+              "khana khayau?",
+              "खाना खयौ?"
+            ],
+            [
+              "khana khaayau?",
+              "खाना खायौ?"
+            ]
+          ],
+          "links": [
+            [
+              "When to type aa for आ",
+              "/articles/nepali-aa-long-vowel-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Read the message before you send it",
+        "Copy the Nepali with the copy button at the top of the Nepali box and paste it into your chat app. The pad does not send messages. Before you send, read the Nepali once for words that look nearly right, such as वोक or खयौ. To see other spellings for a word, select it in either box.",
+        {
+          "links": [
+            [
+              "Edit a paragraph and keep your spelling choices",
+              "/articles/edit-nepali-paragraph-keep-spelling-choices/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "ne": {
+    "title": "च्याटमा लेखेजस्तै रोमन नेपाली: छ का लागि x, tmi र vai | NepType",
+    "heading": "च्याटमा लेखेजस्तै नेपाली टाइप गर्नुहोस्: xa, tmi र vai",
+    "description": "NepType ले k xa, tmi kaha xau र vai ghar aayo जस्ता च्याट हिज्जे पढ्छ। hjr, vok र jam जस्ता केही छोटो रूप भने पठाउनुअघि पूरा लेख्नुपर्छ वा सुझावबाट छान्नुपर्छ।",
+    "sections": [
+      [
+        "छ का लागि x लेख्नुहोस्",
+        "च्याटमा छ लाई धेरैजसो x लेखिन्छ: xa, xaina, xito। शब्दको सुरुमा वा व्यञ्जनपछि आएको x का पछाडि स्वर छ भने NepType ले त्यसलाई छ पढ्छ। k xa? ले के छ? र malai thaha xaina. ले मलाई थाहा छैन। दिन्छ। chha लेख्दा पनि हुन्छ: k chha? ले पनि के छ? नै दिन्छ। दुई स्वरबीचको x ले अंग्रेजीकै आवाज राख्छ। taxi ma aaudai xu. ले Nepali + EN मा taxi मा आउँदै छु। र All Nepali मा ट्याक्सी मा आउँदै छु। दियो।",
+        {
+          "examples": [
+            [
+              "k xa?",
+              "के छ?"
+            ],
+            [
+              "malai thaha xaina.",
+              "मलाई थाहा छैन।"
+            ],
+            [
+              "aaja ta jado xa.",
+              "आज त जाडो छ।"
+            ],
+            [
+              "xito ghar aau.",
+              "छिटो घर आऊ।"
+            ],
+            [
+              "taxi ma aaudai xu.",
+              "taxi मा आउँदै छु।"
+            ]
+          ],
+          "links": [
+            [
+              "टाइपिङ प्याड खोल्नुहोस्",
+              "/#try"
+            ],
+            [
+              "पूर्णविराम । कसरी आउँछ",
+              "/articles/nepali-full-stop-numbers-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "छोटो रूप: tmi, tmro र tmle",
+        "च्याटमा तिमी लेख्दा प्रायः स्वर छुटाइन्छ। प्याडले tmi, tmro र tmle चिन्छ: tmi kaha xau? ले तिमी कहाँ छौ? र bholi tmro ghar aauxu. ले भोलि तिम्रो घर आउँछु। दिन्छ। एउटा k ले के दिन्छ। केही छोटो रूप भने यसको शब्दसूचीमा छैनन्। hjr ले ह्ज्र दियो, बीचमा स्वर नभएका तीन व्यञ्जन। त्यस्ता शब्द पूरै लेख्नुहोस्: hajuraama sanchai hunuhunxa? ले हजुरआमा सन्चै हुनुहुन्छ? दिन्छ।",
+        {
+          "examples": [
+            [
+              "tmi kaha xau?",
+              "तिमी कहाँ छौ?"
+            ],
+            [
+              "tmro didi ko bihe kahile ho?",
+              "तिम्रो दिदी को बिहे कहिले हो?"
+            ],
+            [
+              "bholi tmro ghar aauxu.",
+              "भोलि तिम्रो घर आउँछु।"
+            ],
+            [
+              "hjr",
+              "ह्ज्र"
+            ],
+            [
+              "hajuraama sanchai hunuhunxa?",
+              "हजुरआमा सन्चै हुनुहुन्छ?"
+            ]
+          ],
+          "links": [
+            [
+              "टाइपिङ गाइडमा सुझाव र मोड",
+              "/typing-guide/"
+            ]
+          ]
+        }
+      ],
+      [
+        "भ का लागि v चिनेका शब्दमा चल्छ",
+        "च्याटमा भ का लागि v पनि लेखिन्छ। प्याडले चिनेका शब्दमा यसले भ नै दिन्छ: vai ghar aayo. ले भाइ घर आयो। र mummy le momo pakaunu vayo. ले mummy ले मोमो पकाउनु भयो। दिन्छ। अरू शब्दमा v ले व दिन्छ। भोक लेख्न खोज्दा vok lagyo. ले वोक लाग्यो। दियो, र pheri vetaula. ले फेरि वेतौल। दियो। भ चाहिने ठाउँमा व देखियो भने त्यो शब्द bh लगाएर फेरि लेख्नुहोस्: bhok lagyo. ले भोक लाग्यो। र pheri bhetaula. ले फेरि भेटौँला। दिन्छ। अंग्रेजी शब्द mummy चाहिँ Nepali + EN मा रोमनमै रहन्छ र All Nepali मा मम्मी बन्छ।",
+        {
+          "examples": [
+            [
+              "vai ghar aayo.",
+              "भाइ घर आयो।"
+            ],
+            [
+              "mummy le momo pakaunu vayo.",
+              "mummy ले मोमो पकाउनु भयो।"
+            ],
+            [
+              "vok lagyo.",
+              "वोक लाग्यो।"
+            ],
+            [
+              "bhok lagyo.",
+              "भोक लाग्यो।"
+            ],
+            [
+              "pheri vetaula.",
+              "फेरि वेतौल।"
+            ],
+            [
+              "pheri bhetaula.",
+              "फेरि भेटौँला।"
+            ]
+          ],
+          "links": [
+            [
+              "नेपाली वाक्यमा अंग्रेजी शब्द राख्नुहोस्",
+              "/articles/type-nepali-and-english-together/"
+            ]
+          ]
+        }
+      ],
+      [
+        "अंग्रेजीमै रहने वा चिह्न छुटेका शब्द सच्याउनुहोस्",
+        "केही च्याट शब्द अंग्रेजी शब्द पनि हुन्। la jam (ल जाम, अर्थात् जाऔँ) को jam, Nepali + EN मा jam नै रहन्छ: la jam. ले ल jam। दियो। jam छानेर सुझावमा जाम थिच्नुहोस्, वा jaam लेख्नुहोस्: la jaam. ले ल जाम। दिन्छ। कहिलेकाहीँ शब्दमा एउटा चिह्न छुट्छ। k garxas? ले अन्तमा ् नभएको के गर्छस? दियो। garxas का सुझावमा गर्छस् पनि छ, र k garchhas? ले सिधै के गर्छस्? दिन्छ। khana khayau? ले खाना खयौ? दियो; khaayau लेख्दा खाना खायौ? आउँछ।",
+        {
+          "examples": [
+            [
+              "la jam.",
+              "ल jam।"
+            ],
+            [
+              "la jaam.",
+              "ल जाम।"
+            ],
+            [
+              "k garxas?",
+              "के गर्छस?"
+            ],
+            [
+              "k garchhas?",
+              "के गर्छस्?"
+            ],
+            [
+              "khana khayau?",
+              "खाना खयौ?"
+            ],
+            [
+              "khana khaayau?",
+              "खाना खायौ?"
+            ]
+          ],
+          "links": [
+            [
+              "आ का लागि aa कहिले लेख्ने",
+              "/articles/nepali-aa-long-vowel-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "पठाउनुअघि सन्देश पढ्नुहोस्",
+        "नेपाली बाकसको माथिपट्टिको कपी बटनले नेपाली पाठ कपी गर्नुहोस् र आफ्नो च्याट एपमा पेस्ट गर्नुहोस्। प्याडले सन्देश पठाउँदैन। पठाउनुअघि नेपाली एकपटक पढ्नुहोस् र वोक वा खयौ जस्ता लगभग मिल्ने शब्द खोज्नुहोस्। कुनै शब्दको अर्को हिज्जे हेर्न त्यो शब्द कुनै पनि बाकसमा छान्नुहोस्।",
+        {
+          "links": [
+            [
+              "अनुच्छेद सच्याउँदा छानेको हिज्जे जोगाउनुहोस्",
+              "/articles/edit-nepali-paragraph-keep-spelling-choices/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "editorialReview": {
+    "skill": "humanizer",
+    "reviewedOn": "2026-12-08",
+    "languages": [
+      "en",
+      "ne"
+    ],
+    "pass": "Humanizer pass on 2026-12-08 over the first draft of both languages (draft kept in the run report as before-humanizer.json). English tells marked and rewritten: the staged opener 'It's important to know that' and the 'now reads' change narration in the description, plus a triad-shaped description; the dash heading 'Type x for छ — just like in chat'; the clipped contrast 'keeps its English sound and isn't turned into छ'; 'seamlessly'; the unsupported 'Lots of people'; 'In other words, v stays व' (ambiguous connector, now 'Elsewhere'); 'Not every short form is known, though'; 'Always read'; and the closer 'In short, chat spellings save time, but a quick check makes sure your message says exactly what you mean', cut. Nepali: 'ध्यान दिनुपर्ने कुरा के छ भने' and 'अब' in the description, the dash heading, 'सहजै', the contrast 'भोक होइन, वोक' (now 'भोक लेख्न खोज्दा'), the unclear 'स्वरबिनाका अक्षरको झुप्पो' (now 'बीचमा स्वर नभएका तीन व्यञ्जन'), 'सधैँ', and the closer 'छोटकरीमा … सुनिश्चित गर्छ', cut; 'धेरैले … लेख्छन्' became the impersonal 'लेखिन्छ'. Nepali link paths were corrected to the shared paths used by the other pairs. Examples, inputs, outputs and links were checked unchanged against the draft. AI editorial pass, not human or expert review."
+  }
+}
