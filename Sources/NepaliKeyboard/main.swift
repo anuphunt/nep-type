@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import NepaliCore
 
 let appMainStarted = DispatchTime.now().uptimeNanoseconds
@@ -140,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var settingsReset: NSButton?
     var statusItem: NSStatusItem?
     var statusLanguageItem: NSMenuItem?
+    var updater: AppUpdater?
     var input: NSTextView!
     var output: InteractiveOutputTextView!
     var selectedOutputSource: WordToken?
@@ -185,6 +187,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let testRun = ["--smoke-test", "--shortcut-test", "--benchmark-startup"].contains { CommandLine.arguments.contains($0) }
+        // Opened by macOS at sign-in: stay in the menu bar, no window or Dock icon.
+        let quietStart = !testRun && LoginItem.launchedAtLogin
+        if quietStart { NSApp.setActivationPolicy(.accessory) }
+        updater = AppUpdater(enabled: !testRun)
         makeMenu()
         makeWindow()
         makeStatusMenu()
@@ -196,8 +203,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         composer.setSource("")
         let restoredDraft = modePersistence != nil && experience.restore(into: &composer)
         refresh(syncInput: true)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if !quietStart {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
         window.makeFirstResponder(input)
         let sourceLength = (input.string as NSString).length
         input.setSelectedRange(NSRange(location: restoredDraft ? sourceLength : 0, length: restoredDraft ? 0 : sourceLength))
@@ -215,11 +224,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             let destination = CommandLine.arguments[index + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.runShortcutTests(destination: destination) }
         }
-        if modePersistence != nil, !UserDefaults.standard.bool(forKey: "neptypePadGuideSeen") {
+        // Only signed release builds (bundle ID set by package-mac.sh) touch the
+        // installed keyboard; a development build must never replace it.
+        if !testRun, Bundle.main.bundleIdentifier == "com.neptype.mac" { DispatchQueue.main.async { self.refreshInstalledKeyboard() } }
+        if !quietStart, modePersistence != nil, !UserDefaults.standard.bool(forKey: "neptypePadGuideSeen") {
             UserDefaults.standard.set(true, forKey: "neptypePadGuideSeen")
             DispatchQueue.main.async { self.guideAction(nil) }
         }
     }
+
+    /// After an in-app update, bring an installed system keyboard up to the
+    /// version bundled in this app. Does nothing if the keyboard was never installed.
+    func refreshInstalledKeyboard() {
+        guard let resources = Bundle.main.resourceURL else { return }
+        let source = resources.appendingPathComponent("Input Methods/NepType Input.app")
+        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Input Methods")
+        do { try InputMethodInstaller.refreshAfterAppUpdate(source: source, directory: directory) }
+        catch { NSLog("NepType keyboard refresh after update failed: %@", error.localizedDescription) }
+        enableOpenAtLoginForExistingKeyboard(directory: directory)
+    }
+
+    /// People who installed the keyboard before Open at Login existed never saw
+    /// the setup checkbox. Turn it on for them once, so the keyboard keeps
+    /// getting updates; macOS shows its own "login item added" notice. Never
+    /// repeated, so a user who turns it off keeps it off.
+    func enableOpenAtLoginForExistingKeyboard(directory: URL) {
+        let defaults = UserDefaults.standard
+        guard LoginItem.isSupported, !defaults.bool(forKey: Self.openAtLoginOfferedKey),
+              InputMethodInstaller.isInstalled(in: directory) else { return }
+        defaults.set(true, forKey: Self.openAtLoginOfferedKey)
+        guard !LoginItem.isEnabled else { return }
+        do { try LoginItem.set(true) }
+        catch { NSLog("NepType could not turn on Open at Login: %@", error.localizedDescription) }
+    }
+    static let openAtLoginOfferedKey = "neptypeOpenAtLoginOffered"
 
     // Keep the menu-bar controls available when the user closes a window.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -512,8 +550,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let appMenu = NSMenu()
         appItem.submenu = appMenu
         appMenu.addItem(withTitle: "About NepType", action: #selector(aboutAction(_:)), keyEquivalent: "").target = self
+        if let check = updater?.makeMenuItem() { appMenu.addItem(check) }
         appMenu.addItem(withTitle: "Getting Started…", action: #selector(guideAction(_:)), keyEquivalent: "").target = self
         appMenu.addItem(withTitle: "Typing Settings…", action: #selector(settingsAction(_:)), keyEquivalent: ",").target = self
+        if LoginItem.isSupported { appMenu.addItem(withTitle: "Open at Login", action: #selector(toggleOpenAtLogin(_:)), keyEquivalent: "").target = self }
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit NepType", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let editItem = NSMenuItem()
@@ -571,10 +611,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         settings.target = self
         let guide = menu.addItem(withTitle: "Getting started…", action: #selector(guideAction(_:)), keyEquivalent: "")
         guide.target = self
+        if let check = updater?.makeMenuItem() { menu.addItem(check) }
+        if LoginItem.isSupported { menu.addItem(withTitle: "Open at login", action: #selector(toggleOpenAtLogin(_:)), keyEquivalent: "").target = self }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit NepType", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         item.menu = menu
         statusItem = item
+    }
+
+    @objc func toggleOpenAtLogin(_ sender: Any?) {
+        setOpenAtLogin(!LoginItem.isEnabled)
+    }
+
+    /// Turns the login item on or off, explaining any step macOS leaves to the user.
+    func setOpenAtLogin(_ enabled: Bool) {
+        do {
+            try LoginItem.set(enabled)
+            if enabled, LoginItem.needsApproval {
+                let alert = NSAlert()
+                alert.messageText = "Allow NepType in Login Items"
+                alert.informativeText = "macOS has NepType switched off in Login Items. Turn it on there so NepType can keep your keyboard up to date."
+                alert.addButton(withTitle: "Open Login Items")
+                alert.addButton(withTitle: "Later")
+                if alert.runModal() == .alertFirstButtonReturn { SMAppService.openSystemSettingsLoginItems() }
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = enabled ? "Couldn't turn on Open at Login" : "Couldn't turn off Open at Login"
+            alert.informativeText = error.localizedDescription + "\n\nYou can change it in System Settings › General › Login Items."
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+        }
+    }
+
+    /// The keyboard-setup alerts carry a checkbox, on by default, offering to
+    /// open NepType at login so the keyboard keeps getting updates.
+    func offerOpenAtLogin(on alert: NSAlert) {
+        guard LoginItem.isSupported, !LoginItem.isEnabled else { return }
+        // The user now decides here; the one-time default for older installs must not override it.
+        UserDefaults.standard.set(true, forKey: Self.openAtLoginOfferedKey)
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "Open NepType at login to keep the keyboard up to date"
+        alert.suppressionButton?.state = .on
+        alert.suppressionButton?.setAccessibilityIdentifier("open-at-login")
+    }
+    func applyOpenAtLoginChoice(from alert: NSAlert) {
+        guard alert.showsSuppressionButton, alert.suppressionButton?.state == .on else { return }
+        setOpenAtLogin(true)
     }
 
     @objc func toggleLanguageFromMenu(_ sender: Any?) {
@@ -585,6 +668,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     @objc func showPad(_ sender: Any?) {
+        // After a quiet start at login the app has no Dock icon until the pad opens.
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -714,9 +799,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 let activation = InputMethodInstaller.activate(installed: bundle)
                 if activation == .needsSignIn {
                     let installed = keyboardSetupAlert(installed: true)
-                    if installed.runModal() == .alertFirstButtonReturn { openKeyboardSettings() }
+                    offerOpenAtLogin(on: installed)
+                    let response = installed.runModal()
+                    applyOpenAtLoginChoice(from: installed)
+                    if response == .alertFirstButtonReturn { openKeyboardSettings() }
                 } else {
-                    keyboardReadyAlert(selected: activation == .selected).runModal()
+                    let ready = keyboardReadyAlert(selected: activation == .selected)
+                    offerOpenAtLogin(on: ready)
+                    ready.runModal()
+                    applyOpenAtLoginChoice(from: ready)
                 }
             } catch {
                 let failure = NSAlert()
@@ -978,6 +1069,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleOpenAtLogin(_:)) {
+            item.state = LoginItem.isEnabled ? .on : .off
+            return true
+        }
         guard item.action == #selector(candidateAction(_:)) else { return true }
         return window.isKeyWindow && NSApp.modalWindow == nil
             && (window.firstResponder === input || window.firstResponder === output)
