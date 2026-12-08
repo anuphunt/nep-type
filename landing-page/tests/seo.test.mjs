@@ -117,6 +117,8 @@ test('production pages expose unique crawlable content, correct locales and vali
   for (const pathname of ['/','/ne/']) {
     const html = documents.get(pathname), locale = pathname === '/' ? 'en' : 'ne';
     assert.equal(matches(html, /id="web-input"/g).length,1);
+    // iOS Safari autocorrects Roman Nepali (bholi -> Holi) unless autocorrect is off (#24).
+    assert.match(html, /<textarea id="web-input"[^>]*autocorrect="off"[^>]*spellcheck="false"/);
     assert.ok(html.indexOf('id="web-pad"') < html.indexOf('id="downloads"'));
     assert.ok(!html.includes('class="hero-visual"'));
     assert.ok(!html.includes('<!-- HOME_DOWNLOADS -->'));
