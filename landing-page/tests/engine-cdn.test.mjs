@@ -90,3 +90,14 @@ test('production pruning deletes only old versions and never the live one', asyn
   assert.ok(calls.some(call => call.url.includes('continuation-token=t%2F1%2B%3D')));
   assert.equal(calls.filter(call => call.method === 'DELETE').length, 2);
 });
+
+test('pruning also keeps the engine pinned by runtime-source.json', async () => {
+  const day = 86400000, now = new Date('2026-12-20T00:00:00Z');
+  const pinned = 'd'.repeat(64), live = 'e'.repeat(64);
+  const entry = (sha, age) => `<Contents><Key>engine/${sha}/neptype_engine_bg.wasm.bin</Key><LastModified>${new Date(now - age * day).toISOString()}</LastModified></Contents>`;
+  const fetchImpl = async (url, init = {}) => (init.method ?? 'GET') === 'GET'
+    ? new Response(`<ListBucketResult><IsTruncated>false</IsTruncated>${entry(pinned, 40)}${entry(live, 1)}</ListBucketResult>`)
+    : new Response(null, {status: 204});
+  const deleted = await pruneEngine({settings: cdnSettings(env), currentAssetPath: `/engine/${live}`, keepAssetPaths: [`/engine/${pinned}`], now, fetchImpl, log: () => {}});
+  assert.deepEqual(deleted, []);
+});
