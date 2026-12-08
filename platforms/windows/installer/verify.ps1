@@ -92,7 +92,7 @@ public static class PadUI {
         return text.ToString();
     }
     public static string CandidateText(IntPtr window) {
-        return System.Text.RegularExpressions.Regex.Replace(Text(window), @"  Ctrl\+[1-3]$", "");
+        return System.Text.RegularExpressions.Regex.Replace(Text(window), @"  Ctrl\+[1-9]$", "");
     }
 }
 '@
