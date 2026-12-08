@@ -85,7 +85,7 @@ begin
   Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
 end;
 
-function IsWindowVisible(Wnd: HWND): BOOL;
+function IsWindowVisible(Wnd: HWND): Integer; { Win32 BOOL: 0 when hidden }
   external 'IsWindowVisible@user32.dll stdcall';
 
 { A pad that Windows started at sign-in runs hidden in the notification area.
@@ -96,7 +96,7 @@ var Wnd: HWND; Tries: Integer;
 begin
   Tries := 0;
   Wnd := FindWindowByClassName(PadWindowClass);
-  while (Wnd <> 0) and not IsWindowVisible(Wnd) and (Tries < 50) do begin
+  while (Wnd <> 0) and (IsWindowVisible(Wnd) = 0) and (Tries < 50) do begin
     PostMessage(Wnd, PadQuitMessage, 0, 0);
     Sleep(100);
     Tries := Tries + 1;
