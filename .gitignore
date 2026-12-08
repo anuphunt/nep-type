@@ -66,11 +66,11 @@ docs/LAUNCH_VIDEO_SCRIPT.md
 docs/press/
 evaluation/nepalipi/benchmark-v1.1.0/ISSUE_DRAFT.md
 
-# Security guardrails: never commit private keys, local agent settings or media exports
+# Security guardrails: never commit private keys, local agent settings or the launch video project
 *private-key*
 *.pem
 *.key
 .claude/settings.local.json
-launch-video/*/export/
+launch-video/
 # Finder/iCloud duplicate copies such as "Analytics 2.xcconfig"
 * 2.*
