@@ -1,0 +1,127 @@
+# Batch 7: retroflex letters (ट ठ ड ढ). Same columns and rules as sentences.tsv.
+#
+# Added 2026-12-08, before any change aimed at retroflex misses, so that work is measured
+# here. Everyday words with ट, ठ, ड or ढ typed the plain way (t, th, d, dh), plus a few
+# control lines whose words use the dental letters (त थ द ध), so a fix that simply
+# prefers retroflex letters shows up as a loss. Before writing it, the engine's output had
+# been seen for some of these words (dhila, dhilo, dhoka, thik, thau, tauko, tadha, dhunga,
+# thito, thatta, tokari, danda, dandi, khutta, bhanda, dhol, kotha, chhito, mitho, bato,
+# ghoda, pahad, dalo, bela); the sentences themselves were written without running them.
+# Nepali only.
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. Report this batch separately.
+everyday	amale dalo ma saag rakhnubhayo	आमाले डालो मा साग राख्नुभयो
+everyday	yo thau dherai ramro chha	यो ठाउँ धेरै राम्रो छ
+everyday	bidyalaya ghar bata tadha chha	विद्यालय घर बाट टाढा छ
+everyday	bato ma thulo dhunga chha	बाटो मा ठूलो ढुङ्गा/ढुंगा छ
+everyday	dhoka khula chha	ढोका खुला छ
+everyday	pahad ma hiun pardai chha	पहाड मा हिउँ पर्दै छ
+everyday	danda ma ghaam lagyo	डाँडा मा घाम लाग्यो
+everyday	mero khutta dukhyo	मेरो खुट्टा दुख्यो
+everyday	usko tauko dukhchha	उसको टाउको दुख्छ
+everyday	kotha safa garnu	कोठा सफा गर्नु
+everyday	khana mitho thiyo	खाना मिठो/मीठो थियो
+everyday	ghoda daudiyo	घोडा दौडियो
+everyday	gaida jangal ma baschha	गैंडा/गैँडा जङ्गल/जंगल मा बस्छ
+everyday	kukurle haddi tokyo	कुकुरले हड्डी टोक्यो
+everyday	amale roti pakaunubhayo	आमाले रोटी पकाउनुभयो
+everyday	baje ko lauro tutyo	बाजे को लौरो टुट्यो
+everyday	gilas phutyo	गिलास फुट्यो
+everyday	kapada sukauna chhat ma rakha	कपडा सुकाउन छत मा राख
+everyday	bhanda majhnu parchha	भाँडा माझ्नु पर्छ
+everyday	aaja jado chha	आज जाडो छ
+everyday	ghanti bajyo	घण्टी/घन्टी बज्यो
+everyday	uslai ghati dukhyo	उसलाई घाँटी दुख्यो
+everyday	tokari ma aalu chha	टोकरी मा आलु छ
+everyday	gadi bigriyo	गाडी बिग्रियो
+everyday	gadi chalaune manchhe	गाडी चलाउने मान्छे
+everyday	hawai adda najik basa	हवाई अड्डा नजिक बस
+everyday	ma bhada ma baschhu	म भाडा मा बस्छु
+everyday	pidhi ma basa	पिँढी/पिढी मा बस
+everyday	ma kathmandu ma baschhu	म काठमाडौँ/काठमाडौं मा बस्छु
+everyday	bihana uthera daat majhnu	बिहान उठेर दाँत माझ्नु
+everyday	ma chhito uthchhu	म छिटो उठ्छु
+everyday	bachha ladyo	बच्चा लड्यो
+everyday	uniharu ladai garchhan	उनीहरू/उनीहरु लडाइँ/लडाई गर्छन्
+everyday	ma tyo kura padhdai chhu	म त्यो कुरा पढ्दै छु
+everyday	kitab padhna man lagchha	किताब पढ्न मन लाग्छ
+everyday	bhaile mero kalam todyo	भाइले मेरो कलम तोड्यो
+everyday	mato ko ghar	माटो को घर
+everyday	bhitta ma tasbir tangiyo	भित्ता मा तस्बिर/तस्वीर टाँगियो
+everyday	mero dahine haat ma chot lagyo	मेरो दाहिने हात मा चोट लाग्यो
+everyday	pet dukhyo	पेट दुख्यो
+everyday	dui ghanta lagchha	दुई घण्टा/घन्टा लाग्छ
+everyday	aakash ma badal dhakiyo	आकाश मा बादल ढाकियो
+everyday	ma dhol bajauchhu	म ढोल बजाउँछु
+everyday	aath baje aau	आठ बजे आऊ/आउ
+everyday	sathi rupaiyan deu	साठी रुपैयाँ देऊ/देउ
+everyday	mero sathi aayo	मेरो साथी आयो
+everyday	kath ko ghar	काठ को घर
+everyday	aaja ko path padhyau?	आज को पाठ पढ्यौ?
+everyday	topi lagaera hida	टोपी लगाएर हिँड/हिड
+everyday	ek tukra roti deu	एक टुक्रा रोटी देऊ/देउ
+everyday	hamro tol ma mela lagyo	हाम्रो टोल मा मेला लाग्यो
+everyday	tyo ghatana dukhad thiyo	त्यो घटना दुःखद/दुखद थियो
+everyday	yo bato chhoto chha	यो बाटो छोटो छ
+everyday	tyo kukur moto chha	त्यो कुकुर मोटो छ
+everyday	usle laththi bokyo	उसले लट्ठी/लठ्ठी बोक्यो
+everyday	dori ko gatho kasa	डोरी को गाँठो कस
+everyday	thegana pathau	ठेगाना पठाऊ/पठाउ
+everyday	thagle paisa lagyo	ठगले पैसा लग्यो
+everyday	kila thoknu parchha	किला ठोक्नु पर्छ
+everyday	thado ukalo chha	ठाडो उकालो छ
+everyday	malai dar lagyo	मलाई डर लाग्यो
+everyday	bachha darayo	बच्चा डरायो
+everyday	nadi ma dunga chalyo	नदी मा डुङ्गा/डुंगा चल्यो
+everyday	dadule bhat paska	डाडुले भात पस्क
+everyday	kukhurale anda paryo	कुखुराले अण्डा/अन्डा पार्यो
+everyday	nepal ko jhanda rato chha	नेपाल को झण्डा/झन्डा रातो छ
+everyday	panditle puja garnubhayo	पण्डितले/पन्डितले पूजा गर्नुभयो
+everyday	tihar ma laddu banauchhau?	तिहार मा लड्डु बनाउँछौ?
+everyday	budha baje bistarai hidnu bhayo	बूढा/बुढा बाजे बिस्तारै हिँड्नु/हिड्नु भयो
+everyday	budhi ama ghar mai hunuhunchha	बूढी/बुढी आमा घर मै हुनुहुन्छ
+everyday	nadi ma pani badhyo	नदी मा पानी बढ्यो
+everyday	gadi ma chadha	गाडी मा चढ
+everyday	sidhi bata jharyo	सिँढी/सिढी बाट झर्यो
+everyday	dhad dukhyo	ढाड दुख्यो
+everyday	dhakkan banda gara	ढक्कन बन्द गर
+everyday	dhukur udyo	ढुकुर उड्यो
+everyday	gadha rato rang	गाढा रातो रङ/रंग
+everyday	usle patak patak bhanyo	उसले पटक पटक भन्यो
+everyday	yo saman hatau	यो सामान हटाऊ/हटाउ
+everyday	kapal kataunu chha	कपाल कटाउनु छ
+everyday	tarkari kata	तरकारी काट
+everyday	khutta ma kanda bijhyo	खुट्टा मा काँडा बिझ्यो
+everyday	haad bhachiyo	हाड भाँचियो
+everyday	mithai khau	मिठाई खाऊ/खाउ
+everyday	usle dhilo jawaf diyo	उसले ढिलो जवाफ दियो
+everyday	dashain ma tika lagauchhau?	दशैँ/दशैं/दसैँ/दसैं मा टीका/टिका लगाउँछौ?
+everyday	sutne bela bhayo	सुत्ने बेला भयो
+chat	thik chha ni	ठिक/ठीक छ नि
+chat	chhito aau na	छिटो आऊ/आउ न
+chat	dhilo bhayo maaf garnu	ढिलो भयो माफ गर्नु
+chat	dhila nagara	ढिला नगर
+chat	ke ho yo thatta?	के हो यो ठट्टा?
+chat	thikai chha, timi?	ठिकै/ठीकै छ, तिमी?
+chat	pakka? ma ta dhukka bhaye	पक्का? म त ढुक्क भएँ/भए
+chat	ali dhilo hola	अलि ढिलो होला
+chat	ma chhito chhito aauchhu	म छिटो छिटो आउँछु
+chat	tyo ta thulo kura bhayo	त्यो त ठूलो कुरा भयो
+chat	jhatta aaija	झट्ट आइज
+chat	thattai gareko ho ni	ठट्टै गरेको हो नि
+chat	tyo khaja dherai mitho thiyo	त्यो खाजा धेरै मिठो/मीठो थियो
+chat	ma bato mai chhu	म बाटो मै छु
+chat	ali tadha pugyo	अलि टाढा पुग्यो
+# Controls: these words use the dental letters (त थ द ध).
+control	paani ko dhara sukyo	पानी को धारा सुक्यो
+control	dhan ropai ko samaya	धान रोपाइँ/रोपाइ को समय
+control	dherai dhanyabad	धेरै धन्यवाद
+control	thaal ma bhat rakha	थाल मा भात राख
+control	tapai ko naam ke ho?	तपाईं/तपाईँ को नाम के हो?
+control	tato pani deu	तातो पानी देऊ/देउ
+control	thakai lagyo	थकाइ/थकाई लाग्यो
+control	ma bhanda thulo	म भन्दा ठूलो
+control	timi kati baje aauchhau?	तिमी कति बजे आउँछौ?
+control	dudh tato chha	दूध/दुध तातो छ
+control	dulahi aaun lagin	दुलही आउन लागिन्
+control	thahai bhayena	थाहै भएन

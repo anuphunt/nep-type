@@ -1,0 +1,48 @@
+# Retroflex (ट ठ ड ढ) and nearby misses for the owner to review, 2026-12-08.
+# Sources: misses in evaluation/realtext/sentences-7-retroflex.tsv, words found by
+# evaluation/wordlist/retroflex_misses.py on the trusted list, and everyday words Claude
+# typed into the engine by hand. Engine output is from main at 8a693b4.
+#
+# group:
+#   add      one everyday meaning; proposed as the first choice in
+#            engine/data/common-spelling-preferences.json, with the current first choice kept
+#            as a later suggestion
+#   context  two real words typed the same way; a list entry would break the other one, so
+#            only the sentence around it can decide (an engine change, measured on batch 7)
+#   (jauli is not retroflex: the owner reported it on 2026-12-08 and it goes in with the
+#   same batch.)
+#   english  right in All Nepali, but the default Nepali + EN mode keeps the English word
+#            even inside a Nepali sentence (pet दुख्यो); needs the same kind of sentence rule
+#            the mixed-mode names change added
+# Proposals are Claude's and were not checked by a Nepali reader. owner check: write ok,
+# skip, or the spelling you want instead.
+roman	proposed first	other meaning kept after it	now first (default)	now first (All Nepali)	group	source	owner check
+dalo	डालो	दल	दल	दल	add	test set
+hida	हिँड	—	हिदा	हिदा	add	test set
+gaida	गैँडा	गाइड (guide)	गाइड	गाइड	add	test set
+chandai	चाँडै	छँदै	छँदै	छँदै	add	trusted list
+athara	अठार	—	अठारा	अठारा	add	Claude
+badnu	बाँड्नु	—	बड्नु	बड्नु	add	Claude
+adan	अडान	आदान	अड्डान	अड्डान	add	trusted list
+kuti	कुटी	—	कुती	कुती	add	trusted list
+dadhyo	डढ्यो	—	दध्यो	दध्यो	add	Claude
+pathma	पाठमा	पथमा	पथमा	पथमा	add	trusted list
+gada	गाडा	गदा	गदा	गदा	add	trusted list
+dar	डर	दर (rate)	दर	दर	context	test set
+kata	काट	कता (where)	कता	कता	context	test set	कता first (owner, 2026-12-08)
+danda	डाँडा	दण्ड	दण्ड	दण्ड	context	test set
+bhanda	भाँडा	भन्दा	भन्दा	भन्दा	context	test set	भन्दा first (owner, 2026-12-08)
+ghanti	घण्टी	घाँटी	घाँटी	घाँटी	context	test set
+sathi	साठी	साथी	साथी	साथी	context	test set
+kanda	काँडा	काण्ड	काण्ड	काण्ड	context	test set
+patan	पाटन	पतन	पतन	पतन	context	trusted list
+pata	पाटा	पात, पता	पात	पात	context	trusted list
+dhalnu	ढाल्नु	ढल्नु	ढल्नु	ढल्नु	context	Claude
+pet	पेट	pet	pet	पेट	english	test set
+path	पाठ	path	path	पाठ	english	test set
+had	हाड	had	had	हाड	english	Claude
+ita	इँटा	ita	ita	इँटा	english	trusted list
+lade	लडे	lade	lade	लडे	english	trusted list
+mod	मोड	mod	mod	मोड	english	trusted list
+math	मठ	math	math	मठ	english	trusted list
+jauli	जाऊली	जाउँली, जाउली, जौली	जौली	जौली	add	owner	ok (owner reported, 2026-12-08)

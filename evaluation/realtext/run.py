@@ -21,7 +21,8 @@ import unicodedata
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 MODES = {"mixed (default)": 0, "All Nepali": 2}
-WORD = re.compile(r"[A-Za-zऀ-ॣ०-ॿ/]+")
+# Joiners belong to the word (र्‍य is written with one), as in evaluation/verify/verify.py.
+WORD = re.compile("[A-Za-zऀ-ॣ०-ॿ/‌‍]+")
 sys.path.insert(0, str(ROOT / "shared/python"))
 
 
