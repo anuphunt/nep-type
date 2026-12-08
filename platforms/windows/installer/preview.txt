@@ -12,6 +12,8 @@ Keyboard upgrades use new protected DLL folders. Apps already using an older key
 
 The pad still supports Roman input, suggestions, local draft and spelling memory, Unicode copy and saved output. Its Ctrl+1–9 shortcuts choose visible pad suggestions; the row shows as many as fit the window.
 
+The first time you open the pad, it turns on Start with Windows for your account: at sign-in NepType waits in the notification area, without a window, so it can check for updates to the pad and keyboard once a day. Turn it off from the pad's More menu, the notification-area icon or Task Manager > Startup apps.
+
 This preview is unsigned. No verified publisher or SmartScreen reputation is claimed. Automated Windows Server checks do not replace consumer Windows 10/11, Office/browser, accessibility, high-DPI or ARM64 testing.
 
 Remove through Windows Settings > Apps > Installed apps > NepType > Uninstall. Windows may ask for administrator approval and a restart to complete removal. A keyboard manually installed outside this installer may leave its older files behind; unrelated files are not deleted.

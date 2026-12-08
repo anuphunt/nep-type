@@ -25,6 +25,7 @@
 #include "../../shared/cpp/pad_worker.hpp"
 #include "include/pad_candidate_view.hpp"
 #include "include/pad_updater.hpp"
+#include "include/start_with_windows.hpp"
 
 // Standalone Graphite UI. The separate TSF keyboard is installed explicitly.
 namespace {
@@ -40,6 +41,16 @@ HBRUSH backgroundBrush{}, surfaceBrush{};
 int dpi = 96;
 bool copied = false;
 constexpr UINT engineMessage = WM_APP + 18;
+// Started by Windows at sign-in (--background): no window until the user asks
+// for it, and closing the window hides it back to the notification area.
+constexpr UINT trayMessage = WM_APP + 19;
+// Sent by a second copy of the pad: show this one instead.
+constexpr UINT showMessage = WM_APP + 20;
+constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, trayRetryTimer = 3;
+bool backgroundStart = false, trayShown = false, trayExplain = false, guidePending = false;
+int trayAttempts = 0;
+UINT taskbarCreated = 0;
+NOTIFYICONDATAW trayIcon{};
 struct PadMessage { uint64_t generation; neptype::Document document; bool success; };
 std::unique_ptr<neptype::PadWorker> worker;
 std::shared_ptr<std::atomic<bool>> windowAlive;
@@ -94,6 +105,58 @@ bool keyboardRegistered() {
     wchar_t path[32768]{}; DWORD type=0,size=sizeof(path);
     const auto error=RegQueryValueExW(key,nullptr,nullptr,&type,reinterpret_cast<BYTE*>(path),&size); RegCloseKey(key);
     return error==ERROR_SUCCESS && type==REG_SZ && size>=sizeof(wchar_t) && size<=sizeof(path) && path[std::size(path)-1]==0 && path[0] && GetFileAttributesW(path)!=INVALID_FILE_ATTRIBUTES;
+}
+void saveDraft();
+void updateDocument(const char* choice);
+void startEngine(HWND window) {
+    if(worker) return;
+    wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
+    auto directory=std::filesystem::path(executable).parent_path();
+    worker=std::make_unique<neptype::PadWorker>(
+        setting(L"NEPTYPE_ENGINE_LIBRARY",directory/L"NepTypeEngine.dll"),
+        setting(L"NEPTYPE_DICTIONARY_DIR",directory/L"dictionaries"),
+        [window,alive=windowAlive](uint64_t id, neptype::Document doc, bool success) {
+            if(!alive->load()) return;
+            auto message=new PadMessage{id,std::move(doc),success};
+            if(!PostMessageW(window,engineMessage,0,reinterpret_cast<LPARAM>(message))) delete message;
+        });
+}
+void addTrayIcon(HWND window) {
+    trayIcon={}; trayIcon.cbSize=sizeof(trayIcon); trayIcon.hWnd=window; trayIcon.uID=1;
+    trayIcon.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE; trayIcon.uCallbackMessage=trayMessage;
+    trayIcon.hIcon=LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101));
+    lstrcpynW(trayIcon.szTip,L"NepType",static_cast<int>(std::size(trayIcon.szTip)));
+    if(trayExplain) {
+        trayIcon.uFlags|=NIF_INFO; trayIcon.dwInfoFlags=NIIF_INFO;
+        lstrcpynW(trayIcon.szInfoTitle,L"NepType starts with Windows",static_cast<int>(std::size(trayIcon.szInfoTitle)));
+        lstrcpynW(trayIcon.szInfo,L"It stays here to keep the NepType keyboard up to date. Click to open the typing pad; right-click to turn this off.",static_cast<int>(std::size(trayIcon.szInfo)));
+    }
+    trayShown=Shell_NotifyIconW(NIM_ADD,&trayIcon)!=FALSE;
+    if(trayShown) trayExplain=false; // the notice is shown once, not again after an Explorer restart
+    // At sign-in the notification area may not be ready yet; try again for a minute.
+    if(!trayShown && ++trayAttempts<30) SetTimer(window,trayRetryTimer,2000,nullptr);
+}
+void showPad(HWND window) {
+    if(!worker) { startEngine(window); updateDocument(nullptr); }
+    ShowWindow(window,IsIconic(window)?SW_RESTORE:SW_SHOW);
+    SetForegroundWindow(window); SetFocus(source);
+    if(guidePending) { guidePending=false; PostMessageW(window,WM_COMMAND,301,0); }
+}
+void showTrayMenu(HWND window) {
+    HMENU menu=CreatePopupMenu();
+    AppendMenuW(menu,MF_STRING,openPadID,L"Open typing pad");
+    if(neptype::updater::available()) AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(menu,MF_STRING,quitID,L"Quit NepType");
+    SetMenuDefaultItem(menu,openPadID,FALSE);
+    POINT at{}; GetCursorPos(&at);
+    SetForegroundWindow(window); // lets the menu close when the user clicks elsewhere
+    const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_BOTTOMALIGN,at.x,at.y,0,window,nullptr);
+    PostMessageW(window,WM_NULL,0,0);
+    DestroyMenu(menu);
+    if(choice) PostMessageW(window,WM_COMMAND,choice,0);
 }
 void updateDocument(const char* choice=nullptr) {
     if(!worker) return;
@@ -268,7 +331,12 @@ void copyOutput(HWND window) {
     if(!success) { GlobalFree(memory); return; }
     copied=true; InvalidateRect(copyButton,nullptr,TRUE); SetTimer(window,1,1800,nullptr);
 }
+void saveDraft() {
+    if(local){local->source=utf8(editorText(source));local->mode=outputMode;local->save();}
+}
 LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+    // Explorer restarted: put the notification-area icon back.
+    if(taskbarCreated && message==taskbarCreated && backgroundStart) { addTrayIcon(window); return 0; }
     switch(message) {
     case WM_CREATE: {
         sourceLabel=control(window,L"STATIC",L"Roman input",SS_CENTERIMAGE,108);
@@ -298,17 +366,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         SendMessageW(keyboardSetupLink,WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);
         addTip(window,keyboardSetupInfo,L"How to add a keyboard on Windows");
         SendMessageW(source,EM_SETEVENTMASK,0,ENM_CHANGE|ENM_SELCHANGE);
-        wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
-        auto directory=std::filesystem::path(executable).parent_path();
         windowAlive=std::make_shared<std::atomic<bool>>(true);
-        worker=std::make_unique<neptype::PadWorker>(
-            setting(L"NEPTYPE_ENGINE_LIBRARY",directory/L"NepTypeEngine.dll"),
-            setting(L"NEPTYPE_DICTIONARY_DIR",directory/L"dictionaries"),
-            [window,alive=windowAlive](uint64_t id, neptype::Document doc, bool success) {
-                if(!alive->load()) return;
-                auto message=new PadMessage{id,std::move(doc),success};
-                if(!PostMessageW(window,engineMessage,0,reinterpret_cast<LPARAM>(message))) delete message;
-            });
+        // A sign-in start stays light: the engine and dictionary load when the pad is first opened.
+        if(!backgroundStart) startEngine(window);
         addTip(window,copyButton,L"Copy text"); addTip(window,helpButton,L"About this typing pad"); addTip(window,tools[2],L"Save output to share");
         wchar_t appData[32768]{};
         DWORD length=GetEnvironmentVariableW(L"LOCALAPPDATA",appData,32768);
@@ -317,7 +377,8 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         SendMessageW(source,EM_SETSEL,static_cast<WPARAM>(-1),static_cast<LPARAM>(-1));
 
         layout(window); SetFocus(source); updateDocument();
-        if(!local->guide_seen)PostMessageW(window,WM_COMMAND,301,0);
+        // A background start shows the setup guide when the pad is first opened.
+        if(!local->guide_seen){ if(backgroundStart) guidePending=true; else PostMessageW(window,WM_COMMAND,301,0); }
         return 0;
     }
     case WM_SIZE: layout(window); return 0;
@@ -424,10 +485,16 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
                 AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
                 AppendMenuW(menu,MF_STRING|(neptype::updater::automaticChecks()?MF_CHECKED:MF_UNCHECKED),309,L"Check for updates automatically");
             }
+            AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+            AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
             RECT rect{};GetWindowRect(tools[3],&rect);
             const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,rect.right,rect.bottom,0,window,nullptr);
-            DestroyMenu(menu);if(choice==305||choice==306||choice==309)PostMessageW(window,WM_COMMAND,choice,0);
+            DestroyMenu(menu);if(choice==305||choice==306||choice==309||choice==startWithWindowsID)PostMessageW(window,WM_COMMAND,choice,0);
         }
+        if(LOWORD(wParam)==startWithWindowsID && !neptype::startup::set(!neptype::startup::enabled()))
+            MessageBoxW(window,L"Start with Windows could not be changed. You can turn NepType on or off in Task Manager > Startup apps.",L"NepType",MB_OK|MB_ICONINFORMATION);
+        if(LOWORD(wParam)==openPadID) showPad(window);
+        if(LOWORD(wParam)==quitID) { DestroyWindow(window); return 0; }
         if(LOWORD(wParam)==306)neptype::updater::checkNow();
         if(LOWORD(wParam)==309)neptype::updater::setAutomaticChecks(!neptype::updater::automaticChecks());
         if(LOWORD(wParam)==305)ShellExecuteW(window,L"open",L"https://github.com/anuphunt/nep-type/issues/new?template=typing-problem.yml",nullptr,nullptr,SW_SHOWNORMAL);
@@ -437,11 +504,23 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             if(GetSaveFileNameW(&file)){std::ofstream out(std::filesystem::path(path),std::ios::binary);auto value=utf8(editorText(result));out.write(value.data(),value.size());SetWindowTextW(statusLabel,out?L"Output saved - Share the file from Explorer":L"Output could not be saved");}
         }
         return 0;
+    case trayMessage:
+        if(lParam==WM_LBUTTONUP || lParam==WM_LBUTTONDBLCLK) showPad(window);
+        else if(lParam==WM_RBUTTONUP || lParam==WM_CONTEXTMENU) showTrayMenu(window);
+        return 0;
+    case showMessage: showPad(window); return 0;
+    case neptype::updater::quitMessage: DestroyWindow(window); return 0;
+    case WM_CLOSE:
+        // Started at sign-in: keep running in the notification area for update checks.
+        if(backgroundStart) { saveDraft(); ShowWindow(window,SW_HIDE); return 0; }
+        DestroyWindow(window); return 0;
     case WM_TIMER:
+        if(wParam==trayRetryTimer){KillTimer(window,trayRetryTimer);if(!trayShown)addTrayIcon(window);return 0;}
         if(wParam==2){KillTimer(window,2);if(local){local->source=utf8(editorText(source));local->mode=outputMode;if(!local->save())SetWindowTextW(statusLabel,L"Draft could not be saved - Copy text you need");}return 0;}
         copied=false; KillTimer(window,1); InvalidateRect(copyButton,nullptr,TRUE); return 0;
     case WM_DESTROY: {
-        if(local){local->source=utf8(editorText(source));local->mode=outputMode;local->save();}
+        saveDraft();
+        if(trayShown) { Shell_NotifyIconW(NIM_DELETE,&trayIcon); trayShown=false; }
         if(windowAlive) windowAlive->store(false);
         worker.reset();
         MSG pending{};
@@ -454,7 +533,19 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
 }
 }
 #ifndef NEPTYPE_PAD_SHORTCUT_TEST
-int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show) {
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR arguments,int show) {
+    backgroundStart=neptype::startup::isBackgroundLaunch(arguments?arguments:L"");
+    // One pad per sign-in session. Opening NepType again shows the running copy
+    // (for example the one Windows started in the notification area).
+    HANDLE single=CreateMutexW(nullptr,FALSE,L"Local\\NepType.Pad");
+    if(single && GetLastError()==ERROR_ALREADY_EXISTS) {
+        if(HWND running=FindWindowW(L"NepTypePrototypeWindow",nullptr); running && !backgroundStart) {
+            DWORD process=0; GetWindowThreadProcessId(running,&process);
+            AllowSetForegroundWindow(process);
+            PostMessageW(running,showMessage,0,0);
+        }
+        CloseHandle(single); return 0;
+    }
     SetProcessDPIAware();
     const auto dc=GetDC(nullptr); dpi=GetDeviceCaps(dc,LOGPIXELSX); ReleaseDC(nullptr,dc);
     HMODULE richEdit=LoadLibraryW(L"Msftedit.dll"); if(!richEdit) return 1;
@@ -478,14 +569,19 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show) {
         const BOOL dark=TRUE; if(setAttribute) setAttribute(window,20,&dark,sizeof(dark));
         FreeLibrary(dwm);
     }
-    ShowWindow(window,show); UpdateWindow(window);
+    taskbarCreated=RegisterWindowMessageW(L"TaskbarCreated");
+    if(backgroundStart) { trayExplain=neptype::startup::firstBackgroundStart(); addTrayIcon(window); }
+    else { ShowWindow(window,show); UpdateWindow(window); }
     // Release builds only: signed updates for the pad and the system keyboard.
     neptype::updater::start(window);
+    // Release builds only: start with Windows so those update checks keep running.
+    if(neptype::updater::available()) neptype::startup::enableOnce();
     MSG message{}; int code=0;
     while((code=GetMessageW(&message,nullptr,0,0))>0) dispatchPadMessage(window,message);
     neptype::updater::stop();
     for(auto handle:{bodyFont,inputFont,outputFont,smallFont,brandFont}) DeleteObject(handle);
     DeleteObject(backgroundBrush); DeleteObject(surfaceBrush); FreeLibrary(richEdit);
+    if(single) CloseHandle(single);
     return code<0?1:static_cast<int>(message.wParam);
 }
 #endif

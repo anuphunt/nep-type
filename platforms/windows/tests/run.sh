@@ -12,6 +12,8 @@ fi
 output="${TMPDIR:-/tmp}/neptype-windows-composition-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/input_mode_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-input-mode-test"
 "${TMPDIR:-/tmp}/neptype-windows-input-mode-test"
+clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/start_with_windows_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-start-with-windows-test"
+"${TMPDIR:-/tmp}/neptype-windows-start-with-windows-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/candidate_rows_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-candidate-rows-test"
 "${TMPDIR:-/tmp}/neptype-windows-candidate-rows-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/pad_candidate_view_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-pad-candidate-view-test"
