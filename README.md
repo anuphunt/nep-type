@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Brand name: **NepType** (capital N and T). Logo concepts and brand guidance are in [branding/README.md](branding/README.md).
+Brand name: **NepType** (capital N and T). Logo concepts and brand assets are in [branding/](branding/).
 
 A native macOS Nepali typing prototype, with an AppKit interface and a shared Rust typing engine. Everything runs locally. There are no model downloads, accounts, telemetry, or network requests. The project includes a pinned CMU English dictionary; see `evaluation/phase1/REPORT.md` and `data/sources/CMUDICT-LICENSE.txt`.
 
