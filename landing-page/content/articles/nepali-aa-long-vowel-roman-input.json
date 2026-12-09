@@ -5,7 +5,7 @@
   "published": "2026-11-23",
   "primaryQuery": "when to type aa for आ in Roman Nepali typing",
   "searchIntent": "Get the long vowel आ right when typing Nepali in Roman letters: know when a single a is enough, when aa is needed, and what to do when one spelling can be two words.",
-  "originalValue": "Thirty current-engine checks, with every sentence and single word also typed key by key in the real pad in both locales with Copy and clipboard readback. Findings shown: aa writes आ and a final single a is dropped in words the pad does not know (jhola झोल, jholaa झोला); casual one-a spellings work only for known words (khana, nam, kam) while gajar loses its आ and sag and mama stay Roman in Nepali + EN; doubling only one a gives another real word (tara तर, taara तार, taaraa तारा; khaana खान; chhaata छात); two common words go wrong when doubled (bhaat भाट, haami हामि); and kam gives काम first, with कम picked from the suggestion bar (clicked in the pad: पैसा कम छ।). No spelling rule, dictionary coverage or spell-check feature is claimed.",
+  "originalValue": "Thirty current-engine checks, with every sentence and single word also typed key by key in the real pad in both locales with Copy and clipboard readback. Findings shown: aa writes आ and a final single a is dropped in words the pad does not know (jhola झोल, jholaa झोला); casual one-a spellings work only for known words (khana, nam, kam) while gajar loses its आ and sag and mama stay Roman in Nepali + EN; doubling only one a gives another real word (tara तर, taara तार, taaraa तारा; khaana खान; chhaata छात); common words keep their reading when doubled (bhaat and bhat both give भात; haami and hami both give हामी); and kam gives काम first, with कम picked from the suggestion bar (clicked in the pad: पैसा कम छ।). No spelling rule, dictionary coverage or spell-check feature is claimed.",
   "overlapReview": "The typing guide and the mixed-language article each explain in a short passage that pani offers पानी and पनि and that a suggestion applies to one occurrence; the Romanized-keyboard article mentions the same pair once. None explains the a/aa rule, the dropped final a, half-doubled spellings or doubled spellings that go wrong. The short and long vowels article covers only ि/ी and ु/ू and is linked here. The practice article has one missing-ा repair (bihan) without a rule. This page takes over the queued pani candidate: pani/paani appears as one line with a link to the mixed-language article rather than a second walkthrough. The dental-retroflex candidate (त/ट) stays separate and held. Broad tool and beginner intent stay on the homepage and guide.",
   "keywordEvidence": {
     "measured": false,
@@ -206,7 +206,7 @@
         "source": "bhaat",
         "mode": 0
       },
-      "expectedText": "भाट"
+      "expectedText": "भात"
     },
     {
       "request": {
@@ -238,7 +238,7 @@
         "source": "ma bhaat khaanchhu.",
         "mode": 0
       },
-      "expectedText": "म भाट खान्छु।"
+      "expectedText": "म भात खान्छु।"
     },
     {
       "request": {
@@ -381,12 +381,12 @@
       ],
       [
         "Where aa gives the wrong word, and how to choose कम",
-        "A common word can go wrong when doubled. bhaat gave भाट, while bhat gave भात. ma bhaat khaanchhu. came out as म भाट खान्छु।, and ma bhat khaanchhu. as म भात खान्छु।. If aa gives the wrong word, go back to the usual spelling. Where one spelling has two real readings, choose from the suggestions. kam gives काम (work) first, so paisa kam chha. came out as पैसा काम छ।. For कम (less), type kam and click कम in the suggestions under the Roman box; the sentence then reads पैसा कम छ।. pani gives पनि, and paani gives पानी. After typing, look for words that are missing an ा, such as खान where you meant खाना.",
+        "A common word usually keeps its reading when the a is doubled: bhaat and bhat both give भात, so ma bhaat khaanchhu. and ma bhat khaanchhu. both come out as म भात खान्छु।. If aa gives the wrong word, go back to the usual spelling. Where one spelling has two real readings, choose from the suggestions. kam gives काम (work) first, so paisa kam chha. came out as पैसा काम छ।. For कम (less), type kam and click कम in the suggestions under the Roman box; the sentence then reads पैसा कम छ।. pani gives पनि, and paani gives पानी. After typing, look for words that are missing an ा, such as खान where you meant खाना.",
         {
           "examples": [
             [
               "ma bhaat khaanchhu.",
-              "म भाट खान्छु।"
+              "म भात खान्छु।"
             ],
             [
               "ma bhat khaanchhu.",
@@ -504,12 +504,12 @@
       ],
       [
         "aa ले गलत शब्द दिँदा, र कम रोज्ने तरिका",
-        "कुनै चलनचल्तीको शब्द aa लेख्दा बिग्रन सक्छ। bhaat लेख्दा भाट आयो, bhat लेख्दा भने भात। ma bhaat khaanchhu. लेख्दा म भाट खान्छु। आयो, ma bhat khaanchhu. लेख्दा चाहिँ म भात खान्छु। आयो। aa लेख्दा गलत शब्द आए चलनको हिज्जेमा फर्कनुहोस्। एउटै हिज्जेका दुई सही शब्द भए सुझावबाट रोज्नुहोस्। kam लेख्दा पहिले काम आउँछ, त्यसैले paisa kam chha. लेख्दा पैसा काम छ। आयो। कम चाहिएको हो भने kam लेखेर रोमन बाकसमुनिको सुझावमा कम मा क्लिक गर्नुहोस्; त्यसपछि वाक्य पैसा कम छ। हुन्छ। pani लेख्दा पनि आउँछ, paani लेख्दा पानी। लेखिसकेपछि ा छुटेका शब्द खोज्नुहोस्, जस्तै खाना हुनुपर्ने ठाउँमा खान।",
+        "चलनचल्तीको शब्दमा a दोहोरो लेख्दा प्रायः उही शब्द आउँछ: bhaat र bhat दुवैले भात दिन्छन्, त्यसैले ma bhaat khaanchhu. र ma bhat khaanchhu. दुवैले म भात खान्छु। दिन्छन्। aa लेख्दा गलत शब्द आए चलनको हिज्जेमा फर्कनुहोस्। एउटै हिज्जेका दुई सही शब्द भए सुझावबाट रोज्नुहोस्। kam लेख्दा पहिले काम आउँछ, त्यसैले paisa kam chha. लेख्दा पैसा काम छ। आयो। कम चाहिएको हो भने kam लेखेर रोमन बाकसमुनिको सुझावमा कम मा क्लिक गर्नुहोस्; त्यसपछि वाक्य पैसा कम छ। हुन्छ। pani लेख्दा पनि आउँछ, paani लेख्दा पानी। लेखिसकेपछि ा छुटेका शब्द खोज्नुहोस्, जस्तै खाना हुनुपर्ने ठाउँमा खान।",
         {
           "examples": [
             [
               "ma bhaat khaanchhu.",
-              "म भाट खान्छु।"
+              "म भात खान्छु।"
             ],
             [
               "ma bhat khaanchhu.",

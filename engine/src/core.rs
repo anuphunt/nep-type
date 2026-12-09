@@ -450,7 +450,244 @@ pub fn eyelash(word: &str) -> String {
     word.to_string()
 }
 pub fn candidates(input: &str) -> Vec<String> {
-    unique(listed(input).iter().map(|w| eyelash(w)))
+    let mut list = listed(input);
+    // A far more common spelling of the same word goes before a rare first reading. A
+    // letter or syllable typed alone (ka, bhu) keeps its reading; a sentence decides
+    // short words (see `context`).
+    if let Some(at) = list.iter().position(|c| native(c)).filter(|_| input.len() > 2 && !syllable(input)) {
+        if let Some(better) = better_first(&input.to_lowercase(), &list[at], &list) {
+            list.retain(|c| c != &better);
+            list.insert(at, better);
+        }
+    }
+    unique(list.iter().map(|w| eyelash(w)))
+}
+/// The consonants and typed vowels of a word, ignoring what Roman typing does not show
+/// reliably: अ/आ, vowel length, aspiration, ट/त and ड/द, the three sibilants, ब/व,
+/// nasal letters versus ं, ँ, ः and the virama. हल and हाल have the same shape;
+/// भएकी and भएको, नाम and नाममा do not.
+fn shape(word: &str) -> String {
+    let mut out = String::new();
+    for ch in word.chars() {
+        let part = match ch {
+            'क' | 'ख' => "k",
+            'ग' | 'घ' => "g",
+            'च' | 'छ' => "c",
+            'ज' | 'झ' => "j",
+            'ट' | 'ठ' | 'त' | 'थ' => "t",
+            'ड' | 'ढ' | 'द' | 'ध' => "d",
+            'प' | 'फ' => "p",
+            'ब' | 'भ' | 'व' => "b",
+            'श' | 'ष' | 'स' => "s",
+            'ङ' | 'ञ' | 'ण' | 'न' | 'म' | 'ं' => "N",
+            'य' => "y",
+            'र' => "r",
+            'ल' => "l",
+            'ह' => "h",
+            'ि' | 'ी' => "i",
+            // A separate इ after a letter is a sound of its own: भाइ is not भि.
+            'इ' | 'ई' if !out.is_empty() => "'i",
+            'इ' | 'ई' => "i",
+            'ु' | 'ू' | 'उ' | 'ऊ' => "u",
+            'े' | 'ए' => "e",
+            'ै' | 'ऐ' => "E",
+            'ो' | 'ओ' => "o",
+            'ौ' | 'औ' => "O",
+            'ृ' | 'ऋ' => "ri",
+            _ => "",
+        };
+        // A repeated vowel is one sound (थिइन्, थिईन).
+        if part.len() == 1 && "iueoEO".contains(part) && out.ends_with(part) {
+            continue;
+        }
+        out.push_str(part);
+    }
+    out
+}
+/// The everyday spelling NepType writes for a formal one: ं for a nasal letter before a
+/// consonant of its class (सञ्चालन → संचालन), त्व for त्त्व.
+fn everyday(word: &str) -> String {
+    let chars: Vec<char> = word.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let nasal_of = |c: char| match c {
+            'क'..='घ' => Some('ङ'),
+            'च'..='झ' => Some('ञ'),
+            'ट'..='ढ' => Some('ण'),
+            'त'..='ध' => Some('न'),
+            'प'..='भ' => Some('म'),
+            _ => None,
+        };
+        if i + 2 < chars.len() && chars[i + 1] == '्' && nasal_of(chars[i + 2]) == Some(chars[i]) {
+            out.push('ं');
+            i += 2;
+            continue;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out.replace("त्त्व", "त्व")
+}
+/// One typed syllable: a consonant or cluster with its vowel (ka, kha, bhaa, nga, i).
+fn syllable(text: &str) -> bool {
+    let typed = text.to_lowercase();
+    let vowel = typed.trim_start_matches(|c: char| !"aeiou".contains(c));
+    let reading = phonetic(&typed);
+    ["a", "aa", "i", "ii", "u", "uu", "e", "o"].contains(&vowel)
+        && reading.chars().filter(|c| ('क'..='ह').contains(c)).count() <= 1
+}
+/// Everyday spellings NepType keeps first, with any ending after them: ठूलो, रुप, सहर.
+const EVERYDAY_STEMS: [&str; 3] = ["ठूल", "रुप", "सहर"];
+/// A better first word than `current` for the typed `key`, from the suggestions `options`
+/// or a fuller spelling of the key; None keeps `current`.
+fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> {
+    let d = Dictionaries::shared();
+    // A reviewed entry's first spelling always stays first, and two letters without a vowel
+    // are an abbreviation or initials (Dr), not a word.
+    let initials = key.len() <= 2 && !key.contains(['a', 'e', 'i', 'o', 'u']);
+    // NepType writes these everyday spellings even where formal text uses another (रुप, not रूप).
+    let everyday_spelling = EVERYDAY_STEMS.iter().any(|stem| current.starts_with(stem)) || current.contains("महत्व");
+    if initials || everyday_spelling || d.lexicon.get(key).and_then(|v| v.first()).is_some_and(|w| w == current) {
+        return None;
+    }
+    let top: Vec<&String> = options.iter().take(5).filter(|o| native(o) && o.as_str() != current).collect();
+    // A word ending in म keeps the मा ending typed after it (paschimma is पश्चिममा).
+    if key.ends_with("mma") && current.ends_with('म') {
+        let with_ending = format!("{current}मा");
+        if top.iter().any(|o| **o == with_ending) {
+            return Some(with_ending);
+        }
+    }
+    // In a Nepali sentence a common Nepali word beats a rare English loan spelling of the
+    // same letters (pat is पात; car stays कार, as कर is not ten times as common). The word
+    // keeps the typed vowels: bot is not बाट.
+    if english_spelling(key) == Some(current) && !d.lexicon.contains_key(key) {
+        let floor = 10 * d.frequency(current).max(20);
+        let typed = shape(&phonetic(key));
+        if let Some(word) = top.iter().filter(|o| d.frequency(o) >= floor && shape(o) == typed).max_by_key(|o| d.frequency(o)) {
+            return Some((*word).clone());
+        }
+    }
+    // An English word keeps its usual Nepali spelling (call is कल, not काल), and a long
+    // final vowel typed out stays long (bhii is भी).
+    if english_spelling(key) == Some(current) || (["ii", "ee", "uu", "oo"].iter().any(|v| key.ends_with(v)) && current.ends_with(['ी', 'ू'])) {
+        return None;
+    }
+    more_common(key, current, options).or_else(|| misplaced_nasal(key, current)).or_else(|| respelled(key, current))
+}
+/// A nasal vowel the reading put on the wrong syllable: gahu read as गँहु, when Nepali
+/// writes गहुँ far more often.
+fn misplaced_nasal(key: &str, current: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    if !current.contains('ँ') || current.ends_with('ँ') || !key.ends_with(['a', 'i', 'u', 'o']) {
+        return None;
+    }
+    let word = base(&format!("{key}n")).into_iter().find(|c| native(c))?;
+    (word.ends_with('ँ')
+        && word.replace('ँ', "") == current.replace('ँ', "")
+        && d.frequency(&word) >= 10 * d.frequency(current).max(fallback::WEIGHTS.min_count))
+    .then_some(word)
+}
+/// Every copy of `key` with one `from` replaced by `to`.
+fn each_replaced(key: &str, from: &str, to: &str) -> Vec<String> {
+    key.match_indices(from).map(|(i, _)| format!("{}{to}{}", &key[..i], &key[i + from.len()..])).collect()
+}
+/// Chat spellings of a word whose usual reading is rare: क्ष typed as chh, ch or kshy
+/// (chhetra, sikshya), x for छ (pardaxa), a final e for ै (dhere), and spoken short
+/// forms (thyo for थियो, bhako for भएको, rahko for रहेको). The word read from the fuller
+/// spelling goes first when it is at least ten times as common; the rare reading stays
+/// among the suggestions.
+fn respelled(key: &str, current: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    if d.frequency(current) >= 20 || key.len() < 2 || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let consonant_before = |at: usize| at > 0 && !"aeiou".contains(&key[at - 1..at]);
+    // Each rule gives the respelled keys and a check on the word they read as.
+    type Check = fn(&str, &str) -> bool;
+    let any: Check = |_, _| true;
+    let mut tries: Vec<(Vec<String>, Check)> = Vec::new();
+    let mut ksh = each_replaced(key, "kshy", "ksh");
+    ksh.extend(each_replaced(key, "chhy", "ksh"));
+    ksh.extend(each_replaced(key, "chh", "ksh"));
+    if !key.contains("chh") {
+        ksh.extend(each_replaced(key, "ch", "ksh"));
+    }
+    // क्ष keeps the typed vowels: chhetra is क्षेत्र, but chatraharuko stays छात्रहरूको.
+    tries.push((ksh, |current, word| {
+        let plain = |w: &str| shape(w).replace("kc", "c").replace('c', "ks").replace("iy", "").replace('y', "");
+        plain(current) == plain(word)
+    }));
+    tries.push((each_replaced(key, "x", "chh"), any));
+    if key.ends_with('e') && !key.ends_with("ae") {
+        tries.push((vec![format!("{key}i")], |current, word| current.ends_with('े') && word.ends_with('ै')));
+    }
+    for (short, full) in [("yo", "iyo"), ("ye", "iye")] {
+        if key.ends_with(short) && consonant_before(key.len() - 2) {
+            tries.push((vec![format!("{}{full}", &key[..key.len() - 2])], any));
+        }
+    }
+    let mut spoken = each_replaced(key, "ako", "aeko");
+    spoken.extend(each_replaced(key, "aka", "aeka"));
+    tries.push((spoken, any));
+    // A dropped e before the participle ending (rahko, garka).
+    if let Some(at) = ["ko", "ka", "ki", "ke"].iter().filter_map(|e| key.find(e)).filter(|&i| consonant_before(i) && &key[i - 1..i] != "y").min() {
+        tries.push((vec![format!("{}e{}", &key[..at], &key[at..])], |current, word| word.contains("ेक") && !current.contains("ेक")));
+    }
+    // singh is सिंह: the h belongs to the ह after the nasal.
+    tries.push((each_replaced(key, "ngh", "nh"), any));
+    // A vowel a dropped between two consonants (nepli, nagarplikama), in a word long
+    // enough not to be an abbreviation (dr stays as typed).
+    let letters: Vec<char> = if key.len() >= 4 { key.chars().collect() } else { Vec::new() };
+    let digraph = |a: char, b: char| b == 'h' || (a == 'n' && b == 'g') || (a == 's' && b == 'h');
+    let dropped: Vec<String> = (1..letters.len())
+        .filter(|&i| {
+            let (a, b) = (letters[i - 1], letters[i]);
+            !"aeiouy".contains(a) && !"aeiouy".contains(b) && !digraph(a, b) && a != b
+        })
+        .map(|i| format!("{}a{}", &key[..i], &key[i..]))
+        .collect();
+    tries.push((dropped, |current, word| shape(word) == shape(current)));
+    let floor = 10 * d.frequency(current).max(fallback::WEIGHTS.min_count);
+    tries
+        .into_iter()
+        .flat_map(|(keys, check)| keys.into_iter().map(move |k| (k, check)))
+        .filter_map(|(k, check)| {
+            let word = base(&k).into_iter().find(|c| native(c))?;
+            (word != current && d.frequency(&word) >= floor && check(current, &word)).then_some(word)
+        })
+        .max_by_key(|w| d.frequency(w))
+}
+/// A suggestion at least five times as common as `current` that spells the same word
+/// (see `shape`), from the first five suggestions: हाल for हल, वा for व, थिइन् for थिईन.
+/// The everyday spelling is never replaced by its formal form.
+/// Half letters inside a word; a final one (थिइन्) does not count.
+fn inner_viramas(word: &str) -> usize {
+    word.trim_end_matches('्').chars().filter(|&c| c == '्').count()
+}
+fn more_common(key: &str, current: &str, options: &[String]) -> Option<String> {
+    let d = Dictionaries::shared();
+    let floor = 5 * d.frequency(current).max(fallback::WEIGHTS.min_count);
+    let target = shape(current);
+    let typed_long = ["ii", "ee", "uu", "oo"].iter().any(|v| key.contains(v));
+    let doubled = key.as_bytes().windows(2).any(|p| p[0] == p[1] && !b"aeiou".contains(&p[0]));
+    let long_signs = |w: &str| w.chars().filter(|c| matches!(c, 'ी' | 'ू')).count();
+    // liiyo keeps the इ it typed out (लिइयो, not लियो).
+    let vowels = |w: &str| w.chars().filter(|c| ('ऄ'..='औ').contains(c) || ('ा'..='ौ').contains(c)).count();
+    options
+        .iter()
+        .take(5)
+        .filter(|o| native(o) && o.as_str() != current && d.frequency(o) >= floor)
+        .filter(|o| shape(o) == target && everyday(o) != current)
+        // A final a typed out keeps its ा (jata is जता, not जात), and a typed cluster keeps
+        // its half letter (bajna is बज्न, not वजन).
+        .filter(|o| !current.ends_with('ा') || o.ends_with('ा'))
+        .filter(|o| inner_viramas(o) >= inner_viramas(current) || doubled)
+        // A long vowel typed out (phooleko, bhii) is not shortened.
+        .filter(|o| !typed_long || (long_signs(o) >= long_signs(current) && vowels(o) >= vowels(current)))
+        .max_by_key(|o| d.frequency(o))
+        .cloned()
 }
 fn listed(input: &str) -> Vec<String> {
     let mut b = base(input);
@@ -728,9 +965,55 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     .unwrap_or_else(|| phonetic(&w.text));
                 c.uncertain = true;
             }
+            // Letters typed one after another (ka kha ga, bha bhaa bhi) stay letters.
+            // A short word typed alone is a letter or syllable too (am is अम).
+            let short = |j: usize| words[j].text.chars().count() <= 2 || syllable(&words[j].text);
+            let before = i > 0 && contiguous(i - 1, i);
+            let after = i + 1 < words.len() && contiguous(i, i + 1);
+            // So is one that starts a line (ka bata kalam is क बाट कलम in an alphabet chart).
+            let letter_run = short(i) && (!before || syllable(&words[i - 1].text) || (after && syllable(&words[i + 1].text)));
+            if !w.literal && !letter_run && native(&c.preferred) {
+                if let Some(better) = better_first(&key, &c.preferred, &base(&key)) {
+                    c.preferred = better;
+                }
+            }
             c
         })
         .collect();
+    // In Nepali + EN, a word kept in Roman letters only because it is a chat or English
+    // spelling (wa, r, jo, ka, tar) is written in Nepali between Nepali words, when its
+    // Nepali reading is a common word. A common English word needs a very common Nepali
+    // reading (tar is तर), and a word with a usual Nepali loan spelling (online) stays.
+    if mode == 0 {
+        let roman_kept: Vec<Option<String>> = words
+            .iter()
+            .zip(&choices)
+            .map(|(w, c)| {
+                let key = w.text.to_lowercase();
+                if w.literal || native(&c.preferred) || w.text != key || english_spelling(&key).is_some() {
+                    return None;
+                }
+                let options = base(&key);
+                let reading = options.iter().find(|o| native(o))?.clone();
+                let reading = better_first(&key, &reading, &options).unwrap_or(reading);
+                let floor = if d.english_common(&key) { 5000 } else { 500 };
+                (d.frequency(&reading) >= floor).then_some(reading)
+            })
+            .collect();
+        for i in 0..choices.len() {
+            let Some(reading) = &roman_kept[i] else { continue };
+            let neighbours: Vec<usize> = [i.checked_sub(1).filter(|&j| contiguous(j, i)), Some(i + 1).filter(|&j| j < words.len() && contiguous(i, j))]
+                .into_iter()
+                .flatten()
+                .collect();
+            let letters = (words[i].text.chars().count() <= 2 || syllable(&words[i].text))
+                && (i == 0 || !contiguous(i - 1, i) || neighbours.iter().any(|&j| syllable(&words[j].text)));
+            if !letters && !neighbours.is_empty() && neighbours.iter().all(|&j| native(&choices[j].preferred)) {
+                choices[i].preferred = reading.clone();
+                choices[i].uncertain = true;
+            }
+        }
+    }
     if mode != 1 {
         let lower: Vec<String> = words.iter().map(|w| w.text.to_lowercase()).collect();
         let before = |i: usize| (i > 0 && contiguous(i - 1, i)).then(|| lower[i - 1].as_str());

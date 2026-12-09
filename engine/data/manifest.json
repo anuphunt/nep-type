@@ -18,7 +18,7 @@
     "data/compiled/roman-nepali.manifest.json": "23483cb68c39e14a0486c37fc982813b919f9620ed5c3e0790ef5eb22ac29bb7",
     "data/sources/cmudict.dict": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22",
     "data/sources/english-common-v1.json": "d09e37e5141de0973b6b6ad99481102cfeedb3ba6bb96957a2aa53a752f65c1d",
-    "engine/data/common-spelling-preferences.json": "21ce5ce7f9af53e2120b961a34d78289ca0778aa5284d799d7e9983657ccb08b"
+    "engine/data/common-spelling-preferences.json": "e5ab96cca37b5f419024857880889e41be6693be62da29bc55b73b4941664dcb"
   },
   "typo_pairs": 21566450,
   "typo_rows": 19664004,

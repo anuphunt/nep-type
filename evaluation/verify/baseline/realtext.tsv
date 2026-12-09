@@ -304,7 +304,7 @@ mixed-4:17#1	1	1
 mixed-4:17#2	1	1
 mixed-4:17#3	1	1
 mixed-4:17#4	1	1
-mixed-4:18#0	t	t
+mixed-4:18#0	t	1
 mixed-4:18#1	1	1
 mixed-4:18#2	1	1
 mixed-4:18#3	1	1
@@ -316,7 +316,7 @@ mixed-4:19#2	1	1
 mixed-4:19#3	1	1
 mixed-4:20#0	0	t
 mixed-4:20#1	1	1
-mixed-4:20#2	t	t
+mixed-4:20#2	1	1
 mixed-4:20#3	1	1
 mixed-4:21#0	1	1
 mixed-4:21#1	1	1
@@ -497,7 +497,7 @@ sentences-2-context:38#1	1	1
 sentences-2-context:38#2	1	1
 sentences-2-context:38#3	1	1
 sentences-2-context:38#4	1	1
-sentences-2-context:38#5	t	t
+sentences-2-context:38#5	1	1
 sentences-2-context:39#0	1	1
 sentences-2-context:39#1	1	1
 sentences-2-context:39#2	1	1
@@ -770,7 +770,7 @@ sentences-3-general:50#1	1	1
 sentences-3-general:50#2	1	1
 sentences-3-general:50#3	1	1
 sentences-3-general:50#4	1	1
-sentences-3-general:51#0	1	1
+sentences-3-general:51#0	t	t
 sentences-3-general:51#1	1	1
 sentences-3-general:51#2	1	1
 sentences-3-general:51#3	1	1
@@ -812,7 +812,7 @@ sentences-4-patterns:15#0	1	1
 sentences-4-patterns:15#1	1	1
 sentences-4-patterns:15#2	1	1
 sentences-4-patterns:15#3	1	1
-sentences-4-patterns:15#4	t	t
+sentences-4-patterns:15#4	1	1
 sentences-4-patterns:16#0	1	1
 sentences-4-patterns:16#1	1	1
 sentences-4-patterns:16#2	1	1
@@ -985,7 +985,7 @@ sentences-5-final:10#3	1	1
 sentences-5-final:11#0	1	1
 sentences-5-final:11#1	1	1
 sentences-5-final:11#2	1	1
-sentences-5-final:11#3	t	t
+sentences-5-final:11#3	1	1
 sentences-5-final:11#4	1	1
 sentences-5-final:12#0	1	1
 sentences-5-final:12#1	1	1
@@ -1120,7 +1120,7 @@ sentences-5-final:38#0	1	1
 sentences-5-final:38#1	1	1
 sentences-5-final:38#2	1	1
 sentences-5-final:38#3	1	1
-sentences-5-final:38#4	t	t
+sentences-5-final:38#4	1	1
 sentences-5-final:38#5	1	1
 sentences-5-final:38#6	1	1
 sentences-5-final:38#7	1	1
@@ -1412,7 +1412,7 @@ sentences-7-retroflex:125#1	1	1
 sentences-7-retroflex:125#2	1	1
 sentences-7-retroflex:126#0	1	1
 sentences-7-retroflex:126#1	1	1
-sentences-7-retroflex:126#2	t	t
+sentences-7-retroflex:126#2	1	1
 sentences-7-retroflex:127#0	1	1
 sentences-7-retroflex:127#1	1	1
 sentences-7-retroflex:13#0	1	1
@@ -1581,7 +1581,7 @@ sentences-7-retroflex:59#1	1	1
 sentences-7-retroflex:59#2	1	1
 sentences-7-retroflex:60#0	1	1
 sentences-7-retroflex:60#1	1	1
-sentences-7-retroflex:60#2	t	1
+sentences-7-retroflex:60#2	1	1
 sentences-7-retroflex:60#3	1	1
 sentences-7-retroflex:61#0	1	1
 sentences-7-retroflex:61#1	1	1
@@ -1950,7 +1950,7 @@ sentences:107#3	1	1
 sentences:107#4	1	1
 sentences:108#0	1	1
 sentences:108#1	1	1
-sentences:108#2	t	t
+sentences:108#2	1	1
 sentences:108#3	1	1
 sentences:108#4	1	1
 sentences:108#5	1	1
@@ -2401,7 +2401,7 @@ sentences:89#0	1	1
 sentences:89#1	1	1
 sentences:89#2	1	1
 sentences:89#3	1	1
-sentences:89#4	t	t
+sentences:89#4	1	1
 sentences:90#0	1	1
 sentences:90#1	1	1
 sentences:90#2	1	1
@@ -2414,7 +2414,7 @@ sentences:91#3	1	1
 sentences:91#4	1	1
 sentences:91#5	1	1
 sentences:92#0	1	1
-sentences:92#1	0	0
+sentences:92#1	1	1
 sentences:92#10	1	1
 sentences:92#11	1	1
 sentences:92#12	1	1
