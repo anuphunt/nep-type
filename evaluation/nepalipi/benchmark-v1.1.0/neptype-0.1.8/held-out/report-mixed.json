@@ -1,0 +1,74 @@
+{
+  "benchmark": {
+    "id": "nepalipi-public-words",
+    "version": "1.0.0",
+    "sha256": "7c5d0112e2824d1bbecd12965991abdf034a27131503ddeba1b34500ba2c2917"
+  },
+  "tool": {
+    "name": "NepType (mixed)",
+    "version": "0.1.8"
+  },
+  "predictionsSha256": "a782baf3940af98dd898db30eaba63950aac846c3b4c5728765afd70e21398f1",
+  "suites": [
+    {
+      "id": "balanced-2000",
+      "label": "Balanced public sample",
+      "n": 2000,
+      "firstCount": 1114,
+      "withinThreeCount": 1546,
+      "withinFiveCount": 1610,
+      "first": 0.557,
+      "withinThree": 0.773,
+      "withinFive": 0.805,
+      "edits": 3924,
+      "referenceCharacters": 15174,
+      "cer": 0.2586002372479241,
+      "emptyCount": 0
+    },
+    {
+      "id": "public-full",
+      "label": "Public union: test + 7 validation names",
+      "n": 4092,
+      "firstCount": 2266,
+      "withinThreeCount": 3150,
+      "withinFiveCount": 3284,
+      "first": 0.553763440860215,
+      "withinThree": 0.7697947214076246,
+      "withinFive": 0.8025415444770283,
+      "edits": 7909,
+      "referenceCharacters": 31098,
+      "cer": 0.2543250369798701,
+      "emptyCount": 0
+    },
+    {
+      "id": "frequent-2000",
+      "label": "Frequent-word corpus",
+      "n": 2000,
+      "firstCount": 1612,
+      "withinThreeCount": 1819,
+      "withinFiveCount": 1847,
+      "first": 0.806,
+      "withinThree": 0.9095,
+      "withinFive": 0.9235,
+      "edits": 822,
+      "referenceCharacters": 17380,
+      "cer": 0.047295742232451095,
+      "emptyCount": 0
+    },
+    {
+      "id": "entities-2000",
+      "label": "Named entities: test + 7 validation inputs",
+      "n": 2000,
+      "firstCount": 588,
+      "withinThreeCount": 1260,
+      "withinFiveCount": 1362,
+      "first": 0.294,
+      "withinThree": 0.63,
+      "withinFive": 0.681,
+      "edits": 7031,
+      "referenceCharacters": 12891,
+      "cer": 0.5454192847723218,
+      "emptyCount": 0
+    }
+  ]
+}
