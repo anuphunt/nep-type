@@ -1,21 +1,21 @@
 {
-  "version": "0.1.8",
+  "version": "0.1.9",
   "minimumMacOS": "13.0",
   "architectures": [
     "arm64",
     "x86_64"
   ],
-  "url": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.8/NepType-0.1.8-macos-universal.dmg",
-  "sha256": "3dad32a1cdb1693f3021a837726428f90042cc997faa7ad5de0514d76d5a0a1b",
-  "bytes": 607127409,
-  "sourceCommit": "a0f26b0f9f83a1032ae13e528dccd2ef6990cb96",
-  "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.8/NepType-0.1.8-macos-universal.dmg.sha256",
-  "build": "9",
-  "published": "2026-12-09T05:28:58Z",
-  "edSignature": "X01fOJory1bDHU2fR2O3YKRKWnV5bCJb+IyfP2Kd9PXY6VmGLcKzgieiiPQ4+KYMue6HniUhtpgKyNZB1sYWCg==",
+  "url": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.9/NepType-0.1.9-macos-universal.dmg",
+  "sha256": "f59fec8050b570beaf32aaa8183aa7f9583c7728d30b3860eb8af0b6424e733c",
+  "bytes": 607144887,
+  "sourceCommit": "714755185bb5082612142ce1be5531808d4cdf2c",
+  "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.9/NepType-0.1.9-macos-universal.dmg.sha256",
+  "build": "10",
+  "published": "2026-12-09T20:22:13Z",
+  "edSignature": "zKegvLFX/Goh1988w8+ETrcrNF9EYywluf0d7ZsPrcq2qDYDbq8ssFM1hrQtndO4hzw4EjUGT+IPCXQj3pNeDA==",
   "notes": [
-    "More accurate words: in All Nepali mode the first suggestion is right for 92.6% of 200,000 Wikipedia words, up from 90.3%.",
-    "Past-tense verbs agree with the subject, and chat forms such as jaula become जाउँला.",
-    "NepType now updates itself and keeps the installed keyboard current."
+    "Install Keyboard no longer asks you to sign out when macOS is just slow to add the keyboard.",
+    "If the keyboard isn't in the input menu yet, NepType shows how to add it in Keyboard Settings.",
+    "Keyboard Settings now lists the keyboard as NepType Nepali, matching the instructions."
   ]
 }
