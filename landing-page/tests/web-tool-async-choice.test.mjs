@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
+import {suggestionPageStarts} from '../suggestion-shortcuts.mjs';
 
 const moduleSource=fs.readFileSync(new URL('../web-tool.mjs',import.meta.url),'utf8').replace(/^import .*\n/gm,'');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
@@ -26,7 +27,7 @@ async function setup({deferLoad=false}={}){
   const engine={compose:request=>new Promise(resolve=>pending.push({request,resolve}))};
   let resolveLoad,rejectLoad,progress;
   const load=onProgress=>{progress=onProgress;return deferLoad?new Promise((resolve,reject)=>{resolveLoad=resolve;rejectLoad=reject;}):Promise.resolve(engine);};
-  vm.runInNewContext(moduleSource,{document,navigator:{platform:'iPhone'},window:{matchMedia:()=>({matches:true})},WebEngine:{load},usesNumberSuggestions:()=>true,candidateIndex:value=>/^[1-5]$/.test(value||'')?Number(value)-1:-1});
+  vm.runInNewContext(moduleSource,{document,navigator:{platform:'iPhone'},window:{matchMedia:()=>({matches:true})},WebEngine:{load},usesNumberSuggestions:()=>true,candidateIndex:value=>/^[1-5]$/.test(value||'')?Number(value)-1:-1,suggestionPageStarts});
   const response=request=>({source:request.source,active:{start:0,end:4,text:'pani',literal:false},candidates:['पानी','पनि','pani'],rendered:{text:request.choice||'पानी',words:[{start:0,value:request.choice||'पानी',outputStart:0,outputEnd:4}]}});
   input.value='pani';input.setSelectionRange(4,4);input.fire('input');await flush();
   if(!deferLoad){const initial=pending.shift();initial.resolve(response(initial.request));await flush();}
