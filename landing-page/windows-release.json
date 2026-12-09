@@ -1,20 +1,20 @@
 {
-  "version": "0.1.5-preview.1",
+  "version": "0.1.6-preview.1",
   "verified": true,
-  "url": "https://github.com/anuphunt/nep-type/releases/download/windows-v0.1.5-preview.1/NepType-0.1.5-preview.1-windows-x64-setup.exe",
-  "sha256": "d94cb9c8f08e20f6336444d3a2479b51f36526ddaa2469de170364bef0307cd0",
-  "bytes": 210453798,
-  "sourceCommit": "b8a68a32f3d1b6e1e342bda92f91446827b3f373",
-  "verificationUrl": "https://github.com/anuphunt/nep-type/actions/runs/48225068623",
+  "url": "https://github.com/anuphunt/nep-type/releases/download/windows-v0.1.6-preview.1/NepType-0.1.6-preview.1-windows-x64-setup.exe",
+  "sha256": "ecac1f4996798c24e5a0a2a91ddeba2a2f752f720287dca75bc12b842349f6d5",
+  "bytes": 210409953,
+  "sourceCommit": "3398a53adc98ccc6904ee2c7c84ca3ad36406ce3",
+  "verificationUrl": "https://github.com/anuphunt/nep-type/actions/runs/48385749212",
   "signing": "unsigned",
   "systemKeyboard": true,
   "dictionaryId": "77fb2c90cd99ef6687f508c965af49d794a2dfe415281249f3bbf58e7aec32d7",
   "linguisticApproval": false,
-  "published": "2026-12-09T04:23:02Z",
+  "published": "2026-12-09T19:50:49Z",
   "notes": [
-    "More accurate words: in All Nepali mode the first suggestion is right for 92.6% of 200,000 Wikipedia words, up from 90.3%.",
-    "Past-tense verbs agree with the subject, and chat forms such as jaula become जाउँला.",
-    "The typing pad starts with Windows in the notification area and keeps NepType up to date."
+    "Setup adds NepType Nepali Keyboard to your keyboard list, so it shows up in Windows+Space.",
+    "Already installed? Open the typing pad and click Keyboard setup to add it. Your default keyboard stays the same.",
+    "If Windows doesn't add the keyboard, setup now tells you how to add it in Settings."
   ],
-  "edSignature": "+MhnBqJWETknB4Mg7lzNeRGKEnQTlpw8uJpFZLcXze7KVkTyHpwkfWydy8RFqc8m9M6Kz2CORJuE5tZvHHCYCg=="
+  "edSignature": "Yz/UL8HQ2fSsYDWLmS1VmjsNjeNUJoxifRBXwaxkzDHZI1pdTecl5+8fTqtQ4d6En6CszVuJs0jERlz6ZP9kCg=="
 }
