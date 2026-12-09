@@ -289,17 +289,36 @@ public:
         return restart;
     }
 };
+std::wstring guid_text(const GUID& id) { wchar_t text[40]{}; require(StringFromGUID2(id,text,40)>0,"Keyboard ID could not be formatted"); return text; }
+// Enabling the TSF profile alone does not put the keyboard in the account's
+// language list, so it would not appear in Windows+Space. InstallLayoutOrTip is
+// what Settings uses: it adds Nepali if missing and this keyboard under it.
+// Flags 0 keeps the user's default input method unchanged.
+void add_to_language_list() {
+    wchar_t lang[8]{}; swprintf_s(lang,L"%04x",static_cast<unsigned>(language));
+    const auto entry=std::wstring(lang)+L":"+guid_text(service_id)+guid_text(profile_id);
+    HMODULE input=LoadLibraryExW(L"input.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    require(input!=nullptr,"Windows keyboard settings are unavailable");
+    using Install=BOOL (WINAPI*)(LPCWSTR,DWORD);
+    const auto install=reinterpret_cast<Install>(GetProcAddress(input,"InstallLayoutOrTip"));
+    const bool added=install && install(entry.c_str(),0)!=FALSE;
+    FreeLibrary(input);
+    require(added,"Windows could not add NepType to this account's keyboards");
+}
 void enable_user(WindowsHost& host) {
     const auto state=host.read(); const auto current=host.registration();
     require(!state.active.empty() && state.transaction.empty() && current==state.active,"A completed keyboard installation is required");
     host.validate(fs::path(current).parent_path(),false);
     ComPtr<ITfInputProcessorProfiles> profiles; check(CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,CLSCTX_INPROC_SERVER,IID_ITfInputProcessorProfiles,reinterpret_cast<void**>(profiles.put())),"TSF profile manager unavailable");
     check(profiles->EnableLanguageProfile(service_id,language,profile_id,TRUE),"The keyboard could not be enabled for this account");
+    add_to_language_list();
+    BOOL enabled=FALSE; check(profiles->IsEnabledLanguageProfile(service_id,language,profile_id,&enabled),"Keyboard account state is unavailable");
+    require(enabled!=FALSE,"Windows did not keep NepType enabled for this account");
 }
 int run(int argc,wchar_t** argv) {
     require(argc>=2,"Keyboard setup requires a command"); architecture(); Runtime runtime; WindowsHost host;
     const std::wstring command=argv[1];
-    if(command==L"enable-user") { enable_user(host); std::wcout<<L"NepType is enabled for this account. Choose it using Windows keyboard settings; the default keyboard was not changed.\n"; return 0; }
+    if(command==L"enable-user") { enable_user(host); std::wcout<<L"NepType Nepali Keyboard is in this account's keyboard list. Press Windows+Space to switch to it; the default keyboard was not changed.\n"; return 0; }
     if(command==L"status" || command==L"probe") {
         if(command==L"probe" && argc==3) protected_directory(argv[2]);
         protected_directory(host.root); const auto state=host.read(); const auto current=host.registration();

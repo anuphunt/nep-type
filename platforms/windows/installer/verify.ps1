@@ -414,7 +414,12 @@ try {
     $reinstalledKeyboard = Read-RegisteredKeyboard
     Check ($reinstalledKeyboard -ne $oldKeyboard -and $reinstalledKeyboard -ne $activeKeyboard) 'Reinstall uses a fresh generation after deferred removal'
     Check (($pending -join "`n").IndexOf($reinstalledKeyboard,[StringComparison]::OrdinalIgnoreCase) -lt 0) 'Pending deletion does not target the reinstalled active DLL'
+    $defaultBefore = Get-WinDefaultInputMethodOverride
     $null = Run-KeyboardHelper (Join-Path $installed 'NepTypeKeyboardSetup.exe') @('enable-user')
+    $tip = '0461:{B6A68F96-5819-4B7F-8569-A11590D12001}{B6A68F96-5819-4B7F-8569-A11590D12002}'
+    $listed = @(Get-WinUserLanguageList | ForEach-Object { $_.InputMethodTips }) | Where-Object { $_ -ieq $tip }
+    Check ($listed.Count -ge 1) 'enable-user adds NepType to the account keyboard list (Windows+Space)'
+    Check ((Get-WinDefaultInputMethodOverride) -eq $defaultBefore) 'enable-user keeps the default keyboard'
     Verify-InstalledKeyboard
     New-Item -ItemType File $holdStop -Force | Out-Null
     Check ($hold.WaitForExit(10000) -and $hold.ExitCode -eq 0) 'Old host exits only when the test requests it'

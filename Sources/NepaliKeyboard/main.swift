@@ -806,7 +806,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         return content
     }
 
-    func keyboardSetupAlert(installed: Bool = false) -> NSAlert {
+    func keyboardSetupAlert(installed: Bool = false, needsSignIn: Bool = false) -> NSAlert {
         let guide = NSAlert()
         guide.window.appearance = NSAppearance(named: .darkAqua)
         guide.messageText = installed ? "NepType keyboard installed" : "Add NepType to your Mac keyboard"
@@ -817,11 +817,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             guide.addButton(withTitle: "Done")
             return guide
         }
-        let steps = ["Open Keyboard Settings. Under Text Input, click Edit, then +.",
-                     "Select Nepali, choose NepType Nepali, then click Add.",
-                     "Choose NepType Nepali from the input menu in the menu bar."]
         let uninstall = "\n\nTo uninstall, switch keyboards, remove NepType in Keyboard Settings, then delete NepType Input.app from Library/Input Methods in your home folder."
-        guide.accessoryView = instructionList(steps, note: "macOS hasn't picked up the keyboard yet. Sign out of your Mac, sign back in, then add it in Keyboard Settings." + uninstall)
+        if needsSignIn {
+            let steps = ["Open Keyboard Settings. Under Text Input, click Edit, then +.",
+                         "Select Nepali, choose NepType Nepali, then click Add.",
+                         "Choose NepType Nepali from the input menu in the menu bar."]
+            guide.accessoryView = instructionList(steps, note: "If NepType Nepali isn't listed under Nepali yet, sign out of your Mac, sign back in, then add it." + uninstall)
+        } else {
+            let steps = ["Look for NepType Nepali in the input menu in the menu bar. It can take a few seconds to appear.",
+                         "Not there? Open Keyboard Settings. Under Text Input, click Edit, then +.",
+                         "Select Nepali, choose NepType Nepali, then click Add."]
+            guide.accessoryView = instructionList(steps, note: "Switch keyboards any time with Control-Space or the Globe key." + uninstall)
+        }
         guide.addButton(withTitle: "Open Keyboard Settings")
         guide.addButton(withTitle: "Later")
         return guide
@@ -837,8 +844,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Input Methods")
                 let bundle = try InputMethodInstaller.install(source: source, directory: directory)
                 let activation = InputMethodInstaller.activate(installed: bundle)
-                if activation == .needsSignIn {
-                    let installed = keyboardSetupAlert(installed: true)
+                if activation == .needsSignIn || activation == .pending {
+                    let installed = keyboardSetupAlert(installed: true, needsSignIn: activation == .needsSignIn)
                     offerOpenAtLogin(on: installed)
                     let response = installed.runModal()
                     applyOpenAtLoginChoice(from: installed)
@@ -1661,19 +1668,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                     }
                 }
             }
-            for installed in [false, true] {
-                let guide = keyboardSetupAlert(installed: installed)
+            for (installed, needsSignIn) in [(false, false), (true, false), (true, true)] {
+                let guide = keyboardSetupAlert(installed: installed, needsSignIn: needsSignIn)
                 guide.layout()
                 guide.window.makeKeyAndOrderFront(nil)
                 guide.window.contentView?.layoutSubtreeIfNeeded()
                 if let instructions = guide.accessoryView as? NSStackView {
                     let rows = instructions.arrangedSubviews
-                    check(installed ? "installed_instructions_fit" : "setup_instructions_fit",
+                    let name = installed ? (needsSignIn ? "sign_in" : "installed") : "setup"
+                    check(name + "_instructions_fit",
                           rows.allSatisfy { instructions.bounds.insetBy(dx: -1, dy: -1).contains($0.alignmentRect(forFrame: $0.frame)) && $0.frame.height > 10 })
-                    check(installed ? "installed_steps_spaced" : "setup_steps_spaced", instructions.spacing >= 14)
-                    check(installed ? "installed_bullet_count" : "setup_bullet_count", rows.count == (installed ? 4 : 3))
+                    check(name + "_steps_spaced", instructions.spacing >= 14)
+                    check(name + "_bullet_count", rows.count == (installed ? 4 : 3))
                 }
-                capture(guide.window.contentView!, installed ? "keyboard-installed.png" : "keyboard-setup.png")
+                capture(guide.window.contentView!, installed ? (needsSignIn ? "keyboard-needs-sign-in.png" : "keyboard-installed.png") : "keyboard-setup.png")
                 guide.window.close()
             }
             let payload: [String: Any] = ["checks": checks, "passed": checks.values.allSatisfy { $0 }, "output": output.string, "source": input.string, "edit_timing": editPerformance]
