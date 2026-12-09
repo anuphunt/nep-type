@@ -1,0 +1,67 @@
+# Batch 8: first-person future verbs typed the chat way. Same columns and rules as
+# sentences.tsv: verb + la (jaula, I will go), verb + li (jauli, said by a woman) and the
+# slang verb + mla (jamla, khamla), plus control lines whose words end the same way but
+# are not verbs (bijuli, chuli, mula, gamla), so a rule that grabs them shows up as a loss.
+#
+# Added 2026-12-08, before the engine change that builds these forms from the verb's
+# dictionary form (jaunu → जाउनु → जाउँला). Before writing it, the engine's output had been
+# seen for single words from these verbs: ja, kha, aa, laga, paka, dekha, suna, bana, sika,
+# ga, pa, la, baja, nuha, utha, pathau, gar, bas, hid, padh, sut, bhan, her, lekh, khel,
+# bol, dul, nach, pug, bhet, di, li. Most lines below use other verbs; the sentences were
+# written without running them. The slang forms of the newer verbs (bolamla, milamla) follow
+# the pattern of jamla and khamla and still need a Nepali reader's check.
+# Accepted spellings include the plain chat form without ँ (जाउला) beside the standard one
+# (जाउँला). Nepali only.
+# Status: written by Claude (an LLM) without an outside check; not yet reviewed by a Nepali
+# reader. Report this batch separately.
+chat	bholi ma pani jaula	भोलि म पनि जाउँला/जाउला/जाऊँला
+chat	ma pachhi khaula	म पछि खाउँला/खाउला/खाऊँला
+chat	ma ali dhilo aaula	म अलि ढिलो आउँला/आउला/आऊँला
+chat	ma pani jauli	म पनि जाउँली/जाउली/जाऊली/जाऊँली
+chat	ma bhat khauli	म भात खाउँली/खाउली/खाऊली/खाऊँली
+chat	jamla ta aba	जाम्ला त अब
+chat	khana khamla ni	खाना खाम्ला नि
+chat	ma chhito aamla	म छिटो आम्ला
+everyday	ma usko kura bujhaula	म उसको कुरा बुझाउँला/बुझाउला
+everyday	ma bajar bata tarkari lyaula	म बजार बाट तरकारी ल्याउँला/ल्याउला
+everyday	ma chiya piula	म चिया पिउँला/पिउला
+everyday	ma naya juta kinula	म नयाँ जुत्ता किनुँला/किनुला/किनूँला
+everyday	ma purano gadi bechula	म पुरानो गाडी बेचुँला/बेचुला/बेचूँला
+everyday	ma guru lai sodhula	म गुरु लाई सोधुँला/सोधुला/सोधूँला
+everyday	saanjha ma ghumula	साँझ मा घुमुँला/घुमुला/घुमूँला
+everyday	ma yahi parkhula	म यहीँ/यही पर्खुँला/पर्खुला/पर्खूँला
+everyday	ma tyo chabi khojula	म त्यो चाबी खोजुँला/खोजुला/खोजूँला
+everyday	ma churot chhodula	म चुरोट छोडुँला/छोडुला/छोडूँला
+everyday	ma sathi lai bolaula	म साथी लाई बोलाउँला/बोलाउला
+everyday	ma hisab milaula	म हिसाब मिलाउँला/मिलाउला
+everyday	ma gadi chalaula	म गाडी चलाउँला/चलाउला
+everyday	ma chitthi pathaula	म चिठी/चिट्ठी पठाउँला/पठाउला
+everyday	ma bhai lai sikaula	म भाइ लाई सिकाउँला/सिकाउला
+everyday	ma geet sunaula	म गीत सुनाउँला/सुनाउला
+everyday	ma ghar banaula	म घर बनाउँला/बनाउला
+everyday	ma tapai lai dekhaula	म तपाईं/तपाईँ लाई देखाउँला/देखाउला
+everyday	ma kapada silauli	म कपडा सिलाउँली/सिलाउली
+everyday	ma bachha lai sutauli	म बच्चा लाई सुताउँली/सुताउली
+everyday	ma khana pakauli	म खाना पकाउँली/पकाउली/पकाऊली
+everyday	ma aama lai bolauli	म आमा लाई बोलाउँली/बोलाउली
+everyday	ma ghar sapha garuli	म घर सफा गरुँली/गरुली/गरूँली/गरूली
+everyday	ma bholi kitab kinuli	म भोलि किताब किनुँली/किनुली/किनूँली
+everyday	ma tyo kura sodhuli	म त्यो कुरा सोधुँली/सोधुली/सोधूँली
+everyday	ma chiya piuli	म चिया पिउँली/पिउली
+everyday	ma ali parkhuli	म अलि पर्खुँली/पर्खुली/पर्खूँली
+everyday	ma pani nachuli	म पनि नाचुँली/नाचुली/नाचूँली
+everyday	ma usko naam bujhauli	म उसको नाम बुझाउँली/बुझाउली
+everyday	ma geet gauli	म गीत गाउँली/गाउली/गाऊली
+everyday	ma paisa diula	म पैसा दिउँला/दिउला
+everyday	ma kitab liula	म किताब लिउँला/लिउला
+everyday	ma bhai lai bolamla	म भाइ लाई बोलाम्ला
+everyday	ma hisab milamla	म हिसाब मिलाम्ला
+everyday	aaja ma gadi chalamla	आज म गाडी चलाम्ला
+# Controls: same endings, not verbs.
+control	bijuli gayo	बिजुली गयो
+control	himal ko chuli ma hiun chha	हिमाल को चुली मा हिउँ छ
+control	mula ko achar mitho hunchha	मुला को अचार मिठो/मीठो हुन्छ
+control	gamla ma phool phulyo	गमला मा फूल फुल्यो
+control	khola ma pani badhyo	खोला मा पानी बढ्यो
+control	usle goli khayo	उसले गोली खायो
+control	tyo keti dherai ramri chha	त्यो केटी धेरै राम्री छ
