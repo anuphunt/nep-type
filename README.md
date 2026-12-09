@@ -2,6 +2,8 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+**Website: [neptype.com](https://neptype.com)**. Type Nepali in your browser, or [download NepType for Mac, Windows and iPhone](https://neptype.com/download/).
+
 Brand name: **NepType** (capital N and T). Logo concepts and brand assets are in [branding/](branding/).
 
 A native macOS Nepali typing prototype, with an AppKit interface and a shared Rust typing engine. Everything runs locally. There are no model downloads, accounts, telemetry, or network requests. The project includes a pinned CMU English dictionary; see `evaluation/phase1/REPORT.md` and `data/sources/CMUDICT-LICENSE.txt`.
