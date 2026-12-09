@@ -23,6 +23,21 @@ public final class SharedEngine implements AutoCloseable {
         return result;
     }
     @Override public synchronized void close() { if (handle != 0) { destroy(handle); handle = 0; } }
+    /** Stateless JSON request, as sent by the Swift adapters. Null when the engine rejects it. */
+    public static String query(String request) {
+        byte[] value = query(request.getBytes(StandardCharsets.UTF_8));
+        return value == null ? null : new String(value, StandardCharsets.UTF_8);
+    }
+    /** A composer owns private undo history; destroy it with composerDestroy. */
+    public static native long composerCreate();
+    public static native long composerClone(long composer);
+    public static native void composerDestroy(long composer);
+    public static String composerQuery(long composer, String request) {
+        byte[] value = composerQuery(composer, request.getBytes(StandardCharsets.UTF_8));
+        return value == null ? null : new String(value, StandardCharsets.UTF_8);
+    }
+    private static native byte[] query(byte[] request);
+    private static native byte[] composerQuery(long composer, byte[] request);
     private static native long create(byte[] directory);
     private static native byte[][] candidates(long engine, byte[] roman, int mode);
     private static native void destroy(long engine);

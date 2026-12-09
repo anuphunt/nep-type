@@ -223,9 +223,8 @@ jobs:
           NDK_PATH=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           python scripts/build-android-engine.py --abi arm64-v8a --ndk "$NDK_PATH"
           python scripts/build-android-engine.py --abi x86_64 --ndk "$NDK_PATH"
-          JDK_BIN="$JAVA_HOME/bin" bash platforms/android/tests/run-core.sh
           cd platforms/android
-          gradle assembleDebug
+          gradle testDebugUnitTest assembleDebug
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'

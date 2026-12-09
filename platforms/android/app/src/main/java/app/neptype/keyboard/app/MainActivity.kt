@@ -1,0 +1,635 @@
+package app.neptype.keyboard.app
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.InputType
+import android.text.TextUtils
+import android.text.TextWatcher
+import android.util.AttributeSet
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import app.neptype.keyboard.R
+import app.neptype.keyboard.core.Composer
+import app.neptype.keyboard.core.LocalExperience
+import app.neptype.keyboard.core.TypingLanguage
+import app.neptype.keyboard.core.WordToken
+import app.neptype.keyboard.ime.ROMAN_INPUT_OPTION
+import app.neptype.keyboard.ui.Graphite
+import app.neptype.keyboard.ui.MaxWidthFrame
+import app.neptype.keyboard.ui.SetupStyle
+import app.neptype.keyboard.ui.dp
+import app.neptype.keyboard.ui.dpf
+import app.neptype.keyboard.ui.edgeToEdge
+import app.neptype.keyboard.ui.hairline
+import app.neptype.keyboard.ui.horizontal
+import app.neptype.keyboard.ui.iconButton
+import app.neptype.keyboard.ui.label
+import app.neptype.keyboard.ui.linkButton
+import app.neptype.keyboard.ui.pressable
+import app.neptype.keyboard.ui.primaryButton
+import app.neptype.keyboard.ui.rounded
+import app.neptype.keyboard.ui.semibold
+import app.neptype.keyboard.ui.spacer
+import java.io.File
+import java.util.concurrent.Executors
+
+/** Standalone local typing pad with a first-launch keyboard setup guide. */
+class MainActivity : Activity() {
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "neptype-pad-render").apply { isDaemon = true } }
+    private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var experience: LocalExperience
+    private lateinit var keyboardSetup: KeyboardSetup
+    private val composer = Composer()
+
+    private lateinit var root: FrameLayout
+    private lateinit var wordmark: TextView
+    private lateinit var mode: SegmentedControl
+    private lateinit var setupBanner: FrameLayout
+    private lateinit var setupLink: Button
+    private lateinit var scrollHost: FrameLayout
+    private lateinit var input: PadEditText
+    private lateinit var output: TextView
+    private lateinit var copy: ImageButton
+    private lateinit var share: ImageButton
+    private lateinit var status: TextView
+    private lateinit var candidates: LinearLayout
+    private lateinit var candidateScroll: HorizontalScrollView
+    private var copyPrompt: View? = null
+
+    @Volatile private var generation = 0
+    private var copyGeneration = 0
+    private var syncing = false
+    private var ready = false
+    private var points = 18f
+    private var userEditedPad = false
+    private var draftSave: Runnable? = null
+    private val hint = "Type Roman Nepali, e.g. ma office janchu"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = getSharedPreferences("neptype", Context.MODE_PRIVATE)
+        experience = LocalExperience(prefs, File(noBackupFilesDir, "draft-v1.json"))
+        keyboardSetup = KeyboardSetup(this)
+        points = prefs.getFloat(TEXT_SIZE, 18f).coerceIn(16f, 28f)
+        buildViews()
+        edgeToEdge(root)
+        setContentView(root)
+        restoreDraft()
+        ready = true
+        applyFonts()
+        refresh()
+        if (!prefs.getBoolean(SETUP_PRESENTED, false)) root.post { showKeyboardSetup() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val size = prefs.getFloat(TEXT_SIZE, 18f).coerceIn(16f, 28f)
+        if (size != points) { points = size; applyFonts() }
+        // Settings can also be opened from help, with no setup guide to return to.
+        main.postDelayed({ keyboardSetup.refresh(); updateSetupBanner() }, 400)
+        updateSetupBanner()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        flushDraft()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        worker.shutdownNow()
+    }
+
+    @Deprecated("Platform Activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        updateSetupBanner()
+        when (data?.getStringExtra(HelpActivity.ACTION)) {
+            HelpActivity.ACTION_SETUP -> showKeyboardSetup()
+            HelpActivity.ACTION_PRACTICE -> {
+                input.requestFocus()
+                getSystemService(InputMethodManager::class.java).showSoftInput(input, 0)
+            }
+        }
+    }
+
+    // MARK: Layout
+
+    private fun buildViews() {
+        root = FrameLayout(this).apply { setBackgroundColor(Graphite.background) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        // Toolbar
+        val mark = ImageView(this).apply {
+            setImageResource(R.drawable.neptype_mark)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+        }
+        wordmark = label("NepType", 15f, Graphite.ink).apply { maxLines = 1 }
+        val brand = horizontal(dp(6), mark, wordmark).apply {
+            contentDescription = "NepType"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            mark.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            wordmark.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        mode = SegmentedControl(this, listOf("Nepali + EN", "All Nepali")).apply {
+            contentDescription = "Output mode"
+            layoutParams = LinearLayout.LayoutParams(dp(166), dp(36))
+            onChange = { modeChanged() }
+        }
+        val help = iconButton(R.drawable.ic_gear, "Settings and help") { showHelp() }
+        val toolbar = horizontal(dp(8), brand, spacer(), mode, help)
+        column.addView(capped(toolbar, 392, dp(44)).also { (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(4) })
+
+        // Setup banner
+        setupLink = Button(this).apply {
+            isAllCaps = false
+            textSize = 15f
+            typeface = semibold()
+            setTextColor(Color.WHITE)
+            stateListAnimator = null
+            minHeight = dp(44); minimumHeight = dp(44)
+            setPadding(dp(18), 0, dp(18), 0)
+            compoundDrawablePadding = dp(8)
+            compoundDrawableTintList = ColorStateList.valueOf(Color.WHITE)
+            contentDescription = null
+            setOnClickListener { showKeyboardSetup() }
+        }
+        setupBanner = FrameLayout(this).apply {
+            addView(setupLink, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        column.addView(setupBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Document
+        input = PadEditText(this).apply {
+            background = null
+            setTextColor(Graphite.ink)
+            setHintTextColor(Graphite.muted)
+            this.hint = this@MainActivity.hint
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            // The pad converts this text itself, so NepType's keyboard types Roman letters here.
+            privateImeOptions = ROMAN_INPUT_OPTION
+            setPadding(dp(15), dp(10), dp(15), dp(12))
+            minHeight = dp(96)
+            contentDescription = "Roman input"
+            highlightColor = Color.argb(90, 215, 215, 215)
+            if (Build.VERSION.SDK_INT >= 29) textCursorDrawable = rounded(Graphite.accent, 0f).apply { setSize(dp(2), dp(20)) }
+            onSelection = { if (ready && !syncing) refresh() }
+            setOnFocusChangeListener { _, focused -> this.hint = if (focused) null else this@MainActivity.hint }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) { textChanged() }
+            })
+        }
+        val clear = Button(this).apply {
+            text = "Clear"
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(Graphite.muted)
+            stateListAnimator = null
+            minWidth = dp(44); minimumWidth = dp(44); minHeight = dp(44); minimumHeight = dp(44)
+            setPadding(0, 0, 0, 0)
+            background = pressable(null, dpf(8f))
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            setOnClickListener { clearText() }
+        }
+        val source = panel(input, "Roman input", clear)
+
+        output = TextView(this).apply {
+            setTextColor(Graphite.ink)
+            setTextIsSelectable(true)
+            setPadding(dp(15), dp(10), dp(15), dp(12))
+            minHeight = dp(114)
+            contentDescription = "Nepali output"
+            highlightColor = Color.argb(90, 215, 215, 215)
+        }
+        share = iconButton(R.drawable.ic_share, "Share output") { shareOutput() }
+        copy = iconButton(R.drawable.ic_copy, "Copy text") { copyText() }
+        status = label("", 12f).apply { visibility = View.GONE }
+        val result = panel(output, "नेपाली", horizontal(0, share, copy), status)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(source)
+            addView(result)
+            (result.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
+        }
+        val contentFrame = MaxWidthFrame(this, dp(360)).apply { addView(content) }
+        val canvas = FrameLayout(this).apply {
+            addView(contentFrame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
+                setMargins(dp(16), dp(12), dp(16), dp(12))
+            })
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            addView(canvas, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        scrollHost = FrameLayout(this).apply { addView(scroll) }
+        column.addView(scrollHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Suggestion dock, directly above the keyboard. It never overlays the text.
+        candidates = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        candidateScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            contentDescription = "Word suggestions"
+            isFillViewport = true
+            addView(candidates, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        val dock = FrameLayout(this).apply {
+            setBackgroundColor(Graphite.surface)
+            addView(MaxWidthFrame(context, dp(392)).apply { addView(candidateScroll) },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL).apply {
+                    setMargins(dp(8), 0, dp(8), 0)
+                })
+            addView(View(context).apply { setBackgroundColor(Graphite.line) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.TOP))
+        }
+        column.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+
+        // Keep the output-mode and help controls usable on narrow phones.
+        root.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            val narrow = (right - left - root.paddingLeft - root.paddingRight) < dp(430)
+            val visibility = if (narrow) View.GONE else View.VISIBLE
+            if (wordmark.visibility != visibility) wordmark.post { wordmark.visibility = visibility }
+        }
+        updateSetupBanner()
+    }
+
+    /** Centres [view] at most [maxWidth] wide with 16 on each side. */
+    private fun capped(view: View, maxWidth: Int, height: Int): View {
+        val frame = MaxWidthFrame(this, dp(maxWidth)).apply { addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height)) }
+        return FrameLayout(this).apply {
+            addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height, Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(16), 0, dp(16), 0) })
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height)
+        }
+    }
+
+    private fun panel(text: TextView, heading: String, action: View, feedback: TextView? = null): LinearLayout {
+        val title = label(heading, 12f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(6), 0)
+            addView(title)
+            addView(spacer())
+            if (feedback != null) {
+                addView(feedback)
+                (feedback.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
+            }
+            addView(action)
+            (action.layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Graphite.surface, dpf(9f), dp(1), Graphite.line)
+            clipToOutline = true
+            addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
+            addView(hairline())
+            addView(text, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    private fun applyFonts() {
+        input.typeface = Typeface.MONOSPACE
+        input.textSize = points
+        output.textSize = points + 6
+    }
+
+    // MARK: Typing
+
+    private fun restoreDraft() {
+        syncing = true
+        if (experience.restore(composer)) {
+            val state = composer.state
+            input.setText(state.source)
+            input.setSelection(input.text.length)
+            mode.selected = if (state.language == TypingLanguage.ALL_NEPALI) 1 else 0
+            userEditedPad = true
+        }
+        syncing = false
+    }
+
+    private fun textChanged() {
+        if (!ready || syncing) return
+        userEditedPad = true
+        composer.setSource(input.text.toString())
+        scheduleDraftSave()
+        refresh()
+    }
+
+    private fun modeChanged() {
+        composer.setLanguage(if (mode.selected == 0) TypingLanguage.NEPALI else TypingLanguage.ALL_NEPALI)
+        scheduleDraftSave()
+        refresh()
+    }
+
+    private fun refresh() {
+        val current = ++generation
+        copyGeneration++
+        copy.setImageResource(R.drawable.ic_copy)
+        copy.stateDescriptionCompat(null)
+        setEnabled(copy, false)
+        setEnabled(share, false)
+        candidates.removeAllViews()
+        status.text = null
+        status.visibility = View.GONE
+        val snapshot = composer.copy()
+        val sourceText = input.text.toString()
+        val caret = input.selectionStart.coerceAtLeast(0)
+        worker.execute {
+            try {
+                // A newer edit has already replaced this one.
+                if (generation != current) return@execute
+                val state = snapshot.state
+                val rendered = snapshot.renderedText
+                val result = rendered.text
+                val token = snapshot.engine.activeToken(state.source, caret)
+                val context = snapshot.engine.contextChoices(state.source, state.language).firstOrNull { it.token == token }
+                val baseChoices = context?.let { snapshot.engine.contextualCandidates(it) }
+                    ?: token?.let { snapshot.engine.candidates(it.text) } ?: emptyList()
+                val choices = snapshot.orderedCandidates(baseChoices, token?.text ?: "")
+                val selected = token?.let { t -> rendered.words.firstOrNull { it.source == t }?.let { result.substring(it.outputStart, it.outputEnd) } }
+                main.post {
+                    if (generation != current) return@post
+                    output.text = result
+                    setEnabled(copy, result.isNotEmpty())
+                    setEnabled(share, result.isNotEmpty())
+                    if (token != null) showCandidates(token, choices.filter { it != token.text } + token.text, selected, baseChoices, sourceText, current)
+                }
+            } catch (_: Throwable) {
+                // The pad keeps the Roman text; a failed render shows nothing new.
+            } finally {
+                snapshot.close()
+            }
+        }
+    }
+
+    private fun showCandidates(token: WordToken, visible: List<String>, selected: String?, baseChoices: List<String>, sourceText: String, current: Int) {
+        candidateScroll.scrollTo(0, 0)
+        visible.forEachIndexed { index, value ->
+            val isSelected = value == selected
+            val chip = Button(this).apply {
+                text = value
+                isAllCaps = false
+                textSize = 17f
+                maxLines = 1
+                setTextColor(if (isSelected) Graphite.onAccent else Graphite.ink)
+                stateListAnimator = null
+                minWidth = dp(44); minimumWidth = dp(44); minHeight = dp(44); minimumHeight = dp(44)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = pressable(rounded(if (isSelected) Graphite.accent else Graphite.surface, dpf(6f), dp(1), Graphite.line), dpf(6f))
+                contentDescription = if (value == token.text) "Keep original word $value" else "Choose suggestion $value"
+                isSelected(isSelected)
+                tag = "candidate-$index"
+                setOnClickListener {
+                    if (generation != current || composer.state.source != sourceText) return@setOnClickListener
+                    composer.choose(value, token)
+                    experience.remember(token.text, value, baseChoices + token.text)
+                    composer.setPreferredSpellings(experience.spellings)
+                    scheduleDraftSave()
+                    refresh()
+                }
+            }
+            candidates.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                if (index > 0) marginStart = dp(8)
+            })
+        }
+    }
+
+    private fun Button.isSelected(selected: Boolean) {
+        isSelected = selected
+        stateDescriptionCompat(if (selected) "Selected" else "Not selected")
+    }
+
+    private fun View.stateDescriptionCompat(value: String?) {
+        if (Build.VERSION.SDK_INT >= 30) stateDescription = value
+    }
+
+    private fun setEnabled(view: View, enabled: Boolean) {
+        view.isEnabled = enabled
+        view.alpha = if (enabled) 1f else 0.35f
+    }
+
+    private fun clearText() {
+        userEditedPad = true
+        syncing = true
+        input.setText("")
+        composer.setSource("")
+        draftSave?.let { main.removeCallbacks(it) }
+        val cleared = experience.clearDraft()
+        syncing = false
+        refresh()
+        if (!cleared) showStatus("Draft could not be deleted. Try Clear again.")
+    }
+
+    private fun showStatus(text: String) {
+        status.text = text
+        status.visibility = View.VISIBLE
+    }
+
+    private fun scheduleDraftSave() {
+        draftSave?.let { main.removeCallbacks(it) }
+        val state = composer.state
+        val task = Runnable { if (!experience.saveDraft(state)) showStatus("Draft could not be saved. Copy text you want to keep.") }
+        draftSave = task
+        main.postDelayed(task, 400)
+    }
+
+    private fun flushDraft() {
+        draftSave?.let { main.removeCallbacks(it) }
+        draftSave = null
+        experience.saveDraft(composer.state)
+    }
+
+    // MARK: Copy and share
+
+    private fun copyText() {
+        val text = output.text?.toString().orEmpty()
+        if (!copy.isEnabled || text.isEmpty()) return
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("NepType", text))
+        if (keyboardSetup.shouldPromptAfterCopy()) showCopyPrompt()
+        val current = ++copyGeneration
+        copy.setImageResource(R.drawable.ic_check)
+        copy.stateDescriptionCompat("Copied")
+        showStatus("Copied")
+        main.postDelayed({
+            if (copyGeneration != current) return@postDelayed
+            copy.setImageResource(R.drawable.ic_copy)
+            copy.stateDescriptionCompat(null)
+            status.text = null
+            status.visibility = View.GONE
+        }, 1800)
+    }
+
+    private fun shareOutput() {
+        val text = output.text?.toString().orEmpty()
+        if (!copy.isEnabled || text.isEmpty()) return
+        val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    // MARK: Keyboard setup
+
+    private fun showKeyboardSetup() {
+        hideKeyboard()
+        hideCopyPrompt()
+        // This records that the guide was shown, never that the keyboard was enabled.
+        prefs.edit().putBoolean(SETUP_PRESENTED, true).apply()
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this, SetupActivity::class.java), REQUEST_SETUP)
+    }
+
+    /** The banner names the next step and goes away once setup is finished. */
+    private fun updateSetupBanner() {
+        if (!::setupLink.isInitialized) return
+        val state = keyboardSetup.state
+        val notOn = state == KeyboardSetup.State.NOT_ON
+        setupLink.text = if (notOn) "Turn on keyboard" else "Finish: choose NepType"
+        setupLink.setCompoundDrawablesRelativeWithIntrinsicBounds(if (notOn) R.drawable.ic_keyboard else R.drawable.ic_globe, 0, 0, 0)
+        val color = if (notOn) SetupStyle.blue else SetupStyle.darkBlue
+        setupLink.background = pressable(rounded(color, dpf(22f)), dpf(22f))
+        setupBanner.visibility = if (keyboardSetup.showsBanner) View.VISIBLE else View.GONE
+        if (!notOn) hideCopyPrompt()
+    }
+
+    private fun showCopyPrompt() {
+        if (copyPrompt != null) return
+        hideKeyboard()
+        val title = label("Skip copying next time", 17f, Graphite.ink).apply {
+            typeface = semibold()
+            isAccessibilityHeading = true
+        }
+        val detail = label("Type Nepali right inside your other apps.", 16f)
+        val turnOn = primaryButton("Turn on keyboard") { showKeyboardSetup() }
+        val notNow = linkButton("Not now") { hideCopyPrompt() }
+        val stack = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title)
+            addView(detail)
+            addView(turnOn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            addView(notNow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            setPadding(dp(16), dp(14), dp(16), dp(6))
+            background = rounded(SetupStyle.promptBackground, dpf(16f), dp(1), SetupStyle.promptBorder)
+            tag = "copy-prompt"
+        }
+        val card = MaxWidthFrame(this, dp(420)).apply { addView(stack) }
+        scrollHost.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            setMargins(dp(16), 0, dp(16), dp(10))
+        })
+        copyPrompt = card
+        title.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
+    }
+
+    private fun hideCopyPrompt() {
+        copyPrompt?.let { scrollHost.removeView(it) }
+        copyPrompt = null
+    }
+
+    private fun showHelp() {
+        hideKeyboard()
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this, HelpActivity::class.java), REQUEST_HELP)
+    }
+
+    private fun hideKeyboard() {
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
+        input.clearFocus()
+    }
+
+    companion object {
+        const val TEXT_SIZE = "neptype.padTextSize"
+        private const val SETUP_PRESENTED = "neptype.keyboardSetupPresented.v1"
+        private const val REQUEST_SETUP = 1
+        private const val REQUEST_HELP = 2
+    }
+}
+
+/** An EditText that reports caret moves, which Android has no listener for. */
+class PadEditText @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : EditText(context, attrs) {
+    var onSelection: (() -> Unit)? = null
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        onSelection?.invoke()
+    }
+}
+
+/** Two segments in the style of the iPhone app's dark segmented control. */
+class SegmentedControl(context: Context, titles: List<String>) : LinearLayout(context) {
+    var onChange: () -> Unit = {}
+    private val segments = titles.map { title ->
+        TextView(context).apply {
+            text = title
+            textSize = 11f
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setPadding(context.dp(4), 0, context.dp(4), 0)
+        }
+    }
+    var selected = 0
+        set(value) { field = value; render() }
+
+    init {
+        orientation = HORIZONTAL
+        val inset = context.dp(2)
+        setPadding(inset, inset, inset, inset)
+        background = rounded(Color.argb(61, 118, 118, 128), context.dpf(9f))
+        segments.forEachIndexed { index, view ->
+            addView(view, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+            view.setOnClickListener {
+                if (selected != index) { selected = index; onChange() }
+            }
+            view.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = "android.widget.RadioButton"
+                    info.isCheckable = true
+                    info.isChecked = selected == index
+                }
+            }
+        }
+        render()
+    }
+
+    private fun render() {
+        segments.forEachIndexed { index, view ->
+            val on = index == selected
+            view.setTextColor(if (on) Graphite.ink else Graphite.muted)
+            view.typeface = if (on) semibold() else Typeface.DEFAULT
+            view.background = if (on) rounded(Graphite.line, context.dpf(7f)) else pressable(null, context.dpf(7f))
+            view.isSelected = on
+        }
+    }
+}

@@ -1,0 +1,193 @@
+package app.neptype.keyboard.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/** The three output modes, named as in the Swift adapters. */
+enum class TypingLanguage(val raw: String, val mode: Int) {
+    NEPALI("nepali", 0), ENGLISH("english", 1), ALL_NEPALI("allNepali", 2);
+
+    companion object {
+        fun ofMode(mode: Int) = when (mode) { 1 -> ENGLISH; 2 -> ALL_NEPALI; else -> NEPALI }
+        fun ofRaw(raw: String?) = entries.firstOrNull { it.raw == raw }
+    }
+}
+
+/** UTF-16 offsets, the same as Kotlin string indexes. */
+data class WordToken(val text: String, val start: Int, val end: Int, val isLiteral: Boolean)
+data class RenderedWord(val source: WordToken, val outputStart: Int, val outputEnd: Int)
+data class RenderedText(val text: String, val words: List<RenderedWord>)
+data class ContextChoice(val token: WordToken, val preferred: String, val uncertain: Boolean)
+
+/**
+ * JSON transport to the shared Rust engine. Every language decision is made in
+ * Rust; these adapters only convert values, exactly as the Swift ones do.
+ */
+object RustEngine {
+    fun query(request: Map<String, Any?>): Any? =
+        decode(SharedEngine.query(encode(request)) ?: error("The shared Rust engine rejected an adapter request"))
+
+    fun composerQuery(handle: Long, request: Map<String, Any?>): Any? =
+        decode(SharedEngine.composerQuery(handle, encode(request)) ?: error("The shared Rust engine rejected a composer request"))
+
+    fun encode(value: Any?): String = when (value) {
+        is Map<*, *>, is List<*> -> wrap(value).toString()
+        else -> JSONObject.quote(value?.toString() ?: "")
+    }
+    fun decode(text: String): Any? = unwrap(JSONTokener(text).nextValue())
+
+    private fun wrap(value: Any?): Any? = when (value) {
+        null -> JSONObject.NULL
+        is Map<*, *> -> JSONObject().also { json -> for ((k, v) in value) json.put(k.toString(), wrap(v)) }
+        is List<*> -> JSONArray().also { json -> for (v in value) json.put(wrap(v)) }
+        else -> value
+    }
+    private fun unwrap(value: Any?): Any? = when (value) {
+        JSONObject.NULL -> null
+        is JSONObject -> buildMap { for (k in value.keys()) put(k, unwrap(value.get(k))) }
+        is JSONArray -> List(value.length()) { unwrap(value.get(it)) }
+        else -> value
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun obj(value: Any?) = value as Map<String, Any?>
+    @Suppress("UNCHECKED_CAST")
+    fun list(value: Any?) = value as List<Any?>
+    fun strings(value: Any?) = list(value).map { it as String }
+    fun int(value: Any?) = (value as Number).toInt()
+
+    fun token(value: Any?): WordToken {
+        val map = obj(value)
+        return WordToken(map["text"] as String, int(map["start"]), int(map["end"]), map["literal"] as Boolean)
+    }
+    fun token(value: WordToken): Map<String, Any?> =
+        mapOf("text" to value.text, "start" to value.start, "end" to value.end, "literal" to value.isLiteral)
+
+    fun rendered(value: Any?): RenderedText {
+        val map = obj(value)
+        val words = list(map["words"]).map {
+            val word = obj(it)
+            RenderedWord(token(word), int(word["outputStart"]), int(word["outputEnd"]))
+        }
+        return RenderedText(map["text"] as String, words)
+    }
+}
+
+/** Stateless lookups. Kotlin adapter only. */
+class Transliterator {
+    private fun call(op: String, source: String, values: Map<String, Any?> = emptyMap()): Any? =
+        RustEngine.query(values + mapOf("op" to op, "source" to source))
+
+    fun tokens(source: String): List<WordToken> = RustEngine.list(call("tokens", source)).map(RustEngine::token)
+    fun activeToken(source: String, caret: Int): WordToken? =
+        tokens(source).firstOrNull { !it.isLiteral && caret >= it.start && caret <= it.end }
+    fun candidates(input: String): List<String> = RustEngine.strings(call("candidates", input))
+    fun contextChoices(source: String, language: TypingLanguage): List<ContextChoice> =
+        RustEngine.list(call("context", source, mapOf("mode" to language.mode))).map {
+            val map = RustEngine.obj(it)
+            ContextChoice(RustEngine.token(map["token"]), map["preferred"] as String, map["uncertain"] as Boolean)
+        }
+    fun contextualCandidates(choice: ContextChoice): List<String> = RustEngine.strings(RustEngine.query(mapOf(
+        "op" to "contextualCandidates",
+        "choice" to mapOf("token" to RustEngine.token(choice.token), "preferred" to choice.preferred, "uncertain" to choice.uncertain)
+    )))
+}
+
+data class CompositionSnapshot(
+    val source: String = "",
+    val language: TypingLanguage = TypingLanguage.NEPALI,
+    val overrides: Map<Int, String> = emptyMap()
+)
+
+/**
+ * The typing pad's document. Rust owns the text, choices and undo history.
+ * Not thread safe: hand a [copy] to another thread.
+ */
+class Composer private constructor(private var handle: Long, private var preferredSpellings: Map<String, String>) : AutoCloseable {
+    constructor() : this(SharedEngine.composerCreate(), emptyMap())
+    val engine = Transliterator()
+    private var cached: Map<String, Any?>? = null
+
+    init { check(handle != 0L) { "Shared engine unavailable" } }
+
+    /** An independent document with the same text, choices and history. */
+    fun copy(): Composer = Composer(SharedEngine.composerClone(handle), preferredSpellings).also { it.cached = cached }
+
+    private fun response(): Map<String, Any?> =
+        cached ?: RustEngine.obj(RustEngine.composerQuery(handle, mapOf("op" to "composer"))).also { cached = it }
+    private fun renderedResponse(): Map<String, Any?> {
+        val current = response()
+        if (current["rendered"] != null) return current
+        return RustEngine.obj(RustEngine.composerQuery(handle, mapOf("op" to "composer"))).also { cached = it }
+    }
+
+    val state: CompositionSnapshot get() {
+        val current = RustEngine.obj(RustEngine.obj(response()["state"])["current"])
+        val overrides = RustEngine.obj(current["overrides"]).mapNotNull { (k, v) -> k.toIntOrNull()?.let { it to (v as String) } }.toMap()
+        return CompositionSnapshot(current["source"] as String, TypingLanguage.ofMode(RustEngine.int(current["mode"])), overrides)
+    }
+    val renderedText: RenderedText get() = RustEngine.rendered(renderedResponse()["rendered"])
+    val canUndo: Boolean get() = response()["canUndo"] as Boolean
+    val canRedo: Boolean get() = response()["canRedo"] as Boolean
+
+    private fun change(action: Map<String, Any?>) {
+        cached = RustEngine.obj(RustEngine.composerQuery(handle, mapOf("op" to "composer", "actions" to listOf(action), "deferRender" to true)))
+    }
+    fun setSource(value: String) = change(mapOf("op" to "source", "text" to value))
+    fun setLanguage(value: TypingLanguage) = change(mapOf("op" to "mode", "mode" to value.mode))
+    fun choose(candidate: String, token: WordToken) = change(mapOf("op" to "choose", "token" to RustEngine.token(token), "value" to candidate))
+    fun undo() = change(mapOf("op" to "undo"))
+    fun redo() = change(mapOf("op" to "redo"))
+    fun setPreferredSpellings(values: Map<String, String>) {
+        preferredSpellings = values
+        change(mapOf("op" to "preferences", "values" to values))
+    }
+    fun orderedCandidates(values: List<String>, roman: String): List<String> {
+        val value = preferredSpellings[roman.lowercase()]
+        if (state.language == TypingLanguage.ENGLISH || value == null || value !in values) return values
+        return listOf(value) + values.filter { it != value }
+    }
+
+    @Synchronized override fun close() {
+        if (handle != 0L) { SharedEngine.composerDestroy(handle); handle = 0 }
+    }
+    @Suppress("removal", "DEPRECATION")
+    protected fun finalize() = close()
+}
+
+/**
+ * The keyboard's word being typed. Rust owns composition and context; each
+ * change crosses once and reads come from the cached reply.
+ */
+class InputSession {
+    private var payload: Any? = emptyMap<String, Any?>()
+    var roman = ""; private set
+    var context: List<String> = emptyList(); private set
+    var selection = 0; private set
+    var language = TypingLanguage.NEPALI; private set
+    var candidates: List<String> = emptyList(); private set
+    var markedText = ""; private set
+    val isComposing get() = roman.isNotEmpty()
+
+    private fun change(action: Map<String, Any?>): Map<String, Any?> {
+        val r = RustEngine.obj(RustEngine.query(mapOf("op" to "session", "state" to payload, "actions" to listOf(action))))
+        val state = RustEngine.obj(r["state"])
+        payload = state
+        roman = state["roman"] as String
+        context = RustEngine.strings(state["context"])
+        selection = RustEngine.int(state["selection"])
+        language = TypingLanguage.ofMode(RustEngine.int(state["mode"]))
+        candidates = RustEngine.strings(r["candidates"])
+        markedText = r["markedText"] as String
+        return RustEngine.obj(RustEngine.list(r["trace"]).first())
+    }
+    fun append(text: String) = change(mapOf("op" to "append", "text" to text))["accepted"] as Boolean
+    fun backspace() = change(mapOf("op" to "backspace"))["accepted"] as Boolean
+    fun select(value: String) = change(mapOf("op" to "select", "text" to value))["accepted"] as Boolean
+    fun commit(keepContext: Boolean = false, keepLiteralState: Boolean = false) =
+        change(mapOf("op" to "commit", "keepContext" to keepContext, "keepLiteralState" to keepLiteralState))["result"] as? String
+    fun cancel() = change(mapOf("op" to "cancel"))["result"] as? String
+    fun reset() { change(mapOf("op" to "reset")) }
+    fun setLanguage(value: TypingLanguage) { change(mapOf("op" to "setMode", "mode" to value.mode)) }
+}

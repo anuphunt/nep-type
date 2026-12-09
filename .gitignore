@@ -9,6 +9,7 @@ build/
 __pycache__/
 *.py[cod]
 .gradle/
+.cxx/
 DerivedData/
 
 # Machine-specific IDE settings
