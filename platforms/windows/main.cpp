@@ -467,12 +467,14 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         if(LOWORD(wParam)==301 || LOWORD(wParam)==307 || LOWORD(wParam)==308 || LOWORD(wParam)==helpID) {
             if(local){local->guide_seen=true;local->save();}
             if(keyboardRegistered()) {
+                const auto answer=MessageBoxW(window,L"The Windows keyboard is installed.\n\nAdd NepType Nepali Keyboard to your keyboards now? You can then switch to it in any app with Windows+Space. Your default keyboard stays the same.\n\nSpace accepts a conversion, Esc keeps Roman, Ctrl+1–4 chooses a candidate, and Ctrl+Shift+Space cycles Mixed, Nepali and English.\n\nThe pad remains available for drafts and copy/paste.",L"NepType keyboard setup",MB_YESNO|MB_ICONINFORMATION|MB_DEFBUTTON1);
+                if(answer!=IDYES) return 0;
                 if(addKeyboardForAccount()) {
-                    MessageBoxW(window,L"NepType Nepali Keyboard is in your keyboard list.\n\nPress Windows+Space to switch to it in any app. Your default keyboard was not changed.\n\nSpace accepts a conversion, Esc keeps Roman, Ctrl+1–4 chooses a candidate, and Ctrl+Shift+Space cycles Mixed, Nepali and English.",L"NepType keyboard setup",MB_OK|MB_ICONINFORMATION);
+                    MessageBoxW(window,L"NepType Nepali Keyboard is in your keyboard list.\n\nPress Windows+Space to switch to it.",L"NepType keyboard setup",MB_OK|MB_ICONINFORMATION);
                     return 0;
                 }
-                const auto answer=MessageBoxW(window,L"The Windows keyboard is installed, but Windows did not add it to your keyboards.\n\nAdd Nepali in Settings > Time & language > Language & region. In its Language options, add NepType Nepali Keyboard, then choose it with Windows+Space.\n\nSpace accepts a conversion, Esc keeps Roman, Ctrl+1–4 chooses a candidate, and Ctrl+Shift+Space cycles Mixed, Nepali and English.\n\nThe pad remains available for drafts and copy/paste.\n\nOpen Windows language settings now?",L"NepType keyboard setup",MB_YESNO|MB_ICONINFORMATION|MB_DEFBUTTON2);
-                if(answer==IDYES) ShellExecuteW(window,L"open",L"ms-settings:regionlanguage",nullptr,nullptr,SW_SHOWNORMAL);
+                if(MessageBoxW(window,L"Windows did not add the keyboard.\n\nAdd Nepali in Settings > Time & language > Language & region. In its Language options, add NepType Nepali Keyboard, then choose it with Windows+Space.\n\nOpen Windows language settings now?",L"NepType keyboard setup",MB_YESNO|MB_ICONINFORMATION)==IDYES)
+                    ShellExecuteW(window,L"open",L"ms-settings:regionlanguage",nullptr,nullptr,SW_SHOWNORMAL);
                 return 0;
             }
             wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
