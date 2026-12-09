@@ -417,7 +417,8 @@ try {
     $defaultBefore = Get-WinDefaultInputMethodOverride
     $null = Run-KeyboardHelper (Join-Path $installed 'NepTypeKeyboardSetup.exe') @('enable-user')
     $tip = '0461:{B6A68F96-5819-4B7F-8569-A11590D12001}{B6A68F96-5819-4B7F-8569-A11590D12002}'
-    $listed = @(Get-WinUserLanguageList | ForEach-Object { $_.InputMethodTips }) | Where-Object { $_ -ieq $tip }
+    # The account's language list (what Windows+Space shows) lives under User Profile\<language>, one value per keyboard.
+    $listed = @(Get-ChildItem 'HKCU:/Control Panel/International/User Profile' -ErrorAction SilentlyContinue | ForEach-Object { $_.GetValueNames() }) | Where-Object { $_ -ieq $tip }
     Check ($listed.Count -ge 1) 'enable-user adds NepType to the account keyboard list (Windows+Space)'
     Check ((Get-WinDefaultInputMethodOverride) -eq $defaultBefore) 'enable-user keeps the default keyboard'
     Verify-InstalledKeyboard
