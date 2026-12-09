@@ -1,13 +1,20 @@
 {
-  "version": "0.1.4-preview.1",
+  "version": "0.1.5-preview.1",
   "verified": true,
-  "url": "https://github.com/anuphunt/nep-type/releases/download/windows-v0.1.4-preview.1/NepType-0.1.4-preview.1-windows-x64-setup.exe",
-  "sha256": "a1919011eb5f022152c95263abdc2fbdebf5d294ab928f0f855db99bf626f55e",
-  "bytes": 186054413,
-  "sourceCommit": "71a4b1b3d1f536b56099f93820d3c29ea8102bf8",
-  "verificationUrl": "https://github.com/anuphunt/nep-type/actions/runs/47608610344",
+  "url": "https://github.com/anuphunt/nep-type/releases/download/windows-v0.1.5-preview.1/NepType-0.1.5-preview.1-windows-x64-setup.exe",
+  "sha256": "d94cb9c8f08e20f6336444d3a2479b51f36526ddaa2469de170364bef0307cd0",
+  "bytes": 210453798,
+  "sourceCommit": "b8a68a32f3d1b6e1e342bda92f91446827b3f373",
+  "verificationUrl": "https://github.com/anuphunt/nep-type/actions/runs/48225068623",
   "signing": "unsigned",
   "systemKeyboard": true,
   "dictionaryId": "77fb2c90cd99ef6687f508c965af49d794a2dfe415281249f3bbf58e7aec32d7",
-  "linguisticApproval": false
+  "linguisticApproval": false,
+  "published": "2026-12-09T04:23:02Z",
+  "notes": [
+    "More accurate words: in All Nepali mode the first suggestion is right for 92.6% of 200,000 Wikipedia words, up from 90.3%.",
+    "Past-tense verbs agree with the subject, and chat forms such as jaula become जाउँला.",
+    "The typing pad starts with Windows in the notification area and keeps NepType up to date."
+  ],
+  "edSignature": "+MhnBqJWETknB4Mg7lzNeRGKEnQTlpw8uJpFZLcXze7KVkTyHpwkfWydy8RFqc8m9M6Kz2CORJuE5tZvHHCYCg=="
 }

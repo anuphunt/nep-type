@@ -10,8 +10,8 @@ neptype_sparkle_key_file="platforms/mac/sparkle-public-key.txt"
 neptype_sparkle_public_key="${NEPTYPE_SPARKLE_PUBLIC_KEY:-$(tr -d '[:space:]' < "$neptype_sparkle_key_file" 2>/dev/null || true)}"
 [ -n "$neptype_sparkle_public_key" ] || { echo "Add the Sparkle public key to $neptype_sparkle_key_file (see docs/MAC_UPDATES.md)." >&2; exit 1; }
 neptype_feed_url="${NEPTYPE_SPARKLE_FEED_URL:-https://neptype.com/updates/mac/appcast.xml}"
-neptype_version="${NEPTYPE_MAC_VERSION:-0.1.7}"
-neptype_build="${NEPTYPE_MAC_BUILD:-8}"
+neptype_version="${NEPTYPE_MAC_VERSION:-0.1.8}"
+neptype_build="${NEPTYPE_MAC_BUILD:-9}"
 [[ "$neptype_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a numeric major.minor.patch version.' >&2; exit 1; }
 [[ "$neptype_build" =~ ^[0-9]+$ ]] || { echo 'Use a numeric build number.' >&2; exit 1; }
 neptype_root="$PWD"

@@ -1,13 +1,21 @@
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "minimumMacOS": "13.0",
   "architectures": [
     "arm64",
     "x86_64"
   ],
-  "url": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.7/NepType-0.1.7-macos-universal.dmg",
-  "sha256": "90fb8d17dba571a684146bfe626bda33955f115b7c7c9253efb243a51b825493",
-  "bytes": 551785438,
-  "sourceCommit": "15f8321906342e7037c534da1af708a7f9643a82",
-  "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.7/NepType-0.1.7-macos-universal.dmg.sha256"
+  "url": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.8/NepType-0.1.8-macos-universal.dmg",
+  "sha256": "3dad32a1cdb1693f3021a837726428f90042cc997faa7ad5de0514d76d5a0a1b",
+  "bytes": 607127409,
+  "sourceCommit": "a0f26b0f9f83a1032ae13e528dccd2ef6990cb96",
+  "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.8/NepType-0.1.8-macos-universal.dmg.sha256",
+  "build": "9",
+  "published": "2026-12-09T05:28:58Z",
+  "edSignature": "X01fOJory1bDHU2fR2O3YKRKWnV5bCJb+IyfP2Kd9PXY6VmGLcKzgieiiPQ4+KYMue6HniUhtpgKyNZB1sYWCg==",
+  "notes": [
+    "More accurate words: in All Nepali mode the first suggestion is right for 92.6% of 200,000 Wikipedia words, up from 90.3%.",
+    "Past-tense verbs agree with the subject, and chat forms such as jaula become जाउँला.",
+    "NepType now updates itself and keeps the installed keyboard current."
+  ]
 }
