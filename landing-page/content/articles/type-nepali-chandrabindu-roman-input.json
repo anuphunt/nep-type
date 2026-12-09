@@ -3,14 +3,14 @@
   "topicId": "nepali-nasal-marks",
   "status": "published",
   "published": "2026-11-18",
-  "primaryQuery": "type Nepali chandrabindu with Roman letters",
+  "primaryQuery": "chandrabindu words in nepali",
   "searchIntent": "Write words containing chandrabindu in a Roman-input pad, distinguish the stored mark from anusvara, and check that the mark survives copying.",
-  "originalValue": "Six current-engine checks, an explicit failed borrowed-symbol shortcut, and a copy/readback check that detects U+0901 rather than relying on a tiny glyph. Four word examples span village, animal, body and question vocabulary; no fixed-layout or universal Roman mapping is invented. 2026-11-25 revision adds a dictionary-checked list of eight more chandrabindu words that the pad writes correctly, four common words where the current engine drops the mark (दाँत, पाँच, साँप, यहाँ) with no correct suggestion, and an in-pad repair: Devanagari pasted into the Roman box passes through unchanged. 2026-11-29 revision: पाँच and यहाँ are now written with the mark, so the failing examples are दाँत and साँप.",
+  "originalValue": "Six current-engine checks, an explicit failed borrowed-symbol shortcut, and a copy/readback check that detects U+0901 rather than relying on a tiny glyph. Four word examples span village, animal, body and question vocabulary; no fixed-layout or universal Roman mapping is invented. 2026-11-25 revision adds a dictionary-checked list of eight more chandrabindu words that the pad writes correctly, four common words where the current engine drops the mark (दाँत, पाँच, साँप, यहाँ) with no correct suggestion, and an in-pad repair: Devanagari pasted into the Roman box passes through unchanged. 2026-11-29 revision: पाँच and यहाँ are now written with the mark, so the failing examples are दाँत and साँप. Revision 2026-12-09: the eight-word list became a grouped list of 29 common chandrabindu words (place and question words; home, body and animals; plants, weather, numbers and verbs), each a chandrabindu headword in Schmidt's dictionary and each typed against the current engine, plus two words the pad gives as other words first (काँडा, जाँच, second suggestion) and the short spellings that keep the mark (jaha, uha versus jahaan, uhaan).",
   "overlapReview": "Existing conjunct article concerns consonant/halant joins, not nasal marks. Layout comparison distinguishes input methods but does not identify U+0901 versus U+0902 or test borrowed asterisks. Practice and mixed-language articles do not provide a nasal-mark-focused copy check. Unicode/Preeti addresses legacy encoding; this article concerns the precise combining mark in newly composed Unicode. No general orthography lesson or duplicate beginner guide.",
   "keywordEvidence": {
     "measured": false,
     "researchFile": "research/2026-11-01-keywords.json",
-    "note": "Exact query has no measured volume. Historical 2023 reader question about chandrabindu in Preeti/Word supports the recurring mark-entry problem, not current demand or a claim NepType repairs Word. November 1 Keyword Planner ranges remain Nepal/English/Google, October 2025–September 2026; none assigned to this long tail. Fresh GSC through November 9 is sparse and offers no topic-specific demand proof. 2026-11-25 revision: Search Console (Oct 27–Nov 23) shows three small word-list queries for this page (see research); sparse, not a volume measure."
+    "note": "Exact query has no measured volume. Historical 2023 reader question about chandrabindu in Preeti/Word supports the recurring mark-entry problem, not current demand or a claim NepType repairs Word. November 1 Keyword Planner ranges remain Nepal/English/Google, October 2025–September 2026; none assigned to this long tail. Fresh GSC through November 9 is sparse and offers no topic-specific demand proof. 2026-11-25 revision: Search Console (Oct 27–Nov 23) shows three small word-list queries for this page (see research); sparse, not a volume measure. 2026-12-09 revision: Search Console (Google, Web, Nov 10–Dec 7, Dec 9 SEO review) shows 'chandrabindu words in nepali' 46 impressions at 7.8, 'chandra bindu words in nepali' 21 at 9.3, 'chandra bindu in nepali keyboard' 6 at 8.7, 'chandrabindu symbol text' 2 at 20.0, 'how to type chandrabindu in keyboard' 1 at 10.0, no clicks on any row; page 133 impressions at 9.8, 1 click. Sparse; no volume or ranking claim. Primary query changed to the measured 'chandrabindu words in nepali'."
   },
   "research": [
     {
@@ -42,6 +42,16 @@
       "url": "https://search.google.com/search-console",
       "checked": "2026-11-25",
       "note": "Authorized Search Console read recorded in the Nov 25 SEO review (evidence/seo/2026-11-25/search-console.json), Oct 27–Nov 23: queries 'chandrabindu words in nepali' (1 impression, avg position 6), 'chandra bindu words in nepali' (1 at 11), 'chandrabindi' (1 at 8); this page 9 impressions, 1 click, avg position 7.1. Tiny sample; supports adding a word list to the existing page, not a new article or any ranking claim."
+    },
+    {
+      "url": "https://dsal.uchicago.edu/dictionaries/schmidt/",
+      "checked": "2026-12-09",
+      "note": "Exact headword queries (searchhws=yes, matchtype=exact) on 2026-12-09 returned chandrabindu headwords for उहाँ (p.65), जहाँ (226), ठाउँ (260), आँगन (30), नाउँ (339), भाँडा (486), बाँदर (435), ऊँट (66), बाँस (435), हाँगा (657), आँप (31), आँधी (31), साँझ (624), सँग (600), बाँच्नु (434), काँडा (94), जाँच (228); rechecked कहाँ, यहाँ, त्यहाँ, आँखा, दाँत, काँध, साँप, सुँगुर, गाउँ, पाँच, चाँदी, हाँस्नु, भाँडो. No results for चाँद, धुवाँ, चाँडै, सँगै and inflected verb forms (हुँदा, जाँदा, खाँदा, आउँदा, आउँछु), so none of those are listed. Supports only that the listed words take chandrabindu in this dictionary."
+    },
+    {
+      "url": "https://search.google.com/search-console",
+      "checked": "2026-12-09",
+      "note": "Authorized Search Console read in the Dec 9 SEO review (evidence/seo/2026-12-09/search-console.json; Google, Web, Nov 10–Dec 7): chandrabindu word-list queries listed in keywordEvidence, no clicks; page 133 impressions at 9.8, 1 click; /ne/ page 2 at 13.0. Comparison baseline for this revision; compare from about Dec 23 (28-day window)."
     }
   ],
   "exampleContexts": [
@@ -54,7 +64,11 @@
     "animals",
     "kitchen and dishes",
     "jewellery",
-    "dictionary word list"
+    "dictionary word list",
+    "place and question words",
+    "home and village",
+    "plants and weather",
+    "numbers"
   ],
   "checks": [
     {
@@ -241,16 +255,186 @@
       "includes": [
         "चाँदी"
       ]
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "jaha",
+        "mode": 0
+      },
+      "expectedText": "जहाँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "uha",
+        "mode": 0
+      },
+      "expectedText": "उहाँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "thaun",
+        "mode": 0
+      },
+      "expectedText": "ठाउँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aangan",
+        "mode": 0
+      },
+      "expectedText": "आँगन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "naun",
+        "mode": 0
+      },
+      "expectedText": "नाउँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "daant",
+        "mode": 0
+      },
+      "expectedText": "दाँत"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "baandar",
+        "mode": 0
+      },
+      "expectedText": "बाँदर"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "oont",
+        "mode": 0
+      },
+      "expectedText": "ऊँट"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "baans",
+        "mode": 0
+      },
+      "expectedText": "बाँस"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "haanga",
+        "mode": 0
+      },
+      "expectedText": "हाँगा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aanp",
+        "mode": 0
+      },
+      "expectedText": "आँप"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aandhi",
+        "mode": 0
+      },
+      "expectedText": "आँधी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "saanjh",
+        "mode": 0
+      },
+      "expectedText": "साँझ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sanga",
+        "mode": 0
+      },
+      "expectedText": "सँग"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "baanchnu",
+        "mode": 0
+      },
+      "expectedText": "बाँच्नु"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "jahaan",
+        "mode": 0
+      },
+      "expectedText": "जहान"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "uhaan",
+        "mode": 0
+      },
+      "expectedText": "उहान"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kaanda",
+        "mode": 0
+      },
+      "expectedText": "काण्ड"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "jaanch",
+        "mode": 0
+      },
+      "expectedText": "जान्छ"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "kaanda"
+      },
+      "includes": [
+        "काँडा"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "jaanch"
+      },
+      "includes": [
+        "जाँच"
+      ]
     }
   ],
   "en": {
-    "title": "Type chandrabindu in Nepali words with Roman input | NepType",
-    "heading": "Type chandrabindu in Nepali words with Roman input",
-    "description": "Roman spellings that give आँसु, काँध, चाँदी and other chandrabindu words in NepType, and how to keep the mark in words like दाँत where the pad drops it.",
+    "title": "Chandrabindu words in Nepali and how to type them | NepType",
+    "heading": "Chandrabindu words in Nepali and how to type them",
+    "description": "Common Nepali words with chandrabindu (ँ), grouped by topic, with the Roman spelling that types each one in NepType and a fix for words where the mark goes missing.",
     "sections": [
       [
         "Type the whole word",
-        "In NepType, enter gaun in Nepali + EN mode to get गाउँ, including its chandrabindu. Type the whole Roman word; in these examples the pad writes the mark as part of the word. The spellings were checked in this pad, and another keyboard may use different keys.",
+        "Chandrabindu (also written chandra bindu) is the mark ँ in words such as गाउँ and आँखा. If you came looking for a chandrabindu key on a Nepali keyboard: in NepType you type the whole Roman word, and the pad writes the mark as part of it. Enter gaun in Nepali + EN mode to get गाउँ. The spellings on this page were checked in this pad, and another keyboard may use different keys.",
         {
           "links": [
             [
@@ -289,41 +473,141 @@
         }
       ],
       [
-        "More chandrabindu words you can type",
-        "Schmidt's A Practical Dictionary of Modern Nepali spells each word below with chandrabindu, and the pad writes the mark when you type the Roman spelling shown. Keep to that spelling: haansnu gives हाँस्नु, but haasnu gives हास्नु without the mark.",
+        "Place and question words",
+        "Type the short spelling for these. kaha, yaha, jaha and uha all keep the mark, and so do tyahan, yahan and yahaan. The longer spellings jahaan and uhaan give जहान and उहान instead.",
         {
           "examples": [
             [
-              "aansu",
-              "आँसु"
+              "kaha",
+              "कहाँ"
             ],
             [
-              "kaandh",
-              "काँध"
-            ],
-            [
-              "sungur",
-              "सुँगुर"
-            ],
-            [
-              "bhaanda majhnu",
-              "भाँडा माझ्नु"
-            ],
-            [
-              "kaancho",
-              "काँचो"
-            ],
-            [
-              "chaandi",
-              "चाँदी"
+              "yaha",
+              "यहाँ"
             ],
             [
               "tyahan",
               "त्यहाँ"
             ],
             [
+              "jaha",
+              "जहाँ"
+            ],
+            [
+              "uha",
+              "उहाँ"
+            ]
+          ]
+        }
+      ],
+      [
+        "Words for home, body and animals",
+        "Schmidt's A Practical Dictionary of Modern Nepali spells each word below with chandrabindu, and the pad writes the mark when you type the Roman spelling shown.",
+        {
+          "examples": [
+            [
+              "gaun",
+              "गाउँ"
+            ],
+            [
+              "thaun",
+              "ठाउँ"
+            ],
+            [
+              "aangan",
+              "आँगन"
+            ],
+            [
+              "naun",
+              "नाउँ"
+            ],
+            [
+              "bhaanda majhnu",
+              "भाँडा माझ्नु"
+            ],
+            [
+              "aankha",
+              "आँखा"
+            ],
+            [
+              "aansu",
+              "आँसु"
+            ],
+            [
+              "daant",
+              "दाँत"
+            ],
+            [
+              "kaandh",
+              "काँध"
+            ],
+            [
+              "saanp",
+              "साँप"
+            ],
+            [
+              "sungur",
+              "सुँगुर"
+            ],
+            [
+              "baandar",
+              "बाँदर"
+            ],
+            [
+              "oont",
+              "ऊँट"
+            ]
+          ]
+        }
+      ],
+      [
+        "Plants, weather, numbers and verbs",
+        "These words also take chandrabindu in Schmidt's dictionary. Keep to the spelling shown: haansnu gives हाँस्नु, but haasnu gives हास्नु without the mark. sanga gives सँग (with).",
+        {
+          "examples": [
+            [
+              "baans",
+              "बाँस"
+            ],
+            [
+              "haanga",
+              "हाँगा"
+            ],
+            [
+              "aanp",
+              "आँप"
+            ],
+            [
+              "aandhi",
+              "आँधी"
+            ],
+            [
+              "saanjh",
+              "साँझ"
+            ],
+            [
+              "paanch",
+              "पाँच"
+            ],
+            [
+              "chaandi",
+              "चाँदी"
+            ],
+            [
+              "kaancho",
+              "काँचो"
+            ],
+            [
+              "sanga",
+              "सँग"
+            ],
+            [
               "haansnu",
               "हाँस्नु"
+            ],
+            [
+              "baanchnu",
+              "बाँच्नु"
             ]
           ],
           "links": [
@@ -335,8 +619,20 @@
         }
       ],
       [
+        "Pick काँडा and जाँच from the suggestions",
+        "Two common chandrabindu words come out as other words first: kaanda gives काण्ड and jaanch gives जान्छ. After typing, choose काँडा or जाँच in the suggestions. Each is the second choice.",
+        {
+          "links": [
+            [
+              "Try kaanda in the pad",
+              "/#try"
+            ]
+          ]
+        }
+      ],
+      [
         "What to do when the mark is missing",
-        "Common words now come out with chandrabindu. saanp gives साँप, daant gives दाँत, and yaha, yahan and yahaan all give यहाँ. A less common word can still come out without the mark. To keep the right spelling, copy the Devanagari word from a dictionary or from this page and paste it into the Roman box. The pad leaves Devanagari unchanged and still converts the Roman words around it.",
+        "A less common word can come out without the mark. To keep the right spelling, copy the Devanagari word from a dictionary or from this page and paste it into the Roman box. The pad leaves Devanagari unchanged and still converts the Roman words around it.",
         {
           "examples": [
             [
@@ -358,7 +654,7 @@
       ],
       [
         "Chandrabindu and anusvara are different characters",
-        "The crescent-and-dot mark ँ is chandrabindu, U+0901. The dot ं is anusvara, U+0902. Use the one the word needs, even if the other is easier to find. The words on this page use chandrabindu in Schmidt's dictionary. For any word not listed here, check a dictionary before you decide which mark it takes.",
+        "The crescent-and-dot mark ँ is chandrabindu, U+0901. The dot ं is anusvara, U+0902. Use the one the word needs, even if the other is easier to find. The words on this page use chandrabindu in Schmidt's dictionary. For any word not listed here, check a dictionary before you decide which mark it takes. To paste the mark on its own, copy ँ from this paragraph. With no letter before it, it may show over a dotted circle.",
         {
           "links": [
             [
@@ -411,13 +707,13 @@
     ]
   },
   "ne": {
-    "title": "रोमनबाट चन्द्रबिन्दु भएका नेपाली शब्द लेख्नुहोस् | NepType",
-    "heading": "रोमनबाट चन्द्रबिन्दु भएका नेपाली शब्द लेख्नुहोस्",
-    "description": "रोमन अक्षरले आँसु, काँध, चाँदी जस्ता चन्द्रबिन्दु भएका शब्द लेख्ने हिज्जे, र प्याडले चिह्न छुटाउने दाँत जस्ता शब्दमा चिह्न राख्ने तरिका।",
+    "title": "चन्द्रबिन्दु भएका नेपाली शब्द र रोमनबाट लेख्ने तरिका | NepType",
+    "heading": "चन्द्रबिन्दु भएका नेपाली शब्द र रोमनबाट लेख्ने तरिका",
+    "description": "विषयअनुसार मिलाइएका चन्द्रबिन्दु (ँ) भएका नेपाली शब्द, NepType मा हरेक शब्द लेख्ने रोमन हिज्जे, र चिह्न छुटेका शब्द सच्याउने तरिका।",
     "sections": [
       [
         "पहिले पूरा शब्द लेख्नुहोस्",
-        "NepType को Nepali + EN मोडमा gaun लेख्दा चन्द्रबिन्दुसहित गाउँ आउँछ। पूरा रोमन शब्द लेख्नुहोस्। यी उदाहरणमा प्याडले शब्दसँगै चिह्न पनि लेख्छ। यी हिज्जे यही प्याडमा जाँचिएका हुन्, अर्को किबोर्डमा फरक कुञ्जी लाग्न सक्छ।",
+        "चन्द्रबिन्दु (चन्द्र बिन्दु पनि लेखिन्छ) गाउँ, आँखा जस्ता शब्दमा आउने ँ चिह्न हो। नेपाली किबोर्डमा चन्द्रबिन्दुको कुञ्जी खोज्दै हुनुहुन्छ भने NepType मा पूरा रोमन शब्द लेख्नुहोस्, प्याडले शब्दसँगै चिह्न पनि लेख्छ। Nepali + EN मोडमा gaun लेख्दा गाउँ आउँछ। यस पेजका हिज्जे यही प्याडमा जाँचिएका हुन्, अर्को किबोर्डमा फरक कुञ्जी लाग्न सक्छ।",
         {
           "links": [
             [
@@ -456,41 +752,141 @@
         }
       ],
       [
-        "टाइप गर्न सकिने थप चन्द्रबिन्दु शब्द",
-        "Schmidt को A Practical Dictionary of Modern Nepali मा तलका सबै शब्द चन्द्रबिन्दुसहित लेखिएका छन्। देखाइएको रोमन हिज्जे लेख्दा प्याडले चिह्नसहित शब्द लेख्छ। हिज्जे त्यही राख्नुहोस्: haansnu लेख्दा हाँस्नु आउँछ, तर haasnu लेख्दा चिह्नबिनाको हास्नु आउँछ।",
+        "ठाउँ र प्रश्न जनाउने शब्द",
+        "यी शब्दमा छोटो हिज्जे लेख्नुहोस्। kaha, yaha, jaha र uha लेख्दा चिह्नसहित शब्द आउँछ, tyahan, yahan र yahaan लेख्दा पनि। लामो हिज्जे jahaan र uhaan लेख्दा भने जहान र उहान आउँछ।",
         {
           "examples": [
             [
-              "aansu",
-              "आँसु"
+              "kaha",
+              "कहाँ"
             ],
             [
-              "kaandh",
-              "काँध"
-            ],
-            [
-              "sungur",
-              "सुँगुर"
-            ],
-            [
-              "bhaanda majhnu",
-              "भाँडा माझ्नु"
-            ],
-            [
-              "kaancho",
-              "काँचो"
-            ],
-            [
-              "chaandi",
-              "चाँदी"
+              "yaha",
+              "यहाँ"
             ],
             [
               "tyahan",
               "त्यहाँ"
             ],
             [
+              "jaha",
+              "जहाँ"
+            ],
+            [
+              "uha",
+              "उहाँ"
+            ]
+          ]
+        }
+      ],
+      [
+        "घर, शरीर र जनावरसम्बन्धी शब्द",
+        "Schmidt को A Practical Dictionary of Modern Nepali मा तलका सबै शब्द चन्द्रबिन्दुसहित लेखिएका छन्। देखाइएको रोमन हिज्जे लेख्दा प्याडले चिह्नसहित शब्द लेख्छ।",
+        {
+          "examples": [
+            [
+              "gaun",
+              "गाउँ"
+            ],
+            [
+              "thaun",
+              "ठाउँ"
+            ],
+            [
+              "aangan",
+              "आँगन"
+            ],
+            [
+              "naun",
+              "नाउँ"
+            ],
+            [
+              "bhaanda majhnu",
+              "भाँडा माझ्नु"
+            ],
+            [
+              "aankha",
+              "आँखा"
+            ],
+            [
+              "aansu",
+              "आँसु"
+            ],
+            [
+              "daant",
+              "दाँत"
+            ],
+            [
+              "kaandh",
+              "काँध"
+            ],
+            [
+              "saanp",
+              "साँप"
+            ],
+            [
+              "sungur",
+              "सुँगुर"
+            ],
+            [
+              "baandar",
+              "बाँदर"
+            ],
+            [
+              "oont",
+              "ऊँट"
+            ]
+          ]
+        }
+      ],
+      [
+        "बोटबिरुवा, मौसम, सङ्ख्या र क्रियापद",
+        "यी शब्द पनि Schmidt को शब्दकोशमा चन्द्रबिन्दुसहित छन्। हिज्जे त्यही राख्नुहोस्: haansnu लेख्दा हाँस्नु आउँछ, तर haasnu लेख्दा चिह्नबिनाको हास्नु आउँछ। sanga लेख्दा सँग आउँछ।",
+        {
+          "examples": [
+            [
+              "baans",
+              "बाँस"
+            ],
+            [
+              "haanga",
+              "हाँगा"
+            ],
+            [
+              "aanp",
+              "आँप"
+            ],
+            [
+              "aandhi",
+              "आँधी"
+            ],
+            [
+              "saanjh",
+              "साँझ"
+            ],
+            [
+              "paanch",
+              "पाँच"
+            ],
+            [
+              "chaandi",
+              "चाँदी"
+            ],
+            [
+              "kaancho",
+              "काँचो"
+            ],
+            [
+              "sanga",
+              "सँग"
+            ],
+            [
               "haansnu",
               "हाँस्नु"
+            ],
+            [
+              "baanchnu",
+              "बाँच्नु"
             ]
           ],
           "links": [
@@ -502,8 +898,20 @@
         }
       ],
       [
+        "काँडा र जाँच सुझावबाट छान्नुहोस्",
+        "चन्द्रबिन्दु भएका दुई चलनचल्तीका शब्दमा पहिले अर्कै शब्द आउँछ: kaanda लेख्दा काण्ड र jaanch लेख्दा जान्छ। लेखिसकेपछि सुझावमा काँडा वा जाँच छान्नुहोस्। दुवै दोस्रो विकल्पमा हुन्छन्।",
+        {
+          "links": [
+            [
+              "प्याडमा kaanda लेखेर हेर्नुहोस्",
+              "/#try"
+            ]
+          ]
+        }
+      ],
+      [
         "चिह्न छुटेमा के गर्ने",
-        "चलनचल्तीका शब्दमा अब चन्द्रबिन्दु आउँछ। saanp लेख्दा साँप, daant लेख्दा दाँत, र yaha, yahan वा yahaan लेख्दा यहाँ आउँछ। कम चल्ने शब्दमा भने चिह्न छुट्न सक्छ। सही हिज्जे राख्न शब्दकोश वा यही पेजबाट देवनागरी शब्द कपी गरेर रोमन बाकसमा पेस्ट गर्नुहोस्। प्याडले देवनागरी शब्द जस्ताको तस्तै राख्छ र वरपरका रोमन शब्द नेपालीमा बदल्छ।",
+        "कम चल्ने शब्दमा चिह्न छुट्न सक्छ। सही हिज्जे राख्न शब्दकोश वा यही पेजबाट देवनागरी शब्द कपी गरेर रोमन बाकसमा पेस्ट गर्नुहोस्। प्याडले देवनागरी शब्द जस्ताको तस्तै राख्छ र वरपरका रोमन शब्द नेपालीमा बदल्छ।",
         {
           "examples": [
             [
@@ -525,7 +933,7 @@
       ],
       [
         "चन्द्रबिन्दु र अनुस्वार फरक अक्षर हुन्",
-        "चन्द्राकार र थोप्ला भएको ँ चन्द्रबिन्दु हो, जसको कोड U+0901 हो। थोप्ला मात्र भएको ं अनुस्वार हो, जसको कोड U+0902 हो। शब्दलाई जुन चाहिन्छ त्यही राख्नुहोस्, अर्को खोज्न सजिलो भए पनि। यस पेजका शब्दहरू Schmidt को शब्दकोशमा चन्द्रबिन्दुसहित छन्। यहाँ नभएको शब्दमा कुन चिह्न लाग्छ भनेर शब्दकोशमा हेर्नुहोस्।",
+        "चन्द्राकार र थोप्ला भएको ँ चन्द्रबिन्दु हो, जसको कोड U+0901 हो। थोप्ला मात्र भएको ं अनुस्वार हो, जसको कोड U+0902 हो। शब्दलाई जुन चाहिन्छ त्यही राख्नुहोस्, अर्को खोज्न सजिलो भए पनि। यस पेजका शब्दहरू Schmidt को शब्दकोशमा चन्द्रबिन्दुसहित छन्। यहाँ नभएको शब्दमा कुन चिह्न लाग्छ भनेर शब्दकोशमा हेर्नुहोस्। चिह्न मात्र पेस्ट गर्नुपरे यही अनुच्छेदबाट ँ कपी गर्नुहोस्। अगाडि अक्षर नहुँदा यो थोप्ले घेरामाथि देखिन सक्छ।",
         {
           "links": [
             [
@@ -584,7 +992,23 @@
       "en",
       "ne"
     ],
-    "pass": "2026-11-18 pass retained for unchanged sections. 2026-11-25 pass on the revised prose in both languages: cut a 'Here is a list of' run-up, the staged 'It is important to note that' lead-in (it also overstated 'only when'), a sentence describing what the list contains, 'The solution is simple:' and the closer 'That way, your spelling stays correct.'; rewrote the description to drop 'easily' and the three-verb sequence. Matching Nepali cuts (ध्यान दिनुपर्ने कुरा के हो भने, सूचीमा ... छन्, उपाय सजिलो छ, यसरी ... सही रहन्छ, सजिलै). Rechecked dashes, contrasts and closers; the 'X instead of Y' lines state expected versus actual output and stay. Examples, checks, URLs and metadata unchanged by the pass. AI editorial pass, not human authorship or expert review. 2026-11-29 revision: paanch, tyaha, yaha and yahan now write the mark, so those failing examples were removed or corrected and checked against the current engine, in both languages. This is an AI editing pass, not human or expert review."
+    "pass": "2026-11-18 pass retained for unchanged sections. 2026-11-25 pass on the revised prose in both languages: cut a 'Here is a list of' run-up, the staged 'It is important to note that' lead-in (it also overstated 'only when'), a sentence describing what the list contains, 'The solution is simple:' and the closer 'That way, your spelling stays correct.'; rewrote the description to drop 'easily' and the three-verb sequence. Matching Nepali cuts (ध्यान दिनुपर्ने कुरा के हो भने, सूचीमा ... छन्, उपाय सजिलो छ, यसरी ... सही रहन्छ, सजिलै). Rechecked dashes, contrasts and closers; the 'X instead of Y' lines state expected versus actual output and stay. Examples, checks, URLs and metadata unchanged by the pass. AI editorial pass, not human authorship or expert review. 2026-11-29 revision: paanch, tyaha, yaha and yahan now write the mark, so those failing examples were removed or corrected and checked against the current engine, in both languages. This is an AI editing pass, not human or expert review.",
+    "revision20261209": {
+      "skill": "humanizer",
+      "reviewedOn": "2026-12-09",
+      "languages": [
+        "en",
+        "ne"
+      ],
+      "pass": "Title, heading, description, first paragraph, four new sections and the added anusvara sentence, both languages. Cut the staged 'It's important to know' / 'ध्यान दिनुपर्ने कुरा के छ भने', the unverified claim that Nepali keyboard layouts have a separate chandrabindu key, 'Here is a list of' / 'सूची यहाँ छ', 'Simply' / 'सजिलै', 'Be careful, though' and its dash, the 'not जहाँ and उहाँ' contrast, the description dash, 'The list continues with', 'The solution is simple:' / 'उपाय सजिलो छ', the dash before 'it's the second choice', and 'just' / 'right from'. 'For some words' narrowed to the two tested words. Added the dotted-circle caveat to the copy-the-mark line. Removed the 'now' / 'अब' narration and the साँप/दाँत/यहाँ sentence (now in the lists) from the missing-mark section; yahan/yahaan moved to the place-words section. Examples and links asserted identical draft vs final.",
+      "keywordMap": {
+        "chandrabindu words in nepali (GSC 46 at 7.8)": "title, H1, description (en); Nepali title/H1/description as चन्द्रबिन्दु भएका नेपाली शब्द; primaryQuery",
+        "chandra bindu words in nepali (21 at 9.3)": "first paragraph '(also written chandra bindu)' / '(चन्द्र बिन्दु पनि लेखिन्छ)'",
+        "chandra bindu in nepali keyboard (6 at 8.7), how to type chandrabindu in keyboard (1)": "first paragraph 'looking for a chandrabindu key on a Nepali keyboard' / 'नेपाली किबोर्डमा चन्द्रबिन्दुको कुञ्जी'; no claim about how other keyboards place it",
+        "chandrabindu symbol text (2 at 20.0)": "anusvara section: copy ँ on its own",
+        "chandrabindi (1)": "left out: misspelling, no natural place"
+      }
+    }
   },
-  "modified": "2026-12-08"
+  "modified": "2026-12-09"
 }
