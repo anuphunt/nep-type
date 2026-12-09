@@ -170,8 +170,12 @@ begin
     KeyboardPending := False;
     SetupFailed := False;
     if not KeyboardWasRegistered and WizardIsTaskSelected('enableaccount') then begin
-      if not ExecAsOriginalUser(ExpandConstant('{app}\NepTypeKeyboardSetup.exe'), 'enable-user', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      if not ExecAsOriginalUser(ExpandConstant('{app}\NepTypeKeyboardSetup.exe'), 'enable-user', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then begin
         Log('The keyboard is installed. This account must add/enable it in Windows language settings.');
+        SuppressibleMsgBox('NepType is installed, but Windows did not add it to your keyboards.' + #13#10#13#10 +
+          'Open NepType and click Keyboard setup to try again, or add it yourself: Settings > Time & language > Language & region, add Nepali, then under its Language options add NepType Nepali Keyboard.' + #13#10#13#10 +
+          'Switch keyboards with Windows+Space.', mbInformation, MB_OK, IDOK);
+      end;
     end;
     { Only after the keyboard upgrade has committed, as the signed-in user. }
     if RelaunchAfterUpdate then

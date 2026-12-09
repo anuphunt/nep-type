@@ -106,6 +106,20 @@ bool keyboardRegistered() {
     const auto error=RegQueryValueExW(key,nullptr,nullptr,&type,reinterpret_cast<BYTE*>(path),&size); RegCloseKey(key);
     return error==ERROR_SUCCESS && type==REG_SZ && size>=sizeof(wchar_t) && size<=sizeof(path) && path[std::size(path)-1]==0 && path[0] && GetFileAttributesW(path)!=INVALID_FILE_ATTRIBUTES;
 }
+// Runs the installed helper as this user (no administrator rights needed) to
+// put NepType in the account's keyboard list. True when Windows confirms it.
+bool addKeyboardForAccount() {
+    wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
+    const auto helper=std::filesystem::path(executable).parent_path()/L"NepTypeKeyboardSetup.exe";
+    if(!std::filesystem::exists(helper)) return false;
+    std::wstring command=L"\""+helper.wstring()+L"\" enable-user";
+    STARTUPINFOW startup{sizeof(startup)}; PROCESS_INFORMATION process{};
+    if(!CreateProcessW(helper.c_str(),command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,helper.parent_path().c_str(),&startup,&process)) return false;
+    DWORD code=1;
+    if(WaitForSingleObject(process.hProcess,20000)==WAIT_OBJECT_0) GetExitCodeProcess(process.hProcess,&code);
+    CloseHandle(process.hThread); CloseHandle(process.hProcess);
+    return code==0;
+}
 void saveDraft();
 void updateDocument(const char* choice);
 void startEngine(HWND window) {
@@ -453,8 +467,14 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         if(LOWORD(wParam)==301 || LOWORD(wParam)==307 || LOWORD(wParam)==308 || LOWORD(wParam)==helpID) {
             if(local){local->guide_seen=true;local->save();}
             if(keyboardRegistered()) {
-                const auto answer=MessageBoxW(window,L"The Windows keyboard is installed.\n\nAdd Nepali in Settings > Time & language > Language & region. In its keyboard options, add NepType Nepali Keyboard, then choose it with Windows+Space. A sign-out may be needed.\n\nSpace accepts a conversion, Esc keeps Roman, Ctrl+1–4 chooses a candidate, and Ctrl+Shift+Space cycles Mixed, Nepali and English.\n\nThe pad remains available for drafts and copy/paste.\n\nOpen Windows language settings now?",L"NepType keyboard setup",MB_YESNO|MB_ICONINFORMATION|MB_DEFBUTTON2);
-                if(answer==IDYES) ShellExecuteW(window,L"open",L"ms-settings:regionlanguage",nullptr,nullptr,SW_SHOWNORMAL);
+                const auto answer=MessageBoxW(window,L"The Windows keyboard is installed.\n\nAdd NepType Nepali Keyboard to your keyboards now? You can then switch to it in any app with Windows+Space. Your default keyboard stays the same.\n\nSpace accepts a conversion, Esc keeps Roman, Ctrl+1–4 chooses a candidate, and Ctrl+Shift+Space cycles Mixed, Nepali and English.\n\nThe pad remains available for drafts and copy/paste.",L"NepType keyboard setup",MB_YESNO|MB_ICONINFORMATION|MB_DEFBUTTON1);
+                if(answer!=IDYES) return 0;
+                if(addKeyboardForAccount()) {
+                    MessageBoxW(window,L"NepType Nepali Keyboard is in your keyboard list.\n\nPress Windows+Space to switch to it.",L"NepType keyboard setup",MB_OK|MB_ICONINFORMATION);
+                    return 0;
+                }
+                if(MessageBoxW(window,L"Windows did not add the keyboard.\n\nAdd Nepali in Settings > Time & language > Language & region. In its Language options, add NepType Nepali Keyboard, then choose it with Windows+Space.\n\nOpen Windows language settings now?",L"NepType keyboard setup",MB_YESNO|MB_ICONINFORMATION)==IDYES)
+                    ShellExecuteW(window,L"open",L"ms-settings:regionlanguage",nullptr,nullptr,SW_SHOWNORMAL);
                 return 0;
             }
             wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);

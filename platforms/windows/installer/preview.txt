@@ -4,7 +4,7 @@ Windows 10/11, native Intel or AMD 64-bit (x64).
 
 This installer includes the system-wide NepType Nepali Keyboard and the offline typing pad. It installs into protected Program Files locations and asks for administrator approval. It does not change your default input language or keyboard.
 
-After setup, add Nepali in Windows Settings > Time & language > Language & region. Add NepType Nepali Keyboard in its keyboard options, then choose it with Windows+Space. A sign-out may be needed. Space accepts a conversion, Esc keeps the Roman spelling, Ctrl+1–4 chooses a candidate, and Ctrl+Shift+Space cycles Nepali + EN, All Nepali and English. Your Nepali mode is remembered.
+Keep "Make the NepType keyboard available for my Windows account" checked during setup: NepType Nepali Keyboard is then added under Nepali and you can switch to it with Windows+Space. If it is missing, open NepType and click Keyboard setup, or add Nepali in Windows Settings > Time & language > Language & region and add NepType Nepali Keyboard in its Language options. Space accepts a conversion, Esc keeps the Roman spelling, Ctrl+1–4 chooses a candidate, and Ctrl+Shift+Space cycles Nepali + EN, All Nepali and English. Your Nepali mode is remembered.
 
 An older per-user NepType pad must be removed from that user's Windows Apps settings before this machine-wide installation. Drafts, spelling preferences and pad mode stay in the user's LocalAppData/NepType folder; this installer and uninstaller do not remove them.
 

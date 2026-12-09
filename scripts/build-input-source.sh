@@ -24,7 +24,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>NepTypeInput</string>
 <key>CFBundleIdentifier</key><string>local.anup.inputmethod.NepType</string>
-<key>CFBundleName</key><string>NepType Input</string>
+<key>CFBundleName</key><string>NepType Nepali</string>
 <key>CFBundleDisplayName</key><string>NepType Nepali</string>
 <key>CFBundleIconFile</key><string>NepType.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>

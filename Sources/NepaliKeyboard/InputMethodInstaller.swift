@@ -21,7 +21,10 @@ enum InputMethodInstaller {
         case selected
         /// Registered and added to the input menu, but macOS did not switch to it.
         case enabled
-        /// macOS has not discovered the bundle yet (usually fixed by signing out and back in).
+        /// macOS found the keyboard and was asked to add it, but did not confirm
+        /// in time. It usually appears in the input menu a few seconds later.
+        case pending
+        /// macOS has not discovered the bundle at all (usually fixed by signing out and back in).
         case needsSignIn
     }
 
@@ -111,13 +114,29 @@ enum InputMethodInstaller {
     /// switches to it. macOS may show its own confirmation; nothing here bypasses it.
     static func activate(installed: URL) -> Activation {
         TISRegisterInputSource(installed as CFURL)
-        guard let source = findSource() else { return .needsSignIn }
+        // Registration, enable and select all land asynchronously, and a busy
+        // Mac can take several seconds. A slow answer is not a missing keyboard:
+        // only ask for a sign-out when macOS never sees the bundle at all.
+        guard let source = waitForSource(registering: installed) else { return .needsSignIn }
         if !boolProperty(source, kTISPropertyInputSourceIsEnabled) { TISEnableInputSource(source) }
-        // macOS applies enable/select asynchronously; give each a moment to land.
-        guard waitFor(kTISPropertyInputSourceIsEnabled) else { return .needsSignIn }
+        guard waitFor(kTISPropertyInputSourceIsEnabled, seconds: 10) else {
+            // One more request in case the first one raced the registration.
+            if let again = findSource() { TISEnableInputSource(again) }
+            return waitFor(kTISPropertyInputSourceIsEnabled, seconds: 3) ? .enabled : .pending
+        }
         guard let enabled = findSource(), boolProperty(enabled, kTISPropertyInputSourceIsSelectCapable) else { return .enabled }
         TISSelectInputSource(enabled)
         return waitFor(kTISPropertyInputSourceIsSelected) ? .selected : .enabled
+    }
+
+    private static func waitForSource(registering installed: URL, seconds: TimeInterval = 6) -> TISInputSource? {
+        let deadline = Date().addingTimeInterval(seconds)
+        repeat {
+            if let source = findSource() { return source }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            TISRegisterInputSource(installed as CFURL)
+        } while Date() < deadline
+        return findSource()
     }
 
     private static func waitFor(_ key: CFString, seconds: TimeInterval = 3) -> Bool {
