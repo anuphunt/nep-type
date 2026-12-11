@@ -173,6 +173,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             inputHint.trailingAnchor.constraint(equalTo: input.frameLayoutGuide.trailingAnchor, constant: -15)
         ])
         input.autocapitalizationType = .none
+        // Tells the NepType keyboard that this box converts what is typed itself, so the
+        // keyboard types plain Roman letters here (see KeyboardViewController.romanInputContentType).
+        input.textContentType = UITextContentType(rawValue: "app.neptype.roman-input")
         input.autocorrectionType = .no
         input.smartQuotesType = .no
         input.smartDashesType = .no
