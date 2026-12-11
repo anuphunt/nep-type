@@ -311,6 +311,21 @@ pub fn base(input: &str) -> Vec<String> {
     choices.retain(|c| !crate::dictionary::non_nepali(c));
     unique(choices)
 }
+/// The Nepali past verb an English word's letters spell when read letter by letter
+/// (base is बसे, sake is सके), if Nepali text uses that verb often and more often than the
+/// English word's Nepali spelling.
+pub fn past_verb_reading(key: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    let loan = english_spelling(key)?;
+    if !key.ends_with('e') || d.lexicon.contains_key(key) {
+        return None;
+    }
+    let reading = phonetic(key);
+    let stem = reading.strip_suffix('े').filter(|_| !reading.ends_with("ने"))?;
+    let verb = ["्नु", "्यो", "्छ"].iter().any(|ending| d.frequency(&format!("{stem}{ending}")) > 0);
+    let count = d.frequency(&reading);
+    (verb && count >= 100 && count > d.frequency(loan)).then_some(reading)
+}
 /// The Nepali spelling of an English word: for a common English word always, for any
 /// other word in the English list only when Nepali Wikipedia uses that spelling.
 pub fn english_spelling(key: &str) -> Option<&'static str> {
@@ -374,6 +389,17 @@ fn promoted_word(key: &str) -> Option<String> {
     }
     // A word with endings typed joined to it: build it from its stem and endings.
     let joined = fallback::compound(key).filter(|w| w != &current);
+    // "th" is थ in Roman Nepali far more often than ठ. A generated ठ entry that Nepali
+    // text never uses gives way to the थ reading when the spelling model also reads the
+    // letters that way (theu is थेउ, not ठेउ; thoknai stays ठोक्नै, from ठोक्नु).
+    if joined.is_none() && !generated.is_empty() && key.contains("th") && current.contains('ठ') && d.frequency(&current) == 0 {
+        let aspirated = current.replace('ठ', "थ");
+        if let Some(model) = crate::translit::Model::shared() {
+            if model.score(key, &aspirated) > model.score(key, &current) {
+                return Some(aspirated);
+            }
+        }
+    }
     if joined.is_some() || !generated.is_empty() {
         // A generated entry for a word Nepali text never uses gives way to a trusted word
         // the spelling model reads the letters as.
@@ -984,6 +1010,28 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
     // spelling (wa, r, jo, ka, tar) is written in Nepali between Nepali words, when its
     // Nepali reading is a common word. A common English word needs a very common Nepali
     // reading (tar is तर), and a word with a usual Nepali loan spelling (online) stays.
+    // A common English word that also spells a common Nepali past verb is that verb
+    // between Nepali words, in both modes (kehi chhin base theu is बसे, not base or बेस).
+    // Alone or next to an English word it keeps its English reading.
+    if mode != 1 {
+        let nepali_word: Vec<bool> =
+            words.iter().zip(&choices).map(|(w, c)| native(&c.preferred) && !d.english_common(&w.text.to_lowercase())).collect();
+        for i in 0..choices.len() {
+            let key = words[i].text.to_lowercase();
+            if words[i].literal || words[i].text != key {
+                continue;
+            }
+            let Some(verb) = past_verb_reading(&key) else { continue };
+            let neighbours: Vec<usize> = [i.checked_sub(1).filter(|&j| contiguous(j, i)), Some(i + 1).filter(|&j| j < words.len() && contiguous(i, j))]
+                .into_iter()
+                .flatten()
+                .collect();
+            if !neighbours.is_empty() && neighbours.iter().all(|&j| nepali_word[j]) {
+                choices[i].preferred = verb;
+                choices[i].uncertain = true;
+            }
+        }
+    }
     if mode == 0 {
         let roman_kept: Vec<Option<String>> = words
             .iter()
