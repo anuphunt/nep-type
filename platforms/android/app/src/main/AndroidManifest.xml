@@ -1,12 +1,37 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="NepType Keyboard (prototype)" android:icon="@drawable/neptype_mark" android:allowBackup="false" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name="app.neptype.keyboard.SettingsActivity" android:label="NepType setup" android:exported="true">
+    <!-- Only the app screens use the network, for anonymous usage counts (Help can turn them off).
+         The keyboard never does: what people type never leaves the device. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application
+        android:name=".NepTypeApplication"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.NepType">
+        <activity
+            android:name=".app.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize|stateHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <service android:name=".NepTypeKeyboardService" android:label="NepType (offline candidate prototype)" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
+        <activity
+            android:name=".app.SetupActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".app.HelpActivity"
+            android:exported="false" />
+        <service
+            android:name=".ime.NepTypeInputMethodService"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:directBootAware="true"
+            android:exported="true">
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method" />
         </service>

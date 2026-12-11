@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the same embedded Rust core for Android through the official NDK linker."""
+"""Build the shared Rust core for Android through the official NDK linker."""
 import argparse,os,shutil,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -10,7 +10,8 @@ if len(prebuilt)!=1 or not (prebuilt[0]/linker).exists():raise SystemExit('Andro
 env=os.environ.copy();env['PATH']=str(Path.home()/'.cargo/bin')+os.pathsep+env.get('PATH','');env['CARGO_TARGET_'+triple.upper().replace('-','_')+'_LINKER']=str(prebuilt[0]/linker)
 subprocess.run(['python3',str(ROOT/'scripts/engine-data.py'),'check'],check=True)
 subprocess.run(['rustup','target','add',triple],cwd=ROOT/'engine',env=env,check=True)
-subprocess.run(['cargo','build','--locked','--release','--target',triple],cwd=ROOT/'engine',env=env,check=True)
+# The dictionary pack ships in the app's install-time asset pack, not inside the library.
+subprocess.run(['cargo','build','--locked','--release','--features','external-pack','--target',triple],cwd=ROOT/'engine',env=env,check=True)
 out=ROOT/'platforms/android/app/build/generated/shared-jni'/args.abi;out.mkdir(parents=True,exist_ok=True)
 shutil.copyfile(ROOT/'engine/target'/triple/'release/libneptype_engine.so',out/'libNepTypeEngine.so')
-print('Staged Rust engine and embedded dictionary:',out)
+print('Staged Rust engine (dictionary loaded from the asset pack):',out)

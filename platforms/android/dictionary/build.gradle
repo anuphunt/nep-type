@@ -1,0 +1,19 @@
+// Install-time asset pack: Play installs it with the app, so the keyboard can read the
+// dictionary before the phone is first unlocked. The engine maps neptype.pack straight
+// from this APK (it is stored uncompressed; see noCompress in app/build.gradle).
+plugins { id 'com.android.asset-pack' }
+
+def repoRoot = rootProject.file('../..')
+// Asset packs read only src/main/assets; the copy there is ignored by Git.
+def packAssets = file('src/main/assets')
+def stagePack = tasks.register('stageDictionaryPack', Copy) {
+    from new File(repoRoot, 'engine/data/neptype.pack')
+    into packAssets
+}
+
+assetPack {
+    packName = 'dictionary'
+    dynamicDelivery { deliveryType = 'install-time' }
+}
+
+tasks.configureEach { if (it.name != 'stageDictionaryPack' && it.name.contains('Asset')) it.dependsOn stagePack }

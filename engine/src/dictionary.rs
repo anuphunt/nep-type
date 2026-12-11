@@ -4,7 +4,66 @@ use std::{
     sync::OnceLock,
 };
 
+/// The dictionary pack, embedded in every build except Android's (`external-pack`), which
+/// maps the same file from the app's install-time asset pack; see [`load_pack`].
+#[cfg(not(feature = "external-pack"))]
 pub static PACK: &[u8] = include_bytes!("../data/neptype.pack");
+#[cfg(feature = "external-pack")]
+static LOADED: OnceLock<&'static [u8]> = OnceLock::new();
+/// The pack's bytes. With `external-pack` this panics until [`load_pack`] has succeeded.
+pub fn pack() -> &'static [u8] {
+    #[cfg(not(feature = "external-pack"))]
+    return PACK;
+    #[cfg(feature = "external-pack")]
+    return LOADED.get().copied().expect("Dictionary pack not loaded");
+}
+/// Whether `data` is exactly the pack named by the embedded manifest: its size, schema
+/// marker and fingerprint. The fingerprint is a hash of the pack's sources, written into
+/// bytes 8..40; the file itself is covered by the APK signature, so the whole pack is not
+/// rehashed on every keyboard start.
+pub fn pack_matches_manifest(data: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Identity {
+        bytes: usize,
+        id: String,
+    }
+    let Ok(expected) = serde_json::from_str::<Identity>(MANIFEST) else { return false };
+    let id: String = data.get(8..40).unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect();
+    data.len() == expected.bytes && data.starts_with(b"NEPTYPE3") && id == expected.id
+}
+/// Maps the pack from `length` bytes at `offset` in the open file `fd` (an uncompressed
+/// APK asset) and keeps it for the life of the process. The mapping is read-only and
+/// paged in on demand, like the embedded copy. Returns whether the pack is ready.
+#[cfg(feature = "external-pack")]
+pub fn load_pack(fd: i32, offset: u64, length: usize) -> bool {
+    use std::ffi::c_void;
+    extern "C" {
+        fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> *mut c_void;
+        fn munmap(addr: *mut c_void, len: usize) -> i32;
+    }
+    const PROT_READ: i32 = 1;
+    const MAP_PRIVATE: i32 = 2;
+    // A multiple of every Android page size (4, 16 and 64 KiB).
+    const ALIGN: u64 = 64 * 1024;
+    if LOADED.get().is_some() {
+        return true;
+    }
+    let start = offset - offset % ALIGN;
+    let skip = (offset - start) as usize;
+    let Some(span) = length.checked_add(skip) else { return false };
+    let Ok(file_offset) = i64::try_from(start) else { return false };
+    // SAFETY: a fresh private read-only mapping; it is never unmapped once accepted.
+    let base = unsafe { mmap(std::ptr::null_mut(), span, PROT_READ, MAP_PRIVATE, fd, file_offset) };
+    if base.is_null() || base as isize == -1 {
+        return false;
+    }
+    let data: &'static [u8] = unsafe { std::slice::from_raw_parts(base.cast::<u8>().add(skip), length) };
+    if !pack_matches_manifest(data) || LOADED.set(data).is_err() {
+        unsafe { munmap(base, span) };
+        return LOADED.get().is_some();
+    }
+    true
+}
 pub const MANIFEST: &str = include_str!("../data/manifest.json");
 /// Word forms from Nepali Wikipedia with how often each appears, sorted by UTF-8 bytes.
 /// Built by scripts/build-trusted-wordlist.py; see data/sources/WIKIPEDIA-NE-ATTRIBUTION.txt.
@@ -95,12 +154,13 @@ impl Dictionaries {
     pub fn shared() -> &'static Self {
         static DATA: OnceLock<Dictionaries> = OnceLock::new();
         DATA.get_or_init(|| {
-            assert_eq!(&PACK[..8], b"NEPTYPE3");
+            let pack = pack();
+            assert_eq!(&pack[..8], b"NEPTYPE3");
             let mut at = 40;
             let mut part = || {
-                let len = u32at(PACK, at);
+                let len = u32at(pack, at);
                 at += 4;
-                let bytes = &PACK[at..at + len];
+                let bytes = &pack[at..at + len];
                 at += len;
                 bytes
             };
@@ -135,7 +195,7 @@ impl Dictionaries {
         })
     }
     pub fn id(&self) -> String {
-        PACK[8..40].iter().map(|b| format!("{b:02x}")).collect()
+        pack()[8..40].iter().map(|b| format!("{b:02x}")).collect()
     }
     pub fn known(&self, key: &str) -> bool {
         let mut low = 0;
