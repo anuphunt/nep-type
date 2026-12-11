@@ -389,22 +389,27 @@ fn promoted_word(key: &str) -> Option<String> {
     }
     // A word with endings typed joined to it: build it from its stem and endings.
     let joined = fallback::compound(key).filter(|w| w != &current);
-    // "th" is थ in Roman Nepali far more often than ठ. A generated ठ entry that Nepali
-    // text never uses gives way to the थ reading when the spelling model also reads the
-    // letters that way (theu is थेउ, not ठेउ; thoknai stays ठोक्नै, from ठोक्नु).
-    if joined.is_none() && !generated.is_empty() && key.contains("th") && current.contains('ठ') && d.frequency(&current) == 0 {
-        let aspirated = current.replace('ठ', "थ");
-        if let Some(model) = crate::translit::Model::shared() {
-            if model.score(key, &aspirated) > model.score(key, &current) {
-                return Some(aspirated);
-            }
-        }
-    }
     if joined.is_some() || !generated.is_empty() {
         // A generated entry for a word Nepali text never uses gives way to a trusted word
         // the spelling model reads the letters as.
         // An English word keeps its usual Nepali spelling (uses is not उस).
-        return joined.or_else(|| if english_spelling(key).is_some() { None } else { fallback::overrules(key, &current) });
+        let chosen = joined.or_else(|| if english_spelling(key).is_some() { None } else { fallback::overrules(key, &current) });
+        if chosen.is_some() {
+            return chosen;
+        }
+        // "th" is थ in Roman Nepali far more often than ठ. A generated ठ entry that Nepali
+        // text never uses, and that no rule above replaced with a known word (thaun is ठाउँ),
+        // gives way to the थ reading when the spelling model also reads the letters that
+        // way (theu is थेउ, not ठेउ; thoknai stays ठोक्नै, from ठोक्नु).
+        if !generated.is_empty() && key.contains("th") && current.contains('ठ') && d.frequency(&current) == 0 {
+            let aspirated = current.replace('ठ', "थ");
+            if let Some(model) = crate::translit::Model::shared() {
+                if model.score(key, &aspirated) > model.score(key, &current) {
+                    return Some(aspirated);
+                }
+            }
+        }
+        return None;
     }
     // A word no list covers and no rule above settles: the spelling model's first choice
     // counts as a known Nepali word when the trusted list backs it. Against an English
