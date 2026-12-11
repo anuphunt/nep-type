@@ -47,16 +47,17 @@ class RuntimeBootstrap(unittest.TestCase):
                               capture_output=True, text=True, env=env)
     def test_clean_checkout_fetches_and_reuses_verified_pack(self):
         result = self.check(); self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.root/'engine/data/neptype.pack').read_bytes(), self.pack)
+        self.assertEqual((self.root/'engine/data/neptype.source.pack').read_bytes(), self.pack)
+        self.assertTrue((self.root/'engine/data/neptype.pack').read_bytes().startswith(b'NTCHUNK4'))
         self.download.unlink()
         self.assertEqual(self.check().returncode, 0)
         self.assertFalse(any((self.root/'data/compiled'/name).exists() for name in RAW))
     def test_corrupt_download_does_not_install_pack(self):
         self.download.write_bytes(b'bad download')
         self.assertNotEqual(self.check().returncode, 0)
-        self.assertFalse((self.root/'engine/data/neptype.pack').exists())
+        self.assertFalse((self.root/'engine/data/neptype.source.pack').exists())
     def test_cached_pack_corruption_is_rejected(self):
-        (self.root/'engine/data/neptype.pack').write_bytes(b'corrupt cache')
+        (self.root/'engine/data/neptype.source.pack').write_bytes(b'corrupt cache')
         result = self.check()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('pinned fingerprint', result.stderr)

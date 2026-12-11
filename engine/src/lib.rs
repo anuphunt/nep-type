@@ -1,6 +1,7 @@
 pub mod core;
 pub mod dictionary;
 pub mod fallback;
+pub mod packed;
 pub mod translit;
 mod ffi;
 #[cfg(any(feature = "external-pack", feature = "external-model"))]
