@@ -19,7 +19,10 @@ trap 'rmdir "$out/.build-lock"' EXIT
 libraries=()
 for target in "${targets[@]}"; do
  rustup target add "$target"
- cargo build --lib --locked --release --target "$target"
+ # The dictionary pack and transliteration model ship once, as bundle resources, and
+ # are mapped at runtime (neptype_engine_load_data) instead of being linked into the
+ # app and every extension or helper.
+ cargo build --lib --locked --release --features external-pack,external-model --target "$target"
  libraries+=("$root/engine/target/$target/release/libneptype_engine.a")
 done
 if [ "${#libraries[@]}" = 1 ]; then cp "${libraries[0]}" "$out/libneptype_engine.a.staging"; else xcrun lipo -create "${libraries[@]}" -output "$out/libneptype_engine.a.staging"; fi

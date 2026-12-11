@@ -8,7 +8,8 @@ extern "C" {
 /* ABI 2. All strings are NUL-terminated UTF-8. Inputs must stay valid for
  * the duration of the call. Results own their strings until result_destroy.
  * A handle serializes calls; never destroy a handle/result during another call.
- * Dictionaries are embedded in the Rust library. directory may be NULL or empty;
+ * Dictionaries are embedded in the Rust library, or mapped from files given to
+ * neptype_engine_load_data or neptype_engine_load_pack. directory may be NULL or empty;
  * a supplied legacy path must exist. No adapter may substitute its own data.
  * NULL results indicate invalid input or unsupported mode.
  * Modes: 0 mixed Nepali/English, 1 literal English, 2 All Nepali.
@@ -40,6 +41,12 @@ const char *neptype_dictionary_id(void);
  * file `fd`, before any other call. Returns 1 when ready. Builds that embed the
  * pack ignore the arguments and return 1. */
 int32_t neptype_engine_load_pack(int32_t fd, int64_t offset, int64_t length);
+/* Apple: map the dictionary pack and the transliteration model from the one copy
+ * of each in the app bundle, before any other call. Returns NULL when both are
+ * ready, otherwise a message naming the missing or damaged file, which the caller
+ * frees with neptype_string_destroy. Builds that embed the data ignore the paths
+ * and return NULL. */
+char *neptype_engine_load_data(const char *pack_path, const char *model_path);
 /* A composer owns private undo history. Clone before mutating a shared value;
  * destroy with neptype_engine_destroy. Responses contain only the current view. */
 void *neptype_composer_create(void);

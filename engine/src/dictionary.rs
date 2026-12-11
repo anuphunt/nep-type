@@ -4,13 +4,15 @@ use std::{
     sync::OnceLock,
 };
 
-/// The dictionary pack, embedded in every build except Android's (`external-pack`), which
-/// maps the same file from the app's install-time asset pack; see [`load_pack`].
+/// The dictionary pack. It is embedded unless the build has `external-pack`: Android maps
+/// it from the app's install-time asset pack ([`load_pack`]) and Apple builds map the one
+/// copy shipped in the app bundle ([`load_pack_file`]), so it is not repeated in every
+/// executable that links the engine.
 #[cfg(not(feature = "external-pack"))]
 pub static PACK: &[u8] = include_bytes!("../data/neptype.pack");
 #[cfg(feature = "external-pack")]
 static LOADED: OnceLock<&'static [u8]> = OnceLock::new();
-/// The pack's bytes. With `external-pack` this panics until [`load_pack`] has succeeded.
+/// The pack's bytes. With `external-pack` this panics until the pack has been loaded.
 pub fn pack() -> &'static [u8] {
     #[cfg(not(feature = "external-pack"))]
     return PACK;
@@ -19,8 +21,8 @@ pub fn pack() -> &'static [u8] {
 }
 /// Whether `data` is exactly the pack named by the embedded manifest: its size, schema
 /// marker and fingerprint. The fingerprint is a hash of the pack's sources, written into
-/// bytes 8..40; the file itself is covered by the APK signature, so the whole pack is not
-/// rehashed on every keyboard start.
+/// bytes 8..40; the file itself is covered by the APK or app bundle signature, so the
+/// whole pack is not rehashed on every keyboard start.
 pub fn pack_matches_manifest(data: &[u8]) -> bool {
     #[derive(Deserialize)]
     struct Identity {
@@ -31,38 +33,30 @@ pub fn pack_matches_manifest(data: &[u8]) -> bool {
     let id: String = data.get(8..40).unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect();
     data.len() == expected.bytes && data.starts_with(b"NEPTYPE3") && id == expected.id
 }
+#[cfg(feature = "external-pack")]
+fn keep(data: &'static [u8]) -> bool {
+    pack_matches_manifest(data) && LOADED.set(data).is_ok()
+}
 /// Maps the pack from `length` bytes at `offset` in the open file `fd` (an uncompressed
 /// APK asset) and keeps it for the life of the process. The mapping is read-only and
 /// paged in on demand, like the embedded copy. Returns whether the pack is ready.
 #[cfg(feature = "external-pack")]
 pub fn load_pack(fd: i32, offset: u64, length: usize) -> bool {
-    use std::ffi::c_void;
-    extern "C" {
-        fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> *mut c_void;
-        fn munmap(addr: *mut c_void, len: usize) -> i32;
-    }
-    const PROT_READ: i32 = 1;
-    const MAP_PRIVATE: i32 = 2;
-    // A multiple of every Android page size (4, 16 and 64 KiB).
-    const ALIGN: u64 = 64 * 1024;
+    LOADED.get().is_some() || crate::mapped::map(fd, offset, length, keep).is_some() || LOADED.get().is_some()
+}
+/// Maps the pack from the file at `path` (Apple builds: the copy in the app bundle) and
+/// keeps it for the life of the process. Fails with a readable reason when the file is
+/// missing, or is not the pack this library was built for.
+#[cfg(feature = "external-pack")]
+pub fn load_pack_file(path: &std::path::Path) -> Result<(), String> {
     if LOADED.get().is_some() {
-        return true;
+        return Ok(());
     }
-    let start = offset - offset % ALIGN;
-    let skip = (offset - start) as usize;
-    let Some(span) = length.checked_add(skip) else { return false };
-    let Ok(file_offset) = i64::try_from(start) else { return false };
-    // SAFETY: a fresh private read-only mapping; it is never unmapped once accepted.
-    let base = unsafe { mmap(std::ptr::null_mut(), span, PROT_READ, MAP_PRIVATE, fd, file_offset) };
-    if base.is_null() || base as isize == -1 {
-        return false;
+    match crate::mapped::map_file(path, "dictionary pack", keep) {
+        Ok(_) => Ok(()),
+        Err(_) if LOADED.get().is_some() => Ok(()),
+        Err(e) => Err(e),
     }
-    let data: &'static [u8] = unsafe { std::slice::from_raw_parts(base.cast::<u8>().add(skip), length) };
-    if !pack_matches_manifest(data) || LOADED.set(data).is_err() {
-        unsafe { munmap(base, span) };
-        return LOADED.get().is_some();
-    }
-    true
 }
 pub const MANIFEST: &str = include_str!("../data/manifest.json");
 /// Word forms from Nepali Wikipedia with how often each appears, sorted by UTF-8 bytes.

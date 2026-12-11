@@ -12,6 +12,9 @@ mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources/Licenses"
 cp branding/assets/NepType.icns "$APP/Contents/Resources/NepType.icns"
 python3 scripts/engine-data.py stage "$APP/Contents/Resources"
+# The one copy of the engine data in the Mac download. NepType.app reads it from this
+# nested bundle, and the installed input method carries it with it.
+cp engine/data/neptype.pack engine/data/translit.model "$APP/Contents/Resources/"
 cp data/sources/CMUDICT-LICENSE.txt "$APP/Contents/Resources/Licenses/CMUDICT-LICENSE.txt"
 cp data/compiled/roman-nepali.manifest.json "$APP/Contents/Resources/Licenses/ROMAN-NEPALI-PROVENANCE.json"
 cp data/sources/AKSHARANTAR-ATTRIBUTION.txt "$APP/Contents/Resources/Licenses/AKSHARANTAR-ATTRIBUTION.txt"

@@ -16,6 +16,7 @@ trap cleanup EXIT HUP INT TERM
 bash "$project/../../scripts/build-apple-engine.sh" iphonesimulator
 xcrun --sdk iphonesimulator swiftc -O -I "$project/../../shared/include" "$project/../../build/rust-apple/iphonesimulator/libneptype_engine.a" -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator -module-cache-path "$work/cache" -parse-as-library "$project"/NepTypeKeyboard/*.swift "$project"/../../Sources/NepaliCore/*.swift "$project/Tests/SimulatorHost/main.swift" -o "$app/NepTypeHost"
 python3 "$project/../../scripts/engine-data.py" stage "$app/"
+cp "$project/../../engine/data/neptype.pack" "$project/../../engine/data/translit.model" "$app/"
 cat > "$app/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.neptype.simulatorhost</string><key>CFBundleName</key><string>NepType Test Host</string><key>CFBundleExecutable</key><string>NepTypeHost</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1.0</string><key>MinimumOSVersion</key><string>17.0</string><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict><key>UILaunchScreen</key><dict/></dict></plist>
 PLIST
