@@ -46,7 +46,9 @@ SetupMutex=Global\NepType.Installer
 Source: "{#PayloadDir}\NepType.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
 Source: "{#PayloadDir}\NepTypeEngine.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
 Source: "{#PayloadDir}\keyboard\NepTypeTsf.dll"; DestDir: "{app}\keyboard-payload"; Flags: ignoreversion
-Source: "{#PayloadDir}\keyboard\NepTypeEngine.dll"; DestDir: "{app}\keyboard-payload"; Flags: ignoreversion
+; Same bytes as the pad's engine (package.ps1 copies one build to both); naming the same
+; Source lets Inno Setup store the ~300 MB DLL once in the installer.
+Source: "{#PayloadDir}\NepTypeEngine.dll"; DestDir: "{app}\keyboard-payload"; Flags: ignoreversion
 Source: "{#PayloadDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion

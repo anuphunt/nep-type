@@ -9,11 +9,40 @@ public final class EngineDictionaries: Sendable {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory), isDirectory.boolValue else { throw CocoaError(.fileNoSuchFile) }
     }
-    public var identifier: String { String(cString: neptype_dictionary_id()) }
+    public var identifier: String { _ = RustEngine.ready; return String(cString: neptype_dictionary_id()) }
 }
 
 enum RustEngine {
+    /// Apple builds ship one copy of the dictionary pack and the transliteration model, in
+    /// the app bundle, and the engine maps them from there. Folders are tried in order:
+    /// NEPTYPE_DATA_DIR (development), this bundle's resources (the iPhone app, the Mac
+    /// input method), the input method inside the Mac app, and, for the iPhone keyboard
+    /// extension, the app that contains it. Builds that embed the data ignore the paths.
+    static let ready: Void = {
+        var folders: [URL] = []
+        if let folder = ProcessInfo.processInfo.environment["NEPTYPE_DATA_DIR"] { folders.append(URL(fileURLWithPath: folder, isDirectory: true)) }
+        if let resources = Bundle.main.resourceURL {
+            folders.append(resources)
+            folders.append(resources.appendingPathComponent("Input Methods/NepType Input.app/Contents/Resources", isDirectory: true))
+        }
+        if Bundle.main.bundleURL.pathExtension == "appex" {
+            // NepTypeMobile.app/PlugIns/NepTypeKeyboard.appex reads NepTypeMobile.app's copy.
+            folders.append(Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent())
+        }
+        let folder = folders.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("neptype.pack").path) }
+        let failure = folder.map { folder in
+            folder.appendingPathComponent("neptype.pack").path.withCString { pack in
+                folder.appendingPathComponent("translit.model").path.withCString { model in neptype_engine_load_data(pack, model) }
+            }
+        } ?? neptype_engine_load_data(nil, nil)
+        if let failure {
+            let message = String(cString: failure)
+            neptype_string_destroy(failure)
+            preconditionFailure("NepType could not load its dictionary: \(message)")
+        }
+    }()
     static func query(_ request: [String: Any], composer: UnsafeMutableRawPointer? = nil) -> Any {
+        _ = ready
         let data = try! JSONSerialization.data(withJSONObject: request, options: [.sortedKeys, .fragmentsAllowed])
         let response = String(decoding: data, as: UTF8.self).withCString { pointer in
             if let composer { return neptype_composer_query(composer, pointer) }
