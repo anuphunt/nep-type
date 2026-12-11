@@ -9,7 +9,8 @@ The Android version of NepType has two parts, like the iPhone app:
   any app once you turn it on in Android Settings.
 
 Both use the shared Rust engine through JNI. Android has no language logic of
-its own, and the app has no INTERNET permission.
+its own. The keyboard never uses the internet; only the app screens send
+anonymous usage counts to PostHog, and Help has a switch to turn that off.
 
 ## Layout
 
@@ -38,6 +39,10 @@ cd platforms/android
 gradle testDebugUnitTest assembleDebug
 ```
 
+To send usage counts, copy `analytics.local.properties.example` to
+`analytics.local.properties` (ignored by Git) and add the PostHog project token.
+Without it the app builds with analytics off.
+
 The libraries go to `app/build/generated/shared-jni`. Gradle also stages the
 dictionary identity and notices with `scripts/engine-data.py stage`.
 
@@ -53,14 +58,15 @@ adb install -r -t app/build/intermediates/apk/debug/app-debug.apk
 ```
 
 Open NepType. The setup guide opens Android's keyboard list. Turn on NepType
-and tap OK on Android's two notes, then come back, tap Choose keyboard and
+and tap OK on Android's note, then come back, tap Choose keyboard and
 pick NepType. The guide ends when you type `namaste` and a space.
 
 ## Tests
 
-- `gradle testDebugUnitTest` checks the key-letter model against the iPhone
-  copy, which fields type plain letters (passwords, emails, links, numbers),
-  finding the word at the caret, and the lookup spelling used for alternatives.
+- `gradle testDebugUnitTest` checks that keyboard code never touches the
+  network or analytics, the key-letter model against the iPhone copy, which
+  fields type plain letters (passwords, emails, links, numbers), finding the
+  word at the caret, and the lookup spelling used for alternatives.
 - `bash shared/tests/run.sh` (with `JDK_BIN` set) compares the Java binding with
   the other languages.
 - In CI, the Android job runs the unit tests and the debug build. The parity

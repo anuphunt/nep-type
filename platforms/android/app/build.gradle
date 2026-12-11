@@ -3,6 +3,13 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// The PostHog project token lives in an ignored file (see analytics.local.properties.example).
+// Without it the app builds with analytics off.
+def analytics = new Properties()
+def analyticsFile = rootProject.file('analytics.local.properties')
+if (analyticsFile.exists()) analyticsFile.withInputStream { analytics.load(it) }
+def quoted = { String value -> '"' + (value ?: '').replace('\\', '\\\\').replace('"', '\\"') + '"' }
+
 android {
     namespace 'app.neptype.keyboard'
     compileSdk 35
@@ -15,7 +22,10 @@ android {
         versionName '0.1.0'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
         externalNativeBuild { cmake { cppFlags '-std=c++17' } }
+        buildConfigField 'String', 'POSTHOG_KEY', quoted(analytics.getProperty('posthog.key'))
+        buildConfigField 'String', 'POSTHOG_HOST', quoted(analytics.getProperty('posthog.host'))
     }
+    buildFeatures { buildConfig true }
     buildTypes {
         release {
             minifyEnabled true

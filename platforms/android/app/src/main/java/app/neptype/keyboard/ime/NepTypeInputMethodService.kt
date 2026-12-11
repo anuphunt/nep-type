@@ -103,7 +103,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onCreate() {
         super.onCreate()
-        prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // The keyboard can run before the phone is first unlocked, so its settings live in
+        // device storage. Android then skips its "can't start until you unlock" note at setup.
+        val storage = createDeviceProtectedStorageContext()
+        runCatching { storage.moveSharedPreferencesFrom(this, PREFS) }
+        prefs = storage.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         savedSpellings += readMap(SPELLINGS)
         pendingSpellings += readMap(PENDING_SPELLINGS)
         session.setLanguage(savedLanguage)

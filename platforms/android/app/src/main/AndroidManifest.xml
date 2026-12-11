@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- No INTERNET permission: typing never leaves the device. -->
+    <!-- Only the app screens use the network, for anonymous usage counts (Help can turn them off).
+         The keyboard never does: what people type never leaves the device. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -27,6 +29,7 @@
             android:name=".ime.NepTypeInputMethodService"
             android:label="@string/ime_name"
             android:permission="android.permission.BIND_INPUT_METHOD"
+            android:directBootAware="true"
             android:exported="true">
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method" />

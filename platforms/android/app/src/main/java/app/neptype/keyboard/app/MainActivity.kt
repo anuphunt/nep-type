@@ -89,12 +89,16 @@ class MainActivity : Activity() {
     private var userEditedPad = false
     private var draftSave: Runnable? = null
     private val hint = "Type Roman Nepali, e.g. ma office janchu"
+    private lateinit var analytics: Analytics
+    private var lastText = ""
+    private val analyticsMode get() = if (mode.selected == 0) Analytics.Mode.MIXED else Analytics.Mode.ALL_NEPALI
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("neptype", Context.MODE_PRIVATE)
         experience = LocalExperience(prefs, File(noBackupFilesDir, "draft-v1.json"))
         keyboardSetup = KeyboardSetup(this)
+        analytics = Analytics.get(this)
         points = prefs.getFloat(TEXT_SIZE, 18f).coerceIn(16f, 28f)
         buildViews()
         edgeToEdge(root)
@@ -111,13 +115,19 @@ class MainActivity : Activity() {
         val size = prefs.getFloat(TEXT_SIZE, 18f).coerceIn(16f, 28f)
         if (size != points) { points = size; applyFonts() }
         // Settings can also be opened from help, with no setup guide to return to.
-        main.postDelayed({ keyboardSetup.refresh(); updateSetupBanner() }, 400)
+        main.postDelayed({
+            keyboardSetup.refresh()
+            updateSetupBanner()
+            analytics.keyboardStatus(keyboardSetup.isEnabled)
+        }, 400)
         updateSetupBanner()
+        analytics.becameActive()
     }
 
     override fun onPause() {
         super.onPause()
         flushDraft()
+        analytics.backgrounded()
     }
 
     override fun onDestroy() {
@@ -335,6 +345,7 @@ class MainActivity : Activity() {
         if (experience.restore(composer)) {
             val state = composer.state
             input.setText(state.source)
+            lastText = state.source
             input.setSelection(input.text.length)
             mode.selected = if (state.language == TypingLanguage.ALL_NEPALI) 1 else 0
             userEditedPad = true
@@ -345,13 +356,19 @@ class MainActivity : Activity() {
     private fun textChanged() {
         if (!ready || syncing) return
         userEditedPad = true
-        composer.setSource(input.text.toString())
+        val text = input.text.toString()
+        // A space typed right after a letter finishes a word. Only the count is kept.
+        if (text.length == lastText.length + 1 && text.endsWith(" ") && text.dropLast(1).lastOrNull()?.isLetter() == true) analytics.wordFinished()
+        lastText = text
+        if (text.isNotEmpty()) analytics.usedPad(analyticsMode)
+        composer.setSource(text)
         scheduleDraftSave()
         refresh()
     }
 
     private fun modeChanged() {
         composer.setLanguage(if (mode.selected == 0) TypingLanguage.NEPALI else TypingLanguage.ALL_NEPALI)
+        analytics.capture(Analytics.Event.MODE_CHANGED, mode = analyticsMode)
         scheduleDraftSave()
         refresh()
     }
@@ -369,7 +386,9 @@ class MainActivity : Activity() {
         val snapshot = composer.copy()
         val sourceText = input.text.toString()
         val caret = input.selectionStart.coerceAtLeast(0)
+        val measured = userEditedPad
         worker.execute {
+            val started = System.nanoTime()
             try {
                 // A newer edit has already replaced this one.
                 if (generation != current) return@execute
@@ -382,8 +401,10 @@ class MainActivity : Activity() {
                     ?: token?.let { snapshot.engine.candidates(it.text) } ?: emptyList()
                 val choices = snapshot.orderedCandidates(baseChoices, token?.text ?: "")
                 val selected = token?.let { t -> rendered.words.firstOrNull { it.source == t }?.let { result.substring(it.outputStart, it.outputEnd) } }
+                val elapsed = (System.nanoTime() - started) / 1_000_000.0
                 main.post {
                     if (generation != current) return@post
+                    if (measured) analytics.conversionCompleted(elapsed)
                     output.text = result
                     setEnabled(copy, result.isNotEmpty())
                     setEnabled(share, result.isNotEmpty())
@@ -416,6 +437,10 @@ class MainActivity : Activity() {
                 tag = "candidate-$index"
                 setOnClickListener {
                     if (generation != current || composer.state.source != sourceText) return@setOnClickListener
+                    val original = value == token.text
+                    analytics.capture(Analytics.Event.SUGGESTION_SELECTED, mode = analyticsMode,
+                        choice = if (original) Analytics.Choice.ORIGINAL else Analytics.Choice.SUGGESTION,
+                        rank = Analytics.Rank.of(if (original) null else index), changed = !isSelected)
                     composer.choose(value, token)
                     experience.remember(token.text, value, baseChoices + token.text)
                     composer.setPreferredSpellings(experience.spellings)
@@ -447,6 +472,7 @@ class MainActivity : Activity() {
         userEditedPad = true
         syncing = true
         input.setText("")
+        lastText = ""
         composer.setSource("")
         draftSave?.let { main.removeCallbacks(it) }
         val cleared = experience.clearDraft()
@@ -480,6 +506,8 @@ class MainActivity : Activity() {
         val text = output.text?.toString().orEmpty()
         if (!copy.isEnabled || text.isEmpty()) return
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("NepType", text))
+        analytics.capture(Analytics.Event.OUTPUT_COPIED, mode = analyticsMode,
+            origin = if (userEditedPad) Analytics.Origin.EDITED else Analytics.Origin.EXAMPLE)
         if (keyboardSetup.shouldPromptAfterCopy()) showCopyPrompt()
         val current = ++copyGeneration
         copy.setImageResource(R.drawable.ic_check)
@@ -499,6 +527,7 @@ class MainActivity : Activity() {
         if (!copy.isEnabled || text.isEmpty()) return
         val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
         startActivity(Intent.createChooser(send, null))
+        analytics.capture(Analytics.Event.SHARE_OPENED)
     }
 
     // MARK: Keyboard setup
@@ -508,6 +537,7 @@ class MainActivity : Activity() {
         hideCopyPrompt()
         // This records that the guide was shown, never that the keyboard was enabled.
         prefs.edit().putBoolean(SETUP_PRESENTED, true).apply()
+        analytics.capture(Analytics.Event.SETUP_GUIDE_OPENED)
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(this, SetupActivity::class.java), REQUEST_SETUP)
     }
@@ -533,7 +563,10 @@ class MainActivity : Activity() {
             isAccessibilityHeading = true
         }
         val detail = label("Type Nepali right inside your other apps.", 16f)
-        val turnOn = primaryButton("Turn on keyboard") { showKeyboardSetup() }
+        val turnOn = primaryButton("Turn on keyboard") {
+            analytics.capture(Analytics.Event.COPY_PROMPT_ACCEPTED)
+            showKeyboardSetup()
+        }
         val notNow = linkButton("Not now") { hideCopyPrompt() }
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -550,6 +583,7 @@ class MainActivity : Activity() {
             setMargins(dp(16), 0, dp(16), dp(10))
         })
         copyPrompt = card
+        analytics.capture(Analytics.Event.COPY_PROMPT_SHOWN)
         title.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
     }
 
@@ -560,6 +594,7 @@ class MainActivity : Activity() {
 
     private fun showHelp() {
         hideKeyboard()
+        analytics.capture(Analytics.Event.HELP_OPENED)
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(this, HelpActivity::class.java), REQUEST_HELP)
     }

@@ -15,9 +15,11 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Switch
 import app.neptype.keyboard.R
 import app.neptype.keyboard.ui.Graphite
 import app.neptype.keyboard.ui.MaxWidthFrame
+import app.neptype.keyboard.ui.SetupStyle
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.edgeToEdge
 import app.neptype.keyboard.ui.iconButton
@@ -33,6 +35,7 @@ class HelpActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("neptype", Context.MODE_PRIVATE)
+        val analytics = Analytics.get(this)
         var points = prefs.getFloat(MainActivity.TEXT_SIZE, 18f).coerceIn(16f, 28f).roundToInt()
 
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -47,7 +50,7 @@ class HelpActivity : Activity() {
         }
 
         add(primaryButton("Set up keyboard") { done(ACTION_SETUP) })
-        add(label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nThe keyboard works offline and has no internet access.", 14f, Graphite.ink))
+        add(label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nThe keyboard never sends what you type.", 14f, Graphite.ink))
         add(leftLink("Try typing a message", systemBlue) { done(ACTION_PRACTICE) })
         val sizeValue = label("$points · typing pad only", 12f)
         add(sizeValue)
@@ -70,12 +73,31 @@ class HelpActivity : Activity() {
         })
         add(leftLink("Open keyboard settings", Graphite.accent) {
             runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                .onSuccess { analytics.capture(Analytics.Event.KEYBOARD_SETTINGS_OPENED) }
         })
         add(label("Your draft is saved locally as you edit. Clear deletes it. Your spelling choices are saved locally in this pad.", 12f))
         add(leftLink("Report a typing problem", systemBlue) {
             // No editor text or example is put into the URL. People choose what to submit.
+            analytics.capture(Analytics.Event.FEEDBACK_OPENED)
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/anuphunt/nep-type/issues/new?template=typing-problem.yml"))) }
         })
+        val share = Switch(this).apply {
+            isChecked = analytics.isEnabled
+            contentDescription = "Share anonymous usage analytics"
+            thumbTintList = ColorStateList.valueOf(Graphite.ink)
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(SetupStyle.blue, Graphite.line))
+            setOnCheckedChangeListener { _, on -> analytics.isEnabled = on }
+        }
+        add(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label("Share anonymous usage analytics", 14f, Graphite.ink),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(share)
+        })
+        add(label("PostHog counts app opens, typing-pad actions, keyboard setup steps, coarse conversion timing and how often the app stopped unexpectedly, with a random installation ID. Your typed text, suggestions and clipboard contents are never sent. The keyboard in other apps never uses the internet. Turn this off to stop collecting usage events.", 12f))
 
         val root = FrameLayout(this).apply { setBackgroundColor(Graphite.background) }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

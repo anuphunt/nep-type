@@ -60,6 +60,7 @@ class SetupActivity : Activity() {
     private var stage = Stage.INVITE
     private var awaitingReturn = false
     private var showsLongPath = false
+    private lateinit var analytics: Analytics
     private var practiceField: EditText? = null
     private var practiceHint: TextView? = null
 
@@ -67,6 +68,7 @@ class SetupActivity : Activity() {
         super.onCreate(savedInstanceState)
         setup = KeyboardSetup(this)
         setup.refresh()
+        analytics = Analytics.get(this)
         val root = FrameLayout(this).apply { setBackgroundColor(Graphite.background) }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(column)
@@ -99,6 +101,8 @@ class SetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Turned off again in Settings while this guide was open.
+        if (stage == Stage.PRACTICE && !setup.isEnabled) { show(Stage.NOT_SEEN); return }
         if (!awaitingReturn) return
         awaitingReturn = false
         // The keyboard list can lag the app switch by a moment.
@@ -109,7 +113,7 @@ class SetupActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         // The keyboard picker is a window over this one; focus returns when it closes.
         if (hasFocus && stage == Stage.PRACTICE && setup.isSelected) {
-            practiceHint?.text = "NepType is selected. Type namaste, then space."
+            practiceHint?.apply { this.text = "NepType is selected."; visibility = View.VISIBLE }
         }
     }
 
@@ -123,19 +127,16 @@ class SetupActivity : Activity() {
     private fun checkReturn() {
         if (stage != Stage.INVITE && stage != Stage.NOT_SEEN) return
         val found = setup.isEnabled
+        analytics.capture(if (found) Analytics.Event.SETUP_KEYBOARD_SEEN else Analytics.Event.SETUP_KEYBOARD_NOT_SEEN)
         if (found) setup.markOn()
         show(if (found) Stage.PRACTICE else Stage.NOT_SEEN)
     }
 
     private fun goToSettings() {
         awaitingReturn = true
+        analytics.capture(Analytics.Event.KEYBOARD_SETTINGS_OPENED)
         runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
             .onFailure { awaitingReturn = false; runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
-    }
-
-    private fun alreadyOn() {
-        setup.markOn()
-        show(Stage.PRACTICE)
     }
 
     // MARK: Screens
@@ -176,21 +177,15 @@ class SetupActivity : Activity() {
         add(label(detail, 17f))
     }
 
-    private fun links(vararg buttons: View): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        isBaselineAligned = false
-        for (button in buttons) addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    }
-
     private fun showInvite() {
         heading("Turn on NepType", "Two taps in Settings, then come back here.")
         addSteps(16)
         addFooter(primaryButton("Open Settings") { goToSettings() })
-        addFooter(links(linkButton("It's already on") { alreadyOn() }, linkButton("Later") { finish() }))
+        addFooter(linkButton("Later") { analytics.capture(Analytics.Event.SETUP_LATER); finish() })
     }
 
     private fun showNotSeen() {
-        heading("Not on yet", "Follow these two taps. If you already turned it on, choose It's already on.")
+        heading("NepType is still off", "Turn it on in Settings, then come back here.")
         addSteps(16)
         val path = label("Open Settings, then System → Keyboard → On-screen keyboard (some phones: Languages & input), and turn on NepType.", 16f, Graphite.ink)
         path.visibility = if (showsLongPath) View.VISIBLE else View.GONE
@@ -205,7 +200,7 @@ class SetupActivity : Activity() {
         }
         add(help)
         addFooter(primaryButton("Open Settings") { goToSettings() })
-        addFooter(linkButton("It's already on") { alreadyOn() })
+        addFooter(linkButton("Later") { finish() })
     }
 
     private fun showPractice() {
@@ -215,7 +210,8 @@ class SetupActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
         }
         add(horizontal(dp(8), check, label("Keyboard is on", 16f, SetupStyle.success)))
-        heading("Now switch to it", "Tap Choose keyboard, then pick NepType.")
+        heading("Now pick NepType", "Tap Choose keyboard, then NepType.")
+        analytics.capture(Analytics.Event.PRACTICE_STARTED)
         add(primaryButton("Choose keyboard") {
             practiceField?.requestFocus()
             getSystemService(InputMethodManager::class.java).showInputMethodPicker()
@@ -242,18 +238,11 @@ class SetupActivity : Activity() {
         }
         practiceField = field
         add(field, 12)
-        add(SetupPicture.switcher(this), 12)
-        val hint = label("You can also tap the keyboard icon at the bottom of the screen while typing.", 16f)
+        // Shown only when there is something to say: NepType picked, or another keyboard typed.
+        val hint = label("", 16f).apply { visibility = View.GONE }
         practiceHint = hint
-        add(hint)
-        addFooter(links(
-            linkButton("NepType isn't in the list") {
-                hideKeyboard()
-                showsLongPath = true
-                show(Stage.NOT_SEEN)
-            },
-            linkButton("Finish later") { finish() }
-        ))
+        add(hint, 12)
+        addFooter(linkButton("Later") { finish() })
         field.post {
             field.requestFocus()
             getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
@@ -289,7 +278,7 @@ class SetupActivity : Activity() {
     /** Android shows its own note after the switch, for every keyboard. */
     private fun addSteps(spacingAfterHeading: Int) {
         addStep(1, "Turn on NepType", null, SetupPicture.toggle(this), spacingAfterHeading)
-        addStep(2, "Tap OK", "Android shows two notes for every keyboard. Tap OK on both. NepType works offline and sends nothing.", SetupPicture.dialog(this), 18)
+        addStep(2, "Tap OK", "Android shows this for every keyboard. NepType never sends what you type.", SetupPicture.dialog(this), 18)
     }
 
     private fun addStep(number: Int, title: String, note: String?, picture: View, spacingBefore: Int) {
@@ -318,11 +307,12 @@ class SetupActivity : Activity() {
     private fun practiceChanged(text: String) {
         // Nepali letters arriving is the best sign of the Nepali keyboard.
         if (text.any { it.code in 0x0900..0x097F }) {
+            if (stage == Stage.PRACTICE && setup.state != KeyboardSetup.State.DONE) analytics.capture(Analytics.Event.PRACTICE_COMPLETED)
             setup.markDone()
             // Let the keyboard finish the word before the field goes away.
             main.postDelayed({ if (stage == Stage.PRACTICE) show(Stage.DONE) }, 500)
         } else if (text.endsWith(" ")) {
-            practiceHint?.text = "That was another keyboard. Tap Choose keyboard, then pick NepType."
+            practiceHint?.apply { this.text = "That was another keyboard. Tap Choose keyboard, then NepType."; visibility = View.VISIBLE }
         }
     }
 
@@ -365,26 +355,6 @@ object SetupPicture {
             setPadding(dp(10), dp(4), dp(6), dp(4))
         }
         panel(this, placeholder(this, 0.7f), placeholder(this, 0.5f), buttons)
-    }
-
-    fun switcher(activity: Activity): View = with(activity) {
-        val menu = panel(this, placeholder(this, 0.4f), row(this, "NepType", null, null)).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(190), ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        val keyboard = ImageView(this).apply {
-            setImageResource(R.drawable.ic_keyboard)
-            imageTintList = ColorStateList.valueOf(Graphite.ink)
-            scaleType = ImageView.ScaleType.CENTER
-            background = rounded(Color.TRANSPARENT, dpf(10f), dp(2), SetupStyle.ring)
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-        }
-        val arrow = ImageView(this).apply {
-            setImageResource(R.drawable.ic_arrow_right)
-            imageTintList = ColorStateList.valueOf(Graphite.muted)
-        }
-        horizontal(dp(12), keyboard, arrow, menu, spacer()).apply {
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        }
     }
 
     private fun panel(activity: Activity, vararg rows: View): LinearLayout = LinearLayout(activity).apply {
