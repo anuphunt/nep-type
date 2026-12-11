@@ -36,6 +36,10 @@ void neptype_result_destroy(void *result);
 char *neptype_engine_query(const char *request);
 void neptype_string_destroy(char *value);
 const char *neptype_dictionary_id(void);
+/* Android only: map the dictionary pack, `length` bytes at `offset` in the open
+ * file `fd`, before any other call. Returns 1 when ready. Builds that embed the
+ * pack ignore the arguments and return 1. */
+int32_t neptype_engine_load_pack(int32_t fd, int64_t offset, int64_t length);
 /* A composer owns private undo history. Clone before mutating a shared value;
  * destroy with neptype_engine_destroy. Responses contain only the current view. */
 void *neptype_composer_create(void);

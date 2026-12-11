@@ -1,0 +1,23 @@
+package app.neptype.keyboard
+
+import android.app.Application
+import app.neptype.keyboard.core.SharedEngine
+
+/**
+ * Maps the dictionary before the app or the keyboard makes its first engine call. The pack
+ * comes from the install-time asset pack (in debug APKs, from the app's own assets). APK
+ * assets are readable before the first unlock, so the keyboard works in direct boot too.
+ */
+class NepTypeApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        val ready = runCatching {
+            assets.openFd(PACK).use { SharedEngine.loadPack(it.parcelFileDescriptor.fd, it.startOffset, it.length) }
+        }
+        check(ready.getOrDefault(false)) {
+            "NepType's dictionary is missing or damaged. Reinstall NepType from Google Play."
+        }
+    }
+
+    private companion object { const val PACK = "neptype.pack" }
+}

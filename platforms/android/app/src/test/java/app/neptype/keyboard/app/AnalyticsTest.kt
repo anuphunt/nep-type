@@ -1,0 +1,34 @@
+package app.neptype.keyboard.app
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AnalyticsTest {
+    /** The keyboard shares the app's internet permission, so its code must never reach for the network. */
+    @Test
+    fun keyboardCodeNeverUsesTheNetworkOrAnalytics() {
+        val forbidden = listOf("Analytics", "java.net", "HttpURLConnection", "Socket", "okhttp", "posthog")
+        val sources = listOf("ime", "core").flatMap { folder ->
+            File("src/main/java/app/neptype/keyboard/$folder").walk().filter { it.isFile }.toList()
+        }
+        assertTrue(sources.size >= 5)
+        for (file in sources) {
+            val text = file.readText()
+            for (word in forbidden) assertTrue("${file.name} mentions $word", !text.contains(word, ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun onlyAPostHogProjectOverHttpsIsUsed() {
+        assertEquals("https://us.i.posthog.com/batch/", Analytics.endpoint("phc_abc", "https://us.i.posthog.com").toString())
+        assertNull(Analytics.endpoint("", "https://us.i.posthog.com"))
+        assertNull(Analytics.endpoint("phx_secret", "https://us.i.posthog.com"))
+        assertNull(Analytics.endpoint("phc_abc", "http://us.i.posthog.com"))
+        assertNull(Analytics.endpoint("phc_abc", "https://user@us.i.posthog.com"))
+        assertNull(Analytics.endpoint("phc_abc", "https://us.i.posthog.com/?x=1"))
+        assertNull(Analytics.endpoint("phc_abc", ""))
+    }
+}

@@ -27,10 +27,10 @@ run "Legacy external files cannot override embedded data" python3 "$root/portabl
 run "Bundled index shape" python3 "$root/scripts/audit-index-shape.py" "$NEPTYPE_ALIAS_INDEX" "$NEPTYPE_AKSHARANTAR_INDEX"
 run "Linux mock IBus" bash -c 'cd "$1" && python3 -m unittest discover -s tests -q' _ "$root/platforms/linux"
 run "Windows mock TSF" "$root/platforms/windows/tests/run.sh"
-if [ -n "${JDK_BIN:-}" ] && [ -x "$JDK_BIN/javac" ]; then
-  run "Android Java core" "$root/platforms/android/tests/run-core.sh"
+if [ -n "${ANDROID_HOME:-}" ] && command -v gradle >/dev/null 2>&1; then
+  run "Android keyboard unit tests" bash -c 'cd "$1" && gradle -q testDebugUnitTest' _ "$root/platforms/android"
 else
-  printf '\n%s\n' 'SKIP: Android Java core (set JDK_BIN to an installed JDK bin directory)'
+  printf '\n%s\n' 'SKIP: Android keyboard unit tests (set ANDROID_HOME and put gradle on PATH)'
 fi
 run "Canonical dictionary hashes" python3 "$root/scripts/engine-data.py" check
 run "Shared engine binding parity" bash "$root/shared/tests/run.sh"

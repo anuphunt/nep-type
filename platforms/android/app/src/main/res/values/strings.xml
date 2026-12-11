@@ -1,3 +1,5 @@
 <resources>
-    <string name="ime_subtype_label">NepType Nepali prototype</string>
+    <string name="app_name">NepType</string>
+    <string name="ime_name">NepType</string>
+    <string name="ime_subtype_label">Nepali (Roman)</string>
 </resources>

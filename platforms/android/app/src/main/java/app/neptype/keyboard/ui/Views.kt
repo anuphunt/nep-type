@@ -1,0 +1,142 @@
+package app.neptype.keyboard.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** Rounded rectangle, optionally outlined. */
+fun rounded(color: Int, radius: Float, strokeWidth: Int = 0, strokeColor: Int = Color.TRANSPARENT): GradientDrawable =
+    GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius
+        if (strokeWidth > 0) setStroke(strokeWidth, strokeColor)
+    }
+
+/** A press highlight over [content], clipped to [radius]. */
+fun pressable(content: Drawable?, radius: Float, highlight: Int = Color.argb(60, 255, 255, 255)): RippleDrawable =
+    RippleDrawable(ColorStateList.valueOf(highlight), content, rounded(Color.WHITE, radius))
+
+fun Context.label(text: String, sizeSp: Float, color: Int = Graphite.muted, weight: Int = Typeface.NORMAL): TextView =
+    TextView(this).apply {
+        this.text = text
+        textSize = sizeSp
+        setTextColor(color)
+        typeface = Typeface.create(Typeface.DEFAULT, weight)
+    }
+
+/** Semibold, as iOS headline and title weights. */
+fun semibold(): Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
+/** SetupStyle.primary: blue, white 17 semibold, 13 radius, at least 50 tall. */
+fun Context.primaryButton(text: String, onClick: () -> Unit): Button = Button(this).apply {
+    this.text = text
+    isAllCaps = false
+    textSize = 17f
+    typeface = semibold()
+    setTextColor(Color.WHITE)
+    stateListAnimator = null
+    minHeight = dp(50)
+    minimumHeight = dp(50)
+    setPadding(dp(16), dp(11), dp(16), dp(11))
+    background = pressable(rounded(SetupStyle.blue, dpf(13f)), dpf(13f))
+    setOnClickListener { onClick() }
+}
+
+/** SetupStyle.link: plain muted text, at least 44 tall. */
+fun Context.linkButton(text: String, color: Int = Graphite.muted, onClick: () -> Unit): Button = Button(this).apply {
+    this.text = text
+    isAllCaps = false
+    textSize = 17f
+    setTextColor(color)
+    stateListAnimator = null
+    minHeight = dp(44)
+    minimumHeight = dp(44)
+    minWidth = 0
+    minimumWidth = 0
+    setPadding(dp(12), 0, dp(12), 0)
+    background = pressable(null, dpf(10f))
+    setOnClickListener { onClick() }
+}
+
+fun Context.iconButton(icon: Int, description: String, tint: Int = Graphite.muted, onClick: () -> Unit): ImageButton =
+    ImageButton(this).apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(tint)
+        contentDescription = description
+        background = pressable(null, dpf(22f))
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        setOnClickListener { onClick() }
+    }
+
+fun Context.hairline(): View = View(this).apply {
+    setBackgroundColor(Graphite.line)
+    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
+}
+
+fun Context.spacer(weight: Float = 1f): View = View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 0, weight) }
+
+fun Context.vertical(spacing: Int = 0, vararg views: View): LinearLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    views.forEachIndexed { index, view -> addView(view); if (index > 0 && spacing > 0) (view.layoutParams as LinearLayout.LayoutParams).topMargin = spacing }
+}
+
+fun Context.horizontal(spacing: Int = 0, vararg views: View): LinearLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+    views.forEachIndexed { index, view -> addView(view); if (index > 0 && spacing > 0) (view.layoutParams as LinearLayout.LayoutParams).marginStart = spacing }
+}
+
+/** Adds a top margin before [view] in a vertical LinearLayout. */
+fun LinearLayout.addWithSpacing(view: View, before: Int) {
+    addView(view)
+    (view.layoutParams as LinearLayout.LayoutParams).topMargin = if (childCount > 1) before else 0
+}
+
+/** A frame that never grows wider than [maxWidth] pixels, like the iPhone layout's width caps. */
+class MaxWidthFrame(context: Context, private val maxWidth: Int) : FrameLayout(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val size = MeasureSpec.getSize(widthMeasureSpec)
+        val mode = MeasureSpec.getMode(widthMeasureSpec)
+        val spec = if (mode != MeasureSpec.UNSPECIFIED && size > maxWidth) MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.EXACTLY) else widthMeasureSpec
+        super.onMeasure(spec, heightMeasureSpec)
+    }
+}
+
+/**
+ * Draws behind the system bars and pads [root] by the bars, cutouts and the
+ * soft keyboard, so the bottom of the layout rides on top of the keyboard.
+ */
+@Suppress("DEPRECATION")
+fun Activity.edgeToEdge(root: View) {
+    if (Build.VERSION.SDK_INT >= 30) {
+        window.setDecorFitsSystemWindows(false)
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
+            view.setPadding(i.left, i.top, i.right, i.bottom)
+            WindowInsets.CONSUMED
+        }
+    } else {
+        root.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            insets.consumeSystemWindowInsets()
+        }
+    }
+    root.requestApplyInsets()
+}
