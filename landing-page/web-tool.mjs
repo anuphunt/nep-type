@@ -1,5 +1,5 @@
 import {WebEngine} from './web-engine.mjs';
-import {usesNumberSuggestions, candidateIndex} from './suggestion-shortcuts.mjs';
+import {usesNumberSuggestions, candidateIndex, suggestionPageStarts} from './suggestion-shortcuts.mjs';
 
 const pad = document.getElementById('web-pad');
 if (pad) {
@@ -30,7 +30,8 @@ if (pad) {
     asTyped: ne ? 'रोमनमै' : 'as typed',
     asTypedLong: ne ? 'टाइप गरेजस्तै रोमनमै राख्नुहोस्' : 'keep it as typed'
   };
-  let engine, loading, used = false, revision = 0, page = 0, pageWord = '', lastKey = '';
+  // `first` is the first alternative in view; pages are refitted to the row's width (like the Mac pad).
+  let engine, loading, used = false, revision = 0, first = 0, starts = [0], pageWord = '', lastKey = '';
   let current = {source:'', rendered:{text:'',words:[]}, active:null, candidates:[]};
   const track = (name, properties = {}) => window.NepTypeAnalytics?.capture(name, {mode:mode.value,...properties});
   function setStatus(state, text) {
@@ -49,41 +50,86 @@ if (pad) {
     }).catch(error => { loading = null; setStatus('error', words.error); throw error; });
     return loading;
   }
+  // Number keys reach 1–5 on phones; desktop Alt/Option shortcuts reach 1–9.
+  const perPage = (numberSuggestions ? 5 : 9) - 1;
+  const pageIndex = () => Math.max(0, starts.findLastIndex(start => start <= first));
   function visibleCandidates() {
     if (!current.active) return [];
-    const alternatives = current.candidates.filter(value => value !== current.active.text);
-    return [...alternatives.slice(page*4,page*4+4),current.active.text];
+    const alternatives = current.candidates.filter(value => value !== current.active.text), page = pageIndex();
+    return [...alternatives.slice(starts[page], starts[page+1]), current.active.text];
+  }
+  function turnPage(delta) {
+    const page = Math.max(0, Math.min(starts.length-1, pageIndex()+delta));
+    first = starts[page]; drawSuggestions();
+  }
+  function suggestionButton(value, index, word, selected) {
+    const button = document.createElement('button'); button.type = 'button'; button.textContent = value;
+    // The word exactly as typed: label it so it reads as "keep this", not another spelling (#26).
+    const original = value === word.text;
+    if (original) { const tag = document.createElement('span'); tag.className = 'suggestion-original'; tag.textContent = words.asTyped; button.append(tag); }
+    const hint = document.createElement('kbd'); hint.textContent = shortcut(index+1); hint.setAttribute('aria-hidden','true');
+    if (numberSuggestions) { hint.className = 'suggestion-number'; button.prepend(hint); } else button.append(hint);
+    button.setAttribute('aria-pressed',String(value===selected)); button.setAttribute('aria-keyshortcuts',numberSuggestions ? String(index+1) : `Alt+${index+1}`);
+    const named = original ? `${value} (${words.asTypedLong})` : value;
+    button.title = numberSuggestions ? `${index+1} · ${named}` : `${named} · ${mac?'Option':'Alt'} + ${index+1}`; button.setAttribute('aria-label',button.title);
+    if (/[\u0900-\u097f]/u.test(value)) button.lang = 'ne';
+    button.addEventListener('mousedown',event=>event.preventDefault()); button.addEventListener('click',()=>choose(value));
+    return button;
+  }
+  function pageButtons(pages, page) {
+    const items = [];
+    for (const [delta,text] of [[-1,ne?'अघिल्लो':'Previous'],[1,ne?'अर्को':'Next']]) {
+      const button = document.createElement('button'); button.type='button'; button.textContent=text;
+      button.disabled=page+delta<0||page+delta>=pages; button.setAttribute('aria-label',`${text} ${ne?'सुझाव':'suggestions'}`);
+      button.addEventListener('mousedown',event=>event.preventDefault()); button.addEventListener('click',()=>turnPage(delta)); items.push(button);
+    }
+    const counter=document.createElement('span'); counter.textContent=`${page+1} / ${pages}`; items.push(counter);
+    return items;
+  }
+  const widthOf = element => Math.ceil(element.getBoundingClientRect?.().width ?? 0);
+  // Lay every choice out once, measure it, then keep only the page that fits the row.
+  function fitPages(label, alternatives, word, selected) {
+    const available = suggestions.clientWidth, style = window.getComputedStyle?.(suggestions);
+    // The phone row scrolls sideways instead of wrapping: keep its fixed pages of 4 alternatives.
+    if (!available || (style && style.overflowX !== 'visible')) return alternatives.map((_,i)=>i).filter(i=>i%4===0).concat(alternatives.length ? [] : [0]);
+    const gap = parseFloat(style?.columnGap) || 0;
+    const buttons = alternatives.map((value,index)=>suggestionButton(value,Math.min(index,perPage-1),word,selected));
+    const original = suggestionButton(word.text,perPage,word,selected), nav = pageButtons(99,1);
+    suggestions.append(...buttons, original, ...nav);
+    const widths = buttons.map(widthOf), originalWidth = widthOf(original);
+    const navWidth = nav.reduce((sum,item)=>sum+widthOf(item)+gap,0);
+    // 1px slack per row so rounding never wraps a row that measured as fitting.
+    return suggestionPageStarts(widths, originalWidth, available-widthOf(label)-gap-1, navWidth, gap, perPage);
   }
   function drawSuggestions() {
+    // Redrawing (a page turn, a resize, a font load) must not drop keyboard focus from the row.
+    const focused = suggestions.contains?.(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
+    drawSuggestionRow();
+    if (!focused) return;
+    const items = [...suggestions.querySelectorAll('button')];
+    (items.find(item=>item.getAttribute('aria-label')===focused&&!item.disabled) ?? items.find(item=>!item.disabled))?.focus({preventScroll:true});
+  }
+  function drawSuggestionRow() {
     suggestions.replaceChildren();
     if (!current.active || current.source !== input.value) { const hint = document.createElement('span'); hint.textContent = words.pick; suggestions.append(hint); return; }
     const word = current.active, identity = `${word.start}:${word.text}`;
-    if (identity !== pageWord) { pageWord = identity; page = 0; suggestions.scrollLeft = 0; }
-    const pages = Math.max(1,Math.ceil(current.candidates.filter(v=>v!==word.text).length/4)); page = Math.min(page,pages-1);
+    if (identity !== pageWord) { pageWord = identity; first = 0; suggestions.scrollLeft = 0; }
     const label = document.createElement('span'); label.textContent = word.text; label.className = 'suggestion-source'; suggestions.append(label);
     const selected = current.rendered.words.find(value=>value.start===word.start)?.value;
-    for (const [index,value] of visibleCandidates().entries()) {
-      const button = document.createElement('button'); button.type = 'button'; button.textContent = value;
-      // The word exactly as typed: label it so it reads as "keep this", not another spelling (#26).
-      const original = value === word.text;
-      if (original) { const tag = document.createElement('span'); tag.className = 'suggestion-original'; tag.textContent = words.asTyped; button.append(tag); }
-      const hint = document.createElement('kbd'); hint.textContent = shortcut(index+1); hint.setAttribute('aria-hidden','true');
-      if (numberSuggestions) { hint.className = 'suggestion-number'; button.prepend(hint); } else button.append(hint);
-      button.setAttribute('aria-pressed',String(value===selected)); button.setAttribute('aria-keyshortcuts',numberSuggestions ? String(index+1) : `Alt+${index+1}`);
-      const named = original ? `${value} (${words.asTypedLong})` : value;
-      button.title = numberSuggestions ? `${index+1} · ${named}` : `${named} · ${mac?'Option':'Alt'} + ${index+1}`; button.setAttribute('aria-label',button.title);
-      if (/[\u0900-\u097f]/u.test(value)) button.lang = 'ne';
-      button.addEventListener('mousedown',event=>event.preventDefault()); button.addEventListener('click',()=>choose(value)); suggestions.append(button);
-    }
-    if (pages>1) {
-      for (const [delta,text] of [[-1,ne?'अघिल्लो':'Previous'],[1,ne?'अर्को':'Next']]) {
-        const button = document.createElement('button'); button.type='button'; button.textContent=text;
-        button.disabled=page+delta<0||page+delta>=pages; button.setAttribute('aria-label',`${text} ${ne?'सुझाव':'suggestions'}`);
-        button.addEventListener('mousedown',event=>event.preventDefault()); button.addEventListener('click',()=>{page+=delta;drawSuggestions();}); suggestions.append(button);
-      }
-      const counter=document.createElement('span'); counter.textContent=`${page+1} / ${pages}`; suggestions.append(counter);
-    }
+    const alternatives = current.candidates.filter(value=>value!==word.text);
+    starts = fitPages(label, alternatives, word, selected);
+    suggestions.replaceChildren(label);
+    // Keep the same words in view when a resize refits the pages.
+    const page = pageIndex(); first = starts[page];
+    for (const [index,value] of visibleCandidates().entries()) suggestions.append(suggestionButton(value,index,word,selected));
+    if (starts.length>1) suggestions.append(...pageButtons(starts.length,page));
   }
+  if ('ResizeObserver' in window) {
+    let fittedWidth = suggestions.clientWidth;
+    new ResizeObserver(()=>{ if (suggestions.clientWidth!==fittedWidth) { fittedWidth=suggestions.clientWidth; drawSuggestions(); } }).observe(suggestions);
+  }
+  // Devanagari web fonts change the button widths once they load.
+  document.fonts?.addEventListener?.('loadingdone',()=>drawSuggestions());
   // Phones (#24): the layout alone keeps input, output and suggestions short enough to fit above
   // the keyboard. This only helps if the browser's own focus scroll left the bottom of them hidden.
   const editors = pad.querySelector('.web-editors');
@@ -157,7 +203,7 @@ if (pad) {
         event.preventDefault(); update('typing',{operation:event.shiftKey||event.code==='KeyY'?'redo':'undo'}); return;
       }
       if ((event.metaKey||event.ctrlKey)&&event.altKey&&!event.shiftKey&&['BracketLeft','BracketRight'].includes(event.code)) {
-        event.preventDefault();const pages=Math.max(1,Math.ceil(current.candidates.filter(v=>v!==current.active?.text).length/4));page=Math.max(0,Math.min(pages-1,page+(event.code==='BracketLeft'?-1:1)));drawSuggestions();return;
+        event.preventDefault();turnPage(event.code==='BracketLeft'?-1:1);return;
       }
       if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && chooseNumber(event.key, editor)) {
         event.preventDefault(); return;
@@ -169,7 +215,7 @@ if (pad) {
   }
   mode.addEventListener('change',async()=>{await update();track('neptype_tool_mode_changed');});
   pad.querySelector('#web-example').addEventListener('click',()=>{input.value=input.placeholder;input.setSelectionRange(input.value.length-1,input.value.length-1);update('example');});
-  pad.querySelector('#web-clear').addEventListener('click',()=>{input.value='';output.value='';setOutputActions(false);page=0;pageWord='';suggestions.replaceChildren();lastKey='';input.focus();update();});
+  pad.querySelector('#web-clear').addEventListener('click',()=>{input.value='';output.value='';setOutputActions(false);first=0;starts=[0];pageWord='';suggestions.replaceChildren();lastKey='';input.focus();update();});
   copy.addEventListener('click',async()=>{
     try {
       await navigator.clipboard.writeText(output.value);setStatus('ready', words.copied);track('neptype_tool_output_copied');
