@@ -162,18 +162,9 @@ public final class NepTypeKeyboardService extends InputMethodService {
             }
         } else {
             TextView title = new TextView(this);
-            title.setText(!editGuard.mayEdit() ? "Typing paused · refocus field" : (literalOnly ? "Literal typing in this field" : (composition.isNepali() ? (allNepaliSuggestions ? "All Nepali suggestions" : "Nepali · tap a suggestion to convert") : "English · literal typing")));
+            title.setText(!editGuard.mayEdit() ? "Typing paused · refocus field" : (literalOnly ? "Literal typing in this field" : (composition.isNepali() ? (allNepaliSuggestions ? "All Nepali · every word in Nepali" : "Nepali + EN · English words stay English") : "English · literal typing")));
             title.setTextColor(INK); title.setGravity(Gravity.CENTER); title.setTextSize(14);
             candidates.addView(title, new LinearLayout.LayoutParams(0, dp(40), 1f));
-            if (!literalOnly && composition.isNepali()) {
-                Button all = add(candidates, allNepaliSuggestions ? "All ✓" : "All",
-                        "All Nepali suggestions " + (allNepaliSuggestions ? "on" : "off")
-                                + "; tap to change suggestion mode", () -> {
-                            if (!editGuard.mayEdit() || literalOnly || composition.active() || !composition.isNepali()) return;
-                            allNepaliSuggestions = !allNepaliSuggestions; generation++; render();
-                        }, 1f);
-                all.setEnabled(editGuard.mayEdit());
-            }
         }
         if (composition.active()) {
             // Keep touch targets usable on narrow screens instead of squeezing
@@ -249,7 +240,10 @@ public final class NepTypeKeyboardService extends InputMethodService {
         }
         LinearLayout bottom = new LinearLayout(this);
         add(bottom, "🌐", "Switch keyboard", () -> { if (editGuard.mayEdit() && !finishOriginal()) return; if (android.os.Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false); else ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).showInputMethodPicker(); }, 1.2f);
-        Button language = add(bottom, composition.isNepali() ? "ने / EN" : "EN / ने", literalOnly ? "Language switching unavailable in this literal-only field" : (composition.isNepali() ? "Nepali mode; switch to English" : "English mode; switch to Nepali"), this::toggleLanguage, 1.6f);
+        // One key steps through Nepali + EN, All Nepali and English, then back.
+        String mode = !composition.isNepali() ? "English" : (allNepaliSuggestions ? "All Nepali" : "Nepali + EN");
+        String next = !composition.isNepali() ? "Nepali + EN" : (allNepaliSuggestions ? "English" : "All Nepali");
+        Button language = add(bottom, !composition.isNepali() ? "EN" : (allNepaliSuggestions ? "ने" : "ने+EN"), literalOnly ? "Language switching unavailable in this literal-only field" : mode + " mode; tap for " + next, this::cycleLanguage, 1.6f);
         language.setEnabled(!literalOnly && editGuard.mayEdit());
         add(bottom, symbols ? "ABC" : "?123", symbols ? "Show letters" : "Show numbers and symbols", () -> { symbols = !symbols; render(); }, 1.3f);
         add(bottom, ",", "Comma", () -> insert(","), 1f);
@@ -365,8 +359,12 @@ public final class NepTypeKeyboardService extends InputMethodService {
         relinquishOwnership();
         return true;
     }
-    private void toggleLanguage() {
+    /** Nepali + EN -> All Nepali -> English -> Nepali + EN. */
+    private void cycleLanguage() {
         if (literalOnly || !finishOriginal()) return;
+        if (composition.isNepali() && !allNepaliSuggestions) {
+            allNepaliSuggestions = true; generation++; render(); return;
+        }
         allNepaliSuggestions = false;
         composition.setNepali(!composition.isNepali());
         languagePreferences.remember(activePackage, composition.isNepali(), false);
