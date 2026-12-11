@@ -9,7 +9,7 @@ enum SharedPanel {
     /// highlight, so it must be moved to match after every update.
     nonisolated(unsafe) private static var expanded = false
     /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in a grid.
-    static func show(selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "") {
+    static func show(candidates: [String], selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "") {
         DispatchQueue.main.async {
             guard let panel = instance else { return }
             if expanded != SharedPanel.expanded {
@@ -17,11 +17,18 @@ enum SharedPanel {
                 panel.setPanelType(expanded ? kIMKScrollingGridCandidatePanel : kIMKSingleRowSteppingCandidatePanel)
             }
             MainActor.assumeIsolated { KeyHintStrip.shared.setMore(hidden: hidden, expanded: expanded, mode: mode) }
-            panel.update()
+            // Set the data synchronously. update() reloads asynchronously, and a
+            // selection made before that reload leaves the previous highlight in
+            // place even though the marked text has already moved.
+            panel.setCandidateData(candidates)
             panel.show(kIMKLocateCandidatesBelowHint)
             if let selected {
-                let id = panel.candidateStringIdentifier(selected)
-                if id != NSNotFound { panel.selectCandidate(withIdentifier: id) }
+                // The panel creates identifiers when it displays the data; select
+                // after the show has been processed.
+                DispatchQueue.main.async {
+                    let id = panel.candidateStringIdentifier(selected)
+                    if id != NSNotFound { _ = panel.selectCandidate(withIdentifier: id) }
+                }
             }
             MainActor.assumeIsolated { KeyHintStrip.shared.place(near: panel.candidateFrame()) }
         }
@@ -303,7 +310,7 @@ class NepTypeInputController: IMKInputController {
         let text = session.markedText
         client.setMarkedText(text, selectionRange: NSRange(location: (text as NSString).length, length: 0), replacementRange: replacement)
         if session.isComposing {
-            SharedPanel.show(selected: text, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
+            SharedPanel.show(candidates: visibleCandidates(), selected: text, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
                              mode: NepaliModePreference.name(session.language))
         } else { showsAllCandidates = false; SharedPanel.hide() }
     }
