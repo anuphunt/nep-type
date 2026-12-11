@@ -6,9 +6,13 @@ export CLANG_MODULE_CACHE_PATH="$SCRATCH/ModuleCache"
 export SWIFTPM_MODULECACHE_OVERRIDE="$SCRATCH/ModuleCache"
 bash scripts/build-apple-engine.sh macosx
 export NEPTYPE_RUST_LIBRARY="$PWD/build/rust-apple/macosx/libneptype_engine.a"
-swift build -c release --scratch-path "$SCRATCH" --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" "$@"
+# SwiftPM does not track the static library behind an unsafe linker flag, so a
+# rebuilt engine would otherwise leave a stale executable in the scratch path.
 NEPTYPE_BIN_PATH=$(swift build -c release --scratch-path "$SCRATCH" --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" "$@" --show-bin-path)
+rm -f "$NEPTYPE_BIN_PATH/NepType"
+swift build -c release --scratch-path "$SCRATCH" --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" "$@"
 APP="$SCRATCH/NepType.app"
+rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 mkdir -p "$APP/Contents/Resources/Licenses"
 cp branding/assets/NepType.icns "$APP/Contents/Resources/NepType.icns"
@@ -45,6 +49,10 @@ PLIST
 bash scripts/build-input-source.sh "$@"
 mkdir -p "$APP/Contents/Resources/Input Methods"
 ditto --noextattr --norsrc "build/NepType Input.app" "$APP/Contents/Resources/Input Methods/NepType Input.app"
+# The main app maps these from the bundled input method; fail the build rather
+# than ship an app that cannot load its dictionary.
+test -f "$APP/Contents/Resources/Input Methods/NepType Input.app/Contents/Resources/neptype.pack"
+test -f "$APP/Contents/Resources/Input Methods/NepType Input.app/Contents/Resources/translit.model"
 # Copied source assets can carry Finder metadata that invalidates code signing.
 # Remove only that metadata from the generated bundle, not quarantine attributes.
 python3 - "$APP" <<'PY'
