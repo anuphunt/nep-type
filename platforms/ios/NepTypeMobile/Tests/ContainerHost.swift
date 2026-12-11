@@ -174,6 +174,8 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             guard let candidate = buttons.first(where: { $0.accessibilityLabel == "Choose suggestion पानी" }) else {
                 self.checks["candidate_available"] = false; self.finish(); return
             }
+            // The button was just added; lay it out before measuring (a slow runner may not have yet).
+            root.layoutIfNeeded()
             self.checks["candidate_touch_target"] = candidate.bounds.width >= 44 && candidate.bounds.height >= 44
             candidate.sendActions(for: .touchUpInside)
             self.waitFor("candidate_updates_result", { self.field("nepali-output")?.text == "👋 म पानी" }) {
