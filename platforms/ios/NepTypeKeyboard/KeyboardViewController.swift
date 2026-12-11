@@ -220,9 +220,14 @@ final class KeyboardViewController: UIInputViewController {
                                          keyboard: proxy.keyboardType)
     }
 
+    /// The content type of the NepType app's own Roman input box. That box converts what is
+    /// typed itself, so the keyboard types plain letters there. No other app sets this value,
+    /// and the keyboard reads it without Full Access. The app sets the same string.
+    static let romanInputContentType = UITextContentType(rawValue: "app.neptype.roman-input")
+
     static func requiresLiteralInput(secure: Bool, content: UITextContentType?, keyboard: UIKeyboardType?) -> Bool {
         if secure { return true }
-        if let content, [.password, .newPassword, .oneTimeCode].contains(content) { return true }
+        if let content, [.password, .newPassword, .oneTimeCode, romanInputContentType].contains(content) { return true }
         switch keyboard {
         case .URL, .emailAddress, .numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad: return true
         default: return false

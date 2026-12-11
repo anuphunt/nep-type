@@ -316,6 +316,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("email_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .emailAddress))
         check("secure_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: true, content: nil, keyboard: .default))
         check("normal_trait_allows_nepali", !KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .default))
+        check("app_roman_box_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: UITextContentType(rawValue: "app.neptype.roman-input"), keyboard: .default))
+        check("other_content_type_allows_nepali", !KeyboardViewController.requiresLiteralInput(secure: false, content: .name, keyboard: .default))
 
         // Suggestions for a finished word
         func wait(_ seconds: Double = 0.5) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }

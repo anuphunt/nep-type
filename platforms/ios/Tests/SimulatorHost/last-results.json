@@ -13,6 +13,7 @@
     "all_suggestions_panel_closes_after_choice" : true,
     "all_suggestions_panel_hides_keys" : true,
     "all_suggestions_panel_lists_every_suggestion" : true,
+    "app_roman_box_is_literal" : true,
     "bar_english_returns_to_saved_mode" : true,
     "bar_names_english" : true,
     "bar_tap_switches_to_all_nepali" : true,
@@ -115,6 +116,7 @@
     "one_choice_does_not_replace_first" : true,
     "open_keyboard_still_english" : true,
     "ordinary_delete" : true,
+    "other_content_type_allows_nepali" : true,
     "other_document_no_marked_write" : true,
     "other_document_old_text_kept" : true,
     "other_document_only_gets_space" : true,
@@ -183,13 +185,13 @@
     "typing_continues_after_caret_move" : true,
     "url_trait_is_literal" : true
   },
-  "count" : 182,
+  "count" : 184,
   "metrics" : {
-    "emoji_open_ms" : 19.770333000000001,
+    "emoji_open_ms" : 23.277875000000002,
     "key_ms_budget" : 8,
-    "key_ms_max" : 6.4687089999999996,
-    "key_ms_median" : 2.9912920000000001,
-    "key_ms_p95" : 4.6019579999999998
+    "key_ms_max" : 20.287792,
+    "key_ms_median" : 6.0465419999999996,
+    "key_ms_p95" : 11.591958999999999
   },
   "note" : "UITextView-backed injected editor; not a system keyboard extension host",
   "passed" : true
