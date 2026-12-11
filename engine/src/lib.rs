@@ -1,6 +1,7 @@
 pub mod core;
 pub mod dictionary;
 pub mod fallback;
+pub mod packed;
 pub mod resume;
 pub mod translit;
 pub mod verb_forms;

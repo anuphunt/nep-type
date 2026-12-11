@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / 'engine/data/manifest.json').read_text())
 source = json.loads((ROOT / 'engine/data/runtime-source.json').read_text())
-pack = ROOT / 'engine/data/neptype.pack'
+pack = ROOT / 'engine/data/neptype.source.pack'
 if not pack.exists() or hashlib.sha256(pack.read_bytes()).hexdigest() != manifest['sha256']:
     cache = ROOT / 'build/runtime-download'
     cache.mkdir(parents=True, exist_ok=True)
