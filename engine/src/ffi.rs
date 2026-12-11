@@ -301,6 +301,22 @@ pub unsafe extern "C" fn neptype_string_destroy(raw: *mut c_char) {
         drop(CString::from_raw(raw));
     }
 }
+/// Android maps the dictionary from its asset pack before the first lookup: `length`
+/// bytes at `offset` in the open file `fd`. Returns 1 when the pack is ready, else 0.
+/// Builds with the pack embedded ignore the arguments and return 1.
+#[no_mangle]
+pub extern "C" fn neptype_engine_load_pack(fd: i32, offset: i64, length: i64) -> i32 {
+    #[cfg(feature = "external-pack")]
+    {
+        let (Ok(offset), Ok(length)) = (u64::try_from(offset), usize::try_from(length)) else { return 0 };
+        crate::dictionary::load_pack(fd, offset, length) as i32
+    }
+    #[cfg(not(feature = "external-pack"))]
+    {
+        let _ = (fd, offset, length);
+        1
+    }
+}
 #[no_mangle]
 pub extern "C" fn neptype_dictionary_id() -> *const c_char {
     static ID: std::sync::OnceLock<CString> = std::sync::OnceLock::new();

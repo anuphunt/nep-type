@@ -45,6 +45,8 @@ data/compiled/roman-nepali-*
 # iOS public project configuration supplied per build machine.
 platforms/ios/Analytics.local.xcconfig
 platforms/android/analytics.local.properties
+platforms/android/keystore.local.properties
+platforms/android/dictionary/src/main/assets/
 
 # Nepalipi benchmark download; fetched again by evaluation/nepalipi/run.py.
 evaluation/nepalipi/large-comparison-*.json

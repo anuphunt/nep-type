@@ -22,6 +22,7 @@ anonymous usage counts to PostHog, and Help has a switch to turn that off.
 | `app/src/main/java/app/neptype/keyboard/ui` | Shared colors and view helpers |
 | `app/src/main/res/raw` | `key_letter_model.bin` (byte-identical to the iPhone table) and the emoji list |
 | `app/src/test` | JVM unit tests |
+| `dictionary` | Install-time asset pack holding the dictionary (`neptype.pack`) |
 | `tests/SharedEngineProbe.java` | Used by `shared/tests/run.sh` for cross-language engine parity |
 
 ## Build
@@ -43,11 +44,35 @@ To send usage counts, copy `analytics.local.properties.example` to
 `analytics.local.properties` (ignored by Git) and add the PostHog project token.
 Without it the app builds with analytics off.
 
-The libraries go to `app/build/generated/shared-jni`. Gradle also stages the
-dictionary identity and notices with `scripts/engine-data.py stage`.
+The libraries go to `app/build/generated/shared-jni`. On Android the engine is
+built with the `external-pack` feature: the 287 MB dictionary is not inside the
+library but in the `dictionary` asset pack, and the app maps it at startup
+(`NepTypeApplication`). The engine checks its size and fingerprint against the
+manifest. Gradle copies the pack into `dictionary/src/main/assets` (ignored by
+Git) and stages the dictionary identity and notices with
+`scripts/engine-data.py stage`. Debug APKs also carry the pack, so
+`adb install` works without bundletool.
 
 To build only for one ABI (for example an arm64 emulator), add
 `-Pandroid.injected.build.abi=arm64-v8a`.
+
+### Release bundle
+
+Play builds come from the app bundle:
+
+```sh
+gradle bundleRelease
+```
+
+To sign it with the Play upload key, copy `keystore.local.properties.example`
+to `keystore.local.properties` (ignored by Git) and point it at the keystore,
+which stays outside the repository. Without that file the bundle is unsigned.
+To try a bundle locally, use bundletool:
+
+```sh
+bundletool build-apks --bundle=app/build/outputs/bundle/release/app-release.aab --output=neptype.apks
+bundletool install-apks --apks=neptype.apks
+```
 
 ## Try it
 
@@ -78,13 +103,15 @@ phone and with TalkBack before a release.
 
 ## Size
 
-The dictionary is built into the engine library, so each ABI's library is about
-313 MB and the debug APK with both ABIs is about 630 MB. A Play release should
-be an app bundle (AAB) so each phone downloads only its own ABI.
+Measured with `bundletool get-size total` for an arm64 phone: the app is about
+15 MB to download and the dictionary pack about 126 MB, 141 MB in all, under
+Play's 200 MB limit. The engine library is about 26 MB per ABI. Debug APKs carry
+both ABIs and the uncompressed pack, so they are about 340 MB.
 
 ## Before publishing
 
 - A Google Play developer account.
-- A release signing key, kept outside this repository (never commit keystores).
+- An upload key, kept outside this repository (never commit keystores), named in
+  `keystore.local.properties`.
 - Confirm the application ID `app.neptype`; it cannot change after the first
   upload.

@@ -7,6 +7,8 @@ public final class SharedEngine implements AutoCloseable {
     public static final int NEPALI = 0, ENGLISH = 1, ALL_NEPALI = 2;
     static { System.loadLibrary("neptype_jni"); }
     public static native String dictionaryId();
+    /** Android: map the dictionary pack (length bytes at offset in fd) before any other call. */
+    public static native boolean loadPack(int fd, long offset, long length);
     private long handle;
     public SharedEngine(String directory) {
         if (directory.indexOf('\0') >= 0) throw new IllegalArgumentException("Invalid directory");

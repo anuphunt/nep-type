@@ -40,6 +40,9 @@ extern "C" JNIEXPORT void JNICALL Java_app_neptype_keyboard_core_SharedEngine_de
     neptype_engine_destroy(reinterpret_cast<void*>(static_cast<intptr_t>(engine)));
 }
 
+extern "C" JNIEXPORT jboolean JNICALL Java_app_neptype_keyboard_core_SharedEngine_loadPack(JNIEnv*, jclass, jint fd, jlong offset, jlong length) {
+    return neptype_engine_load_pack(fd, offset, length) == 1 ? JNI_TRUE : JNI_FALSE;
+}
 extern "C" JNIEXPORT jstring JNICALL Java_app_neptype_keyboard_core_SharedEngine_dictionaryId(JNIEnv* env, jclass) {
     // The fingerprint is lowercase ASCII hex, safe for JNI modified UTF-8.
     return env->NewStringUTF(neptype_dictionary_id());

@@ -223,8 +223,10 @@ jobs:
           NDK_PATH=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           python scripts/build-android-engine.py --abi arm64-v8a --ndk "$NDK_PATH"
           python scripts/build-android-engine.py --abi x86_64 --ndk "$NDK_PATH"
+          # Android maps the dictionary from its asset pack instead of embedding it.
+          cargo test --locked --release --features external-pack --test external_pack --manifest-path engine/Cargo.toml
           cd platforms/android
-          gradle testDebugUnitTest assembleDebug
+          gradle testDebugUnitTest assembleDebug bundleRelease
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'

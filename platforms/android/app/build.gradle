@@ -8,16 +8,22 @@ plugins {
 def analytics = new Properties()
 def analyticsFile = rootProject.file('analytics.local.properties')
 if (analyticsFile.exists()) analyticsFile.withInputStream { analytics.load(it) }
+// Release signing with the Play upload key. The key and its passwords stay outside Git, in
+// keystore.local.properties (see keystore.local.properties.example). Without it, release
+// builds are unsigned and cannot be uploaded.
+def signing = new Properties()
+def signingFile = rootProject.file('keystore.local.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
 def quoted = { String value -> '"' + (value ?: '').replace('\\', '\\\\').replace('"', '\\"') + '"' }
 
 android {
     namespace 'app.neptype.keyboard'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         // Fixed for good at the first Play upload.
         applicationId 'app.neptype'
         minSdk 28
-        targetSdk 35
+        targetSdk 36
         versionCode 1
         versionName '0.1.0'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
@@ -26,8 +32,23 @@ android {
         buildConfigField 'String', 'POSTHOG_HOST', quoted(analytics.getProperty('posthog.host'))
     }
     buildFeatures { buildConfig true }
+    signingConfigs {
+        if (signingFile.exists()) {
+            upload {
+                storeFile rootProject.file(signing.getProperty('storeFile'))
+                storePassword signing.getProperty('storePassword')
+                keyAlias signing.getProperty('keyAlias')
+                keyPassword signing.getProperty('keyPassword')
+            }
+        }
+    }
+    // The dictionary (about 287 MB) ships in an install-time asset pack, outside the base
+    // download. It stays uncompressed in the APK so the engine can map it in place.
+    assetPacks = [':dictionary']
+    androidResources { noCompress += 'pack' }
     buildTypes {
         release {
+            if (signingFile.exists()) signingConfig signingConfigs.upload
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -40,6 +61,8 @@ android {
     kotlinOptions { jvmTarget = '17' }
     testOptions { unitTests.returnDefaultValues = true }
     sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('generated/shared-assets').get().asFile]
+    // Debug APKs built without bundletool also carry the pack, so `gradle installDebug` works.
+    sourceSets.debug.assets.srcDirs += [project(':dictionary').file('src/main/assets')]
     sourceSets.main.jniLibs.srcDirs = [layout.buildDirectory.dir('generated/shared-jni').get().asFile]
     externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' } }
     packaging { jniLibs { pickFirsts += ['**/libNepTypeEngine.so'] } }
@@ -60,3 +83,4 @@ tasks.register('stageSharedDictionaries', Exec) {
     commandLine 'python3', new File(repoRoot, 'scripts/engine-data.py'), 'stage', sharedAssets.get().asFile
 }
 preBuild.dependsOn tasks.named('stageSharedDictionaries')
+preBuild.dependsOn ':dictionary:stageDictionaryPack'

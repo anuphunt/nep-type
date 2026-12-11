@@ -11,6 +11,9 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 [features]
 # Evaluation only: hide the words named in NEPTYPE_HOLDOUT_WORDS (see dictionary::held_out).
 holdout = []
+# Android only: the dictionary pack is mapped from the app's asset pack at runtime
+# (neptype_engine_load_pack) instead of being embedded, keeping the library small.
+external-pack = []
 
 [dependencies]
 regex = "1"
