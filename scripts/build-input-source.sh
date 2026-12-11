@@ -6,8 +6,13 @@ export CLANG_MODULE_CACHE_PATH="$SCRATCH/ModuleCache"
 export SWIFTPM_MODULECACHE_OVERRIDE="$SCRATCH/ModuleCache"
 bash scripts/build-apple-engine.sh macosx
 export NEPTYPE_RUST_LIBRARY="$PWD/build/rust-apple/macosx/libneptype_engine.a"
+# SwiftPM does not track the static library behind an unsafe linker flag, so a
+# rebuilt engine would otherwise leave a stale executable in the scratch path.
+NEPTYPE_INPUT_BIN_PATH=$(swift build -c release --product NepTypeInput --scratch-path "$SCRATCH" --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" "$@" --show-bin-path)
+rm -f "$NEPTYPE_INPUT_BIN_PATH/NepTypeInput"
 swift build -c release --product NepTypeInput --scratch-path "$SCRATCH" --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" "$@"
 APP="$SCRATCH/NepType Input.app"
+rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources/Licenses"
 cp branding/assets/NepType.icns "$APP/Contents/Resources/NepType.icns"
@@ -19,7 +24,6 @@ cp data/sources/CMUDICT-LICENSE.txt "$APP/Contents/Resources/Licenses/CMUDICT-LI
 cp data/compiled/roman-nepali.manifest.json "$APP/Contents/Resources/Licenses/ROMAN-NEPALI-PROVENANCE.json"
 cp data/sources/AKSHARANTAR-ATTRIBUTION.txt "$APP/Contents/Resources/Licenses/AKSHARANTAR-ATTRIBUTION.txt"
 cp data/sources/GOOGLE-NE-ATTRIBUTION.txt "$APP/Contents/Resources/Licenses/GOOGLE-NE-ATTRIBUTION.txt"
-NEPTYPE_INPUT_BIN_PATH=$(swift build -c release --product NepTypeInput --scratch-path "$SCRATCH" --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" "$@" --show-bin-path)
 cp "$NEPTYPE_INPUT_BIN_PATH/NepTypeInput" "$APP/Contents/MacOS/NepTypeInput"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
