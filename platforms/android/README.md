@@ -84,7 +84,7 @@ adb install -r -t app/build/intermediates/apk/debug/app-debug.apk
 
 Open NepType. The setup guide opens Android's keyboard list. Turn on NepType
 and tap OK on Android's note, then come back, tap Choose keyboard and
-pick NepType. The guide ends when you type `namaste` and a space.
+pick Nepali (Roman), listed under NepType. The guide ends when you type `namaste` and a space.
 
 ## Tests
 

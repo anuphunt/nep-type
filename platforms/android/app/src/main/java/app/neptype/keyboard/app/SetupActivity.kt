@@ -210,7 +210,7 @@ class SetupActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
         }
         add(horizontal(dp(8), check, label("Keyboard is on", 16f, SetupStyle.success)))
-        heading("Now pick NepType", "Tap Choose keyboard, then NepType.")
+        heading("Now pick NepType", "Tap Choose keyboard, then Nepali (Roman).")
         analytics.capture(Analytics.Event.PRACTICE_STARTED)
         add(primaryButton("Choose keyboard") {
             practiceField?.requestFocus()
@@ -312,7 +312,7 @@ class SetupActivity : Activity() {
             // Let the keyboard finish the word before the field goes away.
             main.postDelayed({ if (stage == Stage.PRACTICE) show(Stage.DONE) }, 500)
         } else if (text.endsWith(" ")) {
-            practiceHint?.apply { this.text = "That was another keyboard. Tap Choose keyboard, then NepType."; visibility = View.VISIBLE }
+            practiceHint?.apply { this.text = "That was another keyboard. Tap Choose keyboard, then Nepali (Roman)."; visibility = View.VISIBLE }
         }
     }
 
