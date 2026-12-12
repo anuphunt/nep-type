@@ -9,7 +9,7 @@ enum SharedPanel {
     /// highlight, so it must be moved to match after every update.
     nonisolated(unsafe) private static var expanded = false
     /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in a grid.
-    static func show(selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "") {
+    static func show(_ words: [String], selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "") {
         DispatchQueue.main.async {
             guard let panel = instance else { return }
             if expanded != SharedPanel.expanded {
@@ -17,13 +17,23 @@ enum SharedPanel {
                 panel.setPanelType(expanded ? kIMKScrollingGridCandidatePanel : kIMKSingleRowSteppingCandidatePanel)
             }
             MainActor.assumeIsolated { KeyHintStrip.shared.setMore(hidden: hidden, expanded: expanded, mode: mode) }
-            panel.update()
+            panel.setCandidateData(words)
             panel.show(kIMKLocateCandidatesBelowHint)
-            if let selected {
-                let id = panel.candidateStringIdentifier(selected)
-                if id != NSNotFound { panel.selectCandidate(withIdentifier: id) }
-            }
+            if let selected, let index = words.firstIndex(of: selected) { highlight(index, of: words, in: panel) }
             MainActor.assumeIsolated { KeyHintStrip.shared.place(near: panel.candidateFrame()) }
+        }
+    }
+    /// Moves the panel's highlight from the first word, where a reload puts it, to `index`.
+    @MainActor static func highlight(_ index: Int, of words: [String], in panel: IMKCandidates) {
+        guard index > 0 else { return }
+        let id = panel.candidateStringIdentifier(words[index])
+        if id != NSNotFound, id != panel.candidateStringIdentifier(words[0]) {
+            panel.selectCandidate(withIdentifier: id)
+        } else if panel.panelType() == kIMKSingleRowSteppingCandidatePanel {
+            // macOS 26 gives every word the identifier 0 and ignores selection by
+            // identifier, so step there. Only in the row: stepping the grid raises an
+            // exception inside InputMethodKit.
+            for _ in 0..<index { panel.moveRight(nil) }
         }
     }
     static func hide() {
@@ -303,7 +313,7 @@ class NepTypeInputController: IMKInputController {
         let text = session.markedText
         client.setMarkedText(text, selectionRange: NSRange(location: (text as NSString).length, length: 0), replacementRange: replacement)
         if session.isComposing {
-            SharedPanel.show(selected: text, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
+            SharedPanel.show(visibleCandidates(), selected: text, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
                              mode: NepaliModePreference.name(session.language))
         } else { showsAllCandidates = false; SharedPanel.hide() }
     }
