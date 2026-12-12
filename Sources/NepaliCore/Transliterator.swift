@@ -4,6 +4,8 @@ public enum TypingLanguage: String, Sendable { case nepali, english, allNepali }
 public struct WordToken: Equatable, Sendable { public let text: String; public let range: NSRange; public let isLiteral: Bool }
 public struct RenderedWord: Equatable, Sendable { public let source: WordToken; public let outputRange: NSRange }
 public struct RenderedText: Sendable { public let text: String; public let words: [RenderedWord] }
+/// What a typed full stop is written as, and whether it takes the place of the space before it.
+public struct FullStop: Equatable, Sendable { public let mark: String; public let replacesSpace: Bool }
 public struct ContextChoice: Equatable, Sendable { public let token: WordToken; public let preferred: String; public let uncertain: Bool }
 
 /// Swift value/type adapter only. Every language decision is made by Rust.
@@ -28,6 +30,14 @@ public struct Transliterator: Sendable {
     }
     public func contextualCandidates(for choice: ContextChoice) -> [String] {
         RustEngine.query(["op":"contextualCandidates","choice":["token":RustEngine.token(choice.token),"preferred":choice.preferred,"uncertain":choice.uncertain]]) as! [String]
+    }
+    /// What a full stop typed after `text` becomes; nil when it does not follow a Nepali word.
+    public func fullStop(after text: String, language: TypingLanguage) -> FullStop? {
+        (call("fullStop",text,["mode":RustEngine.mode(language)]) as? [String:Any]).map { FullStop(mark:$0["mark"] as! String,replacesSpace:$0["replacesSpace"] as! Bool) }
+    }
+    /// The purnabiram and the full stop, the written one first, when `text` ends with either after a Nepali word.
+    public func fullStopChoices(after text: String, language: TypingLanguage) -> [String] {
+        call("fullStopChoices",text,["mode":RustEngine.mode(language)]) as! [String]
     }
     public func render(_ source: String, language: TypingLanguage = .nepali, overrides: [Int:String] = [:]) -> String { renderWithMapping(source,language:language,overrides:overrides).text }
     public func renderWithMapping(_ source: String, language: TypingLanguage = .nepali, overrides: [Int:String] = [:]) -> RenderedText {

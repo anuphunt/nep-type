@@ -46,6 +46,8 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             &serde_json::from_value(request["choice"].clone()).map_err(|e| e.to_string())?,
             m
         )),
+        "fullStop" => json!(full_stop(s, m)),
+        "fullStopChoices" => json!(full_stop_choices(s, m)),
         "render" => json!(render(s, m, &overrides)),
         "pad" | "composer" => {
             let mut composer: Composer = request
