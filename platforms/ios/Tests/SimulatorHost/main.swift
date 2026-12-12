@@ -437,6 +437,25 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("All Nepali"); check("menu_english_to_all_nepali", mode()?.accessibilityValue == "All Nepali")
         press("Nepali + EN"); check("menu_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN")
 
+        // Haptics: every press taps once with Full Access and the switch on, and typing is the same without.
+        clear(); size(393); press("Nepali + EN")
+        let tapSuite = "app.neptype.simulatorhost.taps", tapDefaults = UserDefaults(suiteName: tapSuite)!
+        tapDefaults.removePersistentDomain(forName: tapSuite)
+        let tapSettings = KeyTapSettings(defaults: tapDefaults)
+        var taps = 0
+        keyboard.keyTaps.testPlay = { taps += 1 }; keyboard.testKeyTapSettings = tapSettings
+        func typed(_ labels: [String]) -> Int { taps = 0; for label in labels { up(down(label)) }; return taps }
+        keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
+        check("no_taps_without_full_access", typed(["m", "a"]) == 0 && tapSettings.access == .off)
+        clear(); keyboard.testFullAccess = true; keyboard.refreshKeyTaps()
+        check("keyboard_notes_full_access", tapSettings.access == .on)
+        check("one_tap_per_key", typed(["m", "a", "Space", "Delete", "Return"]) == 5)
+        taps = 0; find("Switch language")?.sendActions(for: .touchDown); check("bar_button_taps", taps == 1)
+        tapSettings.isEnabled = false; keyboard.refreshKeyTaps()
+        check("no_taps_with_switch_off", typed(["m", "a"]) == 0)
+        tapDefaults.removePersistentDomain(forName: tapSuite)
+        keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
+
         // Speed: full cost of each tap, including layout and drawing commit.
         clear(); size(393)
         var times: [Double] = []

@@ -14,7 +14,7 @@ mkdir -p "$app" "$work/cache"
 cleanup() { xcrun simctl uninstall "$udid" "$app_id" >/dev/null 2>&1 || true; rm -rf "$work"; }
 trap cleanup EXIT HUP INT TERM
 bash "$project/../../scripts/build-apple-engine.sh" iphonesimulator
-xcrun --sdk iphonesimulator swiftc -I "$project/../../shared/include" "$project/../../build/rust-apple/iphonesimulator/libneptype_engine.a" -D NEPTYPE_CONTAINER_TEST -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator -module-cache-path "$work/cache" -parse-as-library "$project/NepTypeMobile/AppDelegate.swift" "$project/NepTypeMobile/KeyboardSetup.swift" "$project/NepTypeMobile/Analytics.swift" "$project/../../Sources/NepaliCore/Composer.swift" "$project/../../Sources/NepaliCore/LocalExperience.swift" "$project/../../Sources/NepaliCore/Transliterator.swift" "$project/../../Sources/NepaliCore/GeneratedIndexes.swift" "$project/../../Sources/NepaliCore/GeneratedAliasIndex.swift" "$project/NepTypeMobile/Tests/ContainerHost.swift" -o "$app/ContainerHost"
+xcrun --sdk iphonesimulator swiftc -I "$project/../../shared/include" "$project/../../build/rust-apple/iphonesimulator/libneptype_engine.a" -D NEPTYPE_CONTAINER_TEST -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator -module-cache-path "$work/cache" -parse-as-library "$project/NepTypeMobile/AppDelegate.swift" "$project/NepTypeMobile/KeyboardSetup.swift" "$project/NepTypeMobile/Analytics.swift" "$project/NepTypeKeyboard/KeyTaps.swift" "$project/../../Sources/NepaliCore/Composer.swift" "$project/../../Sources/NepaliCore/LocalExperience.swift" "$project/../../Sources/NepaliCore/Transliterator.swift" "$project/../../Sources/NepaliCore/GeneratedIndexes.swift" "$project/../../Sources/NepaliCore/GeneratedAliasIndex.swift" "$project/NepTypeMobile/Tests/ContainerHost.swift" -o "$app/ContainerHost"
 python3 "$project/../../scripts/engine-data.py" stage "$app/"
 cp "$project/../../engine/data/neptype.pack" "$project/../../engine/data/translit.model" "$app/"
 cat > "$app/Info.plist" <<'PLIST'
@@ -43,5 +43,5 @@ test -f "$result" || { echo "Host produced no result" >&2; exit 1; }
 cp "$result" "$project/NepTypeMobile/Tests/last-results.json"
 mkdir -p "$project/../../evidence/platforms"
 cp "$container/tmp/neptype-iphone-graphite.png" "$project/../../evidence/platforms/iphone.png"
-for shot in invite notseen blocked demo practice done copyprompt settings; do cp "$container/tmp/neptype-setup-$shot.png" "$project/../../evidence/platforms/iphone-setup-$shot.png"; done
+for shot in keytaps invite notseen blocked demo practice done copyprompt settings; do cp "$container/tmp/neptype-setup-$shot.png" "$project/../../evidence/platforms/iphone-setup-$shot.png"; done
 python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); sys.exit(0 if r["passed"] else 1)' "$result"

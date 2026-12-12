@@ -39,6 +39,28 @@ class Key(var label: String, val kind: Kind, var description: String, val id: St
     val letter: Char? get() = if (kind == Kind.CHARACTER && label.length == 1 && label[0].lowercaseChar() in 'a'..'z') label[0].lowercaseChar() else null
 }
 
+/**
+ * The haptic feedback choice. The app has its own switch because Android may keep playing
+ * keyboard taps with touch feedback off. The app and the keyboard share one process.
+ */
+object KeyTaps {
+    private const val ENABLED = "neptype.keyboard.keyTaps"
+    @Volatile var enabled = true
+        private set
+
+    fun load(context: Context) { enabled = prefs(context).getBoolean(ENABLED, true) }
+    fun set(context: Context, on: Boolean) {
+        enabled = on
+        prefs(context).edit().putBoolean(ENABLED, on).apply()
+    }
+    // Device storage, like the keyboard's other settings: readable before the first unlock.
+    private fun prefs(context: Context) =
+        context.createDeviceProtectedStorageContext().getSharedPreferences("neptype.keytaps", Context.MODE_PRIVATE)
+}
+
+/** A light tap for a key press. */
+fun View.tapFeedback() { if (KeyTaps.enabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
+
 /** One suggestion cell in the bar. */
 data class Prediction(val value: String, val selected: Boolean, val original: Boolean)
 
@@ -343,7 +365,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         for (earlier in active.filterValues { it.typesOnRelease && it.kind != Key.Kind.SYSTEM }.keys.toList()) ended(earlier, x, y)
         active[id] = key
         key.pressed = true
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        tapFeedback()
         when (key.kind) {
             Key.Kind.CHARACTER -> popupKey = key
             Key.Kind.DELETE -> listener?.onDeleteDown()
@@ -443,16 +465,18 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             languageRect.contains(x, 1f) -> {
                 barTarget = 1
                 if (languageEnabled) {
-                    val run = Runnable { languageHeld = true; languageHold = null; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); listener?.onLanguageHold() }
+                    tapFeedback()
+                    val run = Runnable { languageHeld = true; languageHold = null; if (KeyTaps.enabled) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); listener?.onLanguageHold() }
                     languageHold = run
                     handler.postDelayed(run, 450)
                 }
             }
-            moreVisible && moreRect.contains(x, 1f) -> barTarget = 2
+            moreVisible && moreRect.contains(x, 1f) -> { barTarget = 2; tapFeedback() }
             predictionsArea.contains(x, 1f) -> {
                 barTarget = 4
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
                 barDownValue = predictions.getOrNull(cell)?.value
+                if (barDownValue != null) tapFeedback()
             }
         }
     }

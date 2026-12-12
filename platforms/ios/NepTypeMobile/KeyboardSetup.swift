@@ -29,6 +29,7 @@ final class KeyboardSetup {
     private static let resumeCountKey = "neptype.keyboardSetup.resumeOffers"
     private static let resumeDayKey = "neptype.keyboardSetup.resumeOfferDay"
     private static let opensKey = "neptype.app.opens"
+    private static let keyTapsKey = "neptype.keyboardSetup.keyTapsOffered"
     private static let surveyKey = "neptype.acquisitionSurvey.shown"
     static let maximumPrompts = 3
     static let maximumResumeOffers = 3
@@ -123,6 +124,13 @@ final class KeyboardSetup {
         return true
     }
 
+    /// Haptic feedback is offered once, at the end of the guide; settings keeps the switch.
+    func claimKeyTapsOffer() -> Bool {
+        guard !defaults.bool(forKey: Self.keyTapsKey) else { return false }
+        defaults.set(true, forKey: Self.keyTapsKey)
+        return true
+    }
+
     /// Closing the guide unfinished means not now; the pad stops asking and setup
     /// stays available from settings.
     var wasClosed: Bool { defaults.bool(forKey: Self.closedKey) }
@@ -214,9 +222,11 @@ enum SetupStyle {
 final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     /// `blocked`: "It's already on" was tapped but the keyboard cannot be seen.
     /// `demo`: how to switch to NepType in any app. `practice` is optional, from there.
-    enum Stage { case invite, notSeen, blocked, demo, practice, done }
+    /// `keyTaps`: the optional last step, haptic feedback.
+    enum Stage { case invite, notSeen, blocked, demo, practice, done, keyTaps }
 
     private let setup: KeyboardSetup
+    private let keyTaps: KeyTapSettings
     private let openSettings: () -> Void
     private let onChange: () -> Void
     private let onDismiss: () -> Void
@@ -237,9 +247,10 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private weak var practiceField: UITextField?
     private weak var practiceHint: UILabel?
 
-    init(setup: KeyboardSetup, openSettings: @escaping () -> Void, onChange: @escaping () -> Void = {},
+    init(setup: KeyboardSetup, keyTaps: KeyTapSettings = KeyTapSettings(), openSettings: @escaping () -> Void, onChange: @escaping () -> Void = {},
          onDismiss: @escaping () -> Void = {}, requestReview: @escaping (UIWindowScene) -> Void = KeyboardSetupViewController.appStoreReview) {
         self.setup = setup
+        self.keyTaps = keyTaps
         self.openSettings = openSettings
         self.onChange = onChange
         self.onDismiss = onDismiss
@@ -379,6 +390,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         case .demo: showDemo()
         case .practice: showPractice()
         case .done: showDone()
+        case .keyTaps: showKeyTaps()
         }
         scroll.setContentOffset(.zero, animated: false)
         UIAccessibility.post(notification: .screenChanged, argument: content.arrangedSubviews.first { $0.accessibilityTraits.contains(.header) })
@@ -456,7 +468,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         content.setCustomSpacing(14, after: demo)
         content.addArrangedSubview(SetupStyle.label("No globe key? Hold the emoji key instead.", .callout))
         let done = SetupStyle.primary("Done", nil, id: "keyboard-setup-demo-finish")
-        done.addAction(UIAction { [weak self] _ in self?.finish(later: false) }, for: .touchUpInside)
+        done.addAction(UIAction { [weak self] _ in self?.finishOrOfferKeyTaps() }, for: .touchUpInside)
         let tryIt = SetupStyle.link("Try it here", id: "keyboard-setup-demo-try")
         tryIt.accessibilityHint = "Opens a practice field."
         tryIt.addAction(UIAction { [weak self] _ in self?.show(.practice) }, for: .touchUpInside)
@@ -542,13 +554,42 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         content.setCustomSpacing(40, after: content.arrangedSubviews[0])
         for item in [check, word, title, detail] { content.addArrangedSubview(item) }
         let start = SetupStyle.primary("Start typing", nil, id: "keyboard-setup-finish")
-        start.addAction(UIAction { [weak self] _ in self?.finish(later: false) }, for: .touchUpInside)
+        start.addAction(UIAction { [weak self] _ in self?.finishOrOfferKeyTaps() }, for: .touchUpInside)
         footer.addArrangedSubview(start)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         if !UIAccessibility.isReduceMotionEnabled {
             word.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
             UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.55, initialSpringVelocity: 0) { word.transform = .identity }
         }
+    }
+
+    private func finishOrOfferKeyTaps() {
+        guard KeyTapsRow.isSupported, keyTaps.access == .off, setup.claimKeyTapsOffer() else { finish(later: false); return }
+        show(.keyTaps)
+    }
+
+    /// iOS plays haptics from a keyboard only with Full Access, which the person has to
+    /// allow in Settings. Typing never needs it, so this step can always be skipped.
+    private func showKeyTaps() {
+        view.endEditing(true)
+        heading("Turn on haptic feedback on the keyboard (optional)", "Turn on Allow Full Access to enable haptic feedback.")
+        if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
+        content.addArrangedSubview(SetupStyle.label("In Settings: Keyboards → Allow Full Access", .headline, Graphite.ink, weight: .semibold))
+        if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
+        content.addArrangedSubview(SetupStyle.label(KeyTapsRow.privacy, .body))
+        if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
+        content.addArrangedSubview(SetupStyle.label("You can turn this on later in NepType's settings.", .body))
+        let open = SetupStyle.primary("Open Settings", nil, id: "keyboard-setup-key-taps-settings")
+        let skip = SetupStyle.link("Not now", id: "keyboard-setup-key-taps-skip")
+        open.addAction(UIAction { [weak self, weak skip] _ in
+            guard let self else { return }
+            self.keyTaps.askedForAccess()
+            self.openSettings()
+            skip?.configuration?.title = "Done"
+        }, for: .touchUpInside)
+        skip.addAction(UIAction { [weak self] _ in self?.finish(later: false) }, for: .touchUpInside)
+        footer.addArrangedSubview(open)
+        footer.addArrangedSubview(skip)
     }
 
     /// iOS decides where the settings link lands: usually NepType's own page, but
@@ -610,6 +651,51 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
               setup.claimReviewRequest() else { return }
         reviewRequested = true
         requestReview(scene)
+    }
+}
+
+/// The haptic feedback switch in the app's settings, with what is still needed for it to work.
+final class KeyTapsRow: UIStackView {
+    static let privacy = "iOS will warn that keyboards with Full Access can send what you type. NepType's keyboard has no internet code and sends nothing; your typing stays on your phone."
+    /// iPads have no haptics.
+    static var isSupported: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    private let settings: KeyTapSettings
+    private let askForAccess: () -> Void
+    private let toggle = UISwitch()
+    private let status = SetupStyle.label("", .caption1)
+
+    init(settings: KeyTapSettings, askForAccess: @escaping () -> Void) {
+        self.settings = settings
+        self.askForAccess = askForAccess
+        super.init(frame: .zero)
+        axis = .vertical
+        spacing = 4
+        toggle.accessibilityLabel = "Haptic feedback"
+        toggle.accessibilityIdentifier = "key-taps"
+        toggle.addAction(UIAction { [weak self] _ in self?.changed() }, for: .valueChanged)
+        status.accessibilityIdentifier = "key-taps-status"
+        let line = SetupStyle.stack([SetupStyle.label("Haptic feedback", .subheadline, Graphite.ink), UIView(), toggle], spacing: 12, axis: .horizontal)
+        line.alignment = .center
+        addArrangedSubview(line)
+        addArrangedSubview(status)
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: UIApplication.didBecomeActiveNotification, object: nil)
+        refresh()
+    }
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc func refresh() {
+        let access = settings.access
+        toggle.isOn = settings.isEnabled && access != .off
+        switch access {
+        case .on: status.text = "Full Access: on"
+        case .off: status.text = "Full Access: off"
+        case .waiting: status.text = "After allowing Full Access, open the NepType keyboard once to finish."
+        }
+    }
+    private func changed() {
+        settings.isEnabled = toggle.isOn
+        if toggle.isOn, settings.access == .off { askForAccess() }
     }
 }
 

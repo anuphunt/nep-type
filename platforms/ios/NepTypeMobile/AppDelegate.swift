@@ -50,6 +50,7 @@ enum Graphite {
 
 /// Standalone local typing pad with a first-launch keyboard setup guide.
 final class WelcomeViewController: UIViewController, UITextViewDelegate {
+    private weak var keyTapsRow: KeyTapsRow?
     private static let setupPresentedKey = "neptype.keyboardSetupPresented.v1"
     private let setupDefaults: UserDefaults
     private let experience: LocalExperience
@@ -731,7 +732,14 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let feedback = UIButton(type: .system)
         feedback.setTitle("Report a typing problem", for: .normal)
         feedback.addAction(UIAction { [weak self] _ in self?.openFeedback() }, for: .touchUpInside)
-        let content = UIStackView(arrangedSubviews: [setUp, guidance, practice, sizeValue, slider, open,
+        let keyTaps = KeyTapSettings()
+        let taps = KeyTapsRow(settings: keyTaps) { [weak self, weak help] in
+            guard let help else { return }
+            self?.askForFullAccess(keyTaps, from: help)
+        }
+        taps.isHidden = !KeyTapsRow.isSupported
+        keyTapsRow = taps
+        let content = UIStackView(arrangedSubviews: [setUp, guidance, practice, sizeValue, slider, taps, open,
             label("Your draft is saved locally as you edit. Clear deletes it. Your spelling choices are saved locally in this pad.", size: 12),
             feedback, analyticsRow, privacy])
         content.axis = .vertical; content.spacing = 14; content.translatesAutoresizingMaskIntoConstraints = false
@@ -752,6 +760,17 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         help.sheetPresentationController?.detents = [.medium(), .large()]
         present(help, animated: true)
     }
+    private func askForFullAccess(_ keyTaps: KeyTapSettings, from presenter: UIViewController) {
+        let alert = UIAlertController(title: "Turn on Allow Full Access to enable haptic feedback",
+                                      message: "In Settings: Keyboards → Allow Full Access.\n\n" + KeyTapsRow.privacy, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Not now", style: .cancel) { [weak self] _ in self?.keyTapsRow?.refresh() })
+        alert.addAction(UIAlertAction(title: "Open Settings", style: .default) { [weak self] _ in
+            keyTaps.askedForAccess()
+            self?.keyTapsRow?.refresh()
+            self?.openSettings()
+        })
+        presenter.present(alert, animated: true)
+    }
     @objc private func changeSize(_ sender: UISlider) { points = CGFloat(sender.value.rounded()); applyFonts() }
     @objc private func analyticsChanged(_ sender: UISwitch) { AppAnalytics.shared.setEnabled(sender.isOn) }
     @objc private func shareOutput(_ sender: UIButton) {
@@ -770,6 +789,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     @objc private func openSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString), UIApplication.shared.canOpenURL(url) else { return }
         keyboardSetup.willOpenSettings()
+        KeyTapSettings().settingsOpened()
         UIApplication.shared.open(url) { opened in
             if opened { AppAnalytics.shared.capture(.keyboardSettingsOpened) }
         }

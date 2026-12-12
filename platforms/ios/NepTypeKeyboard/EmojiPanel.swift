@@ -33,6 +33,7 @@ enum EmojiMemory {
 /// An offline emoji page the same size as the keys. Only cells near the screen
 /// exist, and the controller discards the panel when it closes, to stay small.
 final class EmojiPanel: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+    var onPress: () -> Void = {}
     var onEmoji: (String) -> Void = { _ in }
     var onLetters: () -> Void = {}
     var onDeleteDown: () -> Void = {}
@@ -117,6 +118,7 @@ final class EmojiPanel: UIView, UICollectionViewDataSource, UICollectionViewDele
         button.tintColor = KeyboardColors.text
         button.setTitleColor(KeyboardColors.text, for: .normal)
         button.accessibilityLabel = label
+        button.addTarget(self, action: #selector(pressed), for: .touchDown)
         return button
     }
 
@@ -173,12 +175,15 @@ final class EmojiPanel: UIView, UICollectionViewDataSource, UICollectionViewDele
         insert(shown(at: path))
     }
     private func insert(_ emoji: String) {
+        // On the choice, not the touch, so scrolling stays still.
+        onPress()
         EmojiMemory.use(emoji)
         onEmoji(emoji)
     }
 
     // MARK: Categories
 
+    @objc private func pressed() { onPress() }
     @objc private func lettersTapped() { onLetters() }
     @objc private func deleteDown() { dismissTonePicker(); onDeleteDown() }
     @objc private func deleteUp() { onDeleteUp() }

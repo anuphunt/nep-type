@@ -62,7 +62,7 @@ class CandidatePanel(context: Context, private val colors: KeyboardColors, priva
             override fun onDown(e: MotionEvent): Boolean { pressed = hit(e); invalidate(); return true }
             override fun onSingleTapUp(e: MotionEvent): Boolean {
                 val index = hit(e); pressed = -1; invalidate()
-                values.getOrNull(index)?.let(onChoose)
+                values.getOrNull(index)?.let { tapFeedback(); onChoose(it) }
                 return true
             }
             override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean { pressed = -1; invalidate(); return false }
@@ -247,7 +247,8 @@ class EmojiPanel(
         return EmojiMemory.applying(tones[emoji] ?: 0, emoji)
     }
 
-    private fun insert(emoji: String) { memory.use(emoji); onEmoji(emoji) }
+    /** On the choice, not the touch, so scrolling stays still. */
+    private fun insert(emoji: String) { tapFeedback(); memory.use(emoji); onEmoji(emoji) }
 
     private inner class Grid : View(context) {
         private val header = context.dpf(24f)
@@ -419,7 +420,7 @@ class EmojiPanel(
         override fun onTouchEvent(event: MotionEvent): Boolean {
             val x = event.x
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> if (x >= width - side) { dismissTones(); deleting = true; invalidate(); onDeleteDown() }
+                MotionEvent.ACTION_DOWN -> { tapFeedback(); if (x >= width - side) { dismissTones(); deleting = true; invalidate(); onDeleteDown() } }
                 MotionEvent.ACTION_UP -> {
                     if (deleting) { deleting = false; invalidate(); onDeleteUp() }
                     else if (x < side) onLetters()

@@ -3,6 +3,7 @@
 <plist version="1.0"><dict>
 <key>NepTypePostHogKey</key><string>$(NEPTYPE_POSTHOG_KEY)</string>
 <key>NepTypePostHogHost</key><string>$(NEPTYPE_POSTHOG_HOST)</string>
+<key>NepTypeAppGroup</key><string>group.$(NEPTYPE_APP_BUNDLE_IDENTIFIER)</string>
 <key>CFBundleDisplayName</key><string>NepType</string>
 <key>UIApplicationSceneManifest</key><dict>
 <key>UIApplicationSupportsMultipleScenes</key><false/>
