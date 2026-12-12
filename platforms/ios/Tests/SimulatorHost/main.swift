@@ -252,7 +252,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         // Double space
         clear(); write("ma"); press("Space"); press("Space"); textIs("double_space_nepali_full_stop", first("ma") + "। ")
-        clear(); press("Switch language"); write("ok"); press("Space"); press("Space"); textIs("double_space_english_full_stop", "ok. ")
+        clear(); press("Switch language"); press("Switch language"); write("ok"); press("Space"); press("Space"); textIs("double_space_english_full_stop", "ok. ")
         check("language_english", find("Switch language")?.accessibilityValue == "English")
         press("Delete"); press("Delete"); textIs("english_delete", "ok"); press("Switch language")
 
@@ -392,7 +392,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         size(380)
 
         // Cursor controls
-        clear("ab"); press("Switch language"); press("Move cursor left"); press("x"); press("Move cursor right"); press("y"); textIs("cursor_buttons", "axby")
+        clear("ab"); press("Switch language"); press("Switch language"); press("Move cursor left"); press("x"); press("Move cursor right"); press("y"); textIs("cursor_buttons", "axby")
         clear("a🙂b"); press("Move cursor left"); press("Move cursor left"); press("x"); textIs("cursor_crosses_emoji", "ax🙂b")
         clear("aकिब"); press("Move cursor left"); press("Move cursor left"); press("x"); textIs("cursor_crosses_devanagari", "axकिब")
         (keyboard.testEditor as? ViewEditor)?.hideContext = true
@@ -405,38 +405,36 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         // All Nepali
         func mode(in root: UIView = keyboard.view) -> UIButton? { descendants(root).first { $0.accessibilityIdentifier == "typing-mode" } as? UIButton }
+        func language(in root: UIView = keyboard.view) -> String? { find("Switch language", in: root)?.accessibilityValue }
         clear(); check("mode_starts_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && !(mode()?.isHidden ?? true))
+        check("mode_label_not_a_control", mode()?.isUserInteractionEnabled == false)
         press("All Nepali"); check("all_nepali_on", command("All Nepali")?.1.state == .on && command("Nepali + EN")?.1.state == .off)
         check("all_nepali_named_in_bar", mode()?.accessibilityValue == "All Nepali")
         var session = InputSession(); session.setLanguage(.allNepali); _ = session.append("office")
         write("office"); check("mode_hidden_while_suggesting", mode()?.isHidden == true)
         press("Space"); textIs("all_nepali_space", (session.candidates.first ?? "") + " ")
-        press("Switch language"); check("all_nepali_to_english", find("Switch language")?.accessibilityValue == "English")
-        press("Switch language"); check("english_back_to_all_nepali", find("Switch language")?.accessibilityValue == "All Nepali")
+        // The language key steps Nepali + EN -> All Nepali -> English -> Nepali + EN.
+        press("Switch language"); check("all_nepali_to_english", language() == "English" && mode()?.accessibilityValue == "English")
+        press("Switch language"); check("english_to_nepali_en", language() == "Nepali + EN" && mode()?.accessibilityValue == "Nepali + EN")
+        press("Switch language"); check("nepali_en_to_all_nepali", language() == "All Nepali" && mode()?.accessibilityValue == "All Nepali")
         // A new keyboard (iOS reloads it often) starts in the mode last picked.
         let reloaded = KeyboardViewController(); reloaded.loadViewIfNeeded()
-        check("all_nepali_survives_reload", find("Switch language", in: reloaded.view)?.accessibilityValue == "All Nepali")
-        // The mode name in the empty bar switches with one tap.
-        clear(); mode()?.sendActions(for: .touchUpInside)
-        check("bar_tap_switches_to_nepali_en", find("Switch language")?.accessibilityValue == "Nepali + EN" && mode()?.accessibilityValue == "Nepali + EN")
-        let reloadedAgain = KeyboardViewController(); reloadedAgain.loadViewIfNeeded()
-        check("nepali_en_survives_reload", find("Switch language", in: reloadedAgain.view)?.accessibilityValue == "Nepali + EN")
-        mode()?.sendActions(for: .touchUpInside); check("bar_tap_switches_to_all_nepali", mode()?.accessibilityValue == "All Nepali")
+        check("all_nepali_survives_reload", language(in: reloaded.view) == "All Nepali")
         size(440); capture("neptype-native-keyboard-typing-mode.png"); size(380)
         press("Switch language"); check("bar_names_english", mode()?.accessibilityValue == "English")
-        // Issue #19: English, once picked, survives a reload; the key still returns to the saved mode.
+        // Issue #19: English, once picked, survives a reload, and the key moves on to Nepali + EN.
         let reloadedEnglish = KeyboardViewController(); reloadedEnglish.loadViewIfNeeded()
-        check("english_survives_reload", find("Switch language", in: reloadedEnglish.view)?.accessibilityValue == "English")
+        check("english_survives_reload", language(in: reloadedEnglish.view) == "English")
         find("Switch language", in: reloadedEnglish.view)?.sendActions(for: .touchUpInside)
-        check("reloaded_english_returns_to_saved_mode", find("Switch language", in: reloadedEnglish.view)?.accessibilityValue == "All Nepali")
+        check("reloaded_english_steps_to_nepali_en", language(in: reloadedEnglish.view) == "Nepali + EN")
         let reloadedNepali = KeyboardViewController(); reloadedNepali.loadViewIfNeeded()
-        check("leaving_english_survives_reload", find("Switch language", in: reloadedNepali.view)?.accessibilityValue == "All Nepali")
+        check("leaving_english_survives_reload", language(in: reloadedNepali.view) == "Nepali + EN")
         reloadedNepali.testLiteralField = true; reloadedNepali.textDidChange(nil)
         let afterLiteral = KeyboardViewController(); afterLiteral.loadViewIfNeeded()
-        check("literal_field_keeps_saved_language", find("Switch language", in: afterLiteral.view)?.accessibilityValue == "All Nepali")
+        check("literal_field_keeps_saved_language", language(in: afterLiteral.view) == "Nepali + EN")
         // This keyboard is still in English from before the reloads.
         check("open_keyboard_still_english", mode()?.accessibilityValue == "English")
-        mode()?.sendActions(for: .touchUpInside); check("bar_english_returns_to_saved_mode", mode()?.accessibilityValue == "All Nepali")
+        press("All Nepali"); check("menu_english_to_all_nepali", mode()?.accessibilityValue == "All Nepali")
         press("Nepali + EN"); check("menu_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN")
 
         // Speed: full cost of each tap, including layout and drawing commit.

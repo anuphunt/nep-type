@@ -827,27 +827,18 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     // MARK: - Language
 
+    /** The language key steps through Nepali + EN, All Nepali and English, then back. */
     override fun onLanguageTap() {
         if (literalField) return
         commitAccepted(keepContext = false)
-        chooseLanguage(if (session.language == TypingLanguage.ENGLISH) savedNepaliMode else TypingLanguage.ENGLISH)
-        updateKeyboard()
-        announce(modeName(session.language))
+        when (session.language) {
+            TypingLanguage.NEPALI -> setNepaliMode(TypingLanguage.ALL_NEPALI)
+            TypingLanguage.ALL_NEPALI -> { chooseLanguage(TypingLanguage.ENGLISH); updateKeyboard(); announce(modeName(TypingLanguage.ENGLISH)) }
+            TypingLanguage.ENGLISH -> setNepaliMode(TypingLanguage.NEPALI)
+        }
     }
 
     override fun onLanguageHold() = showOptions()
-
-    /** The mode name in the empty bar: English goes back to the saved Nepali mode; otherwise it swaps the two. */
-    override fun onModeTap() {
-        if (literalField || session.isComposing) return
-        if (session.language == TypingLanguage.ENGLISH) {
-            chooseLanguage(savedNepaliMode)
-            updateKeyboard()
-            announce(modeName(session.language))
-        } else {
-            setNepaliMode(if (session.language == TypingLanguage.ALL_NEPALI) TypingLanguage.NEPALI else TypingLanguage.ALL_NEPALI)
-        }
-    }
 
     /** Picks Nepali + EN or All Nepali and keeps it across apps and keyboard restarts. */
     private fun setNepaliMode(mode: TypingLanguage) {

@@ -57,7 +57,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onCursorEnd()
         fun onPrediction(value: String)
         fun onSwipePredictions(direction: Int)
-        fun onModeTap()
         fun onMoreTap()
         fun onLanguageTap()
         fun onLanguageHold()
@@ -219,17 +218,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val radius = context.dpf(5f)
         text.typeface = Typeface.DEFAULT
         if (predictions.isEmpty()) {
-            // The typing mode, tap to switch.
+            // Names the typing mode only: the language key is the one control that changes it.
             text.textSize = context.dpf(16f)
             text.color = if (modeEnabled) colors.secondaryText else colors.divider
-            val iconSize = context.dpf(13f)
             val textWidth = text.measureText(modeTitle)
-            val total = textWidth + context.dpf(6f) + iconSize
             val cx = predictionsArea.centerX()
-            val left = cx - total / 2
-            modeRect.set(left - context.dpf(16f), 0f, left + total + context.dpf(22f), barHeight)
-            canvas.drawText(modeTitle, left + textWidth / 2, baseline(predictionsArea), text)
-            IconPainter.draw(canvas, Icon.SWAP, RectF(left + textWidth + context.dpf(6f), 0f, left + total, barHeight), iconSize, text.color)
+            modeRect.set(cx - textWidth / 2 - context.dpf(16f), 0f, cx + textWidth / 2 + context.dpf(16f), barHeight)
+            canvas.drawText(modeTitle, cx, baseline(predictionsArea), text)
         } else {
             modeRect.setEmpty()
             for ((i, rect) in predictionCells.withIndex()) {
@@ -454,7 +449,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 }
             }
             moreVisible && moreRect.contains(x, 1f) -> barTarget = 2
-            predictions.isEmpty() && modeRect.contains(x, 1f) -> barTarget = 3
             predictionsArea.contains(x, 1f) -> {
                 barTarget = 4
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
@@ -471,7 +465,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         when (barTarget) {
             1 -> if (!languageHeld && languageRect.contains(x, 1f) && languageEnabled) listener?.onLanguageTap()
             2 -> if (moreRect.contains(x, 1f)) listener?.onMoreTap()
-            3 -> if (modeRect.contains(x, 1f) && modeEnabled) listener?.onModeTap()
             4 -> {
                 if (abs(swipe) > context.dpf(30f)) { listener?.onSwipePredictions(if (swipe < 0) 1 else -1); return }
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
@@ -492,7 +485,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun nodes(): List<Node> {
         val list = ArrayList<Node>()
         if (!barHidden) {
-            if (predictions.isEmpty()) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle") { if (modeEnabled) listener?.onModeTap() }
+            if (predictions.isEmpty()) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle") {}
             for ((i, p) in predictions.withIndex()) {
                 val label = (if (p.original) "Keep ${p.value}" else "Choose ${p.value}") + if (p.selected) ", selected" else ""
                 list += Node.Bar(RectF(predictionCells[i]), label) { listener?.onPrediction(p.value) }
