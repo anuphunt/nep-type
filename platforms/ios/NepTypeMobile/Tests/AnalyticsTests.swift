@@ -31,7 +31,8 @@ enum AnalyticsTests {
         let text = "private typing नमस्ते email@example.com"
         let hostile: [String: Any] = ["text": text, "clipboard": text, "$set": ["email": text],
                                     "$device_id": text, "$session_id": text, "mode": text,
-                                    "choice_kind": text, "content_origin": text,
+                                    "choice_kind": text, "choice_rank": text, "choice_changed": text, "content_origin": text,
+                                    "source": text, "keyboard_enabled": text,
                                     "app_version": text, "app_build": "3", "is_test": true]
         let safe = AppAnalytics.sanitized(event: AppAnalytics.Event.outputCopied.rawValue, properties: hostile)!
         precondition(!String(describing: safe).contains(text))
@@ -43,9 +44,82 @@ enum AnalyticsTests {
             properties: ["crash_count": 2, "hang_count": -1, "stack_trace": text, "latency_bucket": text])!
         precondition(health["crash_count"] as? Int == 2 && health["hang_count"] == nil)
         precondition(health["stack_trace"] == nil && health["latency_bucket"] == nil)
+        precondition(safe["choice_rank"] == nil && safe["choice_changed"] == nil)
+        let tap = AppAnalytics.sanitized(event: AppAnalytics.Event.suggestionSelected.rawValue,
+            properties: ["choice_kind": "suggestion", "choice_rank": "second", "choice_changed": true])!
+        precondition(tap["choice_rank"] as? String == "second" && tap["choice_changed"] as? Bool == true)
+        precondition(AppAnalytics.ChoiceRank(index: 0) == .first && AppAnalytics.ChoiceRank(index: 2) == .third)
+        precondition(AppAnalytics.ChoiceRank(index: 7) == .fourthPlus && AppAnalytics.ChoiceRank(index: nil) == .original)
+        // Word counts: one number per send, and nothing while analytics is off.
+        events.removeAll()
+        for _ in 0..<7 { analytics.wordFinished() }
+        analytics.backgrounded()
+        var words = events.filter { $0.0 == AppAnalytics.Event.wordsTyped.rawValue }
+        precondition(words.count == 1 && words[0].1["word_count"] as? Int == 7)
+        analytics.backgrounded()
+        precondition(events.filter { $0.0 == AppAnalytics.Event.wordsTyped.rawValue }.count == 1)
+        analytics.wordFinished(); analytics.wordFinished()
+        analytics.becameActive()
+        words = events.filter { $0.0 == AppAnalytics.Event.wordsTyped.rawValue }
+        precondition(words.count == 2 && words[1].1["word_count"] as? Int == 2)
+        analytics.wordFinished()
+        analytics.setEnabled(false)
+        analytics.wordFinished()
+        analytics.setEnabled(true)
+        precondition(events.filter { $0.0 == AppAnalytics.Event.wordsTyped.rawValue }.count == 2)
+        let wordEvent = AppAnalytics.sanitized(event: AppAnalytics.Event.wordsTyped.rawValue,
+            properties: ["word_count": 12, "words": text, "text": text])!
+        precondition(wordEvent["word_count"] as? Int == 12 && !String(describing: wordEvent).contains(text))
+        precondition(AppAnalytics.sanitized(event: AppAnalytics.Event.wordsTyped.rawValue, properties: ["word_count": -4])!["word_count"] == nil)
+        // Setup funnel and status: enum and boolean values only.
+        precondition(safe["source"] == nil && safe["keyboard_enabled"] == nil)
+        for source in AppAnalytics.AcquisitionSource.allCases {
+            let answer = AppAnalytics.sanitized(event: AppAnalytics.Event.acquisitionSource.rawValue, properties: ["source": source.rawValue])!
+            precondition(answer["source"] as? String == source.rawValue)
+        }
+        precondition(AppAnalytics.AcquisitionSource.allCases.map(\.rawValue) == ["friend_family", "facebook", "tiktok", "youtube", "instagram", "search", "app_store", "other"])
+        for rejected: Any in ["Facebook", "reddit", "", 3, true, ["facebook"]] {
+            precondition(AppAnalytics.sanitized(event: AppAnalytics.Event.acquisitionSource.rawValue, properties: ["source": rejected])!["source"] == nil)
+        }
+        for value in [true, false] {
+            let status = AppAnalytics.sanitized(event: AppAnalytics.Event.keyboardStatus.rawValue, properties: ["keyboard_enabled": value, "keyboards": 4])!
+            precondition(status["keyboard_enabled"] as? Bool == value && status["keyboards"] == nil)
+        }
+        for rejected: Any in ["true", "yes", 1, 0] {
+            precondition(AppAnalytics.sanitized(event: AppAnalytics.Event.keyboardStatus.rawValue, properties: ["keyboard_enabled": rejected])!["keyboard_enabled"] == nil)
+        }
+        let newEvents: [(AppAnalytics.Event, String)] = [
+            (.practiceBlockedNotEnabled, "neptype_ios_practice_blocked_not_enabled"), (.practiceOtherKeyboard, "neptype_ios_practice_other_keyboard"),
+            (.practiceLeft, "neptype_ios_practice_left"), (.acquisitionSource, "neptype_ios_acquisition_source"),
+            (.setupResumeShown, "neptype_ios_setup_resume_shown"), (.setupResumeAccepted, "neptype_ios_setup_resume_accepted"),
+            (.keyboardStatus, "neptype_ios_keyboard_status"), (.wordsTyped, "neptype_ios_words_typed")]
+        for (event, name) in newEvents { precondition(event.rawValue == name && AppAnalytics.sanitized(event: name, properties: [:]) != nil) }
+        precondition(AppAnalytics.sanitized(event: "neptype_ios_practice_failed", properties: [:]) == nil)
+
+        // The status event fires once per UTC day and carries only the boolean.
+        events.removeAll()
+        analytics.keyboardStatus(enabled: false)
+        analytics.keyboardStatus(enabled: true)
+        var statuses = events.filter { $0.0 == AppAnalytics.Event.keyboardStatus.rawValue }
+        precondition(statuses.count == 1 && statuses[0].1["keyboard_enabled"] as? Bool == false)
+        precondition(statuses[0].1["is_test"] as? Bool == true)
+        date = date.addingTimeInterval(86_400)
+        analytics.keyboardStatus(enabled: true)
+        statuses = events.filter { $0.0 == AppAnalytics.Event.keyboardStatus.rawValue }
+        precondition(statuses.count == 2 && statuses[1].1["keyboard_enabled"] as? Bool == true)
+        analytics.capture(.acquisitionSource, source: .tiktok)
+        precondition(events.last?.0 == AppAnalytics.Event.acquisitionSource.rawValue && events.last?.1["source"] as? String == "tiktok")
+        analytics.setEnabled(false)
+        date = date.addingTimeInterval(86_400)
+        let beforeOptOut = events.count
+        analytics.keyboardStatus(enabled: true)
+        analytics.capture(.acquisitionSource, source: .facebook)
+        precondition(events.count == beforeOptOut)
+        analytics.setEnabled(true)
+
         for event in AppAnalytics.Event.allCases {
             precondition(AppAnalytics.sanitized(event: event.rawValue, properties: ["mode": "all_nepali", "choice_kind": "original", "content_origin": "edited"]) != nil)
         }
-        print("Analytics checks passed: edit throttling, UTC rollover, persistent opt-out, example exclusion, property redaction, automatic-event rejection.")
+        print("Analytics checks passed: edit throttling, UTC rollover, persistent opt-out, example exclusion, property redaction, automatic-event rejection, setup-funnel enums, daily keyboard status.")
     }
 }

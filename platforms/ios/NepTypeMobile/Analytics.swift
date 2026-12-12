@@ -28,13 +28,35 @@ final class AppAnalytics {
         case conversionMeasured = "neptype_ios_conversion_measured"
         case diagnosticReceived = "neptype_ios_diagnostic_received"
         case exitHealthReceived = "neptype_ios_exit_health_received"
+        case practiceBlockedNotEnabled = "neptype_ios_practice_blocked_not_enabled"
+        case practiceOtherKeyboard = "neptype_ios_practice_other_keyboard"
+        case practiceLeft = "neptype_ios_practice_left"
+        case acquisitionSource = "neptype_ios_acquisition_source"
+        case setupResumeShown = "neptype_ios_setup_resume_shown"
+        case setupResumeAccepted = "neptype_ios_setup_resume_accepted"
+        case keyboardStatus = "neptype_ios_keyboard_status"
+        case wordsTyped = "neptype_ios_words_typed"
     }
     enum Mode: String { case mixed = "nepali_en", allNepali = "all_nepali" }
     enum Choice: String { case original, suggestion }
+    /// Position of the tapped choice in the engine's ordered list; never the word itself.
+    enum ChoiceRank: String {
+        case first, second, third, fourthPlus = "fourth_plus", original
+        init(index: Int?) {
+            switch index { case 0?: self = .first; case 1?: self = .second; case 2?: self = .third
+            case .some: self = .fourthPlus; case nil: self = .original }
+        }
+    }
     enum ContentOrigin: String { case example, edited }
+    /// The one-tap answer to "How did you hear about NepType?". Skipping sends nothing.
+    enum AcquisitionSource: String, CaseIterable {
+        case friendFamily = "friend_family", facebook, tiktok, youtube, instagram, search, appStore = "app_store", other
+    }
 
     static let shared = AppAnalytics()
     private static let preferenceKey = "neptype.usageAnalyticsEnabled"
+    private static let keyboardStatusDayKey = "neptype.analytics.keyboardStatusDay"
+    private static let pendingWordsKey = "neptype.analytics.pendingWords"
     private let defaults: UserDefaults
     private let now: () -> Date
     private var send: ((String, [String: Any]) -> Void)?
@@ -88,6 +110,7 @@ final class AppAnalytics {
 
     func setEnabled(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.preferenceKey)
+        if !enabled { defaults.removeObject(forKey: Self.pendingWordsKey) }
         activityDay = nil
         padDay = nil
         if enabled {
@@ -110,9 +133,26 @@ final class AppAnalytics {
         activityDay = utcDay
         padDay = nil
         capture(.appOpened)
+        flushWords()
+    }
+
+    /// Counts one finished word in the typing pad. Only the number is kept; never the word.
+    func wordFinished() {
+        guard isEnabled, send != nil else { return }
+        defaults.set(min((defaults.object(forKey: Self.pendingWordsKey) as? Int ?? 0) + 1, 100_000), forKey: Self.pendingWordsKey)
+    }
+
+    /// Sends the words finished since the last send as one number, so the share of words
+    /// that needed a non-first suggestion can be measured without any text leaving the phone.
+    func flushWords() {
+        let pending = defaults.object(forKey: Self.pendingWordsKey) as? Int ?? 0
+        defaults.removeObject(forKey: Self.pendingWordsKey)
+        guard pending > 0, isEnabled, send != nil else { return }
+        capture(.wordsTyped, measurements: ["word_count": pending])
     }
 
     func backgrounded() {
+        flushWords()
         #if !NEPTYPE_CONTAINER_TEST
         if isEnabled, sdkStarted { PostHogSDK.shared.flush() }
         #endif
@@ -127,7 +167,14 @@ final class AppAnalytics {
         capture(.padUsed, mode: mode)
     }
 
-    func capture(_ event: Event, mode: Mode? = nil, choice: Choice? = nil, origin: ContentOrigin? = nil, measurements: [String:Int] = [:], latencyBucket: String? = nil) {
+    /// One yes/no per UTC day: whether this app can see its keyboard turned on.
+    func keyboardStatus(enabled: Bool) {
+        guard isEnabled, send != nil, defaults.object(forKey: Self.keyboardStatusDayKey) as? Int != utcDay else { return }
+        defaults.set(utcDay, forKey: Self.keyboardStatusDayKey)
+        capture(.keyboardStatus, keyboardEnabled: enabled)
+    }
+
+    func capture(_ event: Event, mode: Mode? = nil, choice: Choice? = nil, rank: ChoiceRank? = nil, changed: Bool? = nil, origin: ContentOrigin? = nil, source: AcquisitionSource? = nil, keyboardEnabled: Bool? = nil, measurements: [String:Int] = [:], latencyBucket: String? = nil) {
         guard isEnabled, let send else { return }
         if event != .appOpened { ensureActiveDay() }
         var properties: [String: Any] = [
@@ -142,12 +189,16 @@ final class AppAnalytics {
         #endif
         if let mode { properties["mode"] = mode.rawValue }
         if let choice { properties["choice_kind"] = choice.rawValue }
+        if let rank { properties["choice_rank"] = rank.rawValue }
+        if let changed { properties["choice_changed"] = changed }
         if let origin { properties["content_origin"] = origin.rawValue }
+        if let source { properties["source"] = source.rawValue }
+        if let keyboardEnabled { properties["keyboard_enabled"] = keyboardEnabled }
         for (key,value) in measurements where Self.measurementKeys.contains(key) && (0...1_000_000_000).contains(value) { properties[key] = value }
         if let latencyBucket { properties["latency_bucket"] = latencyBucket }
         send(event.rawValue, properties)
     }
-    private static let measurementKeys: Set<String> = ["crash_count","hang_count","normal_exits","crash_exits","watchdog_exits","memory_exits"]
+    private static let measurementKeys: Set<String> = ["crash_count","hang_count","normal_exits","crash_exits","watchdog_exits","memory_exits","word_count"]
     func conversionCompleted(milliseconds: Double) {
         guard milliseconds.isFinite, milliseconds >= 0 else { return }
         conversionCount += 1
@@ -179,7 +230,11 @@ final class AppAnalytics {
         safe["is_test"] = properties["is_test"] as? Bool ?? true
         if let value = properties["mode"] as? String, Mode(rawValue: value) != nil { safe["mode"] = value }
         if let value = properties["choice_kind"] as? String, Choice(rawValue: value) != nil { safe["choice_kind"] = value }
+        if let value = properties["choice_rank"] as? String, ChoiceRank(rawValue: value) != nil { safe["choice_rank"] = value }
+        if let value = properties["choice_changed"] as? Bool { safe["choice_changed"] = value }
         if let value = properties["content_origin"] as? String, ContentOrigin(rawValue: value) != nil { safe["content_origin"] = value }
+        if let value = properties["source"] as? String, AcquisitionSource(rawValue: value) != nil { safe["source"] = value }
+        if let value = properties["keyboard_enabled"] as? Bool { safe["keyboard_enabled"] = value }
         if let value = properties["latency_bucket"] as? String, ["under_16ms","16_to_49ms","50_to_149ms","150ms_plus"].contains(value) { safe["latency_bucket"] = value }
         for key in measurementKeys {
             if let value = properties[key] as? Int, (0...1_000_000_000).contains(value) { safe[key] = value }

@@ -79,11 +79,17 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private var points: CGFloat = 18
     private var work: DispatchWorkItem?
     private var userEditedPad = false
+    private var lastPadLength = 0
+    /// App-open prompts (resume setup, how did you hear). Off in layout tests.
+    private let openPrompts: Bool
+    private var launchHandled = false
+    private var backgroundedAt: Date?
     private var analyticsMode: AppAnalytics.Mode { mode.selectedSegmentIndex == 0 ? .mixed : .allNepali }
 
-    init(setupDefaults: UserDefaults = .standard, keyboardSetup: KeyboardSetup? = nil) {
+    init(setupDefaults: UserDefaults = .standard, keyboardSetup: KeyboardSetup? = nil, openPrompts: Bool = true) {
         self.setupDefaults = setupDefaults
         self.keyboardSetup = keyboardSetup ?? KeyboardSetup(defaults: setupDefaults)
+        self.openPrompts = openPrompts
         #if NEPTYPE_CONTAINER_TEST
         experience = LocalExperience(defaults: setupDefaults, persistent: false)
         #else
@@ -95,11 +101,16 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         setupDefaults = .standard
         keyboardSetup = KeyboardSetup()
         experience = LocalExperience()
+        openPrompts = true
         super.init(coder: coder)
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if !launchHandled {
+            launchHandled = true
+            appOpened()
+        }
         guard !setupDefaults.bool(forKey: Self.setupPresentedKey), presentedViewController == nil else { return }
         showKeyboardSetup()
     }
@@ -136,10 +147,11 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         mode.addTarget(self, action: #selector(modeChanged), for: .valueChanged)
         let help = icon("gearshape", label: "Settings and help", action: #selector(showHelp))
         help.accessibilityIdentifier = "typing-help"
-        let share = icon("square.and.arrow.up", label: "Share output", action: #selector(shareOutput(_:)))
-        shareButton = share
+        let share = actionButton("Share", symbol: "square.and.arrow.up", prominent: false)
+        share.accessibilityLabel = "Share output"
         share.accessibilityIdentifier = "share-output"
-        share.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 17, weight: .regular), forImageIn: .normal)
+        share.addTarget(self, action: #selector(shareOutput(_:)), for: .touchUpInside)
+        shareButton = share
         let toolbar = row([brand, UIView(), mode, help], spacing: 8)
         toolbar.accessibilityIdentifier = "typing-toolbar"
         toolbar.heightAnchor.constraint(equalToConstant: 44).isActive = true
@@ -222,22 +234,20 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         output.accessibilityLabel = "Nepali output"
         output.accessibilityIdentifier = "nepali-output"
         output.heightAnchor.constraint(greaterThanOrEqualToConstant: 114).isActive = true
-        copy.setImage(UIImage(systemName: "doc.on.doc"), for: .normal)
-        copy.tintColor = Graphite.muted
+        copy.configuration = actionStyle("Copy", symbol: "doc.on.doc", prominent: true)
+        styleAction(copy)
         copy.accessibilityLabel = "Copy text"
         copy.accessibilityIdentifier = "copy-output"
-        copy.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        copy.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        copy.contentHorizontalAlignment = .center
-        copy.contentVerticalAlignment = .center
-        copy.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 17, weight: .regular), forImageIn: .normal)
         copy.addTarget(self, action: #selector(copyText), for: .touchUpInside)
         status.font = .preferredFont(forTextStyle: .caption1)
         status.textColor = Graphite.muted
         status.accessibilityIdentifier = "status"
         status.isHidden = true
-        // Share sits next to Copy: both act on the Nepali text.
-        let result = panel(output, heading: "नेपाली", action: row([share, copy], spacing: 0), feedback: status)
+        // Labelled Share and Copy sit in the Nepali panel's header: both act on that text,
+        // and the header adds no height, so the pad still fits above the keyboard.
+        let actions = row([share, copy], spacing: 8)
+        actions.accessibilityIdentifier = "output-actions"
+        let result = panel(output, heading: "नेपाली", action: actions, feedback: status)
         let content = UIStackView(arrangedSubviews: [source, result])
         content.accessibilityIdentifier = "document-stack"
         content.axis = .vertical
@@ -304,6 +314,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         updateSetupBanner()
         // Settings can also be opened from help, with no setup sheet to return to.
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(willEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
         applyFonts()
         input.text = ""
         composer.setSource(input.text)
@@ -313,6 +325,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             mode.selectedSegmentIndex = composer.state.language == .allNepali ? 1 : 0
             userEditedPad = true
         }
+        lastPadLength = (input.text as NSString).length
         inputHint.isHidden = !input.text.isEmpty
         refresh()
     }
@@ -361,14 +374,45 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         button.addTarget(self, action: action, for: .touchUpInside)
         return button
     }
-    private func panel(_ text: UITextView, heading: String, action: UIView, feedback: UILabel? = nil) -> UIView {
+    private func actionStyle(_ title: String, symbol: String, prominent: Bool) -> UIButton.Configuration {
+        var style = prominent ? UIButton.Configuration.filled() : UIButton.Configuration.gray()
+        style.title = title
+        style.image = UIImage(systemName: symbol)
+        style.imagePadding = 6
+        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+        style.baseBackgroundColor = prominent ? Graphite.accent : Graphite.line
+        style.baseForegroundColor = prominent ? Graphite.onAccent : Graphite.ink
+        style.cornerStyle = .capsule
+        style.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
+        style.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var changed = attributes
+            changed.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 16, weight: .semibold), maximumPointSize: 21)
+            return changed
+        }
+        return style
+    }
+    private func styleAction(_ button: UIButton) {
+        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
+    private func actionButton(_ title: String, symbol: String, prominent: Bool) -> UIButton {
+        let button = UIButton(configuration: actionStyle(title, symbol: symbol, prominent: prominent))
+        styleAction(button)
+        return button
+    }
+    private func setCopyFeedback(_ copied: Bool) {
+        copy.configuration?.title = copied ? "Copied" : "Copy"
+        copy.configuration?.image = UIImage(systemName: copied ? "checkmark" : "doc.on.doc")
+        copy.accessibilityValue = copied ? "Copied" : nil
+    }
+    private func panel(_ text: UITextView, heading: String, action: UIView?, feedback: UILabel? = nil) -> UIView {
         let title = label(heading, size: 12)
         title.numberOfLines = 1
         title.adjustsFontSizeToFitWidth = true
         title.minimumScaleFactor = 0.8
         var views: [UIView] = [title, UIView()]
         if let feedback { views.append(feedback) }
-        views.append(action)
+        if let action { views.append(action) }
         let header = row(views, spacing: 8)
         header.heightAnchor.constraint(equalToConstant: 44).isActive = true
         header.isLayoutMarginsRelativeArrangement = true
@@ -398,9 +442,22 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         guard !syncing, textView === input else { return }
         userEditedPad = true
         if !input.text.isEmpty { AppAnalytics.shared.usedPad(mode: analyticsMode) }
+        countFinishedWord()
         composer.setSource(input.text)
         scheduleDraftSave()
         refresh()
+    }
+    /// One count when a space or punctuation mark is typed straight after a letter.
+    private func countFinishedWord() {
+        let text = input.text as NSString
+        defer { lastPadLength = text.length }
+        let caret = input.selectedRange.location
+        guard text.length == lastPadLength + 1, caret >= 2, caret <= text.length else { return }
+        let typed = text.substring(with: NSRange(location: caret - 1, length: 1))
+        let before = text.substring(with: NSRange(location: caret - 2, length: 1))
+        guard typed.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)) != nil,
+              before.rangeOfCharacter(from: .letters) != nil else { return }
+        AppAnalytics.shared.wordFinished()
     }
     func textViewDidChangeSelection(_ textView: UITextView) {
         guard !syncing, textView === input else { return }
@@ -418,8 +475,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let current = generation
         work?.cancel()
         copyGeneration &+= 1
-        copy.setImage(UIImage(systemName: "doc.on.doc"), for: .normal)
-        copy.accessibilityValue = nil
+        setCopyFeedback(false)
         copy.isEnabled = false
         shareButton?.isEnabled = false
         for view in candidates.arrangedSubviews { candidates.removeArrangedSubview(view); view.removeFromSuperview() }
@@ -468,8 +524,11 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                             self.experience.remember(token.text, value: value, candidates: baseChoices + [token.text])
                             self.composer.setPreferredSpellings(self.experience.spellings)
                             self.scheduleDraftSave()
+                            let isOriginal = value == token.text
                             AppAnalytics.shared.capture(.suggestionSelected, mode: self.analyticsMode,
-                                                        choice: value == token.text ? .original : .suggestion)
+                                                        choice: isOriginal ? .original : .suggestion,
+                                                        rank: AppAnalytics.ChoiceRank(index: isOriginal ? nil : alternatives.firstIndex(of: value)),
+                                                        changed: value != selected)
                             self.refresh()
                         }, for: .touchUpInside)
                         self.candidates.addArrangedSubview(button)
@@ -485,6 +544,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         syncing = true
         input.text = ""
         composer.setSource("")
+        lastPadLength = 0
         draftSave?.cancel()
         if !experience.clearDraft() { status.text = "Draft could not be deleted. Try Clear again."; status.isHidden = false }
         syncing = false
@@ -514,16 +574,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         if keyboardSetup.shouldPromptAfterCopy() { showCopyPrompt() }
         copyGeneration &+= 1
         let current = copyGeneration
-        copy.setImage(UIImage(systemName: "checkmark"), for: .normal)
-        copy.accessibilityValue = "Copied"
-        status.text = "Copied"
-        status.isHidden = false
+        setCopyFeedback(true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
             guard let self, self.copyGeneration == current else { return }
-            self.copy.setImage(UIImage(systemName: "doc.on.doc"), for: .normal)
-            self.copy.accessibilityValue = nil
-            self.status.text = nil
-            self.status.isHidden = true
+            self.setCopyFeedback(false)
         }
     }
     @objc private func showKeyboardSetup() {
@@ -531,8 +585,19 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         view.endEditing(true)
         AppAnalytics.shared.capture(.setupGuideOpened)
         hideCopyPrompt()
+        var guideRef: KeyboardSetupViewController?
         let guide = KeyboardSetupViewController(setup: keyboardSetup, openSettings: { [weak self] in self?.openSettings() },
-                                                onChange: { [weak self] in self?.updateSetupBanner() })
+                                                onChange: { [weak self] in self?.updateSetupBanner() },
+                                                onDismiss: { [weak self] in
+            // Ask how they heard right after a finished setup, unless the
+            // review prompt was just shown; then the next open asks instead.
+            guard let self, self.openPrompts, self.keyboardSetup.state == .done, guideRef?.reviewRequested != true else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self, self.presentedViewController == nil, self.keyboardSetup.claimSurvey() else { return }
+                self.showSurvey()
+            }
+        })
+        guideRef = guide
         present(guide, animated: true)
         // This records that the guide was shown, never that the keyboard was enabled.
         setupDefaults.set(true, forKey: Self.setupPresentedKey)
@@ -542,8 +607,49 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self else { return }
             _ = self.keyboardSetup.returnedFromSettings()
+            // Once per UTC day; the count is only read when the event will be sent.
+            AppAnalytics.shared.keyboardStatus(enabled: self.keyboardSetup.keyboardDetected)
             self.updateSetupBanner()
         }
+    }
+    @objc private func enteredBackground() { backgroundedAt = Date() }
+    /// A return after a real break counts as an app open; a trip to Settings does not.
+    @objc private func willEnterForeground() {
+        guard let away = backgroundedAt, Date().timeIntervalSince(away) >= 10 * 60 else { return }
+        appOpened()
+    }
+    private func appOpened() {
+        keyboardSetup.recordBaseline()
+        keyboardSetup.registerOpen()
+        guard openPrompts else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.offerOpenPrompt() }
+    }
+    /// At most one prompt per open: finishing setup first, then the one-time question.
+    private func offerOpenPrompt() {
+        guard view.window != nil, presentedViewController == nil else { return }
+        if keyboardSetup.claimResumeOffer() {
+            showResumeOffer()
+        } else if keyboardSetup.claimSurvey() {
+            showSurvey()
+        }
+    }
+    private func showResumeOffer() {
+        AppAnalytics.shared.capture(.setupResumeShown)
+        let alert = UIAlertController(title: "Finish setting up NepType?",
+                                      message: "You're a step away from typing Nepali in any app.", preferredStyle: .alert)
+        alert.view.accessibilityIdentifier = "setup-resume"
+        alert.addAction(UIAlertAction(title: "Not now", style: .cancel))
+        let resume = UIAlertAction(title: "Continue", style: .default) { [weak self] _ in
+            AppAnalytics.shared.capture(.setupResumeAccepted)
+            self?.showKeyboardSetup()
+        }
+        alert.addAction(resume)
+        alert.preferredAction = resume
+        present(alert, animated: true)
+    }
+    private func showSurvey() {
+        view.endEditing(true)
+        present(AcquisitionSurveyViewController(), animated: true)
     }
     /// The banner names the next step and goes away once setup is finished.
     private func updateSetupBanner() {
@@ -612,7 +718,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         analytics.accessibilityIdentifier = "usage-analytics"
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
         let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: Graphite.ink), UIView(), analytics], spacing: 12)
-        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, coarse conversion timing and numeric OS health reports with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard in other apps stays offline. Turn this off to stop collecting usage events.", size: 12)
+        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, whether the keyboard is turned on, how you heard about NepType if you answer, coarse conversion timing and numeric OS health reports with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard in other apps stays offline. Turn this off to stop collecting usage events.", size: 12)
         let setUp = SetupStyle.primary("Set up keyboard", nil, id: "help-keyboard-setup")
         setUp.addAction(UIAction { [weak self] _ in
             self?.presentedViewController?.dismiss(animated: true) { self?.showKeyboardSetup() }

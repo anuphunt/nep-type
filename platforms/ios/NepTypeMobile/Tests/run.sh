@@ -43,5 +43,5 @@ test -f "$result" || { echo "Host produced no result" >&2; exit 1; }
 cp "$result" "$project/NepTypeMobile/Tests/last-results.json"
 mkdir -p "$project/../../evidence/platforms"
 cp "$container/tmp/neptype-iphone-graphite.png" "$project/../../evidence/platforms/iphone.png"
-for shot in invite notseen practice done copyprompt settings; do cp "$container/tmp/neptype-setup-$shot.png" "$project/../../evidence/platforms/iphone-setup-$shot.png"; done
+for shot in invite notseen blocked demo practice done copyprompt settings; do cp "$container/tmp/neptype-setup-$shot.png" "$project/../../evidence/platforms/iphone-setup-$shot.png"; done
 python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); sys.exit(0 if r["passed"] else 1)' "$result"
