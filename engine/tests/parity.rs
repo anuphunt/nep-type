@@ -22,6 +22,12 @@ fn standalone_dictionary_behavior() {
 #[test]
 fn dictionary_integrity() {
     use sha2::{Digest, Sha256};
+    // The shipped container must carry the identity of the canonical pack and
+    // expose the same uncompressed length.
+    let source = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/data/neptype.source.pack")).unwrap();
+    assert_eq!(&Sha256::digest(&source[40..])[..], &source[8..40]);
     let data = neptype_engine::dictionary::PACK;
-    assert_eq!(&Sha256::digest(&data[40..])[..], &data[8..40]);
+    assert_eq!(&data[8..40], &source[8..40]);
+    let header = neptype_engine::packed::header(data).expect("valid container");
+    assert_eq!(header.raw_len, source.len());
 }

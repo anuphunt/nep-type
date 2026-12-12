@@ -1,28 +1,33 @@
+use crate::packed::{self, Packed, Section};
 use serde::Deserialize;
 use std::{
     collections::{HashMap, HashSet},
     sync::OnceLock,
 };
 
-/// The dictionary pack. It is embedded unless the build has `external-pack`: Android maps
-/// it from the app's install-time asset pack ([`load_pack`]) and Apple builds map the one
-/// copy shipped in the app bundle ([`load_pack_file`]), so it is not repeated in every
-/// executable that links the engine.
+/// The dictionary pack container. It is embedded unless the build has `external-pack`:
+/// Android maps the container from the app's install-time asset pack ([`load_pack`]) and
+/// Apple builds map the one copy shipped in the app bundle ([`load_pack_file`]), so it is
+/// not repeated in every executable that links the engine.
 #[cfg(not(feature = "external-pack"))]
 pub static PACK: &[u8] = include_bytes!("../data/neptype.pack");
 #[cfg(feature = "external-pack")]
 static LOADED: OnceLock<&'static [u8]> = OnceLock::new();
-/// The pack's bytes. With `external-pack` this panics until the pack has been loaded.
+/// The pack container's bytes. With `external-pack` this panics until the pack has been
+/// loaded.
 pub fn pack() -> &'static [u8] {
     #[cfg(not(feature = "external-pack"))]
     return PACK;
     #[cfg(feature = "external-pack")]
     return LOADED.get().copied().expect("Dictionary pack not loaded");
 }
-/// Whether `data` is exactly the pack named by the embedded manifest: its size, schema
-/// marker and fingerprint. The fingerprint is a hash of the pack's sources, written into
-/// bytes 8..40; the file itself is covered by the APK or app bundle signature, so the
-/// whole pack is not rehashed on every keyboard start.
+fn packed() -> &'static Packed {
+    packed::packed_from_static(pack())
+}
+/// Whether `data` is a valid container carrying the identity named by the embedded
+/// manifest. The fingerprint is a hash of the sources written into the container's
+/// identity bytes; the file itself is covered by the APK or app bundle signature, so the
+/// chunks are not rehashed on every keyboard start.
 pub fn pack_matches_manifest(data: &[u8]) -> bool {
     #[derive(Deserialize)]
     struct Identity {
@@ -30,8 +35,9 @@ pub fn pack_matches_manifest(data: &[u8]) -> bool {
         id: String,
     }
     let Ok(expected) = serde_json::from_str::<Identity>(MANIFEST) else { return false };
-    let id: String = data.get(8..40).unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect();
-    data.len() == expected.bytes && data.starts_with(b"NEPTYPE3") && id == expected.id
+    let Some(header) = packed::header(data) else { return false };
+    let id: String = header.identity.iter().map(|b| format!("{b:02x}")).collect();
+    header.raw_len == expected.bytes && id == expected.id
 }
 #[cfg(feature = "external-pack")]
 fn keep(data: &'static [u8]) -> bool {
@@ -127,38 +133,34 @@ pub struct Dictionaries {
     reviewed: Vec<String>,
     english: &'static [u8],
     pool: &'static [u8],
-    aliases: &'static [u8],
-    aksh: &'static [u8],
-}
-fn u32at(data: &[u8], at: usize) -> usize {
-    u32::from_le_bytes(data[at..at + 4].try_into().unwrap()) as usize
-}
-fn varint(data: &[u8], at: &mut usize) -> usize {
-    let (mut value, mut shift) = (0, 0);
-    loop {
-        let b = data[*at];
-        *at += 1;
-        value |= ((b & 127) as usize) << shift;
-        if b < 128 { return value; }
-        shift += 7;
-        assert!(shift < usize::BITS as usize, "Oversized dictionary integer");
-    }
+    aliases: Section,
+    aksh: Section,
 }
 impl Dictionaries {
     pub fn shared() -> &'static Self {
         static DATA: OnceLock<Dictionaries> = OnceLock::new();
         DATA.get_or_init(|| {
-            let pack = pack();
-            assert_eq!(&pack[..8], b"NEPTYPE3");
+            let pack = packed();
             let mut at = 40;
             let mut part = || {
-                let len = u32at(pack, at);
-                at += 4;
-                let bytes = &pack[at..at + len];
-                at += len;
-                bytes
+                let start = at + 4;
+                let len = pack.u32at(at);
+                at = start + len;
+                Section::new(pack, start, len)
             };
-            let mut meta: Meta = serde_json::from_slice(part()).expect("Canonical dictionary metadata");
+            let meta_section = part();
+            let mut meta: Meta = match meta_section.raw_slice() {
+                Some(bytes) => serde_json::from_slice(bytes).expect("Canonical dictionary metadata"),
+                None => serde_json::from_slice(&meta_section.to_vec()).expect("Canonical dictionary metadata"),
+            };
+            let english_section = part();
+            let english: &'static [u8] = english_section.raw_slice().unwrap_or_else(|| leaked(english_section.to_vec()));
+            // The pool is hammered by prefix search on every unknown word; keep
+            // it resident, zero-copy when it ships verbatim.
+            let pool_section = part();
+            let pool: &'static [u8] = pool_section.raw_slice().unwrap_or_else(|| leaked(pool_section.to_vec()));
+            let aliases = part();
+            let aksh = part();
             // Keep the product's established common spellings without loading
             // either retired bulk index. This small, versioned preference set
             // is independent of the unchanged source pack and its audit IDs.
@@ -181,15 +183,15 @@ impl Dictionaries {
                 reviewed,
                 lexicon: meta.lexicon,
                 common: meta.common,
-                english: part(),
-                pool: part(),
-                aliases: part(),
-                aksh: part(),
+                english,
+                pool,
+                aliases,
+                aksh,
             }
         })
     }
     pub fn id(&self) -> String {
-        pack()[8..40].iter().map(|b| format!("{b:02x}")).collect()
+        packed().identity_hex()
     }
     pub fn known(&self, key: &str) -> bool {
         let mut low = 0;
@@ -269,47 +271,34 @@ impl Dictionaries {
         Self::trusted_from(prefix.as_bytes()).is_some_and(|(w, _)| w.starts_with(prefix.as_bytes()))
     }
     fn spelling(&self, id: usize) -> String {
-        let count = u32at(self.pool, 0);
-        assert!(id < count);
-        let blocks = u32at(self.pool, 4);
-        let base = 8 + blocks * 4;
-        let mut at = base + u32at(self.pool, 8 + (id / 32) * 4);
-        let mut value = Vec::new();
-        for _ in 0..=id % 32 {
-            let prefix = varint(self.pool, &mut at);
-            let len = varint(self.pool, &mut at);
-            value.truncate(prefix);
-            value.extend_from_slice(&self.pool[at..at + len]);
-            at += len;
-        }
-        String::from_utf8(value).expect("UTF-8 dictionary spelling")
+        spelling_in(self.pool, id)
     }
     /// The first inventory spelling that is not before `target` in byte order.
     fn spelling_from(&self, target: &[u8]) -> Option<Vec<u8>> {
         let pool = self.pool;
-        let count = u32at(pool, 0);
-        let blocks = u32at(pool, 4);
+        let count = slice_u32(pool, 0);
+        let blocks = slice_u32(pool, 4);
         let base = 8 + blocks * 4;
         let first = |block: usize| {
-            let mut at = base + u32at(pool, 8 + block * 4);
-            varint(pool, &mut at);
-            let len = varint(pool, &mut at);
-            &pool[at..at + len]
+            let mut at = base + slice_u32(pool, 8 + block * 4);
+            slice_varint(pool, &mut at);
+            let len = slice_varint(pool, &mut at);
+            pool[at..at + len].to_vec()
         };
         let (mut low, mut high) = (0, blocks);
         while low < high {
             let mid = (low + high) / 2;
-            if first(mid) <= target { low = mid + 1 } else { high = mid }
+            if first(mid).as_slice() <= target { low = mid + 1 } else { high = mid }
         }
         if low == 0 {
-            return (blocks > 0).then(|| first(0).to_vec());
+            return (blocks > 0).then(|| first(0));
         }
         let block = low - 1;
-        let mut at = base + u32at(pool, 8 + block * 4);
+        let mut at = base + slice_u32(pool, 8 + block * 4);
         let mut value = Vec::new();
         for _ in 0..(count - block * 32).min(32) {
-            let prefix = varint(pool, &mut at);
-            let len = varint(pool, &mut at);
+            let prefix = slice_varint(pool, &mut at);
+            let len = slice_varint(pool, &mut at);
             value.truncate(prefix);
             value.extend_from_slice(&pool[at..at + len]);
             at += len;
@@ -317,7 +306,7 @@ impl Dictionaries {
                 return Some(value);
             }
         }
-        (low < blocks).then(|| first(low).to_vec())
+        (low < blocks).then(|| first(low))
     }
     /// Whether `word` is a spelling in the inventory.
     pub fn spelled(&self, word: &str) -> bool {
@@ -329,23 +318,23 @@ impl Dictionaries {
         let at = self.reviewed.partition_point(|w| w.as_str() < prefix);
         self.reviewed.get(at).is_some_and(|w| w.starts_with(prefix)) || self.spelling_from(prefix.as_bytes()).is_some_and(|found| found.starts_with(prefix.as_bytes()))
     }
-    fn lookup(&self, key: &str, data: &[u8]) -> Vec<String> {
+    fn lookup(&self, key: &str, data: Section) -> Vec<String> {
         if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase()) {
             return vec![];
         }
-        let count = u32at(data, 0);
+        let count = data.u32at(0);
         let base = 4 + count * 4;
         let block_key = |i: usize| {
-            let mut p = base + u32at(data, 4 + i * 4);
-            assert_eq!(varint(data, &mut p), 0);
-            let len = varint(data, &mut p);
-            &data[p..p + len]
+            let mut p = base + data.u32at(4 + i * 4);
+            assert_eq!(data.varint(&mut p), 0);
+            let len = data.varint(&mut p);
+            data.bytes(p, len)
         };
         let mut low = 0;
         let mut high = count;
         while low < high {
             let mid = (low + high) / 2;
-            if block_key(mid) <= key.as_bytes() {
+            if block_key(mid).as_slice() <= key.as_bytes() {
                 low = mid + 1
             } else {
                 high = mid
@@ -355,23 +344,23 @@ impl Dictionaries {
             return vec![];
         }
         let block = low - 1;
-        let mut at = base + u32at(data, 4 + block * 4);
+        let mut at = base + data.u32at(4 + block * 4);
         let end = if block + 1 < count {
-            base + u32at(data, 8 + block * 4)
+            base + data.u32at(8 + block * 4)
         } else {
             data.len()
         };
         let mut word = Vec::new();
         while at < end {
-            let prefix = varint(data, &mut at);
-            let len = varint(data, &mut at);
+            let prefix = data.varint(&mut at);
+            let len = data.varint(&mut at);
             word.truncate(prefix);
-            word.extend_from_slice(&data[at..at + len]);
+            word.extend_from_slice(&data.bytes(at, len));
             at += len;
-            let n = varint(data, &mut at);
+            let n = data.varint(&mut at);
             let mut ids = Vec::with_capacity(n);
             for _ in 0..n {
-                ids.push(varint(data, &mut at));
+                ids.push(data.varint(&mut at));
             }
             match word.as_slice().cmp(key.as_bytes()) {
                 std::cmp::Ordering::Equal => {
@@ -405,20 +394,61 @@ impl Dictionaries {
     /// materializing the 29 million Roman keys in memory.
     pub fn visit_rows(&self, typos: bool, mut visit: impl FnMut(&str, &[String])) {
         let data = if typos { self.aliases } else { self.aksh };
-        let blocks = u32at(data, 0);
+        // Streaming verification reads every row, so decompress the section and
+        // the spelling pool once instead of inflating chunks per field.
+        let bytes = data.to_vec();
+        let spelling = |id: usize| spelling_in(self.pool, id);
+        let blocks = slice_u32(&bytes, 0);
         let mut at = 4 + blocks * 4;
         let mut key = Vec::new();
-        while at < data.len() {
-            let prefix = varint(data, &mut at);
-            let len = varint(data, &mut at);
+        while at < bytes.len() {
+            let prefix = slice_varint(&bytes, &mut at);
+            let len = slice_varint(&bytes, &mut at);
             key.truncate(prefix);
-            key.extend_from_slice(&data[at..at + len]);
+            key.extend_from_slice(&bytes[at..at + len]);
             at += len;
-            let count = varint(data, &mut at);
-            let values: Vec<String> = (0..count)
-                .map(|_| self.spelling(varint(data, &mut at)))
-                .collect();
+            let count = slice_varint(&bytes, &mut at);
+            let values: Vec<String> = (0..count).map(|_| spelling(slice_varint(&bytes, &mut at))).collect();
             visit(std::str::from_utf8(&key).unwrap(), &values);
         }
     }
+}
+
+fn slice_u32(data: &[u8], at: usize) -> usize {
+    u32::from_le_bytes(data[at..at + 4].try_into().unwrap()) as usize
+}
+
+fn leaked(bytes: Vec<u8>) -> &'static [u8] {
+    Box::leak(bytes.into_boxed_slice())
+}
+
+fn slice_varint(data: &[u8], at: &mut usize) -> usize {
+    let (mut value, mut shift) = (0, 0);
+    loop {
+        let byte = data[*at];
+        *at += 1;
+        value |= ((byte & 127) as usize) << shift;
+        if byte < 128 {
+            return value;
+        }
+        shift += 7;
+    }
+}
+
+/// Decode one spelling from an already-decompressed pool.
+fn spelling_in(pool: &[u8], id: usize) -> String {
+    let count = slice_u32(pool, 0);
+    assert!(id < count);
+    let blocks = slice_u32(pool, 4);
+    let base = 8 + blocks * 4;
+    let mut at = base + slice_u32(pool, 8 + (id / 32) * 4);
+    let mut value = Vec::new();
+    for _ in 0..=id % 32 {
+        let prefix = slice_varint(pool, &mut at);
+        let len = slice_varint(pool, &mut at);
+        value.truncate(prefix);
+        value.extend_from_slice(&pool[at..at + len]);
+        at += len;
+    }
+    String::from_utf8(value).expect("UTF-8 dictionary spelling")
 }
