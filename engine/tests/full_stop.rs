@@ -31,11 +31,28 @@ fn nepali_short_forms_keep_the_full_stop() {
 }
 
 #[test]
+fn ordinary_words_end_a_sentence() {
+    for mode in [0, 2] {
+        assert_eq!(render("mero nam.", mode), "मेरो नाम।");
+        assert_eq!(render("timro nam. mero ghar.", mode), "तिम्रो नाम। मेरो घर।");
+        assert_eq!(render("mero nam.\n5", mode), "मेरो नाम।\n5");
+        assert_eq!(render("malai deu da.", mode), "मलाई देउ द।");
+        // Before a number or a name they are short forms.
+        assert_eq!(render("nam. 5", mode), "नं. 5");
+        assert_eq!(render("nam. ५", mode), "नं. ५");
+        assert!(render("da. ram", mode).starts_with("डा. "));
+    }
+    // A short form the person chose keeps its full stop wherever it is.
+    assert_eq!(core::render("nam.", 0, &HashMap::from([(0, "नं".to_string())])).text, "नं.");
+}
+
+#[test]
 fn the_keyboard_offers_the_full_stop_after_the_purnabiram() {
     let ghar = session("ghar.");
     assert_eq!(ghar[0], "घर।");
     assert_eq!(ghar[1], "घर.");
     assert_eq!(ghar.last().unwrap(), "ghar.");
+    assert_eq!(session("nam.")[..2], ["नाम।", "नं."]);
     assert_eq!(session("da.")[0], "डा.");
     assert_eq!(session("pra.")[0], "प्रा.");
     assert_eq!(session("bi.sam."), vec!["वि.सं.".to_string(), "bi.sam.".to_string()]);

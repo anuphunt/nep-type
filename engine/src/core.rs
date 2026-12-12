@@ -1218,10 +1218,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
     // the short form, and its full stop stays a full stop (see `render`).
     if mode != 1 {
         for choice in choices.iter_mut() {
-            if text.get(choice.token.end) != Some(&46) || text.get(choice.token.end + 1) == Some(&46) {
-                continue;
-            }
-            if let Some(short) = nepali_abbreviation(&choice.token.text) {
+            if let Some(short) = short_form_at(&text, &choice.token) {
                 choice.token.literal = false;
                 choice.preferred = short.to_string();
                 choice.uncertain = true;
@@ -1314,6 +1311,25 @@ pub fn nepali_abbreviation(roman: &str) -> Option<&'static str> {
     let key = roman.to_lowercase();
     NEPALI_ABBREVIATIONS.iter().find(|(r, _)| *r == key).map(|(_, n)| *n)
 }
+/// The short form `token` is written as in `text`: its full stop must follow, and what comes
+/// after must fit. nam. is नं. only before a number (nam. 5) and da. is डा. only before a
+/// word (da. ram); otherwise they are the words नाम and द ending a sentence (mero nam.).
+fn short_form_at(text: &[u16], token: &Token) -> Option<&'static str> {
+    if text.get(token.end) != Some(&46) || text.get(token.end + 1) == Some(&46) {
+        return None;
+    }
+    let short = nepali_abbreviation(&token.text)?;
+    let next = text[token.end + 1..]
+        .iter()
+        .find(|u| ![32, 9, 0xa0, 0x200b].contains(*u))
+        .and_then(|u| char::from_u32(*u as u32));
+    let fits = match short {
+        "नं" => next.is_some_and(|c| c.is_numeric()),
+        "डा" => next.is_some_and(|c| c.is_alphabetic()),
+        _ => true,
+    };
+    fits.then_some(short)
+}
 pub fn render(source: &str, mode: u8, overrides: &HashMap<usize, String>) -> Rendered {
     render_with_spellings(source, mode, overrides, &HashMap::new())
 }
@@ -1365,8 +1381,10 @@ fn render_with_spellings(
                         w.end == index
                             && (w.literal
                                 || ABBREVIATIONS.contains(&w.text.to_lowercase().as_str())
-                                || (nepali_abbreviation(&w.text).is_some()
-                                    && overrides.get(&w.start).is_none_or(|o| nepali_abbreviation(&w.text) == Some(o.as_str()))))
+                                || match overrides.get(&w.start) {
+                                    Some(chosen) => nepali_abbreviation(&w.text) == Some(chosen.as_str()),
+                                    None => short_form_at(&text, w).is_some(),
+                                })
                     });
                     if boundary && !abbreviation {
                         if has_nepali {
@@ -1696,10 +1714,13 @@ impl Session {
         };
         let alternatives = contextual_candidates(&choice, self.mode);
         let mut out = Vec::new();
-        // A Nepali short form keeps its full stop and comes first (da. is डा.).
+        // A Nepali short form keeps its full stop and comes first (da. is डा.). What follows is
+        // not typed yet, so nam. stays the everyday word नाम। with नं. as the next choice.
+        let mut second = None;
         if self.mode != 1 && suffix.starts_with('.') && !suffix.starts_with("..") {
             if let Some(short) = nepali_abbreviation(&word) {
-                out.push(prefix.clone() + short + &suffix);
+                let value = prefix.clone() + short + &suffix;
+                if short == "नं" { second = Some(value) } else { out.push(value) }
             }
         }
         let mut full_stop = None;
@@ -1720,6 +1741,9 @@ impl Session {
         if let Some(choice) = full_stop {
             let at = (out.len().min(1 + out.iter().position(|o| o.ends_with('।')).unwrap_or(0))).min(out.len());
             out.insert(at, choice);
+        }
+        if let Some(choice) = second {
+            out.insert(out.len().min(1), choice);
         }
         out.push(self.roman.clone());
         unique(out)
