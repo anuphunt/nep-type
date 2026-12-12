@@ -1214,6 +1214,17 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
     for choice in choices.iter_mut().filter(|c| !c.token.literal && native(&c.preferred)) {
         choice.preferred = eyelash(&choice.preferred);
     }
+    // A Nepali short form typed with its full stop (da. ram, bi.sam. 2082) is written as
+    // the short form, and its full stop stays a full stop (see `render`).
+    if mode != 1 {
+        for choice in choices.iter_mut() {
+            if let Some(short) = short_form_at(&text, &choice.token) {
+                choice.token.literal = false;
+                choice.preferred = short.to_string();
+                choice.uncertain = true;
+            }
+        }
+    }
     choices
 }
 /// Words that join two clauses: a verb before one ends its clause.
@@ -1282,6 +1293,43 @@ pub fn active(source: &str, caret: usize) -> Option<Token> {
 const ABBREVIATIONS: [&str; 10] = [
     "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc",
 ];
+/// Nepali short forms written with a full stop, not the purnabiram: डा. राम (doctor),
+/// प्रा. (professor), नं. (number), पृ. (page), वि.सं. and ई.सं. (the calendar eras).
+const NEPALI_ABBREVIATIONS: [(&str, &str); 9] = [
+    ("da", "डा"),
+    ("pra", "प्रा"),
+    ("nam", "नं"),
+    ("pri", "पृ"),
+    ("bi.sam", "वि.सं"),
+    ("vi.sam", "वि.सं"),
+    ("bi.san", "वि.सं"),
+    ("i.sam", "ई.सं"),
+    ("ee.sam", "ई.सं"),
+];
+/// The Nepali short form `roman` stands for when a full stop follows it (da. is डा.).
+pub fn nepali_abbreviation(roman: &str) -> Option<&'static str> {
+    let key = roman.to_lowercase();
+    NEPALI_ABBREVIATIONS.iter().find(|(r, _)| *r == key).map(|(_, n)| *n)
+}
+/// The short form `token` is written as in `text`: its full stop must follow, and what comes
+/// after must fit. nam. is नं. only before a number (nam. 5) and da. is डा. only before a
+/// word (da. ram); otherwise they are the words नाम and द ending a sentence (mero nam.).
+fn short_form_at(text: &[u16], token: &Token) -> Option<&'static str> {
+    if text.get(token.end) != Some(&46) || text.get(token.end + 1) == Some(&46) {
+        return None;
+    }
+    let short = nepali_abbreviation(&token.text)?;
+    let next = text[token.end + 1..]
+        .iter()
+        .find(|u| ![32, 9, 0xa0, 0x200b].contains(*u))
+        .and_then(|u| char::from_u32(*u as u32));
+    let fits = match short {
+        "नं" => next.is_some_and(|c| c.is_numeric()),
+        "डा" => next.is_some_and(|c| c.is_alphabetic()),
+        _ => true,
+    };
+    fits.then_some(short)
+}
 pub fn render(source: &str, mode: u8, overrides: &HashMap<usize, String>) -> Rendered {
     render_with_spellings(source, mode, overrides, &HashMap::new())
 }
@@ -1332,7 +1380,11 @@ fn render_with_spellings(
                     let abbreviation = previous.is_some_and(|w| {
                         w.end == index
                             && (w.literal
-                                || ABBREVIATIONS.contains(&w.text.to_lowercase().as_str()))
+                                || ABBREVIATIONS.contains(&w.text.to_lowercase().as_str())
+                                || match overrides.get(&w.start) {
+                                    Some(chosen) => nepali_abbreviation(&w.text) == Some(chosen.as_str()),
+                                    None => short_form_at(&text, w).is_some(),
+                                })
                     });
                     if boundary && !abbreviation {
                         if has_nepali {
@@ -1642,6 +1694,12 @@ impl Session {
         if self.roman.is_empty() {
             return vec![];
         }
+        // A dotted short form typed whole (bi.sam.) is that short form.
+        if !self.code_before_token {
+            if let Some(short) = self.roman.strip_suffix('.').filter(|r| r.contains('.')).and_then(nepali_abbreviation) {
+                return vec![format!("{short}."), self.roman.clone()];
+            }
+        }
         let Some((prefix, word, suffix)) = self.parts() else {
             return vec![self.roman.clone()];
         };
@@ -1656,14 +1714,36 @@ impl Session {
         };
         let alternatives = contextual_candidates(&choice, self.mode);
         let mut out = Vec::new();
+        // A Nepali short form keeps its full stop and comes first (da. is डा.). What follows is
+        // not typed yet, so nam. stays the everyday word नाम। with नं. as the next choice.
+        let mut second = None;
+        if self.mode != 1 && suffix.starts_with('.') && !suffix.starts_with("..") {
+            if let Some(short) = nepali_abbreviation(&word) {
+                let value = prefix.clone() + short + &suffix;
+                if short == "नं" { second = Some(value) } else { out.push(value) }
+            }
+        }
+        let mut full_stop = None;
         for (i, value) in alternatives.iter().enumerate() {
             let mut ending = suffix.clone();
             if !(value == &word && i != 0) && (self.sentence_has_nepali || native(value)) {
                 if let Some(at) = Self::terminal(&ending, &word) {
                     ending.replace_range(at..at + 1, "।");
+                    if i == 0 {
+                        full_stop = Some(prefix.clone() + value + &suffix);
+                    }
                 }
             }
             out.push(prefix.clone() + value + &ending);
+        }
+        // Nepali also uses the full stop (in short forms such as डा.), so the word with its
+        // full stop is the next choice after the word with the purnabiram.
+        if let Some(choice) = full_stop {
+            let at = (out.len().min(1 + out.iter().position(|o| o.ends_with('।')).unwrap_or(0))).min(out.len());
+            out.insert(at, choice);
+        }
+        if let Some(choice) = second {
+            out.insert(out.len().min(1), choice);
         }
         out.push(self.roman.clone());
         unique(out)
@@ -1740,7 +1820,7 @@ impl Session {
             }
             let terminal = suffix.contains('!')
                 || suffix.contains('?')
-                || Self::terminal(&suffix, &word).is_some();
+                || (Self::terminal(&suffix, &word).is_some() && !result.ends_with('.'));
             self.sentence_has_nepali = !terminal && (self.sentence_has_nepali || native(&result));
         } else {
             self.context.clear();
