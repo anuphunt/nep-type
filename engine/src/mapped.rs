@@ -3,6 +3,8 @@
 //! clean, so the operating system can drop and re-read its pages under memory pressure.
 use std::ffi::c_void;
 extern "C" {
+    // On 32-bit Android and Linux plain mmap takes a 32-bit offset; mmap64 always takes 64 bits.
+    #[cfg_attr(target_pointer_width = "32", link_name = "mmap64")]
     fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> *mut c_void;
     fn munmap(addr: *mut c_void, len: usize) -> i32;
 }

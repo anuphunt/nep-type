@@ -222,9 +222,14 @@ jobs:
       - run: |
           NDK_PATH=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           python scripts/build-android-engine.py --abi arm64-v8a --ndk "$NDK_PATH"
+          python scripts/build-android-engine.py --abi armeabi-v7a --ndk "$NDK_PATH"
           python scripts/build-android-engine.py --abi x86_64 --ndk "$NDK_PATH"
           # Android maps the dictionary from its asset pack instead of embedding it.
           cargo test --locked --release --features external-pack --test external_pack --manifest-path engine/Cargo.toml
+          # The same mapping and lookups in a 32-bit process, as on armeabi-v7a phones.
+          sudo apt-get update && sudo apt-get install -y gcc-multilib
+          (cd engine && rustup target add i686-unknown-linux-gnu)
+          cargo test --locked --release --target i686-unknown-linux-gnu --features external-pack --test external_pack --manifest-path engine/Cargo.toml
           # Apple builds map the pack and the transliteration model from the app bundle by path.
           cargo test --locked --release --features external-pack,external-model --test external_data --manifest-path engine/Cargo.toml
           cd platforms/android

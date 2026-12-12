@@ -35,6 +35,7 @@ Build the engine library for each ABI from the repository root, then the app:
 
 ```sh
 python3 scripts/build-android-engine.py --abi arm64-v8a --ndk "$ANDROID_HOME/ndk/<version>"
+python3 scripts/build-android-engine.py --abi armeabi-v7a --ndk "$ANDROID_HOME/ndk/<version>"
 python3 scripts/build-android-engine.py --abi x86_64 --ndk "$ANDROID_HOME/ndk/<version>"
 cd platforms/android
 gradle testDebugUnitTest assembleDebug
