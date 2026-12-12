@@ -10,7 +10,7 @@ public struct CompositionSnapshot: Equatable, Sendable {
 /// Reference-counted foreign handle; Swift copies clone Rust state on mutation.
 private final class RustComposerBox: @unchecked Sendable {
     let handle: UnsafeMutableRawPointer
-    init(handle: UnsafeMutableRawPointer? = nil) { self.handle = handle ?? neptype_composer_create()! }
+    init(handle: UnsafeMutableRawPointer? = nil) { _ = RustEngine.ready; self.handle = handle ?? neptype_composer_create()! }
     func clone() -> RustComposerBox { RustComposerBox(handle: neptype_composer_clone(handle)) }
     deinit { neptype_engine_destroy(handle) }
 }

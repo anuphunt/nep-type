@@ -11,6 +11,12 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 [features]
 # Evaluation only: hide the words named in NEPTYPE_HOLDOUT_WORDS (see dictionary::held_out).
 holdout = []
+# Android and Apple: the dictionary pack is mapped from a file at runtime
+# (neptype_engine_load_pack on Android, neptype_engine_load_data on Apple) instead of
+# being embedded, so it is shipped once rather than in every binary.
+external-pack = []
+# Apple: the transliteration model is mapped from a file too (neptype_engine_load_data).
+external-model = []
 
 [dependencies]
 regex = "1"
@@ -18,6 +24,9 @@ serde = {version = "1", features = ["derive"]}
 serde_json = "1"
 sha2 = "0.10"
 unicode-segmentation = "1"
+
+[build-dependencies]
+sha2 = "0.10"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"

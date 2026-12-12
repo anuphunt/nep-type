@@ -4,7 +4,60 @@ use std::{
     sync::OnceLock,
 };
 
+/// The dictionary pack. It is embedded unless the build has `external-pack`: Android maps
+/// it from the app's install-time asset pack ([`load_pack`]) and Apple builds map the one
+/// copy shipped in the app bundle ([`load_pack_file`]), so it is not repeated in every
+/// executable that links the engine.
+#[cfg(not(feature = "external-pack"))]
 pub static PACK: &[u8] = include_bytes!("../data/neptype.pack");
+#[cfg(feature = "external-pack")]
+static LOADED: OnceLock<&'static [u8]> = OnceLock::new();
+/// The pack's bytes. With `external-pack` this panics until the pack has been loaded.
+pub fn pack() -> &'static [u8] {
+    #[cfg(not(feature = "external-pack"))]
+    return PACK;
+    #[cfg(feature = "external-pack")]
+    return LOADED.get().copied().expect("Dictionary pack not loaded");
+}
+/// Whether `data` is exactly the pack named by the embedded manifest: its size, schema
+/// marker and fingerprint. The fingerprint is a hash of the pack's sources, written into
+/// bytes 8..40; the file itself is covered by the APK or app bundle signature, so the
+/// whole pack is not rehashed on every keyboard start.
+pub fn pack_matches_manifest(data: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Identity {
+        bytes: usize,
+        id: String,
+    }
+    let Ok(expected) = serde_json::from_str::<Identity>(MANIFEST) else { return false };
+    let id: String = data.get(8..40).unwrap_or_default().iter().map(|b| format!("{b:02x}")).collect();
+    data.len() == expected.bytes && data.starts_with(b"NEPTYPE3") && id == expected.id
+}
+#[cfg(feature = "external-pack")]
+fn keep(data: &'static [u8]) -> bool {
+    pack_matches_manifest(data) && LOADED.set(data).is_ok()
+}
+/// Maps the pack from `length` bytes at `offset` in the open file `fd` (an uncompressed
+/// APK asset) and keeps it for the life of the process. The mapping is read-only and
+/// paged in on demand, like the embedded copy. Returns whether the pack is ready.
+#[cfg(feature = "external-pack")]
+pub fn load_pack(fd: i32, offset: u64, length: usize) -> bool {
+    LOADED.get().is_some() || crate::mapped::map(fd, offset, length, keep).is_some() || LOADED.get().is_some()
+}
+/// Maps the pack from the file at `path` (Apple builds: the copy in the app bundle) and
+/// keeps it for the life of the process. Fails with a readable reason when the file is
+/// missing, or is not the pack this library was built for.
+#[cfg(feature = "external-pack")]
+pub fn load_pack_file(path: &std::path::Path) -> Result<(), String> {
+    if LOADED.get().is_some() {
+        return Ok(());
+    }
+    match crate::mapped::map_file(path, "dictionary pack", keep) {
+        Ok(_) => Ok(()),
+        Err(_) if LOADED.get().is_some() => Ok(()),
+        Err(e) => Err(e),
+    }
+}
 pub const MANIFEST: &str = include_str!("../data/manifest.json");
 /// Word forms from Nepali Wikipedia with how often each appears, sorted by UTF-8 bytes.
 /// Built by scripts/build-trusted-wordlist.py; see data/sources/WIKIPEDIA-NE-ATTRIBUTION.txt.
@@ -95,12 +148,13 @@ impl Dictionaries {
     pub fn shared() -> &'static Self {
         static DATA: OnceLock<Dictionaries> = OnceLock::new();
         DATA.get_or_init(|| {
-            assert_eq!(&PACK[..8], b"NEPTYPE3");
+            let pack = pack();
+            assert_eq!(&pack[..8], b"NEPTYPE3");
             let mut at = 40;
             let mut part = || {
-                let len = u32at(PACK, at);
+                let len = u32at(pack, at);
                 at += 4;
-                let bytes = &PACK[at..at + len];
+                let bytes = &pack[at..at + len];
                 at += len;
                 bytes
             };
@@ -135,7 +189,7 @@ impl Dictionaries {
         })
     }
     pub fn id(&self) -> String {
-        PACK[8..40].iter().map(|b| format!("{b:02x}")).collect()
+        pack()[8..40].iter().map(|b| format!("{b:02x}")).collect()
     }
     pub fn known(&self, key: &str) -> bool {
         let mut low = 0;

@@ -1,0 +1,156 @@
+package app.neptype.keyboard.ime
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Line icons in the style of the iPhone keyboard's symbols, drawn on a 24-unit grid
+ * so they stay sharp at every density.
+ */
+enum class Icon {
+    SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP,
+    CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG;
+
+    companion object {
+        fun forEmojiGroup(symbol: String) = when (symbol) {
+            "clock" -> CLOCK; "face.smiling" -> SMILE; "hand.wave" -> HAND; "pawprint" -> PAW
+            "fork.knife" -> FORK_KNIFE; "soccerball" -> BALL; "car" -> CAR; "lightbulb" -> BULB
+            "heart" -> HEART; else -> FLAG
+        }
+    }
+}
+
+object IconPainter {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val path = Path()
+
+    /** Draws [icon] centred in [box], [size] pixels tall, in [color]. */
+    fun draw(canvas: Canvas, icon: Icon, box: RectF, size: Float, color: Int) {
+        val s = size / 24f
+        canvas.save()
+        canvas.translate(box.centerX() - 12 * s, box.centerY() - 12 * s)
+        canvas.scale(s, s)
+        paint.color = color
+        paint.strokeWidth = 1.7f
+        paint.style = Paint.Style.STROKE
+        path.reset()
+        when (icon) {
+            Icon.SHIFT, Icon.SHIFT_FILL, Icon.CAPS_LOCK -> {
+                val top = if (icon == Icon.CAPS_LOCK) 2.5f else 3.5f
+                val bottom = if (icon == Icon.CAPS_LOCK) 16f else 20f
+                path.moveTo(12f, top); path.lineTo(21f, 12.5f); path.lineTo(16f, 12.5f); path.lineTo(16f, bottom)
+                path.lineTo(8f, bottom); path.lineTo(8f, 12.5f); path.lineTo(3f, 12.5f); path.close()
+                if (icon != Icon.SHIFT) paint.style = Paint.Style.FILL_AND_STROKE
+                canvas.drawPath(path, paint)
+                if (icon == Icon.CAPS_LOCK) {
+                    paint.style = Paint.Style.FILL_AND_STROKE
+                    canvas.drawRect(8f, 19f, 16f, 21f, paint)
+                }
+            }
+            Icon.DELETE -> {
+                path.moveTo(8f, 5f); path.lineTo(21f, 5f); path.quadTo(22.5f, 5f, 22.5f, 6.5f); path.lineTo(22.5f, 17.5f)
+                path.quadTo(22.5f, 19f, 21f, 19f); path.lineTo(8f, 19f); path.lineTo(1.5f, 12f); path.close()
+                canvas.drawPath(path, paint)
+                canvas.drawLine(11.5f, 9f, 17.5f, 15f, paint)
+                canvas.drawLine(17.5f, 9f, 11.5f, 15f, paint)
+            }
+            Icon.RETURN -> {
+                path.moveTo(20f, 5f); path.lineTo(20f, 14f); path.lineTo(5f, 14f)
+                path.moveTo(9.5f, 9.5f); path.lineTo(5f, 14f); path.lineTo(9.5f, 18.5f)
+                canvas.drawPath(path, paint)
+            }
+            Icon.GLOBE -> {
+                canvas.drawCircle(12f, 12f, 9.5f, paint)
+                canvas.drawOval(RectF(7.5f, 2.5f, 16.5f, 21.5f), paint)
+                canvas.drawLine(12f, 2.5f, 12f, 21.5f, paint)
+                canvas.drawLine(2.5f, 12f, 21.5f, 12f, paint)
+                path.moveTo(4.2f, 7f); path.quadTo(12f, 9.5f, 19.8f, 7f)
+                path.moveTo(4.2f, 17f); path.quadTo(12f, 14.5f, 19.8f, 17f)
+                canvas.drawPath(path, paint)
+            }
+            Icon.SMILE -> {
+                canvas.drawCircle(12f, 12f, 9.5f, paint)
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(8.8f, 9.8f, 1.2f, paint)
+                canvas.drawCircle(15.2f, 9.8f, 1.2f, paint)
+                paint.style = Paint.Style.STROKE
+                canvas.drawArc(RectF(7.5f, 9f, 16.5f, 17f), 25f, 130f, false, paint)
+            }
+            Icon.CHEVRON_DOWN -> { path.moveTo(6f, 9.5f); path.lineTo(12f, 15.5f); path.lineTo(18f, 9.5f); canvas.drawPath(path, paint) }
+            Icon.CHEVRON_UP -> { path.moveTo(6f, 15f); path.lineTo(12f, 9f); path.lineTo(18f, 15f); canvas.drawPath(path, paint) }
+            Icon.SWAP -> {
+                path.moveTo(4f, 9f); path.lineTo(19f, 9f); path.moveTo(15.5f, 5.5f); path.lineTo(19f, 9f); path.lineTo(15.5f, 12.5f)
+                path.moveTo(20f, 15f); path.lineTo(5f, 15f); path.moveTo(8.5f, 11.5f); path.lineTo(5f, 15f); path.lineTo(8.5f, 18.5f)
+                canvas.drawPath(path, paint)
+            }
+            Icon.CLOCK -> {
+                canvas.drawCircle(12f, 12f, 9.5f, paint)
+                path.moveTo(12f, 6.5f); path.lineTo(12f, 12f); path.lineTo(16f, 14f); canvas.drawPath(path, paint)
+            }
+            Icon.HAND -> {
+                // Palm with four fingers and a thumb.
+                path.moveTo(7f, 13f); path.lineTo(7f, 6.5f); path.quadTo(8.25f, 5f, 9.5f, 6.5f); path.lineTo(9.5f, 11f)
+                path.moveTo(9.5f, 5f); path.quadTo(10.75f, 3.5f, 12f, 5f); path.lineTo(12f, 11f)
+                path.moveTo(12f, 5.5f); path.quadTo(13.25f, 4f, 14.5f, 5.5f); path.lineTo(14.5f, 11.5f)
+                path.moveTo(14.5f, 7.5f); path.quadTo(15.75f, 6f, 17f, 7.5f); path.lineTo(17f, 14.5f)
+                path.quadTo(17f, 21f, 11.5f, 21f); path.quadTo(8f, 21f, 6.3f, 17.8f); path.lineTo(3.8f, 13.2f)
+                path.quadTo(4.6f, 11.5f, 6.2f, 12.6f); path.lineTo(7f, 13.6f)
+                canvas.drawPath(path, paint)
+            }
+            Icon.PAW -> {
+                paint.style = Paint.Style.FILL
+                canvas.drawOval(RectF(7.5f, 12.5f, 16.5f, 20f), paint)
+                canvas.drawOval(RectF(4f, 8.5f, 7.5f, 12.5f), paint)
+                canvas.drawOval(RectF(16.5f, 8.5f, 20f, 12.5f), paint)
+                canvas.drawOval(RectF(8f, 4f, 11.2f, 9f), paint)
+                canvas.drawOval(RectF(12.8f, 4f, 16f, 9f), paint)
+            }
+            Icon.FORK_KNIFE -> {
+                path.moveTo(6f, 3f); path.lineTo(6f, 8f); path.quadTo(6f, 10.5f, 8f, 10.5f); path.quadTo(10f, 10.5f, 10f, 8f); path.lineTo(10f, 3f)
+                path.moveTo(8f, 3f); path.lineTo(8f, 21f)
+                path.moveTo(17f, 21f); path.lineTo(17f, 3f); path.quadTo(14f, 5f, 14f, 10f); path.lineTo(14f, 13f); path.lineTo(17f, 13f)
+                canvas.drawPath(path, paint)
+            }
+            Icon.BALL -> {
+                canvas.drawCircle(12f, 12f, 9.5f, paint)
+                for (i in 0 until 5) {
+                    val a = Math.toRadians((-90 + 72 * i).toDouble())
+                    val x = 12f + 3.6f * cos(a).toFloat(); val y = 12f + 3.6f * sin(a).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    canvas.drawLine(x, y, 12f + 9.5f * cos(a).toFloat(), 12f + 9.5f * sin(a).toFloat(), paint)
+                }
+                path.close(); canvas.drawPath(path, paint)
+            }
+            Icon.CAR -> {
+                path.moveTo(3f, 16f); path.lineTo(3f, 12.5f); path.lineTo(5.5f, 7f); path.quadTo(6f, 6f, 7.2f, 6f); path.lineTo(16.8f, 6f)
+                path.quadTo(18f, 6f, 18.5f, 7f); path.lineTo(21f, 12.5f); path.lineTo(21f, 16f); path.close()
+                path.moveTo(3.5f, 12.5f); path.lineTo(20.5f, 12.5f)
+                canvas.drawPath(path, paint)
+                canvas.drawLine(5f, 16f, 5f, 19f, paint); canvas.drawLine(19f, 16f, 19f, 19f, paint)
+            }
+            Icon.BULB -> {
+                path.moveTo(9f, 17f); path.lineTo(9f, 14.5f); path.quadTo(5.5f, 12.5f, 5.5f, 9f); path.quadTo(5.5f, 2.8f, 12f, 2.8f)
+                path.quadTo(18.5f, 2.8f, 18.5f, 9f); path.quadTo(18.5f, 12.5f, 15f, 14.5f); path.lineTo(15f, 17f); path.close()
+                canvas.drawPath(path, paint)
+                canvas.drawLine(9.5f, 20f, 14.5f, 20f, paint)
+            }
+            Icon.HEART -> {
+                path.moveTo(12f, 20f); path.cubicTo(4f, 14.5f, 2.5f, 11f, 2.5f, 8.5f); path.cubicTo(2.5f, 5.5f, 4.8f, 3.5f, 7.3f, 3.5f)
+                path.cubicTo(9.3f, 3.5f, 11f, 4.8f, 12f, 6.5f); path.cubicTo(13f, 4.8f, 14.7f, 3.5f, 16.7f, 3.5f)
+                path.cubicTo(19.2f, 3.5f, 21.5f, 5.5f, 21.5f, 8.5f); path.cubicTo(21.5f, 11f, 20f, 14.5f, 12f, 20f); path.close()
+                canvas.drawPath(path, paint)
+            }
+            Icon.FLAG -> {
+                canvas.drawLine(5f, 3f, 5f, 21.5f, paint)
+                path.moveTo(5f, 4f); path.quadTo(8.5f, 2.5f, 12f, 4f); path.quadTo(15.5f, 5.5f, 19f, 4f); path.lineTo(19f, 13f)
+                path.quadTo(15.5f, 14.5f, 12f, 13f); path.quadTo(8.5f, 11.5f, 5f, 13f)
+                canvas.drawPath(path, paint)
+            }
+        }
+        canvas.restore()
+    }
+}

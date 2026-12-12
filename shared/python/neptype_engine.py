@@ -39,6 +39,17 @@ class Engine:
             self._lib.neptype_result_candidate.argtypes = [C.c_void_p, C.c_int32]
             self._lib.neptype_result_destroy.argtypes = [C.c_void_p]
             self._lib.neptype_result_destroy.restype = None
+            # Builds that map the pack and model from files (Apple) need their paths first;
+            # builds that embed them ignore the call.
+            data = Path(os.environ.get("NEPTYPE_DATA_DIR") or root / "engine/data")
+            load = self._lib.neptype_engine_load_data
+            load.restype, load.argtypes = C.c_void_p, [C.c_char_p, C.c_char_p]
+            failure = load(self._bytes(str(data / "neptype.pack")), self._bytes(str(data / "translit.model")))
+            if failure:
+                message = C.string_at(failure).decode("utf8", "replace")
+                self._lib.neptype_string_destroy.argtypes = [C.c_void_p]
+                self._lib.neptype_string_destroy(failure)
+                raise EngineError(message)
             self._lib.neptype_dictionary_id.restype, self._lib.neptype_dictionary_id.argtypes = C.c_char_p, []
             self.dictionary_id = self._lib.neptype_dictionary_id().decode("ascii")
             if self._lib.neptype_engine_abi_version() != 2:

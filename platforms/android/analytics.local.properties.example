@@ -1,0 +1,4 @@
+# Copy to analytics.local.properties (ignored by Git) to send anonymous usage counts.
+# Use the same public PostHog project token as the iPhone app.
+posthog.key=phc_your_public_project_token
+posthog.host=https://us.i.posthog.com

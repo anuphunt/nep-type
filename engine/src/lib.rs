@@ -3,6 +3,8 @@ pub mod dictionary;
 pub mod fallback;
 pub mod translit;
 mod ffi;
+#[cfg(any(feature = "external-pack", feature = "external-model"))]
+mod mapped;
 use core::*;
 use dictionary::Dictionaries;
 use serde_json::{json, Value};

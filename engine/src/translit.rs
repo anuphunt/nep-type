@@ -9,7 +9,42 @@
 //! spellings of a Roman word and `score` says how likely one given spelling is.
 use std::{collections::HashMap, sync::OnceLock};
 
+/// The model. It is embedded unless the build has `external-model` (Apple builds), which
+/// maps the one copy shipped in the app bundle; see [`load_model_file`].
+#[cfg(not(feature = "external-model"))]
 pub static MODEL: &[u8] = include_bytes!("../data/translit.model");
+#[cfg(feature = "external-model")]
+static LOADED: OnceLock<&'static [u8]> = OnceLock::new();
+/// The model's bytes. With `external-model` this panics until the model has been loaded.
+pub fn model() -> &'static [u8] {
+    #[cfg(not(feature = "external-model"))]
+    return MODEL;
+    #[cfg(feature = "external-model")]
+    return LOADED.get().copied().expect("Transliteration model not loaded");
+}
+/// Whether `data` is exactly the data/translit.model this library was built from: its
+/// marker, size and SHA-256 (recorded by build.rs).
+#[cfg(feature = "external-model")]
+pub fn model_matches_build(data: &[u8]) -> bool {
+    use sha2::{Digest, Sha256};
+    let expected: usize = env!("NEPTYPE_MODEL_BYTES").parse().unwrap();
+    data.len() == expected
+        && data.starts_with(MAGIC)
+        && Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect::<String>() == env!("NEPTYPE_MODEL_SHA256")
+}
+/// Maps the model from the file at `path` and keeps it for the life of the process.
+#[cfg(feature = "external-model")]
+pub fn load_model_file(path: &std::path::Path) -> Result<(), String> {
+    if LOADED.get().is_some() {
+        return Ok(());
+    }
+    let keep = |data: &'static [u8]| model_matches_build(data) && LOADED.set(data).is_ok();
+    match crate::mapped::map_file(path, "transliteration model", keep) {
+        Ok(_) => Ok(()),
+        Err(_) if LOADED.get().is_some() => Ok(()),
+        Err(e) => Err(e),
+    }
+}
 const MAGIC: &[u8; 8] = b"NTXLIT1\0";
 pub const BOS: u16 = 0;
 pub const EOS: u16 = 1;
@@ -107,7 +142,7 @@ impl<'a> Model<'a> {
     }
     pub fn shared() -> Option<&'static Model<'static>> {
         static SHARED: OnceLock<Option<Model<'static>>> = OnceLock::new();
-        SHARED.get_or_init(|| Model::parse(MODEL)).as_ref()
+        SHARED.get_or_init(|| Model::parse(model())).as_ref()
     }
     fn lookup(&self, gram: &[u16]) -> Option<(i16, i16)> {
         let h = gram_hash(gram);

@@ -220,9 +220,14 @@ final class KeyboardViewController: UIInputViewController {
                                          keyboard: proxy.keyboardType)
     }
 
+    /// The content type of the NepType app's own Roman input box. That box converts what is
+    /// typed itself, so the keyboard types plain letters there. No other app sets this value,
+    /// and the keyboard reads it without Full Access. The app sets the same string.
+    static let romanInputContentType = UITextContentType(rawValue: "app.neptype.roman-input")
+
     static func requiresLiteralInput(secure: Bool, content: UITextContentType?, keyboard: UIKeyboardType?) -> Bool {
         if secure { return true }
-        if let content, [.password, .newPassword, .oneTimeCode].contains(content) { return true }
+        if let content, [.password, .newPassword, .oneTimeCode, romanInputContentType].contains(content) { return true }
         switch keyboard {
         case .URL, .emailAddress, .numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad: return true
         default: return false
@@ -280,14 +285,12 @@ final class KeyboardViewController: UIInputViewController {
         }
         modeButton.titleLabel?.font = .systemFont(ofSize: 16)
         modeButton.setTitleColor(KeyboardColors.secondaryText, for: .normal)
-        modeButton.setImage(UIImage(systemName: "arrow.left.arrow.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .medium)), for: .normal)
-        modeButton.tintColor = KeyboardColors.secondaryText
-        modeButton.semanticContentAttribute = .forceRightToLeft
-        modeButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
-        modeButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 22)
+        modeButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        // Only names the mode: the अA key is the one control that changes it.
+        modeButton.isUserInteractionEnabled = false
+        modeButton.accessibilityTraits = .staticText
         modeButton.accessibilityLabel = "Typing mode"
         modeButton.accessibilityIdentifier = "typing-mode"
-        modeButton.addTarget(self, action: #selector(switchModeFromBar(_:)), for: .touchUpInside)
         modeButton.translatesAutoresizingMaskIntoConstraints = false
         predictions.addSubview(modeButton)
         bar.addArrangedSubview(predictions)
@@ -308,7 +311,7 @@ final class KeyboardViewController: UIInputViewController {
         languageButton.restingFill = .clear
         languageButton.layer.shadowOpacity = 0
         languageButton.addTarget(self, action: #selector(toggleLanguage(_:)), for: .touchUpInside)
-        languageButton.accessibilityHint = "Tap to switch Nepali and English. Touch and hold for language, suggestions, and cursor options."
+        languageButton.accessibilityHint = "Tap to step through Nepali + EN, All Nepali and English. Touch and hold for language, suggestions, and cursor options."
         languageButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
         bar.addArrangedSubview(languageButton)
 
@@ -493,11 +496,7 @@ final class KeyboardViewController: UIInputViewController {
         if modeButton.currentTitle != mode {
             modeButton.setTitle(mode, for: .normal)
             modeButton.accessibilityValue = mode
-            modeButton.accessibilityHint = session.language == .english
-                ? "Switches back to " + Self.modeName(Self.savedNepaliMode)
-                : "Switches to " + Self.modeName(session.language == .allNepali ? .nepali : .allNepali)
         }
-        if modeButton.isEnabled == literal { modeButton.isEnabled = !literal }
         let state = literal ? "Literal field" : Self.modeName(session.language)
         if languageButton.accessibilityValue != state { languageButton.accessibilityValue = state }
         if languageButton.isEnabled == literal { languageButton.isEnabled = !literal }
@@ -1068,23 +1067,14 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func showMoreSymbols(_ sender: UIButton) { page = .moreSymbols; updateKeyboard() }
     @objc private func showBasicSymbols(_ sender: UIButton) { page = .symbols; updateKeyboard() }
 
+    /// The language key steps through Nepali + EN, All Nepali and English, then back.
     @objc private func toggleLanguage(_ sender: UIButton) {
         guard !literalField else { return }
         commitAccepted(keepContext: false)
-        chooseLanguage(session.language == .english ? Self.savedNepaliMode : .english)
-        updateKeyboard()
-        announce(Self.modeName(session.language))
-    }
-    /// The mode name in the empty suggestion bar: English goes back to the saved Nepali mode;
-    /// otherwise it swaps Nepali + EN and All Nepali.
-    @objc private func switchModeFromBar(_ sender: UIButton) {
-        guard !literalField, !session.isComposing else { return }
-        if session.language == .english {
-            chooseLanguage(Self.savedNepaliMode)
-            updateKeyboard()
-            announce(Self.modeName(session.language))
-        } else {
-            setNepaliMode(session.language == .allNepali ? .nepali : .allNepali)
+        switch session.language {
+        case .nepali: setNepaliMode(.allNepali)
+        case .allNepali: chooseLanguage(.english); updateKeyboard(); announce(Self.modeName(.english))
+        case .english: setNepaliMode(.nepali)
         }
     }
     /// Picks Nepali + EN or All Nepali and keeps it across apps and keyboard reloads.
