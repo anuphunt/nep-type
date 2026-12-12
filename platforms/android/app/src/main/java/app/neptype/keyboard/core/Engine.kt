@@ -18,6 +18,8 @@ enum class TypingLanguage(val raw: String, val mode: Int) {
 data class WordToken(val text: String, val start: Int, val end: Int, val isLiteral: Boolean)
 data class RenderedWord(val source: WordToken, val outputStart: Int, val outputEnd: Int)
 data class RenderedText(val text: String, val words: List<RenderedWord>)
+/** What a typed full stop is written as, and whether it takes the place of the space before it. */
+data class FullStop(val mark: String, val replacesSpace: Boolean)
 data class ContextChoice(val token: WordToken, val preferred: String, val uncertain: Boolean)
 
 /**
@@ -88,6 +90,15 @@ class Transliterator {
             val map = RustEngine.obj(it)
             ContextChoice(RustEngine.token(map["token"]), map["preferred"] as String, map["uncertain"] as Boolean)
         }
+    /** What a full stop typed after [text] becomes; null when it does not follow a Nepali word. */
+    fun fullStop(text: String, language: TypingLanguage): FullStop? =
+        call("fullStop", text, mapOf("mode" to language.mode))?.let {
+            val map = RustEngine.obj(it)
+            FullStop(map["mark"] as String, map["replacesSpace"] as Boolean)
+        }
+    /** The purnabiram and the full stop, the written one first, when [text] ends with either after a Nepali word. */
+    fun fullStopChoices(text: String, language: TypingLanguage): List<String> =
+        RustEngine.strings(call("fullStopChoices", text, mapOf("mode" to language.mode)))
     fun contextualCandidates(choice: ContextChoice): List<String> = RustEngine.strings(RustEngine.query(mapOf(
         "op" to "contextualCandidates",
         "choice" to mapOf("token" to RustEngine.token(choice.token), "preferred" to choice.preferred, "uncertain" to choice.uncertain)

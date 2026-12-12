@@ -64,3 +64,36 @@ fn a_short_form_does_not_end_the_sentence() {
     assert_eq!(s.commit(true, false).as_deref(), Some("डा."));
     assert!(s.sentence_has_nepali);
 }
+
+#[test]
+fn a_full_stop_after_a_finished_word() {
+    let stop = |before: &str, mode| core::full_stop(before, mode).map(|s| (s.mark, s.replaces_space));
+    for mode in [0, 2] {
+        assert_eq!(stop("म घर", mode), Some(("।", false)));
+        assert_eq!(stop("घर ", mode), Some(("।", true)));
+        // Short forms, whole and half typed, with text or a bracket before them.
+        for before in ["डा", "मेरो डा", "(प्रा", "नं", "पृ", "वि", "वि.सं", "सन् ई.सं"] {
+            assert_eq!(stop(before, mode), Some((".", false)), "{before}");
+        }
+        assert_eq!(stop("डा ", mode), Some((".", true)));
+        // A word that only ends in the letters of one is an ordinary word.
+        for before in ["झण्डा", "कवि", "मेरो नाम", "सं"] {
+            assert_eq!(stop(before, mode), Some(("।", false)), "{before}");
+        }
+        // Numbers, English, a second space and an empty field keep the typed full stop.
+        for before in ["३", "ok", "ok ", "घर  ", "घर।", ""] {
+            assert_eq!(stop(before, mode), None, "{before}");
+        }
+    }
+    assert_eq!(stop("घर", 1), None);
+}
+
+#[test]
+fn both_marks_are_offered_after_a_nepali_word() {
+    assert_eq!(core::full_stop_choices("म घर।", 0), ["।", "."]);
+    assert_eq!(core::full_stop_choices("डा.", 2), [".", "।"]);
+    for before in ["घर", "घर। ", "घर..", "ok.", "३.", "।", "."] {
+        assert!(core::full_stop_choices(before, 0).is_empty(), "{before}");
+    }
+    assert!(core::full_stop_choices("घर।", 1).is_empty());
+}

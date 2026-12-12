@@ -23,6 +23,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 import app.neptype.keyboard.core.InputSession
+import app.neptype.keyboard.core.Transliterator
 import app.neptype.keyboard.core.TypingLanguage
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.dp
@@ -62,6 +63,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** A finished word the caret touches, with other spellings for it. */
     private var caretWord: WordAtCaret? = null
     private var caretChoices: List<String> = emptyList()
+    /** "।" and "." while the caret is right after one of them, the written one first. */
+    private var fullStopChoices: List<String> = emptyList()
+    private val engine = Transliterator()
     private var pendingCursor = 0
     private var cursorStepping = false
     /** Roman typed for words committed this session. Memory only, never stored. */
@@ -317,8 +321,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun updateBar(view: KeyboardView, literal: Boolean) {
         updateCaretWord(literal)
-        val values = if (literal) emptyList() else if (session.isComposing) displayedCandidates() else caretPage()
-        val accepted = if (session.isComposing) acceptedText else caretWord?.text ?: ""
+        updateFullStopChoices(literal)
+        val values = if (literal) emptyList() else if (session.isComposing) displayedCandidates() else fullStopChoices.ifEmpty { caretPage() }
+        val accepted = if (session.isComposing) acceptedText else fullStopChoices.firstOrNull() ?: caretWord?.text ?: ""
         val original = if (session.isComposing) session.roman else caretRoman
         view.setPredictions(values.map { Prediction(it, it == accepted, it == original) })
         updateAllSuggestions(view, literal)
@@ -506,6 +511,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun choose(value: String) {
         hideAllSuggestions()
+        if (!session.isComposing && value in fullStopChoices) { replaceFullStop(value); return }
         if (!session.isComposing) { replaceCaretWord(value); return }
         confirmOwnership()
         if (literalField || !session.isComposing || value !in listOf(session.roman) + alternatives) { updateKeyboard(); return }
@@ -619,6 +625,28 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateKeyboard()
     }
 
+    // MARK: - Purnabiram or full stop
+
+    private fun updateFullStopChoices(literal: Boolean) {
+        val context = if (literal || session.isComposing) "" else before(48)
+        fullStopChoices = if ((context.endsWith("।") || context.endsWith(".")) && !hasSelection()) engine.fullStopChoices(context, session.language) else emptyList()
+    }
+
+    /** Nepali uses both marks, so the one just written can be swapped for the other. */
+    private fun replaceFullStop(mark: String) {
+        val written = fullStopChoices.firstOrNull()
+        if (literalField || written == null || mark == written || before(1) != written) { updateKeyboard(); return }
+        edit { connection ->
+            connection.beginBatchEdit()
+            connection.deleteSurroundingText(1, 0)
+            connection.commitText(mark, 1)
+            connection.endBatchEdit()
+        }
+        automaticSpace = false
+        lastSpaceTap = 0
+        updateKeyboard()
+    }
+
     private fun remember(roman: String, value: String) {
         if (!Regex("^[A-Za-z]{1,64}$").matches(roman)) return
         val first = session.candidates.firstOrNull() ?: return
@@ -724,17 +752,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             automaticSpace = false
             if (value in listOf(".", ",", "?", "!", ";", ":", ")", "।") && before(1) == " ") edit { it.deleteSurroundingText(1, 0) }
         }
-        // A full stop after a Nepali word is the purnabiram, as it is inside a typed word.
-        if (value == "." && !literalField && !session.isComposing && session.language != TypingLanguage.ENGLISH) {
-            val context = before(3)
-            if (endsNepaliWord(context)) value = "।"
-            else if (context.endsWith(" ") && !context.endsWith("  ") && endsNepaliWord(context.dropLast(1))) {
-                edit { it.deleteSurroundingText(1, 0) }
-                value = "।"
-            }
+        // After a finished Nepali word the engine writes a full stop as it does inside a typed
+        // word: the purnabiram, or a full stop after a short form such as डा.
+        val stop = if (value == "." && !literalField && !session.isComposing) engine.fullStop(before(48), session.language) else null
+        if (stop != null) {
+            if (stop.replacesSpace) edit { it.deleteSurroundingText(1, 0) }
+            value = stop.mark
         }
         when {
             literalField -> { forgetComposition(); insert(value) }
+            stop != null -> insert(value)
             session.append(value) -> {
                 if (compositionGeneration < 0) compositionGeneration = inputGeneration
                 refreshCandidates()
@@ -943,12 +970,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION, Character.END_PUNCTUATION,
             Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION, Character.OTHER_PUNCTUATION -> true
             else -> false
-        }
-
-        /** True when the text ends in a Devanagari letter or sign (not a digit, so ३.५ stays a number). */
-        fun endsNepaliWord(text: CharSequence): Boolean {
-            val last = text.lastOrNull()?.code ?: return false
-            return last in 0x0900..0x0963 || last in 0x0970..0x097F
         }
     }
 }

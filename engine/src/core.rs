@@ -1311,6 +1311,41 @@ pub fn nepali_abbreviation(roman: &str) -> Option<&'static str> {
     let key = roman.to_lowercase();
     NEPALI_ABBREVIATIONS.iter().find(|(r, _)| *r == key).map(|(_, n)| *n)
 }
+/// What a typed full stop becomes after text a keyboard has already written.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct FullStop {
+    /// The purnabiram after a Nepali word, a full stop after a Nepali short form.
+    pub mark: &'static str,
+    /// The text ends with the space a keyboard adds after a word; the mark replaces it.
+    #[serde(rename = "replacesSpace")]
+    pub replaces_space: bool,
+}
+/// Whether `text` ends in a Devanagari letter or sign. A digit does not count (३.५ is a number).
+fn ends_nepali_word(text: &str) -> bool {
+    text.chars().next_back().is_some_and(|c| matches!(c, '\u{0900}'..='\u{0963}' | '\u{0970}'..='\u{097f}'))
+}
+/// What a full stop typed after `before` is written as; None when no Nepali word comes
+/// right before it, so it stays an ordinary full stop.
+pub fn full_stop(before: &str, mode: u8) -> Option<FullStop> {
+    let word = before.strip_suffix(' ').unwrap_or(before);
+    if mode == 1 || !ends_nepali_word(word) {
+        return None;
+    }
+    // The last word with the full stops inside it: वि.सं, or वि on the way to it.
+    let start = word.char_indices().rev().take_while(|(_, c)| *c == '.' || ends_nepali_word(c.encode_utf8(&mut [0; 4]))).last().map_or(word.len(), |(i, _)| i);
+    let last = word[start..].trim_start_matches('.');
+    let short = NEPALI_ABBREVIATIONS.iter().any(|(_, n)| *n == last || n.strip_prefix(last).is_some_and(|rest| rest.starts_with('.')));
+    Some(FullStop { mark: if short { "." } else { "।" }, replaces_space: word.len() < before.len() })
+}
+/// The marks to offer when `before` ends with a purnabiram or full stop right after a
+/// Nepali word: the one written, then the other. Empty anywhere else.
+pub fn full_stop_choices(before: &str, mode: u8) -> Vec<&'static str> {
+    let marks = if before.ends_with('।') { ["।", "."] } else { [".", "।"] };
+    match before.strip_suffix(marks[0]) {
+        Some(word) if mode != 1 && ends_nepali_word(word) => marks.to_vec(),
+        _ => vec![],
+    }
+}
 /// The short form `token` is written as in `text`: its full stop must follow, and what comes
 /// after must fit. nam. is नं. only before a number (nam. 5) and da. is डा. only before a
 /// word (da. ram); otherwise they are the words नाम and द ending a sentence (mero nam.).

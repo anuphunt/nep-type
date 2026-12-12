@@ -71,6 +71,8 @@ final class KeyboardViewController: UIInputViewController {
     /// A finished word the caret touches, with other spellings for it.
     private var caretWord: WordAtCaret?
     private var caretChoices: [String] = []
+    /// "।" and "." while the caret is right after one of them, the written one first.
+    private var fullStopChoices: [String] = []
     private var replacingWord = false
     private var pendingCursor = 0
     private var cursorStepper: Timer?
@@ -479,8 +481,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private func updateBar(literal: Bool) {
         updateCaretWord(literal: literal)
-        let values = literal ? [] : session.isComposing ? displayedCandidates() : caretPage()
-        let accepted = session.isComposing ? acceptedText : caretWord?.text ?? ""
+        updateFullStopChoices(literal: literal)
+        let values = literal ? [] : session.isComposing ? displayedCandidates() : fullStopChoices.isEmpty ? caretPage() : fullStopChoices
+        let accepted = session.isComposing ? acceptedText : fullStopChoices.first ?? caretWord?.text ?? ""
         let original = session.isComposing ? session.roman : caretRoman
         for (index, button) in predictionButtons.enumerated() {
             guard index < values.count else {
@@ -669,6 +672,7 @@ final class KeyboardViewController: UIInputViewController {
     private func choose(_ value: String) {
         guard !replacingWord else { return }
         hideAllSuggestions()
+        if !session.isComposing, fullStopChoices.contains(value) { replaceFullStop(with: value); return }
         if !session.isComposing { replaceCaretWord(with: value); return }
         confirmOwnership()
         guard !literalField, session.isComposing, ([session.roman] + alternatives).contains(value) else { updateKeyboard(); return }
@@ -830,6 +834,24 @@ final class KeyboardViewController: UIInputViewController {
         Timer.scheduledTimer(withTimeInterval: 0.03, repeats: false) { _ in work() }
     }
 
+    // MARK: - Purnabiram or full stop
+
+    private func updateFullStopChoices(literal: Bool) {
+        let before = editor.contextBefore ?? ""
+        guard !literal, !session.isComposing, !replacingWord, editor.hasSelection == false, before.hasSuffix("।") || before.hasSuffix(".") else { fullStopChoices = []; return }
+        fullStopChoices = Transliterator().fullStopChoices(after: String(before.suffix(48)), language: session.language)
+    }
+
+    /// Nepali uses both marks, so the one just written can be swapped for the other.
+    private func replaceFullStop(with mark: String) {
+        guard !literalField, let written = fullStopChoices.first, mark != written, editor.contextBefore?.hasSuffix(written) == true else { updateKeyboard(); return }
+        edit { editor.deleteBackward() }
+        edit { editor.insertText(mark) }
+        automaticSpace = false
+        lastSpaceTap = 0
+        updateKeyboard()
+    }
+
     private func remember(_ roman: String, value: String) {
         guard roman.range(of: "^[A-Za-z]{1,64}$", options: .regularExpression) != nil,
               let first = session.candidates.first else { return }
@@ -963,18 +985,20 @@ final class KeyboardViewController: UIInputViewController {
             automaticSpace = false
             if ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { edit { editor.deleteBackward() } }
         }
-        // A full stop after a Nepali word is the purnabiram, as it is inside a typed word.
-        if value == ".", !literalField, !session.isComposing, session.language != .english {
-            let before = editor.contextBefore ?? ""
-            if Self.endsNepaliWord(before) {
-                value = "।"
-            } else if before.hasSuffix(" "), !before.hasSuffix("  "), Self.endsNepaliWord(String(before.dropLast())) {
-                edit { editor.deleteBackward() }
-                value = "।"
-            }
+        // After a finished Nepali word the engine writes a full stop as it does inside a typed
+        // word: the purnabiram, or a full stop after a short form such as डा.
+        var stop: FullStop?
+        if value == ".", !literalField, !session.isComposing {
+            stop = Transliterator().fullStop(after: String((editor.contextBefore ?? "").suffix(48)), language: session.language)
+        }
+        if let stop {
+            if stop.replacesSpace { edit { editor.deleteBackward() } }
+            value = stop.mark
         }
         if literalField {
             forgetComposition()
+            edit { editor.insertText(value) }
+        } else if stop != nil {
             edit { editor.insertText(value) }
         } else if !session.isComposing && editor.documentIdentifier == nil {
             // No document identity: literal typing avoids an unbound mark.
@@ -989,12 +1013,6 @@ final class KeyboardViewController: UIInputViewController {
         if shift != .locked { shift = .automatic }
         lastShiftTap = 0
         updateKeyboard()
-    }
-
-    /// True when the text ends in a Devanagari letter or sign (not a Devanagari digit, so ३.५ stays a number).
-    static func endsNepaliWord(_ text: String) -> Bool {
-        guard let last = text.unicodeScalars.last?.value else { return false }
-        return (0x0900...0x0963).contains(last) || (0x0970...0x097F).contains(last)
     }
 
     @objc private func spaceKey(_ sender: UIButton) {
