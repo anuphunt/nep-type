@@ -3,8 +3,10 @@
 import argparse,os,shutil,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('--abi',choices=['arm64-v8a','x86_64'],required=True);p.add_argument('--ndk',type=Path,required=True);args=p.parse_args()
-triple,linker=('aarch64-linux-android','aarch64-linux-android28-clang') if args.abi=='arm64-v8a' else ('x86_64-linux-android','x86_64-linux-android28-clang')
+# ABI: (Rust target, NDK linker). armeabi-v7a is for phones whose Android is 32-bit.
+TARGETS={'arm64-v8a':('aarch64-linux-android','aarch64-linux-android28-clang'),'armeabi-v7a':('armv7-linux-androideabi','armv7a-linux-androideabi28-clang'),'x86_64':('x86_64-linux-android','x86_64-linux-android28-clang')}
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--abi',choices=list(TARGETS),required=True);p.add_argument('--ndk',type=Path,required=True);args=p.parse_args()
+triple,linker=TARGETS[args.abi]
 prebuilt=list((args.ndk/'toolchains/llvm/prebuilt').glob('*/bin'))
 if len(prebuilt)!=1 or not (prebuilt[0]/linker).exists():raise SystemExit('Android NDK toolchain not found')
 env=os.environ.copy();env['PATH']=str(Path.home()/'.cargo/bin')+os.pathsep+env.get('PATH','');env['CARGO_TARGET_'+triple.upper().replace('-','_')+'_LINKER']=str(prebuilt[0]/linker)
