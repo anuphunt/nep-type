@@ -50,6 +50,8 @@ final class KeyboardViewController: UIInputViewController {
     /// Test hosts run through many fields at once; they opt out of the grace
     /// period in which a host callback is assumed to echo our own edit.
     var testOwnEditGrace: TimeInterval?
+    var testFullAccess: Bool?
+    var testKeyTapSettings: KeyTapSettings?
     func testReset() { forgetComposition(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
 
     // MARK: Typing state
@@ -140,6 +142,7 @@ final class KeyboardViewController: UIInputViewController {
     private var menuState = ""
     private var menuGeneration = 0
     private var deleteTimer: Timer?
+    let keyTaps = KeyTaps()
     private var emojiButton: NativeKeyButton!
     private(set) var emojiPanel: EmojiPanel?
 
@@ -163,6 +166,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        refreshKeyTaps()
         refreshAppearance()
         updateKeyboard()
     }
@@ -190,6 +194,12 @@ final class KeyboardViewController: UIInputViewController {
         releaseComposition()
         super.viewWillDisappear(animated)
     }
+
+    func refreshKeyTaps() {
+        keyTaps.refresh(fullAccess: testFullAccess ?? hasFullAccess, settings: testKeyTapSettings ?? KeyTapSettings())
+    }
+    /// For buttons outside the key grid, which reports its own presses.
+    @objc private func tapFeedback() { keyTaps.tap() }
 
     private func refreshAppearance() {
         let style: UIUserInterfaceStyle
@@ -269,6 +279,7 @@ final class KeyboardViewController: UIInputViewController {
             button.layer.cornerRadius = 5
             button.layer.shadowOpacity = 0
             button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+            button.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
             button.addTarget(self, action: #selector(chooseCandidate(_:)), for: .touchUpInside)
             let cell = UIView()
             button.frame = cell.bounds
@@ -301,6 +312,7 @@ final class KeyboardViewController: UIInputViewController {
         moreButton.setImage(UIImage(systemName: "chevron.down"), for: .normal)
         moreButton.setPreferredSymbolConfiguration(.init(pointSize: 17, weight: .medium), forImageIn: .normal)
         moreButton.accessibilityIdentifier = "all-suggestions-button"
+        moreButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
         moreButton.addTarget(self, action: #selector(toggleAllSuggestions(_:)), for: .touchUpInside)
         moreButton.widthAnchor.constraint(equalToConstant: 36).isActive = true
         moreButton.isHidden = true
@@ -310,6 +322,7 @@ final class KeyboardViewController: UIInputViewController {
         languageButton.titleLabel?.font = .systemFont(ofSize: 17)
         languageButton.restingFill = .clear
         languageButton.layer.shadowOpacity = 0
+        languageButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
         languageButton.addTarget(self, action: #selector(toggleLanguage(_:)), for: .touchUpInside)
         languageButton.accessibilityHint = "Tap to step through Nepali + EN, All Nepali and English. Touch and hold for language, suggestions, and cursor options."
         languageButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
@@ -338,6 +351,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func buildGrid() {
         grid.popupContainer = view
+        grid.onPress = { [weak self] in self?.keyTaps.tap() }
         grid.onDeleteDown = { [weak self] in self?.startDeleting() }
         grid.onDeleteUp = { [weak self] in self?.stopDeleting() }
         grid.onCursorStart = { [weak self] in
@@ -399,6 +413,7 @@ final class KeyboardViewController: UIInputViewController {
             let globe = key("", label: "Next keyboard", kind: .system, action: nil)
             globe.setImage(UIImage(systemName: "globe"), for: .normal)
             globe.setPreferredSymbolConfiguration(.init(pointSize: 22), forImageIn: .normal)
+            globe.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
             globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
             row.append(globe)
         }
@@ -576,6 +591,7 @@ final class KeyboardViewController: UIInputViewController {
         hideAllSuggestions()
         grid.cancelTouches()
         let panel = EmojiPanel(frame: view.bounds)
+        panel.onPress = { [weak self] in self?.keyTaps.tap() }
         panel.onEmoji = { [weak self] in self?.insertEmoji($0) }
         panel.onLetters = { [weak self] in self?.hideEmoji() }
         panel.onDeleteDown = { [weak self] in self?.startDeleting() }
@@ -710,7 +726,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let all = allSuggestions(literal: literalField), !replacingWord else { return }
         grid.cancelTouches()
         let panel = CandidatePanel(frame: grid.frame)
-        panel.onChoose = { [weak self] in self?.choose($0) }
+        panel.onChoose = { [weak self] in self?.keyTaps.tap(); self?.choose($0) }
         panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
         NSLayoutConstraint.activate([
@@ -1193,6 +1209,7 @@ private final class PredictionButton: NativeKeyButton {
 /// Owns every touch on the keys. Keys sit on fixed QWERTY pitches; a touch in a
 /// gap goes to the nearest key, and a second finger finishes the first letter.
 private final class KeyGridView: UIView {
+    var onPress: () -> Void = {}
     var onDeleteDown: () -> Void = {}
     var onDeleteUp: () -> Void = {}
     var onCursorStart: () -> Void = {}
@@ -1315,6 +1332,7 @@ private final class KeyGridView: UIView {
         for earlier in active.filter({ $0.value.typesOnRelease }).keys { ended(earlier) }
         active[touch] = key
         key.isHighlighted = true
+        onPress()
         switch key.kind {
         case .character: showPopup(key)
         case .delete: onDeleteDown()

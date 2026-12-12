@@ -57,7 +57,10 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         var keyboards = 2, settingsRequests = 0, changes = 0, reviews = 0
         let flow = KeyboardSetup(defaults: flowDefaults, activeModes: { keyboards })
         flow.recordBaseline()
-        let guideFlow = KeyboardSetupViewController(setup: flow, openSettings: { settingsRequests += 1 }, onChange: { changes += 1 },
+        let tapsSuite = "app.neptype.containerhost.taps", tapsDefaults = UserDefaults(suiteName: tapsSuite)!
+        tapsDefaults.removePersistentDomain(forName: tapsSuite)
+        let taps = KeyTapSettings(defaults: tapsDefaults)
+        let guideFlow = KeyboardSetupViewController(setup: flow, keyTaps: taps, openSettings: { settingsRequests += 1 }, onChange: { changes += 1 },
                                                     requestReview: { _ in reviews += 1 })
         controller.presentedViewController!.addChild(guideFlow)
         guideFlow.view.frame = root.bounds
@@ -142,11 +145,46 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 self.checks["review_once_per_install"] = !flow.claimReviewRequest() && guideFlow.reviewRequested
                 self.checks["review_not_before_success"] = !KeyboardSetup(defaults: UserDefaults(suiteName: "app.neptype.containerhost.unused")!).claimReviewRequest()
                 fits("done"); shot(root, "done")
+                // Haptics: one optional step, never opened on its own, and offered once.
+                let before = settingsRequests
+                tap("keyboard-setup-finish")
+                self.checks["key_taps_offered_last"] = guideFlow.stage == .keyTaps && find("keyboard-setup-key-taps-skip") != nil
+                self.checks["key_taps_explains_privacy"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("sends nothing") == true }
+                self.checks["key_taps_says_where_to_find_it_later"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "You can turn this on later in NepType's settings." }
+                fits("keytaps"); shot(root, "keytaps")
+                self.checks["key_taps_settings_needs_tap"] = settingsRequests == before && taps.access == .off
+                tap("keyboard-setup-key-taps-settings")
+                self.checks["key_taps_opens_settings"] = settingsRequests == before + 1 && taps.access == .waiting
+                self.checks["key_taps_offered_once"] = !flow.claimKeyTapsOffer()
+                self.checkKeyTapsRow(taps)
+                tapsDefaults.removePersistentDomain(forName: tapsSuite)
                 guideFlow.willMove(toParent: nil); guideFlow.view.removeFromSuperview(); guideFlow.removeFromParent()
                 flowDefaults.removePersistentDomain(forName: suite)
                 self.checkDismissal(all)
             }
         }
+    }
+    func checkKeyTapsRow(_ taps: KeyTapSettings) {
+        var asked = 0
+        let row = KeyTapsRow(settings: taps) { asked += 1 }
+        let toggle = descendants(row).compactMap { $0 as? UISwitch }.first!
+        func status() -> String { descendants(row).compactMap { $0 as? UILabel }.first { $0.accessibilityIdentifier == "key-taps-status" }?.text ?? "" }
+        func set(_ on: Bool) { toggle.isOn = on; toggle.sendActions(for: .valueChanged) }
+        checks["key_taps_waiting_status"] = status().contains("open the NepType keyboard once")
+        taps.noteFullAccess(); row.refresh()
+        checks["key_taps_on_after_keyboard_note"] = toggle.isOn && status() == "Full Access: on"
+        set(false); checks["key_taps_switch_off"] = !taps.isEnabled
+        set(true); checks["key_taps_switch_on_without_asking"] = taps.isEnabled && asked == 0
+        taps.settingsOpened(); checks["key_taps_rechecked_after_settings"] = taps.access == .waiting
+        let suite = "app.neptype.containerhost.taps.off", defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let off = KeyTapsRow(settings: KeyTapSettings(defaults: defaults)) { asked += 1 }
+        let offToggle = descendants(off).compactMap { $0 as? UISwitch }.first!
+        checks["key_taps_off_without_access"] = !offToggle.isOn
+        offToggle.isOn = true; offToggle.sendActions(for: .valueChanged)
+        checks["key_taps_asks_for_access"] = asked == 1
+        off.refresh(); checks["key_taps_not_now_turns_back_off"] = !offToggle.isOn
+        defaults.removePersistentDomain(forName: suite)
     }
     /// Resume and survey limits, detection baselines and the survey sheet.
     func checkPromptLimits() {
@@ -329,6 +367,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             help.view.layoutIfNeeded()
             let all = self.descendants(help.view)
             let labels = all.compactMap { ($0 as? UILabel)?.text }
+            self.checks["key_taps_switch_in_settings"] = all.contains { $0.accessibilityIdentifier == "key-taps" }
 self.checks["setup_available_in_settings"] = all.contains { $0.accessibilityIdentifier == "help-keyboard-setup" }
             try? UIGraphicsImageRenderer(size: help.view.bounds.size).image { _ in help.view.drawHierarchy(in: help.view.bounds, afterScreenUpdates: true) }.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-settings.png"))
             self.checks["privacy_and_limits_retained"] = labels.contains { $0.contains("works offline") && $0.contains("does not need Full Access") }
