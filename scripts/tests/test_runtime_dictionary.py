@@ -4,10 +4,12 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 RAW = ('roman-nepali-intentional.tsv.gz', 'roman-nepali-typos.tsv.gz', 'roman-nepali-reviewed.json')
@@ -87,5 +89,16 @@ class RuntimeBootstrap(unittest.TestCase):
         result = self.check()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Dictionary source changed', result.stderr)
+    def test_fetch_unpacks_a_container_engine(self):
+        body = zlib.compress(self.pack, 9)
+        container = b'NTCHUNK5' + self.pack[8:40] + struct.pack('<IIII', len(self.pack), 16384, 1, 1) + struct.pack('<I', 0) + struct.pack('<I', len(body)) + b'\x00' + body
+        wasm = b'wasm prefix' + container + b'trailer'
+        zipped = gzip.compress(wasm)
+        self.download.write_bytes(zipped)
+        source = {'url': self.download.as_uri(), 'compressed_sha256': sha(zipped),
+                  'wasm_sha256': sha(wasm), 'wasm_bytes': len(wasm), 'pack_offset': len(b'wasm prefix')}
+        (self.root/'engine/data/runtime-source.json').write_text(json.dumps(source))
+        self.assertEqual(self.check().returncode, 0)
+        self.assertEqual((self.root/'engine/data/neptype.source.pack').read_bytes(), self.pack)
 
 if __name__ == '__main__': unittest.main()
