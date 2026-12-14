@@ -22,7 +22,7 @@ class RuntimeBootstrap(unittest.TestCase):
             (self.root / directory).mkdir(parents=True)
         for script in ('engine-data.py', 'fetch-runtime-dictionary.py'):
             shutil.copyfile(ROOT / 'scripts' / script, self.root / 'scripts' / script)
-        self.pack = b'NEPTYPE3' + b'fixture runtime bytes'
+        self.pack = b'NEPTYPE3' + bytes(range(32)) + b'payload'
         wasm = b'wasm prefix' + self.pack + b'trailer'
         self.download = self.root / 'runtime.gz'
         zipped = gzip.compress(wasm)
@@ -48,7 +48,7 @@ class RuntimeBootstrap(unittest.TestCase):
     def test_clean_checkout_fetches_and_reuses_verified_pack(self):
         result = self.check(); self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root/'engine/data/neptype.source.pack').read_bytes(), self.pack)
-        self.assertTrue((self.root/'engine/data/neptype.pack').read_bytes().startswith(b'NTCHUNK4'))
+        self.assertTrue((self.root/'engine/data/neptype.pack').read_bytes().startswith(b'NTCHUNK5'))
         self.download.unlink()
         self.assertEqual(self.check().returncode, 0)
         self.assertFalse(any((self.root/'data/compiled'/name).exists() for name in RAW))
@@ -61,6 +61,22 @@ class RuntimeBootstrap(unittest.TestCase):
         result = self.check()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('pinned fingerprint', result.stderr)
+    def test_damaged_container_is_rebuilt(self):
+        self.assertEqual(self.check().returncode, 0)
+        container = self.root/'engine/data/neptype.pack'
+        good = container.read_bytes()
+        damaged = bytearray(good); damaged[-1] ^= 1
+        container.write_bytes(damaged)
+        self.assertEqual(self.check().returncode, 0)
+        self.assertEqual(container.read_bytes(), good)
+    def test_old_container_version_is_rebuilt(self):
+        self.assertEqual(self.check().returncode, 0)
+        container = self.root/'engine/data/neptype.pack'
+        good = container.read_bytes()
+        changed = bytearray(good); changed[52] ^= 1
+        container.write_bytes(changed)
+        self.assertEqual(self.check().returncode, 0)
+        self.assertEqual(container.read_bytes(), good)
     def test_partial_private_exports_are_not_silently_ignored(self):
         (self.root/'data/compiled'/RAW[0]).write_bytes(b'private export')
         result = self.check()

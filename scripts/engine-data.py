@@ -10,19 +10,39 @@ SOURCE=ROOT/'engine/data/neptype.source.pack'
 PACK=ROOT/'engine/data/neptype.pack'
 MANIFEST=ROOT/'engine/data/manifest.json'
 CHUNK_SIZE=16*1024
-CHUNK_MAGIC=b'NTCHUNK4'
+CHUNK_MAGIC=b'NTCHUNK5'
+FORMAT_VERSION=1
 def digest(path):
  h=hashlib.sha256()
  with path.open('rb') as stream:
   for part in iter(lambda:stream.read(1024*1024),b''): h.update(part)
  return h.hexdigest()
+def container_matches(data):
+ # A container is only reusable if every byte still decodes to the canonical pack;
+ # comparing the header alone would let a damaged or stale body pass `check`.
+ if not PACK.exists(): return False
+ try:
+  pack=PACK.read_bytes()
+  if len(pack)<56 or pack[:8]!=CHUNK_MAGIC or pack[8:40]!=data[8:40]: return False
+  raw_len,chunk_size,chunks,version=struct.unpack_from('<IIII',pack,40)
+  if version!=FORMAT_VERSION or (raw_len,chunk_size,chunks)!=(len(data),CHUNK_SIZE,(len(data)+CHUNK_SIZE-1)//CHUNK_SIZE): return False
+  header=56+(chunks+1)*4+chunks
+  offsets=[struct.unpack_from('<I',pack,56+i*4)[0] for i in range(chunks+1)]
+  flags=pack[56+(chunks+1)*4:header]
+  if offsets[0]!=0 or offsets[-1]!=len(pack)-header: return False
+  position=0
+  for index in range(chunks):
+   body=pack[header+offsets[index]:header+offsets[index+1]]
+   chunk=body if flags[index] else zlib.decompress(body)
+   end=min(position+chunk_size,len(data))
+   if chunk!=data[position:end]: return False
+   position=end
+  return position==len(data)
+ except Exception:
+  return False
 def build_container():
  data=SOURCE.read_bytes(); identity=data[8:40]; chunks=(len(data)+CHUNK_SIZE-1)//CHUNK_SIZE
- if PACK.exists():
-  header=PACK.open('rb').read(52)
-  if len(header)==52 and header[:8]==CHUNK_MAGIC and header[8:40]==identity:
-   raw_len,chunk_size,count=struct.unpack('<III',header[40:52])
-   if (raw_len,chunk_size,count)==(len(data),CHUNK_SIZE,chunks): return
+ if container_matches(data): return
  # Metadata, English words and the spelling pool are small and hot, so their chunks are
  # stored verbatim for zero-copy startup and prefix search. Only the two huge indexes are
  # inflated, one 16 KiB chunk at a time.
@@ -40,7 +60,7 @@ def build_container():
   raw=any(start<b and end>a for a,b in hot)
   chunk=data[start:end]
   body.extend(chunk if raw else zlib.compress(chunk,9)); offsets.append(len(body)); flags.append(1 if raw else 0)
- header=CHUNK_MAGIC+identity+struct.pack('<III',len(data),CHUNK_SIZE,chunks)+b''.join(struct.pack('<I',offset) for offset in offsets)+bytes(flags)
+ header=CHUNK_MAGIC+identity+struct.pack('<IIII',len(data),CHUNK_SIZE,chunks,FORMAT_VERSION)+b''.join(struct.pack('<I',offset) for offset in offsets)+bytes(flags)
  temporary=PACK.with_name(PACK.name+f'.{os.getpid()}.staging')
  temporary.write_bytes(header+body); temporary.replace(PACK)
 def main():

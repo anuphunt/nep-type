@@ -16,14 +16,16 @@
 //! 40   uncompressed length
 //! 44   chunk size (bytes of uncompressed data per chunk)
 //! 48   chunk count
-//! 52   chunk count + 1 offsets into the compressed payload
+//! 52   format version
+//! 56   chunk count + 1 offsets into the compressed payload
 //! ..   one flag byte per chunk (1 = stored verbatim, 0 = zlib)
 //! ..   compressed payload
 //! ```
 use std::sync::{Arc, Mutex, OnceLock};
 
-pub const MAGIC: &[u8; 8] = b"NTCHUNK4";
-pub const HEADER_BASE: usize = 52;
+pub const MAGIC: &[u8; 8] = b"NTCHUNK5";
+pub const HEADER_BASE: usize = 56;
+const VERSION: usize = 1;
 /// One flag byte per chunk follows the offset table: 1 = stored verbatim.
 pub fn flag_at(chunks: usize, index: usize) -> usize {
     HEADER_BASE + (chunks + 1) * 4 + index
@@ -44,6 +46,9 @@ pub struct Header<'a> {
 /// Validate a container header without taking ownership of the bytes.
 pub fn header(data: &[u8]) -> Option<Header<'_>> {
     if data.len() < HEADER_BASE || &data[..8] != MAGIC {
+        return None;
+    }
+    if u32at(data, 52) != VERSION {
         return None;
     }
     let raw_len = u32at(data, 40);
@@ -299,6 +304,7 @@ mod tests {
         out.extend((raw.len() as u32).to_le_bytes());
         out.extend((chunk_size as u32).to_le_bytes());
         out.extend((chunks as u32).to_le_bytes());
+        out.extend((VERSION as u32).to_le_bytes());
         for offset in offsets {
             out.extend(offset.to_le_bytes());
         }
