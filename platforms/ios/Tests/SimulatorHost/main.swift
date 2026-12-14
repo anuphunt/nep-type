@@ -114,7 +114,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testReset()
         }
         func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
-        func size(_ width: CGFloat) { view.frame = CGRect(x: 0, y: 340, width: width, height: 271); view.setNeedsLayout(); view.layoutIfNeeded(); descendants(view).forEach { $0.layoutIfNeeded() } }
+        func heightConstant() -> CGFloat? { view.constraints.first { $0.firstAttribute == .height && ($0.firstItem as? UIView) === view }?.constant }
+        func size(_ width: CGFloat, height: CGFloat = 271) { view.frame = CGRect(x: 0, y: 340, width: width, height: height); view.setNeedsLayout(); view.layoutIfNeeded(); descendants(view).forEach { $0.layoutIfNeeded() } }
+        /// The host sets the frame directly, so also run the layout hook that switches compact sizes.
+        func sizeToRequestedHeight(_ width: CGFloat) { size(width); keyboard.viewDidLayoutSubviews(); size(width, height: heightConstant() ?? 271) }
         func rect(_ v: UIView) -> CGRect { v.convert(v.bounds, to: view) }
         func fits(_ width: CGFloat) -> Bool {
             size(width)
@@ -565,7 +568,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("settings_cover_the_keys", keyboard.settingsPanel?.frame == view.bounds && grid.isHidden)
         func chosen(_ label: String) -> Bool { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UIButton }.first { $0.currentTitle == label } }?.accessibilityTraits.contains(.selected) == true }
         func choose(_ label: String) { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UIButton }.first { $0.currentTitle == label } }?.sendActions(for: .touchUpInside) }
-        func haptics() -> UISwitch? { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first } }
+        func haptics() -> UISwitch? { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-haptics" } } }
+        func numberRowSwitch(in panel: SettingsPanel?) -> UISwitch? { panel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-number-row" } } }
         check("settings_show_mode", chosen("English"))
         choose("All Nepali"); check("settings_change_mode", chosen("All Nepali") && !chosen("English") && mode()?.accessibilityValue == "All Nepali")
         check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali && keyboard.settingsPanel != nil)
@@ -574,6 +578,61 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("Close settings"); check("settings_close", keyboard.settingsPanel == nil && !grid.isHidden); textIs("settings_keep_text", "ab ")
         press("Keyboard settings"); keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("literal_field_closes_settings", keyboard.settingsPanel == nil)
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+
+        // Number row (#93): digits above the letters, off until the switch is turned on.
+        clear(); size(393)
+        let heightWithoutRow = heightConstant()
+        check("number_row_off", find("1") == nil)
+        press("Keyboard settings")
+        check("settings_show_number_row", numberRowSwitch(in: keyboard.settingsPanel)?.isOn == false)
+        numberRowSwitch(in: keyboard.settingsPanel)?.isOn = true
+        numberRowSwitch(in: keyboard.settingsPanel)?.sendActions(for: .valueChanged)
+        check("settings_turn_number_row_on", KeyboardViewController.savedNumberRow)
+        check("number_row_waits_for_close", heightConstant() == heightWithoutRow)
+        press("Close settings")
+        check("number_row_adds_height", heightConstant() == (heightWithoutRow ?? 0) + 45)
+        sizeToRequestedHeight(393)
+        check("number_row_shows", find("1") != nil && find("0") != nil)
+        check("number_row_keys_comfortable", rect(find("q")!).height > 40)
+        check("number_row_on_top", rect(find("1")!).maxY <= rect(find("q")!).minY && abs(rect(find("1")!).minX - rect(find("q")!).minX) < 1)
+        check("number_row_keeps_function_keys", rect(find("Shift")!).minY == rect(find("z")!).minY && rect(find("Shift")!).minX <= 7 && rect(find("Delete")!).maxX >= view.bounds.width - 7)
+        check("number_row_fits_narrow", fits(320)); sizeToRequestedHeight(393)
+        clear(); tap("5"); textIs("number_row_types_digit", "5")
+        press("Numbers and symbols"); sizeToRequestedHeight(393)
+        check("number_row_letters_only", descendants(view).compactMap { $0 as? UIButton }.filter { $0.accessibilityLabel == "5" }.count == 1)
+        check("number_row_123_lays_out", rect(find("Space")!).maxY <= view.bounds.height + 1)
+        press("Letters"); sizeToRequestedHeight(393)
+        sizeToRequestedHeight(700)
+        check("number_row_landscape_height", heightConstant() == 263)
+        check("number_row_landscape_keys", rect(find("q")!).height > 37)
+        check("number_row_landscape_lays_out", rect(find("Space")!).maxY <= view.bounds.height + 1)
+        sizeToRequestedHeight(393)
+        clear(); write("ma"); press("Numbers and symbols"); press("5"); press("Letters")
+        let viaNumbersPage = text.text ?? ""
+        clear(); write("ma"); tap("5")
+        check("number_row_mid_word_matches_123_page", text.text == viaNumbersPage)
+        let reloadedRow = KeyboardViewController(); reloadedRow.loadViewIfNeeded()
+        check("number_row_survives_reload", find("1", in: reloadedRow.view) != nil)
+        find("Keyboard settings", in: reloadedRow.view)?.sendActions(for: .touchUpInside)
+        check("reloaded_number_row_switch_on", numberRowSwitch(in: reloadedRow.settingsPanel)?.isOn == true)
+        clear(); press("Keyboard settings")
+        numberRowSwitch(in: keyboard.settingsPanel)?.isOn = false
+        numberRowSwitch(in: keyboard.settingsPanel)?.sendActions(for: .valueChanged)
+        check("settings_turn_number_row_off", !KeyboardViewController.savedNumberRow)
+        press("Close settings")
+        check("number_row_removes_height", heightConstant() == heightWithoutRow)
+        check("number_row_hides", find("1") == nil)
+        // Turning it on from 123 applies on close and shows the row on the letters page.
+        press("Numbers and symbols"); press("Keyboard settings")
+        numberRowSwitch(in: keyboard.settingsPanel)?.isOn = true
+        numberRowSwitch(in: keyboard.settingsPanel)?.sendActions(for: .valueChanged)
+        press("Close settings"); sizeToRequestedHeight(393)
+        check("number_row_shows_from_123", find("1") != nil && find("Numbers and symbols") != nil)
+        press("Keyboard settings")
+        numberRowSwitch(in: keyboard.settingsPanel)?.isOn = false
+        numberRowSwitch(in: keyboard.settingsPanel)?.sendActions(for: .valueChanged)
+        press("Close settings"); size(393)
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey)
 
         // Haptics: every press taps once with Full Access and the switch on, and typing is the same without.
         clear(); size(393)

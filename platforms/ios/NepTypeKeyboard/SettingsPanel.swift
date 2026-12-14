@@ -8,12 +8,13 @@ final class SettingsPanel: UIView {
     var onPress: () -> Void = {}
     var onLanguage: (TypingLanguage) -> Void = { _ in }
     var onHaptics: (Bool) -> Void = { _ in }
+    var onNumberRow: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
 
     private var language: TypingLanguage
     private var modes: [(language: TypingLanguage, button: UIButton)] = []
 
-    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics) {
+    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, numberRow: Bool) {
         self.language = language
         super.init(frame: .zero)
         backgroundColor = KeyboardColors.background
@@ -36,6 +37,10 @@ final class SettingsPanel: UIView {
         if haptics != .unavailable {
             content.setCustomSpacing(12, after: content.arrangedSubviews[1])
             content.addArrangedSubview(hapticsRow(haptics))
+            content.setCustomSpacing(12, after: content.arrangedSubviews[2])
+            content.addArrangedSubview(toggleRow("Number row", isOn: numberRow, identifier: "keyboard-number-row") { [weak self] on in
+                self?.onNumberRow(on)
+            })
         }
         let scroll = UIScrollView()
         scroll.contentInsetAdjustmentBehavior = .never
@@ -112,10 +117,20 @@ final class SettingsPanel: UIView {
     }
 
     private func hapticsRow(_ haptics: Haptics) -> UIView {
-        let name = label("Haptic feedback", size: 16, color: KeyboardColors.text)
+        // A switch here would do nothing: iOS blocks haptics until Full Access is allowed.
+        let note = haptics == .needsFullAccess ? "Needs Full Access. Turn it on in the NepType app's settings." : nil
+        return toggleRow("Haptic feedback", note: note, isOn: haptics == .on, identifier: "keyboard-haptics") { [weak self] on in
+            self?.onHaptics(on)
+        }
+    }
+
+    /// A settings card with a name, an optional note, and a switch when the note leaves it usable.
+    private func toggleRow(_ title: String, note: String? = nil, isOn: Bool, identifier: String, change: @escaping (Bool) -> Void) -> UIView {
+        let name = label(title, size: 16, color: KeyboardColors.text)
         let words = UIStackView(arrangedSubviews: [name])
         words.axis = .vertical
         words.spacing = 2
+        if let note { words.addArrangedSubview(label(note, size: 13, color: KeyboardColors.secondaryText)) }
         let row = UIStackView(arrangedSubviews: [words])
         row.alignment = .center
         row.spacing = 12
@@ -124,16 +139,13 @@ final class SettingsPanel: UIView {
         row.isLayoutMarginsRelativeArrangement = true
         row.directionalLayoutMargins = .init(top: 8, leading: 14, bottom: 8, trailing: 14)
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
-        if haptics == .needsFullAccess {
-            // A switch here would do nothing: iOS blocks haptics until Full Access is allowed.
-            words.addArrangedSubview(label("Needs Full Access. Turn it on in the NepType app's settings.", size: 13, color: KeyboardColors.secondaryText))
-        } else {
-            let toggle = UISwitch()
-            toggle.isOn = haptics == .on
-            toggle.accessibilityLabel = "Haptic feedback"
-            toggle.accessibilityIdentifier = "keyboard-haptics"
-            toggle.addAction(UIAction { [weak self, weak toggle] _ in self?.onHaptics(toggle?.isOn == true) }, for: .valueChanged)
+        if note == nil {
             name.isAccessibilityElement = false
+            let toggle = UISwitch()
+            toggle.isOn = isOn
+            toggle.accessibilityLabel = title
+            toggle.accessibilityIdentifier = identifier
+            toggle.addAction(UIAction { [weak toggle] _ in change(toggle?.isOn == true) }, for: .valueChanged)
             row.addArrangedSubview(toggle)
         }
         return row

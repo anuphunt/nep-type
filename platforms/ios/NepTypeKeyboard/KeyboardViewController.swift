@@ -118,6 +118,9 @@ final class KeyboardViewController: UIInputViewController {
     static var savedLanguage: TypingLanguage {
         UserDefaults.standard.bool(forKey: englishKey) ? .english : savedNepaliMode
     }
+    /// Whether a row of digits 1–0 sits above the letters (issue #93). Off until turned on.
+    static let numberRowKey = "neptype.keyboard.numberRow"
+    static var savedNumberRow: Bool { UserDefaults.standard.bool(forKey: numberRowKey) }
     /// Sets the language the person picked and keeps it for the next keyboard.
     private func chooseLanguage(_ language: TypingLanguage) {
         session.setLanguage(language)
@@ -154,6 +157,8 @@ final class KeyboardViewController: UIInputViewController {
     private let spaceIndicator = UILabel()
     private let grid = KeyGridView()
     private var pages: [Page: [[NativeKeyButton]]] = [:]
+    private var numberRow: [NativeKeyButton] = []
+    private var showsNumberRow = false
     private var bottomRow: [NativeKeyButton] = []
     private var bottomRowHasGlobe: Bool?
     private var shownPage: Page?
@@ -174,12 +179,14 @@ final class KeyboardViewController: UIInputViewController {
         // can lay out this view or deliver a host change before this returns.
         preferredHeight = view.heightAnchor.constraint(equalToConstant: 271)
         preferredHeight.priority = .init(999)
+        showsNumberRow = UIDevice.current.userInterfaceIdiom == .phone && Self.savedNumberRow
         buildBar()
         buildGrid()
         viewsReady = true
         view.backgroundColor = KeyboardColors.background
         preferredHeight.isActive = true
         inputView?.allowsSelfSizing = true
+        updatePreferredHeight()
         refreshAppearance()
         updateKeyboard()
     }
@@ -197,12 +204,18 @@ final class KeyboardViewController: UIInputViewController {
         let compact = UIDevice.current.userInterfaceIdiom == .phone && view.bounds.width > 600
         if compactKeyboard != compact {
             compactKeyboard = compact
-            preferredHeight.constant = compact ? 218 : 271
+            updatePreferredHeight()
             barHeight.constant = compact ? 36 : 44
             grid.rowSpacing = compact ? 6 : 11
             grid.topInset = compact ? 6 : 8
         }
         if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
+    }
+
+    /// One more key row needs about one row of height, so the letters keep almost their size.
+    /// The 123 page keeps four rows in that taller grid, so its keys are a little taller.
+    private func updatePreferredHeight() {
+        preferredHeight.constant = (compactKeyboard ? 218 : 271) + (showsNumberRow ? 45 : 0)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -402,6 +415,8 @@ final class KeyboardViewController: UIInputViewController {
             .symbols: buildRows(.symbols, ["1234567890", "-/:;()$&@\"", ".,?!'"]),
             .moreSymbols: buildRows(.moreSymbols, ["[]{}#%^*+=", "_\\|~<>€£¥", ".,?!'"])
         ]
+        // Built once; the grid attaches it to the letters page only while the setting is on.
+        numberRow = buildRows(.letters, ["1234567890"])[0]
         numbersButton = key("123", label: "Numbers and symbols", kind: .immediate, action: #selector(toggleSymbols(_:)))
         numbersButton.titleLabel?.font = .systemFont(ofSize: 18)
         emojiButton = key("", label: "Emoji", kind: .command, action: #selector(showEmoji(_:)))
@@ -564,12 +579,12 @@ final class KeyboardViewController: UIInputViewController {
             buildBottomRow(globe: needsInputModeSwitchKey)
             shownPage = nil
         }
-        guard shownPage != page, let rows = pages[page] else { return }
+        guard shownPage != page, let pageRows = pages[page] else { return }
         shownPage = page
         let letters = page == .letters
         numbersButton.setTitle(letters ? "123" : "ABC", for: .normal)
         numbersButton.accessibilityLabel = letters ? "Numbers and symbols" : "Letters"
-        grid.show(rows: rows, bottom: bottomRow)
+        grid.show(rows: letters && showsNumberRow ? [numberRow] + pageRows : pageRows, bottom: bottomRow)
     }
 
     private func updateCase() {
@@ -598,9 +613,10 @@ final class KeyboardViewController: UIInputViewController {
         guard settingsPanel == nil, !literalField, !session.isComposing, !replacingWord else { return }
         hideAllSuggestions()
         grid.cancelTouches()
-        let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics)
+        let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics, numberRow: showsNumberRow)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         panel.onLanguage = { [weak self] in self?.setLanguage($0) }
+        panel.onNumberRow = { [weak self] on in self?.setNumberRow(on) }
         panel.onHaptics = { [weak self] on in
             guard let self else { return }
             (self.testKeyTapSettings ?? KeyTapSettings()).isEnabled = on
@@ -625,9 +641,25 @@ final class KeyboardViewController: UIInputViewController {
         guard let panel = settingsPanel else { return }
         panel.removeFromSuperview()
         settingsPanel = nil
+        applyNumberRowChoice()
         setKeysHidden(false)
         updateKeyboard()
         UIAccessibility.post(notification: .screenChanged, argument: settingsButton)
+    }
+    /// Applies a Number row choice made while the panel covered the keys.
+    private func applyNumberRowChoice() {
+        let wanted = UIDevice.current.userInterfaceIdiom == .phone && Self.savedNumberRow
+        guard showsNumberRow != wanted else { return }
+        showsNumberRow = wanted
+        // The row lives on the letters page; show it if it was turned on from 123.
+        if wanted { page = .letters }
+        shownPage = nil
+        updatePreferredHeight()
+    }
+    /// Saves the choice; the keyboard changes when the panel closes so it does not resize under it.
+    private func setNumberRow(_ on: Bool) {
+        guard Self.savedNumberRow != on else { return }
+        UserDefaults.standard.set(on, forKey: Self.numberRowKey)
     }
     /// iOS plays haptics from a keyboard only with Full Access, and iPads have none.
     private var haptics: SettingsPanel.Haptics {
@@ -1501,6 +1533,8 @@ private final class KeyGridView: UIView {
         for button in rows.joined() where !nextKeys.contains(ObjectIdentifier(button)) { button.isHighlighted = false; button.removeFromSuperview() }
         for button in next.joined() where button.superview !== self { addSubview(button) }
         rows = next
+        // Keys are read in the order they are drawn, not the order they were first added.
+        accessibilityElements = Array(rows.joined())
         targets = []
         targetKeys = []
         setNeedsLayout()
@@ -1517,6 +1551,7 @@ private final class KeyGridView: UIView {
         let width = bounds.width - 2 * inset
         let keyWidth = max(1, (width - 9 * gap) / 10)
         let height = max(1, (bounds.height - topInset - 6 - rowSpacing * CGFloat(rows.count - 1)) / CGFloat(rows.count))
+        let functionRow = rows.count - 2
         for (index, buttons) in rows.enumerated() {
             let y = topInset + CGFloat(index) * (height + rowSpacing)
             func place(_ button: UIButton, _ x: CGFloat, _ keyWidth: CGFloat) {
@@ -1533,7 +1568,7 @@ private final class KeyGridView: UIView {
                 let spaceStart = CGFloat(leading.count) * (small + gap)
                 place(last, width - end, end)
                 place(buttons[buttons.count - 2], spaceStart, width - end - gap - spaceStart)
-            case 2:
+            case functionRow:
                 let function = keyWidth * 1.35
                 place(first, 0, function)
                 place(last, width - function, function)
