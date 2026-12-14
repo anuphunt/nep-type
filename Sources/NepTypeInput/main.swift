@@ -921,6 +921,35 @@ class NepTypeInputController: IMKInputController {
         return retained && rejectsFurtherEvents && recoveredOriginal
     }
 
+    /// Exercise the actual key handler; a false return lets the host send or insert a newline.
+    func checkReturnCommit() -> Bool {
+        let cases: [(UInt16, String, NSEvent.ModifierFlags, String)] = [
+            (36, "\r", [], "म"), (36, "\r", .shift, "म"),
+            (76, "\u{3}", .numericPad, "म"),
+            (36, "\r", .command, "म"), (36, "\r", .option, "म"),
+            (36, "\r", .control, "म"), (0, "a", .command, "ma")
+        ]
+        var passed = true
+        for (code, characters, modifiers, expected) in cases {
+            session.reset()
+            session.setLanguage(.allNepali)
+            compositionOwner.clear()
+            let client = ShortcutProbe()
+            func key(_ code: UInt16, _ text: String, _ mods: NSEvent.ModifierFlags = []) -> NSEvent {
+                NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0,
+                                 windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text,
+                                 isARepeat: false, keyCode: code)!
+            }
+            let typedM = handle(key(46, "m"), client: client)
+            let typedA = handle(key(0, "a"), client: client)
+            let handled = handle(key(code, characters, modifiers), client: client)
+            passed = typedM && typedA && !handled && client.inserted == [expected] && !session.isComposing && passed
+        }
+        session.reset()
+        session.setLanguage(.nepali)
+        return passed
+    }
+
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard !activationBlocked, let event, event.type == .keyDown, acceptEventSender(sender) else { return false }
         if session.isComposing && !compositionOwner.matches(sender as AnyObject?) {
@@ -950,6 +979,12 @@ class NepTypeInputController: IMKInputController {
             SharedPanel.hide()
             announce(session.language, client: sender)
             return true
+        }
+        // Return (including keypad Enter and modified sends) finishes the
+        // current word, but the host still owns the newline or send action.
+        if event.keyCode == 36 || event.keyCode == 76 {
+            commit(sender, keepContext: false, keepLiteralState: true)
+            return false
         }
         if !mods.isEmpty {
             // Preserve the raw token before the host handles a shortcut.
@@ -1146,13 +1181,15 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     let candidateSafe = controller.checkCandidateNavigationAndRecovery()
     let allCompositionSafe = controller.checkAllNepaliComposition()
     let correctionSafe = controller.checkWordCorrection()
+    let returnSafe = controller.checkReturnCommit()
+    print("Return commit and passthrough: \(returnSafe)")
     print("Word correction: \(correctionSafe)")
     print("Saved Nepali mode: all-nepali-kept=\(allKept) english-leaves-saved=\(englishLeavesSaved) names=\(names) shortcuts=\(modeSwitch) non-client-ignored=\(shortcutsSafe)")
     print("Mode menu: initial=\(nepaliInitially) english=\(englishSelected) all-nepali=\(allSelected) all-composition=\(allCompositionSafe) restored=\(nepaliRestored) missing-client-preserves=\(preserved) isolated=\(isolated) bounded=\(bounded) activation-blocked=\(activationSafe) deactivation-preserves=\(deactivationSafe) owner-guard=\(ownerSafe) invalid-event-preserves=\(invalidEventSafe) context-boundary=\(contextSafe) candidate-navigation-recovery=\(candidateSafe) persistence=\(persistenceSafe)")
     modeDefaults.removePersistentDomain(forName: modeSuite)
     try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Preferences/\(modeSuite).plist"))
-    exit(correctionSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
+    exit(returnSafe && correctionSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
 }
 if CommandLine.arguments.contains("--server-check") {
     print(server == nil ? "IMKServer unavailable" : "IMKServer created")
