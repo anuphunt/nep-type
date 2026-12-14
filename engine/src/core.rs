@@ -240,6 +240,35 @@ pub fn future_form(key: &str) -> Option<String> {
     Some(form)
 }
 
+/// Spoken contractions of the respectful participle: लेख्नुभाको is typed
+/// lekhnubhaako, but written लेख्नुभएको. Build it only from a supported infinitive.
+fn polite_past_form(key: &str) -> Option<String> {
+    let (stem, ending) = [
+        ("nubhaako", "भएको"),
+        ("nubhako", "भएको"),
+        ("nubhaka", "भएका"),
+        ("nubhaki", "भएकी"),
+    ]
+    .into_iter()
+    .find_map(|(short, ending)| key.strip_suffix(short).map(|stem| (stem, ending)))?;
+    if stem.len() < 2 || !stem.contains(['a', 'e', 'i', 'o', 'u']) || !stem.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let d = Dictionaries::shared();
+    base(&format!("{stem}nu")).into_iter().find_map(|word| {
+        let root = word.strip_suffix("नु")?;
+        let (root, endings): (&str, &[&str]) = if let Some(root) = root.strip_suffix('्') {
+            (root, &CONSONANT_STEM_ENDINGS)
+        } else {
+            (root, &VOWEL_STEM_ENDINGS)
+        };
+        let mut counts = endings.iter().map(|ending| d.frequency(&format!("{root}{ending}"))).filter(|&count| count > 0);
+        let first = counts.next()?;
+        let second = counts.next()?;
+        (first + second + counts.sum::<u32>() >= VERB_EVIDENCE).then(|| format!("{word}{ending}"))
+    })
+}
+
 /// Endings of the present forms that people type without the nasal (jadaina is जाँदैन), as
 /// typed after the verb stem. Nepali chat writes छ as x here too (jadaixa is जाँदैछ).
 const PRESENT_ENDINGS: [(&str, &str); 39] = [
@@ -713,7 +742,7 @@ pub fn promoted(key: &str) -> Option<String> {
     // A past verb (gareu → गर्‍यौँ, bhayau → भयौ) is built the same way.
     // chainau is छैनौ: चैनौ and छेनौ are not words.
     let not_are = ["chainau", "chenau", "chhenau"].contains(&key).then(|| "छैनौ".to_string());
-    if let Some(form) = not_are.or_else(|| future_form(key)).or_else(|| past_first(key)) {
+    if let Some(form) = not_are.or_else(|| future_form(key)).or_else(|| past_first(key)).or_else(|| polite_past_form(key)) {
         cache.lock().unwrap().insert(key.to_string(), Some(form.clone()));
         return Some(form);
     }
@@ -1637,7 +1666,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 },
                 // A built verb form (jadaina → जाँदैन) is as sure as a reviewed word, so it is
                 // written in Nepali next to an English word too (office jadaina).
-                n: if curated.is_some() || (!known && promoted.is_some() && (promoted == present_form(&key) || promoted == past_first(&key))) {
+                n: if curated.is_some() || (!known && promoted.is_some() && (promoted == present_form(&key) || promoted == past_first(&key) || promoted == polite_past_form(&key))) {
                     5
                 } else if trusted_nepali || (a.len() == 1 && key.len() >= 3) {
                     4
