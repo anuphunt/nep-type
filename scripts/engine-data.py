@@ -9,9 +9,9 @@ ROOT=Path(__file__).resolve().parents[1]
 SOURCE=ROOT/'engine/data/neptype.source.pack'
 PACK=ROOT/'engine/data/neptype.pack'
 MANIFEST=ROOT/'engine/data/manifest.json'
-CHUNK_SIZE=16*1024
+CHUNK_SIZE=4*1024
 CHUNK_MAGIC=b'NTCHUNK5'
-FORMAT_VERSION=1
+FORMAT_VERSION=2
 def digest(path):
  h=hashlib.sha256()
  with path.open('rb') as stream:

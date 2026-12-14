@@ -24,7 +24,7 @@ def unpack(blob):
     if magic == b'NTCHUNK5':
         base = 56
         raw_len, chunk_size, chunks, version = struct.unpack_from('<IIII', blob, 40)
-        assert version == 1, 'Unsupported dictionary container version'
+        assert version in (1, 2), "Unsupported dictionary container version"
     elif magic == b'NTCHUNK4':
         base = 52
         raw_len, chunk_size, chunks = struct.unpack_from('<III', blob, 40)

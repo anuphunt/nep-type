@@ -4,7 +4,7 @@
 //! verbatim costs that much in every architecture slice of every app (and again
 //! for the input method). `scripts/engine-data.py` turns it into
 //! `neptype.pack`, independent zlib chunks with an offset table; readers then
-//! inflate only the 16 KiB chunk they touch. The metadata, English list and
+//! inflate only the small chunk they touch. The metadata, English list and
 //! spelling pool are small and hot, so their chunks are stored verbatim and
 //! accessed without copying.
 //!
@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 pub const MAGIC: &[u8; 8] = b"NTCHUNK5";
 pub const HEADER_BASE: usize = 56;
-const VERSION: usize = 1;
+const VERSION: usize = 2;
 /// One flag byte per chunk follows the offset table: 1 = stored verbatim.
 pub fn flag_at(chunks: usize, index: usize) -> usize {
     HEADER_BASE + (chunks + 1) * 4 + index
@@ -99,12 +99,9 @@ pub struct Packed {
     recent: Mutex<ChunkCache>,
 }
 
-/// The cache holds decoded 16 KiB chunks. Mobile keyboards have a tight memory
-/// limit, so keep it near 1 MiB there; desktop/web can keep a larger working set.
-#[cfg(any(target_os = "ios", target_os = "android"))]
-const CACHE_SLOTS: usize = 64;
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
-const CACHE_SLOTS: usize = 1024;
+/// The cache holds decoded 4 KiB chunks. 2,048 slots is 8 MiB for the whole
+/// process; much smaller than the 32 MiB the old 16 KiB × 2,048 arrangement allowed.
+const CACHE_SLOTS: usize = 2048;
 
 struct ChunkCache {
     slots: Vec<Option<(usize, Arc<Vec<u8>>)>>,
