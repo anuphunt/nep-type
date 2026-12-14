@@ -94,7 +94,12 @@ pub struct Packed {
     recent: Mutex<ChunkCache>,
 }
 
-const CACHE_SLOTS: usize = 2048;
+/// The cache holds decoded 16 KiB chunks. Mobile keyboards have a tight memory
+/// limit, so keep it near 1 MiB there; desktop/web can keep a larger working set.
+#[cfg(any(target_os = "ios", target_os = "android"))]
+const CACHE_SLOTS: usize = 64;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+const CACHE_SLOTS: usize = 512;
 
 struct ChunkCache {
     slots: Vec<Option<(usize, Arc<Vec<u8>>)>>,
