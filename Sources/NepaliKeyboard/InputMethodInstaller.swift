@@ -58,12 +58,58 @@ enum InputMethodInstaller {
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent("NepType Input.app", isDirectory: true)
         if fm.fileExists(atPath: destination.path) {
-            guard let existing = Bundle(url: destination), existing.bundleIdentifier == bundleIdentifier else { throw Failure.alreadyInstalled }
-            if version(of: existing) == version(of: bundle) { return destination }
+            guard let existing = info(destination) else { throw Failure.alreadyInstalled }
+            if version(existing) == version(bundle.infoDictionary ?? [:]) { return destination }
             try fm.trashItem(at: destination, resultingItemURL: nil)
         }
         try fm.moveItem(at: staging, to: destination)
+        guard shareData(from: source, to: destination) else {
+            try? fm.removeItem(at: destination)
+            throw Failure.invalidBundle
+        }
         return destination
+    }
+
+    /// Hardlink the pack and model from the bundled input method into the
+    /// installed one when both are on the same volume, so installing the
+    /// keyboard does not double ~290 MB of disk. Cross-volume links fail
+    /// quietly and the ordinary copied files are kept. The signature is
+    /// re-verified after the swap, restoring copies if anything is wrong.
+    private static let sharedData = ["neptype.pack", "translit.model"]
+    private static func shareData(from source: URL, to destination: URL) -> Bool {
+        let fm = FileManager.default
+        for name in sharedData {
+            let origin = source.appendingPathComponent("Contents/Resources/\(name)")
+            let installed = destination.appendingPathComponent("Contents/Resources/\(name)")
+            guard fm.fileExists(atPath: origin.path), fm.fileExists(atPath: installed.path) else { continue }
+            let temporary = installed.deletingLastPathComponent().appendingPathComponent(".neptype-link-\(UUID().uuidString)")
+            do {
+                try fm.linkItem(at: origin, to: temporary)
+                _ = try fm.replaceItemAt(installed, withItemAt: temporary)
+            } catch {
+                try? fm.removeItem(at: temporary)
+            }
+        }
+        if verify(destination) { return true }
+        // A hardlink can be rejected by an unusual volume or a future signature
+        // rule. Fall back to the ordinary copied files rather than leave it broken.
+        for name in sharedData {
+            let origin = source.appendingPathComponent("Contents/Resources/\(name)")
+            let installed = destination.appendingPathComponent("Contents/Resources/\(name)")
+            guard fm.fileExists(atPath: origin.path) else { continue }
+            try? fm.removeItem(at: installed)
+            try? fm.copyItem(at: origin, to: installed)
+        }
+        return verify(destination)
+    }
+    private static func verify(_ app: URL) -> Bool {
+        let check = Process()
+        check.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        check.arguments = ["--verify", "--deep", "--strict", app.path]
+        check.standardOutput = FileHandle.nullDevice
+        check.standardError = FileHandle.nullDevice
+        do { try check.run(); check.waitUntilExit() } catch { return false }
+        return check.terminationStatus == 0
     }
 
     /// True when the user already installed our keyboard and the copy bundled

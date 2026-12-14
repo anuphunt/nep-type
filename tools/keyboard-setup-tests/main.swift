@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 let source = URL(fileURLWithPath: CommandLine.arguments[1])
 let fm = FileManager.default
@@ -7,6 +8,20 @@ try fm.createDirectory(at: root, withIntermediateDirectories: true)
 defer { try? fm.removeItem(at: root) }
 let destination = try InputMethodInstaller.install(source: source, directory: root.appendingPathComponent("Input Methods"))
 assert(Bundle(url: destination)?.bundleIdentifier == "local.anup.inputmethod.NepType")
+// On one volume the installer must share the pack and model storage, not copy ~290 MB.
+func identity(_ url: URL) -> (UInt64, UInt64, UInt16)? {
+    var info = stat()
+    guard stat(url.path, &info) == 0 else { return nil }
+    return (UInt64(info.st_dev), info.st_ino, info.st_nlink)
+}
+for name in ["neptype.pack", "translit.model"] {
+    if let bundled = identity(source.appendingPathComponent("Contents/Resources/\(name)")),
+       let installed = identity(destination.appendingPathComponent("Contents/Resources/\(name)")),
+       bundled.0 == installed.0 {
+        assert(bundled.1 == installed.1, "installed \(name) should be a hardlink to the bundled file")
+        assert(installed.2 >= 2, "installed \(name) should have more than one link")
+    }
+}
 let marker = destination.appendingPathComponent("existing-install-marker")
 try Data("preserve".utf8).write(to: marker)
 // Re-running setup with the same version keeps the installed copy untouched.
