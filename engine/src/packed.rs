@@ -104,7 +104,7 @@ pub struct Packed {
 #[cfg(any(target_os = "ios", target_os = "android"))]
 const CACHE_SLOTS: usize = 64;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
-const CACHE_SLOTS: usize = 512;
+const CACHE_SLOTS: usize = 1024;
 
 struct ChunkCache {
     slots: Vec<Option<(usize, Arc<Vec<u8>>)>>,
@@ -287,16 +287,23 @@ pub fn packed_from_static(raw: &'static [u8]) -> &'static Packed {
 mod tests {
     use super::*;
 
-    fn container(raw: &[u8]) -> &'static [u8] {
+    fn container_bytes(raw: &[u8], verbatim: impl Fn(usize) -> bool) -> Vec<u8> {
         let chunk_size = 7;
         let chunks = raw.len().div_ceil(chunk_size).max(1);
         let mut compressed = Vec::new();
         let mut offsets = vec![0u32];
+        let mut flags = Vec::new();
         for index in 0..chunks {
             let start = index * chunk_size;
             let end = (start + chunk_size).min(raw.len());
             let body = if raw.is_empty() { &[][..] } else { &raw[start..end] };
-            compressed.extend(zlib_compress(body));
+            if verbatim(index) {
+                compressed.extend_from_slice(body);
+                flags.push(1u8);
+            } else {
+                compressed.extend(zlib_compress(body));
+                flags.push(0u8);
+            }
             offsets.push(compressed.len() as u32);
         }
         let mut out = MAGIC.to_vec();
@@ -308,9 +315,13 @@ mod tests {
         for offset in offsets {
             out.extend(offset.to_le_bytes());
         }
-        out.extend(vec![0u8; chunks]);
+        out.extend(flags);
         out.extend(compressed);
-        Box::leak(out.into_boxed_slice())
+        out
+    }
+
+    fn container(raw: &[u8]) -> &'static [u8] {
+        Box::leak(container_bytes(raw, |_| false).into_boxed_slice())
     }
 
     fn zlib_compress(data: &[u8]) -> Vec<u8> {
@@ -365,5 +376,43 @@ mod tests {
         let mut at = 0;
         assert_eq!(section.varint(&mut at), b'a' as usize);
         assert_eq!(at, 1);
+    }
+
+    #[test]
+    fn verbatim_chunks_are_zero_copy_and_crossing_ranges_are_not() {
+        let raw = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        // chunk size is 7: chunks 2, 3 and 4 cover bytes 14..35 and are verbatim.
+        let packed = Packed::parse(Box::leak(container_bytes(raw, |index| (2..=4).contains(&index)).into_boxed_slice()))
+            .expect("container");
+        assert_eq!(packed.read(0, raw.len()), raw);
+        assert_eq!(packed.raw_slice(14, 21), Some(&raw[14..35]));
+        assert_eq!(packed.raw_slice(14, 22), None, "crosses into a compressed chunk");
+        assert_eq!(packed.raw_slice(0, 7), None, "compressed chunk");
+    }
+
+    #[test]
+    fn rejects_malformed_headers() {
+        let raw = b"malformed header checks";
+        let bytes = container_bytes(raw, |_| false);
+        assert!(Packed::parse(Box::leak(bytes[..bytes.len() - 1].to_vec().into_boxed_slice())).is_none());
+        let mut version = bytes.clone();
+        version[52] ^= 1;
+        assert!(Packed::parse(Box::leak(version.into_boxed_slice())).is_none());
+        let chunks = raw.len().div_ceil(7);
+        let mut flag = bytes;
+        flag[HEADER_BASE + (chunks + 1) * 4] = 2;
+        assert!(Packed::parse(Box::leak(flag.into_boxed_slice())).is_none());
+        assert!(Packed::parse(&[]).is_none());
+    }
+
+    #[test]
+    #[should_panic(expected = "Corrupt dictionary chunk")]
+    fn rejects_a_damaged_chunk() {
+        let raw = b"a damaged compressed chunk must not decode";
+        let mut bytes = container_bytes(raw, |_| false);
+        let last = bytes.len() - 1;
+        bytes[last] ^= 1;
+        let packed = Packed::parse(Box::leak(bytes.into_boxed_slice())).expect("header is intact");
+        let _ = packed.read(raw.len() - 1, 1);
     }
 }

@@ -361,23 +361,27 @@ impl Dictionaries {
             return vec![];
         }
         let block = low - 1;
-        let mut at = base + data.u32at(4 + block * 4);
+        let start = base + data.u32at(4 + block * 4);
         let end = if block + 1 < count {
             base + data.u32at(8 + block * 4)
         } else {
             data.len()
         };
+        // Read the one block once; decoding it from the slice avoids a chunk-cache
+        // lock and allocation for every varint and key byte.
+        let rows = data.bytes(start, end - start);
+        let mut p = 0;
         let mut word = Vec::new();
-        while at < end {
-            let prefix = data.varint(&mut at);
-            let len = data.varint(&mut at);
+        while p < rows.len() {
+            let prefix = slice_varint(&rows, &mut p);
+            let len = slice_varint(&rows, &mut p);
             word.truncate(prefix);
-            word.extend_from_slice(&data.bytes(at, len));
-            at += len;
-            let n = data.varint(&mut at);
+            word.extend_from_slice(&rows[p..p + len]);
+            p += len;
+            let n = slice_varint(&rows, &mut p);
             let mut ids = Vec::with_capacity(n);
             for _ in 0..n {
-                ids.push(data.varint(&mut at));
+                ids.push(slice_varint(&rows, &mut p));
             }
             match word.as_slice().cmp(key.as_bytes()) {
                 std::cmp::Ordering::Equal => {
@@ -449,6 +453,7 @@ fn slice_varint(data: &[u8], at: &mut usize) -> usize {
             return value;
         }
         shift += 7;
+        assert!(shift < usize::BITS as usize, "Oversized dictionary integer");
     }
 }
 
