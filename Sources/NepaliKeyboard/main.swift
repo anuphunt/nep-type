@@ -1370,18 +1370,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         input.setSelectedRange(NSRange(location: (input.string as NSString).length, length: 0))
         textDidChange(Notification(name: NSText.didChangeNotification, object: input))
         if let second = candidateRow.arrangedSubviews.dropFirst().first as? NSButton { second.performClick(nil) }
-        check("candidate_button", output.string == "👋 म पानी")
+        check("candidate_button", output.string == "👋 म पानी " && input.string == "👋 ma pani " && input.selectedRange().location == 11)
         undoAction(nil)
-        check("undo_candidate", output.string == "👋 म पनि")
+        check("undo_candidate", output.string == "👋 म पनि" && input.string == "👋 ma pani")
         redoAction(nil)
-        check("redo_candidate", output.string == "👋 म पानी")
+        check("redo_candidate", output.string == "👋 म पानी " && input.string == "👋 ma pani ")
         if let selectedButton = candidateRow.arrangedSubviews.first(where: { ($0 as? NSButton)?.accessibilityValue() as? String == "Selected" }) as? NSButton {
             check("candidate_accessibility_state", selectedButton.accessibilityLabel()?.contains("पानी") == true)
         } else { check("candidate_accessibility_state", false) }
         keepOriginalWord(nil)
-        check("keep_original_word", output.string == "👋 म pani")
+        // The kept word reuses the space the pick wrote instead of doubling it.
+        check("keep_original_word", output.string == "👋 म pani " && input.string == "👋 ma pani ")
         undoAction(nil)
-        check("undo_keep_original_word", output.string == "👋 म पानी")
+        check("undo_keep_original_word", output.string == "👋 म पानी ")
         // Save and restore the clipboard while verifying our own copy action.
         let saved = NSPasteboard.general.pasteboardItems?.map { item in item.types.compactMap { type in item.data(forType: type).map { (type, $0) } } } ?? []
         if let hover = NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) {
@@ -1391,10 +1392,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             check("copy_hover_clears", (copyButton.layer?.backgroundColor?.alpha ?? 0) == 0)
         } else { check("copy_hover_feedback", false); check("copy_hover_clears", false) }
         copyOriginal(nil)
-        check("copy_input", NSPasteboard.general.string(forType: .string) == "👋 ma pani")
+        check("copy_input", NSPasteboard.general.string(forType: .string) == "👋 ma pani ")
         check("copy_input_feedback", status.stringValue == "Original copied")
         copyButton.performClick(nil)
-        check("copy_output", NSPasteboard.general.string(forType: .string) == "👋 म पानी")
+        check("copy_output", NSPasteboard.general.string(forType: .string) == "👋 म पानी ")
         check("copy_output_feedback", copyButton.feedbackLabel?.isHidden == false && copyButton.accessibilityValue() as? String == "Copied")
         NSPasteboard.general.clearContents()
         let restored = saved.map { pairs in let item = NSPasteboardItem(); for (type, data) in pairs { item.setData(data, forType: type) }; return item }
@@ -1403,7 +1404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         check("clear", output.string.isEmpty && input.string.isEmpty)
         check("copy_disabled_after_clear", !copyButton.isEnabled)
         undoAction(nil)
-        check("undo_clear", output.string == "👋 म पानी")
+        check("undo_clear", output.string == "👋 म पानी " && input.string == "👋 ma pani ")
         check("copy_reenabled_after_undo", copyButton.isEnabled)
         input.string = "ma pani"
         input.setSelectedRange(NSRange(location: (input.string as NSString).length, length: 0))
@@ -1437,7 +1438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             let spelling = choices[index]
             check("generated_candidate_marked", button.title.contains("·"))
             button.performClick(nil)
-            check("generated_candidate_selection", output.string == spelling)
+            check("generated_candidate_selection", output.string == spelling + " ")
             undoAction(nil)
             check("generated_candidate_undo", output.string == originalPreview)
         } else {
@@ -1453,7 +1454,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         if let index = choices.firstIndex(of: "भइसकेको"), let button = candidateRow.arrangedSubviews[index] as? NSButton {
             check("aksharantar_candidate_marked", button.title.contains("†"))
             button.performClick(nil)
-            check("aksharantar_candidate_selection", output.string == "भइसकेको")
+            check("aksharantar_candidate_selection", output.string == "भइसकेको ")
             undoAction(nil)
             check("aksharantar_candidate_undo", output.string == oldPreview)
         } else {

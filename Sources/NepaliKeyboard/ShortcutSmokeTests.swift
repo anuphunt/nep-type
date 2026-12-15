@@ -139,8 +139,11 @@ extension AppDelegate {
         prepare("paani")
         nextCandidates(nil)
         let pageChoice = choices.first.map { $0 + " " }
+        // The pick moves the caret past its space, so the row drops the word and
+        // its page; record the page the shortcut reads from before the press.
+        let laterPage = candidatePage > 0
         command(1)
-        check("shortcut_current_page", candidatePage > 0 && pageChoice != nil && output.string == pageChoice && input.string == "paani ")
+        check("shortcut_current_page", laterPage && pageChoice != nil && output.string == pageChoice && input.string == "paani ")
 
         prepare("pani")
         if let word = output.mappedWords.first { selectOutputWord(word) }
