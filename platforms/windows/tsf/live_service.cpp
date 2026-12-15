@@ -5,6 +5,7 @@
 #include "keyboard_session.h"
 #include "keyboard_engine.h"
 #include "input_mode.h"
+#include "nepali_digits.h"
 #include <array>
 #include <functional>
 #include <map>
@@ -86,9 +87,11 @@ struct State {
     bool automatic_space = false; // the space a pick wrote, until the next key
     std::optional<StopChoice> stop; // । and . are on screen for the full stop just written
     bool text_follows = false; // more text on the line after the word being typed or joined
+    // The number being typed stays 0-9: it follows letters (covid|19) or sits inside `code`.
+    bool literal_number = false;
     void reset() {
         adapter = CandidateAdapter(next_session.fetch_add(1));
-        policy.reset(); text_follows = false; stop.reset(); automatic_space = false;
+        policy.reset(); text_follows = false; stop.reset(); automatic_space = false; literal_number = false;
         terminated = false;
     }
 };
@@ -153,6 +156,8 @@ public:
         try {
             auto path = std::filesystem::path(module_path()).parent_path() / L"NepTypeEngine.dll";
             engine_ = std::make_shared<Engine>(path.u8string(), "");
+            // Without it, numbers stay 0-9 unless the person turned Nepali digits on.
+            try { digit_defaults_ = std::make_unique<NepaliDigitsDefaults>(path.u8string()); } catch (...) {}
             activation_trace("engine",S_OK,client);
             auto hr = thread->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(keys_.put()));
             activation_trace("query-keys",hr,client);
@@ -168,6 +173,7 @@ public:
             if (FAILED(hr)) { source_->UnadviseSink(sink_cookie_); sink_cookie_ = TF_INVALID_COOKIE; source_.reset(); keys_.reset(); engine_.reset(); return hr; }
             thread_ = ComPtr<ITfThreadMgr>(thread); client_ = client; active_ = true;
             mode_ = load_mode();
+            load_digits();
             return S_OK;
         } catch (...) { activation_trace("exception",E_FAIL,client); engine_.reset(); return E_FAIL; }
     }
@@ -185,7 +191,7 @@ public:
             if (FAILED(hr)) return hr;
             sink_cookie_ = TF_INVALID_COOKIE;
         }
-        source_.reset(); thread_.reset(); engine_.reset(); client_ = TF_CLIENTID_NULL;
+        source_.reset(); thread_.reset(); engine_.reset(); digit_defaults_.reset(); client_ = TF_CLIENTID_NULL;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnSetFocus(BOOL focused) override {
@@ -270,6 +276,7 @@ public:
                     if (!value.repeat) {
                         mode_ = next_mode(mode_);
                         if (saves_mode(mode_)) save_mode(mode_);
+                        load_digits();
                         window_.show_mode(context, cookie, mode_);
                     }
                     state->literal_tail = false;
@@ -355,6 +362,7 @@ public:
                         intent = composition.character(value.text);
                     }
                 } else if (value.text && composition.original().size() < 128) {
+                    if (!composing && value.text >= u'0' && value.text <= u'9') state->literal_number = literal_number(*state, cookie);
                     intent = composition.character(value.text);
                 } else if (composing) {
                     // Navigation, shortcuts, dead keys and long tokens retain
@@ -388,6 +396,9 @@ public:
                     // The next mark takes the place of the space this pick wrote.
                     state->automatic_space = spaced && picked && !joined && !forward;
                 } else {
+                    // A new word reads the setting again, so a change in the tray or pad applies at once.
+                    if (!composing) load_digits();
+                    try { engine_->set_nepali_digits(nepali_digits_ && !state->literal_number); } catch (...) {}
                     state->policy.refresh(mode_);
                     window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
                 }
@@ -425,6 +436,8 @@ public:
 private:
     // Nepali + EN or All Nepali, kept per Windows user. Only this one number is stored.
     static constexpr const wchar_t* kModeKey = L"Software\\NepType\\Keyboard";
+    // How far back to look for the start of the line before a number (UTF-16 units).
+    static constexpr LONG kNumberContextUnits = 1024;
     static int load_mode() {
         DWORD value = 0, size = sizeof(value);
         if (RegGetValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) return kNepaliEn;
@@ -433,6 +446,13 @@ private:
     static void save_mode(int mode) {
         const DWORD value = static_cast<DWORD>(mode);
         RegSetKeyValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", REG_DWORD, &value, sizeof(value));
+    }
+    // "Nepali digits (१२३)": in All Nepali the saved choice, else the engine's default; 0-9 elsewhere.
+    void load_digits() {
+        nepali_digits_ = nepali_digits_for(mode_, load_nepali_digits(), [this](int mode) {
+            if (!digit_defaults_) throw std::runtime_error("Nepali digits default unavailable");
+            return (*digit_defaults_)(mode);
+        });
     }
     std::shared_ptr<State> get(ITfContext* context) {
         auto found = states_.find(context);
@@ -468,6 +488,21 @@ private:
             }
             return word;
         } catch (...) { return std::nullopt; } // then the letter starts a new word
+    }
+    // Whether a number starting at the caret must stay 0-9 because of the text before it.
+    // Reads only; nothing read here is stored or sent.
+    bool literal_number(State& state, TfEditCookie cookie) {
+        if (mode_ != kAllNepali) return false;
+        try {
+            // Inline code is decided by the backticks on the caret's line, so read back to the
+            // start of the line. When even this much text does not reach it, the line could be
+            // inside a code span that started earlier: the number stays as typed.
+            std::u16string before, after;
+            bool clipped = false;
+            if (!state.host.around(cookie, before, after, kNumberContextUnits, &clipped)) return false;
+            if (clipped && before.find_first_of(u"\r\n") == std::u16string::npos) return true;
+            return !engine_->nepali_digits_at(keyboard_utf8(before), mode_);
+        } catch (...) { return false; }
     }
     // The mark for a full stop typed at the caret, when it follows a finished Nepali word.
     std::optional<StopChoice> full_stop(State& state, TfEditCookie cookie) {
@@ -533,6 +568,8 @@ private:
     bool active_ = false;
     int mode_ = 0;
     std::shared_ptr<Engine> engine_;
+    std::unique_ptr<NepaliDigitsDefaults> digit_defaults_;
+    bool nepali_digits_ = false;
     std::map<ITfContext*, std::shared_ptr<State>> states_;
     std::array<bool, 256> eaten_{};
     // Roman typed for words in this app. Memory only, never stored.

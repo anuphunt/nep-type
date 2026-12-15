@@ -9,15 +9,21 @@ final class SettingsPanel: UIView {
     var onLanguage: (TypingLanguage) -> Void = { _ in }
     var onHaptics: (Bool) -> Void = { _ in }
     var onKeyPreview: (Bool) -> Void = { _ in }
+    var onNepaliDigits: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
 
     private var language: TypingLanguage
     private var modes: [(language: TypingLanguage, button: UIButton)] = []
+    /// Nepali digits for a typing mode: the saved choice, or that mode's default.
+    private let nepaliDigitsOn: (TypingLanguage) -> Bool
+    private var digits: UISwitch?
 
-    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool) {
+    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: @escaping (TypingLanguage) -> Bool) {
         self.language = language
+        nepaliDigitsOn = nepaliDigits
         super.init(frame: .zero)
-        backgroundColor = KeyboardColors.background
+        // The keys under it are hidden while it is open, so iOS's own rounded panel shows through.
+        backgroundColor = .clear
         accessibilityIdentifier = "keyboard-settings"
 
         let title = label("Keyboard settings", size: 16, color: KeyboardColors.text)
@@ -41,6 +47,8 @@ final class SettingsPanel: UIView {
             content.setCustomSpacing(12, after: content.arrangedSubviews[2])
             content.addArrangedSubview(previewRow(keyPreview))
         }
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        content.addArrangedSubview(digitsRow())
         let scroll = UIScrollView()
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.hideEdgeBlur()
@@ -106,6 +114,14 @@ final class SettingsPanel: UIView {
         language = mode
         showMode()
         onLanguage(mode)
+        // Shows the new mode's setting; nothing is saved until the switch itself is flipped.
+        showDigits()
+    }
+    /// The switch only does something in All Nepali, so it is dimmed in the other modes.
+    private func showDigits() {
+        guard let digits else { return }
+        digits.isOn = nepaliDigitsOn(language)
+        digits.isEnabled = language == .allNepali
     }
     private func showMode() {
         for (mode, button) in modes {
@@ -128,6 +144,15 @@ final class SettingsPanel: UIView {
         toggleRow("Key preview", isOn: preview, identifier: "keyboard-key-preview") { [weak self] on in
             self?.onKeyPreview(on)
         }
+    }
+
+    private func digitsRow() -> UIView {
+        let row = toggleRow("Nepali digits (१२३)", isOn: nepaliDigitsOn(language), identifier: "keyboard-nepali-digits") { [weak self] on in
+            self?.onNepaliDigits(on)
+        }
+        digits = row.subviews.lazy.compactMap { $0 as? UISwitch }.first
+        showDigits()
+        return row
     }
 
     /// A settings card with a name, an optional note, and a switch when the note leaves it usable.

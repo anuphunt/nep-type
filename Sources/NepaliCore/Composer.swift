@@ -64,6 +64,9 @@ public struct Composer: Sendable {
         change(caret.map { ["op":"choose","token":RustEngine.token(token),"value":candidate,"caret":$0] } ?? ["op":"choose","token":RustEngine.token(token),"value":candidate])
         return movedCaret
     }
+    /// Writes numbers in the output with ०–९. A view setting: undo leaves it alone.
+    public mutating func setNepaliDigits(_ on: Bool) { change(["op":"nepaliDigits","on":on]); nepaliDigits = on }
+    public private(set) var nepaliDigits = false
     public mutating func undo() { change(["op":"undo"]) }
     public mutating func redo() { change(["op":"redo"]) }
     public mutating func setPreferredSpellings(_ values: [String:String]) {

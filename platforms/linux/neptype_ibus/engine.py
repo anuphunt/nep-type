@@ -3,6 +3,9 @@ import os
 from gi.repository import GObject, IBus, GLib
 from .policy import CompositionPolicy, literal_purpose
 from .worker import CandidateWorker
+from . import settings
+
+DIGITS_PROPERTY = "neptype-nepali-digits"
 
 class NepTypeEngine(IBus.Engine):
     __gtype_name__ = "NepTypeExperimentalEngine"
@@ -21,6 +24,10 @@ class NepTypeEngine(IBus.Engine):
         # In-memory engine-wide mode; IBus client identifiers cannot reliably
         # distinguish apps on all supported desktops, so do not persist per-app.
         self.language = "nepali"
+        # Nepali digits: the person's saved choice (None until they flip the
+        # switch), and each mode's default as the engine reports it.
+        self.saved_digits = settings.load_nepali_digits()
+        self.digit_defaults = {}
         self.took_word = False
         # Connecting keeps IBus's own handler, which stores the text for the host.
         if hasattr(self, "connect"):
@@ -71,10 +78,46 @@ class NepTypeEngine(IBus.Engine):
             True, True, IBus.PropState.UNCHECKED, None,
         )
 
+    def nepali_digits_shown(self):
+        """What the switch shows: off outside All Nepali, else the saved choice or the mode's default."""
+        if self.language != "allNepali": return False
+        return settings.effective_nepali_digits(self.saved_digits, self.digit_defaults.get(self.language, False))
+
+    def _digits_property(self):
+        state = IBus.PropState.CHECKED if self.nepali_digits_shown() else IBus.PropState.UNCHECKED
+        return IBus.Property.new(
+            DIGITS_PROPERTY, IBus.PropType.TOGGLE,
+            IBus.Text.new_from_string("Nepali digits (१२३)"), "",
+            IBus.Text.new_from_string("Type numbers with Nepali digits (१२३) in All Nepali. The typed 0-9 stay available as a choice."),
+            self.language == "allNepali", True, state, None,
+        )
+
     def _register_mode(self):
         props = IBus.PropList.new()
         props.append(self._mode_property())
+        props.append(self._digits_property())
         self.register_properties(props)
+
+    def _defaults_ready(self, defaults):
+        """The engine reported each mode's Nepali digits default (on the IBus thread)."""
+        if isinstance(defaults, dict):
+            self.digit_defaults = {k: v for k, v in defaults.items() if isinstance(v, bool)}
+            if self.saved_digits is None: self.update_property(self._digits_property())
+        return False
+
+    def set_nepali_digits(self, on):
+        """The person flipped the switch in All Nepali: save it. Elsewhere it stays off and dimmed."""
+        if self.language != "allNepali":
+            self.update_property(self._digits_property())
+            return
+        self.saved_digits = bool(on)
+        settings.save_nepali_digits(self.saved_digits)
+        if self.policy: self.policy.set_nepali_digits(self.saved_digits)
+        self.update_property(self._digits_property())
+
+    def _reload_digits(self):
+        """Read the saved choice again, so a change made in the typing pad applies here."""
+        self.saved_digits = settings.load_nepali_digits()
 
     def do_enable(self):
         # Asking once tells the host that this engine uses the text at the caret.
@@ -95,6 +138,7 @@ class NepTypeEngine(IBus.Engine):
         # verified context IDs we cannot send the old token to this client.
         self.active_context_id = None
         self._forget_policy()
+        self._reload_digits()
         self._register_mode()
 
     def do_focus_in_id(self, object_path, client):
@@ -102,6 +146,7 @@ class NepTypeEngine(IBus.Engine):
         # and is not needed to associate an out-of-order focus-out event.
         self._forget_policy()
         self.active_context_id = object_path if isinstance(object_path, str) and object_path.startswith("/") else None
+        self._reload_digits()
         self._register_mode()
 
     def do_focus_out_id(self, object_path):
@@ -113,6 +158,11 @@ class NepTypeEngine(IBus.Engine):
         self._forget_policy()
 
     def do_property_activate(self, name, state):
+        if name == DIGITS_PROPERTY:
+            # IBus sends the toggle's new state. Only the lookup of a token being
+            # typed changes; nothing is committed to the host here.
+            self.set_nepali_digits(state == IBus.PropState.CHECKED)
+            return
         if name != "neptype-language":
             return
         # Property callbacks carry no input-context ID. They may be delivered
@@ -127,6 +177,8 @@ class NepTypeEngine(IBus.Engine):
             self.policy.set_language(target)
         self.language = target
         self.update_property(self._mode_property())
+        # Without a saved choice the switch follows the mode's default; nothing is saved.
+        self.update_property(self._digits_property())
 
     def preedit(self, text, visible, cursor=None):
         cursor = len(text) if cursor is None else cursor
@@ -170,8 +222,11 @@ class NepTypeEngine(IBus.Engine):
             policy = CompositionPolicy(None, self, language=self.language)
             # Launching, IPC and teardown happen only in the worker thread.
             if executable and os.path.isabs(executable):
-                worker = CandidateWorker(executable, GLib.idle_add, policy.candidates_ready, deliver_word=policy.word_ready)
+                worker = CandidateWorker(executable, GLib.idle_add, policy.candidates_ready, deliver_word=policy.word_ready,
+                                         deliver_defaults=self._defaults_ready)
                 policy.worker, policy.disabled = worker, False
+                if not self.digit_defaults: worker.request_defaults()
+            policy.nepali_digits = self.saved_digits
             policy.secure = self.secure
             self.policy = policy
         return self.policy

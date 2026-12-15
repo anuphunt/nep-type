@@ -85,6 +85,7 @@ class MainActivity : Activity() {
     private lateinit var candidates: LinearLayout
     private lateinit var candidateScroll: HorizontalScrollView
     private var copyPrompt: View? = null
+    private var candidateSignature: String? = null
 
     @Volatile private var generation = 0
     private var copyGeneration = 0
@@ -279,6 +280,8 @@ class MainActivity : Activity() {
         }
         share = iconButton(R.drawable.ic_share, "Share output") { shareOutput() }
         copy = iconButton(R.drawable.ic_copy, "Copy text") { copyText() }
+        setEnabled(share, false)
+        setEnabled(copy, false)
         status = label("", 12f).apply { visibility = View.GONE }
         val result = panel(output, "नेपाली", horizontal(0, share, copy), status)
         wrongWord = Button(this).apply {
@@ -308,7 +311,7 @@ class MainActivity : Activity() {
         }
         val contentFrame = MaxWidthFrame(this, dp(360)).apply { addView(content) }
         val canvas = FrameLayout(this).apply {
-            addView(contentFrame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
+            addView(contentFrame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
                 setMargins(dp(16), dp(12), dp(16), dp(12))
             })
         }
@@ -431,16 +434,18 @@ class MainActivity : Activity() {
     private fun refresh() {
         val current = ++generation
         copyGeneration++
+        val sourceText = input.text.toString()
+        if (sourceText.isEmpty()) {
+            setEnabled(copy, false)
+            setEnabled(share, false)
+            clearCandidates()
+        }
         copy.setImageResource(R.drawable.ic_copy)
         copy.stateDescriptionCompat(null)
-        setEnabled(copy, false)
-        setEnabled(share, false)
-        candidates.removeAllViews()
         shownWord = null
         status.text = null
         status.visibility = View.GONE
         val snapshot = composer.copy()
-        val sourceText = input.text.toString()
         val caret = input.selectionStart.coerceAtLeast(0)
         val measured = userEditedPad
         worker.execute {
@@ -470,6 +475,7 @@ class MainActivity : Activity() {
                     shownWord = report
                     wrongWord.visibility = if (result.isEmpty()) View.GONE else View.VISIBLE
                     if (token != null) showCandidates(token, choices.filter { it != token.text } + token.text, selected, baseChoices, sourceText, current)
+                    else clearCandidates()
                 }
             } catch (_: Throwable) {
                 // The pad keeps the Roman text; a failed render shows nothing new.
@@ -479,40 +485,59 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun clearCandidates() {
+        candidateSignature = null
+        if (candidates.childCount > 0) candidates.removeAllViews()
+    }
+
     private fun showCandidates(token: WordToken, visible: List<String>, selected: String?, baseChoices: List<String>, sourceText: String, current: Int) {
-        candidateScroll.scrollTo(0, 0)
-        visible.forEachIndexed { index, value ->
-            val isSelected = value == selected
+        val signature = token.text + "|" + visible.joinToString("|")
+        if (signature != candidateSignature) {
+            candidateSignature = signature
+            candidateScroll.scrollTo(0, 0)
+        }
+        while (candidates.childCount > visible.size) candidates.removeViewAt(candidates.childCount - 1)
+        while (candidates.childCount < visible.size) {
             val chip = Button(this).apply {
-                text = value
                 isAllCaps = false
                 textSize = 17f
                 maxLines = 1
-                setTextColor(if (isSelected) Graphite.onAccent else Graphite.ink)
                 stateListAnimator = null
                 minWidth = dp(44); minimumWidth = dp(44); minHeight = dp(44); minimumHeight = dp(44)
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                background = pressable(rounded(if (isSelected) Graphite.accent else Graphite.surface, dpf(6f), dp(1), Graphite.line), dpf(6f))
-                contentDescription = if (value == token.text) "Keep original word $value" else "Choose suggestion $value"
-                isSelected(isSelected)
-                tag = "candidate-$index"
-                setOnClickListener {
-                    if (generation != current || composer.state.source != sourceText) return@setOnClickListener
-                    stillWorking()
-                    val original = value == token.text
-                    analytics.capture(Analytics.Event.SUGGESTION_SELECTED, mode = analyticsMode,
-                        choice = if (original) Analytics.Choice.ORIGINAL else Analytics.Choice.SUGGESTION,
-                        rank = Analytics.Rank.of(if (original) null else index), changed = !isSelected)
-                    composer.choose(value, token)
-                    experience.remember(token.text, value, baseChoices + token.text)
-                    composer.setPreferredSpellings(experience.spellings)
-                    scheduleDraftSave()
-                    refresh()
-                }
+                setTextColor(Graphite.ink)
+                background = pressable(rounded(Graphite.surface, dpf(6f), dp(1), Graphite.line), dpf(6f))
+                isSelected(false)
             }
+            val index = candidates.childCount
             candidates.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
                 if (index > 0) marginStart = dp(8)
             })
+        }
+        visible.forEachIndexed { index, value ->
+            val isSelected = value == selected
+            val chip = candidates.getChildAt(index) as Button
+            if (chip.text.toString() != value) chip.text = value
+            if (chip.isSelected != isSelected) {
+                chip.setTextColor(if (isSelected) Graphite.onAccent else Graphite.ink)
+                chip.background = pressable(rounded(if (isSelected) Graphite.accent else Graphite.surface, dpf(6f), dp(1), Graphite.line), dpf(6f))
+                chip.isSelected(isSelected)
+            }
+            chip.contentDescription = if (value == token.text) "Keep original word $value" else "Choose suggestion $value"
+            chip.tag = "candidate-$index"
+            chip.setOnClickListener {
+                if (generation != current || composer.state.source != sourceText) return@setOnClickListener
+                stillWorking()
+                val original = value == token.text
+                analytics.capture(Analytics.Event.SUGGESTION_SELECTED, mode = analyticsMode,
+                    choice = if (original) Analytics.Choice.ORIGINAL else Analytics.Choice.SUGGESTION,
+                    rank = Analytics.Rank.of(if (original) null else index), changed = !isSelected)
+                composer.choose(value, token)
+                experience.remember(token.text, value, baseChoices + token.text)
+                composer.setPreferredSpellings(experience.spellings)
+                scheduleDraftSave()
+                refresh()
+            }
         }
     }
 
@@ -602,7 +627,7 @@ class MainActivity : Activity() {
 
     private fun shareOutput() {
         val text = output.text?.toString().orEmpty()
-        if (!copy.isEnabled || text.isEmpty()) return
+        if (!share.isEnabled || text.isEmpty()) return
         val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
         val picked = PendingIntent.getBroadcast(this, 0, Intent(this, ShareReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

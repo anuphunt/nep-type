@@ -135,6 +135,9 @@ class SettingsPanel(
         showingDigits = true
         switch.isChecked = nepaliDigitsOn(language)
         showingDigits = false
+        // Only All Nepali types Nepali digits, so the switch does nothing in other modes.
+        switch.isEnabled = language == TypingLanguage.ALL_NEPALI
+        switch.alpha = if (switch.isEnabled) 1f else 0.4f
     }
 
     private fun rows() = LinearLayout(context).apply {
@@ -147,7 +150,7 @@ class SettingsPanel(
         addView(divider())
         addView(switch("Number row", numberRowOn) { listener.onNumberRow(it) })
         addView(divider())
-        addView(switch("Nepali digits (१२३)", nepaliDigitsOn(language)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it })
+        addView(switch("Nepali digits (१२३)", nepaliDigitsOn(language)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it; showDigits() })
         addView(divider())
         addView(link("Switch keyboard") { listener.onSwitchKeyboard() })
         addView(divider())

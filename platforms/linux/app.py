@@ -1,11 +1,28 @@
 #!/usr/bin/env python3
 """Standalone GTK4 Graphite typing-pad UI. Does not register or activate IBus."""
 import argparse
+import ctypes
+import json
 import sys
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared/python"))
 from neptype_engine import Engine, EngineError
+from neptype_ibus import settings
+
+
+def nepali_digits_default(engine, mode):
+    """Ask the shared engine whether this mode types Nepali digits before the person chooses."""
+    query = engine._lib.neptype_engine_query
+    query.restype, query.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
+    release = engine._lib.neptype_string_destroy
+    release.restype, release.argtypes = None, [ctypes.c_void_p]
+    reply = query(json.dumps({"op": "nepaliDigitsDefault", "mode": mode}).encode())
+    if not reply: raise EngineError("Nepali digits default is unavailable")
+    try: value = json.loads(ctypes.string_at(reply).decode("utf-8"))
+    finally: release(reply)
+    if not isinstance(value, bool): raise EngineError("Nepali digits default is unavailable")
+    return value
 
 CSS = b"""
 window.neptype-pad { background: #1e1e1e; color: #e8e8e8; }
@@ -23,6 +40,7 @@ window.neptype-pad { background: #1e1e1e; color: #e8e8e8; }
 .neptype-pad .modes { background: #383838; border: 1px solid #3d3d3d; border-radius: 7px; }
 .neptype-pad .modes button { font-size: 11px; padding: 4px 9px; min-height: 22px; }
 .neptype-pad .modes button:checked { background: #272727; color: #e8e8e8; }
+.neptype-pad .digits { color: #aaaaaa; font-size: 11px; }
 .neptype-pad .suggestion { border: 1px solid #3d3d3d; background: #272727; color: #e8e8e8; }
 .neptype-pad .suggestion:checked { background: #d7d7d7; color: #222222; }
 """
@@ -46,6 +64,11 @@ def run(argv):
             self.lookup_generation = 0
             self.pending = None
             self.engine = None
+            # Saved Nepali digits choice (None until the person flips the switch),
+            # and each mode's default as the engine reported it.
+            self.saved_digits = settings.load_nepali_digits()
+            self.digit_defaults = {}
+            self.syncing_digits = False
             self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="neptype-pad")
 
         def do_activate(self):
@@ -81,6 +104,13 @@ def run(argv):
             mixed.connect("toggled", lambda button: self.mode_changed(0) if button.get_active() else None)
             nepali.connect("toggled", lambda button: self.mode_changed(2) if button.get_active() else None)
             modes.append(mixed); modes.append(nepali); toolbar.append(modes)
+            self.digits = Gtk.CheckButton(label="Nepali digits (१२३)")
+            self.digits.add_css_class("digits")
+            self.digits.set_tooltip_text("Write numbers with Nepali digits (१२३)")
+            self.digits.set_active(bool(self.saved_digits))
+            self.digits.connect("toggled", self.digits_toggled)
+            toolbar.append(self.digits)
+            self.show_digits()
             help_button = Gtk.Button.new_from_icon_name("help-about-symbolic")
             help_button.set_tooltip_text("About this typing pad")
             help_button.connect("clicked", self.show_help)
@@ -107,6 +137,7 @@ def run(argv):
             self.status.add_css_class("status")
             content.append(self.status)
             self.window.connect("close-request", self.close_engine)
+            self.window.connect("notify::is-active", self.window_activated)
             self.window.present()
             self.source_changed(None)
 
@@ -139,7 +170,37 @@ def run(argv):
 
         def mode_changed(self, mode):
             self.mode = mode
+            self.show_digits()
             if hasattr(self, "output"): self.source_changed(None)
+
+        def show_digits(self):
+            """Only All Nepali (mode 2) offers the switch; elsewhere it is off and dimmed. Showing it saves nothing."""
+            if not hasattr(self, "digits"): return
+            self.digits.set_sensitive(self.mode == 2)
+            if self.mode != 2: on = False
+            elif self.saved_digits is not None: on = self.saved_digits
+            elif self.mode in self.digit_defaults: on = self.digit_defaults[self.mode]
+            else: return
+            self.syncing_digits = True
+            try: self.digits.set_active(on)
+            finally: self.syncing_digits = False
+
+        def window_activated(self, window, _):
+            """A Nepali digits choice made in the keyboard's menu applies here too."""
+            if not window.is_active(): return
+            saved = settings.load_nepali_digits()
+            if saved == self.saved_digits: return
+            self.saved_digits = saved
+            self.show_digits()
+            self.source_changed(None)
+
+        def digits_toggled(self, button):
+            if self.syncing_digits: return
+            if self.mode != 2: self.show_digits(); return
+            # The person chose in All Nepali: save it.
+            self.saved_digits = button.get_active()
+            settings.save_nepali_digits(self.saved_digits)
+            self.source_changed(None)
 
         def close_engine(self, *_):
             self.lookup_generation += 1
@@ -158,7 +219,7 @@ def run(argv):
             if expected is not None and expected != source: return
             caret = len(buffer.get_text(buffer.get_start_iter(), buffer.get_iter_at_mark(buffer.get_insert()), False).encode("utf-16-le")) // 2
             self.lookup_generation += 1
-            generation, mode = self.lookup_generation, self.mode
+            generation, mode, saved = self.lookup_generation, self.mode, self.saved_digits
             self.copy.set_sensitive(False)
             self.copy.set_icon_name("edit-copy-symbolic")
             while (child := self.suggestions.get_first_child()) is not None: self.suggestions.remove(child)
@@ -166,14 +227,19 @@ def run(argv):
             def work():
                 try:
                     if self.engine is None: self.engine = Engine()
+                    default = nepali_digits_default(self.engine, mode)
+                    self.engine.set_nepali_digits(settings.effective_nepali_digits(saved, default))
                     value = self.engine.document(source, mode, caret, choice)
                     error = None
-                except (EngineError, ValueError, OSError) as failure:
-                    value, error = None, str(failure)
-                GLib.idle_add(self.apply_result, generation, source, value, error)
+                except (EngineError, ValueError, OSError, AttributeError) as failure:
+                    value, error, default = None, str(failure), None
+                GLib.idle_add(self.apply_result, generation, source, value, error, mode, default)
             self.pending = self.executor.submit(work)
 
-        def apply_result(self, generation, source, value, error):
+        def apply_result(self, generation, source, value, error, mode=None, default=None):
+            if isinstance(default, bool):
+                self.digit_defaults[mode] = default
+                if mode == self.mode: self.show_digits()
             if generation != self.lookup_generation: return GLib.SOURCE_REMOVE
             self.output.get_buffer().set_text(value["output"] if value else "")
             self.copy.set_sensitive(bool(value and value["output"]))

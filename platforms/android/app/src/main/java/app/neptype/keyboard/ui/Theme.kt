@@ -3,6 +3,7 @@ package app.neptype.keyboard.ui
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.util.TypedValue
 import kotlin.math.roundToInt
 
@@ -28,23 +29,52 @@ object SetupStyle {
     val promptBorder = gray(90)
 }
 
-/** The keyboard's colours follow the system light or dark setting, as on iPhone. */
-class KeyboardColors(dark: Boolean) {
-    val background = if (dark) Color.rgb(22, 22, 24) else Color.rgb(236, 238, 242)
-    val key = if (dark) gray(59) else Color.WHITE
-    /** Shift, delete, 123 and return: darker than letters, as on iPhone. */
-    val functionKey = if (dark) gray(43) else Color.rgb(171, 177, 186)
-    val text = if (dark) Color.WHITE else Color.BLACK
+/**
+ * The keyboard's colours follow the system light or dark setting. Keys use the phone's own
+ * Material You colours where Android has them (12 and later), the same tones Gboard uses, so
+ * someone coming from Gboard sees the keyboard they know. Older phones get Gboard's default blue.
+ */
+class KeyboardColors(dark: Boolean, private val context: Context? = null) {
+    private val system = context != null && Build.VERSION.SDK_INT >= 31
+    private fun tone(id: Int, fallback: Int) = if (system) context!!.getColor(id) else fallback
+
+    val background = if (dark) tone(android.R.color.system_neutral1_900, Color.rgb(26, 27, 32))
+        else tone(android.R.color.system_neutral1_50, Color.rgb(241, 240, 247))
+    val key = if (dark) tone(android.R.color.system_neutral1_800, Color.rgb(47, 48, 54)) else Color.WHITE
+    /** Shift, delete, comma, full stop and the symbol page keys. */
+    val functionKey = if (dark) tone(android.R.color.system_neutral1_700, Color.rgb(69, 70, 76))
+        else tone(android.R.color.system_accent2_100, Color.rgb(220, 226, 249))
+    /** ?123 and ABC. */
+    val pageKey = if (dark) tone(android.R.color.system_accent2_300, Color.rgb(164, 171, 193))
+        else tone(android.R.color.system_accent2_200, Color.rgb(192, 198, 220))
+    /** Return, search, send and the other editor actions. */
+    val actionKey = if (dark) tone(android.R.color.system_accent1_100, Color.rgb(217, 226, 255))
+        else tone(android.R.color.system_accent1_200, Color.rgb(176, 198, 255))
+    /** Text on the page and action keys, which stay light in dark mode. */
+    val onAccent = tone(android.R.color.system_neutral1_900, Color.rgb(26, 27, 32))
+    val text = if (dark) tone(android.R.color.system_neutral1_100, Color.rgb(227, 226, 233))
+        else tone(android.R.color.system_neutral1_900, Color.rgb(26, 27, 32))
     val secondaryText = if (dark) gray(166) else gray(97)
+    /** The small digit in the corner of q to p. */
+    val hint = if (dark) tone(android.R.color.system_neutral1_300, Color.rgb(145, 144, 151))
+        else tone(android.R.color.system_neutral1_600, Color.rgb(94, 94, 101))
     val divider = if (dark) gray(64) else gray(166)
     val selectedPrediction = if (dark) gray(61) else Color.WHITE
     /** Behind the three typing modes in the settings panel. */
     val settingsTrack = if (dark) gray(43) else Color.rgb(221, 224, 230)
     /** The switch when off, and the lines between rows in the settings panel. */
     val settingsOff = if (dark) gray(110) else gray(166)
-    val popup = if (dark) gray(92) else Color.WHITE
-    val pressed = if (dark) gray(122) else gray(230)
+    val popup = if (dark) tone(android.R.color.system_neutral1_700, gray(92)) else Color.WHITE
+    /** The highlighted choice in a held key's menu. */
+    val popupSelected = actionKey
+    val pressed = if (dark) tone(android.R.color.system_neutral1_600, gray(122))
+        else tone(android.R.color.system_neutral1_100, Color.rgb(227, 226, 233))
     val shadow = if (dark) Color.argb(60, 0, 0, 0) else Color.argb(80, 0, 0, 0)
+
+    /** Same Material You tones: false after a new wallpaper or color choice, as well as light/dark. */
+    fun sameAs(other: KeyboardColors) =
+        listOf(background, key, pageKey, actionKey, popup, pressed) ==
+            listOf(other.background, other.key, other.pageKey, other.actionKey, other.popup, other.pressed)
 
     companion object {
         fun isDark(context: Context) =

@@ -1,4 +1,6 @@
+import os
 import sys
+import tempfile
 import types
 import unittest
 from unittest.mock import patch
@@ -22,12 +24,13 @@ class ModePropertyTests(unittest.TestCase):
             def new(): return FakeList()
             def append(self, value): self.items.append(value)
         ibus=types.SimpleNamespace(Engine=FakeEngine, Text=types.SimpleNamespace(new_from_string=lambda x:x),
-            Property=FakeProp, PropList=FakeList, PropType=types.SimpleNamespace(NORMAL=0), PropState=types.SimpleNamespace(UNCHECKED=0))
+            Property=FakeProp, PropList=FakeList, PropType=types.SimpleNamespace(NORMAL=0, TOGGLE=1), PropState=types.SimpleNamespace(UNCHECKED=0, CHECKED=1))
         repository=types.ModuleType('gi.repository'); repository.IBus=ibus
         repository.GObject=types.SimpleNamespace(type_register=lambda _:None)
         repository.GLib=types.SimpleNamespace(idle_add=lambda fn,*a:fn(*a))
         gi=types.ModuleType('gi'); gi.repository=repository
-        with patch.dict(sys.modules, {'gi':gi, 'gi.repository':repository}):
+        config=tempfile.TemporaryDirectory(); self.addCleanup(config.cleanup)
+        with patch.dict(sys.modules, {'gi':gi, 'gi.repository':repository}), patch.dict(os.environ, {'XDG_CONFIG_HOME': config.name}):
             sys.modules.pop('neptype_ibus.engine', None)
             from neptype_ibus.engine import NepTypeEngine
             from neptype_ibus.policy import CompositionPolicy

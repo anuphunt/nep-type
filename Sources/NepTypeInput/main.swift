@@ -241,6 +241,25 @@ final class NepaliModePreference: @unchecked Sendable {
     }
 }
 
+/// "Nepali digits (१२३)": whether 0–9 types ०–९. Nothing is stored until the person picks it
+/// in the menu; until then the mode decides (the engine's default). Only All Nepali types ०–९:
+/// Nepali + EN and English keep 0–9 whatever is saved.
+/// The value is shared with the typing pad (see MacNepaliDigits).
+final class NepaliDigitsPreference: @unchecked Sendable {
+    nonisolated(unsafe) static var shared = NepaliDigitsPreference(
+        MacNepaliDigits.shared(legacyKey: "NepType.NepaliDigits.v1") ?? MacNepaliDigits(.standard))
+    private let store: MacNepaliDigits
+    init(_ defaults: UserDefaults) { store = MacNepaliDigits(defaults) }
+    init(_ store: MacNepaliDigits) { self.store = store }
+    var saved: Bool? {
+        get { store.saved }
+        set { store.saved = newValue }
+    }
+    func enabled(in language: TypingLanguage) -> Bool {
+        language == .allNepali && (saved ?? InputSession.nepaliDigitsDefault(language))
+    }
+}
+
 /// A conservative local identity guard, not proof that a host's selected
 /// document or marked range is unchanged. IMK may supply a new proxy for the
 /// same client; in that case this deliberately pauses rather than guessing.
@@ -384,11 +403,12 @@ class NepTypeInputController: IMKInputController {
     private func refresh(_ sender: Any!, replacing range: NSRange? = nil) {
         guard let client = sender as? IMKTextInput else { return }
         updateJoined()
-        var text = joined?.selected == true ? session.roman : session.markedText
+        // composingText is the Roman typed, or the number in Nepali digits (same length).
+        var text = joined?.selected == true ? session.composingText : session.markedText
         var caret = (text as NSString).length
         if session.tail > 0, session.selection == 0 || text == session.roman {
             // With the caret inside the word, show the Roman letters it stands between.
-            text = session.roman
+            text = session.selection == 0 ? session.composingText : session.roman
             caret = session.romanBeforeCaret.utf16.count
         }
         client.setMarkedText(text, selectionRange: NSRange(location: caret, length: 0), replacementRange: range ?? replacement)
@@ -420,8 +440,9 @@ class NepTypeInputController: IMKInputController {
     /// Where an app does not allow that, the Roman letters stay in front of the word.
     private func joinWords(_ after: String, as value: String, in client: IMKTextInput) {
         let start = client.markedRange().location
-        let whole = session.roman + after
-        if let original = session.cancel() { client.insertText(original, replacementRange: replacement) }
+        let shown = session.composingText
+        if let original = cancelShown() { client.insertText(original, replacementRange: replacement) }
+        let whole = shown + after
         guard start != NSNotFound else { return }
         _ = replace(whole, at: start, with: value, in: client)
     }
@@ -539,8 +560,10 @@ class NepTypeInputController: IMKInputController {
             SharedPanel.hide()
             return
         }
-        if typedRoman.count < 400, session.markedText != roman { typedRoman[session.markedText] = roman }
-        lastWord = session.language == .english ? WordReport() : WordReport(typed: roman, gave: session.markedText, choices: choices)
+        // A number in Nepali digits is not a spelling to remember or report.
+        let number = session.composingText != roman
+        if typedRoman.count < 400, !number, session.markedText != roman { typedRoman[session.markedText] = roman }
+        lastWord = session.language == .english || number ? WordReport() : WordReport(typed: roman, gave: session.markedText, choices: choices)
         if let text = session.commit(keepContext: keepContext, keepLiteralState: keepLiteralState) { client.insertText(text, replacementRange: replacement) }
         compositionOwner.clear()
         SharedPanel.hide()
@@ -551,9 +574,33 @@ class NepTypeInputController: IMKInputController {
     // input rather than committing a potentially premature conversion.
     private func commitOriginal(_ sender: Any!) {
         guard session.isComposing, let client = sender as? IMKTextInput, compositionOwner.matches(sender as AnyObject?) else { return }
-        if let original = session.cancel() { client.insertText(original, replacementRange: replacement) }
+        if let original = cancelShown() { client.insertText(original, replacementRange: replacement) }
         compositionOwner.clear()
         SharedPanel.hide()
+    }
+
+    /// Ends the word as it is shown: the Roman typed, or a number already shown in Nepali
+    /// digits, which must not turn back into 0–9 when focus or the mode changes.
+    private func cancelShown() -> String? {
+        let shown = session.composingText
+        return session.cancel().map { _ in shown }
+    }
+
+    /// 0–9 typed here: the saved "Nepali digits" choice, or the mode's default, unless the
+    /// text before the caret makes the number part of a word, an email or code.
+    private func localizesDigit(_ text: String, in client: IMKTextInput?) -> Bool {
+        guard session.language != .english, text.count == 1, let digit = text.unicodeScalars.first, ("0"..."9").contains(digit) else { return false }
+        var before = "", clipped = true
+        if let client {
+            let caret = client.selectedRange()
+            if caret.location != NSNotFound, caret.location <= client.length() {
+                let start = max(0, caret.location - 129)
+                if caret.location == 0 { clipped = false }
+                else if let value = client.attributedSubstring(from: NSRange(location: start, length: caret.location - start))?.string,
+                        value.utf16.count == caret.location - start { before = value; clipped = start > 0 }
+            }
+        }
+        return session.digitKeys(before: before, clippedBefore: clipped, enabled: NepaliDigitsPreference.shared.saved) != "0123456789"
     }
 
     /// IMK asks for this menu each time macOS draws the input-source menu.
@@ -579,6 +626,11 @@ class NepTypeInputController: IMKInputController {
         report.target = self
         menu.addItem(report)
         menu.addItem(.separator())
+        let digits = NSMenuItem(title: "Nepali digits (१२३)", action: #selector(toggleNepaliDigits(_:)), keyEquivalent: "")
+        digits.target = self
+        digits.state = NepaliDigitsPreference.shared.enabled(in: session.language) ? .on : .off
+        digits.isEnabled = session.language == .allNepali
+        menu.addItem(digits)
         let remember = NSMenuItem(title: "Remember my language for each app", action: #selector(toggleModePersistence(_:)), keyEquivalent: "")
         remember.target = self
         remember.state = SharedModeMemory.instance.persistenceEnabled ? .on : .off
@@ -606,7 +658,7 @@ class NepTypeInputController: IMKInputController {
 
     /// The word being typed, or the last one finished here. The menu never names it, for the reason below.
     private func wordToReport() -> WordReport {
-        guard !activationBlocked, session.isComposing, session.language != .english else { return lastWord }
+        guard !activationBlocked, session.isComposing, session.language != .english, session.composingText == session.roman else { return lastWord }
         return WordReport(typed: session.roman, gave: session.markedText, choices: choices)
     }
 
@@ -804,6 +856,68 @@ class NepTypeInputController: IMKInputController {
         return checks.allSatisfy { $0.0 == $0.1 }
     }
 
+    /// "Nepali digits (१२३)" through the real key handling. `saved` is the menu choice (nil: never picked).
+    /// In `keys`, "→" is the right arrow, which ends the word as shown.
+    func checkNepaliDigits() -> Bool {
+        let preference = NepaliDigitsPreference.shared
+        func result(_ keys: String, _ language: TypingLanguage, saved: Bool?, text: String = "") -> String {
+            session.reset(); activationBlocked = false; session.setLanguage(language); compositionOwner.clear(); typedRoman = [:]; stop = nil; lastWord = WordReport()
+            preference.saved = saved
+            let document = DocumentProbe(text, caret: (text as NSString).length)
+            for key in keys {
+                let code: UInt16 = key == " " ? 49 : key == "→" ? 124 : 0
+                let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                             characters: String(key), charactersIgnoringModifiers: String(key), isARepeat: false, keyCode: code)!
+                if !handle(event, client: document), key != "→" { document.insertText(String(key), replacementRange: replacement) }
+            }
+            let composing = session.isComposing
+            _ = session.cancel(); compositionOwner.clear()
+            return (document.text as String) + (composing ? "|" : "")
+        }
+        let checks = [
+            (result("3 baje ", .nepali, saved: nil), "3 बजे "),
+            (result("3 baje ", .allNepali, saved: nil), "३ बजे "),
+            (result("2083/08/29 ", .allNepali, saved: nil), "२०८३/०८/२९ "),
+            (result("3.5 ", .allNepali, saved: nil), "३.५ "),
+            (result("10:30 ", .allNepali, saved: nil), "१०:३० "),
+            (result("5kg ", .allNepali, saved: nil), "5kg "),
+            (result("`12` ", .allNepali, saved: nil), "`12` "),
+            (result("ram123@gmail.com ", .allNepali, saved: nil), "ram123@gmail.com "),
+            (result("3 baje ", .allNepali, saved: false), "3 बजे "),
+            (result("3 baje ", .nepali, saved: true), "3 बजे "),
+            (result("3 baje ", .english, saved: true), "3 baje "),
+            (result("5", .allNepali, saved: nil), "५|"),
+            // Focus moves on: the number stays as it is shown.
+            (result("12→", .allNepali, saved: nil), "१२"),
+            (result("covid19 ", .allNepali, saved: nil), "covid19 "),
+            (result("3", .allNepali, saved: nil, text: "abc"), "abc3|"), (result("3", .allNepali, saved: nil, text: "abc "), "abc ३|")
+        ]
+        for (got, want) in checks where got != want { print("Nepali digits: got \(got), want \(want)") }
+        // A number is not a spelling: nothing about it is remembered or offered for a report.
+        _ = result("42 ", .allNepali, saved: nil)
+        let notRecorded = typedRoman.isEmpty && lastWord == WordReport()
+        // The menu item shows the mode's default without saving; picking it saves the choice.
+        preference.saved = nil
+        session.reset(); session.setLanguage(.allNepali)
+        let allOn = menu()!.items.first { $0.title == "Nepali digits (१२३)" }?.state == .on
+        let allEnabled = menu()!.items.first { $0.title == "Nepali digits (१२३)" }?.isEnabled == true
+        session.setLanguage(.nepali)
+        let mixedItem = menu()!.items.first { $0.title == "Nepali digits (१२३)" }
+        // Nepali + EN shows the item off and dimmed; picking it there changes nothing.
+        let mixedOff = mixedItem?.state == .off && mixedItem?.isEnabled == false && allEnabled
+        toggleNepaliDigits(nil)
+        let unsaved = preference.saved == nil
+        session.setLanguage(.allNepali); toggleNepaliDigits(nil)
+        let saved = preference.saved == false
+        session.setLanguage(.nepali); preference.saved = true
+        let held = menu()!.items.first { $0.title == "Nepali digits (१२३)" }?.state == .off
+            && result("3 baje ", .allNepali, saved: true) == "३ बजे "
+        let modeItems = menu()!.items.prefix(3).map(\.title) == ["Nepali + EN", "English", "All Nepali"]
+        preference.saved = nil; session.reset(); session.setLanguage(.nepali); lastWord = WordReport(); typedRoman = [:]
+        print("Nepali digits: typing=\(checks.allSatisfy { $0.0 == $0.1 }) not-recorded=\(notRecorded) menu-default=\(allOn && mixedOff && unsaved) saved=\(saved) held=\(held) mode-items=\(modeItems)")
+        return checks.allSatisfy { $0.0 == $0.1 } && notRecorded && allOn && mixedOff && unsaved && saved && held && modeItems
+    }
+
     // Exercises a pending-word activation without using or mutating a client.
     func checkActivationGuard() -> Bool {
         session.reset(); session.setLanguage(.nepali); activationBlocked = false
@@ -886,6 +1000,12 @@ class NepTypeInputController: IMKInputController {
         memory.setPersistence(!memory.persistenceEnabled)
     }
 
+    /// Saves the opposite of what the menu shows. Only All Nepali offers the choice.
+    @objc func toggleNepaliDigits(_ command: Any?) {
+        guard session.language == .allNepali else { return }
+        NepaliDigitsPreference.shared.saved = !NepaliDigitsPreference.shared.enabled(in: session.language)
+    }
+
     @objc func selectNepali(_ command: Any?) { changeLanguage(.nepali, command: command) }
     @objc func selectAllNepali(_ command: Any?) { changeLanguage(.allNepali, command: command) }
     @objc func selectEnglish(_ command: Any?) { changeLanguage(.english, command: command) }
@@ -961,6 +1081,35 @@ class NepTypeInputController: IMKInputController {
         return retained && rejectsFurtherEvents && recoveredOriginal
     }
 
+    /// Exercise the actual key handler; a false return lets the host send or insert a newline.
+    func checkReturnCommit() -> Bool {
+        let cases: [(UInt16, String, NSEvent.ModifierFlags, String)] = [
+            (36, "\r", [], "म"), (36, "\r", .shift, "म"),
+            (76, "\u{3}", .numericPad, "म"),
+            (36, "\r", .command, "म"), (36, "\r", .option, "म"),
+            (36, "\r", .control, "म"), (0, "a", .command, "ma")
+        ]
+        var passed = true
+        for (code, characters, modifiers, expected) in cases {
+            session.reset()
+            session.setLanguage(.allNepali)
+            compositionOwner.clear()
+            let client = ShortcutProbe()
+            func key(_ code: UInt16, _ text: String, _ mods: NSEvent.ModifierFlags = []) -> NSEvent {
+                NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0,
+                                 windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text,
+                                 isARepeat: false, keyCode: code)!
+            }
+            let typedM = handle(key(46, "m"), client: client)
+            let typedA = handle(key(0, "a"), client: client)
+            let handled = handle(key(code, characters, modifiers), client: client)
+            passed = typedM && typedA && !handled && client.inserted == [expected] && !session.isComposing && passed
+        }
+        session.reset()
+        session.setLanguage(.nepali)
+        return passed
+    }
+
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard !activationBlocked, let event, event.type == .keyDown, acceptEventSender(sender) else { return false }
         if session.isComposing && !compositionOwner.matches(sender as AnyObject?) {
@@ -990,6 +1139,12 @@ class NepTypeInputController: IMKInputController {
             SharedPanel.hide()
             announce(session.language, client: sender)
             return true
+        }
+        // Return (including keypad Enter and modified sends) finishes the
+        // current word, but the host still owns the newline or send action.
+        if event.keyCode == 36 || event.keyCode == 76 {
+            commit(sender, keepContext: false, keepLiteralState: true)
+            return false
         }
         if !mods.isEmpty {
             // Preserve the raw token before the host handles a shortcut.
@@ -1048,7 +1203,7 @@ class NepTypeInputController: IMKInputController {
             commit(sender, keepContext: text == " ")
             return spaced
         }
-        if session.append(text) {
+        if session.append(text, localizeDigit: localizesDigit(text, in: sender as? IMKTextInput)) {
             joined?.selected = false
             if !wasComposing { compositionOwner.bind(sender as AnyObject) }
             refresh(sender); return true
@@ -1187,14 +1342,20 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     let allCompositionSafe = controller.checkAllNepaliComposition()
     let correctionSafe = controller.checkWordCorrection()
     let reportSafe = controller.checkReport()
+    // The digits choice goes to the same throwaway suite.
+    NepaliDigitsPreference.shared = NepaliDigitsPreference(modeDefaults)
+    let digitsSafe = controller.checkNepaliDigits()
+    let returnSafe = controller.checkReturnCommit()
+    print("Return commit and passthrough: \(returnSafe)")
     print("Word correction: \(correctionSafe)")
     print("Report a wrong word: \(reportSafe)")
+    print("Nepali digits: \(digitsSafe)")
     print("Saved Nepali mode: all-nepali-kept=\(allKept) english-leaves-saved=\(englishLeavesSaved) names=\(names) shortcuts=\(modeSwitch) non-client-ignored=\(shortcutsSafe)")
     print("Mode menu: initial=\(nepaliInitially) english=\(englishSelected) all-nepali=\(allSelected) all-composition=\(allCompositionSafe) restored=\(nepaliRestored) missing-client-preserves=\(preserved) isolated=\(isolated) bounded=\(bounded) activation-blocked=\(activationSafe) deactivation-preserves=\(deactivationSafe) owner-guard=\(ownerSafe) invalid-event-preserves=\(invalidEventSafe) context-boundary=\(contextSafe) candidate-navigation-recovery=\(candidateSafe) persistence=\(persistenceSafe)")
     modeDefaults.removePersistentDomain(forName: modeSuite)
     try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Preferences/\(modeSuite).plist"))
-    exit(correctionSafe && reportSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
+    exit(returnSafe && correctionSafe && reportSafe && digitsSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
 }
 if CommandLine.arguments.contains("--server-check") {
     print(server == nil ? "IMKServer unavailable" : "IMKServer created")

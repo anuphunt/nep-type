@@ -95,6 +95,12 @@ int main() {
       refused.manager.reject=false; assert(host.apply(1,{Kind::Mark,1,u"e",false})); assert(refused.d.text==u"maile"); }
     Context misplaced; misplaced.d.text=u"mail"; misplaced.d.caret=4; misplaced.d.elsewhere=true;
     { OwnedRange host(&misplaced); assert(!host.begin(1,u"mail",u"") && !host.active()); assert(misplaced.d.text==u"mail"); }
+    // A longer reach reads further back, and says when text before it was left out.
+    Context long_line; long_line.d.text=std::u16string(100,u'a')+u"`code "; long_line.d.caret=long_line.d.text.size();
+    { OwnedRange host(&long_line); std::u16string before,after; bool clipped=false;
+      assert(host.around(1,before,after,64,&clipped) && before.size()==64 && clipped);
+      assert(host.around(1,before,after,1024,&clipped) && before==long_line.d.text && !clipped);
+      assert(host.around(1,before,after,long_line.d.text.size(),&clipped) && before==long_line.d.text && clipped); }
     Context range_selected; range_selected.d.text=u"mail"; range_selected.d.selected=true;
     { OwnedRange host(&range_selected); std::u16string before,after; assert(!host.around(1,before,after) && !host.begin(1,u"",u"mail")); }
     // A mark written after a word: in place of its space, after it, and swapped.

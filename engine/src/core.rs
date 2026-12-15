@@ -2289,7 +2289,39 @@ fn short_form_at(text: &[u16], token: &Token) -> Option<&'static str> {
     fits.then_some(short)
 }
 pub fn render(source: &str, mode: u8, overrides: &HashMap<usize, String>) -> Rendered {
-    render_with_spellings(source, mode, overrides, &HashMap::new(), context(source, mode))
+    render_with_spellings(source, mode, overrides, &HashMap::new(), context(source, mode), false)
+}
+/// `render` with Nepali digits on or off: the whole-text form of the 0–9 keys setting.
+pub fn render_digits(source: &str, mode: u8, overrides: &HashMap<usize, String>, digits: bool) -> Rendered {
+    render_with_spellings(source, mode, overrides, &HashMap::new(), context(source, mode), digits)
+}
+/// UTF-16 positions of the 0–9 to write as ०–९ when Nepali digits are on. The same rule as
+/// `Session::composing_text`: a space-separated piece without letters, `@`, `_` or backtick,
+/// outside code, is a number such as 3.5, 10:30, 2083/08/29 or 50%. Inside 5kg, covid19 or
+/// an email every digit stays as typed.
+fn nepali_digit_positions(source: &str, tokens: &[Token]) -> HashSet<usize> {
+    let code: Vec<(usize, usize)> = tokens.iter().filter(|t| t.text.starts_with('`')).map(|t| (t.start, t.end)).collect();
+    let mut out = HashSet::new();
+    let mut start = 0;
+    let mut piece: Vec<(usize, char)> = vec![];
+    let mut flush = |piece: &mut Vec<(usize, char)>| {
+        let keeps = piece.iter().any(|&(_, c)| c.is_ascii_alphabetic() || "`@_".contains(c));
+        let in_code = piece.first().zip(piece.last()).is_some_and(|(&(a, _), &(b, _))| code.iter().any(|&(s, e)| a < e && b >= s));
+        if !keeps && !in_code {
+            out.extend(piece.iter().filter(|(_, c)| c.is_ascii_digit()).map(|&(at, _)| at));
+        }
+        piece.clear();
+    };
+    for c in source.chars() {
+        if c.is_whitespace() {
+            flush(&mut piece);
+        } else {
+            piece.push((start, c));
+        }
+        start += c.len_utf16();
+    }
+    flush(&mut piece);
+    out
 }
 fn render_with_spellings(
     source: &str,
@@ -2297,7 +2329,14 @@ fn render_with_spellings(
     overrides: &HashMap<usize, String>,
     spellings: &HashMap<usize, String>,
     mut choices: Vec<Choice>,
+    digits: bool,
 ) -> Rendered {
+    // Nepali digits belong to All Nepali only: Nepali + EN always keeps 0-9.
+    let digit_positions = if digits && mode == 2 {
+        nepali_digit_positions(source, &tokens(source))
+    } else {
+        HashSet::new()
+    };
     if mode != 1 && !spellings.is_empty() {
         for choice in choices.iter_mut().filter(|choice| !choice.token.literal) {
             if let Some(value) = spellings.get(&choice.token.start) {
@@ -2360,6 +2399,9 @@ fn render_with_spellings(
     for at in stops {
         text[at] = 0x964;
     }
+    for &at in &digit_positions {
+        text[at] = 0x966 + (text[at] - 0x30);
+    }
     let mut out = Vec::new();
     let mut words = Vec::new();
     let mut at = 0;
@@ -2367,7 +2409,8 @@ fn render_with_spellings(
         let w = c.token;
         out.extend_from_slice(&text[at..w.start]);
         let value = if mode == 1 || w.literal {
-            w.text.clone()
+            // A number written as a path (2083/08/29) is one literal token; it takes the digits too.
+            String::from_utf16(&text[w.start..w.end]).unwrap()
         } else {
             overrides.get(&w.start).cloned().unwrap_or(c.preferred)
         };
@@ -2414,6 +2457,9 @@ pub struct Composer {
     /// The UTF-16 index of the space a choice added, until the next edit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automatic_space: Option<usize>,
+    /// Write 0–9 as ०–९ in the rendered text. A view setting, so undo leaves it alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nepali_digits: bool,
 }
 impl Composer {
     pub fn set_preferences(&mut self, values: HashMap<String, String>) {
@@ -2453,6 +2499,7 @@ impl Composer {
             &self.current.overrides,
             &self.current.applied_spellings,
             choices,
+            self.nepali_digits,
         )
     }
     pub fn order_preferences(&self, roman: &str, values: &mut Vec<String>) {
@@ -2727,7 +2774,7 @@ pub struct Session {
     pub original: Option<(String, String)>,
 }
 /// Whether 0–9 keys type Nepali digits before the person picks a setting:
-/// on in All Nepali, off in Nepali + EN and English.
+/// on in All Nepali. Nepali + EN and English always type 0–9, whatever the setting.
 pub fn nepali_digits_default(mode: u8) -> bool {
     mode == 2
 }
@@ -2746,7 +2793,7 @@ impl Session {
         } else {
             self.inside_code()
         };
-        if enabled && self.mode != 1 && !literal_field && !roman_token && !in_code {
+        if enabled && self.mode == 2 && !literal_field && !roman_token && !in_code {
             "०१२३४५६७८९"
         } else {
             "0123456789"
@@ -2939,7 +2986,8 @@ impl Session {
         if !self.append(text) {
             return false;
         }
-        if localize_digit && text.len() == 1 && text.as_bytes()[0].is_ascii_digit() {
+        // Only All Nepali shows ०–९; Nepali + EN keeps the typed 0–9.
+        if localize_digit && self.mode == 2 && text.len() == 1 && text.as_bytes()[0].is_ascii_digit() {
             self.localized_digits = true;
         }
         true

@@ -1,6 +1,8 @@
 pub mod completions;
 pub mod core;
 pub mod dictionary;
+pub mod emoji;
+pub mod english;
 pub mod fallback;
 pub mod resume;
 pub mod translit;
@@ -40,6 +42,9 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
         "known" => json!(d.known(&s.to_lowercase())),
         "candidates" => json!(candidates(s)),
         "completions" => json!(completions::completions(s, m)),
+        // The flag, animal or greeting the word to be written names; null for none.
+        "emoji" => json!(emoji::emoji(s)),
+        "englishSuggestions" => json!(english::suggestions(text(request, "before"), text(request, "after"))),
         "experimental" => json!(experimental(s)),
         "aksharantar" => json!(aksharantar(s)), // legacy protocol name
         "dictionaryCandidates" => json!(Dictionaries::shared().intentional(&s.to_lowercase())),
@@ -52,7 +57,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
         )),
         "fullStop" => json!(full_stop(s, m)),
         "fullStopChoices" => json!(full_stop_choices(s, m)),
-        "render" => json!(render(s, m, &overrides)),
+        "render" => json!(render_digits(s, m, &overrides, request["nepaliDigits"].as_bool().unwrap_or(false))),
         "pad" | "composer" => {
             let mut composer: Composer = request
                 .get("state")
@@ -152,6 +157,9 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
     let mut caret = requested;
     // Where the caret goes when an edit moved it: the space a choice added, or the mark that took it.
     let mut moved = None;
+    if let Some(on) = request["nepaliDigits"].as_bool() {
+        c.nepali_digits = on;
+    }
     if text(request, "op") == "pad" {
         let source = text(request, "source");
         if source.len() > 1_048_576 {
@@ -185,6 +193,7 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
                         }
                     }
                     "mode" => c.set_mode(mode(action)),
+                    "nepaliDigits" => c.nepali_digits = action["on"].as_bool().unwrap_or(false),
                     "choose" => {
                         let token: Token = serde_json::from_value(action["token"].clone())
                             .map_err(|e| e.to_string())?;

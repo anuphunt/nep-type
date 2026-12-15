@@ -9,6 +9,12 @@ if [ -n "${NEPTYPE_TEST_ENGINE:-}" ]; then
 else
   "${TMPDIR:-/tmp}/neptype-keyboard-session-test"
 fi
+clang++ -std=c++17 -Wall -Wextra -Werror -pthread -I"$root/include" "$root/composition.cpp" "$root/candidate_adapter.cpp" "$root/tests/nepali_digits_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-nepali-digits-test" ${NEPTYPE_TEST_DL_FLAGS:-}
+if [ -n "${NEPTYPE_TEST_ENGINE:-}" ]; then
+  "${TMPDIR:-/tmp}/neptype-windows-nepali-digits-test" "$NEPTYPE_TEST_ENGINE"
+else
+  "${TMPDIR:-/tmp}/neptype-windows-nepali-digits-test"
+fi
 output="${TMPDIR:-/tmp}/neptype-windows-composition-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/input_mode_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-input-mode-test"
 "${TMPDIR:-/tmp}/neptype-windows-input-mode-test"

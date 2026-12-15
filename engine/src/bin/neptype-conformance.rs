@@ -1,12 +1,28 @@
 //! JSON-lines host adapter. The Linux IBus transport uses this same Rust core.
-use neptype_engine::{core::{full_stop, Session}, resume};
+use neptype_engine::{core::{full_stop, nepali_digits_default, Session}, resume};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     io::{self, BufRead, Write},
 };
 fn state(s: &Session) -> Value {
-    json!({"roman":s.roman,"candidates":s.candidates(),"markedText":s.marked(),"composing":!s.roman.is_empty(),"language":(["nepali","english","allNepali"][s.mode as usize])})
+    json!({"roman":s.roman,"candidates":s.candidates(),"markedText":s.marked(),"composingText":s.composing_text(),"composing":!s.roman.is_empty(),"language":(["nepali","english","allNepali"][s.mode as usize])})
+}
+const LANGUAGES: [&str; 3] = ["nepali", "english", "allNepali"];
+/// Append a whole typed token. With Nepali digits on, each digit is typed as
+/// a digit key would be, so a number shows ०-९ while `roman` keeps 0-9.
+/// `before` is the host's text before the token: a number after letters stays 0-9.
+fn append(s: &mut Session, text: &str, nepali_digits: bool, before: &str) -> bool {
+    if !nepali_digits {
+        return s.append(text);
+    }
+    if s.mode == 1 || text.is_empty() || !text.chars().all(|c| ('!'..='~').contains(&c)) {
+        return false;
+    }
+    text.chars().all(|c| {
+        let localize = c.is_ascii_digit() && s.digit_keys(before, true, false, false).starts_with('०');
+        s.append_key(c.encode_utf8(&mut [0; 4]), localize)
+    })
 }
 fn main() {
     let mut sessions: HashMap<String, Session> = HashMap::new();
@@ -64,9 +80,21 @@ fn main() {
                     }
                     "append" => {
                         if let Some(text) = r["text"].as_str() {
-                            response["accepted"] = json!(s.append(text));
+                            let before = r["before"].as_str().unwrap_or("");
+                            response["accepted"] = json!(append(s, text, r["nepaliDigits"].as_bool().unwrap_or(false), before));
                         } else {
                             error = Some("text required")
+                        }
+                    }
+                    "nepaliDigitsDefault" => {
+                        let mode = match r["language"].as_str() {
+                            Some(language) => LANGUAGES.iter().position(|l| *l == language).map(|m| m as u8),
+                            None => Some(s.mode),
+                        };
+                        if let Some(mode) = mode {
+                            response["result"] = json!(nepali_digits_default(mode))
+                        } else {
+                            error = Some("invalid language")
                         }
                     }
                     "backspace" => response["accepted"] = json!(s.backspace()),
@@ -92,7 +120,7 @@ fn main() {
                     }
                     "cancel" => response["result"] = json!(s.cancel()),
                     "set_language" => {
-                        if let Some(m) = ["nepali", "english", "allNepali"]
+                        if let Some(m) = LANGUAGES
                             .iter()
                             .position(|s| Some(*s) == r["language"].as_str())
                         {
