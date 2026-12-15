@@ -424,10 +424,10 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             root.layoutIfNeeded()
             self.checks["candidate_touch_target"] = candidate.bounds.width >= 44 && candidate.bounds.height >= 44
             candidate.sendActions(for: .touchUpInside)
-            self.waitFor("candidate_updates_result", { self.field("nepali-output")?.text == "👋 म पानी" }) {
-                self.checks["candidate_preserves_original"] = self.field("roman-input")?.text == "👋 ma pani"
+            self.waitFor("candidate_updates_result", { self.field("nepali-output")?.text == "👋 म पानी " }) {
+                self.checks["candidate_preserves_original"] = self.field("roman-input")?.text == "👋 ma pani "
                 self.button("copy-output")?.sendActions(for: .touchUpInside)
-                self.checks["copy_output"] = UIPasteboard.general.string == "👋 म पानी"
+                self.checks["copy_output"] = UIPasteboard.general.string == "👋 म पानी "
                 self.checks["copy_feedback"] = self.button("copy-output")?.accessibilityValue == "Copied" && self.button("copy-output")?.configuration?.title == "Copied"
                 self.checks["copy_prompt_waits_for_second_copy"] = self.view("copy-prompt") == nil
                 self.button("copy-output")?.sendActions(for: .touchUpInside)

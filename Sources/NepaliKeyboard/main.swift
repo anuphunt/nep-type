@@ -928,10 +928,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         applyPadFonts()
         selectedOutputSource = nil
         suppressCandidateSuggestions = false
-        composer.setSource(input.string)
+        let caret = composer.setSource(input.string, caret: input.selectedRange().location)
+        showRewrittenPadText(caret)
         status.stringValue = "Local & offline"
         refresh(syncInput: false)
         scrollOutputToInputCaret()
+    }
+
+    /// The engine rewrites the text when a mark takes the place of a chosen word's
+    /// space; the editor then shows its text, with the caret the engine gives.
+    func showRewrittenPadText(_ caret: Int?) {
+        guard composer.state.source != input.string else { return }
+        refreshing = true
+        input.string = composer.state.source
+        let at = caret ?? input.selectedRange().location
+        input.setSelectedRange(NSRange(location: min(at, (input.string as NSString).length), length: 0))
+        refreshing = false
     }
 
     /// Follow edits without moving the output selection or taking keyboard focus.
@@ -1179,20 +1191,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func chooseCandidate(at index: Int) {
         guard canChooseCandidate(at: index), let word = active else { return }
         let chosen = choices[index]
-        composer.choose(chosen, for: word)
+        let caret = composer.choose(chosen, for: word, caret: input.selectedRange().location)
         if modePersistence != nil {
             experience.remember(word.text, value: chosen, candidates: composer.engine.candidates(for: word.text))
             composer.setPreferredSpellings(experience.spellings)
         }
-        refresh(syncInput: false)
+        refresh(syncInput: true)
+        if let caret { input.setSelectedRange(NSRange(location: min(caret, (input.string as NSString).length), length: 0)) }
         status.stringValue = "Chosen: \(chosen) · ⌘Z to undo"
         window.makeFirstResponder(selectedOutputSource == nil ? input : output)
     }
 
     @objc func keepOriginalWord(_ sender: Any?) {
         guard !suppressCandidateSuggestions, let word = active, composer.state.language != .english else { return }
-        composer.choose(word.text, for: word)
-        refresh(syncInput: false)
+        let caret = composer.choose(word.text, for: word, caret: input.selectedRange().location)
+        refresh(syncInput: true)
+        if let caret { input.setSelectedRange(NSRange(location: min(caret, (input.string as NSString).length), length: 0)) }
         status.stringValue = "Original kept: \(word.text) · ⌘Z to undo"
         window.makeFirstResponder(input)
     }

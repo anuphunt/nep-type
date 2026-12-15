@@ -22,6 +22,15 @@ struct StopChoice {
     // What was typed: the full stop, and the space the mark took the place of.
     std::u16string typed() const { return replaced_space ? u" ." : u"."; }
 };
+// A mark typed right after a finished word takes the place of its space.
+inline bool takes_space(char16_t text) {
+    return text == u'.' || text == u',' || text == u'?' || text == u'!' || text == u';' || text == u':' || text == u')' || text == u'\u0964';
+}
+// The mark that takes the place of the space a pick added, or nothing.
+inline std::optional<std::u16string> mark_after_space(bool automatic, char16_t text) {
+    if (!automatic || !takes_space(text)) return std::nullopt;
+    return std::u16string(1, text);
+}
 // The live TSF service and portable tests use the same transaction policy.
 // Ranking belongs to the shared engine. No host text or clipboard is read here.
 class KeyboardSession {

@@ -21,12 +21,30 @@ test('shared pad preserves explicit corrections, undo/redo, emoji ranges and rep
   const pad=(source,extra={})=>JSON.parse(session.request(JSON.stringify({op:"pad",source,mode:0,caret:source.length,...extra})));
   let value=pad('ma pani');const token=value.active;
   assert.equal(value.rendered.text,'म पनि');
-  value=pad('ma pani',{token,choice:'पानी'});assert.equal(value.rendered.text,'म पानी');
-  assert.equal(pad('👋 ma pani').rendered.text,'👋 म पानी');
-  assert.equal(pad('👋 ma pani',{operation:'undo'}).rendered.text,'म पानी');
+  // A pick at the end of the word writes its space.
+  value=pad('ma pani',{token,choice:'पानी'});assert.equal(value.source,'ma pani ');
+  assert.equal(value.rendered.text,'म पानी ');
+  assert.equal(pad('👋 ma pani ').rendered.text,'👋 म पानी ');
+  assert.equal(pad('👋 ma pani ',{operation:'undo'}).rendered.text,'म पानी ');
   assert.equal(pad('ma pani',{operation:'undo'}).rendered.text,'म पनि');
-  assert.equal(pad('ma pani',{operation:'redo'}).rendered.text,'म पानी');
+  assert.equal(pad('ma pani',{operation:'redo'}).rendered.text,'म पानी ');
   assert.equal(pad('ma pani pani').rendered.text,'म पनि पनि');
+});
+test('a space key after a pick keeps the one space, and a mark typed there takes it',()=>{
+  const pad=(session,source,extra={})=>JSON.parse(session.request(JSON.stringify({op:'pad',source,mode:0,caret:source.length,...extra})));
+  const start=()=>new PadEngine();
+  let session=start(),value=pad(session,'pani'),token=value.active;
+  value=pad(session,'pani',{token,choice:'पानी'});assert.equal(value.source,'pani ');
+  // The space key is the space the pick wrote.
+  value=pad(session,'pani  ',{caret:6});assert.equal(value.source,'pani ');assert.equal(value.caret,5);
+  assert.equal(value.rendered.text,'पानी ');
+  // A mark typed after it takes its place.
+  session=start();value=pad(session,'pani');token=value.active;
+  value=pad(session,'pani',{token,choice:'पानी'});
+  value=pad(session,'pani )',{caret:6});assert.equal(value.source,'pani)');assert.equal(value.caret,5);
+  // A word a mark already follows gets no space at all.
+  session=start();value=pad(session,'pani.',{caret:4});token=value.active;
+  value=pad(session,'pani.',{token,choice:'पानी',caret:4});assert.equal(value.source,'pani.');assert.equal(value.caret,undefined);
 });
 test('existing Roman input remains literal in English mode and protects typed identifiers',()=>{
   const source='HTTPS://example.com `ma` foo_bar fooBar me@example.com 😀 नेपाली';

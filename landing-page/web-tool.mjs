@@ -158,6 +158,13 @@ if (pad) {
       if (generation!==revision || input.value!==source) return;
       current=value;
       if (extra.operation) { input.value=value.source; mode.value=value.mode===2?'all':'mixed'; input.setSelectionRange(Math.min(caret,input.value.length),Math.min(caret,input.value.length)); lastKey=JSON.stringify([input.value,mode.value,input.selectionStart]); }
+      // A pick at the end of a word writes its space, and a mark typed after it takes that space.
+      else if (value.source!==input.value) {
+        input.value=value.source;
+        const at=Math.min(value.caret ?? input.value.length,input.value.length);
+        if (document.activeElement===input) input.setSelectionRange(at,at);
+        lastKey='';
+      }
       beforeApply();
       output.value=value.rendered.text; setOutputActions(!!output.value); setStatus('ready', words.ready); drawSuggestions();
       // Typing at the end: keep the newest Nepali in view in the short phone output box (#24).
@@ -171,7 +178,8 @@ if (pad) {
     const editor=document.activeElement===output?output:input, start=editor.selectionStart, end=editor.selectionEnd;
     const selected=current.active, focused=document.activeElement;
     let restoreSelection = false;
-    const applied = await update('typing',{choice:value,token:selected,caret:selected.start},()=>{
+    // The real caret decides whether the choice writes a space at the end of the word.
+    const applied = await update('typing',{choice:value,token:selected},()=>{
       restoreSelection = document.activeElement === focused && editor.selectionStart === start && editor.selectionEnd === end;
     });
     if (applied && restoreSelection) { editor.focus({preventScroll:true});editor.setSelectionRange(start,end); }

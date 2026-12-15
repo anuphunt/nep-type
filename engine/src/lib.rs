@@ -147,6 +147,11 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
     if let Some(values) = request.get("preferences") {
         c.set_preferences(serde_json::from_value(values.clone()).map_err(|e| e.to_string())?);
     }
+    let requested = request["caret"].as_u64().map(|caret| caret as usize);
+    // The composer action being handled owns the caret (the live keyboard moves it).
+    let mut caret = requested;
+    // Where the caret goes when an edit moved it: the space a choice added, or the mark that took it.
+    let mut moved = None;
     if text(request, "op") == "pad" {
         let source = text(request, "source");
         if source.len() > 1_048_576 {
@@ -156,25 +161,34 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
             "undo" => c.undo(),
             "redo" => c.redo(),
             _ => {
-                c.set_source(source.into());
+                if let Some(index) = c.set_source(source.into()) {
+                    moved = requested.map(|caret| caret_after(caret, index));
+                }
                 c.set_mode(mode(request));
                 if let Some(value) = request.get("choice").and_then(Value::as_str) {
                     let token: Token = serde_json::from_value(request["token"].clone())
                         .map_err(|e| e.to_string())?;
-                    c.choose(&token, value.into());
+                    moved = c.choose_at(&token, value.into(), requested).or(moved);
                 }
             }
         }
     } else if text(request, "op") == "composer" {
         if let Some(actions) = request.get("actions").and_then(Value::as_array) {
             for action in actions {
+                if let Some(value) = action["caret"].as_u64() {
+                    caret = Some(value as usize);
+                }
                 match text(action, "op") {
-                    "source" => c.set_source(text(action, "text").into()),
+                    "source" => {
+                        if let Some(index) = c.set_source(text(action, "text").into()) {
+                            moved = caret.map(|caret| caret_after(caret, index));
+                        }
+                    }
                     "mode" => c.set_mode(mode(action)),
                     "choose" => {
                         let token: Token = serde_json::from_value(action["token"].clone())
                             .map_err(|e| e.to_string())?;
-                        c.choose(&token, text(action, "value").into());
+                        moved = c.choose_at(&token, text(action, "value").into(), caret).or(moved);
                     }
                     "undo" => c.undo(),
                     "redo" => c.redo(),
@@ -223,7 +237,18 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
         value["active"] = json!(token);
         value["candidates"] = json!(candidates);
     }
+    if let Some(moved) = moved {
+        value["caret"] = json!(moved.min(units(&c.current.source)));
+    }
     Ok(value)
+}
+/// The caret after a key that took the space at `index` out.
+fn caret_after(caret: usize, index: usize) -> usize {
+    if caret > index {
+        caret - 1
+    } else {
+        caret
+    }
 }
 pub fn query(request: &str) -> Result<String, String> {
     if request.len() > 8 * 1024 * 1024 {

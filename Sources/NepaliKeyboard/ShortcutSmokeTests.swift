@@ -111,10 +111,11 @@ extension AppDelegate {
 
         prepare("pani")
         command(2)
-        if output.string != "पानी" {
+        if output.string != "पानी " {
             print("Shortcut diagnostic: active=\(NSApp.isActive) keyWindow=\(window.isKeyWindow) responder=\(String(describing: window.firstResponder)) source=\(input.string) output=\(output.string) choices=\(choices)")
         }
-        check("shortcut_command_2_at_caret", input.string == "pani" && output.string == "पानी")
+        // A choice at the end of the word writes its space, and the caret follows it.
+        check("shortcut_command_2_at_caret", input.string == "pani " && output.string == "पानी " && input.selectedRange() == NSRange(location: 5, length: 0))
         key("z", flags: .command, code: 6)
         check("shortcut_selection_undo", input.string == "pani" && output.string == "पनि")
         // Physical Command-Shift-Z is checked in native UI acceptance. Posting
@@ -131,15 +132,15 @@ extension AppDelegate {
 
         for number in 1...5 {
             prepare("paani")
-            let expected = choices.indices.contains(number - 1) ? choices[number - 1] : nil
+            let expected = choices.indices.contains(number - 1) ? choices[number - 1] + " " : nil
             command(number)
-            check("shortcut_visible_slot_\(number)", expected != nil && input.string == "paani" && output.string == expected)
+            check("shortcut_visible_slot_\(number)", expected != nil && input.string == "paani " && output.string == expected)
         }
         prepare("paani")
         nextCandidates(nil)
-        let pageChoice = choices.first
+        let pageChoice = choices.first.map { $0 + " " }
         command(1)
-        check("shortcut_current_page", candidatePage > 0 && pageChoice != nil && output.string == pageChoice && input.string == "paani")
+        check("shortcut_current_page", candidatePage > 0 && pageChoice != nil && output.string == pageChoice && input.string == "paani ")
 
         prepare("pani")
         if let word = output.mappedWords.first { selectOutputWord(word) }

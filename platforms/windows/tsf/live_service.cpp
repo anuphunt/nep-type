@@ -83,11 +83,12 @@ struct State {
     ComPtr<ITfSource> source;
     DWORD edit_sink_cookie = TF_INVALID_COOKIE;
     bool terminated = false, disabled = false, editing = false, retired = false, literal_tail = false;
+    bool automatic_space = false; // the space a pick wrote, until the next key
     std::optional<StopChoice> stop; // । and . are on screen for the full stop just written
     bool text_follows = false; // more text on the line after the word being typed or joined
     void reset() {
         adapter = CandidateAdapter(next_session.fetch_add(1));
-        policy.reset(); text_follows = false; stop.reset();
+        policy.reset(); text_follows = false; stop.reset(); automatic_space = false;
         terminated = false;
     }
 };
@@ -219,7 +220,9 @@ public:
         // candidate/mode state. Field/ownership checks happen under a cookie.
         const bool tail = found != states_.end() && found->second->literal_tail;
         const bool stop = found != states_.end() && found->second->stop;
-        *eaten = value.mode() || (mode_ != 1 && value.text) || composing || tail || stop;
+        // A space key after a pick is the space the pick already wrote.
+        const bool automatic = found != states_.end() && found->second->automatic_space && key == VK_SPACE;
+        *eaten = value.mode() || (mode_ != 1 && value.text) || composing || tail || stop || automatic;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnKeyDown(ITfContext* context, WPARAM key, LPARAM flags, BOOL* eaten) override {
@@ -287,11 +290,22 @@ public:
                 const auto roman = composition.original();
                 std::optional<std::u16string> joined;
                 // Space is not added again when a corrected word already has text after it.
+                bool spaced = false, picked = false;
                 const auto choose = [&](std::size_t index, bool space, bool passes) {
                     joined = state->policy.joins(index);
                     const bool add = space && !((tail > 0 || joined) && state->text_follows);
+                    spaced = add;
                     return state->policy.choose(index, add, passes);
                 };
+                // The space a pick wrote is here until this key; a mark takes its place.
+                const bool automatic = state->automatic_space;
+                state->automatic_space = false;
+                if (automatic && !value.shortcut() && value.text != u'.') {
+                    if (const auto mark = mark_after_space(automatic, value.text)) {
+                        if (write_stop(*state, cookie, u" ", *mark)) { consumed = true; return S_OK; }
+                        if (state->disabled) { consumed = true; return E_FAIL; }
+                    }
+                }
                 if (!composing && value.text == u'.') {
                     if (const auto stop = full_stop(*state, cookie)) {
                         if (write_stop(*state, cookie, stop->replaced_space ? u" " : u"", stop->mark())) {
@@ -299,12 +313,15 @@ public:
                         }
                         if (state->disabled) { consumed = true; return E_FAIL; }
                     }
+                    // The space a pick wrote becomes the full stop typed after it.
+                    if (automatic && write_stop(*state, cookie, u" ", u".")) { consumed = true; return S_OK; }
+                    if (state->disabled) { consumed = true; return E_FAIL; }
                 }
                 if (composing && value.choice() >= 0) {
                     const auto total = state->adapter.candidates().size();
                     const auto index = window_.choice_for_row(total, static_cast<std::size_t>(value.choice()));
                     if (index >= total) { consumed = true; return S_OK; }
-                    intent = choose(index, false, false);
+                    intent = choose(index, true, false); picked = true;
                     if (intent.kind == Kind::Block) return S_OK;
                 } else if (composing && !value.shortcut() && (key == VK_NEXT || key == VK_PRIOR)) {
                     window_.expand(key == VK_NEXT);
@@ -322,6 +339,9 @@ public:
                     intent = choose(state->policy.selected(), true, false);
                 } else if (composing && !value.shortcut() && (key == VK_RETURN || key == VK_TAB)) {
                     intent = choose(state->policy.selected(), false, true); forward = true;
+                } else if (!composing && key == VK_SPACE && automatic) {
+                    // The pick already wrote this space.
+                    consumed = true; return S_OK;
                 } else if (value.text && tail > 0 && !letter) {
                     // Punctuation inside a corrected word finishes it, then goes in after it.
                     intent = choose(state->policy.selected(), false, true); forward = true;
@@ -365,6 +385,8 @@ public:
                 if (intent.kind == Kind::Commit && !joined) remember(roman, chosen);
                 if (intent.kind == Kind::Commit || state->adapter.composition().original().empty()) {
                     state->host.finish(cookie); state->reset(); window_.hide();
+                    // The next mark takes the place of the space this pick wrote.
+                    state->automatic_space = spaced && picked && !joined && !forward;
                 } else {
                     state->policy.refresh(mode_);
                     window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
