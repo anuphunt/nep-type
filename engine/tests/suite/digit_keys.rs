@@ -133,3 +133,21 @@ fn only_the_active_numeric_composition_is_provisional() {
     assert!(session.append("3"));
     assert_eq!(session.composing_text(), "3");
 }
+
+#[test]
+fn without_a_saved_choice_only_all_nepali_types_nepali_digits() {
+    for (mode, default, keys) in [(0, false, ASCII), (1, false, ASCII), (2, true, NEPALI)] {
+        assert_eq!(dispatch(&json!({"op": "nepaliDigitsDefault", "mode": mode})).unwrap(), json!(default));
+        let state = Session { mode, ..Session::default() };
+        let layout = |extra: serde_json::Value| {
+            let mut request = json!({"op": "digitKeys", "state": state, "before": ""});
+            request.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            dispatch(&request).unwrap()
+        };
+        assert_eq!(layout(json!({})), json!(keys), "mode {mode}");
+        assert_eq!(layout(json!({"enabled": null})), json!(keys), "mode {mode}");
+        // A saved choice wins over the mode, except that English always keeps 0–9.
+        assert_eq!(layout(json!({"enabled": true})), json!(if mode == 1 { ASCII } else { NEPALI }));
+        assert_eq!(layout(json!({"enabled": false})), json!(ASCII));
+    }
+}

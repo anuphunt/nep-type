@@ -69,13 +69,16 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             json!(retain_choices(text(request, "old"), s, &choices))
         }
         "touchedWord" => json!(resume::touched(text(request, "before"), text(request, "after"))),
+        "nepaliDigitsDefault" => json!(nepali_digits_default(m)),
         "digitKeys" => {
             let session: Session = request.get("state")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .unwrap_or(Session { mode: m, ..Default::default() });
+            // Without a saved choice, the typing mode decides.
+            let enabled = request["enabled"].as_bool().unwrap_or_else(|| nepali_digits_default(session.mode));
             json!(session.digit_keys(
                 text(request, "before"),
-                request["enabled"].as_bool().unwrap_or(false),
+                enabled,
                 request["literalField"].as_bool().unwrap_or(false),
                 request["clippedBefore"].as_bool().unwrap_or(false),
             ))
