@@ -115,6 +115,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private lateinit var shiftKey: Key
     private lateinit var commaKey: Key
     private lateinit var stopKey: Key
+    private lateinit var actionKey: Key
     private var globeShown: Boolean? = null
     /** Android draws navigation buttons under the keyboard, with its own switch-keyboard button. */
     private var systemSwitcher = false
@@ -125,8 +126,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var emojiPanel: EmojiPanel? = null
     private var settingsPanel: SettingsPanel? = null
     private var deleting = false
+    private var deletedWhileHeld = false
+    // A slide left from Delete: where the caret was, the text before it, and the words selected
+    private var swipeCaret = -1
+    private var swipeBefore = ""
+    private var swipeWords = 0
     private val deleteRepeat = object : Runnable {
-        override fun run() { if (deleting) { deleteKey(); handler.postDelayed(this, 80) } }
+        override fun run() { if (deleting) { deletedWhileHeld = true; deleteKey(); handler.postDelayed(this, 80) } }
     }
 
     override fun onCreate() {
@@ -169,7 +175,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onCreateInputView(): View {
         val isDark = KeyboardColors.isDark(this)
-        val palette = KeyboardColors(isDark)
+        val palette = KeyboardColors(isDark, this)
         colors = palette
         dark = isDark
         buildKeys()
@@ -227,15 +233,17 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun buildKeys() {
         fun character(value: String, size: Float) = Key(value, Key.Kind.CHARACTER, value).also { it.textSize = size }
         fun rows(page: Page, rows: List<String>): List<List<Key>> = rows.mapIndexed { index, chars ->
-            val keys = ArrayList(chars.map { character(it.toString(), if (page == Page.LETTERS) 22f else 20f) })
+            // Gboard's letter size, in Roboto.
+            val keys = ArrayList(chars.map { character(it.toString(), if (page == Page.LETTERS) 28f else 24f) })
             if (index != 2) return@mapIndexed keys
             val leading = when (page) {
-                Page.LETTERS -> Key("", Key.Kind.IMMEDIATE, "Shift", "shift").also { it.icon = Icon.SHIFT; it.iconSize = 22f; shiftKey = it }
-                Page.SYMBOLS -> Key("#+=", Key.Kind.IMMEDIATE, "More symbols", "more-symbols").also { it.textSize = 16f }
-                Page.MORE_SYMBOLS -> Key("123", Key.Kind.IMMEDIATE, "Basic symbols", "basic-symbols").also { it.textSize = 16f }
+                Page.LETTERS -> Key("", Key.Kind.IMMEDIATE, "Shift", "shift").also { it.icon = Icon.SHIFT; it.iconSize = 28f; shiftKey = it }
+                Page.SYMBOLS -> Key("=\\<", Key.Kind.IMMEDIATE, "More symbols", "more-symbols").also { it.textSize = 17f }
+                Page.MORE_SYMBOLS -> Key("?123", Key.Kind.IMMEDIATE, "Basic symbols", "basic-symbols").also { it.textSize = 17f }
             }
+            leading.style = Key.Style.FUNCTION
             keys.add(0, leading)
-            keys.add(Key("", Key.Kind.DELETE, "Delete", "delete").also { it.icon = Icon.DELETE; it.iconSize = 23f })
+            keys.add(Key("", Key.Kind.DELETE, "Delete", "delete").also { it.icon = Icon.DELETE; it.iconSize = 28f; it.style = Key.Style.FUNCTION })
             keys
         }
         pages = mapOf(
@@ -244,21 +252,22 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             Page.MORE_SYMBOLS to rows(Page.MORE_SYMBOLS, listOf("[]{}#%^*+=", "_\\|~<>€£¥", ".,?!'"))
         )
         // Built once; shown above the letters only while the setting is on.
-        numberRow = "1234567890".map { character(it.toString(), 22f) }
-        numbersKey = Key("123", Key.Kind.IMMEDIATE, "Numbers and symbols", "numbers").also { it.textSize = 18f }
-        commaKey = Key(",", Key.Kind.CHARACTER, "Comma", "comma")
-        stopKey = Key(".", Key.Kind.CHARACTER, "Full stop", "stop")
-        emojiKey = Key("", Key.Kind.COMMAND, "Emoji", "emoji").also { it.icon = Icon.SMILE; it.iconSize = 23f }
+        numberRow = "1234567890".map { character(it.toString(), 24f) }
+        numbersKey = Key("?123", Key.Kind.IMMEDIATE, "Numbers and symbols", "numbers").also { it.textSize = 18f; it.style = Key.Style.PAGE }
+        commaKey = Key(",", Key.Kind.CHARACTER, "Comma", "comma").also { it.style = Key.Style.FUNCTION; it.textSize = 28f }
+        stopKey = Key(".", Key.Kind.CHARACTER, "Full stop", "stop").also { it.style = Key.Style.FUNCTION; it.textSize = 28f }
+        emojiKey = Key("", Key.Kind.COMMAND, "Emoji", "emoji").also { it.icon = Icon.SMILE; it.iconSize = 26f }
+        actionKey = Key("", Key.Kind.COMMAND, "Return", "return").also { it.icon = Icon.RETURN; it.iconSize = 26f; it.style = Key.Style.ACTION }
     }
 
     private fun buildBottomRow(globe: Boolean) {
         globeShown = globe
         val row = arrayListOf(numbersKey, commaKey)
-        if (globe) row += Key("", Key.Kind.SYSTEM, "Next keyboard", "globe").also { it.icon = Icon.GLOBE; it.iconSize = 23f }
+        if (globe) row += Key("", Key.Kind.SYSTEM, "Next keyboard", "globe").also { it.icon = Icon.GLOBE; it.iconSize = 24f; it.style = Key.Style.FUNCTION }
         row += emojiKey
         row += Key("", Key.Kind.SPACE, "Space", "space")
         row += stopKey
-        row += Key("", Key.Kind.COMMAND, "Return", "return").also { it.icon = Icon.RETURN; it.iconSize = 25f }
+        row += actionKey
         bottomRow = row
     }
 
@@ -287,7 +296,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val isDark = KeyboardColors.isDark(this)
         if (dark != isDark) {
             dark = isDark
-            val palette = KeyboardColors(isDark)
+            val palette = KeyboardColors(isDark, this)
             colors = palette
             keyboard?.colors = palette
             root?.setBackgroundColor(palette.background)
@@ -391,6 +400,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         updatePage(view)
         updateCase()
+        updateHints()
+        updateActionKey()
         view.spaceIndicator = when {
             literal || session.language == TypingLanguage.ENGLISH -> "EN"
             session.language == TypingLanguage.ALL_NEPALI -> "ने"
@@ -420,7 +431,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val pageRows = pages[page] ?: return
         shownPage = page
         val letters = page == Page.LETTERS
-        numbersKey.label = if (letters) "123" else "ABC"
+        numbersKey.label = if (letters) "?123" else "ABC"
         numbersKey.description = if (letters) "Numbers and symbols" else "Letters"
         shownUppercase = null
         view.show((if (letters && showsNumberRow) listOf(numberRow) else emptyList()) + pageRows + listOf(bottomRow))
@@ -438,6 +449,35 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             key.label = if (upper) key.label.uppercase() else key.label.lowercase()
             key.description = key.label
         }
+    }
+
+    /**
+     * Digits in the corners of q to p, for a held letter. Never while the number row shows:
+     * the same digits would then sit on two rows.
+     */
+    private fun updateHints() {
+        val digits = if (page == Page.LETTERS && !showsNumberRow) activeDigitKeys() else null
+        for ((column, key) in pages[Page.LETTERS].orEmpty().first().withIndex())
+            key.hint = digits?.get((column + 1) % 10)?.toString()
+    }
+
+    /** Return shows the editor's action, as on Gboard: search, send, next, done. */
+    private fun updateActionKey() {
+        val info = editorInfo
+        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+        val multiLine = ((info?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        val noEnterAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        val (icon, name) = if (multiLine || noEnterAction) Icon.RETURN to "Return" else when (action) {
+            EditorInfo.IME_ACTION_SEARCH -> Icon.SEARCH to "Search"
+            EditorInfo.IME_ACTION_SEND -> Icon.SEND to "Send"
+            EditorInfo.IME_ACTION_GO -> Icon.ARROW_RIGHT to "Go"
+            EditorInfo.IME_ACTION_NEXT -> Icon.ARROW_RIGHT to "Next"
+            EditorInfo.IME_ACTION_PREVIOUS -> Icon.ARROW_LEFT to "Previous"
+            EditorInfo.IME_ACTION_DONE -> Icon.CHECK to "Done"
+            else -> Icon.RETURN to "Return"
+        }
+        actionKey.icon = icon
+        actionKey.description = name
     }
 
     // MARK: - Settings (the gear in the bar)
@@ -1091,16 +1131,95 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateKeyboard()
     }
 
+    /**
+     * As on Gboard, a tap deletes when the finger lifts, so a slide left can select words
+     * without first losing a letter. Holding still repeats after a moment.
+     */
     private fun startDeleting() {
-        deleteKey()
         deleting = true
+        deletedWhileHeld = false
         handler.removeCallbacks(deleteRepeat)
         handler.postDelayed(deleteRepeat, 400)
     }
     private fun stopDeleting() { deleting = false; handler.removeCallbacks(deleteRepeat) }
 
     override fun onDeleteDown() = afterCursorSteps { startDeleting() }
-    override fun onDeleteUp() = afterCursorSteps { stopDeleting() }
+    override fun onDeleteUp(deletes: Boolean) = afterCursorSteps {
+        val repeated = deletedWhileHeld
+        stopDeleting()
+        if (deletes && !repeated) deleteKey()
+    }
+
+    override fun onDeleteSwipeStart(): Boolean {
+        if (deletedWhileHeld || rawKeyField || hasSelection()) return false
+        stopDeleting()
+        dropCursorSteps()
+        // The word being typed is settled first, as Space would, so the selection covers what is on screen.
+        commitAccepted(keepContext = false)
+        val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0) ?: return false
+        if (extracted.selectionStart != extracted.selectionEnd || extracted.selectionStart < 0) return false
+        swipeCaret = extracted.startOffset + extracted.selectionEnd
+        swipeBefore = before(SWIPE_REACH)
+        swipeWords = 0
+        updateKeyboard()
+        return true
+    }
+
+    override fun onDeleteSwipe(words: Int) {
+        if (swipeCaret < 0 || words == swipeWords) return
+        swipeWords = words
+        val start = swipeCaret - DeleteSwipe.span(swipeBefore, words)
+        edit { it.setSelection(start, swipeCaret) }
+    }
+
+    override fun onDeleteSwipeEnd() {
+        if (swipeCaret < 0) return
+        val selected = swipeWords > 0 && DeleteSwipe.span(swipeBefore, swipeWords) > 0
+        swipeCaret = -1
+        swipeWords = 0
+        swipeBefore = ""
+        if (selected) edit { it.commitText("", 1) }
+        session.reset()
+        updateKeyboard()
+    }
+
+    // MARK: - Held keys
+
+    override fun heldMenu(key: Key): HeldMenu? {
+        if (page != Page.LETTERS && key.id != "stop" && key.id != "comma") return null
+        val english = literalField || session.language == TypingLanguage.ENGLISH
+        return when {
+            key.id == "stop" -> HeldKeys.stop(nepali = !english)
+            key.id == "comma" -> HeldKeys.comma
+            key.letter != null -> HeldKeys.letter(key.label[0], key.label[0].isUpperCase(), showsNumberRow, english, activeDigitKeys())
+            else -> null
+        }
+    }
+
+    override fun onHeldChoice(key: Key, choice: String) = afterCursorSteps {
+        when {
+            choice == HeldKeys.SETTINGS -> showSettings()
+            choice.length == 1 && choice[0].isDigit() -> {
+                // A Nepali digit is typed through its key, so the engine can still keep a code literal.
+                val digit = Character.digit(choice[0], 10)
+                typeKey(('0' + digit).toString(), digit)
+            }
+            choice.any { it.isLetter() } -> typeKey(choice)
+            else -> typeMark(choice)
+        }
+    }
+
+    /** Punctuation from a held key, typed as shown: a full stop stays a full stop. */
+    private fun typeMark(value: String) {
+        confirmOwnership()
+        if (automaticSpace) {
+            automaticSpace = false
+            if (value in listOf(".", ",", "?", "!", ";", ":", ")") && before(1) == " ") edit { it.deleteSurroundingText(1, 0) }
+        }
+        commitAccepted(value, keepContext = false)
+        if (shift != Shift.LOCKED) shift = Shift.AUTOMATIC
+        updateKeyboard()
+    }
 
     private fun toggleShift() {
         val now = SystemClock.uptimeMillis()
@@ -1250,6 +1369,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
         private const val DEVANAGARI_DIGITS = "neptype.keyboard.devanagariDigits"
+        private const val SWIPE_REACH = 1000
         private const val NUMBER_ROW = "neptype.keyboard.numberRow"
         /** Loads the dictionary, then looks up completions. */
         private val background = Executors.newSingleThreadExecutor()
