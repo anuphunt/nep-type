@@ -125,8 +125,15 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var emojiPanel: EmojiPanel? = null
     private var settingsPanel: SettingsPanel? = null
     private var deleting = false
+    private var deleteRepeatAt = 0L
     private val deleteRepeat = object : Runnable {
-        override fun run() { if (deleting) { deleteKey(); handler.postDelayed(this, 80) } }
+        override fun run() {
+            if (!deleting) return
+            deleteKey()
+            val now = SystemClock.uptimeMillis()
+            deleteRepeatAt = maxOf(deleteRepeatAt + DELETE_REPEAT_INTERVAL, now)
+            handler.postAtTime(this, deleteRepeatAt)
+        }
     }
 
     override fun onCreate() {
@@ -1095,7 +1102,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         deleteKey()
         deleting = true
         handler.removeCallbacks(deleteRepeat)
-        handler.postDelayed(deleteRepeat, 400)
+        deleteRepeatAt = SystemClock.uptimeMillis() + DELETE_REPEAT_DELAY
+        handler.postAtTime(deleteRepeat, deleteRepeatAt)
     }
     private fun stopDeleting() { deleting = false; handler.removeCallbacks(deleteRepeat) }
 
@@ -1247,6 +1255,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val CURSOR_SETTLE_MS = 60L
         private const val SPELLINGS = "neptype.keyboard.spellings.v2"
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"
+        private const val DELETE_REPEAT_DELAY = 400L
+        private const val DELETE_REPEAT_INTERVAL = 50L
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
         private const val DEVANAGARI_DIGITS = "neptype.keyboard.devanagariDigits"
