@@ -382,11 +382,11 @@
   },
   "count" : 379,
   "metrics" : {
-    "emoji_open_ms" : 20.062083000000001,
+    "emoji_open_ms" : 18.227916,
     "key_ms_budget" : 8,
-    "key_ms_max" : 10.479834,
-    "key_ms_median" : 2.273584,
-    "key_ms_p95" : 6.7243329999999997,
+    "key_ms_max" : 14.288584,
+    "key_ms_median" : 3.72275,
+    "key_ms_p95" : 9.6708750000000006,
     "words_with_few_suggestions" : 0
   },
   "note" : "UITextView-backed injected editor; not a system keyboard extension host",

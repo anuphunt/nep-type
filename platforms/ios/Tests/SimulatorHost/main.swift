@@ -84,7 +84,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         host.view.addSubview(text)
         let keyboard = KeyboardViewController(); keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testEditor = ViewEditor(text); keyboard.testOwnEditGrace = 0
         keyboard.testLiteralField = false
-        host.addChild(keyboard); keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 271); host.view.addSubview(keyboard.view); keyboard.didMove(toParent: host)
+        host.addChild(keyboard); keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 253); host.view.addSubview(keyboard.view); keyboard.didMove(toParent: host)
         window.rootViewController = host; window.makeKeyAndVisible(); self.window = window
         text.becomeFirstResponder()
         // A timer, not the main queue: work the keyboard sends to that queue must arrive while a check waits.
@@ -115,7 +115,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testReset()
         }
         func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
-        func size(_ width: CGFloat) { view.frame = CGRect(x: 0, y: 340, width: width, height: 271); view.setNeedsLayout(); view.layoutIfNeeded(); descendants(view).forEach { $0.layoutIfNeeded() } }
+        func size(_ width: CGFloat) { view.frame = CGRect(x: 0, y: 340, width: width, height: 253); view.setNeedsLayout(); view.layoutIfNeeded(); descendants(view).forEach { $0.layoutIfNeeded() } }
         func rect(_ v: UIView) -> CGRect { v.convert(v.bounds, to: view) }
         func fits(_ width: CGFloat) -> Bool {
             size(width)
@@ -142,7 +142,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             let loading = KeyboardViewController()
             duringProxyRead = { [unowned loading] in
                 if width == 0 { loading.textDidChange(nil); loading.selectionDidChange(nil) }
-                else { loading.view.frame = CGRect(x: 0, y: 0, width: width, height: 271); loading.view.setNeedsLayout(); loading.view.layoutIfNeeded() }
+                else { loading.view.frame = CGRect(x: 0, y: 0, width: width, height: 253); loading.view.setNeedsLayout(); loading.view.layoutIfNeeded() }
             }
             loading.loadViewIfNeeded()
             check("survives_event_while_loading_\(Int(width))", find("q", in: loading.view) != nil || find("Q", in: loading.view) != nil)

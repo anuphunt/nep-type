@@ -56,7 +56,8 @@ final class EmojiPanel: UIView, UICollectionViewDataSource, UICollectionViewDele
         let recent = EmojiMemory.recent
         groups = (recent.isEmpty ? [] : [EmojiGroup(name: "Recent", symbol: "clock", emoji: recent)]) + EmojiData.groups
         super.init(frame: frame)
-        backgroundColor = KeyboardColors.background
+        // The keys under it are hidden while it is open, so iOS's own rounded panel shows through.
+        backgroundColor = .clear
         layout.minimumInteritemSpacing = 0
         layout.minimumLineSpacing = 0
         collection.backgroundColor = .clear

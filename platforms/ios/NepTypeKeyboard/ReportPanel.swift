@@ -16,7 +16,8 @@ final class ReportPanel: UIView {
 
     init(barHeight: CGFloat, typed: String, gave: String, choices: [String]) {
         super.init(frame: .zero)
-        backgroundColor = KeyboardColors.background
+        // The keys under it are hidden while it is open, so iOS's own rounded panel shows through.
+        backgroundColor = .clear
         accessibilityIdentifier = "report-panel"
         let title = label("Wrong word?", size: 17, weight: .semibold, color: KeyboardColors.text)
         title.accessibilityTraits = .header
