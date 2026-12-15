@@ -22,6 +22,8 @@ public struct Transliterator: Sendable {
     public func candidates(for input: String) -> [String] { call("candidates",input) as! [String] }
     /// Up to two whole Nepali words that start with the letters in `input`, best first.
     public func completions(for input: String, language: TypingLanguage) -> [String] { call("completions",input,["mode":RustEngine.mode(language)]) as! [String] }
+    /// The flag, animal or greeting `word`, the word to be written, names; nil for none.
+    public func emoji(for word: String) -> String? { call("emoji",word) as? String }
     /// The word that ends at the caret and English words for it; nil inside a word, a link, an email address or code.
     public func englishSuggestions(before: String, after: String) -> EnglishWord? {
         (RustEngine.query(["op":"englishSuggestions","before":before,"after":after]) as? [String:Any]).map { EnglishWord(word:$0["word"] as! String,suggestions:$0["suggestions"] as! [String]) }

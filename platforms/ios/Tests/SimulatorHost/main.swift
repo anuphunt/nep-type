@@ -527,6 +527,18 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             clear(); press("Typing mode"); check("english_back_to_nepali_en", find("Typing mode")?.accessibilityValue == "Nepali + EN")
             // An answer for older letters is dropped.
             clear(); write("namas"); press("Delete"); press("Delete"); press("Delete"); press("Delete"); wait(0.2); check("late_completion_dropped", completion() == nil)
+            // A country or an animal suggests its emoji, which takes the place of the word (issue 105).
+            func emojiShown() -> String? { descendants(keyboard.view).compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "emoji-suggestion" && !$0.isHidden }?.currentTitle }
+            clear(); write("kukur"); wait(0.2); check("emoji_suggested", emojiShown() == "🐶" && find("Choose कुकुर") != nil)
+            press("Replace with emoji 🐶"); wait(); textIs("emoji_replaces_word", "🐶 ")
+            press("Choose kukur"); wait(); textIs("emoji_typed_letters_come_back", "kukur")
+            clear(); write("nepal"); wait(0.2); check("emoji_flag_suggested", emojiShown() == "🇳🇵"); press("Space"); textIs("space_never_writes_emoji", "नेपाल ")
+            clear(); write("namaste"); wait(0.2); check("emoji_greeting_suggested", emojiShown() == "🙏")
+            clear(); write("ghar"); wait(0.2); check("no_emoji_for_other_words", emojiShown() == nil)
+            // Only the word Space would write is looked up: chin writes छिन, not चीन.
+            clear(); write("chin"); wait(0.2); check("no_emoji_from_later_spellings", emojiShown() == nil)
+            clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("kukur"); wait(0.2); check("no_emoji_in_literal_field", emojiShown() == nil)
+            keyboard.testLiteralField = false; keyboard.textDidChange(nil); clear()
             clear(); write("namas"); wait(0.2); size(440); capture("neptype-native-keyboard-completion.png")
             keyboard.overrideUserInterfaceStyle = .light; capture("neptype-native-keyboard-completion-light.png"); keyboard.overrideUserInterfaceStyle = .unspecified; size(380)
             clear()

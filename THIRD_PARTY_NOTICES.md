@@ -79,6 +79,18 @@ See the [rights audit](evaluation/phase1/REPORT.md#aksharantar-archive-and-sourc
 for the evidence and limits of that assessment. The current local builds include
 this index; the repository's MIT license does not represent clearance for it.
 
+## Unicode CLDR (emoji suggestion words)
+
+Copyright © 2015-2024 Unicode, Inc. Licensed under the
+[Unicode License v3](https://www.unicode.org/license.txt) (SPDX `Unicode-3.0`).
+
+The country and animal names in `engine/data/emoji-words.tsv` are adapted from
+English and Nepali emoji and territory names in
+[CLDR 49](https://github.com/unicode-org/cldr-json/tree/49.0.0) by
+`scripts/build-emoji-words.py`. Keep the
+[attribution, list of changes and license text](data/sources/CLDR-ATTRIBUTION.txt)
+with source and binary redistributions.
+
 ## Sparkle (Mac app updates)
 
 The Mac app embeds [Sparkle](https://sparkle-project.org) 2.x

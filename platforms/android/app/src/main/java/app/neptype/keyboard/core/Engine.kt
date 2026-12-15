@@ -90,6 +90,8 @@ class Transliterator {
     /** Up to two whole Nepali words that start with the letters in [input], best first. */
     fun completions(input: String, language: TypingLanguage): List<String> =
         RustEngine.strings(call("completions", input, mapOf("mode" to language.mode)))
+    /** The flag, animal or greeting [word], the word to be written, names; null for none. */
+    fun emoji(word: String): String? = call("emoji", word) as? String
     /** The word that ends at the caret and English words for it; null inside a word, a link, an email address or code. */
     fun englishSuggestions(before: String, after: String): EnglishWord? =
         RustEngine.query(mapOf("op" to "englishSuggestions", "before" to before, "after" to after))?.let {

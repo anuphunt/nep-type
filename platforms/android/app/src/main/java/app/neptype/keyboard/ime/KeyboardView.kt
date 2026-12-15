@@ -114,6 +114,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onCursorMove(letters: Int, lines: Int)
         fun onCursorEnd()
         fun onPrediction(value: String)
+        fun onEmojiSuggestion(value: String)
         fun onSwipePredictions(direction: Int)
         fun onMoreTap()
         fun onModeTap()
@@ -133,6 +134,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     var moreVisible = false; set(value) { if (field != value) { field = value; layoutKeys(); invalidate() } }
     var moreOpen = false; set(value) { if (field != value) { field = value; invalidate() } }
     var moreDescription = ""
+    /** A flag or animal for the word being typed, after the spellings. Tapping it replaces the word. */
+    var emoji: String? = null
+        set(value) { if (field != value) { field = value; layoutKeys(); invalidate(); notifyAccessibilityChanged() } }
+    private val emojiVisible get() = emoji != null && predictions.isNotEmpty()
     var spaceIndicator = ""; set(value) { if (field != value) { field = value; invalidate() } }
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
     var keysHidden = false; set(value) { if (field != value) { field = value; if (value) cancelTouches(); invalidate() } }
@@ -158,6 +163,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val predictionsArea = RectF()
     private val modeRect = RectF()
     private val moreRect = RectF()
+    private val emojiRect = RectF()
     private val settingsRect = RectF()
     /** The mode name and the gear share the bar only while there is nothing to suggest. */
     private val controlsVisible get() = modeEnabled && predictions.isEmpty()
@@ -245,7 +251,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val bar = barHeight
         settingsRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
         moreRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
-        predictionsArea.set(side, 0f, if (moreVisible) moreRect.left else w - side, bar)
+        val end = if (moreVisible) moreRect.left else w - side
+        if (emoji != null) emojiRect.set(end - context.dpf(44f), 0f, end, bar) else emojiRect.setEmpty()
+        predictionsArea.set(side, 0f, if (emoji != null) emojiRect.left else end, bar)
         val cell = predictionsArea.width() / 3
         for ((i, rect) in predictionCells.withIndex()) rect.set(predictionsArea.left + i * cell, 0f, predictionsArea.left + (i + 1) * cell, bar)
 
@@ -345,6 +353,12 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                     canvas.drawRect(rect.right - 0.5f, rect.centerY() - h / 2, rect.right + 0.5f, rect.centerY() + h / 2, fill)
                 }
             }
+        }
+        if (emojiVisible) {
+            text.textSize = context.dpf(22f)
+            text.typeface = Typeface.DEFAULT
+            text.color = colors.text
+            canvas.drawText(emoji!!, emojiRect.centerX(), baseline(emojiRect), text)
         }
         if (moreVisible) IconPainter.draw(canvas, if (moreOpen) Icon.CHEVRON_UP else Icon.CHEVRON_DOWN, moreRect, context.dpf(20f), colors.text)
     }
@@ -701,6 +715,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             controlsVisible && settingsRect.contains(x, 1f) -> { barTarget = 1; tapFeedback() }
             controlsVisible && modeRect.contains(x, 1f) -> { barTarget = 3; tapFeedback() }
             moreVisible && moreRect.contains(x, 1f) -> { barTarget = 2; tapFeedback() }
+            emojiVisible && emojiRect.contains(x, 1f) -> { barTarget = 5; barDownValue = emoji; tapFeedback() }
             predictionsArea.contains(x, 1f) -> {
                 barTarget = 4
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
@@ -717,6 +732,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             // Suggestions can replace both controls while the finger is down.
             1 -> if (controlsVisible && settingsRect.contains(x, 1f)) listener?.onSettingsTap()
             2 -> if (moreRect.contains(x, 1f)) listener?.onMoreTap()
+            // An emoji that changed while the finger was down is not what the user chose.
+            5 -> { val value = emoji; if (emojiVisible && emojiRect.contains(x, 1f) && value != null && value == barDownValue) listener?.onEmojiSuggestion(value) }
             3 -> if (controlsVisible && modeRect.contains(x, 1f)) listener?.onModeTap()
             4 -> {
                 if (abs(swipe) > context.dpf(30f)) { listener?.onSwipePredictions(if (swipe < 0) 1 else -1); return }
@@ -742,6 +759,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             for ((i, p) in predictions.withIndex()) {
                 val label = (if (p.original) "Keep ${p.value}" else if (p.typed != null) "Complete as ${p.value}" else "Choose ${p.value}") + if (p.selected) ", selected" else ""
                 list += Node.Bar(RectF(predictionCells[i]), label) { listener?.onPrediction(p.value) }
+            }
+            emoji?.takeIf { emojiVisible }?.let { value ->
+                list += Node.Bar(RectF(emojiRect), "Replace with emoji $value") { listener?.onEmojiSuggestion(value) }
             }
             if (moreVisible) list += Node.Bar(RectF(moreRect), moreDescription) { listener?.onMoreTap() }
             if (controlsVisible) list += Node.Bar(RectF(settingsRect), "Keyboard settings") { listener?.onSettingsTap() }

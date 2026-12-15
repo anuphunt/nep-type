@@ -61,6 +61,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var orderedCandidates: List<String> = emptyList()
     /** Whole words for the unfinished letters. Only a tap writes one, never Space. */
     private var completions: List<String> = emptyList()
+    /** The emoji the word Space would write names, shown after its spellings. */
+    private var suggestedEmoji: String? = null
+    /** The last word looked up and its emoji, so a redraw does not ask the engine again. */
+    private var emojiLookup: Pair<String, String?>? = null
+    private val glyphs = android.graphics.Paint()
     /** Counts changes to the word being typed, so an answer for older letters is dropped. */
     @Volatile private var completionRequest = 0
     /** The last completion tapped, and the session before it, while the caret stays beside the word. */
@@ -436,6 +441,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val accepted = if (session.isComposing) acceptedText else fullStopChoices.firstOrNull() ?: caretWord?.text ?: englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.value ?: ""
         val original = if (session.isComposing) session.roman else englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.typed ?: caretRoman
         view.setPredictions(values.map { Prediction(it, it == accepted, it == original, typedPart(it)) })
+        suggestedEmoji = if (literal || !session.isComposing) null else emojiFor(acceptedText)
+        view.emoji = suggestedEmoji
         updateAllSuggestions(view, literal)
         view.modeTitle = if (literal) "English" else modeName(session.language)
         view.modeEnabled = !literal
@@ -617,6 +624,37 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         addJoinedWord(values)
         orderedCandidates = values
         requestCompletions()
+    }
+
+    /**
+     * The emoji [word], the word Space would write, names: the chosen Nepali spelling, or the
+     * English word Nepali + EN keeps. Never in password, email and link fields, and only an
+     * emoji this phone can draw.
+     */
+    private fun emojiFor(word: String): String? {
+        if (literalField || session.language == TypingLanguage.ENGLISH) return null
+        emojiLookup?.let { (looked, emoji) -> if (looked == word) return emoji }
+        val emoji = runCatching { engine.emoji(word) }.getOrNull()?.takeIf { glyphs.hasGlyph(it) }
+        emojiLookup = word to emoji
+        return emoji
+    }
+
+    /** The emoji takes the place of the word. Tapping the typed letters after it brings them back. */
+    private fun chooseEmoji(value: String) {
+        hideAllSuggestions()
+        confirmOwnership()
+        if (literalField || !session.isComposing || value != suggestedEmoji) { updateKeyboard(); return }
+        val before = session.copy()
+        val space = if (textFollowsWord) "" else " "
+        session.cancel()
+        endComposition()
+        edit { it.commitText(value + space, 1) }
+        tapped = TappedCompletion(value, before.roman)
+        sessionBeforeTap = before
+        automaticSpace = space.isNotEmpty()
+        lastSpaceTap = 0
+        shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
+        updateKeyboard()
     }
 
     /** Only for a new word at the end of the text, never while a word already there is changed. */
@@ -1403,6 +1441,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onPrediction(value: String) = afterCursorSteps { choose(value) }
+    override fun onEmojiSuggestion(value: String) = afterCursorSteps { chooseEmoji(value) }
     override fun onSwipePredictions(direction: Int) = changeCandidatePage(direction)
     override fun onMoreTap() = toggleAllSuggestions()
 

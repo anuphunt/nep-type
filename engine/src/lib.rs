@@ -1,6 +1,7 @@
 pub mod completions;
 pub mod core;
 pub mod dictionary;
+pub mod emoji;
 pub mod english;
 pub mod fallback;
 pub mod resume;
@@ -41,6 +42,8 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
         "known" => json!(d.known(&s.to_lowercase())),
         "candidates" => json!(candidates(s)),
         "completions" => json!(completions::completions(s, m)),
+        // The flag, animal or greeting the word to be written names; null for none.
+        "emoji" => json!(emoji::emoji(s)),
         "englishSuggestions" => json!(english::suggestions(text(request, "before"), text(request, "after"))),
         "experimental" => json!(experimental(s)),
         "aksharantar" => json!(aksharantar(s)), // legacy protocol name
