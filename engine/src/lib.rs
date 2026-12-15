@@ -1,6 +1,7 @@
 pub mod completions;
 pub mod core;
 pub mod dictionary;
+pub mod emoji;
 pub mod fallback;
 pub mod resume;
 pub mod translit;
@@ -40,6 +41,14 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
         "known" => json!(d.known(&s.to_lowercase())),
         "candidates" => json!(candidates(s)),
         "completions" => json!(completions::completions(s, m)),
+        // The flag or animal the word names, from the word and its first spellings; null for none.
+        "emoji" => {
+            let spellings: Vec<String> = request
+                .get("candidates")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            json!(emoji::emoji(s, &spellings))
+        }
         "experimental" => json!(experimental(s)),
         "aksharantar" => json!(aksharantar(s)), // legacy protocol name
         "dictionaryCandidates" => json!(Dictionaries::shared().intentional(&s.to_lowercase())),

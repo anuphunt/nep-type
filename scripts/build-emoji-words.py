@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Writes engine/data/emoji-words.tsv: the words that suggest an emoji while typing.
+
+Countries suggest their flag and animals suggest the animal. Names come from
+Unicode CLDR (English and Nepali emoji names and territory names), plus the
+short list of everyday names in AUTHORED below. Only emoji listed in the iPhone
+emoji page (platforms/ios/NepTypeKeyboard/EmojiData.swift, Emoji 15.0, all that
+iOS 17 can draw) are used.
+
+Run with the folder holding the pinned CLDR JSON files:
+
+    python3 scripts/build-emoji-words.py path/to/cldr
+
+The folder needs ann-en.json, ann-ne.json, terr-en.json and terr-ne.json, from
+cldr-json tag CLDR_TAG: cldr-annotations-full/annotations/<lang>/annotations.json
+and cldr-localenames-full/main/<lang>/territories.json.
+"""
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "engine/data/emoji-words.tsv"
+EMOJI_DATA = ROOT / "platforms/ios/NepTypeKeyboard/EmojiData.swift"
+CLDR_TAG = "49.0.0"
+FILES = ["ann-en.json", "ann-ne.json", "terr-en.json", "terr-ne.json"]
+
+# Everyday names CLDR does not give as one word. Project-authored.
+AUTHORED = {
+    "america": "🇺🇸", "usa": "🇺🇸", "अमेरिका": "🇺🇸",
+    "uk": "🇬🇧", "britain": "🇬🇧", "बेलायत": "🇬🇧",
+    "korea": "🇰🇷", "कोरिया": "🇰🇷",
+    "uae": "🇦🇪", "dubai": "🇦🇪", "दुबई": "🇦🇪",
+    "england": "\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F",
+    "saudi": "🇸🇦", "साउदी": "🇸🇦", "इण्डिया": "🇮🇳", "इन्डिया": "🇮🇳", "चाइना": "🇨🇳",
+    "युके": "🇬🇧", "क्यानडा": "🇨🇦",
+    "buffalo": "🐃", "भैंसी": "🐃", "भैँसी": "🐃", "sheep": "🐑", "भेडा": "🐑",
+    "चरा": "🐦", "पन्छी": "🐦", "पंछी": "🐦", "सर्प": "🐍", "गोरु": "🐂",
+    "मयूर": "🦚", "ढुकुर": "🕊️",
+}
+
+# English names that are also everyday English or Roman Nepali words.
+SKIP = {
+    "chad", "jersey", "guinea", "jordan", "georgia", "mali", "niger", "turkey",
+    "chile", "man", "ram", "ewe", "bat", "seal", "ant", "bee", "rat", "fly",
+    "cricket",
+    # Nepali: चाड is a festival, माली a gardener, चिली a sauce, जर्सी a sweater,
+    # मुसो a mouse (not a moose), गैडा a rhino (not a hippo), उडुस a bedbug.
+    "चाड", "माली", "चिली", "जर्सी", "मुसो", "गैडा", "उडुस", "सिल",
+}
+
+REGIONAL = range(0x1F1E6, 0x1F200)
+
+
+def drawable():
+    """Emoji on the iPhone emoji page, by group name."""
+    text = EMOJI_DATA.read_text()
+    groups = {}
+    for name, body in re.findall(r'EmojiGroup\(name: "([^"]+)", symbol: "[^"]+", emoji: list\("([^"]*)"\)', text):
+        groups[name] = body.split(" ")
+    flags = re.search(r'name: "Flags".*?\[(.*?)\]\)', text, re.S)
+    if flags:
+        groups["Flags"] = re.findall(r'"([^"]+)"', flags.group(1))
+    return groups
+
+
+def nepali(word):
+    # CLDR has a few doubled vowel signs, such as सुँगुुर.
+    word = re.sub(r"([ा-ौ])\1+", r"\1", word.strip())
+    return word
+
+
+def single(word):
+    return bool(word) and " " not in word and re.fullmatch(r"[a-z]+|[ऀ-ॿ]+", word) is not None
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    src = Path(sys.argv[1])
+    data = {f: json.loads((src / f).read_text()) for f in FILES}
+    hashes = {f: hashlib.sha256((src / f).read_bytes()).hexdigest() for f in FILES}
+    ann = {lang: data[f"ann-{lang}.json"]["annotations"]["annotations"] for lang in ("en", "ne")}
+    terr = {lang: data[f"terr-{lang}.json"]["main"][lang]["localeDisplayNames"]["territories"] for lang in ("en", "ne")}
+    groups = drawable()
+
+    words = {}
+
+    def add(key, emoji):
+        if single(key) and key not in SKIP and key not in words:
+            words[key] = emoji
+            # थाइल्याण्ड is also written थाइल्यान्ड.
+            if "ण्ड" in key:
+                add(key.replace("ण्ड", "न्ड"), emoji)
+
+    for key, emoji in AUTHORED.items():
+        words[key] = emoji
+
+    nature = groups["Animals and nature"]
+    animals = nature[: nature.index("💐")] if "💐" in nature else nature
+    for emoji in animals:
+        bare = emoji.replace("️", "")
+        for lang in ("en", "ne"):
+            entry = ann[lang].get(emoji) or ann[lang].get(bare)
+            if not entry:
+                continue
+            name = entry["tts"][0].strip()
+            name = name.lower() if lang == "en" else nepali(name)
+            # "dog face" is the dog most people pick, and it comes first on the page.
+            name = re.sub(r" face$", "", name) if lang == "en" else re.sub(r"को अनुहार$", "", name)
+            add(name, emoji)
+
+    for emoji in groups["Flags"]:
+        points = [ord(c) for c in emoji]
+        if len(points) != 2 or not all(p in REGIONAL for p in points):
+            continue
+        code = "".join(chr(p - 0x1F1E6 + 65) for p in points)
+        if code in terr["en"]:
+            add(terr["en"][code].lower(), emoji)
+        if code in terr["ne"]:
+            add(nepali(terr["ne"][code]), emoji)
+
+    lines = [
+        "# Generated by scripts/build-emoji-words.py. Do not edit.",
+        f"# Names from Unicode CLDR {CLDR_TAG} (Unicode License v3, see data/sources/CLDR-ATTRIBUTION.txt)",
+        "# and project-authored names. Typed word, then the emoji it suggests.",
+    ]
+    lines += [f"# sha256 {f} {hashes[f]}" for f in FILES]
+    lines += [f"{key}\t{emoji}" for key, emoji in sorted(words.items())]
+    OUT.write_text("\n".join(lines) + "\n")
+    print(f"{len(words)} words -> {OUT.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

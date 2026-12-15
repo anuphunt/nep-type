@@ -20,6 +20,8 @@ public struct Transliterator: Sendable {
     public func candidates(for input: String) -> [String] { call("candidates",input) as! [String] }
     /// Up to two whole Nepali words that start with the letters in `input`, best first.
     public func completions(for input: String, language: TypingLanguage) -> [String] { call("completions",input,["mode":RustEngine.mode(language)]) as! [String] }
+    /// The flag or animal `input` names, found through it or its first `spellings`; nil for none.
+    public func emoji(for input: String, spellings: [String]) -> String? { call("emoji",input,["candidates":Array(spellings.prefix(3))]) as? String }
     public func experimentalCandidates(for input: String) -> [String] { call("experimental",input) as! [String] }
     public func dictionaryCandidates(for input: String) -> [String] { call("dictionaryCandidates",input) as! [String] }
     public func typoCandidates(for input: String) -> [String] { call("typoCandidates",input) as! [String] }
