@@ -11,6 +11,8 @@ APP="$SCRATCH/NepType Input.app"
 mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources/Licenses"
 cp branding/assets/NepType.icns "$APP/Contents/Resources/NepType.icns"
+cp branding/assets/NepTypeInput.png "$APP/Contents/Resources/NepTypeInput.png"
+cp branding/assets/NepTypeInput@2x.png "$APP/Contents/Resources/NepTypeInput@2x.png"
 python3 scripts/engine-data.py stage "$APP/Contents/Resources"
 # The one copy of the engine data in the Mac download. NepType.app reads it from this
 # nested bundle, and the installed input method carries it with it.
@@ -30,6 +32,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>NepType Nepali</string>
 <key>CFBundleDisplayName</key><string>NepType Nepali</string>
 <key>CFBundleIconFile</key><string>NepType.icns</string>
+<key>tsInputMethodIconFileKey</key><string>NepTypeInput.png</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>3</string>
 <key>CFBundleShortVersionString</key><string>0.1.2</string>
