@@ -1,5 +1,6 @@
 #pragma once
 #include "../include/neptype_engine.h"
+#include <cstdio>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -41,6 +42,8 @@ class Engine {
     NEPTYPE_FUNCTION(engine_full_stop)
     NEPTYPE_FUNCTION(engine_set_preferences)
     NEPTYPE_FUNCTION(engine_set_nepali_digits)
+    NEPTYPE_FUNCTION(engine_query)
+    NEPTYPE_FUNCTION(string_destroy)
     NEPTYPE_FUNCTION(result_output)
     NEPTYPE_FUNCTION(result_token)
     NEPTYPE_FUNCTION(result_token_start)
@@ -107,6 +110,8 @@ public:
             NEPTYPE_BIND(engine_full_stop)
             NEPTYPE_BIND(engine_set_preferences)
             NEPTYPE_BIND(engine_set_nepali_digits)
+            NEPTYPE_BIND(engine_query)
+            NEPTYPE_BIND(string_destroy)
             NEPTYPE_BIND(result_output)
             NEPTYPE_BIND(result_token)
             NEPTYPE_BIND(result_token_start)
@@ -124,6 +129,23 @@ public:
     /* Later documents write numbers with ०-९ (true) or 0-9 (false). */
     void set_nepali_digits(bool on) {
         if (!engine_set_nepali_digits_(handle_, on ? 1 : 0)) throw std::runtime_error("Nepali digits setting is unavailable");
+    }
+    /* Whether a number starting at the caret, after `before`, may use ०-९ in `mode` with the
+       setting on. False after letters (covid|19), inside `code` or outside All Nepali. */
+    bool nepali_digits_at(const std::string& before, int32_t mode) {
+        validate(before);
+        std::string request = "{\"op\":\"digitKeys\",\"mode\":" + std::to_string(mode) + ",\"enabled\":true,\"before\":\"";
+        for (unsigned char ch : before) {
+            if (ch == '"' || ch == '\\') { request += '\\'; request += static_cast<char>(ch); }
+            else if (ch < 0x20) { char escaped[8]; std::snprintf(escaped, sizeof escaped, "\\u%04x", ch); request += escaped; }
+            else request += static_cast<char>(ch);
+        }
+        request += "\"}";
+        char* reply = engine_query_(request.c_str());
+        if (!reply) throw std::runtime_error("Shared engine rejected request");
+        const std::string value(reply);
+        string_destroy_(reply);
+        return value.find("\xe0\xa5\xa6") != std::string::npos; // the reply lists ०-९ (U+0966 first)
     }
     void set_preferences(const std::string& json) {
         validate(json);

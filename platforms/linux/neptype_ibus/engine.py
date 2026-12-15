@@ -115,6 +115,10 @@ class NepTypeEngine(IBus.Engine):
         if self.policy: self.policy.set_nepali_digits(self.saved_digits)
         self.update_property(self._digits_property())
 
+    def _reload_digits(self):
+        """Read the saved choice again, so a change made in the typing pad applies here."""
+        self.saved_digits = settings.load_nepali_digits()
+
     def do_enable(self):
         # Asking once tells the host that this engine uses the text at the caret.
         if hasattr(self, "get_surrounding_text"): self.get_surrounding_text()
@@ -134,6 +138,7 @@ class NepTypeEngine(IBus.Engine):
         # verified context IDs we cannot send the old token to this client.
         self.active_context_id = None
         self._forget_policy()
+        self._reload_digits()
         self._register_mode()
 
     def do_focus_in_id(self, object_path, client):
@@ -141,6 +146,7 @@ class NepTypeEngine(IBus.Engine):
         # and is not needed to associate an out-of-order focus-out event.
         self._forget_policy()
         self.active_context_id = object_path if isinstance(object_path, str) and object_path.startswith("/") else None
+        self._reload_digits()
         self._register_mode()
 
     def do_focus_out_id(self, object_path):

@@ -54,6 +54,11 @@ int main(int argc, char** argv) {
         assert(nepali_digits_for(kAllNepali, std::nullopt, engineDefault) && !nepali_digits_for(kNepaliEn, std::nullopt, engineDefault));
 
         Engine engine(argv[1], "");
+        // A number starting at the caret: ०-९ only in All Nepali, not after letters or inside `code`.
+        assert(engine.nepali_digits_at("", kAllNepali) && engine.nepali_digits_at("aaja ", kAllNepali));
+        assert(!engine.nepali_digits_at("covid", kAllNepali) && !engine.nepali_digits_at("", kNepaliEn));
+        assert(!engine.nepali_digits_at("`a ", kAllNepali) && engine.nepali_digits_at("`a` ", kAllNepali));
+        assert(!engine.nepali_digits_at("x `a\tb ", kAllNepali) && engine.nepali_digits_at("say \"hi\" \\ \n", kAllNepali));
         CandidateAdapter adapter(3);
         KeyboardSession session(adapter, [&](const std::u16string& word, int mode) { return keyboard_candidates(engine, word, mode); });
         // Nepali + EN keeps 0-9 even with the setting on.

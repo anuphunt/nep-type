@@ -61,12 +61,15 @@ class CompositionPolicy:
         # default, which the worker asks the engine for.
         self.nepali_digits = False
         self.composing = None  # the token as the engine shows it (१२३ for 123), when it differs
+        self.before = ""       # the host's text right before the caret, as last reported
+        self.token_before = "" # that text when the token being typed started (covid|19 stays 0-9)
 
     def look(self, before, after):
         """The host reported its text around the caret. Find the word there in the
         background, so a letter typed against it can correct the whole word."""
         self.looking += 1
         self.touched = self.stop = None
+        self.before = before[-64:] if before else ""
         if self.marks:
             if before.endswith(self.marks[self.mark]): self.mark_seen = True
             elif self.mark_seen: self._close_marks()  # the caret or the text moved away
@@ -151,7 +154,8 @@ class CompositionPolicy:
         # Treat an open backtick span as literal. Any backtick in the current
         # token also suppresses suggestions, even when it closes the span.
         if self.raw and not self.code_before_token and "`" not in self.raw:
-            if self.nepali_digits is not False: self.worker.submit(self.raw, self.generation, self.language, self.word, self.nepali_digits)
+            if self.nepali_digits is not False:
+                self.worker.submit(self.raw, self.generation, self.language, self.word, self.nepali_digits, self.token_before)
             elif self.word: self.worker.submit(self.raw, self.generation, self.language, self.word)
             else: self.worker.submit(self.raw, self.generation, self.language)
 
@@ -282,6 +286,7 @@ class CompositionPolicy:
             if len(self.raw) >= 256:
                 self.flush_original(); return False
             at = len(self.raw) - self.tail
+            if not self.raw: self.token_before = self.before
             self.raw = self.raw[:at] + chr(keyval) + self.raw[at:]
             self._queue(); self._show(); return True
         if self.raw:

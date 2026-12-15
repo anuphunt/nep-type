@@ -39,11 +39,12 @@ class CandidateWorker:
                 self.looking = (before, after, token)
                 self.condition.notify()
 
-    def submit(self, text, generation, language="nepali", word=None, nepali_digits=False):
-        """nepali_digits: True or False as saved, or None for the mode's default."""
+    def submit(self, text, generation, language="nepali", word=None, nepali_digits=False, before=""):
+        """nepali_digits: True or False as saved, or None for the mode's default.
+        before: the host's text before the token, so a number after letters stays 0-9."""
         with self.condition:
             if not self.closed:
-                self.pending = (text, generation, language, word, nepali_digits) # newer text supersedes queued work
+                self.pending = (text, generation, language, word, nepali_digits, before) # newer text supersedes queued work
                 self.condition.notify()
 
     def request_defaults(self):
@@ -127,7 +128,7 @@ class CandidateWorker:
                         if self.closed: return
                     self.schedule(self.deliver_word, token, before, after, word, stop)
                     continue
-                text, generation, language, word, nepali_digits = job
+                text, generation, language, word, nepali_digits, before = job
                 composing = text
                 try:
                     # Keep input responsive and avoid repeatedly spawning a
@@ -153,7 +154,9 @@ class CandidateWorker:
                     if nepali_digits is None:
                         defaults = self._learn_defaults(core)
                         nepali_digits = bool(defaults and defaults.get(language))
-                    response = core.request("append", text=text, nepaliDigits=True) if nepali_digits else core.request("append", text=text)
+                    if not nepali_digits: response = core.request("append", text=text)
+                    elif before: response = core.request("append", text=text, nepaliDigits=True, before=before[-64:])
+                    else: response = core.request("append", text=text, nepaliDigits=True)
                     state = response.get("state")
                     if word and isinstance(state, dict):
                         state["candidates"] = core.request("continued", word=word[0], spelled=word[1], text=text).get("result")

@@ -86,9 +86,11 @@ struct State {
     bool terminated = false, disabled = false, editing = false, retired = false, literal_tail = false;
     std::optional<StopChoice> stop; // । and . are on screen for the full stop just written
     bool text_follows = false; // more text on the line after the word being typed or joined
+    // The number being typed stays 0-9: it follows letters (covid|19) or sits inside `code`.
+    bool literal_number = false;
     void reset() {
         adapter = CandidateAdapter(next_session.fetch_add(1));
-        policy.reset(); text_follows = false; stop.reset();
+        policy.reset(); text_follows = false; stop.reset(); literal_number = false;
         terminated = false;
     }
 };
@@ -340,6 +342,7 @@ public:
                         intent = composition.character(value.text);
                     }
                 } else if (value.text && composition.original().size() < 128) {
+                    if (!composing && value.text >= u'0' && value.text <= u'9') state->literal_number = literal_number(*state, cookie);
                     intent = composition.character(value.text);
                 } else if (composing) {
                     // Navigation, shortcuts, dead keys and long tokens retain
@@ -373,7 +376,7 @@ public:
                 } else {
                     // A new word reads the setting again, so a change in the tray or pad applies at once.
                     if (!composing) load_digits();
-                    try { engine_->set_nepali_digits(nepali_digits_); } catch (...) {}
+                    try { engine_->set_nepali_digits(nepali_digits_ && !state->literal_number); } catch (...) {}
                     state->policy.refresh(mode_);
                     window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
                 }
@@ -461,6 +464,16 @@ private:
             }
             return word;
         } catch (...) { return std::nullopt; } // then the letter starts a new word
+    }
+    // Whether a number starting at the caret must stay 0-9 because of the text before it.
+    // Reads only; nothing read here is stored or sent.
+    bool literal_number(State& state, TfEditCookie cookie) {
+        if (mode_ != kAllNepali) return false;
+        try {
+            std::u16string before, after;
+            if (!state.host.around(cookie, before, after)) return false;
+            return !engine_->nepali_digits_at(keyboard_utf8(before), mode_);
+        } catch (...) { return false; }
     }
     // The mark for a full stop typed at the caret, when it follows a finished Nepali word.
     std::optional<StopChoice> full_stop(State& state, TfEditCookie cookie) {

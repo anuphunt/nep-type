@@ -22,6 +22,7 @@
 #include <string>
 #include <atomic>
 #include <memory>
+#include <thread>
 #include "include/pad_document_worker.hpp"
 #include "include/nepali_digits.h"
 #include "include/pad_candidate_view.hpp"
@@ -56,7 +57,10 @@ UINT taskbarCreated = 0;
 NOTIFYICONDATAW trayIcon{};
 struct PadMessage { uint64_t generation; neptype::Document document; bool success; };
 std::unique_ptr<neptype::PadDocumentWorker> worker;
-std::unique_ptr<neptype::NepaliDigitsDefaults> digitsDefaults;
+// The engine's All Nepali digits default when the pad's worker has not loaded yet:
+// -1 until a background thread has asked the engine.
+std::atomic<int> allNepaliDigitsDefault{-1};
+std::atomic<bool> askingDigitsDefault{false};
 std::shared_ptr<std::atomic<bool>> windowAlive;
 uint64_t generation = 0;
 int32_t outputMode = 0;
@@ -183,16 +187,22 @@ void openReport(HWND window) {
     if(opened<=32) MessageBoxW(window,L"Your browser did not open. You can report a wrong word at neptype.com/report.",L"NepType",MB_OK|MB_ICONINFORMATION);
 }
 // "Nepali digits (१२३)" in `mode` for the menus: the saved choice, else that
-// mode's default. The pad's worker resolves its own default off this thread.
+// mode's default. The engine is never loaded on this (UI) thread: until the pad's
+// worker or a background thread knows the default, the menu shows it off.
 bool nepaliDigits(int mode) {
     return neptype::nepali_digits_for(mode,neptype::load_nepali_digits(),[](int value) {
         if(worker) if(const auto known=worker->digits_default(value)) return *known;
-        if(!digitsDefaults) {
+        if(value!=neptype::kAllNepali) return false;
+        if(const int known=allNepaliDigitsDefault.load(); known>=0) return known==1;
+        if(!askingDigitsDefault.exchange(true)) {
             wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
-            digitsDefaults=std::make_unique<neptype::NepaliDigitsDefaults>(
-                setting(L"NEPTYPE_ENGINE_LIBRARY",std::filesystem::path(executable).parent_path()/L"NepTypeEngine.dll"));
+            const auto library=setting(L"NEPTYPE_ENGINE_LIBRARY",std::filesystem::path(executable).parent_path()/L"NepTypeEngine.dll");
+            std::thread([library] {
+                try { neptype::NepaliDigitsDefaults defaults(library); allNepaliDigitsDefault=defaults(neptype::kAllNepali)?1:0; }
+                catch(...) { askingDigitsDefault=false; }
+            }).detach();
         }
-        return (*digitsDefaults)(value);
+        return false;
     });
 }
 void showTrayMenu(HWND window) {

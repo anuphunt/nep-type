@@ -143,7 +143,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var settingsDigits: NSButton?
     var digitsMenuItems: [NSMenuItem] = []
     /// Where the digits choice is saved; nil in test runs until a test suite is set.
-    var digitsPreferences: UserDefaults? = .standard
+    /// Shared with the input method, so a choice made in either applies to both.
+    var digitsPreferences: MacNepaliDigits? = MacNepaliDigits.shared(legacyKey: nepaliDigitsKey)
     /// The person's choice; nil until they pick it, while the mode decides.
     var savedNepaliDigits: Bool?
     var statusItem: NSStatusItem?
@@ -221,7 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         // Preview/test runs stay deterministic and do not alter preferences.
         if CommandLine.arguments.contains("--smoke-test") || CommandLine.arguments.contains("--shortcut-test") || CommandLine.arguments.contains("--benchmark-startup") { modePersistence = nil }
         if modePersistence == nil { experience = LocalExperience(persistent: false); digitsPreferences = nil }
-        savedNepaliDigits = digitsPreferences.flatMap { preferredNepaliDigits($0) }
+        savedNepaliDigits = digitsPreferences?.saved
         let startupMode = modePersistence.map { preferredStartupLanguage($0) } ?? .nepali
         composer.setLanguage(startupMode)
         composer.setSource("")
@@ -334,10 +335,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         return language
     }
 
+    /// Where the pad kept the choice before it was shared with the input method.
     static let nepaliDigitsKey = "neptypePadNepaliDigits"
-    func preferredNepaliDigits(_ defaults: UserDefaults = .standard) -> Bool? {
-        defaults.object(forKey: Self.nepaliDigitsKey) as? Bool
-    }
+    func preferredNepaliDigits(_ defaults: UserDefaults) -> Bool? { MacNepaliDigits(defaults).saved }
 
     /// Numbers in the output use ०–९ only in All Nepali: the saved choice, or the engine's default.
     /// Nepali + EN always keeps 0–9.
@@ -701,6 +701,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     // Catch changes made in System Settings › Login Items while NepType was in the background.
     func applicationDidBecomeActive(_ notification: Notification) {
         refreshOpenAtLoginShown()
+        // A Nepali digits choice made in the input method's menu applies here too.
+        if let digitsPreferences, digitsPreferences.saved != savedNepaliDigits {
+            savedNepaliDigits = digitsPreferences.saved
+            refresh(syncInput: false)
+        }
     }
 
     /// Turns the login item on or off, explaining any step macOS leaves to the user.
@@ -767,7 +772,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         guard composer.state.language == .allNepali else { refresh(syncInput: false); return }
         let on = (sender as? NSButton).map { $0.state == .on } ?? !nepaliDigits
         savedNepaliDigits = on
-        digitsPreferences?.set(on, forKey: Self.nepaliDigitsKey)
+        digitsPreferences?.saved = on
         refresh(syncInput: false)
         status.stringValue = on ? "Nepali digits on · ३ बजे" : "Nepali digits off · 3 बजे"
     }
@@ -1351,7 +1356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 textDidChange(Notification(name: NSText.didChangeNotification, object: input))
             }
             func setMode(_ segment: Int) { mode.selectedSegment = segment; modeChanged(nil) }
-            digitsPreferences = testDefaults; savedNepaliDigits = nil
+            digitsPreferences = MacNepaliDigits(testDefaults); savedNepaliDigits = nil
             setMode(0); typeDigits("3 baje")
             check("digits_default_off_mixed", output.string == "3 बजे" && settingsDigits?.state == .off && digitsMenuItems.allSatisfy { $0.state == .off })
             check("digits_dimmed_in_mixed", settingsDigits?.isEnabled == false && digitsMenuItems.allSatisfy { !validateMenuItem($0) })

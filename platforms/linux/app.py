@@ -137,6 +137,7 @@ def run(argv):
             self.status.add_css_class("status")
             content.append(self.status)
             self.window.connect("close-request", self.close_engine)
+            self.window.connect("notify::is-active", self.window_activated)
             self.window.present()
             self.source_changed(None)
 
@@ -183,6 +184,15 @@ def run(argv):
             self.syncing_digits = True
             try: self.digits.set_active(on)
             finally: self.syncing_digits = False
+
+        def window_activated(self, window, _):
+            """A Nepali digits choice made in the keyboard's menu applies here too."""
+            if not window.is_active(): return
+            saved = settings.load_nepali_digits()
+            if saved == self.saved_digits: return
+            self.saved_digits = saved
+            self.show_digits()
+            self.source_changed(None)
 
         def digits_toggled(self, button):
             if self.syncing_digits: return

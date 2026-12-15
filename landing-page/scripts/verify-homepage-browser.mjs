@@ -76,7 +76,9 @@ try {
         assert.equal(await downloads.locator(`[data-platform-card="${platform}"] .setup-link`).getAttribute('href'),prefix+'#try');
       }
       for (const slug of ['mac','windows']) assert.equal(await downloads.locator(`.setup-link[href="${prefix}${slug}/"]`).count(),1);
-      assert.ok((await input.boundingBox()).y<600,`${device.name} ${prefix}: editor above fold`);
+      // Measured 2026-12-15: at most 464px, or 566px on the small phone; the limits add a little room.
+      const fold=device.name==='small-phone'?590:490;
+      assert.ok((await input.boundingBox()).y<fold,`${device.name} ${prefix}: editor above fold`);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       await type('pani');await waitOutput('पनि');
       const hints=await page.locator('#web-suggestions kbd').allTextContents();

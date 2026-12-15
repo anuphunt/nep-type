@@ -91,8 +91,9 @@ def fake_ibus():
 
 class RecordingWorker:
     def __init__(self): self.jobs = []
-    def submit(self, raw, generation, language="nepali", word=None, nepali_digits=False):
+    def submit(self, raw, generation, language="nepali", word=None, nepali_digits=False, before=""):
         self.jobs.append((raw, generation, language, nepali_digits))
+        self.before = before
     def close(self): pass
 
 
@@ -152,6 +153,15 @@ class EnginePropertyTests(unittest.TestCase):
         self.assertIs(restarted.saved_digits, False)
         self.assertEqual(self.digits_state(restarted), 0)
 
+    def test_a_choice_saved_elsewhere_applies_on_focus(self):
+        e = self.Engine(); e._defaults_ready(dict(DEFAULTS)); e.language = "allNepali"
+        self.assertEqual(self.digits_state(e), 1)
+        from neptype_ibus import settings
+        settings.save_nepali_digits(False)  # as the typing pad would
+        e.do_focus_in()
+        self.assertIs(e.saved_digits, False)
+        self.assertEqual(self.digits_state(e), 0)
+
     def test_switch_reaches_the_token_being_typed_without_committing(self):
         e = self.Engine(); worker = RecordingWorker(); e.language = "allNepali"
         e.policy = CompositionPolicy(worker, e)
@@ -193,6 +203,12 @@ class PolicyTests(unittest.TestCase):
     def deliver(self, values, composing=None):
         raw, generation, _, _ = self.worker.jobs[-1]
         self.p.candidates_ready(generation, raw, values, False, composing)
+
+    def test_number_after_letters_sends_the_text_before_it(self):
+        self.p.nepali_digits = True
+        self.p.look("covid", "")
+        self.type("19")
+        self.assertEqual(self.worker.before, "covid")
 
     def test_number_shows_nepali_digits_when_on(self):
         self.p.nepali_digits = True
@@ -307,6 +323,13 @@ class LiveCoreTests(unittest.TestCase):
         return self.core.request("append", text=text, nepaliDigits=nepali_digits)["state"]
 
     def test_numbers_show_nepali_digits_and_keep_the_typed_ones(self):
+        # A number right after letters (covid|19) keeps 0-9.
+        self.core.request("cancel"); self.core.request("set_language", language="allNepali")
+        state = self.core.request("append", text="19", nepaliDigits=True, before="covid")["state"]
+        self.assertEqual(state["composingText"], "19")
+        self.core.request("cancel")
+        state = self.core.request("append", text="19", nepaliDigits=True, before="covid ")["state"]
+        self.assertEqual(state["composingText"], "१९")
         # Nepali + EN keeps 0-9 even when asked for Nepali digits.
         state = self.append("3", language="nepali")
         self.assertEqual((state["composingText"], state["candidates"]), ("3", ["3"]))

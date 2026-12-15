@@ -244,14 +244,16 @@ final class NepaliModePreference: @unchecked Sendable {
 /// "Nepali digits (१२३)": whether 0–9 types ०–९. Nothing is stored until the person picks it
 /// in the menu; until then the mode decides (the engine's default). Only All Nepali types ०–९:
 /// Nepali + EN and English keep 0–9 whatever is saved.
+/// The value is shared with the typing pad (see MacNepaliDigits).
 final class NepaliDigitsPreference: @unchecked Sendable {
-    nonisolated(unsafe) static var shared = NepaliDigitsPreference(.standard)
-    private let defaults: UserDefaults
-    private let key = "NepType.NepaliDigits.v1"
-    init(_ defaults: UserDefaults) { self.defaults = defaults }
+    nonisolated(unsafe) static var shared = NepaliDigitsPreference(
+        MacNepaliDigits.shared(legacyKey: "NepType.NepaliDigits.v1") ?? MacNepaliDigits(.standard))
+    private let store: MacNepaliDigits
+    init(_ defaults: UserDefaults) { store = MacNepaliDigits(defaults) }
+    init(_ store: MacNepaliDigits) { self.store = store }
     var saved: Bool? {
-        get { defaults.object(forKey: key) as? Bool }
-        set { if let newValue { defaults.set(newValue, forKey: key) } else { defaults.removeObject(forKey: key) } }
+        get { store.saved }
+        set { store.saved = newValue }
     }
     func enabled(in language: TypingLanguage) -> Bool {
         language == .allNepali && (saved ?? InputSession.nepaliDigitsDefault(language))

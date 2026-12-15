@@ -11,7 +11,8 @@ fn state(s: &Session) -> Value {
 const LANGUAGES: [&str; 3] = ["nepali", "english", "allNepali"];
 /// Append a whole typed token. With Nepali digits on, each digit is typed as
 /// a digit key would be, so a number shows ०-९ while `roman` keeps 0-9.
-fn append(s: &mut Session, text: &str, nepali_digits: bool) -> bool {
+/// `before` is the host's text before the token: a number after letters stays 0-9.
+fn append(s: &mut Session, text: &str, nepali_digits: bool, before: &str) -> bool {
     if !nepali_digits {
         return s.append(text);
     }
@@ -19,7 +20,7 @@ fn append(s: &mut Session, text: &str, nepali_digits: bool) -> bool {
         return false;
     }
     text.chars().all(|c| {
-        let localize = c.is_ascii_digit() && s.digit_keys("", true, false, false).starts_with('०');
+        let localize = c.is_ascii_digit() && s.digit_keys(before, true, false, false).starts_with('०');
         s.append_key(c.encode_utf8(&mut [0; 4]), localize)
     })
 }
@@ -79,7 +80,8 @@ fn main() {
                     }
                     "append" => {
                         if let Some(text) = r["text"].as_str() {
-                            response["accepted"] = json!(append(s, text, r["nepaliDigits"].as_bool().unwrap_or(false)));
+                            let before = r["before"].as_str().unwrap_or("");
+                            response["accepted"] = json!(append(s, text, r["nepaliDigits"].as_bool().unwrap_or(false), before));
                         } else {
                             error = Some("text required")
                         }
