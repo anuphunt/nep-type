@@ -17,6 +17,9 @@ extern "C" {
  */
 uint32_t neptype_engine_abi_version(void);
 bool neptype_engine_set_preferences(void *engine, const char *json);
+/* on: 1 writes 0-9 as Nepali digits in later documents where they form a number
+ * (3.5, 10:30, 2083/08/29), never inside words, emails or code; 0 keeps 0-9. */
+bool neptype_engine_set_nepali_digits(void *engine, int32_t on);
 void *neptype_engine_create(const char *dictionary_directory);
 void neptype_engine_destroy(void *engine);
 void *neptype_engine_candidates(void *engine, const char *roman, int32_t mode);

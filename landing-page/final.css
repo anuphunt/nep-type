@@ -120,6 +120,18 @@ html[lang="ne"] .download-card .platform-download{font-size:11px}
 .web-tools{display:flex;align-items:center;gap:16px}
 .web-tools select{font:11px var(--font);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;min-height:35px}
 .web-tools button{font-size:11px;padding:8px 0;color:var(--muted)}
+.web-digits{display:inline-flex;align-items:center;gap:8px;min-height:35px;font-size:11px;color:var(--muted);white-space:nowrap;cursor:pointer}
+.web-digits:hover{color:var(--ink)}
+.web-digits [lang=ne]{font-family:'Noto Sans Devanagari',var(--font)}
+.web-digits input{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:28px;height:16px;margin:0;border:1px solid var(--line);border-radius:999px;background:var(--bg);cursor:pointer;transition:background .15s,border-color .15s}
+.web-digits input::before{content:'';position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--muted);transition:transform .15s}
+.web-digits input:checked{background:var(--accent);border-color:var(--accent)}
+.web-digits input:checked::before{transform:translateX(12px);background:var(--on-accent)}
+.web-digits input:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.web-digits:has(input:disabled){opacity:.4;cursor:default}.web-digits:has(input:disabled):hover{color:var(--muted)}.web-digits input:disabled{cursor:default}
+@media(prefers-reduced-motion:reduce){.web-digits input,.web-digits input::before{transition:none}}
+/* Phones: the switch stays next to the mode; on narrow screens "Try an example" wraps to the right of a second row. */
+@media(max-width:600px){.web-tools{flex-wrap:wrap;row-gap:2px}.web-tools>*{flex:none}.web-digits{min-height:40px;font-size:10px}.web-tools #web-example{margin-left:auto}}
 .web-editors{display:grid;grid-template-columns:1fr 1fr;gap:15px}
 .web-panel{border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden;min-width:0}
 .web-panel-heading{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted);min-height:43px}

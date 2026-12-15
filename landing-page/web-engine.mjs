@@ -9,13 +9,15 @@ export class WebEngine {
       worker.onerror = fail;
       worker.onmessage = ({data}) => {
         if (data.type === 'progress') onProgress(data.percent);
-        else if (data.type === 'ready') { engine.dictionaryId = data.dictionaryId; resolve(engine); }
+        else if (data.type === 'ready') { engine.dictionaryId = data.dictionaryId; engine.nepaliDigitsDefaults = data.nepaliDigitsDefaults ?? {}; resolve(engine); }
         else if (data.type === 'error' && !data.id) fail();
         else { const item = engine.pending.get(data.id); if (!item) return; engine.pending.delete(data.id); data.error ? item.reject(Error('Typing request failed')) : item.resolve(data.value); }
       };
       worker.postMessage({type: 'init'});
     });
   }
+  // Whether a mode (0 Nepali + EN, 1 English, 2 All Nepali) writes ०–९ when nothing is saved.
+  nepaliDigitsDefault(mode) { return this.nepaliDigitsDefaults?.[mode] === true; }
   compose(request) {
     return new Promise((resolve,reject) => { const id = ++this.sequence; this.pending.set(id,{resolve,reject}); this.worker.postMessage({type:'compose',id,request}); });
   }

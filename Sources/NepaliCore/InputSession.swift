@@ -11,6 +11,9 @@ public struct InputSession: Sendable {
     public private(set) var language = TypingLanguage.nepali
     public private(set) var candidates: [String] = []
     public private(set) var markedText = ""
+    /// What the editor shows for the word: the Roman typed, with Nepali digits
+    /// while a number typed on Nepali digit keys stays a number.
+    public private(set) var composingText = ""
     /// Roman letters after the caret; zero unless a finished word was taken up again.
     public private(set) var tail = 0
     /// True while the word continues a Nepali word that was already in the text.
@@ -33,9 +36,20 @@ public struct InputSession: Sendable {
         language=RustEngine.language(state["mode"] as! Int)
         candidates=r["candidates"] as! [String]
         markedText=r["markedText"] as! String
+        composingText=r["composingText"] as! String
         return (r["trace"] as! [[String:Any]]).first!
     }
-    public mutating func append(_ text: String) -> Bool { change(["op":"append","text":text])["accepted"] as! Bool }
+    /// `localizeDigit`: the key showed a Nepali digit, and `text` is its 0–9.
+    public mutating func append(_ text: String, localizeDigit: Bool = false) -> Bool { change(["op":"append","text":text,"localizeDigit":localizeDigit])["accepted"] as! Bool }
+    /// What the 0–9 keys type here: "0123456789" or "०१२३४५६७८९". `enabled` is the
+    /// saved choice; nil lets the typing mode decide.
+    public func digitKeys(before: String, clippedBefore: Bool, enabled: Bool?) -> String {
+        RustEngine.query(["op":"digitKeys","state":RustEngine.decode(payload),"before":before,"clippedBefore":clippedBefore,"enabled":enabled.map { $0 as Any } ?? NSNull()]) as! String
+    }
+    /// Whether 0–9 types Nepali digits in `language` before a choice is saved.
+    public static func nepaliDigitsDefault(_ language: TypingLanguage) -> Bool {
+        RustEngine.query(["op":"nepaliDigitsDefault","mode":RustEngine.mode(language)]) as! Bool
+    }
     /// Continues a word already in the text, with the caret between `before` and `after`.
     /// `typed` is the Roman typed for it, if known.
     public mutating func resume(before: String, after: String, typed: String = "") -> Bool { change(["op":"resume","before":before,"after":after,"typed":typed])["accepted"] as! Bool }

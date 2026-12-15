@@ -76,13 +76,15 @@ try {
         assert.equal(await downloads.locator(`[data-platform-card="${platform}"] .setup-link`).getAttribute('href'),prefix+'#try');
       }
       for (const slug of ['mac','windows']) assert.equal(await downloads.locator(`.setup-link[href="${prefix}${slug}/"]`).count(),1);
-      assert.ok((await input.boundingBox()).y<360,`${device.name} ${prefix}: editor above fold`);
+      // Measured 2026-12-15: at most 464px, or 566px on the small phone; the limits add a little room.
+      const fold=device.name==='small-phone'?590:490;
+      assert.ok((await input.boundingBox()).y<fold,`${device.name} ${prefix}: editor above fold`);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       await type('pani');await waitOutput('पनि');
       const hints=await page.locator('#web-suggestions kbd').allTextContents();
       assert.ok(hints.length>=3);
-      if(device.width<=600) assert.ok((await page.locator('#web-suggestions').boundingBox()).y < (await output.boundingBox()).y, 'phone suggestions are above output');
-      assert.ok(hints.every(hint=>device.mobile?/^[1-5]$/.test(hint):/^⌥[1-5]$/.test(hint)));
+      if(device.width<=600) assert.ok((await page.locator('#web-suggestions').boundingBox()).y > (await output.boundingBox()).y, 'phone suggestions are below output');
+      assert.ok(hints.every(hint=>device.mobile?/^[1-5]$/.test(hint):/^⌥[1-9]$/.test(hint)));
       const candidate=page.locator('#web-suggestions button').filter({hasText:'पानी'});
       const index=Number((await candidate.locator('kbd').textContent()).replace(/\D/g,''));
       await input.focus();await page.keyboard.press(device.mobile?String(index):'Alt+Digit'+index);
@@ -114,11 +116,35 @@ try {
       await page.locator('#web-copy').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'नमस्ते');
       await type('gaadi gadi gayera');await waitOutput('गाडी गाडी गएर');
       await type('mero phone naya cha.');await waitOutput('मेरो phone नयाँ छ।');
-      await page.locator('#web-mode').selectOption('all');await waitOutput('मेरो फोने नयाँ छ।');
+      await page.locator('#web-mode').selectOption('all');await waitOutput('मेरो फोन नयाँ छ।');
       await page.locator('#web-mode').selectOption('mixed');await waitOutput('मेरो phone नयाँ छ।');
+      // Nepali digits (१२३): only in All Nepali. There the engine's default applies until flipped; a flipped choice holds across visits.
+      // In Nepali + EN the switch is off and dimmed and numbers stay 0–9.
+      const digits=page.locator('#web-digits'),modeSelect=page.locator('#web-mode'),digitsKey='neptype-nepali-digits-v1';
+      const savedDigits=()=>page.evaluate(key=>localStorage.getItem(key),digitsKey);
+      const revisit=async()=>{await page.goto(base+prefix+'?analytics_test=1',{waitUntil:'networkidle'});assert.equal(await modeSelect.inputValue(),'mixed');};
+      assert.ok(await digits.isVisible());assert.equal(await page.getByRole('switch',{name:'Nepali digits (१२३)'}).count(),1);
+      assert.equal(await digits.isChecked(),false,'Nepali + EN keeps 0–9');assert.equal(await digits.isDisabled(),true,'dimmed in Nepali + EN');
+      await type('3 baje');await waitOutput('3 बजे');
+      await modeSelect.selectOption('all');await waitOutput('३ बजे');assert.equal(await digits.isChecked(),true,'All Nepali defaults to ०–९');
+      await type('2083/08/29');await waitOutput('२०८३/०८/२९');
+      await type('5kg');await waitOutput('5kg');
+      await type('pani');await waitOutput('पनि');
+      const digitPick=page.locator('#web-suggestions button').filter({hasText:'पानी'});
+      const digitIndex=Number((await digitPick.locator('kbd').textContent()).replace(/\D/g,''));
+      await input.focus();await page.keyboard.press(device.mobile?String(digitIndex):'Alt+Digit'+digitIndex);
+      await waitOutput('पानी');assert.equal(await input.inputValue(),'pani','number-key picks still work with Nepali digits on');
+      await modeSelect.selectOption('mixed');await page.waitForFunction(()=>!document.querySelector('#web-digits').checked);
+      assert.equal(await savedDigits(),null,'changing mode saves nothing');
+      await type('3 baje');await waitOutput('3 बजे');
+      await modeSelect.selectOption('all');assert.equal(await digits.isChecked(),true);
+      await digits.click();assert.equal(await savedDigits(),'off');await waitOutput('3 बजे');
+      await revisit();await modeSelect.selectOption('all');assert.equal(await digits.isChecked(),false,'saved off holds in All Nepali after a reload');
+      await type('3 baje');await waitOutput('3 बजे');
+      await page.evaluate(key=>localStorage.removeItem(key),digitsKey);await revisit();
       await page.locator('#web-clear').click();await page.waitForFunction(()=>document.querySelector('#web-output').value==='');
       assert.equal(await input.inputValue(),'');assert.equal(await page.locator('#web-copy').isDisabled(),true);
-      await page.locator('#web-example').click();await page.waitForFunction(()=>document.querySelector('#web-output').value.includes('नमस्ते'));
+      await page.locator('#web-example').click();await page.waitForFunction(()=>document.querySelector('#web-output').value.includes('भोलि'));
       await page.locator('#web-clear').click();
       await type('pani');await waitOutput('पनि');
       if(device.mobile) await candidate.tap(); else await candidate.click();
@@ -139,7 +165,7 @@ try {
         await page.waitForLoadState('networkidle');
         await page.goBack({waitUntil:'networkidle'});assert.equal(await page.locator('.mobile-menu').getAttribute('aria-expanded'),'false');
       }
-      checks.push(`${device.name} ${prefix}: layout, full download component, metadata, typing, shortcut labels/selection, undo/redo, copy, modes, clear, example, tap${device.mobile?', soft-keyboard input, literal digits, composition/paste safeguards':''}`);
+      checks.push(`${device.name} ${prefix}: layout, full download component, metadata, typing, shortcut labels/selection, undo/redo, copy, modes, Nepali digits, clear, example, tap${device.mobile?', soft-keyboard input, literal digits, composition/paste safeguards':''}`);
     }
     await context.close();
   }

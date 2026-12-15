@@ -131,7 +131,7 @@ class FoundationTests(unittest.TestCase):
             def append(self, item): pass
         ibus = types.SimpleNamespace(Engine=FakeEngine, Text=types.SimpleNamespace(new_from_string=lambda x:x),
             Property=types.SimpleNamespace(new=lambda *a: object()), PropList=types.SimpleNamespace(new=FakeProps),
-            PropType=types.SimpleNamespace(NORMAL=0), PropState=types.SimpleNamespace(UNCHECKED=0),
+            PropType=types.SimpleNamespace(NORMAL=0, TOGGLE=1), PropState=types.SimpleNamespace(UNCHECKED=0, CHECKED=1),
             InputPurpose=types.SimpleNamespace(PASSWORD=1,PIN=2))
         repository = types.ModuleType("gi.repository")
         repository.IBus, repository.GObject, repository.GLib = ibus, types.SimpleNamespace(type_register=lambda _:None), types.SimpleNamespace(idle_add=lambda fn,*a:fn(*a))
@@ -232,7 +232,7 @@ class FoundationTests(unittest.TestCase):
             def append(self, item): pass
         ibus = types.SimpleNamespace(Engine=FakeEngine, Text=types.SimpleNamespace(new_from_string=lambda x:x),
             Property=types.SimpleNamespace(new=lambda *a: object()), PropList=types.SimpleNamespace(new=FakeProps),
-            PropType=types.SimpleNamespace(NORMAL=0), PropState=types.SimpleNamespace(UNCHECKED=0),
+            PropType=types.SimpleNamespace(NORMAL=0, TOGGLE=1), PropState=types.SimpleNamespace(UNCHECKED=0, CHECKED=1),
             InputPurpose=types.SimpleNamespace(PASSWORD=1,PIN=2))
         repository = types.ModuleType("gi.repository")
         repository.IBus, repository.GObject, repository.GLib = ibus, types.SimpleNamespace(type_register=lambda _:None), types.SimpleNamespace(idle_add=lambda fn,*a:fn(*a))

@@ -57,7 +57,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
         )),
         "fullStop" => json!(full_stop(s, m)),
         "fullStopChoices" => json!(full_stop_choices(s, m)),
-        "render" => json!(render(s, m, &overrides)),
+        "render" => json!(render_digits(s, m, &overrides, request["nepaliDigits"].as_bool().unwrap_or(false))),
         "pad" | "composer" => {
             let mut composer: Composer = request
                 .get("state")
@@ -152,6 +152,9 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
     if let Some(values) = request.get("preferences") {
         c.set_preferences(serde_json::from_value(values.clone()).map_err(|e| e.to_string())?);
     }
+    if let Some(on) = request["nepaliDigits"].as_bool() {
+        c.nepali_digits = on;
+    }
     if text(request, "op") == "pad" {
         let source = text(request, "source");
         if source.len() > 1_048_576 {
@@ -176,6 +179,7 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
                 match text(action, "op") {
                     "source" => c.set_source(text(action, "text").into()),
                     "mode" => c.set_mode(mode(action)),
+                    "nepaliDigits" => c.nepali_digits = action["on"].as_bool().unwrap_or(false),
                     "choose" => {
                         let token: Token = serde_json::from_value(action["token"].clone())
                             .map_err(|e| e.to_string())?;

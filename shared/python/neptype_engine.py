@@ -25,6 +25,7 @@ class Engine:
                 "candidates": (C.c_void_p, [C.c_void_p, C.c_char_p, C.c_int32]),
                 "document": (C.c_void_p, [C.c_void_p, C.c_char_p, C.c_int32, C.c_int32, C.c_char_p]),
                 "set_preferences": (C.c_bool, [C.c_void_p, C.c_char_p]),
+                "set_nepali_digits": (C.c_bool, [C.c_void_p, C.c_int32]),
             }
             for name, (returns, args) in api.items():
                 function = getattr(self._lib, "neptype_engine_" + name)
@@ -92,6 +93,13 @@ class Engine:
             if not self._handle: raise EngineError("Engine is closed")
             if not self._lib.neptype_engine_set_preferences(self._handle, self._bytes(json.dumps(preferences))):
                 raise EngineError("Invalid preferences")
+
+    def set_nepali_digits(self, on):
+        """Later documents write numbers with ०-९ (True) or 0-9 (False)."""
+        with self._lock:
+            if not self._handle: raise EngineError("Engine is closed")
+            if not self._lib.neptype_engine_set_nepali_digits(self._handle, 1 if on else 0):
+                raise EngineError("Nepali digits setting is unavailable")
 
     def document(self, source, mode=0, caret=None, choice=None):
         if caret is None: caret = len(source.encode("utf-16-le")) // 2
