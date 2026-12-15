@@ -517,7 +517,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private val savedNumberRow get() = prefs.getBoolean(NUMBER_ROW, false)
     /** Null until the person flips the setting; then the choice holds in every mode. */
     private val savedNepaliDigits get() = if (prefs.contains(DEVANAGARI_DIGITS)) prefs.getBoolean(DEVANAGARI_DIGITS, false) else null
-    private fun nepaliDigits(language: TypingLanguage) = savedNepaliDigits ?: InputSession.nepaliDigitsDefault(language)
+    /** Nepali digits belong to All Nepali only: Nepali + EN always types 0-9. */
+    private fun nepaliDigits(language: TypingLanguage) =
+        language == TypingLanguage.ALL_NEPALI && (savedNepaliDigits ?: InputSession.nepaliDigitsDefault(language))
     /** On a phone held sideways, one more row would cover the text being typed. Rotating rebuilds the keyboard. */
     private val numberRowFits get() = resources.configuration.let {
         it.orientation != Configuration.ORIENTATION_LANDSCAPE || it.smallestScreenWidthDp >= 600
@@ -1009,7 +1011,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun onKey(key: Key) = afterCursorSteps { pressed(key) }
 
     private fun activeDigitKeys(): String {
-        if (literalField || session.language == TypingLanguage.ENGLISH || !nepaliDigits(session.language))
+        if (literalField || !nepaliDigits(session.language))
             return "0123456789"
         val preceding = before(129)
         return session.digitKeys(preceding, clippedBefore = preceding.length >= 129, enabled = savedNepaliDigits)
