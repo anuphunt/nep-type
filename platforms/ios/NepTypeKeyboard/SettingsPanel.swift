@@ -22,7 +22,8 @@ final class SettingsPanel: UIView {
         self.language = language
         nepaliDigitsOn = nepaliDigits
         super.init(frame: .zero)
-        backgroundColor = KeyboardColors.background
+        // The keys under it are hidden while it is open, so iOS's own rounded panel shows through.
+        backgroundColor = .clear
         accessibilityIdentifier = "keyboard-settings"
 
         let title = label("Keyboard settings", size: 16, color: KeyboardColors.text)
