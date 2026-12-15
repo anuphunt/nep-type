@@ -425,7 +425,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             MotionEvent.ACTION_MOVE -> for (i in 0 until event.pointerCount) moved(event.getPointerId(i), event.getX(i), event.getY(i))
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val i = event.actionIndex
-                ended(event.getPointerId(i), event.getX(i), event.getY(i))
+                val id = event.getPointerId(i)
+                // Where the finger lifts decides what a Delete slide deletes, even if no move reported it.
+                if (id == deletePointer && deleteSwiping) deleteMoved(event.getX(i))
+                ended(id, event.getX(i), event.getY(i))
             }
             MotionEvent.ACTION_CANCEL -> cancelTouches()
         }

@@ -131,6 +131,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var deleting = false
     private var deletedWhileHeld = false
     // A slide left from Delete: where the caret was, the text before it, and the words selected
+    private var sliding = false
+    /** The word being typed when the slide let it go, and the Roman shown for it, to pick it up again. */
+    private var slidWord: Pair<InputSession, String>? = null
     private var swipeCaret = -1
     private var swipeBefore = ""
     private var swipeWords = 0
@@ -1251,27 +1254,38 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         deletePresses.slide()
         stopDeleting()
         dropCursorSteps()
-        // The word being typed is settled first, as Space would, so the selection covers what is on screen.
-        commitAccepted(keepContext = false)
+        // Nothing is touched until the slide selects a word, so a slide that ends where it
+        // started leaves the word being typed as it was, still in Roman.
+        sliding = true
+        swipeCaret = -1
         swipeWords = 0
         swipeBefore = ""
-        // The caret moved with the settled word. If the editor stops answering now, the swipe
-        // selects nothing and the lift deletes nothing.
+        return true
+    }
+
+    /** The slide reached its first word: from here the caret and the text before it are fixed. */
+    private fun beginSelecting(): Boolean {
+        // The word being typed is let go as typed (Roman, not converted), so the selection covers
+        // what is on screen. If the slide deletes nothing, the word is picked up again.
+        slidWord = if (session.isComposing && session.tail == 0) session.copy() to session.composingText else null
+        releaseComposition()
         val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
+        // If the editor stops answering now, the slide selects nothing and the lift deletes nothing.
         if (extracted == null || extracted.selectionStart != extracted.selectionEnd || extracted.selectionStart < 0) {
-            swipeCaret = -1
+            sliding = false
+            resumeSlidWord()
             updateKeyboard()
-            return true
+            return false
         }
         swipeCaret = extracted.startOffset + extracted.selectionEnd
         swipeBefore = before(SWIPE_REACH)
-        swipeWords = 0
         updateKeyboard()
         return true
     }
 
     override fun onDeleteSwipe(words: Int) {
-        if (swipeCaret < 0 || words == swipeWords) return
+        if (!sliding || words == swipeWords) return
+        if (swipeCaret < 0 && (words == 0 || !beginSelecting())) return
         swipeWords = words
         val start = swipeCaret - DeleteSwipe.span(swipeBefore, words)
         edit { it.setSelection(start, swipeCaret) }
@@ -1279,7 +1293,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onDeleteSwipeEnd(cancelled: Boolean) {
         stopDeleting() // whatever happened during the slide, nothing repeats after the lift
-        if (swipeCaret < 0) return
+        if (!sliding) return
+        sliding = false
+        if (swipeCaret < 0) { updateKeyboard(); return } // no word was ever selected: nothing changed
         val caret = swipeCaret
         val selected = swipeWords > 0 && DeleteSwipe.span(swipeBefore, swipeWords) > 0
         swipeCaret = -1
@@ -1288,7 +1304,26 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // A cancelled touch deletes nothing: the selection collapses back to where the caret was.
         if (selected) edit { if (cancelled) it.setSelection(caret, caret) else it.commitText("", 1) }
         session.reset()
+        // Nothing deleted (back at the start, or cancelled): the word being typed carries on in Roman.
+        if (!selected || cancelled) resumeSlidWord() else slidWord = null
         updateKeyboard()
+    }
+
+    /** Picks up the word the slide let go, if it is still right before the caret as it was shown. */
+    private fun resumeSlidWord() {
+        val (typed, shown) = slidWord ?: return
+        slidWord = null
+        if (shown.isEmpty() || !before(shown.length).endsWith(shown) || hasSelection()) return
+        session = typed
+        compositionGeneration = inputGeneration
+        automaticSpace = false
+        edit { connection ->
+            connection.beginBatchEdit()
+            connection.deleteSurroundingText(shown.length, 0)
+            refreshMarked()
+            connection.endBatchEdit()
+        }
+        refreshCandidates()
     }
 
     // MARK: - Held keys
