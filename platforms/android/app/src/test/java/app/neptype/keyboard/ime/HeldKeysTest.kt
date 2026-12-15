@@ -65,4 +65,17 @@ class HeldKeysTest {
         assertEquals(text.length, DeleteSwipe.span(text, 5))
         assertEquals("नमस्ते ".length, DeleteSwipe.span("म नमस्ते ", 1))
     }
+
+    @Test
+    fun aSlideRightAfterACursorDragStopsTheWaitingRepeat() {
+        val presses = DeletePresses()
+        val held = presses.down()
+        assertTrue("an ordinary press repeats", presses.mayRepeat(held))
+        val slid = presses.down() // its start waits behind a cursor drag
+        presses.slide()           // the slide begins before the wait ends
+        assertFalse("the late start must not repeat", presses.mayRepeat(slid))
+        val next = presses.down()
+        assertTrue("the next press repeats again", presses.mayRepeat(next))
+        assertFalse("an older press never starts late", presses.mayRepeat(slid))
+    }
 }

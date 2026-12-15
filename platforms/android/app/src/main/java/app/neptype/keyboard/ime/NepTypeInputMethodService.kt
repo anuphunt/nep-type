@@ -1229,7 +1229,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
     private fun stopDeleting() { deleting = false; handler.removeCallbacks(deleteRepeat) }
 
-    override fun onDeleteDown() = afterCursorSteps { startDeleting() }
+    private val deletePresses = DeletePresses()
+    override fun onDeleteDown() {
+        val press = deletePresses.down()
+        afterCursorSteps { if (deletePresses.mayRepeat(press)) startDeleting() }
+    }
     override fun onDeleteUp(deletes: Boolean) = afterCursorSteps {
         val repeated = deletedWhileHeld
         stopDeleting()
@@ -1243,6 +1247,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // typed as it is, so the lift deletes one of its letters (namaste → namast).
         val ready = ic?.getExtractedText(ExtractedTextRequest(), 0) ?: return false
         if (ready.selectionStart != ready.selectionEnd || ready.selectionStart < 0) return false
+        // The slide takes over this press: a start still waiting behind a cursor drag must not repeat.
+        deletePresses.slide()
         stopDeleting()
         dropCursorSteps()
         // The word being typed is settled first, as Space would, so the selection covers what is on screen.
@@ -1272,6 +1278,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onDeleteSwipeEnd(cancelled: Boolean) {
+        stopDeleting() // whatever happened during the slide, nothing repeats after the lift
         if (swipeCaret < 0) return
         val caret = swipeCaret
         val selected = swipeWords > 0 && DeleteSwipe.span(swipeBefore, swipeWords) > 0

@@ -71,6 +71,21 @@ object HeldKeys {
     val comma = HeldMenu(listOf(SETTINGS), 0)
 }
 
+/**
+ * Which Delete press may still start repeating. A press can wait up to 60ms behind a Space
+ * cursor drag before it starts; a slide that begins in that time takes the press over, so its
+ * late start must not repeat (and delete the selected words, then keep deleting after the lift).
+ */
+class DeletePresses {
+    private var press = 0
+    private var slid = -1
+    /** Delete went down: the number of this press, to hand to [mayRepeat] when it starts. */
+    fun down(): Int = ++press
+    /** A slide took over the latest press. */
+    fun slide() { slid = press }
+    fun mayRepeat(press: Int) = press == this.press && press != slid
+}
+
 /** Sliding left from Delete selects whole words before the caret, as on Gboard. */
 object DeleteSwipe {
     /** How many characters before the caret [words] words take, with the spaces after each. */
