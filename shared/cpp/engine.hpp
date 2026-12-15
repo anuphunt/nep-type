@@ -40,6 +40,7 @@ class Engine {
     NEPTYPE_FUNCTION(engine_continued_candidates)
     NEPTYPE_FUNCTION(engine_full_stop)
     NEPTYPE_FUNCTION(engine_set_preferences)
+    NEPTYPE_FUNCTION(engine_set_nepali_digits)
     NEPTYPE_FUNCTION(result_output)
     NEPTYPE_FUNCTION(result_token)
     NEPTYPE_FUNCTION(result_token_start)
@@ -105,6 +106,7 @@ public:
             NEPTYPE_BIND(engine_continued_candidates)
             NEPTYPE_BIND(engine_full_stop)
             NEPTYPE_BIND(engine_set_preferences)
+            NEPTYPE_BIND(engine_set_nepali_digits)
             NEPTYPE_BIND(result_output)
             NEPTYPE_BIND(result_token)
             NEPTYPE_BIND(result_token_start)
@@ -119,6 +121,10 @@ public:
         } catch (...) { unload(); throw; }
     }
     std::string dictionary_id() const { return dictionary_id_(); }
+    /* Later documents write numbers with ०-९ (true) or 0-9 (false). */
+    void set_nepali_digits(bool on) {
+        if (!engine_set_nepali_digits_(handle_, on ? 1 : 0)) throw std::runtime_error("Nepali digits setting is unavailable");
+    }
     void set_preferences(const std::string& json) {
         validate(json);
         if (!engine_set_preferences_(handle_, json.c_str()) && !engine_set_preferences_(handle_, "{}"))

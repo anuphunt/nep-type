@@ -151,3 +151,48 @@ fn without_a_saved_choice_only_all_nepali_types_nepali_digits() {
         assert_eq!(layout(json!({"enabled": false})), json!(ASCII));
     }
 }
+
+// The whole-text form, used by the typing pads and the Windows keyboard. It must give the
+// same numbers as typing on the keys.
+fn render(source: &str, mode: u8, digits: bool) -> String {
+    dispatch(&json!({"op": "render", "source": source, "mode": mode, "nepaliDigits": digits})).unwrap()["text"]
+        .as_str().unwrap().to_string()
+}
+
+#[test]
+fn rendered_text_writes_numbers_with_nepali_digits_when_on() {
+    for mode in [0, 2] {
+        for (source, nepali) in [
+            ("3 baje", "३ बजे"), ("3.5", "३.५"), ("10:30", "१०:३०"), ("2083/08/29", "२०८३/०८/२९"),
+            ("50%", "५०%"), ("$50", "$५०"), ("5?", "५?"), ("+1 (717) 555-0100", "+१ (७१७) ५५५-०१००"),
+            ("5,000", "५,०००"), ("रु500", "रु५००"),
+        ] {
+            let on = render(source, mode, true);
+            assert_eq!(on, nepali, "{source} mode {mode}");
+            assert!(!render(source, mode, false).chars().any(|c| ('०'..='९').contains(&c)), "{source} off");
+        }
+        for literal in ["5kg", "4G", "2nd", "covid19", "ram123@gmail.com", "123ram@gmail.com", "`3.5 and 42`",
+                        "http://a.com/5", "1_000", "rs.500", "10:30pm", "3.5kg"] {
+            assert!(!render(literal, mode, true).chars().any(|c| ('०'..='९').contains(&c)), "{literal} mode {mode}");
+        }
+    }
+    // English writes everything as typed.
+    assert_eq!(render("3 baje", 1, true), "3 baje");
+    // Text outside code still changes; text inside it does not.
+    assert_eq!(render("`a 5` 6", 0, true), "`a 5` ६");
+}
+
+#[test]
+fn the_pad_and_composer_keep_the_digits_setting_until_changed() {
+    let mut composer = neptype_engine::core::Composer::default();
+    let pad = |c: &mut neptype_engine::core::Composer, extra: serde_json::Value| {
+        let mut request = json!({"op": "pad", "source": "3 baje", "mode": 0, "caret": 0});
+        request.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        neptype_engine::composer_update(c, &request).unwrap()["rendered"]["text"].as_str().unwrap().to_string()
+    };
+    assert_eq!(pad(&mut composer, json!({})), "3 बजे");
+    assert_eq!(pad(&mut composer, json!({"nepaliDigits": true})), "३ बजे");
+    assert_eq!(pad(&mut composer, json!({})), "३ बजे");
+    neptype_engine::composer_update(&mut composer, &json!({"op": "composer", "actions": [{"op": "nepaliDigits", "on": false}]})).unwrap();
+    assert_eq!(pad(&mut composer, json!({})), "3 बजे");
+}

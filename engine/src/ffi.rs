@@ -211,6 +211,18 @@ pub unsafe extern "C" fn neptype_engine_document(
     )
 }
 /// Replaces a handle's local pad preferences. No globals, disk access or networking.
+/// Write 0–9 as ०–९ in later documents (`on` is 0 or 1). See `Composer::nepali_digits`.
+#[no_mangle]
+pub unsafe extern "C" fn neptype_engine_set_nepali_digits(raw: *mut c_void, on: i32) -> bool {
+    if raw.is_null() || !(0..=1).contains(&on) {
+        return false;
+    }
+    let Ok(mut composer) = (&*raw.cast::<Handle>()).composer.lock() else {
+        return false;
+    };
+    composer.nepali_digits = on == 1;
+    true
+}
 #[no_mangle]
 pub unsafe extern "C" fn neptype_engine_set_preferences(
     raw: *mut c_void,
