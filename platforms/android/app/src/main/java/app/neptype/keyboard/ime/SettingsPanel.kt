@@ -40,17 +40,22 @@ class SettingsPanel(
     barHeight: Int,
     private var language: TypingLanguage,
     private val numberRowOn: Boolean,
+    /** Nepali digits for a typing mode: the saved choice, or that mode's default. */
+    private val nepaliDigitsOn: (TypingLanguage) -> Boolean,
     private val listener: Listener
 ) : LinearLayout(context) {
     interface Listener {
         fun onLanguage(language: TypingLanguage)
         fun onNumberRow(on: Boolean)
+        fun onDevanagariDigits(on: Boolean)
         fun onSwitchKeyboard()
         fun onOpenApp()
         fun onClose()
     }
 
     private val modes = ArrayList<Pair<TypingLanguage, TextView>>()
+    private var digits: Switch? = null
+    private var showingDigits = false
 
     init {
         orientation = VERTICAL
@@ -108,7 +113,7 @@ class SettingsPanel(
             cell.setTextColor(colors.text)
             cell.setOnClickListener {
                 cell.tapFeedback()
-                if (mode != language) { language = mode; showMode(); listener.onLanguage(mode) }
+                if (mode != language) { language = mode; showMode(); listener.onLanguage(mode); showDigits() }
             }
             modes += mode to cell
             addView(cell, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
@@ -124,6 +129,14 @@ class SettingsPanel(
         }
     }
 
+    /** Without a saved choice the switch follows the mode, and showing that saves nothing. */
+    private fun showDigits() {
+        val switch = digits ?: return
+        showingDigits = true
+        switch.isChecked = nepaliDigitsOn(language)
+        showingDigits = false
+    }
+
     private fun rows() = LinearLayout(context).apply {
         orientation = VERTICAL
         background = rounded(colors.key, context.dpf(10f))
@@ -133,6 +146,8 @@ class SettingsPanel(
         addView(switch("Key preview", KeyPreview.enabled) { KeyPreview.set(context, it) })
         addView(divider())
         addView(switch("Number row", numberRowOn) { listener.onNumberRow(it) })
+        addView(divider())
+        addView(switch("Nepali digits (१२३)", nepaliDigitsOn(language)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it })
         addView(divider())
         addView(link("Switch keyboard") { listener.onSwitchKeyboard() })
         addView(divider())

@@ -240,6 +240,33 @@ pub fn future_form(key: &str) -> Option<String> {
     Some(form)
 }
 
+/// The polite past typed the way it is said: lekhnubhako is लेख्नुभएको, garnubhaka is
+/// गर्नुभएका (issue 128). It is built from the verb before it, so the whole word need not be
+/// common; that part must read as a verb Nepali text uses in two forms.
+fn polite_past(key: &str) -> Option<String> {
+    let (rest, ending) = [("ko", "को"), ("ka", "का"), ("ki", "की")].iter().find_map(|(r, e)| key.strip_suffix(r).map(|s| (s, e)))?;
+    let infinitive = ["bhaae", "bhaye", "bhae", "bhaa", "bha"].iter().find_map(|e| rest.strip_suffix(e))?;
+    if infinitive.len() < 4 || !infinitive.ends_with("nu") || !infinitive.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let d = Dictionaries::shared();
+    let used = |word: &String| {
+        let (verb, endings): (&str, &[&str]) = if let Some(v) = word.strip_suffix("उनु") {
+            (v, &VOWEL_STEM_ENDINGS)
+        } else if let Some(v) = word.strip_suffix("्नु") {
+            (v, &CONSONANT_STEM_ENDINGS)
+        } else if let Some(v) = word.strip_suffix("नु") {
+            (v, &VOWEL_STEM_ENDINGS)
+        } else {
+            return false;
+        };
+        let counts: Vec<u32> = endings.iter().map(|e| d.frequency(&format!("{verb}{e}"))).collect();
+        counts.iter().sum::<u32>() >= VERB_EVIDENCE && counts.iter().filter(|n| **n > 0).count() >= 2
+    };
+    let verb = candidates(infinitive).into_iter().take(5).find(used)?;
+    Some(format!("{verb}भए{ending}"))
+}
+
 /// Endings of the present forms that people type without the nasal (jadaina is जाँदैन), as
 /// typed after the verb stem. Nepali chat writes छ as x here too (jadaixa is जाँदैछ).
 const PRESENT_ENDINGS: [(&str, &str); 39] = [
@@ -581,7 +608,23 @@ fn offer_persons(key: &str, list: &mut Vec<String>) {
     list.insert(b.min(end + 1), partner);
 }
 
+/// Suggestions for a word on its own. One keystroke asks for the same word several times,
+/// and a document asks for every word again, so recent answers are kept.
 pub fn base(input: &str) -> Vec<String> {
+    static CACHE: OnceLock<std::sync::Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().unwrap().get(input) {
+        return hit.clone();
+    }
+    let result = base_uncached(input);
+    let mut cache = cache.lock().unwrap();
+    if cache.len() >= 2048 {
+        cache.clear();
+    }
+    cache.insert(input.to_string(), result.clone());
+    result
+}
+fn base_uncached(input: &str) -> Vec<String> {
     if input.is_empty() {
         return vec![];
     }
@@ -713,7 +756,7 @@ pub fn promoted(key: &str) -> Option<String> {
     // A past verb (gareu → गर्‍यौँ, bhayau → भयौ) is built the same way.
     // chainau is छैनौ: चैनौ and छेनौ are not words.
     let not_are = ["chainau", "chenau", "chhenau"].contains(&key).then(|| "छैनौ".to_string());
-    if let Some(form) = not_are.or_else(|| future_form(key)).or_else(|| past_first(key)) {
+    if let Some(form) = not_are.or_else(|| future_form(key)).or_else(|| past_first(key)).or_else(|| polite_past(key)) {
         cache.lock().unwrap().insert(key.to_string(), Some(form.clone()));
         return Some(form);
     }
@@ -1015,8 +1058,8 @@ pub fn candidates(input: &str) -> Vec<String> {
             list.insert(at, better);
         }
     }
-    // A k typed without its h before another consonant (lekna, kyal) also offers the half ख
-    // spelling, right after the first Nepali choice (see `aspiration`).
+    // A k, j or d typed without its h before another consonant (lekna, bujnu) also offers the
+    // spelling with it, right after the first Nepali choice (see `aspiration`).
     if let Some(at) = list.iter().position(|c| native(c)) {
         let offers: Vec<String> = aspiration(&input.to_lowercase()).0.into_iter().filter(|w| !list[..=at].contains(w)).collect();
         list.retain(|c| !offers.contains(c));
@@ -1152,6 +1195,7 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
     more_common(key, current, options)
         .or_else(|| misplaced_nasal(key, current))
         .or_else(|| respelled(key, current))
+        .or_else(|| vocalic_r(key, current))
         .or_else(|| aspirated_first(key, current))
         .or_else(|| crate::verb_forms::instead_of(key, current))
         .or_else(|| verb_stem_first(current, options))
@@ -1186,14 +1230,41 @@ fn misplaced_nasal(key: &str, current: &str) -> Option<String> {
 fn each_replaced(key: &str, from: &str, to: &str) -> Vec<String> {
     key.match_indices(from).map(|(i, _)| format!("{}{to}{}", &key[..i], &key[i + from.len()..])).collect()
 }
+/// A word with ऋ or ृ typed with its letters moved or its vowel left out: rhiday, hirdaya and
+/// hrdaya are हृदय, rhitu is ऋतु (issue 103). Only for letters that spell no word otherwise;
+/// the word, or the word before its ending (हृदयको), must be one Nepali text uses.
+fn vocalic_r(key: &str, current: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    let count = |w: &str| d.frequency(w).max(fallback::stem_count(w));
+    if key.len() < 4 || !key.bytes().all(|b| b.is_ascii_lowercase()) || count(current) > 0 {
+        return None;
+    }
+    let mut keys = each_replaced(key, "rhi", "hri");
+    keys.extend(each_replaced(key, "rhi", "ri"));
+    let letters = key.as_bytes();
+    let consonant = |at: usize| letters.get(at).is_some_and(|b| !b"aeiouy".contains(b));
+    // kirti is कीर्ति, also inside a longer word (dushkirti).
+    for (at, _) in key.match_indices("ir").filter(|(at, _)| *at > 0 && !key[*at - 1..].starts_with("kirti") && consonant(at - 1) && consonant(at + 2)) {
+        keys.push(format!("{}ri{}", &key[..at], &key[at + 2..]));
+    }
+    for (at, _) in key.match_indices("hr").filter(|(at, _)| consonant(at + 2)) {
+        keys.push(format!("{}hri{}", &key[..at], &key[at + 2..]));
+    }
+    keys.into_iter()
+        .filter_map(|k| base(&k).into_iter().find(|c| native(c)))
+        .filter(|w| w.contains(['ऋ', 'ृ']) && count(w) >= fallback::WEIGHTS.min_count)
+        .max_by_key(|w| count(w))
+}
 /// Chat spellings of a word whose usual reading is rare: क्ष typed as chh, ch or kshy
 /// (chhetra, sikshya), x for छ (pardaxa), a final e for ै (dhere), and spoken short
 /// forms (thyo for थियो, bhako for भएको, rahko for रहेको, baini for बहिनी). The word read from the fuller
-/// spelling goes first when it is at least ten times as common; the rare reading stays
-/// among the suggestions.
+/// spelling goes first when it is at least ten times as common; a participle
+/// without its े that is itself seen now and then (रहको, गरका) needs a hundred times. The rare
+/// reading stays among the suggestions.
 fn respelled(key: &str, current: &str) -> Option<String> {
     let d = Dictionaries::shared();
-    if d.frequency(current) >= 20 || key.len() < 2 || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+    let seen = d.frequency(current);
+    if seen >= 100 || key.len() < 2 || !key.bytes().all(|b| b.is_ascii_lowercase()) {
         return None;
     }
     let consonant_before = |at: usize| at > 0 && !"aeiou".contains(&key[at - 1..at]);
@@ -1250,7 +1321,8 @@ fn respelled(key: &str, current: &str) -> Option<String> {
         .flat_map(|(keys, check)| keys.into_iter().map(move |k| (k, check)))
         .filter_map(|(k, check)| {
             let word = base(&k).into_iter().find(|c| native(c))?;
-            (word != current && d.frequency(&word) >= floor && check(current, &word)).then_some(word)
+            let sure = seen < 20 || (word.contains("ेक") && !current.contains("ेक") && d.frequency(&word) >= 100 * seen);
+            (word != current && sure && d.frequency(&word) >= floor && check(current, &word)).then_some(word)
         })
         .max_by_key(|w| d.frequency(w))
 }
@@ -1262,10 +1334,18 @@ struct Unaspirated {
     plain: char,
     aspirated: char,
     never_before: &'static [u8],
+    /// The only verbs the letter is read this way in; empty for any word.
+    verbs: &'static [&'static str],
 }
-/// Only k so far (issue 127); ख्न, ख्छ, ख्य and ख्र are common, and the evidence below keeps
-/// रोक्नु, सक्छ and वाक्य as they are.
-static UNASPIRATED: [Unaspirated; 1] = [Unaspirated { roman: b'k', plain: 'क', aspirated: 'ख', never_before: b"hks" }];
+/// k (issue 127); ख्न, ख्छ, ख्य and ख्र are common, and the evidence below keeps रोक्नु, सक्छ
+/// and वाक्य as they are. j and d only in बुझ्नु, सोध्नु and पढ्नु: माज्ने (to scrub), ओड्ने and
+/// वाद्य are words of their own. padya stays पद्य (a poem).
+static UNASPIRATED: [Unaspirated; 4] = [
+    Unaspirated { roman: b'k', plain: 'क', aspirated: 'ख', never_before: b"hks", verbs: &[] },
+    Unaspirated { roman: b'j', plain: 'ज', aspirated: 'झ', never_before: b"hj", verbs: &["बुझ"] },
+    Unaspirated { roman: b'd', plain: 'द', aspirated: 'ध', never_before: b"hd", verbs: &["सोध"] },
+    Unaspirated { roman: b'd', plain: 'ड', aspirated: 'ढ', never_before: b"hdy", verbs: &["पढ"] },
+];
 /// Letters after a half consonant that start a verb ending: लेख्न, लेख्छ, लेख्दै, लेख्यो,
 /// लेख्थ्यो, लेख्ला.
 const VERB_JOINS: [char; 6] = ['न', 'छ', 'द', 'य', 'थ', 'ल'];
@@ -1389,14 +1469,13 @@ fn read_aspiration(key: &str) -> Aspirated {
     }
     let letters = key.as_bytes();
     let slots: Vec<(usize, &Unaspirated)> = (0..letters.len() - 1)
-        .filter_map(|i| {
-            let pair = UNASPIRATED.iter().find(|p| p.roman == letters[i])?;
+        .flat_map(|i| UNASPIRATED.iter().filter(move |p| p.roman == letters[i]).map(move |p| (i, p)))
+        .filter(|&(i, pair)| {
             let next = letters[i + 1];
             // ck is one k (jackpot).
-            let open = !b"aeiou".contains(&next) && !pair.never_before.contains(&next) && (i == 0 || letters[i - 1] != b'c');
-            open.then_some((i, pair))
+            !b"aeiou".contains(&next) && !pair.never_before.contains(&next) && (i == 0 || letters[i - 1] != b'c')
         })
-        .take(3)
+        .take(4)
         .collect();
     if slots.is_empty() {
         return Default::default();
@@ -1429,6 +1508,10 @@ fn read_aspiration(key: &str) -> Aspirated {
             let word = if plain != spelling && (d.frequency(&plain) >= min || d.spelled(&plain)) { plain } else { spelling };
             let chars: Vec<char> = word.chars().collect();
             let Some(at) = nth_of_class(&chars, pair.plain, n) else { continue };
+            let stem: String = chars[..=at].iter().collect();
+            if !pair.verbs.is_empty() && !pair.verbs.contains(&stem.strip_prefix('न').unwrap_or(&stem)) {
+                continue;
+            }
             if chars[at] != pair.aspirated
                 || chars.get(at + 1) != Some(&'्')
                 || shape(&word) != typed
@@ -2206,15 +2289,15 @@ fn short_form_at(text: &[u16], token: &Token) -> Option<&'static str> {
     fits.then_some(short)
 }
 pub fn render(source: &str, mode: u8, overrides: &HashMap<usize, String>) -> Rendered {
-    render_with_spellings(source, mode, overrides, &HashMap::new())
+    render_with_spellings(source, mode, overrides, &HashMap::new(), context(source, mode))
 }
 fn render_with_spellings(
     source: &str,
     mode: u8,
     overrides: &HashMap<usize, String>,
     spellings: &HashMap<usize, String>,
+    mut choices: Vec<Choice>,
 ) -> Rendered {
-    let mut choices = context(source, mode);
     if mode != 1 && !spellings.is_empty() {
         for choice in choices.iter_mut().filter(|choice| !choice.token.literal) {
             if let Some(value) = spellings.get(&choice.token.start) {
@@ -2353,11 +2436,20 @@ impl Composer {
             .collect();
     }
     pub fn rendered(&self) -> Rendered {
+        self.rendered_from(self.context())
+    }
+    /// The sentence choices for the current text, for a caller that also needs `rendered_from`.
+    pub fn context(&self) -> Vec<Choice> {
+        context(&self.current.source, self.current.mode)
+    }
+    /// `rendered`, from the choices `context` gave for the same text and mode.
+    pub fn rendered_from(&self, choices: Vec<Choice>) -> Rendered {
         render_with_spellings(
             &self.current.source,
             self.current.mode,
             &self.current.overrides,
             &self.current.applied_spellings,
+            choices,
         )
     }
     pub fn order_preferences(&self, roman: &str, values: &mut Vec<String>) {
@@ -2532,6 +2624,9 @@ pub struct Session {
     pub code_before_token: bool,
     #[serde(default)]
     pub sentence_has_nepali: bool,
+    /// A localized digit key was used in this keyboard-owned composition.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub localized_digits: bool,
     /// Roman letters after the caret, when a finished word was taken up again.
     #[serde(default)]
     pub tail: usize,
@@ -2539,7 +2634,56 @@ pub struct Session {
     #[serde(default)]
     pub original: Option<(String, String)>,
 }
+/// Whether 0–9 keys type Nepali digits before the person picks a setting:
+/// on in All Nepali, off in Nepali + EN and English.
+pub fn nepali_digits_default(mode: u8) -> bool {
+    mode == 2
+}
+
 impl Session {
+    /// Labels and output for the physical 0–9 keys. Keep ASCII inside Roman
+    /// tokens and literal code without treating numeric punctuation as a word.
+    pub fn digit_keys(&self, before: &str, enabled: bool, literal_field: bool, clipped_before: bool) -> &'static str {
+        let roman_token = self.roman.bytes().any(|b| b.is_ascii_alphabetic())
+            || before.bytes().rev().take_while(u8::is_ascii_graphic).any(|b| b.is_ascii_alphabetic());
+        // If the left side was clipped on this line, a visible backtick might
+        // be the closer of a pair. In that case use only tracked composition.
+        let line = before.rsplit(['\n', '\r']).next().unwrap_or("");
+        let in_code = if !clipped_before || line.len() != before.len() {
+            line.bytes().filter(|&b| b == b'`').count() % 2 == 1
+        } else {
+            self.inside_code()
+        };
+        if enabled && self.mode != 1 && !literal_field && !roman_token && !in_code {
+            "०१२३४५६७८९"
+        } else {
+            "0123456789"
+        }
+    }
+
+    /// Localize only the current composition, not text already in the editor.
+    /// The ASCII spelling stays in the buffer so a later letter can make the
+    /// whole token literal without editing any text outside the marked span.
+    pub fn composing_text(&self) -> std::borrow::Cow<'_, str> {
+        if self.localized_digits && self.roman.bytes().any(|b| b.is_ascii_digit())
+            && !self.roman.bytes().any(|b| b.is_ascii_alphabetic() || b"`@_".contains(&b))
+        {
+            self.roman.bytes().map(|b| {
+                if b.is_ascii_digit() {
+                    char::from_u32('०' as u32 + u32::from(b - b'0')).unwrap()
+                } else {
+                    char::from(b)
+                }
+            }).collect::<String>().into()
+        } else {
+            self.roman.as_str().into()
+        }
+    }
+
+    fn inside_code(&self) -> bool {
+        self.code_before_token ^ (self.roman.bytes().filter(|&b| b == b'`').count() % 2 == 1)
+    }
+
     /// Continues a word already in the text, with the caret between `before` and `after`.
     pub fn resume(&mut self, before: &str, after: &str, typed: &str) -> bool {
         if self.mode == 1 || !self.roman.is_empty() {
@@ -2619,6 +2763,9 @@ impl Session {
         if self.roman.is_empty() {
             return vec![];
         }
+        if let std::borrow::Cow::Owned(localized) = self.composing_text() {
+            return vec![localized, self.roman.clone()];
+        }
         // A dotted short form typed whole (bi.sam.) is that short form.
         if !self.code_before_token {
             if let Some(short) = self.roman.strip_suffix('.').filter(|r| r.contains('.')).and_then(nepali_abbreviation) {
@@ -2675,7 +2822,14 @@ impl Session {
         unique(out)
     }
     pub fn marked(&self) -> String {
-        let options = self.candidates();
+        self.marked_from(&self.candidates())
+    }
+    pub(crate) fn suggestions(&self) -> (Vec<String>, String) {
+        let candidates = self.candidates();
+        let marked = self.marked_from(&candidates);
+        (candidates, marked)
+    }
+    fn marked_from(&self, options: &[String]) -> String {
         options
             .get(self.selection.min(options.len().saturating_sub(1)))
             .cloned()
@@ -2689,6 +2843,16 @@ impl Session {
         self.selection = 0;
         true
     }
+    pub fn append_key(&mut self, text: &str, localize_digit: bool) -> bool {
+        if !self.append(text) {
+            return false;
+        }
+        if localize_digit && text.len() == 1 && text.as_bytes()[0].is_ascii_digit() {
+            self.localized_digits = true;
+        }
+        true
+    }
+
     pub fn backspace(&mut self) -> bool {
         if self.roman.is_empty() {
             return false;
@@ -2698,6 +2862,9 @@ impl Session {
             return false;
         };
         self.roman.replace_range(last..caret, "");
+        if !self.roman.bytes().any(|b| b.is_ascii_digit()) {
+            self.localized_digits = false;
+        }
         self.selection = 0;
         true
     }
@@ -2734,6 +2901,7 @@ impl Session {
             self.context.remove(0);
         }
         self.sentence_has_nepali = true;
+        self.localized_digits = false;
         self.roman.clear();
         self.selection = 0;
         true
@@ -2746,19 +2914,14 @@ impl Session {
         self.selection = 0;
         self.code_before_token = false;
         self.sentence_has_nepali = false;
+        self.localized_digits = false;
     }
     pub fn commit(&mut self, keep_context: bool, keep_literal_state: bool) -> Option<String> {
         if self.roman.is_empty() {
             return None;
         }
         let result = self.marked();
-        let code = self.roman.chars().fold(self.code_before_token, |state, c| {
-            if c == '`' {
-                !state
-            } else {
-                state
-            }
-        });
+        let code = self.inside_code();
         if let Some((prefix, word, suffix)) = self.parts().filter(|_| keep_context) {
             if !prefix.is_empty() {
                 self.context.clear();
@@ -2784,6 +2947,7 @@ impl Session {
         self.original = None;
         self.selection = 0;
         self.code_before_token = keep_literal_state && code;
+        self.localized_digits = false;
         Some(result)
     }
     pub fn cancel(&mut self) -> Option<String> {

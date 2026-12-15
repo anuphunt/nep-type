@@ -219,6 +219,62 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("all_suggestions_chevron_closes_panel", keyboard.candidatePanel == nil && !grid.isHidden)
         textIs("all_suggestions_close_keeps_typing", "afnai")
         clear()
+
+        // Wrong word? at the end of the list. Nothing is saved until Send report.
+        do {
+            var saved: [[String: String]] = [], accepts = true
+            keyboard.testSaveReport = { saved.append($0); return accepts }
+            func label(_ text: String) -> Bool { keyboard.reportPanel.map { descendants($0).contains { ($0 as? UILabel)?.text?.contains(text) == true } } == true }
+            func tap(_ title: String) {
+                let button = keyboard.reportPanel.flatMap { descendants($0).compactMap { $0 as? UIButton }.first { $0.currentTitle == title || $0.accessibilityLabel == title } }
+                check("report_has_\(title)", button != nil)
+                button?.sendActions(for: .touchUpInside)
+            }
+            func open(_ word: String) {
+                clear(); write(word)
+                chevron?.sendActions(for: .touchUpInside)
+                (descendants(view).first { $0.accessibilityIdentifier == "report-word" } as? UIButton)?.sendActions(for: .touchUpInside)
+            }
+            let short = ["ma", "ko", "ra", "cha", "timi", "ghar"].filter { word in
+                var lookup = InputSession(); _ = lookup.append(word); return lookup.candidates.count <= 3
+            }
+            check("chevron_for_every_nepali_word", ["ma", "ghar", "jharna"].allSatisfy { clear(); write($0); return chevron?.isHidden == false })
+            metrics["words_with_few_suggestions"] = Double(short.count)
+            let top = first("jharna")
+            open("jharna")
+            view.layoutIfNeeded()
+            check("report_covers_the_keys", keyboard.reportPanel?.frame == view.bounds && grid.isHidden && keyboard.candidatePanel == nil)
+            check("report_names_the_word", label("You typed jharna and got \(top). What should it be?"))
+            size(390); capture("neptype-native-keyboard-report.png"); size(380)
+            let chips = keyboard.reportPanel.map { descendants($0).compactMap { ($0 as? UIButton)?.currentTitle } } ?? []
+            let other = chips.first { $0 != top && ($0.unicodeScalars.first?.value ?? 0) > 0x900 } ?? ""
+            check("report_offers_other_spellings", !other.isEmpty && !chips.contains(top) && !chips.contains("jharna"))
+            tap(other); check("report_waits_for_send", saved.isEmpty)
+            tap("Send report")
+            var fields = saved.last ?? [:]; fields["version"] = nil
+            check("report_saves_only_what_it_shows", saved.count == 1 && fields == ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": top, "expected": other])
+            check("report_thanks", label("next time you open the NepType app"))
+            size(390); capture("neptype-native-keyboard-report-thanks.png"); size(380)
+            tap("Done"); check("report_closes_to_the_keys", keyboard.reportPanel == nil && !grid.isHidden)
+            textIs("report_keeps_the_text", "jharna")
+            press("Space"); textIs("typing_goes_on_after_report", top + " ")
+            open("jharna"); tap("None of these"); tap("Send report")
+            check("report_none_of_these", saved.last?["expected"] == nil && saved.last?["comment"] == "None of the suggestions")
+            tap("Done")
+            accepts = false
+            open("jharna"); tap("Send report"); check("report_says_when_not_saved", label("Your report was not saved") && !label("धन्यवाद"))
+            tap("Done")
+            let before = saved.count
+            open("jharna"); tap("Close report"); check("closed_report_saves_nothing", saved.count == before && keyboard.reportPanel == nil)
+            open("jharna"); keyboard.testLiteralField = true; keyboard.textDidChange(nil)
+            check("password_field_closes_report", keyboard.reportPanel == nil && chevron?.isHidden == true); keyboard.testLiteralField = nil
+            clear("झर्न"); keyboard.textDidChange(nil)
+            chevron?.sendActions(for: .touchUpInside)
+            check("no_report_when_typed_letters_unknown", descendants(view).first { $0.accessibilityIdentifier == "report-word" } == nil)
+            chevron?.sendActions(for: .touchUpInside)
+            keyboard.testSaveReport = nil
+            clear()
+        }
         if wasOnSymbols { press("Numbers and symbols") }
 
         // Purnabiram after a Nepali word, and remembered spellings need two choices
@@ -688,6 +744,14 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("Close settings")
         tapSettings.isEnabled = false; keyboard.refreshKeyTaps()
         check("no_taps_with_switch_off", typed(["m", "a"]) == 0)
+        // Keyboard days: one note per day, only with Full Access, and never anything typed.
+        let days = KeyboardDays(defaults: tapDefaults)
+        keyboard.testKeyboardDays = days; keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
+        clear(); _ = typed(["m", "a"]); check("no_day_noted_without_full_access", days.waiting.isEmpty)
+        keyboard.testFullAccess = true; keyboard.refreshKeyTaps()
+        check("no_day_noted_before_typing", days.waiting.isEmpty)
+        clear(); _ = typed(["m", "a", "Space", "m"]); check("one_day_noted_for_many_keys", days.waiting.count == 1)
+        keyboard.testKeyboardDays = nil
         tapDefaults.removePersistentDomain(forName: tapSuite)
         keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
 

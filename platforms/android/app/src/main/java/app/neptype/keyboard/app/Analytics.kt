@@ -6,10 +6,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import app.neptype.keyboard.BuildConfig
+import app.neptype.keyboard.core.KeyboardDays
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
 import org.json.JSONArray
@@ -18,8 +20,9 @@ import org.json.JSONObject
 /**
  * Typing-pad and setup events for PostHog, matching the iPhone app's events.
  *
- * Only the app screens call this. The keyboard (the ime package) never does, so what people
- * type in other apps never leaves the phone. Call sites pass enums and counts, never text,
+ * Only the app calls this. The keyboard (the ime package) never does, so what people type in
+ * other apps never leaves the phone. The keyboard only notes which days it was used, in
+ * [KeyboardDays], and the app sends those dates. Call sites pass enums and counts, never text,
  * suggestions, clipboard contents or anything about the app being typed in.
  */
 class Analytics private constructor(context: Context) {
@@ -45,6 +48,8 @@ class Analytics private constructor(context: Context) {
         EXIT_HEALTH_RECEIVED("neptype_android_exit_health_received"),
         KEYBOARD_STATUS("neptype_android_keyboard_status"),
         WORDS_TYPED("neptype_android_words_typed"),
+        /** One per phone and UTC day. Named apart from the app's events so it never counts as an app open. */
+        KEYBOARD_DAY("neptype_keyboard_day"),
     }
     enum class Mode(val raw: String) { MIXED("nepali_en"), ALL_NEPALI("all_nepali") }
     enum class Choice(val raw: String) { ORIGINAL("original"), SUGGESTION("suggestion") }
@@ -65,11 +70,15 @@ class Analytics private constructor(context: Context) {
     private var activityDay: Long? = null
     private var padDay: Long? = null
     private var conversions = 0
+    private val keyboardDays = KeyboardDays(app)
+
+    init { if (!isEnabled) keyboardDays.setEnabled(false) }
 
     var isEnabled: Boolean
         get() = prefs.getBoolean(ENABLED, true)
         set(value) {
             prefs.edit().putBoolean(ENABLED, value).remove(PENDING_WORDS).apply()
+            keyboardDays.setEnabled(value)
             activityDay = null
             padDay = null
             if (value) becameActive() else worker.execute { queueFile.delete() }
@@ -84,6 +93,24 @@ class Analytics private constructor(context: Context) {
         capture(Event.APP_OPENED)
         flushWords()
         reportExits()
+        sendKeyboardDays()
+    }
+
+    /** Sends one event for each noted keyboard day, then anything still queued. */
+    fun sendKeyboardDays(done: () -> Unit = {}) = worker.execute {
+        try {
+            if (active) {
+                val days = keyboardDays.waiting
+                if (days.isNotEmpty()) {
+                    // Midnight, so the event holds the day and not the time.
+                    for (day in days) enqueue(item(Event.KEYBOARD_DAY, Instant.ofEpochSecond(day * 86_400), surface = "keyboard"))
+                    keyboardDays.remove(days)
+                }
+                send()
+            }
+        } finally {
+            done()
+        }
     }
 
     /** The pad went to the background. */
@@ -134,12 +161,8 @@ class Analytics private constructor(context: Context) {
     ) {
         if (!active) return
         if (event != Event.APP_OPENED) ensureActiveDay()
-        val properties = JSONObject()
-            .put("distinct_id", installId)
-            .put("app", "neptype").put("platform", "android").put("surface", "companion_app").put("schema_version", 1)
-            .put("app_version", BuildConfig.VERSION_NAME).put("app_build", BuildConfig.VERSION_CODE.toString())
-            .put("is_test", isTest)
-            .put("\$process_person_profile", false).put("\$geoip_disable", true).put("\$ip", "")
+        val item = item(event, Instant.now())
+        val properties = item.getJSONObject("properties")
         mode?.let { properties.put("mode", it.raw) }
         choice?.let { properties.put("choice_kind", it.raw) }
         rank?.let { properties.put("choice_rank", it.raw) }
@@ -148,15 +171,27 @@ class Analytics private constructor(context: Context) {
         keyboardEnabled?.let { properties.put("keyboard_enabled", it) }
         for ((key, value) in measurements) if (key in MEASUREMENTS && value in 0..1_000_000_000) properties.put(key, value)
         if (latencyBucket in LATENCY) properties.put("latency_bucket", latencyBucket)
-        val item = JSONObject().put("event", event.raw).put("properties", properties)
-            .put("timestamp", java.time.Instant.now().toString())
-        worker.execute {
-            val queue = readQueue()
-            queue.put(item)
-            while (queue.length() > MAX_QUEUE) queue.remove(0)
-            writeQueue(queue)
-            if (queue.length() >= 20) send()
-        }
+        worker.execute { if (enqueue(item) >= 20) send() }
+    }
+
+    /** An event with only the properties every event carries. */
+    private fun item(event: Event, at: Instant, surface: String = "companion_app"): JSONObject = JSONObject()
+        .put("event", event.raw)
+        .put("timestamp", at.toString())
+        .put("properties", JSONObject()
+            .put("distinct_id", installId)
+            .put("app", "neptype").put("platform", "android").put("surface", surface).put("schema_version", 1)
+            .put("app_version", BuildConfig.VERSION_NAME).put("app_build", BuildConfig.VERSION_CODE.toString())
+            .put("is_test", isTest)
+            .put("\$process_person_profile", false).put("\$geoip_disable", true).put("\$ip", ""))
+
+    /** Adds to the queue on the worker thread and returns its length. */
+    private fun enqueue(item: JSONObject): Int {
+        val queue = readQueue()
+        queue.put(item)
+        while (queue.length() > MAX_QUEUE) queue.remove(0)
+        writeQueue(queue)
+        return queue.length()
     }
 
     private fun flush() = worker.execute { send() }
@@ -236,7 +271,7 @@ class Analytics private constructor(context: Context) {
 
     /** A random ID for this installation, so events from one phone group together. */
     private val installId: String
-        get() = prefs.getString(INSTALL_ID, null) ?: UUID.randomUUID().toString().also {
+        @Synchronized get() = prefs.getString(INSTALL_ID, null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString(INSTALL_ID, it).apply()
         }
 

@@ -7,15 +7,19 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "Updated November 6, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
+          "Updated December 14, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
         ],
         [
           "Your typing",
           "NepType converts text on your device. We do not send your typed text, converted output, spelling suggestions or clipboard contents to our analytics provider. You do not need an account to type."
         ],
         [
+          "Reports you send",
+          "If NepType gives a wrong word, you can choose to send us a report. Nothing is sent until you press Send. The report contains what the form shows: the word you typed, what NepType gave and, if you add them, the right word, your sentence and a comment. It also includes the platform, typing mode, app version when known, and the time. We do not store your name, account, IP address or a device identifier with it. Reports are kept in private storage at Netlify, which hosts this website, and in a private project on GitHub that the public cannot see. We use them only to fix and improve NepType. They are not linked to you, so please leave out names and private details."
+        ],
+        [
           "The iPhone and iPad keyboard",
-          "The keyboard extension works offline, has no analytics and does not require Full Access. It processes text locally when you use NepType in another app."
+          "The keyboard extension works offline, has no analytics code and does not require Full Access. It processes text locally when you use NepType in another app. If you allow Full Access, it notes on your device which days you used it. The app can send those dates as described under Optional app analytics."
         ],
         [
           "The iPhone and iPad companion app",
@@ -24,6 +28,10 @@ export const legalPages = {
         [
           "Optional app analytics",
           "The companion app uses PostHog to understand which features people use and to find performance problems. Analytics is enabled by default. You can turn off “Share anonymous usage analytics” in Help. The keyboard extension remains offline regardless of this setting."
+        ],
+        [
+          "",
+          "App analytics also counts the days the NepType keyboard was used on iPhone, iPad and Android. The keyboard notes only the date, and the app sends it with the random installation identifier. Nothing is noted about what you typed, how much, at what time or in which app. Turning analytics off deletes dates that have not been sent."
         ],
         [
           "",
@@ -98,15 +106,19 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "अद्यावधिक: ६ नोभेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
+          "अद्यावधिक: १४ डिसेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
         ],
         [
           "तपाईंको लेखाइ",
           "NepType ले पाठ तपाईंको उपकरणमै रूपान्तरण गर्छ। लेखेको पाठ, तयार पाठ, हिज्जे सुझाव र क्लिपबोर्डका सामग्री एनालिटिक्समा पठाउँदैनौँ। टाइप गर्न खाता चाहिँदैन।"
         ],
         [
+          "तपाईंले पठाएका रिपोर्ट",
+          "NepType ले शब्द नमिलाए तपाईं चाहनुभयो भने रिपोर्ट पठाउन सक्नुहुन्छ। “पठाउनुहोस्” नथिचेसम्म केही पठाइँदैन। रिपोर्टमा फारममा देखिएको कुरा हुन्छ: तपाईंले लेखेको शब्द, NepType ले दिएको शब्द र तपाईंले थपेमा सही शब्द, वाक्य र टिप्पणी। प्लेटफर्म, लेखाइको मोड, थाहा भएमा एपको संस्करण र समय पनि राखिन्छ। नाम, खाता, IP ठेगाना वा उपकरणको परिचायक राख्दैनौँ। रिपोर्ट यो वेबसाइट चलाउने Netlify को निजी भण्डारमा र GitHub को निजी परियोजनामा रहन्छ, जुन अरूले देख्न सक्दैनन्। यसलाई NepType सुधार्न मात्र प्रयोग गर्छौँ। रिपोर्ट तपाईंसँग जोडिँदैन, त्यसैले नाम र निजी विवरण नलेख्नुहोस्।"
+        ],
+        [
           "iPhone र iPad किबोर्ड",
-          "किबोर्ड एक्सटेन्सन अफलाइन चल्छ, यसमा एनालिटिक्स छैन र Full Access चाहिँदैन। अन्य एपमा NepType चलाउँदा पाठ उपकरणमै प्रशोधन हुन्छ।"
+          "किबोर्ड एक्सटेन्सन अफलाइन चल्छ, यसमा एनालिटिक्सको कोड छैन र Full Access चाहिँदैन। अन्य एपमा NepType चलाउँदा पाठ उपकरणमै प्रशोधन हुन्छ। Full Access दिनुभएको छ भने किबोर्ड कुन दिन चलाइयो भन्ने मिति मात्र उपकरणमा टिपिन्छ। एपले ती मिति तल “एपको वैकल्पिक एनालिटिक्स” मा बताएअनुसार पठाउन सक्छ।"
         ],
         [
           "iPhone र iPad को मुख्य एप",
@@ -115,6 +127,10 @@ export const legalPages = {
         [
           "एपको वैकल्पिक एनालिटिक्स",
           "मुख्य एपले कुन सुविधा प्रयोग हुन्छन् र कार्यसम्पादनमा कहाँ समस्या छ भन्ने बुझ्न PostHog प्रयोग गर्छ। एनालिटिक्स सुरुमा सक्रिय हुन्छ। Help मा “Share anonymous usage analytics” बन्द गर्न सक्नुहुन्छ। यो सेटिङ जस्तो भए पनि किबोर्ड एक्सटेन्सन अफलाइन नै रहन्छ।"
+        ],
+        [
+          "",
+          "iPhone, iPad र Android मा NepType किबोर्ड कुन कुन दिन चलाइयो भन्ने पनि गनिन्छ। किबोर्डले मिति मात्र टिप्छ र एपले त्यो मिति अनियमित इन्स्टलेसन परिचायकसँग पठाउँछ। के लेखियो, कति लेखियो, कति बजे वा कुन एपमा लेखियो भन्ने टिपिँदैन। एनालिटिक्स बन्द गर्दा पठाउन बाँकी मिति मेटिन्छन्।"
         ],
         [
           "",

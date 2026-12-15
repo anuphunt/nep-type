@@ -4,7 +4,8 @@ import PostHog
 import MetricKit
 #endif
 
-/// Companion-app events only. This file is never compiled into the keyboard extension.
+/// Companion-app events only. This file is never compiled into the keyboard extension, which
+/// only notes the days it was used (KeyboardDays); the app sends those dates from here.
 /// Call sites accept enums, never text, candidates, clipboard values or host context.
 final class AppAnalytics {
     enum Event: String, CaseIterable {
@@ -36,6 +37,8 @@ final class AppAnalytics {
         case setupResumeAccepted = "neptype_ios_setup_resume_accepted"
         case keyboardStatus = "neptype_ios_keyboard_status"
         case wordsTyped = "neptype_ios_words_typed"
+        /// One per phone and UTC day. Named apart from the app's events so it never counts as an app open.
+        case keyboardDay = "neptype_keyboard_day"
     }
     enum Mode: String { case mixed = "nepali_en", allNepali = "all_nepali" }
     enum Choice: String { case original, suggestion }
@@ -59,22 +62,25 @@ final class AppAnalytics {
     private static let pendingWordsKey = "neptype.analytics.pendingWords"
     private let defaults: UserDefaults
     private let now: () -> Date
-    private var send: ((String, [String: Any]) -> Void)?
+    private let keyboardDays: KeyboardDays
+    private var send: ((String, [String: Any], Date?) -> Void)?
     private var sdkStarted = false
     private var activityDay: Int?
     private var padDay: Int?
     private var conversionCount = 0
 
     init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
-         send: ((String, [String: Any]) -> Void)? = nil) {
+         keyboardDays: KeyboardDays = KeyboardDays(), send: ((String, [String: Any], Date?) -> Void)? = nil) {
         self.defaults = defaults
         self.now = now
+        self.keyboardDays = keyboardDays
         self.send = send
     }
 
     var isEnabled: Bool { defaults.object(forKey: Self.preferenceKey) as? Bool ?? true }
 
     func start() {
+        if !isEnabled { keyboardDays.setEnabled(false) }
         guard isEnabled, !sdkStarted else { return }
         #if !NEPTYPE_CONTAINER_TEST
         guard let key = Bundle.main.object(forInfoDictionaryKey: "NepTypePostHogKey") as? String,
@@ -103,13 +109,14 @@ final class AppAnalytics {
         PostHogSDK.shared.setup(config)
         PostHogSDK.shared.optIn()
         sdkStarted = true
-        send = { PostHogSDK.shared.capture($0, properties: $1) }
+        send = { PostHogSDK.shared.capture($0, properties: $1, timestamp: $2) }
         AppHealthMonitor.shared.start()
         #endif
     }
 
     func setEnabled(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.preferenceKey)
+        keyboardDays.setEnabled(enabled)
         if !enabled { defaults.removeObject(forKey: Self.pendingWordsKey) }
         activityDay = nil
         padDay = nil
@@ -134,6 +141,16 @@ final class AppAnalytics {
         padDay = nil
         capture(.appOpened)
         flushWords()
+        sendKeyboardDays()
+    }
+
+    /// Sends one event for each day the keyboard noted, dated midnight: the day and not the time.
+    private func sendKeyboardDays() {
+        guard isEnabled, send != nil else { return }
+        let days = keyboardDays.waiting
+        guard !days.isEmpty else { return }
+        for day in days { capture(.keyboardDay, at: Date(timeIntervalSince1970: Double(day) * 86_400)) }
+        keyboardDays.remove(days)
     }
 
     /// Counts one finished word in the typing pad. Only the number is kept; never the word.
@@ -174,11 +191,11 @@ final class AppAnalytics {
         capture(.keyboardStatus, keyboardEnabled: enabled)
     }
 
-    func capture(_ event: Event, mode: Mode? = nil, choice: Choice? = nil, rank: ChoiceRank? = nil, changed: Bool? = nil, origin: ContentOrigin? = nil, source: AcquisitionSource? = nil, keyboardEnabled: Bool? = nil, measurements: [String:Int] = [:], latencyBucket: String? = nil) {
+    func capture(_ event: Event, mode: Mode? = nil, choice: Choice? = nil, rank: ChoiceRank? = nil, changed: Bool? = nil, origin: ContentOrigin? = nil, source: AcquisitionSource? = nil, keyboardEnabled: Bool? = nil, measurements: [String:Int] = [:], latencyBucket: String? = nil, at date: Date? = nil) {
         guard isEnabled, let send else { return }
-        if event != .appOpened { ensureActiveDay() }
+        if event != .appOpened, event != .keyboardDay { ensureActiveDay() }
         var properties: [String: Any] = [
-            "app": "neptype", "platform": "ios", "surface": "companion_app", "schema_version": 1,
+            "app": "neptype", "platform": "ios", "surface": Self.surface(event), "schema_version": 1,
             "app_version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
             "app_build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
         ]
@@ -196,8 +213,9 @@ final class AppAnalytics {
         if let keyboardEnabled { properties["keyboard_enabled"] = keyboardEnabled }
         for (key,value) in measurements where Self.measurementKeys.contains(key) && (0...1_000_000_000).contains(value) { properties[key] = value }
         if let latencyBucket { properties["latency_bucket"] = latencyBucket }
-        send(event.rawValue, properties)
+        send(event.rawValue, properties, date)
     }
+    private static func surface(_ event: Event?) -> String { event == .keyboardDay ? "keyboard" : "companion_app" }
     private static let measurementKeys: Set<String> = ["crash_count","hang_count","normal_exits","crash_exits","watchdog_exits","memory_exits","word_count"]
     func conversionCompleted(milliseconds: Double) {
         guard milliseconds.isFinite, milliseconds >= 0 else { return }
@@ -217,8 +235,8 @@ final class AppAnalytics {
 
     /// A second boundary strips SDK enrichment and rejects unexpected events/values before disk/network.
     static func sanitized(event: String, properties: [String: Any]) -> [String: Any]? {
-        guard Event(rawValue: event) != nil else { return nil }
-        var safe: [String: Any] = ["app": "neptype", "platform": "ios", "surface": "companion_app",
+        guard let known = Event(rawValue: event) else { return nil }
+        var safe: [String: Any] = ["app": "neptype", "platform": "ios", "surface": surface(known),
                                    "schema_version": 1, "$process_person_profile": false,
                                    "$geoip_disable": true, "$ip": ""]
         for key in ["app_version", "app_build"] {

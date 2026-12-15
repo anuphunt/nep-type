@@ -1,5 +1,6 @@
 package app.neptype.keyboard.app
 
+import app.neptype.keyboard.core.KeyboardDays
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,6 +20,21 @@ class AnalyticsTest {
             val text = file.readText()
             for (word in forbidden) assertTrue("${file.name} mentions $word", !text.contains(word, ignoreCase = true))
         }
+    }
+
+    /** The keyboard's only usage note is a list of day numbers. */
+    @Test
+    fun keyboardNotesOnlyDays() {
+        assertEquals("20801", KeyboardDays.adding(20801, ""))
+        assertEquals("20801", KeyboardDays.adding(20801, "20801"))
+        assertEquals("20801,20803", KeyboardDays.adding(20803, "20801"))
+        assertEquals(listOf(20801L), KeyboardDays.parse("namaste,20801,"))
+        val full = (1L..KeyboardDays.LIMIT).joinToString(",")
+        assertEquals((2L..KeyboardDays.LIMIT + 1).toList(), KeyboardDays.parse(KeyboardDays.adding(KeyboardDays.LIMIT + 1L, full)))
+        // The keyboard passes nothing to the note: no text, app or time of day.
+        val service = File("src/main/java/app/neptype/keyboard/ime/NepTypeInputMethodService.kt").readText()
+        assertEquals(1, Regex("keyboardDays\\.").findAll(service).count())
+        assertTrue(service.contains("keyboardDays.note()"))
     }
 
     @Test

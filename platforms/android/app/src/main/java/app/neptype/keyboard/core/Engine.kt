@@ -182,6 +182,7 @@ class InputSession {
     var language = TypingLanguage.NEPALI; private set
     var candidates: List<String> = emptyList(); private set
     var markedText = ""; private set
+    var composingText = ""; private set
     /** Roman letters after the caret; zero unless a finished word was taken up again. */
     var tail = 0; private set
     /** True while the word continues a Nepali word that was already in the text. */
@@ -201,6 +202,7 @@ class InputSession {
         language = TypingLanguage.ofMode(RustEngine.int(state["mode"]))
         candidates = RustEngine.strings(r["candidates"])
         markedText = r["markedText"] as String
+        composingText = r["composingText"] as String
         return RustEngine.obj(RustEngine.list(r["trace"]).first())
     }
     /** A copy that changes on its own, for going back to this point. */
@@ -208,10 +210,22 @@ class InputSession {
         val from = this
         return InputSession().apply {
             payload = from.payload; roman = from.roman; context = from.context; selection = from.selection; language = from.language
-            candidates = from.candidates; markedText = from.markedText; tail = from.tail; continuesNepali = from.continuesNepali
+            candidates = from.candidates; markedText = from.markedText; composingText = from.composingText; tail = from.tail; continuesNepali = from.continuesNepali
         }
     }
-    fun append(text: String) = change(mapOf("op" to "append", "text" to text))["accepted"] as Boolean
+    /** [enabled] is the saved choice; without one the typing mode decides. */
+    fun digitKeys(before: String, clippedBefore: Boolean, enabled: Boolean?): String =
+        RustEngine.query(mapOf("op" to "digitKeys", "state" to payload, "before" to before,
+            "clippedBefore" to clippedBefore, "enabled" to enabled)) as String
+
+    companion object {
+        /** Whether 0–9 types Nepali digits in [language] before a choice is saved. */
+        fun nepaliDigitsDefault(language: TypingLanguage) =
+            RustEngine.query(mapOf("op" to "nepaliDigitsDefault", "mode" to language.mode)) as Boolean
+    }
+
+    fun append(text: String, localizeDigit: Boolean = false) =
+        change(mapOf("op" to "append", "text" to text, "localizeDigit" to localizeDigit))["accepted"] as Boolean
     /**
      * Continues a word already in the text, with the caret between [before] and [after].
      * [typed] is the Roman typed for it, if known.

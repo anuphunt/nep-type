@@ -541,7 +541,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         padTextSize = preferredPadTextSize()
         applyPadFonts()
         copyButton = copyIcon(action: #selector(copyOutput(_:)), label: "Copy text", id: "copy-output")
-        let resultPanel = editorPanel(resultScroll, heading: "नेपाली", action: copyButton, primary: true)
+        let wrongWord = button("Wrong word?", action: #selector(reportWrongWord(_:)), id: "wrong-word")
+        wrongWord.image = NSImage(systemSymbolName: "flag", accessibilityDescription: nil)
+        wrongWord.imagePosition = .imageLeading
+        wrongWord.isBordered = false
+        wrongWord.font = NSFont.systemFont(ofSize: 12)
+        wrongWord.contentTintColor = ink
+        wrongWord.toolTip = "Opens a form in your browser with this word filled in. Nothing is sent until you press Send there."
+        wrongWord.setAccessibilityHelp(wrongWord.toolTip)
+        let resultPanel = editorPanel(resultScroll, heading: "नेपाली", action: stack([wrongWord, copyButton], vertical: false, spacing: 12), primary: true)
         resultPanel.heightAnchor.constraint(greaterThanOrEqualToConstant: 128).isActive = true
         resultPanel.setContentHuggingPriority(.defaultLow, for: .vertical)
 
@@ -638,6 +646,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         statusLanguageItem = current
         let settings = menu.addItem(withTitle: "Typing settings…", action: #selector(settingsAction(_:)), keyEquivalent: "")
         settings.target = self
+        let report = menu.addItem(withTitle: "Report a wrong word…", action: #selector(reportWrongWord(_:)), keyEquivalent: "")
+        report.target = self
+        report.image = NSImage(systemSymbolName: "flag", accessibilityDescription: nil)
         let guide = menu.addItem(withTitle: "Getting started…", action: #selector(guideAction(_:)), keyEquivalent: "")
         guide.target = self
         if let check = updater?.makeMenuItem() { menu.addItem(check) }
@@ -1216,6 +1227,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         } else { status.stringValue = "Copy failed" }
     }
 
+    /// The word whose suggestions are shown, as the form should receive it.
+    func wordToReport() -> WordReport {
+        guard let active, let shown = output.mappedWords.first(where: { $0.source == active }) else { return WordReport() }
+        return WordReport(typed: active.text, gave: (output.string as NSString).substring(with: shown.outputRange), choices: choices,
+                          sentence: WordReport.sentence(in: output.string, around: shown.outputRange))
+    }
+    @objc func reportWrongWord(_ sender: Any?) { wordToReport().open(language: composer.state.language) }
+
     @objc func exampleAction(_ sender: NSButton) {
         let examples = ["namaste, tapai sanchai hunuhuncha?", "ma office janchu", "bholi meeting pachi bhetau"]
         composer.setSource(examples[sender.tag])
@@ -1248,6 +1267,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         input.setSelectedRange(NSRange(location: (input.string as NSString).length, length: 0))
         textDidChange(Notification(name: NSText.didChangeNotification, object: input))
         check("typing_updates_preview", output.string == "म office जान्छु")
+        let report = wordToReport(), reportLink = report.link(language: .nepali, version: "1.2").absoluteString
+        check("report_has_word_at_caret", report.typed == "janchu" && report.gave == "जान्छु" && report.choices.count > 1 && report.sentence == "म office जान्छु")
+        check("report_word_stays_behind_hash", reportLink.hasPrefix("https://neptype.com/report/#platform=mac&mode=mixed&version=1.2&typed=janchu&gave=%E0") && reportLink.filter { $0 == "#" }.count == 1)
+        check("report_in_menu_bar", statusItem?.menu?.items.contains { $0.action == #selector(reportWrongWord(_:)) && $0.target === self } == true)
+        let twoSentences = "पहिलो कुरा। हामी झर्न हेर्न जाने। गोप्य कुरा"
+        check("report_offers_only_its_sentence", WordReport.sentence(in: twoSentences, around: (twoSentences as NSString).range(of: "झर्न")) == "हामी झर्न हेर्न जाने")
         shortcutSmokeChecks(check: check)
         check("copy_enabled_for_output", copyButton.isEnabled)
         check("guide_available", NSApp.mainMenu?.items.first?.submenu?.items.contains { $0.action == #selector(guideAction(_:)) } == true)

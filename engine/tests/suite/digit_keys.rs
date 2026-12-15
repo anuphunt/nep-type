@@ -1,0 +1,153 @@
+use neptype_engine::{core::Session, dispatch};
+use serde_json::json;
+
+const ASCII: &str = "0123456789";
+const NEPALI: &str = "०१२३४५६७८९";
+
+#[test]
+fn digit_layout_uses_mode_field_preference_and_composition() {
+    for mode in [0, 1, 2] {
+        let mut session = Session { mode, ..Session::default() };
+        assert_eq!(session.digit_keys("", false, false, false), ASCII);
+        assert_eq!(session.digit_keys("", true, true, false), ASCII);
+        let expected = if mode == 1 { ASCII } else { NEPALI };
+        assert_eq!(session.digit_keys("", true, false, false), expected);
+        for roman in [".", ":", "+", "-", "(717)"] {
+            session.roman = roman.into();
+            assert_eq!(session.digit_keys("३.", true, false, false), expected);
+        }
+        for roman in ["ram", "covid", "ram123@", "`123"] {
+            session.roman = roman.into();
+            assert_eq!(session.digit_keys(roman, true, false, false), ASCII);
+        }
+        session.roman.clear();
+        assert_eq!(session.digit_keys("email123@", true, false, false), ASCII);
+        assert_eq!(session.digit_keys("`a value ", true, false, false), ASCII);
+        assert_eq!(session.digit_keys("`a value` ", true, false, false), expected);
+    }
+    let mut code = Session { code_before_token: true, ..Session::default() };
+    assert_eq!(code.digit_keys("", true, false, true), ASCII);
+    code.append("`");
+    assert_eq!(code.digit_keys("`previous `", true, false, false), NEPALI);
+}
+
+// Replay digit taps and the Android append-or-commit path against the same
+// sessions that the keyboard uses. This does not emulate an InputConnection.
+fn replay(input: &str, enabled: bool, mode: u8, literal_field: bool) -> String {
+    let mut session = Session { mode, ..Session::default() };
+    let mut committed = String::new();
+    for key in input.chars() {
+        let mut localize = false;
+        if key.is_ascii_digit() {
+            let before = format!("{committed}{}", session.roman);
+            let layout = dispatch(&json!({
+                "op": "digitKeys", "state": session, "before": before,
+                "enabled": enabled, "literalField": literal_field,
+            })).unwrap();
+            localize = layout.as_str().unwrap() == NEPALI;
+        }
+        let reply = dispatch(&json!({
+            "op": "session", "state": session, "actions": [{
+                "op": "append", "text": key.to_string(), "localizeDigit": localize,
+            }],
+        })).unwrap();
+        if !literal_field && reply["trace"][0]["accepted"] == true {
+            session = serde_json::from_value(reply["state"].clone()).unwrap();
+        } else {
+            if let Some(word) = session.commit(key == ' ', key == ' ') {
+                committed.push_str(&word);
+            }
+            committed.push(key);
+        }
+    }
+    committed.push_str(&session.commit(false, false).unwrap_or_default());
+    committed
+}
+
+#[test]
+fn digit_taps_keep_literal_text_and_localize_numeric_sequences() {
+    for mode in [0, 2] {
+        for text in ["ram123@example.com", "covid19", "`ram1 ghar`", "`3.5 and 42`",
+                     "123ram@example.com", "5kg", "4G", "2nd", "3baje", "123@example.com"] {
+            assert_eq!(replay(text, true, mode, false), text);
+            assert_eq!(replay(text, false, mode, false), text);
+        }
+        for (typed, localized) in [
+            ("3.5", "३.५"), ("10:30", "१०:३०"),
+            ("+1 (717) 555-0100", "+१ (७१७) ५५५-०१००"),
+            ("3 baje", "३ बजे"), ("`42` 7", "`42` ७"),
+            ("`unfinished 3\n5", "`unfinished 3\n५"),
+        ] {
+            assert_eq!(replay(typed, true, mode, false), localized, "{typed}");
+        }
+        assert_eq!(replay("3 baje", false, mode, false), "3 बजे");
+    }
+    let text = "ram123@example.com 3.5 10:30 +1 (717) 555-0100";
+    assert_eq!(replay(text, true, 1, false), text);
+    assert_eq!(replay(text, true, 0, true), text);
+    assert_eq!(replay(text, true, 2, true), text);
+}
+
+#[test]
+fn digits_stay_localized_next_to_common_symbols() {
+    for mode in [0, 2] {
+        for (typed, localized) in [
+            ("2083/08/29", "२०८३/०८/२९"),
+            ("50%", "५०%"),
+            ("5?", "५?"),
+            ("$50", "$५०"),
+        ] {
+            assert_eq!(replay(typed, true, mode, false), localized, "{typed}");
+            assert_eq!(replay(typed, false, mode, false), typed);
+            assert_eq!(replay(typed, true, 1, false), typed);
+            assert_eq!(replay(typed, true, mode, true), typed);
+        }
+    }
+}
+
+#[test]
+fn a_clipped_line_does_not_treat_a_lone_visible_closer_as_an_opener() {
+    let session = Session::default();
+    assert_eq!(session.digit_keys("clipped code` ", true, false, true), NEPALI);
+    assert_eq!(session.digit_keys("clipped\n`new code ", true, false, true), ASCII);
+    assert_eq!(session.digit_keys("`old line\n", true, false, false), NEPALI);
+}
+
+#[test]
+fn only_the_active_numeric_composition_is_provisional() {
+    let mut session = Session::default();
+    assert!(session.append_key("5", true));
+    assert_eq!(session.roman, "5");
+    assert_eq!(session.composing_text(), "५");
+    assert!(session.append("k"));
+    assert_eq!(session.composing_text(), "5k");
+    assert!(session.backspace());
+    assert_eq!(session.composing_text(), "५");
+    assert_eq!(session.commit(false, false).as_deref(), Some("५"));
+    // Old text (including pasted text) is not part of the next composition.
+    assert!(session.append("g"));
+    assert_eq!(session.composing_text(), "g");
+    session.reset();
+    assert!(session.append_key("2", true));
+    assert!(session.backspace());
+    assert!(session.append("3"));
+    assert_eq!(session.composing_text(), "3");
+}
+
+#[test]
+fn without_a_saved_choice_only_all_nepali_types_nepali_digits() {
+    for (mode, default, keys) in [(0, false, ASCII), (1, false, ASCII), (2, true, NEPALI)] {
+        assert_eq!(dispatch(&json!({"op": "nepaliDigitsDefault", "mode": mode})).unwrap(), json!(default));
+        let state = Session { mode, ..Session::default() };
+        let layout = |extra: serde_json::Value| {
+            let mut request = json!({"op": "digitKeys", "state": state, "before": ""});
+            request.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            dispatch(&request).unwrap()
+        };
+        assert_eq!(layout(json!({})), json!(keys), "mode {mode}");
+        assert_eq!(layout(json!({"enabled": null})), json!(keys), "mode {mode}");
+        // A saved choice wins over the mode, except that English always keeps 0–9.
+        assert_eq!(layout(json!({"enabled": true})), json!(if mode == 1 { ASCII } else { NEPALI }));
+        assert_eq!(layout(json!({"enabled": false})), json!(ASCII));
+    }
+}

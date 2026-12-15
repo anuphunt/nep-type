@@ -4,8 +4,32 @@ import UIKit
 /// in the suggestion bar is tapped. Tapping one chooses it.
 final class CandidatePanel: UIView {
     var onChoose: (String) -> Void = { _ in }
+    var onReport: () -> Void = {}
     private let scroll = UIScrollView()
     private var buttons: [UIButton] = []
+    /// The last row, for a word none of these gets right.
+    private lazy var report: UIButton = {
+        var style = UIButton.Configuration.plain()
+        style.image = UIImage(systemName: "flag", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14))
+        style.imagePadding = 8
+        style.baseForegroundColor = KeyboardColors.text
+        var title = AttributedString("Wrong word? Tell us")
+        title.font = .systemFont(ofSize: 15)
+        var nepali = AttributedString("   शब्द मिलेन?")
+        nepali.font = .systemFont(ofSize: 15)
+        nepali.foregroundColor = KeyboardColors.secondaryText
+        style.attributedTitle = title + nepali
+        let button = UIButton(configuration: style)
+        button.contentHorizontalAlignment = .leading
+        button.accessibilityLabel = "Wrong word? Tell us"
+        button.accessibilityIdentifier = "report-word"
+        button.addAction(UIAction { [weak self] _ in self?.onReport() }, for: .touchUpInside)
+        let line = UIView(frame: CGRect(x: 0, y: 0, width: button.bounds.width, height: 1))
+        line.autoresizingMask = [.flexibleWidth]
+        line.backgroundColor = KeyboardColors.divider
+        button.addSubview(line)
+        return button
+    }()
     private(set) var values: [String] = []
 
     override init(frame: CGRect) {
@@ -14,13 +38,18 @@ final class CandidatePanel: UIView {
         accessibilityIdentifier = "all-suggestions"
         scroll.alwaysBounceVertical = true
         scroll.contentInsetAdjustmentBehavior = .never
+        scroll.hideEdgeBlur()
         addSubview(scroll)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// `values` in the order shown; `selected` is what Space would insert; `original` is the Roman spelling.
     /// `completions` gives each whole word offered for unfinished letters, and the part of it typed already.
-    func show(_ values: [String], selected: String, original: String, completions: [String: String] = [:]) {
+    func show(_ values: [String], selected: String, original: String, completions: [String: String] = [:], reports: Bool = false) {
+        if reports != (report.superview != nil) {
+            if reports { scroll.addSubview(report) } else { report.removeFromSuperview() }
+            setNeedsLayout()
+        }
         if values != self.values {
             self.values = values
             buttons.forEach { $0.removeFromSuperview() }
@@ -71,6 +100,20 @@ final class CandidatePanel: UIView {
             button.frame = CGRect(x: x, y: y, width: width, height: height)
             x += width + gap
         }
-        scroll.contentSize = CGSize(width: bounds.width, height: y + height + margin)
+        y += height + margin
+        if report.superview != nil {
+            report.frame = CGRect(x: 0, y: y, width: bounds.width, height: height)
+            y += height
+        }
+        scroll.contentSize = CGSize(width: bounds.width, height: y)
+    }
+}
+
+extension UIScrollView {
+    /// iOS 26 blurs the edges of scrolling views, and the first row here sits right at the top.
+    func hideEdgeBlur() {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { topEdgeEffect.isHidden = true; bottomEdgeEffect.isHidden = true }
+        #endif
     }
 }

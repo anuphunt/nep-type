@@ -160,24 +160,28 @@ impl<'a> Model<'a> {
             at = (at + 1) % self.slots;
         }
     }
+    /// What backing off from each context, longest first, costs in total so far. The same
+    /// for every unit that follows `context`.
+    fn penalties(&self, context: &[u16; CONTEXT]) -> [i32; CONTEXT + 2] {
+        let mut out = [0i32; CONTEXT + 2];
+        for skip in (CONTEXT + 1 - self.order)..=CONTEXT {
+            let bow = if skip < CONTEXT { self.lookup(&context[skip..]).map_or(NO_VALUE, |(_, b)| b) } else { NO_VALUE };
+            out[skip + 1] = out[skip] + if bow == NO_VALUE { 0 } else { bow as i32 };
+        }
+        out
+    }
     /// How likely `unit` is after `context`, backing off to shorter contexts.
-    fn unit_score(&self, context: &[u16; CONTEXT], unit: u16) -> i32 {
+    fn unit_score(&self, context: &[u16; CONTEXT], penalties: &[i32; CONTEXT + 2], unit: u16) -> i32 {
         let mut gram = [0u16; CONTEXT + 1];
-        let mut penalty = 0i32;
         for skip in (CONTEXT + 1 - self.order)..=CONTEXT {
             let n = CONTEXT - skip;
             gram[..n].copy_from_slice(&context[skip..]);
             gram[n] = unit;
             if let Some((p, _)) = self.lookup(&gram[..=n]).filter(|(p, _)| *p != NO_VALUE) {
-                return penalty + p as i32;
-            }
-            if n > 0 {
-                if let Some((_, bow)) = self.lookup(&gram[..n]).filter(|(_, b)| *b != NO_VALUE) {
-                    penalty += bow as i32;
-                }
+                return penalties[skip] + p as i32;
             }
         }
-        penalty + UNSEEN
+        penalties[CONTEXT + 1] + UNSEEN
     }
     /// The most likely Nepali spellings of the lowercase Roman `word`, best first, with
     /// their scores. `allow(text, complete)` can reject a partial or finished spelling.
@@ -206,6 +210,7 @@ impl<'a> Model<'a> {
                 }
             }
             for path in kept {
+                let penalties = self.penalties(&path.context);
                 for size in 1..=MAX_ROMAN.min(n - i) {
                     let Some(units) = self.by_roman.get(&letters[i..i + size]) else { continue };
                     for &unit in units {
@@ -219,7 +224,7 @@ impl<'a> Model<'a> {
                         let mut context = path.context;
                         context.rotate_left(1);
                         context[CONTEXT - 1] = unit;
-                        beams[i + size].push(Path { score: path.score + self.unit_score(&path.context, unit), context, out });
+                        beams[i + size].push(Path { score: path.score + self.unit_score(&path.context, &penalties, unit), context, out });
                     }
                 }
             }
@@ -229,7 +234,7 @@ impl<'a> Model<'a> {
             if path.out.is_empty() || !allow(&path.out, true) {
                 continue;
             }
-            let score = path.score + self.unit_score(&path.context, EOS);
+            let score = path.score + self.unit_score(&path.context, &self.penalties(&path.context), EOS);
             match finished.iter_mut().find(|(_, out)| *out == path.out) {
                 Some(entry) => entry.0 = entry.0.max(score),
                 None => finished.push((score, path.out)),

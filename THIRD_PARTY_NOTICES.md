@@ -101,3 +101,13 @@ SOFTWARE.
 WinSparkle's own license file also carries the OpenSSL Project acknowledgement:
 "This product includes software developed by the OpenSSL Project for use in the
 OpenSSL Toolkit (http://www.openssl.org/)."
+
+## Google Play In-App Review (Android rating card)
+
+The Android app includes `com.google.android.play:review` 2.0.2 and the Google
+Play services and AndroidX libraries it depends on, to show Google Play's rating
+card. Gradle downloads them from Google's Maven repository; they are not in this
+repository. The review library is distributed under the
+[Play Core Software Development Kit Terms of Service](https://developer.android.com/guide/playcore/license),
+which allow it to be distributed only inside an app and not modified. It is not
+covered by NepType's MIT license.

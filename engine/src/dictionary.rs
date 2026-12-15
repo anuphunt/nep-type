@@ -241,45 +241,33 @@ impl Dictionaries {
         }
         false
     }
-    /// The trusted list's body: every line after the header.
-    fn trusted_body() -> &'static [u8] {
-        let data = TRUSTED.as_bytes();
-        let start = if data.first() == Some(&b'#') {
-            data.iter().position(|b| *b == b'\n').map_or(data.len(), |i| i + 1)
-        } else {
-            0
-        };
-        &data[start..]
+    /// Where each trusted line starts, so a search never has to look for line breaks.
+    fn trusted_lines() -> &'static [u32] {
+        static LINES: OnceLock<Vec<u32>> = OnceLock::new();
+        LINES.get_or_init(|| {
+            let mut at = 0;
+            let mut lines = Vec::new();
+            for line in TRUSTED.split_inclusive('\n') {
+                if !(at == 0 && line.starts_with('#')) {
+                    lines.push(at as u32);
+                }
+                at += line.len();
+            }
+            lines.shrink_to_fit();
+            lines
+        })
     }
     /// The first trusted line whose word is not before `target`, as (word, count).
     fn trusted_from(target: &[u8]) -> Option<(&'static [u8], u32)> {
-        let data = Self::trusted_body();
-        let line_at = |mut at: usize| {
-            while at > 0 && data[at - 1] != b'\n' {
-                at -= 1;
-            }
-            let end = data[at..].iter().position(|b| *b == b'\n').map_or(data.len(), |i| at + i);
-            (at, end)
+        let lines = Self::trusted_lines();
+        let word_at = |start: u32| {
+            let line = &TRUSTED.as_bytes()[start as usize..];
+            &line[..line.iter().position(|b| matches!(b, b'\t' | b'\n')).unwrap_or(line.len())]
         };
-        let (mut low, mut high) = (0, data.len());
-        // Find the first line whose word is >= target.
-        while low < high {
-            let (start, end) = line_at((low + high) / 2);
-            let word = data[start..end].split(|b| *b == b'\t').next().unwrap_or(&[]);
-            if word < target {
-                low = end + 1;
-            } else {
-                high = start;
-            }
-        }
-        if low >= data.len() {
-            return None;
-        }
-        let (start, end) = line_at(low);
-        let mut parts = data[start..end].split(|b| *b == b'\t');
-        let word = parts.next()?;
-        let count = std::str::from_utf8(parts.next()?).ok()?.parse().ok()?;
-        Some((word, count))
+        let start = *lines.get(lines.partition_point(|&start| word_at(start) < target))?;
+        let line = TRUSTED[start as usize..].lines().next()?;
+        let (word, rest) = line.split_once('\t')?;
+        Some((word.as_bytes(), rest.split('\t').next()?.parse().ok()?))
     }
     /// Whether `key` is a common English word, as opposed to a rare word, a name or a
     /// Nepali-looking word that the larger English list also contains.
@@ -321,7 +309,7 @@ impl Dictionaries {
     pub fn starting_with(&self, prefix: &str) -> Vec<(&str, u32)> {
         let mut out = Vec::new();
         if let Some((first, _)) = Self::trusted_from(prefix.as_bytes()) {
-            let body = Self::trusted_body();
+            let body = TRUSTED.as_bytes();
             let at = first.as_ptr() as usize - body.as_ptr() as usize;
             for line in body[at..].split(|b| *b == b'\n').take_while(|l| l.starts_with(prefix.as_bytes())) {
                 let Some((word, count)) = std::str::from_utf8(line).ok().and_then(|l| l.split_once('\t')) else { break };

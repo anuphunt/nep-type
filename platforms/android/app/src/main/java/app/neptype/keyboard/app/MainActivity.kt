@@ -1,6 +1,7 @@
 package app.neptype.keyboard.app
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -36,6 +37,7 @@ import app.neptype.keyboard.R
 import app.neptype.keyboard.core.Composer
 import app.neptype.keyboard.core.LocalExperience
 import app.neptype.keyboard.core.TypingLanguage
+import app.neptype.keyboard.core.WordReport
 import app.neptype.keyboard.core.WordToken
 import app.neptype.keyboard.ime.ROMAN_INPUT_OPTION
 import app.neptype.keyboard.ui.Graphite
@@ -77,6 +79,9 @@ class MainActivity : Activity() {
     private lateinit var copy: ImageButton
     private lateinit var share: ImageButton
     private lateinit var status: TextView
+    private lateinit var wrongWord: Button
+    /** The word at the cursor, for "Wrong word?". Null when the cursor is not on a word. */
+    private var shownWord: WordReport? = null
     private lateinit var candidates: LinearLayout
     private lateinit var candidateScroll: HorizontalScrollView
     private var copyPrompt: View? = null
@@ -91,6 +96,11 @@ class MainActivity : Activity() {
     private val hint = "Type Roman Nepali, e.g. ma office janchu"
     private lateinit var analytics: Analytics
     private var lastText = ""
+    private lateinit var review: ReviewRequest
+    private lateinit var reviewMoment: ReviewMoment
+    private val askForReview = Runnable { requestReview() }
+    private val onShared = { textUsed() }
+    private var isShowing = false
     private val analyticsMode get() = if (mode.selected == 0) Analytics.Mode.MIXED else Analytics.Mode.ALL_NEPALI
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,6 +109,11 @@ class MainActivity : Activity() {
         experience = LocalExperience(prefs, File(noBackupFilesDir, "draft-v1.json"))
         keyboardSetup = KeyboardSetup(this)
         analytics = Analytics.get(this)
+        review = ReviewRequest(prefs)
+        reviewMoment = ReviewMoment(review)
+        val savedMoment = savedInstanceState?.getLongArray(REVIEW_MOMENT)
+        if (savedMoment != null) reviewMoment.restore(savedMoment) else reviewMoment.opened()
+        ShareReceiver.onShared = onShared
         points = prefs.getFloat(TEXT_SIZE, 18f).coerceIn(16f, 28f)
         buildViews()
         edgeToEdge(root)
@@ -110,8 +125,25 @@ class MainActivity : Activity() {
         if (!prefs.getBoolean(SETUP_PRESENTED, false)) root.post { showKeyboardSetup() }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (reviewMoment.returned()) main.postDelayed(askForReview, REVIEW_DELAY)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Turning the phone also stops the screen, but nobody left.
+        if (!isChangingConfigurations) reviewMoment.left()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLongArray(REVIEW_MOMENT, reviewMoment.save())
+    }
+
     override fun onResume() {
         super.onResume()
+        isShowing = true
         val size = prefs.getFloat(TEXT_SIZE, 18f).coerceIn(16f, 28f)
         if (size != points) { points = size; applyFonts() }
         // Settings can also be opened from help, with no setup guide to return to.
@@ -126,12 +158,15 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        isShowing = false
+        main.removeCallbacks(askForReview)
         flushDraft()
         analytics.backgrounded()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        if (ShareReceiver.onShared === onShared) ShareReceiver.onShared = null
         worker.shutdownNow()
     }
 
@@ -246,6 +281,24 @@ class MainActivity : Activity() {
         copy = iconButton(R.drawable.ic_copy, "Copy text") { copyText() }
         status = label("", 12f).apply { visibility = View.GONE }
         val result = panel(output, "नेपाली", horizontal(0, share, copy), status)
+        wrongWord = Button(this).apply {
+            text = "Wrong word?"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Graphite.ink)
+            stateListAnimator = null
+            minHeight = dp(44); minimumHeight = dp(44)
+            setPadding(dp(12), 0, dp(15), 0)
+            compoundDrawablePadding = dp(6)
+            val flag = getDrawable(R.drawable.ic_flag)!!.mutate().apply { setBounds(0, 0, dp(18), dp(18)) }
+            setCompoundDrawablesRelative(flag, null, null, null)
+            compoundDrawableTintList = ColorStateList.valueOf(Graphite.ink)
+            background = pressable(null, dpf(8f))
+            contentDescription = "Wrong word? Opens a report form in your browser"
+            visibility = View.GONE
+            setOnClickListener { reportWord() }
+        }
+        result.addView(wrongWord, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0f).apply { gravity = Gravity.END })
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -356,6 +409,7 @@ class MainActivity : Activity() {
     private fun textChanged() {
         if (!ready || syncing) return
         userEditedPad = true
+        textEdited()
         val text = input.text.toString()
         // A space typed right after a letter finishes a word. Only the count is kept.
         if (text.length == lastText.length + 1 && text.endsWith(" ") && text.dropLast(1).lastOrNull()?.isLetter() == true) analytics.wordFinished()
@@ -367,6 +421,7 @@ class MainActivity : Activity() {
     }
 
     private fun modeChanged() {
+        stillWorking()
         composer.setLanguage(if (mode.selected == 0) TypingLanguage.NEPALI else TypingLanguage.ALL_NEPALI)
         analytics.capture(Analytics.Event.MODE_CHANGED, mode = analyticsMode)
         scheduleDraftSave()
@@ -381,6 +436,7 @@ class MainActivity : Activity() {
         setEnabled(copy, false)
         setEnabled(share, false)
         candidates.removeAllViews()
+        shownWord = null
         status.text = null
         status.visibility = View.GONE
         val snapshot = composer.copy()
@@ -400,7 +456,10 @@ class MainActivity : Activity() {
                 val baseChoices = context?.let { snapshot.engine.contextualCandidates(it) }
                     ?: token?.let { snapshot.engine.candidates(it.text) } ?: emptyList()
                 val choices = snapshot.orderedCandidates(baseChoices, token?.text ?: "")
-                val selected = token?.let { t -> rendered.words.firstOrNull { it.source == t }?.let { result.substring(it.outputStart, it.outputEnd) } }
+                val word = token?.let { t -> rendered.words.firstOrNull { it.source == t } }
+                val selected = word?.let { result.substring(it.outputStart, it.outputEnd) }
+                val report = if (token == null || word == null || selected == null) null else WordReport(token.text, selected, choices,
+                    WordReport.sentenceAround(result, word.outputStart, word.outputEnd), state.language)
                 val elapsed = (System.nanoTime() - started) / 1_000_000.0
                 main.post {
                     if (generation != current) return@post
@@ -408,6 +467,8 @@ class MainActivity : Activity() {
                     output.text = result
                     setEnabled(copy, result.isNotEmpty())
                     setEnabled(share, result.isNotEmpty())
+                    shownWord = report
+                    wrongWord.visibility = if (result.isEmpty()) View.GONE else View.VISIBLE
                     if (token != null) showCandidates(token, choices.filter { it != token.text } + token.text, selected, baseChoices, sourceText, current)
                 }
             } catch (_: Throwable) {
@@ -437,6 +498,7 @@ class MainActivity : Activity() {
                 tag = "candidate-$index"
                 setOnClickListener {
                     if (generation != current || composer.state.source != sourceText) return@setOnClickListener
+                    stillWorking()
                     val original = value == token.text
                     analytics.capture(Analytics.Event.SUGGESTION_SELECTED, mode = analyticsMode,
                         choice = if (original) Analytics.Choice.ORIGINAL else Analytics.Choice.SUGGESTION,
@@ -470,6 +532,7 @@ class MainActivity : Activity() {
 
     private fun clearText() {
         userEditedPad = true
+        textEdited()
         syncing = true
         input.setText("")
         lastText = ""
@@ -478,7 +541,7 @@ class MainActivity : Activity() {
         val cleared = experience.clearDraft()
         syncing = false
         refresh()
-        if (!cleared) showStatus("Draft could not be deleted. Try Clear again.")
+        if (!cleared) showProblem("Draft could not be deleted. Try Clear again.")
     }
 
     private fun showStatus(text: String) {
@@ -486,10 +549,15 @@ class MainActivity : Activity() {
         status.visibility = View.VISIBLE
     }
 
+    private fun showProblem(text: String) {
+        blockReviewThisVisit()
+        showStatus(text)
+    }
+
     private fun scheduleDraftSave() {
         draftSave?.let { main.removeCallbacks(it) }
         val state = composer.state
-        val task = Runnable { if (!experience.saveDraft(state)) showStatus("Draft could not be saved. Copy text you want to keep.") }
+        val task = Runnable { if (!experience.saveDraft(state)) showProblem("Draft could not be saved. Copy text you want to keep.") }
         draftSave = task
         main.postDelayed(task, 400)
     }
@@ -500,6 +568,15 @@ class MainActivity : Activity() {
         experience.saveDraft(composer.state)
     }
 
+    /** The form opens in the browser with the word filled in. Nothing is sent until Send is pressed there. */
+    private fun reportWord() {
+        analytics.capture(Analytics.Event.FEEDBACK_OPENED)
+        review.recordProblem()
+        blockReviewThisVisit()
+        val report = shownWord ?: WordReport(language = composer.state.language)
+        if (!report.open(this)) showStatus("No browser to open the form")
+    }
+
     // MARK: Copy and share
 
     private fun copyText() {
@@ -508,6 +585,7 @@ class MainActivity : Activity() {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("NepType", text))
         analytics.capture(Analytics.Event.OUTPUT_COPIED, mode = analyticsMode,
             origin = if (userEditedPad) Analytics.Origin.EDITED else Analytics.Origin.EXAMPLE)
+        textUsed()
         if (keyboardSetup.shouldPromptAfterCopy()) showCopyPrompt()
         val current = ++copyGeneration
         copy.setImageResource(R.drawable.ic_check)
@@ -526,13 +604,50 @@ class MainActivity : Activity() {
         val text = output.text?.toString().orEmpty()
         if (!copy.isEnabled || text.isEmpty()) return
         val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
-        startActivity(Intent.createChooser(send, null))
+        val picked = PendingIntent.getBroadcast(this, 0, Intent(this, ShareReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        startActivity(Intent.createChooser(send, null, picked.intentSender))
         analytics.capture(Analytics.Event.SHARE_OPENED)
+    }
+
+    // MARK: Rating request
+
+    private fun textEdited() {
+        reviewMoment.edited()
+        main.removeCallbacks(askForReview)
+    }
+
+    private fun stillWorking() {
+        reviewMoment.stillWorking()
+        main.removeCallbacks(askForReview)
+    }
+
+    private fun textUsed() {
+        main.removeCallbacks(askForReview)
+        if (userEditedPad) reviewMoment.textUsed()
+    }
+
+    private fun blockReviewThisVisit() {
+        reviewMoment.block()
+        main.removeCallbacks(askForReview)
+    }
+
+    /** Runs once the pad has been quiet for a moment: no typing, no other prompt, still in the app. */
+    private fun requestReview() {
+        val asked = generation
+        val quiet = { isShowing && hasWindowFocus() && copyPrompt == null && generation == asked && reviewMoment.isDue }
+        if (!quiet() || !ReviewRequest.installedFromPlay(this)) return
+        ReviewRequest.showCard(this, quiet) {
+            review.recordRequest()
+            blockReviewThisVisit()
+        }
     }
 
     // MARK: Keyboard setup
 
     private fun showKeyboardSetup() {
+        stillWorking()
+        blockReviewThisVisit()
         hideKeyboard()
         hideCopyPrompt()
         // This records that the guide was shown, never that the keyboard was enabled.
@@ -557,6 +672,7 @@ class MainActivity : Activity() {
 
     private fun showCopyPrompt() {
         if (copyPrompt != null) return
+        blockReviewThisVisit()
         hideKeyboard()
         val title = label("Skip copying next time", 17f, Graphite.ink).apply {
             typeface = semibold()
@@ -593,6 +709,8 @@ class MainActivity : Activity() {
     }
 
     private fun showHelp() {
+        // Coming back from this app's own screens is not coming back from using the text.
+        stillWorking()
         hideKeyboard()
         analytics.capture(Analytics.Event.HELP_OPENED)
         @Suppress("DEPRECATION")
@@ -607,6 +725,8 @@ class MainActivity : Activity() {
     companion object {
         const val TEXT_SIZE = "neptype.padTextSize"
         private const val SETUP_PRESENTED = "neptype.keyboardSetupPresented.v1"
+        private const val REVIEW_MOMENT = "reviewMoment"
+        private const val REVIEW_DELAY = 2_000L
         private const val REQUEST_SETUP = 1
         private const val REQUEST_HELP = 2
     }

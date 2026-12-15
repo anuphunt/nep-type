@@ -1,0 +1,72 @@
+//! Words people reported, one group per issue. The wanted word goes first and the Roman
+//! letters stay a choice.
+use neptype_engine::core;
+
+fn first(words: &[(&str, &str)]) {
+    for (typed, wanted) in words {
+        let all = core::candidates(typed);
+        assert_eq!(all[0], *wanted, "{typed}: {all:?}");
+        assert!(all.iter().any(|c| c == typed), "{typed} keeps its Roman letters: {all:?}");
+    }
+}
+
+#[test]
+fn hridaya_with_its_letters_moved() {
+    // Issue 103.
+    first(&[
+        ("hriday", "हृदय"),
+        ("hridaya", "हृदय"),
+        ("rhiday", "हृदय"),
+        ("rhidaya", "हृदय"),
+        ("hirday", "हृदय"),
+        ("hirdaya", "हृदय"),
+        ("hrdaya", "हृदय"),
+        ("rhidayama", "हृदयमा"),
+        ("hirdayako", "हृदयको"),
+    ]);
+}
+
+#[test]
+fn other_words_with_vocalic_r() {
+    first(&[("rhitu", "ऋतु"), ("rhishi", "ऋषि"), ("kirpa", "कृपा"), ("girha", "गृह"), ("mirga", "मृग")]);
+    // Words that really have इर्.
+    first(&[("birsa", "बिर्सा"), ("birse", "बिर्से"), ("kirti", "कीर्ति"), ("dushkirti", "दुष्कीर्ति"), ("nirnaya", "निर्णय"), ("sirjana", "सिर्जना")]);
+}
+
+#[test]
+fn a_dropped_e_in_a_participle() {
+    // Issue 53: रहको and गरका are seen now and then, but रहेको and गरेका are meant.
+    first(&[("rahko", "रहेको"), ("garka", "गरेका")]);
+}
+
+#[test]
+fn single_words() {
+    // Issues 45, 51 and 146.
+    first(&[("singh", "सिंह"), ("singhko", "सिंहको"), ("badh", "बाँध"), ("jharna", "झरना")]);
+    assert!(core::candidates("jharna").iter().any(|c| c == "झर्न"));
+    // An English name stays in English in Nepali + EN.
+    let korea = |mode| core::Session { roman: "korea".into(), mode, ..Default::default() }.candidates();
+    assert_eq!(korea(0)[0], "korea");
+    assert_eq!(korea(2)[0], "कोरिया");
+}
+
+#[test]
+fn half_jha_and_dha_typed_without_the_h() {
+    // Named in issue 127 as the same pattern as लेख्न typed lekna.
+    first(&[
+        ("bujnu", "बुझ्नु"),
+        ("bujna", "बुझ्न"),
+        ("bujyo", "बुझ्यो"),
+        ("bujcha", "बुझ्छ"),
+        ("sodnu", "सोध्नु"),
+        ("sodna", "सोध्न"),
+        ("sodyo", "सोध्यो"),
+        ("padnu", "पढ्नु"),
+        ("padna", "पढ्न"),
+        ("padyo", "पढ्यो"),
+        ("padcha", "पढ्छ"),
+        ("nabujnu", "नबुझ्नु"),
+    ]);
+    // Real ज, द and ड words stay first.
+    first(&[("bajna", "बज्न"), ("bajyo", "बज्यो"), ("vidya", "विद्या"), ("madya", "मद्य"), ("vadyako", "वाद्यको"), ("maajne", "माज्ने"), ("odne", "ओड्ने"), ("padyaka", "पद्यका"), ("aandraharu", "आन्द्राहरू"), ("khojnu", "खोज्नु"), ("jodnu", "जोड्नु"), ("chhodnu", "छोड्नु")]);
+}

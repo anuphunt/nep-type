@@ -17,7 +17,7 @@ async function setup({deferLoad=false}={}){
     get classList(){return {add(){},remove(){}};}
     replaceChildren(){} append(){} prepend(){} setAttribute(){}
   }
-  const ids=['web-pad','web-input','web-output','web-status','web-suggestions','web-copy','web-share','web-mode','web-shortcut-help','web-example','web-clear'];
+  const ids=['web-pad','web-input','web-output','web-status','web-suggestions','web-copy','web-share','web-mode','web-shortcut-help','web-example','web-clear','web-report','web-report-form'];
   const elements=Object.fromEntries(ids.map(id=>[id,new Element()]));
   elements['web-pad'].querySelector=selector=>elements[selector.slice(1)];
   elements['web-mode'].value='mixed';

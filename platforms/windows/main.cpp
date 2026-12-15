@@ -25,6 +25,7 @@
 #include "../../shared/cpp/pad_worker.hpp"
 #include "include/pad_candidate_view.hpp"
 #include "include/pad_updater.hpp"
+#include "include/report_link.hpp"
 #include "include/start_with_windows.hpp"
 
 // Standalone Graphite UI. The separate TSF keyboard is installed explicitly.
@@ -47,6 +48,7 @@ constexpr UINT trayMessage = WM_APP + 19;
 // Sent by a second copy of the pad: show this one instead.
 constexpr UINT showMessage = WM_APP + 20;
 constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, trayRetryTimer = 3;
+constexpr int reportID = 305, wrongWordID = 111;
 bool backgroundStart = false, trayShown = false, trayExplain = false, guidePending = false;
 int trayAttempts = 0;
 UINT taskbarCreated = 0;
@@ -58,7 +60,7 @@ uint64_t generation = 0;
 int32_t outputMode = 0;
 HWND suggestions[neptype::kMaxPadCandidates]{};
 HWND tools[6]{};
-HWND keyboardSetupLink{}, keyboardSetupInfo{};
+HWND keyboardSetupLink{}, keyboardSetupInfo{}, wrongWordButton{};
 std::unique_ptr<neptype::LocalExperience> local;
 std::string shownToken;
 std::vector<std::string> shownCandidates;
@@ -156,9 +158,31 @@ void showPad(HWND window) {
     SetForegroundWindow(window); SetFocus(source);
     if(guidePending) { guidePending=false; PostMessageW(window,WM_COMMAND,301,0); }
 }
+// The word whose suggestions are shown, ready for the form; just the form when there is none.
+std::string reportLink() {
+    neptype::report::Word word;
+    try {
+        if(candidateView.ready && candidateView.tokenStart>=0 && !allCandidates.empty()) {
+            std::vector<std::wstring> choices;
+            for(const auto& choice:allCandidates) choices.push_back(wide(choice));
+            const auto shown=neptype::report::shown(candidateView.source,static_cast<size_t>(candidateView.tokenStart),editorText(result),choices);
+            word={shownToken,utf8(shown.gave),utf8(shown.sentence),allCandidates};
+        }
+    } catch(...) { word={}; }
+#ifdef NEPTYPE_DISPLAY_VERSION
+    return neptype::report::link(word,outputMode,NEPTYPE_DISPLAY_VERSION);
+#else
+    return neptype::report::link(word,outputMode,"dev");
+#endif
+}
+void openReport(HWND window) {
+    const auto opened=reinterpret_cast<INT_PTR>(ShellExecuteW(window,L"open",wide(reportLink()).c_str(),nullptr,nullptr,SW_SHOWNORMAL));
+    if(opened<=32) MessageBoxW(window,L"Your browser did not open. You can report a wrong word at neptype.com/report.",L"NepType",MB_OK|MB_ICONINFORMATION);
+}
 void showTrayMenu(HWND window) {
     HMENU menu=CreatePopupMenu();
     AppendMenuW(menu,MF_STRING,openPadID,L"Open typing pad");
+    AppendMenuW(menu,MF_STRING,reportID,L"⚑ Report a wrong word…");
     if(neptype::updater::available()) AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
@@ -274,12 +298,13 @@ void layout(HWND window) {
     sourceRect = {px(16),px(136),px(width-16),px(244)};
     resultRect = {px(16),px(302),px(width-16),px(height-46)};
     place(sourceLabel,28,136,width-110,36);
-    place(resultLabel,28,302,width-110,36);
+    place(resultLabel,28,302,width-226,36);
     place(statusLabel,18,height-34,width-34,22);
     place(source,28,178,width-56,54);
     place(result,28,344,width-56,std::max(52,height-402));
     place(clearButton,width-70,138,44,32);
     place(copyButton,width-66,304,36,32);
+    place(wrongWordButton,width-186,304,112,32);
     place(mixedButton,width-253,16,86,28);
     place(nepaliButton,width-167,16,76,28);
     place(tools[2],width-84,12,30,36);
@@ -364,6 +389,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         for(auto label:{sourceLabel,resultLabel,statusLabel}) SendMessageW(label,WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);
         clearButton=control(window,L"BUTTON",L"Clear",WS_TABSTOP|BS_OWNERDRAW,clearID);
         copyButton=control(window,L"BUTTON",L"Copy text",WS_TABSTOP|BS_OWNERDRAW,copyID);
+        wrongWordButton=control(window,L"BUTTON",L"⚑ Wrong word?",WS_TABSTOP|BS_OWNERDRAW,wrongWordID);
         mixedButton=control(window,L"BUTTON",L"Nepali + EN",BS_OWNERDRAW,mixedID);
         nepaliButton=control(window,L"BUTTON",L"All Nepali",BS_OWNERDRAW,nepaliID);
         helpButton=control(window,L"BUTTON",L"?",WS_TABSTOP|BS_OWNERDRAW,helpID);
@@ -383,7 +409,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         windowAlive=std::make_shared<std::atomic<bool>>(true);
         // A sign-in start stays light: the engine and dictionary load when the pad is first opened.
         if(!backgroundStart) startEngine(window);
-        addTip(window,copyButton,L"Copy text"); addTip(window,helpButton,L"About this typing pad"); addTip(window,tools[2],L"Save output to share");
+        addTip(window,copyButton,L"Copy text"); addTip(window,wrongWordButton,L"Opens a form in your browser with this word filled in"); addTip(window,helpButton,L"About this typing pad"); addTip(window,tools[2],L"Save output to share");
         wchar_t appData[32768]{};
         DWORD length=GetEnvironmentVariableW(L"LOCALAPPDATA",appData,32768);
         local=std::make_unique<neptype::LocalExperience>(length>0&&length<32768?std::filesystem::path(appData)/L"NepType":std::filesystem::path{});
@@ -421,7 +447,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     case WM_DRAWITEM: {
         const auto item=reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
         HDC dc=item->hDC;
-        const bool inPanel=item->CtlID==clearID || item->CtlID==copyID;
+        const bool inPanel=item->CtlID==clearID || item->CtlID==copyID || item->CtlID==wrongWordID;
         FillRect(dc,&item->rcItem,inPanel?surfaceBrush:backgroundBrush);
         if(item->CtlID==copyID) {
             HPEN pen=CreatePen(PS_SOLID,px(1),(item->itemState&ODS_DISABLED)?RGB(105,105,105):muted);
@@ -499,7 +525,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         }
         if(LOWORD(wParam)==302){SetWindowTextW(statusLabel,L"Try: ma office janchu - Your draft stays here");SetFocus(source);}
         if(LOWORD(wParam)==304){
-            HMENU menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING,305,L"Report a typing problem");
+            HMENU menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING,reportID,L"⚑ Report a wrong word…");
             if(neptype::updater::available()){
                 AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
                 AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
@@ -509,7 +535,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
             RECT rect{};GetWindowRect(tools[3],&rect);
             const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,rect.right,rect.bottom,0,window,nullptr);
-            DestroyMenu(menu);if(choice==305||choice==306||choice==309||choice==startWithWindowsID)PostMessageW(window,WM_COMMAND,choice,0);
+            DestroyMenu(menu);if(choice==reportID||choice==306||choice==309||choice==startWithWindowsID)PostMessageW(window,WM_COMMAND,choice,0);
         }
         if(LOWORD(wParam)==startWithWindowsID && !neptype::startup::set(!neptype::startup::enabled()))
             MessageBoxW(window,L"Start with Windows could not be changed. You can turn NepType on or off in Task Manager > Startup apps.",L"NepType",MB_OK|MB_ICONINFORMATION);
@@ -517,7 +543,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         if(LOWORD(wParam)==quitID) { DestroyWindow(window); return 0; }
         if(LOWORD(wParam)==306)neptype::updater::checkNow();
         if(LOWORD(wParam)==309)neptype::updater::setAutomaticChecks(!neptype::updater::automaticChecks());
-        if(LOWORD(wParam)==305)ShellExecuteW(window,L"open",L"https://github.com/anuphunt/nep-type/issues/new?template=typing-problem.yml",nullptr,nullptr,SW_SHOWNORMAL);
+        if(LOWORD(wParam)==reportID || LOWORD(wParam)==wrongWordID) openReport(window);
         if(LOWORD(wParam)==303){
             wchar_t path[32768]=L"NepType.txt";
             OPENFILENAMEW file{};file.lStructSize=sizeof(file);file.hwndOwner=window;file.lpstrFile=path;file.nMaxFile=32768;file.lpstrFilter=L"Text files\0*.txt\0\0";file.lpstrDefExt=L"txt";file.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST;

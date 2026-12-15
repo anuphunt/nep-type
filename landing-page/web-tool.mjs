@@ -1,5 +1,6 @@
 import {WebEngine} from './web-engine.mjs';
 import {usesNumberSuggestions, candidateIndex, suggestionPageStarts} from './suggestion-shortcuts.mjs';
+import {mountReport, sentenceAround} from './report-form.mjs';
 
 const pad = document.getElementById('web-pad');
 if (pad) {
@@ -226,6 +227,23 @@ if (pad) {
   share?.addEventListener('click',async()=>{
     if (!canShare || !output.value) return;
     try { await navigator.share({text:output.value}); } catch {} // Closing the share sheet rejects; nothing to do.
+  });
+  const reportButton = pad.querySelector('#web-report'), reportForm = pad.querySelector('#web-report-form');
+  function closeReport() {
+    reportForm.hidden = true; reportForm.replaceChildren();
+    reportButton.setAttribute('aria-expanded','false'); reportButton.focus();
+  }
+  reportButton?.addEventListener('click',()=>{
+    if (!reportForm.hidden) { closeReport(); return; }
+    // Copy the word now: the form keeps showing it even if the person goes on typing.
+    const word = current.source === input.value ? current.active : null;
+    const shown = word && current.rendered.words.find(item=>item.start===word.start);
+    mountReport(reportForm,{
+      typed:word?.text, gave:shown?.value, choices:word ? current.candidates : [], mode:mode.value, platform:'web',
+      sentence:shown ? sentenceAround(current.rendered.text,shown.outputStart,shown.outputEnd) : ''
+    },{onClose:closeReport});
+    reportForm.hidden = false; reportButton.setAttribute('aria-expanded','true');
+    reportForm.scrollIntoView({block:'nearest',behavior:'smooth'});
   });
   status.addEventListener('click',()=>{if(!engine){lastKey='';update();}});
   if ('IntersectionObserver' in window) {const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){load().catch(()=>{});observer.disconnect();}},{rootMargin:'150px'});observer.observe(pad);}

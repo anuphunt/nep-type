@@ -151,6 +151,16 @@ int main() {
     key(source,VK_BACK);
     waitFor([] { return editorText(source).empty(); });
 
+    // "Wrong word?" takes the word at the caret, as the result shows it.
+    assert(reportLink()=="https://neptype.com/report/#platform=windows&mode=mixed&version=dev");
+    prepare(L"ma pani");
+    key(source,'2',true);
+    waitFor([] { return candidateView.ready && editorText(result)==L"म पानी"; });
+    const auto link=reportLink();
+    const auto pani=std::string("&typed=pani&gave=")+"%E0%A4%AA%E0%A4%BE%E0%A4%A8%E0%A5%80&choice=";
+    assert(link.find(pani)!=std::string::npos && link.find("&sentence=")!=std::string::npos);
+    assert(IsWindowVisible(wrongWordButton) && editorText(source)==L"ma pani");
+
     DestroyWindow(testWindow); pump();
     DeleteObject(backgroundBrush); DeleteObject(surfaceBrush); FreeLibrary(richEdit);
     std::cout << "Native Rich Edit shortcut, staleness, composition and editing checks passed\n";

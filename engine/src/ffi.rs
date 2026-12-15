@@ -187,12 +187,10 @@ pub unsafe extern "C" fn neptype_engine_document(
         active(text, caret as usize)
     };
     let mut values = vec![];
+    let choices = composer.context();
     if let Some(ref token) = token {
-        if let Some(c) = context(text, mode as u8)
-            .into_iter()
-            .find(|c| c.token == *token)
-        {
-            values = contextual_candidates(&c, mode as u8);
+        if let Some(c) = choices.iter().find(|c| c.token == *token) {
+            values = contextual_candidates(c, mode as u8);
             composer.order_preferences(&token.text, &mut values);
         }
         if let Some(value) = selected {
@@ -205,7 +203,7 @@ pub unsafe extern "C" fn neptype_engine_document(
         return std::ptr::null_mut();
     }
     result(
-        composer.rendered().text,
+        composer.rendered_from(choices).text,
         token.as_ref().map(|t| t.text.clone()).unwrap_or_default(),
         token.as_ref().map(|t| t.start as i32).unwrap_or(-1),
         token.map(|t| (t.end - t.start) as i32).unwrap_or(0),

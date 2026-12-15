@@ -69,6 +69,20 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             json!(retain_choices(text(request, "old"), s, &choices))
         }
         "touchedWord" => json!(resume::touched(text(request, "before"), text(request, "after"))),
+        "nepaliDigitsDefault" => json!(nepali_digits_default(m)),
+        "digitKeys" => {
+            let session: Session = request.get("state")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or(Session { mode: m, ..Default::default() });
+            // Without a saved choice, the typing mode decides.
+            let enabled = request["enabled"].as_bool().unwrap_or_else(|| nepali_digits_default(session.mode));
+            json!(session.digit_keys(
+                text(request, "before"),
+                enabled,
+                request["literalField"].as_bool().unwrap_or(false),
+                request["clippedBefore"].as_bool().unwrap_or(false),
+            ))
+        }
         "session" => {
             let mut session: Session = request
                 .get("state")
@@ -83,11 +97,15 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                 .cloned()
                 .unwrap_or_default();
             let mut trace = Vec::new();
+            let mut last = None;
             for action in actions {
                 let mut accepted = None;
                 let mut result = None;
                 match text(&action, "op") {
-                    "append" => accepted = Some(session.append(text(&action, "text"))),
+                    "append" => accepted = Some(session.append_key(
+                        text(&action, "text"),
+                        action["localizeDigit"].as_bool().unwrap_or(false),
+                    )),
                     "backspace" => accepted = Some(session.backspace()),
                     "resume" => {
                         accepted = Some(session.resume(
@@ -113,9 +131,13 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                     }
                     _ => return Err("Unknown session operation".into()),
                 }
-                trace.push(json!({"roman":session.roman,"context":session.context,"selection":session.selection,"candidates":session.candidates(),"markedText":session.marked(),"accepted":accepted,"result":result}));
+                let (candidates, marked) = session.suggestions();
+                trace.push(json!({"roman":session.roman,"context":session.context,"selection":session.selection,"candidates":candidates,"markedText":marked,"accepted":accepted,"result":result}));
+                last = Some((candidates, marked));
             }
-            json!({"state":session,"candidates":session.candidates(),"markedText":session.marked(),"trace":trace})
+            // An empty batch still needs suggestions for the incoming state.
+            let (candidates, marked) = last.unwrap_or_else(|| session.suggestions());
+            json!({"state":session,"candidates":candidates,"markedText":marked,"composingText":session.composing_text(),"trace":trace})
         }
         _ => return Err("Unknown engine operation".into()),
     })
@@ -176,23 +198,21 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
         }
     }
     let mut value = json!({"state":{"current":c.current},"canUndo":!c.past.is_empty(),"canRedo":!c.future.is_empty()});
-    if request["deferRender"].as_bool() != Some(true) {
-        value["rendered"] = json!(c.rendered());
+    let pad = text(request, "op") == "pad";
+    let token = if pad && c.current.mode != 1 {
+        active(&c.current.source, request["caret"].as_u64().unwrap_or(0) as usize)
+    } else {
+        None
+    };
+    let render = request["deferRender"].as_bool() != Some(true);
+    // The text and the suggestions come from one reading of the document.
+    let choices = if render || token.is_some() { c.context() } else { vec![] };
+    let choice = token.as_ref().and_then(|token| choices.iter().find(|v| v.token == *token).cloned());
+    if render {
+        value["rendered"] = json!(c.rendered_from(choices));
     }
-    if text(request, "op") == "pad" {
-        let caret = request["caret"].as_u64().unwrap_or(0) as usize;
-        let token = if c.current.mode == 1 {
-            None
-        } else {
-            active(&c.current.source, caret)
-        };
-        let mut candidates = token
-            .as_ref()
-            .and_then(|token| {
-                context(&c.current.source, c.current.mode)
-                    .into_iter()
-                    .find(|v| v.token == *token)
-            })
+    if pad {
+        let mut candidates = choice
             .map(|v| contextual_candidates(&v, c.current.mode))
             .unwrap_or_default();
         if let Some(ref token) = token {

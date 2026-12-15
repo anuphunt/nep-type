@@ -70,6 +70,7 @@ function localize(html, locale, slug = '') {
     .replaceAll('href="/privacy/"', 'href="/ne/privacy/"')
     .replaceAll('href="/terms/"', 'href="/ne/terms/"')
     .replaceAll('href="/changelog/"', 'href="/ne/changelog/"')
+    .replaceAll('href="/report/"', 'href="/ne/report/"')
     .replaceAll('href="/"', 'href="/ne/"')
     .replaceAll('alt="NepType Mac app showing Roman input, Nepali spelling suggestions, and mixed Nepali and English output."', 'alt="NepType Mac एपमा रोमन इनपुट, नेपाली हिज्जे सुझाव र नेपाली तथा अंग्रेजी मिसिएको पाठ।"')
     .replaceAll('aria-label="Download NepType"', 'aria-label="NepType डाउनलोड"')
@@ -166,6 +167,11 @@ function displayDate(value, locale) {
   return new Intl.DateTimeFormat(locale === 'ne' ? 'ne-NP' : 'en-US', {year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
 }
 
+// The form itself comes from report-form.mjs, which also reads the word an app puts after # in the link.
+function renderReportPage(locale, content) {
+  return `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><div id="report-page" data-heading="h1"><h1>${escape(content.heading)}</h1></div><noscript><p>${locale === 'ne' ? 'यो फारमलाई JavaScript चाहिन्छ।' : 'This form needs JavaScript.'}</p></noscript><script type="module" src="/report-form.mjs"></script></main>`;
+}
+
 function renderArticleList(content, locale) {
   if (!content.articleList) return '';
   return `<div class="article-list">${content.articleList.map(article => `<article><p class="article-date"><time datetime="${article.published}">${escape(displayDate(article.published,locale))}</time></p><h2><a href="${route(locale,'articles/'+article.slug)}">${escape(article.heading)}</a></h2><p>${escape(article.description)}</p></article>`).join('')}</div>`;
@@ -186,7 +192,7 @@ for (const asset of ['neptype-icon.png', 'neptype-mac.png', 'neptype-web-en.png'
 }
 await cp(path.join(root, 'assets/fonts'), path.join(output, 'assets/fonts'), {recursive: true});
 // Only production assets are published; design variations and evidence stay in the repo.
-for (const asset of ['site.js', 'platform.mjs', 'final.css', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
+for (const asset of ['site.js', 'platform.mjs', 'final.css', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'report-form.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
 // Build the same Rust engine and embedded dictionary used by native adapters.
 execFileSync('bash', [path.join(root, '../scripts/build-web-engine.sh')], {stdio:'inherit'});
 const wasm = await readFile(path.join(root, 'engine-build/neptype_engine_bg.wasm'));
@@ -241,7 +247,7 @@ for (const locale of ['en', 'ne']) {
     const privacyControl = slug === 'privacy' ? `<p id="analytics"><button class="button" id="analytics-toggle" type="button" hidden>${locale === 'ne' ? 'एनालिटिक्स सेटिङ' : 'Analytics settings'}</button></p>` : '';
     const pageAction = (linkText ? `<p><a class="button" href="${escape(linkUrl)}" data-analytics-event="${linkEvent}" data-placement="${slug}"${slug === 'windows' ? ' data-platform="Windows"' : ''}${nativeDownload ? '' : ' target="_blank" rel="noopener noreferrer"'}>${escape(linkText)}</a></p>` : '');
     const nativePage = slug === 'mac' || slug === 'windows';
-    const body = slug === 'download' ? renderDownloadPage(locale, releases, escape) : `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><h1>${escape(content.heading)}</h1>${byline}${nativePage ? pageAction + (nativeDownload ? `<p>${locale === 'ne' ? 'निःशुल्क डाउनलोड' : 'Free download'}${(facts => facts ? ' · ' + escape(facts) : '')(releaseFacts(locale, slug === 'mac' ? releases.macInfo : releases.windowsInfo))}${locale === 'ne' ? '।' : '.'}</p>` : '') : ''}${sections}${renderArticleList(content,locale)}${related}${nativePage ? '' : pageAction}${privacyControl}</main>`;
+    const body = slug === 'download' ? renderDownloadPage(locale, releases, escape) : content.kind === 'report' ? renderReportPage(locale, content) : `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><h1>${escape(content.heading)}</h1>${byline}${nativePage ? pageAction + (nativeDownload ? `<p>${locale === 'ne' ? 'निःशुल्क डाउनलोड' : 'Free download'}${(facts => facts ? ' · ' + escape(facts) : '')(releaseFacts(locale, slug === 'mac' ? releases.macInfo : releases.windowsInfo))}${locale === 'ne' ? '।' : '.'}</p>` : '') : ''}${sections}${renderArticleList(content,locale)}${related}${nativePage ? '' : pageAction}${privacyControl}</main>`;
     let html = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title><link rel="icon" href="/assets/neptype-icon.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"><script src="/analytics.js" defer></script><script type="module" src="/site.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${slug === 'download' ? header.replace(/<a class="app-bar"[\s\S]*?<\/a>/, '') : header}${body}${footer}</body></html>`;
     html = localize(html, locale, slug).replaceAll('href="#features"', `href="${route(locale)}#features"`).replaceAll('href="#platforms"', `href="${route(locale)}#platforms"`).replaceAll('href="#try"', `href="${route(locale)}#try"`);
     html = finish(html, locale, slug, content.title, content.description);

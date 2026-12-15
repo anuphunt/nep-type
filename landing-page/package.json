@@ -12,6 +12,7 @@
     "homepage:verify-browser": "node scripts/verify-homepage-browser.mjs"
   },
   "dependencies": {
+    "@netlify/blobs": "11.1.13",
     "esbuild": "0.28.2",
     "posthog-js": "1.444.0"
   },

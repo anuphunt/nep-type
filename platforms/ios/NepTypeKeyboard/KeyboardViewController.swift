@@ -52,6 +52,11 @@ final class KeyboardViewController: UIInputViewController {
     var testOwnEditGrace: TimeInterval?
     var testFullAccess: Bool?
     var testKeyTapSettings: KeyTapSettings?
+    var testKeyboardDays: KeyboardDays?
+    /// Takes the place of the mailbox, and says whether the report was saved.
+    var testSaveReport: (([String: String]) -> Bool)?
+    /// Only with Full Access; nil otherwise.
+    private var keyboardDays: KeyboardDays?
     func testChangePage(by offset: Int) { changeCandidatePage(by: offset) }
     func testMoveCursor(_ direction: Int) { moveCursor(direction) }
     func testReset() { forgetComposition(); stopCursor(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
@@ -179,6 +184,7 @@ final class KeyboardViewController: UIInputViewController {
     private var emojiButton: NativeKeyButton!
     private(set) var emojiPanel: EmojiPanel?
     private(set) var settingsPanel: SettingsPanel?
+    private(set) var reportPanel: ReportPanel?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -224,6 +230,7 @@ final class KeyboardViewController: UIInputViewController {
         stopDeleting()
         hideEmoji()
         hideSettings()
+        hideReport()
         grid.cancelTouches()
         stopCursor()
         releaseComposition()
@@ -232,6 +239,7 @@ final class KeyboardViewController: UIInputViewController {
 
     func refreshKeyTaps() {
         keyTaps.refresh(fullAccess: testFullAccess ?? hasFullAccess, settings: testKeyTapSettings ?? KeyTapSettings())
+        keyboardDays = testFullAccess ?? hasFullAccess ? testKeyboardDays ?? KeyboardDays() : nil
     }
     /// For buttons outside the key grid, which reports its own presses.
     @objc private func tapFeedback() { keyTaps.tap() }
@@ -534,7 +542,7 @@ final class KeyboardViewController: UIInputViewController {
     private func updateKeyboard() {
         guard viewsReady else { return }
         let literal = literalField
-        if literal { hideEmoji(); hideSettings() }
+        if literal { hideEmoji(); hideSettings(); hideReport() }
         if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
         updateBar(literal: literal)
         updatePage()
@@ -894,15 +902,27 @@ final class KeyboardViewController: UIInputViewController {
         return others.isEmpty ? nil : ([caretWord.text] + others, caretWord.text, tapped?.word.typed ?? caretRoman)
     }
 
-    /// The chevron appears only when the bar cannot show every suggestion.
+    /// The word to report: how it was typed, and what it became. A finished word typed before
+    /// this keyboard opened has no known Roman, so it cannot be reported from here.
+    private func wordToReport(literal: Bool) -> (typed: String, gave: String, choices: [String])? {
+        guard session.language != .english, let all = allSuggestions(literal: literal), all.values.count > 1 else { return nil }
+        let typed = session.isComposing ? session.roman : caretRoman
+        guard !typed.isEmpty, typed.count <= 64, all.selected.count <= 64 else { return nil }
+        // Whole words offered for unfinished letters are guesses, not spellings of it.
+        let others = session.isComposing ? alternatives : all.values
+        return (typed, all.selected, Array(others.filter { $0 != typed && $0 != all.selected && $0.count <= 64 }.prefix(5)))
+    }
+
+    /// The chevron appears when the bar cannot show every suggestion, and for every Nepali
+    /// word that can be reported: "Wrong word?" is at the end of the list.
     private func updateAllSuggestions(literal: Bool) {
         let all = allSuggestions(literal: literal)
         let count = all?.values.count ?? 0
         if let panel = candidatePanel {
             guard let all, count > 1 else { hideAllSuggestions(); return }
-            panel.show(all.values, selected: all.selected, original: all.original, completions: completionParts)
+            panel.show(all.values, selected: all.selected, original: all.original, completions: completionParts, reports: wordToReport(literal: literal) != nil)
         }
-        let hidden = candidatePanel == nil && count <= predictionButtons.count
+        let hidden = candidatePanel == nil && count <= predictionButtons.count && wordToReport(literal: literal) == nil
         if moreButton.isHidden != hidden { moreButton.isHidden = hidden }
         moreButton.accessibilityLabel = candidatePanel == nil ? "Show all \(count) suggestions" : "Hide all suggestions"
     }
@@ -913,6 +933,7 @@ final class KeyboardViewController: UIInputViewController {
         grid.cancelTouches()
         let panel = CandidatePanel(frame: grid.frame)
         panel.onChoose = { [weak self] in self?.keyTaps.tap(); self?.choose($0) }
+        panel.onReport = { [weak self] in self?.keyTaps.tap(); self?.showReport() }
         panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
         NSLayoutConstraint.activate([
@@ -921,7 +942,7 @@ final class KeyboardViewController: UIInputViewController {
             panel.topAnchor.constraint(equalTo: grid.topAnchor),
             panel.bottomAnchor.constraint(equalTo: grid.bottomAnchor)
         ])
-        panel.show(all.values, selected: all.selected, original: all.original, completions: completionParts)
+        panel.show(all.values, selected: all.selected, original: all.original, completions: completionParts, reports: wordToReport(literal: literalField) != nil)
         candidatePanel = panel
         grid.isHidden = true
         moreButton.setImage(UIImage(systemName: "chevron.up"), for: .normal)
@@ -933,8 +954,46 @@ final class KeyboardViewController: UIInputViewController {
         guard let panel = candidatePanel else { return }
         panel.removeFromSuperview()
         candidatePanel = nil
-        grid.isHidden = emojiPanel != nil
+        grid.isHidden = emojiPanel != nil || reportPanel != nil
         moreButton.setImage(UIImage(systemName: "chevron.down"), for: .normal)
+    }
+
+    // MARK: - Wrong word?
+
+    /// Opens over the keys. The word and the text stay as they are.
+    private func showReport() {
+        guard reportPanel == nil, let word = wordToReport(literal: literalField) else { return }
+        hideAllSuggestions()
+        grid.cancelTouches()
+        let mode = session.language == .allNepali ? "all" : "mixed"
+        let panel = ReportPanel(barHeight: barHeight.constant, typed: word.typed, gave: word.gave, choices: word.choices)
+        panel.onPress = { [weak self] in self?.keyTaps.tap() }
+        panel.onClose = { [weak self] in self?.hideReport() }
+        panel.onSend = { [weak self] expected, noneOfThese in
+            var report = ["kind": "word", "platform": "ios", "mode": mode, "typed": word.typed, "gave": word.gave,
+                          "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""]
+            if let expected { report["expected"] = expected }
+            if noneOfThese { report["comment"] = "None of the suggestions" }
+            return self?.testSaveReport?(report) ?? ReportMailbox().add(report)
+        }
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: view.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        reportPanel = panel
+        setKeysHidden(true)
+        UIAccessibility.post(notification: .screenChanged, argument: panel)
+    }
+    private func hideReport() {
+        guard let panel = reportPanel else { return }
+        panel.removeFromSuperview()
+        reportPanel = nil
+        setKeysHidden(false)
+        updateKeyboard()
     }
 
     // MARK: - Changing a finished word
@@ -1265,6 +1324,7 @@ final class KeyboardViewController: UIInputViewController {
     }
     private func type(_ title: String, asNewWord: Bool = false) {
         if holdsKey({ [weak self] in self?.type(title) }) { return }
+        keyboardDays?.note()
         confirmOwnership()
         var value = title
         if automaticSpace {

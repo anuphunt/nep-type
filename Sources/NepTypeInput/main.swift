@@ -336,6 +336,8 @@ class NepTypeInputController: IMKInputController {
     private var joined: (after: String, value: String, selected: Bool)?
     /// Roman typed for words committed by this controller. Memory only, never stored.
     private var typedRoman: [String: String] = [:]
+    /// The last word finished in this app, for "Report a wrong word…". Memory only, never stored.
+    private var lastWord = WordReport()
     /// The full stop just written after a finished word. Tab swaps । and . while the two are shown.
     private struct Stop {
         let marks: [String]
@@ -538,6 +540,7 @@ class NepTypeInputController: IMKInputController {
             return
         }
         if typedRoman.count < 400, session.markedText != roman { typedRoman[session.markedText] = roman }
+        lastWord = session.language == .english ? WordReport() : WordReport(typed: roman, gave: session.markedText, choices: choices)
         if let text = session.commit(keepContext: keepContext, keepLiteralState: keepLiteralState) { client.insertText(text, replacementRange: replacement) }
         compositionOwner.clear()
         SharedPanel.hide()
@@ -571,11 +574,16 @@ class NepTypeInputController: IMKInputController {
         menu.addItem(english)
         menu.addItem(allNepali)
         menu.addItem(.separator())
-        let remember = NSMenuItem(title: "Remember app language on this Mac", action: #selector(toggleModePersistence(_:)), keyEquivalent: "")
+        let report = NSMenuItem(title: "Report a wrong word…", action: #selector(reportWrongWord(_:)), keyEquivalent: "")
+        report.image = NSImage(systemSymbolName: "flag", accessibilityDescription: nil)
+        report.target = self
+        menu.addItem(report)
+        menu.addItem(.separator())
+        let remember = NSMenuItem(title: "Remember my language for each app", action: #selector(toggleModePersistence(_:)), keyEquivalent: "")
         remember.target = self
         remember.state = SharedModeMemory.instance.persistenceEnabled ? .on : .off
         menu.addItem(remember)
-        let privacy = NSMenuItem(title: "Local hashed app IDs · turning off clears saved choices", action: nil, keyEquivalent: "")
+        let privacy = NSMenuItem(title: "Saved only on this Mac. Turn off to erase.", action: nil, keyEquivalent: "")
         privacy.isEnabled = false
         menu.addItem(privacy)
         let hint = NSMenuItem(title: activationBlocked ? "Input paused: composition ownership unresolved" : "Option-Z: English on/off · Option-Shift-Z: Nepali + EN / All Nepali", action: nil, keyEquivalent: "")
@@ -594,6 +602,38 @@ class NepTypeInputController: IMKInputController {
             menu.addItem(recover)
         }
         return menu
+    }
+
+    /// The word being typed, or the last one finished here. The menu never names it, for the reason below.
+    private func wordToReport() -> WordReport {
+        guard !activationBlocked, session.isComposing, session.language != .english else { return lastWord }
+        return WordReport(typed: session.roman, gave: session.markedText, choices: choices)
+    }
+
+    /// Opens the form in the browser. Nothing is sent until Send is pressed there.
+    @objc func reportWrongWord(_ sender: Any?) { wordToReport().open(language: session.language) }
+
+    // Exercised only by --mode-menu-check. No page is opened.
+    func checkReport() -> Bool {
+        session.reset(); activationBlocked = false; lastWord = WordReport()
+        session.setLanguage(.nepali)
+        guard menu()!.items.contains(where: { $0.title == "Report a wrong word…" && $0.isEnabled && $0.action == #selector(reportWrongWord(_:)) }),
+              wordToReport() == WordReport(), session.append("jharna") else { return false }
+        let typing = wordToReport()
+        let probe = ShortcutProbe()
+        compositionOwner.bind(probe)
+        commit(probe, keepContext: false)
+        guard typing.typed == "jharna", typing.gave != "jharna", typing.choices.count > 1, !session.isComposing, wordToReport() == typing else { return false }
+        // Nothing about the word may come before #, the part a website receives.
+        let link = typing.link(language: .nepali, version: "1.2").absoluteString
+        let details = link.components(separatedBy: "#")
+        guard details.count == 2, details[0] == "https://neptype.com/report/",
+              details[1].hasPrefix("platform=mac&mode=mixed&version=1.2&typed=jharna&gave=%E0") else { return false }
+        session.setLanguage(.english)
+        if session.append("secret") { compositionOwner.bind(probe); commit(probe, keepContext: false) }
+        let english = wordToReport()
+        lastWord = WordReport(); session.reset(); session.setLanguage(.nepali)
+        return english == WordReport() || english == typing
     }
 
     // Only an explicit user action copies a retained token. Do not put the
@@ -1181,15 +1221,17 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     let candidateSafe = controller.checkCandidateNavigationAndRecovery()
     let allCompositionSafe = controller.checkAllNepaliComposition()
     let correctionSafe = controller.checkWordCorrection()
+    let reportSafe = controller.checkReport()
     let returnSafe = controller.checkReturnCommit()
     print("Return commit and passthrough: \(returnSafe)")
     print("Word correction: \(correctionSafe)")
+    print("Report a wrong word: \(reportSafe)")
     print("Saved Nepali mode: all-nepali-kept=\(allKept) english-leaves-saved=\(englishLeavesSaved) names=\(names) shortcuts=\(modeSwitch) non-client-ignored=\(shortcutsSafe)")
     print("Mode menu: initial=\(nepaliInitially) english=\(englishSelected) all-nepali=\(allSelected) all-composition=\(allCompositionSafe) restored=\(nepaliRestored) missing-client-preserves=\(preserved) isolated=\(isolated) bounded=\(bounded) activation-blocked=\(activationSafe) deactivation-preserves=\(deactivationSafe) owner-guard=\(ownerSafe) invalid-event-preserves=\(invalidEventSafe) context-boundary=\(contextSafe) candidate-navigation-recovery=\(candidateSafe) persistence=\(persistenceSafe)")
     modeDefaults.removePersistentDomain(forName: modeSuite)
     try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Preferences/\(modeSuite).plist"))
-    exit(returnSafe && correctionSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
+    exit(returnSafe && correctionSafe && reportSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
 }
 if CommandLine.arguments.contains("--server-check") {
     print(server == nil ? "IMKServer unavailable" : "IMKServer created")

@@ -1,7 +1,4 @@
 import UIKit
-#if !NEPTYPE_CONTAINER_TEST
-import StoreKit
-#endif
 
 /// What this app knows about its keyboard, kept on this device.
 ///
@@ -25,7 +22,6 @@ final class KeyboardSetup {
     private static let offModesKey = "neptype.keyboardSetup.modesWhileOff"
     private static let onModesKey = "neptype.keyboardSetup.modesWhileOn"
     private static let practiceFailedKey = "neptype.keyboardSetup.practiceFailed"
-    private static let reviewKey = "neptype.keyboardSetup.reviewRequested"
     private static let resumeCountKey = "neptype.keyboardSetup.resumeOffers"
     private static let resumeDayKey = "neptype.keyboardSetup.resumeOfferDay"
     private static let opensKey = "neptype.app.opens"
@@ -88,13 +84,6 @@ final class KeyboardSetup {
     /// Practice was left without Nepali arriving.
     var practiceFailed: Bool { defaults.bool(forKey: Self.practiceFailedKey) }
     func markPracticeFailed() { if state != .done { defaults.set(true, forKey: Self.practiceFailedKey) } }
-
-    /// The App Store review request is made once per install, after the first success.
-    func claimReviewRequest() -> Bool {
-        guard state == .done, !defaults.bool(forKey: Self.reviewKey) else { return false }
-        defaults.set(true, forKey: Self.reviewKey)
-        return true
-    }
 
     /// Counts app opens (launches and returns after a long break) for the prompts below.
     @discardableResult func registerOpen() -> Int {
@@ -230,7 +219,6 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private let openSettings: () -> Void
     private let onChange: () -> Void
     private let onDismiss: () -> Void
-    private let requestReview: (UIWindowScene) -> Void
     private(set) var stage: Stage
     private var awaitingReturn = false
     private var showsLongPath = false
@@ -239,7 +227,6 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private var practiceActive = false
     private var practiceSucceeded = false
     private var otherKeyboardLogged = false
-    private(set) var reviewRequested = false
     private let scroll = UIScrollView()
     private let content = UIStackView()
     private let footer = UIStackView()
@@ -248,13 +235,12 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private weak var practiceHint: UILabel?
 
     init(setup: KeyboardSetup, keyTaps: KeyTapSettings = KeyTapSettings(), openSettings: @escaping () -> Void, onChange: @escaping () -> Void = {},
-         onDismiss: @escaping () -> Void = {}, requestReview: @escaping (UIWindowScene) -> Void = KeyboardSetupViewController.appStoreReview) {
+         onDismiss: @escaping () -> Void = {}) {
         self.setup = setup
         self.keyTaps = keyTaps
         self.openSettings = openSettings
         self.onChange = onChange
         self.onDismiss = onDismiss
-        self.requestReview = requestReview
         keyboardSeen = setup.state != .notOn
         stage = setup.state == .notOn ? .invite : .demo
         super.init(nibName: nil, bundle: nil)
@@ -263,12 +249,6 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         sheetPresentationController?.prefersGrabberVisible = true
     }
     required init?(coder: NSCoder) { fatalError("Use init(setup:openSettings:)") }
-
-    static func appStoreReview(in scene: UIWindowScene) {
-        #if !NEPTYPE_CONTAINER_TEST
-        AppStore.requestReview(in: scene)
-        #endif
-    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -634,8 +614,6 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self, self.stage == .practice else { return }
                 self.show(.done)
-                // Ask once per install, only after the keyboard has just worked.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.askForReview() }
             }
         } else if text.hasSuffix(" ") {
             practiceHint?.text = "That was another keyboard. Hold the globe or emoji key, choose NepType, then type namaste again."
@@ -658,18 +636,11 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         practiceHint?.text = "Once NepType is chosen, type namaste, then space."
     }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { false }
-
-    private func askForReview() {
-        guard stage == .done, let scene = view.window?.windowScene, scene.activationState == .foregroundActive,
-              setup.claimReviewRequest() else { return }
-        reviewRequested = true
-        requestReview(scene)
-    }
 }
 
 /// The haptic feedback switch in the app's settings, with what is still needed for it to work.
 final class KeyTapsRow: UIStackView {
-    static let privacy = "iOS will warn that keyboards with Full Access can send what you type. NepType's keyboard has no internet code and sends nothing; your typing stays on your phone."
+    static let privacy = "iOS will warn that keyboards with Full Access can send what you type. NepType's keyboard has no internet code, and your typing stays on your phone. It keeps only the words you choose to report, and which days you used it, for the anonymous usage count you can turn off in Help."
     /// iPads have no haptics.
     static var isSupported: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 

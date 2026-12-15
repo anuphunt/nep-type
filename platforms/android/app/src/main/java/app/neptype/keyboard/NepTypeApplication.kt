@@ -1,6 +1,7 @@
 package app.neptype.keyboard
 
 import android.app.Application
+import app.neptype.keyboard.app.KeyboardDaysJob
 import app.neptype.keyboard.core.SharedEngine
 
 /**
@@ -17,6 +18,7 @@ class NepTypeApplication : Application() {
         check(ready.getOrDefault(false)) {
             "NepType's dictionary is missing or damaged. Reinstall NepType from Google Play."
         }
+        runCatching { KeyboardDaysJob.schedule(this) }
     }
 
     private companion object { const val PACK = "neptype.pack" }

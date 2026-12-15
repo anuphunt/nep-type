@@ -43,6 +43,7 @@ final class SettingsPanel: UIView {
         }
         let scroll = UIScrollView()
         scroll.contentInsetAdjustmentBehavior = .never
+        scroll.hideEdgeBlur()
         for view in [title, close, scroll] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(content)

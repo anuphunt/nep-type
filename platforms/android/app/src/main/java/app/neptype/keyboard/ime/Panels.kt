@@ -3,6 +3,7 @@ package app.neptype.keyboard.ime
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -14,7 +15,9 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
@@ -22,6 +25,9 @@ import app.neptype.keyboard.R
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
+import app.neptype.keyboard.ui.label
+import app.neptype.keyboard.ui.pressable
+import app.neptype.keyboard.ui.spacer
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.ceil
@@ -31,16 +37,45 @@ import kotlin.math.min
 
 /**
  * Every suggestion for the word being typed, shown over the keys when the chevron in the
- * suggestion bar is tapped. Rows wrap like words, as on iPhone.
+ * suggestion bar is tapped. Rows wrap like words, as on iPhone. "Wrong word?" stays below them.
  */
 @SuppressLint("ViewConstructor")
-class CandidatePanel(context: Context, private val colors: KeyboardColors, private val onChoose: (String) -> Unit) : ScrollView(context) {
+class CandidatePanel(context: Context, private val colors: KeyboardColors, private val onChoose: (String) -> Unit, onReport: () -> Unit) : LinearLayout(context) {
     private val chips = Chips()
 
     init {
+        orientation = VERTICAL
         setBackgroundColor(colors.background)
-        isVerticalScrollBarEnabled = false
-        addView(chips, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Touches between the words must not reach the keys underneath.
+        isClickable = true
+        addView(ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(chips, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(View(context).apply { setBackgroundColor(colors.divider) },
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { setMargins(context.dp(8), 0, context.dp(8), 0) })
+        addView(reportRow(onReport), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(44)))
+    }
+
+    private fun reportRow(onReport: () -> Unit) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(context.dp(22), 0, context.dp(22), 0)
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_flag)
+            imageTintList = ColorStateList.valueOf(colors.text)
+        }, LayoutParams(context.dp(18), context.dp(18)).apply { marginEnd = context.dp(10) })
+        addView(context.label("Wrong word? Tell us", 16f, colors.text).apply { maxLines = 1 })
+        addView(context.spacer())
+        addView(context.label("शब्द मिलेन?", 14f, colors.secondaryText).apply { maxLines = 1 })
+        background = pressable(null, 0f, colors.pressed)
+        contentDescription = "Wrong word? Opens a report form in your browser"
+        accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = "android.widget.Button"
+            }
+        }
+        setOnClickListener { tapFeedback(); onReport() }
     }
 
     /** [values] in the order shown; [selected] is what Space would insert; [original] is the Roman spelling.
@@ -81,6 +116,8 @@ class CandidatePanel(context: Context, private val colors: KeyboardColors, priva
             frames.clear()
             paint.textSize = context.dpf(20f)
             for (value in values) {
+                // The selected word is drawn heavier, so it needs a little more room.
+                paint.typeface = if (value == selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
                 val fitted = paint.measureText(label(value)) + context.dpf(28f)
                 val w = min(available, max(context.dpf(56f), ceil(fitted)))
                 if (x > margin && x + w > margin + available) { x = margin; y += height + gap }

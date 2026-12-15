@@ -8,7 +8,9 @@ enum AnalyticsTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         var date = ISO8601DateFormatter().date(from: "2026-11-02T23:59:59Z")!
         var events: [(String, [String: Any])] = []
-        let analytics = AppAnalytics(defaults: defaults, now: { date }, send: { events.append(($0, $1)) })
+        var dates: [Date?] = []
+        let analytics = AppAnalytics(defaults: defaults, now: { date }, keyboardDays: KeyboardDays(defaults: defaults, now: { date }),
+                                     send: { name, properties, at in events.append((name, properties)); dates.append(at) })
         analytics.becameActive()
         // Displaying the prefilled example must never activate the editing metric.
         precondition(events.map(\.0) == [AppAnalytics.Event.appOpened.rawValue])
@@ -117,9 +119,38 @@ enum AnalyticsTests {
         precondition(events.count == beforeOptOut)
         analytics.setEnabled(true)
 
+        // Keyboard days: one dated event per day noted by the keyboard, and nothing but the date.
+        let keyboard = KeyboardDays(defaults: defaults, now: { date })
+        let firstDay = floor(date.timeIntervalSince1970 / 86_400) * 86_400
+        for _ in 0..<50 { keyboard.note() }
+        precondition(keyboard.waiting == [Int(firstDay / 86_400)])
+        date = date.addingTimeInterval(2 * 86_400)
+        keyboard.note()
+        events.removeAll(); dates.removeAll()
+        analytics.becameActive()
+        let sent = events.indices.filter { events[$0].0 == "neptype_keyboard_day" }
+        precondition(sent.map { dates[$0]!.timeIntervalSince1970 } == [firstDay, firstDay + 2 * 86_400])
+        precondition(events.filter { $0.0 == AppAnalytics.Event.appOpened.rawValue }.count == 1)
+        precondition(Set(events[sent[0]].1.keys) == ["app", "platform", "surface", "schema_version", "app_version", "app_build", "is_test"])
+        precondition(events[sent[0]].1["surface"] as? String == "keyboard" && keyboard.waiting.isEmpty)
+        analytics.becameActive(); KeyboardDays(defaults: defaults, now: { date }).note()
+        precondition(events.filter { $0.0 == "neptype_keyboard_day" }.count == 2 && keyboard.waiting.isEmpty)
+        // The usage switch deletes waiting days and stops new notes.
+        date = date.addingTimeInterval(86_400)
+        keyboard.note(); precondition(keyboard.waiting.count == 1)
+        analytics.setEnabled(false); precondition(keyboard.waiting.isEmpty)
+        date = date.addingTimeInterval(86_400)
+        keyboard.note(); precondition(keyboard.waiting.isEmpty)
+        analytics.setEnabled(true)
+        for _ in 0..<KeyboardDays.limit + 5 { date = date.addingTimeInterval(86_400); keyboard.note() }
+        precondition(keyboard.waiting.count == KeyboardDays.limit)
+        let day = AppAnalytics.sanitized(event: "neptype_keyboard_day", properties: hostile)!
+        precondition(!String(describing: day).contains(text) && day["surface"] as? String == "keyboard")
+        precondition(safe["surface"] as? String == "companion_app")
+
         for event in AppAnalytics.Event.allCases {
             precondition(AppAnalytics.sanitized(event: event.rawValue, properties: ["mode": "all_nepali", "choice_kind": "original", "content_origin": "edited"]) != nil)
         }
-        print("Analytics checks passed: edit throttling, UTC rollover, persistent opt-out, example exclusion, property redaction, automatic-event rejection, setup-funnel enums, daily keyboard status.")
+        print("Analytics checks passed: edit throttling, UTC rollover, persistent opt-out, example exclusion, property redaction, automatic-event rejection, setup-funnel enums, daily keyboard status, keyboard days.")
     }
 }

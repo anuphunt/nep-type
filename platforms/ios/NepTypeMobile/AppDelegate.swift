@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 #if !NEPTYPE_CONTAINER_TEST
@@ -25,7 +26,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
     }
-    func sceneDidBecomeActive(_ scene: UIScene) { AppAnalytics.shared.becameActive() }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        AppAnalytics.shared.becameActive()
+        Task { await WordReportModel.sendWaiting() }
+    }
     func sceneDidEnterBackground(_ scene: UIScene) {
         (window?.rootViewController as? WelcomeViewController)?.flushDraft()
         AppAnalytics.shared.backgrounded()
@@ -63,6 +67,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private var copyPrompt: CopyPromptView?
     private weak var suggestionDock: UIView?
     private var shareButton: UIButton?
+    private let wrongWord = UIButton(type: .system)
+    /// The word at the cursor, for "Wrong word?". Empty when the cursor is not on a word.
+    private var shownWord = WordReport()
     private let input = UITextView()
     private let inputHint = UILabel()
     private let output = UITextView()
@@ -85,12 +92,28 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private let openPrompts: Bool
     private var launchHandled = false
     private var backgroundedAt: Date?
+    private let reviewRequest: ReviewRequest
+    private let showReviewPrompt: @MainActor (UIWindowScene) -> Void
+    /// How long the pad must stay quiet before a rating request.
+    private let reviewDelay: TimeInterval
+    private var reviewWait: DispatchWorkItem?
+    /// The text in the pad was already counted, so copying it twice is one success.
+    private var successCounted = false
+    /// Copied or shared, with nothing typed since: coming back means they used it.
+    private var finishedText = false
+    /// Another prompt or a problem was shown on this visit, so it is not the time to ask.
+    private var reviewBlockedThisVisit = false
     private var analyticsMode: AppAnalytics.Mode { mode.selectedSegmentIndex == 0 ? .mixed : .allNepali }
 
-    init(setupDefaults: UserDefaults = .standard, keyboardSetup: KeyboardSetup? = nil, openPrompts: Bool = true) {
+    init(setupDefaults: UserDefaults = .standard, keyboardSetup: KeyboardSetup? = nil, openPrompts: Bool = true,
+         reviewRequest: ReviewRequest? = nil, reviewDelay: TimeInterval = 2,
+         showReviewPrompt: @escaping @MainActor (UIWindowScene) -> Void = ReviewRequest.showSystemPrompt) {
         self.setupDefaults = setupDefaults
         self.keyboardSetup = keyboardSetup ?? KeyboardSetup(defaults: setupDefaults)
         self.openPrompts = openPrompts
+        self.reviewRequest = reviewRequest ?? ReviewRequest(defaults: setupDefaults)
+        self.reviewDelay = reviewDelay
+        self.showReviewPrompt = showReviewPrompt
         #if NEPTYPE_CONTAINER_TEST
         experience = LocalExperience(defaults: setupDefaults, persistent: false)
         #else
@@ -103,6 +126,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         keyboardSetup = KeyboardSetup()
         experience = LocalExperience()
         openPrompts = true
+        reviewRequest = ReviewRequest()
+        reviewDelay = 2
+        showReviewPrompt = ReviewRequest.showSystemPrompt
         super.init(coder: coder)
     }
 
@@ -234,7 +260,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         configure(output, editable: false)
         output.accessibilityLabel = "Nepali output"
         output.accessibilityIdentifier = "nepali-output"
-        output.heightAnchor.constraint(greaterThanOrEqualToConstant: 114).isActive = true
+        // With the 44-point report row below, the panel is as tall as before.
+        output.heightAnchor.constraint(greaterThanOrEqualToConstant: 70).isActive = true
         copy.configuration = actionStyle("Copy", symbol: "doc.on.doc", prominent: true)
         styleAction(copy)
         copy.accessibilityLabel = "Copy text"
@@ -249,6 +276,26 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let actions = row([share, copy], spacing: 8)
         actions.accessibilityIdentifier = "output-actions"
         let result = panel(output, heading: "नेपाली", action: actions, feedback: status)
+        var wrongStyle = UIButton.Configuration.plain()
+        wrongStyle.title = "Wrong word?"
+        wrongStyle.image = UIImage(systemName: "flag", withConfiguration: UIImage.SymbolConfiguration(textStyle: .subheadline))
+        wrongStyle.imagePadding = 8
+        wrongStyle.baseForegroundColor = Graphite.ink
+        wrongStyle.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var changed = attributes
+            changed.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15), maximumPointSize: 21)
+            return changed
+        }
+        wrongWord.configuration = wrongStyle
+        wrongWord.accessibilityIdentifier = "wrong-word"
+        wrongWord.accessibilityHint = "Opens a form to tell us about it."
+        wrongWord.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.openReport(self.shownWord, from: self)
+        }, for: .touchUpInside)
+        let reportRow = row([UIView(), wrongWord], spacing: 0)
+        wrongWord.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        (result as? UIStackView)?.addArrangedSubview(reportRow)
         let content = UIStackView(arrangedSubviews: [source, result])
         content.accessibilityIdentifier = "document-stack"
         content.axis = .vertical
@@ -442,6 +489,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     func textViewDidChange(_ textView: UITextView) {
         guard !syncing, textView === input else { return }
         userEditedPad = true
+        textEdited()
         if !input.text.isEmpty { AppAnalytics.shared.usedPad(mode: analyticsMode) }
         countFinishedWord()
         composer.setSource(input.text)
@@ -465,6 +513,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         refresh()
     }
     @objc private func modeChanged() {
+        stillWorking()
         AppAnalytics.shared.capture(.modeChanged, mode: analyticsMode)
         composer.setLanguage(mode.selectedSegmentIndex == 0 ? .nepali : .allNepali)
         scheduleDraftSave()
@@ -479,6 +528,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         setCopyFeedback(false)
         copy.isEnabled = false
         shareButton?.isEnabled = false
+        shownWord = WordReport(mode: composer.state.language == .allNepali ? "all" : "mixed")
         for view in candidates.arrangedSubviews { candidates.removeArrangedSubview(view); view.removeFromSuperview() }
         let snapshot = composer
         let caret = input.selectedRange.location
@@ -498,12 +548,21 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                 if self.userEditedPad { AppAnalytics.shared.conversionCompleted(milliseconds: Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000) }
                 self.copy.isEnabled = !result.isEmpty
                 self.shareButton?.isEnabled = !result.isEmpty
+                // Kept in place but unseen, so the panel does not jump with the first letter.
+                self.wrongWord.alpha = result.isEmpty ? 0 : 1
+                self.wrongWord.isEnabled = !result.isEmpty
                 if let token {
                     let alternatives = choices.filter { $0 != token.text }
                     // Horizontal scrolling keeps every choice reachable on iPhone.
                     let visible = alternatives + [token.text]
-                    let selected = rendered.words.first { $0.source == token }
-                        .map { (result as NSString).substring(with: $0.outputRange) }
+                    let word = rendered.words.first { $0.source == token }
+                    let selected = word.map { (result as NSString).substring(with: $0.outputRange) }
+                    if let word, let selected {
+                        self.shownWord.typed = token.text
+                        self.shownWord.gave = selected
+                        self.shownWord.choices = alternatives
+                        self.shownWord.sentence = WordReport.sentence(in: result, around: word.outputRange)
+                    }
                     for (index, value) in visible.enumerated() {
                         var config = UIButton.Configuration.plain()
                         config.title = value
@@ -521,6 +580,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                         button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
                         button.addAction(UIAction { [weak self] _ in
                             guard let self, self.generation == current, self.composer.state.source == snapshot.state.source else { return }
+                            self.stillWorking()
                             self.composer.choose(value, for: token)
                             self.experience.remember(token.text, value: value, candidates: baseChoices + [token.text])
                             self.composer.setPreferredSpellings(self.experience.spellings)
@@ -542,12 +602,14 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     }
     @objc private func clearText() {
         userEditedPad = true
+        successCounted = false
+        reviewWait?.cancel()
         syncing = true
         input.text = ""
         composer.setSource("")
         lastPadLength = 0
         draftSave?.cancel()
-        if !experience.clearDraft() { status.text = "Draft could not be deleted. Try Clear again."; status.isHidden = false }
+        if !experience.clearDraft() { status.text = "Draft could not be deleted. Try Clear again."; status.isHidden = false; blockReviewThisVisit() }
         syncing = false
         refresh()
     }
@@ -559,6 +621,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             if !self.experience.saveDraft(state) {
                 self.status.text = "Draft could not be saved. Copy text you want to keep."
                 self.status.isHidden = false
+                self.blockReviewThisVisit()
             }
         }
         draftSave = task
@@ -572,6 +635,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         guard copy.isEnabled, !output.text.isEmpty else { return }
         UIPasteboard.general.string = output.text
         AppAnalytics.shared.capture(.outputCopied, mode: analyticsMode, origin: userEditedPad ? .edited : .example)
+        textUsed()
         if keyboardSetup.shouldPromptAfterCopy() { showCopyPrompt() }
         copyGeneration &+= 1
         let current = copyGeneration
@@ -586,19 +650,17 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         view.endEditing(true)
         AppAnalytics.shared.capture(.setupGuideOpened)
         hideCopyPrompt()
-        var guideRef: KeyboardSetupViewController?
+        blockReviewThisVisit()
         let guide = KeyboardSetupViewController(setup: keyboardSetup, openSettings: { [weak self] in self?.openSettings() },
                                                 onChange: { [weak self] in self?.updateSetupBanner() },
                                                 onDismiss: { [weak self] in
-            // Ask how they heard right after a finished setup, unless the
-            // review prompt was just shown; then the next open asks instead.
-            guard let self, self.openPrompts, self.keyboardSetup.state == .done, guideRef?.reviewRequested != true else { return }
+            // Ask how they heard right after a finished setup.
+            guard let self, self.openPrompts, self.keyboardSetup.state == .done else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 guard let self, self.presentedViewController == nil, self.keyboardSetup.claimSurvey() else { return }
                 self.showSurvey()
             }
         })
-        guideRef = guide
         present(guide, animated: true)
         // This records that the guide was shown, never that the keyboard was enabled.
         setupDefaults.set(true, forKey: Self.setupPresentedKey)
@@ -613,13 +675,19 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             self.updateSetupBanner()
         }
     }
-    @objc private func enteredBackground() { backgroundedAt = Date() }
+    @objc private func enteredBackground() {
+        backgroundedAt = Date()
+        reviewWait?.cancel()
+    }
     /// A return after a real break counts as an app open; a trip to Settings does not.
     @objc private func willEnterForeground() {
-        guard let away = backgroundedAt, Date().timeIntervalSince(away) >= 10 * 60 else { return }
-        appOpened()
+        guard let away = backgroundedAt else { return }
+        let backFromUsingText = finishedText
+        finishedText = false
+        if Date().timeIntervalSince(away) >= 10 * 60 { appOpened() } else if backFromUsingText { askForReviewWhenQuiet() }
     }
     private func appOpened() {
+        reviewBlockedThisVisit = false
         keyboardSetup.recordBaseline()
         keyboardSetup.registerOpen()
         guard openPrompts else { return }
@@ -634,7 +702,54 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             showSurvey()
         }
     }
+    // MARK: Rating request
+
+    private func textEdited() {
+        successCounted = false
+        stillWorking()
+    }
+    private func stillWorking() {
+        finishedText = false
+        reviewWait?.cancel()
+    }
+    private func textUsed() {
+        guard userEditedPad else { return }
+        finishedText = true
+        guard !successCounted else { return }
+        successCounted = true
+        reviewRequest.recordSuccess()
+    }
+    private func blockReviewThisVisit() {
+        reviewBlockedThisVisit = true
+        reviewWait?.cancel()
+    }
+    /// Asks only if nothing happens for a moment: no typing, no other prompt, still in the app.
+    private func askForReviewWhenQuiet() {
+        reviewWait?.cancel()
+        let wait = DispatchWorkItem { [weak self] in
+            guard let self, !self.reviewBlockedThisVisit, self.presentedViewController == nil, self.copyPrompt == nil,
+                  let scene = self.view.window?.windowScene, scene.activationState == .foregroundActive,
+                  self.reviewRequest.claim(visits: self.keyboardSetup.opens) else { return }
+            self.blockReviewThisVisit()
+            self.showReviewPrompt(scene)
+        }
+        reviewWait = wait
+        DispatchQueue.main.asyncAfter(deadline: .now() + reviewDelay, execute: wait)
+    }
+    /// The share sheet closed. Cancelling it is not a success.
+    func shareFinished(completed: Bool) {
+        guard completed else { return }
+        textUsed()
+        askForReviewWhenQuiet()
+    }
+    private func openStoreReview() {
+        UIApplication.shared.open(ReviewRequest.storeURL) { [weak self] opened in
+            if opened { self?.reviewRequest.recordStoreOpened() }
+        }
+    }
+
     private func showResumeOffer() {
+        blockReviewThisVisit()
         AppAnalytics.shared.capture(.setupResumeShown)
         let alert = UIAlertController(title: "Finish setting up NepType?",
                                       message: "You're a step away from typing Nepali in any app.", preferredStyle: .alert)
@@ -649,6 +764,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         present(alert, animated: true)
     }
     private func showSurvey() {
+        blockReviewThisVisit()
         view.endEditing(true)
         present(AcquisitionSurveyViewController(), animated: true)
     }
@@ -672,6 +788,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     }
     private func showCopyPrompt() {
         guard copyPrompt == nil, let dock = suggestionDock else { return }
+        blockReviewThisVisit()
         AppAnalytics.shared.capture(.copyPromptShown)
         view.endEditing(true)
         let card = CopyPromptView(turnOn: { [weak self] in
@@ -700,7 +817,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let help = UIViewController()
         help.overrideUserInterfaceStyle = .dark
         help.view.backgroundColor = Graphite.background
-        let guidance = label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nHold Space and slide to move the cursor, left and right or up and down between lines.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
+        let guidance = label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nHold Space and slide to move the cursor, left and right or up and down between lines.\n\nDid you get a wrong word? Tap the arrow beside the suggestions, then \"Wrong word?\" at the end of the list.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
         let slider = UISlider()
         slider.minimumValue = 16; slider.maximumValue = 28; slider.value = Float(points)
         slider.tintColor = Graphite.accent
@@ -719,7 +836,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         analytics.accessibilityIdentifier = "usage-analytics"
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
         let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: Graphite.ink), UIView(), analytics], spacing: 12)
-        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, whether the keyboard is turned on, how you heard about NepType if you answer, coarse conversion timing and numeric OS health reports with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard in other apps stays offline. Turn this off to stop collecting usage events.", size: 12)
+        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, whether the keyboard is turned on, how you heard about NepType if you answer, coarse conversion timing, numeric OS health reports and, if you allow Full Access, which days you used the keyboard, with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard itself stays offline, and nothing is noted about what you type, when in the day or in which app. Turn this off to stop collecting usage events. A word report is separate: it sends only what you see on it, after you press Send. One made on the keyboard is sent when you next open this app.", size: 12)
         let setUp = SetupStyle.primary("Set up keyboard", nil, id: "help-keyboard-setup")
         setUp.addAction(UIAction { [weak self] _ in
             self?.presentedViewController?.dismiss(animated: true) { self?.showKeyboardSetup() }
@@ -729,9 +846,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         practice.addAction(UIAction { [weak self] _ in
             self?.presentedViewController?.dismiss(animated: true) { self?.input.becomeFirstResponder() }
         }, for: .touchUpInside)
-        let feedback = UIButton(type: .system)
-        feedback.setTitle("Report a typing problem", for: .normal)
-        feedback.addAction(UIAction { [weak self] _ in self?.openFeedback() }, for: .touchUpInside)
+        let feedback = FeedbackPanel(rate: { [weak self] in self?.openStoreReview() }, report: { [weak self, weak help] in
+            guard let self, let help else { return }
+            self.openReport(WordReport(mode: self.shownWord.mode), from: help)
+        })
         let keyTaps = KeyTapSettings()
         let taps = KeyTapsRow(settings: keyTaps) { [weak self, weak help] in
             guard let help else { return }
@@ -778,13 +896,21 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let sheet = UIActivityViewController(activityItems: [output.text ?? ""], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = sender
         sheet.popoverPresentationController?.sourceRect = sender.bounds
+        sheet.completionWithItemsHandler = { [weak self] _, completed, _, _ in self?.shareFinished(completed: completed) }
         present(sheet, animated: true)
         AppAnalytics.shared.capture(.shareOpened)
     }
-    private func openFeedback() {
+    /// Only the form's own Send button sends anything.
+    private func openReport(_ report: WordReport, from presenter: UIViewController) {
+        guard presenter.presentedViewController == nil else { return }
         AppAnalytics.shared.capture(.feedbackOpened)
-        // No editor text or example is put into the URL. Users choose what to submit.
-        if let url = URL(string: "https://github.com/anuphunt/nep-type/issues/new?template=typing-problem.yml") { UIApplication.shared.open(url) }
+        reviewRequest.recordProblem()
+        blockReviewThisVisit()
+        view.endEditing(true)
+        let form = UIHostingController(rootView: WordReportForm(model: WordReportModel(report)) { [weak presenter] in presenter?.dismiss(animated: true) })
+        form.view.accessibilityIdentifier = "word-report"
+        form.overrideUserInterfaceStyle = .dark
+        presenter.present(form, animated: true)
     }
     @objc private func openSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString), UIApplication.shared.canOpenURL(url) else { return }
