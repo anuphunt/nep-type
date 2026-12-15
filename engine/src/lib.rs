@@ -97,6 +97,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                 .cloned()
                 .unwrap_or_default();
             let mut trace = Vec::new();
+            let mut last = None;
             for action in actions {
                 let mut accepted = None;
                 let mut result = None;
@@ -130,9 +131,13 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                     }
                     _ => return Err("Unknown session operation".into()),
                 }
-                trace.push(json!({"roman":session.roman,"context":session.context,"selection":session.selection,"candidates":session.candidates(),"markedText":session.marked(),"accepted":accepted,"result":result}));
+                let (candidates, marked) = session.suggestions();
+                trace.push(json!({"roman":session.roman,"context":session.context,"selection":session.selection,"candidates":candidates,"markedText":marked,"accepted":accepted,"result":result}));
+                last = Some((candidates, marked));
             }
-            json!({"state":session,"candidates":session.candidates(),"markedText":session.marked(),"composingText":session.composing_text(),"trace":trace})
+            // An empty batch still needs suggestions for the incoming state.
+            let (candidates, marked) = last.unwrap_or_else(|| session.suggestions());
+            json!({"state":session,"candidates":candidates,"markedText":marked,"composingText":session.composing_text(),"trace":trace})
         }
         _ => return Err("Unknown engine operation".into()),
     })

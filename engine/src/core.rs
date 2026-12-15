@@ -2868,7 +2868,14 @@ impl Session {
         unique(out)
     }
     pub fn marked(&self) -> String {
-        let options = self.candidates();
+        self.marked_from(&self.candidates())
+    }
+    pub(crate) fn suggestions(&self) -> (Vec<String>, String) {
+        let candidates = self.candidates();
+        let marked = self.marked_from(&candidates);
+        (candidates, marked)
+    }
+    fn marked_from(&self, options: &[String]) -> String {
         options
             .get(self.selection.min(options.len().saturating_sub(1)))
             .cloned()
