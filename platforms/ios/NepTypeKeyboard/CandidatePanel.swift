@@ -34,7 +34,8 @@ final class CandidatePanel: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = KeyboardColors.background
+        // The keys under it are hidden while it is open, so iOS's own rounded panel shows through.
+        backgroundColor = .clear
         accessibilityIdentifier = "all-suggestions"
         scroll.alwaysBounceVertical = true
         scroll.contentInsetAdjustmentBehavior = .never

@@ -200,12 +200,13 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.global(qos: .userInitiated).async { var warm = InputSession(); _ = warm.append("namaste") }
         // Build everything first. Asking UIKit for the host's traits or sizing
         // can lay out this view or deliver a host change before this returns.
-        preferredHeight = view.heightAnchor.constraint(equalToConstant: 271)
+        preferredHeight = view.heightAnchor.constraint(equalToConstant: 253)
         preferredHeight.priority = .init(999)
         buildBar()
         buildGrid()
         viewsReady = true
-        view.backgroundColor = KeyboardColors.background
+        // Clear, so iOS's own rounded keyboard panel shows behind the keys.
+        view.backgroundColor = .clear
         preferredHeight.isActive = true
         inputView?.allowsSelfSizing = true
         refreshAppearance()
@@ -215,8 +216,14 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refreshKeyTaps()
+        appliedHostAppearance = nil
         refreshAppearance()
         updateKeyboard()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        watchWindowAppearance()
     }
 
     override func viewDidLayoutSubviews() {
@@ -225,10 +232,10 @@ final class KeyboardViewController: UIInputViewController {
         let compact = UIDevice.current.userInterfaceIdiom == .phone && view.bounds.width > 600
         if compactKeyboard != compact {
             compactKeyboard = compact
-            preferredHeight.constant = compact ? 218 : 271
-            barHeight.constant = compact ? 36 : 44
-            grid.rowSpacing = compact ? 6 : 11
-            grid.topInset = compact ? 6 : 8
+            preferredHeight.constant = compact ? 218 : 253
+            barHeight.constant = compact ? 36 : 40
+            grid.rowSpacing = compact ? 6 : 10
+            grid.topInset = 6
         }
         if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
     }
@@ -252,9 +259,29 @@ final class KeyboardViewController: UIInputViewController {
     /// For buttons outside the key grid, which reports its own presses.
     @objc private func tapFeedback() { keyTaps.tap() }
 
+    /// The host's appearance is read when the keyboard opens and pins this
+    /// controller's style, so a later system light/dark switch never reaches
+    /// it. The window is not pinned: follow its style when that changes.
+    private weak var watchedWindow: UIWindow?
+    private func watchWindowAppearance() {
+        guard let window = view.window, window !== watchedWindow else { return }
+        watchedWindow = window
+        window.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (window: UIWindow, _: UITraitCollection) in
+            guard let self, window === self.watchedWindow else { return }
+            let style = window.traitCollection.userInterfaceStyle
+            if self.overrideUserInterfaceStyle != style { self.overrideUserInterfaceStyle = style }
+        }
+    }
+
+    /// The host's value can stay stale after a system switch, so it is applied
+    /// only when it changes, not on every host callback.
+    private var appliedHostAppearance: UIKeyboardAppearance?
     private func refreshAppearance() {
+        let appearance = textDocumentProxy.keyboardAppearance
+        guard appearance != appliedHostAppearance else { return }
+        appliedHostAppearance = appearance
         let style: UIUserInterfaceStyle
-        switch textDocumentProxy.keyboardAppearance {
+        switch appearance {
         case .dark: style = .dark
         case .light: style = .light
         default: style = .unspecified
@@ -399,7 +426,7 @@ final class KeyboardViewController: UIInputViewController {
         bar.addSubview(modeButton)
 
         view.addSubview(bar)
-        barHeight = bar.heightAnchor.constraint(equalToConstant: 44)
+        barHeight = bar.heightAnchor.constraint(equalToConstant: 40)
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6.5),
             bar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6.5),
@@ -1799,8 +1826,8 @@ private final class KeyGridView: UIView {
     private var cursorDrag = CursorDrag(at: .zero)
     weak var popupContainer: UIView?
     var showsPreview = true
-    var rowSpacing: CGFloat = 11 { didSet { setNeedsLayout() } }
-    var topInset: CGFloat = 8 { didSet { setNeedsLayout() } }
+    var rowSpacing: CGFloat = 10 { didSet { setNeedsLayout() } }
+    var topInset: CGFloat = 6 { didSet { setNeedsLayout() } }
     private var rows: [[NativeKeyButton]] = []
     /// Asked on each tap; see KeyboardViewController.letterContext.
     var letterContext: () -> Substring? = { nil }
