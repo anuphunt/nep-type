@@ -23,6 +23,9 @@ final class ComposerTests: XCTestCase {
         XCTAssertEqual(composer.output, "3 बजे 5kg")
         composer.setNepaliDigits(true)
         XCTAssertTrue(composer.nepaliDigits)
+        // Nepali + EN keeps 0–9 even with the setting on; only All Nepali writes ०–९.
+        XCTAssertEqual(composer.output, "3 बजे 5kg")
+        composer.setLanguage(.allNepali)
         XCTAssertEqual(composer.output, "३ बजे 5kg")
         XCTAssertEqual(composer.state.source, "3 baje 5kg")
         var copy = composer

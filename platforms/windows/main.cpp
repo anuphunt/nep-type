@@ -202,7 +202,9 @@ void showTrayMenu(HWND window) {
     if(neptype::updater::available()) AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     // The tray stands for the keyboard, so its saved mode decides the default.
-    AppendMenuW(menu,MF_STRING|(nepaliDigits(neptype::load_keyboard_mode())?MF_CHECKED:MF_UNCHECKED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
+    // Only All Nepali offers the choice; elsewhere the item is off and dimmed.
+    const int keyboardMode=neptype::load_keyboard_mode();
+    AppendMenuW(menu,MF_STRING|(nepaliDigits(keyboardMode)?MF_CHECKED:MF_UNCHECKED)|(keyboardMode==neptype::kAllNepali?0:MF_GRAYED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
     AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,quitID,L"Quit NepType");
@@ -212,7 +214,7 @@ void showTrayMenu(HWND window) {
     const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_BOTTOMALIGN,at.x,at.y,0,window,nullptr);
     PostMessageW(window,WM_NULL,0,0);
     DestroyMenu(menu);
-    if(choice==nepaliDigitsID) { neptype::save_nepali_digits(!nepaliDigits(neptype::load_keyboard_mode())); updateDocument(nullptr); }
+    if(choice==nepaliDigitsID&&keyboardMode==neptype::kAllNepali) { neptype::save_nepali_digits(!nepaliDigits(keyboardMode)); updateDocument(nullptr); }
     else if(choice) PostMessageW(window,WM_COMMAND,choice,0);
 }
 void updateDocument(const char* choice=nullptr) {
@@ -551,12 +553,12 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
                 AppendMenuW(menu,MF_STRING|(neptype::updater::automaticChecks()?MF_CHECKED:MF_UNCHECKED),309,L"Check for updates automatically");
             }
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-            AppendMenuW(menu,MF_STRING|(nepaliDigits(outputMode)?MF_CHECKED:MF_UNCHECKED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
+            AppendMenuW(menu,MF_STRING|(nepaliDigits(outputMode)?MF_CHECKED:MF_UNCHECKED)|(outputMode==neptype::kAllNepali?0:MF_GRAYED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
             AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
             RECT rect{};GetWindowRect(tools[3],&rect);
             const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,rect.right,rect.bottom,0,window,nullptr);
             DestroyMenu(menu);
-            if(choice==nepaliDigitsID){neptype::save_nepali_digits(!nepaliDigits(outputMode));updateDocument();}
+            if(choice==nepaliDigitsID&&outputMode==neptype::kAllNepali){neptype::save_nepali_digits(!nepaliDigits(outputMode));updateDocument();}
             else if(choice==reportID||choice==306||choice==309||choice==startWithWindowsID)PostMessageW(window,WM_COMMAND,choice,0);
         }
         if(LOWORD(wParam)==startWithWindowsID && !neptype::startup::set(!neptype::startup::enabled()))

@@ -242,7 +242,8 @@ final class NepaliModePreference: @unchecked Sendable {
 }
 
 /// "Nepali digits (१२३)": whether 0–9 types ०–९. Nothing is stored until the person picks it
-/// in the menu; until then the mode decides (the engine's default). Once picked it holds in every mode.
+/// in the menu; until then the mode decides (the engine's default). Only All Nepali types ०–९:
+/// Nepali + EN and English keep 0–9 whatever is saved.
 final class NepaliDigitsPreference: @unchecked Sendable {
     nonisolated(unsafe) static var shared = NepaliDigitsPreference(.standard)
     private let defaults: UserDefaults
@@ -252,7 +253,9 @@ final class NepaliDigitsPreference: @unchecked Sendable {
         get { defaults.object(forKey: key) as? Bool }
         set { if let newValue { defaults.set(newValue, forKey: key) } else { defaults.removeObject(forKey: key) } }
     }
-    func enabled(in language: TypingLanguage) -> Bool { saved ?? InputSession.nepaliDigitsDefault(language) }
+    func enabled(in language: TypingLanguage) -> Bool {
+        language == .allNepali && (saved ?? InputSession.nepaliDigitsDefault(language))
+    }
 }
 
 /// A conservative local identity guard, not proof that a host's selected
@@ -624,6 +627,7 @@ class NepTypeInputController: IMKInputController {
         let digits = NSMenuItem(title: "Nepali digits (१२३)", action: #selector(toggleNepaliDigits(_:)), keyEquivalent: "")
         digits.target = self
         digits.state = NepaliDigitsPreference.shared.enabled(in: session.language) ? .on : .off
+        digits.isEnabled = session.language == .allNepali
         menu.addItem(digits)
         let remember = NSMenuItem(title: "Remember my language for each app", action: #selector(toggleModePersistence(_:)), keyEquivalent: "")
         remember.target = self
@@ -878,7 +882,7 @@ class NepTypeInputController: IMKInputController {
             (result("`12` ", .allNepali, saved: nil), "`12` "),
             (result("ram123@gmail.com ", .allNepali, saved: nil), "ram123@gmail.com "),
             (result("3 baje ", .allNepali, saved: false), "3 बजे "),
-            (result("3 baje ", .nepali, saved: true), "३ बजे "),
+            (result("3 baje ", .nepali, saved: true), "3 बजे "),
             (result("3 baje ", .english, saved: true), "3 baje "),
             (result("5", .allNepali, saved: nil), "५|"),
             // Focus moves on: the number stays as it is shown.
@@ -894,14 +898,18 @@ class NepTypeInputController: IMKInputController {
         preference.saved = nil
         session.reset(); session.setLanguage(.allNepali)
         let allOn = menu()!.items.first { $0.title == "Nepali digits (१२३)" }?.state == .on
+        let allEnabled = menu()!.items.first { $0.title == "Nepali digits (१२३)" }?.isEnabled == true
         session.setLanguage(.nepali)
-        let mixedOff = menu()!.items.first { $0.title == "Nepali digits (१२३)" }?.state == .off
-        let unsaved = preference.saved == nil
+        let mixedItem = menu()!.items.first { $0.title == "Nepali digits (१२३)" }
+        // Nepali + EN shows the item off and dimmed; picking it there changes nothing.
+        let mixedOff = mixedItem?.state == .off && mixedItem?.isEnabled == false && allEnabled
         toggleNepaliDigits(nil)
-        let saved = preference.saved == true
+        let unsaved = preference.saved == nil
         session.setLanguage(.allNepali); toggleNepaliDigits(nil)
-        session.setLanguage(.nepali)
-        let held = preference.saved == false && menu()!.items.first { $0.title == "Nepali digits (१२३)" }?.state == .off
+        let saved = preference.saved == false
+        session.setLanguage(.nepali); preference.saved = true
+        let held = menu()!.items.first { $0.title == "Nepali digits (१२३)" }?.state == .off
+            && result("3 baje ", .allNepali, saved: true) == "३ बजे "
         let modeItems = menu()!.items.prefix(3).map(\.title) == ["Nepali + EN", "English", "All Nepali"]
         preference.saved = nil; session.reset(); session.setLanguage(.nepali); lastWord = WordReport(); typedRoman = [:]
         print("Nepali digits: typing=\(checks.allSatisfy { $0.0 == $0.1 }) not-recorded=\(notRecorded) menu-default=\(allOn && mixedOff && unsaved) saved=\(saved) held=\(held) mode-items=\(modeItems)")
@@ -990,8 +998,9 @@ class NepTypeInputController: IMKInputController {
         memory.setPersistence(!memory.persistenceEnabled)
     }
 
-    /// Saves the opposite of what the menu shows. From then on it holds in every mode.
+    /// Saves the opposite of what the menu shows. Only All Nepali offers the choice.
     @objc func toggleNepaliDigits(_ command: Any?) {
+        guard session.language == .allNepali else { return }
         NepaliDigitsPreference.shared.saved = !NepaliDigitsPreference.shared.enabled(in: session.language)
     }
 

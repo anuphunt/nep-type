@@ -69,16 +69,15 @@ function memoryStorage(values={}){return {values,getItem:key=>values[key]??null,
 async function switchMode(h,value){h.elements['web-mode'].value=value;h.elements['web-mode'].fire('change');await flush();const item=h.pending.shift();await h.resolve(item);return item.request;}
 test('Nepali digits follow the engine default per mode until the person flips the switch',async()=>{
   const storage=memoryStorage(),h=await setup({storage}),digits=h.elements['web-digits'];
-  assert.equal(digits.checked,false);
-  let request=await switchMode(h,'all');assert.equal(request.nepaliDigits,true);assert.equal(digits.checked,true);
-  request=await switchMode(h,'mixed');assert.equal(request.nepaliDigits,false);assert.equal(digits.checked,false);
+  assert.equal(digits.checked,false);assert.equal(digits.disabled,true,'dimmed in Nepali + EN');
+  let request=await switchMode(h,'all');assert.equal(request.nepaliDigits,true);assert.equal(digits.checked,true);assert.equal(digits.disabled,false);
+  request=await switchMode(h,'mixed');assert.equal(request.nepaliDigits,false);assert.equal(digits.checked,false);assert.equal(digits.disabled,true);
   assert.deepEqual(storage.values,{},'changing mode saves nothing');
 });
-test('a flipped Nepali digits switch is saved and holds in every mode',async()=>{
+test('a flipped Nepali digits switch is saved in All Nepali; Nepali + EN keeps 0–9',async()=>{
   const storage=memoryStorage(),h=await setup({storage}),digits=h.elements['web-digits'];
   digits.checked=true;digits.fire('change');await flush();
-  const item=h.pending.shift();assert.equal(item.request.nepaliDigits,true);await h.resolve(item);
-  assert.equal(storage.values['neptype-nepali-digits-v1'],'on');
+  assert.equal(digits.checked,false);assert.deepEqual(storage.values,{},'Nepali + EN saves nothing');
   let request=await switchMode(h,'all');assert.equal(request.nepaliDigits,true);
   digits.checked=false;digits.fire('change');await flush();
   const off=h.pending.shift();assert.equal(off.request.nepaliDigits,false);await h.resolve(off);

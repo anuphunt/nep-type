@@ -40,6 +40,7 @@ test('Nepali digits: the engine default per mode, pad and render digits, and lit
   const session=new PadEngine();
   const pad=(source,extra={})=>JSON.parse(session.request(JSON.stringify({op:'pad',source,mode:2,caret:source.length,...extra}))).rendered.text;
   assert.equal(pad('3 baje',{mode:0,nepaliDigits:false}),'3 बजे');
+  assert.equal(pad('3 baje',{mode:0,nepaliDigits:true}),'3 बजे','Nepali + EN keeps 0–9');
   assert.equal(pad('3 baje',{nepaliDigits:true}),'३ बजे');
   assert.equal(pad('2083/08/29'),'२०८३/०८/२९','the setting is sticky until changed');
   for(const [source,expected] of [['3.5','३.५'],['10:30','१०:३०'],['50%','५०%'],['$50','$५०'],['5?','५?']]) assert.equal(pad(source),expected,source);

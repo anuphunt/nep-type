@@ -50,10 +50,15 @@ fn empty_batch_keeps_out_of_range_selection_clamped() {
 #[test]
 fn localized_digit_preserves_composing_text_and_suggestions() {
     let response = dispatch(&json!({
-        "op": "session",
+        "op": "session", "mode": 2,
         "actions": [{"op": "append", "text": "5", "localizeDigit": true}]
     })).unwrap();
     assert_eq!(response["composingText"], "५");
+    let mixed = dispatch(&json!({
+        "op": "session", "mode": 0,
+        "actions": [{"op": "append", "text": "5", "localizeDigit": true}]
+    })).unwrap();
+    assert_eq!(mixed["composingText"], "5", "Nepali + EN keeps 0-9");
     assert_eq!(response["candidates"], response["trace"][0]["candidates"]);
     assert_eq!(response["markedText"], response["trace"][0]["markedText"]);
 }

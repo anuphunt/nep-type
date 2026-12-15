@@ -79,7 +79,8 @@ class NepTypeEngine(IBus.Engine):
         )
 
     def nepali_digits_shown(self):
-        """What the switch shows: the saved choice, or the current mode's default."""
+        """What the switch shows: off outside All Nepali, else the saved choice or the mode's default."""
+        if self.language != "allNepali": return False
         return settings.effective_nepali_digits(self.saved_digits, self.digit_defaults.get(self.language, False))
 
     def _digits_property(self):
@@ -87,8 +88,8 @@ class NepTypeEngine(IBus.Engine):
         return IBus.Property.new(
             DIGITS_PROPERTY, IBus.PropType.TOGGLE,
             IBus.Text.new_from_string("Nepali digits (१२३)"), "",
-            IBus.Text.new_from_string("Type numbers with Nepali digits (१२३). The typed 0-9 stay available as a choice."),
-            True, True, state, None,
+            IBus.Text.new_from_string("Type numbers with Nepali digits (१२३) in All Nepali. The typed 0-9 stay available as a choice."),
+            self.language == "allNepali", True, state, None,
         )
 
     def _register_mode(self):
@@ -105,7 +106,10 @@ class NepTypeEngine(IBus.Engine):
         return False
 
     def set_nepali_digits(self, on):
-        """The person flipped the switch: save it; it now holds in every mode."""
+        """The person flipped the switch in All Nepali: save it. Elsewhere it stays off and dimmed."""
+        if self.language != "allNepali":
+            self.update_property(self._digits_property())
+            return
         self.saved_digits = bool(on)
         settings.save_nepali_digits(self.saved_digits)
         if self.policy: self.policy.set_nepali_digits(self.saved_digits)

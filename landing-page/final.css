@@ -128,6 +128,7 @@ html[lang="ne"] .download-card .platform-download{font-size:11px}
 .web-digits input:checked{background:var(--accent);border-color:var(--accent)}
 .web-digits input:checked::before{transform:translateX(12px);background:var(--on-accent)}
 .web-digits input:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.web-digits:has(input:disabled){opacity:.4;cursor:default}.web-digits:has(input:disabled):hover{color:var(--muted)}.web-digits input:disabled{cursor:default}
 @media(prefers-reduced-motion:reduce){.web-digits input,.web-digits input::before{transition:none}}
 /* Phones: the switch stays next to the mode; on narrow screens "Try an example" wraps to the right of a second row. */
 @media(max-width:600px){.web-tools{flex-wrap:wrap;row-gap:2px}.web-tools>*{flex:none}.web-digits{min-height:40px;font-size:10px}.web-tools #web-example{margin-left:auto}}

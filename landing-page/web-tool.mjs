@@ -35,14 +35,14 @@ if (pad) {
   // `first` is the first alternative in view; pages are refitted to the row's width (like the Mac pad).
   let engine, loading, used = false, revision = 0, first = 0, starts = [0], pageWord = '', lastKey = '';
   let current = {source:'', rendered:{text:'',words:[]}, active:null, candidates:[]};
-  // "Nepali digits (१२३)": until the person flips it, the engine's default for the mode applies
-  // (and changing mode only updates the switch). Once flipped, the choice holds in every mode.
+  // "Nepali digits (१२३)": only All Nepali writes ०–९. There, until the person flips it, the engine's
+  // default applies; once flipped, the choice is saved. In Nepali + EN the switch is off and dimmed.
   const digitsKey = 'neptype-nepali-digits-v1';
   let digitsChoice = null;
   try { const saved = window.localStorage.getItem(digitsKey); digitsChoice = saved === 'on' ? true : saved === 'off' ? false : null; } catch { /* Storage may be blocked. */ }
   const engineMode = () => mode.value === 'all' ? 2 : 0;
-  const nepaliDigits = () => digitsChoice ?? engine?.nepaliDigitsDefault?.(engineMode()) ?? false;
-  function syncDigits() { if (digits) digits.checked = nepaliDigits(); }
+  const nepaliDigits = () => engineMode() === 2 && (digitsChoice ?? engine?.nepaliDigitsDefault?.(engineMode()) ?? false);
+  function syncDigits() { if (digits) { digits.checked = nepaliDigits(); digits.disabled = engineMode() !== 2; } }
   syncDigits();
   const track = (name, properties = {}) => window.NepTypeAnalytics?.capture(name, {mode:mode.value,...properties});
   function setStatus(state, text) {
@@ -228,6 +228,7 @@ if (pad) {
   }
   mode.addEventListener('change',async()=>{syncDigits();await update();track('neptype_tool_mode_changed');});
   digits?.addEventListener('change',()=>{
+    if (engineMode() !== 2) { syncDigits(); return; }
     digitsChoice = digits.checked;
     try { window.localStorage.setItem(digitsKey, digitsChoice ? 'on' : 'off'); } catch { /* Holds for this visit only. */ }
     update();

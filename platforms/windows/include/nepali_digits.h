@@ -16,8 +16,8 @@
 namespace neptype {
 // "Nepali digits (१२३)": whether numbers are written ०-९. One setting for the
 // keyboard and the typing pad, kept per Windows user as the DWORD NepaliDigits
-// in HKCU\Software\NepType\Keyboard. While nothing is saved, the typing mode
-// decides (the engine's default); English always types 0-9.
+// in HKCU\Software\NepType\Keyboard. Only All Nepali writes ०-९: there the
+// saved choice holds, else the engine's default. Nepali + EN and English always type 0-9.
 constexpr const wchar_t* kNepaliDigitsLabel = L"Nepali digits (१२३)";
 constexpr const wchar_t* kKeyboardSettingsKey = L"Software\\NepType\\Keyboard";
 constexpr const wchar_t* kNepaliDigitsValue = L"NepaliDigits";
@@ -28,9 +28,9 @@ inline std::optional<bool> saved_nepali_digits(bool stored, unsigned long value)
     return value != 0;
 }
 
-// What to type in `mode`: the saved choice, else the mode's default.
+// What to type in `mode`: in All Nepali the saved choice, else the mode's default.
 inline bool nepali_digits_for(int mode, std::optional<bool> saved, const std::function<bool(int)>& mode_default) {
-    if (mode == kEnglish) return false;
+    if (mode != kAllNepali) return false;
     if (saved) return *saved;
     try { return mode_default(mode); } catch (...) { return false; }
 }

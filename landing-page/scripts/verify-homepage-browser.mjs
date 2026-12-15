@@ -116,12 +116,13 @@ try {
       await type('mero phone naya cha.');await waitOutput('मेरो phone नयाँ छ।');
       await page.locator('#web-mode').selectOption('all');await waitOutput('मेरो फोन नयाँ छ।');
       await page.locator('#web-mode').selectOption('mixed');await waitOutput('मेरो phone नयाँ छ।');
-      // Nepali digits (१२३): the engine's default per mode until flipped; a flipped choice holds in every mode and across visits.
+      // Nepali digits (१२३): only in All Nepali. There the engine's default applies until flipped; a flipped choice holds across visits.
+      // In Nepali + EN the switch is off and dimmed and numbers stay 0–9.
       const digits=page.locator('#web-digits'),modeSelect=page.locator('#web-mode'),digitsKey='neptype-nepali-digits-v1';
       const savedDigits=()=>page.evaluate(key=>localStorage.getItem(key),digitsKey);
       const revisit=async()=>{await page.goto(base+prefix+'?analytics_test=1',{waitUntil:'networkidle'});assert.equal(await modeSelect.inputValue(),'mixed');};
       assert.ok(await digits.isVisible());assert.equal(await page.getByRole('switch',{name:'Nepali digits (१२३)'}).count(),1);
-      assert.equal(await digits.isChecked(),false,'Nepali + EN defaults to 0–9');
+      assert.equal(await digits.isChecked(),false,'Nepali + EN keeps 0–9');assert.equal(await digits.isDisabled(),true,'dimmed in Nepali + EN');
       await type('3 baje');await waitOutput('3 बजे');
       await modeSelect.selectOption('all');await waitOutput('३ बजे');assert.equal(await digits.isChecked(),true,'All Nepali defaults to ०–९');
       await type('2083/08/29');await waitOutput('२०८३/०८/२९');
@@ -133,10 +134,7 @@ try {
       await waitOutput('पानी');assert.equal(await input.inputValue(),'pani','number-key picks still work with Nepali digits on');
       await modeSelect.selectOption('mixed');await page.waitForFunction(()=>!document.querySelector('#web-digits').checked);
       assert.equal(await savedDigits(),null,'changing mode saves nothing');
-      await digits.click();assert.equal(await savedDigits(),'on');
-      await type('3 baje');await waitOutput('३ बजे');
-      await revisit();assert.equal(await digits.isChecked(),true,'saved on holds in Nepali + EN after a reload');
-      await type('3 baje');await waitOutput('३ बजे');
+      await type('3 baje');await waitOutput('3 बजे');
       await modeSelect.selectOption('all');assert.equal(await digits.isChecked(),true);
       await digits.click();assert.equal(await savedDigits(),'off');await waitOutput('3 बजे');
       await revisit();await modeSelect.selectOption('all');assert.equal(await digits.isChecked(),false,'saved off holds in All Nepali after a reload');

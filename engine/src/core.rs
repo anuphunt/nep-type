@@ -2331,7 +2331,8 @@ fn render_with_spellings(
     mut choices: Vec<Choice>,
     digits: bool,
 ) -> Rendered {
-    let digit_positions = if digits && mode != 1 {
+    // Nepali digits belong to All Nepali only: Nepali + EN always keeps 0-9.
+    let digit_positions = if digits && mode == 2 {
         nepali_digit_positions(source, &tokens(source))
     } else {
         HashSet::new()
@@ -2681,7 +2682,7 @@ pub struct Session {
     pub original: Option<(String, String)>,
 }
 /// Whether 0–9 keys type Nepali digits before the person picks a setting:
-/// on in All Nepali, off in Nepali + EN and English.
+/// on in All Nepali. Nepali + EN and English always type 0–9, whatever the setting.
 pub fn nepali_digits_default(mode: u8) -> bool {
     mode == 2
 }
@@ -2700,7 +2701,7 @@ impl Session {
         } else {
             self.inside_code()
         };
-        if enabled && self.mode != 1 && !literal_field && !roman_token && !in_code {
+        if enabled && self.mode == 2 && !literal_field && !roman_token && !in_code {
             "०१२३४५६७८९"
         } else {
             "0123456789"
@@ -2893,7 +2894,8 @@ impl Session {
         if !self.append(text) {
             return false;
         }
-        if localize_digit && text.len() == 1 && text.as_bytes()[0].is_ascii_digit() {
+        // Only All Nepali shows ०–९; Nepali + EN keeps the typed 0–9.
+        if localize_digit && self.mode == 2 && text.len() == 1 && text.as_bytes()[0].is_ascii_digit() {
             self.localized_digits = true;
         }
         true

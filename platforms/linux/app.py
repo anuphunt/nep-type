@@ -110,6 +110,7 @@ def run(argv):
             self.digits.set_active(bool(self.saved_digits))
             self.digits.connect("toggled", self.digits_toggled)
             toolbar.append(self.digits)
+            self.show_digits()
             help_button = Gtk.Button.new_from_icon_name("help-about-symbolic")
             help_button.set_tooltip_text("About this typing pad")
             help_button.connect("clicked", self.show_help)
@@ -172,15 +173,21 @@ def run(argv):
             if hasattr(self, "output"): self.source_changed(None)
 
         def show_digits(self):
-            """Without a saved choice the switch shows the mode's default; showing it saves nothing."""
-            if self.saved_digits is not None or self.mode not in self.digit_defaults or not hasattr(self, "digits"): return
+            """Only All Nepali (mode 2) offers the switch; elsewhere it is off and dimmed. Showing it saves nothing."""
+            if not hasattr(self, "digits"): return
+            self.digits.set_sensitive(self.mode == 2)
+            if self.mode != 2: on = False
+            elif self.saved_digits is not None: on = self.saved_digits
+            elif self.mode in self.digit_defaults: on = self.digit_defaults[self.mode]
+            else: return
             self.syncing_digits = True
-            try: self.digits.set_active(self.digit_defaults[self.mode])
+            try: self.digits.set_active(on)
             finally: self.syncing_digits = False
 
         def digits_toggled(self, button):
             if self.syncing_digits: return
-            # The person chose: save it; it now holds in every mode.
+            if self.mode != 2: self.show_digits(); return
+            # The person chose in All Nepali: save it.
             self.saved_digits = button.get_active()
             settings.save_nepali_digits(self.saved_digits)
             self.source_changed(None)

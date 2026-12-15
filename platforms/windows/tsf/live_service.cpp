@@ -420,7 +420,7 @@ private:
         const DWORD value = static_cast<DWORD>(mode);
         RegSetKeyValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", REG_DWORD, &value, sizeof(value));
     }
-    // "Nepali digits (१२३)": the saved choice, else the engine's default for the mode.
+    // "Nepali digits (१२३)": in All Nepali the saved choice, else the engine's default; 0-9 elsewhere.
     void load_digits() {
         nepali_digits_ = nepali_digits_for(mode_, load_nepali_digits(), [this](int mode) {
             if (!digit_defaults_) throw std::runtime_error("Nepali digits default unavailable");

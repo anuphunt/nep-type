@@ -37,12 +37,13 @@ std::string pad(PadDocumentWorker& worker, uint64_t generation, const std::strin
 }
 }
 int main(int argc, char** argv) {
-    // Nothing saved: the mode decides. A saved choice holds in every mode but English.
+    // Nothing saved: the mode decides. A saved choice counts only in All Nepali.
     assert(!saved_nepali_digits(false, 1));
     assert(saved_nepali_digits(true, 0) == false && saved_nepali_digits(true, 1) == true && saved_nepali_digits(true, 7) == true);
     const auto byMode = [](int mode) { return mode == kAllNepali; }; // stands in for the engine here
     assert(nepali_digits_for(kAllNepali, std::nullopt, byMode) && !nepali_digits_for(kNepaliEn, std::nullopt, byMode));
-    assert(!nepali_digits_for(kAllNepali, false, byMode) && nepali_digits_for(kNepaliEn, true, byMode));
+    assert(!nepali_digits_for(kAllNepali, false, byMode) && !nepali_digits_for(kNepaliEn, true, byMode));
+    assert(nepali_digits_for(kAllNepali, true, [](int) { return false; }));
     assert(!nepali_digits_for(kEnglish, true, byMode) && !nepali_digits_for(kEnglish, std::nullopt, [](int) { return true; }));
     assert(!nepali_digits_for(kAllNepali, std::nullopt, [](int) -> bool { throw 1; })); // no answer: 0-9
     assert(std::wstring(kNepaliDigitsLabel) == L"Nepali digits (१२३)");
@@ -55,7 +56,11 @@ int main(int argc, char** argv) {
         Engine engine(argv[1], "");
         CandidateAdapter adapter(3);
         KeyboardSession session(adapter, [&](const std::u16string& word, int mode) { return keyboard_candidates(engine, word, mode); });
-        for (int mode : {kNepaliEn, kAllNepali}) {
+        // Nepali + EN keeps 0-9 even with the setting on.
+        engine.set_nepali_digits(true);
+        assert(space(session, adapter, u"3", kNepaliEn) == u"3 ");
+        assert(space(session, adapter, u"10:30", kNepaliEn) == u"10:30 ");
+        for (int mode : {kAllNepali}) {
             engine.set_nepali_digits(true);
             std::vector<std::u16string> choices;
             assert(space(session, adapter, u"3", mode, &choices) == u"३ ");
@@ -84,7 +89,7 @@ int main(int argc, char** argv) {
         assert(pad(worker, ++generation, "3 baje", kAllNepali, std::nullopt, mutex, ready, reply) == "३ बजे");
         assert(worker.digits_default(kAllNepali) == true && worker.digits_default(kNepaliEn) == false && !worker.digits_default(5));
         assert(pad(worker, ++generation, "3 baje", kNepaliEn, std::nullopt, mutex, ready, reply).rfind("3 ", 0) == 0);
-        assert(pad(worker, ++generation, "3 baje", kNepaliEn, true, mutex, ready, reply).rfind("३ ", 0) == 0);
+        assert(pad(worker, ++generation, "3 baje", kNepaliEn, true, mutex, ready, reply).rfind("3 ", 0) == 0);
         assert(pad(worker, ++generation, "3 baje", kAllNepali, false, mutex, ready, reply) == "3 बजे");
         assert(pad(worker, ++generation, "5kg 2083/08/29", kAllNepali, std::nullopt, mutex, ready, reply) == "5kg २०८३/०८/२९");
         std::cout << "Real shared engine: Nepali digits defaults, Space after numbers and the pad\n";

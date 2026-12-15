@@ -67,7 +67,7 @@ def fake_ibus():
     class FakeProp:
         @staticmethod
         def new(key, kind, label, icon, tooltip, sensitive, visible, state, children):
-            return types.SimpleNamespace(key=key, kind=kind, label=label, tooltip=tooltip, state=state)
+            return types.SimpleNamespace(key=key, kind=kind, label=label, tooltip=tooltip, state=state, sensitive=sensitive)
     class FakeList:
         def __init__(self): self.items = []
         @staticmethod
@@ -119,26 +119,32 @@ class EnginePropertyTests(unittest.TestCase):
         self.assertEqual(e._digits_property().kind, 1)  # a toggle
         e._defaults_ready(dict(DEFAULTS))  # as the engine reports them
         self.assertEqual(self.digits_state(e), 0)  # Nepali + EN: off
+        self.assertFalse(e._digits_property().sensitive)  # and dimmed
         e.do_property_activate("neptype-language", 0)  # English
         self.assertEqual(self.digits_state(e), 0)
         e.do_property_activate("neptype-language", 0)  # All Nepali
         self.assertEqual(e.language, "allNepali")
         self.assertEqual(self.digits_state(e), 1)
+        self.assertTrue(e._digits_property().sensitive)
         self.assertIn(("update", self.key, 1), e.events)
         e.do_property_activate("neptype-language", 0)  # back to Nepali + EN
         self.assertEqual(self.digits_state(e), 0)
         self.assertIsNone(e.saved_digits)
         self.assertFalse(self.config.exists())
 
-    def test_saved_choice_holds_in_every_mode_and_survives_restart(self):
+    def test_saved_choice_counts_only_in_all_nepali_and_survives_restart(self):
         e = self.Engine(); e._defaults_ready(dict(DEFAULTS))
-        e.do_property_activate(self.key, 1)  # on in Nepali + EN
+        e.do_property_activate(self.key, 1)  # Nepali + EN: the dimmed switch changes nothing
+        self.assertIsNone(e.saved_digits)
+        self.assertEqual(self.digits_state(e), 0)
+        self.assertFalse(self.config.exists())
+        e.language = "allNepali"
+        e.do_property_activate(self.key, 1)
         self.assertIs(e.saved_digits, True)
         self.assertEqual(json.loads(self.config.read_text()), {"nepaliDigits": True})
-        for _ in range(3):
-            e.do_property_activate("neptype-language", 0)
-            self.assertEqual(self.digits_state(e), 1)
-        e.do_property_activate("neptype-language", 0)  # All Nepali
+        e.language = "nepali"
+        self.assertEqual(self.digits_state(e), 0)  # Nepali + EN keeps 0-9 even when saved on
+        e.language = "allNepali"
         e.do_property_activate(self.key, 0)  # off in All Nepali, whose default is on
         self.assertEqual(self.digits_state(e), 0)
         restarted = self.Engine(); restarted._defaults_ready(dict(DEFAULTS))
@@ -147,7 +153,7 @@ class EnginePropertyTests(unittest.TestCase):
         self.assertEqual(self.digits_state(restarted), 0)
 
     def test_switch_reaches_the_token_being_typed_without_committing(self):
-        e = self.Engine(); worker = RecordingWorker()
+        e = self.Engine(); worker = RecordingWorker(); e.language = "allNepali"
         e.policy = CompositionPolicy(worker, e)
         self.assertTrue(e.do_process_key_event(ord("1"), 0, 0))
         self.assertEqual(worker.jobs[-1][3], False)
@@ -295,11 +301,15 @@ class LiveCoreTests(unittest.TestCase):
         self.core = CoreBridge(os.environ["NEPTYPE_TEST_CORE"], timeout=2)
         self.addCleanup(self.core.close)
 
-    def append(self, text, nepali_digits=True):
+    def append(self, text, nepali_digits=True, language="allNepali"):
         self.core.request("cancel")
+        self.core.request("set_language", language=language)
         return self.core.request("append", text=text, nepaliDigits=nepali_digits)["state"]
 
     def test_numbers_show_nepali_digits_and_keep_the_typed_ones(self):
+        # Nepali + EN keeps 0-9 even when asked for Nepali digits.
+        state = self.append("3", language="nepali")
+        self.assertEqual((state["composingText"], state["candidates"]), ("3", ["3"]))
         state = self.append("3")
         self.assertEqual((state["roman"], state["composingText"], state["candidates"]), ("3", "३", ["३", "3"]))
         for typed, shown in (("3.5", "३.५"), ("10:30", "१०:३०"), ("2083/08/29", "२०८३/०८/२९"), ("50%", "५०%"), ("$50", "$५०"), ("5?", "५?")):
