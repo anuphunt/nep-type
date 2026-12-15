@@ -60,8 +60,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var orderedCandidates: List<String> = emptyList()
     /** Whole words for the unfinished letters. Only a tap writes one, never Space. */
     private var completions: List<String> = emptyList()
-    /** The flag or animal the word being typed names, shown after its spellings. */
+    /** The emoji the word Space would write names, shown after its spellings. */
     private var suggestedEmoji: String? = null
+    /** The last word looked up and its emoji, so a redraw does not ask the engine again. */
+    private var emojiLookup: Pair<String, String?>? = null
     private val glyphs = android.graphics.Paint()
     /** Counts changes to the word being typed, so an answer for older letters is dropped. */
     @Volatile private var completionRequest = 0
@@ -417,7 +419,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val accepted = if (session.isComposing) acceptedText else fullStopChoices.firstOrNull() ?: caretWord?.text ?: undo?.value ?: ""
         val original = if (session.isComposing) session.roman else undo?.typed ?: caretRoman
         view.setPredictions(values.map { Prediction(it, it == accepted, it == original, typedPart(it)) })
-        view.emoji = if (literal || !session.isComposing) null else suggestedEmoji
+        suggestedEmoji = if (literal || !session.isComposing) null else emojiFor(acceptedText)
+        view.emoji = suggestedEmoji
         updateAllSuggestions(view, literal)
         view.modeTitle = if (literal) "English" else modeName(session.language)
         view.modeEnabled = !literal
@@ -557,7 +560,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         pagedChoice = null
         completions = emptyList()
         completionRequest++
-        suggestedEmoji = null
         if (!session.isComposing) { orderedCandidates = emptyList(); joinedAfter = null; joinedValue = null; return }
         val values = session.candidates.take(30).toMutableList()
         // A Nepali word taken up again keeps its own spelling first.
@@ -568,15 +570,20 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         addJoinedWord(values)
         orderedCandidates = values
-        suggestedEmoji = findEmoji()
         requestCompletions()
     }
 
-    /** Never in password, email and link fields, and only an emoji this phone can draw. */
-    private fun findEmoji(): String? {
-        if (literalField || session.language == TypingLanguage.ENGLISH || !session.isComposing) return null
-        val emoji = runCatching { engine.emoji(session.roman, alternatives) }.getOrNull() ?: return null
-        return emoji.takeIf { glyphs.hasGlyph(it) }
+    /**
+     * The emoji [word], the word Space would write, names: the chosen Nepali spelling, or the
+     * English word Nepali + EN keeps. Never in password, email and link fields, and only an
+     * emoji this phone can draw.
+     */
+    private fun emojiFor(word: String): String? {
+        if (literalField || session.language == TypingLanguage.ENGLISH) return null
+        emojiLookup?.let { (looked, emoji) -> if (looked == word) return emoji }
+        val emoji = runCatching { engine.emoji(word) }.getOrNull()?.takeIf { glyphs.hasGlyph(it) }
+        emojiLookup = word to emoji
+        return emoji
     }
 
     /** The emoji takes the place of the word. Tapping the typed letters after it brings them back. */

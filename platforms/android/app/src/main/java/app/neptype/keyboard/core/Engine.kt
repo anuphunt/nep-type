@@ -88,9 +88,8 @@ class Transliterator {
     /** Up to two whole Nepali words that start with the letters in [input], best first. */
     fun completions(input: String, language: TypingLanguage): List<String> =
         RustEngine.strings(call("completions", input, mapOf("mode" to language.mode)))
-    /** The flag or animal [input] names, found through it or its first [spellings]; null for none. */
-    fun emoji(input: String, spellings: List<String>): String? =
-        call("emoji", input, mapOf("candidates" to spellings.take(3))) as? String
+    /** The flag, animal or greeting [word], the word to be written, names; null for none. */
+    fun emoji(word: String): String? = call("emoji", word) as? String
     fun contextChoices(source: String, language: TypingLanguage): List<ContextChoice> =
         RustEngine.list(call("context", source, mapOf("mode" to language.mode))).map {
             val map = RustEngine.obj(it)

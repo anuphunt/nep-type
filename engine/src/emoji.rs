@@ -1,16 +1,14 @@
-//! The emoji a typed word names: a country's flag or an animal.
+//! The emoji a word names: a country's flag, an animal or a greeting.
 //!
 //! Words come from engine/data/emoji-words.tsv (scripts/build-emoji-words.py).
-//! A Roman word is looked up as typed (`dog`, `nepal`) and through its first
-//! Nepali spellings, so `kukur` finds 🐶 through कुकुर.
+//! Only the word the keyboard will write is looked up: the chosen Nepali
+//! spelling (`kukur` finds 🐶 through कुकुर), or the English word that
+//! Nepali + EN keeps (`dog`). The Roman letters typed are never matched, so a
+//! word that only spells like a name elsewhere (छिन for `chin`) suggests nothing.
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
 static WORDS: &str = include_str!("../data/emoji-words.tsv");
-
-/// How many of the word's spellings are looked at, best first. Spellings further
-/// down are guesses, and an emoji for one of them would not be what was typed.
-const SPELLINGS: usize = 3;
 
 fn table() -> &'static HashMap<&'static str, &'static str> {
     static TABLE: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
@@ -23,46 +21,39 @@ fn table() -> &'static HashMap<&'static str, &'static str> {
     })
 }
 
-/// The emoji for `typed` or one of its first `spellings`, if it names one.
-pub fn emoji(typed: &str, spellings: &[String]) -> Option<&'static str> {
-    let words = table();
-    let typed = typed.trim().to_lowercase();
-    if typed.is_empty() {
+/// The emoji for `word`, the word that will be written, if it names one.
+pub fn emoji(word: &str) -> Option<&'static str> {
+    let word = word.trim();
+    if word.is_empty() {
         return None;
     }
-    std::iter::once(typed.as_str())
-        .chain(spellings.iter().take(SPELLINGS).map(|s| s.trim()))
-        .find_map(|word| words.get(word).copied())
+    // English keys are lowercase; Devanagari has no case.
+    table().get(word.to_lowercase().as_str()).copied()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn s(values: &[&str]) -> Vec<String> {
-        values.iter().map(|v| v.to_string()).collect()
-    }
-
     #[test]
-    fn english_and_roman_words() {
-        assert_eq!(emoji("nepal", &[]), Some("🇳🇵"));
-        assert_eq!(emoji("Dog", &[]), Some("🐶"));
-        assert_eq!(emoji("kukur", &s(&["कुकुर"])), Some("🐶"));
-        assert_eq!(emoji("bharat", &s(&["भरत", "भारत"])), Some("🇮🇳"));
+    fn written_words() {
+        assert_eq!(emoji("नेपाल"), Some("🇳🇵"));
+        assert_eq!(emoji("कुकुर"), Some("🐶"));
+        assert_eq!(emoji("nepal"), Some("🇳🇵"));
+        assert_eq!(emoji("Dog"), Some("🐶"));
+        assert_eq!(emoji("नमस्ते"), Some("🙏"));
     }
 
     #[test]
     fn nothing_for_other_words() {
-        assert_eq!(emoji("ma", &s(&["म"])), None);
-        assert_eq!(emoji("", &s(&["कुकुर"])), None);
+        assert_eq!(emoji("म"), None);
+        assert_eq!(emoji(""), None);
+        // Roman letters are never looked up through their spellings.
+        assert_eq!(emoji("kukur"), None);
         // Everyday words that are also names in the source.
-        assert_eq!(emoji("chad", &s(&["चाड"])), None);
-        assert_eq!(emoji("rat", &s(&["रात"])), None);
-    }
-
-    #[test]
-    fn only_the_first_spellings() {
-        assert_eq!(emoji("x", &s(&["क", "ख", "ग", "कुकुर"])), None);
+        assert_eq!(emoji("chad"), None);
+        assert_eq!(emoji("चाड"), None);
+        assert_eq!(emoji("rat"), None);
     }
 
     #[test]

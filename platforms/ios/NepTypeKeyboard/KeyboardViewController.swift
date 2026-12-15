@@ -169,9 +169,11 @@ final class KeyboardViewController: UIInputViewController {
     private let settingsButton = NativeKeyButton(type: .custom)
     private var dividers: [UIView] = []
     private let moreButton = NativeKeyButton(type: .custom)
-    /// A flag or animal for the word being typed, after its spellings. Tapping it replaces the word.
+    /// The emoji the word Space would write names, after its spellings. Tapping it replaces the word.
     private let emojiSuggestion = PredictionButton(type: .custom)
     private var suggestedEmoji: String?
+    /// The last word looked up and its emoji, so a redraw does not ask the engine again.
+    private var emojiLookup: (word: String, emoji: String?)?
     private(set) var candidatePanel: CandidatePanel?
     private let spaceIndicator = UILabel()
     private let grid = KeyGridView()
@@ -582,7 +584,8 @@ final class KeyboardViewController: UIInputViewController {
             button.show(value, selected: value == accepted, original: value == original, typed: parts[value])
         }
         let idle = values.isEmpty
-        let emoji = literal || idle || !session.isComposing ? nil : suggestedEmoji
+        suggestedEmoji = literal || idle || !session.isComposing ? nil : self.emoji(for: acceptedText)
+        let emoji = suggestedEmoji
         if emojiSuggestion.value != emoji {
             emojiSuggestion.show(emoji, selected: false, original: false)
             emojiSuggestion.titleLabel?.font = .systemFont(ofSize: 22)
@@ -750,7 +753,6 @@ final class KeyboardViewController: UIInputViewController {
         completionLookup?.cancel()
         completionLookup = nil
         completionRequest += 1
-        suggestedEmoji = nil
         guard session.isComposing else { orderedCandidates = []; joinedWord = nil; return }
         var values = Array(session.candidates.prefix(30))
         // A Nepali word taken up again keeps its own spelling first.
@@ -760,11 +762,18 @@ final class KeyboardViewController: UIInputViewController {
         }
         orderedCandidates = values
         addJoinedWord()
-        // Never in password, email and link fields. Every emoji in the list is one iOS 17 draws.
-        if !literalField, session.language != .english {
-            suggestedEmoji = Transliterator().emoji(for: session.roman, spellings: alternatives)
-        }
         requestCompletions()
+    }
+
+    /// The emoji `word`, the word Space would write, names: the chosen Nepali spelling, or the
+    /// English word Nepali + EN keeps. Never in password, email and link fields. Every emoji in
+    /// the list is one iOS 17 draws.
+    private func emoji(for word: String) -> String? {
+        guard !literalField, session.language != .english else { return nil }
+        if let lookup = emojiLookup, lookup.word == word { return lookup.emoji }
+        let found = Transliterator().emoji(for: word)
+        emojiLookup = (word, found)
+        return found
     }
 
     @objc private func chooseEmojiSuggestion(_ sender: PredictionButton) {

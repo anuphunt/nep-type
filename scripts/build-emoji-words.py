@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes engine/data/emoji-words.tsv: the words that suggest an emoji while typing.
 
-Countries suggest their flag and animals suggest the animal. Names come from
+Countries suggest their flag, animals suggest the animal, and नमस्ते suggests 🙏. Names come from
 Unicode CLDR (English and Nepali emoji names and territory names), plus the
 short list of everyday names in AUTHORED below. Only emoji listed in the iPhone
 emoji page (platforms/ios/NepTypeKeyboard/EmojiData.swift, Emoji 15.0, all that
@@ -39,6 +39,8 @@ AUTHORED = {
     "buffalo": "🐃", "भैंसी": "🐃", "भैँसी": "🐃", "sheep": "🐑", "भेडा": "🐑",
     "चरा": "🐦", "पन्छी": "🐦", "पंछी": "🐦", "सर्प": "🐍", "गोरु": "🐂",
     "मयूर": "🦚", "ढुकुर": "🕊️",
+    # Greeting.
+    "नमस्ते": "🙏",
 }
 
 # English names that are also everyday English or Roman Nepali words.

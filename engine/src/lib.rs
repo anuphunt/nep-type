@@ -41,14 +41,8 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
         "known" => json!(d.known(&s.to_lowercase())),
         "candidates" => json!(candidates(s)),
         "completions" => json!(completions::completions(s, m)),
-        // The flag or animal the word names, from the word and its first spellings; null for none.
-        "emoji" => {
-            let spellings: Vec<String> = request
-                .get("candidates")
-                .and_then(|v| serde_json::from_value(v.clone()).ok())
-                .unwrap_or_default();
-            json!(emoji::emoji(s, &spellings))
-        }
+        // The flag, animal or greeting the word to be written names; null for none.
+        "emoji" => json!(emoji::emoji(s)),
         "experimental" => json!(experimental(s)),
         "aksharantar" => json!(aksharantar(s)), // legacy protocol name
         "dictionaryCandidates" => json!(Dictionaries::shared().intentional(&s.to_lowercase())),

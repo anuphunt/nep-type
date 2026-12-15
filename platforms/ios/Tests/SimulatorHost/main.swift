@@ -509,7 +509,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             press("Replace with emoji 🐶"); wait(); textIs("emoji_replaces_word", "🐶 ")
             press("Choose kukur"); wait(); textIs("emoji_typed_letters_come_back", "kukur")
             clear(); write("nepal"); wait(0.2); check("emoji_flag_suggested", emojiShown() == "🇳🇵"); press("Space"); textIs("space_never_writes_emoji", "नेपाल ")
+            clear(); write("namaste"); wait(0.2); check("emoji_greeting_suggested", emojiShown() == "🙏")
             clear(); write("ghar"); wait(0.2); check("no_emoji_for_other_words", emojiShown() == nil)
+            // Only the word Space would write is looked up: chin writes छिन, not चीन.
+            clear(); write("chin"); wait(0.2); check("no_emoji_from_later_spellings", emojiShown() == nil)
             clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("kukur"); wait(0.2); check("no_emoji_in_literal_field", emojiShown() == nil)
             keyboard.testLiteralField = false; keyboard.textDidChange(nil); clear()
             clear(); write("namas"); wait(0.2); size(440); capture("neptype-native-keyboard-completion.png")
