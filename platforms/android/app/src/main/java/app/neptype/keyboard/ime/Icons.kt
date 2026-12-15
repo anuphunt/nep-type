@@ -12,7 +12,7 @@ import kotlin.math.sin
  * so they stay sharp at every density.
  */
 enum class Icon {
-    SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP, GEAR, CLOSE, CHEVRON_RIGHT,
+    SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, SEARCH, SEND, ARROW_RIGHT, ARROW_LEFT, CHECK, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP, GEAR, CLOSE, CHEVRON_RIGHT,
     CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG;
 
     companion object {
@@ -63,6 +63,21 @@ object IconPainter {
                 path.moveTo(9.5f, 9.5f); path.lineTo(5f, 14f); path.lineTo(9.5f, 18.5f)
                 canvas.drawPath(path, paint)
             }
+            Icon.SEARCH -> {
+                canvas.drawCircle(10f, 10f, 6.5f, paint)
+                canvas.drawLine(14.8f, 14.8f, 20.5f, 20.5f, paint)
+            }
+            Icon.SEND -> {
+                path.moveTo(3f, 4f); path.lineTo(21f, 12f); path.lineTo(3f, 20f); path.lineTo(5.5f, 12f); path.close()
+                path.moveTo(5.5f, 12f); path.lineTo(12f, 12f)
+                canvas.drawPath(path, paint)
+            }
+            Icon.ARROW_RIGHT, Icon.ARROW_LEFT -> {
+                if (icon == Icon.ARROW_LEFT) { canvas.scale(-1f, 1f, 12f, 12f) }
+                path.moveTo(4f, 12f); path.lineTo(20f, 12f); path.moveTo(14f, 6f); path.lineTo(20f, 12f); path.lineTo(14f, 18f)
+                canvas.drawPath(path, paint)
+            }
+            Icon.CHECK -> { path.moveTo(4.5f, 12.5f); path.lineTo(9.5f, 17.5f); path.lineTo(19.5f, 7f); canvas.drawPath(path, paint) }
             Icon.GLOBE -> {
                 canvas.drawCircle(12f, 12f, 9.5f, paint)
                 canvas.drawOval(RectF(7.5f, 2.5f, 16.5f, 21.5f), paint)
