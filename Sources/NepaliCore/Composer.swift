@@ -49,6 +49,9 @@ public struct Composer: Sendable {
     }
     public mutating func setSource(_ value: String) { change(["op":"source","text":value]) }
     public mutating func setLanguage(_ value: TypingLanguage) { change(["op":"mode","mode":RustEngine.mode(value)]) }
+    /// Writes numbers in the output with ०–९. A view setting: undo leaves it alone.
+    public mutating func setNepaliDigits(_ on: Bool) { change(["op":"nepaliDigits","on":on]); nepaliDigits = on }
+    public private(set) var nepaliDigits = false
     public mutating func choose(_ candidate: String, for token: WordToken) { change(["op":"choose","token":RustEngine.token(token),"value":candidate]) }
     public mutating func undo() { change(["op":"undo"]) }
     public mutating func redo() { change(["op":"redo"]) }

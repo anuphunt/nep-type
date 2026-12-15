@@ -5,6 +5,7 @@
 #include "keyboard_session.h"
 #include "keyboard_engine.h"
 #include "input_mode.h"
+#include "nepali_digits.h"
 #include <array>
 #include <functional>
 #include <map>
@@ -152,6 +153,8 @@ public:
         try {
             auto path = std::filesystem::path(module_path()).parent_path() / L"NepTypeEngine.dll";
             engine_ = std::make_shared<Engine>(path.u8string(), "");
+            // Without it, numbers stay 0-9 unless the person turned Nepali digits on.
+            try { digit_defaults_ = std::make_unique<NepaliDigitsDefaults>(path.u8string()); } catch (...) {}
             activation_trace("engine",S_OK,client);
             auto hr = thread->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(keys_.put()));
             activation_trace("query-keys",hr,client);
@@ -167,6 +170,7 @@ public:
             if (FAILED(hr)) { source_->UnadviseSink(sink_cookie_); sink_cookie_ = TF_INVALID_COOKIE; source_.reset(); keys_.reset(); engine_.reset(); return hr; }
             thread_ = ComPtr<ITfThreadMgr>(thread); client_ = client; active_ = true;
             mode_ = load_mode();
+            load_digits();
             return S_OK;
         } catch (...) { activation_trace("exception",E_FAIL,client); engine_.reset(); return E_FAIL; }
     }
@@ -184,7 +188,7 @@ public:
             if (FAILED(hr)) return hr;
             sink_cookie_ = TF_INVALID_COOKIE;
         }
-        source_.reset(); thread_.reset(); engine_.reset(); client_ = TF_CLIENTID_NULL;
+        source_.reset(); thread_.reset(); engine_.reset(); digit_defaults_.reset(); client_ = TF_CLIENTID_NULL;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnSetFocus(BOOL focused) override {
@@ -267,6 +271,7 @@ public:
                     if (!value.repeat) {
                         mode_ = next_mode(mode_);
                         if (saves_mode(mode_)) save_mode(mode_);
+                        load_digits();
                         window_.show_mode(context, cookie, mode_);
                     }
                     state->literal_tail = false;
@@ -366,6 +371,9 @@ public:
                 if (intent.kind == Kind::Commit || state->adapter.composition().original().empty()) {
                     state->host.finish(cookie); state->reset(); window_.hide();
                 } else {
+                    // A new word reads the setting again, so a change in the tray or pad applies at once.
+                    if (!composing) load_digits();
+                    try { engine_->set_nepali_digits(nepali_digits_); } catch (...) {}
                     state->policy.refresh(mode_);
                     window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
                 }
@@ -411,6 +419,13 @@ private:
     static void save_mode(int mode) {
         const DWORD value = static_cast<DWORD>(mode);
         RegSetKeyValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", REG_DWORD, &value, sizeof(value));
+    }
+    // "Nepali digits (१२३)": the saved choice, else the engine's default for the mode.
+    void load_digits() {
+        nepali_digits_ = nepali_digits_for(mode_, load_nepali_digits(), [this](int mode) {
+            if (!digit_defaults_) throw std::runtime_error("Nepali digits default unavailable");
+            return (*digit_defaults_)(mode);
+        });
     }
     std::shared_ptr<State> get(ITfContext* context) {
         auto found = states_.find(context);
@@ -511,6 +526,8 @@ private:
     bool active_ = false;
     int mode_ = 0;
     std::shared_ptr<Engine> engine_;
+    std::unique_ptr<NepaliDigitsDefaults> digit_defaults_;
+    bool nepali_digits_ = false;
     std::map<ITfContext*, std::shared_ptr<State>> states_;
     std::array<bool, 256> eaten_{};
     // Roman typed for words in this app. Memory only, never stored.

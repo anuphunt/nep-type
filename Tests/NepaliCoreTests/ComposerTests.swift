@@ -16,6 +16,24 @@ final class ComposerTests: XCTestCase {
         XCTAssertEqual(copy.output, "म पनि")
     }
 
+    func testNepaliDigitsAreAViewSettingThatUndoKeeps() {
+        var composer = Composer()
+        composer.setSource("3 baje 5kg")
+        XCTAssertFalse(composer.nepaliDigits)
+        XCTAssertEqual(composer.output, "3 बजे 5kg")
+        composer.setNepaliDigits(true)
+        XCTAssertTrue(composer.nepaliDigits)
+        XCTAssertEqual(composer.output, "३ बजे 5kg")
+        XCTAssertEqual(composer.state.source, "3 baje 5kg")
+        var copy = composer
+        copy.setNepaliDigits(false)
+        XCTAssertEqual(composer.output, "३ बजे 5kg")
+        XCTAssertEqual(copy.output, "3 बजे 5kg")
+        composer.setSource("3 baje 5kg 2083/08/29")
+        composer.undo()
+        XCTAssertEqual(composer.output, "३ बजे 5kg")
+    }
+
     func testLongDocumentHistoryStaysInsideRust() {
         var composer = Composer()
         let prefix = String(repeating: " ", count: 80_000)

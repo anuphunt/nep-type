@@ -7,6 +7,7 @@ if (pad) {
   const input = pad.querySelector('#web-input'), output = pad.querySelector('#web-output');
   const status = pad.querySelector('#web-status'), suggestions = pad.querySelector('#web-suggestions');
   const copy = pad.querySelector('#web-copy'), share = pad.querySelector('#web-share'), mode = pad.querySelector('#web-mode');
+  const digits = pad.querySelector('#web-digits');
   // Share appears only where the browser has a native share sheet (iPhone, Android, Mac Safari).
   const canShare = typeof navigator.share === 'function';
   if (share && canShare) share.hidden = false;
@@ -34,6 +35,15 @@ if (pad) {
   // `first` is the first alternative in view; pages are refitted to the row's width (like the Mac pad).
   let engine, loading, used = false, revision = 0, first = 0, starts = [0], pageWord = '', lastKey = '';
   let current = {source:'', rendered:{text:'',words:[]}, active:null, candidates:[]};
+  // "Nepali digits (१२३)": until the person flips it, the engine's default for the mode applies
+  // (and changing mode only updates the switch). Once flipped, the choice holds in every mode.
+  const digitsKey = 'neptype-nepali-digits-v1';
+  let digitsChoice = null;
+  try { const saved = window.localStorage.getItem(digitsKey); digitsChoice = saved === 'on' ? true : saved === 'off' ? false : null; } catch { /* Storage may be blocked. */ }
+  const engineMode = () => mode.value === 'all' ? 2 : 0;
+  const nepaliDigits = () => digitsChoice ?? engine?.nepaliDigitsDefault?.(engineMode()) ?? false;
+  function syncDigits() { if (digits) digits.checked = nepaliDigits(); }
+  syncDigits();
   const track = (name, properties = {}) => window.NepTypeAnalytics?.capture(name, {mode:mode.value,...properties});
   function setStatus(state, text) {
     status.dataset.state = state;
@@ -47,7 +57,7 @@ if (pad) {
     if (loading) return loading;
     showLoading();
     loading = WebEngine.load(showLoading).then(value => {
-      engine = value; pad.dataset.dictionaryId = value.dictionaryId; setStatus('ready', words.ready); return value;
+      engine = value; pad.dataset.dictionaryId = value.dictionaryId; syncDigits(); setStatus('ready', words.ready); return value;
     }).catch(error => { loading = null; setStatus('error', words.error); throw error; });
     return loading;
   }
@@ -149,15 +159,17 @@ if (pad) {
   }
   async function update(entry = 'typing', extra = {}, beforeApply = () => {}) {
     const source = input.value, caret = extra.caret ?? sourceCaret();
-    const key = JSON.stringify([source,mode.value,caret]);
+    const key = JSON.stringify([source,mode.value,caret,nepaliDigits()]);
     if (key===lastKey&&!extra.choice&&!extra.operation) return;
     lastKey=key; const generation=++revision;
     try {
       await load(); if (generation!==revision) return;
-      const value = await engine.compose({source,caret,mode:mode.value==='all'?2:0,...extra});
+      // The mode's digit default is known only once the engine has loaded: key what is actually sent.
+      const digitsOn = nepaliDigits(); lastKey = JSON.stringify([source,mode.value,caret,digitsOn]);
+      const value = await engine.compose({source,caret,mode:engineMode(),nepaliDigits:digitsOn,...extra});
       if (generation!==revision || input.value!==source) return;
       current=value;
-      if (extra.operation) { input.value=value.source; mode.value=value.mode===2?'all':'mixed'; input.setSelectionRange(Math.min(caret,input.value.length),Math.min(caret,input.value.length)); lastKey=JSON.stringify([input.value,mode.value,input.selectionStart]); }
+      if (extra.operation) { input.value=value.source; mode.value=value.mode===2?'all':'mixed'; syncDigits(); input.setSelectionRange(Math.min(caret,input.value.length),Math.min(caret,input.value.length)); lastKey=JSON.stringify([input.value,mode.value,input.selectionStart,nepaliDigits()]); }
       beforeApply();
       output.value=value.rendered.text; setOutputActions(!!output.value); setStatus('ready', words.ready); drawSuggestions();
       // Typing at the end: keep the newest Nepali in view in the short phone output box (#24).
@@ -214,7 +226,12 @@ if (pad) {
       if (value!==undefined&&current.source===input.value) {event.preventDefault();choose(value);}
     });
   }
-  mode.addEventListener('change',async()=>{await update();track('neptype_tool_mode_changed');});
+  mode.addEventListener('change',async()=>{syncDigits();await update();track('neptype_tool_mode_changed');});
+  digits?.addEventListener('change',()=>{
+    digitsChoice = digits.checked;
+    try { window.localStorage.setItem(digitsKey, digitsChoice ? 'on' : 'off'); } catch { /* Holds for this visit only. */ }
+    update();
+  });
   pad.querySelector('#web-example').addEventListener('click',()=>{input.value=input.placeholder;input.setSelectionRange(input.value.length-1,input.value.length-1);update('example');});
   pad.querySelector('#web-clear').addEventListener('click',()=>{input.value='';output.value='';setOutputActions(false);first=0;starts=[0];pageWord='';suggestions.replaceChildren();lastKey='';input.focus();update();});
   copy.addEventListener('click',async()=>{

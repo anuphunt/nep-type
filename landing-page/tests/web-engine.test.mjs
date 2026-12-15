@@ -33,3 +33,18 @@ test('existing Roman input remains literal in English mode and protects typed id
   for(const mode of [0,1,2]) assert.equal(run({op:'render',source,mode}).text,source);
   assert.equal(run({op:'render',source:'Maile yo',mode:0}).text,'मैले यो');
 });
+test('Nepali digits: the engine default per mode, pad and render digits, and literal numbers kept',()=>{
+  assert.equal(run({op:'nepaliDigitsDefault',mode:0}),false);
+  assert.equal(run({op:'nepaliDigitsDefault',mode:1}),false);
+  assert.equal(run({op:'nepaliDigitsDefault',mode:2}),true);
+  const session=new PadEngine();
+  const pad=(source,extra={})=>JSON.parse(session.request(JSON.stringify({op:'pad',source,mode:2,caret:source.length,...extra}))).rendered.text;
+  assert.equal(pad('3 baje',{mode:0,nepaliDigits:false}),'3 बजे');
+  assert.equal(pad('3 baje',{nepaliDigits:true}),'३ बजे');
+  assert.equal(pad('2083/08/29'),'२०८३/०८/२९','the setting is sticky until changed');
+  for(const [source,expected] of [['3.5','३.५'],['10:30','१०:३०'],['50%','५०%'],['$50','$५०'],['5?','५?']]) assert.equal(pad(source),expected,source);
+  for(const source of ['5kg','4G','2nd','3.5kg','10:30pm','ram123@gmail.com','`code 42`','1_000']) assert.equal(pad(source),source,source);
+  assert.equal(pad('3 baje',{nepaliDigits:false}),'3 बजे');
+  assert.equal(run({op:'render',source:'3 baje',mode:2,nepaliDigits:true}).text,'३ बजे');
+  assert.equal(run({op:'render',source:'3 baje',mode:2}).text,'3 बजे');
+});

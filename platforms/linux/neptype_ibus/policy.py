@@ -57,6 +57,10 @@ class CompositionPolicy:
         self.mark = 0         # the one in the text
         self.mark_typed = ""  # the full stop as typed, with the space the mark replaced
         self.mark_seen = False  # the host has reported the mark right before the caret
+        # Nepali digits: the saved choice (True/False), or None for the mode's
+        # default, which the worker asks the engine for.
+        self.nepali_digits = False
+        self.composing = None  # the token as the engine shows it (१२३ for 123), when it differs
 
     def look(self, before, after):
         """The host reported its text around the caret. Find the word there in the
@@ -128,8 +132,10 @@ class CompositionPolicy:
         # Keep the original keys in the host-owned preedit even when the
         # lookup panel highlights a candidate. If the host commits preedit on
         # focus loss, it receives the user's keys rather than a preview.
+        # A number typed with Nepali digits on shows its Nepali digits; the typed
+        # 0-9 stay available as the original choice.
         if self.tail: self.host.preedit(self.raw, True, len(self.raw) - self.tail)
-        else: self.host.preedit(self.raw, bool(self.raw))
+        else: self.host.preedit(self.composing or self.raw, bool(self.raw))
         lookup = getattr(self.host, "lookup", None)
         if lookup:
             lookup(self.options if self.raw and len(self.options) > 1 else [], self.selection)
@@ -138,16 +144,18 @@ class CompositionPolicy:
         self.generation += 1
         self.options = [self.raw] if self.raw else []
         self.selection = self.default = 0
+        self.composing = None
 
     def _queue(self):
         self._invalidate()
         # Treat an open backtick span as literal. Any backtick in the current
         # token also suppresses suggestions, even when it closes the span.
         if self.raw and not self.code_before_token and "`" not in self.raw:
-            if self.word: self.worker.submit(self.raw, self.generation, self.language, self.word)
+            if self.nepali_digits is not False: self.worker.submit(self.raw, self.generation, self.language, self.word, self.nepali_digits)
+            elif self.word: self.worker.submit(self.raw, self.generation, self.language, self.word)
             else: self.worker.submit(self.raw, self.generation, self.language)
 
-    def candidates_ready(self, generation, raw, values, error):
+    def candidates_ready(self, generation, raw, values, error, composing=None):
         # Called only on the IBus thread by the supplied scheduler.
         if self.closed or self.secure or self.code_before_token or "`" in raw or generation != self.generation or raw != self.raw or not raw:
             return
@@ -160,10 +168,16 @@ class CompositionPolicy:
         self.options = ([raw] + list(dict.fromkeys(v for v in values if safe_candidate(v) and v != raw)))[:9]
         # A corrected Nepali word stays Nepali unless another choice is made.
         self.selection = self.default = 1 if self.word and len(self.options) > 1 else 0
+        if not self.tail and composing != raw and safe_candidate(composing) and composing in self.options:
+            # A number with Nepali digits is written as shown unless another choice is made.
+            self.composing = composing
+            self.selection = self.default = self.options.index(composing)
         self._show()
 
-    def flush_original(self):
-        original = self.raw
+    def flush_original(self, restore=False):
+        # What the person sees is given back: the typed keys, or a number in the
+        # Nepali digits it is shown with. Escape (restore) gives back the typed keys.
+        original = self.raw if restore else (self.composing or self.raw)
         self._clear()
         self.code_before_token = False
         self._invalidate()
@@ -200,6 +214,17 @@ class CompositionPolicy:
             # changed, so even a "restore original" commit could leak data.
             self.abandon_unverified_owner()
 
+    def set_nepali_digits(self, value):
+        """The setting changed: True, False, or None for the mode's default.
+        A token being typed is looked up again; nothing is committed."""
+        if value not in (True, False, None):
+            raise ValueError("invalid Nepali digits setting")
+        if self.closed or self.nepali_digits is value:
+            return
+        self.nepali_digits = value
+        if self.raw and not self.disabled:
+            self._queue(); self._show()
+
     def set_language(self, language):
         if language not in ("nepali", "english", "allNepali"):
             raise ValueError("invalid language")
@@ -223,7 +248,7 @@ class CompositionPolicy:
         if state & (CONTROL_MASK | ALT_MASK | SUPER_MASK):
             self.flush_original(); return False
         if keyval == ESCAPE and self.raw:
-            self.flush_original(); return True
+            self.flush_original(restore=True); return True
         if keyval in (TAB, ISO_LEFT_TAB) and self.raw:
             if len(self.options) > 1:
                 backwards = keyval == ISO_LEFT_TAB or bool(state & SHIFT_MASK)

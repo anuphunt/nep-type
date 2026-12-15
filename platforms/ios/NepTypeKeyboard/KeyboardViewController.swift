@@ -137,6 +137,13 @@ final class KeyboardViewController: UIInputViewController {
     static var savedKeyPreview: Bool {
         (UserDefaults.standard.object(forKey: keyPreviewKey) as? Bool) ?? true
     }
+    /// Whether 0–9 types ०–९. Nil until the person flips the switch; then it holds in every mode.
+    static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
+    static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
+    /// The saved choice, or the engine's default for `language`.
+    static func nepaliDigits(_ language: TypingLanguage) -> Bool {
+        savedNepaliDigits ?? InputSession.nepaliDigitsDefault(language)
+    }
     /// Sets the language the person picked and keeps it for the next keyboard.
     private func chooseLanguage(_ language: TypingLanguage) {
         session.setLanguage(language)
@@ -545,6 +552,16 @@ final class KeyboardViewController: UIInputViewController {
         if literal { hideEmoji(); hideSettings(); hideReport() }
         if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
         updateBar(literal: literal)
+        if page == .symbols {
+            let digits = Array(activeDigitKeys())
+            // The row reads 1 2 … 9 0, as on the system keyboard.
+            for (index, button) in digitButtons.enumerated() {
+                let digit = String(digits[Self.digit(atKey: index)])
+                guard button.currentTitle != digit else { continue }
+                button.setTitle(digit, for: .normal)
+                button.accessibilityLabel = digit
+            }
+        }
         updatePage()
         updateCase()
         let indicator = literal || session.language == .english ? "EN" : session.language == .allNepali ? "ने" : "ने+EN"
@@ -624,7 +641,8 @@ final class KeyboardViewController: UIInputViewController {
         guard settingsPanel == nil, !literalField, !session.isComposing, !replacingWord else { return }
         hideAllSuggestions()
         grid.cancelTouches()
-        let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview)
+        let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
+                                  nepaliDigits: Self.nepaliDigits)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         panel.onLanguage = { [weak self] in self?.setLanguage($0) }
         panel.onHaptics = { [weak self] on in
@@ -639,6 +657,7 @@ final class KeyboardViewController: UIInputViewController {
             UserDefaults.standard.set(on, forKey: Self.keyPreviewKey)
             self.grid.showsPreview = on
         }
+        panel.onNepaliDigits = { on in UserDefaults.standard.set(on, forKey: Self.nepaliDigitsKey) }
         panel.onClose = { [weak self] in self?.hideSettings() }
         panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
@@ -733,7 +752,7 @@ final class KeyboardViewController: UIInputViewController {
         guard session.isComposing else { orderedCandidates = []; joinedWord = nil; return }
         var values = Array(session.candidates.prefix(30))
         // A Nepali word taken up again keeps its own spelling first.
-        if !session.continuesNepali, let saved = savedSpellings[session.roman.lowercased()], let index = session.candidates.firstIndex(of: saved) {
+        if !session.continuesNepali, session.composingText == session.roman, let saved = savedSpellings[session.roman.lowercased()], let index = session.candidates.firstIndex(of: saved) {
             values.removeAll { $0 == saved }
             values.insert(session.candidates[index], at: 0)
         }
@@ -745,7 +764,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Only for a new word at the end of the text, never while a word already there is changed.
     private var mayComplete: Bool {
         session.isComposing && !literalField && session.language != .english && session.tail == 0 && !session.continuesNepali
-            && !textFollowsWord && joinedWord == nil && !alternatives.isEmpty
+            && !textFollowsWord && joinedWord == nil && session.composingText == session.roman && !alternatives.isEmpty
     }
 
     /// Looked up off the main thread, so the typed letter and its spellings never wait for it.
@@ -830,7 +849,7 @@ final class KeyboardViewController: UIInputViewController {
         if session.isComposing, completions.contains(value) { complete(value); return }
         guard !literalField, session.isComposing, ([session.roman] + alternatives).contains(value) else { updateKeyboard(); return }
         if let joined = joinedWord, joined.value == value { joinWords(joined.after, as: value); return }
-        if value != session.roman, !session.continuesNepali { remember(session.roman, value: value) }
+        if value != session.roman, value != session.composingText, !session.continuesNepali { remember(session.roman, value: value) }
         let space = textFollowsWord ? "" : " "
         commit(value, adding: space, keepContext: true)
         automaticSpace = !space.isEmpty
@@ -1057,8 +1076,9 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The word being typed and the one right after it become one word.
     private func joinWords(_ after: String, as value: String) {
-        let before = session.roman
-        let roman = before + (typedRoman[after] ?? (after.allSatisfy(\.isASCII) ? after : WordAtCaret.romanize(after)))
+        // The text shows the composing text (३ for a typed 3); the Roman is kept for undo.
+        let before = session.composingText
+        let roman = session.roman + (typedRoman[after] ?? (after.allSatisfy(\.isASCII) ? after : WordAtCaret.romanize(after)))
         releaseComposition()
         removeText(before: before, after: after, settleFirst: true) { [weak self] removed in
             guard let self else { return }
@@ -1219,9 +1239,9 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func refreshMarked() {
-        let text = session.roman
+        let text = session.composingText
         edit {
-            editor.setMarkedText(text, selectedRange: NSRange(location: session.romanBeforeCaret.utf16.count, length: 0))
+            editor.setMarkedText(text, selectedRange: NSRange(location: String(text.dropLast(session.tail)).utf16.count, length: 0))
             if text.isEmpty { editor.unmarkText() }
         }
         if !text.isEmpty, hostShowsWord { contextShowsMark = true }
@@ -1230,14 +1250,15 @@ final class KeyboardViewController: UIInputViewController {
     private var hostShowsWord: Bool {
         guard let context = editor.contextBefore else { return false }
         // Some hosts put the caret after the marked word, whatever was asked.
-        return context.hasSuffix(session.romanBeforeCaret) || context.hasSuffix(session.roman)
+        let text = session.composingText
+        return context.hasSuffix(String(text.dropLast(session.tail))) || context.hasSuffix(text)
     }
 
     /// Replaces the marked word and ends the composition. The boundary goes in
     /// with the word: UIKit's proxy can place a separate insertion before it.
     private func commit(_ value: String, adding boundary: String, keepContext: Bool) {
         guard session.isComposing else { return }
-        if value != session.roman, typedRoman.count < 400 { typedRoman[value.trimmingCharacters(in: .punctuationCharacters)] = session.roman.trimmingCharacters(in: .punctuationCharacters) }
+        if value != session.roman, value != session.composingText, typedRoman.count < 400 { typedRoman[value.trimmingCharacters(in: .punctuationCharacters)] = session.roman.trimmingCharacters(in: .punctuationCharacters) }
         if session.select(value) { _ = session.commit(keepContext: keepContext, keepLiteralState: keepContext) }
         else { _ = session.cancel() }
         endComposition()
@@ -1319,14 +1340,30 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Keys
 
     @objc private func typeKey(_ sender: NativeKeyButton) {
+        // Digit keys type their 0–9 even while they show ०–९; the engine localizes it.
+        if let index = digitButtons.firstIndex(where: { $0 === sender }).map({ Self.digit(atKey: $0 - digitButtons.startIndex) }) {
+            type(String(index), digitIndex: index)
+            return
+        }
         guard let title = sender.currentTitle else { return }
         type(title)
     }
-    private func type(_ title: String, asNewWord: Bool = false) {
-        if holdsKey({ [weak self] in self?.type(title) }) { return }
+    /// The digit keys on the symbols page, in their order on screen: 1 2 … 9 0.
+    private var digitButtons: ArraySlice<NativeKeyButton> { pages[.symbols]?.first?.prefix(10) ?? [] }
+    /// The digit the key at `position` in that row types.
+    static func digit(atKey position: Int) -> Int { (position + 1) % 10 }
+    /// What the digit keys type here: 0–9 in literal fields, English or with the setting off.
+    private func activeDigitKeys() -> String {
+        guard !literalField, session.language != .english, Self.nepaliDigits(session.language) else { return "0123456789" }
+        let before = String((editor.contextBefore ?? "").suffix(129))
+        return session.digitKeys(before: before, clippedBefore: before.count >= 129, enabled: Self.savedNepaliDigits)
+    }
+    private func type(_ title: String, asNewWord: Bool = false, digitIndex: Int? = nil) {
+        if holdsKey({ [weak self] in self?.type(title, digitIndex: digitIndex) }) { return }
         keyboardDays?.note()
         confirmOwnership()
         var value = title
+        let localizeDigit = digitIndex.map { Array(activeDigitKeys())[$0] != Character(value) } ?? false
         if automaticSpace {
             automaticSpace = false
             if ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { edit { editor.deleteBackward() } }
@@ -1354,7 +1391,7 @@ final class KeyboardViewController: UIInputViewController {
         } else if !session.isComposing && editor.documentIdentifier == nil {
             // No document identity: literal typing avoids an unbound mark.
             edit { editor.insertText(value) }
-        } else if session.append(value) {
+        } else if session.append(value, localizeDigit: localizeDigit) {
             if compositionDocumentID == nil { compositionDocumentID = editor.documentIdentifier; compositionEditor = editor }
             refreshCandidates()
             refreshMarked()

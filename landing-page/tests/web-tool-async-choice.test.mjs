@@ -6,7 +6,7 @@ import {suggestionPageStarts} from '../suggestion-shortcuts.mjs';
 
 const moduleSource=fs.readFileSync(new URL('../web-tool.mjs',import.meta.url),'utf8').replace(/^import .*\n/gm,'');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-async function setup({deferLoad=false}={}){
+async function setup({deferLoad=false,storage}={}){
   let document;
   class Element{
     constructor(){this.value='';this.selectionStart=0;this.selectionEnd=0;this.handlers={};this.dataset={};}
@@ -17,17 +17,17 @@ async function setup({deferLoad=false}={}){
     get classList(){return {add(){},remove(){}};}
     replaceChildren(){} append(){} prepend(){} setAttribute(){}
   }
-  const ids=['web-pad','web-input','web-output','web-status','web-suggestions','web-copy','web-share','web-mode','web-shortcut-help','web-example','web-clear','web-report','web-report-form'];
+  const ids=['web-pad','web-input','web-output','web-status','web-suggestions','web-copy','web-share','web-mode','web-shortcut-help','web-example','web-clear','web-report','web-report-form','web-digits'];
   const elements=Object.fromEntries(ids.map(id=>[id,new Element()]));
   elements['web-pad'].querySelector=selector=>elements[selector.slice(1)];
   elements['web-mode'].value='mixed';
   const input=elements['web-input'];
   document={getElementById:id=>elements[id],documentElement:{lang:'en'},createElement:()=>new Element(),activeElement:input};
   const pending=[];
-  const engine={compose:request=>new Promise(resolve=>pending.push({request,resolve}))};
+  const engine={compose:request=>new Promise(resolve=>pending.push({request,resolve})),nepaliDigitsDefault:mode=>mode===2};
   let resolveLoad,rejectLoad,progress;
   const load=onProgress=>{progress=onProgress;return deferLoad?new Promise((resolve,reject)=>{resolveLoad=resolve;rejectLoad=reject;}):Promise.resolve(engine);};
-  vm.runInNewContext(moduleSource,{document,navigator:{platform:'iPhone'},window:{matchMedia:()=>({matches:true})},WebEngine:{load},usesNumberSuggestions:()=>true,candidateIndex:value=>/^[1-5]$/.test(value||'')?Number(value)-1:-1,suggestionPageStarts});
+  vm.runInNewContext(moduleSource,{document,navigator:{platform:'iPhone'},window:{matchMedia:()=>({matches:true}),...(storage?{localStorage:storage}:{})},WebEngine:{load},usesNumberSuggestions:()=>true,candidateIndex:value=>/^[1-5]$/.test(value||'')?Number(value)-1:-1,suggestionPageStarts});
   const response=request=>({source:request.source,active:{start:0,end:4,text:'pani',literal:false},candidates:['पानी','पनि','pani'],rendered:{text:request.choice||'पानी',words:[{start:0,value:request.choice||'पानी',outputStart:0,outputEnd:4}]}});
   input.value='pani';input.setSelectionRange(4,4);input.fire('input');await flush();
   if(!deferLoad){const initial=pending.shift();initial.resolve(response(initial.request));await flush();}
@@ -63,4 +63,43 @@ test('loading failure shows the error state and preserves input for retry',async
   const h=await setup({deferLoad:true});await h.failLoading();
   assert.equal(h.elements['web-status'].dataset.state,'error');
   assert.match(h.elements['web-status'].textContent,/retry/);assert.equal(h.input.value,'pani');
+});
+
+function memoryStorage(values={}){return {values,getItem:key=>values[key]??null,setItem(key,value){values[key]=String(value);}};}
+async function switchMode(h,value){h.elements['web-mode'].value=value;h.elements['web-mode'].fire('change');await flush();const item=h.pending.shift();await h.resolve(item);return item.request;}
+test('Nepali digits follow the engine default per mode until the person flips the switch',async()=>{
+  const storage=memoryStorage(),h=await setup({storage}),digits=h.elements['web-digits'];
+  assert.equal(digits.checked,false);
+  let request=await switchMode(h,'all');assert.equal(request.nepaliDigits,true);assert.equal(digits.checked,true);
+  request=await switchMode(h,'mixed');assert.equal(request.nepaliDigits,false);assert.equal(digits.checked,false);
+  assert.deepEqual(storage.values,{},'changing mode saves nothing');
+});
+test('a flipped Nepali digits switch is saved and holds in every mode',async()=>{
+  const storage=memoryStorage(),h=await setup({storage}),digits=h.elements['web-digits'];
+  digits.checked=true;digits.fire('change');await flush();
+  const item=h.pending.shift();assert.equal(item.request.nepaliDigits,true);await h.resolve(item);
+  assert.equal(storage.values['neptype-nepali-digits-v1'],'on');
+  let request=await switchMode(h,'all');assert.equal(request.nepaliDigits,true);
+  digits.checked=false;digits.fire('change');await flush();
+  const off=h.pending.shift();assert.equal(off.request.nepaliDigits,false);await h.resolve(off);
+  assert.equal(storage.values['neptype-nepali-digits-v1'],'off');
+  request=await switchMode(h,'mixed');assert.equal(request.nepaliDigits,false);assert.equal(digits.checked,false);
+  request=await switchMode(h,'all');assert.equal(request.nepaliDigits,false);assert.equal(digits.checked,false);
+});
+test('a saved Nepali digits choice applies on the next visit, and blocked storage falls back to the default',async()=>{
+  const saved=await setup({storage:memoryStorage({'neptype-nepali-digits-v1':'off'})});
+  assert.equal(saved.elements['web-digits'].checked,false);
+  assert.equal((await switchMode(saved,'all')).nepaliDigits,false);
+  const blocked=await setup({storage:{getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}}});
+  assert.equal((await switchMode(blocked,'all')).nepaliDigits,true);
+  blocked.elements['web-digits'].checked=false;blocked.elements['web-digits'].fire('change');await flush();
+  assert.equal(blocked.pending.shift().request.nepaliDigits,false,'the choice still holds for this visit');
+});
+test('turning Nepali digits off right after the engine loads in All Nepali re-renders the text',async()=>{
+  const h=await setup({deferLoad:true,storage:memoryStorage()}),digits=h.elements['web-digits'];
+  h.elements['web-mode'].value='all';h.elements['web-mode'].fire('change');await flush();
+  await h.finishLoading();assert.equal(digits.checked,true);
+  const first=h.pending.shift();assert.equal(first.request.nepaliDigits,true);await h.resolve(first);
+  digits.checked=false;digits.fire('change');await flush();
+  assert.equal(h.pending.shift()?.request.nepaliDigits,false);
 });

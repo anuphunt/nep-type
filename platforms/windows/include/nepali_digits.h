@@ -1,0 +1,118 @@
+#pragma once
+#include "../../../shared/include/neptype_engine.h"
+#include "input_mode.h"
+#include <array>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
+namespace neptype {
+// "Nepali digits (१२३)": whether numbers are written ०-९. One setting for the
+// keyboard and the typing pad, kept per Windows user as the DWORD NepaliDigits
+// in HKCU\Software\NepType\Keyboard. While nothing is saved, the typing mode
+// decides (the engine's default); English always types 0-9.
+constexpr const wchar_t* kNepaliDigitsLabel = L"Nepali digits (१२३)";
+constexpr const wchar_t* kKeyboardSettingsKey = L"Software\\NepType\\Keyboard";
+constexpr const wchar_t* kNepaliDigitsValue = L"NepaliDigits";
+
+// The saved choice from a stored DWORD; nothing when no value is stored.
+inline std::optional<bool> saved_nepali_digits(bool stored, unsigned long value) {
+    if (!stored) return std::nullopt;
+    return value != 0;
+}
+
+// What to type in `mode`: the saved choice, else the mode's default.
+inline bool nepali_digits_for(int mode, std::optional<bool> saved, const std::function<bool(int)>& mode_default) {
+    if (mode == kEnglish) return false;
+    if (saved) return *saved;
+    try { return mode_default(mode); } catch (...) { return false; }
+}
+
+// Asks the shared engine library for the default of each mode, once.
+class NepaliDigitsDefaults {
+#ifdef _WIN32
+    HMODULE library_ = nullptr;
+#else
+    void* library_ = nullptr;
+#endif
+    decltype(&neptype_engine_query) query_ = nullptr;
+    decltype(&neptype_string_destroy) destroy_ = nullptr;
+    std::array<std::optional<bool>, 3> known_{};
+    template<class T> T symbol(const char* name) {
+#ifdef _WIN32
+        return reinterpret_cast<T>(GetProcAddress(library_, name));
+#else
+        return reinterpret_cast<T>(dlsym(library_, name));
+#endif
+    }
+    void unload() noexcept {
+#ifdef _WIN32
+        if (library_) FreeLibrary(library_);
+#else
+        if (library_) dlclose(library_);
+#endif
+        library_ = nullptr;
+    }
+public:
+    explicit NepaliDigitsDefaults(const std::string& library) {
+        if (library.find('\0') != std::string::npos || !std::filesystem::u8path(library).is_absolute())
+            throw std::runtime_error("Shared engine path must be absolute");
+#ifdef _WIN32
+        library_ = LoadLibraryExW(std::filesystem::u8path(library).c_str(), nullptr,
+                                  LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+#else
+        library_ = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
+#endif
+        if (!library_) throw std::runtime_error("Shared engine could not be loaded");
+        query_ = symbol<decltype(query_)>("neptype_engine_query");
+        destroy_ = symbol<decltype(destroy_)>("neptype_string_destroy");
+        if (!query_ || !destroy_) { unload(); throw std::runtime_error("Shared engine symbol unavailable"); }
+    }
+    ~NepaliDigitsDefaults() { unload(); }
+    NepaliDigitsDefaults(const NepaliDigitsDefaults&) = delete;
+    NepaliDigitsDefaults& operator=(const NepaliDigitsDefaults&) = delete;
+    // The engine's nepaliDigitsDefault for mode 0, 1 or 2.
+    bool operator()(int mode) {
+        if (mode < 0 || mode > 2) return false;
+        auto& known = known_[static_cast<std::size_t>(mode)];
+        if (!known) {
+            const auto request = "{\"op\":\"nepaliDigitsDefault\",\"mode\":" + std::to_string(mode) + "}";
+            char* reply = query_(request.c_str());
+            if (!reply) throw std::runtime_error("Shared engine rejected request");
+            const std::string value(reply);
+            destroy_(reply);
+            if (value != "true" && value != "false") throw std::runtime_error("Unexpected engine reply");
+            known = value == "true";
+        }
+        return *known;
+    }
+};
+
+#ifdef _WIN32
+inline std::optional<bool> load_nepali_digits() {
+    DWORD value = 0, size = sizeof(value);
+    const bool stored = RegGetValueW(HKEY_CURRENT_USER, kKeyboardSettingsKey, kNepaliDigitsValue,
+                                     RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS;
+    return saved_nepali_digits(stored, value);
+}
+inline bool save_nepali_digits(bool on) {
+    const DWORD value = on ? 1 : 0;
+    return RegSetKeyValueW(HKEY_CURRENT_USER, kKeyboardSettingsKey, kNepaliDigitsValue, REG_DWORD,
+                           &value, sizeof(value)) == ERROR_SUCCESS;
+}
+// The keyboard's saved mode (Nepali + EN or All Nepali).
+inline int load_keyboard_mode() {
+    DWORD value = 0, size = sizeof(value);
+    if (RegGetValueW(HKEY_CURRENT_USER, kKeyboardSettingsKey, L"NepaliMode", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS)
+        return kNepaliEn;
+    return saved_mode(value);
+}
+#endif
+}

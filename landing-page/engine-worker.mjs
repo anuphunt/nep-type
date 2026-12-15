@@ -25,7 +25,9 @@ async function initialize() {
   await rust.default({module_or_path:new Response(body,{headers:{'Content-Type':'application/wasm'}})});
   if (rust.dictionaryId() !== config.dictionaryId) throw Error('Dictionary version mismatch');
   padEngine = new rust.PadEngine();
-  self.postMessage({type:'ready',dictionaryId:config.dictionaryId});
+  // The engine decides which modes write ०–९ before the person picks a setting.
+  const nepaliDigitsDefaults = Object.fromEntries([0,1,2].map(mode => [mode, JSON.parse(rust.query(JSON.stringify({op:'nepaliDigitsDefault',mode})))===true]));
+  self.postMessage({type:'ready',dictionaryId:config.dictionaryId,nepaliDigitsDefaults});
 }
 self.onmessage = ({data}) => {
   chain = chain.then(async () => {

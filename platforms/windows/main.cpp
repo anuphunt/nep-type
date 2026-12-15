@@ -22,7 +22,8 @@
 #include <string>
 #include <atomic>
 #include <memory>
-#include "../../shared/cpp/pad_worker.hpp"
+#include "include/pad_document_worker.hpp"
+#include "include/nepali_digits.h"
 #include "include/pad_candidate_view.hpp"
 #include "include/pad_updater.hpp"
 #include "include/report_link.hpp"
@@ -47,14 +48,15 @@ constexpr UINT engineMessage = WM_APP + 18;
 constexpr UINT trayMessage = WM_APP + 19;
 // Sent by a second copy of the pad: show this one instead.
 constexpr UINT showMessage = WM_APP + 20;
-constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, trayRetryTimer = 3;
+constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, trayRetryTimer = 3;
 constexpr int reportID = 305, wrongWordID = 111;
 bool backgroundStart = false, trayShown = false, trayExplain = false, guidePending = false;
 int trayAttempts = 0;
 UINT taskbarCreated = 0;
 NOTIFYICONDATAW trayIcon{};
 struct PadMessage { uint64_t generation; neptype::Document document; bool success; };
-std::unique_ptr<neptype::PadWorker> worker;
+std::unique_ptr<neptype::PadDocumentWorker> worker;
+std::unique_ptr<neptype::NepaliDigitsDefaults> digitsDefaults;
 std::shared_ptr<std::atomic<bool>> windowAlive;
 uint64_t generation = 0;
 int32_t outputMode = 0;
@@ -128,8 +130,9 @@ void startEngine(HWND window) {
     if(worker) return;
     wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
     auto directory=std::filesystem::path(executable).parent_path();
-    worker=std::make_unique<neptype::PadWorker>(
-        setting(L"NEPTYPE_ENGINE_LIBRARY",directory/L"NepTypeEngine.dll"),
+    const auto library=setting(L"NEPTYPE_ENGINE_LIBRARY",directory/L"NepTypeEngine.dll");
+    worker=std::make_unique<neptype::PadDocumentWorker>(
+        library,
         setting(L"NEPTYPE_DICTIONARY_DIR",directory/L"dictionaries"),
         [window,alive=windowAlive](uint64_t id, neptype::Document doc, bool success) {
             if(!alive->load()) return;
@@ -179,12 +182,27 @@ void openReport(HWND window) {
     const auto opened=reinterpret_cast<INT_PTR>(ShellExecuteW(window,L"open",wide(reportLink()).c_str(),nullptr,nullptr,SW_SHOWNORMAL));
     if(opened<=32) MessageBoxW(window,L"Your browser did not open. You can report a wrong word at neptype.com/report.",L"NepType",MB_OK|MB_ICONINFORMATION);
 }
+// "Nepali digits (१२३)" in `mode` for the menus: the saved choice, else that
+// mode's default. The pad's worker resolves its own default off this thread.
+bool nepaliDigits(int mode) {
+    return neptype::nepali_digits_for(mode,neptype::load_nepali_digits(),[](int value) {
+        if(worker) if(const auto known=worker->digits_default(value)) return *known;
+        if(!digitsDefaults) {
+            wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
+            digitsDefaults=std::make_unique<neptype::NepaliDigitsDefaults>(
+                setting(L"NEPTYPE_ENGINE_LIBRARY",std::filesystem::path(executable).parent_path()/L"NepTypeEngine.dll"));
+        }
+        return (*digitsDefaults)(value);
+    });
+}
 void showTrayMenu(HWND window) {
     HMENU menu=CreatePopupMenu();
     AppendMenuW(menu,MF_STRING,openPadID,L"Open typing pad");
     AppendMenuW(menu,MF_STRING,reportID,L"⚑ Report a wrong word…");
     if(neptype::updater::available()) AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    // The tray stands for the keyboard, so its saved mode decides the default.
+    AppendMenuW(menu,MF_STRING|(nepaliDigits(neptype::load_keyboard_mode())?MF_CHECKED:MF_UNCHECKED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
     AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,quitID,L"Quit NepType");
@@ -194,7 +212,8 @@ void showTrayMenu(HWND window) {
     const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_BOTTOMALIGN,at.x,at.y,0,window,nullptr);
     PostMessageW(window,WM_NULL,0,0);
     DestroyMenu(menu);
-    if(choice) PostMessageW(window,WM_COMMAND,choice,0);
+    if(choice==nepaliDigitsID) { neptype::save_nepali_digits(!nepaliDigits(neptype::load_keyboard_mode())); updateDocument(nullptr); }
+    else if(choice) PostMessageW(window,WM_COMMAND,choice,0);
 }
 void updateDocument(const char* choice=nullptr) {
     if(!worker) return;
@@ -206,7 +225,7 @@ void updateDocument(const char* choice=nullptr) {
         requestedSource=text; requestedStart=start; requestedEnd=end;
         for(auto button:suggestions) EnableWindow(button,FALSE);
         EnableWindow(copyButton,FALSE);
-        worker->submit(generation,utf8(text),outputMode,static_cast<int32_t>(end),choice,local?local->preferences():"{}");
+        worker->submit(generation,utf8(text),outputMode,static_cast<int32_t>(end),choice,local?local->preferences():"{}",neptype::load_nepali_digits());
         SetTimer(GetParent(source),2,400,nullptr);
     } catch(...) { SetWindowTextW(statusLabel,L"Shared engine rejected text"); }
 }
@@ -532,10 +551,13 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
                 AppendMenuW(menu,MF_STRING|(neptype::updater::automaticChecks()?MF_CHECKED:MF_UNCHECKED),309,L"Check for updates automatically");
             }
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+            AppendMenuW(menu,MF_STRING|(nepaliDigits(outputMode)?MF_CHECKED:MF_UNCHECKED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
             AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
             RECT rect{};GetWindowRect(tools[3],&rect);
             const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,rect.right,rect.bottom,0,window,nullptr);
-            DestroyMenu(menu);if(choice==reportID||choice==306||choice==309||choice==startWithWindowsID)PostMessageW(window,WM_COMMAND,choice,0);
+            DestroyMenu(menu);
+            if(choice==nepaliDigitsID){neptype::save_nepali_digits(!nepaliDigits(outputMode));updateDocument();}
+            else if(choice==reportID||choice==306||choice==309||choice==startWithWindowsID)PostMessageW(window,WM_COMMAND,choice,0);
         }
         if(LOWORD(wParam)==startWithWindowsID && !neptype::startup::set(!neptype::startup::enabled()))
             MessageBoxW(window,L"Start with Windows could not be changed. You can turn NepType on or off in Task Manager > Startup apps.",L"NepType",MB_OK|MB_ICONINFORMATION);
