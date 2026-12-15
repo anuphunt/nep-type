@@ -414,6 +414,8 @@ public:
 private:
     // Nepali + EN or All Nepali, kept per Windows user. Only this one number is stored.
     static constexpr const wchar_t* kModeKey = L"Software\\NepType\\Keyboard";
+    // How far back to look for the start of the line before a number (UTF-16 units).
+    static constexpr LONG kNumberContextUnits = 1024;
     static int load_mode() {
         DWORD value = 0, size = sizeof(value);
         if (RegGetValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) return kNepaliEn;
@@ -470,8 +472,13 @@ private:
     bool literal_number(State& state, TfEditCookie cookie) {
         if (mode_ != kAllNepali) return false;
         try {
+            // Inline code is decided by the backticks on the caret's line, so read back to the
+            // start of the line. When even this much text does not reach it, the line could be
+            // inside a code span that started earlier: the number stays as typed.
             std::u16string before, after;
-            if (!state.host.around(cookie, before, after)) return false;
+            bool clipped = false;
+            if (!state.host.around(cookie, before, after, kNumberContextUnits, &clipped)) return false;
+            if (clipped && before.find_first_of(u"\r\n") == std::u16string::npos) return true;
             return !engine_->nepali_digits_at(keyboard_utf8(before), mode_);
         } catch (...) { return false; }
     }

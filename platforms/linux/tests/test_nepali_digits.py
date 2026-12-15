@@ -210,6 +210,21 @@ class PolicyTests(unittest.TestCase):
         self.type("19")
         self.assertEqual(self.worker.before, "covid")
 
+    def test_number_sees_its_whole_line_for_inline_code(self):
+        # A code span that opened more than 64 characters back still reaches the engine.
+        self.p.nepali_digits = True
+        line = "`" + "a" * 80 + " "
+        self.p.look("first line\n" + line, "")
+        self.type("12")
+        self.assertEqual(self.worker.before, "first line\n" + line)
+
+    def test_number_on_a_line_that_starts_out_of_reach_stays_as_typed(self):
+        # The start of the line is too far back to know whether it is code, so no Nepali digits.
+        self.p.nepali_digits = True
+        self.p.look("x" * 2000 + " ", "")
+        self.type("12")
+        self.assertEqual(self.worker.jobs[-1], ("12", 2, "nepali", False))
+
     def test_number_shows_nepali_digits_when_on(self):
         self.p.nepali_digits = True
         self.type("123")
@@ -330,6 +345,10 @@ class LiveCoreTests(unittest.TestCase):
         self.core.request("cancel")
         state = self.core.request("append", text="19", nepaliDigits=True, before="covid ")["state"]
         self.assertEqual(state["composingText"], "१९")
+        # A code span opened more than 64 characters back on the line keeps 0-9.
+        self.core.request("cancel")
+        state = self.core.request("append", text="19", nepaliDigits=True, before="`" + "a" * 80 + " ")["state"]
+        self.assertEqual(state["composingText"], "19")
         # Nepali + EN keeps 0-9 even when asked for Nepali digits.
         state = self.append("3", language="nepali")
         self.assertEqual((state["composingText"], state["candidates"]), ("3", ["3"]))

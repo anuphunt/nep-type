@@ -18,8 +18,9 @@ public:
     bool can_edit(TfEditCookie cookie) const;
     bool finish(TfEditCookie cookie);
     // The text on both sides of the caret, or false with a selection or where
-    // the host does not share its text.
-    bool around(TfEditCookie cookie, std::u16string& before, std::u16string& after) const;
+    // the host does not share its text. Up to `reach` UTF-16 units before the caret;
+    // `clipped`, when given, says whether text before that was left out.
+    bool around(TfEditCookie cookie, std::u16string& before, std::u16string& after, LONG reach = 64, bool* clipped = nullptr) const;
     // Starts a composition over a word already in the text, caret inside it.
     // False leaves the text and this object as they were.
     bool begin(TfEditCookie cookie, const std::u16string& before, const std::u16string& after);

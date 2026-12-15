@@ -51,5 +51,6 @@ def save_nepali_digits(on, path=None):
 
 
 def effective_nepali_digits(saved, default):
-    """The saved choice holds in every mode; until there is one, the mode's default."""
+    """The saved choice, or the mode's default until there is one. Callers and the engine
+    still allow Nepali digits only in All Nepali."""
     return bool(default) if saved is None else saved

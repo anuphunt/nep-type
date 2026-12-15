@@ -7,6 +7,8 @@ import unicodedata
 
 BACKSPACE, RETURN, ESCAPE, TAB, ISO_LEFT_TAB = 0xff08, 0xff0d, 0xff1b, 0xff09, 0xfe20
 RELEASE_MASK, SHIFT_MASK, CONTROL_MASK, ALT_MASK, SUPER_MASK = 1 << 30, 1 << 0, 1 << 2, 1 << 3, 1 << 26
+# How far back a number looks for the start of its line, to see whether it is inside code.
+NUMBER_CONTEXT = 1024
 
 def literal_purpose(purpose, input_purpose):
     """Pass through host-declared protected and structured input fields.
@@ -62,7 +64,10 @@ class CompositionPolicy:
         self.nepali_digits = False
         self.composing = None  # the token as the engine shows it (१२३ for 123), when it differs
         self.before = ""       # the host's text right before the caret, as last reported
-        self.token_before = "" # that text when the token being typed started (covid|19 stays 0-9)
+        # The text before the caret back to the start of its line, up to NUMBER_CONTEXT
+        # characters, or None when the line starts further back than that.
+        self.number_before = ""
+        self.token_before = "" # number_before when the token being typed started (covid|19 stays 0-9)
 
     def look(self, before, after):
         """The host reported its text around the caret. Find the word there in the
@@ -70,6 +75,10 @@ class CompositionPolicy:
         self.looking += 1
         self.touched = self.stop = None
         self.before = before[-64:] if before else ""
+        # Inline code is decided by the backticks on the caret's line, so a number needs the
+        # whole line. A line that starts out of reach could be inside code: it stays 0-9.
+        window = before[-NUMBER_CONTEXT:] if before else ""
+        self.number_before = window if len(before or "") <= NUMBER_CONTEXT or "\n" in window or "\r" in window else None
         if self.marks:
             if before.endswith(self.marks[self.mark]): self.mark_seen = True
             elif self.mark_seen: self._close_marks()  # the caret or the text moved away
@@ -154,7 +163,7 @@ class CompositionPolicy:
         # Treat an open backtick span as literal. Any backtick in the current
         # token also suppresses suggestions, even when it closes the span.
         if self.raw and not self.code_before_token and "`" not in self.raw:
-            if self.nepali_digits is not False:
+            if self.nepali_digits is not False and self.token_before is not None:
                 self.worker.submit(self.raw, self.generation, self.language, self.word, self.nepali_digits, self.token_before)
             elif self.word: self.worker.submit(self.raw, self.generation, self.language, self.word)
             else: self.worker.submit(self.raw, self.generation, self.language)
@@ -286,7 +295,7 @@ class CompositionPolicy:
             if len(self.raw) >= 256:
                 self.flush_original(); return False
             at = len(self.raw) - self.tail
-            if not self.raw: self.token_before = self.before
+            if not self.raw: self.token_before = self.number_before
             self.raw = self.raw[:at] + chr(keyval) + self.raw[at:]
             self._queue(); self._show(); return True
         if self.raw:

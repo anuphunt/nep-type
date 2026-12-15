@@ -58,6 +58,9 @@ int main(int argc, char** argv) {
         assert(engine.nepali_digits_at("", kAllNepali) && engine.nepali_digits_at("aaja ", kAllNepali));
         assert(!engine.nepali_digits_at("covid", kAllNepali) && !engine.nepali_digits_at("", kNepaliEn));
         assert(!engine.nepali_digits_at("`a ", kAllNepali) && engine.nepali_digits_at("`a` ", kAllNepali));
+        // The whole line is read, so a code span that opened more than 64 characters back still counts.
+        const std::string long_code = "`" + std::string(80, 'a') + " ";
+        assert(!engine.nepali_digits_at(long_code, kAllNepali) && engine.nepali_digits_at(long_code + "` ", kAllNepali));
         assert(!engine.nepali_digits_at("x `a\tb ", kAllNepali) && engine.nepali_digits_at("say \"hi\" \\ \n", kAllNepali));
         CandidateAdapter adapter(3);
         KeyboardSession session(adapter, [&](const std::u16string& word, int mode) { return keyboard_candidates(engine, word, mode); });

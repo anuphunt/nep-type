@@ -155,7 +155,7 @@ class CandidateWorker:
                         defaults = self._learn_defaults(core)
                         nepali_digits = bool(defaults and defaults.get(language))
                     if not nepali_digits: response = core.request("append", text=text)
-                    elif before: response = core.request("append", text=text, nepaliDigits=True, before=before[-64:])
+                    elif before: response = core.request("append", text=text, nepaliDigits=True, before=before)
                     else: response = core.request("append", text=text, nepaliDigits=True)
                     state = response.get("state")
                     if word and isinstance(state, dict):

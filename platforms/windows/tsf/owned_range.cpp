@@ -79,17 +79,19 @@ void OwnedRange::terminated(ITfComposition* composition) {
     }
 }
 
-bool OwnedRange::around(TfEditCookie cookie, std::u16string& before, std::u16string& after) const {
-    if (!usable_ || !context_ || composition_) return false;
+bool OwnedRange::around(TfEditCookie cookie, std::u16string& before, std::u16string& after, LONG reach, bool* clipped) const {
+    if (!usable_ || !context_ || composition_ || reach <= 0) return false;
     TF_SELECTION selected{};
     const bool ok = selection(context_, cookie, selected);
     ComPtr<ITfRange> caret; caret.value = selected.range;
     ComPtr<ITfRange> left, right;
-    LONG moved = 0;
+    LONG moved_left = 0, moved = 0;
     if (!ok || FAILED(caret.value->Clone(left.out())) || !left.value || FAILED(caret.value->Clone(right.out())) || !right.value ||
-        FAILED(left.value->ShiftStart(cookie, -64, &moved, nullptr)) || FAILED(right.value->ShiftEnd(cookie, 64, &moved, nullptr)) ||
+        FAILED(left.value->ShiftStart(cookie, -reach, &moved_left, nullptr)) || FAILED(right.value->ShiftEnd(cookie, 64, &moved, nullptr)) ||
         !read_text(left.value, cookie, before) || !read_text(right.value, cookie, after)) return false;
-    // The 64-unit limit can cut an emoji in half.
+    // A full shift means there may be more text before; at the start of the document it moves less.
+    if (clipped) *clipped = moved_left <= -reach;
+    // The unit limit can cut an emoji in half.
     if (!before.empty() && before.front() >= 0xdc00 && before.front() <= 0xdfff) before.erase(0, 1);
     if (!after.empty() && after.back() >= 0xd800 && after.back() <= 0xdbff) after.pop_back();
     return valid_utf16(before) && valid_utf16(after);
