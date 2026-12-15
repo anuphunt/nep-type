@@ -71,6 +71,11 @@ class KeyboardColors(dark: Boolean, private val context: Context? = null) {
         else tone(android.R.color.system_neutral1_100, Color.rgb(227, 226, 233))
     val shadow = if (dark) Color.argb(60, 0, 0, 0) else Color.argb(80, 0, 0, 0)
 
+    /** Same Material You tones: false after a new wallpaper or color choice, as well as light/dark. */
+    fun sameAs(other: KeyboardColors) =
+        listOf(background, key, pageKey, actionKey, popup, pressed) ==
+            listOf(other.background, other.key, other.pageKey, other.actionKey, other.popup, other.pressed)
+
     companion object {
         fun isDark(context: Context) =
             (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

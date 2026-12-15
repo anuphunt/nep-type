@@ -306,9 +306,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         val isDark = KeyboardColors.isDark(this)
-        if (dark != isDark) {
+        val palette = KeyboardColors(isDark, this)
+        // Rebuilt on a light/dark switch and when the system colors change (a new wallpaper).
+        if (dark != isDark || colors?.sameAs(palette) != true) {
             dark = isDark
-            val palette = KeyboardColors(isDark, this)
             colors = palette
             keyboard?.colors = palette
             root?.setBackgroundColor(palette.background)
@@ -401,8 +402,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             page == Page.LETTERS && showsNumberRow -> numberRow
             else -> emptyList()
         }
+        val digitKeys = digitKeysForUpdate()
         if (digitRow.isNotEmpty()) {
-            val digitKeys = activeDigitKeys()
             for (key in digitRow) {
                 val index = digitIndex(key.id) ?: continue
                 val digit = digitKeys[index].toString()
@@ -412,7 +413,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         updatePage(view)
         updateCase()
-        updateHints()
+        updateHints(digitKeys)
         updateActionKey()
         view.spaceIndicator = when {
             literal || session.language == TypingLanguage.ENGLISH -> "EN"
@@ -469,8 +470,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
      * Digits in the corners of q to p, for a held letter. Never while the number row shows:
      * the same digits would then sit on two rows.
      */
-    private fun updateHints() {
-        val digits = if (page == Page.LETTERS && !showsNumberRow) activeDigitKeys() else null
+    private fun updateHints(digitKeys: String) {
+        val digits = if (page == Page.LETTERS && !showsNumberRow) digitKeys else null
         for ((column, key) in pages[Page.LETTERS].orEmpty().first().withIndex())
             key.hint = digits?.get((column + 1) % 10)?.toString()
     }
@@ -1082,6 +1083,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onKey(key: Key) = afterCursorSteps { pressed(key) }
 
+    private var lastDigitKeys = "0123456789"
+    /**
+     * The digit keys for one keyboard update. While a held Delete repeats (every 50ms) the last
+     * answer stands, so the text before the caret is not read on every repeat; the lift reads it again.
+     */
+    private fun digitKeysForUpdate(): String {
+        if (!(deleting && deletedWhileHeld)) lastDigitKeys = activeDigitKeys()
+        return lastDigitKeys
+    }
+
     private fun activeDigitKeys(): String {
         if (literalField || !nepaliDigits(session.language))
             return "0123456789"
@@ -1223,16 +1234,29 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val repeated = deletedWhileHeld
         stopDeleting()
         if (deletes && !repeated) deleteKey()
+        if (repeated) updateKeyboard() // the digits shown may change with the text that is left
     }
 
     override fun onDeleteSwipeStart(): Boolean {
         if (deletedWhileHeld || rawKeyField || hasSelection()) return false
+        // Check first that the editor can show a selection: a refused swipe must leave the word being
+        // typed as it is, so the lift deletes one of its letters (namaste → namast).
+        val ready = ic?.getExtractedText(ExtractedTextRequest(), 0) ?: return false
+        if (ready.selectionStart != ready.selectionEnd || ready.selectionStart < 0) return false
         stopDeleting()
         dropCursorSteps()
         // The word being typed is settled first, as Space would, so the selection covers what is on screen.
         commitAccepted(keepContext = false)
-        val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0) ?: return false
-        if (extracted.selectionStart != extracted.selectionEnd || extracted.selectionStart < 0) return false
+        swipeWords = 0
+        swipeBefore = ""
+        // The caret moved with the settled word. If the editor stops answering now, the swipe
+        // selects nothing and the lift deletes nothing.
+        val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
+        if (extracted == null || extracted.selectionStart != extracted.selectionEnd || extracted.selectionStart < 0) {
+            swipeCaret = -1
+            updateKeyboard()
+            return true
+        }
         swipeCaret = extracted.startOffset + extracted.selectionEnd
         swipeBefore = before(SWIPE_REACH)
         swipeWords = 0
@@ -1247,13 +1271,15 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         edit { it.setSelection(start, swipeCaret) }
     }
 
-    override fun onDeleteSwipeEnd() {
+    override fun onDeleteSwipeEnd(cancelled: Boolean) {
         if (swipeCaret < 0) return
+        val caret = swipeCaret
         val selected = swipeWords > 0 && DeleteSwipe.span(swipeBefore, swipeWords) > 0
         swipeCaret = -1
         swipeWords = 0
         swipeBefore = ""
-        if (selected) edit { it.commitText("", 1) }
+        // A cancelled touch deletes nothing: the selection collapses back to where the caret was.
+        if (selected) edit { if (cancelled) it.setSelection(caret, caret) else it.commitText("", 1) }
         session.reset()
         updateKeyboard()
     }

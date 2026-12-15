@@ -35,6 +35,9 @@ class HeldKeysTest {
         val a = HeldKeys.letter('a', false, numberRowShown = false, english = true, digits = ascii)!!
         assertEquals("à", a.choices[a.primary])
         assertEquals("É", HeldKeys.letter('e', true, numberRowShown = false, english = true, digits = ascii)!!.choices.last())
+        // Shift does not turn ß into SS: every choice is one character.
+        val s = HeldKeys.letter('s', true, numberRowShown = false, english = true, digits = ascii)!!
+        assertTrue(s.choices.toString(), "ß" in s.choices && s.choices.all { it.length == 1 })
     }
 
     @Test

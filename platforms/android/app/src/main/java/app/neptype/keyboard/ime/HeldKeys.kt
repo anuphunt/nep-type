@@ -45,7 +45,8 @@ object HeldKeys {
         val lower = letter.lowercaseChar()
         val column = TOP_ROW.indexOf(lower)
         val digit = if (column < 0 || numberRowShown) null else digits[(column + 1) % 10].toString()
-        val marks = if (english) accents[lower].orEmpty().map { if (upper && it != "#") it.uppercase() else it } else emptyList()
+        // ß has no one-letter capital in common use ("ß".uppercase() is "SS"), so it stays as it is.
+        val marks = if (english) accents[lower].orEmpty().map { if (upper && it != "#" && it != "ß") it.uppercase() else it } else emptyList()
         val choices = when {
             marks.isEmpty() -> listOfNotNull(digit)
             digit == null -> marks.filter { it != "#" }

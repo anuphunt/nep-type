@@ -105,7 +105,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onDeleteSwipeStart(): Boolean
         /** Selects this many words before the caret, as the finger slides. */
         fun onDeleteSwipe(words: Int)
-        fun onDeleteSwipeEnd()
+        /** cancelled: the touch was taken away (another window, a call), so nothing is deleted. */
+        fun onDeleteSwipeEnd(cancelled: Boolean)
         /** What a held key offers, or null to type it on release as usual. */
         fun heldMenu(key: Key): HeldMenu?
         fun onHeldChoice(key: Key, choice: String)
@@ -139,11 +140,16 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     // Layout
     private var compact = false
+    /**
+     * Portrait phones under 400dp wide (a Galaxy S22 is 384dp): Gboard draws 40dp keys on a
+     * 50dp pitch there, against 47dp keys on a 59dp pitch on wider phones.
+     */
+    private var narrow = false
     /** Asks for one more key row of height, so the letters keep almost their size. */
     var showsNumberRow = false
         set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
     val barHeight get() = context.dpf(if (compact) 36f else 44f)
-    private val rowSpacing get() = context.dpf(if (compact) 6f else 11.7f)
+    private val rowSpacing get() = context.dpf(if (compact) 6f else if (narrow) 10f else 11.7f)
     private val topInset get() = context.dpf(6f)
     private val bottomInset get() = context.dpf(if (compact) 6f else 13f)
     private var rows: List<List<Key>> = emptyList()
@@ -222,8 +228,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val metrics = resources.displayMetrics
         compact = width / metrics.density > 600 && resources.configuration.smallestScreenWidthDp < 600
-        val extra = if (showsNumberRow) context.dpf(44f) else 0f
-        val height = context.dpf(if (compact) 218f else 287f).toInt() + extra.toInt()
+        narrow = !compact && width / metrics.density < 400
+        // Bar 44 + insets 19 + four rows: 4 × 40 + 3 × 10 when narrow, 4 × 47.2 + 3 × 11.7 otherwise.
+        val extra = if (showsNumberRow) context.dpf(if (narrow) 37f else 44f) else 0f
+        val height = context.dpf(if (compact) 218f else if (narrow) 253f else 287f).toInt() + extra.toInt()
         setMeasuredDimension(width, height)
     }
 
@@ -502,7 +510,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (key.kind == Key.Kind.DELETE) {
             val swiped = deleteSwiping && id == deletePointer
             if (id == deletePointer) { deletePointer = -1; deleteSwiping = false }
-            if (swiped) listener?.onDeleteSwipeEnd() else listener?.onDeleteUp(deletes = !cancelled)
+            if (swiped) listener?.onDeleteSwipeEnd(cancelled) else listener?.onDeleteUp(deletes = !cancelled)
         }
         if (key.kind == Key.Kind.SPACE || key.kind == Key.Kind.SYSTEM) endHold(id)
         if (popupKey === key) popupKey = null
