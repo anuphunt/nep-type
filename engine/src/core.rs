@@ -2634,6 +2634,12 @@ pub struct Session {
     #[serde(default)]
     pub original: Option<(String, String)>,
 }
+/// Whether 0–9 keys type Nepali digits before the person picks a setting:
+/// on in All Nepali, off in Nepali + EN and English.
+pub fn nepali_digits_default(mode: u8) -> bool {
+    mode == 2
+}
+
 impl Session {
     /// Labels and output for the physical 0–9 keys. Keep ASCII inside Roman
     /// tokens and literal code without treating numeric punctuation as a word.
