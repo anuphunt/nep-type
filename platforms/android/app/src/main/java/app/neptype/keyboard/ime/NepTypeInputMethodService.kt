@@ -128,8 +128,15 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var emojiPanel: EmojiPanel? = null
     private var settingsPanel: SettingsPanel? = null
     private var deleting = false
+    private var deleteRepeatAt = 0L
     private val deleteRepeat = object : Runnable {
-        override fun run() { if (deleting) { deleteKey(); handler.postDelayed(this, 80) } }
+        override fun run() {
+            if (!deleting) return
+            deleteKey()
+            val now = SystemClock.uptimeMillis()
+            deleteRepeatAt = maxOf(deleteRepeatAt + DELETE_REPEAT_INTERVAL, now)
+            handler.postAtTime(this, deleteRepeatAt)
+        }
     }
 
     override fun onCreate() {
@@ -454,7 +461,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (settingsPanel != null || literalField || session.isComposing) return
         hideAllSuggestions()
         view.cancelTouches()
-        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, prefs.getBoolean(DEVANAGARI_DIGITS, false), object : SettingsPanel.Listener {
+        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, ::nepaliDigits, object : SettingsPanel.Listener {
             override fun onLanguage(language: TypingLanguage) { setLanguage(language) }
             override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
             override fun onDevanagariDigits(on: Boolean) { prefs.edit().putBoolean(DEVANAGARI_DIGITS, on).apply() }
@@ -479,6 +486,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private val savedNumberRow get() = prefs.getBoolean(NUMBER_ROW, false)
+    /** Null until the person flips the setting; then the choice holds in every mode. */
+    private val savedNepaliDigits get() = if (prefs.contains(DEVANAGARI_DIGITS)) prefs.getBoolean(DEVANAGARI_DIGITS, false) else null
+    private fun nepaliDigits(language: TypingLanguage) = savedNepaliDigits ?: InputSession.nepaliDigitsDefault(language)
     /** On a phone held sideways, one more row would cover the text being typed. Rotating rebuilds the keyboard. */
     private val numberRowFits get() = resources.configuration.let {
         it.orientation != Configuration.ORIENTATION_LANDSCAPE || it.smallestScreenWidthDp >= 600
@@ -997,10 +1007,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun onKey(key: Key) = afterCursorSteps { pressed(key) }
 
     private fun activeDigitKeys(): String {
-        if (literalField || session.language == TypingLanguage.ENGLISH || !prefs.getBoolean(DEVANAGARI_DIGITS, false))
+        if (literalField || session.language == TypingLanguage.ENGLISH || !nepaliDigits(session.language))
             return "0123456789"
         val preceding = before(129)
-        return session.digitKeys(preceding, clippedBefore = preceding.length >= 129)
+        return session.digitKeys(preceding, clippedBefore = preceding.length >= 129, enabled = savedNepaliDigits)
     }
 
     private fun digitIndex(id: String): Int? =
@@ -1123,7 +1133,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         deleteKey()
         deleting = true
         handler.removeCallbacks(deleteRepeat)
-        handler.postDelayed(deleteRepeat, 400)
+        deleteRepeatAt = SystemClock.uptimeMillis() + DELETE_REPEAT_DELAY
+        handler.postAtTime(deleteRepeat, deleteRepeatAt)
     }
     private fun stopDeleting() { deleting = false; handler.removeCallbacks(deleteRepeat) }
 
@@ -1276,6 +1287,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val CURSOR_SETTLE_MS = 60L
         private const val SPELLINGS = "neptype.keyboard.spellings.v2"
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"
+        private const val DELETE_REPEAT_DELAY = 400L
+        private const val DELETE_REPEAT_INTERVAL = 50L
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
         private const val DEVANAGARI_DIGITS = "neptype.keyboard.devanagariDigits"

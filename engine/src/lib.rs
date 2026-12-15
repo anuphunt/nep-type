@@ -78,13 +78,16 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             json!(retain_choices(text(request, "old"), s, &choices))
         }
         "touchedWord" => json!(resume::touched(text(request, "before"), text(request, "after"))),
+        "nepaliDigitsDefault" => json!(nepali_digits_default(m)),
         "digitKeys" => {
             let session: Session = request.get("state")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .unwrap_or(Session { mode: m, ..Default::default() });
+            // Without a saved choice, the typing mode decides.
+            let enabled = request["enabled"].as_bool().unwrap_or_else(|| nepali_digits_default(session.mode));
             json!(session.digit_keys(
                 text(request, "before"),
-                request["enabled"].as_bool().unwrap_or(false),
+                enabled,
                 request["literalField"].as_bool().unwrap_or(false),
                 request["clippedBefore"].as_bool().unwrap_or(false),
             ))
@@ -103,6 +106,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                 .cloned()
                 .unwrap_or_default();
             let mut trace = Vec::new();
+            let mut last = None;
             for action in actions {
                 let mut accepted = None;
                 let mut result = None;
@@ -136,9 +140,13 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                     }
                     _ => return Err("Unknown session operation".into()),
                 }
-                trace.push(json!({"roman":session.roman,"context":session.context,"selection":session.selection,"candidates":session.candidates(),"markedText":session.marked(),"accepted":accepted,"result":result}));
+                let (candidates, marked) = session.suggestions();
+                trace.push(json!({"roman":session.roman,"context":session.context,"selection":session.selection,"candidates":candidates,"markedText":marked,"accepted":accepted,"result":result}));
+                last = Some((candidates, marked));
             }
-            json!({"state":session,"candidates":session.candidates(),"markedText":session.marked(),"composingText":session.composing_text(),"trace":trace})
+            // An empty batch still needs suggestions for the incoming state.
+            let (candidates, marked) = last.unwrap_or_else(|| session.suggestions());
+            json!({"state":session,"candidates":candidates,"markedText":marked,"composingText":session.composing_text(),"trace":trace})
         }
         _ => return Err("Unknown engine operation".into()),
     })

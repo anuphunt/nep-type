@@ -216,9 +216,16 @@ class InputSession {
             candidates = from.candidates; markedText = from.markedText; composingText = from.composingText; tail = from.tail; continuesNepali = from.continuesNepali
         }
     }
-    fun digitKeys(before: String, clippedBefore: Boolean): String =
+    /** [enabled] is the saved choice; without one the typing mode decides. */
+    fun digitKeys(before: String, clippedBefore: Boolean, enabled: Boolean?): String =
         RustEngine.query(mapOf("op" to "digitKeys", "state" to payload, "before" to before,
-            "clippedBefore" to clippedBefore, "enabled" to true)) as String
+            "clippedBefore" to clippedBefore, "enabled" to enabled)) as String
+
+    companion object {
+        /** Whether 0–9 types Nepali digits in [language] before a choice is saved. */
+        fun nepaliDigitsDefault(language: TypingLanguage) =
+            RustEngine.query(mapOf("op" to "nepaliDigitsDefault", "mode" to language.mode)) as Boolean
+    }
 
     fun append(text: String, localizeDigit: Boolean = false) =
         change(mapOf("op" to "append", "text" to text, "localizeDigit" to localizeDigit))["accepted"] as Boolean
