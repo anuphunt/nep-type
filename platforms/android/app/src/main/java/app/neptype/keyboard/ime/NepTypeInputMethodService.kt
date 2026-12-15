@@ -61,6 +61,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var orderedCandidates: List<String> = emptyList()
     /** Whole words for the unfinished letters. Only a tap writes one, never Space. */
     private var completions: List<String> = emptyList()
+    /** The emoji the word Space would write names, shown after its spellings. */
+    private var suggestedEmoji: String? = null
+    /** The last word looked up and its emoji, so a redraw does not ask the engine again. */
+    private var emojiLookup: Pair<String, String?>? = null
+    private val glyphs = android.graphics.Paint()
     /** Counts changes to the word being typed, so an answer for older letters is dropped. */
     @Volatile private var completionRequest = 0
     /** The last completion tapped, and the session before it, while the caret stays beside the word. */
@@ -118,6 +123,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private lateinit var shiftKey: Key
     private lateinit var commaKey: Key
     private lateinit var stopKey: Key
+    private lateinit var actionKey: Key
     private var globeShown: Boolean? = null
     /** Android draws navigation buttons under the keyboard, with its own switch-keyboard button. */
     private var systemSwitcher = false
@@ -128,10 +134,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var emojiPanel: EmojiPanel? = null
     private var settingsPanel: SettingsPanel? = null
     private var deleting = false
+    private var deletedWhileHeld = false
+    // A slide left from Delete: where the caret was, the text before it, and the words selected
+    private var sliding = false
+    /** The word being typed when the slide let it go, and the Roman shown for it, to pick it up again. */
+    private var slidWord: Pair<InputSession, String>? = null
+    private var swipeCaret = -1
+    private var swipeBefore = ""
+    private var swipeWords = 0
     private var deleteRepeatAt = 0L
     private val deleteRepeat = object : Runnable {
         override fun run() {
             if (!deleting) return
+            deletedWhileHeld = true
             deleteKey()
             val now = SystemClock.uptimeMillis()
             deleteRepeatAt = maxOf(deleteRepeatAt + DELETE_REPEAT_INTERVAL, now)
@@ -179,7 +194,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onCreateInputView(): View {
         val isDark = KeyboardColors.isDark(this)
-        val palette = KeyboardColors(isDark)
+        val palette = KeyboardColors(isDark, this)
         colors = palette
         dark = isDark
         buildKeys()
@@ -237,15 +252,17 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun buildKeys() {
         fun character(value: String, size: Float) = Key(value, Key.Kind.CHARACTER, value).also { it.textSize = size }
         fun rows(page: Page, rows: List<String>): List<List<Key>> = rows.mapIndexed { index, chars ->
-            val keys = ArrayList(chars.map { character(it.toString(), if (page == Page.LETTERS) 22f else 20f) })
+            // Gboard's letter size, in Roboto.
+            val keys = ArrayList(chars.map { character(it.toString(), if (page == Page.LETTERS) 28f else 24f) })
             if (index != 2) return@mapIndexed keys
             val leading = when (page) {
-                Page.LETTERS -> Key("", Key.Kind.IMMEDIATE, "Shift", "shift").also { it.icon = Icon.SHIFT; it.iconSize = 22f; shiftKey = it }
-                Page.SYMBOLS -> Key("#+=", Key.Kind.IMMEDIATE, "More symbols", "more-symbols").also { it.textSize = 16f }
-                Page.MORE_SYMBOLS -> Key("123", Key.Kind.IMMEDIATE, "Basic symbols", "basic-symbols").also { it.textSize = 16f }
+                Page.LETTERS -> Key("", Key.Kind.IMMEDIATE, "Shift", "shift").also { it.icon = Icon.SHIFT; it.iconSize = 28f; shiftKey = it }
+                Page.SYMBOLS -> Key("=\\<", Key.Kind.IMMEDIATE, "More symbols", "more-symbols").also { it.textSize = 17f }
+                Page.MORE_SYMBOLS -> Key("?123", Key.Kind.IMMEDIATE, "Basic symbols", "basic-symbols").also { it.textSize = 17f }
             }
+            leading.style = Key.Style.FUNCTION
             keys.add(0, leading)
-            keys.add(Key("", Key.Kind.DELETE, "Delete", "delete").also { it.icon = Icon.DELETE; it.iconSize = 23f })
+            keys.add(Key("", Key.Kind.DELETE, "Delete", "delete").also { it.icon = Icon.DELETE; it.iconSize = 28f; it.style = Key.Style.FUNCTION })
             keys
         }
         pages = mapOf(
@@ -254,21 +271,22 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             Page.MORE_SYMBOLS to rows(Page.MORE_SYMBOLS, listOf("[]{}#%^*+=", "_\\|~<>€£¥", ".,?!'"))
         )
         // Built once; shown above the letters only while the setting is on.
-        numberRow = "1234567890".map { character(it.toString(), 22f) }
-        numbersKey = Key("123", Key.Kind.IMMEDIATE, "Numbers and symbols", "numbers").also { it.textSize = 18f }
-        commaKey = Key(",", Key.Kind.CHARACTER, "Comma", "comma")
-        stopKey = Key(".", Key.Kind.CHARACTER, "Full stop", "stop")
-        emojiKey = Key("", Key.Kind.COMMAND, "Emoji", "emoji").also { it.icon = Icon.SMILE; it.iconSize = 23f }
+        numberRow = "1234567890".map { character(it.toString(), 24f) }
+        numbersKey = Key("?123", Key.Kind.IMMEDIATE, "Numbers and symbols", "numbers").also { it.textSize = 18f; it.style = Key.Style.PAGE }
+        commaKey = Key(",", Key.Kind.CHARACTER, "Comma", "comma").also { it.style = Key.Style.FUNCTION; it.textSize = 28f }
+        stopKey = Key(".", Key.Kind.CHARACTER, "Full stop", "stop").also { it.style = Key.Style.FUNCTION; it.textSize = 28f }
+        emojiKey = Key("", Key.Kind.COMMAND, "Emoji", "emoji").also { it.icon = Icon.SMILE; it.iconSize = 26f }
+        actionKey = Key("", Key.Kind.COMMAND, "Return", "return").also { it.icon = Icon.RETURN; it.iconSize = 26f; it.style = Key.Style.ACTION }
     }
 
     private fun buildBottomRow(globe: Boolean) {
         globeShown = globe
         val row = arrayListOf(numbersKey, commaKey)
-        if (globe) row += Key("", Key.Kind.SYSTEM, "Next keyboard", "globe").also { it.icon = Icon.GLOBE; it.iconSize = 23f }
+        if (globe) row += Key("", Key.Kind.SYSTEM, "Next keyboard", "globe").also { it.icon = Icon.GLOBE; it.iconSize = 24f; it.style = Key.Style.FUNCTION }
         row += emojiKey
         row += Key("", Key.Kind.SPACE, "Space", "space")
         row += stopKey
-        row += Key("", Key.Kind.COMMAND, "Return", "return").also { it.icon = Icon.RETURN; it.iconSize = 25f }
+        row += actionKey
         bottomRow = row
     }
 
@@ -296,9 +314,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         val isDark = KeyboardColors.isDark(this)
-        if (dark != isDark) {
+        val palette = KeyboardColors(isDark, this)
+        // Rebuilt on a light/dark switch and when the system colors change (a new wallpaper).
+        if (dark != isDark || colors?.sameAs(palette) != true) {
             dark = isDark
-            val palette = KeyboardColors(isDark)
             colors = palette
             keyboard?.colors = palette
             root?.setBackgroundColor(palette.background)
@@ -391,8 +410,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             page == Page.LETTERS && showsNumberRow -> numberRow
             else -> emptyList()
         }
+        val digitKeys = digitKeysForUpdate()
         if (digitRow.isNotEmpty()) {
-            val digitKeys = activeDigitKeys()
             for (key in digitRow) {
                 val index = digitIndex(key.id) ?: continue
                 val digit = digitKeys[index].toString()
@@ -402,6 +421,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         updatePage(view)
         updateCase()
+        updateHints(digitKeys)
+        updateActionKey()
         view.spaceIndicator = when {
             literal || session.language == TypingLanguage.ENGLISH -> "EN"
             session.language == TypingLanguage.ALL_NEPALI -> "ने"
@@ -420,6 +441,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val accepted = if (session.isComposing) acceptedText else fullStopChoices.firstOrNull() ?: caretWord?.text ?: englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.value ?: ""
         val original = if (session.isComposing) session.roman else englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.typed ?: caretRoman
         view.setPredictions(values.map { Prediction(it, it == accepted, it == original, typedPart(it)) })
+        suggestedEmoji = if (literal || !session.isComposing) null else emojiFor(acceptedText)
+        view.emoji = suggestedEmoji
         updateAllSuggestions(view, literal)
         view.modeTitle = if (literal) "English" else modeName(session.language)
         view.modeEnabled = !literal
@@ -433,7 +456,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val pageRows = pages[page] ?: return
         shownPage = page
         val letters = page == Page.LETTERS
-        numbersKey.label = if (letters) "123" else "ABC"
+        numbersKey.label = if (letters) "?123" else "ABC"
         numbersKey.description = if (letters) "Numbers and symbols" else "Letters"
         shownUppercase = null
         view.show((if (letters && showsNumberRow) listOf(numberRow) else emptyList()) + pageRows + listOf(bottomRow))
@@ -451,6 +474,35 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             key.label = if (upper) key.label.uppercase() else key.label.lowercase()
             key.description = key.label
         }
+    }
+
+    /**
+     * Digits in the corners of q to p, for a held letter. Never while the number row shows:
+     * the same digits would then sit on two rows.
+     */
+    private fun updateHints(digitKeys: String) {
+        val digits = if (page == Page.LETTERS && !showsNumberRow) digitKeys else null
+        for ((column, key) in pages[Page.LETTERS].orEmpty().first().withIndex())
+            key.hint = digits?.get((column + 1) % 10)?.toString()
+    }
+
+    /** Return shows the editor's action, as on Gboard: search, send, next, done. */
+    private fun updateActionKey() {
+        val info = editorInfo
+        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+        val multiLine = ((info?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        val noEnterAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        val (icon, name) = if (multiLine || noEnterAction) Icon.RETURN to "Return" else when (action) {
+            EditorInfo.IME_ACTION_SEARCH -> Icon.SEARCH to "Search"
+            EditorInfo.IME_ACTION_SEND -> Icon.SEND to "Send"
+            EditorInfo.IME_ACTION_GO -> Icon.ARROW_RIGHT to "Go"
+            EditorInfo.IME_ACTION_NEXT -> Icon.ARROW_RIGHT to "Next"
+            EditorInfo.IME_ACTION_PREVIOUS -> Icon.ARROW_LEFT to "Previous"
+            EditorInfo.IME_ACTION_DONE -> Icon.CHECK to "Done"
+            else -> Icon.RETURN to "Return"
+        }
+        actionKey.icon = icon
+        actionKey.description = name
     }
 
     // MARK: - Settings (the gear in the bar)
@@ -490,7 +542,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private val savedNumberRow get() = prefs.getBoolean(NUMBER_ROW, false)
     /** Null until the person flips the setting; then the choice holds in every mode. */
     private val savedNepaliDigits get() = if (prefs.contains(DEVANAGARI_DIGITS)) prefs.getBoolean(DEVANAGARI_DIGITS, false) else null
-    private fun nepaliDigits(language: TypingLanguage) = savedNepaliDigits ?: InputSession.nepaliDigitsDefault(language)
+    /** Nepali digits belong to All Nepali only: Nepali + EN always types 0-9. */
+    private fun nepaliDigits(language: TypingLanguage) =
+        language == TypingLanguage.ALL_NEPALI && (savedNepaliDigits ?: InputSession.nepaliDigitsDefault(language))
     /** On a phone held sideways, one more row would cover the text being typed. Rotating rebuilds the keyboard. */
     private val numberRowFits get() = resources.configuration.let {
         it.orientation != Configuration.ORIENTATION_LANDSCAPE || it.smallestScreenWidthDp >= 600
@@ -570,6 +624,37 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         addJoinedWord(values)
         orderedCandidates = values
         requestCompletions()
+    }
+
+    /**
+     * The emoji [word], the word Space would write, names: the chosen Nepali spelling, or the
+     * English word Nepali + EN keeps. Never in password, email and link fields, and only an
+     * emoji this phone can draw.
+     */
+    private fun emojiFor(word: String): String? {
+        if (literalField || session.language == TypingLanguage.ENGLISH) return null
+        emojiLookup?.let { (looked, emoji) -> if (looked == word) return emoji }
+        val emoji = runCatching { engine.emoji(word) }.getOrNull()?.takeIf { glyphs.hasGlyph(it) }
+        emojiLookup = word to emoji
+        return emoji
+    }
+
+    /** The emoji takes the place of the word. Tapping the typed letters after it brings them back. */
+    private fun chooseEmoji(value: String) {
+        hideAllSuggestions()
+        confirmOwnership()
+        if (literalField || !session.isComposing || value != suggestedEmoji) { updateKeyboard(); return }
+        val before = session.copy()
+        val space = if (textFollowsWord) "" else " "
+        session.cancel()
+        endComposition()
+        edit { it.commitText(value + space, 1) }
+        tapped = TappedCompletion(value, before.roman)
+        sessionBeforeTap = before
+        automaticSpace = space.isNotEmpty()
+        lastSpaceTap = 0
+        shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
+        updateKeyboard()
     }
 
     /** Only for a new word at the end of the text, never while a word already there is changed. */
@@ -1039,8 +1124,18 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onKey(key: Key) = afterCursorSteps { pressed(key) }
 
+    private var lastDigitKeys = "0123456789"
+    /**
+     * The digit keys for one keyboard update. While a held Delete repeats (every 50ms) the last
+     * answer stands, so the text before the caret is not read on every repeat; the lift reads it again.
+     */
+    private fun digitKeysForUpdate(): String {
+        if (!(deleting && deletedWhileHeld)) lastDigitKeys = activeDigitKeys()
+        return lastDigitKeys
+    }
+
     private fun activeDigitKeys(): String {
-        if (literalField || session.language == TypingLanguage.ENGLISH || !nepaliDigits(session.language))
+        if (literalField || !nepaliDigits(session.language))
             return "0123456789"
         val preceding = before(129)
         return session.digitKeys(preceding, clippedBefore = preceding.length >= 129, enabled = savedNepaliDigits)
@@ -1162,17 +1257,150 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateKeyboard()
     }
 
+    /**
+     * As on Gboard, a tap deletes when the finger lifts, so a slide left can select words
+     * without first losing a letter. Holding still repeats after a moment.
+     */
     private fun startDeleting() {
-        deleteKey()
         deleting = true
+        deletedWhileHeld = false
         handler.removeCallbacks(deleteRepeat)
         deleteRepeatAt = SystemClock.uptimeMillis() + DELETE_REPEAT_DELAY
         handler.postAtTime(deleteRepeat, deleteRepeatAt)
     }
     private fun stopDeleting() { deleting = false; handler.removeCallbacks(deleteRepeat) }
 
-    override fun onDeleteDown() = afterCursorSteps { startDeleting() }
-    override fun onDeleteUp() = afterCursorSteps { stopDeleting() }
+    private val deletePresses = DeletePresses()
+    override fun onDeleteDown() {
+        val press = deletePresses.down()
+        afterCursorSteps { if (deletePresses.mayRepeat(press)) startDeleting() }
+    }
+    override fun onDeleteUp(deletes: Boolean) = afterCursorSteps {
+        val repeated = deletedWhileHeld
+        stopDeleting()
+        if (deletes && !repeated) deleteKey()
+        if (repeated) updateKeyboard() // the digits shown may change with the text that is left
+    }
+
+    override fun onDeleteSwipeStart(): Boolean {
+        if (deletedWhileHeld || rawKeyField || hasSelection()) return false
+        // Check first that the editor can show a selection: a refused swipe must leave the word being
+        // typed as it is, so the lift deletes one of its letters (namaste → namast).
+        val ready = ic?.getExtractedText(ExtractedTextRequest(), 0) ?: return false
+        if (ready.selectionStart != ready.selectionEnd || ready.selectionStart < 0) return false
+        // The slide takes over this press: a start still waiting behind a cursor drag must not repeat.
+        deletePresses.slide()
+        stopDeleting()
+        dropCursorSteps()
+        // Nothing is touched until the slide selects a word, so a slide that ends where it
+        // started leaves the word being typed as it was, still in Roman.
+        sliding = true
+        swipeCaret = -1
+        swipeWords = 0
+        swipeBefore = ""
+        return true
+    }
+
+    /** The slide reached its first word: from here the caret and the text before it are fixed. */
+    private fun beginSelecting(): Boolean {
+        // The word being typed is let go as typed (Roman, not converted), so the selection covers
+        // what is on screen. If the slide deletes nothing, the word is picked up again.
+        slidWord = if (session.isComposing && session.tail == 0) session.copy() to session.composingText else null
+        releaseComposition()
+        val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
+        // If the editor stops answering now, the slide selects nothing and the lift deletes nothing.
+        if (extracted == null || extracted.selectionStart != extracted.selectionEnd || extracted.selectionStart < 0) {
+            sliding = false
+            resumeSlidWord()
+            updateKeyboard()
+            return false
+        }
+        swipeCaret = extracted.startOffset + extracted.selectionEnd
+        swipeBefore = before(SWIPE_REACH)
+        updateKeyboard()
+        return true
+    }
+
+    override fun onDeleteSwipe(words: Int) {
+        if (!sliding || words == swipeWords) return
+        if (swipeCaret < 0 && (words == 0 || !beginSelecting())) return
+        swipeWords = words
+        val start = swipeCaret - DeleteSwipe.span(swipeBefore, words)
+        edit { it.setSelection(start, swipeCaret) }
+    }
+
+    override fun onDeleteSwipeEnd(cancelled: Boolean) {
+        stopDeleting() // whatever happened during the slide, nothing repeats after the lift
+        if (!sliding) return
+        sliding = false
+        if (swipeCaret < 0) { updateKeyboard(); return } // no word was ever selected: nothing changed
+        val caret = swipeCaret
+        val selected = swipeWords > 0 && DeleteSwipe.span(swipeBefore, swipeWords) > 0
+        swipeCaret = -1
+        swipeWords = 0
+        swipeBefore = ""
+        // A cancelled touch deletes nothing: the selection collapses back to where the caret was.
+        if (selected) edit { if (cancelled) it.setSelection(caret, caret) else it.commitText("", 1) }
+        session.reset()
+        // Nothing deleted (back at the start, or cancelled): the word being typed carries on in Roman.
+        if (!selected || cancelled) resumeSlidWord() else slidWord = null
+        updateKeyboard()
+    }
+
+    /** Picks up the word the slide let go, if it is still right before the caret as it was shown. */
+    private fun resumeSlidWord() {
+        val (typed, shown) = slidWord ?: return
+        slidWord = null
+        if (shown.isEmpty() || !before(shown.length).endsWith(shown) || hasSelection()) return
+        session = typed
+        compositionGeneration = inputGeneration
+        automaticSpace = false
+        edit { connection ->
+            connection.beginBatchEdit()
+            connection.deleteSurroundingText(shown.length, 0)
+            refreshMarked()
+            connection.endBatchEdit()
+        }
+        refreshCandidates()
+    }
+
+    // MARK: - Held keys
+
+    override fun heldMenu(key: Key): HeldMenu? {
+        if (page != Page.LETTERS && key.id != "stop" && key.id != "comma") return null
+        val english = literalField || session.language == TypingLanguage.ENGLISH
+        return when {
+            key.id == "stop" -> HeldKeys.stop(nepali = !english)
+            key.id == "comma" -> HeldKeys.comma
+            key.letter != null -> HeldKeys.letter(key.label[0], key.label[0].isUpperCase(), showsNumberRow, english, activeDigitKeys())
+            else -> null
+        }
+    }
+
+    override fun onHeldChoice(key: Key, choice: String) = afterCursorSteps {
+        when {
+            choice == HeldKeys.SETTINGS -> showSettings()
+            choice.length == 1 && choice[0].isDigit() -> {
+                // A Nepali digit is typed through its key, so the engine can still keep a code literal.
+                val digit = Character.digit(choice[0], 10)
+                typeKey(('0' + digit).toString(), digit)
+            }
+            choice.any { it.isLetter() } -> typeKey(choice)
+            else -> typeMark(choice)
+        }
+    }
+
+    /** Punctuation from a held key, typed as shown: a full stop stays a full stop. */
+    private fun typeMark(value: String) {
+        confirmOwnership()
+        if (automaticSpace) {
+            automaticSpace = false
+            if (value in listOf(".", ",", "?", "!", ";", ":", ")") && before(1) == " ") edit { it.deleteSurroundingText(1, 0) }
+        }
+        commitAccepted(value, keepContext = false)
+        if (shift != Shift.LOCKED) shift = Shift.AUTOMATIC
+        updateKeyboard()
+    }
 
     private fun toggleShift() {
         val now = SystemClock.uptimeMillis()
@@ -1213,6 +1441,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onPrediction(value: String) = afterCursorSteps { choose(value) }
+    override fun onEmojiSuggestion(value: String) = afterCursorSteps { chooseEmoji(value) }
     override fun onSwipePredictions(direction: Int) = changeCandidatePage(direction)
     override fun onMoreTap() = toggleAllSuggestions()
 
@@ -1324,6 +1553,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
         private const val DEVANAGARI_DIGITS = "neptype.keyboard.devanagariDigits"
+        private const val SWIPE_REACH = 1000
         private const val NUMBER_ROW = "neptype.keyboard.numberRow"
         /** Loads the dictionary, then looks up completions. */
         private val background = Executors.newSingleThreadExecutor()

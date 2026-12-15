@@ -29,7 +29,12 @@ import kotlin.math.sign
 /** One key. Kinds behave as on iPhone: characters, commands and space act on release. */
 class Key(var label: String, val kind: Kind, var description: String, val id: String = label) {
     enum class Kind { CHARACTER, COMMAND, SPACE, IMMEDIATE, DELETE, SYSTEM }
+    /** Gboard's colours: letters, then the tinted keys beside them, ?123 and ABC, and the editor action. */
+    enum class Style { LETTER, FUNCTION, PAGE, ACTION }
+    var style = Style.LETTER
     var icon: Icon? = null
+    /** The small character in the corner: the digit a held top-row letter types. */
+    var hint: String? = null
     var iconSize = 22f
     var textSize = 22f
     var enabled = true
@@ -94,11 +99,22 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     interface Listener {
         fun onKey(key: Key)
         fun onDeleteDown()
-        fun onDeleteUp()
+        /** [deletes] is false when the touch was taken away, so it must not delete. */
+        fun onDeleteUp(deletes: Boolean)
+        /** A slide left from Delete begins. False keeps Delete as it is. */
+        fun onDeleteSwipeStart(): Boolean
+        /** Selects this many words before the caret, as the finger slides. */
+        fun onDeleteSwipe(words: Int)
+        /** cancelled: the touch was taken away (another window, a call), so nothing is deleted. */
+        fun onDeleteSwipeEnd(cancelled: Boolean)
+        /** What a held key offers, or null to type it on release as usual. */
+        fun heldMenu(key: Key): HeldMenu?
+        fun onHeldChoice(key: Key, choice: String)
         fun onCursorStart()
         fun onCursorMove(letters: Int, lines: Int)
         fun onCursorEnd()
         fun onPrediction(value: String)
+        fun onEmojiSuggestion(value: String)
         fun onSwipePredictions(direction: Int)
         fun onMoreTap()
         fun onModeTap()
@@ -118,6 +134,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     var moreVisible = false; set(value) { if (field != value) { field = value; layoutKeys(); invalidate() } }
     var moreOpen = false; set(value) { if (field != value) { field = value; invalidate() } }
     var moreDescription = ""
+    /** A flag or animal for the word being typed, after the spellings. Tapping it replaces the word. */
+    var emoji: String? = null
+        set(value) { if (field != value) { field = value; layoutKeys(); invalidate(); notifyAccessibilityChanged() } }
+    private val emojiVisible get() = emoji != null && predictions.isNotEmpty()
     var spaceIndicator = ""; set(value) { if (field != value) { field = value; invalidate() } }
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
     var keysHidden = false; set(value) { if (field != value) { field = value; if (value) cancelTouches(); invalidate() } }
@@ -125,11 +145,16 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     // Layout
     private var compact = false
+    /**
+     * Portrait phones under 400dp wide (a Galaxy S22 is 384dp): Gboard draws 40dp keys on a
+     * 50dp pitch there, against 47dp keys on a 59dp pitch on wider phones.
+     */
+    private var narrow = false
     /** Asks for one more key row of height, so the letters keep almost their size. */
     var showsNumberRow = false
         set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
     val barHeight get() = context.dpf(if (compact) 36f else 44f)
-    private val rowSpacing get() = context.dpf(if (compact) 6f else 11.7f)
+    private val rowSpacing get() = context.dpf(if (compact) 6f else if (narrow) 10f else 11.7f)
     private val topInset get() = context.dpf(6f)
     private val bottomInset get() = context.dpf(if (compact) 6f else 13f)
     private var rows: List<List<Key>> = emptyList()
@@ -138,6 +163,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val predictionsArea = RectF()
     private val modeRect = RectF()
     private val moreRect = RectF()
+    private val emojiRect = RectF()
     private val settingsRect = RectF()
     /** The mode name and the gear share the bar only while there is nothing to suggest. */
     private val controlsVisible get() = modeEnabled && predictions.isEmpty()
@@ -164,6 +190,19 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private var popupKey: Key? = null
     private val handler = Handler(Looper.getMainLooper())
     private var holdRunnable: Runnable? = null
+    // A held key's menu
+    private var menuRunnable: Runnable? = null
+    private var menuPointer = -1
+    private var menuKey: Key? = null
+    private var menu: HeldMenu? = null
+    private var menuSelected = 0
+    private val menuCells = ArrayList<RectF>()
+    private var menuWindow: android.widget.PopupWindow? = null
+    private var menuView: MenuView? = null
+    // A slide left from Delete
+    private var deletePointer = -1
+    private var deleteDownX = 0f
+    private var deleteSwiping = false
     private var targets: List<KeyDecoder.Target> = emptyList()
 
     init {
@@ -195,8 +234,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val metrics = resources.displayMetrics
         compact = width / metrics.density > 600 && resources.configuration.smallestScreenWidthDp < 600
-        val extra = if (showsNumberRow) context.dpf(44f) else 0f
-        val height = context.dpf(if (compact) 218f else 287f).toInt() + extra.toInt()
+        narrow = !compact && width / metrics.density < 400
+        // Bar 44 + insets 19 + four rows: 4 × 40 + 3 × 10 when narrow, 4 × 47.2 + 3 × 11.7 otherwise.
+        val extra = if (showsNumberRow) context.dpf(if (narrow) 37f else 44f) else 0f
+        val height = context.dpf(if (compact) 218f else if (narrow) 253f else 287f).toInt() + extra.toInt()
         setMeasuredDimension(width, height)
     }
 
@@ -210,7 +251,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val bar = barHeight
         settingsRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
         moreRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
-        predictionsArea.set(side, 0f, if (moreVisible) moreRect.left else w - side, bar)
+        val end = if (moreVisible) moreRect.left else w - side
+        if (emoji != null) emojiRect.set(end - context.dpf(44f), 0f, end, bar) else emojiRect.setEmpty()
+        predictionsArea.set(side, 0f, if (emoji != null) emojiRect.left else end, bar)
         val cell = predictionsArea.width() / 3
         for ((i, rect) in predictionCells.withIndex()) rect.set(predictionsArea.left + i * cell, 0f, predictionsArea.left + (i + 1) * cell, bar)
 
@@ -264,7 +307,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (!barHidden) drawBar(canvas)
         if (!keysHidden) {
             for (key in keys) drawKey(canvas, key)
-            if (KeyPreview.enabled) popupKey?.let { drawPopup(canvas, it) }
+            if (KeyPreview.enabled && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
         }
     }
 
@@ -311,18 +354,31 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 }
             }
         }
+        if (emojiVisible) {
+            text.textSize = context.dpf(22f)
+            text.typeface = Typeface.DEFAULT
+            text.color = colors.text
+            canvas.drawText(emoji!!, emojiRect.centerX(), baseline(emojiRect), text)
+        }
         if (moreVisible) IconPainter.draw(canvas, if (moreOpen) Icon.CHEVRON_UP else Icon.CHEVRON_DOWN, moreRect, context.dpf(20f), colors.text)
     }
 
     private fun drawKey(canvas: Canvas, key: Key) {
-        val radius = context.dpf(9f)
         val r = key.frame
-        fill.color = colors.shadow
-        canvas.drawRoundRect(r.left, r.top + context.dpf(1f), r.right, r.bottom + context.dpf(1f), radius, radius, fill)
-        fill.color = if (key.pressed) colors.pressed else colors.key
+        // Flat keys, as on Gboard. ?123 and the action key are pills.
+        val pill = key.style == Key.Style.PAGE || key.style == Key.Style.ACTION
+        val radius = if (pill) r.height() / 2 else context.dpf(8f)
+        fill.color = when {
+            key.pressed && !pill -> colors.pressed
+            key.style == Key.Style.FUNCTION -> colors.functionKey
+            key.style == Key.Style.PAGE -> colors.pageKey
+            key.style == Key.Style.ACTION -> colors.actionKey
+            else -> colors.key
+        }
         canvas.drawRoundRect(r, radius, radius, fill)
+        if (key.pressed && pill) { fill.color = (colors.onAccent and 0x00FFFFFF) or (0x1F shl 24); canvas.drawRoundRect(r, radius, radius, fill) }
         val dim = cursorPointer >= 0
-        val color = if (!key.enabled) colors.secondaryText else colors.text
+        val color = if (!key.enabled) colors.secondaryText else if (pill) colors.onAccent else colors.text
         val faded = if (dim) (color and 0x00FFFFFF) or (0x26 shl 24) else color
         val icon = key.icon
         if (icon != null) {
@@ -335,6 +391,12 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             val measured = text.measureText(key.label)
             if (measured > maxWidth) text.textSize *= max(0.6f, maxWidth / measured)
             canvas.drawText(key.label, r.centerX(), baseline(r), text)
+        }
+        key.hint?.let { hint ->
+            small.textSize = context.dpf(12f)
+            small.typeface = Typeface.DEFAULT
+            small.color = if (dim) (colors.hint and 0x00FFFFFF) or (0x26 shl 24) else colors.hint
+            canvas.drawText(hint, r.right - context.dpf(5f), r.top + context.dpf(4f) - small.fontMetrics.ascent * 0.72f, small)
         }
         if (key.kind == Key.Kind.SPACE && spaceIndicator.isNotEmpty()) {
             small.textSize = context.dpf(10f)
@@ -377,7 +439,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             MotionEvent.ACTION_MOVE -> for (i in 0 until event.pointerCount) moved(event.getPointerId(i), event.getX(i), event.getY(i))
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val i = event.actionIndex
-                ended(event.getPointerId(i), event.getX(i), event.getY(i))
+                val id = event.getPointerId(i)
+                // Where the finger lifts decides what a Delete slide deletes, even if no move reported it.
+                if (id == deletePointer && deleteSwiping) deleteMoved(event.getX(i))
+                ended(id, event.getX(i), event.getY(i))
             }
             MotionEvent.ACTION_CANCEL -> cancelTouches()
         }
@@ -385,7 +450,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     fun cancelTouches() {
-        for (id in active.keys.toList()) release(id)
+        for (id in active.keys.toList()) release(id, cancelled = true)
         barPointer = -1
         invalidate()
     }
@@ -397,13 +462,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val key = keys.getOrNull(index) ?: return
         if (!key.enabled) return
         // Fast typing overlaps fingers: finish the earlier key first, in order.
-        for (earlier in active.filterValues { it.typesOnRelease && it.kind != Key.Kind.SYSTEM }.keys.toList()) ended(earlier, x, y)
+        for (earlier in active.filterValues { (it.typesOnRelease || it.kind == Key.Kind.DELETE) && it.kind != Key.Kind.SYSTEM }.keys.toList()) ended(earlier, x, y)
         active[id] = key
         key.pressed = true
         tapFeedback()
+        if (key.kind == Key.Kind.CHARACTER || key.kind == Key.Kind.COMMAND) waitForMenu(id, key)
         when (key.kind) {
             Key.Kind.CHARACTER -> popupKey = key
-            Key.Kind.DELETE -> listener?.onDeleteDown()
+            Key.Kind.DELETE -> { deletePointer = id; deleteDownX = x; deleteSwiping = false; listener?.onDeleteDown() }
             Key.Kind.IMMEDIATE -> listener?.onKey(key)
             Key.Kind.SPACE -> waitForCursorHold(id, x, y)
             Key.Kind.SYSTEM -> waitForGlobeHold(id)
@@ -415,7 +481,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun moved(id: Int, x: Float, y: Float) {
         if (id == barPointer) return
         if (id == cursorPointer) { moveCursor(x, y); return }
+        if (id == menuPointer) { selectMenuChoice(x, y); return }
         val key = active[id] ?: return
+        if (key.kind == Key.Kind.DELETE && id == deletePointer) { deleteMoved(x); return }
         if (key.kind == Key.Kind.SPACE) {
             val slid = CursorDrag.startsSliding(toDp(x - spaceDownX), toDp(y - spaceDownY))
             // Count from where the slide began to move the cursor, however far this event jumped.
@@ -432,6 +500,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         next.pressed = true
         active[id] = next
         popupKey = next
+        waitForMenu(id, next)
         invalidate()
     }
 
@@ -440,15 +509,26 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val key = active[id] ?: return
         val movedCursor = id == cursorPointer
         val heldGlobe = key.kind == Key.Kind.SYSTEM && holdRunnable == null
+        if (id == menuPointer) {
+            val choice = menu?.choices?.getOrNull(menuSelected)
+            release(id)
+            if (choice != null) listener?.onHeldChoice(key, choice)
+            return
+        }
         release(id)
         if (movedCursor || heldGlobe) return
         if (key.typesOnRelease) listener?.onKey(key)
     }
 
-    private fun release(id: Int) {
+    private fun release(id: Int, cancelled: Boolean = false) {
         val key = active.remove(id) ?: return
         key.pressed = false
-        if (key.kind == Key.Kind.DELETE) listener?.onDeleteUp()
+        if (menuKey === key) closeMenu()
+        if (key.kind == Key.Kind.DELETE) {
+            val swiped = deleteSwiping && id == deletePointer
+            if (id == deletePointer) { deletePointer = -1; deleteSwiping = false }
+            if (swiped) listener?.onDeleteSwipeEnd(cancelled) else listener?.onDeleteUp(deletes = !cancelled)
+        }
         if (key.kind == Key.Kind.SPACE || key.kind == Key.Kind.SYSTEM) endHold(id)
         if (popupKey === key) popupKey = null
         invalidate()
@@ -487,6 +567,125 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         handler.postDelayed(run, 400)
     }
 
+    // MARK: Hold a key for its menu, as on Gboard
+
+    private fun waitForMenu(id: Int, key: Key) {
+        menuRunnable?.let(handler::removeCallbacks)
+        val run = Runnable {
+            menuRunnable = null
+            if (active[id] !== key || menuPointer >= 0 || cursorPointer >= 0) return@Runnable
+            val held = listener?.heldMenu(key) ?: return@Runnable
+            openMenu(id, key, held)
+        }
+        menuRunnable = run
+        handler.postDelayed(run, MENU_DELAY_MS)
+    }
+
+    private fun openMenu(id: Int, key: Key, held: HeldMenu) {
+        menuPointer = id
+        menuKey = key
+        menu = held
+        menuSelected = held.primary
+        popupKey = null
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        // Cells in this view's coordinates; the primary choice sits right above the key.
+        val margin = context.dpf(4f)
+        val cellW = min(context.dpf(44f), (width - 2 * margin - context.dpf(12f)) / held.columns)
+        val cellH = context.dpf(46f)
+        val pad = context.dpf(6f)
+        val boxW = held.columns * cellW + 2 * pad
+        val boxH = held.rows * cellH + 2 * pad
+        val primaryColumn = (held.primary - (held.rows - 1) * held.columns).coerceIn(0, held.columns - 1)
+        val left = (key.frame.centerX() - pad - (primaryColumn + 0.5f) * cellW).coerceIn(margin, max(margin, width - boxW - margin))
+        val top = key.frame.top - context.dpf(10f) - boxH
+        menuCells.clear()
+        for (i in held.choices.indices) {
+            val row = i / held.columns
+            val column = i % held.columns
+            // A short top row lines up on the right, so the bottom row's choices stay under their keys.
+            val x = left + pad + column * cellW
+            val y = top + pad + row * cellH
+            menuCells += RectF(x, y, x + cellW, y + cellH)
+        }
+        val view = MenuView(RectF(left, top, left + boxW, top + boxH))
+        val window = android.widget.PopupWindow(view, boxW.toInt() + 1, boxH.toInt() + 1, false)
+        window.isClippingEnabled = false
+        window.isTouchable = false
+        window.elevation = context.dpf(4f)
+        val location = IntArray(2)
+        getLocationInWindow(location)
+        window.showAtLocation(this, android.view.Gravity.NO_GRAVITY, location[0] + left.toInt(), location[1] + top.toInt())
+        menuWindow = window
+        menuView = view
+        invalidate()
+    }
+
+    private fun selectMenuChoice(x: Float, y: Float) {
+        if (menuCells.isEmpty()) return
+        val nearest = menuCells.indices.minByOrNull { i ->
+            val c = menuCells[i]
+            // Columns follow the finger closely; rows need a clear move up or down.
+            val dx = x - c.centerX(); val dy = (y - c.centerY()) * 0.6f
+            dx * dx + dy * dy
+        } ?: return
+        if (nearest != menuSelected) { menuSelected = nearest; menuView?.invalidate() }
+    }
+
+    private fun closeMenu() {
+        menuRunnable?.let(handler::removeCallbacks)
+        menuRunnable = null
+        menuWindow?.dismiss()
+        menuWindow = null
+        menuView = null
+        menuPointer = -1
+        menuKey = null
+        menu = null
+        menuCells.clear()
+    }
+
+    /** The open menu, drawn in a window of its own so it can rise above the keyboard. */
+    private inner class MenuView(private val box: RectF) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val label = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT }
+        override fun onDraw(canvas: Canvas) {
+            val held = menu ?: return
+            paint.color = colors.popup
+            val bounds = RectF(0f, 0f, box.width(), box.height())
+            canvas.drawRoundRect(bounds, context.dpf(16f), context.dpf(16f), paint)
+            label.textSize = context.dpf(22f)
+            for ((i, choice) in held.choices.withIndex()) {
+                val c = RectF(menuCells[i]).apply { offset(-box.left, -box.top) }
+                val selected = i == menuSelected
+                if (selected) {
+                    paint.color = colors.popupSelected
+                    val d = min(c.width(), c.height()) / 2 - context.dpf(1f)
+                    canvas.drawCircle(c.centerX(), c.centerY(), d, paint)
+                }
+                val color = if (selected) colors.onAccent else colors.text
+                if (choice == HeldKeys.SETTINGS) {
+                    IconPainter.draw(canvas, Icon.GEAR, c, context.dpf(24f), color)
+                } else {
+                    label.color = color
+                    val fm = label.fontMetrics
+                    canvas.drawText(choice, c.centerX(), c.centerY() - (fm.ascent + fm.descent) / 2, label)
+                }
+            }
+        }
+    }
+
+    // MARK: Slide left from Delete to select words, as on Gboard; lifting deletes them
+
+    private fun deleteMoved(x: Float) {
+        val slid = deleteDownX - x
+        if (!deleteSwiping) {
+            if (slid < context.dpf(DELETE_SWIPE_START)) return
+            deleteSwiping = listener?.onDeleteSwipeStart() == true
+            if (!deleteSwiping) { deletePointer = -1; return }
+        }
+        val words = if (slid < context.dpf(DELETE_SWIPE_START)) 0 else 1 + ((slid - context.dpf(DELETE_SWIPE_START)) / context.dpf(DELETE_SWIPE_WORD)).toInt()
+        listener?.onDeleteSwipe(words)
+    }
+
     private fun toDp(pixels: Float) = pixels / context.dpf(1f)
 
     private fun moveCursor(x: Float, y: Float) {
@@ -516,6 +715,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             controlsVisible && settingsRect.contains(x, 1f) -> { barTarget = 1; tapFeedback() }
             controlsVisible && modeRect.contains(x, 1f) -> { barTarget = 3; tapFeedback() }
             moreVisible && moreRect.contains(x, 1f) -> { barTarget = 2; tapFeedback() }
+            emojiVisible && emojiRect.contains(x, 1f) -> { barTarget = 5; barDownValue = emoji; tapFeedback() }
             predictionsArea.contains(x, 1f) -> {
                 barTarget = 4
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
@@ -532,6 +732,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             // Suggestions can replace both controls while the finger is down.
             1 -> if (controlsVisible && settingsRect.contains(x, 1f)) listener?.onSettingsTap()
             2 -> if (moreRect.contains(x, 1f)) listener?.onMoreTap()
+            // An emoji that changed while the finger was down is not what the user chose.
+            5 -> { val value = emoji; if (emojiVisible && emojiRect.contains(x, 1f) && value != null && value == barDownValue) listener?.onEmojiSuggestion(value) }
             3 -> if (controlsVisible && modeRect.contains(x, 1f)) listener?.onModeTap()
             4 -> {
                 if (abs(swipe) > context.dpf(30f)) { listener?.onSwipePredictions(if (swipe < 0) 1 else -1); return }
@@ -557,6 +759,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             for ((i, p) in predictions.withIndex()) {
                 val label = (if (p.original) "Keep ${p.value}" else if (p.typed != null) "Complete as ${p.value}" else "Choose ${p.value}") + if (p.selected) ", selected" else ""
                 list += Node.Bar(RectF(predictionCells[i]), label) { listener?.onPrediction(p.value) }
+            }
+            emoji?.takeIf { emojiVisible }?.let { value ->
+                list += Node.Bar(RectF(emojiRect), "Replace with emoji $value") { listener?.onEmojiSuggestion(value) }
             }
             if (moreVisible) list += Node.Bar(RectF(moreRect), moreDescription) { listener?.onMoreTap() }
             if (controlsVisible) list += Node.Bar(RectF(settingsRect), "Keyboard settings") { listener?.onSettingsTap() }
@@ -604,7 +809,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             when (val node = nodes().getOrNull(virtualViewId) ?: return false) {
                 is Node.Bar -> node.action()
                 is Node.KeyNode -> when (node.key.kind) {
-                    Key.Kind.DELETE -> { listener?.onDeleteDown(); listener?.onDeleteUp() }
+                    Key.Kind.DELETE -> { listener?.onDeleteDown(); listener?.onDeleteUp(deletes = true) }
                     else -> listener?.onKey(node.key)
                 }
             }
@@ -621,4 +826,16 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = provider
+
+    override fun onDetachedFromWindow() {
+        closeMenu()
+        super.onDetachedFromWindow()
+    }
+
+    companion object {
+        /** Gboard's default long-press delay. */
+        const val MENU_DELAY_MS = 300L
+        const val DELETE_SWIPE_START = 16f
+        const val DELETE_SWIPE_WORD = 28f
+    }
 }

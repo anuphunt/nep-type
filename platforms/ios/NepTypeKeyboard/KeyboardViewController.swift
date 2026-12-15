@@ -180,6 +180,11 @@ final class KeyboardViewController: UIInputViewController {
     private let settingsButton = NativeKeyButton(type: .custom)
     private var dividers: [UIView] = []
     private let moreButton = NativeKeyButton(type: .custom)
+    /// The emoji the word Space would write names, after its spellings. Tapping it replaces the word.
+    private let emojiSuggestion = PredictionButton(type: .custom)
+    private var suggestedEmoji: String?
+    /// The last word looked up and its emoji, so a redraw does not ask the engine again.
+    private var emojiLookup: (word: String, emoji: String?)?
     private(set) var candidatePanel: CandidatePanel?
     private let spaceIndicator = UILabel()
     private let grid = KeyGridView()
@@ -393,6 +398,16 @@ final class KeyboardViewController: UIInputViewController {
         modeButton.addTarget(self, action: #selector(changeMode(_:)), for: .touchUpInside)
         modeButton.translatesAutoresizingMaskIntoConstraints = false
         bar.addArrangedSubview(predictions)
+
+        style(emojiSuggestion, title: "", label: "")
+        emojiSuggestion.restingFill = .clear
+        emojiSuggestion.layer.shadowOpacity = 0
+        emojiSuggestion.accessibilityIdentifier = "emoji-suggestion"
+        emojiSuggestion.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        emojiSuggestion.addTarget(self, action: #selector(chooseEmojiSuggestion(_:)), for: .touchUpInside)
+        emojiSuggestion.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        emojiSuggestion.isHidden = true
+        bar.addArrangedSubview(emojiSuggestion)
 
         style(moreButton, title: "", label: "Show all suggestions")
         moreButton.restingFill = .clear
@@ -621,6 +636,14 @@ final class KeyboardViewController: UIInputViewController {
             button.show(value, selected: value == accepted, original: value == original, typed: parts[value])
         }
         let idle = values.isEmpty
+        suggestedEmoji = literal || idle || !session.isComposing ? nil : self.emoji(for: acceptedText)
+        let emoji = suggestedEmoji
+        if emojiSuggestion.value != emoji {
+            emojiSuggestion.show(emoji, selected: false, original: false)
+            emojiSuggestion.titleLabel?.font = .systemFont(ofSize: 22)
+            emojiSuggestion.accessibilityLabel = emoji.map { "Replace with emoji \($0)" }
+            emojiSuggestion.accessibilityHint = "Writes this emoji in place of the word."
+        }
         if modeButton.isHidden == idle { modeButton.isHidden = !idle }
         for line in dividers where line.isHidden != idle { line.isHidden = idle }
         // Password, email, link and number fields always type plain letters.
@@ -794,6 +817,41 @@ final class KeyboardViewController: UIInputViewController {
         orderedCandidates = values
         addJoinedWord()
         requestCompletions()
+    }
+
+    /// The emoji `word`, the word Space would write, names: the chosen Nepali spelling, or the
+    /// English word Nepali + EN keeps. Never in password, email and link fields. Every emoji in
+    /// the list is one iOS 17 draws.
+    private func emoji(for word: String) -> String? {
+        guard !literalField, session.language != .english else { return nil }
+        if let lookup = emojiLookup, lookup.word == word { return lookup.emoji }
+        let found = Transliterator().emoji(for: word)
+        emojiLookup = (word, found)
+        return found
+    }
+
+    @objc private func chooseEmojiSuggestion(_ sender: PredictionButton) {
+        guard let value = sender.takeTouchedValue() else { return }
+        chooseEmoji(value)
+    }
+
+    /// The emoji takes the place of the word. Tapping the typed letters after it brings them back.
+    private func chooseEmoji(_ value: String) {
+        guard !replacingWord else { return }
+        hideAllSuggestions()
+        confirmOwnership()
+        guard !literalField, session.isComposing, value == suggestedEmoji else { updateKeyboard(); return }
+        let before = session
+        let document = compositionDocumentID
+        let space = textFollowsWord ? "" : " "
+        _ = session.cancel()
+        endComposition()
+        edit { editor.insertText(value + space) }
+        tapped = (TappedCompletion(value: value, typed: before.roman), before, document, false)
+        automaticSpace = !space.isEmpty
+        lastSpaceTap = 0
+        shift = shift == .locked ? .locked : .automatic
+        updateKeyboard()
     }
 
     /// Only for a new word at the end of the text, never while a word already there is changed.
