@@ -141,8 +141,9 @@ final class KeyboardViewController: UIInputViewController {
     static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
     static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
     /// The saved choice, or the engine's default for `language`.
+    /// Only All Nepali types ०–९: Nepali + EN keeps 0–9 whatever the switch says.
     static func nepaliDigits(_ language: TypingLanguage) -> Bool {
-        savedNepaliDigits ?? InputSession.nepaliDigitsDefault(language)
+        language == .allNepali && (savedNepaliDigits ?? InputSession.nepaliDigitsDefault(language))
     }
     /// Sets the language the person picked and keeps it for the next keyboard.
     private func chooseLanguage(_ language: TypingLanguage) {
@@ -1354,7 +1355,7 @@ final class KeyboardViewController: UIInputViewController {
     static func digit(atKey position: Int) -> Int { (position + 1) % 10 }
     /// What the digit keys type here: 0–9 in literal fields, English or with the setting off.
     private func activeDigitKeys() -> String {
-        guard !literalField, session.language != .english, Self.nepaliDigits(session.language) else { return "0123456789" }
+        guard !literalField, Self.nepaliDigits(session.language) else { return "0123456789" }
         let before = String((editor.contextBefore ?? "").suffix(129))
         return session.digitKeys(before: before, clippedBefore: before.count >= 129, enabled: Self.savedNepaliDigits)
     }

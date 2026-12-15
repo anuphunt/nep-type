@@ -114,7 +114,13 @@ final class SettingsPanel: UIView {
         showMode()
         onLanguage(mode)
         // Shows the new mode's setting; nothing is saved until the switch itself is flipped.
-        digits?.isOn = nepaliDigitsOn(mode)
+        showDigits()
+    }
+    /// The switch only does something in All Nepali, so it is dimmed in the other modes.
+    private func showDigits() {
+        guard let digits else { return }
+        digits.isOn = nepaliDigitsOn(language)
+        digits.isEnabled = language == .allNepali
     }
     private func showMode() {
         for (mode, button) in modes {
@@ -144,6 +150,7 @@ final class SettingsPanel: UIView {
             self?.onNepaliDigits(on)
         }
         digits = row.subviews.lazy.compactMap { $0 as? UISwitch }.first
+        showDigits()
         return row
     }
 
