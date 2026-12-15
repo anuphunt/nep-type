@@ -21,6 +21,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import app.neptype.keyboard.app.MainActivity
+import app.neptype.keyboard.core.EnglishWord
 import app.neptype.keyboard.core.InputSession
 import app.neptype.keyboard.core.KeyboardDays
 import app.neptype.keyboard.core.TouchedWord
@@ -84,6 +85,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** A finished word right after the one being typed, and the two read as one word. */
     private var joinedAfter: String? = null
     private var joinedValue: String? = null
+    /** English mode: the word right before the caret and words to replace it with. */
+    private var englishWord: EnglishWord? = null
     /** "।" and "." while the caret is right after one of them, the written one first. */
     private var fullStopChoices: List<String> = emptyList()
     private val engine = Transliterator()
@@ -291,6 +294,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             lastSpaceTap = 0
             caretWord = null
             caretChoices = emptyList()
+            englishWord = null
         }
     }
 
@@ -414,10 +418,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun updateBar(view: KeyboardView, literal: Boolean) {
         updateCaretWord(literal)
         updateFullStopChoices(literal)
+        updateEnglishWord(literal)
         val undo = tappedAtCaret(literal)
-        val values = if (literal) emptyList() else if (session.isComposing) displayedCandidates() else fullStopChoices.ifEmpty { caretPage() }.ifEmpty { if (undo == null) emptyList() else listOf(undo.value, undo.typed) }
-        val accepted = if (session.isComposing) acceptedText else fullStopChoices.firstOrNull() ?: caretWord?.text ?: undo?.value ?: ""
-        val original = if (session.isComposing) session.roman else undo?.typed ?: caretRoman
+        val english = englishPage()
+        val values = if (literal) emptyList() else if (session.isComposing) displayedCandidates() else fullStopChoices.ifEmpty { caretPage() }.ifEmpty { english }.ifEmpty { if (undo == null) emptyList() else listOf(undo.value, undo.typed) }
+        val accepted = if (session.isComposing) acceptedText else fullStopChoices.firstOrNull() ?: caretWord?.text ?: englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.value ?: ""
+        val original = if (session.isComposing) session.roman else englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.typed ?: caretRoman
         view.setPredictions(values.map { Prediction(it, it == accepted, it == original, typedPart(it)) })
         suggestedEmoji = if (literal || !session.isComposing) null else emojiFor(acceptedText)
         view.emoji = suggestedEmoji
@@ -669,6 +675,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun choose(value: String) {
         hideAllSuggestions()
         if (!session.isComposing && value in fullStopChoices) { replaceFullStop(value); return }
+        val english = englishWord
+        if (!session.isComposing && english != null && (value == english.word || value in english.suggestions)) { chooseEnglish(english, value); return }
         if (!session.isComposing && value == tapped?.typed) { restoreTypedLetters(); return }
         if (!session.isComposing) { replaceCaretWord(value); return }
         confirmOwnership()
@@ -716,6 +724,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val word = tappedAtCaret(literalField)
         val typed = sessionBeforeTap
         val written = word?.written(before(), after(1))
+        if (typed == null && word != null && written != null && session.language == TypingLanguage.ENGLISH) {
+            forgetTapped()
+            automaticSpace = false
+            lastSpaceTap = 0
+            edit { connection ->
+                connection.beginBatchEdit()
+                connection.deleteSurroundingText(written.length, 0)
+                connection.commitText(word.typed, 1)
+                connection.endBatchEdit()
+            }
+            updateKeyboard()
+            return
+        }
         forgetTapped()
         if (typed == null || written == null) { updateKeyboard(); return }
         session = typed
@@ -735,6 +756,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun allSuggestions(literal: Boolean): Triple<List<String>, String, String>? {
         if (literal) return null
         if (session.isComposing) return Triple(listOf(session.roman) + alternatives + completions, acceptedText, session.roman)
+        englishWord?.let { if (it.suggestions.isNotEmpty()) return Triple(listOf(it.word) + it.suggestions, it.word, it.word) }
         val word = caretWord ?: return null
         val others = caretOthers()
         return if (others.isEmpty()) null else Triple(listOf(word.text) + others, word.text, tapped?.typed ?: caretRoman)
@@ -897,6 +919,48 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             connection.endBatchEdit()
         }
         return true
+    }
+
+    // MARK: - English words
+
+    /**
+     * In English mode letters go straight into the text, so suggestions are for the word that
+     * ends at the caret. Nothing is changed until a suggestion is tapped.
+     */
+    private fun updateEnglishWord(literal: Boolean) {
+        val noSuggestions = (editorInfo?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
+        englishWord = if (literal || noSuggestions || session.isComposing || session.language != TypingLanguage.ENGLISH || hasSelection()) null
+        else runCatching { engine.englishSuggestions(before(48), after(1)) }.getOrNull()
+    }
+
+    /** The typed word, then the two best suggestions; nothing when there are none. */
+    private fun englishPage(): List<String> {
+        val word = englishWord ?: return emptyList()
+        if (word.suggestions.isEmpty()) return emptyList()
+        return listOf(word.word) + word.suggestions.take(2)
+    }
+
+    /**
+     * A tap on a suggestion replaces the typed word with it and a space; a tap on the typed
+     * word keeps it and adds the space. The typed word stays one tap away afterwards.
+     */
+    private fun chooseEnglish(english: EnglishWord, value: String) {
+        if (literalField || !before(english.word.length).endsWith(english.word) || after(1).firstOrNull()?.isLetterOrDigit() == true) { updateKeyboard(); return }
+        val space = if (after(1).firstOrNull()?.isWhitespace() == true) "" else " "
+        confirmOwnership()
+        forgetTapped()
+        edit { connection ->
+            connection.beginBatchEdit()
+            if (value != english.word) connection.deleteSurroundingText(english.word.length, 0)
+            connection.commitText(if (value == english.word) space else value + space, 1)
+            connection.endBatchEdit()
+        }
+        if (value != english.word) tapped = TappedCompletion(value, english.word)
+        englishWord = null
+        automaticSpace = space.isNotEmpty()
+        lastSpaceTap = 0
+        shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
+        updateKeyboard()
     }
 
     // MARK: - Purnabiram or full stop

@@ -36,6 +36,24 @@ and sorts and groups the resulting pairs.
 Retain the [attribution and modification notice](data/sources/GOOGLE-NE-ATTRIBUTION.txt)
 and the license link. Google does not endorse this adaptation.
 
+## Google Books Ngram word counts (English suggestions)
+
+Google Books Ngram Viewer data, version 3 (2020), licensed under
+[Creative Commons Attribution 3.0 Unported](https://creativecommons.org/licenses/by/3.0/),
+as published by
+[gwordlist, revision 5e9902468ab09802474884c3df00d77463e5cb24](https://github.com/hackerb9/gwordlist/blob/5e9902468ab09802474884c3df00d77463e5cb24/frequency-alpha-alldicts.txt)
+under the same license.
+
+`engine/data/english-suggestions.tsv` is an adaptation, built by
+`scripts/build-english-suggestions.py`: NepType keeps only the counts of words
+in its own English lists, turns each into a rounded score and sets scores by
+hand for chat words, contractions and words the books do not count. The words
+themselves come from SCOWL (`data/sources/SCOWL-COPYRIGHT.txt`) and NepType's
+own lists.
+
+Retain the [attribution and modification notice](data/sources/GWORDLIST-ATTRIBUTION.txt)
+and the license link. Neither Google nor gwordlist endorses NepType.
+
 ## Aksharantar Nepali training data
 
 Source: AI4Bharat Aksharantar (Madhani et al.), revision

@@ -501,6 +501,30 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testLiteralField = false; keyboard.textDidChange(nil)
             clear(); press("Typing mode"); write("namas"); wait(0.2); check("completion_in_all_nepali", completion() != nil); clear()
             press("Typing mode"); write("namas"); wait(0.2); check("no_completion_in_english", completion() == nil); clear(); press("Typing mode")
+            // English mode: words for the word before the caret. Nothing changes until a tap.
+            func choices() -> [String] { descendants(predictionRow).compactMap { $0 as? UIButton }.filter { !$0.isHidden }.compactMap { $0.accessibilityLabel }.filter { $0.hasPrefix("Choose ") } }
+            // The host field turns autocorrection off, which hides suggestions as Apple's keyboard does.
+            press("Typing mode"); press("Typing mode"); write("teh"); check("english_nothing_without_autocorrection", choices().isEmpty)
+            keyboard.testAutocorrection = .default
+            check("english_mode_for_suggestions", find("Typing mode")?.accessibilityValue == "English")
+            clear(); write("teh"); check("english_offers_typed_word_and_fix", choices().prefix(2) == ["Choose teh", "Choose the"])
+            press("Space"); textIs("english_space_keeps_typed_word", "teh ")
+            clear(); write("teh"); press("Choose the"); wait(); textIs("english_tap_replaces_word", "the ")
+            check("english_typed_word_stays_on_offer", find("Choose teh") != nil)
+            press("Choose teh"); wait(); textIs("english_wrong_tap_undone", "teh")
+            check("english_suggestions_after_undo", find("Choose the") != nil)
+            press("Choose teh"); textIs("english_typed_word_tap_adds_space", "teh ")
+            clear(); write("dont"); press("Choose don't"); wait(); press("Numbers and symbols"); press("."); press("Letters")
+            textIs("english_stop_replaces_automatic_space", "don't.")
+            clear(); write("goi"); press("Choose going"); wait(); write("hom"); check("english_next_word_offered", find("Choose home") != nil)
+            clear("see you tomo"); check("english_word_before_caret", find("Choose tomorrow") != nil)
+            clear("hello"); caret(2); check("english_nothing_inside_word", choices().isEmpty)
+            clear("me@exa"); check("english_nothing_in_email_text", choices().isEmpty)
+            clear("https://nep"); check("english_nothing_in_link", choices().isEmpty)
+            clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("teh"); check("english_nothing_in_literal_field", choices().isEmpty)
+            keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+            keyboard.testAutocorrection = nil
+            clear(); press("Typing mode"); check("english_back_to_nepali_en", find("Typing mode")?.accessibilityValue == "Nepali + EN")
             // An answer for older letters is dropped.
             clear(); write("namas"); press("Delete"); press("Delete"); press("Delete"); press("Delete"); wait(0.2); check("late_completion_dropped", completion() == nil)
             // A country or an animal suggests its emoji, which takes the place of the word (issue 105).
@@ -785,6 +809,21 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         let keyBudget = ProcessInfo.processInfo.environment["NEPTYPE_KEY_MS_BUDGET"].flatMap(Double.init) ?? 8
         metrics["key_ms_budget"] = keyBudget
         check("median_key_within_budget", metrics["key_ms_median"]! < keyBudget)
+        // English mode looks up suggestions on every key; it must stay as quick as Nepali.
+        clear(); press("Typing mode"); press("Typing mode"); keyboard.testAutocorrection = .default
+        var english: [Double] = []
+        for word in ["see", "you", "tomorrow", "definately", "becuase", "thanks", "whatsapp", "everyone"] {
+            for label in word.map(String.init) + ["Space"] {
+                let touch = down(label)
+                let start = DispatchTime.now().uptimeNanoseconds
+                up(touch); view.layoutIfNeeded(); CATransaction.flush()
+                english.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
+            }
+        }
+        english.sort()
+        metrics.merge(["english_key_ms_median": english[english.count / 2], "english_key_ms_p95": english[english.count * 95 / 100], "english_key_ms_max": english.last!]) { $1 }
+        check("english_median_key_within_budget", metrics["english_key_ms_median"]! < keyBudget)
+        keyboard.testAutocorrection = nil; clear(); press("Typing mode")
         let path = ProcessInfo.processInfo.environment["NEPTYPE_TEST_RESULT"] ?? NSTemporaryDirectory() + "neptype-simulator-host.json"
         let passed = results.values.allSatisfy { $0 }
         let payload: [String: Any] = ["checks": results, "count": results.count, "metrics": metrics, "passed": passed, "note": "UITextView-backed injected editor; not a system keyboard extension host"]

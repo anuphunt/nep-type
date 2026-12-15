@@ -46,6 +46,7 @@ final class KeyboardViewController: UIInputViewController {
     var testEditor: NepTypeDocumentEditing?
     var testLiteralField: Bool?
     var testAutoCapitalization: UITextAutocapitalizationType?
+    var testAutocorrection: UITextAutocorrectionType?
     var testHasComposition: Bool { session.isComposing }
     /// Test hosts run through many fields at once; they opt out of the grace
     /// period in which a host callback is assumed to echo our own edit.
@@ -91,6 +92,8 @@ final class KeyboardViewController: UIInputViewController {
     private var caretChoices: [String] = []
     /// "।" and "." while the caret is right after one of them, the written one first.
     private var fullStopChoices: [String] = []
+    /// English mode: the word right before the caret and words to replace it with.
+    private var englishWord: EnglishWord?
     private var replacingWord = false
     /// Keys pressed while a finished word is being taken up, in order.
     private var heldKeys: [() -> Void]?
@@ -569,11 +572,15 @@ final class KeyboardViewController: UIInputViewController {
     private func updateBar(literal: Bool) {
         updateCaretWord(literal: literal)
         updateFullStopChoices(literal: literal)
+        updateEnglishWord(literal: literal)
         let undo = tappedAtCaret(literal: literal)
+        let english = englishPage()
         var values = literal ? [] : session.isComposing ? displayedCandidates() : fullStopChoices.isEmpty ? caretPage() : fullStopChoices
+        if values.isEmpty { values = english }
         if values.isEmpty, let undo { values = [undo.value, undo.typed] }
-        let accepted = session.isComposing ? acceptedText : fullStopChoices.first ?? caretWord?.text ?? undo?.value ?? ""
-        let original = session.isComposing ? session.roman : undo?.typed ?? caretRoman
+        let shownEnglish = english.isEmpty ? nil : englishWord?.word
+        let accepted = session.isComposing ? acceptedText : fullStopChoices.first ?? caretWord?.text ?? shownEnglish ?? undo?.value ?? ""
+        let original = session.isComposing ? session.roman : shownEnglish ?? undo?.typed ?? caretRoman
         let parts = completionParts
         for (index, button) in predictionButtons.enumerated() {
             guard index < values.count else {
@@ -882,6 +889,10 @@ final class KeyboardViewController: UIInputViewController {
         guard !replacingWord else { return }
         hideAllSuggestions()
         if !session.isComposing, fullStopChoices.contains(value) { replaceFullStop(with: value); return }
+        if !session.isComposing, let english = englishWord, value == english.word || english.suggestions.contains(value) {
+            chooseEnglish(english, value)
+            return
+        }
         if !session.isComposing, value == tapped?.word.typed { restoreTypedLetters(); return }
         if !session.isComposing { replaceCaretWord(with: value); return }
         confirmOwnership()
@@ -937,7 +948,10 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             let held = self.heldKeys ?? []
             self.heldKeys = nil
-            if removed {
+            if removed, last.session.roman.isEmpty {
+                // English mode writes letters straight into the text: they go back the same way.
+                self.edit { self.editor.insertText(last.word.typed) }
+            } else if removed {
                 self.session = last.session
                 self.compositionDocumentID = self.editor.documentIdentifier
                 self.compositionEditor = self.editor
@@ -949,12 +963,66 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    // MARK: - English words
+
+    /// In English mode letters go straight into the text, so suggestions are for the word that
+    /// ends at the caret. Nothing is changed until a suggestion is tapped.
+    private func updateEnglishWord(literal: Bool) {
+        guard !literal, !session.isComposing, !replacingWord, session.language == .english, !editor.hasSelection,
+              (testAutocorrection ?? textDocumentProxy.autocorrectionType) != .no else {
+            englishWord = nil
+            return
+        }
+        englishWord = Transliterator().englishSuggestions(before: String((editor.contextBefore ?? "").suffix(48)),
+                                                          after: String((editor.contextAfter ?? "").prefix(1)))
+    }
+
+    /// The typed word, then the two best suggestions; nothing when there are none.
+    private func englishPage() -> [String] {
+        guard let englishWord, !englishWord.suggestions.isEmpty else { return [] }
+        return [englishWord.word] + englishWord.suggestions.prefix(2)
+    }
+
+    /// A tap on a suggestion replaces the typed word with it and a space; a tap on the typed
+    /// word keeps it and adds the space. The typed word stays one tap away afterwards.
+    private func chooseEnglish(_ english: EnglishWord, _ value: String) {
+        let after = editor.contextAfter ?? ""
+        guard !literalField, (editor.contextBefore ?? "").hasSuffix(english.word),
+              after.first.map({ $0.isLetter || $0.isNumber }) != true else { updateKeyboard(); return }
+        let space = after.first?.isWhitespace == true ? "" : " "
+        let finish = { [weak self] in
+            guard let self else { return }
+            self.englishWord = nil
+            self.automaticSpace = !space.isEmpty
+            self.lastSpaceTap = 0
+            self.shift = self.shift == .locked ? .locked : .automatic
+            self.updateKeyboard()
+        }
+        tapped = nil
+        guard value != english.word else {
+            edit { editor.insertText(space) }
+            finish()
+            return
+        }
+        let document = editor.documentIdentifier
+        let before = session
+        removeText(before: english.word, after: "") { [weak self] removed in
+            guard let self else { return }
+            if removed {
+                self.edit { self.editor.insertText(value + space) }
+                self.tapped = (TappedCompletion(value: value, typed: english.word), before, document, false)
+            }
+            finish()
+        }
+    }
+
     // MARK: - All suggestions
 
     /// Everything the bar could show for the word being typed or the word at the caret.
     private func allSuggestions(literal: Bool) -> (values: [String], selected: String, original: String)? {
         guard !literal else { return nil }
         if session.isComposing { return ([session.roman] + alternatives + completions, acceptedText, session.roman) }
+        if let englishWord, !englishWord.suggestions.isEmpty { return ([englishWord.word] + englishWord.suggestions, englishWord.word, englishWord.word) }
         guard let caretWord else { return nil }
         let others = caretOthers
         return others.isEmpty ? nil : ([caretWord.text] + others, caretWord.text, tapped?.word.typed ?? caretRoman)
