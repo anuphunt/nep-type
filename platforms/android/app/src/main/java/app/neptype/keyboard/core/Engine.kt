@@ -21,6 +21,8 @@ data class RenderedText(val text: String, val words: List<RenderedWord>)
 /** What a typed full stop is written as, and whether it takes the place of the space before it. */
 data class FullStop(val mark: String, val replacesSpace: Boolean)
 data class ContextChoice(val token: WordToken, val preferred: String, val uncertain: Boolean)
+/** English mode: the word right before the caret and up to three words to replace it with, best first. */
+data class EnglishWord(val word: String, val suggestions: List<String>)
 
 /**
  * JSON transport to the shared Rust engine. Every language decision is made in
@@ -88,6 +90,12 @@ class Transliterator {
     /** Up to two whole Nepali words that start with the letters in [input], best first. */
     fun completions(input: String, language: TypingLanguage): List<String> =
         RustEngine.strings(call("completions", input, mapOf("mode" to language.mode)))
+    /** The word that ends at the caret and English words for it; null inside a word, a link, an email address or code. */
+    fun englishSuggestions(before: String, after: String): EnglishWord? =
+        RustEngine.query(mapOf("op" to "englishSuggestions", "before" to before, "after" to after))?.let {
+            val map = RustEngine.obj(it)
+            EnglishWord(map["word"] as String, RustEngine.strings(map["suggestions"]))
+        }
     fun contextChoices(source: String, language: TypingLanguage): List<ContextChoice> =
         RustEngine.list(call("context", source, mapOf("mode" to language.mode))).map {
             val map = RustEngine.obj(it)

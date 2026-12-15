@@ -1,0 +1,8 @@
+engine/data/english-suggestions.tsv takes how common each English word is from the Google
+Books Ngram Viewer counts (version 3, 2020) as published by gwordlist:
+https://github.com/hackerb9/gwordlist/blob/5e9902468ab09802474884c3df00d77463e5cb24/frequency-alpha-alldicts.txt
+Google Books Ngram data and gwordlist's data are licensed under Creative Commons Attribution
+3.0 Unported (CC BY 3.0): https://creativecommons.org/licenses/by/3.0/
+Changes: NepType keeps only the counts of words in its own English lists, turns each into a
+rounded score (ten times its base-10 logarithm) and sets scores by hand for chat words,
+contractions and words the books do not count. Neither Google nor gwordlist endorses NepType.
