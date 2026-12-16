@@ -52,3 +52,43 @@ fn words_that_only_end_like_verbs_are_left_alone() {
     assert_eq!(render("ma pani jaula", 0), "म पनि जाउँला");
     assert_eq!(render("jaula", 1), "jaula");
 }
+
+#[test]
+fn other_chat_verb_forms_are_built_from_the_verb() {
+    for (typed, expected) in [
+        ("gauxa", "गाउँछ"),
+        ("khauchhu", "खाउँछु"),
+        ("khayena", "खाएन"),
+        ("payena", "पाएन"),
+        ("khayina", "खाइनँ"),
+        ("gayina", "गइनँ"),
+        ("nabola", "नबोल"),
+        ("nabasa", "नबस"),
+        ("gardae", "गर्दै"),
+        ("malae", "मलाई"),
+    ] {
+        assert_eq!(core::candidates(typed)[0], expected, "{typed}");
+        for mode in [0, 2] {
+            assert_eq!(render(typed, mode), expected, "{typed} in mode {mode}");
+        }
+    }
+    // What the word used to be stays a suggestion.
+    assert!(core::candidates("gardae").contains(&"गर्दा".to_string()));
+    assert_eq!(render("malae bhok lagyo", 0), "मलाई भोक लाग्यो");
+    assert_eq!(render("brae", 2), "ब्रे");
+}
+
+#[test]
+fn common_words_that_look_like_these_forms_stay_first() {
+    for (typed, expected) in [
+        ("gayena", "गएन"),
+        ("bhae", "भए"),
+        ("khae", "खाए"),
+        ("nagara", "नगर"),
+        ("nadi", "नदी"),
+        ("namuna", "नमुना"),
+        ("nagarpalika", "नगरपालिका"),
+    ] {
+        assert_eq!(core::candidates(typed)[0], expected, "{typed}");
+    }
+}

@@ -189,13 +189,12 @@ pub(crate) const CONSONANT_STEM_ENDINGS: [&str; 10] = ["्नु", "्ने",
 /// How often the verb behind a stem appears, counting its common forms.
 pub(crate) const VERB_EVIDENCE: u32 = 10;
 
-/// A first-person future verb typed the chat way, built from the verb's dictionary form:
-/// jaula → जाउँला, jauli → जाउँली, garula → गरुँला, and the slang jamla → जाम्ला.
-/// The part before the ending must
-/// look like a verb stem (it has a vowel: chuli and mula are not verbs), and the verb has to
-/// be common in the trusted list, so बिजुली and other look-alikes are left alone.
-pub fn future_form(key: &str) -> Option<String> {
-    let (stem, ending) = ["ula", "uli", "mla"].iter().find_map(|e| key.strip_suffix(e).map(|s| (s, *e)))?;
+/// The verb whose dictionary form is typed `stem` + nu or `stem` + unu, if Nepali text uses
+/// it: its Devanagari stem and whether that stem ends in a consonant (गर्नु → गर, true;
+/// जानु → जा, false). The stem must look like one (it has a vowel: chuli and mula are not
+/// verbs), and the verb must show up in the trusted list with at least two of its common
+/// endings, so बिजुली and other look-alikes are left alone.
+fn typed_verb_stem(stem: &str) -> Option<(String, bool)> {
     if stem.len() < 2 || !stem.contains(['a', 'e', 'i', 'o', 'u']) || !stem.is_ascii() {
         return None;
     }
@@ -227,7 +226,14 @@ pub fn future_form(key: &str) -> Option<String> {
             }
         }
     }
-    let (_, verb, consonant) = best?;
+    best.map(|(_, verb, consonant)| (verb, consonant))
+}
+
+/// A first-person future verb typed the chat way, built from the verb's dictionary form:
+/// jaula → जाउँला, jauli → जाउँली, garula → गरुँला, and the slang jamla → जाम्ला.
+pub fn future_form(key: &str) -> Option<String> {
+    let (stem, ending) = ["ula", "uli", "mla"].iter().find_map(|e| key.strip_suffix(e).map(|s| (s, *e)))?;
+    let (verb, consonant) = typed_verb_stem(stem)?;
     let form = match (ending, consonant) {
         ("ula", false) => format!("{verb}उँला"),
         ("uli", false) => format!("{verb}उँली"),
@@ -610,6 +616,55 @@ fn offer_persons(key: &str, list: &mut Vec<String>) {
 
 /// Suggestions for a word on its own. One keystroke asks for the same word several times,
 /// and a document asks for every word again, so recent answers are kept.
+/// Other verb forms typed the chat way, built from the verb: the present after a vowel
+/// stem with x or chh for छ (gauxa → गाउँछ, khauchhu → खाउँछु), the negative past of a
+/// vowel stem (khayena → खाएन, payina → पाइनँ) and a familiar negative command of a
+/// consonant stem (nabola → नबोल). Used only when the word would otherwise come out as
+/// something Nepali text does not use.
+pub fn verb_form(key: &str) -> Option<String> {
+    const VOWEL_STEM: [(&str, &str); 10] = [
+        ("uxa", "उँछ"),
+        ("uchha", "उँछ"),
+        ("uxu", "उँछु"),
+        ("uchhu", "उँछु"),
+        ("uxau", "उँछौ"),
+        ("uchhau", "उँछौ"),
+        ("uxan", "उँछन्"),
+        ("uchhan", "उँछन्"),
+        ("yena", "एन"),
+        ("yina", "इनँ"),
+    ];
+    for (typed, written) in VOWEL_STEM {
+        if let Some(stem) = key.strip_suffix(typed) {
+            if let Some((verb, false)) = typed_verb_stem(stem) {
+                return Some(format!("{verb}{written}"));
+            }
+        }
+    }
+    // na + a consonant stem + a: nabola → न + बोल (बोल्नु).
+    let stem = key.strip_prefix("na")?.strip_suffix('a')?;
+    if stem.ends_with(['a', 'e', 'i', 'o', 'u']) {
+        return None;
+    }
+    match typed_verb_stem(stem)? {
+        (verb, true) => Some(format!("न{verb}")),
+        _ => None,
+    }
+}
+
+/// ae typed at the end of a word for ै or ई (gardae → गर्दै, malae → मलाई), as chat
+/// spelling does: used when the ai spelling reads as a common word and the word would
+/// otherwise drop the e (गर्दा) or come out as something Nepali text does not use (मलाए).
+fn ae_form(key: &str, current: Option<&str>) -> Option<String> {
+    // The part before it has a vowel of its own (brae is an English name, not ब्रै).
+    let stem = key.strip_suffix("ae").filter(|s| s.len() >= 2 && !s.ends_with('a') && s.contains(['a', 'e', 'i', 'o', 'u']))?;
+    let d = Dictionaries::shared();
+    let word = base(&format!("{stem}ai")).into_iter().next()?;
+    let usable = word.ends_with(['ै', 'ई']) && d.frequency(&word) >= fallback::WEIGHTS.min_count_over_generated;
+    let replace = current.is_none_or(|c| c.ends_with('ा') || d.frequency(c) < fallback::WEIGHTS.min_count);
+    (usable && replace).then_some(word)
+}
+
 pub fn base(input: &str) -> Vec<String> {
     static CACHE: OnceLock<std::sync::Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
@@ -783,7 +838,7 @@ pub fn promoted(key: &str) -> Option<String> {
     // text uses less, and before the same word without the nasal.
     let result = match present_form(key) {
         Some(form) => {
-            let current = result.clone().or(first).unwrap_or_else(|| phonetic(key));
+            let current = result.clone().or(first.clone()).unwrap_or_else(|| phonetic(key));
             let count = d.frequency(&current);
             let same = current.replace('ँ', "") == form.replace('ँ', "");
             // देखिंदैन is देखिँदैन written with the dot alone, so it is kept.
@@ -793,6 +848,11 @@ pub fn promoted(key: &str) -> Option<String> {
         }
         None => result,
     };
+    // A verb form or an ae ending typed the chat way replaces a word Nepali text does not
+    // use (khayena: खयेन → खाएन); a common word stays first (gayena is गएन).
+    let current = result.clone().or(first);
+    let rare = current.as_ref().is_none_or(|c| d.frequency(c) < fallback::WEIGHTS.min_count);
+    let result = verb_form(key).filter(|_| rare).or_else(|| ae_form(key, current.as_deref())).or(result);
     let mut cache = cache.lock().unwrap();
     if cache.len() >= 4096 {
         cache.clear();
