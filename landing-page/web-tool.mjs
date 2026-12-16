@@ -169,6 +169,8 @@ if (pad) {
       const value = await engine.compose({source,caret,mode:engineMode(),nepaliDigits:digitsOn,...extra});
       if (generation!==revision || input.value!==source) return;
       current=value;
+      // Before the text changes, so a choice can still see whether the caret moved while it waited.
+      beforeApply(value);
       if (extra.operation) { input.value=value.source; mode.value=value.mode===2?'all':'mixed'; syncDigits(); input.setSelectionRange(Math.min(caret,input.value.length),Math.min(caret,input.value.length)); lastKey=JSON.stringify([input.value,mode.value,input.selectionStart,nepaliDigits()]); }
       // A pick at the end of a word writes its space, and a mark typed after it takes that space.
       else if (value.source!==input.value) {
@@ -177,7 +179,6 @@ if (pad) {
         if (document.activeElement===input) input.setSelectionRange(at,at);
         lastKey='';
       }
-      beforeApply();
       output.value=value.rendered.text; setOutputActions(!!output.value); setStatus('ready', words.ready); drawSuggestions();
       // Typing at the end: keep the newest Nepali in view in the short phone output box (#24).
       if (document.activeElement===input && input.selectionStart>=input.value.length) output.scrollTop=output.scrollHeight;
@@ -189,12 +190,14 @@ if (pad) {
     if (!current.active || current.source!==input.value || !current.candidates.includes(value)) return;
     const editor=document.activeElement===output?output:input, start=editor.selectionStart, end=editor.selectionEnd;
     const selected=current.active, focused=document.activeElement;
-    let restoreSelection = false;
+    let restoreSelection = false, spaced = null;
     // The real caret decides whether the choice writes a space at the end of the word.
-    const applied = await update('typing',{choice:value,token:selected},()=>{
+    const applied = await update('typing',{choice:value,token:selected},result=>{
       restoreSelection = document.activeElement === focused && editor.selectionStart === start && editor.selectionEnd === end;
+      if (editor===input && result.source!==input.value) spaced = Math.min(result.caret ?? result.source.length, result.source.length);
     });
-    if (applied && restoreSelection) { editor.focus({preventScroll:true});editor.setSelectionRange(start,end); }
+    // Back to the editor: after the space the choice wrote, also when a suggestion button had focus.
+    if (applied && restoreSelection) { editor.focus({preventScroll:true});editor.setSelectionRange(spaced ?? start,spaced ?? end); }
     if (applied) track('neptype_tool_word_selected');
   }
   function chooseNumber(digit, editor) {
