@@ -23,7 +23,7 @@ try{
   for(const locale of ['en','ne']){
     await page.goto(`http://127.0.0.1:${server.address().port}/${locale==='ne'?'ne/':''}?analytics_test=1`,{waitUntil:'networkidle'});
     await page.locator('#web-input').fill('namaste! malai momo man parcha.');
-    await page.waitForFunction(()=>document.querySelector('#web-output').value==='नमस्ते! मलाई मोमो मन पर्छ।',null,{timeout:120000});
+    await page.waitForFunction(()=>document.querySelector('#web-output').value==='नमस्ते! मलाई मःमः मन पर्छ।',null,{timeout:120000});
     await page.evaluate(()=>{document.activeElement.blur();window.scrollTo(0,0);});
     await page.evaluate(()=>document.fonts.ready);
     await page.screenshot({path:fileURLToPath(new URL(`../assets/neptype-web-${locale}.png`,import.meta.url))});
