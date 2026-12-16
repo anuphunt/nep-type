@@ -838,14 +838,64 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
         check("digits_back_to_default", KeyboardViewController.savedNepaliDigits == nil && mode()?.accessibilityValue == "Nepali + EN")
 
+        // MPP Keyman phone reference, default and shift layers (letter keys only).
+        // Romanized: keymanapp/keyboards@2d604d7566f9d476f361279668b722819fc4a43d
+        // Traditional: keymanapp/keyboards@12ea16efc4c558846d7fe1ab29db86c8cd292ae2
+        // Both are under release/n/nepali_mpp_<name>/source/*.keyman-touch-layout.
+        let referenceLayers: [(NepaliKeyLayout, NepaliKeyLayout.Layer, [[String]])] = [
+            (.phonetic, .letters, [
+                ["ट", "ौ", "े", "र", "त", "य", "ु", "ि", "ो", "प"],
+                ["ा", "स", "द", "फ", "ग", "ह", "ज", "क", "ल", "्"],
+                ["ँ", "छ", "च", "व", "ब", "न", "म", "।"],
+            ]),
+            (.phonetic, .shifted, [
+                ["ठ", "औ", "ै", "ृ", "थ", "ञ", "ू", "ी", "ओ", "\u{200D}"],
+                ["आ", "श", "ध", "ऊ", "घ", "अ", "झ", "ख", "\u{200C}", ""],
+                ["ऋ", "ढ", "छ", "ँ", "भ", "ण", "ं", "."],
+            ]),
+            (.traditional, .letters, [
+                ["ध", "भ", "च", "त", "थ", "ग", "य", "ु", "े", "्"],
+                ["ब", "क", "म", "ा", "न", "ज", "व", "प", "ि", "स"],
+                ["श", "ह", "अ", "ख", "द", "ल", "।", "र"],
+            ]),
+            (.traditional, .shifted, [
+                ["ञ", "घ", "ङ", "छ", "ट", "ठ", "ड", "ढ", "ण", "ं"],
+                ["आ", "क्", "म्", "ँ", "न्", "झ", "ो", "फ", "ी", "स्"],
+                ["श्", "ह्", "ऋ", "ॐ", "ौ", "ल्", "श्र", "ः"],
+            ]),
+        ]
+        for (layout, layer, reference) in referenceLayers {
+            let actual = layout.rows(for: layer)
+            let name = "\(layout.rawValue)_\(layer)"
+            var expected = reference
+            if layout == .phonetic && layer == .shifted {
+                // NepType leaves no inactive spacers and uses two duplicated letters'
+                // positions for ष and ङ, which MPP reaches through alternate keys.
+                expected[1].removeLast()
+                expected[2][2] = "ष"
+                expected[2][3] = "ङ"
+                check("phonetic_shift_omits_mpp_blank_key", actual.dropFirst().first?.count == 9)
+                check("phonetic_shift_uses_duplicate_slots_for_sha_and_nga", Array(actual.dropFirst(2).first?.dropFirst(2).prefix(2) ?? []) == ["ष", "ङ"])
+            }
+            check("\(name)_mpp_row_counts", actual.map(\.count) == expected.map(\.count))
+            for (row, pair) in zip(actual, expected).enumerated() {
+                for (column, keys) in zip(pair.0, pair.1).enumerated() {
+                    check("\(name)_mpp_row_\(row + 1)_key_\(column + 1)",
+                          keys.0.unicodeScalars.elementsEqual(keys.1.unicodeScalars))
+                }
+            }
+        }
+
         // Check the whole inventory as keys, not isolated Unicode scalars inside conjuncts.
         let requiredLettersAndMarks =
-            "अ आ इ ई उ ऊ ऋ ए ऐ ओ औ क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह ा ि ी ु ू ृ े ै ो ौ ं ँ ः ् ।"
+            "अ आ इ ई उ ऊ ऋ ए ऐ ओ औ क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह ा ि ी ु ू ृ े ै ो ौ ं ँ ः ् ़ ।"
         let requiredKeys = Set(requiredLettersAndMarks.unicodeScalars.split(separator: " ").map { String(String.UnicodeScalarView($0)) })
         for layout in [NepaliKeyLayout.phonetic, .traditional] {
             let layers = [NepaliKeyLayout.Layer.letters, .shifted, .symbols].map(layout.rows(for:))
             let characters = Set(layers.flatMap { $0.joined() })
             check("\(layout.rawValue)_has_every_basic_letter_and_sign", requiredKeys.isSubset(of: characters))
+            check("\(layout.rawValue)_has_no_bad_key_values",
+                  characters.allSatisfy { !$0.isEmpty && !$0.unicodeScalars.contains("\u{FFFD}") })
             check("\(layout.rawValue)_every_layer_fits_grid", layers.allSatisfy {
                 $0.count == 3 && zip($0, [10, 10, 8]).allSatisfy { row, capacity in (1...capacity).contains(row.count) }
             })
@@ -867,6 +917,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         }
         clear()
         check("layout_defaults_to_roman", KeyboardViewController.savedNepaliLayout == .roman)
+        UserDefaults.standard.set("not-a-layout", forKey: KeyboardViewController.nepaliLayoutKey)
+        check("invalid_saved_layout_falls_back_to_roman", KeyboardViewController.savedNepaliLayout == .roman)
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliLayoutKey)
         press("Keyboard settings"); chooseLayout(.phonetic); press("Close settings")
         check("phonetic_is_active", mode()?.accessibilityValue == "Phonetic" && fits(320))
         size(380)
@@ -922,6 +975,75 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         reloadedLayout.testLiteralField = false
         reloadedLayout.loadViewIfNeeded()
         check("direct_layout_survives_keyboard_reload", find("क", in: reloadedLayout.view) != nil)
+
+        func switchLayout(_ layout: NepaliKeyLayout) {
+            press("Keyboard settings"); chooseLayout(layout); press("Close settings")
+        }
+        // Find the visible route for each individual scalar, then send actual key actions.
+        // Splitting at scalars exercises matras and halants instead of relying on conjunct shortcuts.
+        func typeDirectScalars(_ value: String, layout: NepaliKeyLayout) {
+            for scalar in value.unicodeScalars {
+                let letter = String(scalar)
+                if letter == " " { press("Space"); continue }
+                let keycap = NepaliKeyLayout.keycap(for: letter)
+                if find(keycap) != nil { press(keycap); continue }
+                if layout.rows(for: .shifted).joined().contains(letter) {
+                    press("Shift"); press(keycap)
+                } else {
+                    press("Numbers and symbols"); press(keycap); press("Letters")
+                }
+            }
+        }
+        func exactScalars(_ name: String, _ expected: String) {
+            check(name, text.text.unicodeScalars.map(\.value) == expected.unicodeScalars.map(\.value))
+        }
+        for layout in [NepaliKeyLayout.phonetic, .traditional] {
+            switchLayout(layout)
+            for (name, phrase) in [
+                ("nepal", "नेपाल"),
+                ("kathmandu", "काठमाडौं"),
+                ("student", "विद्यार्थी"),
+                ("capital_sentence", "काठमाडौं नेपालको राजधानी हो।"),
+                ("student_sentence", "विद्यार्थीले ज्ञान र प्रविधिबारे पढ्यो।"),
+                ("matras", "का कि की कु कू कृ के कै को कौ"),
+                ("conjuncts", "क्ष त्र ज्ञ क्क न्त म्प र्क क्र श्र द्य"),
+                ("nasals_and_nukta", "कं कँ कः ड़ ढ़ क़"),
+            ] {
+                clear()
+                typeDirectScalars(phrase, layout: layout)
+                exactScalars("\(layout.rawValue)_exact_\(name)", phrase)
+            }
+        }
+        for layout in [NepaliKeyLayout.phonetic, .traditional] {
+            switchLayout(layout); clear()
+            // MPP puts Nepali digits on its numeric layer. NepType follows the existing
+            // typing-mode setting instead: Nepali + EN keeps ASCII, All Nepali can use ०–९.
+            press("Numbers and symbols"); write("0123456789")
+            exactScalars("\(layout.rawValue)_mpp_numeric_exception_mixed_mode_uses_ascii", "0123456789")
+            // NepType puts common punctuation on its own page, not at MPP's numeric positions.
+            press("More symbols"); press("Punctuation"); write(".,?!:;।॥")
+            exactScalars("\(layout.rawValue)_mpp_punctuation_exception_shared_page_is_literal", "0123456789.,?!:;।॥")
+            press("Letters")
+            check("\(layout.rawValue)_symbols_returns_to_nepali_letters", find("क") != nil)
+        }
+        switchLayout(.traditional)
+        clear()
+        typeDirectScalars("ने", layout: .traditional)
+        switchLayout(.phonetic)
+        typeDirectScalars("पाल", layout: .phonetic)
+        exactScalars("switching_layout_midword_preserves_exact_buffer", "नेपाल")
+
+        // Digits share NepType's existing mode setting in both direct layouts.
+        clear(); press("Keyboard settings"); choose("All Nepali"); flipDigits(true); press("Close settings")
+        for layout in [NepaliKeyLayout.phonetic, .traditional] {
+            switchLayout(layout); clear()
+            press("Numbers and symbols")
+            write("०१२३४५६७८९")
+            exactScalars("\(layout.rawValue)_exact_nepali_digits", "०१२३४५६७८९")
+            press("Letters")
+        }
+        clear(); press("Keyboard settings"); choose("Nepali + EN"); press("Close settings")
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
 
         clear(); press("Keyboard settings"); chooseLayout(.roman); press("Close settings")
         write("namaste"); press("Space")

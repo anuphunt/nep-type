@@ -17,12 +17,17 @@ Known limitations: UIKit marked-text behavior across applications, caret movemen
 ## Optional direct Nepali layouts
 
 Open the gear on the keyboard and choose **Nepali layout**: **Roman** (the default),
-**Phonetic** (MPP Romanized key positions), or **Traditional** (MPP typewriter-style).
+**Phonetic** (MPP Romanized) or **Traditional** (MPP Traditional). Both are based on the published MPP phone layouts.
 The two direct layouts show Devanagari on the keys and insert it immediately without
 transliteration or suggestions. Shift opens alternate letters, and **123** has more
 vowels, marks, and common conjuncts. For example, tap **न**, **म**, **स**, **्**,
 **त**, **े** to write **नमस्ते**. The keyboard remembers this choice; tap the mode name
 to switch to English and back. Protected fields still use the existing literal keyboard.
+
+NepType omits the blank Phonetic Shift key and uses two duplicate Shift slots for
+ष and ङ. The Traditional MPP phone layout offers nukta (़) by holding the Shift-layer
+anusvara key; NepType exposes it directly on **123** instead. Numbers follow
+NepType's digit setting, and common punctuation has its own symbols page.
 
 ## In-process simulator host experiment
 

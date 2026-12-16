@@ -32,7 +32,7 @@ enum NepaliKeyLayout: String, CaseIterable {
         case (.traditional, .shifted):
             rows = ["ञ घ ङ छ ट ठ ड ढ ण ं", "आ क् म् ँ न् झ ो फ ी स्", "श् ह् ऋ ॐ ौ ल् श्र ः"]
         case (.traditional, .symbols):
-            rows = ["1 2 3 4 5 6 7 8 9 0", "इ ई उ ऊ ए ऐ ओ औ ू ै", "ृ क्ष त्र ज्ञ \u{200D} \u{200C} ष"]
+            rows = ["1 2 3 4 5 6 7 8 9 0", "इ ई उ ऊ ए ऐ ओ औ ू ै", "ृ क्ष त्र ज्ञ \u{200D} \u{200C} ष ़"]
         }
         // A vowel sign or joiner can be part of the space's grapheme cluster.
         return rows.map { row in

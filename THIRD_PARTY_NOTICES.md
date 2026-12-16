@@ -147,6 +147,6 @@ covered by NepType's MIT license.
 The Phonetic and Traditional key positions in `platforms/ios/NepTypeKeyboard/NepaliKeyLayout.swift`
 adapt the MIT-licensed [Nepali MPP Romanized](https://keyman.com/en/keyboards/nepali_mpp_romanized)
 and [Nepali MPP Traditional](https://keyman.com/en/keyboards/nepali_mpp_traditional) phone layouts
-for NepType's Shift and symbols pages. The layouts are not copies of Gboard or its artwork.
+for NepType's Shift and symbols pages.
 
 [MIT license for both layouts](platforms/ios/NepTypeKeyboard/NepaliLayouts-LICENSE.txt).
