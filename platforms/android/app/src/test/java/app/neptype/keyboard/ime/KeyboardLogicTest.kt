@@ -1,6 +1,7 @@
 package app.neptype.keyboard.ime
 
 import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import java.io.File
 import java.util.Base64
 import org.junit.Assert.assertArrayEquals
@@ -54,6 +55,15 @@ class KeyboardLogicTest {
         assertFalse(NepTypeInputMethodService.requiresLiteralInput(text))
         assertFalse(NepTypeInputMethodService.requiresLiteralInput(text or InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE))
         assertFalse(NepTypeInputMethodService.requiresLiteralInput(text or InputType.TYPE_TEXT_FLAG_MULTI_LINE))
+    }
+
+    @Test
+    fun enterKeyShowsTheEditorsAction() {
+        assertEquals(EditorInfo.IME_ACTION_SEND, NepTypeInputMethodService.editorAction(EditorInfo.IME_ACTION_SEND))
+        assertEquals(EditorInfo.IME_ACTION_DONE, NepTypeInputMethodService.editorAction(EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI))
+        assertNull(NepTypeInputMethodService.editorAction(EditorInfo.IME_ACTION_NONE))
+        assertNull(NepTypeInputMethodService.editorAction(EditorInfo.IME_ACTION_UNSPECIFIED))
+        assertNull(NepTypeInputMethodService.editorAction(EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_ENTER_ACTION))
     }
 
     @Test

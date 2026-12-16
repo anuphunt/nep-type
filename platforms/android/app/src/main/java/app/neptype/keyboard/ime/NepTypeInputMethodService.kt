@@ -486,13 +486,20 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             key.hint = digits?.get((column + 1) % 10)?.toString()
     }
 
-    /** Return shows the editor's action, as on Gboard: search, send, next, done. */
+    /** Return shows the editor's action, as on Gboard: an app's own label, else search, send, next, done. */
     private fun updateActionKey() {
         val info = editorInfo
-        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        val multiLine = ((info?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
-        val noEnterAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-        val (icon, name) = if (multiLine || noEnterAction) Icon.RETURN to "Return" else when (action) {
+        val options = info?.imeOptions ?: 0
+        val custom = info?.actionLabel?.takeIf { it.isNotEmpty() && (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0 }
+        if (custom != null) {
+            actionKey.icon = null
+            actionKey.label = custom.toString()
+            actionKey.textSize = 17f
+            actionKey.description = custom.toString()
+            return
+        }
+        val action = editorAction(options)
+        val (icon, name) = when (action) {
             EditorInfo.IME_ACTION_SEARCH -> Icon.SEARCH to "Search"
             EditorInfo.IME_ACTION_SEND -> Icon.SEND to "Send"
             EditorInfo.IME_ACTION_GO -> Icon.ARROW_RIGHT to "Go"
@@ -502,6 +509,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             else -> Icon.RETURN to "Return"
         }
         actionKey.icon = icon
+        actionKey.label = ""
+        actionKey.textSize = 22f
         actionKey.description = name
     }
 
@@ -1226,10 +1235,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun returnKey() {
         automaticSpace = false
         val info = editorInfo
-        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        val multiLine = ((info?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
-        val noEnterAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-        if (!multiLine && !noEnterAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+        val options = info?.imeOptions ?: 0
+        val custom = info?.actionLabel?.takeIf { it.isNotEmpty() && (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0 }
+        val action = editorAction(options)
+        if (custom != null) {
+            commitAccepted(keepContext = false)
+            ic?.performEditorAction(info?.actionId ?: 0)
+        } else if (action != null) {
             commitAccepted(keepContext = false)
             ic?.performEditorAction(action)
         } else if (rawKeyField) {
@@ -1562,6 +1574,17 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             TypingLanguage.NEPALI -> "Nepali + EN"
             TypingLanguage.ALL_NEPALI -> "All Nepali"
             TypingLanguage.ENGLISH -> "English"
+        }
+
+        /**
+         * The editor's explicit action, even in a multi-line field: apps such as Snapchat
+         * ask for Send on a field that also accepts new lines, and Gboard shows it. Only
+         * IME_FLAG_NO_ENTER_ACTION or an unset action means the Return key.
+         */
+        fun editorAction(imeOptions: Int): Int? {
+            if ((imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return null
+            val action = imeOptions and EditorInfo.IME_MASK_ACTION
+            return if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) null else action
         }
 
         /**
