@@ -267,8 +267,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         pages = mapOf(
             Page.LETTERS to rows(Page.LETTERS, listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")),
-            Page.SYMBOLS to rows(Page.SYMBOLS, listOf("1234567890", "-/:;()$&@\"", ".,?!'")),
-            Page.MORE_SYMBOLS to rows(Page.MORE_SYMBOLS, listOf("[]{}#%^*+=", "_\\|~<>€£¥", ".,?!'"))
+            // Gboard's symbol pages: ?123 holds numbers and common marks, =\< the rest.
+            Page.SYMBOLS to rows(Page.SYMBOLS, listOf("1234567890", "@#\$_&-+()/", "*\"':;!?")),
+            Page.MORE_SYMBOLS to rows(Page.MORE_SYMBOLS, listOf("~`|•√π÷×§Δ", "£¢€¥^°={}\\", "%©®™✓[]"))
         )
         // Built once; shown above the letters only while the setting is on.
         numberRow = "1234567890".map { character(it.toString(), 24f) }
@@ -401,10 +402,20 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (literal) { hideEmoji(); hideSettings() }
         emojiKey.enabled = !literal
         updateBar(view, literal)
-        // The engine still picks the mark: short forms such as डा. keep the plain full stop.
-        val nepaliStop = !literal && session.language != TypingLanguage.ENGLISH
-        stopKey.label = if (nepaliStop) "।" else "."
-        stopKey.description = if (nepaliStop) "Purnabiram" else "Full stop"
+        // On Gboard's =\< page the bottom row's comma and full stop become < and >.
+        if (page == Page.MORE_SYMBOLS) {
+            commaKey.label = "<"
+            commaKey.description = "Less than"
+            stopKey.label = ">"
+            stopKey.description = "Greater than"
+        } else {
+            commaKey.label = ","
+            commaKey.description = "Comma"
+            // The engine still picks the mark: short forms such as डा. keep the plain full stop.
+            val nepaliStop = !literal && session.language != TypingLanguage.ENGLISH
+            stopKey.label = if (nepaliStop) "।" else "."
+            stopKey.description = if (nepaliStop) "Purnabiram" else "Full stop"
+        }
         val digitRow = when {
             page == Page.SYMBOLS -> pages.getValue(Page.SYMBOLS).first()
             page == Page.LETTERS && showsNumberRow -> numberRow
@@ -1154,8 +1165,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             "space" -> spaceKey()
             "return" -> returnKey()
             "delete" -> deleteKey()
-            // The engine picks the mark, so this key behaves like "." on the symbols page.
-            "stop" -> typeKey(".")
+            // The engine picks the mark, so this key behaves like "." on the symbols page,
+            // and types > in the =< page's bottom row.
+            "stop" -> typeKey(if (page == Page.MORE_SYMBOLS) ">" else ".")
             "globe" -> if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false)
             else -> if (key.kind == Key.Kind.CHARACTER) typeKey(key.label, digitIndex(key.id))
         }
@@ -1367,6 +1379,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Held keys
 
     override fun heldMenu(key: Key): HeldMenu? {
+        if (page == Page.MORE_SYMBOLS) return null
         if (page != Page.LETTERS && key.id != "stop" && key.id != "comma") return null
         val english = literalField || session.language == TypingLanguage.ENGLISH
         return when {
