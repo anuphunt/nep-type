@@ -1199,8 +1199,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             correctTouchedWord(value) -> Unit
             session.append(value, localizeDigit) -> {
                 if (compositionGeneration < 0) compositionGeneration = inputGeneration
-                refreshCandidates()
                 refreshMarked()
+                refreshCandidates()
             }
             else -> commitAccepted(value, keepContext = false)
         }
