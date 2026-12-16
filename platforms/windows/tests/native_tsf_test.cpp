@@ -285,11 +285,12 @@ static int run(int argc,wchar_t** argv) {
     CHECK(SUCCEEDED(client_ids->GetClientId(service_id,&service_client))); CHECK(service_client!=TF_CLIENTID_NULL);
     CHECK(prose_scope(IS_DEFAULT) && prose_scope(IS_TEXT));
     for (const auto scope : {IS_PASSWORD,IS_URL,IS_EMAIL_SMTPEMAILADDRESS,IS_NUMBER,IS_TELEPHONE_FULLTELEPHONENUMBER,IS_PRIVATE}) CHECK(!prose_scope(scope));
-    auto key=[&](UINT vk, bool control=false, bool shift=false) {
+    auto key=[&](UINT vk, bool control=false, bool shift=false, bool alt=false) {
         BYTE saved[256]{}, state[256]{}; GetKeyboardState(saved);
-        state[VK_CONTROL] = control ? 0x80 : 0; state[VK_SHIFT] = shift ? 0x80 : 0;
+        state[VK_CONTROL] = control ? 0x80 : 0; state[VK_SHIFT] = shift ? 0x80 : 0; state[VK_MENU] = alt ? 0x80 : 0;
         SetKeyboardState(state);
         LPARAM flags=static_cast<LPARAM>(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC))<<16;
+        if (alt) flags |= 1LL << 29; // context code: Alt is down, as in WM_SYSKEYDOWN
         BOOL eaten=FALSE, tested=FALSE;
         auto before=store.text;
         CHECK(SUCCEEDED(keys->TestKeyDown(vk,flags,&tested)));
@@ -348,10 +349,14 @@ static int run(int argc,wchar_t** argv) {
         store.set_scope(scope); CHECK(!key('X')); CHECK(store.text==unchanged);
     }
     store.set_scope(IS_DEFAULT);
-    CHECK(key(VK_SPACE,true,true)); // Mixed -> Nepali
-    CHECK(key(VK_SPACE,true,true)); // Nepali -> English
+    // Ctrl+Shift+Space turns English on and off; Ctrl+Shift+Alt+Space swaps the Nepali modes.
+    CHECK(key(VK_SPACE,true,true)); // Nepali + EN -> English
     CHECK(!key('X') && store.text==unchanged);
-    CHECK(key(VK_SPACE,true,true)); // English -> Mixed
+    CHECK(key(VK_SPACE,true,true)); // English -> back to the saved Nepali + EN
+    CHECK(key(VK_SPACE,true,true,true)); // Nepali + EN -> All Nepali (saved)
+    CHECK(key(VK_SPACE,true,true)); // All Nepali -> English
+    CHECK(!key('X') && store.text==unchanged);
+    CHECK(key(VK_SPACE,true,true,true)); // English -> the other Nepali mode: Nepali + EN (saved again)
     keys.reset(); client_ids.reset();
     require_hr("Deactivate/unregister test profile",profile.finish()); pump();
     ComPtr<ITfDocumentMgr> detached;
