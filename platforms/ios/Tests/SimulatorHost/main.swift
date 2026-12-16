@@ -838,6 +838,23 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
         check("digits_back_to_default", KeyboardViewController.savedNepaliDigits == nil && mode()?.accessibilityValue == "Nepali + EN")
 
+        // Check the whole inventory as keys, not isolated Unicode scalars inside conjuncts.
+        let requiredLettersAndMarks =
+            "अ आ इ ई उ ऊ ऋ ए ऐ ओ औ क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह ा ि ी ु ू ृ े ै ो ौ ं ँ ः ् ।"
+        let requiredKeys = Set(requiredLettersAndMarks.unicodeScalars.split(separator: " ").map { String(String.UnicodeScalarView($0)) })
+        for layout in [NepaliKeyLayout.phonetic, .traditional] {
+            let layers = [NepaliKeyLayout.Layer.letters, .shifted, .symbols].map(layout.rows(for:))
+            let characters = Set(layers.flatMap { $0.joined() })
+            check("\(layout.rawValue)_has_every_basic_letter_and_sign", requiredKeys.isSubset(of: characters))
+            check("\(layout.rawValue)_every_layer_fits_grid", layers.allSatisfy {
+                $0.count == 3 && zip($0, [10, 10, 8]).allSatisfy { row, capacity in (1...capacity).contains(row.count) }
+            })
+        }
+        check("matra_keycap_shows_dotted_circle", NepaliKeyLayout.keycap(for: "ि") == "◌ि")
+        check("conjunct_keycap_does_not_change_text", NepaliKeyLayout.keycap(for: "क्ष") == "क्ष")
+        check("joiners_have_visible_keycaps", NepaliKeyLayout.keycap(for: "\u{200D}") == "ZWJ" &&
+              NepaliKeyLayout.keycap(for: "\u{200C}") == "ZWNJ")
+
         // Direct Nepali layouts: select via the real settings control, then type in UITextView.
         func chooseLayout(_ layout: NepaliKeyLayout) {
             let picker = keyboard.settingsPanel.flatMap {
@@ -872,6 +889,15 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("direct_mode_can_switch_to_english", mode()?.accessibilityValue == "English" && find("q") != nil)
         press("Typing mode")
         check("direct_mode_returns_from_english", mode()?.accessibilityValue == "Phonetic")
+        clear()
+        press("क"); press("◌ि")
+        check("direct_prebase_vowel_is_stored_after_consonant", text.text.unicodeScalars.map(\.value) == [0x0915, 0x093F])
+        press("क"); press("◌्"); press("Shift"); press("Zero-width non-joiner"); press("Shift"); press("ष")
+        textIs("direct_non_joiner_is_inserted_not_its_label", "किक्\u{200C}ष")
+        clear()
+        press("Numbers and symbols"); press("क्ष")
+        check("direct_conjunct_key_inserts_consonant_halant_consonant", text.text.unicodeScalars.map(\.value) == [0x0915, 0x094D, 0x0937])
+        press("Letters")
         press("Keyboard settings"); chooseLayout(.traditional); press("Close settings")
         clear()
         check("traditional_is_active", mode()?.accessibilityValue == "Traditional" && fits(320))
