@@ -2034,6 +2034,18 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 choice.uncertain = true;
             }
         };
+        // "bare" in "ko bare ma" is बारे (about), not the English word.
+        for i in 0..words.len() {
+            if matches!(lower[i].as_str(), "bare" | "baare") && !words[i].literal && !english_sentence {
+                // "ko bare minimum" keeps the English word: after ko it is बारे only when no English word follows.
+                let next_english = after(i).is_some() && !native(&choices[i + 1].preferred);
+                let about = (before(i).is_some_and(|w| matches!(w, "ko" | "ka" | "ki")) && !next_english) || after(i).is_some_and(|w| matches!(w, "ma" | "maa"));
+                if about {
+                    choices[i].preferred = "बारे".into();
+                    choices[i].uncertain = true;
+                }
+            }
+        }
         // "ma" is म (I) at the start of a clause and मा (in) after a noun.
         for i in 0..words.len() {
             if lower[i] == "ma" && !words[i].literal {
@@ -2089,9 +2101,14 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             d.spelled(w) || d.frequency(w) > 0 || older.is_some_and(|o| d.spelled(&o) || d.frequency(&o) > 0)
         };
         let mut subject = Subject::Unknown;
+        // Whether a verb has ended a clause since the subject was named: a noun with ले that
+        // opens the next clause is a new subject ("ma ghar aaye ani aama le khana pakaye" is
+        // आमा ले ... पकाए).
+        let mut verb_seen = false;
         for i in 0..words.len() {
             if i > 0 && ends_sentence(i - 1) {
                 subject = Subject::Unknown;
+                verb_seen = false;
             }
             if words[i].literal || !native(&choices[i].preferred) {
                 continue;
@@ -2102,7 +2119,15 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             let marked = after(i).is_some_and(|w| POSTPOSITIONS.contains(&w));
             if (roman == "ma" && written == "म") || roman == "maile" {
                 // "bahini ra ma", "ma ra sathi": म with someone else is हामी.
-                let with_another = after(i) == Some("ra") || (before(i) == Some("ra") && subject != Subject::I);
+                // After a verb, ra starts a new clause: "uniharu gaye ra ma pani gaye" is म गएँ.
+                let after_verb = i >= 2 && contiguous(i - 2, i - 1) && ends_like_verb(&choices[i - 2].preferred);
+                let with_another = after(i) == Some("ra") || (before(i) == Some("ra") && subject != Subject::I && !after_verb);
+                if after_verb && before(i) == Some("ra") {
+                    subject = Subject::Unknown;
+                }
+                if !marked {
+                    verb_seen = false;
+                }
                 if with_another {
                     subject = Subject::We;
                 } else if !marked {
@@ -2113,6 +2138,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             if ["hami", "haami", "hamile", "haamile", "hamiharu", "hamiharule"].contains(&roman) {
                 if !marked {
                     subject = Subject::We;
+                    verb_seen = false;
                 }
                 continue;
             }
@@ -2120,6 +2146,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 // "timi ra u" is still तिमी, and "hami ra uni" हामी.
                 let joined = before(i) == Some("ra") && matches!(subject, Subject::We | Subject::You);
                 if !marked && !joined {
+                    verb_seen = false;
                     subject = match roman {
                         _ if roman.starts_with("timi") => Subject::You,
                         _ if roman.starts_with("tapai") => Subject::Other,
@@ -2140,12 +2167,19 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 || roman == "haru"
                 || (written.chars().count() >= 3 && !NOT_SUBJECTS.contains(&written.as_str()) && (written.ends_with("ले") || written.ends_with("हरू")))
             {
-                if subject == Subject::Unknown && !marked {
+                // After a finished clause, only a noun that opens the next one ("ani aama le") is
+                // its subject; chitrako sahayatale ("with the picture's help") is not.
+                let noun = if roman == "le" || roman == "haru" { i.checked_sub(1) } else { Some(i) };
+                let opens = noun.is_some_and(|n| n > 0 && contiguous(n - 1, n) && CLAUSE_JOINERS.contains(&lower[n - 1].as_str()));
+                if (subject == Subject::Unknown || (verb_seen && opens)) && !marked {
                     subject = Subject::Third;
+                    verb_seen = false;
                 }
                 continue;
             }
+            let ends_verb = ends_like_verb(&written) || written.ends_with("दा");
             if roman.len() < 3 || written.chars().count() < 2 {
+                verb_seen |= ends_verb;
                 continue;
             }
             let nasal = written.ends_with("एँ") || written.ends_with("ेँ");
@@ -2165,6 +2199,17 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             } else if subject == Subject::I && roman.ends_with("en") && written.ends_with("ेन") && ends_clause(i) {
                 // "maile garen" is गरेँ (I did); "didn't" is typed garina.
                 Some(format!("{}ँ", written.trim_end_matches('न')))
+            } else if roman == "hau" && before(i).is_some() && matches!(subject, Subject::We | Subject::You) {
+                // "hami sathi hau" is हौँ, "timi sathi hau" हौ (हाउ is not a verb). The nearest
+                // हामी or तिमी decides, even one before a postposition (timi ko hau is हौ).
+                let start = (0..i).rev().find(|j| ends_sentence(*j)).map_or(0, |j| j + 1);
+                let nearest = (start..i).rev().find_map(|j| match lower[j].as_str() {
+                    w if w.starts_with("hami") || w.starts_with("haami") => Some(Subject::We),
+                    w if w.starts_with("timi") => Some(Subject::You),
+                    _ => None,
+                });
+                person = Some(if nearest.unwrap_or(subject) == Subject::We { "हौँ" } else { "हौ" }.to_string());
+                person.clone()
             } else if subject == Subject::We && (written.ends_with("यौ") || written.ends_with("छौ")) {
                 Some(format!("{written}ँ"))
             } else if matches!(subject, Subject::We | Subject::You) {
@@ -2183,11 +2228,15 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             };
             // The new form must be a word a list has, a regular यौँ or छौँ ending, or the
             // first-person form of a past verb Nepali text uses (चढे gives चढेँ; गर्ने is no past).
-            let past_verb = written.ends_with('े') && !written.ends_with("ने") && d.frequency(&written) >= fallback::WEIGHTS.min_count;
-            if let Some(form) = agreed.filter(|form| person.is_some() || known(form) || form.ends_with("यौँ") || form.ends_with("छौँ") || (past_verb && form.ends_with("ेँ"))) {
+            // A vowel stem with ए is a past verb too (पकाए gives पकाएँ, which lists rarely have).
+            let past_verb = ((written.ends_with('े') && !written.ends_with("ने")) || written.ends_with('ए')) && d.frequency(&written) >= fallback::WEIGHTS.min_count;
+            if let Some(form) = agreed.filter(|form| {
+                person.is_some() || known(form) || form.ends_with("यौँ") || form.ends_with("छौँ") || (past_verb && (form.ends_with("ेँ") || form.ends_with("एँ")))
+            }) {
                 choices[i].preferred = form;
                 choices[i].uncertain = true;
             }
+            verb_seen |= ends_verb;
         }
     }
     for choice in choices.iter_mut().filter(|c| !c.token.literal && native(&c.preferred)) {
@@ -2205,6 +2254,15 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
         }
     }
     choices
+}
+/// Whether `written` ends like a finite verb (गए, गर्‍यो, जान्छ, आएन), so a ra after it starts a new clause.
+fn ends_like_verb(written: &str) -> bool {
+    native(written)
+        && written.chars().count() >= 2
+        && (["ए", "एँ", "ेँ", "यो", "यौ", "यौँ", "छ", "छु", "छौ", "छौँ", "छन्", "एन", "थ्यो", "थे"].iter().any(|e| written.ends_with(e))
+            // गरे, लेखे, गरेन; not a name such as सेन or काफ्ले, or गर्ने.
+            || (written.chars().count() >= 3 && written.ends_with('े') && !written.ends_with("ले") && !written.ends_with("ने"))
+            || (written.chars().count() >= 4 && written.ends_with("ेन")))
 }
 /// Words that join two clauses: a verb before one ends its clause.
 const CLAUSE_JOINERS: [&str; 10] = ["ra", "ani", "tara", "ki", "ta", "tyasaile", "kinaki", "kinabhane", "tesaile", "tyaspachhi"];
