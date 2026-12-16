@@ -637,7 +637,7 @@ final class KeyboardViewController: UIInputViewController {
         if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
         updateBar(literal: literal)
         updatePage()
-        if page == .symbols {
+        if page == .symbols, directPage == nil {
             let digits = Array(activeDigitKeys())
             // The row reads 1 2 … 9 0, as on the system keyboard.
             for (index, button) in digitButtons.enumerated() {
@@ -724,7 +724,7 @@ final class KeyboardViewController: UIInputViewController {
         guard shownPage != page || shownDirectPage != direct, let rows = keyRows(for: direct) else { return }
         shownPage = page
         shownDirectPage = direct
-        grid.show(rows: rows, bottom: bottomRow)
+        grid.show(rows: rows, bottom: bottomRow, resolvesReplacedKeys: direct != nil)
     }
 
     private func keyRows(for direct: DirectPage?) -> [[NativeKeyButton]]? {
@@ -1574,8 +1574,8 @@ final class KeyboardViewController: UIInputViewController {
     }
     /// The digit keys on the symbols page, in their order on screen: 1 2 … 9 0.
     private var digitButtons: ArraySlice<NativeKeyButton> {
-        guard page == .symbols else { return [] }
-        return keyRows(for: directPage)?.first?.prefix(10) ?? []
+        guard page == .symbols, directPage == nil else { return [] }
+        return pages[.symbols]?.first?.prefix(10) ?? []
     }
     /// The digit the key at `position` in that row types.
     static func digit(atKey position: Int) -> Int { (position + 1) % 10 }
@@ -1589,7 +1589,7 @@ final class KeyboardViewController: UIInputViewController {
         if holdsKey({ [weak self] in self?.type(title, asNewWord: asNewWord, digitIndex: digitIndex) }) { return }
         keyboardDays?.note()
         if directLayout != nil {
-            typeDirect(digitIndex.map { String(Array(activeDigitKeys())[$0]) } ?? title)
+            typeDirect(title)
             return
         }
         confirmOwnership()
@@ -1985,6 +1985,7 @@ private final class KeyGridView: UIView {
     var rowSpacing: CGFloat = 10 { didSet { setNeedsLayout() } }
     var topInset: CGFloat = 6 { didSet { setNeedsLayout() } }
     private var rows: [[NativeKeyButton]] = []
+    private var resolvesReplacedKeys = false
     /// Asked on each tap; see KeyboardViewController.letterContext.
     var letterContext: () -> Substring? = { nil }
     private var targets: [NativeKeyButton] = []
@@ -1998,7 +1999,8 @@ private final class KeyGridView: UIView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func show(rows keys: [[NativeKeyButton]], bottom: [NativeKeyButton]) {
+    func show(rows keys: [[NativeKeyButton]], bottom: [NativeKeyButton], resolvesReplacedKeys: Bool) {
+        self.resolvesReplacedKeys = resolvesReplacedKeys
         // A finger on the page key is still down while its page is replaced.
         let next = keys + [bottom]
         let nextKeys = Set(next.joined().map(ObjectIdentifier.init))
@@ -2090,10 +2092,14 @@ private final class KeyGridView: UIView {
 
     private func began(_ touch: UITouch, at point: CGPoint) {
         guard cursorTouch == nil, let firstKey = intendedKey(at: point), firstKey.isEnabled else { return }
+        let startedOnDirectPage = resolvesReplacedKeys
         // Fast typing overlaps fingers: finish the earlier key first, in order.
         for earlier in active.filter({ $0.value.typesOnRelease }).keys { ended(earlier) }
         // A one-shot Devanagari Shift can replace the grid as that key finishes.
-        guard let key = firstKey.superview === self ? firstKey : intendedKey(at: point), key.isEnabled else { return }
+        // Roman symbols still belong to their original touch even if Space changes the page.
+        let key = startedOnDirectPage && resolvesReplacedKeys && firstKey.superview !== self
+            ? intendedKey(at: point) : firstKey
+        guard let key, key.isEnabled else { return }
         active[touch] = key
         key.isHighlighted = true
         onPress()

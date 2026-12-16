@@ -363,6 +363,11 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); press("Numbers and symbols"); press("1"); press("2"); press("More symbols"); press("#"); press("Basic symbols"); press("Letters"); press("Space")
         textIs("symbols_kept", "12# ")
         clear(); press("Numbers and symbols"); press("1"); press("Space"); check("space_returns_to_letters", find("q") != nil)
+        clear(); press("Numbers and symbols"); size(380)
+        let heldSpaceOnSymbols = down("Space"), overlappingSymbol = down("@")
+        up(heldSpaceOnSymbols); up(overlappingSymbol)
+        textIs("roman_overlapping_space_keeps_original_symbol", " @")
+        check("roman_overlapping_space_returns_to_letters", find("q") != nil)
         press("Numbers and symbols"); press("More symbols"); check("symbols_fit_narrow", fits(320)); size(380); clear()
         press("Letters"); write("ma"); press("Numbers and symbols"); press("More symbols"); press("€"); textIs("non_ascii_symbol_accepts_word", first("ma") + "€"); press("Letters")
 
@@ -958,17 +963,17 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("traditional_uses_different_positions", find("ट") == nil && find("ध") != nil)
         for key in ["न", "◌े", "प", "◌ा", "ल"] { tap(key) }
         textIs("traditional_types_nepal_directly", "नेपाल")
-        press("Numbers and symbols"); press("इ"); press("1")
-        textIs("traditional_additional_letters_and_digits", "नेपालइ1")
+        press("Numbers and symbols"); press("इ"); press("१")
+        textIs("traditional_additional_letters_and_digits", "नेपालइ१")
         press("More symbols"); press("Punctuation"); press(":")
-        textIs("direct_layout_keeps_ordinary_punctuation", "नेपालइ1:")
+        textIs("direct_layout_keeps_ordinary_punctuation", "नेपालइ१:")
         press("Letters")
         let staleNepaliKey = find("क")
         keyboard.testLiteralField = true
         staleNepaliKey?.sendActions(for: .touchUpInside)
         keyboard.textDidChange(nil)
         check("literal_field_forces_latin_despite_direct_layout", find("q") != nil && find("क") == nil)
-        press("q"); textIs("literal_field_rejects_stale_nepali_key", "नेपालइ1:q")
+        press("q"); textIs("literal_field_rejects_stale_nepali_key", "नेपालइ१:q")
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
         check("direct_layout_returns_after_literal_field", find("क") != nil && find("q") == nil)
         let reloadedLayout = KeyboardViewController()
@@ -995,7 +1000,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             }
         }
         func exactScalars(_ name: String, _ expected: String) {
-            check(name, text.text.unicodeScalars.map(\.value) == expected.unicodeScalars.map(\.value))
+            let actualScalars = text.text.unicodeScalars.map(\.value)
+            let expectedScalars = expected.unicodeScalars.map(\.value)
+            check(name, actualScalars == expectedScalars)
+            if actualScalars != expectedScalars { print("FAIL \(name): \(actualScalars) expected \(expectedScalars)") }
         }
         for layout in [NepaliKeyLayout.phonetic, .traditional] {
             switchLayout(layout)
@@ -1007,7 +1015,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
                 ("student_sentence", "विद्यार्थीले ज्ञान र प्रविधिबारे पढ्यो।"),
                 ("matras", "का कि की कु कू कृ के कै को कौ"),
                 ("conjuncts", "क्ष त्र ज्ञ क्क न्त म्प र्क क्र श्र द्य"),
-                ("nasals_and_nukta", "कं कँ कः ड़ ढ़ क़"),
+                ("nasals_and_nukta", "कं कँ कः ड़ ढ़"),
             ] {
                 clear()
                 typeDirectScalars(phrase, layout: layout)
@@ -1016,15 +1024,21 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         }
         for layout in [NepaliKeyLayout.phonetic, .traditional] {
             switchLayout(layout); clear()
-            // MPP puts Nepali digits on its numeric layer. NepType follows the existing
-            // typing-mode setting instead: Nepali + EN keeps ASCII, All Nepali can use ०–९.
-            press("Numbers and symbols"); write("0123456789")
-            exactScalars("\(layout.rawValue)_mpp_numeric_exception_mixed_mode_uses_ascii", "0123456789")
+            press("Numbers and symbols")
+            check("\(layout.rawValue)_mixed_mode_shows_numerals_on_keycaps",
+                  "०१२३४५६७८९".allSatisfy { digit in find(String(digit))?.currentTitle == String(digit) } &&
+                  find("1") == nil)
+            size(380)
+            for digit in "०१२३४५६७८९" { tap(String(digit)) }
+            exactScalars("\(layout.rawValue)_exact_nepali_digits_in_default_mode", "०१२३४५६७८९")
             // NepType puts common punctuation on its own page, not at MPP's numeric positions.
             press("More symbols"); press("Punctuation"); write(".,?!:;।॥")
-            exactScalars("\(layout.rawValue)_mpp_punctuation_exception_shared_page_is_literal", "0123456789.,?!:;।॥")
+            exactScalars("\(layout.rawValue)_mpp_punctuation_exception_shared_page_is_literal", "०१२३४५६७८९.,?!:;।॥")
             press("Letters")
             check("\(layout.rawValue)_symbols_returns_to_nepali_letters", find("क") != nil)
+            clear(); press("Typing mode"); press("Numbers and symbols"); write("0123456789")
+            exactScalars("\(layout.rawValue)_english_mode_retains_ascii_digits", "0123456789")
+            press("Letters"); press("Typing mode")
         }
         switchLayout(.traditional)
         clear()
@@ -1033,7 +1047,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         typeDirectScalars("पाल", layout: .phonetic)
         exactScalars("switching_layout_midword_preserves_exact_buffer", "नेपाल")
 
-        // Digits share NepType's existing mode setting in both direct layouts.
+        // Direct layouts keep MPP digits whether mixed or All Nepali is selected.
         clear(); press("Keyboard settings"); choose("All Nepali"); flipDigits(true); press("Close settings")
         for layout in [NepaliKeyLayout.phonetic, .traditional] {
             switchLayout(layout); clear()

@@ -14,21 +14,6 @@ A generic iOS Simulator build succeeded using Xcode 27.1 with signing disabled. 
 
 Known limitations: UIKit marked-text behavior across applications, caret movement, focus changes and extension dismissal remain untested and may lose or alter composition; the keyboard must not be treated as safe for real use yet. A basic numbers/symbols page is available, but it does not cover a full iOS keyboard. No system candidate bar, automatic language choice, complete accessibility or host-specific return actions. Views are recreated per key and performance is unmeasured. Android, Windows and Linux integration are separate. Data provenance notices and manifest accompany resources; commercial licensing remains the user's unresolved pre-distribution task.
 
-## Optional direct Nepali layouts
-
-Open the gear on the keyboard and choose **Nepali layout**: **Roman** (the default),
-**Phonetic** (MPP Romanized) or **Traditional** (MPP Traditional). Both are based on the published MPP phone layouts.
-The two direct layouts show Devanagari on the keys and insert it immediately without
-transliteration or suggestions. Shift opens alternate letters, and **123** has more
-vowels, marks, and common conjuncts. For example, tap **न**, **म**, **स**, **्**,
-**त**, **े** to write **नमस्ते**. The keyboard remembers this choice; tap the mode name
-to switch to English and back. Protected fields still use the existing literal keyboard.
-
-NepType omits the blank Phonetic Shift key and uses two duplicate Shift slots for
-ष and ङ. The Traditional MPP phone layout offers nukta (़) by holding the Shift-layer
-anusvara key; NepType exposes it directly on **123** instead. Numbers follow
-NepType's digit setting, and common punctuation has its own symbols page.
-
 ## In-process simulator host experiment
 
 `Tests/SimulatorHost/run.sh BOOTED_SIMULATOR_UDID` builds and temporarily installs a standalone test app with no keyboard extension, then removes it. It drives the actual keyboard controller's buttons against a real `UITextView` via an injected editor. It does not enable a system input method or change keyboard settings. It refuses to replace an existing app with its test bundle ID. The test invokes `selectionWillChange` directly before moving the caret to model an external system callback; it cannot establish whether or when the real extension receives that callback. The first run exposed a misplaced-space bug after a caret move. The controller now commits original marked text on the callback before selection moves, and avoids acting on synchronous callbacks during its own edits. Typing, candidate choice, English, deletion, space, a simulated callback plus caret move, and focus-loss preservation passed in the in-process host. Real keyboard extension connection, asynchronous callback ordering, cursor and selection ownership, secure fields, other hosts, memory and interruption remain unverified; do not consider this safe for production use.
