@@ -646,6 +646,10 @@ pub fn verb_form(key: &str) -> Option<String> {
     if stem.ends_with(['a', 'e', 'i', 'o', 'u']) {
         return None;
     }
+    // nakhana and najana are na + khana, jana (खानु, जानु), not commands of खन्नु or जान्नु.
+    if stem.strip_suffix('n').is_some_and(|v| matches!(typed_verb_stem(v), Some((_, false)))) {
+        return None;
+    }
     match typed_verb_stem(stem)? {
         (verb, true) => Some(format!("न{verb}")),
         _ => None,

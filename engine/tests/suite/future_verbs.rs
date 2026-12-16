@@ -91,4 +91,8 @@ fn common_words_that_look_like_these_forms_stay_first() {
     ] {
         assert_eq!(core::candidates(typed)[0], expected, "{typed}");
     }
+    // na + a vowel verb's -na form is not the command of a look-alike consonant verb.
+    for (typed, wrong) in [("nakhana", "नखन"), ("nakhaana", "नखन"), ("najana", "नजान"), ("napina", "नपिन")] {
+        assert_ne!(core::candidates(typed)[0], wrong, "{typed}");
+    }
 }
