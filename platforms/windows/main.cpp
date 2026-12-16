@@ -49,7 +49,7 @@ constexpr UINT engineMessage = WM_APP + 18;
 constexpr UINT trayMessage = WM_APP + 19;
 // Sent by a second copy of the pad: show this one instead.
 constexpr UINT showMessage = WM_APP + 20;
-constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, trayRetryTimer = 3;
+constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, rememberAppsID = 314, trayRetryTimer = 3;
 constexpr int reportID = 305, wrongWordID = 111;
 bool backgroundStart = false, trayShown = false, trayExplain = false, guidePending = false;
 int trayAttempts = 0;
@@ -215,7 +215,14 @@ void showTrayMenu(HWND window) {
     // Only All Nepali offers the choice; elsewhere the item is off and dimmed.
     const int keyboardMode=neptype::load_keyboard_mode();
     AppendMenuW(menu,MF_STRING|(nepaliDigits(keyboardMode)?MF_CHECKED:MF_UNCHECKED)|(keyboardMode==neptype::kAllNepali?0:MF_GRAYED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
+    // As in the Mac input menu: English is per app, and keeping it across restarts is opt-in.
+    const bool rememberApps=neptype::remember_apps();
+    AppendMenuW(menu,MF_STRING|(rememberApps?MF_CHECKED:MF_UNCHECKED),rememberAppsID,neptype::kRememberAppsLabel);
+    AppendMenuW(menu,MF_STRING|MF_GRAYED,0,neptype::kRememberAppsNote);
     AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    const auto shortcuts=neptype::shortcuts_hint();
+    AppendMenuW(menu,MF_STRING|MF_GRAYED,0,shortcuts.c_str());
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,quitID,L"Quit NepType");
     SetMenuDefaultItem(menu,openPadID,FALSE);
@@ -225,6 +232,7 @@ void showTrayMenu(HWND window) {
     PostMessageW(window,WM_NULL,0,0);
     DestroyMenu(menu);
     if(choice==nepaliDigitsID&&keyboardMode==neptype::kAllNepali) { neptype::save_nepali_digits(!nepaliDigits(keyboardMode)); updateDocument(nullptr); }
+    else if(choice==rememberAppsID) neptype::set_remember_apps(!rememberApps);
     else if(choice) PostMessageW(window,WM_COMMAND,choice,0);
 }
 void updateDocument(const char* choice=nullptr) {
