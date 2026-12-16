@@ -397,7 +397,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testLiteralField = false; keyboard.testEditor = ViewEditor(text); secret.removeFromSuperview(); text.becomeFirstResponder()
         }
         clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("ma"); textIs("literal_field_types_letters", "ma")
-        check("literal_disables_switch", find("Typing mode")?.isEnabled == false); check("literal_no_suggestions", find("Choose ma") == nil)
+        check("literal_disables_switch", find("Typing mode")?.isEnabled == false && mode()?.isEnabled == false && chip()?.isHidden == true); check("literal_no_suggestions", find("Choose ma") == nil)
         check("literal_hides_settings", find("Keyboard settings")?.isHidden == true); press("Keyboard settings"); check("literal_blocks_settings", keyboard.settingsPanel == nil)
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
         check("url_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .URL))
@@ -683,6 +683,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         // All Nepali
         func mode(in root: UIView = keyboard.view) -> UIButton? { descendants(root).first { $0.accessibilityIdentifier == "typing-mode" } as? UIButton }
+        func chip() -> UIButton? { descendants(keyboard.view).first { $0.accessibilityIdentifier == "typing-mode-chip" } as? UIButton }
+        func notice() -> UIButton? { descendants(keyboard.view).first { $0.accessibilityIdentifier == "mode-notice" } as? UIButton }
         func language(in root: UIView = keyboard.view) -> String? { find("Typing mode", in: root)?.accessibilityValue }
         clear(); check("mode_starts_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && !(mode()?.isHidden ?? true))
         check("mode_and_gear_shown", mode()?.isUserInteractionEnabled == true && find("Keyboard settings")?.isHidden == false)
@@ -695,6 +697,16 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         write("office"); check("mode_hidden_while_suggesting", mode()?.isHidden == true && find("Keyboard settings")?.isHidden == true)
         press("Keyboard settings"); check("settings_wait_for_the_word", keyboard.settingsPanel == nil && keyboard.testHasComposition)
         press("Space"); textIs("all_nepali_space", (session.candidates.first ?? "") + " ")
+        // While there are suggestions, the short mode name and ⇄ stay at the start of the bar (#194).
+        clear(); write("ma")
+        check("chip_shows_while_typing", chip()?.isHidden == false && chip()?.currentTitle == "ने" && chip()?.currentImage != nil && chip()?.isEnabled == true)
+        chip()?.sendActions(for: .touchUpInside); textIs("chip_keeps_the_word", "म")
+        check("chip_switches_mode", mode()?.accessibilityValue == "English" && notice()?.currentTitle == "English" && notice()?.alpha == 1)
+        let hostAutocorrection = keyboard.testAutocorrection; keyboard.testAutocorrection = .default
+        clear(); write("teh"); check("chip_in_english", chip()?.isHidden == false && chip()?.currentTitle == "EN")
+        keyboard.testAutocorrection = hostAutocorrection
+        clear(); press("Typing mode"); write("ma"); check("chip_in_nepali_en", chip()?.isHidden == false && chip()?.currentTitle == "ने+EN")
+        clear(); press("Typing mode"); check("chip_hidden_when_bar_idle", chip()?.isHidden == true && mode()?.accessibilityValue == "All Nepali")
         // The mode name steps Nepali + EN -> All Nepali -> English -> Nepali + EN.
         press("Typing mode"); check("all_nepali_to_english", language() == "English" && mode()?.accessibilityValue == "English")
         press("Typing mode"); check("english_to_nepali_en", language() == "Nepali + EN" && mode()?.accessibilityValue == "Nepali + EN")
@@ -725,10 +737,13 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func haptics() -> UISwitch? { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-haptics" } } }
         func preview(in panel: SettingsPanel?) -> UISwitch? { panel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-key-preview" } } }
         check("settings_show_mode", chosen("English"))
-        choose("All Nepali"); check("settings_change_mode", chosen("All Nepali") && !chosen("English") && mode()?.accessibilityValue == "All Nepali")
-        check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali && keyboard.settingsPanel != nil)
-        choose("Nepali + EN"); check("settings_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN")
-        check("settings_fit_narrow", fits(320)); size(380)
+        // Picking a mode goes straight back to the keys and names the new mode over them (#195).
+        choose("All Nepali"); check("settings_change_mode", keyboard.settingsPanel == nil && !grid.isHidden && mode()?.accessibilityValue == "All Nepali")
+        check("settings_mode_notice", notice()?.currentTitle == "All Nepali" && notice()?.alpha == 1 && notice()?.isUserInteractionEnabled == false)
+        check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali)
+        press("Keyboard settings"); check("settings_show_new_mode", chosen("All Nepali") && !chosen("English"))
+        choose("Nepali + EN"); check("settings_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && keyboard.settingsPanel == nil)
+        press("Keyboard settings"); check("settings_fit_narrow", fits(320)); size(380)
         press("Close settings"); check("settings_close", keyboard.settingsPanel == nil && !grid.isHidden); textIs("settings_keep_text", "ab ")
         press("Keyboard settings"); keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("literal_field_closes_settings", keyboard.settingsPanel == nil)
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
@@ -783,11 +798,11 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("Keyboard settings")
         check("settings_digits_named", digitsSwitch(in: keyboard.settingsPanel)?.accessibilityLabel == "Nepali digits (१२३)")
         check("settings_digits_default_off", digitsSwitch(in: keyboard.settingsPanel)?.isOn == false)
-        choose("All Nepali")
+        choose("All Nepali"); press("Keyboard settings")
         check("settings_digits_follow_mode", digitsSwitch(in: keyboard.settingsPanel)?.isOn == true && KeyboardViewController.savedNepaliDigits == nil)
-        choose("Nepali + EN")
+        choose("Nepali + EN"); press("Keyboard settings")
         check("settings_digits_follow_mode_back", digitsSwitch(in: keyboard.settingsPanel)?.isOn == false && KeyboardViewController.savedNepaliDigits == nil)
-        choose("All Nepali"); size(393)
+        choose("All Nepali"); press("Keyboard settings"); size(393)
         // The switch is the last row: scroll to it, as a person would, for the picture.
         if let scroll = keyboard.settingsPanel.flatMap({ descendants($0).compactMap { $0 as? UIScrollView }.first }) {
             scroll.contentOffset.y = max(0, scroll.contentSize.height - scroll.bounds.height)
@@ -812,7 +827,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         // Flipped off in All Nepali: saved, and it holds in Nepali + EN and back in All Nepali.
         clear(); press("Keyboard settings"); flipDigits(false)
         check("settings_digits_flip_saved", KeyboardViewController.savedNepaliDigits == false)
-        choose("Nepali + EN"); choose("All Nepali")
+        choose("Nepali + EN"); press("Keyboard settings"); choose("All Nepali"); press("Keyboard settings")
         check("settings_digits_choice_holds", digitsSwitch(in: keyboard.settingsPanel)?.isOn == false && KeyboardViewController.savedNepaliDigits == false)
         press("Close settings")
         clear(); press("Numbers and symbols"); check("all_nepali_digits_off", keysShow("1234567890"))
@@ -820,13 +835,13 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         // Turned back on: Nepali + EN still shows and types 0-9, and so does English.
         clear(); press("Keyboard settings"); flipDigits(true)
         check("settings_digits_on_saved", KeyboardViewController.savedNepaliDigits == true)
-        choose("Nepali + EN")
+        choose("Nepali + EN"); press("Keyboard settings")
         check("settings_digits_dimmed_in_nepali_en", digitsSwitch(in: keyboard.settingsPanel).map { !$0.isOn && !$0.isEnabled } == true)
         press("Close settings")
         clear(); press("Numbers and symbols"); check("nepali_en_digits_stay_ascii", keysShow("1234567890") && find("५") == nil)
         captureScreen("neptype-nepali-digits-nepali-en.png")
         press("5"); press("Space"); textIs("nepali_en_types_ascii_digit", "5 ")
-        clear(); press("Keyboard settings"); choose("English")
+        clear(); press("Keyboard settings"); choose("English"); press("Keyboard settings")
         check("settings_digits_dimmed_in_english", digitsSwitch(in: keyboard.settingsPanel).map { !$0.isOn && !$0.isEnabled } == true)
         press("Close settings")
         clear(); press("Numbers and symbols"); check("english_digit_keys_ascii", keysShow("1234567890"))
@@ -834,7 +849,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         let reloadedDigits = KeyboardViewController(); reloadedDigits.loadViewIfNeeded()
         find("Keyboard settings", in: reloadedDigits.view)?.sendActions(for: .touchUpInside)
         check("reloaded_digits_saved_on", KeyboardViewController.savedNepaliDigits == true && KeyboardViewController.nepaliDigits(.allNepali))
-        clear(); press("Keyboard settings"); choose("Nepali + EN"); press("Close settings")
+        clear(); press("Keyboard settings"); choose("Nepali + EN")
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
         check("digits_back_to_default", KeyboardViewController.savedNepaliDigits == nil && mode()?.accessibilityValue == "Nepali + EN")
 
