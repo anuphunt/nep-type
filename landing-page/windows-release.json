@@ -1,20 +1,23 @@
 {
-  "version": "0.1.6-preview.1",
+  "version": "0.1.7-preview.1",
   "verified": true,
-  "url": "https://github.com/anuphunt/nep-type/releases/download/windows-v0.1.6-preview.1/NepType-0.1.6-preview.1-windows-x64-setup.exe",
-  "sha256": "ecac1f4996798c24e5a0a2a91ddeba2a2f752f720287dca75bc12b842349f6d5",
-  "bytes": 210409953,
-  "sourceCommit": "3398a53adc98ccc6904ee2c7c84ca3ad36406ce3",
-  "verificationUrl": "https://github.com/anuphunt/nep-type/actions/runs/48385749212",
+  "url": "https://github.com/anuphunt/nep-type/releases/download/windows-v0.1.7-preview.1/NepType-0.1.7-preview.1-windows-x64-setup.exe",
+  "sha256": "36be54a98266463235ac4e5cfa0749af012671cf600191c48815f848c386db34",
+  "bytes": 107161416,
+  "sourceCommit": "fd5b105630fbe4c60736df0353fc7214866fb59f",
+  "verificationUrl": "https://github.com/anuphunt/nep-type/actions/runs/49719994602",
   "signing": "unsigned",
   "systemKeyboard": true,
   "dictionaryId": "77fb2c90cd99ef6687f508c965af49d794a2dfe415281249f3bbf58e7aec32d7",
   "linguisticApproval": false,
-  "published": "2026-12-09T19:50:49Z",
+  "published": "2026-12-16T04:53:12Z",
   "notes": [
-    "Setup adds NepType Nepali Keyboard to your keyboard list, so it shows up in Windows+Space.",
-    "Already installed? Open the typing pad and click Keyboard setup to add it. Your default keyboard stays the same.",
-    "If Windows doesn't add the keyboard, setup now tells you how to add it in Settings."
+    "Typing is much faster: each key is handled up to 16 times quicker, with the same suggestions.",
+    "Fix one letter inside a word and the whole word converts again.",
+    "Nepali + EN keeps everyday English words, app names and brands in English.",
+    "All Nepali writes numbers as ०–९. Turn it off with Nepali digits (१२३) in the pad's More menu or the tray menu.",
+    "Report a wrong word from the typing pad or the tray menu.",
+    "Setup explains which versions of Word the keyboard works in."
   ],
-  "edSignature": "Yz/UL8HQ2fSsYDWLmS1VmjsNjeNUJoxifRBXwaxkzDHZI1pdTecl5+8fTqtQ4d6En6CszVuJs0jERlz6ZP9kCg=="
+  "edSignature": "WSv5Xz/rE+phDRGAPU240JYh1nzdZL3vRJkFSmclr4nToVPJy+V3zAdskR2hCMsoMBwZieEvfZ2H7/+J4y7YBg=="
 }

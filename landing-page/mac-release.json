@@ -1,21 +1,25 @@
 {
-  "version": "0.1.9",
+  "version": "0.1.10",
   "minimumMacOS": "13.0",
   "architectures": [
     "arm64",
     "x86_64"
   ],
-  "url": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.9/NepType-0.1.9-macos-universal.dmg",
-  "sha256": "f59fec8050b570beaf32aaa8183aa7f9583c7728d30b3860eb8af0b6424e733c",
-  "bytes": 607144887,
-  "sourceCommit": "714755185bb5082612142ce1be5531808d4cdf2c",
-  "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.9/NepType-0.1.9-macos-universal.dmg.sha256",
-  "build": "10",
-  "published": "2026-12-09T20:22:13Z",
-  "edSignature": "zKegvLFX/Goh1988w8+ETrcrNF9EYywluf0d7ZsPrcq2qDYDbq8ssFM1hrQtndO4hzw4EjUGT+IPCXQj3pNeDA==",
+  "url": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.10/NepType-0.1.10-macos-universal.dmg",
+  "sha256": "a73a09d9239c13f7ae5ddd02f30c01e9aa8a17c5e4365a6ad88f7ff69ae90f24",
+  "bytes": 117442259,
+  "sourceCommit": "5d06d3bffb7d4ebc8c5ab61d6cd34bf21d6f65cf",
+  "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.10/NepType-0.1.10-macos-universal.dmg.sha256",
+  "build": "11",
+  "published": "2026-12-16T04:47:52Z",
+  "edSignature": "gfRg1wXuoxG4TetrVrJmya6JW8iEBvPQ9g3XWq2zp+JTWV20Q7ltioX1XiYjEISREEK6OIWj3LDQUuaSHbp+DQ==",
   "notes": [
-    "Install Keyboard no longer asks you to sign out when macOS is just slow to add the keyboard.",
-    "If the keyboard isn't in the input menu yet, NepType shows how to add it in Keyboard Settings.",
-    "Keyboard Settings now lists the keyboard as NepType Nepali, matching the instructions."
+    "Typing is much faster: each key is handled up to 16 times quicker, with the same suggestions.",
+    "Return keeps the Nepali word on screen, including Command-Return to send.",
+    "Fix one letter inside a word and the whole word converts again.",
+    "Nepali + EN keeps everyday English words, app names and brands in English.",
+    "All Nepali writes numbers as ०–९. Turn it off with Nepali digits (१२३) in the input menu.",
+    "Report a wrong word from the input menu or the typing pad.",
+    "The input menu has a clearer NepType icon."
   ]
 }
