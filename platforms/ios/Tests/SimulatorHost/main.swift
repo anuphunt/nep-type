@@ -838,6 +838,69 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
         check("digits_back_to_default", KeyboardViewController.savedNepaliDigits == nil && mode()?.accessibilityValue == "Nepali + EN")
 
+        // Direct Nepali layouts: select via the real settings control, then type in UITextView.
+        func chooseLayout(_ layout: NepaliKeyLayout) {
+            let picker = keyboard.settingsPanel.flatMap {
+                descendants($0).compactMap { $0 as? UISegmentedControl }
+                    .first { $0.accessibilityIdentifier == "keyboard-nepali-layout" }
+            }
+            check("layout_picker_\(layout.rawValue)", picker != nil)
+            picker?.selectedSegmentIndex = NepaliKeyLayout.allCases.firstIndex(of: layout)!
+            picker?.sendActions(for: .valueChanged)
+        }
+        clear()
+        check("layout_defaults_to_roman", KeyboardViewController.savedNepaliLayout == .roman)
+        press("Keyboard settings"); chooseLayout(.phonetic); press("Close settings")
+        check("phonetic_is_active", mode()?.accessibilityValue == "Phonetic" && fits(320))
+        size(380)
+        check("phonetic_uses_its_key_positions", find("ट") != nil && find("q") == nil)
+        for key in ["न", "म", "स", "◌्", "त", "◌े"] { tap(key) }
+        textIs("phonetic_types_namaste_directly", "नमस्ते")
+        check("direct_typing_does_not_start_a_composition", !keyboard.testHasComposition && mode()?.isHidden == false)
+        press("Space")
+        press("Shift"); press("आ"); press("न")
+        textIs("phonetic_shift_is_one_shot", "नमस्ते आन")
+        press("Return"); textIs("direct_return", "नमस्ते आन\n")
+        press("Delete"); textIs("direct_delete", "नमस्ते आन")
+        clear(); press("Shift")
+        size(380)
+        let shiftedTap = down("आ"), nextTap = down("ण")
+        up(shiftedTap); up(nextTap)
+        textIs("direct_one_shot_shift_handles_overlapping_taps", "आन")
+
+        press("Typing mode")
+        check("direct_mode_can_switch_to_english", mode()?.accessibilityValue == "English" && find("q") != nil)
+        press("Typing mode")
+        check("direct_mode_returns_from_english", mode()?.accessibilityValue == "Phonetic")
+        press("Keyboard settings"); chooseLayout(.traditional); press("Close settings")
+        clear()
+        check("traditional_is_active", mode()?.accessibilityValue == "Traditional" && fits(320))
+        size(380)
+        check("traditional_uses_different_positions", find("ट") == nil && find("ध") != nil)
+        for key in ["न", "◌े", "प", "◌ा", "ल"] { tap(key) }
+        textIs("traditional_types_nepal_directly", "नेपाल")
+        press("Numbers and symbols"); press("इ"); press("1")
+        textIs("traditional_additional_letters_and_digits", "नेपालइ1")
+        press("More symbols"); press("Punctuation"); press(":")
+        textIs("direct_layout_keeps_ordinary_punctuation", "नेपालइ1:")
+        press("Letters")
+        let staleNepaliKey = find("क")
+        keyboard.testLiteralField = true
+        staleNepaliKey?.sendActions(for: .touchUpInside)
+        keyboard.textDidChange(nil)
+        check("literal_field_forces_latin_despite_direct_layout", find("q") != nil && find("क") == nil)
+        press("q"); textIs("literal_field_rejects_stale_nepali_key", "नेपालइ1:q")
+        keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+        check("direct_layout_returns_after_literal_field", find("क") != nil && find("q") == nil)
+        let reloadedLayout = KeyboardViewController()
+        reloadedLayout.testLiteralField = false
+        reloadedLayout.loadViewIfNeeded()
+        check("direct_layout_survives_keyboard_reload", find("क", in: reloadedLayout.view) != nil)
+
+        clear(); press("Keyboard settings"); chooseLayout(.roman); press("Close settings")
+        write("namaste"); press("Space")
+        textIs("roman_transliteration_still_works_after_direct_layout", "नमस्ते ")
+
         // Haptics: every press taps once with Full Access and the switch on, and typing is the same without.
         clear(); size(393)
         let tapSuite = "app.neptype.simulatorhost.taps", tapDefaults = UserDefaults(suiteName: tapSuite)!

@@ -7,6 +7,7 @@ final class SettingsPanel: UIView {
 
     var onPress: () -> Void = {}
     var onLanguage: (TypingLanguage) -> Void = { _ in }
+    var onNepaliLayout: (NepaliKeyLayout) -> Void = { _ in }
     var onHaptics: (Bool) -> Void = { _ in }
     var onKeyPreview: (Bool) -> Void = { _ in }
     var onNepaliDigits: (Bool) -> Void = { _ in }
@@ -18,7 +19,8 @@ final class SettingsPanel: UIView {
     private let nepaliDigitsOn: (TypingLanguage) -> Bool
     private var digits: UISwitch?
 
-    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: @escaping (TypingLanguage) -> Bool) {
+    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: @escaping (TypingLanguage) -> Bool,
+         nepaliLayout: NepaliKeyLayout) {
         self.language = language
         nepaliDigitsOn = nepaliDigits
         super.init(frame: .zero)
@@ -49,6 +51,9 @@ final class SettingsPanel: UIView {
         }
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(digitsRow())
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        content.addArrangedSubview(label("Nepali layout", size: 13, color: KeyboardColors.secondaryText))
+        content.addArrangedSubview(layoutPicker(nepaliLayout))
         let scroll = UIScrollView()
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.hideEdgeBlur()
@@ -109,6 +114,22 @@ final class SettingsPanel: UIView {
         showMode()
         return row
     }
+    private func layoutPicker(_ layout: NepaliKeyLayout) -> UIView {
+        let choices = NepaliKeyLayout.allCases
+        let picker = UISegmentedControl(items: choices.map(\.title))
+        picker.accessibilityIdentifier = "keyboard-nepali-layout"
+        picker.accessibilityLabel = "Nepali layout"
+        picker.accessibilityHint = "Applies when typing Nepali. Phonetic and Traditional type Nepali letters directly."
+        picker.selectedSegmentIndex = choices.firstIndex(of: layout) ?? 0
+        picker.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        picker.addAction(UIAction { [weak self, weak picker] _ in
+            guard let index = picker?.selectedSegmentIndex, choices.indices.contains(index) else { return }
+            self?.onPress()
+            self?.onNepaliLayout(choices[index])
+        }, for: .valueChanged)
+        return picker
+    }
+
     private func choose(_ mode: TypingLanguage) {
         guard mode != language else { return }
         language = mode
