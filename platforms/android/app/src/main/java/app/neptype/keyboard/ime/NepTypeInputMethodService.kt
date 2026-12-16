@@ -587,7 +587,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (emojiPanel != null || literalField) return
         hideAllSuggestions()
         view.cancelTouches()
-        val panel = EmojiPanel(this, palette, EmojiMemory(prefs), { insertEmoji(it) }, { hideEmoji() }, { startDeleting() }, { stopDeleting() })
+        val panel = EmojiPanel(this, palette, EmojiMemory(prefs), { insertEmoji(it) }, { hideEmoji() }, ::onDeleteDown, ::onDeleteUp)
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
         view.keysHidden = true
         view.barHidden = true
