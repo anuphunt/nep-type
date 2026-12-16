@@ -67,8 +67,9 @@ fn several_alternatives_are_offered() {
 
 #[test]
 fn clean_readings_win_when_the_inventory_lacks_the_word() {
-    // None of these everyday words is in the bundled inventory.
-    for (roman, nepali) in [("saat", "सात"), ("momo", "मोमो"), ("kukur", "कुकुर"), ("garne", "गर्ने"), ("bujhnu", "बुझ्नु")] {
+    // None of these everyday words is in the bundled inventory. (momo left this list when it
+    // got its own spelling, मःमः, in issue 177.)
+    for (roman, nepali) in [("saat", "सात"), ("kukur", "कुकुर"), ("garne", "गर्ने"), ("bujhnu", "बुझ्नु")] {
         assert_eq!(first(roman), nepali, "{roman}");
     }
 }

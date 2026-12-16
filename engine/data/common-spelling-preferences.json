@@ -5380,6 +5380,10 @@
     "vali": [
       "वाली",
       "वली"
+    ],
+    "momo": [
+      "मःमः",
+      "मोमो"
     ]
   },
   "additional_provenance": {
@@ -5391,6 +5395,7 @@
     "issues-8-9-2026-12-07": "Spellings reported in GitHub issues 8 and 9: buda/budo/budi as बुढा/बुढो/बुढी (बुँदा kept second), vidhalaya and its variants as विद्यालय instead of the misspelling विधालय, chat shorthand tmi/tmle/tmro/tmlai, vai for भाइ, xas for छस् and taile for तैँले (ताईले had gone first). Checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader.",
     "issue-112": "Nepali words that are also English words go first unless the sentence is English: pet, kin, nun, dine, re, chin, pat, tan, hare, mama and ram. Decided by the maintainer on 2026-12-13. Names that had lost their final आ, also decided by the maintainer: sita, gita, mina, nita, kamala, bimala, nirmala, sabita, asmita, dipa and rupa.",
     "everyday-2026-12-08": "Everyday words whose formal look-alike had gone first because Nepali Wikipedia uses it more: saman as सामान (समान second), dhan as धान, bani as बानी, janch as जाँच (जान्छ second), sarak as सडक, kulo as कुलो, joro and jaro as ज्वरो. Every use in evaluation/realtext and the Nepalipi long sentences has the first meaning. Checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader.",
-    "wala-2026-12-13": "wali and vali as वाली (घर वाली), which had come out as the rarer वली, kept second. Follows user feedback that वाला could not be typed alone. Awaiting review by a Nepali reader."
+    "wala-2026-12-13": "wali and vali as वाली (घर वाली), which had come out as the rarer वली, kept second. Follows user feedback that वाला could not be typed alone. Awaiting review by a Nepali reader.",
+    "issue-177": "momo as मःमः, the usual spelling of the food, reported in GitHub issue 177 and again from the Mac; मोमो kept second. Awaiting review by a Nepali reader."
   }
 }
