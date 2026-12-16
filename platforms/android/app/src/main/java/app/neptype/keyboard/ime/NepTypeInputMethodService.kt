@@ -252,8 +252,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun buildKeys() {
         fun character(value: String, size: Float) = Key(value, Key.Kind.CHARACTER, value).also { it.textSize = size }
         fun rows(page: Page, rows: List<String>): List<List<Key>> = rows.mapIndexed { index, chars ->
-            // Gboard's letter size, in Roboto.
-            val keys = ArrayList(chars.map { character(it.toString(), if (page == Page.LETTERS) 28f else 24f) })
+            // Gboard's letter size, in Roboto: smaller on the letter pages so capital letters clear the digit hints.
+            val keys = ArrayList(chars.map { character(it.toString(), if (page == Page.LETTERS) 22f else 24f) })
             if (index != 2) return@mapIndexed keys
             val leading = when (page) {
                 Page.LETTERS -> Key("", Key.Kind.IMMEDIATE, "Shift", "shift").also { it.icon = Icon.SHIFT; it.iconSize = 28f; shiftKey = it }
@@ -273,8 +273,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // Built once; shown above the letters only while the setting is on.
         numberRow = "1234567890".map { character(it.toString(), 24f) }
         numbersKey = Key("?123", Key.Kind.IMMEDIATE, "Numbers and symbols", "numbers").also { it.textSize = 18f; it.style = Key.Style.PAGE }
-        commaKey = Key(",", Key.Kind.CHARACTER, "Comma", "comma").also { it.style = Key.Style.FUNCTION; it.textSize = 28f }
-        stopKey = Key(".", Key.Kind.CHARACTER, "Full stop", "stop").also { it.style = Key.Style.FUNCTION; it.textSize = 28f }
+        commaKey = Key(",", Key.Kind.CHARACTER, "Comma", "comma").also { it.style = Key.Style.FUNCTION; it.textSize = 24f }
+        stopKey = Key(".", Key.Kind.CHARACTER, "Full stop", "stop").also { it.style = Key.Style.FUNCTION; it.textSize = 24f }
         emojiKey = Key("", Key.Kind.COMMAND, "Emoji", "emoji").also { it.icon = Icon.SMILE; it.iconSize = 26f }
         actionKey = Key("", Key.Kind.COMMAND, "Return", "return").also { it.icon = Icon.RETURN; it.iconSize = 26f; it.style = Key.Style.ACTION }
     }
