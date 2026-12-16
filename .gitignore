@@ -78,3 +78,6 @@ evaluation/nepalipi/benchmark-v1.1.0/ISSUE_DRAFT.md
 launch-video/
 # Finder/iCloud duplicate copies such as "Analytics 2.xcconfig"
 * 2.*
+
+# Private analytics dashboards (kept local, never shared)
+.neptype-analytics/
