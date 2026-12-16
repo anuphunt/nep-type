@@ -1,0 +1,78 @@
+# Batch 9: more verb forms typed the chat way. Same columns and rules as sentences.tsv.
+# negative: na + verb (najau, nabhana) and the -ena/-dina/-daina past and present
+# polite: -nus/-nuhos commands (basnus, garnuhos)
+# command: familiar commands (aau, kha, jau)
+# while: -dai/-dae and -da/-uda (gardai, gardae, jadai, aauda)
+# x: x typed for छ (xa, xaina, garxu, janxau), as the Nepalgo transliteration article
+#   describes; malae for मलाई (ae for ई) is listed here too
+# joined: -era, -eko and the habitual -thyo (khayera, gayeko, aaunthyo)
+# control: words that look like these forms but are not verbs (nadi, naya, nau, dhanus,
+#   manxe, sadhai, dai, bhanda), so a rule that grabs them shows up as a loss
+#
+# Added 2026-12-08, before any engine change for these forms, and not yet checked by a
+# Nepali reader. Spellings that Nepali text writes two ways (आऊ/आउ, गर्नुस्/गर्नुहोस्,
+# जाँदै/जादै) are all accepted.
+negative	ma aaja kaam nagarne	म आज काम नगर्ने
+negative	bhat chiso bhayo nakhau	भात चिसो भयो नखाऊ/नखाउ
+negative	rati bahira najau	राति बाहिर नजाऊ/नजाउ
+negative	jhuto nabola	झूटो/झुटो नबोल
+negative	yo kura kasailai nabhana	यो कुरा कसैलाई नभन
+negative	paisa nadeu	पैसा नदेऊ/नदेउ
+negative	usle khana khayena	उसले खाना खाएन
+negative	hijo ma bajar gayina	हिजो म बजार गइनँ/गइन
+negative	bhai aaja aayena	भाइ आज आएन
+negative	timi kina bolenau	तिमी किन बोलेनौ
+negative	ma tyo kitab padhdina	म त्यो किताब पढ्दिनँ/पढ्दिन
+negative	u ahile aaudaina	ऊ/उ अहिले आउँदैन/आउदैन
+negative	aaja pani pardaina	आज पानी पर्दैन
+polite	yaha basnus	यहाँ बस्नुस्/बस्नुहोस्/बस्नुस
+polite	chiya khanus	चिया खानुस्/खानुहोस्/खानुस
+polite	bholi feri aaunus	भोलि फेरि आउनुस्/आउनुहोस्/आउनुस
+polite	ekchin parkhanus	एकछिन पर्खनुस्/पर्खनुहोस्/पर्खनुस
+polite	yo kagaj hernuhos	यो कागज हेर्नुहोस्/हेर्नुस्
+polite	malai phone garnus	मलाई phone/फोन गर्नुस्/गर्नुहोस्/गर्नुस
+polite	bistarai bolnus	बिस्तारै बोल्नुस्/बोल्नुहोस्/बोल्नुस
+polite	kripaya dhoka banda garnuhos	कृपया ढोका बन्द गर्नुहोस्/गर्नुस्
+polite	mero kura sunnus	मेरो कुरा सुन्नुस्/सुन्नुहोस्/सुन्नुस
+polite	tapai pani janus	तपाईं/तपाई पनि जानुस्/जानुहोस्/जानुस
+polite	tyaso nagarnus hai	त्यसो नगर्नुस्/नगर्नुहोस्/नगर्नुस है
+command	chito aau	छिटो आऊ/आउ
+command	bhat kha	भात खा
+command	yaha basa	यहाँ बस
+command	aba ghar jau	अब घर जाऊ/जाउ
+command	kitab padha	किताब पढ
+command	dhoka khola	ढोका खोल
+command	chiso pani deu	चिसो पानी देऊ/देउ
+while	ma ghar jadai chhu	म घर जाँदै/जादै छु
+while	u khana khadai thiyo	ऊ/उ खाना खाँदै/खादै थियो
+while	kaam gardae chhu	काम गर्दै छु
+while	bahini gaudai chhe	बहिनी गाउँदै/गाउदै छे
+while	ma padhdai chhu	म पढ्दै छु
+while	ghar aauda pani paryo	घर आउँदा/आउदा पानी पर्‍यो
+while	khana khada kura garnu hudaina	खाना खाँदा/खादा कुरा गर्नु हुँदैन/हुदैन
+x	k xa khabar	के छ खबर
+x	malai thaha xaina	मलाई थाहा छैन
+x	ma bholi aauxu	म भोलि आउँछु/आउछु
+x	u dherai ramro gauxa	ऊ/उ धेरै राम्रो गाउँछ/गाउछ
+x	ma ahile khanxu	म अहिले खान्छु
+x	timi kaha janxau	तिमी कहाँ जान्छौ
+x	ma thik xu	म ठीक/ठिक छु
+x	sabai ramro xa	सबै राम्रो छ
+x	usle kaam garxa	उसले काम गर्छ
+x	malae bhok lagyo	मलाई भोक लाग्यो
+joined	khana khayera aau	खाना खाएर आऊ/आउ
+joined	kaam garera aaye	काम गरेर आएँ/आए
+joined	ma hijo gayeko thiye	म हिजो गएको थिएँ/थिए
+joined	maile bhat khaeko chhu	मैले भात खाएको छु
+joined	pahile u yaha aaunthyo	पहिले ऊ/उ यहाँ आउँथ्यो/आउथ्यो
+joined	ma sano huda dherai khelthe	म सानो हुँदा/हुदा धेरै खेल्थेँ/खेल्थे
+joined	u roj padhthyo	ऊ/उ रोज पढ्थ्यो
+control	nadi ko pani chiso chha	नदी को पानी चिसो छ
+control	naya ghar ramro chha	नयाँ/नया घर राम्रो छ
+control	nau baje aau	नौ बजे आऊ/आउ
+control	yo saman nakkali ho	यो सामान नक्कली हो
+control	usle dhanus tanyo	उसले धनुष तान्यो
+control	u ramro manxe ho	ऊ/उ राम्रो मान्छे हो
+control	ma sadhai khusi chhu	म सधैं/सधैँ खुसी छु
+control	mero dai aayo	मेरो दाइ आयो
+control	yo bhanda ramro	यो भन्दा राम्रो
