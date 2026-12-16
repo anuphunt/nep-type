@@ -47,12 +47,26 @@ public struct Composer: Sendable {
         let r=RustEngine.query(["op":"composer","actions":[action],"deferRender":true], composer:box.handle)
         cached=RustEngine.encode(r)
     }
-    public mutating func setSource(_ value: String) { change(["op":"source","text":value]) }
+    /// Where the engine moved the caret, when an edit moved it.
+    private var movedCaret: Int? { response["caret"] as? Int }
+    /// The text after a key. A mark typed right after the space a choice added
+    /// takes that space's place, and the engine then gives the text and caret.
+    @discardableResult
+    public mutating func setSource(_ value: String, caret: Int? = nil) -> Int? {
+        change(caret.map { ["op":"source","text":value,"caret":$0] } ?? ["op":"source","text":value])
+        return movedCaret
+    }
     public mutating func setLanguage(_ value: TypingLanguage) { change(["op":"mode","mode":RustEngine.mode(value)]) }
+    /// A choice only adds a space when the caret is at the end of the word; the
+    /// caret it returns goes after that space.
+    @discardableResult
+    public mutating func choose(_ candidate: String, for token: WordToken, caret: Int? = nil) -> Int? {
+        change(caret.map { ["op":"choose","token":RustEngine.token(token),"value":candidate,"caret":$0] } ?? ["op":"choose","token":RustEngine.token(token),"value":candidate])
+        return movedCaret
+    }
     /// Writes numbers in the output with ०–९. A view setting: undo leaves it alone.
     public mutating func setNepaliDigits(_ on: Bool) { change(["op":"nepaliDigits","on":on]); nepaliDigits = on }
     public private(set) var nepaliDigits = false
-    public mutating func choose(_ candidate: String, for token: WordToken) { change(["op":"choose","token":RustEngine.token(token),"value":candidate]) }
     public mutating func undo() { change(["op":"undo"]) }
     public mutating func redo() { change(["op":"redo"]) }
     public mutating func setPreferredSpellings(_ values: [String:String]) {

@@ -5,6 +5,7 @@
 mod accept_completion;
 mod common_words;
 mod completions;
+mod composer_space;
 mod context_words;
 mod dictionary;
 mod digit_keys;

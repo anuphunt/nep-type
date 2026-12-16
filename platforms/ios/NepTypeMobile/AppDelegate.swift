@@ -492,9 +492,19 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         textEdited()
         if !input.text.isEmpty { AppAnalytics.shared.usedPad(mode: analyticsMode) }
         countFinishedWord()
-        composer.setSource(input.text)
+        let caret = composer.setSource(input.text, caret: input.selectedRange.location)
+        showRewrittenPadText(caret)
         scheduleDraftSave()
         refresh()
+    }
+    /// The engine rewrites the text when a mark takes the place of a chosen word's
+    /// space; the field then shows its text, with the caret the engine gives.
+    private func showRewrittenPadText(_ caret: Int?) {
+        guard composer.state.source != input.text else { return }
+        syncing = true
+        input.text = composer.state.source
+        input.selectedRange = NSRange(location: min(caret ?? input.selectedRange.location, (input.text as NSString).length), length: 0)
+        syncing = false
     }
     /// One count when a space or punctuation mark is typed straight after a letter.
     private func countFinishedWord() {
@@ -581,7 +591,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                         button.addAction(UIAction { [weak self] _ in
                             guard let self, self.generation == current, self.composer.state.source == snapshot.state.source else { return }
                             self.stillWorking()
-                            self.composer.choose(value, for: token)
+                            let caret = self.composer.choose(value, for: token, caret: self.input.selectedRange.location)
+                            self.showRewrittenPadText(caret)
                             self.experience.remember(token.text, value: value, candidates: baseChoices + [token.text])
                             self.composer.setPreferredSpellings(self.experience.spellings)
                             self.scheduleDraftSave()

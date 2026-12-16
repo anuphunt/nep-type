@@ -84,13 +84,14 @@ struct State {
     ComPtr<ITfSource> source;
     DWORD edit_sink_cookie = TF_INVALID_COOKIE;
     bool terminated = false, disabled = false, editing = false, retired = false, literal_tail = false;
+    std::optional<AutomaticSpace> automatic_space; // the space a pick wrote, until the next key or a caret move
     std::optional<StopChoice> stop; // । and . are on screen for the full stop just written
     bool text_follows = false; // more text on the line after the word being typed or joined
     // The number being typed stays 0-9: it follows letters (covid|19) or sits inside `code`.
     bool literal_number = false;
     void reset() {
         adapter = CandidateAdapter(next_session.fetch_add(1));
-        policy.reset(); text_follows = false; stop.reset(); literal_number = false;
+        policy.reset(); text_follows = false; stop.reset(); automatic_space.reset(); literal_number = false;
         terminated = false;
     }
 };
@@ -207,6 +208,8 @@ public:
         auto state = found->second;
         // The caret or the text may have moved away from the full stop just written.
         if (state->stop && !at_stop(*state, cookie)) { state->stop.reset(); window_.hide(); }
+        // A click or an edit elsewhere: a space before the caret is now the user's own.
+        if (state->automatic_space && !at_automatic_space(*state, cookie)) state->automatic_space.reset();
         if (state->host.active() && (!state->host.can_edit(cookie) || !allows_conversion(context, cookie))) {
             // Mouse selection or an external edit invalidates candidate UI
             // immediately, before another key can select an obsolete choice.
@@ -225,7 +228,10 @@ public:
         // candidate/mode state. Field/ownership checks happen under a cookie.
         const bool tail = found != states_.end() && found->second->literal_tail;
         const bool stop = found != states_.end() && found->second->stop;
-        *eaten = value.mode() || (mode_ != 1 && value.text) || composing || tail || stop;
+        // A space key after a pick is the space the pick already wrote.
+        const bool automatic = found != states_.end() &&
+            space_already_written(found->second->automatic_space.has_value(), key == VK_SPACE, value.shortcut());
+        *eaten = value.mode() || (mode_ != 1 && value.text) || composing || tail || stop || automatic;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnKeyDown(ITfContext* context, WPARAM key, LPARAM flags, BOOL* eaten) override {
@@ -294,11 +300,22 @@ public:
                 const auto roman = composition.original();
                 std::optional<std::u16string> joined;
                 // Space is not added again when a corrected word already has text after it.
+                bool spaced = false, picked = false;
                 const auto choose = [&](std::size_t index, bool space, bool passes) {
                     joined = state->policy.joins(index);
                     const bool add = space && !((tail > 0 || joined) && state->text_follows);
+                    spaced = add;
                     return state->policy.choose(index, add, passes);
                 };
+                // The space a pick wrote is here until this key; a mark takes its place.
+                const bool automatic = state->automatic_space && at_automatic_space(*state, cookie);
+                state->automatic_space.reset();
+                if (automatic && !value.shortcut() && value.text != u'.') {
+                    if (const auto mark = mark_after_space(automatic, value.text)) {
+                        if (write_stop(*state, cookie, u" ", *mark)) { consumed = true; return S_OK; }
+                        if (state->disabled) { consumed = true; return E_FAIL; }
+                    }
+                }
                 if (!composing && value.text == u'.') {
                     if (const auto stop = full_stop(*state, cookie)) {
                         if (write_stop(*state, cookie, stop->replaced_space ? u" " : u"", stop->mark())) {
@@ -306,12 +323,16 @@ public:
                         }
                         if (state->disabled) { consumed = true; return E_FAIL; }
                     }
+                    // The space a pick wrote becomes the full stop typed after it.
+                    if (automatic && write_stop(*state, cookie, u" ", u".")) { consumed = true; return S_OK; }
+                    if (state->disabled) { consumed = true; return E_FAIL; }
                 }
                 if (composing && value.choice() >= 0) {
                     const auto total = state->adapter.candidates().size();
                     const auto index = window_.choice_for_row(total, static_cast<std::size_t>(value.choice()));
                     if (index >= total) { consumed = true; return S_OK; }
-                    intent = choose(index, false, false);
+                    // Mid-line the space after the word is already there.
+                    intent = choose(index, pick_writes_space(state->text_follows), false); picked = true;
                     if (intent.kind == Kind::Block) return S_OK;
                 } else if (composing && !value.shortcut() && (key == VK_NEXT || key == VK_PRIOR)) {
                     window_.expand(key == VK_NEXT);
@@ -329,6 +350,9 @@ public:
                     intent = choose(state->policy.selected(), true, false);
                 } else if (composing && !value.shortcut() && (key == VK_RETURN || key == VK_TAB)) {
                     intent = choose(state->policy.selected(), false, true); forward = true;
+                } else if (!composing && space_already_written(automatic, key == VK_SPACE, value.shortcut())) {
+                    // The pick already wrote this space.
+                    consumed = true; return S_OK;
                 } else if (value.text && tail > 0 && !letter) {
                     // Punctuation inside a corrected word finishes it, then goes in after it.
                     intent = choose(state->policy.selected(), false, true); forward = true;
@@ -373,6 +397,12 @@ public:
                 if (intent.kind == Kind::Commit && !joined) remember(roman, chosen);
                 if (intent.kind == Kind::Commit || state->adapter.composition().original().empty()) {
                     state->host.finish(cookie); state->reset(); window_.hide();
+                    // The next mark takes the place of the space this pick wrote.
+                    if (spaced && picked && !joined && !forward) {
+                        AutomaticSpace written;
+                        if (state->host.around(cookie, written.before, written.after) && written.at(written.before, written.after))
+                            state->automatic_space = std::move(written);
+                    }
                 } else {
                     // A new word reads the setting again, so a change in the tray or pad applies at once.
                     if (!composing) load_digits();
@@ -460,8 +490,10 @@ private:
             state.text_follows = false;
             if (!state.host.around(cookie, before, after)) return std::nullopt;
             auto word = keyboard_touched(*engine_, before, after, typed_roman_);
-            if (word && after.size() > word->after.size()) {
-                const auto next = after[word->after.size()];
+            // A new word has nothing of its own after the caret.
+            const auto end = word ? word->after.size() : 0;
+            if (after.size() > end) {
+                const auto next = after[end];
                 state.text_follows = next != u'\n' && next != u'\r' && next != 0x2028 && next != 0x2029;
             }
             return word;
@@ -499,6 +531,11 @@ private:
         }
         state.terminated = false; // this composition was ours to end
         return written;
+    }
+    // Whether the caret still sits right after the space the last pick wrote.
+    static bool at_automatic_space(const State& state, TfEditCookie cookie) {
+        std::u16string before, after;
+        return state.automatic_space && state.host.around(cookie, before, after) && state.automatic_space->at(before, after);
     }
     static bool at_stop(const State& state, TfEditCookie cookie) {
         std::u16string before, after;

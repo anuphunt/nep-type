@@ -2576,6 +2576,9 @@ pub struct Composer {
     pub future: Vec<Snapshot>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub preferred_spellings: HashMap<String, String>,
+    /// The UTF-16 index of the space a choice added, until the next edit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automatic_space: Option<usize>,
     /// Write 0–9 as ०–९ in the rendered text. A view setting, so undo leaves it alone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub nepali_digits: bool,
@@ -2636,11 +2639,58 @@ impl Composer {
         }
         self.future.clear();
     }
-    pub fn set_source(&mut self, value: String) {
+    /// The text after a key. A mark typed right after the space a choice added
+    /// takes that space's place, and a space typed there is the one it already
+    /// wrote. Returns the index of the space the key removed.
+    pub fn set_source(&mut self, value: String) -> Option<usize> {
         if self.current.source == value {
-            return;
+            return None;
+        }
+        let automatic = self.automatic_space.take();
+        if let Some(space) = automatic {
+            if let Some(text) = self.mark_after_space(&value, space) {
+                self.checkpoint();
+                self.replace_source(text);
+                return Some(space);
+            }
+            if self.space_after_space(&value, space) {
+                return Some(space);
+            }
         }
         self.checkpoint();
+        self.replace_source(value);
+        None
+    }
+    /// The text with the space at `space` replaced by the mark typed after it,
+    /// when the key only added that one char right after the space.
+    fn mark_after_space(&self, value: &str, space: usize) -> Option<String> {
+        let current = &self.current.source;
+        let at = byte_at(current, space);
+        if current[at..].chars().next() != Some(' ') {
+            return None;
+        }
+        let after = at + 1;
+        let tail = value.strip_prefix(&current[..after])?;
+        let mark = tail.chars().next().filter(|mark| replaces_space(*mark))?;
+        if tail[mark.len_utf8()..] != current[after..] {
+            return None;
+        }
+        Some(format!("{}{mark}{}", &current[..at], &current[after..]))
+    }
+    /// Whether the key only added one space right after the space at `space`.
+    fn space_after_space(&self, value: &str, space: usize) -> bool {
+        let current = &self.current.source;
+        let at = byte_at(current, space);
+        if current[at..].chars().next() != Some(' ') {
+            return false;
+        }
+        let after = at + 1;
+        value
+            .strip_prefix(&current[..after])
+            .is_some_and(|rest| rest == format!(" {}", &current[after..]))
+    }
+    /// The text after a change, with choices and spellings moved with their words.
+    fn replace_source(&mut self, value: String) {
         self.current.applied_spellings = self.spellings_after_edit(&value);
         self.current.overrides =
             retain_choices(&self.current.source, &value, &self.current.overrides);
@@ -2698,29 +2748,71 @@ impl Composer {
         }
     }
     pub fn choose(&mut self, token: &Token, value: String) {
+        self.choose_at(token, value, None);
+    }
+    /// Picks `value` for `token`. With the caret at the end of the word and the
+    /// word ending the text or a line, the word's space arrives in the same undo
+    /// step. Returns the caret after that space.
+    pub fn choose_at(&mut self, token: &Token, value: String, caret: Option<usize>) -> Option<usize> {
+        self.automatic_space = None;
         if self.current.mode == 1
             || token.literal
             || !tokens(&self.current.source).contains(token)
             || !candidates(&token.text).contains(&value)
             || self.current.overrides.get(&token.start) == Some(&value)
         {
-            return;
+            return None;
         }
+        let space = caret
+            .filter(|caret| *caret == token.end && ends_word(&self.current.source, token.end))
+            .map(|_| token.end);
         self.checkpoint();
+        if let Some(at) = space {
+            let at = byte_at(&self.current.source, at);
+            let mut text = self.current.source.clone();
+            text.insert(at, ' ');
+            self.replace_source(text);
+        }
         self.current.overrides.insert(token.start, value);
+        self.automatic_space = space;
+        space.map(|at| at + 1)
     }
     pub fn undo(&mut self) {
+        self.automatic_space = None;
         if let Some(state) = self.past.pop() {
             self.future.push(self.current.clone());
             self.current = state;
         }
     }
     pub fn redo(&mut self) {
+        self.automatic_space = None;
         if let Some(state) = self.future.pop() {
             self.past.push(self.current.clone());
             self.current = state;
         }
     }
+}
+/// The byte offset of a UTF-16 index, clamped to the end of the text.
+pub fn byte_at(text: &str, index: usize) -> usize {
+    let mut units = 0;
+    for (byte, ch) in text.char_indices() {
+        if units >= index {
+            return byte;
+        }
+        units += ch.len_utf16();
+    }
+    text.len()
+}
+/// A finished word takes a space only at the end of the text or before a new line.
+fn ends_word(source: &str, index: usize) -> bool {
+    matches!(
+        source[byte_at(source, index)..].chars().next(),
+        None | Some('\n' | '\r')
+    )
+}
+/// A mark typed after a finished word takes the place of its space.
+fn replaces_space(mark: char) -> bool {
+    matches!(mark, '.' | ',' | '?' | '!' | ';' | ':' | ')' | '।')
 }
 fn edit_boundaries(old: &str, new: &str) -> (usize, usize, usize) {
     let a: Vec<u16> = old.encode_utf16().collect();

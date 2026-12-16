@@ -18,6 +18,39 @@ int main(int argc, char** argv) {
         try { keyboard_utf16(bad); } catch (...) { rejected = true; }
         assert(rejected);
     }
+    // A mark typed right after a pick takes the place of the space it wrote.
+    assert(takes_space(u'.') && takes_space(u',') && takes_space(u'?') && takes_space(u'!'));
+    assert(takes_space(u';') && takes_space(u':') && takes_space(u')') && takes_space(u'\u0964'));
+    assert(!takes_space(u'a') && !takes_space(u' ') && !takes_space(u'('));
+    auto mark = mark_after_space(true, u'.'); assert(mark && *mark == std::u16string(u"."));
+    mark = mark_after_space(true, u'\u0964'); assert(mark && *mark == std::u16string(u"\u0964"));
+    mark = mark_after_space(true, u')'); assert(mark && *mark == std::u16string(u")"));
+    assert(!mark_after_space(false, u'.') && !mark_after_space(true, u' '));
+    // A pick writes its space only at the end of a line: `ram| shyam` keeps one space.
+    assert(pick_writes_space(false) && !pick_writes_space(true));
+    // Only a plain Space is the one the pick already wrote; Ctrl+Space is not swallowed.
+    assert(space_already_written(true, true, false));
+    assert(!space_already_written(true, true, true) && !space_already_written(false, true, false) && !space_already_written(true, false, false));
+    // The pick's space is the one before the caret only while nothing moved.
+    const AutomaticSpace written{u"ma राम ", u""};
+    assert(written.at(u"ma राम ", u""));
+    // A click into `hello |world`: the space before the caret is the user's own.
+    assert(!written.at(u"hello ", u"world"));
+    assert(!written.at(u"ma राम ", u"x") && !written.at(u"ma राम", u""));
+    const AutomaticSpace empty{u"", u""}, unspaced{u"ram", u""};
+    assert(!empty.at(u"", u"") && !unspaced.at(u"ram", u""));
+    // A pick at the end of the word writes one space, in the same commit.
+    CandidateAdapter picked(2);
+    KeyboardSession choosing(picked, [](const std::u16string& word, int mode) {
+        return word == u"pani" && mode == 0 ? std::vector<std::u16string>{u"पनि", u"पानी"} : std::vector<std::u16string>{};
+    });
+    type(picked, u"pani"); assert(choosing.refresh(0));
+    auto pick = choosing.choose(2, true);
+    assert(pick.kind == Kind::Commit && pick.text == u"पानी " && !pick.forward_after_commit);
+    assert(picked.composition().acknowledge(pick.generation, true));
+    type(picked, u"pani"); assert(choosing.refresh(0));
+    auto kept = choosing.choose(1, false);
+    assert(kept.text == u"पनि" && picked.composition().acknowledge(kept.generation, true));
     CandidateAdapter adapter(1);
     KeyboardSession policy(adapter, [](const std::u16string& word, int mode) {
         assert(word == u"namaste" && mode == 0);

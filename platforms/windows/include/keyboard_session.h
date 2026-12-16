@@ -22,6 +22,32 @@ struct StopChoice {
     // What was typed: the full stop, and the space the mark took the place of.
     std::u16string typed() const { return replaced_space ? u" ." : u"."; }
 };
+// A mark typed right after a finished word takes the place of its space.
+inline bool takes_space(char16_t text) {
+    return text == u'.' || text == u',' || text == u'?' || text == u'!' || text == u';' || text == u':' || text == u')' || text == u'\u0964';
+}
+// The mark that takes the place of the space a pick added, or nothing.
+inline std::optional<std::u16string> mark_after_space(bool automatic, char16_t text) {
+    if (!automatic || !takes_space(text)) return std::nullopt;
+    return std::u16string(1, text);
+}
+// A pick writes its space only where the word ends the line, like the shared
+// engine. Mid-line the space already there stays the only one.
+inline bool pick_writes_space(bool text_follows) { return !text_follows; }
+// A plain Space right after a pick is the space the pick already wrote.
+// Ctrl+Space and other shortcuts still do what they always do.
+inline bool space_already_written(bool automatic, bool space_key, bool shortcut) {
+    return automatic && space_key && !shortcut;
+}
+// The text on both sides of the caret right after a pick wrote its space.
+// The next key meets that space only while the caret and the text are as they
+// were; after a click or another edit, a space before the caret is the user's own.
+struct AutomaticSpace {
+    std::u16string before, after;
+    bool at(const std::u16string& now_before, const std::u16string& now_after) const {
+        return !before.empty() && before.back() == u' ' && now_before == before && now_after == after;
+    }
+};
 // The live TSF service and portable tests use the same transaction policy.
 // Ranking belongs to the shared engine. No host text or clipboard is read here.
 class KeyboardSession {
