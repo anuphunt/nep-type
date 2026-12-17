@@ -497,13 +497,20 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             key.hint = digits?.get((column + 1) % 10)?.toString()
     }
 
-    /** Return shows the editor's action, as on Gboard: search, send, next, done. */
+    /** Return shows the editor's action, as on Gboard: an app's own label, else search, send, next, done. */
     private fun updateActionKey() {
         val info = editorInfo
-        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        val multiLine = ((info?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
-        val noEnterAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-        val (icon, name) = if (multiLine || noEnterAction) Icon.RETURN to "Return" else when (action) {
+        val options = info?.imeOptions ?: 0
+        val custom = actionLabel(info?.actionLabel, info?.actionId ?: 0, options)
+        if (custom != null) {
+            actionKey.icon = null
+            actionKey.label = custom.toString()
+            actionKey.textSize = 17f
+            actionKey.description = custom.toString()
+            return
+        }
+        val action = editorAction(options)
+        val (icon, name) = when (action) {
             EditorInfo.IME_ACTION_SEARCH -> Icon.SEARCH to "Search"
             EditorInfo.IME_ACTION_SEND -> Icon.SEND to "Send"
             EditorInfo.IME_ACTION_GO -> Icon.ARROW_RIGHT to "Go"
@@ -513,6 +520,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             else -> Icon.RETURN to "Return"
         }
         actionKey.icon = icon
+        actionKey.label = ""
+        actionKey.textSize = 22f
         actionKey.description = name
     }
 
@@ -588,7 +597,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (emojiPanel != null || literalField) return
         hideAllSuggestions()
         view.cancelTouches()
-        val panel = EmojiPanel(this, palette, EmojiMemory(prefs), { insertEmoji(it) }, { hideEmoji() }, { startDeleting() }, { stopDeleting() })
+        val panel = EmojiPanel(this, palette, EmojiMemory(prefs), { insertEmoji(it) }, { hideEmoji() }, ::onDeleteDown, ::onDeleteUp)
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
         view.keysHidden = true
         view.barHidden = true
@@ -618,7 +627,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Suggestions
 
     /** What Space, Return and the highlighted suggestion insert. */
-    private val acceptedText get() = pagedChoice ?: orderedCandidates.firstOrNull() ?: session.roman
+    private val acceptedText get() = selectedCandidate()
+
+    private fun selectedCandidate(): String {
+        if (candidatePage == 0) return orderedCandidates.firstOrNull() ?: session.roman
+        return pagedChoice ?: Completions.page(session.roman, alternatives, completions, candidatePage).getOrNull(1) ?: session.roman
+    }
 
     private fun refreshCandidates() {
         candidatePage = 0
@@ -714,12 +728,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private val alternatives get() = orderedCandidates.filter { it != session.roman }
-    private fun displayedCandidates() = Completions.page(session.roman, alternatives, completions, candidatePage)
+    private fun displayedCandidates(): List<String> =
+        Completions.centered(Completions.page(session.roman, alternatives, completions, candidatePage), selectedCandidate())
 
     private fun changeCandidatePage(offset: Int) {
         if (!session.isComposing && caretWord != null && !literalField) {
             val pages = maxOf(1, (caretOthers().size + 1) / 2)
             candidatePage = (candidatePage + offset + pages) % pages
+            pagedChoice = null
             updateKeyboard()
             return
         }
@@ -727,7 +743,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val count = Completions.pageCount(alternatives.size, completions.size)
         candidatePage = (candidatePage + offset + count) % count
         // The accepted word must always be one the user can see.
-        pagedChoice = if (candidatePage == 0) null else displayedCandidates().getOrNull(1)
+        val page = Completions.page(session.roman, alternatives, completions, candidatePage)
+        pagedChoice = if (candidatePage == 0) null else page.getOrNull(1)
         updateKeyboard()
     }
 
@@ -883,12 +900,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val word = if (literal || session.isComposing || session.language == TypingLanguage.ENGLISH || hasSelection()) null
         else WordAtCaret.find(before(48), after(48))
         if (word == null) {
-            if (caretWord != null) { caretWord = null; caretChoices = emptyList(); candidatePage = 0 }
+            if (caretWord != null) { caretWord = null; caretChoices = emptyList(); candidatePage = 0; pagedChoice = null }
             return
         }
         if (word == caretWord) return
         if (word.text != caretWord?.text) {
             candidatePage = 0
+            pagedChoice = null
             val roman = if (word.isRoman) word.text else typedRoman[word.text] ?: WordAtCaret.romanize(word.text)
             val lookup = InputSession()
             lookup.setLanguage(session.language)
@@ -1200,8 +1218,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             correctTouchedWord(value) -> Unit
             session.append(value, localizeDigit) -> {
                 if (compositionGeneration < 0) compositionGeneration = inputGeneration
-                refreshCandidates()
+                // Show the letter first, then rebuild suggestions, so typing feels immediate.
                 refreshMarked()
+                refreshCandidates()
             }
             else -> commitAccepted(value, keepContext = false)
         }
@@ -1239,10 +1258,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun returnKey() {
         automaticSpace = false
         val info = editorInfo
-        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        val multiLine = ((info?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
-        val noEnterAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-        if (!multiLine && !noEnterAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+        val options = info?.imeOptions ?: 0
+        val custom = actionLabel(info?.actionLabel, info?.actionId ?: 0, options)
+        val action = editorAction(options)
+        if (custom != null) {
+            commitAccepted(keepContext = false)
+            val id = info?.actionId?.takeIf { it != 0 } ?: action
+            if (id != null) ic?.performEditorAction(id)
+        } else if (action != null) {
             commitAccepted(keepContext = false)
             ic?.performEditorAction(action)
         } else if (rawKeyField) {
@@ -1260,8 +1283,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         confirmOwnership()
         if (literalField && session.isComposing) forgetComposition()
         if (session.backspace()) {
-            refreshCandidates()
+            // Show the deletion first, then rebuild suggestions, so typing feels immediate.
             refreshMarked()
+            refreshCandidates()
             if (!session.isComposing) endComposition()
         } else {
             releaseComposition() // the caret is at the start of a corrected word
@@ -1578,6 +1602,28 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             TypingLanguage.NEPALI -> "Nepali + EN"
             TypingLanguage.ALL_NEPALI -> "All Nepali"
             TypingLanguage.ENGLISH -> "English"
+        }
+
+        /**
+         * The editor's explicit action, even in a multi-line field: apps such as Snapchat
+         * ask for Send on a field that also accepts new lines, and Gboard shows it. Only
+         * IME_FLAG_NO_ENTER_ACTION or an unset action means the Return key.
+         */
+        fun editorAction(imeOptions: Int): Int? {
+            if ((imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return null
+            val action = imeOptions and EditorInfo.IME_MASK_ACTION
+            return if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) null else action
+        }
+
+        /**
+         * An app's own action label, when it asks for one and the enter action is not disabled.
+         * A label with no action to run (actionId 0 and no action in imeOptions) is ignored, so
+         * the key stays Return and types a new line instead of doing nothing.
+         */
+        fun actionLabel(label: CharSequence?, actionId: Int, imeOptions: Int): CharSequence? {
+            if ((imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return null
+            if (actionId == 0 && editorAction(imeOptions) == null) return null
+            return label?.takeIf { it.isNotEmpty() }
         }
 
         /**

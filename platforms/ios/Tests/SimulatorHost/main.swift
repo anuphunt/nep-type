@@ -409,42 +409,47 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         // Suggestions for a finished word
         func wait(_ seconds: Double = 0.5) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        // Waits until the keyboard has finished, so a slow machine does not fail the check; gives up after a few seconds.
+        func waitUntil(_ timeout: Double = 4, _ done: () -> Bool) {
+            let end = Date().addingTimeInterval(timeout)
+            while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        }
         func caret(_ position: Int) { text.selectedRange = NSRange(location: position, length: 0); keyboard.textDidChange(text) }
         clear("mero namaste ramro"); caret(8)
         check("caret_roman_offers_spelling", find("Choose नमस्ते") != nil && find("Choose namaste")?.accessibilityTraits.contains(.selected) == true)
-        press("Choose नमस्ते"); wait(); textIs("caret_roman_replaced", "mero नमस्ते ramro")
+        press("Choose नमस्ते"); waitUntil { text.text == "mero नमस्ते ramro" }; textIs("caret_roman_replaced", "mero नमस्ते ramro")
         check("caret_after_replacement", text.selectedRange.location == ("mero नमस्ते" as NSString).length)
         clear("घर पनि छ"); caret(5); check("caret_nepali_offers_other", find("Choose पानी") != nil)
-        press("Choose पानी"); wait(); textIs("caret_nepali_replaced", "घर पानी छ")
+        press("Choose पानी"); waitUntil { text.text == "घर पानी छ" }; textIs("caret_nepali_replaced", "घर पानी छ")
         for (original, choice) in [("कम", "काम"), ("पनि", "पानी")] {
-            clear(original); caret((original as NSString).length); press("Choose " + choice); wait(); textIs("caret_whole_document_" + choice, choice)
+            clear(original); caret((original as NSString).length); press("Choose " + choice); waitUntil { text.text == choice }; textIs("caret_whole_document_" + choice, choice)
         }
         clear(); write("namaste"); press("Space"); caret(3); check("caret_typed_word_offers_roman", find("Choose namaste") != nil)
-        press("Choose namaste"); wait(); textIs("caret_typed_word_back_to_roman", "namaste ")
+        press("Choose namaste"); waitUntil { text.text == "namaste " }; textIs("caret_typed_word_back_to_roman", "namaste ")
         clear("ab  cd"); caret(3); check("caret_between_words_shows_nothing", find("Choose ab") == nil && find("Choose cd") == nil)
         clear("mero"); caret(2); text.selectedRange = NSRange(location: 0, length: 4); keyboard.textDidChange(text); check("selection_shows_nothing", find("Choose मेरो") == nil)
         clear("mero ghar"); caret(2); let staleChoice = find("Choose मेरो"); _ = staleChoice?.beginTracking(FakeTouch(.zero, in: view), with: nil); text.selectedRange = NSRange(location: 7, length: 0); keyboard.textDidChange(text); staleChoice?.sendActions(for: .touchUpInside); wait(); textIs("caret_moved_before_tap_changes_nothing", "mero ghar")
         clear("namaste"); caret(3); keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("caret_literal_shows_nothing", find("Choose नमस्ते") == nil); keyboard.testLiteralField = false; keyboard.textDidChange(nil)
-        clear("ghar namaste. ramro"); caret(7); press("Choose नमस्ते"); press("x"); press("Space"); wait(); textIs("keys_wait_for_replacement", "ghar नमस्ते. ramro")
-        clear("mero"); caret(4); press("o"); wait(); check("typing_after_word_still_composes", keyboard.testHasComposition); textIs("typing_after_word_keeps_letters", "meroo")
+        clear("ghar namaste. ramro"); caret(7); press("Choose नमस्ते"); press("x"); press("Space"); waitUntil { text.text == "ghar नमस्ते. ramro" }; textIs("keys_wait_for_replacement", "ghar नमस्ते. ramro")
+        clear("mero"); caret(4); press("o"); waitUntil { text.text == "meroo" && keyboard.testHasComposition }; check("typing_after_word_still_composes", keyboard.testHasComposition); textIs("typing_after_word_keeps_letters", "meroo")
 
         // Correcting a letter in a finished word converts the whole word (issue 85)
         func marked() -> String { text.markedTextRange.flatMap { text.text(in: $0) } ?? "" }
-        clear("ma mail"); caret(7); press("e"); wait()
+        clear("ma mail"); caret(7); press("e"); waitUntil { marked() == "maile" && find("Choose मैले") != nil }
         check("correct_marks_whole_word", marked() == "maile"); check("correct_suggests_whole_word", find("Choose मैले") != nil)
         press("Choose मैले"); textIs("correct_replaces_whole_word", "ma मैले ")
-        clear("male gare"); caret(2); press("i"); wait()
+        clear("male gare"); caret(2); press("i"); waitUntil { marked() == "maile" }
         check("correct_middle_keeps_caret", marked() == "maile" && text.selectedRange.location == 3)
         press("i"); textIs("correct_middle_next_letter", "maiile gare"); press("Delete"); textIs("correct_middle_delete", "maile gare")
         press("Choose मैले"); textIs("correct_middle_replaced", "मैले gare")
-        clear("मले गरे"); caret(1); press("i"); wait(); check("correct_nepali_word", marked() == "maile"); press("Space"); textIs("correct_nepali_space_accepts", "मैले गरे")
+        clear("मले गरे"); caret(1); press("i"); waitUntil { marked() == "maile" }; check("correct_nepali_word", marked() == "maile"); press("Space"); textIs("correct_nepali_space_accepts", "मैले गरे")
         clear("मैल"); caret(3); press("e"); wait(); press("Space"); textIs("correct_nepali_end", "मैले ")
         clear("घर"); caret(2); press("m"); press("a"); press("Space"); wait(); textIs("keys_wait_for_corrected_word", "घरमा ")
         clear("कम"); caret(2); press("m"); wait(); press("a"); press("Space"); textIs("correct_keeps_nepali_spelling", "कममा ")
         clear("male"); caret(2); press("i"); wait(); press("Numbers and symbols"); press(","); textIs("correct_punctuation_finishes_word", "मैले,"); press("Letters")
         clear("ghar"); caret(0); write("mero"); press("Space"); textIs("new_word_before_word", "मेरो ghar")
         clear("x aile"); caret(2); press("m"); check("first_letter_offers_whole_word", find("Choose मैले") != nil)
-        press("Choose मैले"); wait(); textIs("first_letter_joins_word", "x मैले")
+        press("Choose मैले"); waitUntil { text.text == "x मैले" }; textIs("first_letter_joins_word", "x मैले")
         clear("me@gmil.com"); caret(5); press("a"); wait(); textIs("correct_email_types_letter", "me@gmail.com"); check("correct_email_not_converted", !keyboard.testHasComposition)
         clear("ma "); caret(3); press("e"); check("after_space_starts_new_word", marked() == "e")
         clear("male x"); caret(2); press("i"); text.selectedRange = NSRange(location: 6, length: 0); wait(0.8); check("caret_moved_during_correction_keeps_word", text.text.contains("male"))
@@ -458,6 +463,31 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             let spellingKeys = [KeyboardViewController.spellingsKey, KeyboardViewController.pendingSpellingsKey]
             func savedSpellings() -> [NSDictionary] { spellingKeys.map { (UserDefaults.standard.dictionary(forKey: $0) ?? [:]) as NSDictionary } }
             let savedBefore = savedSpellings()
+            func selectedButton() -> UIButton? {
+                descendants(predictionRow).compactMap { $0 as? UIButton }.first { !$0.isHidden && $0.accessibilityTraits.contains(.selected) }
+            }
+            let predictionsStack = predictionRow.subviews.compactMap { $0 as? UIStackView }.first ?? predictionRow
+            func selectedCentred() -> Bool {
+                view.layoutIfNeeded()
+                guard let button = selectedButton() else { return false }
+                return abs(rect(button).midX - rect(predictionsStack).midX) < 1.5
+            }
+            func dividersHidden() -> [Bool] {
+                descendants(predictionRow).filter { $0.accessibilityIdentifier == "suggestion-divider" }.map(\.isHidden)
+            }
+            func expectedDividers(_ visible: Int) -> [Bool] {
+                visible >= 3 ? [false, false] : visible == 2 ? [false, true] : [true, true]
+            }
+            clear(); press("Shift"); press("N")
+            check("first_letter_selected_word", selectedButton()?.accessibilityLabel == "Choose N")
+            check("first_letter_selected_centred", selectedCentred())
+            check("first_letter_offers_alternatives", bar().count == 3)
+            check("dividers_show_between_three_choices", dividersHidden() == expectedDividers(bar().count))
+            clear(); write("namas")
+            check("word_selected_centred", selectedButton()?.accessibilityLabel == "Choose " + first("namas") && selectedCentred())
+            check("dividers_follow_visible_choices", dividersHidden() == expectedDividers(bar().count))
+            wait(0.2); check("dividers_follow_completion", dividersHidden() == expectedDividers(bar().count))
+            clear()
             for (letters, word) in [("namas", "नमस्ते"), ("dhany", "धन्यवाद"), ("bho", "भोलि"), ("pari", "परिवार")] {
                 check("completion_offered_\(letters)", offered(letters).contains(word))
                 clear(); write(letters)
@@ -543,6 +573,12 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.overrideUserInterfaceStyle = .light; capture("neptype-native-keyboard-completion-light.png"); keyboard.overrideUserInterfaceStyle = .unspecified; size(380)
             clear()
             check("typed_part_ends_at_whole_letter", Completions.typedPart(of: "नमस्ते", spellings: ["नमस", "नमास"]) == "नम" && Completions.typedPart(of: "नमस्ते", spellings: ["नमस्त"]) == "नम" && Completions.typedPart(of: "परिवार", spellings: ["परि"]) == "परि")
+            check("centred_suggestion_moves_selected_word", Completions.centered(["N", "न", "न्"], selected: "N") == ["न", "N", "न्"])
+            check("centred_suggestion_keeps_selected_word", Completions.centered(["namas", "नमस", "नमस्ते"], selected: "नमस") == ["namas", "नमस", "नमस्ते"])
+            check("centred_suggestion_handles_duplicates", Completions.centered(["a", "N", "N", "c"], selected: "N") == ["a", "N", "c"])
+            check("centred_suggestion_handles_small_and_absent", Completions.centered(["N"], selected: "N") == ["N"] && Completions.centered(["a", "b"], selected: "missing") == ["a", "b"] && Completions.centered([], selected: "N").isEmpty)
+            check("centred_suggestion_moves_later_selection", Completions.centered(["a", "c", "N"], selected: "N") == ["a", "N", "c"])
+            check("prediction_slots_centre_single_suggestion", Completions.valueIndex(at: 0, count: 1) == nil && Completions.valueIndex(at: 1, count: 1) == 0 && Completions.valueIndex(at: 2, count: 1) == nil && Completions.valueIndex(at: 0, count: 2) == 0 && Completions.valueIndex(at: 1, count: 2) == 1 && Completions.valueIndex(at: 2, count: 2) == nil)
             let tap = TappedCompletion(value: "नमस्ते", typed: "namas")
             check("typed_letters_only_beside_word", tap.written(before: "मेरो नमस्ते ", after: "") == "नमस्ते " && tap.written(before: "नमस्ते", after: "।") == "नमस्ते" && tap.written(before: "कनमस्ते ", after: nil) == nil && tap.written(before: "नमस्ते", after: "हरू") == nil && tap.written(before: "नमस्ते घर", after: nil) == nil)
         }

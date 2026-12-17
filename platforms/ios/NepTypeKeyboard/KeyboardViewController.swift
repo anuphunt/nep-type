@@ -707,11 +707,11 @@ final class KeyboardViewController: UIInputViewController {
         let original = session.isComposing ? session.roman : shownEnglish ?? undo?.typed ?? caretRoman
         let parts = completionParts
         for (index, button) in predictionButtons.enumerated() {
-            guard index < values.count else {
+            guard let valueIndex = Completions.valueIndex(at: index, count: values.count) else {
                 button.show(nil, selected: false, original: false)
                 continue
             }
-            let value = values[index]
+            let value = values[valueIndex]
             button.show(value, selected: value == accepted, original: value == original, typed: parts[value])
         }
         let idle = values.isEmpty
@@ -727,7 +727,10 @@ final class KeyboardViewController: UIInputViewController {
         let chipHidden = idle || literal
         if modeChip.isHidden != chipHidden { modeChip.isHidden = chipHidden }
         if modeChip.isEnabled == literal { modeChip.isEnabled = !literal }
-        for line in dividers where line.isHidden != idle { line.isHidden = idle }
+        for (index, line) in dividers.enumerated() {
+            let needed = !idle && !predictionButtons[index].isHidden && !predictionButtons[index + 1].isHidden
+            if line.isHidden != !needed { line.isHidden = !needed }
+        }
         // Password, email, link and number fields always type plain letters.
         if settingsButton.isHidden != (literal || !idle) { settingsButton.isHidden = literal || !idle }
         updateAllSuggestions(literal: literal)
@@ -881,7 +884,13 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Suggestions
 
     /// What Space, Return and the highlighted suggestion insert.
-    private var acceptedText: String { pagedChoice ?? orderedCandidates.first ?? session.roman }
+    private var acceptedText: String { selectedCandidate() }
+
+    private func selectedCandidate() -> String {
+        if candidatePage == 0 { return orderedCandidates.first ?? session.roman }
+        let page = Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
+        return pagedChoice ?? page.dropFirst().first ?? session.roman
+    }
 
     private func refreshCandidates() {
         candidatePage = 0
@@ -988,21 +997,24 @@ final class KeyboardViewController: UIInputViewController {
     private var alternatives: [String] { orderedCandidates.filter { $0 != session.roman } }
 
     private func displayedCandidates() -> [String] {
-        Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
+        let values = Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
+        return Completions.centered(values, selected: selectedCandidate())
     }
 
     private func changeCandidatePage(by offset: Int) {
         if !session.isComposing, caretWord != nil, !literalField {
             let pages = max(1, (caretOthers.count + 1) / 2)
             candidatePage = (candidatePage + offset + pages) % pages
+            pagedChoice = nil
             updateKeyboard()
             return
         }
         guard session.isComposing, !literalField else { return }
         let count = Completions.pageCount(spellings: alternatives.count, completions: completions.count)
         candidatePage = (candidatePage + offset + count) % count
+        let page = Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
         // The accepted word must always be one the user can see.
-        pagedChoice = candidatePage == 0 ? nil : displayedCandidates().dropFirst().first
+        pagedChoice = candidatePage == 0 ? nil : page.dropFirst().first
         updateKeyboard()
     }
 
@@ -1261,12 +1273,13 @@ final class KeyboardViewController: UIInputViewController {
     private func updateCaretWord(literal: Bool) {
         guard !literal, !session.isComposing, !replacingWord, session.language != .english, editor.hasSelection == false,
               let word = WordAtCaret(contextBefore: editor.contextBefore, contextAfter: editor.contextAfter) else {
-            if caretWord != nil { caretWord = nil; caretChoices = []; candidatePage = 0 }
+            if caretWord != nil { caretWord = nil; caretChoices = []; candidatePage = 0; pagedChoice = nil }
             return
         }
         guard word != caretWord else { return }
         if word.text != caretWord?.text {
             candidatePage = 0
+            pagedChoice = nil
             let roman = word.isRoman ? word.text : typedRoman[word.text] ?? WordAtCaret.romanize(word.text)
             var lookup = InputSession()
             lookup.setLanguage(session.language)

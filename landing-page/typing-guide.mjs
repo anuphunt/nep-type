@@ -1,7 +1,7 @@
 // Examples are checked against the published browser dictionary in seo.test.mjs.
 export const examples = [
   ['namaste', 'नमस्ते'],
-  ['malai momo man parcha.', 'मलाई मोमो मन पर्छ।'],
+  ['malai momo man parcha.', 'मलाई मःमः मन पर्छ।'],
   ['aaja class cha.', 'आज class छ।'],
   ['mero phone naya cha.', 'मेरो phone नयाँ छ।']
 ];

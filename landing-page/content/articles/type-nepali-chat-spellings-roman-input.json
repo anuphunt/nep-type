@@ -145,7 +145,7 @@
         "source": "mummy le momo pakaunu vayo.",
         "mode": 0
       },
-      "expectedText": "mummy ले मोमो पकाउनु भयो।"
+      "expectedText": "mummy ले मःमः पकाउनु भयो।"
     },
     {
       "request": {
@@ -249,7 +249,7 @@
         "source": "mummy le momo pakaunu vayo.",
         "mode": 2
       },
-      "expectedText": "मम्मी ले मोमो पकाउनु भयो।"
+      "expectedText": "मम्मी ले मःमः पकाउनु भयो।"
     },
     {
       "request": {
@@ -365,7 +365,7 @@
       ],
       [
         "v for भ works in common words",
-        "Chat spellings also use v for भ. In words the pad knows, that gives भ: vai ghar aayo. gives भाइ घर आयो। and mummy le momo pakaunu vayo. gives mummy ले मोमो पकाउनु भयो।. vok lagyo. also gives भोक लाग्यो।, because भोक (hunger) is a common word. Elsewhere v stays व: pheri vetaula. gave फेरि वेतौला।. If you see व where you meant भ, retype the word with bh: bhok lagyo. gives भोक लाग्यो। and pheri bhetaula. gives फेरि भेटौँला।. The English word mummy stays in Roman letters in Nepali + EN and becomes मम्मी in All Nepali.",
+        "Chat spellings also use v for भ. In words the pad knows, that gives भ: vai ghar aayo. gives भाइ घर आयो। and mummy le momo pakaunu vayo. gives mummy ले मःमः पकाउनु भयो।. vok lagyo. also gives भोक लाग्यो।, because भोक (hunger) is a common word. Elsewhere v stays व: pheri vetaula. gave फेरि वेतौला।. If you see व where you meant भ, retype the word with bh: bhok lagyo. gives भोक लाग्यो। and pheri bhetaula. gives फेरि भेटौँला।. The English word mummy stays in Roman letters in Nepali + EN and becomes मम्मी in All Nepali.",
         {
           "examples": [
             [
@@ -374,7 +374,7 @@
             ],
             [
               "mummy le momo pakaunu vayo.",
-              "mummy ले मोमो पकाउनु भयो।"
+              "mummy ले मःमः पकाउनु भयो।"
             ],
             [
               "vok lagyo.",
@@ -532,7 +532,7 @@
       ],
       [
         "भ का लागि v चिनेका शब्दमा चल्छ",
-        "च्याटमा भ का लागि v पनि लेखिन्छ। प्याडले चिनेका शब्दमा यसले भ नै दिन्छ: vai ghar aayo. ले भाइ घर आयो। र mummy le momo pakaunu vayo. ले mummy ले मोमो पकाउनु भयो। दिन्छ। भोक चलनचल्तीको शब्द भएकाले vok lagyo. ले पनि भोक लाग्यो। दिन्छ। अरू शब्दमा v ले व दिन्छ: pheri vetaula. ले फेरि वेतौला। दियो। भ चाहिने ठाउँमा व देखियो भने त्यो शब्द bh लगाएर फेरि लेख्नुहोस्: bhok lagyo. ले भोक लाग्यो। र pheri bhetaula. ले फेरि भेटौँला। दिन्छ। अंग्रेजी शब्द mummy चाहिँ Nepali + EN मा रोमनमै रहन्छ र All Nepali मा मम्मी बन्छ।",
+        "च्याटमा भ का लागि v पनि लेखिन्छ। प्याडले चिनेका शब्दमा यसले भ नै दिन्छ: vai ghar aayo. ले भाइ घर आयो। र mummy le momo pakaunu vayo. ले mummy ले मःमः पकाउनु भयो। दिन्छ। भोक चलनचल्तीको शब्द भएकाले vok lagyo. ले पनि भोक लाग्यो। दिन्छ। अरू शब्दमा v ले व दिन्छ: pheri vetaula. ले फेरि वेतौला। दियो। भ चाहिने ठाउँमा व देखियो भने त्यो शब्द bh लगाएर फेरि लेख्नुहोस्: bhok lagyo. ले भोक लाग्यो। र pheri bhetaula. ले फेरि भेटौँला। दिन्छ। अंग्रेजी शब्द mummy चाहिँ Nepali + EN मा रोमनमै रहन्छ र All Nepali मा मम्मी बन्छ।",
         {
           "examples": [
             [
@@ -541,7 +541,7 @@
             ],
             [
               "mummy le momo pakaunu vayo.",
-              "mummy ले मोमो पकाउनु भयो।"
+              "mummy ले मःमः पकाउनु भयो।"
             ],
             [
               "vok lagyo.",

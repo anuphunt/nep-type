@@ -70,3 +70,11 @@ fn half_jha_and_dha_typed_without_the_h() {
     // Real ज, द and ड words stay first.
     first(&[("bajna", "बज्न"), ("bajyo", "बज्यो"), ("vidya", "विद्या"), ("madya", "मद्य"), ("vadyako", "वाद्यको"), ("maajne", "माज्ने"), ("odne", "ओड्ने"), ("padyaka", "पद्यका"), ("aandraharu", "आन्द्राहरू"), ("khojnu", "खोज्नु"), ("jodnu", "जोड्नु"), ("chhodnu", "छोड्नु")]);
 }
+
+#[test]
+fn momo_with_visarga() {
+    // Issue 177: the food is usually written मःमः. मोमो stays a choice.
+    first(&[("momo", "मःमः"), ("momoharu", "मःमःहरू"), ("momoma", "मःमःमा")]);
+    let all = core::candidates("momo");
+    assert!(all.iter().any(|c| c == "मोमो"), "momo keeps मोमो: {all:?}");
+}
