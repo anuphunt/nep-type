@@ -75,7 +75,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private let output = UITextView()
     private let candidates = UIStackView()
     private let mode = UISegmentedControl(items: ["Nepali + EN", "All Nepali"])
-    private let copy = UIButton(type: .system)
+    private let copy = IconButton(type: .system)
     private let status = UILabel()
     private let sizeValue = UILabel()
     private var brandWordmark: UILabel?
@@ -272,7 +272,11 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         status.isHidden = true
         // Icon-only Share and Copy sit in the Nepali panel's header: both act on that text,
         // and the header adds no height, so the pad still fits above the keyboard.
-        let actions = row([share, copy], spacing: 0)
+        // The two glyphs sit close together; their 44-point targets overlap and split the overlap evenly.
+        let overlap: CGFloat = 14
+        let actions = row([share, copy], spacing: -overlap)
+        share.sharedEdges.right = overlap / 2
+        copy.sharedEdges.left = overlap / 2
         actions.accessibilityIdentifier = "output-actions"
         let result = panel(output, heading: "नेपाली", action: actions, feedback: status)
         var wrongStyle = UIButton.Configuration.plain()
@@ -425,7 +429,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private func actionStyle(symbol: String) -> UIButton.Configuration {
         var style = UIButton.Configuration.plain()
         style.image = UIImage(systemName: symbol)
-        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 12, weight: .regular, scale: .small)
+        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .regular, scale: .small)
         style.baseForegroundColor = Graphite.ink
         style.contentInsets = .zero
         return style
@@ -435,8 +439,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         button.widthAnchor.constraint(equalToConstant: 44).isActive = true
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
     }
-    private func actionButton(symbol: String, label: String) -> UIButton {
-        let button = UIButton(configuration: actionStyle(symbol: symbol))
+    private func actionButton(symbol: String, label: String) -> IconButton {
+        let button = IconButton(configuration: actionStyle(symbol: symbol))
         button.accessibilityLabel = label
         styleAction(button)
         return button
@@ -922,5 +926,13 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         UIApplication.shared.open(url) { opened in
             if opened { AppAnalytics.shared.capture(.keyboardSettingsOpened) }
         }
+    }
+}
+
+/// An icon button whose touch area can give up an edge to a neighbour that overlaps it.
+final class IconButton: UIButton {
+    var sharedEdges = UIEdgeInsets.zero
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.inset(by: sharedEdges).contains(point)
     }
 }

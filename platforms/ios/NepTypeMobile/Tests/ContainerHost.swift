@@ -487,11 +487,14 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 let copyFrame = copy.convert(copy.bounds, to: root), clearFrame = clear.convert(clear.bounds, to: root)
                 let copyHeaderFrame = copyHeader.convert(copyHeader.bounds, to: root), clearHeaderFrame = clearHeader.convert(clearHeader.bounds, to: root)
                 checks["copy_aligned_" + tag] = abs(copyFrame.midY - copyHeaderFrame.midY) <= 1 && abs(copyFrame.maxX - clearFrame.maxX) <= 1 && abs(clearFrame.midY - clearHeaderFrame.midY) <= 1
-                // Icon buttons: 44 pt touch targets, compact, and fully inside the panel.
+                // Icon buttons: 44 pt tall, close together, fully inside the panel, and a tap on
+                // either side of the middle of their overlap reaches the nearer one.
                 let shareFrame = share.convert(share.bounds, to: root)
+                let gap = copyFrame.midX - shareFrame.midX, middle = (shareFrame.maxX + copyFrame.minX) / 2
                 checks["copy_share_icons_" + tag] = copyFrame.height >= 44 && shareFrame.height >= 44 && copyFrame.width >= 44 && shareFrame.width >= 44
-                    && copyFrame.width <= 48 && shareFrame.width <= 48
-                    && shareFrame.maxX <= copyFrame.minX + 1 && shareFrame.minX >= copyHeaderFrame.minX
+                    && gap >= 26 && gap <= 34 && shareFrame.minX >= copyHeaderFrame.minX
+                func takes(_ button: UIView, _ x: CGFloat) -> Bool { button.point(inside: button.convert(CGPoint(x: x, y: copyFrame.midY), from: root), with: nil) }
+                checks["copy_share_split_overlap_" + tag] = takes(share, middle - 2) && !takes(copy, middle - 2) && takes(copy, middle + 2) && !takes(share, middle + 2)
             }
         }
         controller.additionalSafeAreaInsets = .zero
