@@ -564,6 +564,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             press("Choose kukur"); wait(); textIs("emoji_typed_letters_come_back", "kukur")
             clear(); write("nepal"); wait(0.2); check("emoji_flag_suggested", emojiShown() == "🇳🇵"); press("Space"); textIs("space_never_writes_emoji", "नेपाल ")
             clear(); write("namaste"); wait(0.2); check("emoji_greeting_suggested", emojiShown() == "🙏")
+            // With only two suggestions the emoji takes the empty third cell instead of its spot by the chevron.
+            let emojiButton = descendants(keyboard.view).compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "emoji-suggestion" && !$0.isHidden }
+            check("emoji_in_empty_last_cell", emojiButton?.superview?.accessibilityIdentifier != "prediction-row" && emojiButton?.superview != nil)
             clear(); write("ghar"); wait(0.2); check("no_emoji_for_other_words", emojiShown() == nil)
             // Only the word Space would write is looked up: chin writes छिन, not चीन.
             clear(); write("chin"); wait(0.2); check("no_emoji_from_later_spellings", emojiShown() == nil)

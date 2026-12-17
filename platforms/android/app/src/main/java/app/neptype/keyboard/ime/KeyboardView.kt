@@ -138,6 +138,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     var emoji: String? = null
         set(value) { if (field != value) { field = value; layoutKeys(); invalidate(); notifyAccessibilityChanged() } }
     private val emojiVisible get() = emoji != null && predictions.isNotEmpty()
+    /** No suggestion fills the last cell, so the emoji goes there, next to the words, instead of its own spot by the chevron. */
+    private val lastCellFree get() = predictions.indices.none { predictionSlot(it, predictions.size) == 2 }
+    private val emojiTarget: RectF get() = if (lastCellFree) predictionCells[2] else emojiRect
     /** The short mode name (EN, ने+EN, ने) on Space, also used by the mode chip while there are suggestions. */
     var spaceIndicator = ""; set(value) { if (field != value) { field = value; layoutBar(); invalidate() } }
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
@@ -228,9 +231,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     fun setPredictions(values: List<Prediction>) {
         if (values == predictions) return
+        val wasFree = lastCellFree
         val reshape = values.isEmpty() != predictions.isEmpty()
         predictions = values
-        if (reshape) layoutBar()
+        if (reshape || wasFree != lastCellFree) layoutBar()
         invalidate()
         notifyAccessibilityChanged()
     }
@@ -269,13 +273,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         settingsRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
         moreRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
         val end = if (moreVisible) moreRect.left else w - side
-        if (emoji != null) emojiRect.set(end - context.dpf(44f), 0f, end, bar) else emojiRect.setEmpty()
+        val emojiAtSide = emoji != null && !lastCellFree
+        if (emojiAtSide) emojiRect.set(end - context.dpf(44f), 0f, end, bar) else emojiRect.setEmpty()
         if (chipVisible) {
             val width = chipText.measureText(spaceIndicator) + context.dpf(4f + 14f + 20f)
             chipRect.set(side, 0f, side + width, bar)
             modeRect.set(chipRect)
         } else chipRect.setEmpty()
-        predictionsArea.set(if (chipVisible) chipRect.right else side, 0f, if (emoji != null) emojiRect.left else end, bar)
+        predictionsArea.set(if (chipVisible) chipRect.right else side, 0f, if (emojiAtSide) emojiRect.left else end, bar)
         val cell = predictionsArea.width() / 3
         for ((i, rect) in predictionCells.withIndex()) rect.set(predictionsArea.left + i * cell, 0f, predictionsArea.left + (i + 1) * cell, bar)
     }
@@ -361,9 +366,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             }
         } else {
             if (chipVisible) drawModeChip(canvas) else modeRect.setEmpty()
-            val single = predictions.size == 1
+            val filled = predictions.indices.map { predictionSlot(it, predictions.size) }.toSet()
             for ((i, p) in predictions.withIndex()) {
-                val rect = predictionCells[predictionSlot(i, predictions.size)]
+                val slot = predictionSlot(i, predictions.size)
+                val rect = predictionCells[slot]
                 if (p.selected) {
                     fill.color = colors.selectedPrediction
                     canvas.drawRoundRect(RectF(rect.left + 1, rect.top + context.dpf(4f), rect.right - 1, rect.bottom - context.dpf(4f)), radius, radius, fill)
@@ -376,7 +382,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 val fitted = TextUtils.ellipsize(label, text, rect.width() - context.dpf(12f), TextUtils.TruncateAt.END).toString()
                 if (p.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
                 else canvas.drawCompletion(fitted, p.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
-                if (!single && i < 2) {
+                if (slot + 1 in filled) {
                     fill.color = colors.divider
                     val h = rect.height() * 0.65f
                     canvas.drawRect(rect.right - 0.5f, rect.centerY() - h / 2, rect.right + 0.5f, rect.centerY() + h / 2, fill)
@@ -387,7 +393,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             text.textSize = context.dpf(22f)
             text.typeface = Typeface.DEFAULT
             text.color = colors.text
-            canvas.drawText(emoji!!, emojiRect.centerX(), baseline(emojiRect), text)
+            val target = emojiTarget
+            canvas.drawText(emoji!!, target.centerX(), baseline(target), text)
         }
         if (moreVisible) IconPainter.draw(canvas, if (moreOpen) Icon.CHEVRON_UP else Icon.CHEVRON_DOWN, moreRect, context.dpf(20f), colors.text)
     }
@@ -779,7 +786,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             controlsVisible && settingsRect.contains(x, 1f) -> { barTarget = 1; tapFeedback() }
             (controlsVisible || chipVisible) && modeRect.contains(x, 1f) -> { barTarget = 3; tapFeedback() }
             moreVisible && moreRect.contains(x, 1f) -> { barTarget = 2; tapFeedback() }
-            emojiVisible && emojiRect.contains(x, 1f) -> { barTarget = 5; barDownValue = emoji; tapFeedback() }
+            emojiVisible && emojiTarget.contains(x, 1f) -> { barTarget = 5; barDownValue = emoji; tapFeedback() }
             predictionsArea.contains(x, 1f) -> {
                 barTarget = 4
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
@@ -797,7 +804,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             1 -> if (controlsVisible && settingsRect.contains(x, 1f)) listener?.onSettingsTap()
             2 -> if (moreRect.contains(x, 1f)) listener?.onMoreTap()
             // An emoji that changed while the finger was down is not what the user chose.
-            5 -> { val value = emoji; if (emojiVisible && emojiRect.contains(x, 1f) && value != null && value == barDownValue) listener?.onEmojiSuggestion(value) }
+            5 -> { val value = emoji; if (emojiVisible && emojiTarget.contains(x, 1f) && value != null && value == barDownValue) listener?.onEmojiSuggestion(value) }
             3 -> if ((controlsVisible || chipVisible) && modeRect.contains(x, 1f)) listener?.onModeTap()
             4 -> {
                 if (abs(swipe) > context.dpf(30f)) { listener?.onSwipePredictions(if (swipe < 0) 1 else -1); return }
@@ -825,7 +832,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 list += Node.Bar(RectF(predictionCells[predictionSlot(i, predictions.size)]), label) { listener?.onPrediction(p.value) }
             }
             emoji?.takeIf { emojiVisible }?.let { value ->
-                list += Node.Bar(RectF(emojiRect), "Replace with emoji $value") { listener?.onEmojiSuggestion(value) }
+                list += Node.Bar(RectF(emojiTarget), "Replace with emoji $value") { listener?.onEmojiSuggestion(value) }
             }
             if (moreVisible) list += Node.Bar(RectF(moreRect), moreDescription) { listener?.onMoreTap() }
             if (controlsVisible) list += Node.Bar(RectF(settingsRect), "Keyboard settings") { listener?.onSettingsTap() }

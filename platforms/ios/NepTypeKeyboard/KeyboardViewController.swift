@@ -188,6 +188,8 @@ final class KeyboardViewController: UIInputViewController {
     private let moreButton = NativeKeyButton(type: .custom)
     /// The emoji the word Space would write names, after its spellings. Tapping it replaces the word.
     private let emojiSuggestion = PredictionButton(type: .custom)
+    /// The same emoji in the last suggestion cell, used when no suggestion fills it, so it sits next to the words.
+    private let cellEmoji = PredictionButton(type: .custom)
     private var suggestedEmoji: String?
     /// The last word looked up and its emoji, so a redraw does not ask the engine again.
     private var emojiLookup: (word: String, emoji: String?)?
@@ -377,6 +379,12 @@ final class KeyboardViewController: UIInputViewController {
             button.frame = cell.bounds
             button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             cell.addSubview(button)
+            if index == 2 {
+                styleEmoji(cellEmoji)
+                cellEmoji.frame = cell.bounds
+                cellEmoji.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                cell.addSubview(cellEmoji)
+            }
             if index < 2 { addDivider(to: cell) }
             predictions.addArrangedSubview(cell)
             predictionButtons.append(button)
@@ -438,12 +446,7 @@ final class KeyboardViewController: UIInputViewController {
         bar.addArrangedSubview(modeChip)
         bar.addArrangedSubview(predictions)
 
-        style(emojiSuggestion, title: "", label: "")
-        emojiSuggestion.restingFill = .clear
-        emojiSuggestion.layer.shadowOpacity = 0
-        emojiSuggestion.accessibilityIdentifier = "emoji-suggestion"
-        emojiSuggestion.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
-        emojiSuggestion.addTarget(self, action: #selector(chooseEmojiSuggestion(_:)), for: .touchUpInside)
+        styleEmoji(emojiSuggestion)
         emojiSuggestion.widthAnchor.constraint(equalToConstant: 44).isActive = true
         emojiSuggestion.isHidden = true
         bar.addArrangedSubview(emojiSuggestion)
@@ -645,6 +648,16 @@ final class KeyboardViewController: UIInputViewController {
         button.layer.shadowRadius = 0.5
     }
 
+    private func styleEmoji(_ button: PredictionButton) {
+        style(button, title: "", label: "")
+        button.restingFill = .clear
+        button.layer.shadowOpacity = 0
+        button.accessibilityIdentifier = "emoji-suggestion"
+        button.isHidden = true
+        button.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        button.addTarget(self, action: #selector(chooseEmojiSuggestion(_:)), for: .touchUpInside)
+    }
+
     private func addDivider(to cell: UIView) {
         let line = UIView()
         line.backgroundColor = KeyboardColors.divider
@@ -717,11 +730,12 @@ final class KeyboardViewController: UIInputViewController {
         let idle = values.isEmpty
         suggestedEmoji = literal || idle || !session.isComposing ? nil : self.emoji(for: acceptedText)
         let emoji = suggestedEmoji
-        if emojiSuggestion.value != emoji {
-            emojiSuggestion.show(emoji, selected: false, original: false)
-            emojiSuggestion.titleLabel?.font = .systemFont(ofSize: 22)
-            emojiSuggestion.accessibilityLabel = emoji.map { "Replace with emoji \($0)" }
-            emojiSuggestion.accessibilityHint = "Writes this emoji in place of the word."
+        let inCell = predictionButtons[2].isHidden
+        for (button, value) in [(emojiSuggestion, inCell ? nil : emoji), (cellEmoji, inCell ? emoji : nil)] where button.value != value {
+            button.show(value, selected: false, original: false)
+            button.titleLabel?.font = .systemFont(ofSize: 22)
+            button.accessibilityLabel = value.map { "Replace with emoji \($0)" }
+            button.accessibilityHint = "Writes this emoji in place of the word."
         }
         if modeButton.isHidden == idle { modeButton.isHidden = !idle }
         let chipHidden = idle || literal
