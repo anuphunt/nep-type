@@ -121,6 +121,39 @@ class KeyboardLogicTest {
     }
 
     @Test
+    fun theSelectedWordStaysInTheCentreSlot() {
+        assertEquals(listOf("न", "N", "न्"), Completions.centered(listOf("N", "न", "न्"), "N"))
+        assertEquals(listOf("न", "N"), Completions.centered(listOf("N", "न"), "N"))
+        assertEquals(listOf("namas", "नमस", "नमस्ते"), Completions.centered(listOf("namas", "नमस", "नमस्ते"), "नमस"))
+        assertEquals(listOf("a", "N", "c"), Completions.centered(listOf("a", "c", "N"), "N"))
+        val page0 = Completions.page("namas", spellings, listOf("नमस्ते"), 0)
+        assertEquals(listOf("नमस", "namas", "नमस्ते"), Completions.centered(page0, "namas"))
+        assertEquals(page0.toSet(), Completions.centered(page0, "namas").toSet())
+        val page1 = Completions.page("namas", spellings, listOf("नमस्ते"), 1)
+        assertEquals(page1, Completions.centered(page1, "नमास"))
+    }
+
+    @Test
+    fun centredHandlesSmallAndUnusualLists() {
+        assertEquals(emptyList<String>(), Completions.centered(emptyList(), "N"))
+        assertEquals(listOf("N"), Completions.centered(listOf("N"), "N"))
+        assertEquals(listOf("a", "b"), Completions.centered(listOf("a", "b"), "missing"))
+        assertEquals(listOf("a", "N", "c"), Completions.centered(listOf("a", "N", "N", "c"), "N"))
+        assertEquals(listOf("a", "N"), Completions.centered(listOf("N", "N", "a"), "N"))
+    }
+
+    @Test
+    fun aLoneSuggestionUsesTheCentreCell() {
+        assertEquals(1, KeyboardView.predictionSlot(0, 1))
+        assertEquals(0, KeyboardView.predictionSlot(0, 2))
+        assertEquals(1, KeyboardView.predictionSlot(1, 2))
+        assertEquals(0, KeyboardView.predictionIndex(1, 1))
+        assertEquals(-1, KeyboardView.predictionIndex(0, 1))
+        assertEquals(0, KeyboardView.predictionIndex(0, 2))
+        assertEquals(1, KeyboardView.predictionIndex(1, 2))
+    }
+
+    @Test
     fun theTypedPartEndsAtAWholeLetter() {
         fun typed(value: String, vararg spellings: String) = value.take(Completions.typedLength(value, spellings.toList()))
         assertEquals("परि", typed("परिवार", "परि", "पारी"))
