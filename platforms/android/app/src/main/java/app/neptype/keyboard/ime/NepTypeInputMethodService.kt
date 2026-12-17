@@ -1208,8 +1208,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             correctTouchedWord(value) -> Unit
             session.append(value, localizeDigit) -> {
                 if (compositionGeneration < 0) compositionGeneration = inputGeneration
-                refreshCandidates()
+                // Show the letter first, then rebuild suggestions, so typing feels immediate.
                 refreshMarked()
+                refreshCandidates()
             }
             else -> commitAccepted(value, keepContext = false)
         }
@@ -1268,8 +1269,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         confirmOwnership()
         if (literalField && session.isComposing) forgetComposition()
         if (session.backspace()) {
-            refreshCandidates()
+            // Show the deletion first, then rebuild suggestions, so typing feels immediate.
             refreshMarked()
+            refreshCandidates()
             if (!session.isComposing) endComposition()
         } else {
             releaseComposition() // the caret is at the start of a corrected word
