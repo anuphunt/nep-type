@@ -52,7 +52,26 @@ export function windowsPage(release, locale) {
   };
 }
 
+// Windows 0.1.7-preview.1 and earlier step through all three modes with one shortcut.
+// Later builds use the Mac's rules: one shortcut for English on/off, one for the Nepali modes.
+const lastCycleVersion = [0, 1, 7, 1];
+export function windowsModeSwitch(version) {
+  const parts = /^(\d+)\.(\d+)\.(\d+)-preview\.(\d+)$/.exec(version ?? '')?.slice(1).map(Number);
+  if (!parts) return false;
+  for (let i = 0; i < parts.length; i++) if (parts[i] !== lastCycleVersion[i]) return parts[i] > lastCycleVersion[i];
+  return false;
+}
+const modeShortcuts = {
+  en: 'Ctrl+Shift+Space turns English on and off, and Ctrl+Shift+Alt+Space switches between Nepali + EN and All Nepali, the same as Option-Z and Option-Shift-Z on the Mac. English stays on only in the app where you turned it on.',
+  ne: 'Ctrl+Shift+Space ले English खोल्छ र बन्द गर्छ, Ctrl+Shift+Alt+Space ले Nepali + EN र All Nepali बीच फेर्छ। Mac मा Option-Z र Option-Shift-Z ले यही गर्छन्। English जुन एपमा खोल्नुभयो, त्यही एपमा मात्र रहन्छ।'
+};
+const cycleShortcut = {
+  en: 'Ctrl+Shift+Space switches between Nepali + EN, All Nepali and English.',
+  ne: 'Ctrl+Shift+Space ले Nepali + EN, All Nepali र English बीच फेर्छ।'
+};
+
 function keyboardPage(release, locale, source) {
+  const modes = (windowsModeSwitch(release.version) ? modeShortcuts : cycleShortcut)[locale === 'ne' ? 'ne' : 'en'];
   const links = {links: [[locale === 'ne' ? 'स्रोत र बिल्ड गर्ने निर्देशन' : 'Source and build instructions', source], [locale === 'ne' ? 'चेकसम फाइल' : 'Checksum file', release.url + '.sha256']]};
   if (locale === 'ne') return {
     title: 'Windows का लागि नेपाली किबोर्ड (प्रिभ्यु) | NepType',
@@ -63,7 +82,7 @@ function keyboardPage(release, locale, source) {
         steps: ['NepType को पुरानो टाइपिङ प्याड इन्स्टल गर्नुभएको छ भने पहिले Windows Settings > Apps > Installed apps बाट हटाउनुहोस्।', 'NepType को .exe इन्स्टलर डाउनलोड गरेर खोल्नुहोस्। किबोर्ड यो कम्प्युटरका सबै प्रयोगकर्ताका लागि इन्स्टल हुने भएकाले Windows ले एडमिनिस्ट्रेटरको अनुमति माग्छ।', 'सेटअपले तपाईंको खातामा किबोर्ड चालु गर्ने विकल्प दिन्छ। अरू खाताले Settings > Time & language > Language & region बाट NepType Nepali Keyboard थप्न सक्छन्।', 'Win+Space थिचेर NepType Nepali Keyboard रोज्नुहोस्।'],
         note: 'यो डिजिटल हस्ताक्षर नभएको प्रिभ्यु हो। Windows वा ब्राउजरले SmartScreen वा अपरिचित प्रकाशकको चेतावनी देखाउन सक्छ। यसले स्वचालित परीक्षण पास गरेको छ, तर Windows 10 वा 11 मा Office, ब्राउजर र अरू एपमा हातैले जाँच गर्न बाँकी छ।'
       }],
-      ['नेपालीमा लेख्नुहोस्', 'Win+Space बाट NepType Nepali Keyboard रोज्नुहोस्। namaste जस्तो रोमन शब्द लेखेर Space थिच्दा नमस्ते आउँछ। सुझाव झ्यालमा अरू हिज्जे देखिन्छन्: Ctrl+1 ले तपाईंले लेखेकै शब्द राख्छ, Ctrl+2–4 ले अरू हिज्जे रोज्छ। Ctrl+Shift+Space ले Nepali + EN, All Nepali र English बीच फेर्छ।'],
+      ['नेपालीमा लेख्नुहोस्', 'Win+Space बाट NepType Nepali Keyboard रोज्नुहोस्। namaste जस्तो रोमन शब्द लेखेर Space थिच्दा नमस्ते आउँछ। सुझाव झ्यालमा अरू हिज्जे देखिन्छन्: Ctrl+1 ले तपाईंले लेखेकै शब्द राख्छ, Ctrl+2–4 ले अरू हिज्जे रोज्छ। ' + modes],
       ['पाठ प्रयोग गर्नुहोस्', 'किबोर्डले अरू एपमा सिधै लेख्छ र अफलाइन चल्छ। पासवर्ड, वेब ठेगाना, इमेल र नम्बरका फिल्डमा यसले केही फेर्दैन। टाइपिङ प्याड पनि सँगै आउँछ: Start बाट NepType खोलेर लेख्न, हिज्जे रोज्न र पाठ कपी गर्न सकिन्छ। यो प्रिभ्यु सबै एपमा जाँचिएको छैन। टर्मिनल, एडमिनिस्ट्रेटरका रूपमा चलेका एप र रिमोट सेसनमा अझै जाँच भएको छैन।'],
       ['NepType हटाउनुहोस्', 'पहिले अर्को किबोर्डमा जानुहोस्। त्यसपछि Windows Settings > Apps > Installed apps > NepType > Uninstall रोज्नुहोस्। खुला एपले किबोर्ड प्रयोग गरिरहेको छ भने Windows ले बाँकी फाइल रिस्टार्टपछि हटाउँछ।'],
       ['स्रोतबाट बिल्ड गर्ने तरिका', 'डेभलपरले खुला स्रोत रिपोजिटरीबाट पनि एप बिल्ड गर्न सक्छन्।', links]
@@ -78,7 +97,7 @@ function keyboardPage(release, locale, source) {
         steps: ['If you installed an earlier NepType typing pad, remove it first in Windows Settings > Apps > Installed apps.', 'Download and open the NepType .exe installer. Windows asks for administrator approval because the keyboard is installed for every user of the PC.', 'Setup offers to turn the keyboard on for your account. Other accounts can add NepType Nepali Keyboard in Settings > Time & language > Language & region.', 'Press Win+Space and choose NepType Nepali Keyboard.'],
         note: 'This is an unsigned preview. Windows or your browser may show a SmartScreen or unknown-publisher warning. It has passed automated tests, but has not yet been checked by hand in Office, browsers and other apps on Windows 10 or 11.'
       }],
-      ['Write in Nepali', 'Choose NepType Nepali Keyboard with Win+Space. Type a Roman word such as namaste and press Space to get नमस्ते. The suggestion window shows other spellings: Ctrl+1 keeps what you typed and Ctrl+2–4 pick the other choices. Ctrl+Shift+Space switches between Nepali + EN, All Nepali and English.'],
+      ['Write in Nepali', 'Choose NepType Nepali Keyboard with Win+Space. Type a Roman word such as namaste and press Space to get नमस्ते. The suggestion window shows other spellings: Ctrl+1 keeps what you typed and Ctrl+2–4 pick the other choices. ' + modes],
       ['Use your text', 'The keyboard types directly into other apps and works offline. It leaves password, web address, email and number fields alone. The typing pad is still included: open NepType from Start to write, choose spellings and copy text. This preview has not been tested in every app, and terminals, apps run as administrator and remote sessions are still untested.'],
       ['Remove NepType', 'Switch to another keyboard first, then use Windows Settings > Apps > Installed apps > NepType > Uninstall. If an open app is still using the keyboard, Windows removes the remaining files after a restart.'],
       ['Build from source', 'Developers can also build the app from its open-source repository.', links]
