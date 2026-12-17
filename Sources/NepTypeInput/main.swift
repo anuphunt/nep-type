@@ -356,7 +356,21 @@ final class DocumentProbe: NSObject, IMKTextInput {
 
 @objc(NepTypeInputController)
 class NepTypeInputController: IMKInputController {
-    private var session = InputSession()
+    /// The word being typed, with every letter converted. Reading it waits for letters still being
+    /// converted, so Space or a choice never acts on an older word. Code that runs on every letter
+    /// reads `isComposing`, `shownText` and `convertedSession` instead, which never wait.
+    private var session: InputSession {
+        get { convertedSession = pending.finish(convertedSession); return convertedSession }
+        set { pending.clear(); convertedSession = newValue }
+    }
+    /// The word as last converted, without the letters in `pending`.
+    private var convertedSession = InputSession()
+    private lazy var pending: PendingLetters = {
+        let pending = PendingLetters()
+        pending.ready = { [weak self] in self?.showConversion() }
+        return pending
+    }()
+    private var isComposing: Bool { !pending.isEmpty || convertedSession.isComposing }
     private var activationBlocked = false
     private let compositionOwner = CompositionOwner()
     private var lastEventClient: AnyObject?
@@ -415,6 +429,12 @@ class NepTypeInputController: IMKInputController {
 
     private func refresh(_ sender: Any!, replacing range: NSRange? = nil) {
         guard let client = sender as? IMKTextInput else { return }
+        if !pending.isEmpty {
+            // The letters show at once. The panel follows when they are converted.
+            let text = convertedSession.roman + pending.letters
+            client.setMarkedText(text, selectionRange: NSRange(location: text.utf16.count, length: 0), replacementRange: range ?? replacement)
+            return
+        }
         updateJoined()
         // Until a word is picked with Tab, show the letters typed, so a typing mistake is easy
         // to see. The panel highlights the word Space will write.
@@ -424,10 +444,28 @@ class NepTypeInputController: IMKInputController {
         // The caret may stand between the Roman letters of a word being corrected.
         let caret = picked ? text.utf16.count : session.romanBeforeCaret.utf16.count
         client.setMarkedText(text, selectionRange: NSRange(location: caret, length: 0), replacementRange: range ?? replacement)
+        showPanel()
+    }
+
+    private func showPanel() {
         if session.isComposing {
             SharedPanel.show(visibleCandidates(), letters: session.roman, selected: joined?.selected == true ? joined!.value : session.markedText, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
                              mode: NepaliModePreference.name(session.language))
         } else { showsAllCandidates = false; SharedPanel.hide() }
+    }
+
+    private func showConversion() {
+        _ = session
+        if !activationBlocked { showPanel() }
+    }
+
+    /// Whether `text` goes into the text field at once and is converted after. A letter of a new
+    /// word only shows as typed, so nothing it writes depends on the engine. Other keys, English
+    /// and words taken up again from the text are converted first.
+    private func convertsLater(_ text: String) -> Bool {
+        text.count == 1 && text.allSatisfy { $0.isASCII && $0.isLetter } && convertedSession.language != .english
+            && convertedSession.tail == 0 && !convertedSession.continuesNepali && joined == nil
+            && convertedSession.composingText == convertedSession.roman
     }
 
     /// Letters typed right before a word may be a new word or the start of that one
@@ -530,7 +568,7 @@ class NepTypeInputController: IMKInputController {
     /// with the new letter at the caret, so the suggestions are for the whole word.
     private enum Correction { case newWord, corrected, typeAsIs }
     private func correctTouchedWord(typing value: String, in client: IMKTextInput) -> Correction {
-        guard !session.isComposing, session.language != .english, value.count == 1,
+        guard !isComposing, session.language != .english, value.count == 1,
               value.allSatisfy({ $0.isASCII && $0.isLetter }) else { return .newWord }
         let caret = client.selectedRange(), length = client.length()
         // Apps that do not share their text keep the plain behavior.
@@ -833,6 +871,56 @@ class NepTypeInputController: IMKInputController {
         return safe
     }
 
+    /// Types without waiting for conversions made slow, and compares with the text slow typing gives.
+    /// In `keys`, "<" is Backspace, ">" Tab, "!" Esc and "_" a pause.
+    func checkFastTyping() -> Bool {
+        func result(_ keys: String, _ language: TypingLanguage, slow: Bool) -> String {
+            session.reset(); activationBlocked = false; session.setLanguage(language); compositionOwner.clear(); typedRoman = [:]; stop = nil
+            pending.delay = slow ? 0.03 : 0
+            defer { pending.delay = 0 }
+            let document = DocumentProbe("", caret: 0)
+            for key in keys {
+                if key == "_" { RunLoop.main.run(until: Date().addingTimeInterval(slow ? 0.04 : 0.01)); continue }
+                let code: UInt16 = key == ">" ? 48 : key == "!" ? 53 : key == "<" ? 51 : key == " " ? 49 : 0
+                let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                             characters: key == ">" ? "\t" : String(key), charactersIgnoringModifiers: String(key), isARepeat: false, keyCode: code)!
+                if !handle(event, client: document), !"<>!".contains(key) { document.insertText(String(key), replacementRange: replacement) }
+                if !slow { _ = session }
+            }
+            let shown = document.text as String
+            RunLoop.main.run(until: Date().addingTimeInterval(slow ? 0.1 : 0))
+            // A late answer must not change the text.
+            let late = document.text as String == shown ? "" : "|changed late"
+            let word = session.markedText + session.roman
+            _ = session.cancel(); compositionOwner.clear()
+            return shown + "|" + word + late
+        }
+        var passed = true
+        for language in [TypingLanguage.nepali, .allNepali] {
+            for keys in ["mero ghar kathmandu ma chha ", "aaja farkinchhu bhanera chhutchha ", "nana nana na ", "na_ na_na na ", "namastek< ", "nam_astek<", "mama<<<<ghar ",
+                         "pani> ", "pa_ni>< ", "ghar!", "ghar. ma ", "ghar3 ", "`ghar` ma ", "ram@gmail.com ", "namaste"] {
+                let fast = result(keys, language, slow: true), steady = result(keys, language, slow: false)
+                if fast != steady { print("Fast typing: \(keys) got \(fast), want \(steady)"); passed = false }
+            }
+        }
+        // The letter shows while its conversion still runs, and a focus change keeps the letters typed.
+        session.reset(); session.setLanguage(.nepali); pending.delay = 0.2
+        defer { pending.delay = 0 }
+        let document = DocumentProbe("", caret: 0)
+        func press(_ key: String) {
+            _ = handle(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                        characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)!, client: document)
+        }
+        let start = ProcessInfo.processInfo.systemUptime
+        "namaste".forEach { press(String($0)) }
+        let quick = ProcessInfo.processInfo.systemUptime - start < 0.15 && !pending.isEmpty && document.text as String == "namaste"
+        commitComposition(document)
+        let kept = document.text as String == "namaste" && pending.isEmpty && !session.isComposing
+        if !quick || !kept { print("Fast typing: shown at once \(quick), kept on focus change \(kept)") }
+        session.reset(); compositionOwner.clear()
+        return passed && quick && kept
+    }
+
     /// Corrects letters inside words of a small document, through the real key handling.
     func checkWordCorrection() -> Bool {
         func result(_ text: String, _ caret: Int, _ keys: String, ignoring: Bool = false) -> String {
@@ -972,7 +1060,7 @@ class NepTypeInputController: IMKInputController {
     }
 
     private func prepareEventClient(_ eventClient: AnyObject) {
-        if !session.isComposing, let lastEventClient, lastEventClient !== eventClient {
+        if !isComposing, let lastEventClient, lastEventClient !== eventClient {
             // Do not carry context or an open literal span to another proxy.
             session.reset()
             stop = nil
@@ -1142,7 +1230,7 @@ class NepTypeInputController: IMKInputController {
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard !activationBlocked, let event, event.type == .keyDown, acceptEventSender(sender) else { return false }
-        if session.isComposing && !compositionOwner.matches(sender as AnyObject?) {
+        if isComposing && !compositionOwner.matches(sender as AnyObject?) {
             // Do not act on an unverified proxy or forget the original word.
             activationBlocked = true
             SharedPanel.hide()
@@ -1182,6 +1270,12 @@ class NepTypeInputController: IMKInputController {
             session.reset()
             return false
         }
+        if event.keyCode == 51, !pending.isEmpty {
+            // Not converted yet, so the letter just goes away.
+            pending.removeLast()
+            if !isComposing { compositionOwner.clear() }
+            refresh(sender); return true
+        }
         if event.keyCode == 51 {
             guard restorePreviewOrBackspace() else {
                 if session.isComposing { return true } // the caret is at the start of the word
@@ -1214,7 +1308,7 @@ class NepTypeInputController: IMKInputController {
             commitOriginal(sender); session.reset(); return false
         }
         guard let text = event.characters, !text.isEmpty else { return false }
-        let wasComposing = session.isComposing
+        let wasComposing = isComposing
         if !wasComposing {
             showsAllCandidates = false
             textFollowsWord = false
@@ -1227,11 +1321,16 @@ class NepTypeInputController: IMKInputController {
                 case .newWord: break
                 }
             }
-        } else if session.tail > 0, !text.allSatisfy({ $0.isASCII && $0.isLetter }) {
+        } else if convertedSession.tail > 0, !text.allSatisfy({ $0.isASCII && $0.isLetter }) {
             // Space or punctuation inside a corrected word finishes it; its space is there.
             let spaced = text == " " && textFollowsWord
             commit(sender, keepContext: text == " ")
             return spaced
+        }
+        if convertsLater(text) {
+            pending.add(text, to: convertedSession)
+            if !wasComposing { compositionOwner.bind(sender as AnyObject) }
+            refresh(sender); return true
         }
         if session.append(text, localizeDigit: localizesDigit(text, in: sender as? IMKTextInput)) {
             joined?.selected = false
@@ -1371,6 +1470,7 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     let candidateSafe = controller.checkCandidateNavigationAndRecovery()
     let allCompositionSafe = controller.checkAllNepaliComposition()
     let correctionSafe = controller.checkWordCorrection()
+    let fastSafe = controller.checkFastTyping()
     let reportSafe = controller.checkReport()
     // The digits choice goes to the same throwaway suite.
     NepaliDigitsPreference.shared = NepaliDigitsPreference(modeDefaults)
@@ -1378,6 +1478,7 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     let returnSafe = controller.checkReturnCommit()
     print("Return commit and passthrough: \(returnSafe)")
     print("Word correction: \(correctionSafe)")
+    print("Fast typing: \(fastSafe)")
     print("Report a wrong word: \(reportSafe)")
     print("Nepali digits: \(digitsSafe)")
     print("Saved Nepali mode: all-nepali-kept=\(allKept) english-leaves-saved=\(englishLeavesSaved) names=\(names) shortcuts=\(modeSwitch) non-client-ignored=\(shortcutsSafe)")
@@ -1385,7 +1486,7 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     modeDefaults.removePersistentDomain(forName: modeSuite)
     try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Preferences/\(modeSuite).plist"))
-    exit(returnSafe && correctionSafe && reportSafe && digitsSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
+    exit(returnSafe && correctionSafe && fastSafe && reportSafe && digitsSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
 }
 if CommandLine.arguments.contains("--server-check") {
     print(server == nil ? "IMKServer unavailable" : "IMKServer created")

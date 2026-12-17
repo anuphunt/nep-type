@@ -21,6 +21,8 @@ public struct Composer: Sendable {
     private var preferredSpellings: [String:String] = [:]
     public let engine: Transliterator
     public init(engine: Transliterator = Transliterator()) { self.engine = engine }
+    /// A copy with its own document in the engine, to read on another thread without either waiting for the other.
+    public func detached() -> Composer { var copy = self; copy.box = box.clone(); return copy }
     private var response: [String:Any] { cached.map(RustEngine.decode) ?? RustEngine.query(["op":"composer"], composer:box.handle) as! [String:Any] }
     private var renderedResponse: [String:Any] {
         let current = response
