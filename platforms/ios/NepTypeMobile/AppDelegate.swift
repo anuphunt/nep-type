@@ -90,7 +90,6 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private let mode = UISegmentedControl(items: ["Nepali + EN", "All Nepali"])
     private let copy = IconButton(type: .system)
     private let status = UILabel()
-    private let sizeValue = UILabel()
     private var brandWordmark: UILabel?
     private var composer = Composer()
     private let queue = DispatchQueue(label: "app.neptype.pad.render", qos: .userInitiated)
@@ -407,7 +406,6 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private func applyFonts() {
         input.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedSystemFont(ofSize: points, weight: .regular))
         output.font = UIFontMetrics(forTextStyle: .title3).scaledFont(for: .systemFont(ofSize: points + 6))
-        sizeValue.text = "\(Int(points)) pt · typing pad only"
     }
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -837,35 +835,13 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let help = UIViewController()
         help.overrideUserInterfaceStyle = .dark
         help.view.backgroundColor = Graphite.background
-        let guidance = label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nHold Space and slide to move the cursor, left and right or up and down between lines.\n\nDid you get a wrong word? Tap the arrow beside the suggestions, then \"Wrong word?\" at the end of the list.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
-        let slider = UISlider()
-        slider.minimumValue = 16; slider.maximumValue = 28; slider.value = Float(points)
-        slider.tintColor = Graphite.accent
-        slider.accessibilityLabel = "Typing pad text size"
-        slider.accessibilityHint = "Changes this typing pad only, not the keyboard extension."
-        slider.addTarget(self, action: #selector(changeSize(_:)), for: .valueChanged)
-        sizeValue.font = .preferredFont(forTextStyle: .caption1)
-        sizeValue.textColor = Graphite.muted
-        let open = UIButton(type: .system)
-        open.setTitle("Open NepType settings", for: .normal)
-        open.tintColor = Graphite.accent
-        open.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
         let analytics = UISwitch()
         analytics.isOn = AppAnalytics.shared.isEnabled
         analytics.accessibilityLabel = "Share anonymous usage analytics"
         analytics.accessibilityIdentifier = "usage-analytics"
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
         let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: Graphite.ink), UIView(), analytics], spacing: 12)
-        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, whether the keyboard is turned on, how you heard about NepType if you answer, coarse conversion timing, numeric OS health reports and, if you allow Full Access, which days you used the keyboard, with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard itself stays offline, and nothing is noted about what you type, when in the day or in which app. Turn this off to stop collecting usage events. A word report is separate: it sends only what you see on it, after you press Send. One made on the keyboard is sent when you next open this app.", size: 12)
-        let setUp = SetupStyle.primary("Set up keyboard", nil, id: "help-keyboard-setup")
-        setUp.addAction(UIAction { [weak self] _ in
-            self?.presentedViewController?.dismiss(animated: true) { self?.showKeyboardSetup() }
-        }, for: .touchUpInside)
-        let practice = UIButton(type: .system)
-        practice.setTitle("Try typing a message", for: .normal)
-        practice.addAction(UIAction { [weak self] _ in
-            self?.presentedViewController?.dismiss(animated: true) { self?.input.becomeFirstResponder() }
-        }, for: .touchUpInside)
+        let privacy = label("What you type never leaves your phone, even with this on.", size: 12)
         let feedback = FeedbackPanel(rate: { [weak self] in self?.openStoreReview() }, report: { [weak self, weak help] in
             guard let self, let help else { return }
             self.openReport(WordReport(mode: self.shownWord.mode), from: help)
@@ -877,10 +853,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         }
         taps.isHidden = !KeyTapsRow.isSupported
         keyTapsRow = taps
-        let content = UIStackView(arrangedSubviews: [setUp, guidance, practice, sizeValue, slider, taps, open,
-            label("Your draft is saved locally as you edit. Clear deletes it. Your spelling choices are saved locally in this pad.", size: 12),
-            feedback, analyticsRow, privacy])
-        content.axis = .vertical; content.spacing = 14; content.translatesAutoresizingMaskIntoConstraints = false
+        let analyticsGroup = UIStackView(arrangedSubviews: [analyticsRow, privacy])
+        analyticsGroup.axis = .vertical; analyticsGroup.spacing = 6
+        let content = UIStackView(arrangedSubviews: [keyboardStatusCard(), taps, feedback, analyticsGroup])
+        content.axis = .vertical; content.spacing = 18; content.translatesAutoresizingMaskIntoConstraints = false
         let scroll = UIScrollView(); scroll.translatesAutoresizingMaskIntoConstraints = false
         help.view.addSubview(scroll); scroll.addSubview(content)
         NSLayoutConstraint.activate([
@@ -897,6 +873,51 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         help.modalPresentationStyle = .pageSheet
         help.sheetPresentationController?.detents = [.medium(), .large()]
         present(help, animated: true)
+    }
+    /// Says whether the keyboard is ready, with a button only while there is a step left.
+    private func keyboardStatusCard() -> UIView {
+        _ = keyboardSetup.keyboardDetected
+        let state = keyboardSetup.state
+        let ready = state == .done
+        let tint = ready ? SetupStyle.success : SetupStyle.warning
+        let icon = UIImageView(image: UIImage(systemName: ready ? "checkmark.circle" : "keyboard"))
+        icon.tintColor = tint
+        icon.setContentHuggingPriority(.required, for: .horizontal)
+        let title: String
+        switch state {
+        case .done: title = "Keyboard is on"
+        case .on: title = "Almost ready"
+        case .notOn: title = "Keyboard is off"
+        }
+        let heading = SetupStyle.label(title, .headline, Graphite.ink, weight: .semibold)
+        heading.accessibilityIdentifier = "keyboard-status"
+        let top = SetupStyle.stack([icon, heading], spacing: 8, axis: .horizontal)
+        top.alignment = .center
+        var parts: [UIView] = [top]
+        if !ready {
+            let detail = state == .notOn ? "Turn on NepType to type Nepali in any app." : "Choose NepType with the globe key to type Nepali."
+            let setUp = SetupStyle.primary(state == .notOn ? "Turn on keyboard" : "Finish: choose NepType", nil, id: "help-keyboard-setup")
+            setUp.addAction(UIAction { [weak self] _ in
+                self?.presentedViewController?.dismiss(animated: true) { self?.showKeyboardSetup() }
+            }, for: .touchUpInside)
+            parts += [SetupStyle.label(detail, .subheadline), setUp]
+        }
+        let content = SetupStyle.stack(parts, spacing: 10)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        let card = UIView()
+        card.accessibilityIdentifier = "keyboard-status-card"
+        card.backgroundColor = tint.withAlphaComponent(0.12)
+        card.layer.cornerRadius = 16
+        card.layer.borderWidth = 1
+        card.layer.borderColor = tint.withAlphaComponent(0.35).cgColor
+        card.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+            content.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
+            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14)
+        ])
+        return card
     }
     /// The same page the keyboard shows when its haptics switch is turned on without Full Access.
     private func askForFullAccess(_ keyTaps: KeyTapSettings, from presenter: UIViewController) {
@@ -938,7 +959,6 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         }
         presenter.present(sheet, animated: true)
     }
-    @objc private func changeSize(_ sender: UISlider) { points = CGFloat(sender.value.rounded()); applyFonts() }
     @objc private func analyticsChanged(_ sender: UISwitch) { AppAnalytics.shared.setEnabled(sender.isOn) }
     @objc private func shareOutput(_ sender: UIButton) {
         guard copy.isEnabled, !output.text.isEmpty else { return }

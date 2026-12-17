@@ -177,10 +177,6 @@ class MainActivity : Activity() {
         updateSetupBanner()
         when (data?.getStringExtra(HelpActivity.ACTION)) {
             HelpActivity.ACTION_SETUP -> showKeyboardSetup()
-            HelpActivity.ACTION_PRACTICE -> {
-                input.requestFocus()
-                getSystemService(InputMethodManager::class.java).showSoftInput(input, 0)
-            }
         }
     }
 
