@@ -79,7 +79,7 @@ enum AnalyticsTests {
             let answer = AppAnalytics.sanitized(event: AppAnalytics.Event.acquisitionSource.rawValue, properties: ["source": source.rawValue])!
             precondition(answer["source"] as? String == source.rawValue)
         }
-        precondition(AppAnalytics.AcquisitionSource.allCases.map(\.rawValue) == ["friend_family", "facebook", "tiktok", "youtube", "instagram", "search", "app_store", "other"])
+        precondition(AppAnalytics.AcquisitionSource.allCases.map(\.rawValue) == ["friend_family", "facebook", "tiktok", "youtube", "instagram", "search", "app_store", "other", "x"])
         for rejected: Any in ["Facebook", "reddit", "", 3, true, ["facebook"]] {
             precondition(AppAnalytics.sanitized(event: AppAnalytics.Event.acquisitionSource.rawValue, properties: ["source": rejected])!["source"] == nil)
         }

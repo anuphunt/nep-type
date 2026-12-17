@@ -355,7 +355,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         survey.view.frame = CGRect(x: 0, y: 0, width: 320, height: 420)
         survey.view.layoutIfNeeded()
         let options = descendants(survey.view).compactMap { $0 as? UIButton }.filter { $0.accessibilityIdentifier?.hasPrefix("acquisition-") == true && $0.accessibilityIdentifier != "acquisition-skip" }
-        checks["survey_eight_options"] = options.count == 8 && options.allSatisfy { $0.bounds.height >= 44 && $0.bounds.width >= 100 }
+        checks["survey_nine_options"] = options.count == 9 && options.contains { $0.accessibilityIdentifier == "acquisition-x" } && options.allSatisfy { $0.bounds.height >= 44 && $0.bounds.width >= 100 }
         checks["survey_skippable"] = descendants(survey.view).contains { $0.accessibilityIdentifier == "acquisition-skip" }
         checks["survey_english_only"] = !descendants(survey.view).compactMap { ($0 as? UILabel)?.text }.contains { $0.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) } }
         options.first { $0.accessibilityIdentifier == "acquisition-tiktok" }?.sendActions(for: .touchUpInside)
@@ -410,8 +410,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         field("roman-input")?.resignFirstResponder()
         checks["graphite_dark_appearance"] = controller.overrideUserInterfaceStyle == .dark && root.backgroundColor == UIColor(white: 30/255, alpha: 1)
         checks["separate_source_and_result"] = field("roman-input")?.isEditable == true && field("nepali-output")?.isEditable == false
-        checks["copy_share_labelled"] = button("copy-output")?.accessibilityLabel == "Copy text" && button("copy-output")?.configuration?.title == "Copy"
-            && button("share-output")?.accessibilityLabel == "Share output" && button("share-output")?.configuration?.title == "Share"
+        // Icon-only: no visible title, but each keeps its VoiceOver label.
+        checks["copy_share_labelled"] = button("copy-output")?.accessibilityLabel == "Copy text" && button("copy-output")?.configuration?.title == nil
+            && button("share-output")?.accessibilityLabel == "Share output" && button("share-output")?.configuration?.title == nil
         let labels = descendants(root).compactMap { ($0 as? UILabel)?.text }
         checks["removed_decorative_copy"] = !labels.contains { $0.contains("Suggestions for") || $0.contains("little space") || $0.contains("always preserved") || $0.contains("Try example") }
         write("👋 ma pani")
@@ -428,7 +429,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 self.checks["candidate_preserves_original"] = self.field("roman-input")?.text == "👋 ma pani "
                 self.button("copy-output")?.sendActions(for: .touchUpInside)
                 self.checks["copy_output"] = UIPasteboard.general.string == "👋 म पानी "
-                self.checks["copy_feedback"] = self.button("copy-output")?.accessibilityValue == "Copied" && self.button("copy-output")?.configuration?.title == "Copied"
+                self.checks["copy_feedback"] = self.button("copy-output")?.accessibilityValue == "Copied"
                 self.checks["copy_prompt_waits_for_second_copy"] = self.view("copy-prompt") == nil
                 self.button("copy-output")?.sendActions(for: .touchUpInside)
                 self.controller.view.layoutIfNeeded()
@@ -486,10 +487,14 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 let copyFrame = copy.convert(copy.bounds, to: root), clearFrame = clear.convert(clear.bounds, to: root)
                 let copyHeaderFrame = copyHeader.convert(copyHeader.bounds, to: root), clearHeaderFrame = clearHeader.convert(clearHeader.bounds, to: root)
                 checks["copy_aligned_" + tag] = abs(copyFrame.midY - copyHeaderFrame.midY) <= 1 && abs(copyFrame.maxX - clearFrame.maxX) <= 1 && abs(clearFrame.midY - clearHeaderFrame.midY) <= 1
-                // Labelled buttons: at least 44 pt tall, wider than the old icon, and fully inside the panel.
+                // Icon buttons: 44 pt tall, close together, fully inside the panel, and a tap on
+                // either side of the middle of their overlap reaches the nearer one.
                 let shareFrame = share.convert(share.bounds, to: root)
-                checks["copy_share_prominent_" + tag] = copyFrame.height >= 44 && shareFrame.height >= 44 && copyFrame.width > 60 && shareFrame.width > 60
-                    && shareFrame.maxX <= copyFrame.minX + 1 && shareFrame.minX >= copyHeaderFrame.minX
+                let gap = copyFrame.midX - shareFrame.midX, middle = (shareFrame.maxX + copyFrame.minX) / 2
+                checks["copy_share_icons_" + tag] = copyFrame.height >= 44 && shareFrame.height >= 44 && copyFrame.width >= 44 && shareFrame.width >= 44
+                    && gap >= 22 && gap <= 30 && shareFrame.minX >= copyHeaderFrame.minX
+                func takes(_ button: UIView, _ x: CGFloat) -> Bool { button.point(inside: button.convert(CGPoint(x: x, y: copyFrame.midY), from: root), with: nil) }
+                checks["copy_share_split_overlap_" + tag] = takes(share, middle - 2) && !takes(copy, middle - 2) && takes(copy, middle + 2) && !takes(share, middle + 2)
             }
         }
         controller.additionalSafeAreaInsets = .zero
