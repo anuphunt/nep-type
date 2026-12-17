@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -15,7 +14,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.Switch
 import app.neptype.keyboard.R
 import app.neptype.keyboard.core.WordReport
@@ -30,23 +28,20 @@ import app.neptype.keyboard.ui.hairline
 import app.neptype.keyboard.ui.horizontal
 import app.neptype.keyboard.ui.iconButton
 import app.neptype.keyboard.ui.label
-import app.neptype.keyboard.ui.linkButton
 import app.neptype.keyboard.ui.pressable
 import app.neptype.keyboard.ui.primaryButton
 import app.neptype.keyboard.ui.rounded
 import app.neptype.keyboard.ui.semibold
 import app.neptype.keyboard.ui.vertical
-import kotlin.math.roundToInt
 
-/** Settings and help for the typing pad. Android has no analytics, so there is nothing to opt out of. */
+/** Settings: keyboard status, haptics, feedback and usage analytics. */
 class HelpActivity : Activity() {
-    private val systemBlue = Color.rgb(10, 132, 255)
+    private val statusCard by lazy { FrameLayout(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("neptype", Context.MODE_PRIVATE)
         val analytics = Analytics.get(this)
-        var points = prefs.getFloat(MainActivity.TEXT_SIZE, 18f).coerceIn(16f, 28f).roundToInt()
 
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun add(view: View) {
@@ -54,11 +49,6 @@ class HelpActivity : Activity() {
                 topMargin = if (content.childCount == 0) 0 else dp(14)
             })
         }
-        fun leftLink(text: String, color: Int, onClick: () -> Unit) = linkButton(text, color, onClick).apply {
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, 0)
-        }
-
         fun addSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
             val toggle = Switch(this).apply {
                 isChecked = checked
@@ -78,35 +68,9 @@ class HelpActivity : Activity() {
             })
         }
 
-        add(primaryButton("Set up keyboard") { done(ACTION_SETUP) })
-        add(label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nSlide on Space to move the cursor. Hold Space first to also move up and down between lines.\n\nThe keyboard never sends what you type. \"Wrong word?\" in the suggestion list opens a form in your browser, and nothing is sent until you press Send there.", 14f, Graphite.ink))
-        add(leftLink("Try typing a message", systemBlue) { done(ACTION_PRACTICE) })
-        val sizeValue = label("$points · typing pad only", 12f)
-        add(sizeValue)
-        add(SeekBar(this).apply {
-            max = 12
-            progress = points - 16
-            progressTintList = ColorStateList.valueOf(Graphite.accent)
-            thumbTintList = ColorStateList.valueOf(Graphite.accent)
-            progressBackgroundTintList = ColorStateList.valueOf(Graphite.line)
-            contentDescription = "Typing pad text size"
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    points = 16 + progress
-                    sizeValue.text = "$points · typing pad only"
-                    prefs.edit().putFloat(MainActivity.TEXT_SIZE, points.toFloat()).apply()
-                }
-                override fun onStartTrackingTouch(bar: SeekBar?) {}
-                override fun onStopTrackingTouch(bar: SeekBar?) {}
-            })
-        })
+        add(statusCard)
         KeyTaps.load(this)
         addSwitch("Haptic feedback on key presses", KeyTaps.enabled) { KeyTaps.set(this, it) }
-        add(leftLink("Open keyboard settings", Graphite.accent) {
-            runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-                .onSuccess { analytics.capture(Analytics.Event.KEYBOARD_SETTINGS_OPENED) }
-        })
-        add(label("Your draft is saved locally as you edit. Clear deletes it. Your spelling choices are saved locally in this pad.", 12f))
         val review = ReviewRequest(prefs)
         val rate = feedbackRow(R.drawable.ic_star, "Rate NepType", "A rating helps other Nepali speakers find it.") {
             if (ReviewRequest.openStore(this)) review.recordStoreOpened()
@@ -126,7 +90,8 @@ class HelpActivity : Activity() {
             addView(report)
         })
         addSwitch("Share anonymous usage analytics", analytics.isEnabled) { analytics.isEnabled = it }
-        add(label("PostHog counts app opens, typing-pad actions, keyboard setup steps, coarse conversion timing, how often the app stopped unexpectedly and which days you used the keyboard, with a random installation ID. Your typed text, suggestions and clipboard contents are never sent. The keyboard itself never uses the internet, and nothing is noted about what you type, when in the day or in which app. Turn this off to stop collecting usage events.", 12f))
+        add(label("What you type never leaves your phone, even with this on.", 12f).apply { setPadding(0, 0, 0, 0) })
+        (content.getChildAt(content.childCount - 1).layoutParams as LinearLayout.LayoutParams).topMargin = dp(6)
 
         val root = FrameLayout(this).apply { setBackgroundColor(Graphite.background) }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -146,6 +111,43 @@ class HelpActivity : Activity() {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         edgeToEdge(root)
         setContentView(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The keyboard can be turned on or chosen while this page is open.
+        showStatus()
+    }
+
+    /** Says whether the keyboard is ready, with a button only while there is a step left. */
+    private fun showStatus() {
+        val setup = KeyboardSetup(this)
+        setup.refresh()
+        val enabled = setup.isEnabled
+        val ready = enabled && setup.isSelected
+        val tint = if (ready) SetupStyle.success else SetupStyle.warning
+        val icon = ImageView(this).apply {
+            setImageResource(if (ready) R.drawable.ic_check_circle else R.drawable.ic_keyboard)
+            imageTintList = ColorStateList.valueOf(tint)
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
+        }
+        val title = when {
+            ready -> "Keyboard is on"
+            enabled -> "Almost ready"
+            else -> "Keyboard is off"
+        }
+        val heading = horizontal(dp(8), icon, label(title, 16f, Graphite.ink).apply { typeface = semibold() }).apply {
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val parts = if (ready) listOf<View>(heading) else listOf(heading,
+            label(if (enabled) "Choose NepType as your keyboard to type Nepali." else "Turn on NepType to type Nepali in any app.", 14f),
+            primaryButton(if (enabled) "Switch to NepType" else "Turn on keyboard") { done(ACTION_SETUP) })
+        val card = vertical(dp(10), *parts.toTypedArray())
+        card.background = rounded(Color.argb(31, Color.red(tint), Color.green(tint), Color.blue(tint)), dpf(16f), dp(1),
+            Color.argb(90, Color.red(tint), Color.green(tint), Color.blue(tint)))
+        card.setPadding(dp(14), dp(14), dp(14), dp(14))
+        statusCard.removeAllViews()
+        statusCard.addView(card)
     }
 
     /** A settings row that leaves the app. */
@@ -182,6 +184,5 @@ class HelpActivity : Activity() {
     companion object {
         const val ACTION = "action"
         const val ACTION_SETUP = "setup"
-        const val ACTION_PRACTICE = "practice"
     }
 }

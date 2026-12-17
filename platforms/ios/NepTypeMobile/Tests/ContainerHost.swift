@@ -187,7 +187,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         func set(_ on: Bool) { toggle.isOn = on; toggle.sendActions(for: .valueChanged) }
         checks["key_taps_waiting_status"] = status().contains("open the NepType keyboard once")
         taps.noteFullAccess(); row.refresh()
-        checks["key_taps_on_after_keyboard_note"] = toggle.isOn && status() == "Full Access: on"
+        checks["key_taps_on_after_keyboard_note"] = toggle.isOn && status().isEmpty
         set(false); checks["key_taps_switch_off"] = !taps.isEnabled
         set(true); checks["key_taps_switch_on_without_asking"] = taps.isEnabled && asked == 0
         taps.settingsOpened(); checks["key_taps_rechecked_after_settings"] = taps.access == .waiting
@@ -511,10 +511,12 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             let feedbackRows = ["rate-neptype", "report-problem"].compactMap { id in all.first { $0.accessibilityIdentifier == id } as? UIButton }
             self.checks["feedback_rows_in_settings"] = feedbackRows.map(\.accessibilityLabel) == ["Rate NepType", "Report a typing problem"]
                 && feedbackRows.allSatisfy { $0.bounds.height >= 44 && $0.bounds.width > 200 }
-            self.checks["privacy_and_limits_retained"] = labels.contains { $0.contains("works offline") && $0.contains("does not need Full Access") }
+            self.checks["keyboard_status_in_settings"] = all.contains { $0.accessibilityIdentifier == "keyboard-status-card" }
+            self.checks["settings_trimmed"] = !all.contains { $0 is UISlider }
+                && !labels.contains { $0.contains("PostHog") || $0.contains("saved locally") || $0.hasPrefix("Space or Return") }
             let analytics = all.compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "usage-analytics" }
             self.checks["analytics_control_available"] = analytics?.accessibilityLabel == "Share anonymous usage analytics"
-            self.checks["analytics_text_privacy"] = labels.contains { $0.contains("typed text, suggestions, and clipboard contents are never sent") }
+            self.checks["analytics_text_privacy"] = labels.contains { $0 == "What you type never leaves your phone, even with this on." }
             if let analytics {
                 let original = analytics.isOn
                 analytics.isOn = false; analytics.sendActions(for: .valueChanged)
@@ -522,13 +524,6 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 analytics.isOn = original; analytics.sendActions(for: .valueChanged)
                 self.checks["analytics_preference_restored"] = AppAnalytics.shared.isEnabled == original
             }
-            let settings = all.compactMap { $0 as? UIButton }.first { $0.currentTitle == "Open NepType settings" }
-            self.checks["settings_only_on_tap"] = settings?.actions(forTarget: self.controller, forControlEvent: .touchUpInside)?.isEmpty == false
-            let slider = all.compactMap { $0 as? UISlider }.first
-            self.checks["text_size_scope"] = slider?.accessibilityHint?.contains("typing pad only") == true
-            slider?.value = 26; slider?.sendActions(for: .valueChanged)
-            self.checks["text_size_changes_both_panes"] = self.field("roman-input")?.font?.pointSize == 26 && self.field("nepali-output")?.font?.pointSize == 32
-            slider?.value = 18; slider?.sendActions(for: .valueChanged)
             help.dismiss(animated: false) {
                 let mode = self.descendants(self.controller.view).first { $0.accessibilityIdentifier == "language-switch" } as! UISegmentedControl
                 mode.selectedSegmentIndex = 0; mode.sendActions(for: .valueChanged)

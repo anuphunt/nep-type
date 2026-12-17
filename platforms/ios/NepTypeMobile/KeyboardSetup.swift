@@ -671,11 +671,9 @@ final class KeyTapsRow: UIStackView {
     @objc func refresh() {
         let access = settings.access
         toggle.isOn = settings.isEnabled && access != .off
-        switch access {
-        case .on: status.text = "Full Access: on"
-        case .off: status.text = "Full Access: off"
-        case .waiting: status.text = "After allowing Full Access, open the NepType keyboard once to finish."
-        }
+        // Only the in-between step needs words; the switch shows the rest.
+        status.text = access == .waiting ? "After allowing Full Access, open the NepType keyboard once to finish." : nil
+        status.isHidden = access != .waiting
     }
     private func changed() {
         settings.isEnabled = toggle.isOn
