@@ -425,7 +425,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private func actionStyle(symbol: String) -> UIButton.Configuration {
         var style = UIButton.Configuration.plain()
         style.image = UIImage(systemName: symbol)
-        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 12, weight: .regular, scale: .small)
         style.baseForegroundColor = Graphite.ink
         style.contentInsets = .zero
         return style
