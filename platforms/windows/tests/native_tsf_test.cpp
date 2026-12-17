@@ -55,7 +55,7 @@ struct RegisteredProfile {
         unregister=reinterpret_cast<Entry>(GetProcAddress(library,"DllUnregisterServer")); CHECK(registration && unregister);
         if(use_existing) {
             wchar_t actual[32768]{},expected[32768]{}; DWORD size=sizeof(actual);
-            CHECK(RegGetValueW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\Classes\\CLSID\\{B6A68F96-5819-4B7F-8569-A11590D12001}\\InprocServer32",nullptr,RRF_RT_REG_SZ|RRF_SUBKEY_WOW6464KEY,nullptr,actual,&size)==ERROR_SUCCESS);
+            CHECK(RegGetValueW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\Classes\\CLSID\\{B6A68F96-5819-4B7F-8569-A11590D12001}\\InprocServer32",nullptr,RRF_RT_REG_SZ|(sizeof(void*)==8?RRF_SUBKEY_WOW6464KEY:RRF_SUBKEY_WOW6432KEY),nullptr,actual,&size)==ERROR_SUCCESS);
             CHECK(GetModuleFileNameW(library,expected,32768)>0); CHECK(_wcsicmp(actual,expected)==0);
         } else { require_hr("DllRegisterServer",registration()); registered=true; }
         require_hr("Create profiles",CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,CLSCTX_INPROC_SERVER,IID_ITfInputProcessorProfiles,reinterpret_cast<void**>(profiles.put())));

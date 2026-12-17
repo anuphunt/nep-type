@@ -26,20 +26,28 @@ Copy-Item "$root/build/windows/Release/NepTypeEngine.dll" $payload
 Copy-Item "$root/build/windows/Release/NepTypeKeyboardSetup.exe" $payload
 Copy-Item "$root/build/windows/Release/NepTypeTsf.dll" "$payload/keyboard"
 Copy-Item "$root/build/windows/Release/NepTypeEngine.dll" "$payload/keyboard"
+# One dictionary pack, mapped by the pad's engine and by both keyboards' engines.
+Copy-Item "$root/build/windows/Release/neptype.pack" $payload
+Copy-Item "$root/build/windows/Release/neptype.pack" "$payload/keyboard"
+# The 32-bit keyboard for 32-bit apps such as 32-bit Word (the -A Win32 keyboard-only build).
+foreach ($name in @('NepTypeTsf32.dll', 'NepTypeEngine32.dll')) {
+    if (!(Test-Path "$root/build/windows/Release/$name")) { throw "The 32-bit keyboard is missing: build it and configure the x64 build with NEPTYPE_X86_KEYBOARD_DIR ($name)." }
+    Copy-Item "$root/build/windows/Release/$name" "$payload/keyboard"
+}
 Copy-Item "$root/build/windows/Release/dictionaries" $payload -Recurse -Force
 if ($updates) { Copy-Item "$root/build/windows/Release/WinSparkle.dll" $payload }
 Copy-Item "$root/LICENSE" "$payload/LICENSE.txt"
 Copy-Item "$root/THIRD_PARTY_NOTICES.md" $payload
 Copy-Item "$PSScriptRoot/preview.txt" "$payload/README.txt"
 # Explicit payload: the pad, bounded native setup helper and actual TSF keyboard.
-$expected = @('NepType.exe', 'NepTypeEngine.dll', 'NepTypeKeyboardSetup.exe', 'keyboard', 'dictionaries', 'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'README.txt')
+$expected = @('NepType.exe', 'NepTypeEngine.dll', 'neptype.pack', 'NepTypeKeyboardSetup.exe', 'keyboard', 'dictionaries', 'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'README.txt')
 # WinSparkle is loaded only by the pad; the keyboard payload below never gets it.
 if ($updates) { $expected += 'WinSparkle.dll' }
 foreach ($item in Get-ChildItem $payload) {
     if ($item.Name -notin $expected) { throw "Unexpected payload file: $($item.Name)" }
 }
 foreach ($item in Get-ChildItem "$payload/keyboard") {
-    if ($item.Name -notin @('NepTypeTsf.dll', 'NepTypeEngine.dll')) { throw "Unexpected keyboard payload file: $($item.Name)" }
+    if ($item.Name -notin @('NepTypeTsf.dll', 'NepTypeEngine.dll', 'NepTypeTsf32.dll', 'NepTypeEngine32.dll', 'neptype.pack')) { throw "Unexpected keyboard payload file: $($item.Name)" }
 }
 $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
 if (!(Test-Path $iscc)) { throw 'Inno Setup 6 is required. No dependency will be installed automatically.' }
@@ -58,6 +66,8 @@ $manifest = [ordered]@{
     sha256 = $hash
     bytes = $installer.Length
     architecture = 'x64'
+    # The keyboard loads into apps of both kinds: 64-bit and 32-bit (such as 32-bit Word).
+    keyboardArchitectures = @('x64', 'x86')
     minimumWindows = '10'
     signing = (Get-AuthenticodeSignature $installer.FullName).Status.ToString()
     dictionaryId = (Get-Content "$root/engine/data/manifest.json" -Raw | ConvertFrom-Json).id
@@ -77,6 +87,9 @@ $manifest = [ordered]@{
     keyboardPayload = [ordered]@{
         tsfSha256 = (Get-FileHash "$payload/keyboard/NepTypeTsf.dll" -Algorithm SHA256).Hash.ToLowerInvariant()
         engineSha256 = (Get-FileHash "$payload/keyboard/NepTypeEngine.dll" -Algorithm SHA256).Hash.ToLowerInvariant()
+        tsf32Sha256 = (Get-FileHash "$payload/keyboard/NepTypeTsf32.dll" -Algorithm SHA256).Hash.ToLowerInvariant()
+        engine32Sha256 = (Get-FileHash "$payload/keyboard/NepTypeEngine32.dll" -Algorithm SHA256).Hash.ToLowerInvariant()
+        packSha256 = (Get-FileHash "$payload/keyboard/neptype.pack" -Algorithm SHA256).Hash.ToLowerInvariant()
         helperSha256 = (Get-FileHash "$payload/NepTypeKeyboardSetup.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
         versioned = $true
     }
