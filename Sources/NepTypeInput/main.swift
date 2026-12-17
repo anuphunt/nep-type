@@ -111,7 +111,7 @@ final class KeyHintStrip {
     }
 
     private var flashGeneration = 0
-    /// Shows just the new mode name under the caret for a moment after a switch.
+    /// Shows the new mode and its shortcut under the caret for a moment after a switch.
     func flash(_ value: String, under caret: NSRect) {
         flashGeneration &+= 1
         let generation = flashGeneration
@@ -237,7 +237,7 @@ final class NepaliModePreference: @unchecked Sendable {
         set { if newValue != .english { defaults.set(newValue.rawValue, forKey: key) } }
     }
     static func name(_ language: TypingLanguage) -> String {
-        switch language { case .nepali: "Nepali + EN"; case .allNepali: "All Nepali"; case .english: "English" }
+        ModeSwitch.name(language)
     }
 }
 
@@ -638,7 +638,7 @@ class NepTypeInputController: IMKInputController {
         let privacy = NSMenuItem(title: "Saved only on this Mac. Turn off to erase.", action: nil, keyEquivalent: "")
         privacy.isEnabled = false
         menu.addItem(privacy)
-        let hint = NSMenuItem(title: activationBlocked ? "Input paused: composition ownership unresolved" : "Option-Z: English on/off · Option-Shift-Z: Nepali + EN / All Nepali", action: nil, keyEquivalent: "")
+        let hint = NSMenuItem(title: activationBlocked ? "Input paused: composition ownership unresolved" : ModeSwitch.hint, action: nil, keyEquivalent: "")
         hint.isEnabled = false
         menu.addItem(.separator())
         menu.addItem(hint)
@@ -762,10 +762,10 @@ class NepTypeInputController: IMKInputController {
         NepaliModePreference.shared.mode = language
         rememberMode(for: currentClient)
         SharedPanel.hide()
-        announce(language)
+        announce(language, client: currentClient)
     }
 
-    /// Names the new mode under the caret for a moment, and to VoiceOver.
+    /// Names the new mode and how to switch back under the caret for a moment, and the mode to VoiceOver.
     private func announce(_ language: TypingLanguage, client: Any? = nil) {
         let name = NepaliModePreference.name(language)
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
@@ -775,7 +775,7 @@ class NepTypeInputController: IMKInputController {
         let at = client.selectedRange().location
         _ = client.attributes(forCharacterIndex: at == NSNotFound ? 0 : at, lineHeightRectangle: &caret)
         guard caret != .zero else { return }
-        DispatchQueue.main.async { MainActor.assumeIsolated { KeyHintStrip.shared.flash(name, under: caret) } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { KeyHintStrip.shared.flash(ModeSwitch.notice(language), under: caret) } }
     }
 
     // Exercised only by --mode-menu-check. No host client is used here.
@@ -1129,11 +1129,11 @@ class NepTypeInputController: IMKInputController {
             commitOriginal(sender)
             let saved = NepaliModePreference.shared.mode
             if event.modifierFlags.contains(.shift) {
-                let next: TypingLanguage = (session.language == .english ? saved : session.language) == .allNepali ? .nepali : .allNepali
+                let next = ModeSwitch.swapNepali(session.language, saved: saved)
                 NepaliModePreference.shared.mode = next
                 session.setLanguage(next)
             } else {
-                session.setLanguage(session.language == .english ? saved : .english)
+                session.setLanguage(ModeSwitch.toggleEnglish(session.language, saved: saved))
             }
             rememberMode(for: sender)
             SharedPanel.hide()

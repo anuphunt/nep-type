@@ -12,7 +12,7 @@ Record build SHA, Windows version/architecture, app version, input layout and ex
 | Secure / literal | Password, PIN, URL/email/number fields, disabled/read-only edits remain literal; engine never sees protected text | NOT RUN |
 | Editing | Backspace to empty; delete before/after a commit; Home/End/arrows; selected text; mouse cursor move during a word | NOT RUN |
 | Choices | Visible default, original Ctrl+1, Ctrl+2–4, Up/Down, Escape, repeated/held keys and stale choices | NOT RUN |
-| Modes | Ctrl+Shift+Space cycles Mixed/Nepali/English; modifiers, AltGr, dead keys, non-US layouts and Caps Lock | NOT RUN |
+| Modes | Ctrl+Shift+Space turns English on/off and Ctrl+Shift+Alt+Space swaps Nepali + EN / All Nepali; English stays per app and a Nepali mode change holds in every app; "Remember my language for each app" keeps English after an app restart and erases the list when turned off; modifiers, AltGr, dead keys, non-US layouts and Caps Lock | NOT RUN |
 | Focus | Switch fields, tabs, apps and IMEs mid-word; original retained, composition ends, popup disappears | NOT RUN |
 | Recovery | Host rejects lock/edit/composition; app closes/crashes mid-word; no deferred replay; new contexts recover | NOT RUN |
 | Accessibility | Screen reader announces choices; high contrast, 100/150/200% DPI, multi-monitor bounds | NOT RUN |

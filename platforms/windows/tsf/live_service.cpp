@@ -7,6 +7,7 @@
 #include "input_mode.h"
 #include "nepali_digits.h"
 #include <array>
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -104,7 +105,10 @@ struct Key {
     WPARAM virtual_key = 0;
     char16_t text = 0;
     bool control = false, shift = false, alt = false, windows = false, repeat = false;
-    bool mode() const { return control && shift && !alt && !windows && virtual_key == VK_SPACE; }
+    // Ctrl+Shift+Space: English on/off. Ctrl+Shift+Alt+Space: Nepali + EN / All Nepali.
+    bool english_switch() const { return control && shift && !alt && !windows && virtual_key == VK_SPACE; }
+    bool nepali_switch() const { return control && shift && alt && !windows && virtual_key == VK_SPACE; }
+    bool mode() const { return english_switch() || nepali_switch(); }
     int choice() const { return control && !shift && !alt && !windows && virtual_key >= '1' && virtual_key <= '9' ? static_cast<int>(virtual_key - '1') : -1; }
     bool shortcut() const { return control || alt || windows; }
 };
@@ -114,6 +118,20 @@ bool modifier_key(WPARAM key) {
         key == VK_MENU || key == VK_LMENU || key == VK_RMENU ||
         key == VK_LWIN || key == VK_RWIN || key == VK_CAPITAL;
 }
+// English stays on in this app (this process) until turned off here, also when the
+// keyboard is switched away and back. Other apps keep their own choice. Windows keeps
+// one text service per UI thread, so every window of the app reads this at focus.
+std::atomic<bool> app_english{false};
+std::wstring this_app_digest() {
+    static const std::wstring digest = [] {
+        std::wstring path(32768, L'\0');
+        const DWORD n = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+        path.resize(n);
+        return app_digest(app_name(path));
+    }();
+    return digest;
+}
+
 Key translate(WPARAM key, LPARAM flags) {
     Key value; value.virtual_key = key; value.repeat = (flags & (1LL << 30)) != 0;
     BYTE state[256]{};
@@ -172,7 +190,10 @@ public:
             activation_trace("advise-keys",hr,client);
             if (FAILED(hr)) { source_->UnadviseSink(sink_cookie_); sink_cookie_ = TF_INVALID_COOKIE; source_.reset(); keys_.reset(); engine_.reset(); return hr; }
             thread_ = ComPtr<ITfThreadMgr>(thread); client_ = client; active_ = true;
-            mode_ = load_mode();
+            // English if it was left on in this app (while it runs, or saved when the person asked);
+            // otherwise the Nepali mode chosen for every app.
+            if (!app_english && remember_apps() && load_english_apps().english(this_app_digest())) app_english = true;
+            mode_ = app_english ? kEnglish : load_mode();
             load_digits();
             return S_OK;
         } catch (...) { activation_trace("exception",E_FAIL,client); engine_.reset(); return E_FAIL; }
@@ -199,7 +220,13 @@ public:
     }
     HRESULT STDMETHODCALLTYPE OnInitDocumentMgr(ITfDocumentMgr*) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE OnUninitDocumentMgr(ITfDocumentMgr*) override { leave(); return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) override { leave(); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) override {
+        leave();
+        // English may have been turned on or off in another window of this app, and
+        // Nepali + EN or All Nepali changed in another app: pick both up here.
+        if (active_) { mode_ = app_english ? kEnglish : load_mode(); load_digits(); }
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE OnPushContext(ITfContext*) override { leave(); return S_OK; }
     HRESULT STDMETHODCALLTYPE OnPopContext(ITfContext*) override { leave(); return S_OK; }
     HRESULT STDMETHODCALLTYPE OnEndEdit(ITfContext* context, TfEditCookie cookie, ITfEditRecord*) override {
@@ -277,8 +304,11 @@ public:
                     if (!state->host.finish(cookie)) { state->disabled = true; return E_FAIL; }
                     state->reset(); window_.hide();
                     if (!value.repeat) {
-                        mode_ = next_mode(mode_);
-                        if (saves_mode(mode_)) save_mode(mode_);
+                        const int saved = load_mode();
+                        mode_ = value.nepali_switch() ? swap_nepali(mode_, static_cast<unsigned long>(saved))
+                                                      : toggle_english(mode_, static_cast<unsigned long>(saved));
+                        if (saves_mode(mode_) && value.nepali_switch()) save_mode(mode_);
+                        remember_english(mode_ == kEnglish);
                         load_digits();
                         window_.show_mode(context, cookie, mode_);
                     }
@@ -450,6 +480,14 @@ private:
         DWORD value = 0, size = sizeof(value);
         if (RegGetValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) return kNepaliEn;
         return saved_mode(value);
+    }
+    // English on or off in this app; saved across restarts only when the person turned that on.
+    static void remember_english(bool english) {
+        app_english = english;
+        if (!remember_apps()) return;
+        auto apps = load_english_apps();
+        apps.set(this_app_digest(), english);
+        save_english_apps(apps);
     }
     static void save_mode(int mode) {
         const DWORD value = static_cast<DWORD>(mode);

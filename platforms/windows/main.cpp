@@ -49,7 +49,7 @@ constexpr UINT engineMessage = WM_APP + 18;
 constexpr UINT trayMessage = WM_APP + 19;
 // Sent by a second copy of the pad: show this one instead.
 constexpr UINT showMessage = WM_APP + 20;
-constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, trayRetryTimer = 3;
+constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, rememberAppsID = 314, trayRetryTimer = 3;
 constexpr int reportID = 305, wrongWordID = 111;
 bool backgroundStart = false, trayShown = false, trayExplain = false, guidePending = false;
 int trayAttempts = 0;
@@ -215,7 +215,14 @@ void showTrayMenu(HWND window) {
     // Only All Nepali offers the choice; elsewhere the item is off and dimmed.
     const int keyboardMode=neptype::load_keyboard_mode();
     AppendMenuW(menu,MF_STRING|(nepaliDigits(keyboardMode)?MF_CHECKED:MF_UNCHECKED)|(keyboardMode==neptype::kAllNepali?0:MF_GRAYED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
+    // As in the Mac input menu: English is per app, and keeping it across restarts is opt-in.
+    const bool rememberApps=neptype::remember_apps();
+    AppendMenuW(menu,MF_STRING|(rememberApps?MF_CHECKED:MF_UNCHECKED),rememberAppsID,neptype::kRememberAppsLabel);
+    AppendMenuW(menu,MF_STRING|MF_GRAYED,0,neptype::kRememberAppsNote);
     AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    const auto shortcuts=neptype::shortcuts_hint();
+    AppendMenuW(menu,MF_STRING|MF_GRAYED,0,shortcuts.c_str());
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,quitID,L"Quit NepType");
     SetMenuDefaultItem(menu,openPadID,FALSE);
@@ -225,6 +232,7 @@ void showTrayMenu(HWND window) {
     PostMessageW(window,WM_NULL,0,0);
     DestroyMenu(menu);
     if(choice==nepaliDigitsID&&keyboardMode==neptype::kAllNepali) { neptype::save_nepali_digits(!nepaliDigits(keyboardMode)); updateDocument(nullptr); }
+    else if(choice==rememberAppsID) neptype::set_remember_apps(!rememberApps);
     else if(choice) PostMessageW(window,WM_COMMAND,choice,0);
 }
 void updateDocument(const char* choice=nullptr) {
@@ -524,7 +532,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         if(LOWORD(wParam)==301 || LOWORD(wParam)==307 || LOWORD(wParam)==308 || LOWORD(wParam)==helpID) {
             if(local){local->guide_seen=true;local->save();}
             if(keyboardRegistered()) {
-                const auto answer=MessageBoxW(window,L"The Windows keyboard is installed.\n\nAdd NepType Nepali Keyboard to your keyboards now? You can then switch to it in any app with Windows+Space. Your default keyboard stays the same.\n\nSpace accepts a conversion, Esc keeps Roman, Ctrl+1–4 chooses a candidate, and Ctrl+Shift+Space cycles Mixed, Nepali and English.\n\nThe pad remains available for drafts and copy/paste.",L"NepType keyboard setup",MB_YESNO|MB_ICONINFORMATION|MB_DEFBUTTON1);
+                const auto answer=MessageBoxW(window,L"The Windows keyboard is installed.\n\nAdd NepType Nepali Keyboard to your keyboards now? You can then switch to it in any app with Windows+Space. Your default keyboard stays the same.\n\nSpace accepts a conversion, Esc keeps Roman, Ctrl+1–4 chooses a candidate, Ctrl+Shift+Space turns English on and off, and Ctrl+Shift+Alt+Space switches between Nepali + EN and All Nepali.\n\nThe pad remains available for drafts and copy/paste.",L"NepType keyboard setup",MB_YESNO|MB_ICONINFORMATION|MB_DEFBUTTON1);
                 if(answer!=IDYES) return 0;
                 if(addKeyboardForAccount()) {
                     MessageBoxW(window,L"NepType Nepali Keyboard is in your keyboard list.\n\nPress Windows+Space to switch to it.",L"NepType keyboard setup",MB_OK|MB_ICONINFORMATION);
@@ -540,7 +548,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
                 return 0;
             }
             const auto script=std::filesystem::path(executable).parent_path()/L"install-keyboard.ps1";
-            const int answer=MessageBoxW(window,L"The Windows keyboard types Nepali in other apps using the same offline engine. Install it once, then add NepType Nepali Keyboard under Nepali in Windows language settings and select it with Win+Space. A sign-out may be needed.\n\nKeyboard: Space accepts a conversion, Esc keeps Roman, Ctrl+1–4 chooses a candidate, and Ctrl+Shift+Space cycles Mixed, Nepali and English.\n\nYes: install the development keyboard (administrator approval).\nNo: open Windows language settings.\nCancel: keep typing in the pad.\n\nThis build still needs Windows application acceptance testing before release.",L"NepType keyboard setup",MB_YESNOCANCEL|MB_ICONINFORMATION|MB_DEFBUTTON3);
+            const int answer=MessageBoxW(window,L"The Windows keyboard types Nepali in other apps using the same offline engine. Install it once, then add NepType Nepali Keyboard under Nepali in Windows language settings and select it with Win+Space. A sign-out may be needed.\n\nKeyboard: Space accepts a conversion, Esc keeps Roman, Ctrl+1–4 chooses a candidate, Ctrl+Shift+Space turns English on and off, and Ctrl+Shift+Alt+Space switches between Nepali + EN and All Nepali.\n\nYes: install the development keyboard (administrator approval).\nNo: open Windows language settings.\nCancel: keep typing in the pad.\n\nThis build still needs Windows application acceptance testing before release.",L"NepType keyboard setup",MB_YESNOCANCEL|MB_ICONINFORMATION|MB_DEFBUTTON3);
             if(answer==IDYES) {
                 if(!std::filesystem::exists(script)) {
                     MessageBoxW(window,L"The keyboard installer is missing. Build or extract the complete Windows keyboard package before installing.",L"Keyboard installer unavailable",MB_OK|MB_ICONINFORMATION);

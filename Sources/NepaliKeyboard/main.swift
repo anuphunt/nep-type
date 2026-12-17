@@ -930,7 +930,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let steps = selected
             ? ["You can type Roman Nepali in any app now.", "Switch keyboards from the input menu in the menu bar, or press Control-Space or the Globe key."]
             : ["Choose NepType Nepali from the input menu in the menu bar.", "Switch keyboards any time with Control-Space or the Globe key."]
-        ready.accessoryView = instructionList(steps, note: "Tab cycles spellings, Space commits, Esc keeps the Roman word. Option-Z switches Nepali/English.")
+        ready.accessoryView = instructionList(steps, note: "Tab cycles spellings, Space commits, Esc keeps the Roman word. Option-Z turns English on and off; Option-Shift-Z switches Nepali + EN and All Nepali.")
         ready.addButton(withTitle: "Done")
         return ready
     }
