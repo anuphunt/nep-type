@@ -483,6 +483,21 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("dividers_follow_visible_choices", dividersHidden() == expectedDividers(bar().count))
             wait(0.2); check("dividers_follow_completion", dividersHidden() == expectedDividers(bar().count))
             clear()
+            // Every bar keeps its highlighted word in the middle, not only while typing (#188).
+            func selected() -> String? { selectedButton()?.accessibilityLabel }
+            clear("mero namaste ramro"); caret(8)
+            check("caret_roman_selected_centred", selected() == "Choose namaste" && selectedCentred())
+            clear("घर पनि छ"); caret(5)
+            check("caret_word_selected_centred", selected() == "Choose पनि" && selectedCentred())
+            keyboard.testChangePage(by: 1)
+            check("caret_word_stays_centred_on_next_page", selected() == "Choose पनि" && selectedCentred())
+            clear(); write("ghar"); press("Space"); press("Numbers and symbols"); press("."); press("Letters")
+            check("full_stop_selected_centred", selected() == "Choose ।" && selectedCentred())
+            check("full_stop_choices_order", bar() == [".", "।"] && dividersHidden() == expectedDividers(2))
+            clear("मेरो "); write("namas"); wait(0.2); completion()?.sendActions(for: .touchUpInside)
+            check("undo_row_selected_centred", selected() == "Choose नमस्ते" && selectedCentred())
+            check("undo_row_typed_word_left", bar().first == "“namas”")
+            clear()
             for (letters, word) in [("namas", "नमस्ते"), ("dhany", "धन्यवाद"), ("bho", "भोलि"), ("pari", "परिवार")] {
                 check("completion_offered_\(letters)", offered(letters).contains(word))
                 clear(); write(letters)
@@ -532,7 +547,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             press("Typing mode"); press("Typing mode"); write("teh"); check("english_nothing_without_autocorrection", choices().isEmpty)
             keyboard.testAutocorrection = .default
             check("english_mode_for_suggestions", find("Typing mode")?.accessibilityValue == "English")
-            clear(); write("teh"); check("english_offers_typed_word_and_fix", choices().prefix(2) == ["Choose teh", "Choose the"])
+            clear(); write("teh"); check("english_offers_typed_word_and_fix", choices().prefix(2) == ["Choose the", "Choose teh"])
+            check("english_typed_word_selected_centred", selected() == "Choose teh" && selectedCentred())
             press("Space"); textIs("english_space_keeps_typed_word", "teh ")
             clear(); write("teh"); press("Choose the"); wait(); textIs("english_tap_replaces_word", "the ")
             check("english_typed_word_stays_on_offer", find("Choose teh") != nil)
