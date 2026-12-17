@@ -357,6 +357,30 @@ static int run(int argc,wchar_t** argv) {
     CHECK(key(VK_SPACE,true,true)); // All Nepali -> English
     CHECK(!key('X') && store.text==unchanged);
     CHECK(key(VK_SPACE,true,true,true)); // English -> the other Nepali mode: Nepali + EN (saved again)
+    // Focus moving away and back re-reads the mode, as when another window of the app
+    // (another UI thread) or another app changed it meanwhile.
+    ComPtr<ITfDocumentMgr> other_document; CHECK(SUCCEEDED(thread->CreateDocumentMgr(other_document.put())));
+    auto refocus=[&] {
+        require_hr("Focus other document",thread->SetFocus(other_document.get())); pump();
+        require_hr("Focus test document again",thread->SetFocus(document.get())); pump();
+    };
+    auto saved_nepali_mode=[] {
+        DWORD value=99,size=sizeof(value);
+        CHECK(RegGetValueW(HKEY_CURRENT_USER,L"Software\\NepType\\Keyboard",L"NepaliMode",RRF_RT_REG_DWORD,nullptr,&value,&size)==ERROR_SUCCESS);
+        return value;
+    };
+    CHECK(saved_nepali_mode()==0);
+    CHECK(key(VK_SPACE,true,true)); // English on in this app
+    refocus();
+    CHECK(!key('X') && store.text==unchanged); // still English after focus comes back
+    CHECK(key(VK_SPACE,true,true)); // back to Nepali + EN
+    // Another app saves All Nepali; this one picks it up at its next focus, so the swap goes to Nepali + EN.
+    const DWORD all_nepali=2;
+    CHECK(RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\NepType\\Keyboard",L"NepaliMode",REG_DWORD,&all_nepali,sizeof(all_nepali))==ERROR_SUCCESS);
+    refocus();
+    CHECK(key(VK_SPACE,true,true,true));
+    CHECK(saved_nepali_mode()==0);
+    other_document.reset();
     keys.reset(); client_ids.reset();
     require_hr("Deactivate/unregister test profile",profile.finish()); pump();
     ComPtr<ITfDocumentMgr> detached;
