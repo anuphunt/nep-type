@@ -16,16 +16,23 @@ Use native Windows 10 1607+ or Windows 11, Visual Studio Desktop C++ workload, W
 
 ```powershell
 python scripts/engine-data.py check
-cargo build --locked --release --manifest-path engine/Cargo.toml
-New-Item -ItemType Directory -Force build/rust-windows
+# The shipped engines map one dictionary file, neptype.pack, instead of embedding it.
+cargo build --locked --release --lib --features external-pack --manifest-path engine/Cargo.toml
+cargo build --locked --release --lib --features external-pack --target i686-pc-windows-msvc --manifest-path engine/Cargo.toml
+New-Item -ItemType Directory -Force build/rust-windows, build/rust-windows-x86
 Copy-Item engine/target/release/neptype_engine.dll build/rust-windows/NepTypeEngine.dll
-cmake -S platforms/windows -B build/windows -A x64 -DNEPTYPE_ENGINE_BINARY_DIR="$PWD/build/rust-windows"
+Copy-Item engine/data/neptype.pack build/rust-windows/neptype.pack
+Copy-Item engine/target/i686-pc-windows-msvc/release/neptype_engine.dll build/rust-windows-x86/NepTypeEngine32.dll
+# The 32-bit keyboard, for 32-bit apps such as 32-bit Word.
+cmake -S platforms/windows -B build/windows-x86 -A Win32 -DNEPTYPE_KEYBOARD_ONLY=ON -DNEPTYPE_ENGINE_BINARY_DIR="$PWD/build/rust-windows-x86"
+cmake --build build/windows-x86 --config Release
+cmake -S platforms/windows -B build/windows -A x64 -DNEPTYPE_ENGINE_BINARY_DIR="$PWD/build/rust-windows" -DNEPTYPE_X86_KEYBOARD_DIR="$PWD/build/windows-x86/Release"
 cmake --build build/windows --config Release
 ctest --test-dir build/windows -C Release --output-on-failure
 cmake --install build/windows --config Release --prefix build/windows-package
 ```
 
-The package contains the pad, `NepTypeTsf.dll`, `NepTypeEngine.dll`, `NepTypeKeyboardSetup.exe`, the developer install script and this guide. The setup helper accepts native x64 only; ARM64 and 32-bit applications are not validated. Do not mix architectures or promise x86 coverage from an x64 build.
+The package contains the pad, `NepTypeTsf.dll` and `NepTypeEngine.dll` for 64-bit apps, `NepTypeTsf32.dll` and `NepTypeEngine32.dll` for 32-bit apps, the shared `neptype.pack`, `NepTypeKeyboardSetup.exe`, the developer install script and this guide. Setup runs on native x64 Windows only and registers the 32-bit keyboard with Windows' 32-bit `regsvr32`. ARM64 is not validated.
 
 ## Combined installer
 

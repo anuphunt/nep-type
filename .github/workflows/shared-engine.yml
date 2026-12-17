@@ -246,6 +246,8 @@ jobs:
         run: |
           mkdir -p build/rust-windows
           cp engine/target/release/neptype_engine.dll build/rust-windows/NepTypeEngine.dll
+          # This engine has the dictionary built in and ignores the pack; the build expects one beside it.
+          cp engine/data/neptype.pack build/rust-windows/neptype.pack
           cmake -S platforms/windows -B build/windows -DNEPTYPE_ENGINE_BINARY_DIR="$GITHUB_WORKSPACE/build/rust-windows"
           cmake --build build/windows --config Release
           ctest --test-dir build/windows -C Release --output-on-failure

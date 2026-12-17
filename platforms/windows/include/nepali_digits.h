@@ -1,5 +1,6 @@
 #pragma once
 #include "../../../shared/include/neptype_engine.h"
+#include "../../../shared/cpp/engine_pack.hpp"
 #include "input_mode.h"
 #include <array>
 #include <filesystem>
@@ -74,6 +75,9 @@ public:
         query_ = symbol<decltype(query_)>("neptype_engine_query");
         destroy_ = symbol<decltype(destroy_)>("neptype_string_destroy");
         if (!query_ || !destroy_) { unload(); throw std::runtime_error("Shared engine symbol unavailable"); }
+#ifdef _WIN32
+        try { load_engine_pack(library_, library); } catch (...) { unload(); throw; }
+#endif
     }
     ~NepaliDigitsDefaults() { unload(); }
     NepaliDigitsDefaults(const NepaliDigitsDefaults&) = delete;

@@ -1,6 +1,6 @@
 NepType for Windows — keyboard and typing pad preview
 
-Windows 10/11, native Intel or AMD 64-bit (x64).
+Windows 10/11, native Intel or AMD 64-bit (x64). The keyboard works in both 64-bit and 32-bit apps.
 
 This installer includes the system-wide NepType Nepali Keyboard and the offline typing pad. It installs into protected Program Files locations and asks for administrator approval. It does not change your default input language or keyboard.
 
@@ -9,8 +9,8 @@ Keep "Make the NepType keyboard available for my Windows account" checked during
 Using NepType in Microsoft Word
 
 - The typing pad works on its own. To type in Word, focus a document and use Windows+Space to select NepType Nepali Keyboard. If it is missing, use the setup steps above.
-- This installer has a 64-bit (x64) keyboard that loads inside the app you type in. It cannot load into 32-bit Word, even on 64-bit Windows. In desktop Word, check File > Account > About Word for the bit version. You can still type in the NepType pad and paste into Word.
-- 64-bit desktop Word has not been verified by hand. If it does not convert, type in Notepad with the same keyboard selected. When reporting the issue, include your Word bit version, whether Notepad worked and whether Word showed a composition underline. Use an invented example, not private text.
+- The keyboard loads inside the app you type in. This installer has a 64-bit keyboard for 64-bit apps and a 32-bit keyboard for 32-bit apps, so it works with both 64-bit and 32-bit Word. File > Account > About Word shows which one you have.
+- Desktop Word has not been verified by hand. If it does not convert, type in Notepad with the same keyboard selected. When reporting the issue, include your Word bit version, whether Notepad worked and whether Word showed a composition underline. Use an invented example, not private text.
 
 An older per-user NepType pad must be removed from that user's Windows Apps settings before this machine-wide installation. Drafts, spelling preferences and pad mode stay in the user's LocalAppData/NepType folder; this installer and uninstaller do not remove them.
 

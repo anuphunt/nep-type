@@ -172,7 +172,9 @@ public:
         // Never instantiate the engine or sink on the Windows secure desktop.
         if (flags & TF_TMAE_SECUREMODE) return E_ACCESSDENIED;
         try {
-            auto path = std::filesystem::path(module_path()).parent_path() / L"NepTypeEngine.dll";
+            // The 32-bit keyboard (for 32-bit apps such as 32-bit Word) has its own engine
+            // beside it; both map the one neptype.pack in this folder.
+            auto path = std::filesystem::path(module_path()).parent_path() / (sizeof(void*) == 4 ? L"NepTypeEngine32.dll" : L"NepTypeEngine.dll");
             engine_ = std::make_shared<Engine>(path.u8string(), "");
             // Without it, numbers stay 0-9 unless the person turned Nepali digits on.
             try { digit_defaults_ = std::make_unique<NepaliDigitsDefaults>(path.u8string()); } catch (...) {}

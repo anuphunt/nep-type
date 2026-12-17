@@ -20,6 +20,13 @@ using namespace neptype::tsf;
 using namespace neptype::setup;
 namespace {
 constexpr wchar_t registration_key[]=L"SOFTWARE\\Classes\\CLSID\\{B6A68F96-5819-4B7F-8569-A11590D12001}\\InprocServer32";
+constexpr wchar_t class_key[]=L"SOFTWARE\\Classes\\CLSID";
+constexpr wchar_t class_name[]=L"{B6A68F96-5819-4B7F-8569-A11590D12001}";
+// One payload holds the 64-bit keyboard, the 32-bit one for 32-bit apps such as 32-bit
+// Word, an engine for each and the one dictionary pack both engines map.
+constexpr const wchar_t* payload_files[]={L"NepTypeTsf.dll",L"NepTypeEngine.dll",L"NepTypeTsf32.dll",L"NepTypeEngine32.dll",L"neptype.pack"};
+// The 32-bit keyboard is part of a payload whose setup helper was built with it.
+bool with_32_bit() { return expected_tsf32[0]!=0; }
 void require(bool value,const char* message) { if(!value) throw std::runtime_error(message); }
 void check(HRESULT value,const char* message) {
     if(FAILED(value)) { std::ostringstream text; text<<message<<" (HRESULT 0x"<<std::hex<<static_cast<unsigned long>(value)<<")"; throw std::runtime_error(text.str()); }
@@ -134,8 +141,9 @@ void atomic_ini(const fs::path& file,const std::vector<std::pair<std::wstring,st
         require(MoveFileExW(temporary.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=FALSE,"Keyboard setup state could not be committed");
     } catch(...) { DeleteFileW(temporary.c_str()); throw; }
 }
-std::wstring registered_path() {
-    HKEY key=nullptr; const auto opened=RegOpenKeyExW(HKEY_LOCAL_MACHINE,registration_key,0,KEY_READ|KEY_WOW64_64KEY,&key);
+// The registered keyboard for 64-bit apps (KEY_WOW64_64KEY) or for 32-bit apps (KEY_WOW64_32KEY).
+std::wstring registered_path(REGSAM view=KEY_WOW64_64KEY) {
+    HKEY key=nullptr; const auto opened=RegOpenKeyExW(HKEY_LOCAL_MACHINE,registration_key,0,KEY_READ|view,&key);
     if(opened==ERROR_FILE_NOT_FOUND) return {};
     require(opened==ERROR_SUCCESS,"Keyboard registration could not be read");
     wchar_t path[32768]{}; DWORD type=0,size=sizeof(path);
@@ -157,6 +165,36 @@ bool complete_registration() {
     ComPtr<ITfCategoryMgr> categories; check(CoCreateInstance(CLSID_TF_CategoryMgr,nullptr,CLSCTX_INPROC_SERVER,IID_ITfCategoryMgr,reinterpret_cast<void**>(categories.put())),"TSF categories unavailable");
     ComPtr<IEnumGUID> values; check(categories->EnumItemsInCategory(GUID_TFCAT_TIP_KEYBOARD,values.put()),"TSF keyboard category unavailable");
     GUID id{}; ULONG count=0; while(values->Next(1,&id,&count)==S_OK && count==1) if(id==service_id) return true; return false;
+}
+// Windows' own 32-bit regsvr32 loads the 32-bit keyboard to register it; a 64-bit
+// process cannot load a 32-bit DLL.
+void regsvr32_x86(const fs::path& dll,bool remove) {
+    PWSTR folder=nullptr; check(SHGetKnownFolderPath(FOLDERID_SystemX86,KF_FLAG_DEFAULT,nullptr,&folder),"The 32-bit system folder is unavailable");
+    const fs::path program=fs::path(folder)/L"regsvr32.exe"; CoTaskMemFree(folder);
+    std::wstring command=L"\""+program.wstring()+L"\" /s "+(remove?L"/u ":L"")+L"\""+dll.wstring()+L"\"";
+    STARTUPINFOW startup{}; startup.cb=sizeof(startup); PROCESS_INFORMATION process{};
+    require(CreateProcessW(program.c_str(),command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,dll.parent_path().c_str(),&startup,&process)!=FALSE,"The 32-bit keyboard registration could not start");
+    DWORD code=1;
+    const auto waited=WaitForSingleObject(process.hProcess,60000);
+    if(waited==WAIT_OBJECT_0) GetExitCodeProcess(process.hProcess,&code);
+    CloseHandle(process.hThread); CloseHandle(process.hProcess);
+    require(waited==WAIT_OBJECT_0 && code==0,remove?"The 32-bit keyboard could not be unregistered":"The 32-bit keyboard could not be registered");
+}
+// Points 32-bit apps at the 32-bit keyboard by changing only its COM path, as an upgrade
+// of the 64-bit keyboard does.
+void set_x86_path(const std::wstring& path) {
+    HKEY key=nullptr; require(RegOpenKeyExW(HKEY_LOCAL_MACHINE,registration_key,0,KEY_SET_VALUE|KEY_WOW64_32KEY,&key)==ERROR_SUCCESS,"The 32-bit keyboard registration is not writable");
+    const auto error=RegSetValueExW(key,nullptr,0,REG_SZ,reinterpret_cast<const BYTE*>(path.c_str()),static_cast<DWORD>((path.size()+1)*sizeof(wchar_t)));
+    RegCloseKey(key); require(error==ERROR_SUCCESS,"The 32-bit keyboard registration switch failed");
+}
+// Removes only the 32-bit COM entry. The language profile the 64-bit keyboard uses stays.
+void detach_x86() {
+    if(registered_path(KEY_WOW64_32KEY).empty()) return;
+    HKEY key=nullptr; const auto opened=RegOpenKeyExW(HKEY_LOCAL_MACHINE,class_key,0,KEY_ALL_ACCESS|KEY_WOW64_32KEY,&key);
+    require(opened==ERROR_SUCCESS,"The 32-bit keyboard registration could not be opened");
+    const auto error=RegDeleteTreeW(key,class_name); RegCloseKey(key);
+    require(error==ERROR_SUCCESS || error==ERROR_FILE_NOT_FOUND,"The 32-bit keyboard registration could not be removed");
+    require(registered_path(KEY_WOW64_32KEY).empty(),"The 32-bit keyboard registration is still present");
 }
 struct Module {
     HMODULE value=nullptr;
@@ -193,7 +231,8 @@ public:
         if(path.empty()) return true;
         const auto value=setup_path(path);
         if(value==setup_path(root/L"NepTypeTsf.dll")) return true; // prior manual installation
-        if(!below(value,setup_path(versions)) || lower(fs::path(value).filename().wstring())!=L"neptypetsf.dll") return false;
+        const auto name=lower(fs::path(value).filename().wstring());
+        if(!below(value,setup_path(versions)) || (name!=L"neptypetsf.dll" && name!=L"neptypetsf32.dll")) return false;
         const auto folder=fs::path(value).parent_path();
         const auto marker=folder/L"payload.ini";
         if(fs::exists(marker)) protected_directory(marker);
@@ -207,6 +246,15 @@ public:
         const auto helper=ini(folder/L"payload.ini",L"payload",L"HelperSHA256");
         require(tsf.size()==64 && engine.size()==64 && helper.size()==64 && digest(folder/L"NepTypeTsf.dll")==tsf && digest(folder/L"NepTypeEngine.dll")==engine && digest(folder/L"NepTypeKeyboardSetup.exe")==helper,"Installed keyboard payload is damaged");
         if(bound) require(tsf==expected_tsf && engine==expected_engine,"Keyboard payload does not match this installer");
+        // Newer payloads also hold the 32-bit keyboard and the shared pack; older ones embed the pack.
+        const auto pack=ini(folder/L"payload.ini",L"payload",L"PackSHA256");
+        if(!pack.empty()) { protected_directory(folder/L"neptype.pack"); require(pack.size()==64 && digest(folder/L"neptype.pack")==pack,"Installed dictionary pack is damaged"); }
+        const auto tsf32=ini(folder/L"payload.ini",L"payload",L"Tsf32SHA256"), engine32=ini(folder/L"payload.ini",L"payload",L"Engine32SHA256");
+        if(!tsf32.empty() || !engine32.empty()) {
+            for(const auto* name:{L"NepTypeTsf32.dll",L"NepTypeEngine32.dll"}) protected_directory(folder/name);
+            require(tsf32.size()==64 && engine32.size()==64 && digest(folder/L"NepTypeTsf32.dll")==tsf32 && digest(folder/L"NepTypeEngine32.dll")==engine32,"Installed 32-bit keyboard is damaged");
+        }
+        if(bound) require(pack==expected_pack && tsf32==expected_tsf32 && engine32==expected_engine32,"Keyboard payload does not match this installer");
     }
     std::wstring stage(const std::wstring& source,const std::wstring& version,const State& state) override {
         require(safe_name(version),"Invalid keyboard version");
@@ -214,10 +262,13 @@ public:
         // The helper is bound at build time to these exact two DLL hashes. It
         // cannot be used as an elevated arbitrary-DLL registration launcher.
         require(digest(input/L"NepTypeTsf.dll")==expected_tsf && digest(input/L"NepTypeEngine.dll")==expected_engine,"Keyboard payload does not match the installer");
+        if(expected_pack[0]) require(digest(input/L"neptype.pack")==expected_pack,"Dictionary pack does not match the installer");
+        if(with_32_bit()) require(digest(input/L"NepTypeTsf32.dll")==expected_tsf32 && digest(input/L"NepTypeEngine32.dll")==expected_engine32,"32-bit keyboard does not match the installer");
         protected_directory(root); fs::create_directories(versions); protected_directory(root); protected_directory(versions);
         if(!state.active.empty() && below(state.active,setup_path(versions))) {
             const auto active=fs::path(state.active).parent_path();
-            if(ini(active/L"payload.ini",L"payload",L"Version")==version && ini(active/L"payload.ini",L"payload",L"TsfSHA256")==expected_tsf && ini(active/L"payload.ini",L"payload",L"EngineSHA256")==expected_engine) {
+            if(ini(active/L"payload.ini",L"payload",L"Version")==version && ini(active/L"payload.ini",L"payload",L"TsfSHA256")==expected_tsf && ini(active/L"payload.ini",L"payload",L"EngineSHA256")==expected_engine &&
+               ini(active/L"payload.ini",L"payload",L"PackSHA256")==expected_pack && ini(active/L"payload.ini",L"payload",L"Tsf32SHA256")==expected_tsf32 && ini(active/L"payload.ini",L"payload",L"Engine32SHA256")==expected_engine32) {
                 try { validate(active,true); return setup_path(active/L"NepTypeTsf.dll"); }
                 catch(const std::exception&) { /* Repair a damaged generation by staging a new one. */ }
             }
@@ -228,17 +279,23 @@ public:
         try {
             fs::copy_file(input/L"NepTypeTsf.dll",folder/L"NepTypeTsf.dll");
             fs::copy_file(input/L"NepTypeEngine.dll",folder/L"NepTypeEngine.dll");
+            if(expected_pack[0]) fs::copy_file(input/L"neptype.pack",folder/L"neptype.pack");
+            if(with_32_bit()) { fs::copy_file(input/L"NepTypeTsf32.dll",folder/L"NepTypeTsf32.dll"); fs::copy_file(input/L"NepTypeEngine32.dll",folder/L"NepTypeEngine32.dll"); }
             wchar_t executable[32768]{}; require(GetModuleFileNameW(nullptr,executable,32768)>0,"Setup helper path is unavailable");
             fs::copy_file(executable,folder/L"NepTypeKeyboardSetup.exe");
             const auto manifest=folder/L"payload.ini";
             set_ini(manifest,L"payload",L"Product",L"NepTypeKeyboard"); set_ini(manifest,L"payload",L"Version",version);
             set_ini(manifest,L"payload",L"TsfSHA256",expected_tsf); set_ini(manifest,L"payload",L"EngineSHA256",expected_engine);
+            if(expected_pack[0]) set_ini(manifest,L"payload",L"PackSHA256",expected_pack);
+            if(with_32_bit()) { set_ini(manifest,L"payload",L"Tsf32SHA256",expected_tsf32); set_ini(manifest,L"payload",L"Engine32SHA256",expected_engine32); }
             set_ini(manifest,L"payload",L"HelperSHA256",digest(folder/L"NepTypeKeyboardSetup.exe"));
             WritePrivateProfileStringW(nullptr,nullptr,nullptr,manifest.c_str()); // successful cache flush also returns zero
             for(const auto* name:{L"NepTypeTsf.dll",L"NepTypeEngine.dll",L"NepTypeKeyboardSetup.exe",L"payload.ini"}) flush_file(folder/name);
+            for(const auto* name:payload_files) if(fs::exists(folder/name)) flush_file(folder/name);
             validate(folder,true); return setup_path(folder/L"NepTypeTsf.dll");
         } catch(...) {
-            for(const auto* name:{L"NepTypeTsf.dll",L"NepTypeEngine.dll",L"NepTypeKeyboardSetup.exe",L"payload.ini"}) DeleteFileW((folder/name).c_str());
+            for(const auto* name:payload_files) DeleteFileW((folder/name).c_str());
+            for(const auto* name:{L"NepTypeKeyboardSetup.exe",L"payload.ini"}) DeleteFileW((folder/name).c_str());
             RemoveDirectoryW(folder.c_str()); throw;
         }
     }
@@ -259,15 +316,33 @@ public:
             const auto error=RegSetValueExW(key,nullptr,0,REG_SZ,reinterpret_cast<const BYTE*>(path.c_str()),static_cast<DWORD>((path.size()+1)*sizeof(wchar_t)));
             RegCloseKey(key); require(error==ERROR_SUCCESS,"Keyboard registration switch failed");
         } else check(library.entry("DllRegisterServer")(),"Keyboard registration failed");
+        register_x86(path);
+    }
+    // 32-bit apps get the 32-bit keyboard beside the 64-bit one. A payload without one (a
+    // manual or older installation) leaves 32-bit apps without NepType, as before.
+    void register_x86(const std::wstring& path) {
+        const auto x86=fs::path(path).parent_path()/L"NepTypeTsf32.dll";
+        if(!below(setup_path(path),setup_path(versions)) || !fs::exists(x86)) { detach_x86(); return; }
+        require(owned(setup_path(x86)),"Unknown 32-bit keyboard target");
+        if(registered_path(KEY_WOW64_32KEY).empty()) regsvr32_x86(x86,false);
+        else set_x86_path(x86.wstring());
+        require(registered_path(KEY_WOW64_32KEY)==setup_path(x86),"The 32-bit keyboard registration did not select the staged files");
     }
     void unregister_at(const std::wstring& path) override {
         require(owned(path),"Unknown keyboard removal target");
+        // The 32-bit keyboard first: its own unregistration also clears what it registered.
+        const auto x86=registered_path(KEY_WOW64_32KEY);
+        if(!x86.empty()) {
+            require(owned(x86),"A different 32-bit keyboard registration is present");
+            if(fs::exists(x86)) regsvr32_x86(x86,true);
+            detach_x86();
+        }
         if(!path.empty() && fs::exists(path)) { Module library(path); check(library.entry("DllUnregisterServer")(),"Keyboard unregistration failed"); }
         else check(DllUnregisterServer(),"Keyboard metadata could not be removed");
     }
     bool profile_present() override { return ::profile_present(); }
     bool cleanup() override {
-        require(registration().empty() && !profile_present() && read().transaction.empty() && read().active.empty(),"A registered keyboard must not be deleted");
+        require(registration().empty() && registered_path(KEY_WOW64_32KEY).empty() && !profile_present() && read().transaction.empty() && read().active.empty(),"A registered keyboard must not be deleted");
         if(!fs::exists(versions)) return false;
         protected_directory(root); protected_directory(versions); bool restart=false;
         for(const auto& item:fs::directory_iterator(versions)) {
@@ -275,7 +350,7 @@ public:
             const auto folder=item.path(); protected_directory(folder);
             if(ini(folder/L"payload.ini",L"payload",L"Product")!=L"NepTypeKeyboard") continue;
             bool delayed=false;
-            for(const auto* name:{L"NepTypeTsf.dll",L"NepTypeEngine.dll",L"NepTypeKeyboardSetup.exe"}) {
+            for(const auto* name:{L"NepTypeTsf.dll",L"NepTypeEngine.dll",L"NepTypeTsf32.dll",L"NepTypeEngine32.dll",L"neptype.pack",L"NepTypeKeyboardSetup.exe"}) {
                 const auto file=folder/name;
                 if(!fs::exists(file)) continue;
                 if(!DeleteFileW(file.c_str())) { const auto error=GetLastError(); require(error==ERROR_SHARING_VIOLATION || error==ERROR_ACCESS_DENIED,"Keyboard file could not be removed"); require(MoveFileExW(file.c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT)!=FALSE,"Locked keyboard file could not be scheduled for removal"); delayed=true; }
@@ -323,7 +398,9 @@ int run(int argc,wchar_t** argv) {
         if(command==L"probe" && argc==3) protected_directory(argv[2]);
         protected_directory(host.root); const auto state=host.read(); const auto current=host.registration();
         require(host.owned(current),"A different keyboard registration is present");
-        std::wcout<<L"Registered DLL: "<<current<<L"\nActive DLL: "<<state.active<<L"\nTransaction: "<<state.transaction<<L"\n";
+        const auto current32=registered_path(KEY_WOW64_32KEY);
+        require(host.owned(current32),"A different 32-bit keyboard registration is present");
+        std::wcout<<L"Registered DLL: "<<current<<L"\nRegistered 32-bit DLL: "<<current32<<L"\nActive DLL: "<<state.active<<L"\nTransaction: "<<state.transaction<<L"\n";
         if(command==L"status" && !current.empty()) {
             ComPtr<ITfInputProcessorProfiles> profiles; check(CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,CLSCTX_INPROC_SERVER,IID_ITfInputProcessorProfiles,reinterpret_cast<void**>(profiles.put())),"TSF profiles unavailable");
             BOOL enabled=FALSE; check(profiles->IsEnabledLanguageProfile(service_id,language,profile_id,&enabled),"Keyboard account state is unavailable");

@@ -58,11 +58,12 @@ fn keep(data: &'static [u8]) -> bool {
 /// Maps the pack from `length` bytes at `offset` in the open file `fd` (an uncompressed
 /// APK asset) and keeps it for the life of the process. The mapping is read-only and
 /// paged in on demand, like the embedded copy. Returns whether the pack is ready.
-#[cfg(feature = "external-pack")]
+#[cfg(all(feature = "external-pack", unix))]
 pub fn load_pack(fd: i32, offset: u64, length: usize) -> bool {
     LOADED.get().is_some() || crate::mapped::map(fd, offset, length, keep).is_some() || LOADED.get().is_some()
 }
-/// Maps the pack from the file at `path` (Apple builds: the copy in the app bundle) and
+/// Maps the pack from the file at `path` (Apple: the copy in the app bundle; Windows: the
+/// copy beside the engine DLL, shared by the 32-bit and 64-bit keyboards) and
 /// keeps it for the life of the process. Fails with a readable reason when the file is
 /// missing, or is not the pack this library was built for.
 #[cfg(feature = "external-pack")]
