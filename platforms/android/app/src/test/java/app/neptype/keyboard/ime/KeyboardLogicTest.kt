@@ -121,6 +121,13 @@ class KeyboardLogicTest {
     }
 
     @Test
+    fun theSelectedWordStaysInTheCentreSlot() {
+        assertEquals(listOf("न", "N", "न्"), Completions.centered(listOf("N", "न", "न्"), "N"))
+        assertEquals(listOf("न", "N"), Completions.centered(listOf("N", "न"), "N"))
+        assertEquals(listOf("namas", "नमस", "नमस्ते"), Completions.centered(listOf("namas", "नमस", "नमस्ते"), "नमस"))
+    }
+
+    @Test
     fun theTypedPartEndsAtAWholeLetter() {
         fun typed(value: String, vararg spellings: String) = value.take(Completions.typedLength(value, spellings.toList()))
         assertEquals("परि", typed("परिवार", "परि", "पारी"))

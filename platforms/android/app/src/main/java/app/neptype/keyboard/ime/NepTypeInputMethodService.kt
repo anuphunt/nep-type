@@ -713,7 +713,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private val alternatives get() = orderedCandidates.filter { it != session.roman }
-    private fun displayedCandidates() = Completions.page(session.roman, alternatives, completions, candidatePage)
+    private fun displayedCandidates(): List<String> {
+        val values = Completions.page(session.roman, alternatives, completions, candidatePage)
+        val selected = if (candidatePage == 0) orderedCandidates.firstOrNull() ?: session.roman else pagedChoice ?: values.getOrNull(1) ?: session.roman
+        return Completions.centered(values, selected)
+    }
 
     private fun changeCandidatePage(offset: Int) {
         if (!session.isComposing && caretWord != null && !literalField) {
@@ -726,7 +730,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val count = Completions.pageCount(alternatives.size, completions.size)
         candidatePage = (candidatePage + offset + count) % count
         // The accepted word must always be one the user can see.
-        pagedChoice = if (candidatePage == 0) null else displayedCandidates().getOrNull(1)
+        val page = Completions.page(session.roman, alternatives, completions, candidatePage)
+        pagedChoice = if (candidatePage == 0) null else page.getOrNull(1)
         updateKeyboard()
     }
 

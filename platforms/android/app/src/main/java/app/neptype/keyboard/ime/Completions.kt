@@ -21,6 +21,14 @@ object Completions {
 
     fun pageCount(spellings: Int, completions: Int) = maxOf(1, (spellings + minOf(completions, 1) + 1) / 2)
 
+    /** Keeps [selected] in the centre slot so the word Space will insert is always the middle one. */
+    fun centered(values: List<String>, selected: String): List<String> {
+        val index = values.indexOf(selected)
+        if (index < 0 || index == 1 || values.size < 2) return values
+        val rest = values.filterIndexed { i, _ -> i != index }
+        return listOf(rest[0], selected) + rest.drop(1)
+    }
+
     /** How many characters of [value] the spellings of the typed letters already show, in whole written letters. */
     fun typedLength(value: String, spellings: List<String>): Int {
         var length = spellings.maxOfOrNull { it.commonPrefixWith(value).length } ?: 0
