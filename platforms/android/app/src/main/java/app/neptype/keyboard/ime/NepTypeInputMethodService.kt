@@ -1259,8 +1259,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         confirmOwnership()
         if (literalField && session.isComposing) forgetComposition()
         if (session.backspace()) {
-            refreshCandidates()
             refreshMarked()
+            refreshCandidates()
             if (!session.isComposing) endComposition()
         } else {
             releaseComposition() // the caret is at the start of a corrected word
