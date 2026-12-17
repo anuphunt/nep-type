@@ -331,23 +331,22 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             }
         } else {
             modeRect.setEmpty()
-            for ((i, rect) in predictionCells.withIndex()) {
-                val p = predictions.getOrNull(i)
-                if (p != null) {
-                    if (p.selected) {
-                        fill.color = colors.selectedPrediction
-                        canvas.drawRoundRect(RectF(rect.left + 1, rect.top + context.dpf(4f), rect.right - 1, rect.bottom - context.dpf(4f)), radius, radius, fill)
-                    }
-                    text.textSize = context.dpf(17f)
-                    text.typeface = if (p.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
-                    text.color = colors.text
-                    // The word exactly as typed is shown in quotes, so it reads as "keep what I typed".
-                    val label = if (p.original) "“${p.value}”" else p.value
-                    val fitted = TextUtils.ellipsize(label, text, rect.width() - context.dpf(12f), TextUtils.TruncateAt.END).toString()
-                    if (p.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
-                    else canvas.drawCompletion(fitted, p.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
+            val single = predictions.size == 1
+            for ((i, p) in predictions.withIndex()) {
+                val rect = predictionCells[predictionSlot(i, predictions.size)]
+                if (p.selected) {
+                    fill.color = colors.selectedPrediction
+                    canvas.drawRoundRect(RectF(rect.left + 1, rect.top + context.dpf(4f), rect.right - 1, rect.bottom - context.dpf(4f)), radius, radius, fill)
                 }
-                if (i < 2 && (p != null || predictions.size > i + 1)) {
+                text.textSize = context.dpf(17f)
+                text.typeface = if (p.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+                text.color = colors.text
+                // The word exactly as typed is shown in quotes, so it reads as "keep what I typed".
+                val label = if (p.original) "“${p.value}”" else p.value
+                val fitted = TextUtils.ellipsize(label, text, rect.width() - context.dpf(12f), TextUtils.TruncateAt.END).toString()
+                if (p.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
+                else canvas.drawCompletion(fitted, p.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
+                if (!single && i < 2) {
                     fill.color = colors.divider
                     val h = rect.height() * 0.65f
                     canvas.drawRect(rect.right - 0.5f, rect.centerY() - h / 2, rect.right + 0.5f, rect.centerY() + h / 2, fill)
@@ -719,7 +718,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             predictionsArea.contains(x, 1f) -> {
                 barTarget = 4
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
-                barDownValue = predictions.getOrNull(cell)?.value
+                barDownValue = predictions.getOrNull(predictionIndex(cell, predictions.size))?.value
                 if (barDownValue != null) tapFeedback()
             }
         }
@@ -738,7 +737,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             4 -> {
                 if (abs(swipe) > context.dpf(30f)) { listener?.onSwipePredictions(if (swipe < 0) 1 else -1); return }
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
-                val value = predictions.getOrNull(cell)?.value
+                val value = predictions.getOrNull(predictionIndex(cell, predictions.size))?.value
                 // A suggestion that changed while the finger was down is not what the user chose.
                 if (value != null && value == barDownValue) listener?.onPrediction(value)
             }
@@ -758,7 +757,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             if (predictions.isEmpty()) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle", modeEnabled) { if (modeEnabled) listener?.onModeTap() }
             for ((i, p) in predictions.withIndex()) {
                 val label = (if (p.original) "Keep ${p.value}" else if (p.typed != null) "Complete as ${p.value}" else "Choose ${p.value}") + if (p.selected) ", selected" else ""
-                list += Node.Bar(RectF(predictionCells[i]), label) { listener?.onPrediction(p.value) }
+                list += Node.Bar(RectF(predictionCells[predictionSlot(i, predictions.size)]), label) { listener?.onPrediction(p.value) }
             }
             emoji?.takeIf { emojiVisible }?.let { value ->
                 list += Node.Bar(RectF(emojiRect), "Replace with emoji $value") { listener?.onEmojiSuggestion(value) }
@@ -837,5 +836,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         const val MENU_DELAY_MS = 300L
         const val DELETE_SWIPE_START = 16f
         const val DELETE_SWIPE_WORD = 28f
+
+        fun predictionSlot(index: Int, count: Int) = if (count == 1) 1 else index
+        fun predictionIndex(cell: Int, count: Int) = if (count == 1) { if (cell == 1) 0 else -1 } else cell
     }
 }

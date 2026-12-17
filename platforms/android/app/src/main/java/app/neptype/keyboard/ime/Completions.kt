@@ -23,9 +23,10 @@ object Completions {
 
     /** Keeps [selected] in the centre slot so the word Space will insert is always the middle one. */
     fun centered(values: List<String>, selected: String): List<String> {
-        val index = values.indexOf(selected)
-        if (index < 0 || index == 1 || values.size < 2) return values
-        val rest = values.filterIndexed { i, _ -> i != index }
+        val unique = values.distinct()
+        val index = unique.indexOf(selected)
+        if (index < 0 || index == 1 || unique.size < 2) return unique
+        val rest = unique.filterIndexed { i, _ -> i != index }
         return listOf(rest[0], selected) + rest.drop(1)
     }
 

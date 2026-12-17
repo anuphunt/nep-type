@@ -617,7 +617,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Suggestions
 
     /** What Space, Return and the highlighted suggestion insert. */
-    private val acceptedText get() = pagedChoice ?: orderedCandidates.firstOrNull() ?: session.roman
+    private val acceptedText get() = selectedCandidate()
+
+    private fun selectedCandidate(): String {
+        if (candidatePage == 0) return orderedCandidates.firstOrNull() ?: session.roman
+        return pagedChoice ?: Completions.page(session.roman, alternatives, completions, candidatePage).getOrNull(1) ?: session.roman
+    }
 
     private fun refreshCandidates() {
         candidatePage = 0
@@ -713,16 +718,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private val alternatives get() = orderedCandidates.filter { it != session.roman }
-    private fun displayedCandidates(): List<String> {
-        val values = Completions.page(session.roman, alternatives, completions, candidatePage)
-        val selected = if (candidatePage == 0) orderedCandidates.firstOrNull() ?: session.roman else pagedChoice ?: values.getOrNull(1) ?: session.roman
-        return Completions.centered(values, selected)
-    }
+    private fun displayedCandidates(): List<String> =
+        Completions.centered(Completions.page(session.roman, alternatives, completions, candidatePage), selectedCandidate())
 
     private fun changeCandidatePage(offset: Int) {
         if (!session.isComposing && caretWord != null && !literalField) {
             val pages = maxOf(1, (caretOthers().size + 1) / 2)
             candidatePage = (candidatePage + offset + pages) % pages
+            pagedChoice = null
             updateKeyboard()
             return
         }
@@ -887,12 +890,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val word = if (literal || session.isComposing || session.language == TypingLanguage.ENGLISH || hasSelection()) null
         else WordAtCaret.find(before(48), after(48))
         if (word == null) {
-            if (caretWord != null) { caretWord = null; caretChoices = emptyList(); candidatePage = 0 }
+            if (caretWord != null) { caretWord = null; caretChoices = emptyList(); candidatePage = 0; pagedChoice = null }
             return
         }
         if (word == caretWord) return
         if (word.text != caretWord?.text) {
             candidatePage = 0
+            pagedChoice = null
             val roman = if (word.isRoman) word.text else typedRoman[word.text] ?: WordAtCaret.romanize(word.text)
             val lookup = InputSession()
             lookup.setLanguage(session.language)
