@@ -236,7 +236,8 @@ class EmojiPanel(
     private val onEmoji: (String) -> Unit,
     private val onLetters: () -> Unit,
     private val onDeleteDown: () -> Unit,
-    private val onDeleteUp: () -> Unit
+    /** Delete lifted: true deletes (a tap deletes on lift, as on the letters page), false is a cancelled touch. */
+    private val onDeleteUp: (Boolean) -> Unit
 ) : FrameLayout(context) {
     private val groups: List<EmojiGroup>
     private val toneable: Set<String>
@@ -464,7 +465,7 @@ class EmojiPanel(
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { tapFeedback(); if (x >= width - side) { dismissTones(); deleting = true; invalidate(); onDeleteDown() } }
                 MotionEvent.ACTION_UP -> {
-                    if (deleting) { deleting = false; invalidate(); onDeleteUp() }
+                    if (deleting) { deleting = false; invalidate(); onDeleteUp(true) }
                     else if (x < side) onLetters()
                     else if (x < width - side) {
                         val index = ((x - side) / ((width - 2 * side) / groups.size)).toInt().coerceIn(0, groups.size - 1)
@@ -473,7 +474,7 @@ class EmojiPanel(
                         select(index)
                     }
                 }
-                MotionEvent.ACTION_CANCEL -> if (deleting) { deleting = false; invalidate(); onDeleteUp() }
+                MotionEvent.ACTION_CANCEL -> if (deleting) { deleting = false; invalidate(); onDeleteUp(false) }
             }
             return true
         }
