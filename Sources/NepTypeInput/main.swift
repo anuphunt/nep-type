@@ -11,8 +11,9 @@ enum SharedPanel {
     /// Counts every show and hide, so a timed list never closes a newer one.
     nonisolated(unsafe) private static var generation = 0
     /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in a grid.
+    /// `letters` are the letters typed. They lead the row and are not a choice, so the highlight starts after them.
     /// `hint` replaces the key names under the list, and `seconds` closes the list by itself.
-    static func show(_ words: [String], selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "", hint: String? = nil, for seconds: Double? = nil) {
+    static func show(_ choices: [String], letters: String? = nil, selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "", hint: String? = nil, for seconds: Double? = nil) {
         DispatchQueue.main.async {
             generation &+= 1
             guard let panel = instance else { return }
@@ -21,14 +22,24 @@ enum SharedPanel {
                 panel.setPanelType(expanded ? kIMKScrollingGridCandidatePanel : kIMKSingleRowSteppingCandidatePanel)
             }
             MainActor.assumeIsolated { KeyHintStrip.shared.setMore(hidden: hidden, expanded: expanded, mode: mode, hint: hint) }
+            let words = row(choices, letters: letters, expanded: expanded)
             panel.setCandidateData(words)
             panel.show(kIMKLocateCandidatesBelowHint)
-            if let selected, let index = words.firstIndex(of: selected) { highlight(index, of: words, in: panel) }
+            if let selected, let index = choices.firstIndex(of: selected) { highlight(index + words.count - choices.count, of: words, in: panel) }
             MainActor.assumeIsolated { KeyHintStrip.shared.place(near: panel.candidateFrame()) }
             guard let seconds else { return }
             let shown = generation
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if generation == shown { hide() } }
         }
+    }
+    /// What the panel lists: the letters typed, then the choices. Text that can only stay as typed
+    /// (a link, an email) is listed once. The grid has no letters: on macOS 26 its highlight
+    /// cannot be moved off the first entry, which must be a choice.
+    static func row(_ choices: [String], letters: String?, expanded: Bool) -> [String] {
+        guard let letters, !expanded, choices != [letters] else { return choices }
+        // macOS draws only one of two equal entries, so a zero-width space tells the letters
+        // from the same English word. The panel's text is never written to the document.
+        return [choices.contains(letters) ? letters + "\u{200B}" : letters] + choices
     }
     /// Moves the panel's highlight from the first word, where a reload puts it, to `index`.
     @MainActor static func highlight(_ index: Int, of words: [String], in panel: IMKCandidates) {
@@ -409,10 +420,10 @@ class NepTypeInputController: IMKInputController {
         let picked = session.selection != 0 && joined?.selected != true
         let text = picked ? session.markedText : session.composingText
         // The caret may stand between the Roman letters of a word being corrected.
-        let caret = picked && text != session.roman ? text.utf16.count : session.romanBeforeCaret.utf16.count
+        let caret = picked ? text.utf16.count : session.romanBeforeCaret.utf16.count
         client.setMarkedText(text, selectionRange: NSRange(location: caret, length: 0), replacementRange: range ?? replacement)
         if session.isComposing {
-            SharedPanel.show(visibleCandidates(), selected: joined?.selected == true ? joined!.value : session.markedText, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
+            SharedPanel.show(visibleCandidates(), letters: session.roman, selected: joined?.selected == true ? joined!.value : session.markedText, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
                              mode: NepaliModePreference.name(session.language))
         } else { showsAllCandidates = false; SharedPanel.hide() }
     }
@@ -704,11 +715,15 @@ class NepTypeInputController: IMKInputController {
     /// Down arrow shows every suggestion in a grid; Up arrow goes back to the row.
     private var showsAllCandidates = false
 
+    /// The letters typed are a choice only when they are the first one, an English word such as
+    /// office. Otherwise they only lead the row, and Esc keeps them.
     private func visibleCandidateList(_ candidates: [String], original: String, all: Bool = false) -> [String] {
-        var list = all ? candidates : Array(candidates.prefix(8))
-        if !list.contains(original) { list.append(original) }
-        return list
+        let list = candidates.enumerated().filter { $0.offset == 0 || $0.element != original }.map(\.element)
+        return all ? list : Array(list.prefix(8))
     }
+
+    /// Back to typing: the letters in the text and the first choice highlighted.
+    private func unpick() -> Bool { session.candidates.first.map { session.select($0) } ?? false }
 
     private func visibleCandidates() -> [String] {
         guard session.isComposing else { return [] }
@@ -737,11 +752,9 @@ class NepTypeInputController: IMKInputController {
         guard session.isComposing else { return false }
         if joined?.selected == true {
             joined?.selected = false
-            return session.select(session.roman)
+            return unpick()
         }
-        if session.selection != 0 && session.markedText != session.roman {
-            return session.select(session.roman)
-        }
+        if session.selection != 0 { return unpick() }
         return session.backspace()
     }
 
@@ -843,7 +856,7 @@ class NepTypeInputController: IMKInputController {
         let checks = [
             // The letters typed stay in the text until Tab picks a word; Space writes the first one.
             (result("", 0, "ghar"), "ghar|"), (result("", 0, "ghar<"), "gha|"), (result("", 0, "ghar "), "घर "),
-            (result("", 0, "pani>"), "\(second("pani"))|"), (result("", 0, "pani><"), "pani|"), (result("", 0, "pani> "), "\(second("pani")) "),
+            (result("", 0, "pani>"), "\(second("pani"))|"), (result("", 0, "pani><"), "pani|"), (result("", 0, "pani>< "), "पनि "), (result("", 0, "pani!"), "pani"), (result("", 0, "pani>!"), "pani"), (result("", 0, "pani> "), "\(second("pani")) "),
             (result("ma mail", 7, "e"), "ma maile|"), (result("ma mail", 7, "e "), "ma मैले "),
             (result("male gare", 2, "i"), "maile gare|"), (result("male gare", 2, "ix< "), "मैले gare"),
             (result("मले गरे", 1, "i "), "मैले गरे"), (result("घर", 2, "ma "), "घरमा "), (result("male", 2, "i,"), "मैले,"),
@@ -980,12 +993,18 @@ class NepTypeInputController: IMKInputController {
         guard session.append("pani") else { return false }
         let initial = session.markedText
         let visible = visibleCandidates()
-        guard visible.contains(session.roman), visible.count <= 9, visible.count > 1 else { return false }
+        guard !visible.contains("pani"), visible.count <= 8, visible.count > 1, visible.first == initial,
+              candidates(nil) as? [String] == ["pani"] + visible else { return false }
+        // An English word the engine puts first is a choice too; a link is listed once, as typed.
+        guard visibleCandidateList(["office", "अफिस"], original: "office") == ["office", "अफिस"],
+              SharedPanel.row(["office", "अफिस"], letters: "office", expanded: false) == ["office\u{200B}", "office", "अफिस"],
+              SharedPanel.row(["a@b.com"], letters: "a@b.com", expanded: false) == ["a@b.com"],
+              SharedPanel.row(["पनि", "पानी"], letters: "pani", expanded: true) == ["पनि", "पानी"] else { return false }
         let synthetic = (0..<12).map { "candidate-\($0)" }
         let limited = visibleCandidateList(synthetic, original: "original")
-        guard limited.count == 9, limited.last == "original", !limited.contains("candidate-8") else { return false }
-        let everything = visibleCandidateList(synthetic, original: "original", all: true)
-        guard everything.count == 13, everything.last == "original", everything.contains("candidate-11") else { return false }
+        guard limited == Array(synthetic.prefix(8)) else { return false }
+        let everything = visibleCandidateList(synthetic + ["original"], original: "original", all: true)
+        guard everything == synthetic else { return false }
         guard KeyHintStrip.text(hidden: 4, expanded: false).hasSuffix("↓ all 4 more"),
               KeyHintStrip.text(hidden: 0, expanded: false) == KeyHintStrip.text,
               KeyHintStrip.text(hidden: 0, expanded: true).hasSuffix("↑ fewer"),
@@ -994,7 +1013,10 @@ class NepTypeInputController: IMKInputController {
         let selected = session.markedText
         guard visible.contains(selected), selected != initial else { return false }
         guard restorePreviewOrBackspace(), session.roman == "pani" else { return false }
-        if selected != "pani" && session.markedText != "pani" { return false }
+        guard session.selection == 0, session.markedText == initial else { return false }
+        // Tab goes round the words and never stops on the letters typed.
+        for _ in visible { guard session.markedText != "pani" else { return false }; cycleVisibleCandidate(1) }
+        guard session.markedText == initial else { return false }
         activationBlocked = true
         let menu = menu()!
         let recovered = retainedOriginalForRecovery() == "pani" && menu.items.contains { $0.title == "Copy retained Roman text" } && !menu.items.contains { $0.title.contains("pani") }
@@ -1056,8 +1078,7 @@ class NepTypeInputController: IMKInputController {
 
     override func candidates(_ sender: Any!) -> [Any]! {
         guard !activationBlocked, session.isComposing else { return [] }
-        // The original Roman text remains reachable in the visible list.
-        return visibleCandidates()
+        return SharedPanel.row(visibleCandidates(), letters: session.roman, expanded: showsAllCandidates)
     }
 
     override func candidateSelected(_ candidateString: NSAttributedString!) {
@@ -1184,7 +1205,7 @@ class NepTypeInputController: IMKInputController {
         if event.keyCode == 126, session.isComposing, showsAllCandidates {
             showsAllCandidates = false
             // The word in the text must stay one the row can show.
-            if !visibleCandidates().contains(session.markedText) { _ = session.select(session.roman) }
+            if !visibleCandidates().contains(session.markedText) { _ = unpick() }
             refresh(sender); return true
         }
         if [123, 124, 125, 126, 115, 119].contains(event.keyCode) {
