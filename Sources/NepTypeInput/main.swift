@@ -403,14 +403,13 @@ class NepTypeInputController: IMKInputController {
     private func refresh(_ sender: Any!, replacing range: NSRange? = nil) {
         guard let client = sender as? IMKTextInput else { return }
         updateJoined()
+        // Until a word is picked with Tab, show the letters typed, so a typing mistake is easy
+        // to see. The panel highlights the word Space will write.
         // composingText is the Roman typed, or the number in Nepali digits (same length).
-        var text = joined?.selected == true ? session.composingText : session.markedText
-        var caret = (text as NSString).length
-        if session.tail > 0, session.selection == 0 || text == session.roman {
-            // With the caret inside the word, show the Roman letters it stands between.
-            text = session.selection == 0 ? session.composingText : session.roman
-            caret = session.romanBeforeCaret.utf16.count
-        }
+        let picked = session.selection != 0 && joined?.selected != true
+        let text = picked ? session.markedText : session.composingText
+        // The caret may stand between the Roman letters of a word being corrected.
+        let caret = picked && text != session.roman ? text.utf16.count : session.romanBeforeCaret.utf16.count
         client.setMarkedText(text, selectionRange: NSRange(location: caret, length: 0), replacementRange: range ?? replacement)
         if session.isComposing {
             SharedPanel.show(visibleCandidates(), selected: joined?.selected == true ? joined!.value : session.markedText, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
@@ -836,8 +835,16 @@ class NepTypeInputController: IMKInputController {
             _ = session.cancel(); compositionOwner.clear()
             return (document.text as String) + (composing ? "|" : "")
         }
+        func second(_ roman: String) -> String {
+            var typed = InputSession()
+            typed.setLanguage(.nepali)
+            return typed.append(roman) && typed.candidates.count > 1 ? typed.candidates[1] : "no second choice"
+        }
         let checks = [
-            (result("ma mail", 7, "e"), "ma मैले|"), (result("ma mail", 7, "e "), "ma मैले "),
+            // The letters typed stay in the text until Tab picks a word; Space writes the first one.
+            (result("", 0, "ghar"), "ghar|"), (result("", 0, "ghar<"), "gha|"), (result("", 0, "ghar "), "घर "),
+            (result("", 0, "pani>"), "\(second("pani"))|"), (result("", 0, "pani><"), "pani|"), (result("", 0, "pani> "), "\(second("pani")) "),
+            (result("ma mail", 7, "e"), "ma maile|"), (result("ma mail", 7, "e "), "ma मैले "),
             (result("male gare", 2, "i"), "maile gare|"), (result("male gare", 2, "ix< "), "मैले gare"),
             (result("मले गरे", 1, "i "), "मैले गरे"), (result("घर", 2, "ma "), "घरमा "), (result("male", 2, "i,"), "मैले,"),
             (result("me@gmil.com", 5, "a"), "me@gmail.com"), (result("ma ", 3, "ma "), "ma म "),
