@@ -1,5 +1,6 @@
 #pragma once
 #include "../include/neptype_engine.h"
+#include "engine_pack.hpp"
 #include <cstdio>
 #include <filesystem>
 #include <stdexcept>
@@ -121,6 +122,9 @@ public:
             NEPTYPE_BIND(result_destroy)
 #undef NEPTYPE_BIND
             if (engine_abi_version_() != 2) throw std::runtime_error("Unsupported shared engine ABI");
+#ifdef _WIN32
+            load_engine_pack(library_, library);
+#endif
             handle_ = engine_create_(dictionaries.c_str());
             if (!handle_) throw std::runtime_error("Shared dictionaries unavailable");
         } catch (...) { unload(); throw; }

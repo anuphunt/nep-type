@@ -31,6 +31,10 @@ int main(int argc, char** argv) {
     // Only a plain Space is the one the pick already wrote; Ctrl+Space is not swallowed.
     assert(space_already_written(true, true, false));
     assert(!space_already_written(true, true, true) && !space_already_written(false, true, false) && !space_already_written(true, false, false));
+    // After a failed edit the rest of the word goes in as typed; the next word converts again.
+    assert(!resumes_after_failure(u'a') && !resumes_after_failure(u'Z') && !resumes_after_failure(u'7'));
+    assert(resumes_after_failure(u' ') && resumes_after_failure(u'.') && resumes_after_failure(u','));
+    assert(resumes_after_failure(0)); // Enter, Tab, arrows, Backspace and shortcuts type no text here
     // The pick's space is the one before the caret only while nothing moved.
     const AutomaticSpace written{u"ma राम ", u""};
     assert(written.at(u"ma राम ", u""));

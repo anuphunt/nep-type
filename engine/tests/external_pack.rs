@@ -1,6 +1,6 @@
 //! Android build only (`--features external-pack`): the pack is mapped from a file, at an
 //! offset that is not page-aligned, as it is inside an APK.
-#![cfg(feature = "external-pack")]
+#![cfg(all(feature = "external-pack", unix))]
 use std::{io::Write, os::fd::AsRawFd};
 extern "C" {
     fn neptype_engine_load_pack(fd: i32, offset: i64, length: i64) -> i32;

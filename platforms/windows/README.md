@@ -1,6 +1,6 @@
 # NepType Windows keyboard and typing pad
 
-The source includes a live, in-process Microsoft Text Services Framework (TSF) keyboard alongside the existing Win32 typing pad. It uses the shared offline Rust engine and embedded dictionary; it does not use a global keyboard hook, clipboard injection, network service or subprocess per key. It is a development build on main pending the Windows host acceptance checks below. A keyboard installer has not been released.
+The source includes a live, in-process Microsoft Text Services Framework (TSF) keyboard alongside the existing Win32 typing pad. It uses the shared offline Rust engine and embedded dictionary; it does not use a global keyboard hook, clipboard injection, network service or subprocess per key. It ships in the unsigned Windows preview installers (from 0.1.6-preview.1 setup also adds it to Win+Space). Typing in Notepad, Office and browsers on consumer Windows 10/11 has not yet been checked by hand.
 
 ## Typing
 
@@ -16,20 +16,27 @@ Use native Windows 10 1607+ or Windows 11, Visual Studio Desktop C++ workload, W
 
 ```powershell
 python scripts/engine-data.py check
-cargo build --locked --release --manifest-path engine/Cargo.toml
-New-Item -ItemType Directory -Force build/rust-windows
+# The shipped engines map one dictionary file, neptype.pack, instead of embedding it.
+cargo build --locked --release --lib --features external-pack --manifest-path engine/Cargo.toml
+cargo build --locked --release --lib --features external-pack --target i686-pc-windows-msvc --manifest-path engine/Cargo.toml
+New-Item -ItemType Directory -Force build/rust-windows, build/rust-windows-x86
 Copy-Item engine/target/release/neptype_engine.dll build/rust-windows/NepTypeEngine.dll
-cmake -S platforms/windows -B build/windows -A x64 -DNEPTYPE_ENGINE_BINARY_DIR="$PWD/build/rust-windows"
+Copy-Item engine/data/neptype.pack build/rust-windows/neptype.pack
+Copy-Item engine/target/i686-pc-windows-msvc/release/neptype_engine.dll build/rust-windows-x86/NepTypeEngine32.dll
+# The 32-bit keyboard, for 32-bit apps such as 32-bit Word.
+cmake -S platforms/windows -B build/windows-x86 -A Win32 -DNEPTYPE_KEYBOARD_ONLY=ON -DNEPTYPE_ENGINE_BINARY_DIR="$PWD/build/rust-windows-x86"
+cmake --build build/windows-x86 --config Release
+cmake -S platforms/windows -B build/windows -A x64 -DNEPTYPE_ENGINE_BINARY_DIR="$PWD/build/rust-windows" -DNEPTYPE_X86_KEYBOARD_DIR="$PWD/build/windows-x86/Release"
 cmake --build build/windows --config Release
 ctest --test-dir build/windows -C Release --output-on-failure
 cmake --install build/windows --config Release --prefix build/windows-package
 ```
 
-The package contains the pad, `NepTypeTsf.dll`, `NepTypeEngine.dll`, `NepTypeKeyboardSetup.exe`, the developer install script and this guide. The setup helper accepts native x64 only; ARM64 and 32-bit applications are not validated. Do not mix architectures or promise x86 coverage from an x64 build.
+The package contains the pad, `NepTypeTsf.dll` and `NepTypeEngine.dll` for 64-bit apps, `NepTypeTsf32.dll` and `NepTypeEngine32.dll` for 32-bit apps, the shared `neptype.pack`, `NepTypeKeyboardSetup.exe`, the developer install script and this guide. Setup runs on native x64 Windows only and registers the 32-bit keyboard with Windows' 32-bit `regsvr32`. ARM64 is not validated.
 
 ## Combined installer
 
-`installer/package.ps1` builds the unsigned `0.1.2-preview.1` Inno installer with both the system keyboard and pad. It requires administrator rights and a protected Program Files destination. It stages the exact build-bound DLL pair in a new `Program Files/NepType Keyboard/versions/<version>-<generation>` directory before registration. A durable journal supports rollback and next-process recovery. Upgrades preserve user enablement and the default keyboard, and retain old loaded DLLs. Removal unregisters first; locked files are deferred until restart without closing host apps. Reinstallation uses a new generation so pending removal cannot delete the new active DLL.
+`installer/package.ps1` builds the unsigned Inno installer, versioned from `installer/version.txt`, with both the system keyboard and pad. It requires administrator rights and a protected Program Files destination. It stages the exact build-bound DLL pair in a new `Program Files/NepType Keyboard/versions/<version>-<generation>` directory before registration. A durable journal supports rollback and next-process recovery. Upgrades preserve user enablement and the default keyboard, and retain old loaded DLLs. Removal unregisters first; locked files are deferred until restart without closing host apps. Reinstallation uses a new generation so pending removal cannot delete the new active DLL.
 
 The earlier per-user pad must be removed through Windows Settings first; the elevated installer never launches its user-writable uninstaller. User drafts and spelling preferences remain in LocalAppData. Fresh installation offers account enablement, run as the original user, without selecting a new default input method. Other accounts can add the keyboard using Windows language settings.
 

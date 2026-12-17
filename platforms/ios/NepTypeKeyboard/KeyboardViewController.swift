@@ -13,6 +13,15 @@ protocol NepTypeDocumentEditing: AnyObject {
     func adjustTextPosition(byCharacterOffset offset: Int)
 }
 
+/// What the paste chip asks of the clipboard. `changeCount` and `hasStrings` are read without
+/// iOS asking the user; `string` makes iOS ask, so it is read only when the chip is tapped.
+protocol NepTypeClipboard: AnyObject {
+    var changeCount: Int { get }
+    var hasStrings: Bool { get }
+    var string: String? { get }
+}
+extension UIPasteboard: NepTypeClipboard {}
+
 private final class ProxyEditor: NepTypeDocumentEditing {
     private weak var owner: UIInputViewController?
     init(_ owner: UIInputViewController) { self.owner = owner }
@@ -61,6 +70,11 @@ final class KeyboardViewController: UIInputViewController {
     func testChangePage(by offset: Int) { changeCandidatePage(by: offset) }
     func testMoveCursor(_ direction: Int) { moveCursor(direction) }
     func testReset() { forgetComposition(); stopCursor(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
+    /// Setting either starts the paste offer afresh, as on a new install.
+    var testClipboard: NepTypeClipboard? { didSet { pasteOffer = nil } }
+    var testPasteDefaults: UserDefaults? { didSet { pasteOffer = nil } }
+    /// Reads the clipboard's state again, as when the keyboard appears.
+    func testRefreshPaste() { refreshPasteOffer(); updateKeyboard() }
 
     // MARK: Typing state
     private var session: InputSession = {
@@ -184,6 +198,13 @@ final class KeyboardViewController: UIInputViewController {
     private var modeNoticeHide: DispatchWorkItem?
     /// Opens the keyboard's settings. Like the mode name, it gives its room to suggestions.
     private let settingsButton = NativeKeyButton(type: .custom)
+    /// "Paste" at the start of the idle bar after something new was copied (#208).
+    private let pasteButton = UIButton(type: .custom)
+    private var pasteOffer: PasteOffer?
+    /// Something copied lately can be offered; the bar shows it only while idle.
+    private var pasteReady = false
+    private var pasteExpiry: DispatchWorkItem?
+    private var clipboard: NepTypeClipboard { testClipboard ?? UIPasteboard.general }
     private var dividers: [UIView] = []
     private let moreButton = NativeKeyButton(type: .custom)
     /// The emoji the word Space would write names, after its spellings. Tapping it replaces the word.
@@ -234,6 +255,7 @@ final class KeyboardViewController: UIInputViewController {
         refreshKeyTaps()
         appliedHostAppearance = nil
         refreshAppearance()
+        refreshPasteOffer()
         updateKeyboard()
     }
 
@@ -257,6 +279,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        pasteExpiry?.cancel()
         hideAllSuggestions()
         stopDeleting()
         hideEmoji()
@@ -475,6 +498,25 @@ final class KeyboardViewController: UIInputViewController {
         bar.addArrangedSubview(settingsButton)
         bar.addSubview(modeButton)
 
+        pasteButton.titleLabel?.font = .systemFont(ofSize: 16)
+        pasteButton.titleLabel?.lineBreakMode = .byTruncatingTail
+        pasteButton.setTitle("Paste", for: .normal)
+        pasteButton.setTitleColor(KeyboardColors.secondaryText, for: .normal)
+        pasteButton.setTitleColor(KeyboardColors.text, for: .highlighted)
+        pasteButton.tintColor = KeyboardColors.secondaryText
+        pasteButton.setImage(UIImage(systemName: "doc.on.clipboard"), for: .normal)
+        pasteButton.setPreferredSymbolConfiguration(.init(pointSize: 15, weight: .regular), forImageIn: .normal)
+        pasteButton.adjustsImageWhenHighlighted = false
+        pasteButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 16)
+        pasteButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        pasteButton.accessibilityLabel = "Paste copied text"
+        pasteButton.accessibilityIdentifier = "paste-copied-text"
+        pasteButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        pasteButton.addTarget(self, action: #selector(pasteCopiedText), for: .touchUpInside)
+        pasteButton.translatesAutoresizingMaskIntoConstraints = false
+        pasteButton.isHidden = true
+        bar.addSubview(pasteButton)
+
         view.addSubview(bar)
         barHeight = bar.heightAnchor.constraint(equalToConstant: 40)
         NSLayoutConstraint.activate([
@@ -484,7 +526,12 @@ final class KeyboardViewController: UIInputViewController {
             barHeight,
             modeButton.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
             modeButton.topAnchor.constraint(equalTo: bar.topAnchor),
-            modeButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
+            modeButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            // At the start of the bar, never over the centred mode name.
+            pasteButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+            pasteButton.topAnchor.constraint(equalTo: bar.topAnchor),
+            pasteButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            pasteButton.trailingAnchor.constraint(lessThanOrEqualTo: modeButton.leadingAnchor, constant: -4)
         ])
         grid.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(grid)
@@ -740,6 +787,10 @@ final class KeyboardViewController: UIInputViewController {
             button.accessibilityHint = "Writes this emoji in place of the word."
         }
         if modeButton.isHidden == idle { modeButton.isHidden = !idle }
+        // Typing over the offer sets that copy aside: it does not come back after the word.
+        if !pasteButton.isHidden, session.isComposing { setPasteAside() }
+        let pasteHidden = !(idle && !literal && pasteReady)
+        if pasteButton.isHidden != pasteHidden { pasteButton.isHidden = pasteHidden }
         let chipHidden = idle || literal
         if modeChip.isHidden != chipHidden { modeChip.isHidden = chipHidden }
         if modeChip.isEnabled == literal { modeChip.isEnabled = !literal }
@@ -1590,7 +1641,63 @@ final class KeyboardViewController: UIInputViewController {
             if !session.context.isEmpty { session.reset() }
             automaticSpace = false
         }
+        // Text copied while the keyboard is open shows at the next caret move.
+        if !session.isComposing { refreshPasteOffer() }
         updateKeyboard()
+    }
+
+    // MARK: - Paste the last copy (#208)
+
+    /// Looks at the clipboard's change count and whether it holds text, never the text itself.
+    /// Needs Full Access, and stays off in password and other literal fields.
+    private func refreshPasteOffer() {
+        pasteExpiry?.cancel()
+        pasteExpiry = nil
+        guard testFullAccess ?? hasFullAccess else { pasteReady = false; return }
+        let board = clipboard
+        let now = Date().timeIntervalSince1970
+        let defaults = testPasteDefaults ?? .standard
+        let count = board.changeCount
+        var offer = pasteOffer ?? PasteOffer.load(defaults, currentCount: count, now: now)
+        offer.observe(count: count, now: now)
+        if offer != pasteOffer { offer.save(defaults) }
+        pasteOffer = offer
+        pasteReady = offer.offers(hasText: board.hasStrings, now: now)
+        guard pasteReady, let left = offer.remaining(now: now) else { return }
+        let expiry = DispatchWorkItem { [weak self] in self?.refreshPasteOffer(); self?.updateKeyboard() }
+        pasteExpiry = expiry
+        DispatchQueue.main.asyncAfter(deadline: .now() + left + 0.5, execute: expiry)
+    }
+
+    private func setPasteAside() {
+        guard var offer = pasteOffer else { return }
+        offer.use()
+        offer.save(testPasteDefaults ?? .standard)
+        pasteOffer = offer
+        pasteReady = false
+        pasteExpiry?.cancel()
+    }
+
+    /// Reading the text is what makes iOS ask "Allow Paste?", so it happens only here, off the
+    /// main thread, and the text goes in only if the same field still has the caret.
+    @objc private func pasteCopiedText() {
+        guard pasteReady, !literalField, !session.isComposing else { return }
+        setPasteAside()
+        updateKeyboard()
+        let board = clipboard
+        let document = editor.documentIdentifier
+        let targetEditor = editor
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let text = board.string
+            DispatchQueue.main.async {
+                guard let self, let text, !text.isEmpty, self.editor === targetEditor,
+                      self.editor.documentIdentifier == document, !self.literalField, !self.session.isComposing else { return }
+                self.edit { self.editor.insertText(text) }
+                if !self.session.context.isEmpty { self.session.reset() }
+                self.automaticSpace = false
+                self.updateKeyboard()
+            }
+        }
     }
 
     override func textDidChange(_ textInput: UITextInput?) {

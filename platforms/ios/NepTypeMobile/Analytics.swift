@@ -53,7 +53,7 @@ final class AppAnalytics {
     enum ContentOrigin: String { case example, edited }
     /// The one-tap answer to "How did you hear about NepType?". Skipping sends nothing.
     enum AcquisitionSource: String, CaseIterable {
-        case friendFamily = "friend_family", facebook, tiktok, youtube, instagram, search, appStore = "app_store", other
+        case friendFamily = "friend_family", facebook, tiktok, youtube, instagram, search, appStore = "app_store", other, x
     }
 
     static let shared = AppAnalytics()

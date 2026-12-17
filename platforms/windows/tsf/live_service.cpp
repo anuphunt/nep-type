@@ -172,7 +172,9 @@ public:
         // Never instantiate the engine or sink on the Windows secure desktop.
         if (flags & TF_TMAE_SECUREMODE) return E_ACCESSDENIED;
         try {
-            auto path = std::filesystem::path(module_path()).parent_path() / L"NepTypeEngine.dll";
+            // The 32-bit keyboard (for 32-bit apps such as 32-bit Word) has its own engine
+            // beside it; both map the one neptype.pack in this folder.
+            auto path = std::filesystem::path(module_path()).parent_path() / (sizeof(void*) == 4 ? L"NepTypeEngine32.dll" : L"NepTypeEngine.dll");
             engine_ = std::make_shared<Engine>(path.u8string(), "");
             // Without it, numbers stay 0-9 unless the person turned Nepali digits on.
             try { digit_defaults_ = std::make_unique<NepaliDigitsDefaults>(path.u8string()); } catch (...) {}
@@ -267,9 +269,17 @@ public:
         bool consumed = false;
         try {
             auto state = get(context);
-            if (state->disabled || state->retired) return S_OK;
+            if (state->retired) return S_OK;
             auto value = translate(key, flags);
+            // After an edit the app did not accept, the rest of that word goes in as typed.
+            if (state->disabled && !resumes_after_failure(value.text)) return S_OK;
             auto* edit = new Edit([&, state](TfEditCookie cookie) {
+                if (state->disabled) {
+                    // A new word: let go of the failed one, its text exactly as it is, then carry
+                    // on with this key. While the app keeps that word, keys pass through.
+                    if (!state->host.recover(cookie)) return S_OK;
+                    state->disabled = false; state->reset(); window_.hide();
+                }
                 if (state->terminated) { state->reset(); window_.hide(); }
                 if (!allows_conversion(context, cookie)) {
                     state->host.finish(cookie); state->reset(); window_.hide(); return S_OK;

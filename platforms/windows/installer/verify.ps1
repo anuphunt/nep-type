@@ -14,6 +14,8 @@ $uninstallKey = 'HKLM:/Software/Microsoft/Windows/CurrentVersion/Uninstall/{36AC
 $legacyKey = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/{5E4BC5AE-0272-4601-9D59-3018815A456C}_is1'
 $keyboardRoot = Join-Path $env:ProgramFiles 'NepType Keyboard'
 $keyboardRegistry = 'HKLM:/Software/Classes/CLSID/{B6A68F96-5819-4B7F-8569-A11590D12001}/InprocServer32'
+# What 32-bit apps (such as 32-bit Word) read: the 32-bit keyboard.
+$keyboardRegistry32 = 'HKLM:/Software/Classes/WOW6432Node/CLSID/{B6A68F96-5819-4B7F-8569-A11590D12001}/InprocServer32'
 $buildHelper = Join-Path $root 'build/windows/Release/NepTypeKeyboardSetup.exe'
 $fixture = Get-Content (Join-Path $output 'upgrade-fixture/package.json') -Raw | ConvertFrom-Json
 $fixtureInstaller = Join-Path $output "upgrade-fixture/$($fixture.filename)"
@@ -126,6 +128,10 @@ function Read-RegisteredKeyboard {
     if (!(Test-Path $keyboardRegistry)) { return '' }
     return [string](Get-Item -LiteralPath $keyboardRegistry).GetValue('')
 }
+function Read-RegisteredKeyboard32 {
+    if (!(Test-Path $keyboardRegistry32)) { return '' }
+    return [string](Get-Item -LiteralPath $keyboardRegistry32).GetValue('')
+}
 function Run-KeyboardHelper([string]$helper, [string[]]$arguments, [bool]$expectFailure = $false) {
     $text = & $helper @arguments 2>&1 | Out-String
     $code = $LASTEXITCODE
@@ -171,11 +177,20 @@ function Verify-InstalledKeyboard {
     Check ($path.StartsWith((Join-Path $keyboardRoot 'versions'), [StringComparison]::OrdinalIgnoreCase)) 'COM registration uses a protected version folder'
     Check ((Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() -eq $package.keyboardPayload.tsfSha256) 'Installed TSF bytes match the package'
     Check ((Get-FileHash -LiteralPath (Join-Path (Split-Path $path) 'NepTypeEngine.dll')).Hash.ToLowerInvariant() -eq $package.keyboardPayload.engineSha256) 'Installed keyboard engine bytes match the package'
+    $path32 = Read-RegisteredKeyboard32
+    Check ($path32 -eq (Join-Path (Split-Path $path) 'NepTypeTsf32.dll')) '32-bit apps get the 32-bit keyboard beside the 64-bit one'
+    Check ((Get-FileHash -LiteralPath $path32).Hash.ToLowerInvariant() -eq $package.keyboardPayload.tsf32Sha256) 'Installed 32-bit TSF bytes match the package'
+    Check ((Get-FileHash -LiteralPath (Join-Path (Split-Path $path) 'NepTypeEngine32.dll')).Hash.ToLowerInvariant() -eq $package.keyboardPayload.engine32Sha256) 'Installed 32-bit engine bytes match the package'
+    Check ((Get-FileHash -LiteralPath (Join-Path (Split-Path $path) 'neptype.pack')).Hash.ToLowerInvariant() -eq $package.keyboardPayload.packSha256) 'Installed dictionary pack bytes match the package'
     $statusText = Run-KeyboardHelper (Join-Path $installed 'NepTypeKeyboardSetup.exe') @('status')
     Check ($statusText -match 'User enabled: 1') 'Existing account enablement is retained'
     & "$root/build/windows/Release/NepTypeNativeTsfTests.exe" $path --existing-registration 2>&1 | Tee-Object -FilePath (Join-Path $output 'installed-keyboard-test.log') -Append
     Check ($LASTEXITCODE -eq 0) 'Installed keyboard types through native TSF and cleans its temporary profile'
     Check ((Read-RegisteredKeyboard) -eq $path) 'Native fixture preserves the installed production registration'
+    # The same typing test in a 32-bit process, as in 32-bit Word.
+    & "$root/build/windows-x86/Release/NepTypeNativeTsfTests.exe" $path32 --existing-registration 2>&1 | Tee-Object -FilePath (Join-Path $output 'installed-keyboard-32-test.log') -Append
+    Check ($LASTEXITCODE -eq 0) 'Installed 32-bit keyboard types through native TSF in a 32-bit process'
+    Check ((Read-RegisteredKeyboard32) -eq $path32) 'Native fixture preserves the installed 32-bit registration'
 }
 function Uninstall-Package([string]$label) {
     $process = Start-Process "$installed/unins000.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=`"$output/$label.log`"") -Wait -PassThru
@@ -186,7 +201,7 @@ $background = $null
 try {
     Check (!(Test-Path $installed)) 'Fresh machine-wide install destination'
     Check (!(Test-Path $keyboardRoot)) 'Fresh protected keyboard root'
-    Check (!(Test-Path $keyboardRegistry)) 'No previous keyboard registration'
+    Check (!(Test-Path $keyboardRegistry) -and !(Test-Path $keyboardRegistry32)) 'No previous keyboard registration'
     Check (!(Test-Path $uninstallKey)) 'No previous machine uninstall entry'
     Check (!(Test-Path $legacyKey)) 'No previous per-user pad entry'
     Check (!(Test-Path $shortcut)) 'No previous common Start shortcut'
@@ -221,25 +236,25 @@ try {
     New-Item $legacyKey -Force | Out-Null; $legacyCreated = $true
     New-ItemProperty $legacyKey -Name DisplayName -Value 'NepType legacy CI fixture' -Force | Out-Null
     Install-Package $installer 'legacy-pad-blocked' $true
-    Check (!(Test-Path $installed) -and !(Test-Path $keyboardRegistry)) 'Legacy pad blocker changes no app files or COM registration'
+    Check (!(Test-Path $installed) -and !(Test-Path $keyboardRegistry) -and !(Test-Path $keyboardRegistry32)) 'Legacy pad blocker changes no app files or COM registration'
     Remove-Item $legacyKey -Force; $legacyCreated = $false
     # Exercise journal rollback before a fresh install and reject changed bytes.
     $freshTransaction = [Guid]::NewGuid().ToString('N')
     $null = Run-KeyboardHelper $buildHelper @('begin', (Join-Path $package.payloadDirectory 'keyboard'), $package.version, $freshTransaction)
     Check (![string]::IsNullOrEmpty((Read-RegisteredKeyboard))) 'Fresh transaction registers staged keyboard files'
     $null = Run-KeyboardHelper $buildHelper @('rollback', $freshTransaction)
-    Check (!(Test-Path $keyboardRegistry)) 'Fresh rollback removes its registration'
+    Check (!(Test-Path $keyboardRegistry) -and !(Test-Path $keyboardRegistry32)) 'Fresh rollback removes its registration'
     $null = Run-KeyboardHelper $buildHelper @('cleanup')
     Check ($rollbackFixture.testFixture -and $rollbackFixture.rollbackInjection -and !$package.rollbackInjection) 'Rollback injection is isolated from the distributable installer'
     Install-Package $rollbackInstaller 'injected-fresh-install-failure' $true
-    Check (!(Test-Path $installed) -and !(Test-Path $keyboardRegistry) -and !(Test-Path $uninstallKey)) 'Failed fresh installer rolls back app files, COM registration and uninstall entry'
+    Check (!(Test-Path $installed) -and !(Test-Path $keyboardRegistry) -and !(Test-Path $keyboardRegistry32) -and !(Test-Path $uninstallKey)) 'Failed fresh installer rolls back app files, COM registration and uninstall entry'
     $null = Run-KeyboardHelper $buildHelper @('cleanup')
     $tampered = Join-Path $output 'tampered-payload'
     Copy-Item (Join-Path $package.payloadDirectory 'keyboard') $tampered -Recurse
     $data = [IO.File]::ReadAllBytes((Join-Path $tampered 'NepTypeTsf.dll')); $data[0] = $data[0] -bxor 1
     [IO.File]::WriteAllBytes((Join-Path $tampered 'NepTypeTsf.dll'), $data)
     $null = Run-KeyboardHelper $buildHelper @('begin', $tampered, $package.version, 'bad-payload') $true
-    Check (!(Test-Path $keyboardRegistry)) 'Rejected payload does not change registration'
+    Check (!(Test-Path $keyboardRegistry) -and !(Test-Path $keyboardRegistry32)) 'Rejected payload does not change registration'
     Install-Package $fixtureInstaller 'install-older-keyboard-fixture'
     $helper = Join-Path $installed 'NepTypeKeyboardSetup.exe'
     $null = Run-KeyboardHelper $helper @('enable-user')
@@ -282,7 +297,7 @@ try {
     $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
     $dumpbin = (& $vswhere -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | Select-Object -First 1)
     Check (![string]::IsNullOrWhiteSpace($dumpbin)) 'Windows SDK dependency inspection available'
-    foreach ($binary in @('NepType.exe','NepTypeEngine.dll','NepTypeKeyboardSetup.exe','keyboard-payload/NepTypeTsf.dll','keyboard-payload/NepTypeEngine.dll','WinSparkle.dll')) {
+    foreach ($binary in @('NepType.exe','NepTypeEngine.dll','NepTypeKeyboardSetup.exe','keyboard-payload/NepTypeTsf.dll','keyboard-payload/NepTypeEngine.dll','keyboard-payload/NepTypeTsf32.dll','keyboard-payload/NepTypeEngine32.dll','WinSparkle.dll')) {
         $dependencies = & $dumpbin /DEPENDENTS (Join-Path $installed $binary) | Out-String
         if ($LASTEXITCODE) { throw 'dumpbin failed' }
         $dependencies | Set-Content (Join-Path $output ($binary.Replace('/', '-') + '.dependencies.txt'))
@@ -402,7 +417,7 @@ try {
     Wait-For { [PadUI]::Text([PadUI]::GetDlgItem($app.MainWindowHandle,110)) -eq 'Local · Shared offline engine' } 'Reinstalled pad loads engine'
     [void]$app.CloseMainWindow(); Check ($app.WaitForExit(30000)) 'Reinstalled pad exits'; $app = $null
     Uninstall-Package 'uninstall-with-loaded-old-keyboard'
-    Check (!(Test-Path $keyboardRegistry)) 'Uninstall removes COM registration before deleting keyboard files'
+    Check (!(Test-Path $keyboardRegistry) -and !(Test-Path $keyboardRegistry32)) 'Uninstall removes COM registration before deleting keyboard files'
     Check ($null -eq (Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run' -ErrorAction SilentlyContinue).NepType) 'Uninstall removes Start with Windows'
     Check (!(Test-Path $uninstallKey) -and !(Test-Path $shortcut)) 'Machine uninstall entry and shortcut removed'
     Check (!(Test-Path $installed)) 'Pad installation directory removed'
@@ -426,7 +441,7 @@ try {
     Check ($hold.WaitForExit(10000) -and $hold.ExitCode -eq 0) 'Old host exits only when the test requests it'
     $hold = $null
     Uninstall-Package 'uninstall-final'
-    Check (!(Test-Path $keyboardRegistry)) 'Final removal leaves no COM registration'
+    Check (!(Test-Path $keyboardRegistry) -and !(Test-Path $keyboardRegistry32)) 'Final removal leaves no COM registration'
     if (Test-Path $keyboardRoot) {
         $finalPending = (Get-ItemProperty 'HKLM:/SYSTEM/CurrentControlSet/Control/Session Manager').PendingFileRenameOperations -join "`n"
         Check (!(Test-Path (Join-Path $keyboardRoot 'setup.ini'))) 'No active keyboard state remains after removal'
