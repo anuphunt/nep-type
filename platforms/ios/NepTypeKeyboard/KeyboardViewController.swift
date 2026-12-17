@@ -244,8 +244,9 @@ final class KeyboardViewController: UIInputViewController {
         buildBar()
         buildGrid()
         viewsReady = true
-        // Clear, so iOS's own rounded keyboard panel shows behind the keys.
-        view.backgroundColor = .clear
+        // All but clear, so iOS's own rounded keyboard panel shows behind the keys. Not fully clear:
+        // iOS sends a keyboard no touches where nothing is drawn, so only the lines of the gear and ✕ would respond.
+        view.backgroundColor = UIColor(white: 0, alpha: 0.01)
         preferredHeight.isActive = true
         inputView?.allowsSelfSizing = true
         refreshAppearance()
