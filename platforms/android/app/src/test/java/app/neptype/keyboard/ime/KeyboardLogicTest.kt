@@ -159,6 +159,26 @@ class KeyboardLogicTest {
         assertEquals(page1, Completions.centered(page1, "नमास"))
     }
 
+    /** Each bar as updateBar builds it, with the word it highlights: the highlight always lands in the middle cell. */
+    @Test
+    fun everyBarKeepsTheHighlightedWordInTheMiddle() {
+        // English mode: Space keeps the typed word, so it is the highlighted one.
+        assertEquals(listOf("the", "teh", "ten"), Completions.centered(listOf("teh", "the", "ten"), "teh"))
+        // The word at the caret, then its Roman and other spellings, on every page.
+        assertEquals(listOf("ghar", "घर", "घार"), Completions.centered(listOf("घर", "ghar", "घार"), "घर"))
+        assertEquals(listOf("घरै", "घर", "घारा"), Completions.centered(listOf("घर", "घरै", "घारा"), "घर"))
+        // After a tapped completion: the completion, the letters typed for it, and its Roman.
+        assertEquals(listOf("namas", "नमस्ते", "namaste"), Completions.centered(listOf("नमस्ते", "namas", "namaste"), "नमस्ते"))
+        assertEquals(listOf("namas", "नमस्ते"), Completions.centered(listOf("नमस्ते", "namas"), "नमस्ते"))
+        // Full stop choices: the mark written, then the other one; the right cell stays empty.
+        val stops = Completions.centered(listOf("।", "."), "।")
+        assertEquals(listOf(".", "।"), stops)
+        assertEquals(1, KeyboardView.predictionSlot(stops.indexOf("।"), stops.size))
+        // A lone word goes in the middle cell.
+        val lone = Completions.centered(listOf("घर"), "घर")
+        assertEquals(1, KeyboardView.predictionSlot(0, lone.size))
+    }
+
     @Test
     fun centredHandlesSmallAndUnusualLists() {
         assertEquals(emptyList<String>(), Completions.centered(emptyList(), "N"))
