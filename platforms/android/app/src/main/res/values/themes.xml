@@ -1,6 +1,7 @@
 <resources>
     <!-- Graphite, the iPhone app's dark palette. -->
     <color name="graphite_background">#1E1E1E</color>
+    <color name="ic_launcher_background">#1D1D1C</color>
     <style name="Theme.NepType" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/graphite_background</item>
         <item name="android:colorBackground">@color/graphite_background</item>
