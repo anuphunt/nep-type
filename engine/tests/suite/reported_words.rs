@@ -78,3 +78,25 @@ fn momo_with_visarga() {
     let all = core::candidates("momo");
     assert!(all.iter().any(|c| c == "मोमो"), "momo keeps मोमो: {all:?}");
 }
+
+#[test]
+fn sadhain_with_chandrabindu() {
+    // Issue 206: सधैँ, as sadhai gives. सधैं stays a choice.
+    first(&[("sadhain", "सधैँ"), ("Sadhain", "सधैँ")]);
+    assert!(core::candidates("sadhain").iter().any(|c| c == "सधैं"));
+}
+
+#[test]
+fn chat_in_all_nepali() {
+    // Issue 207: चट in All Nepali, with च्याट a choice. English chat stays first in Nepali + EN.
+    let chat = |roman: &str, mode| core::Session { roman: roman.into(), mode, ..Default::default() }.candidates();
+    for roman in ["chat", "Chat"] {
+        let nepali = chat(roman, 2);
+        assert_eq!(nepali[0], "चट", "{roman}: {nepali:?}");
+        assert!(nepali.iter().any(|c| c == "च्याट"), "{roman}: {nepali:?}");
+        assert!(nepali.iter().any(|c| c == roman), "{roman}: {nepali:?}");
+        let mixed = chat(roman, 0);
+        assert_eq!(mixed[0], roman, "{roman}: {mixed:?}");
+        assert!(mixed.iter().any(|c| c == "चट"), "{roman}: {mixed:?}");
+    }
+}
