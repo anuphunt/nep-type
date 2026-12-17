@@ -10,6 +10,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
@@ -56,7 +57,23 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private val handler = Handler(Looper.getMainLooper())
 
     // Typing state
-    private var session = InputSession()
+    /**
+     * The word being typed, with every letter converted. Reading it waits for letters still being
+     * converted, so Space or a suggestion never acts on an older word. Code that runs on every
+     * letter reads [isComposing], [shownText] and [convertedSession] instead, which never wait.
+     */
+    private var session: InputSession
+        get() { finishConversion(); return convertedSession }
+        set(value) { pending.clear(); convertedSession = value }
+    /** The word as last converted, without the letters in [pending]. */
+    private var convertedSession = InputSession()
+    private val pending = PendingLetters(
+        converter, { handler.post(it) }, { convertedSession.copy() },
+        { word, letters -> word.also { it.append(letters) } }, ::showConversion,
+    )
+    private val isComposing get() = !pending.isEmpty || convertedSession.isComposing
+    /** What the text field shows for the word. */
+    private val shownText get() = if (pending.isEmpty) convertedSession.composingText else convertedSession.roman + pending.letters
     private var shift = Shift.AUTOMATIC
     private var lastShiftTap = 0L
     private var page = Page.LETTERS
@@ -364,9 +381,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         // Editors also report our own edits, sometimes late. Only a change that moved away
         // from our word ends it; typing always continues.
-        if (session.isComposing) {
-            val showsWord = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd - session.tail &&
-                candidatesEnd - candidatesStart == session.roman.length
+        if (isComposing) {
+            val showsWord = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd - convertedSession.tail &&
+                candidatesEnd - candidatesStart == convertedSession.roman.length + pending.letters.length
             if (compositionGeneration != inputGeneration || literalField) forgetComposition()
             else if (!showsWord && !withinOwnEditGrace) releaseComposition()
         } else if (!withinOwnEditGrace) {
@@ -404,7 +421,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             Shift.OFF -> return false
             Shift.AUTOMATIC -> Unit
         }
-        if (session.isComposing) return false
+        if (isComposing) return false
         val info = editorInfo ?: return false
         val connection = ic ?: return false
         return connection.getCursorCapsMode(info.inputType) != 0
@@ -415,7 +432,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val literal = literalField
         if (literal) { hideEmoji(); hideSettings() }
         emojiKey.enabled = !literal
-        updateBar(view, literal)
+        // While letters are being converted the bar waits; showConversion brings it up to date.
+        if (pending.isEmpty || literal) updateBar(view, literal)
+        val language = convertedSession.language // a letter never changes it
         // On Gboard's =\< page the bottom row's comma and full stop become < and >.
         if (page == Page.MORE_SYMBOLS) {
             commaKey.label = "<"
@@ -426,7 +445,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             commaKey.label = ","
             commaKey.description = "Comma"
             // The engine still picks the mark: short forms such as डा. keep the plain full stop.
-            val nepaliStop = !literal && session.language != TypingLanguage.ENGLISH
+            val nepaliStop = !literal && language != TypingLanguage.ENGLISH
             stopKey.label = if (nepaliStop) "।" else "."
             stopKey.description = if (nepaliStop) "Purnabiram" else "Full stop"
         }
@@ -449,8 +468,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateHints(digitKeys)
         updateActionKey()
         view.spaceIndicator = when {
-            literal || session.language == TypingLanguage.ENGLISH -> "EN"
-            session.language == TypingLanguage.ALL_NEPALI -> "ने"
+            literal || language == TypingLanguage.ENGLISH -> "EN"
+            language == TypingLanguage.ALL_NEPALI -> "ने"
             else -> "ने+EN"
         }
         view.refreshKeys()
@@ -701,6 +720,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private val acceptedText get() = selectedCandidate()
 
     private fun selectedCandidate(): String {
+        finishConversion()
         if (candidatePage == 0) return orderedCandidates.firstOrNull() ?: session.roman
         return pagedChoice ?: Completions.page(session.roman, alternatives, completions, candidatePage).getOrNull(1) ?: session.roman
     }
@@ -721,6 +741,32 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         addJoinedWord(values)
         orderedCandidates = values
         requestCompletions()
+    }
+
+    // MARK: - Converting in the background
+
+    /**
+     * Whether [value] goes into the text field at once and is converted after. A letter of a new
+     * word only shows as typed, so nothing it writes depends on the engine. Other keys, English
+     * and words taken up again from the text are converted first.
+     */
+    private fun convertsLater(value: String): Boolean {
+        val word = convertedSession
+        return value.length == 1 && value[0].lowercaseChar() in 'a'..'z' && word.language != TypingLanguage.ENGLISH &&
+            word.tail == 0 && !word.continuesNepali && joinedAfter == null && word.composingText == word.roman
+    }
+
+    /** Takes in the pending letters now, waiting for their lookup when it is already running. */
+    private fun finishConversion() {
+        convertedSession = pending.finish() ?: return
+        refreshCandidates()
+        // The emoji on screen may name the word before these letters.
+        suggestedEmoji = emojiFor(acceptedText)
+    }
+
+    private fun showConversion() {
+        finishConversion()
+        updateKeyboard()
     }
 
     /**
@@ -798,7 +844,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         values.add(if (first < 0) values.size else first + 1, value)
     }
 
-    private val alternatives get() = orderedCandidates.filter { it != session.roman }
+    private val alternatives: List<String> get() { finishConversion(); return orderedCandidates.filter { it != session.roman } }
     private fun displayedCandidates(): List<String> = Completions.page(session.roman, alternatives, completions, candidatePage)
 
     private fun changeCandidatePage(offset: Int) {
@@ -1039,7 +1085,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
      * false when the letter starts a new word.
      */
     private fun correctTouchedWord(value: String): Boolean {
-        if (literalField || session.isComposing || session.language == TypingLanguage.ENGLISH) return false
+        if (literalField || isComposing || session.language == TypingLanguage.ENGLISH) return false
         if (value.length != 1 || value[0].lowercaseChar() !in 'a'..'z' || hasSelection()) return false
         val following = after()
         val word = TouchedWord.find(before(), following) ?: return false
@@ -1162,14 +1208,15 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Composition
 
     private fun refreshMarked() {
-        val text = session.composingText
+        val text = shownText
+        val tail = convertedSession.tail
         edit { connection ->
             connection.setComposingText(text, 1)
             if (text.isEmpty()) connection.finishComposingText()
-            else if (session.tail > 0) {
+            else if (tail > 0) {
                 // The caret stays where the letter was typed, inside the word.
                 val caret = connection.getExtractedText(ExtractedTextRequest(), 0)?.let { it.startOffset + it.selectionEnd }
-                if (caret != null) connection.setSelection(caret - session.tail, caret - session.tail)
+                if (caret != null) connection.setSelection(caret - tail, caret - tail)
             }
         }
     }
@@ -1199,6 +1246,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** Stop tracking the word without writing anything. */
     private fun forgetComposition() {
+        pending.clear()
         session.reset()
         automaticSpace = false
         endComposition()
@@ -1206,17 +1254,17 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** Leave the Roman word where it is and stop tracking it. */
     private fun releaseComposition() {
-        if (!session.isComposing) return
+        if (!isComposing) return
         forgetComposition()
         edit { it.finishComposingText() }
     }
 
     /** Called before every edit: is the word still the one we are composing? */
     private fun confirmOwnership() {
-        if (!session.isComposing) return
+        if (!isComposing) return
         if (compositionGeneration != inputGeneration) { forgetComposition(); return }
         // Reads are answered after our earlier edits, so this sees the editor as it is.
-        val composingPrefix = session.composingText.dropLast(session.tail)
+        val composingPrefix = shownText.dropLast(convertedSession.tail)
         if (!before(composingPrefix.length + 1).endsWith(composingPrefix) || hasSelection()) releaseComposition()
     }
 
@@ -1228,9 +1276,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /**
      * The digit keys for one keyboard update. While a held Delete repeats (every 50ms) the last
      * answer stands, so the text before the caret is not read on every repeat; the lift reads it again.
+     * It also stands while letters are being converted.
      */
     private fun digitKeysForUpdate(): String {
-        if (!(deleting && deletedWhileHeld)) lastDigitKeys = activeDigitKeys()
+        if (pending.isEmpty && !(deleting && deletedWhileHeld)) lastDigitKeys = activeDigitKeys()
         return lastDigitKeys
     }
 
@@ -1275,7 +1324,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         // After a finished Nepali word the engine writes a full stop as it does inside a typed
         // word: the purnabiram, or a full stop after a short form such as डा.
-        val stop = if (value == "." && !literalField && !session.isComposing) engine.fullStop(before(48), session.language) else null
+        val stop = if (value == "." && !literalField && !isComposing) engine.fullStop(before(48), session.language) else null
         if (stop != null) {
             if (stop.replacesSpace) edit { it.deleteSurroundingText(1, 0) }
             value = stop.mark
@@ -1284,8 +1333,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             literalField -> { forgetComposition(); insert(value) }
             stop != null -> insert(value)
             // Punctuation inside a corrected word finishes it.
-            session.tail > 0 && !value.all { it.isLetter() } -> commitAccepted(value, keepContext = false)
+            convertedSession.tail > 0 && !value.all { it.isLetter() } -> commitAccepted(value, keepContext = false)
             correctTouchedWord(value) -> Unit
+            convertsLater(value) -> {
+                if (compositionGeneration < 0) compositionGeneration = inputGeneration
+                completionRequest++ // whole words for the older letters no longer fit
+                pending.add(value)
+                refreshMarked()
+            }
             session.append(value, localizeDigit) -> {
                 if (compositionGeneration < 0) compositionGeneration = inputGeneration
                 // Show the letter first, then rebuild suggestions, so typing feels immediate.
@@ -1351,8 +1406,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun deleteKey() {
         automaticSpace = false
         confirmOwnership()
-        if (literalField && session.isComposing) forgetComposition()
-        if (session.backspace()) {
+        if (literalField && isComposing) forgetComposition()
+        if (!pending.isEmpty) {
+            // Not converted yet, so the letter just goes away.
+            pending.removeLast()
+            refreshMarked()
+            if (pending.isEmpty) refreshCandidates()
+            if (!isComposing) endComposition()
+        } else if (session.backspace()) {
             // Show the deletion first, then rebuild suggestions, so typing feels immediate.
             refreshMarked()
             refreshCandidates()
@@ -1558,6 +1619,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** The word typed so far, for settling taps between two letter keys. */
     override fun letterContext(): CharSequence? {
         if (shownPage != Page.LETTERS || literalField) return null
+        if (!pending.isEmpty) return shownText
         if (session.isComposing) return session.romanBeforeCaret
         return before(24).takeLastWhile { it.code < 128 && it.isLetter() }
     }
@@ -1651,6 +1713,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun onDestroy() {
         clipboard?.removePrimaryClipChangedListener(clipChanged)
         handler.removeCallbacksAndMessages(null)
+        pending.clear()
         super.onDestroy()
     }
 
@@ -1672,6 +1735,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val NUMBER_ROW = "neptype.keyboard.numberRow"
         /** Loads the dictionary, then looks up completions. */
         private val background = Executors.newSingleThreadExecutor()
+        /** Converts typed letters. Space can wait for it, so it runs at the main thread's priority. */
+        private val converter = Executors.newSingleThreadExecutor { work ->
+            Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY); work.run() }, "neptype-converter")
+        }
 
         fun modeName(language: TypingLanguage) = when (language) {
             TypingLanguage.NEPALI -> "Nepali + EN"
