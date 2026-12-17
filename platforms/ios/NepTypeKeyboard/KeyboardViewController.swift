@@ -156,7 +156,7 @@ final class KeyboardViewController: UIInputViewController {
     static var savedKeyPreview: Bool {
         (UserDefaults.standard.object(forKey: keyPreviewKey) as? Bool) ?? true
     }
-    /// Whether 0–9 types ०–९. Nil until the person flips the switch; then it holds in every mode.
+    /// Whether 0–9 types ०–९ in All Nepali. Nil until the person flips the switch, which any mode can do.
     static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
     static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
     /// The saved choice, or the engine's default for `language`.
@@ -864,7 +864,7 @@ final class KeyboardViewController: UIInputViewController {
         hideAllSuggestions()
         grid.cancelTouches()
         let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
-                                  nepaliDigits: Self.nepaliDigits)
+                                  nepaliDigits: Self.nepaliDigits(.allNepali))
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
         panel.onLanguage = { [weak self] in self?.setLanguage($0); self?.hideSettings() }
