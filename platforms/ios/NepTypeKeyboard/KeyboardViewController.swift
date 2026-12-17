@@ -250,8 +250,9 @@ final class KeyboardViewController: UIInputViewController {
             compactKeyboard = compact
             preferredHeight.constant = compact ? 218 : 253
             barHeight.constant = compact ? 36 : 40
-            grid.rowSpacing = compact ? 6 : 10
-            grid.topInset = 6
+            grid.rowSpacing = compact ? 6 : 11
+            grid.topInset = compact ? 6 : 8
+            grid.bottomInset = compact ? 6 : 0
         }
         if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
     }
@@ -556,14 +557,20 @@ final class KeyboardViewController: UIInputViewController {
         numbersButton.titleLabel?.font = .systemFont(ofSize: 18)
         emojiButton = key("", label: "Emoji", kind: .command, action: #selector(showEmoji(_:)))
         emojiButton.setImage(UIImage(systemName: "face.smiling"), for: .normal)
-        emojiButton.setPreferredSymbolConfiguration(.init(pointSize: 21), forImageIn: .normal)
+        emojiButton.setPreferredSymbolConfiguration(.init(pointSize: 19), forImageIn: .normal)
     }
+
+    /// Apple's keyboard draws lowercase letters larger than capitals, on the
+    /// same baseline. These match its glyph sizes and baseline.
+    static func letterSize(uppercase: Bool) -> CGFloat { uppercase ? 22 : 25 }
+    static func letterLift(uppercase: Bool) -> CGFloat { uppercase ? 1 : 2 }
 
     private func buildRows(_ page: Page, _ rows: [String]) -> [[NativeKeyButton]] {
         rows.enumerated().map { index, characters in
             var buttons = characters.map { character -> NativeKeyButton in
                 let button = key(String(character), label: String(character), kind: .character, action: #selector(typeKey(_:)))
-                button.titleLabel?.font = .systemFont(ofSize: page == .letters ? 22 : 20)
+                button.titleLabel?.font = .systemFont(ofSize: page == .letters ? Self.letterSize(uppercase: false) : 20)
+                if page == .letters { button.titleLift = Self.letterLift(uppercase: false) }
                 return button
             }
             guard index == 2 else { return buttons }
@@ -571,7 +578,7 @@ final class KeyboardViewController: UIInputViewController {
             switch page {
             case .letters:
                 leading = key("", label: "Shift", kind: .immediate, action: #selector(toggleShift(_:)))
-                leading.setPreferredSymbolConfiguration(.init(pointSize: 20, weight: .regular), forImageIn: .normal)
+                leading.setPreferredSymbolConfiguration(.init(pointSize: 19, weight: .regular), forImageIn: .normal)
                 leading.accessibilityHint = "Capitalizes the next letter. Double tap for caps lock."
                 shiftButton = leading
             case .symbols:
@@ -584,7 +591,7 @@ final class KeyboardViewController: UIInputViewController {
             buttons.insert(leading, at: 0)
             let delete = key("", label: "Delete", kind: .delete, action: #selector(deleteKey(_:)))
             delete.setImage(UIImage(systemName: "delete.left"), for: .normal)
-            delete.setPreferredSymbolConfiguration(.init(pointSize: 20, weight: .regular), forImageIn: .normal)
+            delete.setPreferredSymbolConfiguration(.init(pointSize: 19, weight: .regular), forImageIn: .normal)
             buttons.append(delete)
             return buttons
         }
@@ -616,7 +623,7 @@ final class KeyboardViewController: UIInputViewController {
         row.append(space)
         let enter = key("", label: "Return", kind: .command, action: #selector(returnKey(_:)))
         enter.setImage(UIImage(systemName: "return"), for: .normal)
-        enter.setPreferredSymbolConfiguration(.init(pointSize: 24), forImageIn: .normal)
+        enter.setPreferredSymbolConfiguration(.init(pointSize: 19), forImageIn: .normal)
         row.append(enter)
         bottomRow = row
     }
@@ -789,6 +796,8 @@ final class KeyboardViewController: UIInputViewController {
             guard let title = button.currentTitle else { continue }
             let value = upper ? title.uppercased() : title.lowercased()
             button.setTitle(value, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: Self.letterSize(uppercase: upper))
+            button.titleLift = Self.letterLift(uppercase: upper)
             button.accessibilityLabel = value
         }
     }
@@ -1903,11 +1912,14 @@ private class NativeKeyButton: UIButton {
         return ch
     }
     var restingFill: UIColor = .clear { didSet { if !isHighlighted { backgroundColor = restingFill } } }
+    /// Moves the title up by this many points.
+    var titleLift: CGFloat = 0 { didSet { if oldValue != titleLift { setNeedsLayout() } } }
     override var isHighlighted: Bool {
         didSet { if oldValue != isHighlighted { backgroundColor = isHighlighted ? KeyboardColors.pressed : restingFill } }
     }
     override func layoutSubviews() {
         super.layoutSubviews()
+        if titleLift != 0, let label = titleLabel { label.frame.origin.y -= titleLift }
         // An explicit path keeps shadows out of the offscreen render pass.
         if layer.shadowOpacity > 0 { layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath }
     }
@@ -1977,8 +1989,10 @@ private final class KeyGridView: UIView {
     private var cursorDrag = CursorDrag(at: .zero)
     weak var popupContainer: UIView?
     var showsPreview = true
-    var rowSpacing: CGFloat = 10 { didSet { setNeedsLayout() } }
-    var topInset: CGFloat = 6 { didSet { setNeedsLayout() } }
+    // Apple's portrait keys: 43pt tall, 11pt apart, the last row at the bottom.
+    var rowSpacing: CGFloat = 11 { didSet { setNeedsLayout() } }
+    var topInset: CGFloat = 8 { didSet { setNeedsLayout() } }
+    var bottomInset: CGFloat = 0 { didSet { setNeedsLayout() } }
     private var rows: [[NativeKeyButton]] = []
     /// Asked on each tap; see KeyboardViewController.letterContext.
     var letterContext: () -> Substring? = { nil }
@@ -2015,7 +2029,7 @@ private final class KeyGridView: UIView {
         let inset: CGFloat = 6.5, gap: CGFloat = 6
         let width = bounds.width - 2 * inset
         let keyWidth = max(1, (width - 9 * gap) / 10)
-        let height = max(1, (bounds.height - topInset - 6 - rowSpacing * CGFloat(rows.count - 1)) / CGFloat(rows.count))
+        let height = max(1, (bounds.height - topInset - bottomInset - rowSpacing * CGFloat(rows.count - 1)) / CGFloat(rows.count))
         for (index, buttons) in rows.enumerated() {
             let y = topInset + CGFloat(index) * (height + rowSpacing)
             func place(_ button: UIButton, _ x: CGFloat, _ keyWidth: CGFloat) {
