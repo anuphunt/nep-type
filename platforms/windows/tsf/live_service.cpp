@@ -7,6 +7,7 @@
 #include "input_mode.h"
 #include "nepali_digits.h"
 #include <array>
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -118,8 +119,9 @@ bool modifier_key(WPARAM key) {
         key == VK_LWIN || key == VK_RWIN || key == VK_CAPITAL;
 }
 // English stays on in this app (this process) until turned off here, also when the
-// keyboard is switched away and back. Other apps keep their own choice.
-bool app_english = false;
+// keyboard is switched away and back. Other apps keep their own choice. Windows keeps
+// one text service per UI thread, so every window of the app reads this at focus.
+std::atomic<bool> app_english{false};
 std::wstring this_app_digest() {
     static const std::wstring digest = [] {
         std::wstring path(32768, L'\0');
@@ -190,7 +192,7 @@ public:
             thread_ = ComPtr<ITfThreadMgr>(thread); client_ = client; active_ = true;
             // English if it was left on in this app (while it runs, or saved when the person asked);
             // otherwise the Nepali mode chosen for every app.
-            app_english = app_english || (remember_apps() && load_english_apps().english(this_app_digest()));
+            if (!app_english && remember_apps() && load_english_apps().english(this_app_digest())) app_english = true;
             mode_ = app_english ? kEnglish : load_mode();
             load_digits();
             return S_OK;
@@ -220,8 +222,9 @@ public:
     HRESULT STDMETHODCALLTYPE OnUninitDocumentMgr(ITfDocumentMgr*) override { leave(); return S_OK; }
     HRESULT STDMETHODCALLTYPE OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) override {
         leave();
-        // Nepali + EN or All Nepali may have been changed in another app: it holds in every app.
-        if (active_ && mode_ != kEnglish) { mode_ = load_mode(); load_digits(); }
+        // English may have been turned on or off in another window of this app, and
+        // Nepali + EN or All Nepali changed in another app: pick both up here.
+        if (active_) { mode_ = app_english ? kEnglish : load_mode(); load_digits(); }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnPushContext(ITfContext*) override { leave(); return S_OK; }
