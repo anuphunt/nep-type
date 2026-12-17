@@ -421,6 +421,21 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("caret_after_replacement", text.selectedRange.location == ("mero नमस्ते" as NSString).length)
         clear("घर पनि छ"); caret(5); check("caret_nepali_offers_other", find("Choose पानी") != nil)
         press("Choose पानी"); waitUntil { text.text == "घर पानी छ" }; textIs("caret_nepali_replaced", "घर पानी छ")
+        // A chevron tap while the chosen word is still being written opens the list once it is done (#223).
+        do {
+            func chevron() -> UIButton? { descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" } as? UIButton }
+            clear("घर पनि छ"); caret(5)
+            check("chevron_tap_during_replacement_visible", chevron()?.isHidden == false)
+            press("Choose पानी"); chevron()?.sendActions(for: .touchUpInside)
+            check("chevron_tap_during_replacement_not_dropped_early", keyboard.candidatePanel == nil)
+            waitUntil { text.text == "घर पानी छ" && keyboard.candidatePanel != nil }
+            check("chevron_tap_during_replacement_opens_list", text.text == "घर पानी छ" && keyboard.candidatePanel != nil)
+            if keyboard.candidatePanel != nil { press("Hide all suggestions") }
+            clear("घर पनि छ"); caret(5)
+            press("Choose पानी"); chevron()?.sendActions(for: .touchUpInside); chevron()?.sendActions(for: .touchUpInside)
+            waitUntil { text.text == "घर पानी छ" }; wait(0.2)
+            check("chevron_double_tap_during_replacement_cancels", keyboard.candidatePanel == nil)
+        }
         for (original, choice) in [("कम", "काम"), ("पनि", "पानी")] {
             clear(original); caret((original as NSString).length); press("Choose " + choice); waitUntil { text.text == choice }; textIs("caret_whole_document_" + choice, choice)
         }
