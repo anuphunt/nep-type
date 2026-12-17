@@ -156,7 +156,7 @@ final class KeyboardViewController: UIInputViewController {
     static var savedKeyPreview: Bool {
         (UserDefaults.standard.object(forKey: keyPreviewKey) as? Bool) ?? true
     }
-    /// Whether 0–9 types ०–९. Nil until the person flips the switch; then it holds in every mode.
+    /// Whether 0–9 types ०–९ in All Nepali. Nil until the person flips the switch, which any mode can do.
     static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
     static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
     /// The saved choice, or the engine's default for `language`.
@@ -244,8 +244,9 @@ final class KeyboardViewController: UIInputViewController {
         buildBar()
         buildGrid()
         viewsReady = true
-        // Clear, so iOS's own rounded keyboard panel shows behind the keys.
-        view.backgroundColor = .clear
+        // All but clear, so iOS's own rounded keyboard panel shows behind the keys. Not fully clear:
+        // iOS sends a keyboard no touches where nothing is drawn, so only the lines of the gear and ✕ would respond.
+        view.backgroundColor = UIColor(white: 0, alpha: 0.01)
         preferredHeight.isActive = true
         inputView?.allowsSelfSizing = true
         refreshAppearance()
@@ -863,7 +864,7 @@ final class KeyboardViewController: UIInputViewController {
         hideAllSuggestions()
         grid.cancelTouches()
         let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
-                                  nepaliDigits: Self.nepaliDigits)
+                                  nepaliDigits: Self.nepaliDigits(.allNepali))
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
         panel.onLanguage = { [weak self] in self?.setLanguage($0); self?.hideSettings() }
@@ -873,6 +874,12 @@ final class KeyboardViewController: UIInputViewController {
             self.refreshKeyTaps()
             // The first tap felt after turning it on shows what the setting does.
             self.keyTaps.tap()
+        }
+        panel.onOpenSettings = { [weak self, weak panel] in
+            guard let self else { return }
+            // On, so taps start the first time the keyboard runs with Full Access.
+            (self.testKeyTapSettings ?? KeyTapSettings()).isEnabled = true
+            self.openSettingsApp { opened in if !opened { panel?.settingsDidNotOpen() } }
         }
         panel.onKeyPreview = { [weak self] on in
             guard let self else { return }
@@ -901,6 +908,24 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
         UIAccessibility.post(notification: .screenChanged, argument: settingsButton)
     }
+    /// Test hosts answer here in place of iOS.
+    var testOpenSettings: ((@escaping (Bool) -> Void) -> Void)?
+    /// A keyboard may open Settings and no other app. Extensions have no `UIApplication.shared`,
+    /// so the app is found up the responder chain; iOS may still refuse without Full Access.
+    private func openSettingsApp(_ done: @escaping (Bool) -> Void) {
+        if let testOpenSettings { testOpenSettings(done); return }
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { done(false); return }
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let app = current as? UIApplication {
+                app.open(url, options: [:]) { opened in DispatchQueue.main.async { done(opened) } }
+                return
+            }
+            responder = current.next
+        }
+        done(false)
+    }
+
     /// iOS plays haptics from a keyboard only with Full Access, and iPads have none.
     private var haptics: SettingsPanel.Haptics {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return .unavailable }

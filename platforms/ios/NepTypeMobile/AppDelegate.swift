@@ -52,6 +52,19 @@ enum Graphite {
     static let onAccent = UIColor(white: 34/255, alpha: 1)
 }
 
+/// A sheet that says when it has gone, by a button or a swipe.
+final class ClosingSheet: UIViewController, UIAdaptivePresentationControllerDelegate {
+    var onClose: () -> Void = {}
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        presentationController?.delegate = self
+    }
+    override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
+        super.dismiss(animated: flag) { [onClose] in onClose(); completion?() }
+    }
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { onClose() }
+}
+
 /// Standalone local typing pad with a first-launch keyboard setup guide.
 final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private weak var keyTapsRow: KeyTapsRow?
@@ -885,16 +898,45 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         help.sheetPresentationController?.detents = [.medium(), .large()]
         present(help, animated: true)
     }
+    /// The same page the keyboard shows when its haptics switch is turned on without Full Access.
     private func askForFullAccess(_ keyTaps: KeyTapSettings, from presenter: UIViewController) {
-        let alert = UIAlertController(title: "Turn on Allow Full Access to enable haptic feedback",
-                                      message: "In Settings: Keyboards → Allow Full Access.\n\n" + KeyTapsRow.privacy, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Not now", style: .cancel) { [weak self] _ in self?.keyTapsRow?.refresh() })
-        alert.addAction(UIAlertAction(title: "Open Settings", style: .default) { [weak self] _ in
+        guard presenter.presentedViewController == nil else { return }
+        let sheet = ClosingSheet()
+        // However it closes, the switch goes back to what is true.
+        sheet.onClose = { [weak self] in self?.keyTapsRow?.refresh() }
+        sheet.overrideUserInterfaceStyle = .dark
+        sheet.view.backgroundColor = Graphite.background
+        sheet.view.accessibilityIdentifier = "full-access-sheet"
+        let heading = SetupStyle.label("Turn on haptic feedback", .title3, Graphite.ink, weight: .semibold)
+        heading.accessibilityTraits = .header
+        let why = SetupStyle.label("NepType needs iOS's Full Access to turn haptics on. Your typing stays on your phone.", .body)
+        let steps = SetupStyle.label("Tap Settings → Keyboards → Allow Full Access.", .headline, Graphite.ink, weight: .semibold)
+        let open = SetupStyle.primary("Settings", nil, id: "full-access-settings")
+        let notNow = SetupStyle.link("Not now", id: "full-access-not-now")
+        open.addAction(UIAction { [weak self, weak sheet] _ in
+            keyTaps.isEnabled = true
             keyTaps.askedForAccess()
             self?.keyTapsRow?.refresh()
-            self?.openSettings()
-        })
-        presenter.present(alert, animated: true)
+            sheet?.dismiss(animated: true) { self?.openSettings() }
+        }, for: .touchUpInside)
+        notNow.addAction(UIAction { [weak sheet] _ in sheet?.dismiss(animated: true) }, for: .touchUpInside)
+        let content = SetupStyle.stack([heading, why, steps, open, notNow], spacing: 8)
+        content.setCustomSpacing(16, after: why)
+        content.setCustomSpacing(20, after: steps)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        sheet.view.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: sheet.view.safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            content.trailingAnchor.constraint(equalTo: sheet.view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
+            content.topAnchor.constraint(equalTo: sheet.view.topAnchor, constant: 28)
+        ])
+        if let fit = sheet.sheetPresentationController {
+            let width = min(presenter.view.bounds.width, 600) - 48
+            let height = content.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+            fit.detents = [.custom { _ in height + 36 }]
+            fit.prefersGrabberVisible = true
+        }
+        presenter.present(sheet, animated: true)
     }
     @objc private func changeSize(_ sender: UISlider) { points = CGFloat(sender.value.rounded()); applyFonts() }
     @objc private func analyticsChanged(_ sender: UISwitch) { AppAnalytics.shared.setEnabled(sender.isOn) }
