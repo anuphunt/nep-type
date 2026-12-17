@@ -1,6 +1,6 @@
 # NepType Windows keyboard and typing pad
 
-The source includes a live, in-process Microsoft Text Services Framework (TSF) keyboard alongside the existing Win32 typing pad. It uses the shared offline Rust engine and embedded dictionary; it does not use a global keyboard hook, clipboard injection, network service or subprocess per key. It is a development build on main pending the Windows host acceptance checks below. A keyboard installer has not been released.
+The source includes a live, in-process Microsoft Text Services Framework (TSF) keyboard alongside the existing Win32 typing pad. It uses the shared offline Rust engine and embedded dictionary; it does not use a global keyboard hook, clipboard injection, network service or subprocess per key. It ships in the unsigned Windows preview installers (from 0.1.6-preview.1 setup also adds it to Win+Space). Typing in Notepad, Office and browsers on consumer Windows 10/11 has not yet been checked by hand.
 
 ## Typing
 
@@ -29,7 +29,7 @@ The package contains the pad, `NepTypeTsf.dll`, `NepTypeEngine.dll`, `NepTypeKey
 
 ## Combined installer
 
-`installer/package.ps1` builds the unsigned `0.1.2-preview.1` Inno installer with both the system keyboard and pad. It requires administrator rights and a protected Program Files destination. It stages the exact build-bound DLL pair in a new `Program Files/NepType Keyboard/versions/<version>-<generation>` directory before registration. A durable journal supports rollback and next-process recovery. Upgrades preserve user enablement and the default keyboard, and retain old loaded DLLs. Removal unregisters first; locked files are deferred until restart without closing host apps. Reinstallation uses a new generation so pending removal cannot delete the new active DLL.
+`installer/package.ps1` builds the unsigned Inno installer, versioned from `installer/version.txt`, with both the system keyboard and pad. It requires administrator rights and a protected Program Files destination. It stages the exact build-bound DLL pair in a new `Program Files/NepType Keyboard/versions/<version>-<generation>` directory before registration. A durable journal supports rollback and next-process recovery. Upgrades preserve user enablement and the default keyboard, and retain old loaded DLLs. Removal unregisters first; locked files are deferred until restart without closing host apps. Reinstallation uses a new generation so pending removal cannot delete the new active DLL.
 
 The earlier per-user pad must be removed through Windows Settings first; the elevated installer never launches its user-writable uninstaller. User drafts and spelling preferences remain in LocalAppData. Fresh installation offers account enablement, run as the original user, without selecting a new default input method. Other accounts can add the keyboard using Windows language settings.
 

@@ -31,6 +31,10 @@ public:
     // empty). Where mutation_attempted() is false the text is as it was.
     bool replace(TfEditCookie cookie, const std::u16string& old, const std::u16string& value);
     void terminated(ITfComposition* composition);
+    // After a failed edit: ends the word it was writing, leaving its text exactly as
+    // it is on screen, and makes this ready for the next word. False, and still not
+    // usable, while the app keeps that word.
+    bool recover(TfEditCookie cookie);
 private:
     bool start(TfEditCookie cookie, ITfRange* range);
     ITfContext* context_ = nullptr;
