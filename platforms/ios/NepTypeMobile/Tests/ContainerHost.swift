@@ -355,7 +355,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         survey.view.frame = CGRect(x: 0, y: 0, width: 320, height: 420)
         survey.view.layoutIfNeeded()
         let options = descendants(survey.view).compactMap { $0 as? UIButton }.filter { $0.accessibilityIdentifier?.hasPrefix("acquisition-") == true && $0.accessibilityIdentifier != "acquisition-skip" }
-        checks["survey_eight_options"] = options.count == 8 && options.allSatisfy { $0.bounds.height >= 44 && $0.bounds.width >= 100 }
+        checks["survey_nine_options"] = options.count == 9 && options.contains { $0.accessibilityIdentifier == "acquisition-x" } && options.allSatisfy { $0.bounds.height >= 44 && $0.bounds.width >= 100 }
         checks["survey_skippable"] = descendants(survey.view).contains { $0.accessibilityIdentifier == "acquisition-skip" }
         checks["survey_english_only"] = !descendants(survey.view).compactMap { ($0 as? UILabel)?.text }.contains { $0.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) } }
         options.first { $0.accessibilityIdentifier == "acquisition-tiktok" }?.sendActions(for: .touchUpInside)
