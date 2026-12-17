@@ -77,10 +77,9 @@ evaluation/nepalipi/benchmark-v1.1.0/ISSUE_DRAFT.md
 .claude/settings.local.json
 # Local agent skills, launch configs and worktrees stay on this machine
 .claude/
-# Local evaluation work and screenshots not meant for the repository
-evaluation/nepalipi/benchmark-comparison.html
-evaluation/realtext-pending/
-evaluation/roundtrip/
+# Local evaluation work; files already tracked there stay tracked
+evaluation/
+# Local screenshots not meant for the repository
 evidence/platforms/
 launch-video/
 # Finder/iCloud duplicate copies such as "Analytics 2.xcconfig"
