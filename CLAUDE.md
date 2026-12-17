@@ -71,6 +71,12 @@ builds, the Android build and the website tests on every pull request.
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). A repository's code license
   does not automatically cover its datasets.
 - Keep changes focused, and describe in the pull request how you checked them.
+- **Screenshots for UI changes.** When a pull request changes anything people
+  see (app screens, keyboards, the website), put screenshots in its
+  description: before and after where that helps, on a small and a large
+  screen (for example iPhone SE and a Pro Max). Commit the images to the
+  `pr-screenshots` branch under `pr<number>/`, never to the change itself, and
+  link them by that commit's hash. Use sample text, not personal data.
 - **Remove your worktree when its pull request is merged or closed.** Each one that
   builds the engine uses several gigabytes. First check that it has no uncommitted
   or unpushed work, that no other session is using it, and that
