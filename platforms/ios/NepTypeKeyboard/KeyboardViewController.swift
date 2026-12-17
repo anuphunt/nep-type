@@ -626,6 +626,8 @@ final class KeyboardViewController: UIInputViewController {
         let shownEnglish = english.isEmpty ? nil : englishWord?.word
         let accepted = session.isComposing ? acceptedText : fullStopChoices.first ?? caretWord?.text ?? shownEnglish ?? undo?.value ?? ""
         let original = session.isComposing ? session.roman : shownEnglish ?? undo?.typed ?? caretRoman
+        // The highlighted word sits in the middle on every bar, as while typing (#188).
+        values = Completions.centered(values, selected: accepted)
         let parts = completionParts
         for (index, button) in predictionButtons.enumerated() {
             guard let valueIndex = Completions.valueIndex(at: index, count: values.count) else {
@@ -913,9 +915,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private var alternatives: [String] { orderedCandidates.filter { $0 != session.roman } }
 
+    /// The typed word, the spellings and the best completion; `updateBar` puts the selected one in the middle.
     private func displayedCandidates() -> [String] {
-        let values = Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
-        return Completions.centered(values, selected: selectedCandidate())
+        Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
     }
 
     private func changeCandidatePage(by offset: Int) {
@@ -1036,7 +1038,7 @@ final class KeyboardViewController: UIInputViewController {
                                                           after: String((editor.contextAfter ?? "").prefix(1)))
     }
 
-    /// The typed word, then the two best suggestions; nothing when there are none.
+    /// The typed word and the two best suggestions; nothing when there are none. `updateBar` puts the typed word in the middle.
     private func englishPage() -> [String] {
         guard let englishWord, !englishWord.suggestions.isEmpty else { return [] }
         return [englishWord.word] + englishWord.suggestions.prefix(2)
@@ -1215,7 +1217,7 @@ final class KeyboardViewController: UIInputViewController {
         return ([tapped?.word.typed ?? "", caretRoman] + caretChoices).filter { seen.insert($0).inserted }
     }
 
-    /// The word as it is, then other spellings; a word with none shows nothing.
+    /// The word as it is and other spellings; a word with none shows nothing. `updateBar` puts the word in the middle.
     private func caretPage() -> [String] {
         guard let caretWord else { return [] }
         let others = caretOthers
