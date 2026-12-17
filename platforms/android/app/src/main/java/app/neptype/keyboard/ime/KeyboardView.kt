@@ -119,6 +119,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onMoreTap()
         fun onModeTap()
         fun onSettingsTap()
+        fun onPasteTap()
         fun onGlobeHold()
         fun letterContext(): CharSequence?
     }
@@ -146,6 +147,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
     var keysHidden = false; set(value) { if (field != value) { field = value; if (value) cancelTouches(); invalidate() } }
     var barHidden = false; set(value) { if (field != value) { field = value; invalidate() } }
+    /** The last copy, shortened, or the mask for a sensitive clip. Null hides the paste chip (#208). */
+    var pastePreview: String? = null
+        set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
 
     // Layout
     private var compact = false
@@ -174,6 +178,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val chipVisible get() = modeEnabled && predictions.isNotEmpty() && spaceIndicator.isNotEmpty()
     /** The full mode name and the gear share the bar only while there is nothing to suggest. */
     private val controlsVisible get() = modeEnabled && predictions.isEmpty()
+    /** At the start of the idle bar, left of the mode name, which stays centred. */
+    private val pasteRect = RectF()
+    private val pasteVisible get() = pastePreview != null && controlsVisible && !pasteRect.isEmpty
     /** The area the emoji and suggestion panels cover: the keys, below the bar. */
     val gridTop get() = barHeight
 
@@ -364,7 +371,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 IconPainter.draw(canvas, Icon.SWAP, RectF(x, 0f, x + arrows, barHeight), arrows, colors.secondaryText)
                 IconPainter.draw(canvas, Icon.GEAR, settingsRect, context.dpf(22f), colors.secondaryText)
             }
+            drawPasteChip(canvas)
         } else {
+            pasteRect.setEmpty()
             if (chipVisible) drawModeChip(canvas) else modeRect.setEmpty()
             val filled = predictions.indices.map { predictionSlot(it, predictions.size) }.toSet()
             for ((i, p) in predictions.withIndex()) {
@@ -397,6 +406,29 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             canvas.drawText(emoji!!, target.centerX(), baseline(target), text)
         }
         if (moreVisible) IconPainter.draw(canvas, if (moreOpen) Icon.CHEVRON_UP else Icon.CHEVRON_DOWN, moreRect, context.dpf(20f), colors.text)
+    }
+
+    /** The clipboard icon and the copy, cut short so it never reaches the mode name. */
+    private fun drawPasteChip(canvas: Canvas) {
+        val preview = pastePreview
+        if (preview == null || !controlsVisible) { pasteRect.setEmpty(); return }
+        val side = context.dpf(6.5f)
+        val icon = context.dpf(18f)
+        val pad = context.dpf(10f)
+        val gap = context.dpf(6f)
+        val end = modeRect.left - context.dpf(4f)
+        chipText.textSize = context.dpf(15f)
+        val room = end - side - pad - icon - gap - context.dpf(8f)
+        val label = PasteOffer.fit(preview, room) { chipText.measureText(it) }
+        if (end - side < pad + icon + context.dpf(8f)) { pasteRect.setEmpty(); return }
+        val width = pad + icon + (if (label.isEmpty()) 0f else gap + chipText.measureText(label)) + context.dpf(8f)
+        pasteRect.set(side, 0f, side + width, barHeight)
+        IconPainter.draw(canvas, Icon.CLIPBOARD, RectF(side + pad, 0f, side + pad + icon, barHeight), icon, colors.secondaryText)
+        if (label.isNotEmpty()) {
+            chipText.color = colors.secondaryText
+            val fm = chipText.fontMetrics
+            canvas.drawText(label, side + pad + icon + gap, pasteRect.centerY() - (fm.ascent + fm.descent) / 2, chipText)
+        }
     }
 
     /** A pill with the mode's name, centred over the middle letter row. */
@@ -784,6 +816,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         barTarget = 0
         when {
             controlsVisible && settingsRect.contains(x, 1f) -> { barTarget = 1; tapFeedback() }
+            pasteVisible && pasteRect.contains(x, 1f) -> { barTarget = 6; tapFeedback() }
             (controlsVisible || chipVisible) && modeRect.contains(x, 1f) -> { barTarget = 3; tapFeedback() }
             moreVisible && moreRect.contains(x, 1f) -> { barTarget = 2; tapFeedback() }
             emojiVisible && emojiTarget.contains(x, 1f) -> { barTarget = 5; barDownValue = emoji; tapFeedback() }
@@ -806,6 +839,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             // An emoji that changed while the finger was down is not what the user chose.
             5 -> { val value = emoji; if (emojiVisible && emojiTarget.contains(x, 1f) && value != null && value == barDownValue) listener?.onEmojiSuggestion(value) }
             3 -> if ((controlsVisible || chipVisible) && modeRect.contains(x, 1f)) listener?.onModeTap()
+            6 -> if (pasteVisible && pasteRect.contains(x, 1f)) listener?.onPasteTap()
             4 -> {
                 if (abs(swipe) > context.dpf(30f)) { listener?.onSwipePredictions(if (swipe < 0) 1 else -1); return }
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
@@ -826,6 +860,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun nodes(): List<Node> {
         val list = ArrayList<Node>()
         if (!barHidden) {
+            // Read as an action only: the copy itself, masked or not, is never read out.
+            if (pasteVisible) list += Node.Bar(RectF(pasteRect), "Paste copied text") { listener?.onPasteTap() }
             if (predictions.isEmpty() || chipVisible) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle", modeEnabled) { if (modeEnabled) listener?.onModeTap() }
             for ((i, p) in predictions.withIndex()) {
                 val label = (if (p.original) "Keep ${p.value}" else if (p.typed != null) "Complete as ${p.value}" else "Choose ${p.value}") + if (p.selected) ", selected" else ""
