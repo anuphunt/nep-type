@@ -57,6 +57,15 @@ extension UIInputViewController {
 }
 
 /// UIKit has no public way to synthesize touches; the key grid only reads these.
+/// Counts reads of the text: only a tap on the paste chip may read it.
+final class FakeClipboard: NepTypeClipboard {
+    var changeCount = 1
+    var hasStrings = true
+    var text: String? = "Meeting at 5 — नमस्ते 🙏"
+    private(set) var reads = 0
+    var string: String? { reads += 1; return text }
+}
+
 final class FakeTouch: UITouch {
     var point: CGPoint
     private let root: UIView
@@ -956,6 +965,52 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         keyboard.testKeyboardDays = nil
         tapDefaults.removePersistentDomain(forName: tapSuite)
         keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
+
+        // Paste the last copy (#208). The text is read only when the chip is tapped.
+        clear(); size(393)
+        let pasteSuite = "app.neptype.simulatorhost.paste", pasteDefaults = UserDefaults(suiteName: pasteSuite)!
+        pasteDefaults.removePersistentDomain(forName: pasteSuite)
+        let board = FakeClipboard()
+        keyboard.testClipboard = board; keyboard.testPasteDefaults = pasteDefaults; keyboard.testFullAccess = true
+        keyboard.testRefreshPaste()
+        let pasteChip = find("Paste copied text")
+        func pasteShown() -> Bool { pasteChip?.isHidden == false }
+        check("paste_chip_exists", pasteChip != nil)
+        check("paste_not_offered_for_copy_before_first_run", !pasteShown())
+        board.changeCount = 2; keyboard.testRefreshPaste()
+        check("paste_offered_after_new_copy", pasteShown())
+        check("paste_offer_reads_no_text", board.reads == 0)
+        if let chip = pasteChip, let mode = descendants(view).first(where: { $0.accessibilityIdentifier == "typing-mode" }) {
+            check("paste_left_of_mode_name", rect(chip).maxX <= rect(mode).minX)
+            size(320); check("paste_left_of_mode_name_320", rect(chip).maxX <= rect(mode).minX && rect(chip).minX >= 0); size(393)
+        }
+        pasteChip?.sendActions(for: .touchUpInside)
+        check("paste_chip_hides_on_tap", !pasteShown())
+        waitUntil { text.text == board.text }
+        textIs("paste_inserts_copy", board.text!)
+        check("paste_reads_text_once", board.reads == 1)
+        keyboard.testRefreshPaste(); check("pasted_copy_not_offered_again", !pasteShown())
+        clear(); board.changeCount = 3; keyboard.testRefreshPaste(); check("next_copy_offered", pasteShown())
+        write("ma"); check("typing_hides_paste", !pasteShown())
+        press("Delete"); press("Delete"); keyboard.testRefreshPaste()
+        check("typed_over_copy_not_offered_again", !pasteShown() && text.text == "")
+        board.changeCount = 4; keyboard.testLiteralField = true; keyboard.textDidChange(nil)
+        check("no_paste_in_password_field", !pasteShown())
+        keyboard.testLiteralField = false; keyboard.textDidChange(nil); check("paste_back_after_password_field", pasteShown())
+        keyboard.testFullAccess = false; keyboard.testRefreshPaste(); check("no_paste_without_full_access", !pasteShown())
+        keyboard.testFullAccess = true; board.hasStrings = false; board.changeCount = 5; keyboard.testRefreshPaste()
+        check("no_paste_for_copy_without_text", !pasteShown())
+        check("paste_checks_read_no_text", board.reads == 1)
+        var offer = PasteOffer(count: 1, seenAt: 1000, used: 0)
+        check("offer_within_five_minutes", offer.offers(hasText: true, now: 1299))
+        check("offer_ends_after_five_minutes", !offer.offers(hasText: true, now: 1301) && offer.remaining(now: 1301) == nil)
+        offer.observe(count: 1, now: 2000); check("same_copy_keeps_its_time", !offer.offers(hasText: true, now: 2000))
+        offer.observe(count: 2, now: 2000); check("new_copy_starts_new_time", offer.offers(hasText: true, now: 2100))
+        offer.use(); check("used_copy_not_offered", !offer.offers(hasText: true, now: 2100))
+        check("clock_moved_back_offers_nothing", !PasteOffer(count: 2, seenAt: 5000, used: 1).offers(hasText: true, now: 4000))
+        keyboard.testClipboard = nil; keyboard.testPasteDefaults = nil; keyboard.testFullAccess = false
+        pasteDefaults.removePersistentDomain(forName: pasteSuite)
+        keyboard.refreshKeyTaps(); clear()
 
         // Speed: full cost of each tap, including layout and drawing commit.
         clear(); size(393)

@@ -1,5 +1,7 @@
 package app.neptype.keyboard.ime
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -113,6 +115,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // Views
     private var root: FrameLayout? = null
     private var keyboard: KeyboardView? = null
+
+    // MARK: Paste the last copy (#208). The text stays in memory only, never in logs or storage.
+    private var clipboard: ClipboardManager? = null
+    /** The offered clip's timestamp, and its text on one line (null for a sensitive clip). */
+    private var clipCopiedAt = 0L
+    private var clipPreview: String? = null
+    private var clipSensitive = false
+    private var clipOffered = false
+    private val clipChanged = ClipboardManager.OnPrimaryClipChangedListener { refreshPasteOffer(); updateKeyboard() }
+    private val clipExpired = Runnable { refreshPasteOffer(); updateKeyboard() }
     private var colors: KeyboardColors? = null
     private var dark: Boolean? = null
     private lateinit var pages: Map<Page, List<List<Key>>>
@@ -167,6 +179,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         savedSpellings += readMap(SPELLINGS)
         pendingSpellings += readMap(PENDING_SPELLINGS)
         session.setLanguage(savedLanguage)
+        clipboard = getSystemService(ClipboardManager::class.java)?.also { it.addPrimaryClipChangedListener(clipChanged) }
         // Load dictionary data before the first key rather than during it.
         background.execute { runCatching { InputSession().append("namaste") } }
     }
@@ -327,6 +340,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         page = Page.LETTERS
         if (!restarting) session.setLanguage(savedLanguage)
+        refreshPasteOffer()
         updateKeyboard()
     }
 
@@ -459,6 +473,61 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateAllSuggestions(view, literal)
         view.modeTitle = if (literal) "English" else modeName(session.language)
         view.modeEnabled = !literal
+        // Typing over the offer sets that copy aside: it does not come back after the word.
+        if (clipOffered && session.isComposing) setPasteAside()
+        view.pastePreview = if (clipOffered && !literal && values.isEmpty()) (if (clipSensitive) PasteOffer.MASK else clipPreview) else null
+    }
+
+    /**
+     * Offers text copied in the last five minutes and not yet pasted or set aside. A clip the
+     * copying app marked sensitive (a password manager, Android 13+) is shown masked.
+     */
+    private fun refreshPasteOffer() {
+        handler.removeCallbacks(clipExpired)
+        val description = runCatching { clipboard?.primaryClipDescription }.getOrNull()
+        val hasText = description != null &&
+            (description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) || description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML))
+        val copiedAt = description?.timestamp ?: 0L
+        val now = System.currentTimeMillis()
+        if (!PasteOffer.offers(hasText, copiedAt, prefs.getLong(PASTE_USED, 0L), now)) { clearPasteOffer(); return }
+        if (!clipOffered || copiedAt != clipCopiedAt) {
+            clipSensitive = description?.extras?.getBoolean(CLIP_SENSITIVE, false) == true
+            clipPreview = if (clipSensitive) null else clipText()?.let(PasteOffer::oneLine)?.takeIf { it.isNotEmpty() }
+            clipCopiedAt = copiedAt
+            clipOffered = clipSensitive || clipPreview != null
+            if (!clipOffered) return
+        }
+        handler.postDelayed(clipExpired, PasteOffer.remaining(copiedAt, now) + 500)
+    }
+
+    private fun clipText(): String? = runCatching {
+        clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+    }.getOrNull()
+
+    private fun clearPasteOffer() {
+        clipOffered = false; clipPreview = null; clipSensitive = false
+        handler.removeCallbacks(clipExpired)
+    }
+
+    private fun setPasteAside() {
+        prefs.edit().putLong(PASTE_USED, clipCopiedAt).apply()
+        clearPasteOffer()
+    }
+
+    override fun onPasteTap() {
+        if (!clipOffered || literalField || session.isComposing) return
+        val description = runCatching { clipboard?.primaryClipDescription }.getOrNull()
+        // The clip changed since the chip was drawn: offer the new one instead of pasting.
+        if (description?.timestamp != clipCopiedAt) { refreshPasteOffer(); updateKeyboard(); return }
+        val text = clipText()
+        setPasteAside()
+        if (!text.isNullOrEmpty()) {
+            insert(text)
+            if (session.context.isNotEmpty()) session.reset()
+            automaticSpace = false
+            forgetTapped()
+        }
+        updateKeyboard()
     }
 
     private fun updatePage(view: KeyboardView) {
@@ -1580,6 +1649,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onDestroy() {
+        clipboard?.removePrimaryClipChangedListener(clipChanged)
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -1589,6 +1659,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val CURSOR_SETTLE_MS = 60L
         private const val SPELLINGS = "neptype.keyboard.spellings.v2"
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"
+        /** The timestamp of the last clip pasted or set aside: never its text. */
+        private const val PASTE_USED = "neptype.keyboard.paste.used"
+        /** ClipDescription.EXTRA_IS_SENSITIVE (Android 13); password managers set it on older versions too. */
+        private const val CLIP_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         private const val DELETE_REPEAT_DELAY = 400L
         private const val DELETE_REPEAT_INTERVAL = 50L
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"

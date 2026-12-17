@@ -13,7 +13,7 @@ import kotlin.math.sin
  */
 enum class Icon {
     SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, SEARCH, SEND, ARROW_RIGHT, ARROW_LEFT, CHECK, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP, GEAR, CLOSE, CHEVRON_RIGHT,
-    CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG;
+    CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG, CLIPBOARD;
 
     companion object {
         fun forEmojiGroup(symbol: String) = when (symbol) {
@@ -170,6 +170,13 @@ object IconPainter {
                 path.cubicTo(9.3f, 3.5f, 11f, 4.8f, 12f, 6.5f); path.cubicTo(13f, 4.8f, 14.7f, 3.5f, 16.7f, 3.5f)
                 path.cubicTo(19.2f, 3.5f, 21.5f, 5.5f, 21.5f, 8.5f); path.cubicTo(21.5f, 11f, 20f, 14.5f, 12f, 20f); path.close()
                 canvas.drawPath(path, paint)
+            }
+            Icon.CLIPBOARD -> {
+                // A board with its clip, as on the iPhone's paste button.
+                canvas.drawRoundRect(RectF(5f, 4.5f, 19f, 21f), 2.5f, 2.5f, paint)
+                canvas.drawRoundRect(RectF(9f, 2.5f, 15f, 6.5f), 1.5f, 1.5f, paint)
+                canvas.drawLine(8.5f, 11f, 15.5f, 11f, paint)
+                canvas.drawLine(8.5f, 15f, 13.5f, 15f, paint)
             }
             Icon.FLAG -> {
                 canvas.drawLine(5f, 3f, 5f, 21.5f, paint)
