@@ -1199,6 +1199,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             correctTouchedWord(value) -> Unit
             session.append(value, localizeDigit) -> {
                 if (compositionGeneration < 0) compositionGeneration = inputGeneration
+                // Show the letter first, then rebuild suggestions, so typing feels immediate.
                 refreshMarked()
                 refreshCandidates()
             }
@@ -1259,6 +1260,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         confirmOwnership()
         if (literalField && session.isComposing) forgetComposition()
         if (session.backspace()) {
+            // Show the deletion first, then rebuild suggestions, so typing feels immediate.
             refreshMarked()
             refreshCandidates()
             if (!session.isComposing) endComposition()
