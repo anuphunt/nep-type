@@ -32,14 +32,16 @@ enum SharedPanel {
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if generation == shown { hide() } }
         }
     }
-    /// What the panel lists: the letters typed, then the choices. Text that can only stay as typed
+    static let separator = "  │"
+    /// What the panel lists: the letters typed and a bar, then the choices. Text that can only stay as typed
     /// (a link, an email) is listed once. The grid has no letters: on macOS 26 its highlight
     /// cannot be moved off the first entry, which must be a choice.
     static func row(_ choices: [String], letters: String?, expanded: Bool) -> [String] {
         guard let letters, !expanded, choices != [letters] else { return choices }
-        // macOS draws only one of two equal entries, so a zero-width space tells the letters
-        // from the same English word. The panel's text is never written to the document.
-        return [choices.contains(letters) ? letters + "\u{200B}" : letters] + choices
+        // The bar sets the letters apart from the words. It also keeps them different from the
+        // same English word: macOS draws only one of two equal entries. The panel's text is
+        // never written to the document.
+        return [letters + separator] + choices
     }
     /// Moves the panel's highlight from the first word, where a reload puts it, to `index`.
     @MainActor static func highlight(_ index: Int, of words: [String], in panel: IMKCandidates) {
@@ -994,10 +996,10 @@ class NepTypeInputController: IMKInputController {
         let initial = session.markedText
         let visible = visibleCandidates()
         guard !visible.contains("pani"), visible.count <= 8, visible.count > 1, visible.first == initial,
-              candidates(nil) as? [String] == ["pani"] + visible else { return false }
+              candidates(nil) as? [String] == ["pani  │"] + visible else { return false }
         // An English word the engine puts first is a choice too; a link is listed once, as typed.
         guard visibleCandidateList(["office", "अफिस"], original: "office") == ["office", "अफिस"],
-              SharedPanel.row(["office", "अफिस"], letters: "office", expanded: false) == ["office\u{200B}", "office", "अफिस"],
+              SharedPanel.row(["office", "अफिस"], letters: "office", expanded: false) == ["office  │", "office", "अफिस"],
               SharedPanel.row(["a@b.com"], letters: "a@b.com", expanded: false) == ["a@b.com"],
               SharedPanel.row(["पनि", "पानी"], letters: "pani", expanded: true) == ["पनि", "पानी"] else { return false }
         let synthetic = (0..<12).map { "candidate-\($0)" }
