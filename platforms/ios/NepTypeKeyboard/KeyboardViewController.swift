@@ -57,6 +57,11 @@ final class KeyboardViewController: UIInputViewController {
     var testAutoCapitalization: UITextAutocapitalizationType?
     var testAutocorrection: UITextAutocorrectionType?
     var testHasComposition: Bool { session.isComposing }
+    /// Test hosts make each background conversion take this long, as on a slow phone.
+    var testConversionDelay: TimeInterval = 0
+    var testConverting: Bool { !pendingLetters.isEmpty }
+    /// Brings the suggestions up to date now, for checks that read them right after a key.
+    func testFinishConversion() { showConversion() }
     /// Test hosts run through many fields at once; they opt out of the grace
     /// period in which a host callback is assumed to echo our own edit.
     var testOwnEditGrace: TimeInterval?
@@ -77,11 +82,30 @@ final class KeyboardViewController: UIInputViewController {
     func testRefreshPaste() { refreshPasteOffer(); updateKeyboard() }
 
     // MARK: Typing state
-    private var session: InputSession = {
+    /// The word being typed, with every letter converted. Reading it waits for letters still being
+    /// converted, so Space or a suggestion never acts on an older word. Code that runs on every
+    /// letter reads `isComposing`, `shownText` and `convertedSession` instead, which never wait.
+    private var session: InputSession {
+        get { finishConversion(); return convertedSession }
+        set { finishConversion(); convertedSession = newValue }
+    }
+    /// The word as last converted, without `pendingLetters`.
+    private var convertedSession: InputSession = {
         var session = InputSession()
         session.setLanguage(KeyboardViewController.savedLanguage)
         return session
     }()
+    /// Letters already in the text field but not converted yet, in the order typed.
+    private var pendingLetters = ""
+    /// The lookup now running and the letters it converts. It always starts from `convertedSession`
+    /// as it is now: whatever changes that word or clears the letters drops the lookup.
+    private var conversion: (letters: String, work: DispatchWorkItem, result: Converted)?
+    /// Written by the lookup before it ends, and read only after that.
+    private final class Converted: @unchecked Sendable { var session: InputSession? }
+    private static let conversionQueue = DispatchQueue(label: "app.neptype.conversion", qos: .userInteractive)
+    private var isComposing: Bool { !pendingLetters.isEmpty || convertedSession.isComposing }
+    /// What the text field shows for the word.
+    private var shownText: String { pendingLetters.isEmpty ? convertedSession.composingText : convertedSession.roman + pendingLetters }
     private var shift = Shift.automatic
     private var lastShiftTap: TimeInterval = 0
     private var page = Page.letters
@@ -334,6 +358,7 @@ final class KeyboardViewController: UIInputViewController {
     /// and in literal fields, where taps go to the nearest key.
     private var letterContext: Substring? {
         guard shownPage == .letters, !literalField else { return nil }
+        if !pendingLetters.isEmpty { return Substring(shownText) }
         if session.isComposing { return Substring(session.romanBeforeCaret) }
         let before = editor.contextBefore ?? ""
         return before[(before.lastIndex { !($0.isASCII && $0.isLetter) }.map { before.index(after: $0) } ?? before.startIndex)...]
@@ -367,7 +392,7 @@ final class KeyboardViewController: UIInputViewController {
         case .off: return false
         case .automatic: break
         }
-        guard !session.isComposing, let context = editor.contextBefore else { return false }
+        guard !isComposing, let context = editor.contextBefore else { return false }
         switch testAutoCapitalization ?? textDocumentProxy.autocapitalizationType {
         case .allCharacters: return true
         case .words: return context.isEmpty || context.last?.isWhitespace == true
@@ -728,7 +753,8 @@ final class KeyboardViewController: UIInputViewController {
         let literal = literalField
         if literal { hideEmoji(); hideSettings(); hideReport() }
         if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
-        updateBar(literal: literal)
+        // While letters are being converted the bar waits; `showConversion` brings it up to date.
+        if pendingLetters.isEmpty || literal { updateBar(literal: literal) }
         if page == .symbols {
             let digits = Array(activeDigitKeys())
             // The row reads 1 2 … 9 0, as on the system keyboard.
@@ -741,7 +767,8 @@ final class KeyboardViewController: UIInputViewController {
         }
         updatePage()
         updateCase()
-        let indicator = literal || session.language == .english ? "EN" : session.language == .allNepali ? "ने" : "ने+EN"
+        let language = convertedSession.language // a letter never changes it
+        let indicator = literal || language == .english ? "EN" : language == .allNepali ? "ने" : "ने+EN"
         if spaceIndicator.text != indicator { spaceIndicator.text = indicator }
         if modeChip.currentTitle != indicator {
             modeChip.setTitle(indicator, for: .normal)
@@ -749,7 +776,7 @@ final class KeyboardViewController: UIInputViewController {
             let text = (indicator as NSString).size(withAttributes: [.font: modeChip.titleLabel?.font ?? .systemFont(ofSize: 15)]).width
             modeChipWidth.constant = ceil(text) + 10 + 4 + 14 + 16
         }
-        let chipValue = literal ? "English" : Self.modeName(session.language)
+        let chipValue = literal ? "English" : Self.modeName(language)
         if modeChip.accessibilityValue != chipValue { modeChip.accessibilityValue = chipValue }
     }
 
@@ -954,6 +981,7 @@ final class KeyboardViewController: UIInputViewController {
     private var acceptedText: String { selectedCandidate() }
 
     private func selectedCandidate() -> String {
+        finishConversion()
         if candidatePage == 0 { return orderedCandidates.first ?? session.roman }
         let page = Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
         return pagedChoice ?? page.dropFirst().first ?? session.roman
@@ -976,6 +1004,72 @@ final class KeyboardViewController: UIInputViewController {
         orderedCandidates = values
         addJoinedWord()
         requestCompletions()
+    }
+
+    // MARK: Converting in the background
+
+    /// Whether `value` goes into the text field at once and is converted after. A letter of a new
+    /// word only shows as typed, so nothing it writes depends on the engine. Other keys, English
+    /// and words taken up again from the text are converted first.
+    private func convertsLater(_ value: String) -> Bool {
+        value.count == 1 && value.allSatisfy { $0.isASCII && $0.isLetter } && convertedSession.language != .english
+            && convertedSession.tail == 0 && !convertedSession.continuesNepali && joinedWord == nil
+            && convertedSession.composingText == convertedSession.roman
+    }
+
+    /// Converts the pending letters off the main thread. Letters typed meanwhile wait for it to
+    /// end and then go together, so typing faster than the phone converts skips the steps between.
+    private func startConversion() {
+        completionLookup?.cancel()
+        completionRequest += 1 // whole words for the older letters no longer fit
+        guard conversion == nil, !pendingLetters.isEmpty else { return }
+        let letters = pendingLetters, before = convertedSession, delay = testConversionDelay
+        let result = Converted()
+        let work = DispatchWorkItem {
+            if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+            var session = before
+            if session.append(letters) { result.session = session }
+        }
+        conversion = (letters, work, result)
+        work.notify(queue: .main) { [weak self] in self?.conversionEnded(result) }
+        Self.conversionQueue.async(execute: work)
+    }
+
+    private func conversionEnded(_ result: Converted) {
+        guard conversion?.result === result else { return }
+        if conversion?.letters == pendingLetters { showConversion(); return }
+        conversion = nil
+        startConversion()
+    }
+
+    /// Takes in the pending letters now, waiting for their lookup when it is already running.
+    private func finishConversion() {
+        guard !pendingLetters.isEmpty else { return }
+        let letters = pendingLetters
+        pendingLetters = ""
+        if let conversion, conversion.letters == letters {
+            conversion.work.wait()
+            self.conversion = nil
+            if let session = conversion.result.session { convertedSession = session }
+        } else {
+            dropConversion()
+            _ = convertedSession.append(letters)
+        }
+        refreshCandidates()
+        // The emoji on screen may name the word before these letters.
+        suggestedEmoji = emoji(for: acceptedText)
+    }
+
+    /// An older lookup must never answer for letters typed later.
+    private func dropConversion() {
+        conversion?.work.cancel()
+        conversion = nil
+    }
+
+    private func showConversion() {
+        guard !pendingLetters.isEmpty else { return }
+        finishConversion()
+        updateKeyboard()
     }
 
     /// The emoji `word`, the word Space would write, names: the chosen Nepali spelling, or the
@@ -1061,7 +1155,7 @@ final class KeyboardViewController: UIInputViewController {
         orderedCandidates.insert(value, at: first.map { $0 + 1 } ?? orderedCandidates.count)
     }
 
-    private var alternatives: [String] { orderedCandidates.filter { $0 != session.roman } }
+    private var alternatives: [String] { finishConversion(); return orderedCandidates.filter { $0 != session.roman } }
 
     /// The typed word, the spellings and the best completion; `updateBar` puts the selected one in the middle.
     private func displayedCandidates() -> [String] {
@@ -1408,7 +1502,7 @@ final class KeyboardViewController: UIInputViewController {
     /// text and typed again with the new letter at the caret, so the suggestions are for all
     /// of it. Returns false when the letter starts a new word.
     private func correctTouchedWord(typing value: String) -> Bool {
-        guard !literalField, !session.isComposing, session.language != .english, editor.documentIdentifier != nil,
+        guard !literalField, !isComposing, session.language != .english, editor.documentIdentifier != nil,
               value.count == 1, value.allSatisfy({ $0.isASCII && $0.isLetter }), !editor.hasSelection else { return false }
         let after = editor.contextAfter ?? ""
         guard let word = TouchedWord(before: editor.contextBefore, after: after) else { return false }
@@ -1556,9 +1650,9 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func refreshMarked() {
-        let text = session.composingText
+        let text = shownText
         edit {
-            editor.setMarkedText(text, selectedRange: NSRange(location: String(text.dropLast(session.tail)).utf16.count, length: 0))
+            editor.setMarkedText(text, selectedRange: NSRange(location: String(text.dropLast(convertedSession.tail)).utf16.count, length: 0))
             if text.isEmpty { editor.unmarkText() }
         }
         if !text.isEmpty, hostShowsWord { contextShowsMark = true }
@@ -1567,8 +1661,8 @@ final class KeyboardViewController: UIInputViewController {
     private var hostShowsWord: Bool {
         guard let context = editor.contextBefore else { return false }
         // Some hosts put the caret after the marked word, whatever was asked.
-        let text = session.composingText
-        return context.hasSuffix(String(text.dropLast(session.tail))) || context.hasSuffix(text)
+        let text = shownText
+        return context.hasSuffix(String(text.dropLast(convertedSession.tail))) || context.hasSuffix(text)
     }
 
     /// Replaces the marked word and ends the composition. The boundary goes in
@@ -1600,6 +1694,8 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Stop tracking the word without writing anything to the host.
     private func forgetComposition() {
+        pendingLetters = ""
+        dropConversion()
         session.reset()
         automaticSpace = false
         endComposition()
@@ -1608,7 +1704,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Leave the Roman word where it is and stop tracking it. `unmarkText`
     /// writes no characters, so it is safe even if another field is active.
     private func releaseComposition() {
-        guard session.isComposing else { return }
+        guard isComposing else { return }
         forgetComposition()
         edit { editor.unmarkText() }
     }
@@ -1619,7 +1715,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Called before every edit: is the word still the one we marked?
     private func confirmOwnership() {
-        guard session.isComposing else { return }
+        guard isComposing else { return }
         guard compositionEditor === editor, let expected = compositionDocumentID, expected == editor.documentIdentifier else {
             forgetComposition()
             return
@@ -1632,7 +1728,7 @@ final class KeyboardViewController: UIInputViewController {
     private func hostDidChange() {
         guard !replacingWord else { return }
         refreshAppearance()
-        if session.isComposing {
+        if isComposing {
             let sameField = compositionEditor === editor && compositionDocumentID == editor.documentIdentifier
             let showsWord = hostShowsWord
             if !sameField || literalField { forgetComposition() }
@@ -1642,7 +1738,7 @@ final class KeyboardViewController: UIInputViewController {
             automaticSpace = false
         }
         // Text copied while the keyboard is open shows at the next caret move.
-        if !session.isComposing { refreshPasteOffer() }
+        if !isComposing { refreshPasteOffer() }
         updateKeyboard()
     }
 
@@ -1744,7 +1840,7 @@ final class KeyboardViewController: UIInputViewController {
         // After a finished Nepali word the engine writes a full stop as it does inside a typed
         // word: the purnabiram, or a full stop after a short form such as डा.
         var stop: FullStop?
-        if value == ".", !literalField, !session.isComposing {
+        if value == ".", !literalField, !isComposing {
             stop = Transliterator().fullStop(after: String((editor.contextBefore ?? "").suffix(48)), language: session.language)
         }
         if let stop {
@@ -1756,14 +1852,19 @@ final class KeyboardViewController: UIInputViewController {
             edit { editor.insertText(value) }
         } else if stop != nil {
             edit { editor.insertText(value) }
-        } else if session.tail > 0, !value.allSatisfy(\.isLetter) {
+        } else if convertedSession.tail > 0, !value.allSatisfy(\.isLetter) {
             // Punctuation inside a corrected word finishes it.
             commitAccepted(adding: value, keepContext: false)
         } else if !asNewWord, correctTouchedWord(typing: value) {
             // The word at the caret takes the letter.
-        } else if !session.isComposing && editor.documentIdentifier == nil {
+        } else if !isComposing && editor.documentIdentifier == nil {
             // No document identity: literal typing avoids an unbound mark.
             edit { editor.insertText(value) }
+        } else if convertsLater(value) {
+            pendingLetters += value
+            if compositionDocumentID == nil { compositionDocumentID = editor.documentIdentifier; compositionEditor = editor }
+            refreshMarked()
+            startConversion()
         } else if session.append(value, localizeDigit: localizeDigit) {
             if compositionDocumentID == nil { compositionDocumentID = editor.documentIdentifier; compositionEditor = editor }
             refreshCandidates()
@@ -1813,8 +1914,14 @@ final class KeyboardViewController: UIInputViewController {
         if holdsKey({ [weak self] in self?.deleteKey(sender) }) { return }
         automaticSpace = false
         confirmOwnership()
-        if literalField && session.isComposing { forgetComposition() }
-        if session.backspace() {
+        if literalField && isComposing { forgetComposition() }
+        if !pendingLetters.isEmpty {
+            // Not converted yet, so the letter just goes away.
+            pendingLetters.removeLast()
+            if pendingLetters.isEmpty { dropConversion(); refreshCandidates() } else { startConversion() }
+            refreshMarked()
+            if !isComposing { endComposition() }
+        } else if session.backspace() {
             refreshCandidates()
             refreshMarked()
             if !session.isComposing { endComposition() }

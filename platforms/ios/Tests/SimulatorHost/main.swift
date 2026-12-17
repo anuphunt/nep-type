@@ -111,6 +111,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func press(_ label: String) {
             if let button = find(label) { button.sendActions(for: .touchUpInside) }
             else { results["missing_" + label] = false }
+            keyboard.testFinishConversion()
         }
         func write(_ string: String) { for char in string { press(String(char)) } }
         func check(_ name: String, _ passed: Bool) { results[name] = passed }
@@ -139,7 +140,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func down(_ point: CGPoint) -> FakeTouch { let t = FakeTouch(point, in: view); grid.touchesBegan([t], with: nil); return t }
         func down(_ label: String) -> FakeTouch { if find(label) == nil { print("FAIL missing key \(label)"); fflush(stdout); exit(1) }; return down(CGPoint(x: rect(find(label)!).midX, y: rect(find(label)!).midY)) }
         func up(_ touch: FakeTouch) { grid.touchesEnded([touch], with: nil) }
-        func tap(_ label: String) { up(down(label)) }
+        func tap(_ label: String) { up(down(label)); keyboard.testFinishConversion() }
         func popup() -> UIView? { descendants(view).first { String(describing: type(of: $0)).contains("KeyPopup") && !$0.isHidden } }
         func first(_ word: String) -> String { var s = InputSession(); _ = s.append(word); return s.candidates.first ?? "" }
 
@@ -997,24 +998,77 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         pasteDefaults.removePersistentDomain(forName: pasteSuite)
         keyboard.refreshKeyTaps(); clear()
 
+        // Letters show at once; converting them runs behind (#222). A slow phone is a long
+        // conversion here, and `quick` types without waiting for it.
+        func quick(_ string: String) { for char in string { find(char == " " ? "Space" : String(char))?.sendActions(for: .touchUpInside) } }
+        let sentences = ["mero ghar kathmandu ma chha ", "tapaailaai kasto chha ", "nana nana na ", "aaja farkinchhu bhanera chhutchha ", "dhanyabaad sathi "]
+        for mode in ["", "all_nepali_"] {
+            if !mode.isEmpty { clear(); press("Typing mode") }
+            let steady = sentences.map { sentence -> String in
+                clear(); for char in sentence { press(char == " " ? "Space" : String(char)) }
+                return text.text
+            }
+            for (index, sentence) in sentences.enumerated() {
+                keyboard.testConversionDelay = 0.03
+                clear(); quick(sentence); textIs("\(mode)fast_sentence_\(index)", steady[index])
+                // Keys a moment apart land before, during and after a conversion.
+                clear(); for (step, char) in sentence.enumerated() { quick(String(char)); wait([0, 0.01, 0.04][step % 3]) }
+                textIs("\(mode)uneven_sentence_\(index)", steady[index]); keyboard.testConversionDelay = 0
+            }
+        }
+        press("Typing mode"); press("Typing mode")
+        check("fast_tests_back_in_nepali_en", find("Typing mode")?.accessibilityValue != "English")
+        keyboard.testConversionDelay = 0.15
+        clear(); let typedAt = DispatchTime.now().uptimeNanoseconds; quick("namaste")
+        check("letters_show_before_conversion", text.text == "namaste" && keyboard.testConverting && DispatchTime.now().uptimeNanoseconds - typedAt < 150_000_000)
+        waitUntil { !keyboard.testConverting }; check("suggestions_follow_fast_letters", find("Choose नमस्ते") != nil); textIs("conversion_leaves_typed_letters", "namaste")
+        clear(); quick("namaste "); textIs("space_waits_for_last_letter", first("namaste") + " ")
+        clear(); quick("na"); wait(0.02); quick(" na"); wait(0.2); quick(" "); textIs("old_conversion_not_used_for_next_word", first("na") + " " + first("na") + " ")
+        clear(); quick("mama"); wait(0.02); for _ in 0..<4 { find("Delete")?.sendActions(for: .touchUpInside) }; textIs("fast_delete_whole_word", "")
+        wait(0.3); textIs("deleted_word_stays_deleted", ""); check("deleted_word_not_converting", !keyboard.testConverting && !keyboard.testHasComposition && find("Choose mama") == nil)
+        clear(); quick("namastek"); wait(0.02); find("Delete")?.sendActions(for: .touchUpInside); textIs("fast_delete_one_letter", "namaste"); quick(" "); textIs("space_after_fast_delete", first("namaste") + " ")
+        clear(); write("gha"); quick("r"); find("Delete")?.sendActions(for: .touchUpInside); check("suggestions_back_after_fast_delete", find("Choose " + first("gha")) != nil)
+        clear(); write("ma"); let under = find("Choose म"); quick("n"); under?.sendActions(for: .touchUpInside); textIs("older_suggestion_ignored_while_converting", "man")
+        clear(); quick("man"); text.selectedRange = NSRange(location: 1, length: 0); keyboard.textDidChange(text); wait(0.3)
+        textIs("caret_move_while_converting_keeps_text", "man"); check("caret_move_while_converting_ends_word", text.selectedRange.location == 1 && !keyboard.testConverting)
+        clear(); quick("ghar"); find("Return")?.sendActions(for: .touchUpInside); textIs("return_waits_for_last_letter", first("ghar") + "\n")
+        clear(); quick("ghar"); press("Numbers and symbols"); press("?"); press("Letters"); let fastMark = text.text; keyboard.testConversionDelay = 0
+        clear(); write("ghar"); press("Numbers and symbols"); press("?"); press("Letters"); check("mark_waits_for_last_letter", fastMark == text.text); keyboard.testConversionDelay = 0.15
+        clear(); quick("ma"); keyboard.viewWillDisappear(false); wait(0.3); textIs("dismissal_while_converting_keeps_roman", "ma")
+        // A field that turns literal ends the word as it does after slow typing.
+        let literal = [false, true].map { fast -> String in
+            clear(); if fast { quick("ma") } else { write("ma") }
+            keyboard.testLiteralField = true; keyboard.textDidChange(text); quick("x"); wait(0.3)
+            defer { keyboard.testLiteralField = false }
+            return text.text
+        }
+        check("literal_field_while_converting", literal[0] == literal[1] && !keyboard.testConverting)
+        keyboard.testConversionDelay = 0
+
         // Speed: full cost of each tap, including layout and drawing commit.
         clear(); size(393)
-        var times: [Double] = []
+        var times: [Double] = [], letters: [Double] = []
         for word in ["mero", "namaste", "dhanyabaad", "kathmandu", "garnuhunchha", "kasto", "chha", "tapaailaai"] {
             for label in word.map(String.init) + ["Space"] {
                 let touch = down(label)
                 let start = DispatchTime.now().uptimeNanoseconds
                 up(touch); view.layoutIfNeeded(); CATransaction.flush()
                 times.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
+                if label != "Space" { letters.append(times.last!) }
+                keyboard.testFinishConversion()
             }
         }
         times.sort()
+        letters.sort()
+        metrics.merge(["letter_ms_median": letters[letters.count / 2], "letter_ms_p95": letters[letters.count * 95 / 100], "letter_ms_max": letters.last!]) { $1 }
         metrics.merge(["key_ms_median": times[times.count / 2], "key_ms_p95": times[times.count * 95 / 100], "key_ms_max": times.last!]) { $1 }
         // 8 ms on a developer Mac. Shared CI runners are slower, so CI passes its own budget
         // (simctl hands SIMCTL_CHILD_NEPTYPE_KEY_MS_BUDGET to the app as NEPTYPE_KEY_MS_BUDGET).
         let keyBudget = ProcessInfo.processInfo.environment["NEPTYPE_KEY_MS_BUDGET"].flatMap(Double.init) ?? 8
         metrics["key_ms_budget"] = keyBudget
         check("median_key_within_budget", metrics["key_ms_median"]! < keyBudget)
+        // Slow words must not hold a letter back either (#222).
+        check("slow_letters_within_budget", metrics["letter_ms_p95"]! < keyBudget)
         // English mode looks up suggestions on every key; it must stay as quick as Nepali.
         clear(); press("Typing mode"); press("Typing mode"); keyboard.testAutocorrection = .default
         var english: [Double] = []
