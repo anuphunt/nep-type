@@ -421,11 +421,11 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         button.addTarget(self, action: action, for: .touchUpInside)
         return button
     }
-    /// Icon-only header button: a 44-point tap target with a plain glyph, labelled for VoiceOver.
+    /// Icon-only header button: a small glyph in a 44-point tap target, labelled for VoiceOver.
     private func actionStyle(symbol: String) -> UIButton.Configuration {
         var style = UIButton.Configuration.plain()
         style.image = UIImage(systemName: symbol)
-        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
+        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 13, weight: .regular)
         style.baseForegroundColor = Graphite.ink
         style.contentInsets = .zero
         return style
