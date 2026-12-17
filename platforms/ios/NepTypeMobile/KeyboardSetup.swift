@@ -1086,16 +1086,43 @@ final class SwitchDemoView: UIView {
 /// A tap sends one of a fixed set of answers; Skip or swiping away sends nothing.
 final class AcquisitionSurveyViewController: UIViewController {
     static let options: [(AppAnalytics.AcquisitionSource, String)] = [
-        (.friendFamily, "Friend or family"), (.facebook, "Facebook"), (.tiktok, "TikTok"), (.youtube, "YouTube"),
-        (.instagram, "Instagram"), (.search, "Web search"), (.appStore, "App Store"), (.other, "Other")]
+        (.friendFamily, "Friend or family"), (.x, "X (Twitter)"), (.facebook, "Facebook"), (.tiktok, "TikTok"),
+        (.youtube, "YouTube"), (.instagram, "Instagram"), (.search, "Web search"), (.appStore, "App Store"), (.other, "Other")]
     private let onAnswer: (AppAnalytics.AcquisitionSource) -> Void
+    private let scroll = UIScrollView()
+    private let content = UIStackView()
+    private static let fitted = UISheetPresentationController.Detent.Identifier("acquisition-fitted")
 
     init(onAnswer: @escaping (AppAnalytics.AcquisitionSource) -> Void = { AppAnalytics.shared.capture(.acquisitionSource, source: $0) }) {
         self.onAnswer = onAnswer
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .pageSheet
-        sheetPresentationController?.detents = [.medium(), .large()]
+        // As tall as the question and its answers, so no empty space is left below Skip.
+        sheetPresentationController?.detents = [.custom(identifier: Self.fitted) { [weak self] context in
+            guard let self else { return context.maximumDetentValue * 0.5 }
+            return min(self.fittedHeight(), context.maximumDetentValue)
+        }]
         sheetPresentationController?.prefersGrabberVisible = true
+    }
+    private var lastWidth: CGFloat = 0
+    /// Height of the content at the sheet's width, plus the margins around it.
+    private func fittedHeight() -> CGFloat {
+        let width = view.bounds.width > 0 ? view.bounds.width : (view.window?.bounds.width ?? 390)
+        let contentWidth = min(480, width - view.safeAreaInsets.left - view.safeAreaInsets.right - 40)
+        let size = content.systemLayoutSizeFitting(CGSize(width: contentWidth, height: UIView.layoutFittingCompressedSize.height),
+                                                   withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+        return ceil(size.height) + 36 + view.safeAreaInsets.top
+    }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // Width or text size changed: refit the sheet.
+        guard view.bounds.width != lastWidth, let sheet = sheetPresentationController else { return }
+        lastWidth = view.bounds.width
+        sheet.animateChanges { sheet.invalidateDetents() }
+    }
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory { lastWidth = 0; view.setNeedsLayout() }
     }
     required init?(coder: NSCoder) { fatalError("Use init(onAnswer:)") }
 
@@ -1117,10 +1144,11 @@ final class AcquisitionSurveyViewController: UIViewController {
         let grid = SetupStyle.stack(rows, spacing: 10)
         let skip = SetupStyle.link("Skip", id: "acquisition-skip")
         skip.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
-        let content = SetupStyle.stack([title, detail, grid, skip], spacing: 8)
+        for item in [title, detail, grid, skip] { content.addArrangedSubview(item) }
+        content.axis = .vertical
+        content.spacing = 8
         content.setCustomSpacing(18, after: detail)
         content.translatesAutoresizingMaskIntoConstraints = false
-        let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scroll)
         scroll.addSubview(content)
