@@ -390,7 +390,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             val maxWidth = r.width() - context.dpf(4f)
             val measured = text.measureText(key.label)
             if (measured > maxWidth) text.textSize *= max(0.6f, maxWidth / measured)
-            canvas.drawText(key.label, r.centerX(), baseline(r), text)
+            // After the 60% shrink a long app action label still overflows: cut it short instead.
+            val label = if (text.measureText(key.label) > maxWidth)
+                TextUtils.ellipsize(key.label, text, maxWidth, TextUtils.TruncateAt.END).toString() else key.label
+            canvas.drawText(label, r.centerX(), baseline(r), text)
         }
         key.hint?.let { hint ->
             small.textSize = context.dpf(12f)

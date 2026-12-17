@@ -490,7 +490,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun updateActionKey() {
         val info = editorInfo
         val options = info?.imeOptions ?: 0
-        val custom = info?.actionLabel?.takeIf { it.isNotEmpty() && (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0 }
+        val custom = actionLabel(info?.actionLabel, options)
         if (custom != null) {
             actionKey.icon = null
             actionKey.label = custom.toString()
@@ -1236,11 +1236,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         automaticSpace = false
         val info = editorInfo
         val options = info?.imeOptions ?: 0
-        val custom = info?.actionLabel?.takeIf { it.isNotEmpty() && (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0 }
+        val custom = actionLabel(info?.actionLabel, options)
         val action = editorAction(options)
         if (custom != null) {
             commitAccepted(keepContext = false)
-            ic?.performEditorAction(info?.actionId ?: 0)
+            val id = info?.actionId?.takeIf { it != 0 } ?: action
+            if (id != null) ic?.performEditorAction(id)
         } else if (action != null) {
             commitAccepted(keepContext = false)
             ic?.performEditorAction(action)
@@ -1585,6 +1586,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             if ((imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return null
             val action = imeOptions and EditorInfo.IME_MASK_ACTION
             return if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) null else action
+        }
+
+        /** An app's own action label, when it asks for one and the enter action is not disabled. */
+        fun actionLabel(label: CharSequence?, imeOptions: Int): CharSequence? {
+            if ((imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return null
+            return label?.takeIf { it.isNotEmpty() }
         }
 
         /**
