@@ -492,7 +492,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 let shareFrame = share.convert(share.bounds, to: root)
                 let gap = copyFrame.midX - shareFrame.midX, middle = (shareFrame.maxX + copyFrame.minX) / 2
                 checks["copy_share_icons_" + tag] = copyFrame.height >= 44 && shareFrame.height >= 44 && copyFrame.width >= 44 && shareFrame.width >= 44
-                    && gap >= 26 && gap <= 34 && shareFrame.minX >= copyHeaderFrame.minX
+                    && gap >= 22 && gap <= 30 && shareFrame.minX >= copyHeaderFrame.minX
                 func takes(_ button: UIView, _ x: CGFloat) -> Bool { button.point(inside: button.convert(CGPoint(x: x, y: copyFrame.midY), from: root), with: nil) }
                 checks["copy_share_split_overlap_" + tag] = takes(share, middle - 2) && !takes(copy, middle - 2) && takes(copy, middle + 2) && !takes(share, middle + 2)
             }

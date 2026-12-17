@@ -273,7 +273,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         // Icon-only Share and Copy sit in the Nepali panel's header: both act on that text,
         // and the header adds no height, so the pad still fits above the keyboard.
         // The two glyphs sit close together; their 44-point targets overlap and split the overlap evenly.
-        let overlap: CGFloat = 14
+        let overlap: CGFloat = 18
         let actions = row([share, copy], spacing: -overlap)
         share.sharedEdges.right = overlap / 2
         copy.sharedEdges.left = overlap / 2
@@ -429,7 +429,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private func actionStyle(symbol: String) -> UIButton.Configuration {
         var style = UIButton.Configuration.plain()
         style.image = UIImage(systemName: symbol)
-        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .regular, scale: .small)
+        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20, weight: .regular, scale: .small)
         style.baseForegroundColor = Graphite.ink
         style.contentInsets = .zero
         return style
