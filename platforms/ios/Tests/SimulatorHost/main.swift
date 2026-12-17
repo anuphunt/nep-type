@@ -918,8 +918,24 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func typed(_ labels: [String]) -> Int { taps = 0; for label in labels { up(down(label)) }; return taps }
         keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
         check("no_taps_without_full_access", typed(["m", "a"]) == 0 && tapSettings.access == .off)
-        clear(); press("Keyboard settings"); check("no_haptics_switch_without_full_access", keyboard.settingsPanel != nil && haptics() == nil)
-        size(393); capture("neptype-native-keyboard-settings-no-access.png"); press("Close settings")
+        clear(); press("Keyboard settings"); check("haptics_switch_off_without_full_access", haptics()?.isOn == false)
+        size(393); capture("neptype-native-keyboard-settings-no-access.png")
+        // Turning it on explains Full Access in place of the settings, and the switch stays off.
+        func inPanel(_ id: String) -> UIView? { keyboard.settingsPanel.flatMap { descendants($0).first { $0.accessibilityIdentifier == id } } }
+        haptics()?.isOn = true; haptics()?.sendActions(for: .valueChanged)
+        check("haptics_on_shows_full_access", inPanel("keyboard-full-access") != nil && haptics()?.isOn == false && taps == 0)
+        size(393); capture("neptype-native-keyboard-full-access.png")
+        (inPanel("keyboard-full-access-not-now") as? UIButton)?.sendActions(for: .touchUpInside)
+        check("full_access_not_now", inPanel("keyboard-full-access") == nil && haptics() != nil)
+        var settingsOpens = 0
+        keyboard.testOpenSettings = { done in settingsOpens += 1; done(false) }
+        tapSettings.isEnabled = false
+        haptics()?.isOn = true; haptics()?.sendActions(for: .valueChanged)
+        (inPanel("keyboard-full-access-settings") as? UIButton)?.sendActions(for: .touchUpInside)
+        check("full_access_opens_settings", settingsOpens == 1 && tapSettings.isEnabled)
+        check("full_access_refused_steps", (inPanel("keyboard-full-access-steps") as? UILabel)?.text?.hasPrefix("Open the Settings app") == true)
+        keyboard.testOpenSettings = nil
+        press("Close settings")
         clear(); keyboard.testFullAccess = true; keyboard.refreshKeyTaps()
         check("keyboard_notes_full_access", tapSettings.access == .on)
         check("one_tap_per_key", typed(["m", "a", "Space", "Delete", "Return"]) == 5)

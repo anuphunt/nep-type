@@ -812,6 +812,12 @@ final class KeyboardViewController: UIInputViewController {
             // The first tap felt after turning it on shows what the setting does.
             self.keyTaps.tap()
         }
+        panel.onOpenSettings = { [weak self, weak panel] in
+            guard let self else { return }
+            // On, so taps start the first time the keyboard runs with Full Access.
+            (self.testKeyTapSettings ?? KeyTapSettings()).isEnabled = true
+            self.openSettingsApp { opened in if !opened { panel?.settingsDidNotOpen() } }
+        }
         panel.onKeyPreview = { [weak self] on in
             guard let self else { return }
             UserDefaults.standard.set(on, forKey: Self.keyPreviewKey)
@@ -839,6 +845,24 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
         UIAccessibility.post(notification: .screenChanged, argument: settingsButton)
     }
+    /// Test hosts answer here in place of iOS.
+    var testOpenSettings: ((@escaping (Bool) -> Void) -> Void)?
+    /// A keyboard may open Settings and no other app. Extensions have no `UIApplication.shared`,
+    /// so the app is found up the responder chain; iOS may still refuse without Full Access.
+    private func openSettingsApp(_ done: @escaping (Bool) -> Void) {
+        if let testOpenSettings { testOpenSettings(done); return }
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { done(false); return }
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let app = current as? UIApplication {
+                app.open(url, options: [:]) { opened in DispatchQueue.main.async { done(opened) } }
+                return
+            }
+            responder = current.next
+        }
+        done(false)
+    }
+
     /// iOS plays haptics from a keyboard only with Full Access, and iPads have none.
     private var haptics: SettingsPanel.Haptics {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return .unavailable }
