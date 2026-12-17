@@ -448,8 +448,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateEnglishWord(literal)
         val undo = tappedAtCaret(literal)
         val english = englishPage()
-        val values = if (literal) emptyList() else if (session.isComposing) displayedCandidates() else fullStopChoices.ifEmpty { caretPage() }.ifEmpty { english }.ifEmpty { if (undo == null) emptyList() else listOf(undo.value, undo.typed) }
+        val page = if (literal) emptyList() else if (session.isComposing) displayedCandidates() else fullStopChoices.ifEmpty { caretPage() }.ifEmpty { english }.ifEmpty { if (undo == null) emptyList() else listOf(undo.value, undo.typed) }
         val accepted = if (session.isComposing) acceptedText else fullStopChoices.firstOrNull() ?: caretWord?.text ?: englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.value ?: ""
+        // Every bar keeps the word Space or a tap would keep in the middle cell; taps choose by value.
+        val values = Completions.centered(page, accepted)
         val original = if (session.isComposing) session.roman else englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.typed ?: caretRoman
         view.setPredictions(values.map { Prediction(it, it == accepted, it == original, typedPart(it)) })
         suggestedEmoji = if (literal || !session.isComposing) null else emojiFor(acceptedText)
@@ -728,8 +730,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private val alternatives get() = orderedCandidates.filter { it != session.roman }
-    private fun displayedCandidates(): List<String> =
-        Completions.centered(Completions.page(session.roman, alternatives, completions, candidatePage), selectedCandidate())
+    private fun displayedCandidates(): List<String> = Completions.page(session.roman, alternatives, completions, candidatePage)
 
     private fun changeCandidatePage(offset: Int) {
         if (!session.isComposing && caretWord != null && !literalField) {
