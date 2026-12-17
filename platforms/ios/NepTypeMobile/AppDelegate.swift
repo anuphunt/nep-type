@@ -174,8 +174,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         mode.addTarget(self, action: #selector(modeChanged), for: .valueChanged)
         let help = icon("gearshape", label: "Settings and help", action: #selector(showHelp))
         help.accessibilityIdentifier = "typing-help"
-        let share = actionButton("Share", symbol: "square.and.arrow.up", prominent: false)
-        share.accessibilityLabel = "Share output"
+        let share = actionButton(symbol: "square.and.arrow.up", label: "Share output")
         share.accessibilityIdentifier = "share-output"
         share.addTarget(self, action: #selector(shareOutput(_:)), for: .touchUpInside)
         shareButton = share
@@ -262,7 +261,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         output.accessibilityIdentifier = "nepali-output"
         // With the 44-point report row below, the panel is as tall as before.
         output.heightAnchor.constraint(greaterThanOrEqualToConstant: 70).isActive = true
-        copy.configuration = actionStyle("Copy", symbol: "doc.on.doc", prominent: true)
+        copy.configuration = actionStyle(symbol: "doc.on.doc")
         styleAction(copy)
         copy.accessibilityLabel = "Copy text"
         copy.accessibilityIdentifier = "copy-output"
@@ -271,9 +270,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         status.textColor = Graphite.muted
         status.accessibilityIdentifier = "status"
         status.isHidden = true
-        // Labelled Share and Copy sit in the Nepali panel's header: both act on that text,
+        // Icon-only Share and Copy sit in the Nepali panel's header: both act on that text,
         // and the header adds no height, so the pad still fits above the keyboard.
-        let actions = row([share, copy], spacing: 8)
+        let actions = row([share, copy], spacing: 0)
         actions.accessibilityIdentifier = "output-actions"
         let result = panel(output, heading: "नेपाली", action: actions, feedback: status)
         var wrongStyle = UIButton.Configuration.plain()
@@ -422,34 +421,27 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         button.addTarget(self, action: action, for: .touchUpInside)
         return button
     }
-    private func actionStyle(_ title: String, symbol: String, prominent: Bool) -> UIButton.Configuration {
-        var style = prominent ? UIButton.Configuration.filled() : UIButton.Configuration.gray()
-        style.title = title
+    /// Icon-only header button: a 44-point tap target with a plain glyph, labelled for VoiceOver.
+    private func actionStyle(symbol: String) -> UIButton.Configuration {
+        var style = UIButton.Configuration.plain()
         style.image = UIImage(systemName: symbol)
-        style.imagePadding = 6
-        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-        style.baseBackgroundColor = prominent ? Graphite.accent : Graphite.line
-        style.baseForegroundColor = prominent ? Graphite.onAccent : Graphite.ink
-        style.cornerStyle = .capsule
-        style.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
-        style.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var changed = attributes
-            changed.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 16, weight: .semibold), maximumPointSize: 21)
-            return changed
-        }
+        style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
+        style.baseForegroundColor = Graphite.ink
+        style.contentInsets = .zero
         return style
     }
     private func styleAction(_ button: UIButton) {
         button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        button.widthAnchor.constraint(equalToConstant: 44).isActive = true
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
     }
-    private func actionButton(_ title: String, symbol: String, prominent: Bool) -> UIButton {
-        let button = UIButton(configuration: actionStyle(title, symbol: symbol, prominent: prominent))
+    private func actionButton(symbol: String, label: String) -> UIButton {
+        let button = UIButton(configuration: actionStyle(symbol: symbol))
+        button.accessibilityLabel = label
         styleAction(button)
         return button
     }
     private func setCopyFeedback(_ copied: Bool) {
-        copy.configuration?.title = copied ? "Copied" : "Copy"
         copy.configuration?.image = UIImage(systemName: copied ? "checkmark" : "doc.on.doc")
         copy.accessibilityValue = copied ? "Copied" : nil
     }
