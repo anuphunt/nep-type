@@ -79,8 +79,8 @@ evaluation/nepalipi/benchmark-v1.1.0/ISSUE_DRAFT.md
 .claude/
 # Local evaluation work; files already tracked there stay tracked
 evaluation/
-# Local screenshots not meant for the repository
-evidence/platforms/
+# Local screenshots; files already tracked there stay tracked
+evidence/
 launch-video/
 # Finder/iCloud duplicate copies such as "Analytics 2.xcconfig"
 * 2.*
