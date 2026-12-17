@@ -538,7 +538,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hideAllSuggestions()
         view.cancelTouches()
         val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, ::nepaliDigits, object : SettingsPanel.Listener {
-            override fun onLanguage(language: TypingLanguage) { setLanguage(language) }
+            // Back to the keys right away, so the new mode is what the person sees next.
+            override fun onLanguage(language: TypingLanguage) { setLanguage(language); hideSettings() }
             override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
             override fun onDevanagariDigits(on: Boolean) { prefs.edit().putBoolean(DEVANAGARI_DIGITS, on).apply() }
             override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
@@ -1469,6 +1470,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (mode != TypingLanguage.ENGLISH) prefs.edit().putString(NEPALI_MODE, mode.raw).apply()
         chooseLanguage(mode)
         updateKeyboard()
+        // The letter keys look the same in every mode, so name the new one over them for a moment.
+        keyboard?.showModeNotice(modeName(mode))
         announce(modeName(mode))
     }
 

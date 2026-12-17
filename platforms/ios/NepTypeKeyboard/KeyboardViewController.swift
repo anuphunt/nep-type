@@ -176,12 +176,20 @@ final class KeyboardViewController: UIInputViewController {
     private var predictionButtons: [PredictionButton] = []
     /// Shown in the suggestion bar when it has no words: the typing mode, tap to switch.
     private let modeButton = UIButton(type: .custom)
+    /// While the bar has words: the short mode name and ⇄ at its start, so the switch stays in reach.
+    private let modeChip = UIButton(type: .custom)
+    private lazy var modeChipWidth = modeChip.widthAnchor.constraint(equalToConstant: 64)
+    /// The new mode's name over the keys for a moment after a switch. It takes no touches.
+    private let modeNotice = UIButton(type: .custom)
+    private var modeNoticeHide: DispatchWorkItem?
     /// Opens the keyboard's settings. Like the mode name, it gives its room to suggestions.
     private let settingsButton = NativeKeyButton(type: .custom)
     private var dividers: [UIView] = []
     private let moreButton = NativeKeyButton(type: .custom)
     /// The emoji the word Space would write names, after its spellings. Tapping it replaces the word.
     private let emojiSuggestion = PredictionButton(type: .custom)
+    /// The same emoji in the last suggestion cell, used when no suggestion fills it, so it sits next to the words.
+    private let cellEmoji = PredictionButton(type: .custom)
     private var suggestedEmoji: String?
     /// The last word looked up and its emoji, so a redraw does not ask the engine again.
     private var emojiLookup: (word: String, emoji: String?)?
@@ -371,6 +379,12 @@ final class KeyboardViewController: UIInputViewController {
             button.frame = cell.bounds
             button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             cell.addSubview(button)
+            if index == 2 {
+                styleEmoji(cellEmoji)
+                cellEmoji.frame = cell.bounds
+                cellEmoji.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                cell.addSubview(cellEmoji)
+            }
             if index < 2 { addDivider(to: cell) }
             predictions.addArrangedSubview(cell)
             predictionButtons.append(button)
@@ -397,14 +411,42 @@ final class KeyboardViewController: UIInputViewController {
         modeButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
         modeButton.addTarget(self, action: #selector(changeMode(_:)), for: .touchUpInside)
         modeButton.translatesAutoresizingMaskIntoConstraints = false
+
+        modeChip.titleLabel?.font = .systemFont(ofSize: 15)
+        modeChip.setTitleColor(KeyboardColors.secondaryText, for: .normal)
+        modeChip.setTitleColor(KeyboardColors.text, for: .highlighted)
+        modeChip.contentEdgeInsets = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 14)
+        modeChip.semanticContentAttribute = .forceRightToLeft
+        modeChip.imageEdgeInsets = UIEdgeInsets(top: 0, left: 4, bottom: 0, right: -4)
+        modeChip.tintColor = KeyboardColors.secondaryText
+        modeChip.setImage(UIImage(systemName: "arrow.left.arrow.right"), for: .normal)
+        modeChip.setPreferredSymbolConfiguration(.init(pointSize: 11, weight: .medium), forImageIn: .normal)
+        modeChip.adjustsImageWhenHighlighted = false
+        modeChip.accessibilityLabel = "Typing mode"
+        modeChip.accessibilityHint = modeButton.accessibilityHint
+        modeChip.accessibilityIdentifier = "typing-mode-chip"
+        modeChip.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        modeChip.addTarget(self, action: #selector(changeMode(_:)), for: .touchUpInside)
+        modeChip.setContentHuggingPriority(.required, for: .horizontal)
+        modeChip.setContentCompressionResistancePriority(.required, for: .horizontal)
+        modeChip.isHidden = true
+        modeChipWidth.isActive = true
+        let chipLine = UIView()
+        chipLine.backgroundColor = KeyboardColors.divider
+        chipLine.isUserInteractionEnabled = false
+        chipLine.translatesAutoresizingMaskIntoConstraints = false
+        modeChip.addSubview(chipLine)
+        NSLayoutConstraint.activate([
+            // Right, not trailing: the chip lays itself out right to left to put ⇄ after the name.
+            chipLine.rightAnchor.constraint(equalTo: modeChip.rightAnchor),
+            chipLine.centerYAnchor.constraint(equalTo: modeChip.centerYAnchor),
+            chipLine.widthAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
+            chipLine.heightAnchor.constraint(equalTo: modeChip.heightAnchor, multiplier: 0.65)
+        ])
+        bar.addArrangedSubview(modeChip)
         bar.addArrangedSubview(predictions)
 
-        style(emojiSuggestion, title: "", label: "")
-        emojiSuggestion.restingFill = .clear
-        emojiSuggestion.layer.shadowOpacity = 0
-        emojiSuggestion.accessibilityIdentifier = "emoji-suggestion"
-        emojiSuggestion.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
-        emojiSuggestion.addTarget(self, action: #selector(chooseEmojiSuggestion(_:)), for: .touchUpInside)
+        styleEmoji(emojiSuggestion)
         emojiSuggestion.widthAnchor.constraint(equalToConstant: 44).isActive = true
         emojiSuggestion.isHidden = true
         bar.addArrangedSubview(emojiSuggestion)
@@ -452,6 +494,38 @@ final class KeyboardViewController: UIInputViewController {
             grid.topAnchor.constraint(equalTo: bar.bottomAnchor),
             grid.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+
+        modeNotice.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
+        modeNotice.setTitleColor(KeyboardColors.text, for: .normal)
+        modeNotice.backgroundColor = KeyboardColors.popup
+        modeNotice.contentEdgeInsets = UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 20)
+        modeNotice.layer.cornerRadius = 22
+        modeNotice.layer.masksToBounds = true
+        modeNotice.isUserInteractionEnabled = false
+        modeNotice.isAccessibilityElement = false
+        modeNotice.accessibilityIdentifier = "mode-notice"
+        modeNotice.alpha = 0
+        modeNotice.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(modeNotice)
+        NSLayoutConstraint.activate([
+            modeNotice.centerXAnchor.constraint(equalTo: grid.centerXAnchor),
+            modeNotice.centerYAnchor.constraint(equalTo: grid.centerYAnchor, constant: -20),
+            modeNotice.heightAnchor.constraint(equalToConstant: 44),
+            modeNotice.widthAnchor.constraint(greaterThanOrEqualToConstant: 120)
+        ])
+    }
+
+    /// Names the new mode over the keys for a second: the letter keys look the same in every mode.
+    private func showModeNotice(_ name: String) {
+        modeNotice.setTitle(name, for: .normal)
+        modeNoticeHide?.cancel()
+        view.bringSubviewToFront(modeNotice)
+        modeNotice.alpha = 1
+        let hide = DispatchWorkItem { [weak self] in
+            UIView.animate(withDuration: 0.2) { self?.modeNotice.alpha = 0 }
+        }
+        modeNoticeHide = hide
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: hide)
     }
 
     private func buildGrid() {
@@ -574,6 +648,16 @@ final class KeyboardViewController: UIInputViewController {
         button.layer.shadowRadius = 0.5
     }
 
+    private func styleEmoji(_ button: PredictionButton) {
+        style(button, title: "", label: "")
+        button.restingFill = .clear
+        button.layer.shadowOpacity = 0
+        button.accessibilityIdentifier = "emoji-suggestion"
+        button.isHidden = true
+        button.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        button.addTarget(self, action: #selector(chooseEmojiSuggestion(_:)), for: .touchUpInside)
+    }
+
     private func addDivider(to cell: UIView) {
         let line = UIView()
         line.backgroundColor = KeyboardColors.divider
@@ -612,6 +696,14 @@ final class KeyboardViewController: UIInputViewController {
         updateCase()
         let indicator = literal || session.language == .english ? "EN" : session.language == .allNepali ? "ने" : "ने+EN"
         if spaceIndicator.text != indicator { spaceIndicator.text = indicator }
+        if modeChip.currentTitle != indicator {
+            modeChip.setTitle(indicator, for: .normal)
+            // A fixed width that fits the name, ⇄ and the margins, so the stack never shortens the name.
+            let text = (indicator as NSString).size(withAttributes: [.font: modeChip.titleLabel?.font ?? .systemFont(ofSize: 15)]).width
+            modeChipWidth.constant = ceil(text) + 10 + 4 + 14 + 16
+        }
+        let chipValue = literal ? "English" : Self.modeName(session.language)
+        if modeChip.accessibilityValue != chipValue { modeChip.accessibilityValue = chipValue }
     }
 
     private func updateBar(literal: Bool) {
@@ -640,13 +732,17 @@ final class KeyboardViewController: UIInputViewController {
         let idle = values.isEmpty
         suggestedEmoji = literal || idle || !session.isComposing ? nil : self.emoji(for: acceptedText)
         let emoji = suggestedEmoji
-        if emojiSuggestion.value != emoji {
-            emojiSuggestion.show(emoji, selected: false, original: false)
-            emojiSuggestion.titleLabel?.font = .systemFont(ofSize: 22)
-            emojiSuggestion.accessibilityLabel = emoji.map { "Replace with emoji \($0)" }
-            emojiSuggestion.accessibilityHint = "Writes this emoji in place of the word."
+        let inCell = predictionButtons[2].isHidden
+        for (button, value) in [(emojiSuggestion, inCell ? nil : emoji), (cellEmoji, inCell ? emoji : nil)] where button.value != value {
+            button.show(value, selected: false, original: false)
+            button.titleLabel?.font = .systemFont(ofSize: 22)
+            button.accessibilityLabel = value.map { "Replace with emoji \($0)" }
+            button.accessibilityHint = "Writes this emoji in place of the word."
         }
         if modeButton.isHidden == idle { modeButton.isHidden = !idle }
+        let chipHidden = idle || literal
+        if modeChip.isHidden != chipHidden { modeChip.isHidden = chipHidden }
+        if modeChip.isEnabled == literal { modeChip.isEnabled = !literal }
         for (index, line) in dividers.enumerated() {
             let needed = !idle && !predictionButtons[index].isHidden && !predictionButtons[index + 1].isHidden
             if line.isHidden != !needed { line.isHidden = !needed }
@@ -707,7 +803,8 @@ final class KeyboardViewController: UIInputViewController {
         let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
                                   nepaliDigits: Self.nepaliDigits)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
-        panel.onLanguage = { [weak self] in self?.setLanguage($0) }
+        // Back to the keys right away, so the new mode is what the person sees next.
+        panel.onLanguage = { [weak self] in self?.setLanguage($0); self?.hideSettings() }
         panel.onHaptics = { [weak self] on in
             guard let self else { return }
             (self.testKeyTapSettings ?? KeyTapSettings()).isEnabled = on
@@ -1661,6 +1758,7 @@ final class KeyboardViewController: UIInputViewController {
         if mode != .english { UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey) }
         chooseLanguage(mode)
         updateKeyboard()
+        showModeNotice(Self.modeName(mode))
         announce(Self.modeName(mode))
     }
     private func announce(_ text: String) {
