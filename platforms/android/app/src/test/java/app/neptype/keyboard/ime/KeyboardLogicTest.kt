@@ -68,10 +68,18 @@ class KeyboardLogicTest {
 
     @Test
     fun enterKeyShowsACustomActionLabel() {
-        assertEquals("Post comment", NepTypeInputMethodService.actionLabel("Post comment", EditorInfo.IME_ACTION_DONE))
-        assertNull(NepTypeInputMethodService.actionLabel("Post comment", EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION))
-        assertNull(NepTypeInputMethodService.actionLabel("", EditorInfo.IME_ACTION_DONE))
-        assertNull(NepTypeInputMethodService.actionLabel(null, EditorInfo.IME_ACTION_DONE))
+        assertEquals("Post comment", NepTypeInputMethodService.actionLabel("Post comment", 0, EditorInfo.IME_ACTION_DONE))
+        assertEquals("Post comment", NepTypeInputMethodService.actionLabel("Post comment", 42, EditorInfo.IME_ACTION_UNSPECIFIED))
+        assertNull(NepTypeInputMethodService.actionLabel("Post comment", 0, EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION))
+        assertNull(NepTypeInputMethodService.actionLabel("", 0, EditorInfo.IME_ACTION_DONE))
+        assertNull(NepTypeInputMethodService.actionLabel(null, 0, EditorInfo.IME_ACTION_DONE))
+    }
+
+    @Test
+    fun customLabelWithNoActionStaysReturn() {
+        // Nothing to run: the key must keep typing a new line rather than do nothing.
+        assertNull(NepTypeInputMethodService.actionLabel("Post", 0, EditorInfo.IME_ACTION_UNSPECIFIED))
+        assertNull(NepTypeInputMethodService.actionLabel("Post", 0, EditorInfo.IME_ACTION_NONE))
     }
 
     @Test

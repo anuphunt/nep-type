@@ -490,7 +490,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun updateActionKey() {
         val info = editorInfo
         val options = info?.imeOptions ?: 0
-        val custom = actionLabel(info?.actionLabel, options)
+        val custom = actionLabel(info?.actionLabel, info?.actionId ?: 0, options)
         if (custom != null) {
             actionKey.icon = null
             actionKey.label = custom.toString()
@@ -1236,7 +1236,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         automaticSpace = false
         val info = editorInfo
         val options = info?.imeOptions ?: 0
-        val custom = actionLabel(info?.actionLabel, options)
+        val custom = actionLabel(info?.actionLabel, info?.actionId ?: 0, options)
         val action = editorAction(options)
         if (custom != null) {
             commitAccepted(keepContext = false)
@@ -1588,9 +1588,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             return if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) null else action
         }
 
-        /** An app's own action label, when it asks for one and the enter action is not disabled. */
-        fun actionLabel(label: CharSequence?, imeOptions: Int): CharSequence? {
+        /**
+         * An app's own action label, when it asks for one and the enter action is not disabled.
+         * A label with no action to run (actionId 0 and no action in imeOptions) is ignored, so
+         * the key stays Return and types a new line instead of doing nothing.
+         */
+        fun actionLabel(label: CharSequence?, actionId: Int, imeOptions: Int): CharSequence? {
             if ((imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return null
+            if (actionId == 0 && editorAction(imeOptions) == null) return null
             return label?.takeIf { it.isNotEmpty() }
         }
 
