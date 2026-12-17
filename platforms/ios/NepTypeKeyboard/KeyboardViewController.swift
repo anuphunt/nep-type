@@ -109,6 +109,8 @@ final class KeyboardViewController: UIInputViewController {
     /// English mode: the word right before the caret and words to replace it with.
     private var englishWord: EnglishWord?
     private var replacingWord = false
+    /// A chevron tap made while a word was being replaced, run once the replacement ends (#223).
+    private var toggleAfterReplacing = false
     /// Keys pressed while a finished word is being taken up, in order.
     private var heldKeys: [() -> Void]?
     /// The word being typed continues one already in the text, and more text follows it.
@@ -1264,7 +1266,10 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func toggleAllSuggestions(_ sender: UIButton) {
         if candidatePanel != nil { hideAllSuggestions(); updateKeyboard(); return }
-        guard let all = allSuggestions(literal: literalField), !replacingWord else { return }
+        // The chevron stays on screen while a chosen word is written: keep the tap for then
+        // instead of dropping it. A second tap before then takes it back.
+        if replacingWord { toggleAfterReplacing.toggle(); return }
+        guard let all = allSuggestions(literal: literalField) else { return }
         grid.cancelTouches()
         let panel = CandidatePanel(frame: grid.frame)
         panel.onChoose = { [weak self] in self?.keyTaps.tap(); self?.choose($0) }
@@ -1471,6 +1476,7 @@ final class KeyboardViewController: UIInputViewController {
         func finish(_ removed: Bool) {
             replacingWord = false
             completion(removed)
+            runHeldToggle()
         }
         /// How much of the word is before the caret once the host settles.
         func settle(_ then: @escaping (Int) -> Void) {
@@ -1501,7 +1507,14 @@ final class KeyboardViewController: UIInputViewController {
         }
         if settleFirst { settle { $0 == before.unicodeScalars.count ? start() : finish(false) } } else { start() }
     }
-    private func afterSettling(_ work: @escaping () -> Void) {
+    /// Opens the list for a chevron tap made during a replacement, if the bar still offers it.
+    private func runHeldToggle() {
+        guard toggleAfterReplacing, !replacingWord else { return }
+        toggleAfterReplacing = false
+        guard candidatePanel == nil, !moreButton.isHidden else { return }
+        toggleAllSuggestions(moreButton)
+    }
+        private func afterSettling(_ work: @escaping () -> Void) {
         Timer.scheduledTimer(withTimeInterval: 0.03, repeats: false) { _ in work() }
     }
 
