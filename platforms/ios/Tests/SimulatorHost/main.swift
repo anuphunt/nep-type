@@ -458,6 +458,31 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             let spellingKeys = [KeyboardViewController.spellingsKey, KeyboardViewController.pendingSpellingsKey]
             func savedSpellings() -> [NSDictionary] { spellingKeys.map { (UserDefaults.standard.dictionary(forKey: $0) ?? [:]) as NSDictionary } }
             let savedBefore = savedSpellings()
+            func selectedButton() -> UIButton? {
+                descendants(predictionRow).compactMap { $0 as? UIButton }.first { !$0.isHidden && $0.accessibilityTraits.contains(.selected) }
+            }
+            let predictionsStack = predictionRow.subviews.compactMap { $0 as? UIStackView }.first ?? predictionRow
+            func selectedCentred() -> Bool {
+                view.layoutIfNeeded()
+                guard let button = selectedButton() else { return false }
+                return abs(rect(button).midX - rect(predictionsStack).midX) < 1.5
+            }
+            func dividersHidden() -> [Bool] {
+                descendants(predictionRow).filter { $0.accessibilityIdentifier == "suggestion-divider" }.map(\.isHidden)
+            }
+            func expectedDividers(_ visible: Int) -> [Bool] {
+                visible >= 3 ? [false, false] : visible == 2 ? [false, true] : [true, true]
+            }
+            clear(); press("Shift"); press("N")
+            check("first_letter_selected_word", selectedButton()?.accessibilityLabel == "Choose N")
+            check("first_letter_selected_centred", selectedCentred())
+            check("first_letter_offers_alternatives", bar().count == 3)
+            check("dividers_show_between_three_choices", dividersHidden() == expectedDividers(bar().count))
+            clear(); write("namas")
+            check("word_selected_centred", selectedButton()?.accessibilityLabel == "Choose " + first("namas") && selectedCentred())
+            check("dividers_follow_visible_choices", dividersHidden() == expectedDividers(bar().count))
+            wait(0.2); check("dividers_follow_completion", dividersHidden() == expectedDividers(bar().count))
+            clear()
             for (letters, word) in [("namas", "नमस्ते"), ("dhany", "धन्यवाद"), ("bho", "भोलि"), ("pari", "परिवार")] {
                 check("completion_offered_\(letters)", offered(letters).contains(word))
                 clear(); write(letters)
@@ -543,6 +568,12 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.overrideUserInterfaceStyle = .light; capture("neptype-native-keyboard-completion-light.png"); keyboard.overrideUserInterfaceStyle = .unspecified; size(380)
             clear()
             check("typed_part_ends_at_whole_letter", Completions.typedPart(of: "नमस्ते", spellings: ["नमस", "नमास"]) == "नम" && Completions.typedPart(of: "नमस्ते", spellings: ["नमस्त"]) == "नम" && Completions.typedPart(of: "परिवार", spellings: ["परि"]) == "परि")
+            check("centred_suggestion_moves_selected_word", Completions.centered(["N", "न", "न्"], selected: "N") == ["न", "N", "न्"])
+            check("centred_suggestion_keeps_selected_word", Completions.centered(["namas", "नमस", "नमस्ते"], selected: "नमस") == ["namas", "नमस", "नमस्ते"])
+            check("centred_suggestion_handles_duplicates", Completions.centered(["a", "N", "N", "c"], selected: "N") == ["a", "N", "c"])
+            check("centred_suggestion_handles_small_and_absent", Completions.centered(["N"], selected: "N") == ["N"] && Completions.centered(["a", "b"], selected: "missing") == ["a", "b"] && Completions.centered([], selected: "N").isEmpty)
+            check("centred_suggestion_moves_later_selection", Completions.centered(["a", "c", "N"], selected: "N") == ["a", "N", "c"])
+            check("prediction_slots_centre_single_suggestion", Completions.valueIndex(at: 0, count: 1) == nil && Completions.valueIndex(at: 1, count: 1) == 0 && Completions.valueIndex(at: 2, count: 1) == nil && Completions.valueIndex(at: 0, count: 2) == 0 && Completions.valueIndex(at: 1, count: 2) == 1 && Completions.valueIndex(at: 2, count: 2) == nil)
             let tap = TappedCompletion(value: "नमस्ते", typed: "namas")
             check("typed_letters_only_beside_word", tap.written(before: "मेरो नमस्ते ", after: "") == "नमस्ते " && tap.written(before: "नमस्ते", after: "।") == "नमस्ते" && tap.written(before: "कनमस्ते ", after: nil) == nil && tap.written(before: "नमस्ते", after: "हरू") == nil && tap.written(before: "नमस्ते घर", after: nil) == nil)
         }
