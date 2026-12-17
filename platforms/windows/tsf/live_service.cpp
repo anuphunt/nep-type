@@ -267,9 +267,17 @@ public:
         bool consumed = false;
         try {
             auto state = get(context);
-            if (state->disabled || state->retired) return S_OK;
+            if (state->retired) return S_OK;
             auto value = translate(key, flags);
+            // After an edit the app did not accept, the rest of that word goes in as typed.
+            if (state->disabled && !resumes_after_failure(value.text)) return S_OK;
             auto* edit = new Edit([&, state](TfEditCookie cookie) {
+                if (state->disabled) {
+                    // A new word: let go of the failed one, its text exactly as it is, then carry
+                    // on with this key. While the app keeps that word, keys pass through.
+                    if (!state->host.recover(cookie)) return S_OK;
+                    state->disabled = false; state->reset(); window_.hide();
+                }
                 if (state->terminated) { state->reset(); window_.hide(); }
                 if (!allows_conversion(context, cookie)) {
                     state->host.finish(cookie); state->reset(); window_.hide(); return S_OK;

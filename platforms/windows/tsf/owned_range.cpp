@@ -73,6 +73,11 @@ bool OwnedRange::finish(TfEditCookie cookie) {
     if (FAILED(hr)) usable_ = false;
     return !FAILED(hr);
 }
+bool OwnedRange::recover(TfEditCookie cookie) {
+    if (!context_ || (composition_ && !finish(cookie))) return false;
+    usable_ = true; mutation_attempted_ = false; last_text_.clear(); tail_ = 0;
+    return true;
+}
 void OwnedRange::terminated(ITfComposition* composition) {
     if (composition_ == composition) {
         composition_->Release(); composition_ = nullptr; last_text_.clear(); tail_ = 0;

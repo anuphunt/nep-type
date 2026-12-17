@@ -39,6 +39,14 @@ inline bool pick_writes_space(bool text_follows) { return !text_follows; }
 inline bool space_already_written(bool automatic, bool space_key, bool shortcut) {
     return automatic && space_key && !shortcut;
 }
+// After an edit the app did not accept, the rest of that word goes in as typed.
+// NepType takes up typing again at the next key that does not type a letter or
+// digit (Space, Enter, punctuation, arrows, Backspace or a shortcut), so one
+// failed word never switches it off for the whole document.
+inline bool resumes_after_failure(char16_t text) {
+    const bool letter = (text >= u'a' && text <= u'z') || (text >= u'A' && text <= u'Z');
+    return !letter && !(text >= u'0' && text <= u'9');
+}
 // The text on both sides of the caret right after a pick wrote its space.
 // The next key meets that space only while the caret and the text are as they
 // were; after a click or another edit, a space before the caret is the user's own.
