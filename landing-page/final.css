@@ -176,6 +176,11 @@ html[lang="ne"] .download-card .platform-download{font-size:11px}
 .document-page ol{padding-left:24px}
 .document-page .article-byline{font-size:12px;margin-top:-16px;margin-bottom:35px}
 .document-page .page-tool-link{margin-top:35px}
+.document-page figure{margin:28px 0}
+.document-page figure img{display:block;width:100%;height:auto;border-radius:8px}
+.document-page figcaption{font-size:12px;line-height:1.7;color:var(--muted);margin-top:10px}
+.document-page blockquote{margin:24px 0;padding:4px 0 4px 18px;border-left:3px solid var(--line);font-size:18px;line-height:1.7;overflow-wrap:anywhere}
+.document-page li a:not(.button),.document-page figcaption a{text-decoration:underline;text-underline-offset:4px}
 .document-page pre{overflow-x:auto;border:1px solid var(--line);border-radius:8px;padding:18px;font-size:12px;line-height:1.9;background:var(--surface)}
 .table-scroll{overflow-x:auto;margin:20px 0 30px}
 .document-page table{border-collapse:collapse;width:100%;text-align:left;font-size:13px}

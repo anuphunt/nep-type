@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {readFile, mkdir, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {loadArticles} from '../article-content.mjs';
+import {loadArticles, articleLocales} from '../article-content.mjs';
 import {siteConfig} from '../site-config.mjs';
 import {assertArticleSchema} from './assert-article-schema.mjs';
 
@@ -28,7 +28,8 @@ try {
   base = base.replace(/\/$/,'');
   const latest = (await loadArticles())[0];
   assert.ok(latest,'There must be an article to verify.');
-  const paths = ['/articles/','/ne/articles/','/articles/'+latest.slug+'/','/ne/articles/'+latest.slug+'/'];
+  const prefixes = articleLocales(latest).map(locale=>locale==='ne'?'/ne/':'/');
+  const paths = ['/articles/','/ne/articles/',...prefixes.map(prefix=>prefix+'articles/'+latest.slug+'/')];
   const errors = [], httpErrors = [], checks = [];
   browser = await chromium.launch({channel:'chrome',headless:true});
   const context = await browser.newContext({permissions:['clipboard-read','clipboard-write']});
@@ -48,7 +49,7 @@ try {
       assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'),origin+pathname);
       assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'),'index,follow,max-image-preview:large');
       const englishPath = pathname.replace(/^\/ne\//,'/');
-      for(const [language,target] of [['en',englishPath],['ne','/ne'+englishPath],['x-default',englishPath]]) {
+      for(const [language,target] of [['en',englishPath],...(latest.englishOnly&&pathname.includes(latest.slug)?[]:[['ne','/ne'+englishPath]]),['x-default',englishPath]]) {
         assert.equal(await page.locator(`link[rel="alternate"][hreflang="${language}"]`).getAttribute('href'),origin+target);
       }
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),`Overflow: ${pathname} at ${width}`);
@@ -78,13 +79,13 @@ try {
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'म office जान्छु।');
   checks.push('Article tool destination: real engine typing and clipboard');
   const sitemap = await fetch(base+'/sitemap.xml').then(response=>{assert.equal(response.status,200);return response.text();});
-  for(const prefix of ['/','/ne/']) {
+  for(const prefix of prefixes) {
     const url = siteConfig().origin+prefix+'articles/'+latest.slug+'/';
     assert.ok(sitemap.includes('<loc>'+url+'</loc>'));
     const feed = await fetch(base+prefix+'articles/feed.xml').then(response=>{assert.equal(response.status,200);return response.text();});
     assert.ok(feed.includes('<link>'+url+'</link>'));
   }
-  checks.push('Both article URLs appear in sitemap and localized feeds');
+  checks.push('Article URLs appear in sitemap and localized feeds');
   assert.deepEqual(errors,[]); assert.deepEqual(httpErrors,[]);
   const report = {base,article:latest.slug,checks,consoleErrors:errors,httpErrors,verifiedAt:new Date().toISOString()};
   await writeFile(new URL('results.json',reportDirectory),JSON.stringify(report,null,2));
