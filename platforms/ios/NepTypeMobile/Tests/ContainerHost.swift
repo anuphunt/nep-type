@@ -167,7 +167,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["state_only_moves_forward"] = limits.state == .done && !limits.shouldPromptAfterCopy()
         let fresh = KeyboardSetup(defaults: limitDefaults); limitDefaults.removePersistentDomain(forName: limitSuite)
         checks["banner_before_closing"] = fresh.showsBanner
-        fresh.markClosed(); checks["banner_hidden_after_closing"] = !fresh.showsBanner && fresh.state == .notOn
+        fresh.markClosed(); checks["banner_kept_after_closing"] = fresh.showsBanner && fresh.state == .notOn
+        fresh.markOn(); checks["banner_kept_until_chosen"] = fresh.showsBanner
+        fresh.markDone(); checks["banner_hidden_when_done"] = !fresh.showsBanner
         limitDefaults.removePersistentDomain(forName: limitSuite)
         waitFor("flow_moves_on_by_itself", { guideFlow.stage == .modes }) {
             self.checks["practice_clears_other_keyboard_word"] = otherField.text?.isEmpty == true && otherFlow.stage == .practice && otherSetup.state == .on
@@ -402,7 +404,19 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             self.waitFor("initial_local_conversion", { self.field("nepali-output")?.text == "" && true }) {
                 self.controller.viewDidAppear(false)
                 self.checks["setup_only_once_across_controllers"] = self.controller.presentedViewController == nil
-                self.checks["setup_banner_gone_after_closing"] = self.view("keyboard-setup-banner")?.isHidden == true
+                self.checks["setup_banner_kept_after_closing"] = self.view("keyboard-setup-banner")?.isHidden == false
+                let padRoot = self.controller.view!
+                padRoot.layoutIfNeeded()
+                if let link = self.button("keyboard-setup-link"), let roman = self.field("roman-input"), let stack = self.view("document-stack") {
+                    let linkFrame = link.convert(link.bounds, to: padRoot)
+                    let romanFrame = roman.convert(roman.bounds, to: padRoot)
+                    self.checks["setup_button_above_roman_box"] = link.isDescendant(of: stack) && linkFrame.maxY <= romanFrame.minY
+                        && romanFrame.minY - linkFrame.maxY < 60 && abs(linkFrame.midX - romanFrame.midX) < 1
+                    self.checks["setup_button_small_with_full_touch_area"] = linkFrame.height >= 44 && linkFrame.height < 50
+                        && link.configuration?.background.backgroundInsets.top == 7
+                } else {
+                    self.checks["setup_button_above_roman_box"] = false
+                }
                 self.button("typing-help")?.sendActions(for: .touchUpInside)
                 self.waitFor("settings_open_for_setup", { self.controller.presentedViewController?.viewIfLoaded?.window != nil }) {
                 let help = self.controller.presentedViewController!
@@ -485,7 +499,24 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             self.button("clear")?.sendActions(for: .touchUpInside)
             self.waitFor("clear_updates_both_fields", { self.field("roman-input")?.text.isEmpty == true && self.field("nepali-output")?.text.isEmpty == true }) {
                 self.checks["empty_copy_disabled"] = self.button("copy-output")?.isEnabled == false
-                self.checkLayoutAndHelp()
+                let romanHint = self.field("roman-input")?.subviews.compactMap { $0 as? UILabel }.first
+                let hint = self.view("nepali-output-hint") as? UILabel
+                self.checks["roman_placeholder_example"] = romanHint?.text == "aba nepalima message lekhna sajilo bhayo" && romanHint?.isHidden == false
+                self.waitFor("output_placeholder_all_nepali", { hint?.text == "अब नेपालीमा म्यासेज लेख्न सजिलो भयो" && hint?.isHidden == false }) {
+                    mode.selectedSegmentIndex = 0
+                    mode.sendActions(for: .valueChanged)
+                    self.waitFor("output_placeholder_follows_mode", { hint?.text == "अब नेपालीमा message लेख्न सजिलो भयो" }) {
+                        self.write("ma")
+                        self.waitFor("output_placeholder_hidden_while_typing", { hint?.isHidden == true && self.field("nepali-output")?.text == "म" }) {
+                            self.button("clear")?.sendActions(for: .touchUpInside)
+                            mode.selectedSegmentIndex = 1
+                            mode.sendActions(for: .valueChanged)
+                            self.waitFor("output_placeholder_back_after_clear", { hint?.isHidden == false && hint?.text == "अब नेपालीमा म्यासेज लेख्न सजिलो भयो" }) {
+                                self.checkLayoutAndHelp()
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -673,6 +704,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 self.checks["live_suggestions_touch_keyboard_edge"] = abs(dockFrame.maxY - root.keyboardLayoutGuide.layoutFrame.minY) < 1
                 self.checks["live_document_above_keyboard"] = documentFrame.maxY <= dockFrame.minY
                 self.checks["live_document_centered"] = abs(documentFrame.midY - workspaceFrame.midY) < 1
+                self.checks["setup_banner_hidden_while_typing"] = self.view("keyboard-setup-banner")?.isHidden == true
                 self.finish()
             }
         }
