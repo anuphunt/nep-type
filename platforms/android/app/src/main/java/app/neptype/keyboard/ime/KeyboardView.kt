@@ -877,7 +877,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         return list
     }
 
-    private fun notifyAccessibilityChanged() {
+    fun notifyAccessibilityChanged() {
         if (isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
     }
 
@@ -903,17 +903,21 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             getLocationOnScreen(location)
             rect.offset(location[0], location[1])
             info.setBoundsInScreen(rect)
-            info.isEnabled = when (node) { is Node.KeyNode -> node.key.enabled; is Node.Bar -> node.enabled }
+            val enabled = when (node) { is Node.KeyNode -> node.key.enabled; is Node.Bar -> node.enabled }
+            info.isEnabled = enabled
             info.isVisibleToUser = true
-            info.isClickable = true
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            info.isClickable = enabled
+            if (enabled) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
             return info
         }
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
             if (virtualViewId == HOST_VIEW_ID) return performAccessibilityAction(action, arguments)
             if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
-            when (val node = nodes().getOrNull(virtualViewId) ?: return false) {
+            val node = nodes().getOrNull(virtualViewId) ?: return false
+            val enabled = when (node) { is Node.KeyNode -> node.key.enabled; is Node.Bar -> node.enabled }
+            if (!enabled) return false
+            when (node) {
                 is Node.Bar -> node.action()
                 is Node.KeyNode -> when (node.key.kind) {
                     Key.Kind.DELETE -> { listener?.onDeleteDown(); listener?.onDeleteUp(deletes = true) }
