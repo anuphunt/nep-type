@@ -227,6 +227,8 @@
     "setup_available_in_settings" : true,
     "setup_banner_hidden_while_typing" : true,
     "setup_banner_kept_after_closing" : true,
+    "setup_button_above_roman_box" : true,
+    "setup_button_small_with_full_touch_area" : true,
     "setup_can_be_dismissed" : true,
     "setup_cta_reachable_320x568" : true,
     "setup_cta_reachable_393x812" : true,

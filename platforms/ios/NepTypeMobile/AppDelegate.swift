@@ -76,8 +76,6 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private let keyboardSetup: KeyboardSetup
     private let setupLink = UIButton(type: .system)
     private let setupBanner = UIStackView()
-    private var scrollBelowBanner: NSLayoutConstraint?
-    private var scrollBelowToolbar: NSLayoutConstraint?
     private var copyPrompt: CopyPromptView?
     private weak var suggestionDock: UIView?
     private var shareButton: UIButton?
@@ -205,8 +203,6 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         setupBanner.distribution = .equalCentering
         setupBanner.axis = .vertical
         setupBanner.accessibilityIdentifier = "keyboard-setup-banner"
-        setupBanner.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(setupBanner)
         configure(input, editable: true)
         input.accessibilityLabel = "Roman input"
         input.accessibilityIdentifier = "roman-input"
@@ -313,10 +309,13 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let reportRow = row([UIView(), wrongWord], spacing: 0)
         wrongWord.heightAnchor.constraint(equalToConstant: 44).isActive = true
         (result as? UIStackView)?.addArrangedSubview(reportRow)
-        let content = UIStackView(arrangedSubviews: [source, result])
+        // The setup button sits right above the Roman box and is centred with the boxes.
+        let content = UIStackView(arrangedSubviews: [setupBanner, source, result])
         content.accessibilityIdentifier = "document-stack"
         content.axis = .vertical
         content.spacing = 12
+        // The button's 44-point touch area has 7 clear points below its 30-point pill.
+        content.setCustomSpacing(1, after: setupBanner)
         content.translatesAutoresizingMaskIntoConstraints = false
         let canvas = UIView()
         canvas.translatesAutoresizingMaskIntoConstraints = false
@@ -352,9 +351,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             candidateScroll.widthAnchor.constraint(lessThanOrEqualToConstant: 392), dockWidth,
             scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            setupBanner.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
-            setupBanner.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            setupBanner.widthAnchor.constraint(equalTo: toolbar.widthAnchor),
+            scroll.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
             setupLink.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             scroll.bottomAnchor.constraint(equalTo: dock.topAnchor),
             canvas.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
@@ -373,8 +370,6 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             content.topAnchor.constraint(greaterThanOrEqualTo: canvas.topAnchor, constant: 12),
             content.bottomAnchor.constraint(lessThanOrEqualTo: canvas.bottomAnchor, constant: -12)
         ])
-        scrollBelowBanner = scroll.topAnchor.constraint(equalTo: setupBanner.bottomAnchor)
-        scrollBelowToolbar = scroll.topAnchor.constraint(equalTo: toolbar.bottomAnchor)
         suggestionDock = dock
         updateSetupBanner()
         // Settings can also be opened from help, with no setup sheet to return to.
@@ -796,21 +791,29 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     }
     /// The banner names the next step and goes away once setup is finished. It steps
     /// aside while the pad is being typed in, so the text keeps its room above the keys.
+    /// It is a small, quiet pill: it stays on the pad until setup is done, so it must not
+    /// outweigh the boxes it sits above.
     private func updateSetupBanner() {
         let state = keyboardSetup.state
+        let title = state == .notOn ? "Turn on keyboard" : "Finish: choose NepType"
+        let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .medium), maximumPointSize: 19)
+        let text = NSMutableAttributedString(string: title + " ", attributes: [.font: font])
+        if let chevron = UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small)) {
+            text.append(NSAttributedString(attachment: NSTextAttachment(image: chevron.withTintColor(SetupStyle.ring, renderingMode: .alwaysOriginal))))
+        }
         var style = UIButton.Configuration.filled()
-        style.title = state == .notOn ? "Turn on keyboard" : "Finish: choose NepType"
-        style.image = UIImage(systemName: state == .notOn ? "keyboard" : "globe")
-        style.imagePadding = 8
+        style.attributedTitle = AttributedString(text)
+        style.image = UIImage(systemName: state == .notOn ? "keyboard" : "globe", withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small))
+        style.imagePadding = 6
+        style.contentInsets = NSDirectionalEdgeInsets(top: 13, leading: 12, bottom: 13, trailing: 12)
+        // The pill is drawn 7 points inside the 44-point touch area, top and bottom.
+        style.background.backgroundInsets = NSDirectionalEdgeInsets(top: 7, leading: 0, bottom: 7, trailing: 0)
         style.cornerStyle = .capsule
-        style.baseForegroundColor = .white
-        style.baseBackgroundColor = state == .notOn ? SetupStyle.blue : UIColor(red: 23/255, green: 56/255, blue: 110/255, alpha: 1)
+        style.baseForegroundColor = SetupStyle.ring
+        style.baseBackgroundColor = SetupStyle.tint
         setupLink.configuration = style
-        let finished = !keyboardSetup.showsBanner || input.isFirstResponder
-        setupBanner.isHidden = finished
-        scrollBelowBanner?.isActive = false
-        scrollBelowToolbar?.isActive = false
-        (finished ? scrollBelowToolbar : scrollBelowBanner)?.isActive = true
+        setupLink.accessibilityLabel = title
+        setupBanner.isHidden = !keyboardSetup.showsBanner || input.isFirstResponder
         if state != .notOn { hideCopyPrompt() }
     }
     private func showCopyPrompt() {

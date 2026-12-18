@@ -405,6 +405,18 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 self.controller.viewDidAppear(false)
                 self.checks["setup_only_once_across_controllers"] = self.controller.presentedViewController == nil
                 self.checks["setup_banner_kept_after_closing"] = self.view("keyboard-setup-banner")?.isHidden == false
+                let padRoot = self.controller.view!
+                padRoot.layoutIfNeeded()
+                if let link = self.button("keyboard-setup-link"), let roman = self.field("roman-input"), let stack = self.view("document-stack") {
+                    let linkFrame = link.convert(link.bounds, to: padRoot)
+                    let romanFrame = roman.convert(roman.bounds, to: padRoot)
+                    self.checks["setup_button_above_roman_box"] = link.isDescendant(of: stack) && linkFrame.maxY <= romanFrame.minY
+                        && romanFrame.minY - linkFrame.maxY < 60 && abs(linkFrame.midX - romanFrame.midX) < 1
+                    self.checks["setup_button_small_with_full_touch_area"] = linkFrame.height >= 44 && linkFrame.height < 50
+                        && link.configuration?.background.backgroundInsets.top == 7
+                } else {
+                    self.checks["setup_button_above_roman_box"] = false
+                }
                 self.button("typing-help")?.sendActions(for: .touchUpInside)
                 self.waitFor("settings_open_for_setup", { self.controller.presentedViewController?.viewIfLoaded?.window != nil }) {
                 let help = self.controller.presentedViewController!
