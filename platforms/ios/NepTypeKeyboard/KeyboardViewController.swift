@@ -49,7 +49,11 @@ private final class ProxyEditor: NepTypeDocumentEditing {
 /// down on a key never loses that key to a redraw.
 final class KeyboardViewController: UIInputViewController {
     private enum Shift { case automatic, on, off, locked }
-    private enum Page { case letters, symbols, moreSymbols }
+    private enum Page { case letters, symbols, moreSymbols, directPunctuation }
+    private struct DirectPage: Hashable {
+        let layout: NepaliKeyLayout
+        let layer: NepaliKeyLayout.Layer
+    }
 
     // MARK: Test hooks. Test hosts inject an editor without enabling an IME.
     var testEditor: NepTypeDocumentEditing?
@@ -109,6 +113,27 @@ final class KeyboardViewController: UIInputViewController {
     private var shift = Shift.automatic
     private var lastShiftTap: TimeInterval = 0
     private var page = Page.letters
+    static let nepaliLayoutKey = "neptype.keyboard.nepaliLayout"
+    static var savedNepaliLayout: NepaliKeyLayout {
+        UserDefaults.standard.string(forKey: nepaliLayoutKey).flatMap(NepaliKeyLayout.init(rawValue:)) ?? .roman
+    }
+    private var nepaliLayout = KeyboardViewController.savedNepaliLayout
+    private var directLayout: NepaliKeyLayout? {
+        // Don't read session here: it waits for pending Roman conversions.
+        guard nepaliLayout != .roman, convertedSession.language != .english, !literalField else { return nil }
+        return nepaliLayout
+    }
+    private var directPage: DirectPage? {
+        guard let layout = directLayout else { return nil }
+        switch page {
+        case .letters: return DirectPage(layout: layout, layer: uppercase ? .shifted : .letters)
+        case .symbols: return DirectPage(layout: layout, layer: .symbols)
+        case .directPunctuation: return DirectPage(layout: layout, layer: .supplemental)
+        case .moreSymbols: return nil
+        }
+    }
+    private var directRows: [DirectPage: [[NativeKeyButton]]] = [:]
+    private var shownDirectPage: DirectPage?
     private var orderedCandidates: [String] = []
     /// Whole words for the unfinished letters. Only a tap writes one, never Space.
     private var completions: [String] = []
@@ -246,6 +271,7 @@ final class KeyboardViewController: UIInputViewController {
     private var pages: [Page: [[NativeKeyButton]]] = [:]
     private var bottomRow: [NativeKeyButton] = []
     private var bottomRowHasGlobe: Bool?
+    private lazy var directStopButton = key("।", label: "।", kind: .character, action: #selector(typeDirectStop(_:)))
     private var shownPage: Page?
     private var shownUppercase: Bool?
     private var numbersButton: NativeKeyButton!
@@ -361,7 +387,7 @@ final class KeyboardViewController: UIInputViewController {
     /// The word typed so far, for settling taps between two letter keys. Nil off the letter page
     /// and in literal fields, where taps go to the nearest key.
     private var letterContext: Substring? {
-        guard shownPage == .letters, !literalField else { return nil }
+        guard shownPage == .letters, directLayout == nil, !literalField else { return nil }
         if !pendingLetters.isEmpty { return Substring(shownText) }
         if session.isComposing { return Substring(session.romanBeforeCaret) }
         let before = editor.contextBefore ?? ""
@@ -396,7 +422,8 @@ final class KeyboardViewController: UIInputViewController {
         case .off: return false
         case .automatic: break
         }
-        guard !isComposing, let context = editor.contextBefore else { return false }
+        // Devanagari Shift shows a second set of letters, not uppercase.
+        guard directLayout == nil, !isComposing, let context = editor.contextBefore else { return false }
         switch testAutoCapitalization ?? textDocumentProxy.autocapitalizationType {
         case .allCharacters: return true
         case .words: return context.isEmpty || context.last?.isWhitespace == true
@@ -623,6 +650,7 @@ final class KeyboardViewController: UIInputViewController {
         grid.onCursorMove = { [weak self] in self?.queueCursor(letters: $0, lines: $1) }
         grid.onCursorEnd = { [weak self] in self?.endCursor() }
         grid.letterContext = { [weak self] in self?.letterContext }
+        grid.onDirectAlternate = { [weak self] key, value in self?.typeDirectAlternate(value, from: key) }
         pages = [
             .letters: buildRows(.letters, ["qwertyuiop", "asdfghjkl", "zxcvbnm"]),
             .symbols: buildRows(.symbols, ["1234567890", "-/:;()$&@\"", ".,?!'"]),
@@ -641,11 +669,18 @@ final class KeyboardViewController: UIInputViewController {
     static func letterLift(uppercase: Bool) -> CGFloat { uppercase ? 1 : 2 }
 
     private func buildRows(_ page: Page, _ rows: [String]) -> [[NativeKeyButton]] {
+        buildRows(page, rows.map { $0.map(String.init) }, direct: false)
+    }
+
+    private func buildRows(_ page: Page, _ rows: [[String]], direct: Bool) -> [[NativeKeyButton]] {
         rows.enumerated().map { index, characters in
             var buttons = characters.map { character -> NativeKeyButton in
-                let button = key(String(character), label: String(character), kind: .character, action: #selector(typeKey(_:)))
-                button.titleLabel?.font = .systemFont(ofSize: page == .letters ? Self.letterSize(uppercase: false) : 20)
-                if page == .letters { button.titleLift = Self.letterLift(uppercase: false) }
+                let title = direct ? NepaliKeyLayout.keycap(for: character) : character
+                let label = character == "\u{200D}" ? "Zero-width joiner" : character == "\u{200C}" ? "Zero-width non-joiner" : title
+                let button = key(title, label: label, kind: .character, action: #selector(typeKey(_:)))
+                if direct { button.directText = character }
+                button.titleLabel?.font = .systemFont(ofSize: page == .letters ? (direct ? 22 : Self.letterSize(uppercase: false)) : 20)
+                if page == .letters, !direct { button.titleLift = Self.letterLift(uppercase: false) }
                 return button
             }
             guard index == 2 else { return buttons }
@@ -655,11 +690,15 @@ final class KeyboardViewController: UIInputViewController {
                 leading = key("", label: "Shift", kind: .immediate, action: #selector(toggleShift(_:)))
                 leading.setPreferredSymbolConfiguration(.init(pointSize: 19, weight: .regular), forImageIn: .normal)
                 leading.accessibilityHint = "Capitalizes the next letter. Double tap for caps lock."
-                shiftButton = leading
+                if direct {
+                    leading.accessibilityHint = "Shows alternate Nepali letters. Double tap to lock."
+                } else {
+                    shiftButton = leading
+                }
             case .symbols:
                 leading = key("#+=", label: "More symbols", kind: .immediate, action: #selector(showMoreSymbols(_:)))
                 leading.titleLabel?.font = .systemFont(ofSize: 16)
-            case .moreSymbols:
+            case .moreSymbols, .directPunctuation:
                 leading = key("123", label: "Basic symbols", kind: .immediate, action: #selector(showBasicSymbols(_:)))
                 leading.titleLabel?.font = .systemFont(ofSize: 16)
             }
@@ -761,11 +800,14 @@ final class KeyboardViewController: UIInputViewController {
     private func updateKeyboard() {
         guard viewsReady else { return }
         let literal = literalField
-        if literal { hideEmoji(); hideSettings(); hideReport() }
+        if literal {
+            if page == .directPunctuation { page = .symbols }
+            hideEmoji(); hideSettings(); hideReport()
+        }
         if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
         // While letters are being converted the bar waits; `showConversion` brings it up to date.
         if pendingLetters.isEmpty || literal { updateBar(literal: literal) }
-        if page == .symbols {
+        if page == .symbols, directPage == nil {
             let digits = Array(activeDigitKeys())
             // The row reads 1 2 … 9 0, as on the system keyboard.
             for (index, button) in digitButtons.enumerated() {
@@ -778,7 +820,7 @@ final class KeyboardViewController: UIInputViewController {
         updatePage()
         updateCase()
         let language = convertedSession.language // a letter never changes it
-        let indicator = literal || language == .english ? "EN" : language == .allNepali ? "ने" : "ने+EN"
+        let indicator = literal || language == .english ? "EN" : (directLayout != nil || language == .allNepali) ? "ने" : "ने+EN"
         if spaceIndicator.text != indicator { spaceIndicator.text = indicator }
         if modeChip.currentTitle != indicator {
             modeChip.setTitle(indicator, for: .normal)
@@ -791,12 +833,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateBar(literal: Bool) {
-        updateCaretWord(literal: literal)
-        updateFullStopChoices(literal: literal)
-        updateEnglishWord(literal: literal)
-        let undo = tappedAtCaret(literal: literal)
+        let hideSuggestions = literal || directLayout != nil
+        updateCaretWord(literal: hideSuggestions)
+        updateFullStopChoices(literal: hideSuggestions)
+        updateEnglishWord(literal: hideSuggestions)
+        let undo = tappedAtCaret(literal: hideSuggestions)
         let english = englishPage()
-        var values = literal ? [] : session.isComposing ? displayedCandidates() : fullStopChoices.isEmpty ? caretPage() : fullStopChoices
+        var values = hideSuggestions ? [] : session.isComposing ? displayedCandidates() : fullStopChoices.isEmpty ? caretPage() : fullStopChoices
         if values.isEmpty { values = english }
         if values.isEmpty, let undo { values = [undo.value, undo.typed] }
         let shownEnglish = english.isEmpty ? nil : englishWord?.word
@@ -838,7 +881,10 @@ final class KeyboardViewController: UIInputViewController {
         // Password, email, link and number fields always type plain letters.
         if settingsButton.isHidden != (literal || !idle) { settingsButton.isHidden = literal || !idle }
         updateAllSuggestions(literal: literal)
-        let mode = literal ? "English" : Self.modeName(session.language)
+        let mode = literal ? "English" : directLayout?.title ?? Self.modeName(session.language)
+        modeButton.accessibilityHint = directLayout == nil && nepaliLayout == .roman
+            ? "Steps through Nepali + EN, All Nepali and English."
+            : "Switches between the chosen Nepali layout and English."
         if modeButton.currentTitle != mode {
             modeButton.setTitle(mode, for: .normal)
             modeButton.accessibilityValue = mode
@@ -854,24 +900,70 @@ final class KeyboardViewController: UIInputViewController {
             buildBottomRow(globe: needsInputModeSwitchKey)
             shownPage = nil
         }
-        guard shownPage != page, let rows = pages[page] else { return }
-        shownPage = page
+        let direct = directPage
+        if page == .moreSymbols, let moreKey = pages[.moreSymbols]?[2].first {
+            let title = directLayout == nil ? "123" : ".,?"
+            if moreKey.currentTitle != title {
+                moreKey.setTitle(title, for: .normal)
+                moreKey.accessibilityLabel = directLayout == nil ? "Basic symbols" : "Punctuation"
+            }
+        }
         let letters = page == .letters
-        numbersButton.setTitle(letters ? "123" : "ABC", for: .normal)
-        numbersButton.accessibilityLabel = letters ? "Numbers and symbols" : "Letters"
-        grid.show(rows: rows, bottom: bottomRow)
+        let numbersTitle = directLayout == nil
+            ? (letters ? "123" : "ABC") : (letters ? "?१२३" : "कखग")
+        if numbersButton.currentTitle != numbersTitle {
+            numbersButton.setTitle(numbersTitle, for: .normal)
+            numbersButton.accessibilityLabel = letters ? "Numbers and symbols" : "Letters"
+        }
+        guard shownPage != page || shownDirectPage != direct, let rows = keyRows(for: direct) else { return }
+        shownPage = page
+        shownDirectPage = direct
+        let hasDirectStop = directLayout != nil
+        var bottom = bottomRow
+        if hasDirectStop {
+            let stop = letters ? "।" : "."
+            directStopButton.setTitle(stop, for: .normal)
+            directStopButton.accessibilityLabel = stop
+            bottom.insert(directStopButton, at: bottom.count - 1)
+        }
+        grid.show(rows: rows, bottom: bottom, directColumns: letters && direct != nil ? 11 : 10,
+                  resolvesReplacedKeys: direct != nil, hasDirectStop: hasDirectStop)
+    }
+
+    private func keyRows(for direct: DirectPage?) -> [[NativeKeyButton]]? {
+        guard let direct else { return pages[page] }
+        if let cached = directRows[direct] { return cached }
+        let rows = buildRows(page, direct.layout.rows(for: direct.layer), direct: true)
+        for (row, buttons) in rows.enumerated() {
+            let letters = buttons.filter { $0.directText != nil }
+            for (column, button) in letters.enumerated() {
+                let values = direct.layout.alternates(for: direct.layer, row: row, column: column)
+                guard !values.isEmpty else { continue }
+                button.directAlternates = values
+                button.accessibilityHint = "Hold for alternate characters."
+                button.accessibilityCustomActions = values.map { value in
+                    UIAccessibilityCustomAction(name: NepaliKeyLayout.accessibilityName(for: value)) { [weak self, weak button] _ in
+                        guard let self, let button else { return false }
+                        return self.typeDirectAlternate(value, from: button)
+                    }
+                }
+            }
+        }
+        directRows[direct] = rows
+        return rows
     }
 
     private func updateCase() {
         guard page == .letters else { return }
         let upper = uppercase
         let symbol = shift == .locked ? "capslock.fill" : (upper ? "shift.fill" : "shift")
-        if shiftButton?.accessibilityIdentifier != symbol {
-            shiftButton?.accessibilityIdentifier = symbol
-            shiftButton?.setImage(UIImage(systemName: symbol), for: .normal)
-            shiftButton?.accessibilityValue = shift == .locked ? "Caps lock" : (upper ? "On" : "Off")
+        let shiftKey = shownDirectPage.flatMap { directRows[$0]?[2].first } ?? shiftButton
+        if shiftKey?.accessibilityIdentifier != symbol {
+            shiftKey?.accessibilityIdentifier = symbol
+            shiftKey?.setImage(UIImage(systemName: symbol), for: .normal)
+            shiftKey?.accessibilityValue = shift == .locked ? (directLayout == nil ? "Caps lock" : "Alternate letters locked") : (upper ? "On" : "Off")
         }
-        guard shownUppercase != upper else { return }
+        guard directLayout == nil, shownUppercase != upper else { return }
         shownUppercase = upper
         for button in (pages[.letters] ?? []).joined() where button.kind == .character {
             guard let title = button.currentTitle else { continue }
@@ -891,10 +983,11 @@ final class KeyboardViewController: UIInputViewController {
         hideAllSuggestions()
         grid.cancelTouches()
         let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
-                                  nepaliDigits: Self.nepaliDigits(.allNepali))
+                                  nepaliDigits: Self.nepaliDigits(.allNepali), nepaliLayout: nepaliLayout)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
         panel.onLanguage = { [weak self] in self?.setLanguage($0); self?.hideSettings() }
+        panel.onNepaliLayout = { [weak self] in self?.setNepaliLayout($0) }
         panel.onHaptics = { [weak self] on in
             guard let self else { return }
             (self.testKeyTapSettings ?? KeyTapSettings()).isEnabled = on
@@ -1225,6 +1318,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func choose(_ value: String) {
+        guard directLayout == nil else { return }
         guard !replacingWord else { return }
         hideAllSuggestions()
         if !session.isComposing, fullStopChoices.contains(value) { replaceFullStop(with: value); return }
@@ -1359,7 +1453,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Everything the bar could show for the word being typed or the word at the caret.
     private func allSuggestions(literal: Bool) -> (values: [String], selected: String, original: String)? {
-        guard !literal else { return nil }
+        guard !literal, directLayout == nil else { return nil }
         if session.isComposing { return ([session.roman] + alternatives + completions, acceptedText, session.roman) }
         if let englishWord, !englishWord.suggestions.isEmpty { return ([englishWord.word] + englishWord.suggestions, englishWord.word, englishWord.word) }
         guard let caretWord else { return nil }
@@ -1856,17 +1950,38 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - Keys
 
+    @objc private func typeDirectStop(_ sender: NativeKeyButton) {
+        guard directLayout != nil, sender.superview === grid, let value = sender.currentTitle else { return }
+        type(value)
+    }
+
     @objc private func typeKey(_ sender: NativeKeyButton) {
+        if sender.directText != nil {
+            guard directPage != nil, shownDirectPage == directPage, sender.superview === grid else { return }
+        } else if directPage != nil {
+            return
+        }
         // Digit keys type their 0–9 even while they show ०–९; the engine localizes it.
         if let index = digitButtons.firstIndex(where: { $0 === sender }).map({ Self.digit(atKey: $0 - digitButtons.startIndex) }) {
             type(String(index), digitIndex: index)
             return
         }
-        guard let title = sender.currentTitle else { return }
-        type(title)
+        guard let text = sender.directText ?? sender.currentTitle else { return }
+        type(text)
     }
+    @discardableResult
+    private func typeDirectAlternate(_ value: String, from key: NativeKeyButton) -> Bool {
+        guard directPage != nil, shownDirectPage == directPage, key.superview === grid,
+              key.directAlternates.contains(value) else { return false }
+        type(value)
+        return true
+    }
+
     /// The digit keys on the symbols page, in their order on screen: 1 2 … 9 0.
-    private var digitButtons: ArraySlice<NativeKeyButton> { pages[.symbols]?.first?.prefix(10) ?? [] }
+    private var digitButtons: ArraySlice<NativeKeyButton> {
+        guard page == .symbols, directPage == nil else { return [] }
+        return pages[.symbols]?.first?.prefix(10) ?? []
+    }
     /// The digit the key at `position` in that row types.
     static func digit(atKey position: Int) -> Int { (position + 1) % 10 }
     /// What the digit keys type here: 0–9 in literal fields, English or with the setting off.
@@ -1876,8 +1991,12 @@ final class KeyboardViewController: UIInputViewController {
         return session.digitKeys(before: before, clippedBefore: before.count >= 129, enabled: Self.savedNepaliDigits)
     }
     private func type(_ title: String, asNewWord: Bool = false, digitIndex: Int? = nil) {
-        if holdsKey({ [weak self] in self?.type(title, digitIndex: digitIndex) }) { return }
+        if holdsKey({ [weak self] in self?.type(title, asNewWord: asNewWord, digitIndex: digitIndex) }) { return }
         keyboardDays?.note()
+        if directLayout != nil {
+            typeDirect(title)
+            return
+        }
         confirmOwnership()
         var value = title
         let localizeDigit = digitIndex.map { Array(activeDigitKeys())[$0] != Character(value) } ?? false
@@ -1920,6 +2039,16 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             commitAccepted(adding: value, keepContext: false)
         }
+        if shift != .locked { shift = .automatic }
+        lastShiftTap = 0
+        updateKeyboard()
+    }
+
+    /// These keys already contain the final text, so never start a Roman composition.
+    private func typeDirect(_ text: String) {
+        automaticSpace = false
+        lastSpaceTap = 0
+        edit { editor.insertText(text) }
         if shift != .locked { shift = .automatic }
         lastShiftTap = 0
         updateKeyboard()
@@ -2001,17 +2130,40 @@ final class KeyboardViewController: UIInputViewController {
     }
     @objc private func toggleSymbols(_ sender: UIButton) { page = page == .letters ? .symbols : .letters; shift = .automatic; updateKeyboard() }
     @objc private func showMoreSymbols(_ sender: UIButton) { page = .moreSymbols; updateKeyboard() }
-    @objc private func showBasicSymbols(_ sender: UIButton) { page = .symbols; updateKeyboard() }
+    @objc private func showBasicSymbols(_ sender: UIButton) {
+        page = page == .moreSymbols && directLayout != nil ? .directPunctuation : .symbols
+        updateKeyboard()
+    }
 
     /// The mode name in the bar steps through Nepali + EN, All Nepali and English, then back.
     @objc private func changeMode(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.changeMode(sender) }) { return }
+        if nepaliLayout != .roman {
+            setLanguage(session.language == .english ? Self.savedNepaliMode : .english)
+            return
+        }
         switch session.language {
         case .nepali: setLanguage(.allNepali)
         case .allNepali: setLanguage(.english)
         case .english: setLanguage(.nepali)
         }
     }
+    private func setNepaliLayout(_ layout: NepaliKeyLayout) {
+        guard !literalField, layout != nepaliLayout else { return }
+        commitAccepted(keepContext: false)
+        forgetComposition()
+        tapped = nil
+        grid.cancelTouches()
+        page = .letters
+        shift = .automatic
+        lastShiftTap = 0
+        lastSpaceTap = 0
+        nepaliLayout = layout
+        UserDefaults.standard.set(layout.rawValue, forKey: Self.nepaliLayoutKey)
+        updateKeyboard()
+        announce(layout.title)
+    }
+
     /// Picks a typing mode and keeps it across apps and keyboard reloads.
     private func setLanguage(_ mode: TypingLanguage) {
         guard !literalField else { return }
@@ -2019,9 +2171,17 @@ final class KeyboardViewController: UIInputViewController {
         tapped = nil
         if mode != .english { UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey) }
         chooseLanguage(mode)
+        if nepaliLayout != .roman {
+            grid.cancelTouches()
+            page = .letters
+            shift = .automatic
+            lastShiftTap = 0
+            lastSpaceTap = 0
+        }
         updateKeyboard()
-        showModeNotice(Self.modeName(mode))
-        announce(Self.modeName(mode))
+        let title = directLayout?.title ?? Self.modeName(mode)
+        showModeNotice(title)
+        announce(title)
     }
     private func announce(_ text: String) {
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: text) }
@@ -2157,6 +2317,8 @@ enum KeyboardColors {
 private class NativeKeyButton: UIButton {
     enum Kind { case character, command, space, immediate, delete, system }
     var kind = Kind.command
+    var directText: String?
+    var directAlternates: [String] = []
     var typesOnRelease: Bool { kind == .character || kind == .command || kind == .space }
     /// The a-z letter this key types, if any.
     var letter: Character? {
@@ -2247,20 +2409,32 @@ private final class KeyGridView: UIView {
     var topInset: CGFloat = 8 { didSet { setNeedsLayout() } }
     var bottomInset: CGFloat = 0 { didSet { setNeedsLayout() } }
     private var rows: [[NativeKeyButton]] = []
+    private var resolvesReplacedKeys = false
+    private var columns = 10
+    private var hasDirectStop = false
     /// Asked on each tap; see KeyboardViewController.letterContext.
     var letterContext: () -> Substring? = { nil }
     private var targets: [NativeKeyButton] = []
     private var targetKeys: [KeyDecoder.Key] = []
     private var active: [UITouch: NativeKeyButton] = [:]
     private let popup = KeyPopup()
+    private let alternatePopup = DirectAlternatePopup()
+    private var alternateTimer: Timer?
+    private weak var alternateTouch: UITouch?
+    var onDirectAlternate: (NativeKeyButton, String) -> Void = { _, _ in }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
+        alternatePopup.isHidden = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func show(rows keys: [[NativeKeyButton]], bottom: [NativeKeyButton]) {
+    func show(rows keys: [[NativeKeyButton]], bottom: [NativeKeyButton], directColumns: Int,
+              resolvesReplacedKeys: Bool, hasDirectStop: Bool) {
+        self.resolvesReplacedKeys = resolvesReplacedKeys
+        columns = directColumns
+        self.hasDirectStop = hasDirectStop
         // A finger on the page key is still down while its page is replaced.
         let next = keys + [bottom]
         let nextKeys = Set(next.joined().map(ObjectIdentifier.init))
@@ -2281,7 +2455,7 @@ private final class KeyGridView: UIView {
         guard !rows.isEmpty else { return }
         let inset: CGFloat = 6.5, gap: CGFloat = 6
         let width = bounds.width - 2 * inset
-        let keyWidth = max(1, (width - 9 * gap) / 10)
+        let keyWidth = max(1, (width - CGFloat(columns - 1) * gap) / CGFloat(columns))
         let height = max(1, (bounds.height - topInset - bottomInset - rowSpacing * CGFloat(rows.count - 1)) / CGFloat(rows.count))
         for (index, buttons) in rows.enumerated() {
             let y = topInset + CGFloat(index) * (height + rowSpacing)
@@ -2292,13 +2466,29 @@ private final class KeyGridView: UIView {
             switch index {
             case rows.count - 1:
                 // Page, globe (older iPhones) and emoji keys share the left side.
-                let leading = buttons.dropLast(2)
+                let trailing = hasDirectStop ? 3 : 2
+                let leading = buttons.dropLast(trailing)
                 let small = (width * 0.25 - gap) / 2
                 let end = leading.count > 2 ? width * 0.2 : width * 0.24
                 for (offset, button) in leading.enumerated() { place(button, CGFloat(offset) * (small + gap), small) }
                 let spaceStart = CGFloat(leading.count) * (small + gap)
                 place(last, width - end, end)
-                place(buttons[buttons.count - 2], spaceStart, width - end - gap - spaceStart)
+                let spaceEnd = width - end - gap
+                if hasDirectStop { place(buttons[buttons.count - 2], spaceEnd - small, small) }
+                let stopWidth = hasDirectStop ? small + gap : 0
+                place(buttons[buttons.count - trailing], spaceStart, spaceEnd - stopWidth - spaceStart)
+            case 2 where resolvesReplacedKeys:
+                // Like Gboard, the shorter third row reserves wider edge controls.
+                let middle = buttons.dropFirst().dropLast()
+                let middleWidth = width * min(0.78, CGFloat(middle.count) * 0.086)
+                let middleStart = (width - middleWidth) / 2
+                let each = (middleWidth - CGFloat(middle.count - 1) * gap) / CGFloat(middle.count)
+                let function = max(1, middleStart - gap)
+                place(first, 0, function)
+                place(last, width - function, function)
+                for (offset, button) in middle.enumerated() {
+                    place(button, middleStart + CGFloat(offset) * (each + gap), each)
+                }
             case 2:
                 let function = keyWidth * 1.35
                 place(first, 0, function)
@@ -2351,14 +2541,22 @@ private final class KeyGridView: UIView {
     func cancelTouches() { for touch in Array(active.keys) { release(touch) } }
 
     private func began(_ touch: UITouch, at point: CGPoint) {
-        guard cursorTouch == nil, let key = intendedKey(at: point), key.isEnabled else { return }
+        guard cursorTouch == nil, let firstKey = intendedKey(at: point), firstKey.isEnabled else { return }
+        let startedOnDirectPage = resolvesReplacedKeys
         // Fast typing overlaps fingers: finish the earlier key first, in order.
         for earlier in active.filter({ $0.value.typesOnRelease }).keys { ended(earlier) }
+        // A one-shot Devanagari Shift can replace the grid as that key finishes.
+        // Roman symbols still belong to their original touch even if Space changes the page.
+        let key = startedOnDirectPage && resolvesReplacedKeys && firstKey.superview !== self
+            ? intendedKey(at: point) : firstKey
+        guard let key, key.isEnabled else { return }
         active[touch] = key
         key.isHighlighted = true
         onPress()
         switch key.kind {
-        case .character: showPopup(key)
+        case .character:
+            showPopup(key)
+            waitForAlternates(touch, key: key)
         case .delete: onDeleteDown()
         case .immediate: key.sendActions(for: .touchUpInside)
         case .space: waitForCursorHold(touch, at: point)
@@ -2368,18 +2566,29 @@ private final class KeyGridView: UIView {
 
     private func moved(_ touch: UITouch, to point: CGPoint) {
         if cursorTouch === touch { moveCursor(to: point); return }
+        if alternateTouch === touch, !alternatePopup.isHidden {
+            alternatePopup.move(to: convert(point, to: alternatePopup))
+            return
+        }
         guard let key = active[touch], key.kind == .character, distance(key.frame, point) > 64,
               let next = nearestKey(to: point), next !== key, next.kind == .character else { return }
         key.isHighlighted = false
         next.isHighlighted = true
         active[touch] = next
         showPopup(next)
+        waitForAlternates(touch, key: next)
     }
 
     private func ended(_ touch: UITouch) {
         guard let key = active[touch] else { return }
         let movedCursor = cursorTouch === touch
+        let choosingAlternate = alternateTouch === touch && !alternatePopup.isHidden
+        let alternate = alternatePopup.selectedValue
         release(touch)
+        if choosingAlternate {
+            if let alternate { onDirectAlternate(key, alternate) }
+            return
+        }
         if movedCursor { return }
         if key.typesOnRelease { key.sendActions(for: .touchUpInside) }
     }
@@ -2389,7 +2598,28 @@ private final class KeyGridView: UIView {
         key.isHighlighted = false
         if key.kind == .delete { onDeleteUp() }
         if key.kind == .space { endCursorHold(touch) }
+        if alternateTouch === touch {
+            alternateTimer?.invalidate()
+            alternateTimer = nil
+            alternateTouch = nil
+            alternatePopup.isHidden = true
+        }
         if popup.key === key { popup.hide() }
+    }
+
+    private func waitForAlternates(_ touch: UITouch, key: NativeKeyButton) {
+        alternateTimer?.invalidate()
+        alternateTouch = nil
+        guard !key.directAlternates.isEmpty else { return }
+        alternateTouch = touch
+        let timer = Timer(timeInterval: 0.4, repeats: false) { [weak self, weak touch, weak key] _ in
+            guard let self, let touch, let key, let container = self.popupContainer,
+                  self.active[touch] === key, key.superview === self else { return }
+            self.popup.hide()
+            self.alternatePopup.show(key.directAlternates, above: key, in: container)
+        }
+        alternateTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     // MARK: Hold Space to move the cursor
@@ -2420,6 +2650,62 @@ private final class KeyGridView: UIView {
     private func showPopup(_ key: NativeKeyButton) {
         guard let popupContainer, showsPreview, UIDevice.current.userInterfaceIdiom == .phone else { return }
         popup.show(for: key, in: popupContainer)
+    }
+}
+
+/// Direct layouts only. The key grid still owns the finger until release.
+private final class DirectAlternatePopup: UIStackView {
+    private var choices: [String] = []
+    private var selection: Int?
+    private var bottomOfOrigin: CGFloat = 0
+    var selectedValue: String? { selection.map { choices[$0] } }
+
+    func show(_ values: [String], above key: UIButton, in container: UIView) {
+        for view in arrangedSubviews { removeArrangedSubview(view); view.removeFromSuperview() }
+        distribution = .fillEqually
+        backgroundColor = KeyboardColors.popup
+        layer.cornerRadius = 9
+        layer.masksToBounds = true
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        accessibilityIdentifier = "direct-alternates-popup"
+        if superview !== container { container.addSubview(self) }
+        container.bringSubviewToFront(self)
+        let anchor = key.convert(key.bounds, to: container)
+        let width = min(CGFloat(values.count) * max(34, anchor.width), container.bounds.width - 4)
+        let halfCell = width / CGFloat(values.count) / 2
+        let opensLeft = anchor.midX - halfCell + width > container.bounds.width - 2
+        choices = opensLeft ? Array(values.reversed()) : values
+        let start = opensLeft ? anchor.midX + halfCell - width : anchor.midX - halfCell
+        let x = min(max(2, start), container.bounds.width - width - 2)
+        frame = CGRect(x: x, y: max(0, anchor.minY - 46), width: width, height: 42)
+        bottomOfOrigin = anchor.maxY - frame.minY
+        for value in choices {
+            let label = UILabel()
+            label.font = .systemFont(ofSize: 18)
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.6
+            label.text = NepaliKeyLayout.keycap(for: value)
+            label.textAlignment = .center
+            label.textColor = KeyboardColors.text
+            addArrangedSubview(label)
+        }
+        isHidden = false
+        select(opensLeft ? choices.count - 1 : 0)
+    }
+
+    func move(to point: CGPoint) {
+        guard point.y >= -24, point.y <= bottomOfOrigin + 8, point.x >= -8,
+              point.x <= bounds.width + 8, bounds.width > 0 else { select(nil); return }
+        let index = Int(point.x / (bounds.width / CGFloat(choices.count)))
+        select(max(0, min(choices.count - 1, index)))
+    }
+
+    private func select(_ index: Int?) {
+        selection = index
+        for (offset, label) in arrangedSubviews.enumerated() {
+            label.backgroundColor = offset == index ? KeyboardColors.selectedPrediction : .clear
+        }
     }
 }
 
