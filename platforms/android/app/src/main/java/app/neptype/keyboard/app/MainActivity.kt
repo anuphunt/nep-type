@@ -123,7 +123,13 @@ class MainActivity : Activity() {
         ready = true
         applyFonts()
         refresh()
-        if (!prefs.getBoolean(SETUP_PRESENTED, false)) root.post { showKeyboardSetup() }
+        if (!prefs.getBoolean(SETUP_PRESENTED, false)) {
+            // Everyone sees the whole guide once, from its first page, whether or not the keyboard is on.
+            root.post { showKeyboardSetup(startPage = 1) }
+        } else if (savedInstanceState == null && keyboardSetup.claimTips()) {
+            // Left the guide early and turned the keyboard on since: the pages on using it, once.
+            root.post { showKeyboardSetup(startPage = 3) }
+        }
     }
 
     override fun onStart() {
@@ -666,7 +672,7 @@ class MainActivity : Activity() {
 
     // MARK: Keyboard setup
 
-    private fun showKeyboardSetup() {
+    private fun showKeyboardSetup(startPage: Int = 0) {
         stillWorking()
         blockReviewThisVisit()
         hideKeyboard()
@@ -675,7 +681,7 @@ class MainActivity : Activity() {
         prefs.edit().putBoolean(SETUP_PRESENTED, true).apply()
         analytics.capture(Analytics.Event.SETUP_GUIDE_OPENED)
         @Suppress("DEPRECATION")
-        startActivityForResult(Intent(this, SetupActivity::class.java), REQUEST_SETUP)
+        startActivityForResult(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.START_PAGE, startPage), REQUEST_SETUP)
     }
 
     /** The banner names the next step and goes away once setup is finished. */
@@ -745,7 +751,8 @@ class MainActivity : Activity() {
 
     companion object {
         const val TEXT_SIZE = "neptype.padTextSize"
-        private const val SETUP_PRESENTED = "neptype.keyboardSetupPresented.v1"
+        /** A new key for the six-page guide, so people updating from the older one see it once too. */
+        private const val SETUP_PRESENTED = "neptype.keyboardSetupPresented.v2"
         private const val REVIEW_MOMENT = "reviewMoment"
         private const val REVIEW_DELAY = 2_000L
         private const val REQUEST_SETUP = 1

@@ -1,6 +1,5 @@
 package app.neptype.keyboard.app
 
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -21,7 +20,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.view.animation.OvershootInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -46,19 +44,22 @@ import app.neptype.keyboard.ui.semibold
 import app.neptype.keyboard.ui.spacer
 
 /**
- * One guided screen: turn it on, come back, switch to it, then type one word.
- * Android owns keyboard installation and selection; this only opens its
- * settings and picker, and never on its own.
+ * The first-run guide, six pages: turn the keyboard on, switch to it, then four
+ * short pages on how to use it. Android owns keyboard installation and
+ * selection; this only opens its settings and picker, and never on its own.
  */
 class SetupActivity : Activity() {
-    /** PICK: on, but another keyboard is in use. PRACTICE only while NepType is in use. */
-    enum class Stage { INVITE, NOT_SEEN, PICK, PRACTICE, DONE }
+    /** NOT_SEEN is page 1 again, after Settings did not turn the keyboard on. */
+    enum class Stage(val page: Int) { INVITE(1), NOT_SEEN(1), PRACTICE(2), MODES(3), CHOICES(4), REPORT(5), PRIVACY(6) }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var setup: KeyboardSetup
     private lateinit var scroll: ScrollView
     private lateinit var content: LinearLayout
     private lateinit var footer: LinearLayout
+    private lateinit var back: View
+    private lateinit var forward: View
+    private lateinit var progress: LinearLayout
     private var stage = Stage.INVITE
     private var awaitingReturn = false
     private var showsLongPath = false
@@ -66,6 +67,8 @@ class SetupActivity : Activity() {
     private var practiceField: EditText? = null
     private var practiceHint: TextView? = null
     private var practiceLogged = false
+    /** Whether page 2 was drawn with NepType as the keyboard in use. */
+    private var shownSelected = false
     /** The picker, the globe key and Settings can all change the keyboard in use. */
     private val keyboardObserver = object : ContentObserver(main) {
         override fun onChange(selfChange: Boolean) = followKeyboard()
@@ -79,9 +82,28 @@ class SetupActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(Graphite.background) }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(column)
-        val close = iconButton(R.drawable.ic_close, "Close") { finish() }
+        back = iconButton(R.drawable.ic_chevron_right, "Back", Graphite.ink) { goBack() }.apply { scaleX = -1f }
+        forward = iconButton(R.drawable.ic_chevron_right, "Next", Graphite.ink) { goForward() }
+        progress = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            for (part in 0 until PAGES) {
+                addView(View(context), LinearLayout.LayoutParams(0, dp(6), 1f).apply { marginStart = if (part == 0) 0 else dp(6) })
+            }
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(back, LinearLayout.LayoutParams(dp(40), dp(44)))
+            addView(progress, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(forward, LinearLayout.LayoutParams(dp(40), dp(44)))
+        }
         column.addView(FrameLayout(this).apply {
-            addView(close, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.END).apply { setMargins(0, dp(8), dp(12), 0) })
+            addView(MaxWidthFrame(context, dp(500)).apply { addView(header) },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL).apply {
+                    setMargins(dp(8), dp(6), dp(8), dp(4))
+                })
         })
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll = ScrollView(this).apply {
@@ -103,7 +125,12 @@ class SetupActivity : Activity() {
         })
         edgeToEdge(root)
         setContentView(root)
-        show(if (setup.state == KeyboardSetup.State.NOT_ON) Stage.INVITE else pickOrPractice())
+        // Starts on the page asked for, or where this person's setup stands.
+        show(when (intent.getIntExtra(START_PAGE, 0)) {
+            1 -> Stage.INVITE
+            3 -> Stage.MODES
+            else -> if (setup.state == KeyboardSetup.State.NOT_ON) Stage.INVITE else Stage.PRACTICE
+        })
         contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, keyboardObserver)
     }
 
@@ -115,7 +142,7 @@ class SetupActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Turned off again in Settings while this guide was open.
-        if ((stage == Stage.PICK || stage == Stage.PRACTICE) && !setup.isEnabled) { show(Stage.NOT_SEEN); return }
+        if (stage == Stage.PRACTICE && !setup.isEnabled) { show(Stage.NOT_SEEN); return }
         if (!awaitingReturn) return
         awaitingReturn = false
         // The keyboard list can lag the app switch by a moment.
@@ -128,7 +155,13 @@ class SetupActivity : Activity() {
         if (!hasFocus) return
         followKeyboard()
         // The keyboard cannot open while the picker still has focus, so ask again once it closes.
-        if (stage == Stage.PRACTICE) openPracticeKeyboard()
+        if (stage == Stage.PRACTICE && shownSelected) openPracticeKeyboard()
+    }
+
+    /** The system back gesture or button does what the back arrow does; on page 1 it closes the guide. */
+    @Deprecated("Platform Activity back")
+    override fun onBackPressed() {
+        if (stage.page > 1) goBack() else finish()
     }
 
     private fun openPracticeKeyboard() {
@@ -139,17 +172,14 @@ class SetupActivity : Activity() {
         }
     }
 
-    private fun pickOrPractice() = if (setup.isSelected) Stage.PRACTICE else Stage.PICK
-
-    /** Moves between choosing and practice. Each move starts with an empty practice field. */
+    /** Page 2 has two looks, before and after NepType is chosen. Each change starts with an empty field. */
     private fun followKeyboard() {
-        if (stage != Stage.PICK && stage != Stage.PRACTICE) return
-        // Nepali has arrived and the last screen is on its way.
+        if (stage != Stage.PRACTICE) return
+        // Nepali has arrived and the next page is on its way.
         if (hasNepali(practiceField?.text)) return
-        val next = pickOrPractice()
-        if (next == stage) return
-        if (next == Stage.PICK) hideKeyboard()
-        show(next)
+        if (setup.isSelected == shownSelected) return
+        if (!setup.isSelected) hideKeyboard()
+        show(Stage.PRACTICE)
     }
 
     override fun finish() {
@@ -160,13 +190,14 @@ class SetupActivity : Activity() {
     }
 
     private fun checkReturn() {
-        if (stage != Stage.INVITE && stage != Stage.NOT_SEEN) return
+        if (stage.page != 1) return
         val found = setup.isEnabled
         analytics.capture(if (found) Analytics.Event.SETUP_KEYBOARD_SEEN else Analytics.Event.SETUP_KEYBOARD_NOT_SEEN)
         if (found) setup.markOn()
-        show(if (found) pickOrPractice() else Stage.NOT_SEEN)
+        show(if (found) Stage.PRACTICE else Stage.NOT_SEEN)
     }
 
+    /** The list of keyboards, where the switch is: the closest Android lets an app open. */
     private fun goToSettings() {
         awaitingReturn = true
         analytics.capture(Analytics.Event.KEYBOARD_SETTINGS_OPENED)
@@ -174,9 +205,55 @@ class SetupActivity : Activity() {
             .onFailure { awaitingReturn = false; runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
     }
 
-    // MARK: Screens
+    // MARK: Pages
+
+    /**
+     * Next is open once the page's job is done: the keyboard is on, or NepType was
+     * used. The last four pages ask for nothing.
+     */
+    private val canGoForward: Boolean get() = when (stage.page) {
+        1 -> setup.state != KeyboardSetup.State.NOT_ON
+        2 -> setup.state == KeyboardSetup.State.DONE
+        else -> true
+    }
+
+    private fun goBack() {
+        when (stage) {
+            Stage.PRACTICE -> { hideKeyboard(); show(Stage.INVITE) }
+            Stage.MODES -> show(Stage.PRACTICE)
+            Stage.CHOICES -> show(Stage.MODES)
+            Stage.REPORT -> show(Stage.CHOICES)
+            Stage.PRIVACY -> show(Stage.REPORT)
+            else -> {}
+        }
+    }
+
+    private fun goForward() {
+        if (!canGoForward) return
+        when (stage) {
+            Stage.INVITE, Stage.NOT_SEEN -> show(Stage.PRACTICE)
+            Stage.PRACTICE -> show(Stage.MODES)
+            Stage.MODES -> show(Stage.CHOICES)
+            Stage.CHOICES -> show(Stage.REPORT)
+            Stage.REPORT -> show(Stage.PRIVACY)
+            Stage.PRIVACY -> finish()
+        }
+    }
+
+    private fun updateHeader() {
+        val page = stage.page
+        for (part in 0 until progress.childCount) {
+            progress.getChildAt(part).background = rounded(if (part < page) SetupStyle.blue else Graphite.line, dpf(3f))
+        }
+        progress.contentDescription = "Page $page of $PAGES"
+        // The arrows keep their places when hidden, so the bar does not jump between pages.
+        back.visibility = if (page > 1) View.VISIBLE else View.INVISIBLE
+        forward.isEnabled = canGoForward
+        forward.alpha = if (canGoForward) 1f else 0.3f
+    }
 
     private fun show(next: Stage) {
+        if (next != Stage.PRACTICE) hideKeyboard()
         stage = next
         content.removeAllViews()
         footer.removeAllViews()
@@ -185,10 +262,13 @@ class SetupActivity : Activity() {
         when (next) {
             Stage.INVITE -> showInvite()
             Stage.NOT_SEEN -> showNotSeen()
-            Stage.PICK -> showPick()
             Stage.PRACTICE -> showPractice()
-            Stage.DONE -> showDone()
+            Stage.MODES -> showModes()
+            Stage.CHOICES -> showTip("See more choices", "Tap the down arrow to see every suggestion, then tap the one you want.", DemoScript.choices)
+            Stage.REPORT -> showTip("Wrong word? Tell us", null, DemoScript.report)
+            Stage.PRIVACY -> showPrivacy()
         }
+        updateHeader()
         scroll.scrollTo(0, 0)
         (0 until content.childCount).map(content::getChildAt).firstOrNull { it.isAccessibilityHeading }
             ?.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
@@ -206,18 +286,40 @@ class SetupActivity : Activity() {
         })
     }
 
+    /** Two links side by side under the main button. */
+    private fun addFooterLinks(first: View, second: View) {
+        addFooter(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(first, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(second, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        })
+    }
+
     private fun title(text: String) = label(text, 28f, Graphite.ink, Typeface.BOLD).apply { isAccessibilityHeading = true }
 
-    private fun heading(text: String, detail: String) {
+    private fun heading(text: String, detail: String? = null) {
         add(title(text))
-        add(label(detail, 17f))
+        if (detail != null) add(label(detail, 17f))
+    }
+
+    private fun later() = linkButton("Later") {
+        if (stage == Stage.INVITE) analytics.capture(Analytics.Event.SETUP_LATER)
+        finish()
     }
 
     private fun showInvite() {
-        heading("Turn on NepType", "Two taps in Settings, then come back here.")
-        addSteps(16)
-        addFooter(primaryButton("Open Settings") { goToSettings() })
-        addFooter(linkButton("Later") { analytics.capture(Analytics.Event.SETUP_LATER); finish() })
+        heading("Type Nepali in any app")
+        if (setup.state == KeyboardSetup.State.NOT_ON) {
+            addSteps(20)
+            addFooter(primaryButton("Open Settings") { goToSettings() })
+            addFooter(later())
+        } else {
+            // Back from page 2, or an update on a phone where the keyboard is already on.
+            addKeyboardIsOn()
+            addSteps(16)
+            addFooter(primaryButton("Next") { goForward() })
+            addFooterLinks(linkButton("Open Settings") { goToSettings() }, later())
+        }
     }
 
     private fun showNotSeen() {
@@ -236,37 +338,50 @@ class SetupActivity : Activity() {
         }
         add(help)
         addFooter(primaryButton("Open Settings") { goToSettings() })
-        addFooter(linkButton("Later") { finish() })
+        addFooter(later())
     }
 
-    private fun addKeyboardIsOn() {
+    private fun checkLine(text: String): View {
         val check = ImageView(this).apply {
             setImageResource(R.drawable.ic_check_circle)
             imageTintList = ColorStateList.valueOf(SetupStyle.success)
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
         }
-        add(horizontal(dp(8), check, label("Keyboard is on", 16f, SetupStyle.success)))
-        // Counted once, on reaching either of the two steps that start this way.
-        if (!practiceLogged) { practiceLogged = true; analytics.capture(Analytics.Event.PRACTICE_STARTED) }
+        return horizontal(dp(8), check, label(text, 16f, SetupStyle.success))
     }
 
-    /** No practice field here: anything typed now would come from another keyboard. */
-    private fun showPick() {
-        addKeyboardIsOn()
-        heading("Now pick NepType", "Tap Choose keyboard, then Nepali (Roman).")
-        add(primaryButton("Choose keyboard") { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }, 16)
-        addFooter(linkButton("Later") { finish() })
-    }
+    private fun addKeyboardIsOn() = add(checkLine("Keyboard is on"), 12)
 
+    /**
+     * Page 2. Until NepType is the keyboard in use, step 2 is dimmed: anything typed
+     * would come from another keyboard. The drawing shows how to switch in any app,
+     * and the button opens the same list here. The page ends by itself when Nepali arrives.
+     */
     private fun showPractice() {
-        addKeyboardIsOn()
-        heading("Now try it", "NepType is selected. Type namaste, then space.")
+        // Counted once, however many times the page is drawn.
+        if (!practiceLogged) { practiceLogged = true; analytics.capture(Analytics.Event.PRACTICE_STARTED) }
+        val selected = setup.isSelected
+        shownSelected = selected
+        heading("Try NepType")
+        if (selected) {
+            addStep(null, "Switch to NepType", label("NepType is selected", 16f, SetupStyle.success), 20)
+        } else {
+            val demo = SetupDemoView(this, DemoScript.switch)
+            val choose = primaryButton("Choose keyboard") { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
+            val step = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(MaxWidthFrame(context, dp(300)).apply { addView(demo) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(choose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
+            }
+            addStep(1, "Switch to NepType", step, 20)
+        }
         val field = EditText(this).apply {
-            hint = "Type namaste, then space"
+            hint = "namaste"
             setHintTextColor(Graphite.muted)
             setTextColor(Graphite.ink)
-            textSize = 20f
-            background = rounded(Graphite.surface, dpf(12f), dp(1.5f), SetupStyle.ring)
+            textSize = 19f
+            background = rounded(Graphite.surface, dpf(12f), dp(1.5f), if (selected) SetupStyle.ring else Graphite.line)
             setPadding(dp(14), 0, dp(14), 0)
             gravity = Gravity.CENTER_VERTICAL
             isSingleLine = true
@@ -274,6 +389,7 @@ class SetupActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             contentDescription = "Practice field"
+            isEnabled = selected
             setOnEditorActionListener { _, _, _ -> true }
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -282,66 +398,123 @@ class SetupActivity : Activity() {
             })
         }
         practiceField = field
-        add(field, 16)
         // Shown only when a word stayed in Roman.
         val hint = label("", 16f).apply { visibility = View.GONE }
         practiceHint = hint
-        add(hint, 12)
-        addFooter(linkButton("Later") { finish() })
-        openPracticeKeyboard()
+        val step = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(hint, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        }
+        val (line, body) = addStep(2, "Type namaste, then space", step, 24)
+        if (!selected) { line.alpha = 0.4f; body.alpha = 0.4f }
+        addFooter(later())
+        if (selected) openPracticeKeyboard()
     }
 
-    private fun showDone() {
-        hideKeyboard()
-        val check = ImageView(this).apply {
-            setImageResource(R.drawable.ic_check_circle)
-            imageTintList = ColorStateList.valueOf(SetupStyle.success)
+    // MARK: How to use it
+
+    private fun showTip(title: String, detail: String?, script: DemoScript) {
+        heading(title, detail)
+        add(SetupDemoView(this, script), 16)
+        addFooter(primaryButton("Next") { goForward() })
+    }
+
+    private fun showModes() {
+        heading("Three ways to type", "Tap the name at the top of the keyboard to switch.")
+        val demo = SetupDemoView(this, DemoScript.modes)
+        add(demo, 16)
+        val details = listOf("Nepali, but English words stay English", "Every word in Nepali letters", "Plain English, nothing is changed")
+        val rows = DemoScript.MODE_NAMES.mapIndexed { index, name ->
+            val title = label(name, 16f, Graphite.ink).apply {
+                typeface = semibold()
+                layoutParams = LinearLayout.LayoutParams(dp(112), ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val detail = label(details[index], 13f).apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
+            horizontal(dp(12), title, detail).apply {
+                minimumHeight = dp(48)
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                contentDescription = "$name: ${details[index]}"
+                add(this, if (index == 0) 14 else 6)
+            }
         }
-        val word = label("नमस्ते", 34f, Graphite.ink).apply {
-            typeface = semibold()
-            gravity = Gravity.CENTER
+        // The row for the mode the picture is in lights up with it.
+        var lit = -1
+        val light: (DemoFrame) -> Unit = { frame ->
+            if (frame.mode != lit) {
+                lit = frame.mode
+                rows.forEachIndexed { index, row ->
+                    row.background = if (index == lit) rounded(SetupStyle.tint, dpf(12f), dp(1.5f), SetupStyle.ring) else null
+                }
+            }
         }
-        val title = title("You're set").apply { gravity = Gravity.CENTER }
-        val detail = label("Use NepType in Messages, WhatsApp, and your other apps.", 17f).apply { gravity = Gravity.CENTER }
-        content.addView(View(this), LinearLayout.LayoutParams(1, dp(40)))
-        content.addView(check, LinearLayout.LayoutParams(dp(52), dp(52)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        add(word)
-        add(title)
-        add(detail)
+        demo.onFrame = light
+        light(DemoFrame())
+        addFooter(primaryButton("Next") { goForward() })
+    }
+
+    private fun showPrivacy() {
+        setup.markTipsSeen()
+        heading("Free, open source and private")
+        val shield = ImageView(this).apply {
+            setImageResource(R.drawable.ic_shield_lock)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        content.addView(shield, LinearLayout.LayoutParams(dp(116), dp(132)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(30) })
+        add(label("Words you type never leave your device.", 22f, Graphite.ink).apply { typeface = semibold(); gravity = Gravity.CENTER }, 20)
+        listOf(Triple(R.drawable.ic_gift, "Free", "No account, no sign-up"),
+            Triple(R.drawable.ic_code, "Open source", "Anyone can read the code on GitHub"),
+            Triple(R.drawable.ic_wifi_off, "Works offline", "Typing never uses the internet")).forEachIndexed { index, (icon, name, detail) ->
+            val picture = ImageView(this).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(SetupStyle.ring)
+                scaleType = ImageView.ScaleType.CENTER
+                background = rounded(SetupStyle.tint, dpf(20f))
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label(name, 17f, Graphite.ink).apply { typeface = semibold() })
+                addView(label(detail, 14f))
+            }
+            add(horizontal(dp(14), picture, texts).apply {
+                background = rounded(Graphite.surface, dpf(14f))
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                contentDescription = "$name. $detail."
+            }, if (index == 0) 28 else 10)
+        }
         addFooter(primaryButton("Start typing") { finish() })
-        content.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP)
-        if (ValueAnimator.areAnimatorsEnabled()) {
-            word.scaleX = 0.6f
-            word.scaleY = 0.6f
-            word.animate().scaleX(1f).scaleY(1f).setDuration(500).setInterpolator(OvershootInterpolator(2.5f)).start()
-        }
     }
 
     /** Android shows its own note after the switch, for every keyboard. */
     private fun addSteps(spacingAfterHeading: Int) {
-        addStep(1, "Turn on NepType", null, SetupPicture.toggle(this), spacingAfterHeading)
-        addStep(2, "Tap OK", "Android shows this for every keyboard. NepType never sends what you type.", SetupPicture.dialog(this), 18)
+        addStep(1, "Turn on NepType", SetupPicture.toggle(this), spacingAfterHeading)
+        addStep(2, "Tap OK", SetupPicture.dialog(this), 22)
     }
 
-    private fun addStep(number: Int, title: String, note: String?, picture: View, spacingBefore: Int) {
-        val badge = label(number.toString(), 17f, Color.WHITE, Typeface.BOLD).apply {
+    /** A numbered title with its picture under it. No number means the step is done: a green check. */
+    private fun addStep(number: Int?, title: String, picture: View, spacingBefore: Int): Pair<View, View> {
+        val badge = label(number?.toString() ?: "✓", 16f, Color.WHITE, Typeface.BOLD).apply {
             gravity = Gravity.CENTER
-            background = rounded(SetupStyle.blue, dpf(15f))
-            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+            background = rounded(if (number == null) Color.rgb(52, 199, 89) else SetupStyle.blue, dpf(14f))
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
         }
-        val texts = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(label(title, 17f, Graphite.ink).apply { typeface = semibold() })
-            if (note != null) addView(label(note, 13f).apply { setPadding(0, dp(1), 0, 0) })
+        val text = label(title, 17f, Graphite.ink).apply {
+            typeface = semibold()
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val line = horizontal(dp(12), badge, texts).apply {
+        val line = horizontal(dp(12), badge, text).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            contentDescription = "Step $number. $title." + (note?.let { " $it" } ?: "")
+            contentDescription = if (number == null) "Done. $title." else "Step $number. $title."
             for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
         add(line, spacingBefore)
-        add(picture, 8)
+        // Page 2 lines its pictures up with the title, past the number.
+        val body = if (stage == Stage.PRACTICE) FrameLayout(this).apply { setPadding(dp(40), 0, 0, 0); addView(picture) } else picture
+        add(body, 10)
+        return Pair(line, body)
     }
 
     // MARK: Practice
@@ -351,8 +524,10 @@ class SetupActivity : Activity() {
         if (hasNepali(text)) {
             if (stage == Stage.PRACTICE && setup.state != KeyboardSetup.State.DONE) analytics.capture(Analytics.Event.PRACTICE_COMPLETED)
             setup.markDone()
+            updateHeader()
+            content.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP)
             // Let the keyboard finish the word before the field goes away.
-            main.postDelayed({ if (stage == Stage.PRACTICE) show(Stage.DONE) }, 500)
+            main.postDelayed({ if (stage == Stage.PRACTICE) show(Stage.MODES) }, 700)
         } else if (text.endsWith(" ")) {
             practiceHint?.apply { this.text = "That word stayed in English. Now type namaste, then space."; visibility = View.VISIBLE }
         }
@@ -363,94 +538,108 @@ class SetupActivity : Activity() {
     private fun hideKeyboard() {
         currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
     }
+
+    companion object {
+        const val PAGES = 6
+        /** Intent extra: 1 for the whole guide from its first page, 3 for the pages on using the keyboard. */
+        const val START_PAGE = "startPage"
+    }
 }
 
 /**
- * Simple drawings of what to tap. Drawn rather than captured, so they stay
- * sharp and do not go stale with each Android version. Hidden from TalkBack,
- * which reads the step text instead.
+ * Simple drawings of what to tap, laid out like Android's own Settings. Drawn
+ * rather than captured, so they stay sharp and do not go stale with each Android
+ * version. Hidden from TalkBack, which reads the step text instead.
  */
 object SetupPicture {
+    private val row = Color.rgb(27, 27, 29)
+
+    /** The switch itself is ringed: tapping the name opens another screen on many phones. */
     fun toggle(activity: Activity): View = with(activity) {
-        val on = Switch(this).apply {
-            isChecked = true
+        fun switch(on: Boolean) = Switch(this).apply {
+            isChecked = on
             isClickable = false
             isFocusable = false
-            thumbTintList = ColorStateList.valueOf(Color.WHITE)
-            trackTintList = ColorStateList.valueOf(SetupStyle.blue)
+            thumbTintList = ColorStateList.valueOf(if (on) Color.rgb(6, 46, 111) else Color.rgb(142, 145, 143))
+            trackTintList = ColorStateList.valueOf(if (on) Color.rgb(168, 199, 250) else Color.rgb(47, 48, 51))
         }
-        panel(this, placeholder(this, 0.34f), row(this, "NepType", logo(this), on), placeholder(this, 0.46f))
+        val square = View(this).apply { background = rounded(Graphite.line, dpf(8f)); layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)) }
+        val bar = View(this).apply { background = rounded(Graphite.line, dpf(5f)); layoutParams = LinearLayout.LayoutParams(0, dp(10), 0.6f) }
+        val other = horizontal(dp(16), square, bar, spacer(0.4f), switch(false)).apply {
+            background = rounded(row, dpf(12f))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            alpha = 0.4f
+        }
+        val name = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("NepType", 17f, Graphite.ink))
+            addView(label("Nepali (Roman)", 13f))
+        }
+        val ringed = FrameLayout(this).apply {
+            background = rounded(SetupStyle.tint, dpf(22f), dp(2), SetupStyle.ring)
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+            addView(switch(true))
+        }
+        val mine = horizontal(dp(16), logo(this), name, spacer(), ringed).apply {
+            background = rounded(row, dpf(12f))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        panel(this, other, mine)
     }
 
     fun dialog(activity: Activity): View = with(activity) {
-        val cancel = label("Cancel", 16f, Graphite.muted).apply { setPadding(dp(12), dp(8), dp(12), dp(8)) }
-        val ok = label("OK", 16f, Graphite.ink).apply {
+        fun bar(fraction: Float, height: Int, color: Int) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(View(context).apply { background = rounded(color, dpf(5f)) }, LinearLayout.LayoutParams(0, dp(height), fraction))
+            addView(spacer(1f - fraction))
+        }
+        val cancel = label("Cancel", 15f, Color.rgb(168, 199, 250)).apply { setPadding(dp(14), dp(8), dp(14), dp(8)); alpha = 0.45f; typeface = semibold() }
+        val ok = label("OK", 15f, Color.rgb(168, 199, 250)).apply {
             typeface = semibold()
             gravity = Gravity.CENTER
-            setPadding(dp(18), dp(8), dp(18), dp(8))
-            background = targetBackground(this@with)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = rounded(SetupStyle.tint, dpf(18f), dp(2), SetupStyle.ring)
         }
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             addView(cancel)
             addView(ok)
-            (ok.layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
-            setPadding(dp(10), dp(4), dp(6), dp(4))
+            (ok.layoutParams as LinearLayout.LayoutParams).marginStart = dp(10)
         }
-        panel(this, placeholder(this, 0.7f), placeholder(this, 0.5f), buttons)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.rgb(43, 44, 47), dpf(20f))
+            setPadding(dp(18), dp(16), dp(18), dp(12))
+            addView(bar(0.45f, 12, Color.rgb(69, 70, 74)))
+            addView(bar(0.92f, 10, Graphite.line), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(9) })
+            addView(bar(0.7f, 10, Graphite.line), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(9) })
+            addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        }
+        panel(this, card)
     }
 
+    /** A black card, like a piece of the screen. */
     private fun panel(activity: Activity, vararg rows: View): LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(Graphite.surface, activity.dpf(14f))
-        val margin = activity.dp(5)
+        background = rounded(Color.BLACK, activity.dpf(16f))
+        val margin = activity.dp(10)
         setPadding(margin, margin, margin, margin)
-        for (row in rows) addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        rows.forEachIndexed { index, row ->
+            addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = if (index == 0) 0 else activity.dp(2)
+            })
+        }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-    }
-
-    private fun targetBackground(activity: Activity) =
-        rounded(Color.argb((0.22f * 255).toInt(), Color.red(SetupStyle.blue), Color.green(SetupStyle.blue), Color.blue(SetupStyle.blue)),
-            activity.dpf(10f), activity.dp(2), SetupStyle.ring)
-
-    private fun row(activity: Activity, title: String, icon: View?, accessory: View?): View = with(activity) {
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(42)
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = targetBackground(this@with)
-            if (icon != null) {
-                addView(icon)
-                (icon.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10)
-            }
-            addView(label(title, 17f, Graphite.ink).apply { typeface = semibold() })
-            addView(spacer())
-            if (accessory != null) addView(accessory)
-        }
-    }
-
-    private fun placeholder(activity: Activity, fraction: Float): View = with(activity) {
-        val square = View(this).apply { background = rounded(Graphite.line, dpf(5f)) }
-        val bar = View(this).apply { background = rounded(Graphite.line, dpf(5f)) }
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(7), dp(12), dp(7))
-            addView(square, LinearLayout.LayoutParams(dp(20), dp(20)))
-            addView(bar, LinearLayout.LayoutParams(0, dp(9), fraction).apply { marginStart = dp(12) })
-            addView(spacer(1f - fraction))
-        }
     }
 
     private fun logo(activity: Activity): View = with(activity) {
         ImageView(this).apply {
             setImageResource(R.drawable.neptype_mark)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            background = rounded(Color.BLACK, dpf(6f))
+            background = rounded(Color.BLACK, dpf(8f))
             clipToOutline = true
-            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
         }
     }
 }

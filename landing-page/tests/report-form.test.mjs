@@ -20,3 +20,9 @@ test('reports never pass through analytics', async () => {
   assert.doesNotMatch(await readFile(new URL('../report-form.mjs', import.meta.url), 'utf8'), /NepTypeAnalytics|posthog|gtag/i);
   assert.ok(![...safeEvents].some(name => name.includes('report')));
 });
+
+test('a word report is thanked in Nepali and told the word will be fixed', async () => {
+  const source = await readFile(new URL('../report-form.mjs', import.meta.url), 'utf8');
+  assert.match(source, /en: \{[^}]*thanks:'धन्यवाद!'[^}]*wordDone:'Thank you! We’ll fix this word in the next release\.'/s);
+  assert.match(source, /kind === 'word' && words\.wordDone \|\| words\.done/);
+});
