@@ -27,6 +27,8 @@ final class KeyboardSetup {
     private static let opensKey = "neptype.app.opens"
     private static let keyTapsKey = "neptype.keyboardSetup.keyTapsOffered"
     private static let surveyKey = "neptype.acquisitionSurvey.shown"
+    private static let tipsSeenKey = "neptype.keyboardSetup.tipsSeen"
+    private static let tipsOfferedKey = "neptype.keyboardSetup.tipsOffered"
     static let maximumPrompts = 3
     static let maximumResumeOffers = 3
 
@@ -113,6 +115,18 @@ final class KeyboardSetup {
         return true
     }
 
+    /// The pages on how to use the keyboard count as seen once the last one is reached.
+    var tipsSeen: Bool { defaults.bool(forKey: Self.tipsSeenKey) }
+    func markTipsSeen() { defaults.set(true, forKey: Self.tipsSeenKey) }
+
+    /// Someone who left the guide early and turned the keyboard on later gets those
+    /// pages once, by themselves, the next time the app opens.
+    func claimTips() -> Bool {
+        guard !tipsSeen, !defaults.bool(forKey: Self.tipsOfferedKey), keyboardDetected else { return false }
+        defaults.set(true, forKey: Self.tipsOfferedKey)
+        return true
+    }
+
     /// Haptic feedback is offered once, at the end of the guide; settings keeps the switch.
     func claimKeyTapsOffer() -> Bool {
         guard !defaults.bool(forKey: Self.keyTapsKey) else { return false }
@@ -155,6 +169,8 @@ enum SetupStyle {
     static let ring = UIColor(red: 107/255, green: 163/255, blue: 1, alpha: 1)
     static let success = UIColor(red: 122/255, green: 212/255, blue: 139/255, alpha: 1)
     static let warning = UIColor(red: 240/255, green: 180/255, blue: 91/255, alpha: 1)
+    /// The dark blue behind anything the pictures point at.
+    static let tint = UIColor(red: 29/255, green: 49/255, blue: 87/255, alpha: 1)
 
     static func label(_ text: String, _ style: UIFont.TextStyle, _ color: UIColor = Graphite.muted, weight: UIFont.Weight = .regular, nepali: Bool = false) -> UILabel {
         let label = UILabel()
@@ -205,14 +221,29 @@ enum SetupStyle {
     }
 }
 
-/// One guided sheet: turn it on, come back, see how to switch to it.
+/// The first-run guide, six pages on one full screen: turn the keyboard on, switch
+/// to it, then four short pages on how to use it. Full screen so a stray swipe
+/// cannot close it; "Later" and "Finish later" are the way out.
 /// iOS owns keyboard installation and selection; this only opens the app's own
 /// settings page, and never on its own.
 final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
+    /// `notSeen` and `blocked` are page 1 again, after Settings did not turn the keyboard on.
     /// `blocked`: "It's already on" was tapped but the keyboard cannot be seen.
-    /// `demo`: how to switch to NepType in any app. `practice` is optional, from there.
-    /// `keyTaps`: the optional last step, haptic feedback.
-    enum Stage { case invite, notSeen, blocked, demo, practice, done, keyTaps }
+    /// `keyTaps`: the optional step after the last page, haptic feedback.
+    enum Stage {
+        case invite, notSeen, blocked, practice, modes, choices, report, privacy, keyTaps
+        var page: Int {
+            switch self {
+            case .invite, .notSeen, .blocked: return 1
+            case .practice: return 2
+            case .modes: return 3
+            case .choices: return 4
+            case .report: return 5
+            case .privacy, .keyTaps: return 6
+            }
+        }
+    }
+    static let pageCount = 6
 
     private let setup: KeyboardSetup
     private let keyTaps: KeyTapSettings
@@ -222,31 +253,35 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private(set) var stage: Stage
     private var awaitingReturn = false
     private var showsLongPath = false
-    /// Whether practice was reached because the keyboard was seen, not on the person's word alone.
-    private var keyboardSeen: Bool
     private var practiceActive = false
     private var practiceSucceeded = false
     private var otherKeyboardLogged = false
     private let scroll = UIScrollView()
     private let content = UIStackView()
     private let footer = UIStackView()
-    private let close = UIButton(type: .system)
+    private let back = UIButton(type: .system)
+    private let forward = UIButton(type: .system)
+    private let progress = UIStackView()
     private weak var practiceField: UITextField?
     private weak var practiceHint: UILabel?
+    private var footerBottom = NSLayoutConstraint()
 
-    init(setup: KeyboardSetup, keyTaps: KeyTapSettings = KeyTapSettings(), openSettings: @escaping () -> Void, onChange: @escaping () -> Void = {},
-         onDismiss: @escaping () -> Void = {}) {
+    /// Starts on `start`, or where this person's setup stands: turning it on,
+    /// switching to it, or the pages on how to use it.
+    init(setup: KeyboardSetup, keyTaps: KeyTapSettings = KeyTapSettings(), start: Stage? = nil, openSettings: @escaping () -> Void,
+         onChange: @escaping () -> Void = {}, onDismiss: @escaping () -> Void = {}) {
         self.setup = setup
         self.keyTaps = keyTaps
         self.openSettings = openSettings
         self.onChange = onChange
         self.onDismiss = onDismiss
-        keyboardSeen = setup.state != .notOn
-        stage = setup.state == .notOn ? .invite : .demo
+        switch setup.state {
+        case .notOn: stage = start ?? .invite
+        case .on: stage = start ?? .practice
+        case .done: stage = start ?? .modes
+        }
         super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .pageSheet
-        sheetPresentationController?.detents = [.large()]
-        sheetPresentationController?.prefersGrabberVisible = true
+        modalPresentationStyle = .fullScreen
     }
     required init?(coder: NSCoder) { fatalError("Use init(setup:openSettings:)") }
 
@@ -255,28 +290,46 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         overrideUserInterfaceStyle = .dark
         view.backgroundColor = Graphite.background
         view.accessibilityIdentifier = "keyboard-setup-guide"
-        close.setImage(UIImage(systemName: "xmark"), for: .normal)
-        close.tintColor = Graphite.muted
-        close.accessibilityLabel = "Close"
-        close.accessibilityIdentifier = "keyboard-setup-done"
-        close.addAction(UIAction { [weak self] _ in self?.finish(later: true) }, for: .touchUpInside)
+        for (button, symbol, label, id) in [(back, "chevron.left", "Back", "keyboard-setup-back"), (forward, "chevron.right", "Next", "keyboard-setup-forward")] {
+            button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)), for: .normal)
+            button.tintColor = Graphite.ink
+            button.accessibilityLabel = label
+            button.accessibilityIdentifier = id
+            NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: 34), button.heightAnchor.constraint(equalToConstant: 44)])
+        }
+        back.addAction(UIAction { [weak self] _ in self?.goBack() }, for: .touchUpInside)
+        forward.addAction(UIAction { [weak self] _ in self?.goForward() }, for: .touchUpInside)
+        progress.spacing = 6
+        progress.distribution = .fillEqually
+        progress.isAccessibilityElement = true
+        progress.accessibilityIdentifier = "keyboard-setup-progress"
+        for _ in 0..<Self.pageCount {
+            let part = UIView()
+            part.layer.cornerRadius = 3
+            part.heightAnchor.constraint(equalToConstant: 6).isActive = true
+            progress.addArrangedSubview(part)
+        }
+        let header = SetupStyle.stack([back, progress, forward], spacing: 6, axis: .horizontal)
+        header.alignment = .center
         scroll.accessibilityIdentifier = "keyboard-setup-scroll"
-        scroll.keyboardDismissMode = .interactive
+        scroll.keyboardDismissMode = .none
         content.axis = .vertical
         content.spacing = 8
         footer.axis = .vertical
         footer.spacing = 2
-        for item in [close, scroll, footer] { item.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(item) }
+        for item in [header, scroll, footer] { item.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(item) }
         content.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(content)
         let contentWidth = content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
+        footerBottom = footer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -12)
         let footerWidth = footer.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -40)
-        contentWidth.priority = .init(999); footerWidth.priority = .init(999)
+        let headerWidth = header.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -20)
+        for width in [contentWidth, footerWidth, headerWidth] { width.priority = .init(999) }
         NSLayoutConstraint.activate([
-            close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            close.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
-            close.widthAnchor.constraint(equalToConstant: 44), close.heightAnchor.constraint(equalToConstant: 44),
-            scroll.topAnchor.constraint(equalTo: close.bottomAnchor),
+            header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 2),
+            header.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            header.widthAnchor.constraint(lessThanOrEqualToConstant: 500), headerWidth,
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -8),
@@ -288,10 +341,11 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
             content.widthAnchor.constraint(lessThanOrEqualToConstant: 480), contentWidth,
             footer.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             footer.widthAnchor.constraint(lessThanOrEqualToConstant: 480), footerWidth,
-            footer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -12)
+            footerBottom
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged), name: UITextInputMode.currentInputModeDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardShown), name: UIResponder.keyboardDidShowNotification, object: nil)
         show(stage)
     }
 
@@ -320,19 +374,17 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         }
     }
     func checkReturn() {
-        guard stage == .invite || stage == .notSeen || stage == .blocked else { return }
+        guard stage.page == 1 else { return }
         let found = setup.returnedFromSettings()
         AppAnalytics.shared.capture(found ? .setupKeyboardSeen : .setupKeyboardNotSeen)
         onChange()
-        keyboardSeen = found
-        show(found ? .demo : .notSeen)
+        show(found ? .practice : .notSeen)
     }
     func checkQuietly() {
         guard stage == .notSeen || stage == .blocked, setup.keyboardDetected else { return }
         AppAnalytics.shared.capture(.setupKeyboardSeen)
         onChange()
-        keyboardSeen = true
-        show(.demo)
+        show(.practice)
     }
 
     private func goToSettings() {
@@ -341,13 +393,10 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         openSettings()
     }
     /// Practice can only succeed with the keyboard on, so a tap is checked first.
-    /// The check can miss a keyboard turned on before the first launch, so the
-    /// blocked screen still lets people try.
     func alreadyOn() {
         if setup.keyboardDetected {
             onChange()
-            keyboardSeen = true
-            show(.demo)
+            show(.practice)
         } else {
             AppAnalytics.shared.capture(.practiceBlockedNotEnabled)
             show(.blocked)
@@ -358,56 +407,116 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         dismiss(animated: true)
     }
 
-    // MARK: Screens
+    // MARK: Pages
+
+    /// Next is open once the page's job is done: the keyboard is on, or Nepali was typed.
+    /// The last four pages ask for nothing.
+    private var canGoForward: Bool {
+        switch stage.page {
+        case 1: return setup.state != .notOn
+        case 2: return setup.state == .done
+        default: return stage != .keyTaps
+        }
+    }
+    func goBack() {
+        switch stage {
+        case .practice: show(.invite)
+        case .modes: show(.practice)
+        case .choices: show(.modes)
+        case .report: show(.choices)
+        case .privacy: show(.report)
+        default: break
+        }
+    }
+    func goForward() {
+        guard canGoForward else { return }
+        switch stage {
+        case .invite, .notSeen, .blocked: show(.practice)
+        case .practice: show(.modes)
+        case .modes: show(.choices)
+        case .choices: show(.report)
+        case .report: show(.privacy)
+        case .privacy: finishOrOfferKeyTaps()
+        case .keyTaps: break
+        }
+    }
+    private func updateHeader() {
+        let page = stage.page
+        for (index, part) in progress.arrangedSubviews.enumerated() { part.backgroundColor = index < page ? SetupStyle.blue : Graphite.line }
+        progress.accessibilityLabel = "Page \(page) of \(Self.pageCount)"
+        // The arrows keep their places when hidden, so the bar does not jump between pages.
+        let extra = stage == .keyTaps
+        back.alpha = page > 1 && !extra ? 1 : 0
+        back.isEnabled = page > 1 && !extra
+        forward.isEnabled = canGoForward
+        forward.alpha = extra ? 0 : canGoForward ? 1 : 0.3
+        progress.alpha = extra ? 0 : 1
+    }
 
     private func show(_ next: Stage) {
         if stage == .practice, next != .practice { leavePractice() }
         stage = next
         for stack in [content, footer] { for item in stack.arrangedSubviews { item.removeFromSuperview() } }
+        if next != .practice { view.endEditing(true) }
         switch next {
         case .invite: showInvite()
         case .notSeen: showNotSeen(blocked: false)
         case .blocked: showNotSeen(blocked: true)
-        case .demo: showDemo()
         case .practice: showPractice()
-        case .done: showDone()
+        case .modes: showModes()
+        case .choices: showTip("See more choices", "Tap the down arrow to see every suggestion, then tap the one you want.", .choices)
+        case .report: showTip("Wrong word? Tell us", nil, .report)
+        case .privacy: showPrivacy()
         case .keyTaps: showKeyTaps()
         }
+        updateHeader()
+        // Page 2 shares the screen with the keyboard, so its link sits close above the keys.
+        footerBottom.constant = next == .practice ? -2 : -12
         scroll.setContentOffset(.zero, animated: false)
         UIAccessibility.post(notification: .screenChanged, argument: content.arrangedSubviews.first { $0.accessibilityTraits.contains(.header) })
     }
 
-    private func heading(_ text: String, _ detail: String) {
+    private func heading(_ text: String, _ detail: String? = nil, gap: CGFloat = 16) {
         let title = SetupStyle.label(text, .title1, Graphite.ink, weight: .bold)
         title.accessibilityTraits.insert(.header)
         content.addArrangedSubview(title)
-        content.addArrangedSubview(SetupStyle.label(detail, .body))
+        if let detail { content.addArrangedSubview(SetupStyle.label(detail, .body)) }
+        if let last = content.arrangedSubviews.last { content.setCustomSpacing(gap, after: last) }
+    }
+    private func nextButton() -> UIButton {
+        let next = SetupStyle.primary("Next", nil, id: "keyboard-setup-next")
+        next.addAction(UIAction { [weak self] _ in self?.goForward() }, for: .touchUpInside)
+        return next
     }
 
     private func showInvite() {
-        heading("Turn on NepType", "Three taps in Settings, then come back here.")
-        content.setCustomSpacing(16, after: content.arrangedSubviews[1])
+        heading("Type Nepali in any app")
+        let on = setup.state != .notOn
+        if on { addKeyboardIsOn() }
         addSteps()
-        let turnOn = SetupStyle.primary("Open Settings", nil, id: "keyboard-setup-settings")
-        turnOn.accessibilityHint = "Opens NepType settings."
-        turnOn.addAction(UIAction { [weak self] _ in self?.goToSettings() }, for: .touchUpInside)
-        let on = SetupStyle.link("It's already on", id: "keyboard-setup-already-on")
-        on.addAction(UIAction { [weak self] _ in self?.alreadyOn() }, for: .touchUpInside)
+        let settings = on ? SetupStyle.link("Open Settings", id: "keyboard-setup-settings") : SetupStyle.primary("Open Settings", nil, id: "keyboard-setup-settings")
+        settings.accessibilityHint = "Opens NepType settings."
+        settings.addAction(UIAction { [weak self] _ in self?.goToSettings() }, for: .touchUpInside)
         let later = SetupStyle.link("Later", id: "keyboard-setup-later")
         later.addAction(UIAction { [weak self] _ in self?.finish(later: true) }, for: .touchUpInside)
-        let links = SetupStyle.stack([on, later], axis: .horizontal)
-        links.distribution = .fillEqually
-        footer.addArrangedSubview(turnOn)
-        footer.addArrangedSubview(links)
+        if on {
+            // Back from page 2, or an update on a phone where the keyboard is already on.
+            let links = SetupStyle.stack([settings, later], axis: .horizontal)
+            links.distribution = .fillEqually
+            footer.addArrangedSubview(nextButton())
+            footer.addArrangedSubview(links)
+        } else {
+            footer.addArrangedSubview(settings)
+            footer.addArrangedSubview(later)
+        }
     }
 
     private func showNotSeen(blocked: Bool) {
         if blocked {
             heading("NepType isn't on yet", "We can't find it in your keyboards. Turn it on in Settings, then come back.")
         } else {
-            heading("Not on yet", "Follow these three taps. If you already turned it on, choose It's already on.")
+            heading("Not on yet", "Follow these steps. If you already turned it on, choose It's already on.")
         }
-        content.setCustomSpacing(16, after: content.arrangedSubviews[1])
         addSteps()
         let path = SetupStyle.label("Or open the Settings app and go to Settings → General → Keyboard → Keyboards → Add New Keyboard, then choose NepType.", .callout, Graphite.ink)
         path.accessibilityIdentifier = "keyboard-setup-long-path"
@@ -423,67 +532,59 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         }, for: .touchUpInside)
         let open = SetupStyle.primary("Open Settings", nil, id: "keyboard-setup-settings")
         open.addAction(UIAction { [weak self] _ in self?.goToSettings() }, for: .touchUpInside)
-        let on: UIButton
-        if blocked {
-            on = SetupStyle.link("Try it anyway", id: "keyboard-setup-try-anyway")
-            on.addAction(UIAction { [weak self] _ in self?.keyboardSeen = false; self?.show(.demo) }, for: .touchUpInside)
-        } else {
-            on = SetupStyle.link("It's already on", id: "keyboard-setup-already-on")
+        let later = SetupStyle.link("Later", id: "keyboard-setup-later")
+        later.addAction(UIAction { [weak self] _ in self?.finish(later: true) }, for: .touchUpInside)
+        var choices: [UIView] = [later]
+        // Once the keyboard cannot be found, the only ways on are Settings and Later.
+        if !blocked {
+            let on = SetupStyle.link("It's already on", id: "keyboard-setup-already-on")
             on.addAction(UIAction { [weak self] _ in self?.alreadyOn() }, for: .touchUpInside)
+            choices.insert(on, at: 0)
         }
+        let links = SetupStyle.stack(choices, axis: .horizontal)
+        links.distribution = .fillEqually
         content.addArrangedSubview(help)
         footer.addArrangedSubview(open)
-        footer.addArrangedSubview(on)
-    }
-
-    /// The last step for most people: the keyboard works in every app, and this is
-    /// how to reach it. Typing a word here is offered, never required.
-    private func showDemo() {
-        view.endEditing(true)
-        if keyboardSeen { addKeyboardIsOn() }
-        heading(keyboardSeen ? "You can now type in any app" : "Switch to NepType", "Hold the globe key, then choose NepType.")
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
-        let demo = SwitchDemoView()
-        demo.accessibilityIdentifier = "keyboard-setup-switch-demo"
-        content.addArrangedSubview(demo)
-        content.setCustomSpacing(14, after: demo)
-        content.addArrangedSubview(SetupStyle.label("No globe key? Hold the emoji key instead.", .callout))
-        let done = SetupStyle.primary("Done", nil, id: "keyboard-setup-demo-finish")
-        done.addAction(UIAction { [weak self] _ in self?.finishOrOfferKeyTaps() }, for: .touchUpInside)
-        let tryIt = SetupStyle.link("Try it here", id: "keyboard-setup-demo-try")
-        tryIt.accessibilityHint = "Opens a practice field."
-        tryIt.addAction(UIAction { [weak self] _ in self?.show(.practice) }, for: .touchUpInside)
-        footer.addArrangedSubview(done)
-        footer.addArrangedSubview(tryIt)
+        footer.addArrangedSubview(links)
     }
 
     private func addKeyboardIsOn() {
         let check = UIImageView(image: UIImage(systemName: "checkmark.circle.fill"))
         check.tintColor = SetupStyle.success
         check.setContentHuggingPriority(.required, for: .horizontal)
-        content.addArrangedSubview(SetupStyle.stack([check, SetupStyle.label("Keyboard is on", .callout, SetupStyle.success)], spacing: 8, axis: .horizontal))
+        let line = SetupStyle.stack([check, SetupStyle.label("Keyboard is on", .callout, SetupStyle.success)], spacing: 8, axis: .horizontal)
+        content.addArrangedSubview(line)
+        content.setCustomSpacing(16, after: line)
     }
 
     /// Leaving practice without Nepali arriving, by any route, counts once.
     private func leavePractice() {
         guard practiceActive else { return }
         practiceActive = false
-        guard !practiceSucceeded else { return }
+        guard !practiceSucceeded, setup.state != .done else { return }
         AppAnalytics.shared.capture(.practiceLeft)
         setup.markPracticeFailed()
     }
 
+    /// Page 2 ends by itself when Nepali arrives, so finishing it means NepType was
+    /// used. The person's own keyboard is open under the field; the drawing above it
+    /// shows where the globe key is, since iOS lets no app point at the real one.
     private func showPractice() {
         AppAnalytics.shared.capture(.practiceStarted)
         practiceActive = true
         practiceSucceeded = false
         otherKeyboardLogged = false
-        if keyboardSeen { addKeyboardIsOn() }
-        heading("Now switch to it", "Hold the globe key, then choose NepType.")
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
+        // Kept tight so the title, both steps and the field fit above the keyboard on most iPhones.
+        heading("Try NepType", gap: 12)
+        let demo = SetupDemoView(.globe)
+        demo.accessibilityIdentifier = "keyboard-setup-switch-demo"
+        let demoWidth = demo.widthAnchor.constraint(equalToConstant: 232)
+        demoWidth.priority = .defaultHigh
+        demoWidth.isActive = true
+        let demoRow = SetupStyle.stack([demo, UIView()], spacing: 0, axis: .horizontal)
+        addStep(1, "Switch to NepType", inset(demoRow), gap: 12)
         let field = UITextField()
-        field.placeholder = "namaste"
-        field.attributedPlaceholder = NSAttributedString(string: "Type namaste, then space", attributes: [.foregroundColor: Graphite.muted])
+        field.attributedPlaceholder = NSAttributedString(string: "namaste", attributes: [.foregroundColor: Graphite.muted])
         field.font = .preferredFont(forTextStyle: .title3)
         field.adjustsFontForContentSizeCategory = true
         field.textColor = Graphite.ink
@@ -500,61 +601,137 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         let padding = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1))
         field.leftView = padding
         field.leftViewMode = .always
-        field.heightAnchor.constraint(greaterThanOrEqualToConstant: 52).isActive = true
+        field.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         field.delegate = self
         field.addTarget(self, action: #selector(practiceChanged(_:)), for: .editingChanged)
-        content.addArrangedSubview(field)
         practiceField = field
-        content.addArrangedSubview(SetupPicture.switcher())
-        let hint = SetupStyle.label("No globe? Hold the emoji key instead.", .callout)
+        // Says nothing until another keyboard types, so the page stays two steps.
+        let hint = SetupStyle.label("", .callout)
+        hint.accessibilityIdentifier = "keyboard-setup-practice-hint"
+        hint.isHidden = true
         practiceHint = hint
-        content.addArrangedSubview(hint)
+        addStep(2, "Type namaste, then space", inset(SetupStyle.stack([field, hint], spacing: 6)))
         let skip = SetupStyle.link("Finish later", id: "keyboard-setup-finish-later")
         skip.addAction(UIAction { [weak self] _ in self?.finish(later: false) }, for: .touchUpInside)
-        let off = SetupStyle.link("NepType isn't in the list", id: "keyboard-setup-not-listed")
-        off.addAction(UIAction { [weak self] _ in self?.view.endEditing(true); self?.showsLongPath = true; self?.show(.notSeen) }, for: .touchUpInside)
-        let links = SetupStyle.stack([off, skip], axis: .horizontal)
-        footer.addArrangedSubview(links)
-        links.distribution = .fillProportionally
+        footer.addArrangedSubview(skip)
         if view.window != nil { field.becomeFirstResponder() }
     }
+    /// Lines a step's picture up with its title, past the number.
+    private func inset(_ view: UIView) -> UIView {
+        let row = SetupStyle.stack([view])
+        row.isLayoutMarginsRelativeArrangement = true
+        row.layoutMargins = UIEdgeInsets(top: 0, left: 40, bottom: 0, right: 0)
+        return row
+    }
+    private func setPracticeHint(_ text: String) {
+        practiceHint?.text = text
+        practiceHint?.isHidden = false
+        UIAccessibility.post(notification: .announcement, argument: text)
+    }
+    /// On a short phone the keyboard would cover the field; keep it in view.
+    @objc private func keyboardShown() {
+        guard stage == .practice, let field = practiceField else { return }
+        scroll.layoutIfNeeded()
+        scroll.scrollRectToVisible(field.convert(field.bounds, to: scroll).insetBy(dx: 0, dy: -10), animated: true)
+    }
 
-    private func showDone() {
-        view.endEditing(true)
-        let word = SetupStyle.label("नमस्ते", .largeTitle, Graphite.ink, weight: .medium, nepali: true)
-        word.textAlignment = .center
-        let check = UIImageView(image: UIImage(systemName: "checkmark.circle.fill"))
-        check.tintColor = SetupStyle.success
-        check.contentMode = .center
-        check.preferredSymbolConfiguration = .init(pointSize: 44)
-        let title = SetupStyle.label("You're set", .title1, Graphite.ink, weight: .bold)
-        title.accessibilityTraits.insert(.header)
-        let detail = SetupStyle.label("Use NepType in Messages, Notes, and your other apps.", .body)
-        for label in [title, detail] { label.textAlignment = .center }
-        content.addArrangedSubview(UIView())
-        content.setCustomSpacing(40, after: content.arrangedSubviews[0])
-        for item in [check, word, title, detail] { content.addArrangedSubview(item) }
+    // MARK: How to use it
+
+    private func showTip(_ title: String, _ detail: String?, _ script: DemoScript) {
+        heading(title, detail)
+        let demo = SetupDemoView(script)
+        demo.accessibilityIdentifier = "keyboard-setup-tip-demo"
+        content.addArrangedSubview(demo)
+        footer.addArrangedSubview(nextButton())
+    }
+
+    private func showModes() {
+        heading("Three ways to type", "Tap the name at the top of the keyboard to switch.")
+        let demo = SetupDemoView(.modes)
+        demo.accessibilityIdentifier = "keyboard-setup-tip-demo"
+        content.addArrangedSubview(demo)
+        content.setCustomSpacing(14, after: demo)
+        let rows = [("Nepali + EN", "Nepali, but English words stay English"), ("All Nepali", "Every word in Nepali letters"),
+                    ("English", "Plain English, nothing is changed")].map { name, detail -> UIView in
+            let title = SetupStyle.label(name, .callout, Graphite.ink, weight: .semibold)
+            title.widthAnchor.constraint(equalToConstant: 112).isActive = true
+            let row = SetupStyle.stack([title, SetupStyle.label(detail, .footnote)], spacing: 12, axis: .horizontal)
+            row.alignment = .center
+            row.isLayoutMarginsRelativeArrangement = true
+            row.layoutMargins = UIEdgeInsets(top: 9, left: 12, bottom: 9, right: 12)
+            row.layer.cornerRadius = 12
+            row.layer.borderColor = SetupStyle.ring.cgColor
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+            row.isAccessibilityElement = true
+            row.accessibilityLabel = "\(name): \(detail)"
+            content.addArrangedSubview(row)
+            content.setCustomSpacing(6, after: row)
+            return row
+        }
+        // The row for the mode the picture is in lights up with it.
+        let light: (DemoFrame) -> Void = { frame in
+            for (index, row) in rows.enumerated() {
+                let on = index == frame.mode.rawValue
+                row.backgroundColor = on ? SetupStyle.tint : .clear
+                row.layer.borderWidth = on ? 1.5 : 0
+            }
+        }
+        demo.onFrame = light
+        light(DemoFrame())
+        footer.addArrangedSubview(nextButton())
+    }
+
+    private func showPrivacy() {
+        setup.markTipsSeen()
+        heading("Free, open source and private")
+        let shield = UIImageView(image: UIImage(systemName: "lock.shield.fill"))
+        shield.tintColor = SetupStyle.blue
+        shield.contentMode = .center
+        shield.preferredSymbolConfiguration = .init(pointSize: 110)
+        shield.accessibilityElementsHidden = true
+        let promise = SetupStyle.label("Words you type never leave your device.", .title2, Graphite.ink, weight: .semibold)
+        promise.textAlignment = .center
+        content.setCustomSpacing(24, after: content.arrangedSubviews[0])
+        content.addArrangedSubview(shield)
+        content.setCustomSpacing(18, after: shield)
+        content.addArrangedSubview(promise)
+        content.setCustomSpacing(26, after: promise)
+        for (symbol, name, detail) in [("gift", "Free", "No account, no sign-up"),
+                                       ("chevron.left.forwardslash.chevron.right", "Open source", "Anyone can read the code on GitHub"),
+                                       ("wifi.slash", "Works offline", "Typing never uses the internet")] {
+            let icon = UIImageView(image: UIImage(systemName: symbol))
+            icon.tintColor = SetupStyle.ring
+            icon.contentMode = .center
+            icon.preferredSymbolConfiguration = .init(pointSize: 17, weight: .medium)
+            icon.backgroundColor = SetupStyle.tint
+            icon.layer.cornerRadius = 20
+            NSLayoutConstraint.activate([icon.widthAnchor.constraint(equalToConstant: 40), icon.heightAnchor.constraint(equalToConstant: 40)])
+            let texts = SetupStyle.stack([SetupStyle.label(name, .headline, Graphite.ink, weight: .semibold), SetupStyle.label(detail, .subheadline)], spacing: 1)
+            let row = SetupStyle.stack([icon, texts], spacing: 14, axis: .horizontal)
+            row.alignment = .center
+            row.isLayoutMarginsRelativeArrangement = true
+            row.layoutMargins = UIEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
+            row.backgroundColor = Graphite.surface
+            row.layer.cornerRadius = 14
+            row.isAccessibilityElement = true
+            row.accessibilityLabel = "\(name). \(detail)."
+            content.addArrangedSubview(row)
+            content.setCustomSpacing(10, after: row)
+        }
         let start = SetupStyle.primary("Start typing", nil, id: "keyboard-setup-finish")
         start.addAction(UIAction { [weak self] _ in self?.finishOrOfferKeyTaps() }, for: .touchUpInside)
         footer.addArrangedSubview(start)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        if !UIAccessibility.isReduceMotionEnabled {
-            word.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
-            UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.55, initialSpringVelocity: 0) { word.transform = .identity }
-        }
     }
 
     private func finishOrOfferKeyTaps() {
-        guard KeyTapsRow.isSupported, keyTaps.access == .off, setup.claimKeyTapsOffer() else { finish(later: false); return }
+        guard KeyTapsRow.isSupported, keyTaps.access == .off, setup.state != .notOn, setup.claimKeyTapsOffer() else { finish(later: false); return }
         show(.keyTaps)
     }
 
     /// iOS plays haptics from a keyboard only with Full Access, which the person has to
     /// allow in Settings. Typing never needs it, so this step can always be skipped.
     private func showKeyTaps() {
-        view.endEditing(true)
         heading("Turn on haptic feedback on the keyboard (optional)", "Turn on Allow Full Access to enable haptic feedback.")
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
         content.addArrangedSubview(SetupStyle.label("In Settings: Keyboards → Allow Full Access", .headline, Graphite.ink, weight: .semibold))
         if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
         content.addArrangedSubview(SetupStyle.label(KeyTapsRow.privacy, .body))
@@ -573,30 +750,28 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         footer.addArrangedSubview(skip)
     }
 
-    /// iOS decides where the settings link lands: usually NepType's own page, but
-    /// sometimes the list of apps, so the list is a step that can be skipped.
+    /// The two taps people make in Settings, then the trip back. iOS shows a link
+    /// back to NepType at the top left of Settings; the last picture points at it.
     private func addSteps() {
-        addStep(1, "Tap NepType", "Skip this if you don't see a list of apps.", SetupPicture.appList())
-        addStep(2, "Tap Keyboards", nil, SetupPicture.settingsPage())
-        addStep(3, "Turn on NepType", nil, SetupPicture.toggle())
+        addStep(1, "Tap Keyboards", SetupPicture.keyboardsRow())
+        addStep(2, "Turn on NepType", SetupPicture.toggle())
+        addStep(3, "Come back to NepType", SetupPicture.backLink())
     }
-    private func addStep(_ number: Int, _ title: String, _ note: String?, _ picture: UIView) {
+    private func addStep(_ number: Int, _ title: String, _ picture: UIView, gap: CGFloat = 18) {
         let badge = SetupStyle.label(String(number), .headline, .white, weight: .bold)
         badge.textAlignment = .center
         badge.backgroundColor = SetupStyle.blue
-        badge.layer.cornerRadius = 15
+        badge.layer.cornerRadius = 14
         badge.clipsToBounds = true
-        NSLayoutConstraint.activate([badge.widthAnchor.constraint(equalToConstant: 30), badge.heightAnchor.constraint(equalToConstant: 30)])
-        var texts: [UIView] = [SetupStyle.label(title, .headline, Graphite.ink, weight: .semibold)]
-        if let note { texts.append(SetupStyle.label(note, .footnote)) }
-        let line = SetupStyle.stack([badge, SetupStyle.stack(texts, spacing: 1)], spacing: 12, axis: .horizontal)
+        NSLayoutConstraint.activate([badge.widthAnchor.constraint(equalToConstant: 28), badge.heightAnchor.constraint(equalToConstant: 28)])
+        let line = SetupStyle.stack([badge, SetupStyle.label(title, .headline, Graphite.ink, weight: .semibold)], spacing: 12, axis: .horizontal)
         line.alignment = .center
         line.isAccessibilityElement = true
-        line.accessibilityLabel = "Step \(number). \(title)." + (note.map { " " + $0 } ?? "")
+        line.accessibilityLabel = "Step \(number). \(title)."
         content.addArrangedSubview(line)
         content.setCustomSpacing(8, after: line)
         content.addArrangedSubview(picture)
-        content.setCustomSpacing(18, after: picture)
+        content.setCustomSpacing(gap, after: picture)
     }
 
     // MARK: Practice
@@ -610,13 +785,15 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
             setup.markDone()
             AppAnalytics.shared.capture(.practiceCompleted)
             onChange()
+            updateHeader()
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
             // Let the keyboard finish the word before the field goes away.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
                 guard let self, self.stage == .practice else { return }
-                self.show(.done)
+                self.show(.modes)
             }
         } else if text.hasSuffix(" ") {
-            practiceHint?.text = "That was another keyboard. Hold the globe or emoji key, choose NepType, then type namaste again."
+            setPracticeHint("That was another keyboard. Hold the globe or emoji key, choose NepType, then type namaste again.")
             // Leave the word long enough to be seen, and leave anything typed since.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak field] in
                 guard let self, let field, self.stage == .practice, !self.practiceSucceeded, field.text == text else { return }
@@ -633,7 +810,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     @objc private func keyboardChanged() {
         guard stage == .practice, !practiceSucceeded, let field = practiceField, field.text?.isEmpty == false else { return }
         field.text = ""
-        practiceHint?.text = "Once NepType is chosen, type namaste, then space."
+        setPracticeHint("Once NepType is chosen, type namaste, then space.")
     }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { false }
 }
@@ -708,375 +885,103 @@ final class CopyPromptView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
-/// Simple drawings of what to tap. Drawn rather than captured, so they stay sharp
-/// and do not go stale with each iOS version. Hidden from VoiceOver, which reads
-/// the step text instead.
+/// Simple drawings of what to tap, laid out like the iOS Settings app. Drawn rather
+/// than captured, so they stay sharp and do not go stale with each iOS version.
+/// Hidden from VoiceOver, which reads the step text instead.
 enum SetupPicture {
-    static func appList() -> UIView {
-        panel([placeholder(0.34), row("NepType", icon: logo(), accessory: chevron(), target: true), placeholder(0.46)])
+    private static let group = UIColor(white: 28/255, alpha: 1)
+
+    static func keyboardsRow() -> UIView {
+        let icon = UIImageView(image: UIImage(systemName: "keyboard"))
+        icon.tintColor = .white
+        icon.contentMode = .center
+        icon.preferredSymbolConfiguration = .init(pointSize: 13)
+        icon.backgroundColor = UIColor(white: 142/255, alpha: 1)
+        icon.layer.cornerRadius = 7
+        NSLayoutConstraint.activate([icon.widthAnchor.constraint(equalToConstant: 29), icon.heightAnchor.constraint(equalToConstant: 29)])
+        let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
+        chevron.tintColor = UIColor(white: 111/255, alpha: 1)
+        chevron.preferredSymbolConfiguration = .init(pointSize: 13, weight: .semibold)
+        chevron.setContentHuggingPriority(.required, for: .horizontal)
+        return panel([row("Keyboards", icon: icon, accessory: chevron, target: true)])
     }
-    static func settingsPage() -> UIView {
-        panel([row("Keyboards", icon: symbol("keyboard"), accessory: chevron(), target: true), placeholder(0.4)])
-    }
+    /// Full Access is drawn switched off: typing does not need it, and people stop at that row.
     static func toggle() -> UIView {
-        let on = UISwitch()
-        on.isOn = true
-        on.isUserInteractionEnabled = false
-        return panel([row("NepType", icon: nil, accessory: on, target: true)])
+        func control(_ on: Bool) -> UISwitch {
+            let control = UISwitch()
+            control.isOn = on
+            control.isUserInteractionEnabled = false
+            return control
+        }
+        let access = row("Allow Full Access", icon: nil, accessory: control(false), target: false)
+        access.alpha = 0.45
+        return panel([row("NepType", icon: nil, accessory: control(true), target: true), access])
     }
-    static func switcher() -> UIView {
-        let menu = panel([placeholder(0.4), row("NepType", icon: nil, accessory: nil, target: true)])
-        menu.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        let globe = UIImageView(image: UIImage(systemName: "globe"))
-        globe.tintColor = Graphite.ink
-        globe.contentMode = .center
-        globe.preferredSymbolConfiguration = .init(pointSize: 22)
-        ring(globe)
-        globe.layer.cornerRadius = 10
-        NSLayoutConstraint.activate([globe.widthAnchor.constraint(equalToConstant: 48), globe.heightAnchor.constraint(equalToConstant: 48)])
-        let arrow = UIImageView(image: UIImage(systemName: "arrow.right"))
-        arrow.tintColor = Graphite.muted
-        let stack = SetupStyle.stack([globe, arrow, menu, UIView()], spacing: 12, axis: .horizontal)
-        stack.alignment = .center
-        stack.accessibilityElementsHidden = true
-        return stack
+    /// The top of the Settings screen, with the link iOS adds back to the app it was opened from.
+    static func backLink() -> UIView {
+        let link = SetupStyle.label("◀ NepType", .subheadline, UIColor(red: 76/255, green: 141/255, blue: 1, alpha: 1), weight: .semibold)
+        link.numberOfLines = 1
+        let pill = SetupStyle.stack([link])
+        pill.isLayoutMarginsRelativeArrangement = true
+        pill.layoutMargins = UIEdgeInsets(top: 5, left: 9, bottom: 5, right: 9)
+        pill.backgroundColor = SetupStyle.tint
+        pill.layer.cornerRadius = 9
+        ring(pill)
+        let island = UIView(), battery = UIView()
+        island.backgroundColor = .black
+        island.layer.cornerRadius = 13
+        battery.backgroundColor = Graphite.ink
+        battery.layer.cornerRadius = 3
+        NSLayoutConstraint.activate([island.widthAnchor.constraint(equalToConstant: 90), island.heightAnchor.constraint(equalToConstant: 26),
+                                     battery.widthAnchor.constraint(equalToConstant: 26), battery.heightAnchor.constraint(equalToConstant: 12)])
+        let bar = SetupStyle.stack([pill, UIView(), battery], spacing: 8, axis: .horizontal)
+        bar.alignment = .center
+        bar.isLayoutMarginsRelativeArrangement = true
+        bar.layoutMargins = UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
+        bar.backgroundColor = group
+        bar.layer.cornerRadius = 10
+        island.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(island)
+        NSLayoutConstraint.activate([island.centerXAnchor.constraint(equalTo: bar.centerXAnchor), island.centerYAnchor.constraint(equalTo: bar.centerYAnchor)])
+        return panel([bar], grouped: false)
     }
 
-    private static func panel(_ rows: [UIView]) -> UIView {
-        let stack = SetupStyle.stack(rows, spacing: 0)
-        stack.backgroundColor = Graphite.surface
+    /// A black card holding one Settings group.
+    private static func panel(_ rows: [UIView], grouped: Bool = true) -> UIView {
+        let inner = SetupStyle.stack(rows, spacing: 0)
+        if grouped {
+            inner.backgroundColor = group
+            inner.layer.cornerRadius = 10
+        }
+        let stack = SetupStyle.stack([inner])
+        stack.backgroundColor = .black
         stack.layer.cornerRadius = 14
         stack.isLayoutMarginsRelativeArrangement = true
-        stack.layoutMargins = UIEdgeInsets(top: 5, left: 5, bottom: 5, right: 5)
+        stack.layoutMargins = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
         stack.accessibilityElementsHidden = true
         return stack
     }
     private static func row(_ title: String, icon: UIView?, accessory: UIView?, target: Bool) -> UIView {
-        let label = SetupStyle.label(title, .body, Graphite.ink, weight: .medium)
+        let label = SetupStyle.label(title, .callout, Graphite.ink)
         var views: [UIView] = []
         if let icon { views.append(icon) }
         views += [label, UIView()]
         if let accessory { views.append(accessory) }
-        let row = SetupStyle.stack(views, spacing: 10, axis: .horizontal)
+        let row = SetupStyle.stack(views, spacing: 12, axis: .horizontal)
         row.alignment = .center
         row.isLayoutMarginsRelativeArrangement = true
-        row.layoutMargins = UIEdgeInsets(top: 5, left: 10, bottom: 5, right: 10)
+        row.layoutMargins = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
         row.layer.cornerRadius = 10
-        row.heightAnchor.constraint(greaterThanOrEqualToConstant: 42).isActive = true
+        row.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         if target {
             ring(row)
-            row.backgroundColor = SetupStyle.blue.withAlphaComponent(0.22)
+            row.backgroundColor = SetupStyle.tint
         }
-        return row
-    }
-    private static func placeholder(_ width: CGFloat) -> UIView {
-        let square = UIView(), bar = UIView()
-        for view in [square, bar] { view.backgroundColor = Graphite.line; view.layer.cornerRadius = 5 }
-        NSLayoutConstraint.activate([square.widthAnchor.constraint(equalToConstant: 20), square.heightAnchor.constraint(equalToConstant: 20), bar.heightAnchor.constraint(equalToConstant: 9)])
-        let spacer = UIView()
-        let row = SetupStyle.stack([square, bar, spacer], spacing: 12, axis: .horizontal)
-        row.alignment = .center
-        row.isLayoutMarginsRelativeArrangement = true
-        row.layoutMargins = UIEdgeInsets(top: 7, left: 12, bottom: 7, right: 12)
-        bar.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: width).isActive = true
         return row
     }
     private static func ring(_ view: UIView) {
         view.layer.borderWidth = 2
         view.layer.borderColor = SetupStyle.ring.cgColor
-    }
-    private static func chevron() -> UIView { symbol("chevron.right", color: Graphite.muted) }
-    private static func symbol(_ name: String, color: UIColor = Graphite.ink) -> UIView {
-        let image = UIImageView(image: UIImage(systemName: name))
-        image.tintColor = color
-        image.setContentHuggingPriority(.required, for: .horizontal)
-        return image
-    }
-    private static func logo() -> UIView {
-        let image = UIImageView(image: UIImage(named: "NepTypeMark"))
-        image.contentMode = .scaleAspectFit
-        image.backgroundColor = .black
-        image.layer.cornerRadius = 6
-        image.clipsToBounds = true
-        NSLayoutConstraint.activate([image.widthAnchor.constraint(equalToConstant: 26), image.heightAnchor.constraint(equalToConstant: 26)])
-        return image
-    }
-}
-
-/// A drawn demo of switching keyboards, laid out like the iPhone's own: a finger
-/// holds the globe key, the keyboard list opens, the finger slides to NepType,
-/// and "namaste" typed on it turns into नमस्ते. It loops, and with Reduce Motion
-/// on it shows the list with NepType chosen, without moving. Hidden from
-/// VoiceOver; the text around it says the same thing.
-final class SwitchDemoView: UIView {
-    /// Everything under the message is placed in iPhone points, then scaled to fit.
-    private static let canvasSize = CGSize(width: 402, height: 362)
-    private static let word = "namaste"
-    private static let nepTypeKey = UIColor(white: 58/255, alpha: 1)
-    private let message = UIView()
-    private let nepali = SwitchDemoView.text("नमस्ते", 19)
-    private let letters = SwitchDemoView.word.map { SwitchDemoView.text(String($0), 18) }
-    private let canvas = UIView(frame: CGRect(origin: .zero, size: SwitchDemoView.canvasSize))
-    private let english = UIView()
-    private let nepType = UIView()
-    private let idleStrip = UIView()
-    private let wordStrip = UIView()
-    private let choice = UIView()
-    private var typingKeys: [Character: UIView] = [:]
-    private let globe = UIImageView(image: UIImage(systemName: "globe"))
-    private let press = UIView()
-    private let menu = UIView()
-    private let englishRow = UIView()
-    private let targetRow = UIView()
-    private let finger = UIImageView(image: UIImage(systemName: "hand.point.up.left.fill"))
-    private var animatedSize: CGSize = .zero
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        accessibilityElementsHidden = true
-        isUserInteractionEnabled = false
-        message.backgroundColor = Graphite.surface
-        message.layer.cornerRadius = 20
-        message.layer.borderWidth = 1
-        message.layer.borderColor = Graphite.line.cgColor
-        for item in letters + [nepali] { message.addSubview(item) }
-        canvas.clipsToBounds = false
-        buildEnglish()
-        buildNepType()
-        buildMenu()
-        press.frame = CGRect(x: 18, y: 298, width: 48, height: 48)
-        press.layer.cornerRadius = 24
-        press.backgroundColor = SetupStyle.blue
-        let mic = Self.symbol("mic.fill", 23)
-        mic.center = CGPoint(x: 359, y: 322)
-        globe.tintColor = .white
-        globe.preferredSymbolConfiguration = .init(pointSize: 25)
-        globe.sizeToFit()
-        globe.center = CGPoint(x: 42, y: 322)
-        finger.tintColor = .white
-        finger.preferredSymbolConfiguration = .init(pointSize: 36)
-        finger.contentMode = .topLeft
-        finger.layer.shadowOpacity = 0.7
-        finger.layer.shadowRadius = 4
-        finger.layer.shadowOffset = .zero
-        for item in [english, nepType, press, globe, mic, menu, finger] { canvas.addSubview(item) }
-        for item in [message, canvas] { addSubview(item) }
-        heightAnchor.constraint(equalTo: widthAnchor, multiplier: Self.canvasSize.height / Self.canvasSize.width, constant: 50).isActive = true
-        // iOS drops running animations when the app leaves the screen.
-        for name in [UIAccessibility.reduceMotionStatusDidChangeNotification, UIApplication.willEnterForegroundNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(restart), name: name, object: nil)
-        }
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    // MARK: Drawing
-
-    private static func text(_ text: String, _ size: CGFloat, _ color: UIColor = .white, weight: UIFont.Weight = .regular) -> UILabel {
-        let label = UILabel()
-        label.text = text
-        label.font = .systemFont(ofSize: size, weight: weight)
-        label.textColor = color
-        label.sizeToFit()
-        return label
-    }
-    private static func symbol(_ name: String, _ size: CGFloat, _ color: UIColor = .white) -> UIImageView {
-        let image = UIImageView(image: UIImage(systemName: name))
-        image.tintColor = color
-        image.preferredSymbolConfiguration = .init(pointSize: size)
-        image.sizeToFit()
-        return image
-    }
-    private static func place(_ item: UIView, at x: CGFloat, _ y: CGFloat, in parent: UIView) {
-        item.center = CGPoint(x: x, y: y)
-        parent.addSubview(item)
-    }
-    private static func divider(_ x: CGFloat, _ y: CGFloat, in parent: UIView) {
-        let line = UIView(frame: CGRect(x: x, y: y - 12, width: 1, height: 24))
-        line.backgroundColor = UIColor(white: 62/255, alpha: 1)
-        parent.addSubview(line)
-    }
-    @discardableResult
-    private static func key(_ face: UIView?, _ frame: CGRect, _ color: UIColor, in parent: UIView) -> UIView {
-        let key = UIView(frame: frame)
-        key.backgroundColor = color
-        key.layer.cornerRadius = 8.5
-        key.layer.cornerCurve = .continuous
-        if let face { place(face, at: frame.width / 2, frame.height / 2, in: key) }
-        parent.addSubview(key)
-        return key
-    }
-    /// The three letter rows, with shift and delete.
-    private static func letterRows(top: CGFloat, height: CGFloat, pitch: CGFloat, size: CGFloat, color: UIColor, in parent: UIView) -> [Character: UIView] {
-        var keys: [Character: UIView] = [:]
-        for (index, (row, start)) in [("qwertyuiop", 6.5), ("asdfghjkl", 26), ("zxcvbnm", 65.5)].enumerated() {
-            for (column, letter) in row.enumerated() {
-                let frame = CGRect(x: CGFloat(start) + CGFloat(column) * 39.5, y: top + CGFloat(index) * pitch, width: 33.5, height: height)
-                keys[letter] = key(text(String(letter), size), frame, color, in: parent)
-            }
-        }
-        let third = top + 2 * pitch
-        key(symbol("shift", 19), CGRect(x: 6.5, y: third, width: 45, height: height), color, in: parent)
-        key(symbol("delete.left", 18), CGRect(x: 350, y: third, width: 45.5, height: height), color, in: parent)
-        return keys
-    }
-    private static func tray(_ view: UIView, _ frame: CGRect) {
-        view.frame = frame
-        view.backgroundColor = UIColor(white: 34/255, alpha: 1)
-        view.layer.cornerRadius = 27
-        view.layer.cornerCurve = .continuous
-        view.layer.borderWidth = 0.5
-        view.layer.borderColor = UIColor(white: 60/255, alpha: 1).cgColor
-        view.clipsToBounds = true
-    }
-
-    private func buildEnglish() {
-        Self.tray(english, CGRect(x: 0, y: 35, width: 402, height: 327))
-        let color = UIColor(white: 70/255, alpha: 1), muted = UIColor(white: 160/255, alpha: 1)
-        for (word, x) in [("I", 67), ("The", 201), ("I’m", 335)] { Self.place(Self.text(word, 17, muted), at: CGFloat(x), 24, in: english) }
-        for x in [134, 268] { Self.divider(CGFloat(x), 24, in: english) }
-        _ = Self.letterRows(top: 51, height: 43, pitch: 54, size: 24, color: color, in: english)
-        Self.key(Self.text("123", 18), CGRect(x: 6.5, y: 213, width: 92.5, height: 43), color, in: english)
-        Self.key(nil, CGRect(x: 105, y: 213, width: 191.5, height: 43), color, in: english)
-        Self.key(Self.symbol("return", 18), CGRect(x: 302.5, y: 213, width: 93, height: 43), color, in: english)
-    }
-
-    private func buildNepType() {
-        Self.tray(nepType, CGRect(x: 0, y: 0, width: 402, height: 362))
-        let panel = UIView(frame: CGRect(x: 0, y: 16, width: 402, height: 271))
-        panel.backgroundColor = UIColor(white: 22/255, alpha: 1)
-        nepType.addSubview(panel)
-        for item in [idleStrip, wordStrip] { item.frame = CGRect(x: 0, y: 0, width: 402, height: 46); panel.addSubview(item) }
-        let quiet = UIColor(white: 160/255, alpha: 1)
-        Self.place(Self.text("Nepali + EN", 16, quiet), at: 190, 22, in: idleStrip)
-        Self.place(Self.symbol("arrow.left.arrow.right", 12, quiet), at: 246, 22, in: idleStrip)
-        Self.place(Self.symbol("gearshape", 18, quiet), at: 373, 22, in: idleStrip)
-        for x in [136, 266] { Self.divider(CGFloat(x), 22, in: wordStrip) }
-        Self.place(Self.text("“namaste”", 16), at: 71, 22, in: wordStrip)
-        choice.frame = CGRect(x: 143, y: 2, width: 116, height: 40)
-        choice.layer.cornerRadius = 7
-        Self.place(Self.text("नमस्ते", 17), at: 58, 20, in: choice)
-        wordStrip.addSubview(choice)
-        typingKeys = Self.letterRows(top: 52, height: 45, pitch: 56, size: 23, color: Self.nepTypeKey, in: panel)
-        Self.key(Self.text("123", 18), CGRect(x: 6.5, y: 220, width: 45, height: 45), Self.nepTypeKey, in: panel)
-        Self.key(Self.symbol("face.smiling", 20), CGRect(x: 58, y: 220, width: 45.5, height: 45), Self.nepTypeKey, in: panel)
-        let space = Self.key(nil, CGRect(x: 110, y: 220, width: 186, height: 45), Self.nepTypeKey, in: panel)
-        Self.place(Self.text("ने+EN", 11, UIColor(white: 160/255, alpha: 1)), at: 166, 35, in: space)
-        Self.key(Self.symbol("return", 20), CGRect(x: 302.5, y: 220, width: 93, height: 45), Self.nepTypeKey, in: panel)
-    }
-
-    private func buildMenu() {
-        menu.frame = CGRect(x: 5, y: 13, width: 228, height: 274)
-        menu.backgroundColor = UIColor(white: 66/255, alpha: 0.98)
-        menu.layer.cornerRadius = 25
-        menu.layer.cornerCurve = .continuous
-        menu.layer.borderWidth = 0.5
-        menu.layer.borderColor = UIColor(white: 110/255, alpha: 1).cgColor
-        menu.layer.shadowOpacity = 0.45
-        menu.layer.shadowRadius = 14
-        menu.layer.shadowOffset = CGSize(width: 0, height: 4)
-        englishRow.frame = CGRect(x: 10, y: 61, width: 208, height: 50)
-        targetRow.frame = CGRect(x: 10, y: 161, width: 208, height: 50)
-        let middle = UIView(frame: CGRect(x: 82, y: 216, width: 64, height: 40))
-        for pill in [englishRow, targetRow, middle] { pill.layer.cornerRadius = pill.bounds.height / 2; menu.addSubview(pill) }
-        middle.backgroundColor = UIColor(white: 88/255, alpha: 1)
-        for (title, y) in [("Keyboard Settings…", 36), ("English (US)", 86), ("Emoji", 136), ("NepType", 177)] {
-            let label = Self.text(title, 17)
-            Self.place(label, at: 26 + label.bounds.width / 2, CGFloat(y), in: menu)
-        }
-        let language = Self.text("Nepali", 12, UIColor(white: 160/255, alpha: 1))
-        Self.place(language, at: 26 + language.bounds.width / 2, 197, in: menu)
-        for (name, x) in [("keyboard.onehanded.left", 41), ("keyboard", 114), ("keyboard.onehanded.right", 187)] {
-            Self.place(Self.symbol(name, 20), at: CGFloat(x), 236, in: menu)
-        }
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        message.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 40)
-        var x: CGFloat = 16
-        for letter in letters {
-            letter.frame = CGRect(x: x, y: 0, width: letter.intrinsicContentSize.width, height: 40)
-            x = letter.frame.maxX
-        }
-        nepali.frame = CGRect(x: 16, y: 0, width: 120, height: 40)
-        let scale = bounds.width / Self.canvasSize.width
-        canvas.transform = CGAffineTransform(scaleX: scale, y: scale)
-        canvas.center = CGPoint(x: bounds.midX, y: 50 + Self.canvasSize.height * scale / 2)
-        if bounds.size != animatedSize { animatedSize = bounds.size; restart() }
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        restart()
-    }
-
-    // MARK: Motion
-
-    private func pressed(_ on: Bool) { press.alpha = on ? 1 : 0 }
-    private func picked(_ on: Bool) {
-        let chosen = UIColor(white: 104/255, alpha: 1)
-        englishRow.backgroundColor = on ? .clear : chosen
-        targetRow.backgroundColor = on ? chosen : .clear
-    }
-    /// NepType covers the English keyboard, which stays underneath.
-    private func usesNepType(_ on: Bool) { nepType.alpha = on ? 1 : 0 }
-    private func typing(_ on: Bool) { wordStrip.alpha = on ? 1 : 0; idleStrip.alpha = on ? 0 : 1 }
-    private func converted(_ on: Bool) {
-        for letter in letters { letter.alpha = 0 }
-        nepali.alpha = on ? 1 : 0
-        typing(false)
-    }
-    private let slideToTarget = CGAffineTransform(translationX: 108, y: -118)
-
-    @objc private func restart() {
-        let moving = [finger, menu, press, nepType, englishRow, targetRow, nepali, idleStrip, wordStrip, choice] + letters + Array(typingKeys.values)
-        for view in moving { view.layer.removeAllAnimations() }
-        guard window != nil, bounds.width > 0 else { return }
-        finger.transform = .identity
-        finger.frame = CGRect(x: 38, y: 320, width: 46, height: 50)
-        choice.backgroundColor = .clear
-        for key in typingKeys.values { key.backgroundColor = Self.nepTypeKey }
-        converted(false); usesNepType(false)
-        if UIAccessibility.isReduceMotionEnabled {
-            // The choice itself, still: globe held, list open, NepType chosen.
-            pressed(true); picked(true); menu.alpha = 1; finger.alpha = 1
-            finger.transform = slideToTarget
-            return
-        }
-        pressed(false); picked(false)
-        menu.alpha = 0
-        finger.alpha = 0
-        finger.transform = CGAffineTransform(translationX: 18, y: 20)
-        // Layout can run with animations off, so start on the next turn.
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(play), object: nil)
-        perform(#selector(play), with: nil, afterDelay: 0.1)
-    }
-
-    @objc private func play() {
-        guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
-        UIView.animateKeyframes(withDuration: 8, delay: 0.2, options: [.repeat, .calculationModeLinear, .allowUserInteraction]) {
-            func at(_ time: Double, _ length: Double, _ change: @escaping () -> Void) {
-                UIView.addKeyframe(withRelativeStartTime: time, relativeDuration: length, animations: change)
-            }
-            at(0, 0.06) { self.finger.alpha = 1; self.finger.transform = .identity }
-            at(0.07, 0.03) { self.pressed(true) }
-            at(0.13, 0.03) { self.menu.alpha = 1 }
-            at(0.23, 0.11) { self.finger.transform = self.slideToTarget }
-            at(0.32, 0.02) { self.picked(true) }
-            at(0.42, 0.03) { self.menu.alpha = 0; self.finger.alpha = 0; self.pressed(false) }
-            at(0.45, 0.006) { self.usesNepType(true) }
-            // Type the word, one lit key at a time.
-            at(0.51, 0.02) { self.typing(true) }
-            for (index, letter) in Self.word.enumerated() {
-                let time = 0.51 + Double(index) * 0.03
-                at(time, 0.01) { self.letters[index].alpha = 1; self.typingKeys[letter]?.backgroundColor = UIColor(white: 125/255, alpha: 1) }
-                at(time + 0.013, 0.012) { self.typingKeys[letter]?.backgroundColor = Self.nepTypeKey }
-            }
-            at(0.74, 0.02) { self.choice.backgroundColor = UIColor(white: 80/255, alpha: 1) }
-            at(0.79, 0.02) { self.converted(true) }
-            at(0.97, 0.02) { self.converted(false) }
-            at(0.99, 0.006) { self.usesNepType(false) }
-        }
     }
 }
 
