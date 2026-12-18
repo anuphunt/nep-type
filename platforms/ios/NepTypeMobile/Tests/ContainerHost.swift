@@ -800,7 +800,16 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             answer = store("0.1.7"); closed.check(); await settle(); closed.dismiss()
             date += 25 * 3600; closed.check(); await settle()
             checks["dismissed_version_stays_hidden"] = closed.available == nil && notice.version == nil && updates().available == nil
-            date += 25 * 3600; answer = store("0.1.8"); closed.check(); await settle()
+            // The reminder comes without a new answer from the store.
+            answer = (0, ""); date += 6 * 24 * 3600 - 3601; closed.check(); await settle()
+            checks["dismissed_version_hidden_for_seven_days"] = closed.available == nil && notice.version == nil
+            date += 1; closed.check()
+            checks["dismissed_version_reminded_after_seven_days"] = closed.available == "0.1.7" && notice.version == "0.1.7"
+            closed.dismiss(); date += 6 * 24 * 3600; closed.check(); await settle()
+            checks["reminder_closed_for_seven_more_days"] = closed.available == nil && notice.version == nil
+            date -= 7 * 24 * 3600; closed.check(); await settle()
+            checks["reminder_survives_clock_moved_back"] = closed.available == "0.1.7" && notice.version == "0.1.7"
+            closed.dismiss(); answer = store("0.1.8"); date += 25 * 3600; closed.check(); await settle()
             checks["later_version_comes_back"] = closed.available == "0.1.8" && notice.version == "0.1.8"
             checks["no_update_once_installed"] = updates(installed: "0.1.8").available == nil && notice.version == nil
             // The home screen: offline first, then back a minute later with a connection.

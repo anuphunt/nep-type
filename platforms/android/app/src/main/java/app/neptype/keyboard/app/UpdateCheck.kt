@@ -14,6 +14,7 @@ class UpdateCheck(
     private val store: Store,
     private val installed: Int = BuildConfig.VERSION_CODE,
     private val visit: Visit = Visit(),
+    private val now: () -> Long = System::currentTimeMillis,
     private val onChange: () -> Unit,
 ) {
     enum class Phase { AVAILABLE, DOWNLOADING, READY }
@@ -45,9 +46,12 @@ class UpdateCheck(
 
     init { notice.save(announced) }
 
-    /** The version to announce, or 0: newer than this build and than one that was dismissed. */
+    /** The version to announce, or 0: newer than this build, and not one closed in the last seven days. */
     private val announced: Int
-        get() = prefs.getInt(KNOWN, 0).takeIf { it > installed && it > prefs.getInt(DISMISSED, 0) } ?: 0
+        get() = prefs.getInt(KNOWN, 0).takeIf { it > installed && (it > prefs.getInt(DISMISSED, 0) || reminderDue) } ?: 0
+
+    /** A date in the future means the phone's clock was moved back, and does not count. */
+    private val reminderDue: Boolean get() = now() - prefs.getLong(DISMISSED_AT, 0) !in 0 until REMINDER_DELAY
 
     val showsBanner: Boolean get() = if (phase == Phase.AVAILABLE) announced != 0 else !visit.closed
 
@@ -64,7 +68,11 @@ class UpdateCheck(
     }
 
     /** Called each time the home screen comes to the front. */
-    fun check() = store.ask { receive(it) }
+    fun check() {
+        // A reminder can have come due since the last visit, even if Play cannot answer now.
+        changed()
+        store.ask { receive(it) }
+    }
 
     private fun receive(answer: Answer?) {
         if (answer == null) return
@@ -126,9 +134,9 @@ class UpdateCheck(
         return true
     }
 
-    /** A version waits for the next one. A download under way only leaves the screen for this visit. */
+    /** A version waits seven days or for the next one. A download under way only leaves the screen for this visit. */
     fun dismiss() {
-        if (phase == Phase.AVAILABLE) prefs.edit().putInt(DISMISSED, announced).apply() else visit.closed = true
+        if (phase == Phase.AVAILABLE) prefs.edit().putInt(DISMISSED, announced).putLong(DISMISSED_AT, now()).apply() else visit.closed = true
         changed()
     }
 
@@ -148,7 +156,9 @@ class UpdateCheck(
     companion object {
         private const val KNOWN = "neptype.update.known"
         private const val DISMISSED = "neptype.update.dismissed"
+        private const val DISMISSED_AT = "neptype.update.dismissedAt"
         private const val SHOWN = "neptype.update.shown"
+        private const val REMINDER_DELAY = 7 * 24 * 60 * 60 * 1000L
 
         // com.google.android.play.core.install.model.UpdateAvailability
         const val UPDATE_NOT_AVAILABLE = 1

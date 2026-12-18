@@ -162,15 +162,30 @@ When Play has downloaded the update, the banner SHALL offer a Restart button. Th
 - **THEN** the banner stays and can be tapped again
 
 ### Requirement: Dismissing the notice
-Closing the banner while it offers Update SHALL hide the banner, the keyboard dot and the keyboard settings row for that store version. A later store version SHALL bring them back. Closing it while an Android update is downloading or ready SHALL hide only the banner, until the home screen is next opened.
+Closing the banner while it offers Update SHALL hide the banner, the keyboard dot and the keyboard settings row for that store version for 7 days. They SHALL come back when the app is next opened after that, if the version is still not installed, and at once for a later store version.
 
 #### Scenario: Dismissed version stays hidden
-- **WHEN** the person closes the banner for 0.1.7 and opens the app on later days while the store still has 0.1.7
+- **WHEN** the person closes the banner for 0.1.7 and opens the app within 7 days while the store still has 0.1.7
 - **THEN** no notice appears in the app or the keyboard
+
+#### Scenario: Reminder after 7 days
+- **WHEN** the person closed the banner for 0.1.7 at least 7 days ago, still has an older version and opens the app, with or without a connection
+- **THEN** the banner, the keyboard dot and the settings row are back for 0.1.7
+
+#### Scenario: Reminder closed
+- **WHEN** the person closes the reminder
+- **THEN** the notice stays hidden for another 7 days
+
+#### Scenario: Clock moved back
+- **WHEN** the saved closing date is in the future because the phone's clock was moved back
+- **THEN** the notice is not kept hidden
 
 #### Scenario: A newer version arrives
 - **WHEN** 0.1.7 was dismissed and the store then has 0.1.8
 - **THEN** the notice appears for 0.1.8
+
+### Requirement: Closing an accepted Android update
+Closing the banner while an Android update is downloading or ready SHALL hide only the banner, until the home screen is next opened.
 
 #### Scenario: Ready update closed
 - **WHEN** the person closes the banner while it offers Restart, leaves the app and comes back

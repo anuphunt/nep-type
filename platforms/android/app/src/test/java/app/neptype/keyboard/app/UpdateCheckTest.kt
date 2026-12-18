@@ -23,13 +23,14 @@ class UpdateCheckTest {
         override fun install() { calls += "install" }
     }
 
+    private var time = 1_800_000_000_000L
     private val store = FakeStore()
     private val prefs = memoryPreferences(mutableMapOf())
     private val notice = UpdateNotice(prefs, installed = 5)
     private val updates = open()
 
     private fun open(installed: Int = 5, visit: UpdateCheck.Visit = UpdateCheck.Visit()) =
-        UpdateCheck(prefs, UpdateNotice(prefs, installed), store, installed, visit) {}
+        UpdateCheck(prefs, UpdateNotice(prefs, installed), store, installed, visit, { time }) {}
     private fun answer(availability: Int = UpdateAvailability.UPDATE_AVAILABLE, version: Int = 6, status: Int = InstallStatus.UNKNOWN, flexible: Boolean = true) {
         store.answer = Answer(availability, version, status, flexible)
     }
@@ -152,6 +153,27 @@ class UpdateCheckTest {
         assertNotice(false)
         assertFalse(open().showsBanner)
         check(version = 7)
+        assertNotice(true)
+    }
+
+    @Test
+    fun aDismissedVersionIsRemindedAfterSevenDays() {
+        val day = 24 * 60 * 60 * 1000L
+        check()
+        updates.dismiss()
+        store.answer = null
+        time += 7 * day - 1
+        updates.check()
+        assertNotice(false)
+        time += 1
+        updates.check()
+        assertNotice(true)
+        updates.dismiss()
+        time += 6 * day
+        updates.check()
+        assertNotice(false)
+        time -= 7 * day
+        updates.check()
         assertNotice(true)
     }
 

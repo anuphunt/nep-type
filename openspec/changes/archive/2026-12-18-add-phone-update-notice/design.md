@@ -30,7 +30,7 @@ The keyboard reads it once each time it appears and when Keyboard settings opens
 Alternative: let the keyboard read the dismissal and check dates too. Rejected: more shared state and the same result.
 
 ### iPhone check: `NepTypeMobile/UpdateCheck.swift`
-App only. It keeps the latest version, the time of the last answer, the dismissed version and the version already counted as shown, in the app's own defaults. The clock, installed version, iOS version and fetch are injected.
+App only. It keeps the latest version, the time of the last answer, the dismissed version, when it was dismissed and the version already counted as shown, in the app's own defaults. The clock, installed version, iOS version and fetch are injected.
 
 - It is asked to run at launch and on every `willEnterForeground`, not only from `appOpened()`, which skips returns within ten minutes. The 24-hour rule and one check at a time keep requests rare, and a failed check is tried again on the next return.
 - An *answer* is an HTTP 200 with readable lookup JSON. No result, or a version that needs a newer iOS, is an answer meaning "nothing newer". Anything else is a failure and changes nothing.
@@ -40,7 +40,7 @@ App only. It keeps the latest version, the time of the last answer, the dismisse
 ### Android check: Play In-App Updates, flexible
 Dependency `com.google.android.play:app-update:2.1.0`, same family and terms as the `review` library in use. The alternative, a static version file on neptype.com, needs a request of our own and a file to keep current at every release, and could announce a version Play has not rolled out to that phone.
 
-- `app/UpdateCheck.kt` holds the rules: known, dismissed and counted version codes in the app's preferences, and the phase (available, downloading, ready). It takes Play's availability and install status as plain numbers, not Play types, so unit tests drive it.
+- `app/UpdateCheck.kt` holds the rules: known, dismissed and counted version codes and the time of dismissal in the app's preferences, and the phase (available, downloading, ready). It takes Play's availability and install status as plain numbers, not Play types, so unit tests drive it.
 - `app/PlayUpdates.kt` is the thin wrapper over `AppUpdateManager`. It asks Play in `onResume` and listens for install states while the activity is started.
 - Play's answer sets the phase in this order:
   1. Install status `DOWNLOADED` is ready; `PENDING`, `DOWNLOADING` and `INSTALLING` are downloading. `FAILED` and `CANCELED` end the download, and rule 2 then applies.
@@ -50,6 +50,9 @@ Dependency `com.google.android.play:app-update:2.1.0`, same family and terms as 
 - Update asks Play for fresh information, since each `AppUpdateInfo` can start only one flow, then starts the flexible flow. If there is no update information, a flexible update is not allowed or the flow fails to start, it opens the Play listing. `UpdateCheck` makes that choice; `PlayUpdates` carries it out.
 - Restart calls `flushDraft()`, changed to return the result of `saveDraft()`. Only a successful save leads to `completeUpdate()`; otherwise the existing "Draft could not be saved" message appears. If `completeUpdate()` fails, the phase stays ready. Both rules are in `UpdateCheck`. `completeUpdate()` is never called on its own: it would close the keyboard in the middle of someone's typing in another app.
 - Closing the banner during download or when ready is held in memory and reset in `onStart` when the person had left the app. Turning the phone while NepType is in front is not a new visit. Accepting Play's dialog also resets it.
+
+### A closed version is announced again after 7 days
+Added at the maintainer's request while the pull request was open. Closing saves the version and the time. The app works out whether the reminder is due each time it comes to the front, before and regardless of any store check. The keyboard keeps reading only the saved notice, so its dot returns once the app has been opened.
 
 ### Wording
 | Place | Title | Detail | Button |

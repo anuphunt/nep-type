@@ -9,6 +9,7 @@
 - [x] 1.5 Run the check at launch and on every return to the front; test through the view controller's background and foreground notifications that a failed check changes nothing and a return a minute later checks again
 - [x] 1.6 Test that a version needing a newer iOS gives no notice
 - [x] 1.7 Test dismissal: hidden for that version, back for a later one, saved notice cleared
+- [x] 1.8 Bring a closed version back after 7 days; test just before and at 7 days without a store answer, closing again, and a clock moved back
 
 ## 2. iPhone app banner
 
@@ -37,6 +38,7 @@
 - [x] 4.8 Unit test that Restart installs only after the draft is saved, and reports the problem without installing when it is not
 - [x] 4.9 Unit test that a failed install request keeps the ready phase, so Restart can be tapped again
 - [x] 4.10 Add `app/PlayUpdates.kt`: availability, flexible flow, install listener, restart and opening the Play listing; verify debug and release builds
+- [x] 4.11 Bring a closed version back after 7 days; unit test just before and at 7 days with no answer from Play, closing again, and a clock moved back
 
 ## 5. Android app banner and pad
 

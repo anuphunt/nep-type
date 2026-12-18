@@ -10,10 +10,13 @@ final class UpdateCheck {
     /// Fixed, so an answer can never choose where the button goes. Opens every country's store.
     static let storeURL = URL(string: "https://apps.apple.com/app/id6829130224")!
     static let secondsBetweenAnswers: TimeInterval = 24 * 60 * 60
+    /// How long closing the banner hides a version that is still not installed.
+    static let secondsUntilReminder: TimeInterval = 7 * 24 * 60 * 60
 
     private static let latestKey = "neptype.update.latest"
     private static let answeredAtKey = "neptype.update.answeredAt"
     private static let dismissedKey = "neptype.update.dismissed"
+    private static let dismissedAtKey = "neptype.update.dismissedAt"
     private static let shownKey = "neptype.update.shown"
 
     var onChange: () -> Void = {}
@@ -42,21 +45,25 @@ final class UpdateCheck {
         notice.save(available)
     }
 
-    /// The version to announce: newer than this build and than one that was dismissed.
+    /// The version to announce: newer than this build, and not one closed in the last seven days.
     var available: String? {
         guard let latest = defaults.string(forKey: Self.latestKey), UpdateNotice.isNewer(latest, than: installed) else { return nil }
-        if let dismissed = defaults.string(forKey: Self.dismissedKey), !UpdateNotice.isNewer(latest, than: dismissed) { return nil }
+        if let dismissed = defaults.string(forKey: Self.dismissedKey), !UpdateNotice.isNewer(latest, than: dismissed),
+           isWithin(Self.secondsUntilReminder, of: Self.dismissedAtKey) { return nil }
         return latest
+    }
+
+    /// A date in the future means the phone's clock was moved back, and does not count.
+    private func isWithin(_ seconds: TimeInterval, of key: String) -> Bool {
+        guard let date = defaults.object(forKey: key) as? Date else { return false }
+        return (0..<seconds).contains(now().timeIntervalSince(date))
     }
 
     /// Called each time the app comes to the front. Asks again only a day after the last answer.
     func check() {
-        if let answered = defaults.object(forKey: Self.answeredAtKey) as? Date {
-            let age = now().timeIntervalSince(answered)
-            // A date in the future means the phone's clock was moved back.
-            if age >= 0, age < Self.secondsBetweenAnswers { return }
-        }
-        guard !asking else { return }
+        // A reminder can have come due since the last visit, whether or not the store is asked.
+        changed()
+        guard !isWithin(Self.secondsBetweenAnswers, of: Self.answeredAtKey), !asking else { return }
         asking = true
         fetch { [weak self] status, body in
             DispatchQueue.main.async {
@@ -74,9 +81,10 @@ final class UpdateCheck {
         }
     }
 
-    /// Hides the notice, in the app and the keyboard, until a later version is in the store.
+    /// Hides the notice, in the app and the keyboard, for seven days or until a later version is in the store.
     func dismiss() {
         defaults.set(available, forKey: Self.dismissedKey)
+        defaults.set(now(), forKey: Self.dismissedAtKey)
         changed()
     }
 
