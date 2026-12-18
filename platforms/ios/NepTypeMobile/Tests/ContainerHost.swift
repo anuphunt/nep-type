@@ -81,6 +81,30 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             }
             guideFlow.view.frame = root.bounds; guideFlow.view.layoutIfNeeded()
         }
+        // Where the heading ends and the body starts, and what the page leaves free.
+        func titleLabel() -> UILabel { descendants(guideFlow.view).first { $0 is UILabel && $0.accessibilityTraits.contains(.header) } as! UILabel }
+        func column() -> UIStackView { titleLabel().superview as! UIStackView }
+        func frame(_ view: UIView) -> CGRect { view.convert(view.bounds, to: guideFlow.view) }
+        func layout(_ width: CGFloat, _ height: CGFloat) {
+            guideFlow.view.frame = CGRect(x: 0, y: 0, width: width, height: height); guideFlow.view.setNeedsLayout(); guideFlow.view.layoutIfNeeded()
+        }
+        func close(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 1 }
+        func gap(_ heading: UIView, _ body: UIView) -> CGFloat { frame(body).minY - frame(heading).maxY }
+        func free(_ heading: UIView, _ first: UIView, _ last: UIView) -> CGFloat {
+            (find("keyboard-setup-scroll")!.bounds.height - 16) - (frame(heading).maxY - frame(titleLabel()).minY) - (frame(last).maxY - frame(first).minY)
+        }
+        func step(_ number: Int) -> UIView { descendants(guideFlow.view).first { $0.accessibilityLabel?.hasPrefix("Step \(number). ") == true }! }
+        guideFlow.view.layoutIfNeeded()
+        let titleTop = frame(titleLabel()).minY
+        // All the screen's height goes to the space around the steps, never to the steps.
+        layout(393, 640)
+        let stepHeights = (1...3).map { step($0).bounds.height }
+        layout(393, UIScreen.main.bounds.height)
+        checks["balance_keeps_row_heights"] = zip(stepHeights, (1...3).map { step($0).bounds.height }).allSatisfy { close($0, $1) }
+        let lastStep = column().arrangedSubviews.last { !$0.subviews.isEmpty }!
+        checks["balance_turn_on_page"] = close(gap(titleLabel(), step(1)), min(110, max(24, free(titleLabel(), step(1), lastStep) / 3)))
+        layout(root.bounds.width, root.bounds.height)
+        checks["setup_title_centred"] = titleLabel().textAlignment == .center && close(frame(titleLabel()).midX, guideFlow.view.bounds.midX)
         checks["setup_does_not_automatically_open_settings"] = settingsRequests == 0
         tap("keyboard-setup-settings")
         checks["setup_settings_requires_explicit_tap"] = settingsRequests == 1
@@ -88,7 +112,17 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["flow_not_seen"] = guideFlow.stage == .notSeen && flow.state == .notOn
         fits("notseen"); shot(root, "notseen")
         checks["flow_long_path_hidden"] = find("keyboard-setup-long-path") == nil
-        tap("keyboard-setup-help")
+        // As tall as the screen: the buttons never go below it.
+        layout(320, UIScreen.main.bounds.height)
+        let roomy = UIScreen.main.bounds.height >= 900
+        func notSeenDetail() -> UIView { column().arrangedSubviews[1] }
+        checks["setup_detail_centred"] = (notSeenDetail() as? UILabel)?.textAlignment == .center
+        if roomy { checks["balance_before_long_path"] = close(gap(notSeenDetail(), step(1)), min(110, free(notSeenDetail(), step(1), find("keyboard-setup-help")!) / 3)) }
+        let gapBefore = gap(notSeenDetail(), step(1))
+        tap("keyboard-setup-help"); guideFlow.view.layoutIfNeeded()
+        if roomy { checks["balance_after_long_path"] = gap(notSeenDetail(), step(1)) <= gapBefore
+            && close(gap(notSeenDetail(), step(1)), min(110, free(notSeenDetail(), step(1), find("keyboard-setup-long-path")!) / 3)) }
+        layout(root.bounds.width, root.bounds.height)
         checks["flow_long_path_shown"] = (find("keyboard-setup-long-path") as? UILabel)?.text?.contains("Settings → General → Keyboard → Keyboards") == true
         // "It's already on" with nothing seen: the person is believed and practice is the check.
         checks["not_seen_offers_already_on"] = find("keyboard-setup-already-on") != nil && find("keyboard-setup-later") != nil
@@ -110,7 +144,11 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["practice_has_no_done_button"] = find("keyboard-setup-demo-finish") == nil && find("keyboard-setup-next") == nil
         checks["practice_next_waits_for_nepali"] = (find("keyboard-setup-forward") as? UIButton)?.isEnabled == false
         // Back to page 1 with the keyboard on: it says so, and Next returns to page 2.
-        tap("keyboard-setup-back")
+        guideFlow.view.layoutIfNeeded()
+        checks["practice_stays_at_top"] = close(gap(titleLabel(), step(1)), 12)
+        tap("keyboard-setup-back"); guideFlow.view.layoutIfNeeded()
+        let status = descendants(guideFlow.view).first { ($0 as? UILabel)?.text == "Keyboard is on" }!.superview!
+        checks["keyboard_is_on_centred"] = close(frame(status).midX, guideFlow.view.bounds.midX) && frame(status).width < frame(column()).width
         checks["first_page_knows_keyboard_is_on"] = guideFlow.stage == .invite && descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "Keyboard is on" }
             && (find("keyboard-setup-forward") as? UIButton)?.isEnabled == true && find("keyboard-setup-settings") != nil
         tap("keyboard-setup-next")
@@ -179,13 +217,35 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 (find("keyboard-setup-tip-demo") as? SetupDemoView)?.showStill()
                 self.checks["tip_\(name)"] = guideFlow.stage == stage && texts().contains(title)
                     && (find("keyboard-setup-back") as? UIButton)?.isEnabled == true && (find("keyboard-setup-forward") as? UIButton)?.isEnabled == true
-                fits("tip_" + name); shot(root, "tip-" + name)
+                fits("tip_" + name)
+                self.checks["title_stays_put_" + name] = close(frame(titleLabel()).minY, titleTop) && close(frame(titleLabel()).midX, guideFlow.view.bounds.midX)
+                shot(root, "tip-" + name)
             }
             page("modes", .modes, "Three ways to type")
             self.checks["tip_modes_explains_each"] = ["Nepali, but English words stay English", "Every word in Nepali letters", "Plain English, nothing is changed"].allSatisfy(texts().contains)
             tap("keyboard-setup-next"); page("choices", .choices, "See more choices")
             tap("keyboard-setup-forward"); page("report", .report, "Wrong word? Tell us")
             self.checks["tip_report_uses_keyboard_wording"] = (find("keyboard-setup-tip-demo") as? SetupDemoView)?.accessibilityLabel?.contains("NepType opens your report ready to send") == true
+            // One page at exact amounts of free space, growing and shrinking. The buttons never
+            // go below the real screen, so the space that a short phone cannot have is left out.
+            let tall = UIScreen.main.bounds.height >= 900
+            let buttonHeight = find("keyboard-setup-next")!.bounds.height
+            func demo() -> UIView { find("keyboard-setup-tip-demo")! }
+            for (space, expected) in [(240, 80), (360, 110), (30, 24), (20, 20), (240, 80)] as [(CGFloat, CGFloat)] where tall || space < 100 {
+                // The safe area changes with the height, so settle on it in a few steps.
+                var height: CGFloat = 700
+                for _ in 0..<5 { layout(320, height); height += space - free(titleLabel(), demo(), demo()) }
+                self.checks["balance_\(Int(space))_free"] = close(free(titleLabel(), demo(), demo()), space) && close(gap(titleLabel(), demo()), expected)
+                    && close(find("keyboard-setup-next")!.bounds.height, buttonHeight)
+            }
+            guideFlow.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+            layout(320, 420)
+            let small = find("keyboard-setup-scroll") as! UIScrollView
+            self.checks["balance_too_small_scrolls"] = close(gap(titleLabel(), demo()), 16) && small.contentSize.height > small.bounds.height && small.contentOffset.y == 0
+                && titleLabel().bounds.height >= titleLabel().sizeThatFits(CGSize(width: titleLabel().bounds.width, height: .greatestFiniteMagnitude)).height - 1
+                && frame(find("keyboard-setup-next")!).maxY <= 420
+            guideFlow.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)
+            layout(root.bounds.width, root.bounds.height)
             self.checks["tips_not_seen_before_last_page"] = !flow.tipsSeen
             tap("keyboard-setup-next"); page("privacy", .privacy, "Free, open source and private")
             self.checks["tip_privacy_promise"] = texts().contains("Words you type never leave your device.") && flow.tipsSeen && !flow.claimTips()
@@ -198,6 +258,8 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             self.checks["key_taps_offered_last"] = guideFlow.stage == .keyTaps && find("keyboard-setup-key-taps-skip") != nil
             self.checks["key_taps_explains_privacy"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("your typing stays on your phone") == true }
             self.checks["key_taps_says_where_to_find_it_later"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "You can turn this on later in NepType's settings." }
+            guideFlow.view.layoutIfNeeded()
+            self.checks["key_taps_stays_at_top"] = close(gap(column().arrangedSubviews[1], column().arrangedSubviews[2]), 16)
             fits("keytaps"); shot(root, "keytaps")
             self.checks["key_taps_settings_needs_tap"] = settingsRequests == before && taps.access == .off
             tap("keyboard-setup-key-taps-settings")
