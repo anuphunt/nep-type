@@ -322,6 +322,7 @@ final class KeyboardViewController: UIInputViewController {
     func refreshKeyTaps() {
         keyTaps.refresh(fullAccess: testFullAccess ?? hasFullAccess, settings: testKeyTapSettings ?? KeyTapSettings())
         keyboardDays = testFullAccess ?? hasFullAccess ? testKeyboardDays ?? KeyboardDays() : nil
+        if testFullAccess == nil, hasFullAccess { KeyboardRan().note() }
     }
     /// For buttons outside the key grid, which reports its own presses.
     @objc private func tapFeedback() { keyTaps.tap() }

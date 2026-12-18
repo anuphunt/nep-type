@@ -162,8 +162,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             appOpened()
         }
         guard !setupDefaults.bool(forKey: Self.setupPresentedKey), presentedViewController == nil else { return }
-        // Everyone sees the whole guide once, from its first page, whether or not the keyboard is on.
-        presentKeyboardSetup(start: .invite)
+        // Everyone sees the guide once. A keyboard already on, even from before this
+        // install, skips the page on turning it on.
+        presentKeyboardSetup(start: nil)
     }
 
     override func viewDidLoad() {

@@ -8,8 +8,10 @@ import UIKit
 /// Settings shows a keyboard being added without naming any of them. The same
 /// count is remembered while NepType is known to be off (first launch) and when
 /// it is known to be on (a count rise, or Nepali typed in practice), so a later
-/// count can be compared with both. It can miss a keyboard that was turned on
-/// before the first launch, so people can always say so themselves.
+/// count can be compared with both. Counting misses a keyboard that was turned on
+/// before the first launch, so two direct signs are checked first: a Nepali entry in
+/// that list (NepType lists itself as Nepali, so only its language is read) and a
+/// note the keyboard leaves when it runs. People can always say so themselves too.
 final class KeyboardSetup {
     enum State: String { case notOn, on, done }
 
@@ -34,14 +36,26 @@ final class KeyboardSetup {
 
     private let defaults: UserDefaults
     private let activeModes: () -> Int
+    private let nepaliMode: () -> Bool
+    private let keyboardRan: () -> Bool
     private let now: () -> Date
 
     init(defaults: UserDefaults = .standard,
          activeModes: @escaping () -> Int = { UITextInputMode.activeInputModes.count },
+         nepaliMode: @escaping () -> Bool = KeyboardSetup.nepaliModeActive,
+         keyboardRan: @escaping () -> Bool = { KeyboardRan().take() },
          now: @escaping () -> Date = Date.init) {
         self.defaults = defaults
         self.activeModes = activeModes
+        self.nepaliMode = nepaliMode
+        self.keyboardRan = keyboardRan
         self.now = now
+    }
+
+    /// Whether a Nepali keyboard is in the list. Only each entry's language is read.
+    /// Apple's own Nepali keyboard looks the same; practice still checks for NepType.
+    static func nepaliModeActive() -> Bool {
+        UITextInputMode.activeInputModes.contains { $0.primaryLanguage?.lowercased().hasPrefix("ne") == true }
     }
 
     var state: State { State(rawValue: defaults.string(forKey: Self.stateKey) ?? "") ?? .notOn }
@@ -75,6 +89,12 @@ final class KeyboardSetup {
     var keyboardDetected: Bool {
         recordBaseline()
         let current = activeModes()
+        // Either direct sign means the keyboard is on now, so today's count includes it.
+        if keyboardRan() || nepaliMode() {
+            defaults.set(current, forKey: Self.onModesKey)
+            markOn()
+            return true
+        }
         if let on = count(Self.onModesKey) { return current >= on }
         let off = [count(Self.offModesKey), state == .notOn ? count(Self.modesKey) : nil].compactMap { $0 }.min()
         guard let off, current > off else { return false }
@@ -143,13 +163,7 @@ final class KeyboardSetup {
     func willOpenSettings() { defaults.set(activeModes(), forKey: Self.modesKey) }
 
     /// Whether a keyboard was added since Settings was opened.
-    func returnedFromSettings() -> Bool {
-        if state != .notOn { return true }
-        guard let before = defaults.object(forKey: Self.modesKey) as? Int, activeModes() > before else { return false }
-        defaults.set(activeModes(), forKey: Self.onModesKey)
-        markOn()
-        return true
-    }
+    func returnedFromSettings() -> Bool { state != .notOn || keyboardDetected }
 
     /// After the second copy, once a day and three times in all.
     func shouldPromptAfterCopy() -> Bool {
@@ -227,14 +241,13 @@ enum SetupStyle {
 /// iOS owns keyboard installation and selection; this only opens the app's own
 /// settings page, and never on its own.
 final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
-    /// `notSeen` and `blocked` are page 1 again, after Settings did not turn the keyboard on.
-    /// `blocked`: "It's already on" was tapped but the keyboard cannot be seen.
+    /// `notSeen` is page 1 again, after Settings did not turn the keyboard on.
     /// `keyTaps`: the optional step after the last page, haptic feedback.
     enum Stage {
-        case invite, notSeen, blocked, practice, modes, choices, report, privacy, keyTaps
+        case invite, notSeen, practice, modes, choices, report, privacy, keyTaps
         var page: Int {
             switch self {
-            case .invite, .notSeen, .blocked: return 1
+            case .invite, .notSeen: return 1
             case .practice: return 2
             case .modes: return 3
             case .choices: return 4
@@ -267,7 +280,8 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private var footerBottom = NSLayoutConstraint()
 
     /// Starts on `start`, or where this person's setup stands: turning it on,
-    /// switching to it, or the pages on how to use it.
+    /// switching to it, or the pages on how to use it. A keyboard that is already
+    /// on, even from before the first launch, skips the page on turning it on.
     init(setup: KeyboardSetup, keyTaps: KeyTapSettings = KeyTapSettings(), start: Stage? = nil, openSettings: @escaping () -> Void,
          onChange: @escaping () -> Void = {}, onDismiss: @escaping () -> Void = {}) {
         self.setup = setup
@@ -275,6 +289,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         self.openSettings = openSettings
         self.onChange = onChange
         self.onDismiss = onDismiss
+        _ = setup.keyboardDetected
         switch setup.state {
         case .notOn: stage = start ?? .invite
         case .on: stage = start ?? .practice
@@ -368,7 +383,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         if awaitingReturn {
             awaitingReturn = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.checkReturn() }
-        } else if stage == .notSeen || stage == .blocked {
+        } else if stage.page == 1 {
             // Turned on from the Settings app directly, without the button.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.checkQuietly() }
         }
@@ -381,7 +396,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         show(found ? .practice : .notSeen)
     }
     func checkQuietly() {
-        guard stage == .notSeen || stage == .blocked, setup.keyboardDetected else { return }
+        guard stage.page == 1, setup.state == .notOn, setup.keyboardDetected else { return }
         AppAnalytics.shared.capture(.setupKeyboardSeen)
         onChange()
         show(.practice)
@@ -392,15 +407,11 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         awaitingReturn = true
         openSettings()
     }
-    /// Practice can only succeed with the keyboard on, so a tap is checked first.
+    /// The person is believed: iOS cannot always show that the keyboard is on, and
+    /// practice only succeeds once Nepali arrives from it, which is the real check.
     func alreadyOn() {
-        if setup.keyboardDetected {
-            onChange()
-            show(.practice)
-        } else {
-            AppAnalytics.shared.capture(.practiceBlockedNotEnabled)
-            show(.blocked)
-        }
+        if setup.keyboardDetected { onChange() } else { AppAnalytics.shared.capture(.practiceBlockedNotEnabled) }
+        show(.practice)
     }
     private func finish(later: Bool) {
         if later, stage == .invite { AppAnalytics.shared.capture(.setupLater) }
@@ -431,7 +442,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     func goForward() {
         guard canGoForward else { return }
         switch stage {
-        case .invite, .notSeen, .blocked: show(.practice)
+        case .invite, .notSeen: show(.practice)
         case .practice: show(.modes)
         case .modes: show(.choices)
         case .choices: show(.report)
@@ -460,8 +471,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         if next != .practice { view.endEditing(true) }
         switch next {
         case .invite: showInvite()
-        case .notSeen: showNotSeen(blocked: false)
-        case .blocked: showNotSeen(blocked: true)
+        case .notSeen: showNotSeen()
         case .practice: showPractice()
         case .modes: showModes()
         case .choices: showTip("See more choices", "Tap the down arrow to see every suggestion, then tap the one you want.", .choices)
@@ -511,12 +521,8 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         }
     }
 
-    private func showNotSeen(blocked: Bool) {
-        if blocked {
-            heading("NepType isn't on yet", "We can't find it in your keyboards. Turn it on in Settings, then come back.")
-        } else {
-            heading("Not on yet", "Follow these steps. If you already turned it on, choose It's already on.")
-        }
+    private func showNotSeen() {
+        heading("Not on yet", "Follow these steps. If you already turned it on, choose It's already on.")
         addSteps()
         let path = SetupStyle.label("Or open the Settings app and go to Settings → General → Keyboard → Keyboards → Add New Keyboard, then choose NepType.", .callout, Graphite.ink)
         path.accessibilityIdentifier = "keyboard-setup-long-path"
@@ -534,14 +540,9 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         open.addAction(UIAction { [weak self] _ in self?.goToSettings() }, for: .touchUpInside)
         let later = SetupStyle.link("Later", id: "keyboard-setup-later")
         later.addAction(UIAction { [weak self] _ in self?.finish(later: true) }, for: .touchUpInside)
-        var choices: [UIView] = [later]
-        // Once the keyboard cannot be found, the only ways on are Settings and Later.
-        if !blocked {
-            let on = SetupStyle.link("It's already on", id: "keyboard-setup-already-on")
-            on.addAction(UIAction { [weak self] _ in self?.alreadyOn() }, for: .touchUpInside)
-            choices.insert(on, at: 0)
-        }
-        let links = SetupStyle.stack(choices, axis: .horizontal)
+        let on = SetupStyle.link("It's already on", id: "keyboard-setup-already-on")
+        on.addAction(UIAction { [weak self] _ in self?.alreadyOn() }, for: .touchUpInside)
+        let links = SetupStyle.stack([on, later], axis: .horizontal)
         links.distribution = .fillEqually
         content.addArrangedSubview(help)
         footer.addArrangedSubview(open)
