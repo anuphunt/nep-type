@@ -1,11 +1,11 @@
 import Foundation
 import Security
 
-/// Wrong words the person chose to report, waiting for the NepType app to send them.
+/// Wrong words the person chose to report, waiting for the NepType app to open them.
 ///
-/// The keyboard never goes online. Send report saves exactly the words shown on the panel in
-/// a keychain group only NepType's keyboard and app can read, and the app sends them the next
-/// time it opens. iOS may refuse the save without Full Access, so `add` says if it worked.
+/// The keyboard never goes online. Save report keeps the words shown on the panel in a keychain
+/// group only NepType's keyboard and app can read. The next time the app opens, it shows them in
+/// its report form, and only that form's Send button sends anything. iOS may refuse the save without Full Access, so `add` says if it worked.
 struct ReportMailbox {
     /// Reports kept until the app is next opened, and for how long.
     static let limit = 20, days = 30.0

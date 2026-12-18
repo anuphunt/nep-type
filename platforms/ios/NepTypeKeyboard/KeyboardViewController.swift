@@ -1438,7 +1438,8 @@ final class KeyboardViewController: UIInputViewController {
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         panel.onClose = { [weak self] in self?.hideReport() }
         panel.onSend = { [weak self] expected, noneOfThese in
-            var report = ["kind": "word", "platform": "ios", "mode": mode, "typed": word.typed, "gave": word.gave,
+            // The suggestions go too, so the app can show the same choices; they are never sent.
+            var report = ["kind": "word", "platform": "ios", "mode": mode, "typed": word.typed, "gave": word.gave, "choices": word.choices.joined(separator: "\n"),
                           "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""]
             if let expected { report["expected"] = expected }
             if noneOfThese { report["comment"] = "None of the suggestions" }

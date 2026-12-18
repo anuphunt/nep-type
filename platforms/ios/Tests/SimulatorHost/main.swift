@@ -230,7 +230,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         textIs("all_suggestions_close_keeps_typing", "afnai")
         clear()
 
-        // Wrong word? at the end of the list. Nothing is saved until Send report.
+        // Wrong word? at the end of the list. Nothing is saved until Save report.
         do {
             var saved: [[String: String]] = [], accepts = true
             keyboard.testSaveReport = { saved.append($0); return accepts }
@@ -260,19 +260,20 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             let other = chips.first { $0 != top && ($0.unicodeScalars.first?.value ?? 0) > 0x900 } ?? ""
             check("report_offers_other_spellings", !other.isEmpty && !chips.contains(top) && !chips.contains("jharna"))
             tap(other); check("report_waits_for_send", saved.isEmpty)
-            tap("Send report")
+            tap("Save report")
             var fields = saved.last ?? [:]; fields["version"] = nil
-            check("report_saves_only_what_it_shows", saved.count == 1 && fields == ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": top, "expected": other])
-            check("report_thanks", label("fix this word in the next release"))
+            check("report_saves_only_what_it_shows", saved.count == 1 && fields == ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": top, "expected": other, "choices": fields["choices"] ?? ""])
+            check("report_keeps_the_choices", (fields["choices"] ?? "").split(separator: "\n").map(String.init).contains(other))
+            check("report_thanks", label("Open the NepType app to check your report and send it."))
             size(390); capture("neptype-native-keyboard-report-thanks.png"); size(380)
             tap("Done"); check("report_closes_to_the_keys", keyboard.reportPanel == nil && !grid.isHidden)
             textIs("report_keeps_the_text", "jharna")
             press("Space"); textIs("typing_goes_on_after_report", top + " ")
-            open("jharna"); tap("None of these"); tap("Send report")
+            open("jharna"); tap("None of these"); tap("Save report")
             check("report_none_of_these", saved.last?["expected"] == nil && saved.last?["comment"] == "None of the suggestions")
             tap("Done")
             accepts = false
-            open("jharna"); tap("Send report"); check("report_says_when_not_saved", label("Your report was not saved") && !label("धन्यवाद"))
+            open("jharna"); tap("Save report"); check("report_says_when_not_saved", label("Your report was not saved") && !label("धन्यवाद"))
             tap("Done")
             let before = saved.count
             open("jharna"); tap("Close report"); check("closed_report_saves_nothing", saved.count == before && keyboard.reportPanel == nil)

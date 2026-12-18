@@ -28,7 +28,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
     func sceneDidBecomeActive(_ scene: UIScene) {
         AppAnalytics.shared.becameActive()
-        Task { await WordReportModel.sendWaiting() }
     }
     func sceneDidEnterBackground(_ scene: UIScene) {
         (window?.rootViewController as? WelcomeViewController)?.flushDraft()
@@ -118,12 +117,19 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private var finishedText = false
     /// Another prompt or a problem was shown on this visit, so it is not the time to ask.
     private var reviewBlockedThisVisit = false
+    /// Reports saved in the keyboard, each opened once in the form.
+    private let savedReports: () -> [(id: String, report: [String: String])]
+    private let removeSavedReport: (String) -> Void
     private var analyticsMode: AppAnalytics.Mode { mode.selectedSegmentIndex == 0 ? .mixed : .allNepali }
 
     init(setupDefaults: UserDefaults = .standard, keyboardSetup: KeyboardSetup? = nil, openPrompts: Bool = true,
          reviewRequest: ReviewRequest? = nil, reviewDelay: TimeInterval = 2,
-         showReviewPrompt: @escaping @MainActor (UIWindowScene) -> Void = ReviewRequest.showSystemPrompt) {
+         showReviewPrompt: @escaping @MainActor (UIWindowScene) -> Void = ReviewRequest.showSystemPrompt,
+         savedReports: @escaping () -> [(id: String, report: [String: String])] = { ReportMailbox().waiting() },
+         removeSavedReport: @escaping (String) -> Void = { ReportMailbox().remove($0) }) {
         self.setupDefaults = setupDefaults
+        self.savedReports = savedReports
+        self.removeSavedReport = removeSavedReport
         self.keyboardSetup = keyboardSetup ?? KeyboardSetup(defaults: setupDefaults)
         self.openPrompts = openPrompts
         self.reviewRequest = reviewRequest ?? ReviewRequest(defaults: setupDefaults)
@@ -144,6 +150,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         reviewRequest = ReviewRequest()
         reviewDelay = 2
         showReviewPrompt = ReviewRequest.showSystemPrompt
+        savedReports = { ReportMailbox().waiting() }
+        removeSavedReport = { ReportMailbox().remove($0) }
         super.init(coder: coder)
     }
 
@@ -720,7 +728,17 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             // Once per UTC day; the count is only read when the event will be sent.
             AppAnalytics.shared.keyboardStatus(enabled: self.keyboardSetup.keyboardDetected)
             self.updateSetupBanner()
+            self.openSavedReport()
         }
+    }
+    /// A report saved in the keyboard opens in the form, filled in, so the person only checks it
+    /// and taps Send. It is shown once: closing the form without sending lets it go. Waits while
+    /// setup or another sheet is on screen, and the next one waits for the next return.
+    func openSavedReport() {
+        guard view.window != nil, presentedViewController == nil, let first = savedReports().first else { return }
+        removeSavedReport(first.id)
+        let model = WordReportModel(saved: first.report)
+        openReport(model.report, model: model, from: self)
     }
     @objc private func enteredBackground() {
         backgroundedAt = Date()
@@ -1011,13 +1029,13 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         AppAnalytics.shared.capture(.shareOpened)
     }
     /// Only the form's own Send button sends anything.
-    private func openReport(_ report: WordReport, from presenter: UIViewController) {
+    private func openReport(_ report: WordReport, model: WordReportModel? = nil, from presenter: UIViewController) {
         guard presenter.presentedViewController == nil else { return }
         AppAnalytics.shared.capture(.feedbackOpened)
         reviewRequest.recordProblem()
         blockReviewThisVisit()
         view.endEditing(true)
-        let form = UIHostingController(rootView: WordReportForm(model: WordReportModel(report)) { [weak presenter] in presenter?.dismiss(animated: true) })
+        let form = UIHostingController(rootView: WordReportForm(model: model ?? WordReportModel(report)) { [weak presenter] in presenter?.dismiss(animated: true) })
         form.view.accessibilityIdentifier = "word-report"
         form.overrideUserInterfaceStyle = .dark
         presenter.present(form, animated: true)

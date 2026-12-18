@@ -102,7 +102,7 @@ struct DemoScript {
                           summary: "The down arrow at the right of the suggestions opens the full list of choices for the word.")
     }()
 
-    /// Typing "sathi", opening the list, and sending a report for the word.
+    /// Typing "sathi", opening the list, and saving a report for the word.
     static let report: DemoScript = {
         var frames = [DemoFrame(seconds: 0.8)]
         frames += typed([("s", ["“s”", "स", "श"]), ("sa", ["“sa”", "स", "सा"]), ("sat", ["“sat”", "सात", "सेट"]),
@@ -126,7 +126,7 @@ struct DemoScript {
         form.finger = nil; form.seconds = 2.4; form.report?.thanks = true
         frames.append(form)
         return DemoScript(frames: frames, still: frames.count - 6, hasField: true,
-                          summary: "Wrong word? Tell us is the last row of the full list. It asks what the word should be, and sends only the words shown.")
+                          summary: "Wrong word? Tell us is the last row of the full list. It asks what the word should be, then NepType opens your report ready to send.")
     }()
 
     /// One frame per letter, with what the engine suggests for the word so far.
@@ -438,7 +438,7 @@ final class SetupDemoView: UIView {
         put(symbol("xmark", 13), at: Self.width - 22, top + 20)
         if report.thanks {
             put(text("धन्यवाद!", 22, weight: .semibold), at: Self.width / 2, top + 88)
-            put(text("Thank you! We’ll fix this word in the next release.", 14, Self.muted), at: Self.width / 2, top + 122)
+            put(text("Open NepType to check it and send it.", 14, Self.muted), at: Self.width / 2, top + 122)
             put(text("Done", 16, weight: .semibold), at: button.width / 2, 22, in: box(button, SetupStyle.blue, radius: 10))
             return
         }
@@ -455,9 +455,9 @@ final class SetupDemoView: UIView {
         asks.adjustsFontSizeToFitWidth = true
         scene.addSubview(asks)
         drawChips(report.chips, picked: report.picked, from: top + 72, inset: 12)
-        let note = text("Only these words are sent. No name, no account.", 12, Self.muted)
+        let note = text("Nothing is sent from here. You send it in NepType.", 12, Self.muted)
         put(note, at: 12 + note.bounds.width / 2, top + 174)
-        put(text("Send report", 16, weight: .semibold), at: button.width / 2, 22, in: box(button, SetupStyle.blue, radius: 10))
+        put(text("Save report", 16, weight: .semibold), at: button.width / 2, 22, in: box(button, SetupStyle.blue, radius: 10))
         anchors["send"] = touch(button)
     }
 

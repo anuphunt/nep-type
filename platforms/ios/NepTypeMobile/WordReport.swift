@@ -101,25 +101,26 @@ struct WordReport: Equatable {
         return request
     }
 
-    /// Sends what people reported from the keyboard, which never goes online itself. A report
-    /// leaves the mailbox once it is received, or refused for good; otherwise it waits for next time.
-    private static var sendingWaiting = false
-    static func sendWaiting(_ waiting: [(id: String, report: [String: String])] = ReportMailbox().waiting(),
-                            remove: (String) -> Void = ReportMailbox().remove, sender: Sender = WordReportModel.post) async {
-        guard !sendingWaiting else { return }
-        sendingWaiting = true
-        defer { sendingWaiting = false }
-        for (id, report) in waiting {
-            let status = (try? await sender(request(report))) ?? 0
-            if status == 200 || status == 400 { remove(id) } else { return }
-        }
-    }
-
     /// No cookies, cache or saved logins, so a report carries nothing the form does not show.
     nonisolated static func post(_ request: URLRequest) async throws -> Int {
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         return (try await session.data(for: request).1 as? HTTPURLResponse)?.statusCode ?? 0
+    }
+}
+
+extension WordReportModel {
+    /// A report saved in the keyboard, which never goes online, opened in the form as it was
+    /// left there: the same words, the same choices and the right word picked. Nothing is sent
+    /// until the form's Send report.
+    convenience init(saved: [String: String], sender: @escaping Sender = WordReportModel.post) {
+        let choices = (saved["choices"] ?? "").split(separator: "\n").map(String.init)
+        self.init(WordReport(typed: saved["typed"] ?? "", gave: saved["gave"] ?? "", choices: choices, mode: saved["mode"] ?? ""), sender: sender)
+        if let picked = saved["expected"], !picked.isEmpty {
+            if self.choices.contains(picked) { pick(picked) } else { typesExpected = true; expected = picked }
+        } else if saved["comment"] == "None of the suggestions" {
+            typesExpected = true
+        }
     }
 }
 
