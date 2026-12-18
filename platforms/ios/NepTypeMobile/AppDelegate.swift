@@ -85,6 +85,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private let input = UITextView()
     private let inputHint = UILabel()
     private let output = UITextView()
+    /// The example's Nepali, shown greyed in the output box while the Roman box shows the example.
+    private let outputHint = UILabel()
+    /// The Roman box's placeholder; the Nepali box shows what the engine makes of it.
+    static let exampleSource = "aba nepalima message lekhna sajilo bhayo"
     private let candidates = UIStackView()
     private let mode = UISegmentedControl(items: ["Nepali + EN", "All Nepali"])
     private let copy = IconButton(type: .system)
@@ -207,8 +211,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         input.accessibilityLabel = "Roman input"
         input.accessibilityIdentifier = "roman-input"
         input.delegate = self
-        inputHint.text = "Type Roman Nepali, e.g. ma office janchu"
-        inputHint.font = .preferredFont(forTextStyle: .body)
+        inputHint.text = Self.exampleSource
         inputHint.textColor = Graphite.muted
         inputHint.numberOfLines = 0
         inputHint.isUserInteractionEnabled = false
@@ -271,6 +274,18 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         output.accessibilityIdentifier = "nepali-output"
         // With the 44-point report row below, the panel is as tall as before.
         output.heightAnchor.constraint(greaterThanOrEqualToConstant: 70).isActive = true
+        outputHint.textColor = Graphite.muted
+        outputHint.numberOfLines = 0
+        outputHint.isUserInteractionEnabled = false
+        outputHint.isAccessibilityElement = false
+        outputHint.accessibilityIdentifier = "nepali-output-hint"
+        outputHint.translatesAutoresizingMaskIntoConstraints = false
+        output.addSubview(outputHint)
+        NSLayoutConstraint.activate([
+            outputHint.topAnchor.constraint(equalTo: output.frameLayoutGuide.topAnchor, constant: 10),
+            outputHint.leadingAnchor.constraint(equalTo: output.frameLayoutGuide.leadingAnchor, constant: 15),
+            outputHint.trailingAnchor.constraint(equalTo: output.frameLayoutGuide.trailingAnchor, constant: -15)
+        ])
         copy.configuration = actionStyle(symbol: "doc.on.doc")
         styleAction(copy)
         copy.accessibilityLabel = "Copy text"
@@ -403,6 +418,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private func applyFonts() {
         input.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedSystemFont(ofSize: points, weight: .regular))
         output.font = UIFontMetrics(forTextStyle: .title3).scaledFont(for: .systemFont(ofSize: points + 6))
+        inputHint.font = input.font
+        outputHint.font = output.font
     }
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -485,11 +502,13 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     func textViewDidBeginEditing(_ textView: UITextView) {
         guard textView === input else { return }
         inputHint.isHidden = true
+        outputHint.isHidden = true
         updateSetupBanner()
     }
     func textViewDidEndEditing(_ textView: UITextView) {
         guard textView === input else { return }
         inputHint.isHidden = !input.text.isEmpty
+        outputHint.isHidden = inputHint.isHidden
         updateSetupBanner()
     }
     func textViewDidChange(_ textView: UITextView) {
@@ -537,6 +556,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     }
     private func refresh() {
         inputHint.isHidden = input.isFirstResponder || !input.text.isEmpty
+        outputHint.isHidden = inputHint.isHidden
+        let showsExample = !inputHint.isHidden
         generation &+= 1
         let current = generation
         work?.cancel()
@@ -554,6 +575,13 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             let started = DispatchTime.now().uptimeNanoseconds
             let rendered = snapshot.renderedText
             let result = rendered.text
+            var exampleText = ""
+            if showsExample {
+                var example = Composer(engine: snapshot.engine)
+                example.setLanguage(snapshot.state.language)
+                example.setSource(Self.exampleSource)
+                exampleText = example.renderedText.text
+            }
             let token = snapshot.engine.activeToken(in: snapshot.state.source, caret: caret)
             let context = snapshot.engine.contextChoices(in: snapshot.state.source, language: snapshot.state.language).first { $0.token == token }
             let baseChoices = context.map { snapshot.engine.contextualCandidates(for: $0) } ?? token.map { snapshot.engine.candidates(for: $0.text) } ?? []
@@ -561,6 +589,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             DispatchQueue.main.async {
                 guard let self, self.generation == current else { return }
                 self.output.text = result
+                self.outputHint.text = exampleText
                 if self.userEditedPad { AppAnalytics.shared.conversionCompleted(milliseconds: Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000) }
                 self.copy.isEnabled = !result.isEmpty
                 self.shareButton?.isEnabled = !result.isEmpty

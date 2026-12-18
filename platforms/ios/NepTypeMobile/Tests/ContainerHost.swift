@@ -499,7 +499,24 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             self.button("clear")?.sendActions(for: .touchUpInside)
             self.waitFor("clear_updates_both_fields", { self.field("roman-input")?.text.isEmpty == true && self.field("nepali-output")?.text.isEmpty == true }) {
                 self.checks["empty_copy_disabled"] = self.button("copy-output")?.isEnabled == false
-                self.checkLayoutAndHelp()
+                let romanHint = self.field("roman-input")?.subviews.compactMap { $0 as? UILabel }.first
+                let hint = self.view("nepali-output-hint") as? UILabel
+                self.checks["roman_placeholder_example"] = romanHint?.text == "aba nepalima message lekhna sajilo bhayo" && romanHint?.isHidden == false
+                self.waitFor("output_placeholder_all_nepali", { hint?.text == "अब नेपालीमा म्यासेज लेख्न सजिलो भयो" && hint?.isHidden == false }) {
+                    mode.selectedSegmentIndex = 0
+                    mode.sendActions(for: .valueChanged)
+                    self.waitFor("output_placeholder_follows_mode", { hint?.text == "अब नेपालीमा message लेख्न सजिलो भयो" }) {
+                        self.write("ma")
+                        self.waitFor("output_placeholder_hidden_while_typing", { hint?.isHidden == true && self.field("nepali-output")?.text == "म" }) {
+                            self.button("clear")?.sendActions(for: .touchUpInside)
+                            mode.selectedSegmentIndex = 1
+                            mode.sendActions(for: .valueChanged)
+                            self.waitFor("output_placeholder_back_after_clear", { hint?.isHidden == false && hint?.text == "अब नेपालीमा म्यासेज लेख्न सजिलो भयो" }) {
+                                self.checkLayoutAndHelp()
+                            }
+                        }
+                    }
+                }
             }
         }
     }
