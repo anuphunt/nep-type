@@ -1150,10 +1150,15 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             exactScalars("\(layout.rawValue)_joiner_hold_writes_no_label", "\u{200C}")
         }
         switchLayout(.traditional)
-        for (column, expected) in [(0, "ञ"), (2, "घ"), (4, "छ"), (8, "ढ"), (9, "ण")] {
+        for (column, expected) in [(0, "ञ"), (1, "ई"), (2, "घ"), (4, "छ"), (5, "ट"), (6, "ठ"), (7, "ड"), (8, "ढ"), (9, "ण"), (10, "ओ")] {
             clear(); press("Shift")
             check("traditional_shift_hold_menu_\(column)", holdDirectKey(directPoint(row: 0, column: column, count: 11)))
             exactScalars("traditional_shift_hold_output_\(column)", expected)
+        }
+        for (column, expected) in [(6, "़"), (8, "श्र")] {
+            clear(); press("Shift")
+            check("traditional_third_row_hold_\(column)", holdDirectKey(directPoint(row: 2, column: column + 1, count: 11)))
+            exactScalars("traditional_third_row_hold_output_\(column)", expected)
         }
         size(380)
         for layout in [NepaliKeyLayout.phonetic, .traditional] {

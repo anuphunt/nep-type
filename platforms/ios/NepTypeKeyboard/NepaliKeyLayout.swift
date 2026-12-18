@@ -63,11 +63,17 @@ enum NepaliKeyLayout: String, CaseIterable {
         case (.traditional, .letters, 2, 6): ["ः", "ऽ"]
         case (.traditional, .letters, 2, 8): ["रु"]
         case (.traditional, .shifted, 0, 0): ["ञ", "ज्ञ", "॥"]
+        case (.traditional, .shifted, 0, 1): ["ई"]
         case (.traditional, .shifted, 0, 2): ["घ", "ऍ"]
         case (.traditional, .shifted, 0, 4): ["छ"]
         case (.traditional, .shifted, 0, 5): ["ट"]
+        case (.traditional, .shifted, 0, 6): ["ठ"]
+        case (.traditional, .shifted, 0, 7): ["ड"]
         case (.traditional, .shifted, 0, 8): ["ढ"]
         case (.traditional, .shifted, 0, 9): ["ण"]
+        case (.traditional, .shifted, 0, 10): ["ओ"]
+        case (.traditional, .shifted, 2, 6): ["़"]
+        case (.traditional, .shifted, 2, 8): ["श्र"]
         default: []
         }
     }
