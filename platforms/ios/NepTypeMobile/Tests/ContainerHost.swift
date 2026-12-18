@@ -184,7 +184,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             self.checks["tip_modes_explains_each"] = ["Nepali, but English words stay English", "Every word in Nepali letters", "Plain English, nothing is changed"].allSatisfy(texts().contains)
             tap("keyboard-setup-next"); page("choices", .choices, "See more choices")
             tap("keyboard-setup-forward"); page("report", .report, "Wrong word? Tell us")
-            self.checks["tip_report_uses_keyboard_wording"] = (find("keyboard-setup-tip-demo") as? SetupDemoView)?.accessibilityLabel?.contains("sends only the words shown") == true
+            self.checks["tip_report_uses_keyboard_wording"] = (find("keyboard-setup-tip-demo") as? SetupDemoView)?.accessibilityLabel?.contains("NepType opens your report ready to send") == true
             self.checks["tips_not_seen_before_last_page"] = !flow.tipsSeen
             tap("keyboard-setup-next"); page("privacy", .privacy, "Free, open source and private")
             self.checks["tip_privacy_promise"] = texts().contains("Words you type never leave your device.") && flow.tipsSeen && !flow.claimTips()
@@ -613,16 +613,46 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                     let before = requests.count
                     await empty.submit()
                     self.checks["empty_report_not_sent"] = !empty.canSend && requests.count == before
-                    // Reports handed over by the keyboard: kept until received, one at a time.
-                    var answers = [404], left = ["1", "2", "3"]
-                    let waiting = left.map { (id: $0, report: ["kind": "word", "typed": "word" + $0]) }
-                    func send() async { await WordReportModel.sendWaiting(waiting.filter { left.contains($0.id) }, remove: { id in left.removeAll { $0 == id } }) { requests.append($0); return answers.removeFirst() } }
-                    await send()
-                    self.checks["keyboard_reports_wait_when_not_received"] = left.count == 3 && answers.isEmpty
-                    answers = [200, 400, 500]; await send()
-                    self.checks["keyboard_reports_leave_once_received"] = left == ["3"] && sent() == ["kind": "word", "typed": "word3"]
                     self.checks["keyboard_reports_need_shared_storage"] = !ReportMailbox(group: nil).add(["typed": "jharna"]) && ReportMailbox(group: nil).waiting().isEmpty
-                    form.dismiss(animated: false) { self.checkSoftwareKeyboard() }
+                    form.dismiss(animated: false) { self.checkSavedReport() }
+                }
+            }
+        }
+    }
+    /// A report saved in the keyboard opens once in the form, filled in. Nothing is sent: only
+    /// the form's Send button sends, and the suggestions are never part of the report.
+    func checkSavedReport() {
+        let original = controller!
+        var saved = [(id: "1", report: ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": "झर्न",
+                                        "choices": "झर्न\nझरना\nझर्ना\nझरन", "expected": "झर्ना", "version": "1.0"]),
+                     (id: "2", report: ["kind": "word", "typed": "sathi", "gave": "साथी", "comment": "None of the suggestions"])]
+        controller = WelcomeViewController(setupDefaults: setupDefaults, openPrompts: false,
+                                           savedReports: { saved }, removeSavedReport: { id in saved.removeAll { $0.id == id } })
+        window?.rootViewController = controller
+        waitFor("saved_report_pad_ready", { self.controller.viewIfLoaded?.window != nil }) {
+            self.controller.openSavedReport()
+            self.waitFor("saved_report_opens_form", { (self.controller.presentedViewController as? UIHostingController<WordReportForm>)?.viewIfLoaded?.window != nil }) {
+                let form = self.controller.presentedViewController as! UIHostingController<WordReportForm>
+                let model = form.rootView.model
+                self.checks["saved_report_has_the_words"] = model.typed == "jharna" && model.gave == "झर्न" && model.report.mode == "mixed"
+                self.checks["saved_report_has_the_choices"] = model.choices == ["झरना", "झर्ना", "झरन"] && model.expected == "झर्ना" && !model.typesExpected
+                self.checks["saved_report_opens_once"] = saved.map { $0.id } == ["2"]
+                self.checks["saved_report_waits_for_send"] = model.stage == .editing
+                self.checks["saved_report_sends_no_choices"] = Set(model.body.keys) == ["kind", "platform", "version", "mode", "typed", "gave", "expected"]
+                self.controller.openSavedReport()
+                self.checks["one_saved_report_at_a_time"] = saved.count == 1
+                let none = WordReportModel(saved: saved[0].report)
+                self.checks["saved_none_of_these_asks_for_the_word"] = none.typesExpected && none.expected.isEmpty && none.comment.isEmpty
+                let typed = WordReportModel(saved: ["typed": "jharna", "gave": "झर्न", "expected": "झर्नाहरू"])
+                self.checks["saved_word_outside_choices_is_typed"] = typed.typesExpected && typed.expected == "झर्नाहरू"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    let picture = UIGraphicsImageRenderer(size: form.view.bounds.size).image { _ in form.view.drawHierarchy(in: form.view.bounds, afterScreenUpdates: true) }
+                    try? picture.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-saved-report.png"))
+                    form.dismiss(animated: false) {
+                        self.controller = original
+                        self.window?.rootViewController = original
+                        self.checkSoftwareKeyboard()
+                    }
                 }
             }
         }

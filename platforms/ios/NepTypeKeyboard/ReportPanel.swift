@@ -1,7 +1,7 @@
 import UIKit
 
-/// "Wrong word?", the same size as the keyboard. Nothing is saved or sent until Send report,
-/// and then only the words on it, with the typing mode and app version.
+/// "Wrong word?", the same size as the keyboard. Nothing is saved until Save report, and the
+/// keyboard never sends it: the NepType app opens the saved words in its form, to send from there.
 final class ReportPanel: UIView {
     var onPress: () -> Void = {}
     var onClose: () -> Void = {}
@@ -52,8 +52,8 @@ final class ReportPanel: UIView {
 
         footer.axis = .vertical
         footer.spacing = 6
-        footer.addArrangedSubview(label("Only these words are sent. No name, no account.", size: 12, color: KeyboardColors.secondaryText))
-        footer.addArrangedSubview(mainButton("Send report", #selector(send)))
+        footer.addArrangedSubview(label("Nothing is sent from here. You send it in the NepType app.", size: 12, color: KeyboardColors.secondaryText))
+        footer.addArrangedSubview(mainButton("Save report", #selector(send)))
 
         let scroll = UIScrollView()
         scroll.contentInsetAdjustmentBehavior = .never
@@ -133,7 +133,7 @@ final class ReportPanel: UIView {
         for view in content.arrangedSubviews + footer.arrangedSubviews { view.removeFromSuperview() }
         chips = []
         let heading = label(saved ? "धन्यवाद!" : "Your report was not saved", size: 20, weight: .semibold, color: KeyboardColors.text)
-        let note = label(saved ? "Thank you! We’ll fix this word in the next release."
+        let note = label(saved ? "Saved. Open the NepType app to check your report and send it."
                                : "iPhone did not let the keyboard save it. You can report this word in the NepType app instead: type it there and tap Wrong word?",
                          size: 15, color: KeyboardColors.secondaryText)
         content.addArrangedSubview(heading)
