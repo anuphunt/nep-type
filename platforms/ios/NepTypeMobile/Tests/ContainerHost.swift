@@ -61,7 +61,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let suite = "app.neptype.containerhost.flow", flowDefaults = UserDefaults(suiteName: suite)!
         flowDefaults.removePersistentDomain(forName: suite)
         var keyboards = 2, settingsRequests = 0, changes = 0
-        let flow = KeyboardSetup(defaults: flowDefaults, activeModes: { keyboards }, nepaliMode: { false }, keyboardRan: { false })
+        let flow = KeyboardSetup(defaults: flowDefaults, activeModes: { keyboards })
         flow.recordBaseline()
         let tapsSuite = "app.neptype.containerhost.taps", tapsDefaults = UserDefaults(suiteName: tapsSuite)!
         tapsDefaults.removePersistentDomain(forName: tapsSuite)
@@ -122,7 +122,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         // The word is cleared a moment later, so a second guide is left waiting and checked below.
         let otherSuite = "app.neptype.containerhost.other", otherDefaults = UserDefaults(suiteName: otherSuite)!
         otherDefaults.removePersistentDomain(forName: otherSuite)
-        let otherSetup = KeyboardSetup(defaults: otherDefaults, activeModes: { 3 }, nepaliMode: { false }, keyboardRan: { false }); otherSetup.markOn()
+        let otherSetup = KeyboardSetup(defaults: otherDefaults, activeModes: { 3 }); otherSetup.markOn()
         let otherFlow = KeyboardSetupViewController(setup: otherSetup, openSettings: {})
         otherFlow.loadViewIfNeeded()
         let otherField = descendants(otherFlow.view).first { $0.accessibilityIdentifier == "keyboard-setup-practice" } as! UITextField
@@ -141,7 +141,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let lateSuite = "app.neptype.containerhost.late", lateDefaults = UserDefaults(suiteName: lateSuite)!
         lateDefaults.removePersistentDomain(forName: lateSuite)
         var lateKeyboards = 2
-        let late = KeyboardSetup(defaults: lateDefaults, activeModes: { lateKeyboards }, nepaliMode: { false }, keyboardRan: { false })
+        let late = KeyboardSetup(defaults: lateDefaults, activeModes: { lateKeyboards })
         late.recordBaseline()
         checks["tips_not_offered_while_keyboard_off"] = !late.claimTips()
         lateKeyboards = 3
@@ -154,7 +154,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let limitSuite = "app.neptype.containerhost.limits", limitDefaults = UserDefaults(suiteName: limitSuite)!
         limitDefaults.removePersistentDomain(forName: limitSuite)
         var date = Date(timeIntervalSince1970: 1_800_000_000)
-        let limits = KeyboardSetup(defaults: limitDefaults, activeModes: { 2 }, nepaliMode: { false }, keyboardRan: { false }, now: { date })
+        let limits = KeyboardSetup(defaults: limitDefaults, activeModes: { 2 }, now: { date })
         checks["copy_prompt_not_first_copy"] = !limits.shouldPromptAfterCopy()
         checks["copy_prompt_second_copy"] = limits.shouldPromptAfterCopy()
         checks["copy_prompt_once_a_day"] = !limits.shouldPromptAfterCopy()
@@ -281,7 +281,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         func pad(keyboardOn: Bool) {
             defaults.removePersistentDomain(forName: suite)
             defaults.set(true, forKey: "neptype.keyboardSetupPresented.v2")
-            let setup = KeyboardSetup(defaults: defaults, activeModes: { 2 }, nepaliMode: { false }, keyboardRan: { false })
+            let setup = KeyboardSetup(defaults: defaults, activeModes: { 2 })
             if keyboardOn { setup.markOn(); setup.markDone() }
             setup.registerOpen()
             controller = WelcomeViewController(setupDefaults: defaults, keyboardSetup: setup, openPrompts: false,
@@ -351,46 +351,62 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         }
     }
     /// Resume and survey limits, detection baselines and the survey sheet.
-    /// NepType already on when the app first opens, as after a reinstall: the keyboard
-    /// count never rises, so a Nepali entry or the keyboard's own note must be enough.
-    /// The simulator's own keyboard list and App Group must not decide what the host sees.
+    /// The simulator's own keyboards must not decide what the host sees.
     func quietSetup(_ defaults: UserDefaults) -> KeyboardSetup {
-        KeyboardSetup(defaults: defaults, nepaliMode: { false }, keyboardRan: { false })
+        KeyboardSetup(defaults: defaults, activeModes: { 2 })
     }
 
+    /// With NepType off and the keyboard count unchanged, the first-launch guide starts
+    /// on turning it on and stays there when the app comes back to the front.
     func checkKeyboardOnBeforeFirstLaunch() {
         let suite = "app.neptype.containerhost.preon", defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
-        var nepali = true
-        let setup = KeyboardSetup(defaults: defaults, activeModes: { 3 }, nepaliMode: { nepali }, keyboardRan: { false })
-        setup.recordBaseline()
-        let guide = KeyboardSetupViewController(setup: setup, openSettings: {})
-        checks["preon_nepali_skips_turn_on_page"] = guide.stage == .practice && setup.state == .on
-        nepali = false
-        checks["preon_count_keeps_it_after_nepali_check"] = setup.keyboardDetected
-        defaults.removePersistentDomain(forName: suite)
-
-        var ran = true
-        let noted = KeyboardSetup(defaults: defaults, activeModes: { 3 }, nepaliMode: { false }, keyboardRan: { defer { ran = false }; return ran })
-        noted.recordBaseline()
-        let notedGuide = KeyboardSetupViewController(setup: noted, openSettings: {})
-        checks["preon_keyboard_note_skips_turn_on_page"] = notedGuide.stage == .practice && noted.state == .on
-        checks["preon_note_then_count"] = noted.keyboardDetected
-        defaults.removePersistentDomain(forName: suite)
-
-        let off = KeyboardSetup(defaults: defaults, activeModes: { 3 }, nepaliMode: { false }, keyboardRan: { false })
+        let off = KeyboardSetup(defaults: defaults, activeModes: { 3 })
         off.recordBaseline()
-        let offGuide = KeyboardSetupViewController(setup: off, openSettings: {})
-        checks["preon_no_sign_starts_on_turn_on_page"] = offGuide.stage == .invite && off.state == .notOn
+        let offGuide = KeyboardSetupViewController(setup: off, start: .invite, openSettings: {})
+        checks["first_launch_starts_on_turn_on_page"] = offGuide.stage == .invite && off.state == .notOn
+        offGuide.checkQuietly()
+        checks["first_launch_quiet_check_stays_on_turn_on_page"] = offGuide.stage == .invite && !off.keyboardDetected
         defaults.removePersistentDomain(forName: suite)
 
-        let shared = "app.neptype.containerhost.ran", sharedDefaults = UserDefaults(suiteName: shared)!
-        sharedDefaults.removePersistentDomain(forName: shared)
-        let note = KeyboardRan(defaults: sharedDefaults)
-        checks["keyboard_ran_empty"] = !note.take()
-        note.note()
-        checks["keyboard_ran_taken_once"] = note.take() && !note.take()
-        sharedDefaults.removePersistentDomain(forName: shared)
+        // Turned on from the Settings app after the app already marked it on.
+        var count = 3
+        let direct = KeyboardSetup(defaults: defaults, activeModes: { count })
+        direct.recordBaseline()
+        let directGuide = KeyboardSetupViewController(setup: direct, start: .invite, openSettings: {})
+        count = 4
+        _ = direct.returnedFromSettings()
+        directGuide.checkQuietly()
+        checks["turned_on_in_settings_moves_to_practice"] = directGuide.stage == .practice && direct.state == .on
+        defaults.removePersistentDomain(forName: suite)
+
+        // Build 17 left "on" with a count taken while NepType was off.
+        let falseOn = KeyboardSetup(defaults: defaults, activeModes: { 3 })
+        falseOn.recordBaseline()
+        defaults.set("on", forKey: "neptype.keyboardSetup.state")
+        defaults.set(3, forKey: "neptype.keyboardSetup.modesWhileOn")
+        falseOn.repairFalseOn()
+        checks["false_on_repaired"] = falseOn.state == .notOn && !falseOn.keyboardDetected
+            && KeyboardSetupViewController(setup: falseOn, openSettings: {}).stage == .invite
+        defaults.set("on", forKey: "neptype.keyboardSetup.state")
+        falseOn.repairFalseOn()
+        checks["false_on_repair_runs_once"] = falseOn.state == .on
+        defaults.removePersistentDomain(forName: suite)
+
+        var real = 3
+        let reallyOn = KeyboardSetup(defaults: defaults, activeModes: { real })
+        reallyOn.recordBaseline()
+        real = 4
+        _ = reallyOn.keyboardDetected
+        reallyOn.repairFalseOn()
+        checks["really_on_found_again_after_repair"] = reallyOn.state == .notOn && reallyOn.keyboardDetected && reallyOn.state == .on
+        defaults.removePersistentDomain(forName: suite)
+
+        let done = KeyboardSetup(defaults: defaults, activeModes: { 3 })
+        done.markDone()
+        done.repairFalseOn()
+        checks["false_on_repair_keeps_done"] = done.state == .done
+        defaults.removePersistentDomain(forName: suite)
     }
 
     func checkPromptLimits() {
@@ -398,7 +414,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
         var date = Date(timeIntervalSince1970: 1_800_000_000), keyboards = 4
-        let setup = KeyboardSetup(defaults: defaults, activeModes: { keyboards }, nepaliMode: { false }, keyboardRan: { false }, now: { date })
+        let setup = KeyboardSetup(defaults: defaults, activeModes: { keyboards }, now: { date })
         setup.recordBaseline(); setup.registerOpen()
         checks["prompts_not_on_first_open"] = !setup.claimResumeOffer() && !setup.claimSurvey()
         checks["not_detected_at_baseline"] = !setup.keyboardDetected
@@ -409,7 +425,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         for _ in 0..<6 { date = date.addingTimeInterval(86_400); setup.registerOpen(); if setup.claimResumeOffer() { offers += 1 } }
         checks["resume_three_times"] = offers == KeyboardSetup.maximumResumeOffers
         checks["survey_once"] = setup.claimSurvey() && !setup.claimSurvey()
-        let closed = KeyboardSetup(defaults: defaults, activeModes: { keyboards }, nepaliMode: { false }, keyboardRan: { false }, now: { date })
+        let closed = KeyboardSetup(defaults: defaults, activeModes: { keyboards }, now: { date })
         defaults.removePersistentDomain(forName: suite)
         closed.recordBaseline(); closed.registerOpen(); closed.registerOpen(); closed.markClosed()
         checks["resume_respects_close"] = !closed.claimResumeOffer()

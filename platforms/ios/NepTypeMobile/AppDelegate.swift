@@ -162,9 +162,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             appOpened()
         }
         guard !setupDefaults.bool(forKey: Self.setupPresentedKey), presentedViewController == nil else { return }
-        // Everyone sees the guide once. A keyboard already on, even from before this
-        // install, skips the page on turning it on.
-        presentKeyboardSetup(start: nil)
+        // Everyone sees the whole guide once, from its first page, whether or not the keyboard is on.
+        // Someone who turned it on earlier reaches practice through "It's already on" on the next page.
+        presentKeyboardSetup(start: .invite)
     }
 
     override func viewDidLoad() {
@@ -754,6 +754,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     }
     private func appOpened() {
         reviewBlockedThisVisit = false
+        keyboardSetup.repairFalseOn()
+        updateSetupBanner()
         keyboardSetup.recordBaseline()
         keyboardSetup.registerOpen()
         guard openPrompts else { return }
