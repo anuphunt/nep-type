@@ -133,7 +133,7 @@ final class ReportPanel: UIView {
         for view in content.arrangedSubviews + footer.arrangedSubviews { view.removeFromSuperview() }
         chips = []
         let heading = label(saved ? "धन्यवाद!" : "Your report was not saved", size: 20, weight: .semibold, color: KeyboardColors.text)
-        let note = label(saved ? "Your report goes to us the next time you open the NepType app."
+        let note = label(saved ? "Thank you! We’ll fix this word in the next release."
                                : "iPhone did not let the keyboard save it. You can report this word in the NepType app instead: type it there and tap Wrong word?",
                          size: 15, color: KeyboardColors.secondaryText)
         content.addArrangedSubview(heading)

@@ -33,7 +33,12 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let all = descendants(root)
         let labels = all.compactMap { ($0 as? UILabel)?.text }
         checks["setup_three_steps"] = (1...3).allSatisfy { number in all.contains { $0.accessibilityLabel?.hasPrefix("Step \(number). ") == true } }
-        checks["setup_explains_app_list"] = labels.contains { $0.contains("list of apps") }
+        checks["setup_names_the_result"] = labels.contains("Type Nepali in any app") && labels.contains("Come back to NepType")
+        checks["setup_full_screen_six_parts"] = guide.modalPresentationStyle == .fullScreen
+            && (all.first { $0.accessibilityIdentifier == "keyboard-setup-progress" } as? UIStackView)?.arrangedSubviews.count == 6
+        checks["setup_first_page_has_no_already_on"] = !all.contains { $0.accessibilityIdentifier == "keyboard-setup-already-on" }
+        checks["setup_first_page_arrows"] = (all.first { $0.accessibilityIdentifier == "keyboard-setup-back" } as? UIButton)?.isEnabled == false
+            && (all.first { $0.accessibilityIdentifier == "keyboard-setup-forward" } as? UIButton)?.isEnabled == false
         checks["setup_english_only"] = !labels.contains { $0.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) } }
         let originalFrame = root.frame
         for (width, height) in [(320, 568), (393, 812), (700, 430), (768, 1024)] {
@@ -92,28 +97,29 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["blocked_explains"] = descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "NepType isn't on yet" }
         fits("blocked"); shot(root, "blocked")
         tap("keyboard-setup-try-anyway")
-        checks["try_anyway_shows_demo"] = guideFlow.stage == .demo && find("keyboard-setup-switch-demo") != nil
-        tap("keyboard-setup-demo-try")
-        checks["try_anyway_practice_unverified"] = guideFlow.stage == .practice && flow.state == .notOn
-            && !descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "Keyboard is on" }
-        tap("keyboard-setup-not-listed")
-        checks["practice_left_marks_failure"] = guideFlow.stage == .notSeen && flow.practiceFailed && flow.resumeEligible
+        checks["try_anyway_practice_unverified"] = guideFlow.stage == .practice && flow.state == .notOn && find("keyboard-setup-switch-demo") != nil
+        checks["practice_only_finish_later"] = find("keyboard-setup-not-listed") == nil && find("keyboard-setup-finish-later") != nil
+        // The back arrow is the way to the Settings steps again.
+        tap("keyboard-setup-back")
+        checks["practice_left_marks_failure"] = guideFlow.stage == .invite && flow.practiceFailed && flow.resumeEligible
         tap("keyboard-setup-settings"); keyboards = 3; guideFlow.checkReturn()
-        checks["flow_keyboard_seen"] = guideFlow.stage == .demo && flow.state == .on && changes > 0
+        checks["flow_keyboard_seen"] = guideFlow.stage == .practice && flow.state == .on && changes > 0
         checks["keyboard_detected_after_rise"] = flow.keyboardDetected
-        fits("demo"); guideFlow.view.layoutIfNeeded(); shot(root, "demo")
-        let demo = find("keyboard-setup-switch-demo")
-        checks["demo_drawn_and_hidden_from_voiceover"] = (demo?.bounds.height ?? 0) >= 150 && demo?.accessibilityElementsHidden == true
-        let demoTexts = descendants(guideFlow.view).compactMap { ($0 as? UILabel)?.text }
-        checks["demo_explains_globe_and_emoji"] = demoTexts.contains("Hold the globe key, then choose NepType.")
-            && demoTexts.contains("No globe key? Hold the emoji key instead.")
-        checks["demo_says_any_app"] = demoTexts.contains("You can now type in any app") && demoTexts.contains("Keyboard is on")
-        checks["demo_finishes_without_practice"] = find("keyboard-setup-demo-finish") != nil && find("keyboard-setup-practice") == nil
-        tap("keyboard-setup-demo-try")
-        checks["demo_offers_practice"] = guideFlow.stage == .practice
-            && descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "Keyboard is on" }
-        fits("practice")
-        guideFlow.view.layoutIfNeeded(); shot(root, "practice")
+        fits("practice"); guideFlow.view.layoutIfNeeded()
+        let demo = find("keyboard-setup-switch-demo") as? SetupDemoView
+        demo?.showStill()
+        shot(root, "practice")
+        checks["demo_drawn_and_described"] = (demo?.bounds.height ?? 0) >= 150 && demo?.accessibilityLabel?.contains("globe key") == true
+        let practiceTexts = descendants(guideFlow.view).compactMap { ($0 as? UILabel)?.text }
+        checks["practice_is_two_steps"] = practiceTexts.contains("Try NepType") && practiceTexts.contains("Switch to NepType") && practiceTexts.contains("Type namaste, then space")
+        checks["practice_has_no_done_button"] = find("keyboard-setup-demo-finish") == nil && find("keyboard-setup-next") == nil
+        checks["practice_next_waits_for_nepali"] = (find("keyboard-setup-forward") as? UIButton)?.isEnabled == false
+        // Back to page 1 with the keyboard on: it says so, and Next returns to page 2.
+        tap("keyboard-setup-back")
+        checks["first_page_knows_keyboard_is_on"] = guideFlow.stage == .invite && descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "Keyboard is on" }
+            && (find("keyboard-setup-forward") as? UIButton)?.isEnabled == true && find("keyboard-setup-settings") != nil
+        tap("keyboard-setup-next")
+        checks["first_page_next_returns_to_practice"] = guideFlow.stage == .practice
         let practice = find("keyboard-setup-practice") as! UITextField
         practice.text = "namaste "; practice.sendActions(for: .editingChanged)
         checks["flow_roman_not_accepted"] = flow.state == .on && descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("another keyboard") == true }
@@ -124,7 +130,6 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let otherSetup = KeyboardSetup(defaults: otherDefaults, activeModes: { 3 }); otherSetup.markOn()
         let otherFlow = KeyboardSetupViewController(setup: otherSetup, openSettings: {})
         otherFlow.loadViewIfNeeded()
-        (descendants(otherFlow.view).first { $0.accessibilityIdentifier == "keyboard-setup-demo-try" } as? UIButton)?.sendActions(for: .touchUpInside)
         let otherField = descendants(otherFlow.view).first { $0.accessibilityIdentifier == "keyboard-setup-practice" } as! UITextField
         otherField.text = "namaste "; otherField.sendActions(for: .editingChanged)
         checks["practice_shows_other_keyboard_word_first"] = otherField.text == "namaste "
@@ -137,6 +142,16 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["flow_nepali_completes"] = flow.state == .done && !flow.practiceFailed && !flow.resumeEligible
         checks["detected_after_practice"] = flow.keyboardDetected
         keyboards = 2; checks["not_detected_after_removal"] = !flow.keyboardDetected; keyboards = 3
+        // Left the guide early, turned the keyboard on later: the usage pages are offered once.
+        let lateSuite = "app.neptype.containerhost.late", lateDefaults = UserDefaults(suiteName: lateSuite)!
+        lateDefaults.removePersistentDomain(forName: lateSuite)
+        var lateKeyboards = 2
+        let late = KeyboardSetup(defaults: lateDefaults, activeModes: { lateKeyboards })
+        late.recordBaseline()
+        checks["tips_not_offered_while_keyboard_off"] = !late.claimTips()
+        lateKeyboards = 3
+        checks["tips_offered_once_when_turned_on_later"] = late.claimTips() && !late.claimTips()
+        lateDefaults.removePersistentDomain(forName: lateSuite)
         checkPromptLimits()
         checkReviewLimits()
         // Copy prompt limits and "already on".
@@ -157,10 +172,28 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["banner_before_closing"] = fresh.showsBanner
         fresh.markClosed(); checks["banner_hidden_after_closing"] = !fresh.showsBanner && fresh.state == .notOn
         limitDefaults.removePersistentDomain(forName: limitSuite)
-        waitFor("flow_done_screen", { guideFlow.stage == .done }) {
+        waitFor("flow_moves_on_by_itself", { guideFlow.stage == .modes }) {
             self.checks["practice_clears_other_keyboard_word"] = otherField.text?.isEmpty == true && otherFlow.stage == .practice && otherSetup.state == .on
             otherDefaults.removePersistentDomain(forName: otherSuite)
-            fits("done"); shot(root, "done")
+            // Pages 3 to 6: how to use the keyboard. Nothing has to be done to move on.
+            func texts() -> [String] { self.descendants(guideFlow.view).compactMap { ($0 as? UILabel)?.text } }
+            func page(_ name: String, _ stage: KeyboardSetupViewController.Stage, _ title: String) {
+                (find("keyboard-setup-tip-demo") as? SetupDemoView)?.showStill()
+                self.checks["tip_\(name)"] = guideFlow.stage == stage && texts().contains(title)
+                    && (find("keyboard-setup-back") as? UIButton)?.isEnabled == true && (find("keyboard-setup-forward") as? UIButton)?.isEnabled == true
+                fits("tip_" + name); shot(root, "tip-" + name)
+            }
+            page("modes", .modes, "Three ways to type")
+            self.checks["tip_modes_explains_each"] = ["Nepali, but English words stay English", "Every word in Nepali letters", "Plain English, nothing is changed"].allSatisfy(texts().contains)
+            tap("keyboard-setup-next"); page("choices", .choices, "See more choices")
+            tap("keyboard-setup-forward"); page("report", .report, "Wrong word? Tell us")
+            self.checks["tip_report_uses_keyboard_wording"] = (find("keyboard-setup-tip-demo") as? SetupDemoView)?.accessibilityLabel?.contains("sends only the words shown") == true
+            self.checks["tips_not_seen_before_last_page"] = !flow.tipsSeen
+            tap("keyboard-setup-next"); page("privacy", .privacy, "Free, open source and private")
+            self.checks["tip_privacy_promise"] = texts().contains("Words you type never leave your device.") && flow.tipsSeen && !flow.claimTips()
+            tap("keyboard-setup-back")
+            self.checks["tips_back_arrow"] = guideFlow.stage == .report
+            tap("keyboard-setup-forward")
             // Haptics: one optional step, never opened on its own, and offered once.
             let before = settingsRequests
             tap("keyboard-setup-finish")
@@ -249,7 +282,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         var reviews = 0
         func pad(keyboardOn: Bool) {
             defaults.removePersistentDomain(forName: suite)
-            defaults.set(true, forKey: "neptype.keyboardSetupPresented.v1")
+            defaults.set(true, forKey: "neptype.keyboardSetupPresented.v2")
             let setup = KeyboardSetup(defaults: defaults, activeModes: { 2 })
             if keyboardOn { setup.markOn(); setup.markDone() }
             setup.registerOpen()
@@ -362,8 +395,10 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["survey_sends_enum"] = answers == [.tiktok]
     }
     func checkDismissal(_ all: [UIView]) {
-        let done = all.first { $0.accessibilityIdentifier == "keyboard-setup-done" } as! UIButton
-        done.sendActions(for: .touchUpInside)
+        // No close button and no swipe: Later is the way out of the first page.
+        checks["setup_later_is_the_only_way_out"] = !all.contains { $0.accessibilityIdentifier == "keyboard-setup-done" }
+        let later = all.first { $0.accessibilityIdentifier == "keyboard-setup-later" } as! UIButton
+        later.sendActions(for: .touchUpInside)
         waitFor("setup_can_be_dismissed", { self.controller.presentedViewController == nil }) {
             self.controller = WelcomeViewController(setupDefaults: self.setupDefaults, openPrompts: false)
             self.window?.rootViewController = self.controller
@@ -627,7 +662,12 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let payload: [String: Any] = ["checks": checks, "passed": checks.values.allSatisfy { $0 }, "note": "Standalone simulator typing pad; no keyboard extension enabled"]
         if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: temp.appendingPathComponent("neptype-container-check.json"))
-            print(String(data: data, encoding: .utf8)!)
+        }
+        // The runner reads the file. The console gets one short line: printing every check
+        // blocked here once the list grew, and the app never reached its exit.
+        do {
+            let failed = checks.filter { !$0.value }.keys.sorted()
+            print("\(checks.count - failed.count) of \(checks.count) checks passed" + (failed.isEmpty ? "" : "; failed: " + failed.joined(separator: ", ")))
         }
         fflush(stdout)
         // Leave the live keyboard on screen briefly for the runner's full-display capture.
