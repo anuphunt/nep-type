@@ -4,6 +4,7 @@
 #include "owned_range.h"
 #include "keyboard_session.h"
 #include "keyboard_engine.h"
+#include "candidate_lookups.h"
 #include "input_mode.h"
 #include "nepali_digits.h"
 #include <array>
@@ -11,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <thread>
 #ifdef NEPTYPE_TSF_DIAGNOSTICS
 #include <cstdio>
@@ -90,7 +92,13 @@ struct State {
     bool text_follows = false; // more text on the line after the word being typed or joined
     // The number being typed stays 0-9: it follows letters (covid|19) or sits inside `code`.
     bool literal_number = false;
+    // The suggestions for the word as it is now are still being worked out off this thread.
+    struct PendingLookup { std::uint64_t ticket = 0; KeyboardSession::Lookup asked; CandidateLookups::Work work; };
+    std::optional<PendingLookup> lookup;
+    // The lookup whose answer the window is about to show.
+    std::uint64_t answered = 0;
     void reset() {
+        lookup.reset(); answered = 0;
         adapter = CandidateAdapter(next_session.fetch_add(1));
         policy.reset(); text_follows = false; stop.reset(); automatic_space.reset(); literal_number = false;
         terminated = false;
@@ -152,6 +160,7 @@ Key translate(WPARAM key, LPARAM flags) {
 class TextService final : public ITfTextInputProcessorEx, public ITfKeyEventSink,
                           public ITfThreadMgrEventSink, public ITfTextEditSink, private Lifetime {
 public:
+    ~TextService() { close_lookups(); }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override {
         if (!out) return E_POINTER; *out = nullptr;
         if (iid == IID_IUnknown || iid == IID_ITfTextInputProcessor || iid == IID_ITfTextInputProcessorEx)
@@ -197,12 +206,15 @@ public:
             if (!app_english && remember_apps() && load_english_apps().english(this_app_digest())) app_english = true;
             mode_ = app_english ? kEnglish : load_mode();
             load_digits();
+            open_notify();
             return S_OK;
         } catch (...) { activation_trace("exception",E_FAIL,client); engine_.reset(); return E_FAIL; }
     }
     HRESULT STDMETHODCALLTYPE Deactivate() override {
         active_ = false; window_.hide();
         leave();
+        // The worker thread ends here, before the engine it reads and before this DLL can unload.
+        close_lookups();
         if (!states_.empty()) return E_FAIL;
         if (keys_) {
             const auto hr = keys_->UnadviseKeyEventSink(client_);
@@ -338,6 +350,19 @@ public:
                 const bool letter = (value.text >= u'a' && value.text <= u'z') || (value.text >= u'A' && value.text <= u'Z');
                 const auto tail = composition.tail();
                 const auto roman = composition.original();
+                if (composing && state->lookup) {
+                    // A key that acts on the suggestions first gets them for every letter typed.
+                    // Letters and Backspace only change the word, and Esc keeps it as typed.
+                    const bool plain = !value.shortcut();
+                    if (plain && key == VK_ESCAPE) {
+                        const auto asked = state->lookup->asked;
+                        state->lookup.reset(); state->policy.accept_roman(asked);
+                    } else if (value.choice() >= 0 || (value.text && tail > 0 && !letter) ||
+                               (plain && (key == VK_NEXT || key == VK_PRIOR || key == VK_UP || key == VK_DOWN ||
+                                          key == VK_SPACE || key == VK_RETURN || key == VK_TAB))) {
+                        finish_lookup(*state);
+                    }
+                }
                 std::optional<std::u16string> joined;
                 // Space is not added again when a corrected word already has text after it.
                 bool spaced = false, picked = false;
@@ -446,9 +471,8 @@ public:
                 } else {
                     // A new word reads the setting again, so a change in the tray or pad applies at once.
                     if (!composing) load_digits();
-                    try { engine_->set_nepali_digits(nepali_digits_ && !state->literal_number); } catch (...) {}
-                    state->policy.refresh(mode_);
-                    window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
+                    // The letter is in the text. Its suggestions follow, off this thread.
+                    start_lookup(*state, cookie);
                 }
                 return S_OK;
             });
@@ -504,6 +528,110 @@ private:
         RegSetKeyValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", REG_DWORD, &value, sizeof(value));
     }
     // "Nepali digits (१२३)": in All Nepali the saved choice, else the engine's default; 0-9 elsewhere.
+    static constexpr UINT kLookupReady = WM_APP + 0x4e;
+    // Starts working out the suggestions for the word as it is now. A newer word's lookup
+    // takes the place of one that has not started.
+    void start_lookup(State& state, TfEditCookie cookie) {
+        state.lookup.reset(); state.answered = 0;
+        const auto asked = state.policy.lookup(mode_);
+        if (!asked) return;
+        const auto engine = engine_;
+        const auto gate = engine_gate_;
+        const auto job = *asked;
+        const bool digits = nepali_digits_ && !state.literal_number;
+        // One lookup at a time uses the engine's document, on whichever thread runs it.
+        CandidateLookups::Work work = [engine, gate, job, digits] {
+            std::lock_guard<std::mutex> lock(*gate);
+            try { engine->set_nepali_digits(digits); } catch (...) {}
+            return KeyboardSession::rank(job,
+                [&engine](const std::u16string& token, int mode) { return keyboard_candidates(*engine, token, mode); },
+                [&engine](const TouchedWord& word, const std::u16string& roman, int mode) { return keyboard_continued(*engine, word, roman, mode); });
+        };
+        try {
+            if (!notify_) throw std::runtime_error("No window to hear from the worker");
+            if (!lookups_) {
+                const HWND window = notify_;
+                lookups_ = std::make_unique<CandidateLookups>([window] { PostMessageW(window, kLookupReady, 0, 0); });
+            }
+            State::PendingLookup pending;
+            pending.asked = job; pending.work = work;
+            pending.ticket = lookups_->submit(work);
+            state.lookup = std::move(pending);
+        } catch (...) {
+            // No worker thread: the key waits for its suggestions, as it always did.
+            state.lookup.reset();
+            try { state.policy.accept(job, work()); } catch (...) { state.policy.accept_roman(job); }
+            window_.show(state.context.get(), cookie, state.adapter.candidates(), state.policy.selected(), mode_);
+        }
+    }
+    // The suggestions for every letter typed, now: waits for a lookup that is running, or works
+    // out one that has not started.
+    void finish_lookup(State& state) {
+        if (!state.lookup) return;
+        const auto pending = std::move(*state.lookup);
+        state.lookup.reset();
+        try {
+            std::optional<KeyboardSession::Ranked> ranked;
+            if (lookups_) ranked = lookups_->finish(pending.ticket);
+            if (!ranked) ranked = pending.work();
+            state.policy.accept(pending.asked, *ranked);
+        } catch (...) { state.policy.accept_roman(pending.asked); }
+        window_.arrange(state.adapter.candidates(), state.policy.selected());
+    }
+    // On this thread, after the worker posted that an answer is ready.
+    void lookup_ready() {
+        if (!active_ || !lookups_) return;
+        const auto answer = lookups_->take();
+        if (!answer) return;
+        for (const auto& item : states_) {
+            const auto state = item.second;
+            if (!state->lookup || state->lookup->ticket != answer->first) continue;
+            const auto ticket = answer->first;
+            const auto asked = state->lookup->asked;
+            state->lookup.reset();
+            if (state->retired || state->disabled || !state->policy.accept(asked, answer->second)) return;
+            state->answered = ticket;
+            // The window is placed at the caret, which is read under a lock the app grants.
+            ComPtr<ITfTextInputProcessorEx> self(static_cast<ITfTextInputProcessorEx*>(this));
+            auto* edit = new(std::nothrow) Edit([this, self, state, ticket](TfEditCookie cookie) -> HRESULT {
+                if (!active_ || state->retired || state->disabled || state->lookup || state->answered != ticket || !state->host.active()) return S_OK;
+                window_.show(state->context.get(), cookie, state->adapter.candidates(), state->policy.selected(), mode_);
+                return S_OK;
+            });
+            if (!edit) return;
+            HRESULT result = E_FAIL;
+            state->context->RequestEditSession(client_, edit, TF_ES_ASYNCDONTCARE | TF_ES_READ, &result);
+            edit->Release();
+            return;
+        }
+    }
+    // A hidden window of this thread, only to hear from the worker.
+    void open_notify() {
+        if (notify_) return;
+        notify_ = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, module, nullptr);
+        if (!notify_) return;
+        SetWindowLongPtrW(notify_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+        notify_default_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(notify_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&TextService::notify_proc)));
+    }
+    static LRESULT CALLBACK notify_proc(HWND window, UINT message, WPARAM first, LPARAM second) {
+        auto* self = reinterpret_cast<TextService*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+        if (message == kLookupReady) {
+            if (self) { try { self->lookup_ready(); } catch (...) {} }
+            return 0;
+        }
+        if (self && self->notify_default_) return CallWindowProcW(self->notify_default_, window, message, first, second);
+        return DefWindowProcW(window, message, first, second);
+    }
+    // Waits for a lookup that is running, so no thread of this DLL outlives the service.
+    void close_lookups() {
+        lookups_.reset();
+        if (!notify_) return;
+        const HWND window = notify_; const WNDPROC original = notify_default_;
+        notify_ = nullptr; notify_default_ = nullptr;
+        SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+        if (original) SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(original));
+        DestroyWindow(window);
+    }
     void load_digits() {
         nepali_digits_ = nepali_digits_for(mode_, load_nepali_digits(), [this](int mode) {
             if (!digit_defaults_) throw std::runtime_error("Nepali digits default unavailable");
@@ -609,8 +737,10 @@ private:
     }
     void leave() {
         window_.hide();
+        // An answer for a word that was left is not kept.
+        if (lookups_) lookups_->drop();
         for (auto item = states_.begin(); item != states_.end();) {
-            auto state = item->second; state->retired = true; cleanup(state);
+            auto state = item->second; state->retired = true; state->lookup.reset(); state->answered = 0; cleanup(state);
             if (unadvise(state)) item = states_.erase(item); else ++item;
         }
         eaten_.fill(false);
@@ -631,6 +761,10 @@ private:
     bool active_ = false;
     int mode_ = 0;
     std::shared_ptr<Engine> engine_;
+    std::shared_ptr<std::mutex> engine_gate_ = std::make_shared<std::mutex>();
+    std::unique_ptr<CandidateLookups> lookups_;
+    HWND notify_ = nullptr;
+    WNDPROC notify_default_ = nullptr;
     std::unique_ptr<NepaliDigitsDefaults> digit_defaults_;
     bool nepali_digits_ = false;
     std::map<ITfContext*, std::shared_ptr<State>> states_;

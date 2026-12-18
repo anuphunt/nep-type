@@ -307,6 +307,25 @@ static int run(int argc,wchar_t** argv) {
         SetKeyboardState(saved);
         return eaten != FALSE;
     };
+    // Letters go in at once; their suggestions are worked out off this thread and the window
+    // follows. Typed with no pause, so the lookups run behind the keys.
+    auto choices_window=[] { return FindWindowW(L"STATIC",L"NepType keyboard choices"); };
+    for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
+    CHECK(store.text==L"ghar");
+    bool appeared=false;
+    for(const auto until=GetTickCount64()+5000; !appeared && GetTickCount64()<until; Sleep(5)) { pump(); appeared=choices_window()!=nullptr; }
+    CHECK(key(VK_DOWN)); // this key shows the window itself, where this desktop can show one
+    const bool can_show=choices_window()!=nullptr;
+    std::cerr<<"Choices window: after typing="<<appeared<<" after a key="<<can_show<<std::endl;
+    CHECK(appeared==can_show);
+    CHECK(key(VK_ESCAPE)); CHECK(store.text==L"ghar" && !choices_window());
+    pump(); CHECK(!choices_window()); // a late answer does not bring it back
+    // Space with no pause still writes the whole word, never an earlier part of it.
+    store.replace(L"",0);
+    for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
+    CHECK(key(VK_SPACE)); CHECK(store.text==L"घर ");
+    Sleep(100); pump(); CHECK(store.text==L"घर " && !choices_window());
+    store.replace(L"",0);
     for (auto vk : {'N','A','M','A','S','T','E'}) CHECK(key(vk));
     CHECK(store.text==L"namaste"); CHECK(key(VK_SPACE));
     CHECK(store.text==L"नमस्ते ");
