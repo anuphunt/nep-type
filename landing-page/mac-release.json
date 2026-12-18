@@ -1,25 +1,23 @@
 {
-  "version": "0.1.10",
+  "version": "0.1.11",
   "minimumMacOS": "13.0",
   "architectures": [
     "arm64",
     "x86_64"
   ],
-  "url": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.10/NepType-0.1.10-macos-universal.dmg",
-  "sha256": "a73a09d9239c13f7ae5ddd02f30c01e9aa8a17c5e4365a6ad88f7ff69ae90f24",
-  "bytes": 117442259,
-  "sourceCommit": "5d06d3bffb7d4ebc8c5ab61d6cd34bf21d6f65cf",
-  "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.10/NepType-0.1.10-macos-universal.dmg.sha256",
-  "build": "11",
-  "published": "2026-12-16T04:47:52Z",
-  "edSignature": "gfRg1wXuoxG4TetrVrJmya6JW8iEBvPQ9g3XWq2zp+JTWV20Q7ltioX1XiYjEISREEK6OIWj3LDQUuaSHbp+DQ==",
+  "url": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.11/NepType-0.1.11-macos-universal.dmg",
+  "sha256": "6cca9596bebd8655ecaa495341fc90193ed7cebc5288727d45ff26c72b6b4841",
+  "bytes": 117551958,
+  "sourceCommit": "237714ad9d36a81ce9512d4d421511e10ab14071",
+  "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.11/NepType-0.1.11-macos-universal.dmg.sha256",
+  "build": "12",
+  "published": "2026-12-18T07:31:23Z",
+  "edSignature": "6QTVD9nujmZD1ReqNTuYMEIP+pe55XBFrZ+dfakWbGqjYhMn7siOXyXTcpQAyLiCNCYhlxCWgoDLTqcNcYqKDw==",
   "notes": [
-    "Typing is much faster: each key is handled up to 16 times quicker, with the same suggestions.",
-    "Return keeps the Nepali word on screen, including Command-Return to send.",
-    "Fix one letter inside a word and the whole word converts again.",
-    "Nepali + EN keeps everyday English words, app names and brands in English.",
-    "All Nepali writes numbers as ०–९. Turn it off with Nepali digits (१२३) in the input menu.",
-    "Report a wrong word from the input menu or the typing pad.",
-    "The input menu has a clearer NepType icon."
+    "Letters appear as you type and the word converts in the background, so typing never waits.",
+    "The suggestion row starts with the letters you typed, until you pick a word.",
+    "Picking a suggestion adds one space after the word.",
+    "After you switch modes, a note names the shortcut back: Option-Z for English, Option-Shift-Z between Nepali + EN and All Nepali.",
+    "More words come out right: first-person verbs agree, more chat verb forms are read, momo gives मःमः and sadhain gives सधैँ."
   ]
 }
