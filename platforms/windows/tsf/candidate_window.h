@@ -16,9 +16,7 @@ public:
               const std::vector<std::u16string>& choices, std::size_t selected, int mode,
               const wchar_t* keys = L"Space: accept  ·  ↑/↓: choose  ·  Esc: keep Roman") {
         if (choices.empty()) { hide(); return; }
-        // A new word starts collapsed; PgDn expands it for that word.
-        if (choices != shown_) { shown_ = choices; expanded_ = false; }
-        rows_ = candidate_rows(choices.size(), selected, expanded_);
+        arrange(choices, selected);
         const std::wstring more = candidate_more_line(rows_, expanded_);
         RECT caret{};
         if (!caret_rect(context, cookie, caret)) { hide(); return; }
@@ -77,6 +75,13 @@ public:
         notice_ = true;
     }
     bool showing_mode() const { return window_ && notice_; }
+    // Lays out the rows for these choices without drawing them, so Ctrl+N picks what the
+    // window is about to show when a key comes before it.
+    void arrange(const std::vector<std::u16string>& choices, std::size_t selected) {
+        // A new word starts collapsed; PgDn expands it for that word.
+        if (choices != shown_) { shown_ = choices; expanded_ = false; }
+        rows_ = candidate_rows(choices.size(), selected, expanded_);
+    }
     // PgDn shows up to 9 rows for the current word; PgUp goes back to 4.
     void expand(bool expanded) { expanded_ = expanded; }
     // The suggestion Ctrl+N (0-based) picks in what is on screen, or `total` for an empty row.
