@@ -78,6 +78,7 @@ html[lang="ne"] .hero h1{font-family:'Noto Sans Devanagari',sans-serif;font-size
 .downloads-page{padding-top:72px;padding-bottom:68px}
 .download-intro{text-align:center;max-width:740px;margin:0 auto 48px}
 .download-intro :is(h1,h2){font-size:clamp(40px,4.5vw,62px);line-height:1.15;font-weight:450;letter-spacing:-2.5px;margin:0 0 22px}
+.download-intro p{font-size:16px;line-height:1.75;color:var(--muted);max-width:600px;margin:0 auto}
 .download-browser-link{display:flex;justify-content:center;align-items:center;gap:14px;min-height:44px;margin-top:28px;font-size:12px;color:var(--muted);text-decoration:underline;text-underline-offset:5px}
 .download-browser-link:hover{color:var(--ink)}
 .download-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
@@ -104,6 +105,7 @@ html[lang="ne"] .hero h1{font-family:'Noto Sans Devanagari',sans-serif;font-size
 .setup-link:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 .coming-soon{display:flex;align-items:center;justify-content:center;min-height:46px;border:1px solid #464646;border-radius:7px;color:#bbb;font-size:11px;background:#ffffff03;text-align:center}
 html[lang="ne"] .download-intro :is(h1,h2){font-family:'Noto Sans Devanagari',sans-serif;line-height:1.5;letter-spacing:-1px;font-size:clamp(30px,3.5vw,47px)}
+html[lang="ne"] .download-intro p{font-family:'Noto Sans Devanagari',sans-serif;line-height:1.85}
 html[lang="ne"] .download-card .platform-download{font-size:11px}
 @media(max-width:1100px){.download-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.download-card{padding:28px}.download-card-top{min-height:85px}.download-card .platform-download{font-size:12px}}
 @media(max-width:600px){.downloads-page{padding-top:44px;padding-bottom:42px}.download-intro{margin-bottom:32px;text-align:left}.download-intro :is(h1,h2){font-size:42px;letter-spacing:-1.8px}.download-grid{grid-template-columns:1fr;gap:16px}.download-card{padding:25px}.download-card-top{min-height:76px}html[lang="ne"] .download-intro :is(h1,h2){font-size:34px}}

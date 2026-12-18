@@ -2,6 +2,7 @@
 #include "candidate_adapter.h"
 #include <algorithm>
 #include <functional>
+#include <optional>
 
 namespace neptype {
 // A finished word around the caret, its Roman spelling and how many of those
@@ -80,33 +81,67 @@ public:
         return next_->after;
     }
     void reset() { corrected_.reset(); next_.reset(); joined_.clear(); selected_ = 0; }
-    bool refresh(int mode) {
-        selected_ = 0;
+    // What the engine is asked for the word as it is now. It holds copies only, so `rank`
+    // can work it out on another thread while typing goes on.
+    struct Lookup {
+        CandidateQuery query;
+        int mode = 0;
+        std::optional<TouchedWord> corrected, next;
+    };
+    struct Ranked {
+        std::vector<std::u16string> values;
+        std::u16string joined;
+        bool failed = false;
+    };
+    // Nothing when no word is being typed.
+    std::optional<Lookup> lookup(int mode) const {
         auto query = adapter_.query();
-        if (!query) return true;
+        if (!query) return std::nullopt;
+        return Lookup{std::move(*query), mode, corrected_, next_};
+    }
+    // Reads nothing of a session. An engine failure is an answer too: only the Roman word.
+    static Ranked rank(const Lookup& lookup, const Convert& convert, const Continue& continued) {
+        Ranked result;
         try {
-            joined_.clear();
-            auto ranked = corrected_ && !corrected_->roman_text() ? continue_(*corrected_, query->original, mode) : convert_(query->original, mode);
-            if (next_ && !ranked.empty()) {
-                auto whole = next_->roman;
-                whole.insert(0, query->original);
-                const auto values = next_->roman_text() ? convert_(whole, mode) : continue_(*next_, whole, mode);
-                if (!values.empty() && values.front() != query->original && std::find(ranked.begin(), ranked.end(), values.front()) == ranked.end()) {
-                    joined_ = values.front();
-                    ranked.insert(ranked.begin() + 1, joined_);
+            const auto& original = lookup.query.original;
+            result.values = lookup.corrected && !lookup.corrected->roman_text() ? continued(*lookup.corrected, original, lookup.mode) : convert(original, lookup.mode);
+            if (lookup.next && !result.values.empty()) {
+                auto whole = lookup.next->roman;
+                whole.insert(0, original);
+                const auto values = lookup.next->roman_text() ? convert(whole, lookup.mode) : continued(*lookup.next, whole, lookup.mode);
+                if (!values.empty() && values.front() != original && std::find(result.values.begin(), result.values.end(), values.front()) == result.values.end()) {
+                    result.joined = values.front();
+                    result.values.insert(result.values.begin() + 1, result.joined);
                 }
             }
-            if (!adapter_.accept(*query, ranked)) return adapter_.accept(*query, {});
-            auto choices = adapter_.candidates();
-            if (!ranked.empty()) {
-                auto found = std::find(choices.begin(), choices.end(), ranked.front());
-                if (found != choices.end()) selected_ = static_cast<std::size_t>(found - choices.begin());
-            }
-            return true;
         } catch (...) {
-            // Conversion failure keeps the exact Roman token as the only choice.
-            return adapter_.accept(*query, {});
+            result = Ranked{};
+            result.failed = true;
         }
+        return result;
+    }
+    // Takes the answer to `lookup`. False, with nothing changed, when the word has changed since.
+    bool accept(const Lookup& lookup, const Ranked& ranked) {
+        const auto now = adapter_.query();
+        if (!now || now->session != lookup.query.session || now->generation != lookup.query.generation || now->original != lookup.query.original) return false;
+        selected_ = 0;
+        joined_ = ranked.failed ? std::u16string() : ranked.joined;
+        // Conversion failure keeps the exact Roman token as the only choice.
+        if (ranked.failed || !adapter_.accept(lookup.query, ranked.values)) return adapter_.accept(lookup.query, {});
+        const auto choices = adapter_.candidates();
+        if (!ranked.values.empty()) {
+            auto found = std::find(choices.begin(), choices.end(), ranked.values.front());
+            if (found != choices.end()) selected_ = static_cast<std::size_t>(found - choices.begin());
+        }
+        return true;
+    }
+    // Esc keeps the Roman word, which needs no answer from the engine.
+    bool accept_roman(const Lookup& lookup) { Ranked none; none.failed = true; return accept(lookup, none); }
+    bool refresh(int mode) {
+        selected_ = 0;
+        const auto asked = lookup(mode);
+        if (!asked) return true;
+        return accept(*asked, rank(*asked, convert_, continue_));
     }
     Intent commit(bool space = false, bool forward = false, bool literal = false) {
         return adapter_.choose(literal ? 0 : selected_, space ? u" " : u"", forward);

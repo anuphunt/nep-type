@@ -68,7 +68,8 @@ final class ClosingSheet: UIViewController, UIAdaptivePresentationControllerDele
 /// Standalone local typing pad with a first-launch keyboard setup guide.
 final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private weak var keyTapsRow: KeyTapsRow?
-    private static let setupPresentedKey = "neptype.keyboardSetupPresented.v1"
+    /// A new key for the six-page guide, so people updating from the older one see it once too.
+    private static let setupPresentedKey = "neptype.keyboardSetupPresented.v2"
     private let setupDefaults: UserDefaults
     private let experience: LocalExperience
     private var draftSave: DispatchWorkItem?
@@ -151,7 +152,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             appOpened()
         }
         guard !setupDefaults.bool(forKey: Self.setupPresentedKey), presentedViewController == nil else { return }
-        showKeyboardSetup()
+        // Everyone sees the whole guide once, from its first page, whether or not the keyboard is on.
+        presentKeyboardSetup(start: .invite)
     }
 
     override func viewDidLoad() {
@@ -665,13 +667,14 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             self.setCopyFeedback(false)
         }
     }
-    @objc private func showKeyboardSetup() {
+    @objc private func showKeyboardSetup() { presentKeyboardSetup(start: nil) }
+    private func presentKeyboardSetup(start: KeyboardSetupViewController.Stage?) {
         guard presentedViewController == nil else { return }
         view.endEditing(true)
         AppAnalytics.shared.capture(.setupGuideOpened)
         hideCopyPrompt()
         blockReviewThisVisit()
-        let guide = KeyboardSetupViewController(setup: keyboardSetup, openSettings: { [weak self] in self?.openSettings() },
+        let guide = KeyboardSetupViewController(setup: keyboardSetup, start: start, openSettings: { [weak self] in self?.openSettings() },
                                                 onChange: { [weak self] in self?.updateSetupBanner() },
                                                 onDismiss: { [weak self] in
             // Ask how they heard right after a finished setup.
@@ -713,10 +716,13 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         guard openPrompts else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.offerOpenPrompt() }
     }
-    /// At most one prompt per open: finishing setup first, then the one-time question.
+    /// At most one prompt per open: the pages on using the keyboard for someone who
+    /// turned it on after leaving the guide, then finishing setup, then the one-time question.
     private func offerOpenPrompt() {
         guard view.window != nil, presentedViewController == nil else { return }
-        if keyboardSetup.claimResumeOffer() {
+        if keyboardSetup.claimTips() {
+            presentKeyboardSetup(start: .modes)
+        } else if keyboardSetup.claimResumeOffer() {
             showResumeOffer()
         } else if keyboardSetup.claimSurvey() {
             showSurvey()
