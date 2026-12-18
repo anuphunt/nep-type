@@ -196,8 +196,12 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             let before = settingsRequests
             tap("keyboard-setup-finish")
             self.checks["key_taps_offered_last"] = guideFlow.stage == .keyTaps && find("keyboard-setup-key-taps-skip") != nil
-            self.checks["key_taps_explains_privacy"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("your typing stays on your phone") == true }
-            self.checks["key_taps_says_where_to_find_it_later"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "You can turn this on later in NepType's settings." }
+            self.checks["key_taps_text"] = self.descendants(find("keyboard-setup-scroll")!).compactMap { ($0 as? UILabel)?.text }
+                == ["Haptic feedback", "Optional. Tap Keyboards, turn on Allow Full Access, then tap Allow.", "Words you type never leave your device, even with Full Access on."]
+            let recording = find("keyboard-setup-key-taps-demo") as? UIImageView
+            let spoken = recording?.accessibilityLabel ?? ""
+            self.checks["key_taps_shows_recording"] = recording?.image != nil && ["Keyboards", "Allow Full Access", "tap Allow."].allSatisfy(spoken.contains)
+            self.checkKeyTapsFit(guideFlow)
             fits("keytaps"); shot(root, "keytaps")
             self.checks["key_taps_settings_needs_tap"] = settingsRequests == before && taps.access == .off
             tap("keyboard-setup-key-taps-settings")
@@ -207,7 +211,73 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             tapsDefaults.removePersistentDomain(forName: tapsSuite)
             guideFlow.willMove(toParent: nil); guideFlow.view.removeFromSuperview(); guideFlow.removeFromParent()
             flowDefaults.removePersistentDomain(forName: suite)
-            self.checkDismissal(all)
+            self.checkRecording(in: root) {
+                self.checkKeyTapsClosing(openingSettings: false) { self.checkKeyTapsClosing(openingSettings: true) { self.checkDismissal(all) } }
+            }
+        }
+    }
+    /// The haptics page shows everything at once on phones from the iPhone SE up, and scrolls where it can't.
+    func checkKeyTapsFit(_ page: KeyboardSetupViewController) {
+        let original = page.view.frame
+        func part<T: UIView>(_ id: String) -> T { descendants(page.view).first { $0.accessibilityIdentifier == id } as! T }
+        let scroll: UIScrollView = part("keyboard-setup-scroll")
+        let cases: [(Int, Int, UIContentSizeCategory, Bool?)] = [(375, 667, .large, false), (402, 874, .large, false), (320, 568, .large, nil),
+                                                                 (667, 375, .large, true), (375, 667, .accessibilityExtraExtraExtraLarge, true)]
+        // A page taller than the simulator's own window gets the wrong safe area.
+        for (width, height, size, scrolls) in cases where CGFloat(height) <= original.height {
+            page.traitOverrides.preferredContentSizeCategory = size
+            page.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+            page.updateTraitsIfNeeded(); page.view.setNeedsLayout(); page.view.layoutIfNeeded()
+            let tag = "\(width)x\(height)" + (size == .large ? "" : "_large_text")
+            if let scrolls { checks["key_taps_scrolls_only_when_needed_" + tag] = (scroll.contentSize.height > scroll.bounds.height + 1) == scrolls }
+            let last = descendants(scroll).compactMap { $0 as? UILabel }.last!
+            checks["key_taps_all_text_reachable_" + tag] = last.convert(last.bounds, to: scroll).maxY <= scroll.contentSize.height && scroll.contentSize.width <= scroll.bounds.width + 1
+            checks["key_taps_buttons_visible_" + tag] = ["keyboard-setup-key-taps-settings", "keyboard-setup-key-taps-skip"].allSatisfy { id in
+                let button: UIButton = part(id)
+                return button.bounds.height >= 44 && page.view.bounds.contains(button.convert(button.bounds, to: page.view))
+            }
+        }
+        page.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)
+        page.view.frame = original; page.updateTraitsIfNeeded(); page.view.layoutIfNeeded()
+    }
+    /// The recording moves, holds the still with Reduce Motion on, and follows a change of the setting.
+    func checkRecording(in root: UIView, then next: @escaping () -> Void) {
+        var reduced = false
+        let recording = SettingsRecordingView(reduceMotion: { reduced }), still = SettingsRecordingView(reduceMotion: { true }).image?.pngData()
+        func picture() -> Data? { recording.image?.pngData() }
+        func change(_ on: Bool) { reduced = on; NotificationCenter.default.post(name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil) }
+        root.addSubview(recording)
+        waitFor("recording_starts", { picture() != still }) {
+            let first = picture()
+            self.waitFor("recording_moves", { picture() != first && picture() != still }) {
+                change(true)
+                self.checks["recording_stops_for_reduce_motion"] = still != nil && picture() == still
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    self.checks["recording_stays_still_for_reduce_motion"] = picture() == still
+                    change(false)
+                    self.waitFor("recording_plays_again", { picture() != still }) { recording.removeFromSuperview(); next() }
+                }
+            }
+        }
+    }
+    /// Both ways off the haptics page: Not now, and Open Settings followed by Done.
+    func checkKeyTapsClosing(openingSettings: Bool, then next: @escaping () -> Void) {
+        let suite = "app.neptype.containerhost.taps.closing", defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        var opened = 0
+        let name = openingSettings ? "done" : "not_now", presenter = controller.presentedViewController!
+        let page = KeyboardSetupViewController(setup: quietSetup(defaults), keyTaps: KeyTapSettings(defaults: defaults), start: .keyTaps, openSettings: { opened += 1 })
+        presenter.present(page, animated: false) {
+            func button(_ id: String) -> UIButton { self.descendants(page.view).first { $0.accessibilityIdentifier == id } as! UIButton }
+            let skip = button("keyboard-setup-key-taps-skip")
+            if openingSettings { button("keyboard-setup-key-taps-settings").sendActions(for: .touchUpInside) }
+            self.checks["key_taps_\(name)_title"] = skip.configuration?.title == (openingSettings ? "Done" : "Not now")
+            skip.sendActions(for: .touchUpInside)
+            self.waitFor("key_taps_\(name)_closes", { presenter.presentedViewController == nil }) {
+                self.checks["key_taps_\(name)_settings_count"] = opened == (openingSettings ? 1 : 0)
+                defaults.removePersistentDomain(forName: suite)
+                next()
+            }
         }
     }
     func checkKeyTapsRow(_ taps: KeyTapSettings) {

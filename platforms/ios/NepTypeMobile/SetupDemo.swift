@@ -1,3 +1,4 @@
+import ImageIO
 import UIKit
 
 /// One still picture of a keyboard demo. A demo is a short list of these, shown one
@@ -474,5 +475,54 @@ final class SetupDemoView: UIView {
             if index == 1, !picked { put(symbol("checkmark", 12), at: 190, y + height / 2, in: menu) }
         }
         anchors["menu"] = CGPoint(x: 78, y: top + 86 + 125)
+    }
+}
+
+/// A recording of iOS Settings, made in the simulator: Keyboards, Allow Full Access, Allow.
+/// With Reduce Motion on it shows one frame and does not move.
+final class SettingsRecordingView: UIImageView {
+    private static let file = Bundle.main.url(forResource: "HapticsDemo", withExtension: "gif")
+    /// Allow Full Access with the ring around it.
+    private static let still = 60
+    private let reduceMotion: () -> Bool
+    private var run = 0
+
+    init(reduceMotion: @escaping () -> Bool = { UIAccessibility.isReduceMotionEnabled }) {
+        self.reduceMotion = reduceMotion
+        super.init(frame: .zero)
+        contentMode = .scaleAspectFit
+        backgroundColor = .black
+        layer.cornerRadius = 16
+        layer.cornerCurve = .continuous
+        clipsToBounds = true
+        isAccessibilityElement = true
+        accessibilityTraits = .image
+        accessibilityLabel = "In Settings, tap Keyboards, turn on Allow Full Access, then tap Allow."
+        showStill()
+        if let size = image?.size, size.width > 0 {
+            heightAnchor.constraint(equalTo: widthAnchor, multiplier: size.height / size.width).isActive = true
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(restart), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        restart()
+    }
+
+    @objc private func restart() {
+        run += 1
+        guard window != nil, !reduceMotion(), let file = Self.file else { showStill(); return }
+        let current = run
+        CGAnimateImageAtURLWithBlock(file as CFURL, nil) { [weak self] _, frame, stop in
+            guard let self, self.run == current else { stop.pointee = true; return }
+            self.image = UIImage(cgImage: frame)
+        }
+    }
+    private func showStill() {
+        guard let file = Self.file, let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let frame = CGImageSourceCreateImageAtIndex(source, Self.still, nil) else { return }
+        image = UIImage(cgImage: frame)
     }
 }
