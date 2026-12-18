@@ -126,6 +126,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var compositionGeneration = -1
     private var lastOwnEdit = Long.MIN_VALUE / 2
     private var literalField = false
+    private var emojiAllowed = false
     private var rawKeyField = false
     private var editorInfo: EditorInfo? = null
 
@@ -328,9 +329,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!restarting) inputGeneration++
         editorInfo = attribute
         val type = attribute?.inputType ?: InputType.TYPE_NULL
+        val romanPad = attribute?.packageName == packageName && attribute.privateImeOptions == ROMAN_INPUT_OPTION
         rawKeyField = type == InputType.TYPE_NULL
-        literalField = requiresLiteralInput(type) ||
-            (attribute?.packageName == packageName && attribute.privateImeOptions == ROMAN_INPUT_OPTION)
+        literalField = requiresLiteralInput(type) || romanPad
+        emojiAllowed = allowsEmoji(type, romanPad = romanPad)
         if (!restarting) {
             forgetComposition()
             forgetTapped()
@@ -340,6 +342,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             caretChoices = emptyList()
             englishWord = null
         }
+        if (!emojiAllowed) hideEmoji()
+        updateKeyboard()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -430,8 +434,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun updateKeyboard() {
         val view = keyboard ?: return
         val literal = literalField
-        if (literal) { hideEmoji(); hideSettings() }
-        emojiKey.enabled = !literal
+        if (!emojiAllowed) hideEmoji()
+        if (literal) hideSettings()
+        if (emojiKey.enabled != emojiAllowed) {
+            emojiKey.enabled = emojiAllowed
+            view.notifyAccessibilityChanged()
+        }
         // While letters are being converted the bar waits; showConversion brings it up to date.
         if (pending.isEmpty || literal) updateBar(view, literal)
         val language = convertedSession.language // a letter never changes it
@@ -684,7 +692,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val frame = root ?: return
         val view = keyboard ?: return
         val palette = colors ?: return
-        if (emojiPanel != null || literalField) return
+        if (emojiPanel != null || !emojiAllowed) return
         hideAllSuggestions()
         view.cancelTouches()
         val panel = EmojiPanel(this, palette, EmojiMemory(prefs), { insertEmoji(it) }, { hideEmoji() }, ::onDeleteDown, ::onDeleteUp)
@@ -707,7 +715,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun insertEmoji(emoji: String) {
-        if (literalField) { hideEmoji(); return }
+        if (!emojiAllowed) { hideEmoji(); return }
         automaticSpace = false
         lastSpaceTap = 0
         commitAccepted(emoji, keepContext = false)
@@ -1766,6 +1774,21 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             if ((imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return null
             if (actionId == 0 && editorAction(imeOptions) == null) return null
             return label?.takeIf { it.isNotEmpty() }
+        }
+
+        /**
+         * Emoji stay available in web-search/URI and ordinary text fields, while passwords,
+         * email addresses and non-text fields keep the emoji picker off.
+         */
+        fun allowsEmoji(type: Int, romanPad: Boolean = false): Boolean {
+            if (romanPad || type == InputType.TYPE_NULL) return false
+            if ((type and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false
+            return when (type and InputType.TYPE_MASK_VARIATION) {
+                InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> false
+                else -> true
+            }
         }
 
         /**

@@ -13,7 +13,7 @@ enum SharedPanel {
     /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in a grid.
     /// `letters` are the letters typed. They lead the row and are not a choice, so the highlight starts after them.
     /// `hint` replaces the key names under the list, and `seconds` closes the list by itself.
-    static func show(_ choices: [String], letters: String? = nil, selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "", hint: String? = nil, for seconds: Double? = nil) {
+    static func show(_ choices: [String], letters: String? = nil, selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "", hint: String? = nil, caret: NSRect = .zero, for seconds: Double? = nil) {
         DispatchQueue.main.async {
             generation &+= 1
             guard let panel = instance else { return }
@@ -21,12 +21,17 @@ enum SharedPanel {
                 SharedPanel.expanded = expanded
                 panel.setPanelType(expanded ? kIMKScrollingGridCandidatePanel : kIMKSingleRowSteppingCandidatePanel)
             }
-            MainActor.assumeIsolated { KeyHintStrip.shared.setMore(hidden: hidden, expanded: expanded, mode: mode, hint: hint) }
             let words = row(choices, letters: letters, expanded: expanded)
             panel.setCandidateData(words)
             panel.show(kIMKLocateCandidatesBelowHint)
             if let selected, let index = choices.firstIndex(of: selected) { highlight(index + words.count - choices.count, of: words, in: panel) }
-            MainActor.assumeIsolated { KeyHintStrip.shared.place(near: panel.candidateFrame()) }
+            MainActor.assumeIsolated {
+                KeyHintStrip.shared.hide()
+                let candidateWindow = NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)) == "IMKUIPanel" }
+                let frame = KeyHintStrip.resolvedFrame(reported: panel.candidateFrame(), visible: candidateWindow?.frame, caret: caret)
+                ShortcutHints.shared.update(rowFrame: frame, mode: mode, stop: hint == KeyHintStrip.stopText,
+                                            appearance: candidateWindow?.effectiveAppearance)
+            }
             guard let seconds else { return }
             let shown = generation
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if generation == shown { hide() } }
@@ -60,25 +65,25 @@ enum SharedPanel {
         DispatchQueue.main.async {
             generation &+= 1
             instance?.hide()
-            MainActor.assumeIsolated { KeyHintStrip.shared.hide() }
+            MainActor.assumeIsolated {
+                KeyHintStrip.shared.hide()
+                ShortcutHints.hideIfNeeded()
+            }
         }
     }
 }
 
-/// A small read-only strip under the system word list that names the keys
-/// for choosing a word. The system panel cannot be restyled, so this is a
-/// separate window that never takes focus or mouse events.
+/// A brief notice under the caret after a mode switch. It never takes focus or mouse events.
 @MainActor
 final class KeyHintStrip {
     static let shared = KeyHintStrip()
     nonisolated static let stopText = "Tab: । or ."
-    nonisolated static let text = "Tab next  ·  ⇧Tab back  ·  Space pick  ·  Esc keep Roman"
     private let window: NSPanel
     private let label: NSTextField
     private let background: NSVisualEffectView
 
     private init() {
-        label = NSTextField(labelWithString: KeyHintStrip.text)
+        label = NSTextField(labelWithString: "")
         label.font = .systemFont(ofSize: 11)
         label.textColor = .secondaryLabelColor
         label.sizeToFit()
@@ -99,19 +104,6 @@ final class KeyHintStrip {
         label.frame.origin = NSPoint(x: 8, y: 3)
         background.addSubview(label)
         window.contentView = background
-    }
-
-    /// `mode` ("Nepali + EN" or "All Nepali") leads the strip so the mode is in view while typing.
-    nonisolated static func text(hidden: Int, expanded: Bool, mode: String = "") -> String {
-        let keys = mode.isEmpty ? text : mode + "  ·  " + text
-        if expanded { return keys + "  ·  ↑ fewer" }
-        return hidden > 0 ? keys + "  ·  ↓ all \(hidden) more" : keys
-    }
-
-    /// Adds "↓ all N more" when the row leaves suggestions out, or "↑ fewer" when all are shown.
-    func setMore(hidden: Int, expanded: Bool, mode: String = "", hint: String? = nil) {
-        flashGeneration &+= 1
-        setText(hint ?? KeyHintStrip.text(hidden: hidden, expanded: expanded, mode: mode))
     }
 
     private func setText(_ value: String) {
@@ -137,6 +129,19 @@ final class KeyHintStrip {
     }
 
     /// Sits just under the word list, or just above it when there is no room below.
+    /// macOS 26 reports `candidateFrame()` with its origin at zero. Use a valid reported
+    /// frame, then the real visible IMK panel window, then the caret line; otherwise hide.
+    nonisolated static func resolvedFrame(reported: NSRect, visible: NSRect?, caret: NSRect) -> NSRect {
+        if reported.width > 0, reported.height > 0, reported.origin != .zero { return reported }
+        if let visible, visible.width > 0, visible.height > 0, visible.origin != .zero { return visible }
+        if caret.width > 0, caret.height > 0, reported.height > 0 {
+            // The system row sits just below the caret line; callers hide it when that estimate is off screen.
+            return NSRect(x: caret.minX, y: caret.minY - reported.height - 6,
+                          width: max(reported.width, caret.width), height: reported.height)
+        }
+        return .zero
+    }
+
     func place(near panelFrame: NSRect) {
         guard panelFrame.width > 0, panelFrame.height > 0 else { hide(); return }
         let size = window.frame.size
@@ -316,6 +321,9 @@ final class DocumentProbe: NSObject, IMKTextInput {
     var caret: NSRange
     var marked = NSRange(location: NSNotFound, length: 0)
     var ignoresReplacement = false
+    var staleMarkedRange = false
+    var lengthExcludesMarkedText = false
+    private var staleMarked = NSRange(location: NSNotFound, length: 0)
     init(_ value: String, caret: Int) { text = NSMutableString(string: value); self.caret = NSRange(location: caret, length: 0) }
     private func put(_ string: Any!, _ range: NSRange) -> NSRange {
         let value = (string as? NSAttributedString)?.string ?? string as? String ?? ""
@@ -326,20 +334,26 @@ final class DocumentProbe: NSObject, IMKTextInput {
     func insertText(_ string: Any!, replacementRange: NSRange) {
         let placed = put(string, replacementRange)
         marked.location = NSNotFound
+        staleMarked = NSRange(location: NSNotFound, length: 0)
         caret = NSRange(location: NSMaxRange(placed), length: 0)
     }
     func setMarkedText(_ string: Any!, selectionRange: NSRange, replacementRange: NSRange) {
+        let previousCaret = caret.location
         let placed = put(string, replacementRange)
         marked = placed.length == 0 ? NSRange(location: NSNotFound, length: 0) : placed
+        staleMarked = staleMarkedRange && replacementRange.location != NSNotFound && placed.length > 0
+            ? NSRange(location: previousCaret, length: placed.length) : marked
         caret = NSRange(location: placed.location + selectionRange.location, length: 0)
     }
     func selectedRange() -> NSRange { caret }
-    func markedRange() -> NSRange { marked }
+    func markedRange() -> NSRange { staleMarkedRange ? staleMarked : marked }
     func attributedSubstring(from range: NSRange) -> NSAttributedString! {
         guard NSMaxRange(range) <= text.length else { return nil }
         return NSAttributedString(string: text.substring(with: range))
     }
-    func length() -> Int { text.length }
+    func length() -> Int {
+        lengthExcludesMarkedText && marked.location != NSNotFound ? text.length - marked.length : text.length
+    }
     func characterIndex(for point: NSPoint, tracking mappingMode: IMKLocationToOffsetMappingMode, inMarkedRange: UnsafeMutablePointer<ObjCBool>!) -> Int { 0 }
     func attributes(forCharacterIndex index: Int, lineHeightRectangle lineRect: UnsafeMutablePointer<NSRect>!) -> [AnyHashable: Any]! { [:] }
     func validAttributesForMarkedText() -> [Any]! { [] }
@@ -374,7 +388,15 @@ class NepTypeInputController: IMKInputController {
     private var activationBlocked = false
     private let compositionOwner = CompositionOwner()
     private var lastEventClient: AnyObject?
+    private var lastCaret = NSRect.zero
     private let replacement = NSRange(location: NSNotFound, length: 0)
+    private struct ReturnBoundary {
+        let client: AnyObject
+        let caret: Int
+        let length: Int
+    }
+    /// Where Return left the caret after committing, so the next letter starts a new word.
+    private var newWordAfterReturn: ReturnBoundary?
     /// The word being typed continues one already in the text, and more text follows it.
     private var textFollowsWord = false
     /// A finished word right after the one being typed, what both read as together, and
@@ -418,6 +440,7 @@ class NepTypeInputController: IMKInputController {
 
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
+        newWordAfterReturn = nil
         guard prepareActivation() else { return }
         lastEventClient = nil
         // Unknown identity stays in this controller's own session mode.
@@ -429,6 +452,7 @@ class NepTypeInputController: IMKInputController {
 
     private func refresh(_ sender: Any!, replacing range: NSRange? = nil) {
         guard let client = sender as? IMKTextInput else { return }
+        lastCaret = caretRect(for: client)
         if !pending.isEmpty {
             // The letters show at once. The panel follows when they are converted.
             let text = convertedSession.roman + pending.letters
@@ -447,10 +471,17 @@ class NepTypeInputController: IMKInputController {
         showPanel()
     }
 
+    private func caretRect(for client: IMKTextInput) -> NSRect {
+        var caret = NSRect.zero
+        let at = client.selectedRange().location
+        _ = client.attributes(forCharacterIndex: at == NSNotFound ? 0 : at, lineHeightRectangle: &caret)
+        return caret
+    }
+
     private func showPanel() {
         if session.isComposing {
             SharedPanel.show(visibleCandidates(), letters: session.roman, selected: joined?.selected == true ? joined!.value : session.markedText, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
-                             mode: NepaliModePreference.name(session.language))
+                             mode: NepaliModePreference.name(session.language), caret: lastCaret)
         } else { showsAllCandidates = false; SharedPanel.hide() }
     }
 
@@ -497,16 +528,23 @@ class NepTypeInputController: IMKInputController {
         _ = replace(whole, at: start, with: value, in: client)
     }
 
+    /// Whether the last `setMarkedText` replaced `range`. An app that ignored the range inserts
+    /// another copy at the caret; TextEdit's `markedRange` location is stale after replacing a
+    /// range, so check the resulting length and treat unclear reports as success.
+    private func placedReplacement(_ range: NSRange, lengthBefore: Int, shown: String, in client: IMKTextInput) -> Bool {
+        guard client.length() == lengthBefore + shown.utf16.count else { return true }
+        client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: replacement)
+        return false
+    }
+
     /// Writes `value` over `old`, which must be the text at `start`. False, with the text as
     /// it was, where the text is different or the app does not allow it.
     private func replace(_ old: String, at start: Int, with value: String, in client: IMKTextInput) -> Bool {
         let range = NSRange(location: start, length: old.utf16.count)
         guard start >= 0, NSMaxRange(range) <= client.length(), client.attributedSubstring(from: range)?.string == old else { return false }
+        let lengthBefore = client.length()
         client.setMarkedText(value, selectionRange: NSRange(location: value.utf16.count, length: 0), replacementRange: range)
-        guard client.markedRange().location == start else {
-            client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: replacement)
-            return false
-        }
+        guard placedReplacement(range, lengthBefore: lengthBefore, shown: value, in: client) else { return false }
         client.insertText(value, replacementRange: replacement)
         return true
     }
@@ -530,13 +568,13 @@ class NepTypeInputController: IMKInputController {
         // The sentence ends here, unless this is a short form.
         if mark.mark != "." { session.reset() }
         stop = Stop(marks: marks, typed: mark.replacesSpace ? " ." : ".", caret: caret.location + (mark.replacesSpace ? 0 : 1))
-        showStop()
+        showStop(caret: caretRect(for: client))
         return true
     }
 
-    private func showStop() {
+    private func showStop(caret: NSRect) {
         guard let stop else { return }
-        SharedPanel.show(stop.marks, selected: stop.marks[stop.written], hint: KeyHintStrip.stopText, for: Self.stopSeconds)
+        SharedPanel.show(stop.marks, selected: stop.marks[stop.written], hint: KeyHintStrip.stopText, caret: caret, for: Self.stopSeconds)
     }
 
     /// Handles the key after a full stop while । and . are shown. Any key but Tab and Esc
@@ -554,7 +592,7 @@ class NepTypeInputController: IMKInputController {
             guard replace(mark, at: current.caret - 1, with: current.marks[current.written], in: client) else { return true }
             current.shownAt = ProcessInfo.processInfo.systemUptime
             stop = current
-            showStop()
+            showStop(caret: caretRect(for: client))
             return true
         }
         if event.characters == ".", mark != "." {
@@ -567,7 +605,7 @@ class NepTypeInputController: IMKInputController {
     /// A letter typed against a finished word corrects that word: all of it is marked again
     /// with the new letter at the caret, so the suggestions are for the whole word.
     private enum Correction { case newWord, corrected, typeAsIs }
-    private func correctTouchedWord(typing value: String, in client: IMKTextInput) -> Correction {
+    private func correctTouchedWord(typing value: String, in client: IMKTextInput, startsNewWord: Bool = false) -> Correction {
         guard !isComposing, session.language != .english, value.count == 1,
               value.allSatisfy({ $0.isASCII && $0.isLetter }) else { return .newWord }
         let caret = client.selectedRange(), length = client.length()
@@ -580,6 +618,7 @@ class NepTypeInputController: IMKInputController {
         let after = rest > 0 ? client.attributedSubstring(from: NSRange(location: caret.location, length: rest))?.string ?? "" : ""
         guard let word = TouchedWord(before: before, after: after) else { return .newWord }
         guard word.editable else { return .typeAsIs }
+        if startsNewWord { return .newWord }
         let next = after.unicodeScalars.dropFirst(word.after.unicodeScalars.count).first
         textFollowsWord = next != nil && next != "\n"
         if word.before.isEmpty { joined = (word.after, "", false); return .newWord }
@@ -590,10 +629,10 @@ class NepTypeInputController: IMKInputController {
             return .newWord
         }
         let range = NSRange(location: caret.location - word.before.utf16.count, length: word.text.utf16.count)
+        let lengthBefore = client.length()
+        let shown = session.composingText
         refresh(client, replacing: range)
-        if client.markedRange().location == caret.location {
-            // The app ignored the range and marked a second copy. Take that out again.
-            client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: replacement)
+        guard placedReplacement(range, lengthBefore: lengthBefore, shown: shown, in: client) else {
             session.reset()
             return .newWord
         }
@@ -811,6 +850,7 @@ class NepTypeInputController: IMKInputController {
         }
         session.setLanguage(language)
         stop = nil
+        newWordAfterReturn = nil
         NepaliModePreference.shared.mode = language
         rememberMode(for: currentClient)
         SharedPanel.hide()
@@ -923,10 +963,14 @@ class NepTypeInputController: IMKInputController {
 
     /// Corrects letters inside words of a small document, through the real key handling.
     func checkWordCorrection() -> Bool {
-        func result(_ text: String, _ caret: Int, _ keys: String, ignoring: Bool = false) -> String {
+        func result(_ text: String, _ caret: Int, _ keys: String, ignoring: Bool = false,
+                    staleMarked: Bool = false, lengthExcludesMarked: Bool = false) -> String {
             session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
+            newWordAfterReturn = nil; lastEventClient = nil
             let document = DocumentProbe(text, caret: caret)
             document.ignoresReplacement = ignoring
+            document.staleMarkedRange = staleMarked
+            document.lengthExcludesMarkedText = lengthExcludesMarked
             for key in keys {
                 if key == "^" { document.caret.location = 0; continue } // a click at the start
                 let code: UInt16 = key == ">" ? 48 : key == "!" ? 53 : key == "<" ? 51 : key == " " ? 49 : 0
@@ -959,7 +1003,8 @@ class NepTypeInputController: IMKInputController {
             (result("", 0, "ghar . ma "), "घर। म "), (result("घर गयो", 2, ".>"), "घर. गयो"), (result("डा", 2, ". ram "), "डा. राम "), (result("डा ", 3, ".>"), "डा।"),
             (result("घर", 2, ".!>"), "घर।"), (result("घर", 2, ". >"), "घर। "), (result("म। घर", 5, ".^>"), "म। घर।"),
             (result("घर", 2, "..."), "घर...|"), (result("घर ", 3, "... "), "घर ... "), (result("घर", 2, ".>."), "घर..|"),
-            (result("घर ", 3, ".", ignoring: true), "घर .|"), (result("घर", 2, ".>", ignoring: true), "घर।"),
+            (result("घर ", 3, ".", ignoring: true), "घर .|"), (result("घर", 2, ".>", ignoring: true), "घर।"), (result("घर", 2, ".>", staleMarked: true), "घर."),
+            (result("घर", 2, "ma ", staleMarked: true), "घरमा "), (result("घर", 2, "ma ", lengthExcludesMarked: true), "घरमा "),
             (result("", 0, "`ghar ."), "`ghar .|"), (result("ok ", 3, "."), "ok .|"), (result("३", 1, "."), "३.|")
         ]
         for (got, want) in checks where got != want { print("Word correction: got \(got), want \(want)") }
@@ -1064,6 +1109,7 @@ class NepTypeInputController: IMKInputController {
             // Do not carry context or an open literal span to another proxy.
             session.reset()
             stop = nil
+            newWordAfterReturn = nil
         }
         lastEventClient = eventClient
     }
@@ -1095,10 +1141,6 @@ class NepTypeInputController: IMKInputController {
         guard limited == Array(synthetic.prefix(8)) else { return false }
         let everything = visibleCandidateList(synthetic + ["original"], original: "original", all: true)
         guard everything == synthetic else { return false }
-        guard KeyHintStrip.text(hidden: 4, expanded: false).hasSuffix("↓ all 4 more"),
-              KeyHintStrip.text(hidden: 0, expanded: false) == KeyHintStrip.text,
-              KeyHintStrip.text(hidden: 0, expanded: true).hasSuffix("↑ fewer"),
-              KeyHintStrip.text(hidden: 2, expanded: false, mode: "All Nepali").hasPrefix("All Nepali  ·  Tab next") else { return false }
         cycleVisibleCandidate(1)
         let selected = session.markedText
         guard visible.contains(selected), selected != initial else { return false }
@@ -1139,6 +1181,7 @@ class NepTypeInputController: IMKInputController {
         commitOriginal(sender)
     }
     private func prepareDeactivation(_ sender: Any?) {
+        newWordAfterReturn = nil
         guard !activationBlocked else { return }
         if session.isComposing {
             // A missing/non-client sender cannot own the marked range. Keep
@@ -1223,13 +1266,56 @@ class NepTypeInputController: IMKInputController {
             let handled = handle(key(code, characters, modifiers), client: client)
             passed = typedM && typedA && !handled && client.inserted == [expected] && !session.isComposing && passed
         }
+        session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
+        newWordAfterReturn = nil; lastEventClient = nil
+        let document = DocumentProbe("", caret: 0)
+        func press(_ key: String, code: UInt16 = 0) {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                         windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
+                                         isARepeat: false, keyCode: code)!
+            if !handle(event, client: document), key == " " { document.insertText(key, replacementRange: replacement) }
+        }
+        "ma".forEach { press(String($0)) }
+        press(" ", code: 49)
+        "ghar".forEach { press(String($0)) }
+        press("\r", code: 36)
+        let afterReturn = document.text as String
+        "na".forEach { press(String($0)) }
+        press(" ", code: 49)
+        let nextWord = document.text as String
+        if afterReturn != "म घर" || nextWord != "म घरन " { print("Return next word: got \(afterReturn.debugDescription) -> \(nextWord.debugDescription)") }
+        let nextWordSafe = afterReturn == "म घर" && nextWord == "म घरन "
+        func afterReturnResult(_ text: String, _ typed: String) -> String {
+            session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
+            let document = DocumentProbe(text, caret: (text as NSString).length)
+            lastEventClient = document
+            newWordAfterReturn = ReturnBoundary(client: document, caret: document.caret.location, length: document.length())
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                         windowNumber: 0, context: nil, characters: typed, charactersIgnoringModifiers: typed,
+                                         isARepeat: false, keyCode: 0)!
+            if !handle(event, client: document) { document.insertText(typed, replacementRange: replacement) }
+            let composing = session.isComposing
+            _ = session.cancel(); compositionOwner.clear(); newWordAfterReturn = nil
+            return (document.text as String) + (composing ? "|" : "")
+        }
+        let literalSafe = afterReturnResult("ram@gmail.com", "a") == "ram@gmail.coma"
+            && afterReturnResult("`ghar", "a") == "`ghara"
+        let navigation = DocumentProbe("", caret: 0)
+        newWordAfterReturn = ReturnBoundary(client: navigation, caret: 0, length: 0)
+        let arrow = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                     windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                                     isARepeat: false, keyCode: 123)!
+        _ = handle(arrow, client: navigation)
+        let navigationSafe = newWordAfterReturn == nil
+        if !literalSafe || !navigationSafe { print("Return next word: literal=\(literalSafe) navigation=\(navigationSafe)") }
         session.reset()
         session.setLanguage(.nepali)
-        return passed
+        return passed && nextWordSafe && literalSafe && navigationSafe
     }
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard !activationBlocked, let event, event.type == .keyDown, acceptEventSender(sender) else { return false }
+        DispatchQueue.main.async { MainActor.assumeIsolated { ShortcutHints.hideHintIfNeeded() } }
         if isComposing && !compositionOwner.matches(sender as AnyObject?) {
             // Do not act on an unverified proxy or forget the original word.
             activationBlocked = true
@@ -1238,6 +1324,9 @@ class NepTypeInputController: IMKInputController {
         }
         let eventClient = sender as AnyObject
         prepareEventClient(eventClient)
+        let isModifierKey = [54, 55, 56, 57, 58, 59, 60, 61, 62, 63].contains(event.keyCode)
+        let afterReturn = isModifierKey ? nil : newWordAfterReturn
+        if !isModifierKey { newWordAfterReturn = nil }
         if let client = sender as? IMKTextInput, keyAfterStop(event, in: client) { return true }
         let mods = event.modifierFlags.intersection([.command, .control, .option])
         // An explicit language toggle is handled before passing shortcuts to the host.
@@ -1261,7 +1350,14 @@ class NepTypeInputController: IMKInputController {
         // Return (including keypad Enter and modified sends) finishes the
         // current word, but the host still owns the newline or send action.
         if event.keyCode == 36 || event.keyCode == 76 {
+            let composing = isComposing
             commit(sender, keepContext: false, keepLiteralState: true)
+            if composing, !isComposing, let client = sender as? IMKTextInput {
+                let caret = client.selectedRange()
+                if caret.location != NSNotFound, caret.length == 0 {
+                    newWordAfterReturn = ReturnBoundary(client: eventClient, caret: caret.location, length: client.length())
+                }
+            }
             return false
         }
         if !mods.isEmpty {
@@ -1315,7 +1411,11 @@ class NepTypeInputController: IMKInputController {
             joined = nil
             if let client = sender as? IMKTextInput {
                 if text == ".", writeStop(in: client) { return true }
-                switch correctTouchedWord(typing: text, in: client) {
+                let caret = client.selectedRange()
+                let startsNewWord = afterReturn.map {
+                    $0.client === eventClient && $0.caret == caret.location && $0.length == client.length() && caret.length == 0
+                } ?? false
+                switch correctTouchedWord(typing: text, in: client, startsNewWord: startsNewWord) {
                 case .corrected: compositionOwner.bind(sender as AnyObject); return true
                 case .typeAsIs: return false // part of an email, a link or code
                 case .newWord: break
@@ -1475,18 +1575,65 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     // The digits choice goes to the same throwaway suite.
     NepaliDigitsPreference.shared = NepaliDigitsPreference(modeDefaults)
     let digitsSafe = controller.checkNepaliDigits()
+    let hintRows = ShortcutHints.rows(stop: false)
+    let stopRows = ShortcutHints.rows(stop: true)
+    let hintsContentSafe = hintRows == [
+            ShortcutHintRow(keys: ["Tab", "⇧Tab"], text: "Next / previous word"),
+            ShortcutHintRow(keys: ["Space", "Return"], text: "Pick highlighted word"),
+            ShortcutHintRow(keys: ["Esc"], text: "Keep Roman letters"),
+        ]
+        && stopRows == [
+            ShortcutHintRow(keys: ["Tab"], text: "Swap । and ."),
+            ShortcutHintRow(keys: ["Esc"], text: "Close"),
+        ]
+    let testScreen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+    let testRow = NSRect(x: 400, y: 300, width: 220, height: 28)
+    let buttonPlacementSafe = ShortcutHints.buttonOrigin(rowFrame: testRow, screen: testScreen) == NSPoint(x: 624, y: 303)
+        && ShortcutHints.buttonOrigin(rowFrame: NSRect(x: 1218, y: 300, width: 220, height: 28), screen: testScreen) == NSPoint(x: 1192, y: 303)
+        && ShortcutHints.buttonOrigin(rowFrame: NSRect(x: 400, y: -10, width: 220, height: 28), screen: testScreen) == NSPoint(x: 624, y: 4)
+        && ShortcutHints.bestScreenIndex(for: testRow, frames: [testScreen]) == 0
+        && ShortcutHints.bestScreenIndex(for: testRow, frames: [NSRect(x: 2000, y: 2000, width: 100, height: 100)]) == nil
+        && ShortcutHints.bestScreenIndex(for: NSRect(x: 900, y: 100, width: 200, height: 100),
+                                         frames: [NSRect(x: 0, y: 0, width: 1000, height: 800),
+                                                  NSRect(x: 800, y: 0, width: 1000, height: 800)]) == 1
+    let hintPanelSize = NSSize(width: 180, height: 120)
+    let hintPlacementSafe = ShortcutHints.hintOrigin(rowFrame: testRow, size: hintPanelSize, screen: testScreen) == NSPoint(x: 400, y: 172)
+        && ShortcutHints.hintOrigin(rowFrame: NSRect(x: 400, y: 10, width: 220, height: 28), size: hintPanelSize, screen: testScreen) == NSPoint(x: 400, y: 46)
+        && ShortcutHints.hintOrigin(rowFrame: NSRect(x: 1400, y: 300, width: 30, height: 28), size: hintPanelSize, screen: testScreen) == NSPoint(x: 1254, y: 172)
+    let testFrame = NSRect(x: 200, y: 300, width: 120, height: 28)
+    ShortcutHints.shared.update(rowFrame: testFrame, mode: "Nepali + EN", stop: false)
+    let iconShown = ShortcutHints.shared.isButtonVisible && ShortcutHints.shared.buttonFrame.intersects(testFrame.insetBy(dx: -40, dy: -20))
+    ShortcutHints.shared.toggleHintForCheck()
+    let popoverShown = ShortcutHints.shared.isHintVisible
+    ShortcutHints.shared.hideHint()
+    let popoverHidden = !ShortcutHints.shared.isHintVisible
+    ShortcutHints.shared.hide()
+    let iconHidden = !ShortcutHints.shared.isButtonVisible
+    let iconSafe = iconShown && popoverShown && popoverHidden && iconHidden
+    let hintsSafe = hintsContentSafe && iconSafe && buttonPlacementSafe && hintPlacementSafe
+    let reported = NSRect(x: 0, y: 0, width: 128, height: 28)
+    let actual = NSRect(x: 203, y: 857, width: 128, height: 28)
+    let caret = NSRect(x: 219, y: 891, width: 1, height: 14)
+    let validReported = NSRect(x: 10, y: 20, width: 100, height: 30)
+    let hintFrameSafe = KeyHintStrip.resolvedFrame(reported: reported, visible: actual, caret: caret) == actual
+        && KeyHintStrip.resolvedFrame(reported: validReported, visible: actual, caret: caret) == validReported
+        && KeyHintStrip.resolvedFrame(reported: reported, visible: NSRect(x: 0, y: 0, width: 128, height: 28), caret: caret) == NSRect(x: 219, y: 857, width: 128, height: 28)
+        && KeyHintStrip.resolvedFrame(reported: reported, visible: nil, caret: caret) == NSRect(x: 219, y: 857, width: 128, height: 28)
+        && KeyHintStrip.resolvedFrame(reported: reported, visible: nil, caret: NSRect(x: 0, y: 12, width: 1, height: 14)) == NSRect(x: 0, y: -22, width: 128, height: 28)
+        && KeyHintStrip.resolvedFrame(reported: reported, visible: nil, caret: .zero) == .zero
     let returnSafe = controller.checkReturnCommit()
     print("Return commit and passthrough: \(returnSafe)")
     print("Word correction: \(correctionSafe)")
     print("Fast typing: \(fastSafe)")
     print("Report a wrong word: \(reportSafe)")
     print("Nepali digits: \(digitsSafe)")
+    print("Shortcut hints: frame=\(hintFrameSafe) content=\(hintsContentSafe) icon=\(iconSafe)")
     print("Saved Nepali mode: all-nepali-kept=\(allKept) english-leaves-saved=\(englishLeavesSaved) names=\(names) shortcuts=\(modeSwitch) non-client-ignored=\(shortcutsSafe)")
     print("Mode menu: initial=\(nepaliInitially) english=\(englishSelected) all-nepali=\(allSelected) all-composition=\(allCompositionSafe) restored=\(nepaliRestored) missing-client-preserves=\(preserved) isolated=\(isolated) bounded=\(bounded) activation-blocked=\(activationSafe) deactivation-preserves=\(deactivationSafe) owner-guard=\(ownerSafe) invalid-event-preserves=\(invalidEventSafe) context-boundary=\(contextSafe) candidate-navigation-recovery=\(candidateSafe) persistence=\(persistenceSafe)")
     modeDefaults.removePersistentDomain(forName: modeSuite)
     try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Preferences/\(modeSuite).plist"))
-    exit(returnSafe && correctionSafe && fastSafe && reportSafe && digitsSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
+    exit(returnSafe && correctionSafe && fastSafe && reportSafe && digitsSafe && hintsSafe && hintFrameSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
 }
 if CommandLine.arguments.contains("--server-check") {
     print(server == nil ? "IMKServer unavailable" : "IMKServer created")

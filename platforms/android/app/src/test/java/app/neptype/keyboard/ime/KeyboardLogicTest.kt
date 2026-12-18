@@ -50,6 +50,28 @@ class KeyboardLogicTest {
     }
 
     @Test
+    fun emojiIsOfferedInUrlSearchButNotProtectedFields() {
+        val text = InputType.TYPE_CLASS_TEXT
+        val braveSearch = text or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        assertTrue(NepTypeInputMethodService.requiresLiteralInput(braveSearch))
+        assertTrue(NepTypeInputMethodService.allowsEmoji(braveSearch))
+        assertTrue(NepTypeInputMethodService.allowsEmoji(text))
+        assertTrue(NepTypeInputMethodService.allowsEmoji(text or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT))
+        for (variation in listOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+        )) assertFalse(NepTypeInputMethodService.allowsEmoji(text or variation))
+        assertFalse(NepTypeInputMethodService.allowsEmoji(text, romanPad = true))
+        assertFalse(NepTypeInputMethodService.allowsEmoji(InputType.TYPE_NULL))
+        assertFalse(NepTypeInputMethodService.allowsEmoji(InputType.TYPE_CLASS_NUMBER))
+        assertFalse(NepTypeInputMethodService.allowsEmoji(InputType.TYPE_CLASS_PHONE))
+        assertFalse(NepTypeInputMethodService.allowsEmoji(InputType.TYPE_CLASS_DATETIME))
+    }
+
+    @Test
     fun messagesConvert() {
         val text = InputType.TYPE_CLASS_TEXT
         assertFalse(NepTypeInputMethodService.requiresLiteralInput(text))
