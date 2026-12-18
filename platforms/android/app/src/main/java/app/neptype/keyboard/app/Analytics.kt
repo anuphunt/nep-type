@@ -44,6 +44,8 @@ class Analytics private constructor(context: Context) {
         PRACTICE_COMPLETED("neptype_android_practice_completed"),
         SHARE_OPENED("neptype_android_share_opened"),
         FEEDBACK_OPENED("neptype_android_feedback_opened"),
+        UPDATE_BANNER_SHOWN("neptype_android_update_banner_shown"),
+        UPDATE_BANNER_TAPPED("neptype_android_update_banner_tapped"),
         CONVERSION_MEASURED("neptype_android_conversion_measured"),
         EXIT_HEALTH_RECEIVED("neptype_android_exit_health_received"),
         KEYBOARD_STATUS("neptype_android_keyboard_status"),

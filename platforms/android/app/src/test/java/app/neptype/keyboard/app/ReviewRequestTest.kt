@@ -116,19 +116,20 @@ class ReviewRequestTest {
         second.textUsed()
         assertEquals("still the same text", 1, stored["neptype.review.successes"])
     }
+}
 
-    private fun memoryPreferences(values: MutableMap<String, Any?>): SharedPreferences {
-        val loader = javaClass.classLoader
-        lateinit var editor: SharedPreferences.Editor
-        editor = Proxy.newProxyInstance(loader, arrayOf(SharedPreferences.Editor::class.java)) { _, method, args ->
-            if (method.name.startsWith("put")) { values[args[0] as String] = args[1]; editor } else null
-        } as SharedPreferences.Editor
-        return Proxy.newProxyInstance(loader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
-            when {
-                method.name == "edit" -> editor
-                method.name == "contains" -> values.containsKey(args[0])
-                else -> values[args[0] as String] ?: args[1]
-            }
-        } as SharedPreferences
-    }
+/** Preferences kept in [values]. */
+internal fun memoryPreferences(values: MutableMap<String, Any?>): SharedPreferences {
+    val loader = SharedPreferences::class.java.classLoader
+    lateinit var editor: SharedPreferences.Editor
+    editor = Proxy.newProxyInstance(loader, arrayOf(SharedPreferences.Editor::class.java)) { _, method, args ->
+        if (method.name.startsWith("put")) { values[args[0] as String] = args[1]; editor } else null
+    } as SharedPreferences.Editor
+    return Proxy.newProxyInstance(loader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
+        when {
+            method.name == "edit" -> editor
+            method.name == "contains" -> values.containsKey(args[0])
+            else -> values[args[0] as String] ?: args[1]
+        }
+    } as SharedPreferences
 }

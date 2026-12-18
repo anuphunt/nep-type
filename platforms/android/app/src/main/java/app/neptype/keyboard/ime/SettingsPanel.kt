@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.View
@@ -40,6 +41,7 @@ class SettingsPanel(
     barHeight: Int,
     private var language: TypingLanguage,
     private val numberRowOn: Boolean,
+    updateAvailable: Boolean,
     /** Nepali digits for a typing mode: the saved choice, or that mode's default. */
     private val nepaliDigitsOn: (TypingLanguage) -> Boolean,
     private val listener: Listener
@@ -66,6 +68,7 @@ class SettingsPanel(
         val content = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(context.dp(12), context.dp(2), context.dp(12), context.dp(8))
+            if (updateAvailable) addView(updateRow(), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = context.dp(10) })
             addView(context.label("Typing mode", 13f, colors.secondaryText).apply { setPadding(context.dp(4), 0, 0, context.dp(5)) })
             addView(modePicker(), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(42)))
             addView(rows(), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(10) })
@@ -92,6 +95,29 @@ class SettingsPanel(
         close.contentDescription = "Close settings"
         close.setOnClickListener { close.tapFeedback(); listener.onClose() }
         addView(close, FrameLayout.LayoutParams(context.dp(44), height, Gravity.END).apply { marginEnd = context.dp(6.5f) })
+    }
+
+    /** Opens the app, where the update starts. */
+    private fun updateRow() = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        background = rounded(colors.key, context.dpf(10f))
+        setPadding(context.dp(14), context.dp(6), context.dp(10), context.dp(6))
+        addView(LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(context.label("Update available", 16f, colors.text))
+            addView(context.label("Opens the NepType app", 13f, colors.secondaryText))
+        }, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val update = object : TextView(context) { override fun getAccessibilityClassName(): CharSequence = Button::class.java.name }
+        update.text = "Update"
+        update.textSize = 14f
+        update.typeface = semibold()
+        update.gravity = Gravity.CENTER
+        update.setTextColor(Color.WHITE)
+        // Drawn smaller than its 44 touch area.
+        update.background = InsetDrawable(rounded(SetupStyle.blue, context.dpf(17f)), 0, context.dp(5), 0, context.dp(5))
+        update.setPadding(context.dp(16), 0, context.dp(16), 0)
+        update.setOnClickListener { update.tapFeedback(); listener.onOpenApp() }
+        addView(update, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(44)))
     }
 
     private fun modePicker() = LinearLayout(context).apply {
