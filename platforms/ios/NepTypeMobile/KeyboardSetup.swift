@@ -8,10 +8,12 @@ import UIKit
 /// Settings shows a keyboard being added without naming any of them. The same
 /// count is remembered while NepType is known to be off (first launch) and when
 /// it is known to be on (a count rise, or Nepali typed in practice), so a later
-/// count can be compared with both. Counting misses a keyboard that was turned on
-/// before the first launch, so two direct signs are checked first: a Nepali entry in
-/// that list (NepType lists itself as Nepali, so only its language is read) and a
-/// note the keyboard leaves when it runs. People can always say so themselves too.
+/// count can be compared with both. It can miss a keyboard that was turned on
+/// before the first launch, so people can always say so themselves.
+///
+/// A Nepali entry in that list is not a sign: Apple's own Nepali keyboard looks the
+/// same. A note left by the keyboard is not one either: it outlives the keyboard
+/// being turned off. Either made the guide skip its first page with NepType off.
 final class KeyboardSetup {
     enum State: String { case notOn, on, done }
 
@@ -31,34 +33,34 @@ final class KeyboardSetup {
     private static let surveyKey = "neptype.acquisitionSurvey.shown"
     private static let tipsSeenKey = "neptype.keyboardSetup.tipsSeen"
     private static let tipsOfferedKey = "neptype.keyboardSetup.tipsOffered"
+    private static let falseOnRepairedKey = "neptype.keyboardSetup.falseOnRepaired.v1"
     static let maximumPrompts = 3
     static let maximumResumeOffers = 3
 
     private let defaults: UserDefaults
     private let activeModes: () -> Int
-    private let nepaliMode: () -> Bool
-    private let keyboardRan: () -> Bool
     private let now: () -> Date
 
     init(defaults: UserDefaults = .standard,
          activeModes: @escaping () -> Int = { UITextInputMode.activeInputModes.count },
-         nepaliMode: @escaping () -> Bool = KeyboardSetup.nepaliModeActive,
-         keyboardRan: @escaping () -> Bool = { KeyboardRan().take() },
          now: @escaping () -> Date = Date.init) {
         self.defaults = defaults
         self.activeModes = activeModes
-        self.nepaliMode = nepaliMode
-        self.keyboardRan = keyboardRan
         self.now = now
     }
 
-    /// Whether a Nepali keyboard is in the list. Only each entry's language is read.
-    /// Apple's own Nepali keyboard looks the same; practice still checks for NepType.
-    static func nepaliModeActive() -> Bool {
-        UITextInputMode.activeInputModes.contains { $0.primaryLanguage?.lowercased().hasPrefix("ne") == true }
-    }
-
     var state: State { State(rawValue: defaults.string(forKey: Self.stateKey) ?? "") ?? .notOn }
+
+    /// Build 0.1.6 (17) could record NepType as on, with a keyboard count that left it
+    /// out, while it was off. Unfinished "on" is cleared once; a keyboard that really is
+    /// on is found again from the count seen while it was off. Finished setup is kept.
+    func repairFalseOn() {
+        guard !defaults.bool(forKey: Self.falseOnRepairedKey) else { return }
+        defaults.set(true, forKey: Self.falseOnRepairedKey)
+        guard state == .on else { return }
+        defaults.removeObject(forKey: Self.stateKey)
+        defaults.removeObject(forKey: Self.onModesKey)
+    }
 
     /// Progress only moves forward; a person who finished is not asked again.
     func markOn() { if state == .notOn { defaults.set(State.on.rawValue, forKey: Self.stateKey) } }
@@ -89,12 +91,6 @@ final class KeyboardSetup {
     var keyboardDetected: Bool {
         recordBaseline()
         let current = activeModes()
-        // Either direct sign means the keyboard is on now, so today's count includes it.
-        if keyboardRan() || nepaliMode() {
-            defaults.set(current, forKey: Self.onModesKey)
-            markOn()
-            return true
-        }
         if let on = count(Self.onModesKey) { return current >= on }
         let off = [count(Self.offModesKey), state == .notOn ? count(Self.modesKey) : nil].compactMap { $0 }.min()
         guard let off, current > off else { return false }
@@ -280,8 +276,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private var footerBottom = NSLayoutConstraint()
 
     /// Starts on `start`, or where this person's setup stands: turning it on,
-    /// switching to it, or the pages on how to use it. A keyboard that is already
-    /// on, even from before the first launch, skips the page on turning it on.
+    /// switching to it, or the pages on how to use it.
     init(setup: KeyboardSetup, keyTaps: KeyTapSettings = KeyTapSettings(), start: Stage? = nil, openSettings: @escaping () -> Void,
          onChange: @escaping () -> Void = {}, onDismiss: @escaping () -> Void = {}) {
         self.setup = setup
@@ -289,7 +284,6 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         self.openSettings = openSettings
         self.onChange = onChange
         self.onDismiss = onDismiss
-        _ = setup.keyboardDetected
         switch setup.state {
         case .notOn: stage = start ?? .invite
         case .on: stage = start ?? .practice
@@ -396,7 +390,8 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         show(found ? .practice : .notSeen)
     }
     func checkQuietly() {
-        guard stage.page == 1, setup.state == .notOn, setup.keyboardDetected else { return }
+        // The app may already have marked it on when it came back to the front.
+        guard stage.page == 1, setup.keyboardDetected else { return }
         AppAnalytics.shared.capture(.setupKeyboardSeen)
         onChange()
         show(.practice)

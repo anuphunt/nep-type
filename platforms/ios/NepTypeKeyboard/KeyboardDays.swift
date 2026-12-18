@@ -51,26 +51,3 @@ final class KeyboardDays {
         if !enabled { defaults?.removeObject(forKey: Self.waitingKey) }
     }
 }
-
-/// A note that the keyboard has run, so the app can tell it is turned on.
-///
-/// iOS gives an app no way to ask whether its keyboard is on. A keyboard that runs is on,
-/// so it leaves this flag in the storage it shares with the app, and the app takes it once.
-/// Like the days above, it can be written only while the person allows Full Access.
-struct KeyboardRan {
-    private static let key = "neptype.keyboard.ran"
-    private let defaults: UserDefaults?
-    init(defaults: UserDefaults? = KeyboardRan.shared) { self.defaults = defaults }
-
-    private static let shared: UserDefaults? = (Bundle.main.object(forInfoDictionaryKey: "NepTypeAppGroup") as? String)
-        .flatMap { UserDefaults(suiteName: $0) }
-
-    /// Called by the keyboard each time it appears.
-    func note() { if defaults?.bool(forKey: Self.key) != true { defaults?.set(true, forKey: Self.key) } }
-    /// Whether the keyboard ran since the last call; reading clears the note.
-    func take() -> Bool {
-        guard defaults?.bool(forKey: Self.key) == true else { return false }
-        defaults?.removeObject(forKey: Self.key)
-        return true
-    }
-}
