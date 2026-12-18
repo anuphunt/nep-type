@@ -316,6 +316,9 @@ final class DocumentProbe: NSObject, IMKTextInput {
     var caret: NSRange
     var marked = NSRange(location: NSNotFound, length: 0)
     var ignoresReplacement = false
+    var staleMarkedRange = false
+    var lengthExcludesMarkedText = false
+    private var staleMarked = NSRange(location: NSNotFound, length: 0)
     init(_ value: String, caret: Int) { text = NSMutableString(string: value); self.caret = NSRange(location: caret, length: 0) }
     private func put(_ string: Any!, _ range: NSRange) -> NSRange {
         let value = (string as? NSAttributedString)?.string ?? string as? String ?? ""
@@ -326,20 +329,26 @@ final class DocumentProbe: NSObject, IMKTextInput {
     func insertText(_ string: Any!, replacementRange: NSRange) {
         let placed = put(string, replacementRange)
         marked.location = NSNotFound
+        staleMarked = NSRange(location: NSNotFound, length: 0)
         caret = NSRange(location: NSMaxRange(placed), length: 0)
     }
     func setMarkedText(_ string: Any!, selectionRange: NSRange, replacementRange: NSRange) {
+        let previousCaret = caret.location
         let placed = put(string, replacementRange)
         marked = placed.length == 0 ? NSRange(location: NSNotFound, length: 0) : placed
+        staleMarked = staleMarkedRange && replacementRange.location != NSNotFound && placed.length > 0
+            ? NSRange(location: previousCaret, length: placed.length) : marked
         caret = NSRange(location: placed.location + selectionRange.location, length: 0)
     }
     func selectedRange() -> NSRange { caret }
-    func markedRange() -> NSRange { marked }
+    func markedRange() -> NSRange { staleMarkedRange ? staleMarked : marked }
     func attributedSubstring(from range: NSRange) -> NSAttributedString! {
         guard NSMaxRange(range) <= text.length else { return nil }
         return NSAttributedString(string: text.substring(with: range))
     }
-    func length() -> Int { text.length }
+    func length() -> Int {
+        lengthExcludesMarkedText && marked.location != NSNotFound ? text.length - marked.length : text.length
+    }
     func characterIndex(for point: NSPoint, tracking mappingMode: IMKLocationToOffsetMappingMode, inMarkedRange: UnsafeMutablePointer<ObjCBool>!) -> Int { 0 }
     func attributes(forCharacterIndex index: Int, lineHeightRectangle lineRect: UnsafeMutablePointer<NSRect>!) -> [AnyHashable: Any]! { [:] }
     func validAttributesForMarkedText() -> [Any]! { [] }
@@ -375,6 +384,13 @@ class NepTypeInputController: IMKInputController {
     private let compositionOwner = CompositionOwner()
     private var lastEventClient: AnyObject?
     private let replacement = NSRange(location: NSNotFound, length: 0)
+    private struct ReturnBoundary {
+        let client: AnyObject
+        let caret: Int
+        let length: Int
+    }
+    /// Where Return left the caret after committing, so the next letter starts a new word.
+    private var newWordAfterReturn: ReturnBoundary?
     /// The word being typed continues one already in the text, and more text follows it.
     private var textFollowsWord = false
     /// A finished word right after the one being typed, what both read as together, and
@@ -418,6 +434,7 @@ class NepTypeInputController: IMKInputController {
 
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
+        newWordAfterReturn = nil
         guard prepareActivation() else { return }
         lastEventClient = nil
         // Unknown identity stays in this controller's own session mode.
@@ -497,16 +514,23 @@ class NepTypeInputController: IMKInputController {
         _ = replace(whole, at: start, with: value, in: client)
     }
 
+    /// Whether the last `setMarkedText` replaced `range`. An app that ignored the range inserts
+    /// another copy at the caret; TextEdit's `markedRange` location is stale after replacing a
+    /// range, so check the resulting length and treat unclear reports as success.
+    private func placedReplacement(_ range: NSRange, lengthBefore: Int, shown: String, in client: IMKTextInput) -> Bool {
+        guard client.length() == lengthBefore + shown.utf16.count else { return true }
+        client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: replacement)
+        return false
+    }
+
     /// Writes `value` over `old`, which must be the text at `start`. False, with the text as
     /// it was, where the text is different or the app does not allow it.
     private func replace(_ old: String, at start: Int, with value: String, in client: IMKTextInput) -> Bool {
         let range = NSRange(location: start, length: old.utf16.count)
         guard start >= 0, NSMaxRange(range) <= client.length(), client.attributedSubstring(from: range)?.string == old else { return false }
+        let lengthBefore = client.length()
         client.setMarkedText(value, selectionRange: NSRange(location: value.utf16.count, length: 0), replacementRange: range)
-        guard client.markedRange().location == start else {
-            client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: replacement)
-            return false
-        }
+        guard placedReplacement(range, lengthBefore: lengthBefore, shown: value, in: client) else { return false }
         client.insertText(value, replacementRange: replacement)
         return true
     }
@@ -567,7 +591,7 @@ class NepTypeInputController: IMKInputController {
     /// A letter typed against a finished word corrects that word: all of it is marked again
     /// with the new letter at the caret, so the suggestions are for the whole word.
     private enum Correction { case newWord, corrected, typeAsIs }
-    private func correctTouchedWord(typing value: String, in client: IMKTextInput) -> Correction {
+    private func correctTouchedWord(typing value: String, in client: IMKTextInput, startsNewWord: Bool = false) -> Correction {
         guard !isComposing, session.language != .english, value.count == 1,
               value.allSatisfy({ $0.isASCII && $0.isLetter }) else { return .newWord }
         let caret = client.selectedRange(), length = client.length()
@@ -580,6 +604,7 @@ class NepTypeInputController: IMKInputController {
         let after = rest > 0 ? client.attributedSubstring(from: NSRange(location: caret.location, length: rest))?.string ?? "" : ""
         guard let word = TouchedWord(before: before, after: after) else { return .newWord }
         guard word.editable else { return .typeAsIs }
+        if startsNewWord { return .newWord }
         let next = after.unicodeScalars.dropFirst(word.after.unicodeScalars.count).first
         textFollowsWord = next != nil && next != "\n"
         if word.before.isEmpty { joined = (word.after, "", false); return .newWord }
@@ -590,10 +615,10 @@ class NepTypeInputController: IMKInputController {
             return .newWord
         }
         let range = NSRange(location: caret.location - word.before.utf16.count, length: word.text.utf16.count)
+        let lengthBefore = client.length()
+        let shown = session.composingText
         refresh(client, replacing: range)
-        if client.markedRange().location == caret.location {
-            // The app ignored the range and marked a second copy. Take that out again.
-            client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: replacement)
+        guard placedReplacement(range, lengthBefore: lengthBefore, shown: shown, in: client) else {
             session.reset()
             return .newWord
         }
@@ -811,6 +836,7 @@ class NepTypeInputController: IMKInputController {
         }
         session.setLanguage(language)
         stop = nil
+        newWordAfterReturn = nil
         NepaliModePreference.shared.mode = language
         rememberMode(for: currentClient)
         SharedPanel.hide()
@@ -923,10 +949,14 @@ class NepTypeInputController: IMKInputController {
 
     /// Corrects letters inside words of a small document, through the real key handling.
     func checkWordCorrection() -> Bool {
-        func result(_ text: String, _ caret: Int, _ keys: String, ignoring: Bool = false) -> String {
+        func result(_ text: String, _ caret: Int, _ keys: String, ignoring: Bool = false,
+                    staleMarked: Bool = false, lengthExcludesMarked: Bool = false) -> String {
             session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
+            newWordAfterReturn = nil; lastEventClient = nil
             let document = DocumentProbe(text, caret: caret)
             document.ignoresReplacement = ignoring
+            document.staleMarkedRange = staleMarked
+            document.lengthExcludesMarkedText = lengthExcludesMarked
             for key in keys {
                 if key == "^" { document.caret.location = 0; continue } // a click at the start
                 let code: UInt16 = key == ">" ? 48 : key == "!" ? 53 : key == "<" ? 51 : key == " " ? 49 : 0
@@ -959,7 +989,8 @@ class NepTypeInputController: IMKInputController {
             (result("", 0, "ghar . ma "), "घर। म "), (result("घर गयो", 2, ".>"), "घर. गयो"), (result("डा", 2, ". ram "), "डा. राम "), (result("डा ", 3, ".>"), "डा।"),
             (result("घर", 2, ".!>"), "घर।"), (result("घर", 2, ". >"), "घर। "), (result("म। घर", 5, ".^>"), "म। घर।"),
             (result("घर", 2, "..."), "घर...|"), (result("घर ", 3, "... "), "घर ... "), (result("घर", 2, ".>."), "घर..|"),
-            (result("घर ", 3, ".", ignoring: true), "घर .|"), (result("घर", 2, ".>", ignoring: true), "घर।"),
+            (result("घर ", 3, ".", ignoring: true), "घर .|"), (result("घर", 2, ".>", ignoring: true), "घर।"), (result("घर", 2, ".>", staleMarked: true), "घर."),
+            (result("घर", 2, "ma ", staleMarked: true), "घरमा "), (result("घर", 2, "ma ", lengthExcludesMarked: true), "घरमा "),
             (result("", 0, "`ghar ."), "`ghar .|"), (result("ok ", 3, "."), "ok .|"), (result("३", 1, "."), "३.|")
         ]
         for (got, want) in checks where got != want { print("Word correction: got \(got), want \(want)") }
@@ -1064,6 +1095,7 @@ class NepTypeInputController: IMKInputController {
             // Do not carry context or an open literal span to another proxy.
             session.reset()
             stop = nil
+            newWordAfterReturn = nil
         }
         lastEventClient = eventClient
     }
@@ -1139,6 +1171,7 @@ class NepTypeInputController: IMKInputController {
         commitOriginal(sender)
     }
     private func prepareDeactivation(_ sender: Any?) {
+        newWordAfterReturn = nil
         guard !activationBlocked else { return }
         if session.isComposing {
             // A missing/non-client sender cannot own the marked range. Keep
@@ -1223,9 +1256,51 @@ class NepTypeInputController: IMKInputController {
             let handled = handle(key(code, characters, modifiers), client: client)
             passed = typedM && typedA && !handled && client.inserted == [expected] && !session.isComposing && passed
         }
+        session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
+        newWordAfterReturn = nil; lastEventClient = nil
+        let document = DocumentProbe("", caret: 0)
+        func press(_ key: String, code: UInt16 = 0) {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                         windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
+                                         isARepeat: false, keyCode: code)!
+            if !handle(event, client: document), key == " " { document.insertText(key, replacementRange: replacement) }
+        }
+        "ma".forEach { press(String($0)) }
+        press(" ", code: 49)
+        "ghar".forEach { press(String($0)) }
+        press("\r", code: 36)
+        let afterReturn = document.text as String
+        "na".forEach { press(String($0)) }
+        press(" ", code: 49)
+        let nextWord = document.text as String
+        if afterReturn != "म घर" || nextWord != "म घरन " { print("Return next word: got \(afterReturn.debugDescription) -> \(nextWord.debugDescription)") }
+        let nextWordSafe = afterReturn == "म घर" && nextWord == "म घरन "
+        func afterReturnResult(_ text: String, _ typed: String) -> String {
+            session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
+            let document = DocumentProbe(text, caret: (text as NSString).length)
+            lastEventClient = document
+            newWordAfterReturn = ReturnBoundary(client: document, caret: document.caret.location, length: document.length())
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                         windowNumber: 0, context: nil, characters: typed, charactersIgnoringModifiers: typed,
+                                         isARepeat: false, keyCode: 0)!
+            if !handle(event, client: document) { document.insertText(typed, replacementRange: replacement) }
+            let composing = session.isComposing
+            _ = session.cancel(); compositionOwner.clear(); newWordAfterReturn = nil
+            return (document.text as String) + (composing ? "|" : "")
+        }
+        let literalSafe = afterReturnResult("ram@gmail.com", "a") == "ram@gmail.coma"
+            && afterReturnResult("`ghar", "a") == "`ghara"
+        let navigation = DocumentProbe("", caret: 0)
+        newWordAfterReturn = ReturnBoundary(client: navigation, caret: 0, length: 0)
+        let arrow = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                     windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                                     isARepeat: false, keyCode: 123)!
+        _ = handle(arrow, client: navigation)
+        let navigationSafe = newWordAfterReturn == nil
+        if !literalSafe || !navigationSafe { print("Return next word: literal=\(literalSafe) navigation=\(navigationSafe)") }
         session.reset()
         session.setLanguage(.nepali)
-        return passed
+        return passed && nextWordSafe && literalSafe && navigationSafe
     }
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
@@ -1238,6 +1313,9 @@ class NepTypeInputController: IMKInputController {
         }
         let eventClient = sender as AnyObject
         prepareEventClient(eventClient)
+        let isModifierKey = [54, 55, 56, 57, 58, 59, 60, 61, 62, 63].contains(event.keyCode)
+        let afterReturn = isModifierKey ? nil : newWordAfterReturn
+        if !isModifierKey { newWordAfterReturn = nil }
         if let client = sender as? IMKTextInput, keyAfterStop(event, in: client) { return true }
         let mods = event.modifierFlags.intersection([.command, .control, .option])
         // An explicit language toggle is handled before passing shortcuts to the host.
@@ -1261,7 +1339,14 @@ class NepTypeInputController: IMKInputController {
         // Return (including keypad Enter and modified sends) finishes the
         // current word, but the host still owns the newline or send action.
         if event.keyCode == 36 || event.keyCode == 76 {
+            let composing = isComposing
             commit(sender, keepContext: false, keepLiteralState: true)
+            if composing, !isComposing, let client = sender as? IMKTextInput {
+                let caret = client.selectedRange()
+                if caret.location != NSNotFound, caret.length == 0 {
+                    newWordAfterReturn = ReturnBoundary(client: eventClient, caret: caret.location, length: client.length())
+                }
+            }
             return false
         }
         if !mods.isEmpty {
@@ -1315,7 +1400,11 @@ class NepTypeInputController: IMKInputController {
             joined = nil
             if let client = sender as? IMKTextInput {
                 if text == ".", writeStop(in: client) { return true }
-                switch correctTouchedWord(typing: text, in: client) {
+                let caret = client.selectedRange()
+                let startsNewWord = afterReturn.map {
+                    $0.client === eventClient && $0.caret == caret.location && $0.length == client.length() && caret.length == 0
+                } ?? false
+                switch correctTouchedWord(typing: text, in: client, startsNewWord: startsNewWord) {
                 case .corrected: compositionOwner.bind(sender as AnyObject); return true
                 case .typeAsIs: return false // part of an email, a link or code
                 case .newWord: break
