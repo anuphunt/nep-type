@@ -100,3 +100,69 @@ fn chat_in_all_nepali() {
         assert!(mixed.iter().any(|c| c == "चट"), "{roman}: {mixed:?}");
     }
 }
+
+#[test]
+fn asadhyai_typed_without_the_y() {
+    // Issue 269: asadhai is असाध्यै (असधै is not a word). The same dropped y in other ध्य words.
+    first(&[
+        ("asadhai", "असाध्यै"),
+        ("asaddhai", "असाध्यै"),
+        ("asadyai", "असाध्यै"),
+        ("asadhyai", "असाध्यै"),
+        ("bidharthi", "विद्यार्थी"),
+        ("vidharthi", "विद्यार्थी"),
+        ("adhayan", "अध्ययन"),
+        ("adhyan", "अध्ययन"),
+    ]);
+}
+
+#[test]
+fn tya_typed_as_te() {
+    // Issue 270: testai is त्यस्तै, as testo is त्यस्तो. Chat writes त्य as te or tye.
+    first(&[
+        ("testai", "त्यस्तै"),
+        ("testa", "त्यस्ता"),
+        ("tesle", "त्यसले"),
+        ("teslai", "त्यसलाई"),
+        ("tesma", "त्यसमा"),
+        ("tesari", "त्यसरी"),
+        ("tesai", "त्यसै"),
+        ("tesaile", "त्यसैले"),
+        ("tesaiko", "त्यसैको"),
+        ("tesbela", "त्यसबेला"),
+        ("tehi", "त्यही"),
+        ("tei", "त्यही"),
+        ("tehin", "त्यहीँ"),
+        ("teta", "त्यता"),
+        ("tetai", "त्यतै"),
+        ("teti", "त्यति"),
+        ("tetti", "त्यति"),
+        ("tetikai", "त्यतिकै"),
+        ("tettikai", "त्यत्तिकै"),
+        ("teso", "त्यसो"),
+        ("tyesle", "त्यसले"),
+        ("tyeslai", "त्यसलाई"),
+        ("tyesma", "त्यसमा"),
+        ("tyesari", "त्यसरी"),
+        ("tyetikai", "त्यतिकै"),
+        ("testo", "त्यस्तो"),
+        ("tesko", "त्यसको"),
+    ]);
+    // The same e for अ in यस- and कस- words, as yesto and kesto already give.
+    first(&[
+        ("yei", "यही"),
+        ("yeti", "यति"),
+        ("yetikai", "यतिकै"),
+        ("kesle", "कसले"),
+        ("kesko", "कसको"),
+        ("kesma", "कसमा"),
+        ("keso", "कसो"),
+        ("kesari", "कसरी"),
+    ]);
+    assert!(core::candidates("kesari").iter().any(|c| c == "केसरी"), "kesari keeps केसरी");
+    // English yeti stays English only in an English sentence.
+    let mixed = |s: &str| core::render(s, 0, &Default::default()).text;
+    assert_eq!(mixed("malai yeti thaha cha"), "मलाई यति थाहा छ");
+    assert_eq!(mixed("the yeti is big"), "the yeti is big");
+    assert_eq!(mixed("malai testai lagyo"), "मलाई त्यस्तै लाग्यो");
+}
