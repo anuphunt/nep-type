@@ -5392,6 +5392,130 @@
     "chat": [
       "चट",
       "च्याट"
+    ],
+    "testai": [
+      "त्यस्तै"
+    ],
+    "testa": [
+      "त्यस्ता"
+    ],
+    "tesle": [
+      "त्यसले"
+    ],
+    "teslai": [
+      "त्यसलाई"
+    ],
+    "tesma": [
+      "त्यसमा"
+    ],
+    "tesari": [
+      "त्यसरी"
+    ],
+    "tesai": [
+      "त्यसै"
+    ],
+    "tesaile": [
+      "त्यसैले"
+    ],
+    "tesaiko": [
+      "त्यसैको"
+    ],
+    "tesbela": [
+      "त्यसबेला"
+    ],
+    "tehi": [
+      "त्यही"
+    ],
+    "tei": [
+      "त्यही",
+      "त्यै"
+    ],
+    "tehin": [
+      "त्यहीँ"
+    ],
+    "teta": [
+      "त्यता"
+    ],
+    "tetai": [
+      "त्यतै"
+    ],
+    "teti": [
+      "त्यति"
+    ],
+    "tetti": [
+      "त्यति"
+    ],
+    "tetikai": [
+      "त्यतिकै"
+    ],
+    "tettikai": [
+      "त्यत्तिकै"
+    ],
+    "teso": [
+      "त्यसो"
+    ],
+    "tyesle": [
+      "त्यसले"
+    ],
+    "tyeslai": [
+      "त्यसलाई"
+    ],
+    "tyesma": [
+      "त्यसमा"
+    ],
+    "tyesari": [
+      "त्यसरी"
+    ],
+    "tyetikai": [
+      "त्यतिकै"
+    ],
+    "yei": [
+      "यही",
+      "यै"
+    ],
+    "yeti": [
+      "यति"
+    ],
+    "yetikai": [
+      "यतिकै"
+    ],
+    "kesle": [
+      "कसले"
+    ],
+    "kesko": [
+      "कसको"
+    ],
+    "kesma": [
+      "कसमा"
+    ],
+    "keso": [
+      "कसो"
+    ],
+    "kesari": [
+      "कसरी",
+      "केसरी"
+    ],
+    "asadhai": [
+      "असाध्यै"
+    ],
+    "asaddhai": [
+      "असाध्यै"
+    ],
+    "asadyai": [
+      "असाध्यै"
+    ],
+    "bidharthi": [
+      "विद्यार्थी"
+    ],
+    "vidharthi": [
+      "विद्यार्थी"
+    ],
+    "adhayan": [
+      "अध्ययन"
+    ],
+    "adhyan": [
+      "अध्ययन",
+      "अध्यन"
     ]
   },
   "additional_provenance": {
@@ -5405,6 +5529,7 @@
     "everyday-2026-12-08": "Everyday words whose formal look-alike had gone first because Nepali Wikipedia uses it more: saman as सामान (समान second), dhan as धान, bani as बानी, janch as जाँच (जान्छ second), sarak as सडक, kulo as कुलो, joro and jaro as ज्वरो. Every use in evaluation/realtext and the Nepalipi long sentences has the first meaning. Checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader.",
     "wala-2026-12-13": "wali and vali as वाली (घर वाली), which had come out as the rarer वली, kept second. Follows user feedback that वाला could not be typed alone. Awaiting review by a Nepali reader.",
     "issue-177": "momo as मःमः, the usual spelling of the food, reported in GitHub issue 177 and again from the Mac; मोमो kept second. Awaiting review by a Nepali reader.",
-    "issues-206-207": "sadhain as सधैँ, reported in GitHub issue 206 (सधैं kept second, as sadhai already gives सधैँ). chat as चट, reported in GitHub issue 207 from All Nepali mode; च्याट kept second, and English chat stays first in Nepali + EN. Awaiting review by a Nepali reader."
+    "issues-206-207": "sadhain as सधैँ, reported in GitHub issue 206 (सधैं kept second, as sadhai already gives सधैँ). chat as चट, reported in GitHub issue 207 from All Nepali mode; च्याट kept second, and English chat stays first in Nepali + EN. Awaiting review by a Nepali reader.",
+    "issues-269-270": "asadhai, asaddhai and asadyai as असाध्यै (GitHub issue 269; असधै is not a word), and the same dropped y in bidharthi and vidharthi (विद्यार्थी) and adhayan and adhyan (अध्ययन, अध्यन kept second). testai as त्यस्तै (GitHub issue 270), with the rest of the chat spellings that write त्य as te or tye, as testo and tesko already did: tesle, teslai, tesma, tesari, tesai, tesaile, tesaiko, tesbela, tehi, tei, tehin, teta, tetai, teti, tetti, tetikai, tettikai, teso, testa, tyesle, tyeslai, tyesma, tyesari and tyetikai. The same e for अ in yei (यही, यै second), yeti (यति), yetikai, kesle, kesko, kesma, keso and kesari (कसरी, केसरी kept second), as kesto already gives कस्तो. Awaiting review by a Nepali reader."
   }
 }
