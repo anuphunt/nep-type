@@ -1,0 +1,318 @@
+{
+  "slug": "nepali-keyboard-history",
+  "topicId": "nepali-keyboard-history",
+  "status": "published",
+  "published": "2026-12-18",
+  "englishOnly": true,
+  "primaryQuery": "history of Nepali keyboard typing",
+  "searchIntent": "Understand where the Nepali keyboard layouts came from and why old Preeti files open as Latin characters.",
+  "originalValue": "Sourced account linking the Remington typewriter layout, the Preeti font and Nepali Unicode Traditional through the same five keys, including what the PREETI.TTF file itself records and what is still unknown about its maker.",
+  "overlapReview": "unicode-vs-preeti-copy-paste covers diagnosing a copied word and nepali-romanized-keyboard-vs-phonetic-typing compares two input methods. Neither covers history or the Traditional layout; this article links to both.",
+  "keywordEvidence": "History question chosen by the owner; no measured search volume is claimed for the primary query.",
+  "research": [
+    {
+      "url": "https://www.unicode.org/L2/L1999/99235.pdf",
+      "checked": "2026-12-18",
+      "note": "Nepali Font Standards, White Paper v2 , Nepali Font Standardisation Committee, Kathmandu, 1998 (Remington and Phonetic keyboard charts, p. 13; \"close copy of the Devanagri Remington Typewriter's keyboard\")"
+    },
+    {
+      "url": "https://martinchautari.org.np/blogs/903",
+      "checked": "2026-12-18",
+      "note": "Gorkhapatra's technological transformation , Martin Chautari blog (typewriters in government offices from the 1940s, newsrooms after 1950)"
+    },
+    {
+      "url": "https://www.anandakm.com.np/post/51702490185/ba-ka-ma-na-sa-pi-wo-ja-this-is-how-i-learnt",
+      "checked": "2026-12-18",
+      "note": "Ba ka ma na sa pi wo ja: this is how I learnt Nepali typing in this old typewriter , Ananda K. Maharjan, 30 May 2013 (typewriter photo)"
+    },
+    {
+      "url": "https://etc.lumbini.gov.np/en/downloads/4",
+      "checked": "2026-12-18",
+      "note": "PREETI.TTF , Lumbini Education Training Center: name and head tables read 2026-12-18 (SHA-256 1ae9cb72…3c6b3b)"
+    },
+    {
+      "url": "https://neptype.com/articles/unicode-vs-preeti-copy-paste/",
+      "checked": "2026-12-18",
+      "note": "Unicode vs Preeti copy and paste , NepType (Preeti strings rendered in PREETI.TTF)"
+    },
+    {
+      "url": "https://www.unicode.org/versions/Unicode17.0.0/core-spec/chapter-12/",
+      "checked": "2026-12-18",
+      "note": "The Unicode Standard 17.0, chapter 12: Devanagari (block based on ISCII-1988; Unicode 1.0, November 1991)"
+    },
+    {
+      "url": "https://kathmandupost.com/valley/2016/12/30/dixit-an-archiver-of-nepali-literature",
+      "checked": "2026-12-18",
+      "note": "Dixit: an archiver of Nepali literature , Kathmandu Post, 30 December 2016"
+    },
+    {
+      "url": "https://kathmandupost.com/miscellaneous/2018/11/03/patronage-of-publics",
+      "checked": "2026-12-18",
+      "note": "Patronage of publics , Kathmandu Post, 3 November 2018"
+    },
+    {
+      "url": "https://kathmandupost.com/art-culture/2026/09/06/bina-joshi-wins-madan-puraskar-kiran-kharel-receives-jagadamba-shree",
+      "checked": "2026-12-18",
+      "note": "Bina Joshi wins Madan Puraskar , Kathmandu Post, 6 September 2026"
+    },
+    {
+      "url": "https://www.apc.org/fr/node/4885",
+      "checked": "2026-12-18",
+      "note": "Bal Krishna Bal, on MPP's font standardisation and PAN Localization work , APC, 2006"
+    },
+    {
+      "url": "https://nepalitimes.com/news.php?id=5249",
+      "checked": "2026-12-18",
+      "note": "Ayo Nepali! , Nepali Times, January 2003 (fonts public on 24 January 2003)"
+    },
+    {
+      "url": "https://www.ltk.org.np/keyboard_layouts.php",
+      "checked": "2026-12-18",
+      "note": "Nepali Unicode Keyboard Layouts , Language Technology Kendra"
+    },
+    {
+      "url": "https://groups.google.com/g/google-india-labs/c/wrSPZLVRxzU",
+      "checked": "2026-12-18",
+      "note": "Transliteration is now available in Bengali, Gujarati, Marathi and Nepali , Google India Labs, 19 May 2009"
+    },
+    {
+      "url": "https://www.blog.google/products/search/gboard-android-gets-new-languages-and-tools/",
+      "checked": "2026-12-18",
+      "note": "Gboard for Android gets new languages and tools , Google, 26 April 2017"
+    }
+  ],
+  "exampleContexts": [
+    "greetings",
+    "family",
+    "old documents"
+  ],
+  "checks": [
+    {
+      "request": {
+        "op": "render",
+        "source": "namaste",
+        "mode": 0
+      },
+      "expectedText": "नमस्ते"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bholi meeting pachi bhetau",
+        "mode": 0
+      },
+      "expectedText": "भोलि meeting पछि भेटौँ"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "pani"
+      },
+      "includes": [
+        "पानी",
+        "पनि"
+      ]
+    }
+  ],
+  "en": {
+    "title": "What Everyone Typing in Nepali Should Know About Their Keyboard | NepType",
+    "heading": "What Everyone Typing in Nepali Should Know About Their Keyboard",
+    "description": "Why old Nepali files open as g]kfn, what the Preeti font did, and how typewriter keys ended up in today's Nepali Unicode keyboards.",
+    "image": {
+      "src": "/assets/articles/nepali-keyboard-history/cover.png",
+      "width": 1600,
+      "height": 640,
+      "alt": "Five keys marked g ] k f n with the Nepali letters they type, and g]kfn turning into नेपाल"
+    },
+    "sections": [
+      [
+        "Why an old Nepali file opens as g]kfn",
+        "Someone sends you a document from a ward office, or you open a thesis saved on a cyber café computer years ago, and the first line reads like this:",
+        {
+          "blocks": [
+            {
+              "quote": "g]kfn d]/f] b]z xf]"
+            },
+            "The file isn't damaged. Every one of those characters is an ordinary English letter or bracket. On the computer that made the file, a font drew each of them as a piece of Devanagari, and the line read नेपाल मेरो देश हो. Open the same file somewhere without that font and the disguise falls away.",
+            "The font is called Preeti. It is more than thirty years old, and part of it is still built into the Nepali keyboards people use today. Its story is also the story of Nepali typing itself: from the office typewriter to Preeti, then to Nepali Unicode keyboards, and now to [Roman to Nepali typing with NepType](/), where you type Nepali in English letters and get Devanagari back. It starts with a machine that could not join letters together.",
+            {
+              "list": [
+                "**1940s**: Typewriters in Nepali government offices",
+                "**1991**: Unicode 1.0, with a Devanagari block, is published",
+                "**1993**: The Preeti font file is made",
+                "**2003**: MPP releases Nepali Unicode fonts and keyboards",
+                "**2009**: Google launches Nepali transliteration"
+              ]
+            }
+          ]
+        }
+      ],
+      [
+        "The machine before the computer",
+        "English letters sit in a line, one after another. Devanagari letters combine. A consonant such as क already carries an \"a\" sound. To change the vowel you attach a sign, a **मात्रा**, and one of those signs, ि, is written before the letter it follows in speech. Take the vowel away with a **हलन्त** (्) and two consonants can fuse into a new shape, the way क् and ष become क्ष.",
+        {
+          "blocks": [
+            "A mechanical typewriter cannot fuse anything. Each key strikes one piece of metal type, so a Devanagari typewriter had to hand the typist ready-made pieces. The Remington layout printed in Nepal's 1998 national font standard has keys for whole conjuncts such as त्र and क्ष ([Nepali Font Standards, 1998](https://www.unicode.org/L2/L1999/99235.pdf)). Typewriters were in use in Nepali government offices from the 1940s and reached newsrooms after 1950, though most journalists who wrote in Nepali never learned to type and relied on typists ([Martin Chautari](https://martinchautari.org.np/blogs/903)). Typists learned where every piece sat the way any touch typist does, by repetition, until their hands knew the board and their eyes stopped checking. That muscle memory comes back later in this story.",
+            "Type designer Ananda K. Maharjan has posted [a photo of the old Nepali typewriter he learned on](https://www.anandakm.com.np/post/51702490185/ba-ka-ma-na-sa-pi-wo-ja-this-is-how-i-learnt). Its middle row reads म ा न ज व प ि, the same order as the keys D to L on today's Nepali Unicode Traditional layout."
+          ]
+        }
+      ],
+      [
+        "A font pretending to be a keyboard",
+        "When personal computers reached Nepal's offices and printing presses, they had no Nepali letters. The usual character sets of the time held 256 characters, nearly all of them already taken by English letters, digits and punctuation.",
+        {
+          "blocks": [
+            "Preeti got around this with a trick. Its maker drew Nepali shapes into the slots meant for English characters. Press g and the computer stores the letter g, exactly as it would in an English word; the Preeti font simply draws that g as न. The bracket ] is drawn as े, k as प, f as ा, n as ल. Type g]kfn and the screen says नेपाल.",
+            {
+              "figure": {
+                "src": "/assets/articles/nepali-keyboard-history/preeti-vs-unicode.png",
+                "width": 1600,
+                "height": 561,
+                "alt": "Preeti stores the Latin characters g ] k f n; Unicode stores the Devanagari characters of नेपाल. Both display as नेपाल.",
+                "caption": "On a computer with Preeti installed the two files look identical, but only the Unicode one stores Nepali characters."
+              }
+            },
+            "The copy of PREETI.TTF offered today by the [Lumbini Education Training Center](https://etc.lumbini.gov.np/en/downloads/4) has a version line dated Wednesday, 4 August 1993 (2050 BS), stamped by the font editor Fontographer 3.5.",
+            "The trick had costs that grew as computers spread. Anyone without the font saw g]kfn. Search engines and spell checkers saw English nonsense. Because Preeti stored shapes in the order they are drawn, the ि key came before its consonant, so कि was typed l then s. Kantipur and other fonts of the era each used their own mapping, which meant a file typed in one could be unreadable in another. If you need to tell whether a document is Preeti or Unicode today, our [copy-and-paste check](/articles/unicode-vs-preeti-copy-paste/) walks through it.",
+            "Preeti was one of several fonts of this kind, alongside Kantipur and others, and its key positions were not invented from scratch. Nepal's 1998 font standard says that typing on computers in Nepal \"has meant a close copy of the Devanagri Remington Typewriter's keyboard\", and the Remington chart it prints puts न on g, प on k and ा on f, the same keys Preeti uses ([Nepali Font Standards, 1998](https://www.unicode.org/L2/L1999/99235.pdf))."
+          ]
+        }
+      ],
+      [
+        "Who made Preeti?",
+        "Here the story has a gap. A font file has fields for a designer, a manufacturer and a copyright holder. In this copy every one of them is empty apart from Fontographer's stamp. Its internal creation date reads 4 August 1927, exactly 66 years early. That is the gap between 1904 and 1970, the two starting years computers commonly count dates from, so the real date is almost certainly the same day in 1993.",
+        {
+          "blocks": [
+            "Websites that tell Preeti's history credit at least four different people, and none of them points to a record from the time. Until one turns up, the honest answer is that nobody has shown who made the font that Nepal's offices typed in for years. If you know, or your family does, we would like to hear from you."
+          ]
+        }
+      ],
+      [
+        "Nepali gets its own letters",
+        "The lasting fix came from outside Nepal. Unicode, an international standard for text, gives every character of every script a number of its own. Its Devanagari block, U+0900 to U+097F, is based on India's ISCII-1988 standard, and Unicode 1.0 was published in November 1991 ([The Unicode Standard, ch. 12](https://www.unicode.org/versions/Unicode17.0.0/core-spec/chapter-12/)). In Unicode, न is always U+0928, whatever font draws it.",
+        {
+          "blocks": [
+            "**Key g → character U+0928 → font draws न**",
+            "Once the key, the stored character and its drawing are separate, anyone can design a keyboard layout and every layout produces the same text. That left a practical question for Nepal: which key should type न?"
+          ]
+        }
+      ],
+      [
+        "A library takes on the keyboard",
+        "The answer came from a library. Madan Puraskar Pustakalaya, in Lalitpur, archives Nepali writing. Kamal Mani Dixit took the initiative to set it up, along with the Madan Puraskar Guthi, in 2012 BS (1955), in memory of General Madan Shumsher ([Kathmandu Post](https://kathmandupost.com/valley/2016/12/30/dixit-an-archiver-of-nepali-literature)). Madan Shumsher's widow, Rani Jagadamba, endowed the Guthi with three lakh Indian rupees, and it was registered in Lalitpur in December 1955 ([Kathmandu Post](https://kathmandupost.com/miscellaneous/2018/11/03/patronage-of-publics)). Its Madan Puraskar is regarded as Nepal's most prestigious literary honour ([Kathmandu Post](https://kathmandupost.com/art-culture/2026/09/06/bina-joshi-wins-madan-puraskar-kiran-kharel-receives-jagadamba-shree)). An archive whose job is to keep Nepali writing readable had every reason to care whether Nepali on computers would stay readable too.",
+        {
+          "blocks": [
+            "In March 2002 MPP began a Font Standardization Project with support from Nepal's Ministry of Science and Technology and UNDP. It produced Unicode fonts such as Kalimati and Kanjirowa and two keyboard drivers, the Nepali Unicode Keyboard Romanized and the Nepali Unicode Keyboard Traditional ([Bal Krishna Bal, APC, 2006](https://www.apc.org/fr/node/4885)). The fonts were made public on 24 January 2003 at CAN InfoTech ([Nepali Times](https://nepalitimes.com/news.php?id=5249)), and a larger PAN Localization project followed from 2004 to 2006, ending with the Nepali-language operating system NepaLinux ([APC](https://www.apc.org/fr/node/4885)). Language Technology Kendra now distributes the two layouts ([LTK](https://www.ltk.org.np/keyboard_layouts.php)), which were designed for two different kinds of typist.",
+            "**Nepali Unicode Romanized** is for people who know the English keyboard: k types क and Shift+K types ख. It still types one letter per key, which surprises people who expect it to turn whole Roman words into Nepali (we compare the two approaches in [Romanized keyboard or phonetic typing?](/articles/nepali-romanized-keyboard-vs-phonetic-typing/)).",
+            "**Nepali Unicode Traditional** is for people who already typed in Preeti. [LTK's own page](https://www.ltk.org.np/keyboard_layouts.php) says it was \"designed for True Type Font (TTF) like Preeti, Kantipur etc users\"."
+          ]
+        }
+      ],
+      [
+        "Five keys from 1993",
+        "Open a Traditional layout today and type the five keys from the start of this article: g, ], k, f, n.",
+        {
+          "blocks": [
+            {
+              "figure": {
+                "src": "/assets/articles/nepali-keyboard-history/traditional-layout.png",
+                "width": 1600,
+                "height": 649,
+                "alt": "Nepali Unicode Traditional keyboard chart with the G, ], K, F and N keys outlined",
+                "caption": "The Nepali Unicode Traditional layout, with the five keys of g]kfn outlined."
+              }
+            },
+            "You get नेपाल. This time it is real Unicode, searchable and readable on any phone, and it comes from the same five keys a Preeti typist pressed in 1993, the same five characters an old Preeti file still contains.",
+            "Two things changed. Unicode stores sounds in spoken order, so ि now comes after its consonant: s then l for कि, where Preeti wanted l then s. And ो, which Preeti built from two shapes (f then ]), has a key of its own. For most letters, though, the positions carried over, so a typist trained on Preeti could move to Unicode without relearning the board. Few offices still own a typewriter, but the positions their typists learned live on in every computer and phone that offers the Traditional layout."
+          ]
+        }
+      ],
+      [
+        "Then people stopped learning layouts",
+        "Plenty of people type Nepali without ever learning a layout. Long before keyboards supported it, people texted in Roman Nepali: *ma aaudai chu*, *khana khayau?* Google launched Nepali transliteration in May 2009 ([Google India Labs](https://groups.google.com/g/google-india-labs/c/wrSPZLVRxzU)), converter websites did the same job, and in April 2017 Gboard added Nepali (Devanagari) to its Android keyboard ([Google](https://www.blog.google/products/search/gboard-android-gets-new-languages-and-tools/)).",
+        {
+          "blocks": [
+            "This is called transliteration, and it converts whole words. You type ghar and the software decides you meant घर. There is nothing to learn, which is the whole appeal, but the software has to guess, and names or rare words can come out wrong. A fixed layout never guesses: the same keys always give the same letters."
+          ]
+        }
+      ],
+      [
+        "Three people, one word",
+        "Picture one family. The eldest learned to type for an office job and still uses Traditional; their fingers find g for न without looking. A younger brother learned Romanized at a computer institute, because k for क made sense to him. Another brother, working in Doha, types *mero ghar* in Roman letters and lets the phone do the rest.",
+        {
+          "blocks": [
+            "All three end up with the same five characters: न, े, प, ा, ल. Only the eldest is still pressing the keys of a 1993 font, whether or not they have ever heard the name Preeti."
+          ]
+        }
+      ],
+      [
+        "Typing Nepali today with NepType",
+        "The last step in this story is the one many people use every day: **Roman to Nepali typing**. You write Nepali the way you would text it, in English letters, and the keyboard writes Devanagari. [NepType](/) is a free Nepali keyboard built for exactly that, and the text it makes is ordinary Nepali Unicode, so it never turns into g]kfn on someone else's screen.",
+        {
+          "blocks": [
+            "Type pani and you can choose between पानी (water) and पनि (also).",
+            {
+              "list": [
+                "**Nepali + EN mode** keeps English words like *meeting* as they are, so mixed sentences come out the way people actually write them.",
+                "**You choose the spelling.** Tap a word to see other spellings, or keep the original Roman word.",
+                "**Private and offline.** Once loaded, typing runs on your device; your text is not sent anywhere.",
+                "**Free and open source**, on the web, iPhone, Mac, and Windows (preview)."
+              ]
+            }
+          ],
+          "examples": [
+            [
+              "namaste",
+              "नमस्ते"
+            ],
+            [
+              "bholi meeting pachi bhetau",
+              "भोलि meeting पछि भेटौँ"
+            ]
+          ],
+          "links": [
+            [
+              "Try Nepali typing online",
+              "/#try"
+            ],
+            [
+              "Read the Roman-to-Nepali typing guide",
+              "/typing-guide/"
+            ],
+            [
+              "Download the Nepali keyboard",
+              "/download/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Sources",
+        "Where the dates, quotes and keyboard positions above come from.",
+        {
+          "blocks": [
+            {
+              "ordered": [
+                "[Nepali Font Standards, White Paper v2](https://www.unicode.org/L2/L1999/99235.pdf), Nepali Font Standardisation Committee, Kathmandu, 1998 (Remington and Phonetic keyboard charts, p. 13; \"close copy of the Devanagri Remington Typewriter's keyboard\")",
+                "[Gorkhapatra's technological transformation](https://martinchautari.org.np/blogs/903), Martin Chautari blog (typewriters in government offices from the 1940s, newsrooms after 1950)",
+                "[Ba ka ma na sa pi wo ja: this is how I learnt Nepali typing in this old typewriter](https://www.anandakm.com.np/post/51702490185/ba-ka-ma-na-sa-pi-wo-ja-this-is-how-i-learnt), Ananda K. Maharjan, 30 May 2013 (photo of the typewriter)",
+                "[PREETI.TTF](https://etc.lumbini.gov.np/en/downloads/4), Lumbini Education Training Center: name and head tables read 2026-12-18 (SHA-256 1ae9cb72…3c6b3b)",
+                "[Unicode vs Preeti copy and paste](/articles/unicode-vs-preeti-copy-paste/), NepType (Preeti strings rendered in PREETI.TTF)",
+                "[The Unicode Standard 17.0, chapter 12: Devanagari](https://www.unicode.org/versions/Unicode17.0.0/core-spec/chapter-12/) (block based on ISCII-1988; Unicode 1.0, November 1991)",
+                "[Dixit: an archiver of Nepali literature](https://kathmandupost.com/valley/2016/12/30/dixit-an-archiver-of-nepali-literature), Kathmandu Post, 30 December 2016",
+                "[Patronage of publics](https://kathmandupost.com/miscellaneous/2018/11/03/patronage-of-publics), Kathmandu Post, 3 November 2018",
+                "[Bina Joshi wins Madan Puraskar](https://kathmandupost.com/art-culture/2026/09/06/bina-joshi-wins-madan-puraskar-kiran-kharel-receives-jagadamba-shree), Kathmandu Post, 6 September 2026",
+                "[Bal Krishna Bal, on MPP's font standardisation and PAN Localization work](https://www.apc.org/fr/node/4885), APC, 2006",
+                "[Ayo Nepali!](https://nepalitimes.com/news.php?id=5249), Nepali Times, January 2003 (fonts public on 24 January 2003)",
+                "[Nepali Unicode Keyboard Layouts](https://www.ltk.org.np/keyboard_layouts.php), Language Technology Kendra",
+                "[Transliteration is now available in Bengali, Gujarati, Marathi and Nepali](https://groups.google.com/g/google-india-labs/c/wrSPZLVRxzU), Google India Labs, 19 May 2009",
+                "[Gboard for Android gets new languages and tools](https://www.blog.google/products/search/gboard-android-gets-new-languages-and-tools/), Google, 26 April 2017"
+              ]
+            },
+            "**About the author.** Anup Dhakal builds [NepType](/), a free and open-source Nepali keyboard that turns Roman Nepali into Devanagari on the device."
+          ]
+        }
+      ]
+    ]
+  }
+}

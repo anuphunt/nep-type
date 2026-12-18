@@ -14,7 +14,7 @@ import {windowsAppcast, windowsAppcastPath} from './windows-appcast.mjs';
 import {downloadPage, releaseFacts, renderDownloadPage, renderHomeDownloads} from './download-page.mjs';
 import {homeHelp, typingGuide} from './typing-guide.mjs';
 import {macAppcast, macAppcastPath} from './mac-appcast.mjs';
-import {loadArticles, articlePages} from './article-content.mjs';
+import {loadArticles, articlePages, articleLocales} from './article-content.mjs';
 const articles = await loadArticles();
 Object.assign(pages, articlePages(articles));
 pages['typing-guide'] = typingGuide;
@@ -33,7 +33,7 @@ const macRelease = JSON.parse(await readFile(path.join(root, 'mac-release.json')
 const windowsRelease = windowsDownload(JSON.parse(await readFile(path.join(root, 'windows-release.json'), 'utf8')));
 pages.windows = {en: windowsPage(windowsRelease, 'en'), ne: windowsPage(windowsRelease, 'ne')};
 pages.download = downloadPage;
-const publicPaths = ['/', '/ne/', ...Object.keys(pages).flatMap(slug => ['/'+slug+'/', '/ne/'+slug+'/'])];
+const publicPaths = ['/', '/ne/', ...Object.entries(pages).flatMap(([slug, page]) => ['/'+slug+'/', ...(page.ne ? ['/ne/'+slug+'/'] : [])])];
 const downloadUrl = process.env.APP_DOWNLOAD_URL || macRelease.url;
 // Only describe the Mac file when the link is the release recorded in mac-release.json.
 const releases = {mac:downloadUrl, windows:windowsRelease?.url, macInfo:downloadUrl === macRelease.url ? macRelease : null, windowsInfo:windowsRelease};
@@ -45,8 +45,11 @@ const template = await readFile(path.join(root, 'index.html'), 'utf8');
 const header = template.match(/<a class="app-bar"[\s\S]*?<\/header>/)[0];
 const footer = template.match(/<footer class="site-footer">[\s\S]*?<\/footer>/)[0];
 
+const hasNepali = slug => !slug || Boolean(pages[slug]?.ne);
+
 function localize(html, locale, slug = '') {
-  const languageLink = `<a class="language" href="${route(locale === 'ne' ? 'en' : 'ne', slug)}" lang="${locale === 'ne' ? 'en' : 'ne'}" hreflang="${locale === 'ne' ? 'en' : 'ne'}" aria-label="${locale === 'ne' ? 'Read in English' : 'नेपालीमा पढ्नुहोस्'}">${locale === 'ne' ? 'ने' : 'EN'} <span>⌄</span></a>`;
+  // An English-only article sends Nepali readers to the Nepali article list.
+  const languageLink = `<a class="language" href="${route(locale === 'ne' ? 'en' : 'ne', hasNepali(slug) ? slug : 'articles')}" lang="${locale === 'ne' ? 'en' : 'ne'}" hreflang="${locale === 'ne' ? 'en' : 'ne'}" aria-label="${locale === 'ne' ? 'Read in English' : 'नेपालीमा पढ्नुहोस्'}">${locale === 'ne' ? 'ने' : 'EN'} <span>⌄</span></a>`;
   html = html.replace(/<a class="language"[^>]*>[\s\S]*?<\/a>/, '<!-- LANGUAGE_SWITCH -->');
   if (locale !== 'ne') return html.replace('<!-- LANGUAGE_SWITCH -->', languageLink);
   html = html.replace(/(<([a-z0-9]+)\b[^>]*data-copy="([^"]+)"[^>]*>)[\s\S]*?(<\/\2>)/g,
@@ -97,7 +100,8 @@ function metadata(locale, slug, title, description) {
   const windowsAppId = origin + '/#windows-app';
   const publisherId = origin + '/#organization';
   const mainEntityId = content?.kind === 'article' ? url + '#article' : !slug ? webappId : slug === 'mac' ? appId : slug === 'windows' && windowsRelease ? windowsAppId : null;
-  const socialImage = slug === 'mac' ? {file:'neptype-mac.png',width:720,height:540,alt:locale === 'ne' ? 'Mac मा NepType नेपाली टाइपिङ एप' : 'NepType Nepali typing app on Mac'}
+  const articleImage = content?.kind === 'article' && content.image;
+  const socialImage = articleImage ? {file:articleImage.src.replace('/assets/', ''),width:articleImage.width,height:articleImage.height,alt:escape(articleImage.alt)} : slug === 'mac' ? {file:'neptype-mac.png',width:720,height:540,alt:locale === 'ne' ? 'Mac मा NepType नेपाली टाइपिङ एप' : 'NepType Nepali typing app on Mac'}
     : {file:`neptype-web-${locale}.png`,width:1200,height:630,alt:locale === 'ne' ? 'NepType अनलाइन प्याडमा रोमन लेखाइ र नेपाली युनिकोड नतिजा' : 'NepType online typing pad with Roman input and Nepali Unicode output'};
   const graph = [
     {'@type': 'Organization', '@id': publisherId, name: 'NepType', url: origin + '/about/', logo: origin + '/assets/neptype-icon.png'},
@@ -110,6 +114,7 @@ function metadata(locale, slug, title, description) {
     '@type': 'Article', '@id': url + '#article', url, headline: content.heading, description, inLanguage: locale,
     mainEntityOfPage: {'@id': url + '#page'}, datePublished: content.published,
     ...(content.modified ? {dateModified: content.modified} : {}),
+    ...(articleImage ? {image: origin + articleImage.src} : {}),
     author: {'@id': publisherId}, publisher: {'@id': publisherId}
   });
   if (!slug) graph.push({'@type': 'WebApplication', '@id': webappId, name: 'NepType Online Typing Pad', url: canonical(locale, '') + '#try', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript and an initial network connection', isAccessibleForFree: true, offers: {'@type': 'Offer', price: 0, priceCurrency: 'USD', url: url + '#try'}, description: homeDescriptions[locale], inLanguage: ['en', 'ne'], sameAs: repository});
@@ -124,8 +129,7 @@ function metadata(locale, slug, title, description) {
   <meta name="description" content="${escape(description)}">
   <link rel="canonical" href="${url}">
   <link rel="alternate" hreflang="en" href="${canonical('en', slug)}">
-  <link rel="alternate" hreflang="ne" href="${canonical('ne', slug)}">
-  <link rel="alternate" hreflang="x-default" href="${canonical('en', slug)}">
+${hasNepali(slug) ? `  <link rel="alternate" hreflang="ne" href="${canonical('ne', slug)}">\n` : ''}  <link rel="alternate" hreflang="x-default" href="${canonical('en', slug)}">
   <meta name="robots" content="${production ? 'index,follow,max-image-preview:large' : 'noindex,follow'}">
   <link rel="alternate" type="application/rss+xml" title="NepType articles" href="${canonical(locale, 'articles')}feed.xml">
   <meta property="og:type" content="${content?.kind === 'article' ? 'article' : 'website'}">
@@ -134,8 +138,7 @@ function metadata(locale, slug, title, description) {
   <meta property="og:description" content="${escape(description)}">
   <meta property="og:url" content="${url}">
   <meta property="og:locale" content="${locale === 'ne' ? 'ne_NP' : 'en_US'}">
-  <meta property="og:locale:alternate" content="${locale === 'ne' ? 'en_US' : 'ne_NP'}">
-  <meta property="og:image" content="${origin}/assets/${socialImage.file}">
+${hasNepali(slug) ? `  <meta property="og:locale:alternate" content="${locale === 'ne' ? 'en_US' : 'ne_NP'}">\n` : ''}  <meta property="og:image" content="${origin}/assets/${socialImage.file}">
   <meta property="og:image:width" content="${socialImage.width}">
   <meta property="og:image:height" content="${socialImage.height}">
   <meta property="og:image:alt" content="${socialImage.alt}">
@@ -148,9 +151,25 @@ function metadata(locale, slug, title, description) {
   <script type="application/ld+json">${JSON.stringify({'@context': 'https://schema.org', '@graph': graph}).replaceAll('<', '\\u003c')}</script>`;
 }
 
+// Long-form articles use blocks: paragraphs with [links](url), **bold** and *italics*, plus quotes, lists and figures.
+function renderBlocks(blocks, href) {
+  const inline = text => escape(text)
+    .replace(/\[([^\[\]]+)\]\(([^()\s]+)\)/g, (match, label, target) => `<a href="${href(target)}">${label}</a>`)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  return blocks.map(block => typeof block === 'string' ? `<p>${inline(block)}</p>`
+    : block.quote ? `<blockquote>${escape(block.quote)}</blockquote>`
+    : block.list ? `<ul>${block.list.map(item => `<li>${inline(item)}</li>`).join('')}</ul>`
+    : block.ordered ? `<ol>${block.ordered.map(item => `<li>${inline(item)}</li>`).join('')}</ol>`
+    : `<figure>${renderImage(block.figure)}<figcaption>${inline(block.figure.caption)}</figcaption></figure>`).join('\n');
+}
+
+function renderImage(image, loading = 'lazy') {
+  return `<img src="${escape(image.src)}" width="${image.width}" height="${image.height}" alt="${escape(image.alt)}" loading="${loading}">`;
+}
+
 function renderSections(sections, locale) {
   const href = value => locale === 'ne' && value.startsWith('/') && !value.startsWith('/ne/') ? '/ne' + value : value;
-  return sections.map(([heading, text, extra = {}]) => `${heading ? `<h2>${escape(heading)}</h2>` : ''}<p>${escape(text)}</p>
+  return sections.map(([heading, text, extra = {}]) => `${heading ? `<h2>${escape(heading)}</h2>` : ''}${extra.blocks ? renderBlocks([text, ...extra.blocks], href) : `<p>${escape(text)}</p>`}
     ${extra.steps ? `<ol>${extra.steps.map(step => `<li>${escape(step)}</li>`).join('')}</ol>` : ''}
     ${extra.note ? `<p class="setup-note">${escape(extra.note)}</p>` : ''}
     ${extra.code ? `<pre><code>${escape(extra.code)}</code></pre>` : ''}
@@ -160,7 +179,7 @@ function renderSections(sections, locale) {
 
 function renderHomeHelp(locale) {
   const copy = homeHelp[locale];
-  return `<section class="typing-help container" aria-labelledby="how-to-title"><h2 id="how-to-title">${escape(copy.heading)}</h2><p>${escape(copy.intro)}</p><div class="typing-steps">${copy.steps.map(([heading, text]) => `<div><h3>${escape(heading)}</h3><p>${escape(text)}</p></div>`).join('')}</div><p>${escape(copy.note)}</p><ul class="related-links"><li><a href="${route(locale, 'typing-guide')}">${escape(copy.guide)}</a></li><li><a href="${route(locale, 'faq')}">${escape(copy.faq)}</a></li><li><a href="${route(locale, 'mac')}">${escape(copy.mac)}</a></li><li><a href="${route(locale, 'articles')}">${locale === 'ne' ? 'टाइपिङका लेख र सुझाव' : 'More typing articles and tips'}</a></li>${articles.slice(0,2).map(article => `<li><a href="${route(locale, 'articles/'+article.slug)}">${escape(article[locale].heading)}</a></li>`).join('')}</ul></section>`;
+  return `<section class="typing-help container" aria-labelledby="how-to-title"><h2 id="how-to-title">${escape(copy.heading)}</h2><p>${escape(copy.intro)}</p><div class="typing-steps">${copy.steps.map(([heading, text]) => `<div><h3>${escape(heading)}</h3><p>${escape(text)}</p></div>`).join('')}</div><p>${escape(copy.note)}</p><ul class="related-links"><li><a href="${route(locale, 'typing-guide')}">${escape(copy.guide)}</a></li><li><a href="${route(locale, 'faq')}">${escape(copy.faq)}</a></li><li><a href="${route(locale, 'mac')}">${escape(copy.mac)}</a></li><li><a href="${route(locale, 'articles')}">${locale === 'ne' ? 'टाइपिङका लेख र सुझाव' : 'More typing articles and tips'}</a></li>${articles.filter(article => articleLocales(article).includes(locale)).slice(0,2).map(article => `<li><a href="${route(locale, 'articles/'+article.slug)}">${escape(article[locale].heading)}</a></li>`).join('')}</ul></section>`;
 }
 
 function displayDate(value, locale) {
@@ -190,7 +209,7 @@ await mkdir(path.join(output, 'assets'), {recursive: true});
 for (const asset of ['neptype-icon.png', 'neptype-mac.png', 'neptype-web-en.png', 'neptype-web-ne.png']) {
   await copyFile(path.join(root, 'assets', asset), path.join(output, 'assets', asset));
 }
-await cp(path.join(root, 'assets/fonts'), path.join(output, 'assets/fonts'), {recursive: true});
+for (const directory of ['fonts', 'articles']) await cp(path.join(root, 'assets', directory), path.join(output, 'assets', directory), {recursive: true});
 // Only production assets are published; design variations and evidence stay in the repo.
 for (const asset of ['site.js', 'platform.mjs', 'final.css', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'report-form.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
 // Build the same Rust engine and embedded dictionary used by native adapters.
@@ -237,6 +256,7 @@ for (const locale of ['en', 'ne']) {
   urls.push({slug: '', locale});
   for (const [slug, translated] of Object.entries(pages)) {
     const content = translated[locale];
+    if (!content) continue;
     const sections = renderSections(content.sections, locale);
     const byline = content.kind === 'article' ? `<p class="article-byline">${locale === 'ne' ? 'लेखन: ' : 'By '}<a href="${route(locale, 'about')}">${locale === 'ne' ? 'NepType परियोजना' : 'NepType project'}</a> · <time datetime="${content.published}">${escape(displayDate(content.published,locale))}</time></p>` : '';
     const related = `<p class="page-tool-link"><a href="${route(locale)}#try">${locale === 'ne' ? 'अनलाइन नेपाली टाइपिङ प्याड खोल्नुहोस्' : 'Open the online Nepali typing pad'} →</a></p>`;
@@ -247,7 +267,7 @@ for (const locale of ['en', 'ne']) {
     const privacyControl = slug === 'privacy' ? `<p id="analytics"><button class="button" id="analytics-toggle" type="button" hidden>${locale === 'ne' ? 'एनालिटिक्स सेटिङ' : 'Analytics settings'}</button></p>` : '';
     const pageAction = (linkText ? `<p><a class="button" href="${escape(linkUrl)}" data-analytics-event="${linkEvent}" data-placement="${slug}"${slug === 'windows' ? ' data-platform="Windows"' : ''}${nativeDownload ? '' : ' target="_blank" rel="noopener noreferrer"'}>${escape(linkText)}</a></p>` : '');
     const nativePage = slug === 'mac' || slug === 'windows';
-    const body = slug === 'download' ? renderDownloadPage(locale, releases, escape) : content.kind === 'report' ? renderReportPage(locale, content) : `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><h1>${escape(content.heading)}</h1>${byline}${nativePage ? pageAction + (nativeDownload ? `<p>${locale === 'ne' ? 'निःशुल्क डाउनलोड' : 'Free download'}${(facts => facts ? ' · ' + escape(facts) : '')(releaseFacts(locale, slug === 'mac' ? releases.macInfo : releases.windowsInfo))}${locale === 'ne' ? '।' : '.'}</p>` : '') : ''}${sections}${renderArticleList(content,locale)}${related}${nativePage ? '' : pageAction}${privacyControl}</main>`;
+    const body = slug === 'download' ? renderDownloadPage(locale, releases, escape) : content.kind === 'report' ? renderReportPage(locale, content) : `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><h1>${escape(content.heading)}</h1>${byline}${content.image ? `<figure>${renderImage(content.image, 'eager')}</figure>` : ''}${nativePage ? pageAction + (nativeDownload ? `<p>${locale === 'ne' ? 'निःशुल्क डाउनलोड' : 'Free download'}${(facts => facts ? ' · ' + escape(facts) : '')(releaseFacts(locale, slug === 'mac' ? releases.macInfo : releases.windowsInfo))}${locale === 'ne' ? '।' : '.'}</p>` : '') : ''}${sections}${renderArticleList(content,locale)}${related}${nativePage ? '' : pageAction}${privacyControl}</main>`;
     let html = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title><link rel="icon" href="/assets/neptype-icon.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"><script src="/analytics.js" defer></script><script type="module" src="/site.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${slug === 'download' ? header.replace(/<a class="app-bar"[\s\S]*?<\/a>/, '') : header}${body}${footer}</body></html>`;
     html = localize(html, locale, slug).replaceAll('href="#features"', `href="${route(locale)}#features"`).replaceAll('href="#platforms"', `href="${route(locale)}#platforms"`).replaceAll('href="#try"', `href="${route(locale)}#try"`);
     html = finish(html, locale, slug, content.title, content.description);
@@ -261,7 +281,7 @@ for (const locale of ['en', 'ne']) {
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(({locale, slug}) => `  <url><loc>${canonical(locale, slug)}</loc>${pages[slug]?.[locale]?.published ? `<lastmod>${pages[slug][locale].modified || pages[slug][locale].published}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`;
 await writeFile(path.join(output, 'sitemap.xml'), sitemap);
 for (const locale of ['en','ne']) {
-  const feed = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>NepType ${locale === 'ne' ? 'लेखहरू' : 'typing articles'}</title><link>${canonical(locale,'articles')}</link><description>${escape(pages.articles[locale].description)}</description><language>${locale}</language>${articles.slice(0,20).map(article => `<item><title>${escape(article[locale].heading)}</title><link>${canonical(locale,'articles/'+article.slug)}</link><guid isPermaLink="true">${canonical(locale,'articles/'+article.slug)}</guid><description>${escape(article[locale].description)}</description></item>`).join('')}</channel></rss>`;
+  const feed = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>NepType ${locale === 'ne' ? 'लेखहरू' : 'typing articles'}</title><link>${canonical(locale,'articles')}</link><description>${escape(pages.articles[locale].description)}</description><language>${locale}</language>${articles.filter(article => articleLocales(article).includes(locale)).slice(0,20).map(article => `<item><title>${escape(article[locale].heading)}</title><link>${canonical(locale,'articles/'+article.slug)}</link><guid isPermaLink="true">${canonical(locale,'articles/'+article.slug)}</guid><description>${escape(article[locale].description)}</description></item>`).join('')}</channel></rss>`;
   await writeFile(path.join(output,route(locale,'articles'),'feed.xml'),feed);
 }
 // Sparkle in-app update feed for the Mac app (absent until a release carries a signature).

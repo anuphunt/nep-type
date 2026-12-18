@@ -62,6 +62,12 @@ test('publishing requires source evidence, both languages, contextual links and 
   assert.throws(() => validateArticle(article), /research evidence/);
   article = copy(); delete article.ne;
   assert.throws(() => validateArticle(article), /both English and Nepali/);
+  article = copy(); delete article.ne; article.englishOnly = true;
+  assert.equal(validateArticle(article), article);
+  article.en.sections[0][2].blocks = ['See [this](javascript:alert).'];
+  assert.throws(() => validateArticle(article), /Unsafe/);
+  article = copy(); article.englishOnly = true;
+  assert.throws(() => validateArticle(article), /must not carry Nepali/);
   article = copy(); article.en.sections.find(([, , extra]) => extra?.links?.length)[2].links[0][1] = 'javascript:alert(1)';
   assert.throws(() => validateArticle(article), /Unsafe/);
   article = copy(); article.en.sections.find(([, , extra]) => extra?.examples?.length)[2].examples[0][1] = 'made-up output';
