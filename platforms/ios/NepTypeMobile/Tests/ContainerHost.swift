@@ -93,17 +93,14 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         // "It's already on" with no keyboard added: no practice, steps instead.
         tap("keyboard-setup-already-on")
         checks["already_on_blocked_when_not_seen"] = guideFlow.stage == .blocked && flow.state == .notOn
-        checks["blocked_offers_settings_and_try"] = find("keyboard-setup-settings") != nil && find("keyboard-setup-try-anyway") != nil
+        checks["blocked_offers_only_settings_and_later"] = find("keyboard-setup-settings") != nil && find("keyboard-setup-later") != nil
+            && find("keyboard-setup-try-anyway") == nil && find("keyboard-setup-already-on") == nil
         checks["blocked_explains"] = descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "NepType isn't on yet" }
         fits("blocked"); shot(root, "blocked")
-        tap("keyboard-setup-try-anyway")
-        checks["try_anyway_practice_unverified"] = guideFlow.stage == .practice && flow.state == .notOn && find("keyboard-setup-switch-demo") != nil
-        checks["practice_only_finish_later"] = find("keyboard-setup-not-listed") == nil && find("keyboard-setup-finish-later") != nil
-        // The back arrow is the way to the Settings steps again.
-        tap("keyboard-setup-back")
-        checks["practice_left_marks_failure"] = guideFlow.stage == .invite && flow.practiceFailed && flow.resumeEligible
+        checks["blocked_next_stays_off"] = (find("keyboard-setup-forward") as? UIButton)?.isEnabled == false
         tap("keyboard-setup-settings"); keyboards = 3; guideFlow.checkReturn()
         checks["flow_keyboard_seen"] = guideFlow.stage == .practice && flow.state == .on && changes > 0
+        checks["practice_only_finish_later"] = find("keyboard-setup-not-listed") == nil && find("keyboard-setup-finish-later") != nil
         checks["keyboard_detected_after_rise"] = flow.keyboardDetected
         fits("practice"); guideFlow.view.layoutIfNeeded()
         let demo = find("keyboard-setup-switch-demo") as? SetupDemoView

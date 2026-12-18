@@ -393,8 +393,6 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         openSettings()
     }
     /// Practice can only succeed with the keyboard on, so a tap is checked first.
-    /// The check can miss a keyboard turned on before the first launch, so the
-    /// blocked screen still lets people try.
     func alreadyOn() {
         if setup.keyboardDetected {
             onChange()
@@ -534,17 +532,16 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         }, for: .touchUpInside)
         let open = SetupStyle.primary("Open Settings", nil, id: "keyboard-setup-settings")
         open.addAction(UIAction { [weak self] _ in self?.goToSettings() }, for: .touchUpInside)
-        let on: UIButton
-        if blocked {
-            on = SetupStyle.link("Try it anyway", id: "keyboard-setup-try-anyway")
-            on.addAction(UIAction { [weak self] _ in self?.show(.practice) }, for: .touchUpInside)
-        } else {
-            on = SetupStyle.link("It's already on", id: "keyboard-setup-already-on")
-            on.addAction(UIAction { [weak self] _ in self?.alreadyOn() }, for: .touchUpInside)
-        }
         let later = SetupStyle.link("Later", id: "keyboard-setup-later")
         later.addAction(UIAction { [weak self] _ in self?.finish(later: true) }, for: .touchUpInside)
-        let links = SetupStyle.stack([on, later], axis: .horizontal)
+        var choices: [UIView] = [later]
+        // Once the keyboard cannot be found, the only ways on are Settings and Later.
+        if !blocked {
+            let on = SetupStyle.link("It's already on", id: "keyboard-setup-already-on")
+            on.addAction(UIAction { [weak self] _ in self?.alreadyOn() }, for: .touchUpInside)
+            choices.insert(on, at: 0)
+        }
+        let links = SetupStyle.stack(choices, axis: .horizontal)
         links.distribution = .fillEqually
         content.addArrangedSubview(help)
         footer.addArrangedSubview(open)
