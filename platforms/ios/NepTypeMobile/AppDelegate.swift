@@ -488,10 +488,12 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     func textViewDidBeginEditing(_ textView: UITextView) {
         guard textView === input else { return }
         inputHint.isHidden = true
+        updateSetupBanner()
     }
     func textViewDidEndEditing(_ textView: UITextView) {
         guard textView === input else { return }
         inputHint.isHidden = !input.text.isEmpty
+        updateSetupBanner()
     }
     func textViewDidChange(_ textView: UITextView) {
         guard !syncing, textView === input else { return }
@@ -786,7 +788,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         view.endEditing(true)
         present(AcquisitionSurveyViewController(), animated: true)
     }
-    /// The banner names the next step and goes away once setup is finished.
+    /// The banner names the next step and goes away once setup is finished. It steps
+    /// aside while the pad is being typed in, so the text keeps its room above the keys.
     private func updateSetupBanner() {
         let state = keyboardSetup.state
         var style = UIButton.Configuration.filled()
@@ -797,7 +800,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         style.baseForegroundColor = .white
         style.baseBackgroundColor = state == .notOn ? SetupStyle.blue : UIColor(red: 23/255, green: 56/255, blue: 110/255, alpha: 1)
         setupLink.configuration = style
-        let finished = !keyboardSetup.showsBanner
+        let finished = !keyboardSetup.showsBanner || input.isFirstResponder
         setupBanner.isHidden = finished
         scrollBelowBanner?.isActive = false
         scrollBelowToolbar?.isActive = false

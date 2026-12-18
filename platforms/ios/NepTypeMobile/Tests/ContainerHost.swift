@@ -155,7 +155,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["state_only_moves_forward"] = limits.state == .done && !limits.shouldPromptAfterCopy()
         let fresh = KeyboardSetup(defaults: limitDefaults); limitDefaults.removePersistentDomain(forName: limitSuite)
         checks["banner_before_closing"] = fresh.showsBanner
-        fresh.markClosed(); checks["banner_hidden_after_closing"] = !fresh.showsBanner && fresh.state == .notOn
+        fresh.markClosed(); checks["banner_kept_after_closing"] = fresh.showsBanner && fresh.state == .notOn
+        fresh.markOn(); checks["banner_kept_until_chosen"] = fresh.showsBanner
+        fresh.markDone(); checks["banner_hidden_when_done"] = !fresh.showsBanner
         limitDefaults.removePersistentDomain(forName: limitSuite)
         waitFor("flow_done_screen", { guideFlow.stage == .done }) {
             self.checks["practice_clears_other_keyboard_word"] = otherField.text?.isEmpty == true && otherFlow.stage == .practice && otherSetup.state == .on
@@ -370,7 +372,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             self.waitFor("initial_local_conversion", { self.field("nepali-output")?.text == "" && true }) {
                 self.controller.viewDidAppear(false)
                 self.checks["setup_only_once_across_controllers"] = self.controller.presentedViewController == nil
-                self.checks["setup_banner_gone_after_closing"] = self.view("keyboard-setup-banner")?.isHidden == true
+                self.checks["setup_banner_kept_after_closing"] = self.view("keyboard-setup-banner")?.isHidden == false
                 self.button("typing-help")?.sendActions(for: .touchUpInside)
                 self.waitFor("settings_open_for_setup", { self.controller.presentedViewController?.viewIfLoaded?.window != nil }) {
                 let help = self.controller.presentedViewController!
@@ -611,6 +613,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 self.checks["live_suggestions_touch_keyboard_edge"] = abs(dockFrame.maxY - root.keyboardLayoutGuide.layoutFrame.minY) < 1
                 self.checks["live_document_above_keyboard"] = documentFrame.maxY <= dockFrame.minY
                 self.checks["live_document_centered"] = abs(documentFrame.midY - workspaceFrame.midY) < 1
+                self.checks["setup_banner_hidden_while_typing"] = self.view("keyboard-setup-banner")?.isHidden == true
                 self.finish()
             }
         }

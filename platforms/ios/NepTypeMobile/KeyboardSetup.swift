@@ -120,11 +120,11 @@ final class KeyboardSetup {
         return true
     }
 
-    /// Closing the guide unfinished means not now; the pad stops asking and setup
-    /// stays available from settings.
+    /// Closing the guide unfinished means not now: the guide and the resume alert stop
+    /// opening by themselves, but the pad keeps its setup button until setup is done.
     var wasClosed: Bool { defaults.bool(forKey: Self.closedKey) }
     func markClosed() { defaults.set(true, forKey: Self.closedKey) }
-    var showsBanner: Bool { state != .done && !wasClosed }
+    var showsBanner: Bool { state != .done }
 
     func willOpenSettings() { defaults.set(activeModes(), forKey: Self.modesKey) }
 
