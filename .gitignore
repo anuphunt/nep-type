@@ -75,8 +75,11 @@ evaluation/nepalipi/benchmark-v1.1.0/ISSUE_DRAFT.md
 *.pem
 *.key
 .claude/settings.local.json
-# Local agent skills, launch configs and worktrees stay on this machine
-.claude/
+# Shared Claude skills and settings are tracked; launch configs, worktrees and
+# everything else in .claude stay on this machine
+.claude/*
+!.claude/skills/
+!.claude/settings.json
 # Local evaluation work; files already tracked there stay tracked
 evaluation/
 # Local screenshots; files already tracked there stay tracked
