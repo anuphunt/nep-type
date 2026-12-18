@@ -945,72 +945,50 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
         check("digits_back_to_default", KeyboardViewController.savedNepaliDigits == nil && mode()?.accessibilityValue == "Nepali + EN")
 
-        // MPP Keyman phone reference, default and shift layers (letter keys only).
-        // Romanized: keymanapp/keyboards@2d604d7566f9d476f361279668b722819fc4a43d
-        // Traditional: keymanapp/keyboards@12ea16efc4c558846d7fe1ab29db86c8cd292ae2
-        // Both are under release/n/nepali_mpp_<name>/source/*.keyman-touch-layout.
+        // Expected tap positions transcribed independently from Anup’s Gboard 18.6.5
+        // reference in PR #183. The moves away from MPP are intentional.
         let referenceLayers: [(NepaliKeyLayout, NepaliKeyLayout.Layer, [[String]])] = [
             (.phonetic, .letters, [
-                ["ट", "ौ", "े", "र", "त", "य", "ु", "ि", "ो", "प"],
-                ["ा", "स", "द", "फ", "ग", "ह", "ज", "क", "ल", "्"],
-                ["ँ", "छ", "च", "व", "ब", "न", "म", "।"],
+                ["ट", "ौ", "े", "र", "त", "य", "ु", "ि", "ो", "प", "इ"],
+                ["ा", "स", "द", "उ", "ग", "ह", "ज", "क", "ल", "ए", "ॐ"],
+                ["ष", "ड", "च", "व", "ब", "न", "म", "्"],
             ]),
             (.phonetic, .shifted, [
-                ["ठ", "औ", "ै", "ृ", "थ", "ञ", "ू", "ी", "ओ", "\u{200D}"],
-                ["आ", "श", "ध", "ऊ", "घ", "अ", "झ", "ख", "\u{200C}", ""],
-                ["ऋ", "ढ", "छ", "ँ", "भ", "ण", "ं", "."],
+                ["ठ", "औ", "ै", "ृ", "थ", "ञ", "ू", "ी", "ओ", "फ", "ई"],
+                ["आ", "श", "ध", "ऊ", "घ", "अ", "झ", "ख", "॥", "ऐ", "ः"],
+                ["ऋ", "ढ", "छ", "ँ", "भ", "ण", "ं", "ङ"],
             ]),
             (.traditional, .letters, [
-                ["ध", "भ", "च", "त", "थ", "ग", "य", "ु", "े", "्"],
-                ["ब", "क", "म", "ा", "न", "ज", "व", "प", "ि", "स"],
-                ["श", "ह", "अ", "ख", "द", "ल", "।", "र"],
+                ["ट", "ध", "भ", "च", "त", "थ", "ग", "ष", "य", "उ", "इ"],
+                ["ब", "क", "म", "ा", "न", "ज", "व", "प", "ि", "स", "ु"],
+                ["श", "ह", "अ", "ख", "द", "ल", "े", "्", "र"],
             ]),
             (.traditional, .shifted, [
-                ["ञ", "घ", "ङ", "छ", "ट", "ठ", "ड", "ढ", "ण", "ं"],
-                ["आ", "क्", "म्", "ँ", "न्", "झ", "ो", "फ", "ी", "स्"],
-                ["श्", "ह्", "ऋ", "ॐ", "ौ", "ल्", "श्र", "ः"],
+                ["त्त", "\u{0921}\u{094D}\u{0922}", "ऐ", "द्ध", "ट्ट", "ठ", "ऊ", "क्ष", "इ", "ए", "ृ"],
+                ["आ", "ङ्", "\u{0921}\u{094D}\u{0921}", "ँ", "द्द", "झ", "ो", "फ", "ी", "ट्ठ", "ू"],
+                ["क्", "ह्म", "ऋ", "ॐ", "ौ", "द्य", "ं", "ङ", "ै"],
             ]),
         ]
-        for (layout, layer, reference) in referenceLayers {
+        let numberReference = [
+            ["१", "२", "३", "४", "५", "६", "७", "८", "९", "०"],
+            ["@", "#", "रु.", "_", "&", "-", "+", "(", ")", "/"],
+            ["*", "\"", "'", ":", ";", "!", "?"],
+        ]
+        for (layout, layer, expected) in referenceLayers {
             let actual = layout.rows(for: layer)
-            let name = "\(layout.rawValue)_\(layer)"
-            var expected = reference
-            if layout == .phonetic && layer == .shifted {
-                // NepType leaves no inactive spacers and uses two duplicated letters'
-                // positions for ष and ङ, which MPP reaches through alternate keys.
-                expected[1].removeLast()
-                expected[2][2] = "ष"
-                expected[2][3] = "ङ"
-                check("phonetic_shift_omits_mpp_blank_key", actual.dropFirst().first?.count == 9)
-                check("phonetic_shift_uses_duplicate_slots_for_sha_and_nga", Array(actual.dropFirst(2).first?.dropFirst(2).prefix(2) ?? []) == ["ष", "ङ"])
-            }
-            check("\(name)_mpp_row_counts", actual.map(\.count) == expected.map(\.count))
-            for (row, pair) in zip(actual, expected).enumerated() {
-                for (column, keys) in zip(pair.0, pair.1).enumerated() {
-                    check("\(name)_mpp_row_\(row + 1)_key_\(column + 1)",
-                          keys.0.unicodeScalars.elementsEqual(keys.1.unicodeScalars))
-                }
-            }
+            check("\(layout.rawValue)_\(layer)_gboard_row_counts", actual.map(\.count) == expected.map(\.count))
         }
-
-        // Check the whole inventory as keys, not isolated Unicode scalars inside conjuncts.
-        let requiredLettersAndMarks =
-            "अ आ इ ई उ ऊ ऋ ए ऐ ओ औ क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह ा ि ी ु ू ृ े ै ो ौ ं ँ ः ् ़ ।"
-        let requiredKeys = Set(requiredLettersAndMarks.unicodeScalars.split(separator: " ").map { String(String.UnicodeScalarView($0)) })
+        let essential = "अ आ इ ई उ ऊ ऋ ए ऐ ओ औ क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह ा ि ी ु ू ृ े ै ो ौ ं ँ ः ् ़ ।"
+        let required = Set(essential.unicodeScalars.split(separator: " ").map { String(String.UnicodeScalarView($0)) })
         for layout in [NepaliKeyLayout.phonetic, .traditional] {
-            let layers = [NepaliKeyLayout.Layer.letters, .shifted, .symbols].map(layout.rows(for:))
-            let characters = Set(layers.flatMap { $0.joined() })
-            check("\(layout.rawValue)_has_every_basic_letter_and_sign", requiredKeys.isSubset(of: characters))
-            check("\(layout.rawValue)_has_no_bad_key_values",
-                  characters.allSatisfy { !$0.isEmpty && !$0.unicodeScalars.contains("\u{FFFD}") })
-            check("\(layout.rawValue)_every_layer_fits_grid", layers.allSatisfy {
-                $0.count == 3 && zip($0, [10, 10, 8]).allSatisfy { row, capacity in (1...capacity).contains(row.count) }
-            })
+            let layers: [NepaliKeyLayout.Layer] = [.letters, .shifted, .symbols, .supplemental]
+            let tapOutputs = Set(layers.flatMap { layout.rows(for: $0).flatMap { $0 } })
+            check("\(layout.rawValue)_every_essential_character_is_reachable", required.isSubset(of: tapOutputs))
+            check("\(layout.rawValue)_valid_tap_outputs",
+                  tapOutputs.allSatisfy { !$0.isEmpty && !$0.unicodeScalars.contains("\u{FFFD}") })
         }
         check("matra_keycap_shows_dotted_circle", NepaliKeyLayout.keycap(for: "ि") == "◌ि")
         check("conjunct_keycap_does_not_change_text", NepaliKeyLayout.keycap(for: "क्ष") == "क्ष")
-        check("joiners_have_visible_keycaps", NepaliKeyLayout.keycap(for: "\u{200D}") == "ZWJ" &&
-              NepaliKeyLayout.keycap(for: "\u{200C}") == "ZWNJ")
 
         // Direct Nepali layouts: select via the real settings control, then type in UITextView.
         func chooseLayout(_ layout: NepaliKeyLayout) {
@@ -1052,20 +1030,23 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear()
         press("क"); press("◌ि")
         check("direct_prebase_vowel_is_stored_after_consonant", text.text.unicodeScalars.map(\.value) == [0x0915, 0x093F])
-        press("क"); press("◌्"); press("Shift"); press("Zero-width non-joiner"); press("Shift"); press("ष")
+        press("क"); press("◌्")
+        let nonJoiner = find("◌्")?.accessibilityCustomActions?.first { $0.name == "Zero-width non-joiner" }
+        check("non_joiner_has_accessible_alternate", nonJoiner.flatMap { action in action.actionHandler?(action) } == true)
+        press("ष")
         textIs("direct_non_joiner_is_inserted_not_its_label", "किक्\u{200C}ष")
         clear()
-        press("Numbers and symbols"); press("क्ष")
+        press("Numbers and symbols"); press("More symbols"); press("Punctuation"); press("क्ष")
         check("direct_conjunct_key_inserts_consonant_halant_consonant", text.text.unicodeScalars.map(\.value) == [0x0915, 0x094D, 0x0937])
         press("Letters")
         press("Keyboard settings"); chooseLayout(.traditional); press("Close settings")
         clear()
         check("traditional_is_active", mode()?.accessibilityValue == "Traditional" && fits(320))
         size(380)
-        check("traditional_uses_different_positions", find("ट") == nil && find("ध") != nil)
+        check("traditional_uses_different_positions", find("ट") != nil && find("ध") != nil)
         for key in ["न", "◌े", "प", "◌ा", "ल"] { tap(key) }
         textIs("traditional_types_nepal_directly", "नेपाल")
-        press("Numbers and symbols"); press("इ"); press("१")
+        press("इ"); press("Numbers and symbols"); press("१")
         textIs("traditional_additional_letters_and_digits", "नेपालइ१")
         press("More symbols"); press("Punctuation"); press(":")
         textIs("direct_layout_keeps_ordinary_punctuation", "नेपालइ१:")
@@ -1097,7 +1078,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
                 if layout.rows(for: .shifted).joined().contains(letter) {
                     press("Shift"); press(keycap)
                 } else {
-                    press("Numbers and symbols"); press(keycap); press("Letters")
+                    press("Numbers and symbols"); press("More symbols"); press("Punctuation"); press(keycap); press("Letters")
                 }
             }
         }
@@ -1107,6 +1088,74 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check(name, actualScalars == expectedScalars)
             if actualScalars != expectedScalars { print("FAIL \(name): \(actualScalars) expected \(expectedScalars)") }
         }
+        // Drive the actual touch decoder by row and column. No key title lookup here.
+        func directPoint(row: Int, column: Int, count: Int, columns: CGFloat = 11) -> CGPoint {
+            size(320)
+            let y = Set(grid.subviews.compactMap { ($0 as? UIButton).map { $0.frame.midY } }).sorted()[row]
+            let fullWidth = grid.bounds.width
+            let pitch = (fullWidth - 13 + 6) / columns
+            let offset = CGFloat(column) - CGFloat(count - 1) / 2
+            // Reference phone screenshots give a ~8.6%-width pitch on the shorter third row.
+            let x = fullWidth / 2 + offset * (row == 2 ? fullWidth * 0.086 : pitch)
+            return grid.convert(CGPoint(x: x, y: y), to: view)
+        }
+        func verifyPositions(_ layout: NepaliKeyLayout, _ layer: NepaliKeyLayout.Layer, _ rows: [[String]]) {
+            switchLayout(layout)
+            for (row, symbols) in rows.enumerated() {
+                for (column, expected) in symbols.enumerated() {
+                    clear()
+                    if layer == .shifted { press("Shift") }
+                    if layer == .symbols { press("Numbers and symbols") }
+                    let offset = row == 2 ? 1 : 0
+                    up(down(directPoint(row: row, column: column + offset, count: symbols.count + 2 * offset, columns: layer == .symbols ? 10 : 11)))
+                    exactScalars("\(layout.rawValue)_\(layer)_r\(row + 1)_c\(column + 1)", expected)
+                    if layer == .symbols { press("Letters") }
+                }
+            }
+        }
+        func holdDirectKey(_ point: CGPoint, choosing index: Int? = nil) -> Bool {
+            let touch = down(point)
+            wait(0.46)
+            guard let menu = descendants(view).first(where: { $0.accessibilityIdentifier == "direct-alternates-popup" && !$0.isHidden }) as? UIStackView else {
+                grid.touchesCancelled([touch], with: nil)
+                return false
+            }
+            if let index {
+                guard menu.arrangedSubviews.indices.contains(index) else {
+                    grid.touchesCancelled([touch], with: nil)
+                    return false
+                }
+                let target = rect(menu.arrangedSubviews[index])
+                touch.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([touch], with: nil)
+            }
+            up(touch)
+            return true
+        }
+        for (layout, layer, reference) in referenceLayers { verifyPositions(layout, layer, reference) }
+        for layout in [NepaliKeyLayout.phonetic, .traditional] {
+            verifyPositions(layout, .symbols, numberReference)
+            let top = layout.rows(for: .letters)[0]
+            for (column, digit) in "१२३४५६७८९०".enumerated() {
+                clear()
+                check("\(layout.rawValue)_digit_popup_\(column)", holdDirectKey(directPoint(row: 0, column: column, count: top.count)))
+                exactScalars("\(layout.rawValue)_digit_hold_\(column)", String(digit))
+            }
+            clear()
+            check("\(layout.rawValue)_ascii_digit_popup", holdDirectKey(directPoint(row: 0, column: 0, count: top.count), choosing: 1))
+            exactScalars("\(layout.rawValue)_ascii_digit_hold", "1")
+            clear()
+            let count = layout.rows(for: .letters)[2].count
+            check("\(layout.rawValue)_joiner_popup", holdDirectKey(directPoint(row: 2, column: 8, count: count + 2), choosing: 1))
+            exactScalars("\(layout.rawValue)_joiner_hold_writes_no_label", "\u{200C}")
+        }
+        switchLayout(.traditional)
+        for (column, expected) in [(0, "ञ"), (2, "घ"), (4, "छ"), (8, "ढ"), (9, "ण")] {
+            clear(); press("Shift")
+            check("traditional_shift_hold_menu_\(column)", holdDirectKey(directPoint(row: 0, column: column, count: 11)))
+            exactScalars("traditional_shift_hold_output_\(column)", expected)
+        }
+        size(380)
         for layout in [NepaliKeyLayout.phonetic, .traditional] {
             switchLayout(layout)
             for (name, phrase) in [
@@ -1133,9 +1182,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             size(380)
             for digit in "०१२३४५६७८९" { tap(String(digit)) }
             exactScalars("\(layout.rawValue)_exact_nepali_digits_in_default_mode", "०१२३४५६७८९")
-            // NepType puts common punctuation on its own page, not at MPP's numeric positions.
+            // NepType also keeps extra punctuation and missing letters on a separate page.
             press("More symbols"); press("Punctuation"); write(".,?!:;।॥")
-            exactScalars("\(layout.rawValue)_mpp_punctuation_exception_shared_page_is_literal", "०१२३४५६७८९.,?!:;।॥")
+            exactScalars("\(layout.rawValue)_supplemental_punctuation_shared_page_is_literal", "०१२३४५६७८९.,?!:;।॥")
             press("Letters")
             check("\(layout.rawValue)_symbols_returns_to_nepali_letters", find("क") != nil)
             clear(); press("Typing mode"); press("Numbers and symbols"); write("0123456789")
@@ -1149,8 +1198,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         typeDirectScalars("पाल", layout: .phonetic)
         exactScalars("switching_layout_midword_preserves_exact_buffer", "नेपाल")
 
-        // Direct layouts keep MPP digits whether mixed or All Nepali is selected.
-        clear(); press("Keyboard settings"); choose("All Nepali"); flipDigits(true); press("Close settings")
+        // Direct layouts keep Nepali digits whether mixed or All Nepali is selected.
+        clear(); press("Keyboard settings"); choose("All Nepali"); press("Keyboard settings"); flipDigits(true); press("Close settings")
         for layout in [NepaliKeyLayout.phonetic, .traditional] {
             switchLayout(layout); clear()
             press("Numbers and symbols")
@@ -1158,7 +1207,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             exactScalars("\(layout.rawValue)_exact_nepali_digits", "०१२३४५६७८९")
             press("Letters")
         }
-        clear(); press("Keyboard settings"); choose("Nepali + EN"); press("Close settings")
+        clear(); press("Keyboard settings"); choose("Nepali + EN")
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
 
         clear(); press("Keyboard settings"); chooseLayout(.roman); press("Close settings")
