@@ -119,7 +119,9 @@ final class KeyboardViewController: UIInputViewController {
     }
     private var nepaliLayout = KeyboardViewController.savedNepaliLayout
     private var directLayout: NepaliKeyLayout? {
-        !literalField && session.language != .english && nepaliLayout != .roman ? nepaliLayout : nil
+        // Don't read session here: it waits for pending Roman conversions.
+        guard nepaliLayout != .roman, convertedSession.language != .english, !literalField else { return nil }
+        return nepaliLayout
     }
     private var directPage: DirectPage? {
         guard let layout = directLayout else { return nil }
