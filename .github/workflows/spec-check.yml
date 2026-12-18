@@ -1,0 +1,32 @@
+name: Spec check
+# Looks for a valid OpenSpec change when a pull request adds a lot of app code.
+# On trial: it only warns. To enforce it, set SPEC_CHECK_MODE to "require" and
+# add "Spec check" to the required checks in the protect-main ruleset.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+permissions:
+  contents: read
+concurrency:
+  group: spec-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  spec-check:
+    name: Spec check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test the check
+        run: python3 -m unittest scripts/tests/test_check_spec.py
+      - name: Check for a spec
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          OPENSPEC_TELEMETRY: '0'
+          SPEC_CHECK_MODE: warn
+          SPEC_EXEMPT: ${{ contains(github.event.pull_request.labels.*.name, 'no-spec-needed') }}
+        run: python3 scripts/check-spec.py "$BASE"

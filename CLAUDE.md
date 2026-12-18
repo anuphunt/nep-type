@@ -24,6 +24,8 @@ device: no accounts, no model downloads, and typed text is never sent anywhere.
 | `landing-page/` | neptype.com website (same engine compiled to WebAssembly) |
 | `evaluation/` | Accuracy checks, benchmarks and historical measurement records |
 | `scripts/` | Build, packaging and verification scripts |
+| `openspec/` | Specs: agreed behavior in `specs/`, work in progress in `changes/` |
+| `.claude/skills/` | Shared agent skills, including the spec-first pipeline |
 | `shared/` | C ABI header, bindings and engine architecture notes ([shared/README.md](shared/README.md)) |
 
 Native frontends handle UI, shortcuts, clipboard and secure fields only. Do not
@@ -55,6 +57,14 @@ builds, the Android build and the website tests on every pull request.
 
 ## Rules for changes
 
+- **Larger changes start with a spec.** For a new feature, changed typing
+  behavior, a new data format or work across platforms, follow
+  [CONTRIBUTING.md](CONTRIBUTING.md#larger-changes-start-with-a-spec): write the
+  spec, review it, implement, review the code, then sync and archive. In Claude
+  Code use the `dev-pipeline` skill. Other agents can follow the steps in
+  `.claude/skills/dev-pipeline/SKILL.md`. Contributors stop after the spec review
+  until the maintainer approves the spec. Small fixes, word corrections and docs
+  need no spec.
 - **Nepali only.** NepType is a Nepali keyboard. Do not add Hindi words, Hindi
   spellings or Hindi examples to word lists, suggestions, tests or docs. When
   pulling from mixed Indic corpora, filter to Nepali.
@@ -87,7 +97,9 @@ builds, the Android build and the website tests on every pull request.
 - **Markdown only when it is truly needed.** Do not create or update `.md`
   files (docs, logs, notes, READMEs) unless the change cannot be understood or
   used without them. Explain changes in the pull request instead. Never commit
-  `.md` files without the maintainer's approval of each file by name.
+  `.md` files without the maintainer's approval of each file by name. The one
+  exception is OpenSpec files in `openspec/` for a change that needs a spec: the
+  maintainer reviews those in the pull request.
 
 ## Security and privacy (this repository is public)
 
