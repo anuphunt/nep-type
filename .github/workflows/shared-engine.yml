@@ -54,6 +54,10 @@ jobs:
               - '!README.md'
               - '!CLAUDE.md'
               - '!CONTRIBUTING.md'
+              - '!AGENTS.md'
+              - '!.claude/**'
+              - '!openspec/**'
+              - '!.github/pull_request_template.md'
               - '!THIRD_PARTY_NOTICES.md'
             native-linux:
               - *unread
