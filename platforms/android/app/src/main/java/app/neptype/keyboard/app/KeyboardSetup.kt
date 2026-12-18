@@ -46,6 +46,20 @@ class KeyboardSetup(private val context: Context, private val now: () -> Long = 
         if (isEnabled && isSelected) markDone()
     }
 
+    /** The pages on how to use the keyboard count as seen once the last one is reached. */
+    val tipsSeen: Boolean get() = prefs.getBoolean(TIPS_SEEN, false)
+    fun markTipsSeen() { prefs.edit().putBoolean(TIPS_SEEN, true).apply() }
+
+    /**
+     * Someone who left the guide early and turned the keyboard on later gets those
+     * pages once, by themselves, the next time the app opens.
+     */
+    fun claimTips(): Boolean {
+        if (tipsSeen || prefs.getBoolean(TIPS_OFFERED, false) || !isEnabled) return false
+        prefs.edit().putBoolean(TIPS_OFFERED, true).apply()
+        return true
+    }
+
     /** After the second copy, once a day and three times in all. */
     fun shouldPromptAfterCopy(): Boolean {
         refresh()
@@ -66,5 +80,7 @@ class KeyboardSetup(private val context: Context, private val now: () -> Long = 
         private const val COPIES = "neptype.keyboardSetup.copies"
         private const val PROMPTS = "neptype.keyboardSetup.copyPrompts"
         private const val PROMPT_DAY = "neptype.keyboardSetup.copyPromptDay"
+        private const val TIPS_SEEN = "neptype.keyboardSetup.tipsSeen"
+        private const val TIPS_OFFERED = "neptype.keyboardSetup.tipsOffered"
     }
 }
