@@ -739,10 +739,121 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                     form.dismiss(animated: false) {
                         self.controller = original
                         self.window?.rootViewController = original
-                        self.checkSoftwareKeyboard()
+                        self.checkUpdates { self.checkSoftwareKeyboard() }
                     }
                 }
             }
+        }
+    }
+    /// The "New version available" banner: when the store is asked, what it shows and how it goes away.
+    func checkUpdates(then next: @escaping () -> Void) {
+        let suite = "app.neptype.containerhost.updates", defaults = UserDefaults(suiteName: suite)!
+        let original = controller!
+        var date = Date(timeIntervalSince1970: 1_800_000_000)
+        var requests = 0, opened: [URL] = [], events: [String] = []
+        var answer: (status: Int, body: String) = (0, "")
+        func store(_ version: String, minimum: String = "17.0") -> (Int, String) {
+            (200, #"{"resultCount":1,"results":[{"version":"\#(version)","minimumOsVersion":"\#(minimum)"}]}"#)
+        }
+        let notice = UpdateNotice(defaults: defaults, installed: "0.1.6")
+        let analytics = AppAnalytics(defaults: defaults, keyboardDays: KeyboardDays(defaults: nil), send: { name, _, _ in events.append(name) })
+        func updates(installed: String = "0.1.6") -> UpdateCheck {
+            UpdateCheck(defaults: defaults, notice: UpdateNotice(defaults: defaults, installed: installed), installed: installed, system: "17.4",
+                        now: { date }, fetch: { done in requests += 1; done(answer.status, Data(answer.body.utf8)) },
+                        open: { opened.append($0) }, analytics: analytics)
+        }
+        func pad(_ updates: UpdateCheck) {
+            controller = WelcomeViewController(setupDefaults: defaults, keyboardSetup: quietSetup(defaults), openPrompts: false, updates: updates)
+            window?.rootViewController = controller
+        }
+        func restart() { defaults.removePersistentDomain(forName: suite); defaults.set(true, forKey: "neptype.keyboardSetupPresented.v2") }
+        func settle(_ seconds: Double = 0.15) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9)) }
+        func shown() -> Bool { view("update-banner")?.isHidden == false }
+        func texts() -> [String] { view("update-banner").map { descendants($0).compactMap { ($0 as? UILabel)?.text } } ?? [] }
+        func frame(_ view: UIView?) -> CGRect { view.map { $0.convert($0.bounds, to: controller.view) } ?? .null }
+        func count(_ event: AppAnalytics.Event) -> Int { events.filter { $0 == event.rawValue }.count }
+        func leave() { NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil) }
+        func comeBack() { NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil) }
+        Task { @MainActor in
+            // When the store is asked.
+            restart()
+            let daily = updates()
+            answer = store("0.1.7"); daily.check(); await settle()
+            checks["update_found"] = requests == 1 && daily.available == "0.1.7" && notice.version == "0.1.7"
+            date += 23 * 3600; daily.check(); await settle()
+            checks["update_not_asked_twice_in_a_day"] = requests == 1 && daily.available == "0.1.7"
+            date += 3600; daily.check(); await settle()
+            checks["update_asked_again_after_24_hours"] = requests == 2
+            date -= 3600; daily.check(); await settle()
+            checks["update_asked_when_clock_moved_back"] = requests == 3
+            date += 25 * 3600; answer = (200, #"{"resultCount":0,"results":[]}"#); daily.check(); await settle()
+            checks["update_removed_when_store_has_none"] = daily.available == nil && notice.version == nil
+            daily.check(); await settle()
+            checks["no_result_is_an_answer"] = requests == 4
+            restart()
+            let old = updates()
+            answer = store("0.1.7", minimum: "18.0"); old.check(); await settle()
+            checks["update_needing_newer_ios_is_silent"] = old.available == nil && notice.version == nil
+            // Dismissed for that version only.
+            restart()
+            let closed = updates()
+            answer = store("0.1.7"); closed.check(); await settle(); closed.dismiss()
+            date += 25 * 3600; closed.check(); await settle()
+            checks["dismissed_version_stays_hidden"] = closed.available == nil && notice.version == nil && updates().available == nil
+            date += 25 * 3600; answer = store("0.1.8"); closed.check(); await settle()
+            checks["later_version_comes_back"] = closed.available == "0.1.8" && notice.version == "0.1.8"
+            checks["no_update_once_installed"] = updates(installed: "0.1.8").available == nil && notice.version == nil
+            // The home screen: offline first, then back a minute later with a connection.
+            restart(); events = []; requests = 0; answer = (0, "")
+            pad(updates()); await settle(0.4)
+            checks["failed_check_is_silent"] = requests == 1 && !shown() && frame(view("typing-pad-scroll")).minY == frame(view("typing-toolbar")).maxY
+            answer = store("0.1.7"); leave(); date += 60; comeBack(); await settle()
+            checks["return_after_a_failure_checks_again"] = requests == 2 && shown()
+            checks["banner_names_the_version"] = texts().contains("New version available") && texts().contains("NepType 0.1.7")
+            answer = (500, "down"); leave(); date += 25 * 3600; comeBack(); await settle()
+            answer = (200, "<html>"); leave(); comeBack(); await settle()
+            checks["failed_check_keeps_the_known_version"] = requests == 4 && shown()
+            checks["banner_counted_once"] = count(.updateBannerShown) == 1
+            let root = controller.view!, full = root.frame
+            for (width, height) in [(320, 667), (430, 874)] {
+                root.frame = CGRect(x: 0, y: 0, width: width, height: height); root.setNeedsLayout(); root.layoutIfNeeded()
+                let banner = frame(view("update-banner")), setup = frame(button("keyboard-setup-link"))
+                checks["banner_under_toolbar_\(width)"] = banner.minY >= frame(view("typing-toolbar")).maxY && banner.minX >= 0 && banner.maxX <= CGFloat(width)
+                    && frame(view("typing-pad-scroll")).minY == banner.maxY
+                checks["banner_clear_of_setup_button_\(width)"] = view("keyboard-setup-banner")?.isHidden == false && !banner.intersects(setup) && setup.minY >= banner.maxY
+                for (id, name) in [("update-app", "Update"), ("update-dismiss", "Not now")] {
+                    let control = button(id)
+                    checks["\(id)_touch_area_and_name_\(width)"] = (control?.bounds.width ?? 0) >= 44 && (control?.bounds.height ?? 0) >= 44
+                        && (control?.accessibilityLabel ?? control?.configuration?.title) == name && banner.contains(frame(control))
+                }
+            }
+            root.frame = full; root.setNeedsLayout(); root.layoutIfNeeded()
+            let picture = UIGraphicsImageRenderer(size: root.bounds.size).image { _ in root.drawHierarchy(in: root.bounds, afterScreenUpdates: true) }
+            try? picture.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-update-banner.png"))
+            button("update-app")?.sendActions(for: .touchUpInside)
+            checks["update_opens_the_store_page"] = opened.map(\.absoluteString) == ["https://apps.apple.com/app/id6829130224"]
+            button("update-app")?.sendActions(for: .touchUpInside)
+            checks["every_tap_counted"] = count(.updateBannerTapped) == 2
+            // Out of the way while typing, and back when it stops or the person returns.
+            field("roman-input")?.becomeFirstResponder(); await settle(0.6); root.layoutIfNeeded()
+            checks["banner_hidden_while_typing"] = !shown() && frame(view("typing-pad-scroll")).minY == frame(view("typing-toolbar")).maxY
+            write("namaste"); field("roman-input")?.resignFirstResponder(); await settle(0.6)
+            checks["banner_back_after_typing"] = shown()
+            field("roman-input")?.becomeFirstResponder(); await settle(0.3)
+            leave(); comeBack(); await settle(0.6)
+            checks["banner_shown_on_return"] = shown() && field("roman-input")?.isFirstResponder == false && field("roman-input")?.text == "namaste"
+            // The notice works the same with usage analytics off, and nothing is recorded.
+            analytics.setEnabled(false); events = []
+            date += 25 * 3600; answer = store("0.1.8"); leave(); comeBack(); await settle()
+            button("update-app")?.sendActions(for: .touchUpInside)
+            checks["banner_without_analytics"] = shown() && texts().contains("NepType 0.1.8") && events.isEmpty && opened.count == 3
+            button("update-dismiss")?.sendActions(for: .touchUpInside); root.layoutIfNeeded()
+            checks["close_hides_banner"] = !shown() && notice.version == nil && frame(view("typing-pad-scroll")).minY == frame(view("typing-toolbar")).maxY
+            defaults.removePersistentDomain(forName: suite)
+            controller = original
+            window?.rootViewController = original
+            await settle()
+            next()
         }
     }
     func checkSoftwareKeyboard() {
