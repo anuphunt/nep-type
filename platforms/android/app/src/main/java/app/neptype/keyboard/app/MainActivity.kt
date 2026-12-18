@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -21,6 +23,7 @@ import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -215,24 +218,23 @@ class MainActivity : Activity() {
         val toolbar = horizontal(dp(8), brand, spacer(), mode, help)
         column.addView(capped(toolbar, 392, dp(44)).also { (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(4) })
 
-        // Setup banner
+        // Setup banner: a small, quiet pill right above the Roman box. It stays until setup
+        // is done, so it must not outweigh the boxes. It is 30 tall inside a 44 touch area.
         setupLink = Button(this).apply {
             isAllCaps = false
-            textSize = 15f
+            textSize = 13f
             typeface = semibold()
-            setTextColor(Color.WHITE)
+            setTextColor(SetupStyle.ring)
             stateListAnimator = null
+            minWidth = 0; minimumWidth = 0
             minHeight = dp(44); minimumHeight = dp(44)
-            setPadding(dp(18), 0, dp(18), 0)
-            compoundDrawablePadding = dp(8)
-            compoundDrawableTintList = ColorStateList.valueOf(Color.WHITE)
+            compoundDrawablePadding = dp(6)
             contentDescription = null
             setOnClickListener { showKeyboardSetup() }
         }
         setupBanner = FrameLayout(this).apply {
-            addView(setupLink, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            addView(setupLink, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44), Gravity.CENTER))
         }
-        column.addView(setupBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Document
         input = PadEditText(this).apply {
@@ -251,7 +253,10 @@ class MainActivity : Activity() {
             highlightColor = Color.argb(90, 215, 215, 215)
             if (Build.VERSION.SDK_INT >= 29) textCursorDrawable = rounded(Graphite.accent, 0f).apply { setSize(dp(2), dp(20)) }
             onSelection = { if (ready && !syncing) refresh() }
-            setOnFocusChangeListener { _, focused -> this.hint = if (focused) null else this@MainActivity.hint }
+            setOnFocusChangeListener { _, focused ->
+                this.hint = if (focused) null else this@MainActivity.hint
+                updateSetupBanner()
+            }
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -307,13 +312,16 @@ class MainActivity : Activity() {
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            // 7 of the button's touch area is clear below the pill, so the pill sits 8 above the box.
+            addView(setupBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(1) })
             addView(source)
             addView(result)
             (result.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
         }
         val contentFrame = MaxWidthFrame(this, dp(360)).apply { addView(content) }
         val canvas = FrameLayout(this).apply {
-            addView(contentFrame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+            // Short text sits in the middle of the free space, as on iPhone; long text scrolls.
+            addView(contentFrame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL).apply {
                 setMargins(dp(16), dp(12), dp(16), dp(12))
             })
         }
@@ -323,6 +331,10 @@ class MainActivity : Activity() {
             addView(canvas, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         scrollHost = FrameLayout(this).apply { addView(scroll) }
+        // The keyboard opening or closing changes this height; the setup button follows it.
+        scrollHost.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) scrollHost.post { updateSetupBanner() }
+        }
         column.addView(scrollHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // Suggestion dock, directly above the keyboard. It never overlays the text.
@@ -684,17 +696,28 @@ class MainActivity : Activity() {
         startActivityForResult(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.START_PAGE, startPage), REQUEST_SETUP)
     }
 
-    /** The banner names the next step and goes away once setup is finished. */
+    /** The keyboard is up, or on Android 10 and older the Roman box has the cursor. */
+    private fun typing(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true else input.hasFocus()
+
+    /**
+     * The banner names the next step and goes away once setup is finished. It steps aside
+     * while the pad is being typed in, so the text keeps its room above the keys.
+     */
     private fun updateSetupBanner() {
-        if (!::setupLink.isInitialized) return
-        val state = keyboardSetup.state
-        val notOn = state == KeyboardSetup.State.NOT_ON
+        if (!::setupLink.isInitialized || !::input.isInitialized) return
+        val notOn = keyboardSetup.state == KeyboardSetup.State.NOT_ON
         setupLink.text = if (notOn) "Turn on keyboard" else "Finish: choose NepType"
-        setupLink.setCompoundDrawablesRelativeWithIntrinsicBounds(if (notOn) R.drawable.ic_keyboard else R.drawable.ic_globe, 0, 0, 0)
-        val color = if (notOn) SetupStyle.blue else SetupStyle.darkBlue
-        setupLink.background = pressable(rounded(color, dpf(22f)), dpf(22f))
-        setupBanner.visibility = if (keyboardSetup.showsBanner) View.VISIBLE else View.GONE
-        if (!notOn) hideCopyPrompt()
+        val lead = getDrawable(if (notOn) R.drawable.ic_keyboard else R.drawable.ic_globe)!!.mutate().apply { setBounds(0, 0, dp(16), dp(16)) }
+        val chevron = getDrawable(R.drawable.ic_chevron_right)!!.mutate().apply { setBounds(0, 0, dp(12), dp(12)) }
+        setupLink.setCompoundDrawablesRelative(lead, null, chevron, null)
+        setupLink.compoundDrawableTintList = ColorStateList.valueOf(SetupStyle.ring)
+        fun pill(color: Int) = InsetDrawable(rounded(color, dpf(15f)), 0, dp(7), 0, dp(7))
+        setupLink.background = RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), pill(SetupStyle.tint), pill(Color.WHITE))
+        // A background with insets resets the padding, so it is set after it.
+        setupLink.setPadding(dp(12), 0, dp(10), 0)
+        val visibility = if (keyboardSetup.showsBanner && !typing()) View.VISIBLE else View.GONE
+        if (setupBanner.visibility != visibility) setupBanner.visibility = visibility
     }
 
     private fun showCopyPrompt() {
