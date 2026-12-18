@@ -4,13 +4,14 @@
   "status": "published",
   "published": "2026-11-22",
   "primaryQuery": "type Nepali full stop purna viram and numbers with Roman input",
-  "searchIntent": "Get the Nepali full stop (।), question marks and commas right in a Roman-input pad, keep times, dates and reference numbers unchanged, and fix a । that lands after an abbreviation or a list number, and keep hyphenated pairs such as आमा-बुवा and the double danda ॥ from breaking.",
-  "originalValue": "Nineteen current-engine checks, repeated key by key in the real pad in both locales with Copy and clipboard readback: a sentence-final period becomes ।; ?, ! and , are kept; 7.30, a six-digit ticket number, a slash date and a web address are unchanged; digits are not converted to Nepali digits, and pasted Nepali digits and । pass through. Four failure cases found by testing are shown with their repairs: no. 12 gives no। 12 (write nambar), a numbered list loses the second period (1. आलु 2। दूध; use a bracket), a missing space after a period leaves both words Roman, and the | and / keys used for । in some other tools stay as typed. No Nepali-digit conversion, calendar conversion or punctuation rule is claimed. Revision 2026-12-04: a hyphen between two Roman words keeps both in Roman letters in both modes (aama-buwa, dashain-tihar), selecting the joined word in the pad shows no suggestions, and the repair is a space plus a hyphen added after pasting; e-mail and a hyphenated date are kept. Two periods are not turned into ॥, and a pasted ॥ passes through.",
+  "searchIntent": "Get the Nepali full stop (।), question marks and commas right in a Roman-input pad, keep times, dates and reference numbers unchanged, and fix a । that lands after an abbreviation or a list number, and keep hyphenated pairs such as आमा-बुवा and the double danda ॥ from breaking; type Nepali short forms such as डा., नं., पृ. and वि.सं. without a stray ।, and know when the pad writes Nepali digits (१२३).",
+  "originalValue": "Nineteen current-engine checks, repeated key by key in the real pad in both locales with Copy and clipboard readback: a sentence-final period becomes ।; ?, ! and , are kept; 7.30, a six-digit ticket number, a slash date and a web address are unchanged; digits are not converted to Nepali digits, and pasted Nepali digits and । pass through. Four failure cases found by testing are shown with their repairs: no. 12 gives no। 12 (write nambar), a numbered list loses the second period (1. आलु 2। दूध; use a bracket), a missing space after a period leaves both words Roman, and the | and / keys used for । in some other tools stay as typed. No Nepali-digit conversion, calendar conversion or punctuation rule is claimed. Revision 2026-12-04: a hyphen between two Roman words keeps both in Roman letters in both modes (aama-buwa, dashain-tihar), selecting the joined word in the pad shows no suggestions, and the repair is a space plus a hyphen added after pasting; e-mail and a hyphenated date are kept. Two periods are not turned into ॥, and a pasted ॥ passes through. Revised 2026-12-18 against the current engine: Nepali short forms typed in Roman (da., pra., nam., pri., vi.sam./bi.sam., i.sam.) now keep their dot, a space inside vi. sam. breaks it, English short forms (no., Rs.) still get ।, and All Nepali now writes Nepali digits by default through the pad's Nepali digits (१२३) switch, while Nepali + EN keeps Western digits.",
   "overlapReview": "The typing guide says in one sentence that a sentence-ending period becomes । and that digits need a space first; it shows no numbers, times, dates, abbreviations or lists. The mixed-language article covers English words, names and an email address inside a sentence, and is linked here for web addresses. The practice article uses full stops in its answers without discussing them. The single-letters, vowel, chandrabindu and half-letter articles cover letters and marks inside words. None documents the abbreviation, numbered-list, missing-space or pipe-key results. This page also takes in the digit-preservation part of the queued numbers-and-dates candidate, so that candidate should not become a second page unless it adds calendar or numeral evidence beyond this. Broad tool and beginner intent stay on the homepage and guide. 2026-12-04 revision: no page covered hyphenated word pairs or the double danda ॥. The mixed-language article covers English words and email addresses, not hyphens; the edit-paragraph article covers editing the Roman box, not punctuation inside a word.",
   "keywordEvidence": {
     "measured": false,
     "researchFile": "research/2026-11-01-keywords.json",
-    "note": "Exact query has no measured volume, and no reader thread asking this question was found on 2026-11-22. The November 1 Keyword Planner report (Google, Nepal, English, October 2025–September 2026, 395 ideas) has no punctuation or numeral keyword; no range from it is assigned to this page. Qualitative evidence only: two other Roman typing tools document their own purna viram keys (/ or | on Lexilogos; pipe or period, with Ctrl+period for a literal period, on Easy Nepali Typing), which shows the key differs between tools, and the engine probe found four concrete failure cases. Search Console rows through 2026-11-20 contain no punctuation query. Ads competition is not organic difficulty."
+    "note": "Exact query has no measured volume, and no reader thread asking this question was found on 2026-11-22. The November 1 Keyword Planner report (Google, Nepal, English, October 2025–September 2026, 395 ideas) has no punctuation or numeral keyword; no range from it is assigned to this page. Qualitative evidence only: two other Roman typing tools document their own purna viram keys (/ or | on Lexilogos; pipe or period, with Ctrl+period for a literal period, on Easy Nepali Typing), which shows the key differs between tools, and the engine probe found four concrete failure cases. Search Console rows through 2026-11-20 contain no punctuation query. Ads competition is not organic difficulty.",
+    "searchConsole2026-12-18": "Search Console (neptype.com, web, Nov 19–Dec 16 2026, read from the 2026-12-18 SEO evidence export): 'fullstop in nepali' 10 impressions at average position 8.9, 'full stop in nepali' 5 at 9.4, 0 clicks; page /articles/nepali-full-stop-numbers-roman-input/ 49 impressions at 9.2, 0 clicks; /ne/ page 1 click, 3 impressions at 6.0. Small numbers; no ranking claim. Reader questions: a Nepal App Store review dated 2026-12-08 asking 'Purnabiram symbol kasari type garne?' and GitHub issue 66 (Nepali abbreviation dot डा./प्रा./वि.सं. turning into ।, closed 2026-12-14 after PR 83)."
   },
   "research": [
     {
@@ -37,6 +38,16 @@
       "url": "https://www.unicode.org/charts/PDF/U0900.pdf",
       "checked": "2026-12-04",
       "note": "Same chart: U+0965 DEVANAGARI DOUBLE DANDA (॥). The hyphen results were run against the shared engine built from origin/main f1b4bf9 (dictionary 77fb2c90…) in Nepali + EN and All Nepali, and repeated by typing in the real pad in both locales and both modes with Copy and clipboard readback; selecting aama-buwa in the pad showed no suggestions (the engine candidate list, आम-बुव, is not offered in the pad). A search for a Nepali grammar source on the hyphen (योजक चिह्न) found none, so the article makes no grammar claim about when to use it."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/66",
+      "checked": "2026-12-18",
+      "note": "Issue 'Full stop: offer both । and . after Nepali words (abbreviations like डा.)', closed 2026-12-14; PR 83 (merged 2026-12-12) made short forms keep the full stop. Current behaviour verified directly against the shared engine built from origin/main f96b017 on 2026-12-18; not linked from the article."
+    },
+    {
+      "url": "https://neptype.com/#try",
+      "checked": "2026-12-18",
+      "note": "Digits: the pad's 'Nepali digits (१२३)' switch (landing-page/index.html, web-tool.mjs nepaliDigits()) is on by default in All Nepali (engine op nepaliDigitsDefault returns true for mode 2 only) and disabled in Nepali + EN. Engine checks with nepaliDigits true/false recorded; switch behaviour checked in the locally built pad on 2026-12-18."
     }
   ],
   "exampleContexts": [
@@ -51,7 +62,11 @@
     "parents arriving (family)",
     "going home for Dashain and Tihar (celebration, travel)",
     "line of a poem about a village",
-    "date written with hyphens"
+    "date written with hyphens",
+    "doctor visit tomorrow (health, family)",
+    "page number in a schoolbook (school)",
+    "sister's wedding date in Bikram Sambat (celebration)",
+    "paying rent in rupees (home)"
   ],
   "checks": [
     {
@@ -149,14 +164,6 @@
         "mode": 0
       },
       "expectedText": "घर no। 12"
-    },
-    {
-      "request": {
-        "op": "render",
-        "source": "ghar nambar 12",
-        "mode": 0
-      },
-      "expectedText": "घर नम्बर 12"
     },
     {
       "request": {
@@ -285,16 +292,141 @@
         "mode": 2
       },
       "expectedText": "dashain-tihar मा घर जान्छु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bholi da. sharmalai dekhaune.",
+        "mode": 0
+      },
+      "expectedText": "भोलि डा. शर्मालाई देखाउने।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hamro ghar nam. 12 ho.",
+        "mode": 0
+      },
+      "expectedText": "हाम्रो घर नं. 12 हो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kitabko pri. 45 padhnu.",
+        "mode": 0
+      },
+      "expectedText": "किताबको पृ. 45 पढ्नु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "didiko bihe vi.sam. 2082 maa bhayo.",
+        "mode": 0
+      },
+      "expectedText": "दिदीको बिहे वि.सं. 2082 मा भयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bhaada 500 rupiya tirnu.",
+        "mode": 0
+      },
+      "expectedText": "भाडा 500 रुपैयाँ तिर्नु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pra. gita",
+        "mode": 0
+      },
+      "expectedText": "प्रा. गीता"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vi.sam. 2082",
+        "mode": 0
+      },
+      "expectedText": "वि.सं. 2082"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bi.sam. 2082",
+        "mode": 0
+      },
+      "expectedText": "वि.सं. 2082"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "i.sam. 2026",
+        "mode": 0
+      },
+      "expectedText": "ई.सं. 2026"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vi. sam. 2082",
+        "mode": 0
+      },
+      "expectedText": "वी॰। सं। 2082"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pasal 9 baje khulchha.",
+        "mode": 2,
+        "nepaliDigits": true
+      },
+      "expectedText": "पसल ९ बजे खुल्छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "gadi 7.30 baje chhutchha.",
+        "mode": 2,
+        "nepaliDigits": true
+      },
+      "expectedText": "गाडी ७.३० बजे छुट्छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pasal 9 baje khulchha.",
+        "mode": 2,
+        "nepaliDigits": false
+      },
+      "expectedText": "पसल 9 बजे खुल्छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hamro ghar nam. 12 ho.",
+        "mode": 2,
+        "nepaliDigits": true
+      },
+      "expectedText": "हाम्रो घर नं. १२ हो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "didiko bihe vi.sam. 2082 maa bhayo.",
+        "mode": 2,
+        "nepaliDigits": true
+      },
+      "expectedText": "दिदीको बिहे वि.सं. २०८२ मा भयो।"
     }
   ],
   "en": {
-    "title": "Nepali full stop (।) and numbers with Roman typing | NepType",
-    "heading": "Type the Nepali full stop (।), question marks and numbers with Roman input",
-    "description": "In NepType a period at the end of a sentence becomes ।, while 7.30, a ticket number and a date stay as typed. See where no. 12, a numbered list and a pair like aama-buwa go wrong, and how to fix them.",
+    "title": "Full stop in Nepali (।), short forms and numbers with Roman typing | NepType",
+    "heading": "Type the Nepali full stop (।), short forms like डा. and numbers with Roman input",
+    "description": "To type the full stop in Nepali, end the sentence with a period and NepType writes ।. Short forms such as nam. (नं.) and vi.sam. (वि.सं.) keep their dot, and digits depend on the mode. See where no. 12 and numbered lists still go wrong.",
     "sections": [
       [
         "A period becomes ।, and other marks stay the same",
-        "Type a period at the end of a sentence and the pad writes ।, the Nepali full stop (purna viram). A question mark, an exclamation mark and a comma come out as typed. Some other Roman typing tools use the | or / key for ।. NepType does not convert those keys: ma aaen| gave म आएँ|. Use the period. Two periods stay as two periods, so ma aaen.. gave म आएँ.. and the pad does not write the double danda ॥. For a line of a poem or song that needs ॥, paste the mark into the Roman box. It is kept: mero gaun ramro chha ॥ gave मेरो गाउँ राम्रो छ ॥.",
+        "To type the full stop in Nepali (purna viram, also written purnabiram), put a period at the end of the sentence and the pad writes ।. A question mark, an exclamation mark and a comma come out as typed. Some other Roman typing tools use the | or / key for ।. NepType does not convert those keys: ma aaen| gave म आएँ|. Use the period. Two periods stay as two periods, so ma aaen.. gave म आएँ.. and the pad does not write the double danda ॥. For a line of a poem or song that needs ॥, paste the mark into the Roman box. It is kept: mero gaun ramro chha ॥ gave मेरो गाउँ राम्रो छ ॥.",
         {
           "examples": [
             [
@@ -335,8 +467,8 @@
         }
       ],
       [
-        "Numbers, times and dates are kept as typed",
-        "Digits come out as the Western digits you typed, so 9 stays 9. A point between two digits stays a point, and 7.30 is still 7.30. A ticket number and a date written with slashes also came out unchanged. Put a space before a number: typed without one, pasal2 stayed pasal2. For Nepali digits, type them with a Nepali keyboard layout or paste them into the Roman box. pasal ९ baje khulchha। came out as पसल ९ बजे खुल्छ।. A web address is kept as well: www.example.com hernu. gave www.example.com हेर्नु।",
+        "Numbers in Nepali + EN and in All Nepali",
+        "In Nepali + EN, digits come out as the Western digits you typed, so 9 stays 9. A point between two digits stays a point, and 7.30 is still 7.30. A ticket number and a date written with slashes also came out unchanged. Switching to All Nepali turns on the Nepali digits (१२३) switch next to the mode menu: pasal 9 baje khulchha. gave पसल ९ बजे खुल्छ। and gadi 7.30 baje chhutchha. gave गाडी ७.३० बजे छुट्छ।. To keep 9 in an All Nepali sentence, turn that switch off. In Nepali + EN the switch is greyed out and digits stay Western. Put a space before a number: typed without one, pasal2 stayed pasal2. Nepali digits pasted into the Roman box stay as they are: pasal ९ baje khulchha। came out as पसल ९ बजे खुल्छ।. A web address is kept as well: www.example.com hernu. gave www.example.com हेर्नु।",
         {
           "examples": [
             [
@@ -365,8 +497,32 @@
         }
       ],
       [
-        "Short forms and numbered lists get a । by mistake",
-        "After a short form or a list number, the pad can read the period as the end of a sentence. ghar no. 12 gave घर no। 12, and Rs. 500 gave र्स। 500. In the list 1. aalu 2. dudh the first number kept its period and the second lost it: 1. आलु 2। दूध. Write the whole word in place of the short form, such as nambar for no., and put a bracket after list numbers. Then look through the output for any । that follows a number or a Roman short form.",
+        "Short forms such as डा., नं. and वि.सं. keep their dot",
+        "bholi da. sharmalai dekhaune. gave भोलि डा. शर्मालाई देखाउने।, and hamro ghar nam. 12 ho. gave हाम्रो घर नं. 12 हो।. The pad also keeps the dot after pra. (प्रा.), pri. (पृ.), vi.sam. or bi.sam. (वि.सं.) and i.sam. (ई.सं.). Write vi.sam. with no space inside: vi. sam. 2082 gave वी॰। सं। 2082. In All Nepali with Nepali digits on, hamro ghar nam. 12 ho. gives हाम्रो घर नं. १२ हो। and the wedding date below gives वि.सं. २०८२.",
+        {
+          "examples": [
+            [
+              "bholi da. sharmalai dekhaune.",
+              "भोलि डा. शर्मालाई देखाउने।"
+            ],
+            [
+              "hamro ghar nam. 12 ho.",
+              "हाम्रो घर नं. 12 हो।"
+            ],
+            [
+              "kitabko pri. 45 padhnu.",
+              "किताबको पृ. 45 पढ्नु।"
+            ],
+            [
+              "didiko bihe vi.sam. 2082 maa bhayo.",
+              "दिदीको बिहे वि.सं. 2082 मा भयो।"
+            ]
+          ]
+        }
+      ],
+      [
+        "English short forms and list numbers still get a ।",
+        "The pad still reads the dot after a short form it does not know as the end of a sentence. ghar no. 12 gave घर no। 12, and Rs. 500 gave र्स। 500. Write nam. for no., and spell out rupees: bhaada 500 rupiya tirnu. gave भाडा 500 रुपैयाँ तिर्नु।. In the list 1. aalu 2. dudh the first number kept its period and the second lost it: 1. आलु 2। दूध. Put a bracket after list numbers. Before you copy, look for any । that follows a number or a short form.",
         {
           "examples": [
             [
@@ -374,8 +530,8 @@
               "घर no। 12"
             ],
             [
-              "ghar nambar 12",
-              "घर नम्बर 12"
+              "bhaada 500 rupiya tirnu.",
+              "भाडा 500 रुपैयाँ तिर्नु।"
             ],
             [
               "1. aalu 2. dudh",
@@ -441,13 +597,13 @@
     ]
   },
   "ne": {
-    "title": "रोमनबाट नेपाली पूर्णविराम (।) र अङ्क कसरी लेख्ने | NepType",
-    "heading": "रोमन लेखाइबाट पूर्णविराम (।), प्रश्नचिह्न र अङ्क लेख्नुहोस्",
-    "description": "NepType मा वाक्यको अन्त्यमा बिन्दु (.) लेख्दा । बन्छ। 7.30, टिकट नम्बर र मिति भने लेखेजस्तै रहन्छन्। no. 12, नम्बर राखेको सूची र aama-buwa जस्ता जोडीमा के बिग्रन्छ र कसरी सच्याउने, हेर्नुहोस्।",
+    "title": "नेपालीमा पूर्णविराम (।), छोटकरी र अङ्क रोमनबाट कसरी लेख्ने | NepType",
+    "heading": "रोमन लेखाइबाट पूर्णविराम (।), डा. जस्ता छोटकरी र अङ्क लेख्नुहोस्",
+    "description": "नेपालीमा पूर्णविराम लेख्न वाक्यको अन्त्यमा बिन्दु (.) राख्नुहोस्, NepType ले । लेख्छ। nam. (नं.) र vi.sam. (वि.सं.) जस्ता छोटकरीको बिन्दु रहन्छ, र अङ्क मोडअनुसार आउँछन्। no. 12 र नम्बर राखेको सूचीमा कहाँ अझै बिग्रन्छ, हेर्नुहोस्।",
     "sections": [
       [
         "बिन्दु (.) लेख्दा । बन्छ, अरू चिह्न उस्तै रहन्छन्",
-        "वाक्यको अन्त्यमा बिन्दु (.) लेख्नुहोस्, प्याडले नेपाली पूर्णविराम (।) लेख्छ। प्रश्नचिह्न (?), उद्गार चिह्न (!) र अल्पविराम (,) जस्ताको तस्तै आउँछन्। रोमनबाट नेपाली लेख्ने अरू केही साधनमा । का लागि | वा / कुञ्जी चल्छ। NepType ले ती कुञ्जी बदल्दैन: ma aaen| लेख्दा म आएँ| आयो। पूर्णविरामका लागि बिन्दु नै लेख्नुहोस्। दुई बिन्दु लेख्दा दुई बिन्दु नै रहन्छन्: ma aaen.. लेख्दा म आएँ.. आयो, त्यसैले प्याडले दोहोरो दण्ड ॥ लेख्दैन। कविता वा गीतको हरफमा ॥ चाहिएमा त्यो चिह्न रोमन बाकसमा पेस्ट गर्नुहोस्। त्यो उस्तै रहन्छ: mero gaun ramro chha ॥ लेख्दा मेरो गाउँ राम्रो छ ॥ आयो।",
+        "नेपालीमा पूर्णविराम (।) लेख्न वाक्यको अन्त्यमा बिन्दु (.) लेख्नुहोस्, प्याडले त्यसको ठाउँमा । लेख्छ। प्रश्नचिह्न (?), उद्गार चिह्न (!) र अल्पविराम (,) जस्ताको तस्तै आउँछन्। रोमनबाट नेपाली लेख्ने अरू केही साधनमा । का लागि | वा / कुञ्जी चल्छ। NepType ले ती कुञ्जी बदल्दैन: ma aaen| लेख्दा म आएँ| आयो। पूर्णविरामका लागि बिन्दु नै लेख्नुहोस्। दुई बिन्दु लेख्दा दुई बिन्दु नै रहन्छन्: ma aaen.. लेख्दा म आएँ.. आयो, त्यसैले प्याडले दोहोरो दण्ड ॥ लेख्दैन। कविता वा गीतको हरफमा ॥ चाहिएमा त्यो चिह्न रोमन बाकसमा पेस्ट गर्नुहोस्। त्यो उस्तै रहन्छ: mero gaun ramro chha ॥ लेख्दा मेरो गाउँ राम्रो छ ॥ आयो।",
         {
           "examples": [
             [
@@ -488,8 +644,8 @@
         }
       ],
       [
-        "अङ्क, समय र मिति जस्ताको तस्तै रहन्छन्",
-        "अङ्क लेखेजस्तै आउँछन्: 9 लेख्दा 9 नै रहन्छ। दुई अङ्कको बीचको बिन्दु पनि बिन्दु नै रहन्छ, त्यसैले 7.30 लेख्दा 7.30 नै आउँछ। टिकट नम्बर र स्ल्यास (/) राखेर लेखेको मिति पनि उस्तै आए। अङ्कअघि स्पेस राख्नुहोस्: स्पेस नराखी pasal2 लेख्दा pasal2 नै रह्यो। नेपाली अङ्क चाहिएमा नेपाली किबोर्ड लेआउटबाट लेख्नुहोस् वा रोमन बाकसमा पेस्ट गर्नुहोस्। pasal ९ baje khulchha। लेख्दा पसल ९ बजे खुल्छ। आयो। वेब ठेगाना पनि उस्तै रहन्छ: www.example.com hernu. लेख्दा www.example.com हेर्नु। आयो।",
+        "Nepali + EN र All Nepali मा अङ्क",
+        "Nepali + EN मा अङ्क लेखेजस्तै आउँछन्: 9 लेख्दा 9 नै रहन्छ। दुई अङ्कको बीचको बिन्दु पनि बिन्दु नै रहन्छ, त्यसैले 7.30 लेख्दा 7.30 नै आउँछ। टिकट नम्बर र स्ल्यास (/) राखेर लेखेको मिति पनि उस्तै आए। All Nepali रोज्दा मोड मेनुको छेउको Nepali digits (१२३) स्विच आफैँ खुल्छ: pasal 9 baje khulchha. लेख्दा पसल ९ बजे खुल्छ। र gadi 7.30 baje chhutchha. लेख्दा गाडी ७.३० बजे छुट्छ। आयो। All Nepali को वाक्यमा 9 नै राख्न त्यो स्विच बन्द गर्नुहोस्। Nepali + EN मा स्विच धमिलो हुन्छ र अङ्क अंग्रेजीमै रहन्छन्। अङ्कअघि स्पेस राख्नुहोस्: स्पेस नराखी pasal2 लेख्दा pasal2 नै रह्यो। रोमन बाकसमा पेस्ट गरेका नेपाली अङ्क जस्ताको तस्तै रहन्छन्: pasal ९ baje khulchha। लेख्दा पसल ९ बजे खुल्छ। आयो। वेब ठेगाना पनि उस्तै रहन्छ: www.example.com hernu. लेख्दा www.example.com हेर्नु। आयो।",
         {
           "examples": [
             [
@@ -518,8 +674,32 @@
         }
       ],
       [
-        "छोटकरी र नम्बर राखेको सूचीमा । गलत ठाउँमा आउँछ",
-        "छोटकरी वा सूचीको नम्बरपछिको बिन्दुलाई प्याडले वाक्यको अन्त्य ठान्न सक्छ। ghar no. 12 लेख्दा घर no। 12 आयो, र Rs. 500 लेख्दा र्स। 500 आयो। 1. aalu 2. dudh सूचीमा पहिलो नम्बरको बिन्दु रह्यो तर दोस्रोको हरायो: 1. आलु 2। दूध। छोटकरीको सट्टा पूरा शब्द लेख्नुहोस्, जस्तै no. को सट्टा nambar। सूचीमा नम्बरपछि कोष्ठक राख्नुहोस्। त्यसपछि नतिजामा अङ्क वा रोमन छोटकरीको ठीक पछाडि । परेको छ कि हेर्नुहोस्।",
+        "डा., नं. र वि.सं. जस्ता छोटकरीको बिन्दु रहन्छ",
+        "bholi da. sharmalai dekhaune. लेख्दा भोलि डा. शर्मालाई देखाउने। आयो, र hamro ghar nam. 12 ho. लेख्दा हाम्रो घर नं. 12 हो। आयो। pra. (प्रा.), pri. (पृ.), vi.sam. वा bi.sam. (वि.सं.) र i.sam. (ई.सं.) पछिको बिन्दु पनि प्याडले राख्छ। vi.sam. बीचमा स्पेस नराखी लेख्नुहोस्: vi. sam. 2082 लेख्दा वी॰। सं। 2082 आयो। All Nepali मा नेपाली अङ्क खुला हुँदा hamro ghar nam. 12 ho. लेख्दा हाम्रो घर नं. १२ हो। आउँछ, र तलको बिहेको मितिमा वि.सं. २०८२ आउँछ।",
+        {
+          "examples": [
+            [
+              "bholi da. sharmalai dekhaune.",
+              "भोलि डा. शर्मालाई देखाउने।"
+            ],
+            [
+              "hamro ghar nam. 12 ho.",
+              "हाम्रो घर नं. 12 हो।"
+            ],
+            [
+              "kitabko pri. 45 padhnu.",
+              "किताबको पृ. 45 पढ्नु।"
+            ],
+            [
+              "didiko bihe vi.sam. 2082 maa bhayo.",
+              "दिदीको बिहे वि.सं. 2082 मा भयो।"
+            ]
+          ]
+        }
+      ],
+      [
+        "अंग्रेजी छोटकरी र सूचीको नम्बरपछि अझै । आउँछ",
+        "प्याडले नचिनेको छोटकरीपछिको बिन्दुलाई अझै वाक्यको अन्त्य ठान्छ। ghar no. 12 लेख्दा घर no। 12 र Rs. 500 लेख्दा र्स। 500 आयो। no. को सट्टा nam. लेख्नुहोस्, र रुपैयाँ पूरै लेख्नुहोस्: bhaada 500 rupiya tirnu. लेख्दा भाडा 500 रुपैयाँ तिर्नु। आयो। 1. aalu 2. dudh सूचीमा पहिलो नम्बरको बिन्दु रह्यो तर दोस्रोको हरायो: 1. आलु 2। दूध। सूचीमा नम्बरपछि कोष्ठक राख्नुहोस्। कपी गर्नुअघि अङ्क वा छोटकरीको ठीक पछाडि । परेको छ कि हेर्नुहोस्।",
         {
           "examples": [
             [
@@ -527,8 +707,8 @@
               "घर no। 12"
             ],
             [
-              "ghar nambar 12",
-              "घर नम्बर 12"
+              "bhaada 500 rupiya tirnu.",
+              "भाडा 500 रुपैयाँ तिर्नु।"
             ],
             [
               "1. aalu 2. dudh",
@@ -609,7 +789,21 @@
         "ne"
       ],
       "pass": "New section, the ॥ addition and both descriptions. Cut: a not-only-but-also description with a dash and 'here's how' (and छोटकरी र सूची मात्र होइन ...); 'It is also worth noting' / 'यो पनि ध्यान दिनुपर्ने कुरा हो कि'; 'simply' and 'seamlessly' / सजिलै; the staged heading 'what you need to know' / 'तपाईंले जान्नुपर्ने कुरा'; 'It's important to note' / 'ध्यान दिनुपर्ने कुरा के हो भने'; an unsourced claim about how Nepali writers use hyphens and the vague 'and so on'; 'not the answer either' and 'The fix is simple' / 'सुझाव पनि उपाय होइनन्', 'उपाय सजिलो छ'; the defensive 'Hyphens are not always a problem, though' / 'तर योजक चिह्न सधैँ समस्या होइन'; the closer 'Small detail, big difference' / 'सानो कुरा, ठूलो फरक'; all dashes. After the pass, a pad check showed that a hyphenated word gets no suggestions, so the sentence telling readers not to pick the आम-बुव suggestion was replaced in both languages with the observed behaviour. Examples and results asserted unchanged. AI editorial pass, not human authorship or expert review."
+    },
+    "revision2": {
+      "skill": "humanizer",
+      "reviewedOn": "2026-12-18",
+      "languages": [
+        "en",
+        "ne"
+      ],
+      "pass": "Humanizer pass on 2026-12-18 over the revised title, heading, descriptions, first sentence and the rewritten digits and short-form sections, both languages (draft in reports/articles/2026-12-18/before-humanizer.json, not committed). Marked and removed in English: 'simply' and 'for you' in the description, its dash, and the staged closer 'Here is what you need to know'; 'it is important to put a period', a borrowed-weight phrase in the first sentence; 'All Nepali is different:', a staged contrast before the fact; the short-form section's first sentence, which repeated its heading, with the dash and the clipped tail 'no more stray ।'; the closer 'This makes dates and addresses much easier', an unsupported claim; the passive 'are still read as'. Matching Nepali cuts: सजिलै, the dash and 'तपाईंले जान्नुपर्ने कुरा यहाँ छ', 'लेख्नु महत्त्वपूर्ण छ', 'All Nepali भने फरक छ', the heading-repeating opener with 'अब गलत । आउँदैन', 'यसले मिति र ठेगाना लेख्न धेरै सजिलो बनाउँछ', and the passive 'ठानिन्छ'. Added in both languages that digits stay Western in Nepali + EN, since the draft only said the switch was greyed out. Rechecked for dashes, triads, closers and bold labels. Every input/output string and check in the unchanged sections is asserted identical by make-revision.py. AI editorial pass, not human authorship or expert review."
+    },
+    "keywordMap2026-12-18": {
+      "fullstop in nepali / full stop in nepali (GSC 10 and 5 impressions)": "English title starts 'Full stop in Nepali', description and first sentence 'To type the full stop in Nepali'; Nepali title, description and first sentence 'नेपालीमा पूर्णविराम'.",
+      "Purnabiram symbol kasari type garne? (App Store review)": "English first sentence names 'purna viram, also written purnabiram'; Nepali uses पूर्णविराम throughout.",
+      "short forms डा./नं./वि.सं. (issue 66)": "H1 in both languages names डा.; new section heading names डा., नं. and वि.सं.; description gives nam. (नं.) and vi.sam. (वि.सं.)."
     }
   },
-  "modified": "2026-12-04"
+  "modified": "2026-12-18"
 }
