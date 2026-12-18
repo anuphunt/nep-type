@@ -263,7 +263,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             tap("Send report")
             var fields = saved.last ?? [:]; fields["version"] = nil
             check("report_saves_only_what_it_shows", saved.count == 1 && fields == ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": top, "expected": other])
-            check("report_thanks", label("next time you open the NepType app"))
+            check("report_thanks", label("fix this word in the next release"))
             size(390); capture("neptype-native-keyboard-report-thanks.png"); size(380)
             tap("Done"); check("report_closes_to_the_keys", keyboard.reportPanel == nil && !grid.isHidden)
             textIs("report_keeps_the_text", "jharna")
