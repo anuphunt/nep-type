@@ -30,6 +30,8 @@ clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/composition.cp
 "$output"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/composition.cpp" "$root/candidate_adapter.cpp" "$root/tests/candidate_adapter_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-candidate-test"
 "${TMPDIR:-/tmp}/neptype-windows-candidate-test"
+clang++ -std=c++17 -Wall -Wextra -Werror -pthread -I"$root/include" "$root/composition.cpp" "$root/candidate_adapter.cpp" "$root/tests/candidate_lookups_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-candidate-lookups-test"
+"${TMPDIR:-/tmp}/neptype-windows-candidate-lookups-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -DNEPTYPE_TSF_TEST -I"$root/tests/fake_windows" -I"$root/include" -I"$root/tsf" "$root/composition.cpp" "$root/candidate_adapter.cpp" "$root/tsf/edit_bridge.cpp" "$root/tsf/service.cpp" "$root/tests/tsf_lifecycle_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-tsf-test"
 "${TMPDIR:-/tmp}/neptype-windows-tsf-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -DNEPTYPE_TSF_TEST -I"$root/tests/fake_windows" -I"$root/include" -I"$root/tsf" "$root/composition.cpp" "$root/candidate_adapter.cpp" "$root/tsf/edit_bridge.cpp" "$root/tests/tsf_edit_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-tsf-edit-test"

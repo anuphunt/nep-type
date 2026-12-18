@@ -12,17 +12,20 @@ final class SettingsPanel: UIView {
     var onKeyPreview: (Bool) -> Void = { _ in }
     var onNepaliDigits: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
+    /// "Open Settings" on the Full Access page. The keyboard answers with `settingsDidNotOpen`
+    /// when iOS refuses, and the written steps are then the way.
+    var onOpenSettings: () -> Void = {}
 
     private var language: TypingLanguage
     private var modes: [(language: TypingLanguage, button: UIButton)] = []
-    /// Nepali digits for a typing mode: the saved choice, or that mode's default.
-    private let nepaliDigitsOn: (TypingLanguage) -> Bool
-    private var digits: UISwitch?
+    private let barHeight: CGFloat
+    private let scroll = UIScrollView()
+    private var fullAccess: UIView?
+    private var fullAccessSteps: UILabel?
 
-    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: @escaping (TypingLanguage) -> Bool,
-         nepaliLayout: NepaliKeyLayout) {
+    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, nepaliLayout: NepaliKeyLayout) {
         self.language = language
-        nepaliDigitsOn = nepaliDigits
+        self.barHeight = barHeight
         super.init(frame: .zero)
         // The keys under it are hidden while it is open, so iOS's own rounded panel shows through.
         backgroundColor = .clear
@@ -50,18 +53,11 @@ final class SettingsPanel: UIView {
             content.addArrangedSubview(previewRow(keyPreview))
         }
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
-        content.addArrangedSubview(digitsRow())
+        content.addArrangedSubview(digitsRow(nepaliDigits))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(label("Nepali layout", size: 13, color: KeyboardColors.secondaryText))
         content.addArrangedSubview(layoutPicker(nepaliLayout))
-        let scroll = UIScrollView()
-        scroll.contentInsetAdjustmentBehavior = .never
-        scroll.hideEdgeBlur()
-        for view in [title, close, scroll] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
-        content.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(content)
-        let fill = content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -24)
-        fill.priority = .required - 1
+        for view in [title, close] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
         NSLayoutConstraint.activate([
             title.centerXAnchor.constraint(equalTo: centerXAnchor),
             title.topAnchor.constraint(equalTo: topAnchor),
@@ -69,7 +65,22 @@ final class SettingsPanel: UIView {
             close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6.5),
             close.topAnchor.constraint(equalTo: topAnchor),
             close.widthAnchor.constraint(equalToConstant: 44),
-            close.heightAnchor.constraint(equalToConstant: barHeight),
+            close.heightAnchor.constraint(equalToConstant: barHeight)
+        ])
+        place(content, in: scroll)
+    }
+
+    /// A page under the title bar that scrolls when the keyboard is short.
+    private func place(_ content: UIView, in scroll: UIScrollView) {
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.hideEdgeBlur()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroll)
+        scroll.addSubview(content)
+        let fill = content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -24)
+        fill.priority = .required - 1
+        NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: topAnchor, constant: barHeight),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -80,6 +91,67 @@ final class SettingsPanel: UIView {
             content.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
             fill
         ])
+    }
+
+    // MARK: Full Access
+
+    /// iOS plays haptics from a keyboard only with Full Access, which only Settings can allow.
+    /// Turning the switch on shows why and where, in place of the settings.
+    private func showFullAccess() {
+        guard fullAccess == nil else { return }
+        let heading = label("Turn on haptic feedback", size: 17, color: KeyboardColors.text)
+        heading.font = .systemFont(ofSize: 17, weight: .semibold)
+        heading.accessibilityTraits = .header
+        let why = label("NepType needs iOS's Full Access to turn haptics on. Your typing stays on your phone.", size: 14, color: KeyboardColors.secondaryText)
+        let steps = label("Tap Settings → Keyboards → Allow Full Access.", size: 15, color: KeyboardColors.text)
+        steps.font = .systemFont(ofSize: 15, weight: .medium)
+        steps.accessibilityIdentifier = "keyboard-full-access-steps"
+        fullAccessSteps = steps
+
+        var style = UIButton.Configuration.filled()
+        style.title = "Settings"
+        style.baseBackgroundColor = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
+        style.baseForegroundColor = .white
+        style.background.cornerRadius = 10
+        let open = UIButton(configuration: style)
+        open.accessibilityIdentifier = "keyboard-full-access-settings"
+        open.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        open.addTarget(self, action: #selector(pressed), for: .touchDown)
+        open.addAction(UIAction { [weak self] _ in self?.onOpenSettings() }, for: .touchUpInside)
+        var plain = UIButton.Configuration.plain()
+        plain.title = "Not now"
+        plain.baseForegroundColor = KeyboardColors.secondaryText
+        let back = UIButton(configuration: plain)
+        back.accessibilityIdentifier = "keyboard-full-access-not-now"
+        back.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        back.addTarget(self, action: #selector(pressed), for: .touchDown)
+        back.addAction(UIAction { [weak self] _ in self?.hideFullAccess() }, for: .touchUpInside)
+        let buttons = UIStackView(arrangedSubviews: [back, open])
+        buttons.distribution = .fillEqually
+        buttons.spacing = 10
+
+        let content = UIStackView(arrangedSubviews: [heading, why, steps, buttons])
+        content.axis = .vertical
+        content.spacing = 6
+        content.setCustomSpacing(10, after: why)
+        content.setCustomSpacing(14, after: steps)
+        let page = UIScrollView()
+        page.accessibilityIdentifier = "keyboard-full-access"
+        place(content, in: page)
+        scroll.isHidden = true
+        fullAccess = page
+        UIAccessibility.post(notification: .screenChanged, argument: heading)
+    }
+    private func hideFullAccess() {
+        fullAccess?.removeFromSuperview()
+        fullAccess = nil
+        fullAccessSteps = nil
+        scroll.isHidden = false
+        UIAccessibility.post(notification: .screenChanged, argument: self)
+    }
+    /// iOS may refuse to let a keyboard open Settings, so the steps start from the Home Screen.
+    func settingsDidNotOpen() {
+        fullAccessSteps?.text = "Open the Settings app → Apps → NepType → Keyboards → Allow Full Access."
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
@@ -135,14 +207,6 @@ final class SettingsPanel: UIView {
         language = mode
         showMode()
         onLanguage(mode)
-        // Shows the new mode's setting; nothing is saved until the switch itself is flipped.
-        showDigits()
-    }
-    /// The switch only does something in All Nepali, so it is dimmed in the other modes.
-    private func showDigits() {
-        guard let digits else { return }
-        digits.isOn = nepaliDigitsOn(language)
-        digits.isEnabled = language == .allNepali
     }
     private func showMode() {
         for (mode, button) in modes {
@@ -154,35 +218,33 @@ final class SettingsPanel: UIView {
     }
 
     private func hapticsRow(_ haptics: Haptics) -> UIView {
-        // A switch here would do nothing: iOS blocks haptics until Full Access is allowed.
-        let note = haptics == .needsFullAccess ? "Needs Full Access. Turn it on in the NepType app's settings." : nil
-        return toggleRow("Haptic feedback", note: note, isOn: haptics == .on, identifier: "keyboard-haptics") { [weak self] on in
-            self?.onHaptics(on)
+        // Without Full Access the switch stays off and explains what turns haptics on.
+        toggleRow("Haptic feedback", isOn: haptics == .on, identifier: "keyboard-haptics") { [weak self] on, toggle in
+            guard haptics == .needsFullAccess else { self?.onHaptics(on); return }
+            toggle.setOn(false, animated: true)
+            self?.showFullAccess()
         }
     }
 
     private func previewRow(_ preview: Bool) -> UIView {
-        toggleRow("Key preview", isOn: preview, identifier: "keyboard-key-preview") { [weak self] on in
+        toggleRow("Key preview", isOn: preview, identifier: "keyboard-key-preview") { [weak self] on, _ in
             self?.onKeyPreview(on)
         }
     }
 
-    private func digitsRow() -> UIView {
-        let row = toggleRow("Nepali digits (१२३)", isOn: nepaliDigitsOn(language), identifier: "keyboard-nepali-digits") { [weak self] on in
+    /// Can be set in any typing mode, though only All Nepali types ०–९.
+    private func digitsRow(_ nepaliDigits: Bool) -> UIView {
+        toggleRow("Nepali digits (१२३)", isOn: nepaliDigits, identifier: "keyboard-nepali-digits") { [weak self] on, _ in
             self?.onNepaliDigits(on)
         }
-        digits = row.subviews.lazy.compactMap { $0 as? UISwitch }.first
-        showDigits()
-        return row
     }
 
-    /// A settings card with a name, an optional note, and a switch when the note leaves it usable.
-    private func toggleRow(_ title: String, note: String? = nil, isOn: Bool, identifier: String, change: @escaping (Bool) -> Void) -> UIView {
+    /// A settings card with a name and a switch.
+    private func toggleRow(_ title: String, isOn: Bool, identifier: String, change: @escaping (Bool, UISwitch) -> Void) -> UIView {
         let name = label(title, size: 16, color: KeyboardColors.text)
         let words = UIStackView(arrangedSubviews: [name])
         words.axis = .vertical
         words.spacing = 2
-        if let note { words.addArrangedSubview(label(note, size: 13, color: KeyboardColors.secondaryText)) }
         let row = UIStackView(arrangedSubviews: [words])
         row.alignment = .center
         row.spacing = 12
@@ -191,15 +253,13 @@ final class SettingsPanel: UIView {
         row.isLayoutMarginsRelativeArrangement = true
         row.directionalLayoutMargins = .init(top: 8, leading: 14, bottom: 8, trailing: 14)
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
-        if note == nil {
-            name.isAccessibilityElement = false
-            let toggle = UISwitch()
-            toggle.isOn = isOn
-            toggle.accessibilityLabel = title
-            toggle.accessibilityIdentifier = identifier
-            toggle.addAction(UIAction { [weak toggle] _ in change(toggle?.isOn == true) }, for: .valueChanged)
-            row.addArrangedSubview(toggle)
-        }
+        name.isAccessibilityElement = false
+        let toggle = UISwitch()
+        toggle.isOn = isOn
+        toggle.accessibilityLabel = title
+        toggle.accessibilityIdentifier = identifier
+        toggle.addAction(UIAction { [weak toggle] _ in if let toggle { change(toggle.isOn, toggle) } }, for: .valueChanged)
+        row.addArrangedSubview(toggle)
         return row
     }
 

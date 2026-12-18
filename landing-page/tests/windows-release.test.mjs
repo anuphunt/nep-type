@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {windowsDownload, windowsPage} from '../windows-release.mjs';
+import {windowsDownload, windowsModeSwitch, windowsPage} from '../windows-release.mjs';
+import {pages} from '../page-content.mjs';
 
 const verifiedFixture = {
   version:'0.1.0-preview.1', verified:true, sha256:'a'.repeat(64), bytes:123,
@@ -37,4 +38,35 @@ test('the system keyboard preview says it installs for every user, needs approva
   assert.match(english, /unsigned preview/);
   assert.match(english, /administrator approval/);
   assert.match(english, /every user of the PC/);
+});
+test('the Windows page names the mode shortcuts of the build it offers', async () => {
+  assert.equal(windowsModeSwitch('0.1.7-preview.1'), false);
+  assert.equal(windowsModeSwitch('0.1.6-preview.3'), false);
+  assert.equal(windowsModeSwitch('0.1.7-preview.2'), true);
+  assert.equal(windowsModeSwitch('0.1.8-preview.1'), true);
+  assert.equal(windowsModeSwitch('junk'), false);
+  const keyboard = version => ({...verifiedFixture, version, systemKeyboard:true,
+    url:`https://github.com/anuphunt/nep-type/releases/download/windows-v${version}/NepType-${version}-windows-x64-setup.exe`});
+  for (const locale of ['en','ne']) {
+    const old = JSON.stringify(windowsPage(keyboard('0.1.7-preview.1'), locale));
+    assert.doesNotMatch(old, /Ctrl\+Shift\+Alt\+Space/);
+    const next = JSON.stringify(windowsPage(keyboard('0.1.8-preview.1'), locale));
+    assert.match(next, /Ctrl\+Shift\+Space/);
+    assert.match(next, /Ctrl\+Shift\+Alt\+Space/);
+    assert.match(next, /Option-Z/);
+  }
+  // The shortcut changed after 0.1.7-preview.1 (issue 196): the first release with the
+  // new shortcuts must say so in its notes, which also go into the in-app update.
+  const current = JSON.parse(await readFile(new URL('../windows-release.json', import.meta.url)));
+  if (windowsModeSwitch(current.version)) {
+    assert.ok(current.notes.some(note => /Ctrl\+Shift\+Alt\+Space/.test(note) && /Ctrl\+Shift\+Space/.test(note)),
+      'Windows release notes must explain the new mode shortcuts');
+  }
+});
+test('the Mac page names the same two mode shortcuts', () => {
+  for (const locale of ['en','ne']) {
+    const mac = JSON.stringify(pages.mac[locale]);
+    assert.match(mac, /Option-Z/);
+    assert.match(mac, /Option-Shift-Z/);
+  }
 });

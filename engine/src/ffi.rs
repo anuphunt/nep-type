@@ -365,10 +365,16 @@ pub unsafe extern "C" fn neptype_string_destroy(raw: *mut c_char) {
 /// Builds with the pack embedded ignore the arguments and return 1.
 #[no_mangle]
 pub extern "C" fn neptype_engine_load_pack(fd: i32, offset: i64, length: i64) -> i32 {
-    #[cfg(feature = "external-pack")]
+    #[cfg(all(feature = "external-pack", unix))]
     {
         let (Ok(offset), Ok(length)) = (u64::try_from(offset), usize::try_from(length)) else { return 0 };
         crate::dictionary::load_pack(fd, offset, length) as i32
+    }
+    // Windows has no file descriptors to map: it loads the pack by path (neptype_engine_load_data).
+    #[cfg(all(feature = "external-pack", not(unix)))]
+    {
+        let _ = (fd, offset, length);
+        0
     }
     #[cfg(not(feature = "external-pack"))]
     {
@@ -377,19 +383,25 @@ pub extern "C" fn neptype_engine_load_pack(fd: i32, offset: i64, length: i64) ->
     }
 }
 /// Apple builds map the dictionary pack and the transliteration model from the one copy
-/// of each in the app bundle before the first lookup. Returns NULL when both are ready,
+/// of each in the app bundle before the first lookup; Windows maps the pack beside the
+/// engine DLL. Paths are UTF-8. Returns NULL when both are ready,
 /// otherwise a message saying which file is missing or damaged (free it with
 /// neptype_string_destroy). Data a build embeds needs no path: its argument is ignored.
 #[no_mangle]
 pub unsafe extern "C" fn neptype_engine_load_data(pack_path: *const c_char, model_path: *const c_char) -> *mut c_char {
     #[cfg(any(feature = "external-pack", feature = "external-model"))]
     fn path<'a>(raw: *const c_char, what: &str) -> Result<&'a std::path::Path, String> {
-        use std::os::unix::ffi::OsStrExt;
         if raw.is_null() {
             return Err(format!("This NepType build reads the {what} from a file, but no path was given"));
         }
         let bytes = unsafe { std::ffi::CStr::from_ptr(raw) }.to_bytes();
-        Ok(std::path::Path::new(std::ffi::OsStr::from_bytes(bytes)))
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            Ok(std::path::Path::new(std::ffi::OsStr::from_bytes(bytes)))
+        }
+        #[cfg(not(unix))]
+        std::str::from_utf8(bytes).map(std::path::Path::new).map_err(|_| format!("The path to the {what} is not UTF-8"))
     }
     let load = || -> Result<(), String> {
         #[cfg(feature = "external-pack")]

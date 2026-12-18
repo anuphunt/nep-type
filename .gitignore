@@ -75,6 +75,12 @@ evaluation/nepalipi/benchmark-v1.1.0/ISSUE_DRAFT.md
 *.pem
 *.key
 .claude/settings.local.json
+# Local agent skills, launch configs and worktrees stay on this machine
+.claude/
+# Local evaluation work; files already tracked there stay tracked
+evaluation/
+# Local screenshots; files already tracked there stay tracked
+evidence/
 launch-video/
 # Finder/iCloud duplicate copies such as "Analytics 2.xcconfig"
 * 2.*

@@ -49,6 +49,55 @@ test('applied number choice preserves independently changed selection',async()=>
 test('undisturbed number choice applies and preserves caret',async()=>{
   const h=await setup(),choice=await h.choose();await h.resolve(choice);assert.equal(h.elements['web-output'].value,'पनि');assert.equal(h.input.selectionStart,4);assert.equal(h.document.activeElement,h.input);
 });
+test('a choice takes the editor caret, not the start of the word',async()=>{
+  const h=await setup(),choice=await h.choose();
+  assert.equal(choice.request.caret,4);assert.equal(choice.request.choice,'पनि');
+});
+test('a choice at the end of the word writes its space and caret',async()=>{
+  const h=await setup(),choice=await h.choose();
+  choice.resolve({source:'pani ',caret:5,active:null,candidates:[],rendered:{text:'पनि ',words:[]}});await flush();
+  assert.equal(h.input.value,'pani ');assert.equal(h.input.selectionStart,5);assert.equal(h.elements['web-output'].value,'पनि ');
+});
+test('a choice made from a focused suggestion button puts the caret after its space in the input',async()=>{
+  const h=await setup(),button=h.document.createElement('button');button.focus();
+  const choice=await h.choose();assert.equal(choice.request.caret,4);
+  choice.resolve({source:'pani ',caret:5,active:null,candidates:[],rendered:{text:'पनि ',words:[]}});await flush();
+  assert.equal(h.input.value,'pani ');assert.equal(h.document.activeElement,h.input);
+  assert.equal(h.input.selectionStart,5);assert.equal(h.input.selectionEnd,5);
+});
+test('a choice before a new line puts the caret after its space, not at the end of the text',async()=>{
+  const h=await setup();h.input.value='pani\nghar';h.input.setSelectionRange(4,4);
+  const button=h.document.createElement('button');button.focus();
+  // The text is the one the engine answered for; keep the choice valid for it.
+  h.input.fire('input');await flush();const typed=h.pending.shift();
+  typed.resolve({source:'pani\nghar',active:{start:0,end:4,text:'pani',literal:false},candidates:['पानी','पनि','pani'],rendered:{text:'पानी\nघर',words:[{start:0,value:'पानी',outputStart:0,outputEnd:4}]}});await flush();
+  button.focus();const choice=await h.choose();
+  choice.resolve({source:'pani \nghar',caret:5,active:null,candidates:[],rendered:{text:'पनि \nघर',words:[]}});await flush();
+  assert.equal(h.input.value,'pani \nghar');assert.equal(h.document.activeElement,h.input);assert.equal(h.input.selectionStart,5);
+});
+test('a choice that writes its space does not steal focus moved while it waited',async()=>{
+  const h=await setup(),choice=await h.choose();h.elements['web-mode'].focus();
+  choice.resolve({source:'pani ',caret:5,active:null,candidates:[],rendered:{text:'पनि ',words:[]}});await flush();
+  assert.equal(h.document.activeElement,h.elements['web-mode']);
+});
+test('a space typed after the added space is not doubled',async()=>{
+  const h=await setup(),choice=await h.choose();
+  choice.resolve({source:'pani ',caret:5,active:null,candidates:[],rendered:{text:'पनि ',words:[]}});await flush();
+  h.input.value='pani  ';h.input.setSelectionRange(6,6);h.input.fire('input');await flush();
+  const typed=h.pending.shift();
+  assert.equal(typed.request.source,'pani  ');assert.equal(typed.request.caret,6);
+  typed.resolve({source:'pani ',caret:5,active:null,candidates:[],rendered:{text:'पनि ',words:[]}});await flush();
+  assert.equal(h.input.value,'pani ');assert.equal(h.input.selectionStart,5);assert.equal(h.elements['web-output'].value,'पनि ');
+});
+test('a mark typed after the added space takes its place',async()=>{
+  const h=await setup(),choice=await h.choose();
+  choice.resolve({source:'pani ',caret:5,active:null,candidates:[],rendered:{text:'पनि ',words:[]}});await flush();
+  h.input.value='pani .';h.input.setSelectionRange(6,6);h.input.fire('input');await flush();
+  const typed=h.pending.shift();
+  assert.equal(typed.request.source,'pani .');assert.equal(typed.request.caret,6);
+  typed.resolve({source:'pani.',caret:5,active:null,candidates:[],rendered:{text:'पनि।',words:[]}});await flush();
+  assert.equal(h.input.value,'pani.');assert.equal(h.input.selectionStart,5);assert.equal(h.elements['web-output'].value,'पनि।');
+});
 
 test('loading is visible until the engine is ready and queued text is rendered',async()=>{
   const h=await setup({deferLoad:true}),status=h.elements['web-status'];

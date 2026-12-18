@@ -19,7 +19,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
     func start(in scene: UIWindowScene) {
         let window = UIWindow(windowScene: scene)
         setupDefaults.removePersistentDomain(forName: setupSuite)
-        controller = WelcomeViewController(setupDefaults: setupDefaults, openPrompts: false)
+        controller = WelcomeViewController(setupDefaults: setupDefaults, keyboardSetup: quietSetup(setupDefaults), openPrompts: false)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         self.window = window
@@ -33,7 +33,12 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let all = descendants(root)
         let labels = all.compactMap { ($0 as? UILabel)?.text }
         checks["setup_three_steps"] = (1...3).allSatisfy { number in all.contains { $0.accessibilityLabel?.hasPrefix("Step \(number). ") == true } }
-        checks["setup_explains_app_list"] = labels.contains { $0.contains("list of apps") }
+        checks["setup_names_the_result"] = labels.contains("Type Nepali in any app") && labels.contains("Come back to NepType")
+        checks["setup_full_screen_six_parts"] = guide.modalPresentationStyle == .fullScreen
+            && (all.first { $0.accessibilityIdentifier == "keyboard-setup-progress" } as? UIStackView)?.arrangedSubviews.count == 6
+        checks["setup_first_page_has_no_already_on"] = !all.contains { $0.accessibilityIdentifier == "keyboard-setup-already-on" }
+        checks["setup_first_page_arrows"] = (all.first { $0.accessibilityIdentifier == "keyboard-setup-back" } as? UIButton)?.isEnabled == false
+            && (all.first { $0.accessibilityIdentifier == "keyboard-setup-forward" } as? UIButton)?.isEnabled == false
         checks["setup_english_only"] = !labels.contains { $0.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) } }
         let originalFrame = root.frame
         for (width, height) in [(320, 568), (393, 812), (700, 430), (768, 1024)] {
@@ -85,35 +90,31 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["flow_long_path_hidden"] = find("keyboard-setup-long-path") == nil
         tap("keyboard-setup-help")
         checks["flow_long_path_shown"] = (find("keyboard-setup-long-path") as? UILabel)?.text?.contains("Settings → General → Keyboard → Keyboards") == true
-        // "It's already on" with no keyboard added: no practice, steps instead.
+        // "It's already on" with nothing seen: the person is believed and practice is the check.
+        checks["not_seen_offers_already_on"] = find("keyboard-setup-already-on") != nil && find("keyboard-setup-later") != nil
         tap("keyboard-setup-already-on")
-        checks["already_on_blocked_when_not_seen"] = guideFlow.stage == .blocked && flow.state == .notOn
-        checks["blocked_offers_settings_and_try"] = find("keyboard-setup-settings") != nil && find("keyboard-setup-try-anyway") != nil
-        checks["blocked_explains"] = descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "NepType isn't on yet" }
-        fits("blocked"); shot(root, "blocked")
-        tap("keyboard-setup-try-anyway")
-        checks["try_anyway_shows_demo"] = guideFlow.stage == .demo && find("keyboard-setup-switch-demo") != nil
-        tap("keyboard-setup-demo-try")
-        checks["try_anyway_practice_unverified"] = guideFlow.stage == .practice && flow.state == .notOn
-            && !descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "Keyboard is on" }
-        tap("keyboard-setup-not-listed")
-        checks["practice_left_marks_failure"] = guideFlow.stage == .notSeen && flow.practiceFailed && flow.resumeEligible
+        checks["already_on_trusted_when_not_seen"] = guideFlow.stage == .practice && flow.state == .notOn
+            && (find("keyboard-setup-forward") as? UIButton)?.isEnabled == false
+        tap("keyboard-setup-back")
         tap("keyboard-setup-settings"); keyboards = 3; guideFlow.checkReturn()
-        checks["flow_keyboard_seen"] = guideFlow.stage == .demo && flow.state == .on && changes > 0
+        checks["flow_keyboard_seen"] = guideFlow.stage == .practice && flow.state == .on && changes > 0
+        checks["practice_only_finish_later"] = find("keyboard-setup-not-listed") == nil && find("keyboard-setup-finish-later") != nil
         checks["keyboard_detected_after_rise"] = flow.keyboardDetected
-        fits("demo"); guideFlow.view.layoutIfNeeded(); shot(root, "demo")
-        let demo = find("keyboard-setup-switch-demo")
-        checks["demo_drawn_and_hidden_from_voiceover"] = (demo?.bounds.height ?? 0) >= 150 && demo?.accessibilityElementsHidden == true
-        let demoTexts = descendants(guideFlow.view).compactMap { ($0 as? UILabel)?.text }
-        checks["demo_explains_globe_and_emoji"] = demoTexts.contains("Hold the globe key, then choose NepType.")
-            && demoTexts.contains("No globe key? Hold the emoji key instead.")
-        checks["demo_says_any_app"] = demoTexts.contains("You can now type in any app") && demoTexts.contains("Keyboard is on")
-        checks["demo_finishes_without_practice"] = find("keyboard-setup-demo-finish") != nil && find("keyboard-setup-practice") == nil
-        tap("keyboard-setup-demo-try")
-        checks["demo_offers_practice"] = guideFlow.stage == .practice
-            && descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "Keyboard is on" }
-        fits("practice")
-        guideFlow.view.layoutIfNeeded(); shot(root, "practice")
+        fits("practice"); guideFlow.view.layoutIfNeeded()
+        let demo = find("keyboard-setup-switch-demo") as? SetupDemoView
+        demo?.showStill()
+        shot(root, "practice")
+        checks["demo_drawn_and_described"] = (demo?.bounds.height ?? 0) >= 150 && demo?.accessibilityLabel?.contains("globe key") == true
+        let practiceTexts = descendants(guideFlow.view).compactMap { ($0 as? UILabel)?.text }
+        checks["practice_is_two_steps"] = practiceTexts.contains("Try NepType") && practiceTexts.contains("Switch to NepType") && practiceTexts.contains("Type namaste, then space")
+        checks["practice_has_no_done_button"] = find("keyboard-setup-demo-finish") == nil && find("keyboard-setup-next") == nil
+        checks["practice_next_waits_for_nepali"] = (find("keyboard-setup-forward") as? UIButton)?.isEnabled == false
+        // Back to page 1 with the keyboard on: it says so, and Next returns to page 2.
+        tap("keyboard-setup-back")
+        checks["first_page_knows_keyboard_is_on"] = guideFlow.stage == .invite && descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "Keyboard is on" }
+            && (find("keyboard-setup-forward") as? UIButton)?.isEnabled == true && find("keyboard-setup-settings") != nil
+        tap("keyboard-setup-next")
+        checks["first_page_next_returns_to_practice"] = guideFlow.stage == .practice
         let practice = find("keyboard-setup-practice") as! UITextField
         practice.text = "namaste "; practice.sendActions(for: .editingChanged)
         checks["flow_roman_not_accepted"] = flow.state == .on && descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("another keyboard") == true }
@@ -124,7 +125,6 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let otherSetup = KeyboardSetup(defaults: otherDefaults, activeModes: { 3 }); otherSetup.markOn()
         let otherFlow = KeyboardSetupViewController(setup: otherSetup, openSettings: {})
         otherFlow.loadViewIfNeeded()
-        (descendants(otherFlow.view).first { $0.accessibilityIdentifier == "keyboard-setup-demo-try" } as? UIButton)?.sendActions(for: .touchUpInside)
         let otherField = descendants(otherFlow.view).first { $0.accessibilityIdentifier == "keyboard-setup-practice" } as! UITextField
         otherField.text = "namaste "; otherField.sendActions(for: .editingChanged)
         checks["practice_shows_other_keyboard_word_first"] = otherField.text == "namaste "
@@ -137,6 +137,17 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["flow_nepali_completes"] = flow.state == .done && !flow.practiceFailed && !flow.resumeEligible
         checks["detected_after_practice"] = flow.keyboardDetected
         keyboards = 2; checks["not_detected_after_removal"] = !flow.keyboardDetected; keyboards = 3
+        // Left the guide early, turned the keyboard on later: the usage pages are offered once.
+        let lateSuite = "app.neptype.containerhost.late", lateDefaults = UserDefaults(suiteName: lateSuite)!
+        lateDefaults.removePersistentDomain(forName: lateSuite)
+        var lateKeyboards = 2
+        let late = KeyboardSetup(defaults: lateDefaults, activeModes: { lateKeyboards })
+        late.recordBaseline()
+        checks["tips_not_offered_while_keyboard_off"] = !late.claimTips()
+        lateKeyboards = 3
+        checks["tips_offered_once_when_turned_on_later"] = late.claimTips() && !late.claimTips()
+        lateDefaults.removePersistentDomain(forName: lateSuite)
+        checkKeyboardOnBeforeFirstLaunch()
         checkPromptLimits()
         checkReviewLimits()
         // Copy prompt limits and "already on".
@@ -155,12 +166,32 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["state_only_moves_forward"] = limits.state == .done && !limits.shouldPromptAfterCopy()
         let fresh = KeyboardSetup(defaults: limitDefaults); limitDefaults.removePersistentDomain(forName: limitSuite)
         checks["banner_before_closing"] = fresh.showsBanner
-        fresh.markClosed(); checks["banner_hidden_after_closing"] = !fresh.showsBanner && fresh.state == .notOn
+        fresh.markClosed(); checks["banner_kept_after_closing"] = fresh.showsBanner && fresh.state == .notOn
+        fresh.markOn(); checks["banner_kept_until_chosen"] = fresh.showsBanner
+        fresh.markDone(); checks["banner_hidden_when_done"] = !fresh.showsBanner
         limitDefaults.removePersistentDomain(forName: limitSuite)
-        waitFor("flow_done_screen", { guideFlow.stage == .done }) {
+        waitFor("flow_moves_on_by_itself", { guideFlow.stage == .modes }) {
             self.checks["practice_clears_other_keyboard_word"] = otherField.text?.isEmpty == true && otherFlow.stage == .practice && otherSetup.state == .on
             otherDefaults.removePersistentDomain(forName: otherSuite)
-            fits("done"); shot(root, "done")
+            // Pages 3 to 6: how to use the keyboard. Nothing has to be done to move on.
+            func texts() -> [String] { self.descendants(guideFlow.view).compactMap { ($0 as? UILabel)?.text } }
+            func page(_ name: String, _ stage: KeyboardSetupViewController.Stage, _ title: String) {
+                (find("keyboard-setup-tip-demo") as? SetupDemoView)?.showStill()
+                self.checks["tip_\(name)"] = guideFlow.stage == stage && texts().contains(title)
+                    && (find("keyboard-setup-back") as? UIButton)?.isEnabled == true && (find("keyboard-setup-forward") as? UIButton)?.isEnabled == true
+                fits("tip_" + name); shot(root, "tip-" + name)
+            }
+            page("modes", .modes, "Three ways to type")
+            self.checks["tip_modes_explains_each"] = ["Nepali, but English words stay English", "Every word in Nepali letters", "Plain English, nothing is changed"].allSatisfy(texts().contains)
+            tap("keyboard-setup-next"); page("choices", .choices, "See more choices")
+            tap("keyboard-setup-forward"); page("report", .report, "Wrong word? Tell us")
+            self.checks["tip_report_uses_keyboard_wording"] = (find("keyboard-setup-tip-demo") as? SetupDemoView)?.accessibilityLabel?.contains("NepType opens your report ready to send") == true
+            self.checks["tips_not_seen_before_last_page"] = !flow.tipsSeen
+            tap("keyboard-setup-next"); page("privacy", .privacy, "Free, open source and private")
+            self.checks["tip_privacy_promise"] = texts().contains("Words you type never leave your device.") && flow.tipsSeen && !flow.claimTips()
+            tap("keyboard-setup-back")
+            self.checks["tips_back_arrow"] = guideFlow.stage == .report
+            tap("keyboard-setup-forward")
             // Haptics: one optional step, never opened on its own, and offered once.
             let before = settingsRequests
             tap("keyboard-setup-finish")
@@ -187,7 +218,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         func set(_ on: Bool) { toggle.isOn = on; toggle.sendActions(for: .valueChanged) }
         checks["key_taps_waiting_status"] = status().contains("open the NepType keyboard once")
         taps.noteFullAccess(); row.refresh()
-        checks["key_taps_on_after_keyboard_note"] = toggle.isOn && status() == "Full Access: on"
+        checks["key_taps_on_after_keyboard_note"] = toggle.isOn && status().isEmpty
         set(false); checks["key_taps_switch_off"] = !taps.isEnabled
         set(true); checks["key_taps_switch_on_without_asking"] = taps.isEnabled && asked == 0
         taps.settingsOpened(); checks["key_taps_rechecked_after_settings"] = taps.access == .waiting
@@ -249,7 +280,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         var reviews = 0
         func pad(keyboardOn: Bool) {
             defaults.removePersistentDomain(forName: suite)
-            defaults.set(true, forKey: "neptype.keyboardSetupPresented.v1")
+            defaults.set(true, forKey: "neptype.keyboardSetupPresented.v2")
             let setup = KeyboardSetup(defaults: defaults, activeModes: { 2 })
             if keyboardOn { setup.markOn(); setup.markDone() }
             setup.registerOpen()
@@ -320,6 +351,64 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         }
     }
     /// Resume and survey limits, detection baselines and the survey sheet.
+    /// The simulator's own keyboards must not decide what the host sees.
+    func quietSetup(_ defaults: UserDefaults) -> KeyboardSetup {
+        KeyboardSetup(defaults: defaults, activeModes: { 2 })
+    }
+
+    /// With NepType off and the keyboard count unchanged, the first-launch guide starts
+    /// on turning it on and stays there when the app comes back to the front.
+    func checkKeyboardOnBeforeFirstLaunch() {
+        let suite = "app.neptype.containerhost.preon", defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let off = KeyboardSetup(defaults: defaults, activeModes: { 3 })
+        off.recordBaseline()
+        let offGuide = KeyboardSetupViewController(setup: off, start: .invite, openSettings: {})
+        checks["first_launch_starts_on_turn_on_page"] = offGuide.stage == .invite && off.state == .notOn
+        offGuide.checkQuietly()
+        checks["first_launch_quiet_check_stays_on_turn_on_page"] = offGuide.stage == .invite && !off.keyboardDetected
+        defaults.removePersistentDomain(forName: suite)
+
+        // Turned on from the Settings app after the app already marked it on.
+        var count = 3
+        let direct = KeyboardSetup(defaults: defaults, activeModes: { count })
+        direct.recordBaseline()
+        let directGuide = KeyboardSetupViewController(setup: direct, start: .invite, openSettings: {})
+        count = 4
+        _ = direct.returnedFromSettings()
+        directGuide.checkQuietly()
+        checks["turned_on_in_settings_moves_to_practice"] = directGuide.stage == .practice && direct.state == .on
+        defaults.removePersistentDomain(forName: suite)
+
+        // Build 17 left "on" with a count taken while NepType was off.
+        let falseOn = KeyboardSetup(defaults: defaults, activeModes: { 3 })
+        falseOn.recordBaseline()
+        defaults.set("on", forKey: "neptype.keyboardSetup.state")
+        defaults.set(3, forKey: "neptype.keyboardSetup.modesWhileOn")
+        falseOn.repairFalseOn()
+        checks["false_on_repaired"] = falseOn.state == .notOn && !falseOn.keyboardDetected
+            && KeyboardSetupViewController(setup: falseOn, openSettings: {}).stage == .invite
+        defaults.set("on", forKey: "neptype.keyboardSetup.state")
+        falseOn.repairFalseOn()
+        checks["false_on_repair_runs_once"] = falseOn.state == .on
+        defaults.removePersistentDomain(forName: suite)
+
+        var real = 3
+        let reallyOn = KeyboardSetup(defaults: defaults, activeModes: { real })
+        reallyOn.recordBaseline()
+        real = 4
+        _ = reallyOn.keyboardDetected
+        reallyOn.repairFalseOn()
+        checks["really_on_found_again_after_repair"] = reallyOn.state == .notOn && reallyOn.keyboardDetected && reallyOn.state == .on
+        defaults.removePersistentDomain(forName: suite)
+
+        let done = KeyboardSetup(defaults: defaults, activeModes: { 3 })
+        done.markDone()
+        done.repairFalseOn()
+        checks["false_on_repair_keeps_done"] = done.state == .done
+        defaults.removePersistentDomain(forName: suite)
+    }
+
     func checkPromptLimits() {
         let suite = "app.neptype.containerhost.prompts", defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
@@ -355,22 +444,36 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         survey.view.frame = CGRect(x: 0, y: 0, width: 320, height: 420)
         survey.view.layoutIfNeeded()
         let options = descendants(survey.view).compactMap { $0 as? UIButton }.filter { $0.accessibilityIdentifier?.hasPrefix("acquisition-") == true && $0.accessibilityIdentifier != "acquisition-skip" }
-        checks["survey_eight_options"] = options.count == 8 && options.allSatisfy { $0.bounds.height >= 44 && $0.bounds.width >= 100 }
+        checks["survey_nine_options"] = options.count == 9 && options.contains { $0.accessibilityIdentifier == "acquisition-x" } && options.allSatisfy { $0.bounds.height >= 44 && $0.bounds.width >= 100 }
         checks["survey_skippable"] = descendants(survey.view).contains { $0.accessibilityIdentifier == "acquisition-skip" }
         checks["survey_english_only"] = !descendants(survey.view).compactMap { ($0 as? UILabel)?.text }.contains { $0.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) } }
         options.first { $0.accessibilityIdentifier == "acquisition-tiktok" }?.sendActions(for: .touchUpInside)
         checks["survey_sends_enum"] = answers == [.tiktok]
     }
     func checkDismissal(_ all: [UIView]) {
-        let done = all.first { $0.accessibilityIdentifier == "keyboard-setup-done" } as! UIButton
-        done.sendActions(for: .touchUpInside)
+        // No close button and no swipe: Later is the way out of the first page.
+        checks["setup_later_is_the_only_way_out"] = !all.contains { $0.accessibilityIdentifier == "keyboard-setup-done" }
+        let later = all.first { $0.accessibilityIdentifier == "keyboard-setup-later" } as! UIButton
+        later.sendActions(for: .touchUpInside)
         waitFor("setup_can_be_dismissed", { self.controller.presentedViewController == nil }) {
-            self.controller = WelcomeViewController(setupDefaults: self.setupDefaults, openPrompts: false)
+            self.controller = WelcomeViewController(setupDefaults: self.setupDefaults, keyboardSetup: self.quietSetup(self.setupDefaults), openPrompts: false)
             self.window?.rootViewController = self.controller
             self.waitFor("initial_local_conversion", { self.field("nepali-output")?.text == "" && true }) {
                 self.controller.viewDidAppear(false)
                 self.checks["setup_only_once_across_controllers"] = self.controller.presentedViewController == nil
-                self.checks["setup_banner_gone_after_closing"] = self.view("keyboard-setup-banner")?.isHidden == true
+                self.checks["setup_banner_kept_after_closing"] = self.view("keyboard-setup-banner")?.isHidden == false
+                let padRoot = self.controller.view!
+                padRoot.layoutIfNeeded()
+                if let link = self.button("keyboard-setup-link"), let roman = self.field("roman-input"), let stack = self.view("document-stack") {
+                    let linkFrame = link.convert(link.bounds, to: padRoot)
+                    let romanFrame = roman.convert(roman.bounds, to: padRoot)
+                    self.checks["setup_button_above_roman_box"] = link.isDescendant(of: stack) && linkFrame.maxY <= romanFrame.minY
+                        && romanFrame.minY - linkFrame.maxY < 60 && abs(linkFrame.midX - romanFrame.midX) < 1
+                    self.checks["setup_button_small_with_full_touch_area"] = linkFrame.height >= 44 && linkFrame.height < 50
+                        && link.configuration?.background.backgroundInsets.top == 7
+                } else {
+                    self.checks["setup_button_above_roman_box"] = false
+                }
                 self.button("typing-help")?.sendActions(for: .touchUpInside)
                 self.waitFor("settings_open_for_setup", { self.controller.presentedViewController?.viewIfLoaded?.window != nil }) {
                 let help = self.controller.presentedViewController!
@@ -410,8 +513,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         field("roman-input")?.resignFirstResponder()
         checks["graphite_dark_appearance"] = controller.overrideUserInterfaceStyle == .dark && root.backgroundColor == UIColor(white: 30/255, alpha: 1)
         checks["separate_source_and_result"] = field("roman-input")?.isEditable == true && field("nepali-output")?.isEditable == false
-        checks["copy_share_labelled"] = button("copy-output")?.accessibilityLabel == "Copy text" && button("copy-output")?.configuration?.title == "Copy"
-            && button("share-output")?.accessibilityLabel == "Share output" && button("share-output")?.configuration?.title == "Share"
+        // Icon-only: no visible title, but each keeps its VoiceOver label.
+        checks["copy_share_labelled"] = button("copy-output")?.accessibilityLabel == "Copy text" && button("copy-output")?.configuration?.title == nil
+            && button("share-output")?.accessibilityLabel == "Share output" && button("share-output")?.configuration?.title == nil
         let labels = descendants(root).compactMap { ($0 as? UILabel)?.text }
         checks["removed_decorative_copy"] = !labels.contains { $0.contains("Suggestions for") || $0.contains("little space") || $0.contains("always preserved") || $0.contains("Try example") }
         write("👋 ma pani")
@@ -424,11 +528,11 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             root.layoutIfNeeded()
             self.checks["candidate_touch_target"] = candidate.bounds.width >= 44 && candidate.bounds.height >= 44
             candidate.sendActions(for: .touchUpInside)
-            self.waitFor("candidate_updates_result", { self.field("nepali-output")?.text == "👋 म पानी" }) {
-                self.checks["candidate_preserves_original"] = self.field("roman-input")?.text == "👋 ma pani"
+            self.waitFor("candidate_updates_result", { self.field("nepali-output")?.text == "👋 म पानी " }) {
+                self.checks["candidate_preserves_original"] = self.field("roman-input")?.text == "👋 ma pani "
                 self.button("copy-output")?.sendActions(for: .touchUpInside)
-                self.checks["copy_output"] = UIPasteboard.general.string == "👋 म पानी"
-                self.checks["copy_feedback"] = self.button("copy-output")?.accessibilityValue == "Copied" && self.button("copy-output")?.configuration?.title == "Copied"
+                self.checks["copy_output"] = UIPasteboard.general.string == "👋 म पानी "
+                self.checks["copy_feedback"] = self.button("copy-output")?.accessibilityValue == "Copied"
                 self.checks["copy_prompt_waits_for_second_copy"] = self.view("copy-prompt") == nil
                 self.button("copy-output")?.sendActions(for: .touchUpInside)
                 self.controller.view.layoutIfNeeded()
@@ -452,7 +556,24 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             self.button("clear")?.sendActions(for: .touchUpInside)
             self.waitFor("clear_updates_both_fields", { self.field("roman-input")?.text.isEmpty == true && self.field("nepali-output")?.text.isEmpty == true }) {
                 self.checks["empty_copy_disabled"] = self.button("copy-output")?.isEnabled == false
-                self.checkLayoutAndHelp()
+                let romanHint = self.field("roman-input")?.subviews.compactMap { $0 as? UILabel }.first
+                let hint = self.view("nepali-output-hint") as? UILabel
+                self.checks["roman_placeholder_example"] = romanHint?.text == "aba nepalima message lekhna sajilo bhayo" && romanHint?.isHidden == false
+                self.waitFor("output_placeholder_all_nepali", { hint?.text == "अब नेपालीमा म्यासेज लेख्न सजिलो भयो" && hint?.isHidden == false }) {
+                    mode.selectedSegmentIndex = 0
+                    mode.sendActions(for: .valueChanged)
+                    self.waitFor("output_placeholder_follows_mode", { hint?.text == "अब नेपालीमा message लेख्न सजिलो भयो" }) {
+                        self.write("ma")
+                        self.waitFor("output_placeholder_hidden_while_typing", { hint?.isHidden == true && self.field("nepali-output")?.text == "म" }) {
+                            self.button("clear")?.sendActions(for: .touchUpInside)
+                            mode.selectedSegmentIndex = 1
+                            mode.sendActions(for: .valueChanged)
+                            self.waitFor("output_placeholder_back_after_clear", { hint?.isHidden == false && hint?.text == "अब नेपालीमा म्यासेज लेख्न सजिलो भयो" }) {
+                                self.checkLayoutAndHelp()
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -486,10 +607,14 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 let copyFrame = copy.convert(copy.bounds, to: root), clearFrame = clear.convert(clear.bounds, to: root)
                 let copyHeaderFrame = copyHeader.convert(copyHeader.bounds, to: root), clearHeaderFrame = clearHeader.convert(clearHeader.bounds, to: root)
                 checks["copy_aligned_" + tag] = abs(copyFrame.midY - copyHeaderFrame.midY) <= 1 && abs(copyFrame.maxX - clearFrame.maxX) <= 1 && abs(clearFrame.midY - clearHeaderFrame.midY) <= 1
-                // Labelled buttons: at least 44 pt tall, wider than the old icon, and fully inside the panel.
+                // Icon buttons: 44 pt tall, close together, fully inside the panel, and a tap on
+                // either side of the middle of their overlap reaches the nearer one.
                 let shareFrame = share.convert(share.bounds, to: root)
-                checks["copy_share_prominent_" + tag] = copyFrame.height >= 44 && shareFrame.height >= 44 && copyFrame.width > 60 && shareFrame.width > 60
-                    && shareFrame.maxX <= copyFrame.minX + 1 && shareFrame.minX >= copyHeaderFrame.minX
+                let gap = copyFrame.midX - shareFrame.midX, middle = (shareFrame.maxX + copyFrame.minX) / 2
+                checks["copy_share_icons_" + tag] = copyFrame.height >= 44 && shareFrame.height >= 44 && copyFrame.width >= 44 && shareFrame.width >= 44
+                    && gap >= 22 && gap <= 30 && shareFrame.minX >= copyHeaderFrame.minX
+                func takes(_ button: UIView, _ x: CGFloat) -> Bool { button.point(inside: button.convert(CGPoint(x: x, y: copyFrame.midY), from: root), with: nil) }
+                checks["copy_share_split_overlap_" + tag] = takes(share, middle - 2) && !takes(copy, middle - 2) && takes(copy, middle + 2) && !takes(share, middle + 2)
             }
         }
         controller.additionalSafeAreaInsets = .zero
@@ -506,10 +631,12 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             let feedbackRows = ["rate-neptype", "report-problem"].compactMap { id in all.first { $0.accessibilityIdentifier == id } as? UIButton }
             self.checks["feedback_rows_in_settings"] = feedbackRows.map(\.accessibilityLabel) == ["Rate NepType", "Report a typing problem"]
                 && feedbackRows.allSatisfy { $0.bounds.height >= 44 && $0.bounds.width > 200 }
-            self.checks["privacy_and_limits_retained"] = labels.contains { $0.contains("works offline") && $0.contains("does not need Full Access") }
+            self.checks["keyboard_status_in_settings"] = all.contains { $0.accessibilityIdentifier == "keyboard-status-card" }
+            self.checks["settings_trimmed"] = !all.contains { $0 is UISlider }
+                && !labels.contains { $0.contains("PostHog") || $0.contains("saved locally") || $0.hasPrefix("Space or Return") }
             let analytics = all.compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "usage-analytics" }
             self.checks["analytics_control_available"] = analytics?.accessibilityLabel == "Share anonymous usage analytics"
-            self.checks["analytics_text_privacy"] = labels.contains { $0.contains("typed text, suggestions, and clipboard contents are never sent") }
+            self.checks["analytics_text_privacy"] = labels.contains { $0 == "What you type never leaves your phone, even with this on." }
             if let analytics {
                 let original = analytics.isOn
                 analytics.isOn = false; analytics.sendActions(for: .valueChanged)
@@ -517,13 +644,6 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 analytics.isOn = original; analytics.sendActions(for: .valueChanged)
                 self.checks["analytics_preference_restored"] = AppAnalytics.shared.isEnabled == original
             }
-            let settings = all.compactMap { $0 as? UIButton }.first { $0.currentTitle == "Open NepType settings" }
-            self.checks["settings_only_on_tap"] = settings?.actions(forTarget: self.controller, forControlEvent: .touchUpInside)?.isEmpty == false
-            let slider = all.compactMap { $0 as? UISlider }.first
-            self.checks["text_size_scope"] = slider?.accessibilityHint?.contains("typing pad only") == true
-            slider?.value = 26; slider?.sendActions(for: .valueChanged)
-            self.checks["text_size_changes_both_panes"] = self.field("roman-input")?.font?.pointSize == 26 && self.field("nepali-output")?.font?.pointSize == 32
-            slider?.value = 18; slider?.sendActions(for: .valueChanged)
             help.dismiss(animated: false) {
                 let mode = self.descendants(self.controller.view).first { $0.accessibilityIdentifier == "language-switch" } as! UISegmentedControl
                 mode.selectedSegmentIndex = 0; mode.sendActions(for: .valueChanged)
@@ -581,16 +701,46 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                     let before = requests.count
                     await empty.submit()
                     self.checks["empty_report_not_sent"] = !empty.canSend && requests.count == before
-                    // Reports handed over by the keyboard: kept until received, one at a time.
-                    var answers = [404], left = ["1", "2", "3"]
-                    let waiting = left.map { (id: $0, report: ["kind": "word", "typed": "word" + $0]) }
-                    func send() async { await WordReportModel.sendWaiting(waiting.filter { left.contains($0.id) }, remove: { id in left.removeAll { $0 == id } }) { requests.append($0); return answers.removeFirst() } }
-                    await send()
-                    self.checks["keyboard_reports_wait_when_not_received"] = left.count == 3 && answers.isEmpty
-                    answers = [200, 400, 500]; await send()
-                    self.checks["keyboard_reports_leave_once_received"] = left == ["3"] && sent() == ["kind": "word", "typed": "word3"]
                     self.checks["keyboard_reports_need_shared_storage"] = !ReportMailbox(group: nil).add(["typed": "jharna"]) && ReportMailbox(group: nil).waiting().isEmpty
-                    form.dismiss(animated: false) { self.checkSoftwareKeyboard() }
+                    form.dismiss(animated: false) { self.checkSavedReport() }
+                }
+            }
+        }
+    }
+    /// A report saved in the keyboard opens once in the form, filled in. Nothing is sent: only
+    /// the form's Send button sends, and the suggestions are never part of the report.
+    func checkSavedReport() {
+        let original = controller!
+        var saved = [(id: "1", report: ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": "झर्न",
+                                        "choices": "झर्न\nझरना\nझर्ना\nझरन", "expected": "झर्ना", "version": "1.0"]),
+                     (id: "2", report: ["kind": "word", "typed": "sathi", "gave": "साथी", "comment": "None of the suggestions"])]
+        controller = WelcomeViewController(setupDefaults: setupDefaults, keyboardSetup: quietSetup(setupDefaults), openPrompts: false,
+                                           savedReports: { saved }, removeSavedReport: { id in saved.removeAll { $0.id == id } })
+        window?.rootViewController = controller
+        waitFor("saved_report_pad_ready", { self.controller.viewIfLoaded?.window != nil }) {
+            self.controller.openSavedReport()
+            self.waitFor("saved_report_opens_form", { (self.controller.presentedViewController as? UIHostingController<WordReportForm>)?.viewIfLoaded?.window != nil }) {
+                let form = self.controller.presentedViewController as! UIHostingController<WordReportForm>
+                let model = form.rootView.model
+                self.checks["saved_report_has_the_words"] = model.typed == "jharna" && model.gave == "झर्न" && model.report.mode == "mixed"
+                self.checks["saved_report_has_the_choices"] = model.choices == ["झरना", "झर्ना", "झरन"] && model.expected == "झर्ना" && !model.typesExpected
+                self.checks["saved_report_opens_once"] = saved.map { $0.id } == ["2"]
+                self.checks["saved_report_waits_for_send"] = model.stage == .editing
+                self.checks["saved_report_sends_no_choices"] = Set(model.body.keys) == ["kind", "platform", "version", "mode", "typed", "gave", "expected"]
+                self.controller.openSavedReport()
+                self.checks["one_saved_report_at_a_time"] = saved.count == 1
+                let none = WordReportModel(saved: saved[0].report)
+                self.checks["saved_none_of_these_asks_for_the_word"] = none.typesExpected && none.expected.isEmpty && none.comment.isEmpty
+                let typed = WordReportModel(saved: ["typed": "jharna", "gave": "झर्न", "expected": "झर्नाहरू"])
+                self.checks["saved_word_outside_choices_is_typed"] = typed.typesExpected && typed.expected == "झर्नाहरू"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    let picture = UIGraphicsImageRenderer(size: form.view.bounds.size).image { _ in form.view.drawHierarchy(in: form.view.bounds, afterScreenUpdates: true) }
+                    try? picture.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-saved-report.png"))
+                    form.dismiss(animated: false) {
+                        self.controller = original
+                        self.window?.rootViewController = original
+                        self.checkSoftwareKeyboard()
+                    }
                 }
             }
         }
@@ -611,6 +761,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 self.checks["live_suggestions_touch_keyboard_edge"] = abs(dockFrame.maxY - root.keyboardLayoutGuide.layoutFrame.minY) < 1
                 self.checks["live_document_above_keyboard"] = documentFrame.maxY <= dockFrame.minY
                 self.checks["live_document_centered"] = abs(documentFrame.midY - workspaceFrame.midY) < 1
+                self.checks["setup_banner_hidden_while_typing"] = self.view("keyboard-setup-banner")?.isHidden == true
                 self.finish()
             }
         }
@@ -627,7 +778,12 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let payload: [String: Any] = ["checks": checks, "passed": checks.values.allSatisfy { $0 }, "note": "Standalone simulator typing pad; no keyboard extension enabled"]
         if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: temp.appendingPathComponent("neptype-container-check.json"))
-            print(String(data: data, encoding: .utf8)!)
+        }
+        // The runner reads the file. The console gets one short line: printing every check
+        // blocked here once the list grew, and the app never reached its exit.
+        do {
+            let failed = checks.filter { !$0.value }.keys.sorted()
+            print("\(checks.count - failed.count) of \(checks.count) checks passed" + (failed.isEmpty ? "" : "; failed: " + failed.joined(separator: ", ")))
         }
         fflush(stdout)
         // Leave the live keyboard on screen briefly for the runner's full-display capture.

@@ -177,6 +177,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     /// ⌘1–⌘9: at most eight alternatives plus the original word per page.
     static let maxCandidatesPerPage = 9
     var candidateGeneration = 0
+    /// Typing shows its letter first; the preview and suggestions are worked out on `padQueue`.
+    static let padQueue = DispatchQueue(label: "app.neptype.pad.render", qos: .userInteractive)
+    var padRequest = 0
+    var padRunning = false
+    /// An edit is not in the preview and suggestions yet.
+    var padWaiting = false
+    /// Self-checks read the result of an edit at once.
+    var padUpdatesAtOnce = false
     var status: NSTextField!
     var copyButton: CopyIconButton!
     var shareButton: NSButton?
@@ -210,6 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let testRun = ["--smoke-test", "--shortcut-test", "--benchmark-startup"].contains { CommandLine.arguments.contains($0) }
+        padUpdatesAtOnce = testRun
         // Opened by macOS at sign-in: stay in the menu bar, no window or Dock icon.
         let quietStart = !testRun && LoginItem.launchedAtLogin
         if quietStart { NSApp.setActivationPolicy(.accessory) }
@@ -243,7 +252,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
         if let index = CommandLine.arguments.firstIndex(of: "--smoke-test"), CommandLine.arguments.count > index + 1 {
             let destination = CommandLine.arguments[index + 1]
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.smokeTest(destination: destination) }
+            // A timer, not the main queue: the preview arrives on that queue while a check waits.
+            Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { _ in MainActor.assumeIsolated { self.smokeTest(destination: destination) } }
         }
         if let index = CommandLine.arguments.firstIndex(of: "--shortcut-test"), CommandLine.arguments.count > index + 1 {
             let destination = CommandLine.arguments[index + 1]
@@ -930,7 +940,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let steps = selected
             ? ["You can type Roman Nepali in any app now.", "Switch keyboards from the input menu in the menu bar, or press Control-Space or the Globe key."]
             : ["Choose NepType Nepali from the input menu in the menu bar.", "Switch keyboards any time with Control-Space or the Globe key."]
-        ready.accessoryView = instructionList(steps, note: "Tab cycles spellings, Space commits, Esc keeps the Roman word. Option-Z switches Nepali/English.")
+        ready.accessoryView = instructionList(steps, note: "Tab cycles spellings, Space commits, Esc keeps the Roman word. Option-Z turns English on and off; Option-Shift-Z switches Nepali + EN and All Nepali.")
         ready.addButton(withTitle: "Done")
         return ready
     }
@@ -973,10 +983,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         applyPadFonts()
         selectedOutputSource = nil
         suppressCandidateSuggestions = false
-        composer.setSource(input.string)
+        let caret = composer.setSource(input.string, caret: input.selectedRange().location)
+        showRewrittenPadText(caret)
         status.stringValue = "Local & offline"
+        refreshLater()
+        if padUpdatesAtOnce { finishPad() }
+    }
+
+    /// Works out the preview and suggestions off the main thread, so a key never waits for them.
+    /// One runs at a time; edits made meanwhile are then taken together.
+    func refreshLater() {
+        padRequest &+= 1
+        padWaiting = true
+        guard !padRunning else { return }
+        padRunning = true
+        if composer.nepaliDigits != nepaliDigits { composer.setNepaliDigits(nepaliDigits) }
+        let request = padRequest, snapshot = composer.detached(), source = input.string, caret = input.selectedRange().location
+        Self.padQueue.async { [weak self] in
+            let view = PadView(snapshot, source: source, caret: caret)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.padReady(view, request: request) } }
+        }
+    }
+
+    func padReady(_ view: PadView, request: Int) {
+        padRunning = false
+        guard padWaiting else { return }
+        if request == padRequest {
+            refresh(syncInput: false, prepared: view)
+            scrollOutputToInputCaret()
+            return
+        }
+        // More was typed. The preview still moves along; the suggestions wait for the last edit.
+        refreshing = true
+        output.string = view.rendered.text
+        output.mappedWords = view.rendered.words
+        applyPadFonts()
+        refreshing = false
+        refreshLater()
+    }
+
+    /// Brings the preview and suggestions up to date now, before anything acts on them.
+    func finishPad() {
+        guard padWaiting else { return }
         refresh(syncInput: false)
         scrollOutputToInputCaret()
+    }
+
+    /// The engine rewrites the text when a mark takes the place of a chosen word's
+    /// space; the editor then shows its text, with the caret the engine gives.
+    func showRewrittenPadText(_ caret: Int?) {
+        guard composer.state.source != input.string else { return }
+        refreshing = true
+        input.string = composer.state.source
+        let at = caret ?? input.selectedRange().location
+        input.setSelectedRange(NSRange(location: min(at, (input.string as NSString).length), length: 0))
+        refreshing = false
     }
 
     /// Follow edits without moving the output selection or taking keyboard focus.
@@ -1004,7 +1065,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         if notification.object as? NSTextView === input {
             selectedOutputSource = nil
             suppressCandidateSuggestions = false
-            refreshCandidates()
+            // AppKit moves the caret before it reports the edit; textDidChange follows.
+            guard composer.state.source == input.string else { return }
+            if padWaiting { refreshLater() } else { refreshCandidates() }
         } else if notification.object as? NSTextView === output, window.firstResponder === output {
             let selection = output.selectedRange()
             let mapped = output.mappedWords.first {
@@ -1034,7 +1097,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         window.makeFirstResponder(output)
     }
 
-    func refresh(syncInput: Bool) {
+    /// `prepared` is what `padQueue` worked out for the text and caret as they are now.
+    func refresh(syncInput: Bool, prepared: PadView? = nil) {
+        padRequest &+= 1
+        padWaiting = false
         refreshing = true
         if syncInput {
             let oldCaret = input.selectedRange().location
@@ -1046,7 +1112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         settingsDigits?.state = nepaliDigits ? .on : .off
         settingsDigits?.isEnabled = composer.state.language == .allNepali
         for item in digitsMenuItems { item.state = nepaliDigits ? .on : .off }
-        let rendered = composer.renderedText
+        let rendered = prepared?.rendered ?? composer.renderedText
         if modePersistence != nil {
             draftSave?.cancel()
             let snapshot = composer.state, store = experience
@@ -1074,15 +1140,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         copyButton.isEnabled = !rendered.text.isEmpty
         shareButton?.isEnabled = !rendered.text.isEmpty
         refreshing = false
-        refreshCandidates()
+        refreshCandidates(prepared)
     }
 
-    func refreshCandidates() {
+    func refreshCandidates(_ prepared: PadView? = nil) {
         candidateGeneration &+= 1
         for view in candidateRow.arrangedSubviews { candidateRow.removeArrangedSubview(view); view.removeFromSuperview() }
-        active = composer.engine.activeToken(in: input.string, caret: input.selectedRange().location)
+        active = prepared.map(\.active) ?? composer.engine.activeToken(in: input.string, caret: input.selectedRange().location)
         choices = []
-        guard !suppressCandidateSuggestions, composer.state.language != .english, let word = active else {
+        guard !suppressCandidateSuggestions, composer.state.language != .english, let word = active,
+              let found = prepared?.suggestions ?? PadSuggestions(composer, source: input.string, word: word) else {
             candidatePageWord = nil; candidatePage = 0; candidateFirstIndex = 0
             candidateTitles = []; candidatePageStarts = [0]
             candidatePageLabel.stringValue = ""
@@ -1094,16 +1161,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             return
         }
         if candidatePageWord != word { candidatePageWord = word; candidatePage = 0; candidateFirstIndex = 0 }
-        let context = composer.engine.contextChoices(in: input.string, language: composer.state.language).first { $0.token == word }
+        let context = found.context
         let uncertain = context?.uncertain == true && composer.state.overrides[word.range.location] == nil
         candidateTitle.stringValue = (uncertain ? "UNSURE — CHOOSE FOR “" : "SUGGESTIONS FOR “") + word.text.uppercased() + "”"
         candidateRow.setAccessibilityHelp(candidateTitle.stringValue)
         candidateRow.toolTip = candidateTitle.stringValue
-        let all = composer.orderedCandidates(context.map { composer.engine.contextualCandidates(for: $0) } ?? composer.engine.candidates(for: word.text), for: word.text)
+        let all = found.all
         let alternatives = all.filter { $0 != word.text }
-        let experimental = Set(composer.engine.typoCandidates(for: word.text))
-        let aksharantar = Set(composer.engine.dictionaryCandidates(for: word.text))
-        let automaticAksharantar = composer.engine.usesAksharantarAsDefault(for: word.text) && context?.preferred == composer.engine.candidates(for: word.text).first
+        let experimental = found.experimental, aksharantar = found.aksharantar, automaticAksharantar = found.automaticAksharantar
         func marker(_ choice: String, first: Bool) -> String {
             aksharantar.contains(choice) || (first && automaticAksharantar) ? " †" : (experimental.contains(choice) && choice != word.text ? " ·" : "")
         }
@@ -1185,10 +1250,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     @objc func previousCandidates(_ sender: Any?) {
+        finishPad()
         guard candidatePrevious.isEnabled, candidatePage > 0 else { return }
         candidateFirstIndex = candidatePageStarts[candidatePage - 1]; refreshCandidates()
     }
     @objc func nextCandidates(_ sender: Any?) {
+        finishPad()
         guard candidateNext.isEnabled, candidatePage + 1 < candidatePageStarts.count else { return }
         candidateFirstIndex = candidatePageStarts[candidatePage + 1]; refreshCandidates()
     }
@@ -1207,6 +1274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func canChooseCandidate(at index: Int) -> Bool {
+        finishPad()
         guard !suppressCandidateSuggestions, composer.state.language != .english,
               !input.hasMarkedText(), !output.hasMarkedText(), let word = active,
               choices.indices.contains(index), composer.state.source == input.string,
@@ -1230,20 +1298,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func chooseCandidate(at index: Int) {
         guard canChooseCandidate(at: index), let word = active else { return }
         let chosen = choices[index]
-        composer.choose(chosen, for: word)
+        let caret = composer.choose(chosen, for: word, caret: input.selectedRange().location)
         if modePersistence != nil {
             experience.remember(word.text, value: chosen, candidates: composer.engine.candidates(for: word.text))
             composer.setPreferredSpellings(experience.spellings)
         }
-        refresh(syncInput: false)
+        refresh(syncInput: true)
+        if let caret { input.setSelectedRange(NSRange(location: min(caret, (input.string as NSString).length), length: 0)) }
         status.stringValue = "Chosen: \(chosen) · ⌘Z to undo"
         window.makeFirstResponder(selectedOutputSource == nil ? input : output)
     }
 
     @objc func keepOriginalWord(_ sender: Any?) {
+        finishPad()
         guard !suppressCandidateSuggestions, let word = active, composer.state.language != .english else { return }
-        composer.choose(word.text, for: word)
-        refresh(syncInput: false)
+        let caret = composer.choose(word.text, for: word, caret: input.selectedRange().location)
+        refresh(syncInput: true)
+        if let caret { input.setSelectedRange(NSRange(location: min(caret, (input.string as NSString).length), length: 0)) }
         status.stringValue = "Original kept: \(word.text) · ⌘Z to undo"
         window.makeFirstResponder(input)
     }
@@ -1280,6 +1351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     /// The word whose suggestions are shown, as the form should receive it.
     func wordToReport() -> WordReport {
+        finishPad()
         guard let active, let shown = output.mappedWords.first(where: { $0.source == active }) else { return WordReport() }
         return WordReport(typed: active.text, gave: (output.string as NSString).substring(with: shown.outputRange), choices: choices,
                           sentence: WordReport.sentence(in: output.string, around: shown.outputRange))
@@ -1465,18 +1537,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         input.setSelectedRange(NSRange(location: (input.string as NSString).length, length: 0))
         textDidChange(Notification(name: NSText.didChangeNotification, object: input))
         if let second = candidateRow.arrangedSubviews.dropFirst().first as? NSButton { second.performClick(nil) }
-        check("candidate_button", output.string == "👋 म पानी")
+        check("candidate_button", output.string == "👋 म पानी " && input.string == "👋 ma pani " && input.selectedRange().location == 11)
         undoAction(nil)
-        check("undo_candidate", output.string == "👋 म पनि")
+        check("undo_candidate", output.string == "👋 म पनि" && input.string == "👋 ma pani")
         redoAction(nil)
-        check("redo_candidate", output.string == "👋 म पानी")
+        check("redo_candidate", output.string == "👋 म पानी " && input.string == "👋 ma pani ")
         if let selectedButton = candidateRow.arrangedSubviews.first(where: { ($0 as? NSButton)?.accessibilityValue() as? String == "Selected" }) as? NSButton {
             check("candidate_accessibility_state", selectedButton.accessibilityLabel()?.contains("पानी") == true)
         } else { check("candidate_accessibility_state", false) }
         keepOriginalWord(nil)
-        check("keep_original_word", output.string == "👋 म pani")
+        // The kept word reuses the space the pick wrote instead of doubling it.
+        check("keep_original_word", output.string == "👋 म pani " && input.string == "👋 ma pani ")
         undoAction(nil)
-        check("undo_keep_original_word", output.string == "👋 म पानी")
+        check("undo_keep_original_word", output.string == "👋 म पानी ")
         // Save and restore the clipboard while verifying our own copy action.
         let saved = NSPasteboard.general.pasteboardItems?.map { item in item.types.compactMap { type in item.data(forType: type).map { (type, $0) } } } ?? []
         if let hover = NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) {
@@ -1486,10 +1559,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             check("copy_hover_clears", (copyButton.layer?.backgroundColor?.alpha ?? 0) == 0)
         } else { check("copy_hover_feedback", false); check("copy_hover_clears", false) }
         copyOriginal(nil)
-        check("copy_input", NSPasteboard.general.string(forType: .string) == "👋 ma pani")
+        check("copy_input", NSPasteboard.general.string(forType: .string) == "👋 ma pani ")
         check("copy_input_feedback", status.stringValue == "Original copied")
         copyButton.performClick(nil)
-        check("copy_output", NSPasteboard.general.string(forType: .string) == "👋 म पानी")
+        check("copy_output", NSPasteboard.general.string(forType: .string) == "👋 म पानी ")
         check("copy_output_feedback", copyButton.feedbackLabel?.isHidden == false && copyButton.accessibilityValue() as? String == "Copied")
         NSPasteboard.general.clearContents()
         let restored = saved.map { pairs in let item = NSPasteboardItem(); for (type, data) in pairs { item.setData(data, forType: type) }; return item }
@@ -1498,7 +1571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         check("clear", output.string.isEmpty && input.string.isEmpty)
         check("copy_disabled_after_clear", !copyButton.isEnabled)
         undoAction(nil)
-        check("undo_clear", output.string == "👋 म पानी")
+        check("undo_clear", output.string == "👋 म पानी " && input.string == "👋 ma pani ")
         check("copy_reenabled_after_undo", copyButton.isEnabled)
         input.string = "ma pani"
         input.setSelectedRange(NSRange(location: (input.string as NSString).length, length: 0))
@@ -1532,7 +1605,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             let spelling = choices[index]
             check("generated_candidate_marked", button.title.contains("·"))
             button.performClick(nil)
-            check("generated_candidate_selection", output.string == spelling)
+            check("generated_candidate_selection", output.string == spelling + " ")
             undoAction(nil)
             check("generated_candidate_undo", output.string == originalPreview)
         } else {
@@ -1548,7 +1621,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         if let index = choices.firstIndex(of: "भइसकेको"), let button = candidateRow.arrangedSubviews[index] as? NSButton {
             check("aksharantar_candidate_marked", button.title.contains("†"))
             button.performClick(nil)
-            check("aksharantar_candidate_selection", output.string == "भइसकेको")
+            check("aksharantar_candidate_selection", output.string == "भइसकेको ")
             undoAction(nil)
             check("aksharantar_candidate_undo", output.string == oldPreview)
         } else {
@@ -1749,7 +1822,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             samples.sort()
             return ["p50_ms": samples[15], "p95_ms": samples[28], "p99_ms": samples[29], "samples": Double(samples.count)]
         }
-        let editPerformance = ["short_9_words": editTimings(words: 9), "long_99_words": editTimings(words: 99)]
+        var editPerformance = ["short_9_words": editTimings(words: 9), "long_99_words": editTimings(words: 99)]
+        // As people type: the key does not wait for the preview, which follows on its own.
+        func settle() { let end = Date().addingTimeInterval(5); while padWaiting || padRunning, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) } }
+        padUpdatesAtOnce = false
+        editPerformance["short_9_words_typing"] = editTimings(words: 9); settle()
+        editPerformance["long_99_words_typing"] = editTimings(words: 99); settle()
+        input.string = ""; textDidChange(Notification(name: NSText.didChangeNotification, object: input)); settle()
+        for letter in "mero ghar kathmandu ma chha" { input.insertText(String(letter), replacementRange: input.selectedRange()) }
+        check("fast_typing_does_not_wait", input.string == "mero ghar kathmandu ma chha" && padWaiting)
+        settle()
+        check("preview_follows_fast_typing", output.string == "मेरो घर काठमाडौं मा छ" && active?.text == "chha" && choices.last == "chha")
+        input.insertText(" pani", replacementRange: input.selectedRange())
+        let quickChoice = canChooseCandidate(at: 1) ? choices[1] : "none"
+        chooseCandidate(at: 1)
+        check("choice_right_after_typing_is_for_that_word", quickChoice == "पानी" && input.string == "mero ghar kathmandu ma chha pani " && output.string.hasSuffix(" पानी "))
+        settle()
+        check("late_preview_keeps_the_choice", output.string.hasSuffix(" पानी "))
+        input.insertText("ghar", replacementRange: input.selectedRange()); undoAction(nil); settle()
+        check("undo_right_after_typing", output.string == composer.output && input.string == composer.state.source)
+        padUpdatesAtOnce = true
         input.string = "namaste! ma office janchu.\nbholi meeting pachi bhetau."
         textDidChange(Notification(name: NSText.didChangeNotification, object: input))
         status.stringValue = "Local & offline"

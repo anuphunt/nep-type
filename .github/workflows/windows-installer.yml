@@ -22,7 +22,8 @@ env:
 jobs:
   package:
     runs-on: windows-2022
-    timeout-minutes: 25
+    # Two more engine builds (shipped 64-bit and 32-bit) and the 32-bit keyboard.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -35,23 +36,56 @@ jobs:
       - run: python scripts/engine-data.py check
       - run: cargo test --locked --profile ci-test --manifest-path engine/Cargo.toml
       - run: cargo build --locked --release --manifest-path engine/Cargo.toml
-      - run: python shared/tests/native_release_dictionary.py engine/target/x86_64-pc-windows-msvc/release/neptype_engine.dll
-      - run: python shared/tests/windows_pad_regression.py engine/target/x86_64-pc-windows-msvc/release/neptype_engine.dll
+      # The shipped engines map one neptype.pack instead of each embedding it: a 64-bit
+      # one for the pad and the 64-bit keyboard, and a 32-bit one for the 32-bit keyboard
+      # that 32-bit apps such as 32-bit Word load.
+      - name: Build the shipped 64-bit and 32-bit engines
+        shell: pwsh
+        run: |
+          rustup target add i686-pc-windows-msvc
+          cargo build --locked --release --lib --features external-pack --manifest-path engine/Cargo.toml --target-dir engine/target/shipped
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release --lib --features external-pack --target i686-pc-windows-msvc --manifest-path engine/Cargo.toml --target-dir engine/target/shipped
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Both engines map the pack by path
+        shell: pwsh
+        run: |
+          cargo test --locked --profile ci-test --features external-pack --test external_pack_file --manifest-path engine/Cargo.toml --target-dir engine/target/shipped
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked --profile ci-test --features external-pack --test external_pack_file --target i686-pc-windows-msvc --manifest-path engine/Cargo.toml --target-dir engine/target/shipped
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - run: python shared/tests/native_release_dictionary.py engine/target/shipped/x86_64-pc-windows-msvc/release/neptype_engine.dll
+      - run: python shared/tests/windows_pad_regression.py engine/target/shipped/x86_64-pc-windows-msvc/release/neptype_engine.dll
       - run: python shared/tests/product_experience.py
         env:
-          NEPTYPE_ENGINE_LIBRARY: ${{ github.workspace }}/engine/target/x86_64-pc-windows-msvc/release/neptype_engine.dll
+          NEPTYPE_ENGINE_LIBRARY: ${{ github.workspace }}/engine/target/shipped/x86_64-pc-windows-msvc/release/neptype_engine.dll
           NEPTYPE_DICTIONARY_DIR: ${{ github.workspace }}/engine/data
       - run: python portable-core/tests/conformance.py engine/target/x86_64-pc-windows-msvc/release/neptype-conformance.exe
       - run: python portable-core/tests/safety_corpus.py engine/target/x86_64-pc-windows-msvc/release/neptype-conformance.exe
       - name: Fetch pinned WinSparkle for in-app pad updates
         shell: pwsh
         run: ./platforms/windows/installer/fetch-winsparkle.ps1
+      - name: Build the 32-bit keyboard and type through it in a 32-bit process
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory build/rust-windows-x86 -Force | Out-Null
+          Copy-Item engine/target/shipped/i686-pc-windows-msvc/release/neptype_engine.dll build/rust-windows-x86/NepTypeEngine32.dll
+          cmake -S platforms/windows -B build/windows-x86 -A Win32 -DNEPTYPE_KEYBOARD_ONLY=ON "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/rust-windows-x86"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/windows-x86 --config Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The 32-bit engine maps the same pack from beside it.
+          Copy-Item engine/data/neptype.pack build/windows-x86/Release/neptype.pack
+          ./build/windows-x86/Release/NepTypeNativeTsfTests.exe "$pwd/build/windows-x86/Release/NepTypeTsf32.dll"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item build/windows-x86/Release/neptype.pack
       - name: Build pad (with in-app updates), system keyboard, native setup helper and test fixtures
         shell: pwsh
         run: |
           New-Item -ItemType Directory build/rust-windows -Force | Out-Null
-          Copy-Item engine/target/x86_64-pc-windows-msvc/release/neptype_engine.dll build/rust-windows/NepTypeEngine.dll
-          cmake -S platforms/windows -B build/windows -A x64 "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/rust-windows" -DNEPTYPE_ENABLE_UPDATES=ON "-DNEPTYPE_WINSPARKLE_DLL=$pwd/build/winsparkle/WinSparkle.dll"
+          Copy-Item engine/target/shipped/x86_64-pc-windows-msvc/release/neptype_engine.dll build/rust-windows/NepTypeEngine.dll
+          Copy-Item engine/data/neptype.pack build/rust-windows/neptype.pack
+          cmake -S platforms/windows -B build/windows -A x64 "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/rust-windows" "-DNEPTYPE_X86_KEYBOARD_DIR=$pwd/build/windows-x86/Release" -DNEPTYPE_ENABLE_UPDATES=ON "-DNEPTYPE_WINSPARKLE_DLL=$pwd/build/winsparkle/WinSparkle.dll"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build/windows --config Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -61,8 +95,8 @@ jobs:
         shell: pwsh
         run: |
           ./platforms/windows/installer/package.ps1
-          ./platforms/windows/installer/package.ps1 -Version '0.1.7-preview.0' -OutputDirectory "$pwd/build/windows-installer/upgrade-fixture" -TestFixture
-          ./platforms/windows/installer/package.ps1 -Version '0.1.7-preview.2' -OutputDirectory "$pwd/build/windows-installer/rollback-fixture" -TestFixture -TestRollback
+          ./platforms/windows/installer/package.ps1 -Version '0.1.8-preview.0' -OutputDirectory "$pwd/build/windows-installer/upgrade-fixture" -TestFixture
+          ./platforms/windows/installer/package.ps1 -Version '0.1.8-preview.2' -OutputDirectory "$pwd/build/windows-installer/rollback-fixture" -TestFixture -TestRollback
       - name: Verify keyboard registration, rollback, locked upgrade, pad and removal
         shell: pwsh
         run: ./platforms/windows/installer/verify.ps1

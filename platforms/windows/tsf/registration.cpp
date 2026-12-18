@@ -6,6 +6,8 @@
 namespace {
 using namespace neptype::tsf;
 constexpr wchar_t clsid_path[]=L"SOFTWARE\\Classes\\CLSID\\{B6A68F96-5819-4B7F-8569-A11590D12001}";
+// The 64-bit keyboard registers for 64-bit apps, the 32-bit one (NepTypeTsf32.dll) for 32-bit apps.
+constexpr REGSAM registry_view=sizeof(void*)==8?KEY_WOW64_64KEY:KEY_WOW64_32KEY;
 struct Failure { HRESULT value; };
 void check(HRESULT value) { if(FAILED(value)) throw Failure{value}; }
 bool contains(IEnumGUID* values,REFGUID wanted) {
@@ -24,7 +26,7 @@ bool category_exists(ITfCategoryMgr* manager) {
 struct Value { bool exists=false; DWORD type=0; std::vector<BYTE> bytes; };
 Value read_value(const wchar_t* path,const wchar_t* name) {
     HKEY key=nullptr;
-    auto error=RegOpenKeyExW(HKEY_LOCAL_MACHINE,path,0,KEY_READ|KEY_WOW64_64KEY,&key);
+    auto error=RegOpenKeyExW(HKEY_LOCAL_MACHINE,path,0,KEY_READ|registry_view,&key);
     if(error==ERROR_FILE_NOT_FOUND) return {};
     check(HRESULT_FROM_WIN32(error));
     Value value; DWORD size=0;
@@ -37,7 +39,7 @@ Value read_value(const wchar_t* path,const wchar_t* name) {
 }
 void restore_value(const std::wstring& path,const wchar_t* name,const Value& value) {
     HKEY key=nullptr;
-    if(RegCreateKeyExW(HKEY_LOCAL_MACHINE,path.c_str(),0,nullptr,0,KEY_WRITE|KEY_WOW64_64KEY,nullptr,&key,nullptr)!=ERROR_SUCCESS) return;
+    if(RegCreateKeyExW(HKEY_LOCAL_MACHINE,path.c_str(),0,nullptr,0,KEY_WRITE|registry_view,nullptr,&key,nullptr)!=ERROR_SUCCESS) return;
     if(value.exists) RegSetValueExW(key,name,0,value.type,value.bytes.data(),static_cast<DWORD>(value.bytes.size()));
     else RegDeleteValueW(key,name);
     RegCloseKey(key);
@@ -48,13 +50,13 @@ struct RegistryChange {
     bool existed=false,changed=false,committed=false;
     RegistryChange() {
         HKEY key=nullptr;
-        const auto error=RegOpenKeyExW(HKEY_LOCAL_MACHINE,clsid_path,0,KEY_READ|KEY_WOW64_64KEY,&key);
+        const auto error=RegOpenKeyExW(HKEY_LOCAL_MACHINE,clsid_path,0,KEY_READ|registry_view,&key);
         if(error==ERROR_SUCCESS) { existed=true; RegCloseKey(key); }
         else if(error!=ERROR_FILE_NOT_FOUND) check(HRESULT_FROM_WIN32(error));
     }
     void set(const std::wstring& target,const wchar_t* name,const std::wstring& value) {
         changed=true; HKEY key=nullptr;
-        check(HRESULT_FROM_WIN32(RegCreateKeyExW(HKEY_LOCAL_MACHINE,target.c_str(),0,nullptr,0,KEY_WRITE|KEY_WOW64_64KEY,nullptr,&key,nullptr)));
+        check(HRESULT_FROM_WIN32(RegCreateKeyExW(HKEY_LOCAL_MACHINE,target.c_str(),0,nullptr,0,KEY_WRITE|registry_view,nullptr,&key,nullptr)));
         const auto error=RegSetValueExW(key,name,0,REG_SZ,reinterpret_cast<const BYTE*>(value.c_str()),static_cast<DWORD>((value.size()+1)*sizeof(wchar_t)));
         RegCloseKey(key); check(HRESULT_FROM_WIN32(error));
     }

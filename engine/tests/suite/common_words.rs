@@ -26,7 +26,7 @@ fn chat_spellings_and_number_words_convert_in_sentences() {
         ("ek dui tin char", "एक दुई तीन चार"),
         ("sarkar le naya niyam banayo", "सरकार ले नयाँ नियम बनायो"),
         ("yo kina ramro saga garirachhaina?", "यो किन राम्रो सँग गरिराछैन?"),
-        ("tara veg momo mitho cha", "तर veg मोमो मिठो छ"),
+        ("tara veg momo mitho cha", "तर veg मःमः मिठो छ"),
     ] {
         assert_eq!(render(roman, 0, &HashMap::new()).text, nepali, "{roman}");
     }

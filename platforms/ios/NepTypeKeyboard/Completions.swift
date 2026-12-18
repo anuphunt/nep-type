@@ -32,6 +32,22 @@ enum Completions {
 
     static func pageCount(spellings: Int, completions: Int) -> Int { max(1, (spellings + min(completions, 1) + 1) / 2) }
 
+    /// Keeps `selected` in the centre slot and drops duplicate choices.
+    static func centered(_ values: [String], selected: String) -> [String] {
+        var seen = Set<String>()
+        let unique = values.filter { seen.insert($0).inserted }
+        guard let index = unique.firstIndex(of: selected), index != 1, unique.count > 1 else { return unique }
+        var rest = unique
+        rest.remove(at: index)
+        return [rest[0], selected] + rest.dropFirst()
+    }
+
+    /// Which value belongs in a three-slot prediction row; one value occupies the centre slot.
+    static func valueIndex(at slot: Int, count: Int) -> Int? {
+        if count == 1 { return slot == 1 ? 0 : nil }
+        return slot < count ? slot : nil
+    }
+
     /// The start of `value` that the spellings of the typed letters already show, in whole written letters.
     static func typedPart(of value: String, spellings: [String]) -> String {
         let longest = spellings.map { zip($0, value).prefix { $0 == $1 }.count }.max() ?? 0

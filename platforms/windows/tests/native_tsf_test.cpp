@@ -55,7 +55,7 @@ struct RegisteredProfile {
         unregister=reinterpret_cast<Entry>(GetProcAddress(library,"DllUnregisterServer")); CHECK(registration && unregister);
         if(use_existing) {
             wchar_t actual[32768]{},expected[32768]{}; DWORD size=sizeof(actual);
-            CHECK(RegGetValueW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\Classes\\CLSID\\{B6A68F96-5819-4B7F-8569-A11590D12001}\\InprocServer32",nullptr,RRF_RT_REG_SZ|RRF_SUBKEY_WOW6464KEY,nullptr,actual,&size)==ERROR_SUCCESS);
+            CHECK(RegGetValueW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\Classes\\CLSID\\{B6A68F96-5819-4B7F-8569-A11590D12001}\\InprocServer32",nullptr,RRF_RT_REG_SZ|(sizeof(void*)==8?RRF_SUBKEY_WOW6464KEY:RRF_SUBKEY_WOW6432KEY),nullptr,actual,&size)==ERROR_SUCCESS);
             CHECK(GetModuleFileNameW(library,expected,32768)>0); CHECK(_wcsicmp(actual,expected)==0);
         } else { require_hr("DllRegisterServer",registration()); registered=true; }
         require_hr("Create profiles",CoCreateInstance(CLSID_TF_InputProcessorProfiles,nullptr,CLSCTX_INPROC_SERVER,IID_ITfInputProcessorProfiles,reinterpret_cast<void**>(profiles.put())));
@@ -285,11 +285,12 @@ static int run(int argc,wchar_t** argv) {
     CHECK(SUCCEEDED(client_ids->GetClientId(service_id,&service_client))); CHECK(service_client!=TF_CLIENTID_NULL);
     CHECK(prose_scope(IS_DEFAULT) && prose_scope(IS_TEXT));
     for (const auto scope : {IS_PASSWORD,IS_URL,IS_EMAIL_SMTPEMAILADDRESS,IS_NUMBER,IS_TELEPHONE_FULLTELEPHONENUMBER,IS_PRIVATE}) CHECK(!prose_scope(scope));
-    auto key=[&](UINT vk, bool control=false, bool shift=false) {
+    auto key=[&](UINT vk, bool control=false, bool shift=false, bool alt=false) {
         BYTE saved[256]{}, state[256]{}; GetKeyboardState(saved);
-        state[VK_CONTROL] = control ? 0x80 : 0; state[VK_SHIFT] = shift ? 0x80 : 0;
+        state[VK_CONTROL] = control ? 0x80 : 0; state[VK_SHIFT] = shift ? 0x80 : 0; state[VK_MENU] = alt ? 0x80 : 0;
         SetKeyboardState(state);
         LPARAM flags=static_cast<LPARAM>(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC))<<16;
+        if (alt) flags |= 1LL << 29; // context code: Alt is down, as in WM_SYSKEYDOWN
         BOOL eaten=FALSE, tested=FALSE;
         auto before=store.text;
         CHECK(SUCCEEDED(keys->TestKeyDown(vk,flags,&tested)));
@@ -306,6 +307,25 @@ static int run(int argc,wchar_t** argv) {
         SetKeyboardState(saved);
         return eaten != FALSE;
     };
+    // Letters go in at once; their suggestions are worked out off this thread and the window
+    // follows. Typed with no pause, so the lookups run behind the keys.
+    auto choices_window=[] { return FindWindowW(L"STATIC",L"NepType keyboard choices"); };
+    for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
+    CHECK(store.text==L"ghar");
+    bool appeared=false;
+    for(const auto until=GetTickCount64()+5000; !appeared && GetTickCount64()<until; Sleep(5)) { pump(); appeared=choices_window()!=nullptr; }
+    CHECK(key(VK_DOWN)); // this key shows the window itself, where this desktop can show one
+    const bool can_show=choices_window()!=nullptr;
+    std::cerr<<"Choices window: after typing="<<appeared<<" after a key="<<can_show<<std::endl;
+    CHECK(appeared==can_show);
+    CHECK(key(VK_ESCAPE)); CHECK(store.text==L"ghar" && !choices_window());
+    pump(); CHECK(!choices_window()); // a late answer does not bring it back
+    // Space with no pause still writes the whole word, never an earlier part of it.
+    store.replace(L"",0);
+    for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
+    CHECK(key(VK_SPACE)); CHECK(store.text==L"घर ");
+    Sleep(100); pump(); CHECK(store.text==L"घर " && !choices_window());
+    store.replace(L"",0);
     for (auto vk : {'N','A','M','A','S','T','E'}) CHECK(key(vk));
     CHECK(store.text==L"namaste"); CHECK(key(VK_SPACE));
     CHECK(store.text==L"नमस्ते ");
@@ -348,10 +368,38 @@ static int run(int argc,wchar_t** argv) {
         store.set_scope(scope); CHECK(!key('X')); CHECK(store.text==unchanged);
     }
     store.set_scope(IS_DEFAULT);
-    CHECK(key(VK_SPACE,true,true)); // Mixed -> Nepali
-    CHECK(key(VK_SPACE,true,true)); // Nepali -> English
+    // Ctrl+Shift+Space turns English on and off; Ctrl+Shift+Alt+Space swaps the Nepali modes.
+    CHECK(key(VK_SPACE,true,true)); // Nepali + EN -> English
     CHECK(!key('X') && store.text==unchanged);
-    CHECK(key(VK_SPACE,true,true)); // English -> Mixed
+    CHECK(key(VK_SPACE,true,true)); // English -> back to the saved Nepali + EN
+    CHECK(key(VK_SPACE,true,true,true)); // Nepali + EN -> All Nepali (saved)
+    CHECK(key(VK_SPACE,true,true)); // All Nepali -> English
+    CHECK(!key('X') && store.text==unchanged);
+    CHECK(key(VK_SPACE,true,true,true)); // English -> the other Nepali mode: Nepali + EN (saved again)
+    // Focus moving away and back re-reads the mode, as when another window of the app
+    // (another UI thread) or another app changed it meanwhile.
+    ComPtr<ITfDocumentMgr> other_document; CHECK(SUCCEEDED(thread->CreateDocumentMgr(other_document.put())));
+    auto refocus=[&] {
+        require_hr("Focus other document",thread->SetFocus(other_document.get())); pump();
+        require_hr("Focus test document again",thread->SetFocus(document.get())); pump();
+    };
+    auto saved_nepali_mode=[] {
+        DWORD value=99,size=sizeof(value);
+        CHECK(RegGetValueW(HKEY_CURRENT_USER,L"Software\\NepType\\Keyboard",L"NepaliMode",RRF_RT_REG_DWORD,nullptr,&value,&size)==ERROR_SUCCESS);
+        return value;
+    };
+    CHECK(saved_nepali_mode()==0);
+    CHECK(key(VK_SPACE,true,true)); // English on in this app
+    refocus();
+    CHECK(!key('X') && store.text==unchanged); // still English after focus comes back
+    CHECK(key(VK_SPACE,true,true)); // back to Nepali + EN
+    // Another app saves All Nepali; this one picks it up at its next focus, so the swap goes to Nepali + EN.
+    const DWORD all_nepali=2;
+    CHECK(RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\NepType\\Keyboard",L"NepaliMode",REG_DWORD,&all_nepali,sizeof(all_nepali))==ERROR_SUCCESS);
+    refocus();
+    CHECK(key(VK_SPACE,true,true,true));
+    CHECK(saved_nepali_mode()==0);
+    other_document.reset();
     keys.reset(); client_ids.reset();
     require_hr("Deactivate/unregister test profile",profile.finish()); pump();
     ComPtr<ITfDocumentMgr> detached;

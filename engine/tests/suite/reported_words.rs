@@ -70,3 +70,33 @@ fn half_jha_and_dha_typed_without_the_h() {
     // Real ज, द and ड words stay first.
     first(&[("bajna", "बज्न"), ("bajyo", "बज्यो"), ("vidya", "विद्या"), ("madya", "मद्य"), ("vadyako", "वाद्यको"), ("maajne", "माज्ने"), ("odne", "ओड्ने"), ("padyaka", "पद्यका"), ("aandraharu", "आन्द्राहरू"), ("khojnu", "खोज्नु"), ("jodnu", "जोड्नु"), ("chhodnu", "छोड्नु")]);
 }
+
+#[test]
+fn momo_with_visarga() {
+    // Issue 177: the food is usually written मःमः. मोमो stays a choice.
+    first(&[("momo", "मःमः"), ("momoharu", "मःमःहरू"), ("momoma", "मःमःमा")]);
+    let all = core::candidates("momo");
+    assert!(all.iter().any(|c| c == "मोमो"), "momo keeps मोमो: {all:?}");
+}
+
+#[test]
+fn sadhain_with_chandrabindu() {
+    // Issue 206: सधैँ, as sadhai gives. सधैं stays a choice.
+    first(&[("sadhain", "सधैँ"), ("Sadhain", "सधैँ")]);
+    assert!(core::candidates("sadhain").iter().any(|c| c == "सधैं"));
+}
+
+#[test]
+fn chat_in_all_nepali() {
+    // Issue 207: चट in All Nepali, with च्याट a choice. English chat stays first in Nepali + EN.
+    let chat = |roman: &str, mode| core::Session { roman: roman.into(), mode, ..Default::default() }.candidates();
+    for roman in ["chat", "Chat"] {
+        let nepali = chat(roman, 2);
+        assert_eq!(nepali[0], "चट", "{roman}: {nepali:?}");
+        assert!(nepali.iter().any(|c| c == "च्याट"), "{roman}: {nepali:?}");
+        assert!(nepali.iter().any(|c| c == roman), "{roman}: {nepali:?}");
+        let mixed = chat(roman, 0);
+        assert_eq!(mixed[0], roman, "{roman}: {mixed:?}");
+        assert!(mixed.iter().any(|c| c == "चट"), "{roman}: {mixed:?}");
+    }
+}

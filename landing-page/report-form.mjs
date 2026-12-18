@@ -7,7 +7,7 @@ const copy = {
     otherTitle:'Report a problem', otherIntro:'Tell us what went wrong with NepType.', problem:'What happened?',
     privacy:'Only what you see here is sent, with the app version, platform and typing mode. No name, no account.',
     send:'Send report', sending:'Sending…', cancel:'Cancel', toOther:'Not about a word? Report another problem', toWord:'Report a wrong word instead',
-    thanks:'Thank you!', done:'We got your report.', close:'Done',
+    thanks:'धन्यवाद!', done:'Thank you! We got your report.', wordDone:'Thank you! We’ll fix this word in the next release.', close:'Done',
     failed:'Your report was not sent. Check your connection and try again.', busy:'Too many reports at once. Try again in a minute.'
   },
   ne: {
@@ -114,8 +114,10 @@ export function mountReport(container, details, {onClose, send = fetch} = {}) {
 
   function finish() {
     const close = button(words.close, 'report-secondary', () => onClose ? onClose() : draw());
+    // Only a report about a word promises a fix for that word.
+    const done = kind === 'word' && words.wordDone || words.done;
     Object.assign(values, {expected:'', sentence:'', comment:''}); typing = !choices.length; kind = 'word';
-    container.replaceChildren(element('div', {className:'report-thanks', role:'status'}, element(heading, {}, words.thanks), element('p', {}, words.done), close));
+    container.replaceChildren(element('div', {className:'report-thanks', role:'status'}, element(heading, {}, words.thanks), element('p', {}, done), close));
     close.focus();
   }
 

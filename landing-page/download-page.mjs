@@ -1,8 +1,8 @@
 import {iosAppUrl} from './platform.mjs';
 
 export const downloadPage = {
-  en: {title:'Download NepType for iPhone, Mac & Windows', heading:'Download NepType.', description:'Get NepType on the App Store for iPhone, or download it for Mac or Windows. Android and Linux apps are coming soon.', sections:[]},
-  ne: {title:'iPhone, Mac र Windows का लागि NepType डाउनलोड', heading:'NepType डाउनलोड गर्नुहोस्।', description:'iPhone का लागि App Store बाट वा Mac र Windows का लागि यहीँबाट NepType डाउनलोड गर्नुहोस्। Android र Linux एप आउँदैछन्।', sections:[]}
+  en: {title:'Nepali Keyboard Download for iPhone, Mac & Windows | NepType', heading:'Download the NepType Nepali keyboard.', homeHeading:'Download NepType.', intro:'Type Nepali with English letters and pick the spelling you mean: type namaste and get नमस्ते. NepType is free, works offline on Mac and Windows PCs, and never sends your typing anywhere.', description:'Download NepType, a free Nepali keyboard: type Nepali with English letters on iPhone, Mac and Windows PC. Android and Linux apps are coming soon.', sections:[]},
+  ne: {title:'नेपाली किबोर्ड डाउनलोड: iPhone, Mac र Windows | NepType', heading:'NepType नेपाली किबोर्ड डाउनलोड गर्नुहोस्।', homeHeading:'NepType डाउनलोड गर्नुहोस्।', intro:'अंग्रेजी अक्षरमा टाइप गर्नुहोस् र चाहेको हिज्जे छान्नुहोस्: namaste टाइप गर्दा नमस्ते आउँछ। NepType निःशुल्क छ, Mac र Windows कम्प्युटरमा इन्टरनेटबिना चल्छ, र तपाईंले लेखेको कहीँ पठाउँदैन।', description:'NepType निःशुल्क नेपाली किबोर्ड हो: iPhone, Mac र Windows कम्प्युटरमा अंग्रेजी अक्षरमा टाइप गरेर नेपाली लेख्नुहोस्। Android र Linux एप आउँदैछन्।', sections:[]}
 };
 
 const icons = {
@@ -51,7 +51,7 @@ function renderDownloads(locale, {mac, windows, macInfo, windowsInfo}, escape, e
   </article>`).join('');
   const opening = embedded ? '<section id="downloads" class="downloads-page homepage-downloads container" aria-labelledby="downloads-title">' : '<main id="main" class="downloads-page container">';
   return `${opening}
-    <div class="download-intro"><${titleTag} id="downloads-title">${downloadPage[locale].heading}</${titleTag}></div>
+    <div class="download-intro"><${titleTag} id="downloads-title">${embedded ? downloadPage[locale].homeHeading : downloadPage[locale].heading}</${titleTag}>${embedded ? '' : `<p>${escape(downloadPage[locale].intro)}</p>`}</div>
     <section class="download-grid" aria-label="${ne ? 'प्लेटफर्मअनुसार डाउनलोड' : 'Downloads by platform'}">${cards}</section>
     <a class="download-browser-link" href="${prefix}/#try" data-analytics-event="neptype_tool_cta_clicked" data-placement="download-browser" data-platform="web">${ne ? 'अनलाइन नेपाली लेख्नुहोस्' : 'Type Nepali online'} <span aria-hidden="true">→</span></a>
   </${embedded ? 'section' : 'main'}>`;

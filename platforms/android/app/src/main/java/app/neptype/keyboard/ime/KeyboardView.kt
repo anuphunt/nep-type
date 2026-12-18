@@ -119,6 +119,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onMoreTap()
         fun onModeTap()
         fun onSettingsTap()
+        fun onPasteTap()
         fun onGlobeHold()
         fun letterContext(): CharSequence?
     }
@@ -130,7 +131,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private var predictions: List<Prediction> = emptyList()
     var modeTitle = ""; set(value) { if (field != value) { field = value; invalidate() } }
     /** Off in password, email, link and number fields, which always type plain letters. */
-    var modeEnabled = true; set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
+    var modeEnabled = true; set(value) { if (field != value) { field = value; layoutBar(); invalidate(); notifyAccessibilityChanged() } }
     var moreVisible = false; set(value) { if (field != value) { field = value; layoutKeys(); invalidate() } }
     var moreOpen = false; set(value) { if (field != value) { field = value; invalidate() } }
     var moreDescription = ""
@@ -138,10 +139,17 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     var emoji: String? = null
         set(value) { if (field != value) { field = value; layoutKeys(); invalidate(); notifyAccessibilityChanged() } }
     private val emojiVisible get() = emoji != null && predictions.isNotEmpty()
-    var spaceIndicator = ""; set(value) { if (field != value) { field = value; invalidate() } }
+    /** No suggestion fills the last cell, so the emoji goes there, next to the words, instead of its own spot by the chevron. */
+    private val lastCellFree get() = predictions.indices.none { predictionSlot(it, predictions.size) == 2 }
+    private val emojiTarget: RectF get() = if (lastCellFree) predictionCells[2] else emojiRect
+    /** The short mode name (EN, ने+EN, ने) on Space, also used by the mode chip while there are suggestions. */
+    var spaceIndicator = ""; set(value) { if (field != value) { field = value; layoutBar(); invalidate() } }
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
     var keysHidden = false; set(value) { if (field != value) { field = value; if (value) cancelTouches(); invalidate() } }
     var barHidden = false; set(value) { if (field != value) { field = value; invalidate() } }
+    /** The last copy, shortened, or the mask for a sensitive clip. Null hides the paste chip (#208). */
+    var pastePreview: String? = null
+        set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
 
     // Layout
     private var compact = false
@@ -165,8 +173,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val moreRect = RectF()
     private val emojiRect = RectF()
     private val settingsRect = RectF()
-    /** The mode name and the gear share the bar only while there is nothing to suggest. */
+    /** While there are suggestions, a short mode name and ⇄ at the start of the bar keep the mode switch in reach. */
+    private val chipRect = RectF()
+    private val chipVisible get() = modeEnabled && predictions.isNotEmpty() && spaceIndicator.isNotEmpty()
+    /** The full mode name and the gear share the bar only while there is nothing to suggest. */
     private val controlsVisible get() = modeEnabled && predictions.isEmpty()
+    /** At the start of the idle bar, left of the mode name, which stays centred. */
+    private val pasteRect = RectF()
+    private val pasteVisible get() = pastePreview != null && controlsVisible && !pasteRect.isEmpty
     /** The area the emoji and suggestion panels cover: the keys, below the bar. */
     val gridTop get() = barHeight
 
@@ -174,6 +188,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val small = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
+    private val chipText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = context.dpf(15f) }
 
     // Touches
     private val active = HashMap<Int, Key>()
@@ -223,12 +238,25 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     fun setPredictions(values: List<Prediction>) {
         if (values == predictions) return
+        val wasFree = lastCellFree
+        val reshape = values.isEmpty() != predictions.isEmpty()
         predictions = values
+        if (reshape || wasFree != lastCellFree) layoutBar()
         invalidate()
         notifyAccessibilityChanged()
     }
 
     fun refreshKeys() { invalidate() }
+
+    /** The mode's name over the keys for a second after a switch. It is only drawn, so taps go to the keys. */
+    private var modeNotice: String? = null
+    private val hideNotice = Runnable { modeNotice = null; invalidate() }
+    fun showModeNotice(name: String) {
+        modeNotice = name
+        handler.removeCallbacks(hideNotice)
+        handler.postDelayed(hideNotice, 1000)
+        invalidate()
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -243,19 +271,32 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { layoutKeys() }
 
-    private fun layoutKeys() {
+    /** Bar: the mode chip, then predictions filling what the emoji and chevron leave. The gear shows only without them. */
+    private fun layoutBar() {
         val w = width.toFloat()
         if (w <= 0) return
-        // Bar: predictions fill what the chevron leaves. The gear shows only without them.
         val side = context.dpf(6.5f)
         val bar = barHeight
         settingsRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
         moreRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
         val end = if (moreVisible) moreRect.left else w - side
-        if (emoji != null) emojiRect.set(end - context.dpf(44f), 0f, end, bar) else emojiRect.setEmpty()
-        predictionsArea.set(side, 0f, if (emoji != null) emojiRect.left else end, bar)
+        val emojiAtSide = emoji != null && !lastCellFree
+        if (emojiAtSide) emojiRect.set(end - context.dpf(44f), 0f, end, bar) else emojiRect.setEmpty()
+        if (chipVisible) {
+            val width = chipText.measureText(spaceIndicator) + context.dpf(4f + 14f + 20f)
+            chipRect.set(side, 0f, side + width, bar)
+            modeRect.set(chipRect)
+        } else chipRect.setEmpty()
+        predictionsArea.set(if (chipVisible) chipRect.right else side, 0f, if (emojiAtSide) emojiRect.left else end, bar)
         val cell = predictionsArea.width() / 3
         for ((i, rect) in predictionCells.withIndex()) rect.set(predictionsArea.left + i * cell, 0f, predictionsArea.left + (i + 1) * cell, bar)
+    }
+
+    private fun layoutKeys() {
+        val w = width.toFloat()
+        if (w <= 0) return
+        layoutBar()
+        val bar = barHeight
 
         // Keys sit on fixed QWERTY pitches.
         if (rows.isEmpty()) return
@@ -308,6 +349,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (!keysHidden) {
             for (key in keys) drawKey(canvas, key)
             if (KeyPreview.enabled && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
+            modeNotice?.let { drawModeNotice(canvas, it) }
         }
     }
 
@@ -329,25 +371,27 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 IconPainter.draw(canvas, Icon.SWAP, RectF(x, 0f, x + arrows, barHeight), arrows, colors.secondaryText)
                 IconPainter.draw(canvas, Icon.GEAR, settingsRect, context.dpf(22f), colors.secondaryText)
             }
+            drawPasteChip(canvas)
         } else {
-            modeRect.setEmpty()
-            for ((i, rect) in predictionCells.withIndex()) {
-                val p = predictions.getOrNull(i)
-                if (p != null) {
-                    if (p.selected) {
-                        fill.color = colors.selectedPrediction
-                        canvas.drawRoundRect(RectF(rect.left + 1, rect.top + context.dpf(4f), rect.right - 1, rect.bottom - context.dpf(4f)), radius, radius, fill)
-                    }
-                    text.textSize = context.dpf(17f)
-                    text.typeface = if (p.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
-                    text.color = colors.text
-                    // The word exactly as typed is shown in quotes, so it reads as "keep what I typed".
-                    val label = if (p.original) "“${p.value}”" else p.value
-                    val fitted = TextUtils.ellipsize(label, text, rect.width() - context.dpf(12f), TextUtils.TruncateAt.END).toString()
-                    if (p.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
-                    else canvas.drawCompletion(fitted, p.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
+            pasteRect.setEmpty()
+            if (chipVisible) drawModeChip(canvas) else modeRect.setEmpty()
+            val filled = predictions.indices.map { predictionSlot(it, predictions.size) }.toSet()
+            for ((i, p) in predictions.withIndex()) {
+                val slot = predictionSlot(i, predictions.size)
+                val rect = predictionCells[slot]
+                if (p.selected) {
+                    fill.color = colors.selectedPrediction
+                    canvas.drawRoundRect(RectF(rect.left + 1, rect.top + context.dpf(4f), rect.right - 1, rect.bottom - context.dpf(4f)), radius, radius, fill)
                 }
-                if (i < 2 && (p != null || predictions.size > i + 1)) {
+                text.textSize = context.dpf(17f)
+                text.typeface = if (p.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+                text.color = colors.text
+                // The word exactly as typed is shown in quotes, so it reads as "keep what I typed".
+                val label = if (p.original) "“${p.value}”" else p.value
+                val fitted = TextUtils.ellipsize(label, text, rect.width() - context.dpf(12f), TextUtils.TruncateAt.END).toString()
+                if (p.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
+                else canvas.drawCompletion(fitted, p.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
+                if (slot + 1 in filled) {
                     fill.color = colors.divider
                     val h = rect.height() * 0.65f
                     canvas.drawRect(rect.right - 0.5f, rect.centerY() - h / 2, rect.right + 0.5f, rect.centerY() + h / 2, fill)
@@ -358,9 +402,65 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             text.textSize = context.dpf(22f)
             text.typeface = Typeface.DEFAULT
             text.color = colors.text
-            canvas.drawText(emoji!!, emojiRect.centerX(), baseline(emojiRect), text)
+            val target = emojiTarget
+            canvas.drawText(emoji!!, target.centerX(), baseline(target), text)
         }
         if (moreVisible) IconPainter.draw(canvas, if (moreOpen) Icon.CHEVRON_UP else Icon.CHEVRON_DOWN, moreRect, context.dpf(20f), colors.text)
+    }
+
+    /** The clipboard icon and the copy, cut short so it never reaches the mode name. */
+    private fun drawPasteChip(canvas: Canvas) {
+        val preview = pastePreview
+        if (preview == null || !controlsVisible) { pasteRect.setEmpty(); return }
+        val side = context.dpf(6.5f)
+        val icon = context.dpf(18f)
+        val pad = context.dpf(10f)
+        val gap = context.dpf(6f)
+        val end = modeRect.left - context.dpf(4f)
+        chipText.textSize = context.dpf(15f)
+        val room = end - side - pad - icon - gap - context.dpf(8f)
+        val label = PasteOffer.fit(preview, room) { chipText.measureText(it) }
+        if (end - side < pad + icon + context.dpf(8f)) { pasteRect.setEmpty(); return }
+        val width = pad + icon + (if (label.isEmpty()) 0f else gap + chipText.measureText(label)) + context.dpf(8f)
+        pasteRect.set(side, 0f, side + width, barHeight)
+        IconPainter.draw(canvas, Icon.CLIPBOARD, RectF(side + pad, 0f, side + pad + icon, barHeight), icon, colors.secondaryText)
+        if (label.isNotEmpty()) {
+            chipText.color = colors.secondaryText
+            val fm = chipText.fontMetrics
+            canvas.drawText(label, side + pad + icon + gap, pasteRect.centerY() - (fm.ascent + fm.descent) / 2, chipText)
+        }
+    }
+
+    /** A pill with the mode's name, centred over the middle letter row. */
+    private fun drawModeNotice(canvas: Canvas, name: String) {
+        text.textSize = context.dpf(17f)
+        text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val w = text.measureText(name) + context.dpf(40f)
+        val h = context.dpf(44f)
+        val cy = barHeight + (height - barHeight) / 2 - context.dpf(24f)
+        val r = RectF(width / 2f - w / 2, cy - h / 2, width / 2f + w / 2, cy + h / 2)
+        fill.color = colors.popup
+        fill.setShadowLayer(context.dpf(6f), 0f, context.dpf(1f), 0x40000000)
+        canvas.drawRoundRect(r, h / 2, h / 2, fill)
+        fill.clearShadowLayer()
+        text.color = colors.text
+        canvas.drawText(name, r.centerX(), baseline(r), text)
+        text.typeface = Typeface.DEFAULT
+    }
+
+    /** EN ⇄, ने+EN ⇄ or ने ⇄, then a divider before the suggestions. */
+    private fun drawModeChip(canvas: Canvas) {
+        modeRect.set(chipRect)
+        chipText.color = colors.secondaryText
+        val x = chipRect.left + context.dpf(10f)
+        val fm = chipText.fontMetrics
+        canvas.drawText(spaceIndicator, x, chipRect.centerY() - (fm.ascent + fm.descent) / 2, chipText)
+        val arrows = context.dpf(14f)
+        val ax = x + chipText.measureText(spaceIndicator) + context.dpf(4f)
+        IconPainter.draw(canvas, Icon.SWAP, RectF(ax, 0f, ax + arrows, barHeight), arrows, colors.secondaryText)
+        fill.color = colors.divider
+        val h = chipRect.height() * 0.65f
+        canvas.drawRect(chipRect.right - 0.5f, chipRect.centerY() - h / 2, chipRect.right + 0.5f, chipRect.centerY() + h / 2, fill)
     }
 
     private fun drawKey(canvas: Canvas, key: Key) {
@@ -390,7 +490,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             val maxWidth = r.width() - context.dpf(4f)
             val measured = text.measureText(key.label)
             if (measured > maxWidth) text.textSize *= max(0.6f, maxWidth / measured)
-            canvas.drawText(key.label, r.centerX(), baseline(r), text)
+            // After the 60% shrink a long app action label still overflows: cut it short instead.
+            val label = if (text.measureText(key.label) > maxWidth)
+                TextUtils.ellipsize(key.label, text, maxWidth, TextUtils.TruncateAt.END).toString() else key.label
+            canvas.drawText(label, r.centerX(), baseline(r), text)
         }
         key.hint?.let { hint ->
             small.textSize = context.dpf(12f)
@@ -713,13 +816,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         barTarget = 0
         when {
             controlsVisible && settingsRect.contains(x, 1f) -> { barTarget = 1; tapFeedback() }
-            controlsVisible && modeRect.contains(x, 1f) -> { barTarget = 3; tapFeedback() }
+            pasteVisible && pasteRect.contains(x, 1f) -> { barTarget = 6; tapFeedback() }
+            (controlsVisible || chipVisible) && modeRect.contains(x, 1f) -> { barTarget = 3; tapFeedback() }
             moreVisible && moreRect.contains(x, 1f) -> { barTarget = 2; tapFeedback() }
-            emojiVisible && emojiRect.contains(x, 1f) -> { barTarget = 5; barDownValue = emoji; tapFeedback() }
+            emojiVisible && emojiTarget.contains(x, 1f) -> { barTarget = 5; barDownValue = emoji; tapFeedback() }
             predictionsArea.contains(x, 1f) -> {
                 barTarget = 4
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
-                barDownValue = predictions.getOrNull(cell)?.value
+                barDownValue = predictions.getOrNull(predictionIndex(cell, predictions.size))?.value
                 if (barDownValue != null) tapFeedback()
             }
         }
@@ -733,12 +837,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             1 -> if (controlsVisible && settingsRect.contains(x, 1f)) listener?.onSettingsTap()
             2 -> if (moreRect.contains(x, 1f)) listener?.onMoreTap()
             // An emoji that changed while the finger was down is not what the user chose.
-            5 -> { val value = emoji; if (emojiVisible && emojiRect.contains(x, 1f) && value != null && value == barDownValue) listener?.onEmojiSuggestion(value) }
-            3 -> if (controlsVisible && modeRect.contains(x, 1f)) listener?.onModeTap()
+            5 -> { val value = emoji; if (emojiVisible && emojiTarget.contains(x, 1f) && value != null && value == barDownValue) listener?.onEmojiSuggestion(value) }
+            3 -> if ((controlsVisible || chipVisible) && modeRect.contains(x, 1f)) listener?.onModeTap()
+            6 -> if (pasteVisible && pasteRect.contains(x, 1f)) listener?.onPasteTap()
             4 -> {
                 if (abs(swipe) > context.dpf(30f)) { listener?.onSwipePredictions(if (swipe < 0) 1 else -1); return }
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
-                val value = predictions.getOrNull(cell)?.value
+                val value = predictions.getOrNull(predictionIndex(cell, predictions.size))?.value
                 // A suggestion that changed while the finger was down is not what the user chose.
                 if (value != null && value == barDownValue) listener?.onPrediction(value)
             }
@@ -755,13 +860,15 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun nodes(): List<Node> {
         val list = ArrayList<Node>()
         if (!barHidden) {
-            if (predictions.isEmpty()) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle", modeEnabled) { if (modeEnabled) listener?.onModeTap() }
+            // Read as an action only: the copy itself, masked or not, is never read out.
+            if (pasteVisible) list += Node.Bar(RectF(pasteRect), "Paste copied text") { listener?.onPasteTap() }
+            if (predictions.isEmpty() || chipVisible) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle", modeEnabled) { if (modeEnabled) listener?.onModeTap() }
             for ((i, p) in predictions.withIndex()) {
                 val label = (if (p.original) "Keep ${p.value}" else if (p.typed != null) "Complete as ${p.value}" else "Choose ${p.value}") + if (p.selected) ", selected" else ""
-                list += Node.Bar(RectF(predictionCells[i]), label) { listener?.onPrediction(p.value) }
+                list += Node.Bar(RectF(predictionCells[predictionSlot(i, predictions.size)]), label) { listener?.onPrediction(p.value) }
             }
             emoji?.takeIf { emojiVisible }?.let { value ->
-                list += Node.Bar(RectF(emojiRect), "Replace with emoji $value") { listener?.onEmojiSuggestion(value) }
+                list += Node.Bar(RectF(emojiTarget), "Replace with emoji $value") { listener?.onEmojiSuggestion(value) }
             }
             if (moreVisible) list += Node.Bar(RectF(moreRect), moreDescription) { listener?.onMoreTap() }
             if (controlsVisible) list += Node.Bar(RectF(settingsRect), "Keyboard settings") { listener?.onSettingsTap() }
@@ -837,5 +944,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         const val MENU_DELAY_MS = 300L
         const val DELETE_SWIPE_START = 16f
         const val DELETE_SWIPE_WORD = 28f
+
+        fun predictionSlot(index: Int, count: Int) = if (count == 1) 1 else index
+        fun predictionIndex(cell: Int, count: Int) = if (count == 1) { if (cell == 1) 0 else -1 } else cell
     }
 }

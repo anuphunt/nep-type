@@ -16,6 +16,69 @@ final class ComposerTests: XCTestCase {
         XCTAssertEqual(copy.output, "म पनि")
     }
 
+    func testChoiceAtTheEndOfTheWordWritesItsSpace() {
+        var composer = Composer()
+        composer.setSource("ma pani", caret: 7)
+        let token = engine.tokens(in: composer.state.source).last!
+        XCTAssertEqual(composer.choose("पानी", for: token, caret: 7), 8)
+        XCTAssertEqual(composer.state.source, "ma pani ")
+        XCTAssertEqual(composer.output, "म पानी ")
+        composer.undo()
+        XCTAssertEqual(composer.state.source, "ma pani")
+        XCTAssertEqual(composer.output, "म पनि")
+    }
+
+    func testMarkTypedAfterTheSpaceTakesItsPlace() {
+        var composer = Composer()
+        composer.setSource("ma pani", caret: 7)
+        let token = engine.tokens(in: composer.state.source).last!
+        XCTAssertEqual(composer.choose("पानी", for: token, caret: 7), 8)
+        // A redraw without an edit keeps the rule for the next key.
+        XCTAssertNil(composer.setSource("ma pani ", caret: 8))
+        XCTAssertEqual(composer.setSource("ma pani .", caret: 9), 8)
+        XCTAssertEqual(composer.state.source, "ma pani.")
+        XCTAssertEqual(composer.output, "म पानी।")
+        composer.undo()
+        XCTAssertEqual(composer.state.source, "ma pani ")
+        composer.undo()
+        XCTAssertEqual(composer.state.source, "ma pani")
+    }
+
+    func testChoiceWithoutACaretOrInsideTheWordKeepsTheTextAsItWas() {
+        var composer = Composer()
+        composer.setSource("ma pani cha")
+        let word = engine.tokens(in: composer.state.source)[1]
+        XCTAssertNil(composer.choose("पानी", for: word, caret: 5))
+        XCTAssertEqual(composer.state.source, "ma pani cha")
+        var plain = Composer()
+        plain.setSource("ma pani")
+        plain.choose("पानी", for: engine.tokens(in: plain.state.source).last!)
+        XCTAssertEqual(plain.state.source, "ma pani")
+        XCTAssertEqual(plain.output, "म पानी")
+    }
+
+    func testSpaceTypedAfterTheAddedSpaceIsNotDoubled() {
+        var composer = Composer()
+        composer.setSource("ma pani", caret: 7)
+        let token = engine.tokens(in: composer.state.source).last!
+        XCTAssertEqual(composer.choose("पानी", for: token, caret: 7), 8)
+        // The space key is the space the choice already wrote.
+        XCTAssertEqual(composer.setSource("ma pani  ", caret: 9), 8)
+        XCTAssertEqual(composer.state.source, "ma pani ")
+        XCTAssertEqual(composer.output, "म पानी ")
+        composer.undo()
+        XCTAssertEqual(composer.state.source, "ma pani")
+    }
+
+    func testMarkAfterTheWordKeepsTheSpaceOut() {
+        var composer = Composer()
+        composer.setSource("ma.", caret: 2)
+        let token = engine.tokens(in: composer.state.source)[0]
+        XCTAssertNil(composer.choose("म", for: token, caret: 2))
+        XCTAssertEqual(composer.state.source, "ma.")
+        XCTAssertEqual(composer.output, "म।")
+    }
+
     func testNepaliDigitsAreAViewSettingThatUndoKeeps() {
         var composer = Composer()
         composer.setSource("3 baje 5kg")

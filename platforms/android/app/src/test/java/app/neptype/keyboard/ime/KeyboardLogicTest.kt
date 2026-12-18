@@ -1,6 +1,7 @@
 package app.neptype.keyboard.ime
 
 import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import java.io.File
 import java.util.Base64
 import org.junit.Assert.assertArrayEquals
@@ -54,6 +55,31 @@ class KeyboardLogicTest {
         assertFalse(NepTypeInputMethodService.requiresLiteralInput(text))
         assertFalse(NepTypeInputMethodService.requiresLiteralInput(text or InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE))
         assertFalse(NepTypeInputMethodService.requiresLiteralInput(text or InputType.TYPE_TEXT_FLAG_MULTI_LINE))
+    }
+
+    @Test
+    fun enterKeyShowsTheEditorsAction() {
+        assertEquals(EditorInfo.IME_ACTION_SEND, NepTypeInputMethodService.editorAction(EditorInfo.IME_ACTION_SEND))
+        assertEquals(EditorInfo.IME_ACTION_DONE, NepTypeInputMethodService.editorAction(EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI))
+        assertNull(NepTypeInputMethodService.editorAction(EditorInfo.IME_ACTION_NONE))
+        assertNull(NepTypeInputMethodService.editorAction(EditorInfo.IME_ACTION_UNSPECIFIED))
+        assertNull(NepTypeInputMethodService.editorAction(EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_ENTER_ACTION))
+    }
+
+    @Test
+    fun enterKeyShowsACustomActionLabel() {
+        assertEquals("Post comment", NepTypeInputMethodService.actionLabel("Post comment", 0, EditorInfo.IME_ACTION_DONE))
+        assertEquals("Post comment", NepTypeInputMethodService.actionLabel("Post comment", 42, EditorInfo.IME_ACTION_UNSPECIFIED))
+        assertNull(NepTypeInputMethodService.actionLabel("Post comment", 0, EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION))
+        assertNull(NepTypeInputMethodService.actionLabel("", 0, EditorInfo.IME_ACTION_DONE))
+        assertNull(NepTypeInputMethodService.actionLabel(null, 0, EditorInfo.IME_ACTION_DONE))
+    }
+
+    @Test
+    fun customLabelWithNoActionStaysReturn() {
+        // Nothing to run: the key must keep typing a new line rather than do nothing.
+        assertNull(NepTypeInputMethodService.actionLabel("Post", 0, EditorInfo.IME_ACTION_UNSPECIFIED))
+        assertNull(NepTypeInputMethodService.actionLabel("Post", 0, EditorInfo.IME_ACTION_NONE))
     }
 
     @Test
@@ -118,6 +144,59 @@ class KeyboardLogicTest {
         assertEquals(listOf("namas", "नमस", "नमास"), Completions.page("namas", spellings, emptyList(), 0))
         assertEquals(listOf("namas", "नामस", "नमाश"), Completions.page("namas", spellings, emptyList(), 1))
         for (count in 0..7) assertEquals(maxOf(1, (count + 1) / 2), Completions.pageCount(count, 0))
+    }
+
+    @Test
+    fun theSelectedWordStaysInTheCentreSlot() {
+        assertEquals(listOf("न", "N", "न्"), Completions.centered(listOf("N", "न", "न्"), "N"))
+        assertEquals(listOf("न", "N"), Completions.centered(listOf("N", "न"), "N"))
+        assertEquals(listOf("namas", "नमस", "नमस्ते"), Completions.centered(listOf("namas", "नमस", "नमस्ते"), "नमस"))
+        assertEquals(listOf("a", "N", "c"), Completions.centered(listOf("a", "c", "N"), "N"))
+        val page0 = Completions.page("namas", spellings, listOf("नमस्ते"), 0)
+        assertEquals(listOf("नमस", "namas", "नमस्ते"), Completions.centered(page0, "namas"))
+        assertEquals(page0.toSet(), Completions.centered(page0, "namas").toSet())
+        val page1 = Completions.page("namas", spellings, listOf("नमस्ते"), 1)
+        assertEquals(page1, Completions.centered(page1, "नमास"))
+    }
+
+    /** Each bar as updateBar builds it, with the word it highlights: the highlight always lands in the middle cell. */
+    @Test
+    fun everyBarKeepsTheHighlightedWordInTheMiddle() {
+        // English mode: Space keeps the typed word, so it is the highlighted one.
+        assertEquals(listOf("the", "teh", "ten"), Completions.centered(listOf("teh", "the", "ten"), "teh"))
+        // The word at the caret, then its Roman and other spellings, on every page.
+        assertEquals(listOf("ghar", "घर", "घार"), Completions.centered(listOf("घर", "ghar", "घार"), "घर"))
+        assertEquals(listOf("घरै", "घर", "घारा"), Completions.centered(listOf("घर", "घरै", "घारा"), "घर"))
+        // After a tapped completion: the completion, the letters typed for it, and its Roman.
+        assertEquals(listOf("namas", "नमस्ते", "namaste"), Completions.centered(listOf("नमस्ते", "namas", "namaste"), "नमस्ते"))
+        assertEquals(listOf("namas", "नमस्ते"), Completions.centered(listOf("नमस्ते", "namas"), "नमस्ते"))
+        // Full stop choices: the mark written, then the other one; the right cell stays empty.
+        val stops = Completions.centered(listOf("।", "."), "।")
+        assertEquals(listOf(".", "।"), stops)
+        assertEquals(1, KeyboardView.predictionSlot(stops.indexOf("।"), stops.size))
+        // A lone word goes in the middle cell.
+        val lone = Completions.centered(listOf("घर"), "घर")
+        assertEquals(1, KeyboardView.predictionSlot(0, lone.size))
+    }
+
+    @Test
+    fun centredHandlesSmallAndUnusualLists() {
+        assertEquals(emptyList<String>(), Completions.centered(emptyList(), "N"))
+        assertEquals(listOf("N"), Completions.centered(listOf("N"), "N"))
+        assertEquals(listOf("a", "b"), Completions.centered(listOf("a", "b"), "missing"))
+        assertEquals(listOf("a", "N", "c"), Completions.centered(listOf("a", "N", "N", "c"), "N"))
+        assertEquals(listOf("a", "N"), Completions.centered(listOf("N", "N", "a"), "N"))
+    }
+
+    @Test
+    fun aLoneSuggestionUsesTheCentreCell() {
+        assertEquals(1, KeyboardView.predictionSlot(0, 1))
+        assertEquals(0, KeyboardView.predictionSlot(0, 2))
+        assertEquals(1, KeyboardView.predictionSlot(1, 2))
+        assertEquals(0, KeyboardView.predictionIndex(1, 1))
+        assertEquals(-1, KeyboardView.predictionIndex(0, 1))
+        assertEquals(0, KeyboardView.predictionIndex(0, 2))
+        assertEquals(1, KeyboardView.predictionIndex(1, 2))
     }
 
     @Test

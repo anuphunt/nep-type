@@ -4,7 +4,7 @@
 #include <iostream>
 
 using namespace neptype;
-struct Doc { std::u16string text; std::size_t start=0, end=0, caret=0; bool selected=false, ended=false, fail_set=false, elsewhere=false; };
+struct Doc { std::u16string text; std::size_t start=0, end=0, caret=0; bool selected=false, ended=false, fail_set=false, elsewhere=false, fail_end=false; };
 struct Range final : ITfRange {
     Doc* d; std::size_t start,end; ULONG refs=1;
     Range(Doc* doc, std::size_t a, std::size_t b):d(doc),start(a),end(b) {}
@@ -37,7 +37,7 @@ struct CompositionMock final : ITfComposition {
     ULONG AddRef() override { return ++refs; }
     ULONG Release() override { auto n=--refs; if(!n) delete this; return n; }
     HRESULT GetRange(ITfRange** out) override { if(d->ended) return E_FAIL; *out=new Range(d,d->start,d->end); return S_OK; }
-    HRESULT EndComposition(TfEditCookie) override { d->ended=true; return S_OK; }
+    HRESULT EndComposition(TfEditCookie) override { if(d->fail_end) return E_FAIL; d->ended=true; return S_OK; }
 };
 struct Manager final : ITfContextComposition {
     Doc* d; ULONG refs=1; bool reject=false;
@@ -78,7 +78,13 @@ int main() {
     Context rejected; rejected.manager.reject=true; { OwnedRange host(&rejected); assert(!host.apply(1,{Kind::Mark,1,u"ma",false})); assert(rejected.d.text.empty()); }
     Context invalid; { OwnedRange host(&invalid); assert(!host.apply(1,{Kind::Mark,1,std::u16string(1,0xd800),false})); assert(invalid.d.text.empty()); }
     Context uncertain; uncertain.fail_selection=true; { OwnedRange host(&uncertain); assert(!host.apply(1,{Kind::Mark,1,u"ma",false}));
-      assert(!host.usable()); assert(!host.apply(1,{Kind::Mark,2,u"x",false})); assert(uncertain.d.text==u"ma"); }
+      assert(!host.usable()); assert(!host.apply(1,{Kind::Mark,2,u"x",false})); assert(uncertain.d.text==u"ma");
+      // The failed word stays as it is; the next word can be typed again.
+      uncertain.d.fail_end=true; assert(!host.recover(1) && !host.usable() && host.active() && uncertain.d.text==u"ma");
+      uncertain.d.fail_end=false; assert(host.recover(1) && host.usable() && !host.active() && uncertain.d.text==u"ma");
+      uncertain.fail_selection=false; uncertain.d.caret=2;
+      assert(host.apply(1,{Kind::Mark,3,u"x",false})); assert(uncertain.d.text==u"max"); }
+    Context clean; { OwnedRange host(&clean); assert(host.recover(1) && host.usable() && !host.active()); }
     // A word already in the text is taken up whole, with the caret inside it.
     Context word; word.d.text=u"म male गरे"; word.d.caret=4;
     { OwnedRange host(&word); std::u16string before,after;

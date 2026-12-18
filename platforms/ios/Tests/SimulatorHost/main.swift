@@ -57,6 +57,15 @@ extension UIInputViewController {
 }
 
 /// UIKit has no public way to synthesize touches; the key grid only reads these.
+/// Counts reads of the text: only a tap on the paste chip may read it.
+final class FakeClipboard: NepTypeClipboard {
+    var changeCount = 1
+    var hasStrings = true
+    var text: String? = "Meeting at 5 — नमस्ते 🙏"
+    private(set) var reads = 0
+    var string: String? { reads += 1; return text }
+}
+
 final class FakeTouch: UITouch {
     var point: CGPoint
     private let root: UIView
@@ -102,6 +111,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func press(_ label: String) {
             if let button = find(label) { button.sendActions(for: .touchUpInside) }
             else { results["missing_" + label] = false }
+            keyboard.testFinishConversion()
         }
         func write(_ string: String) { for char in string { press(String(char)) } }
         func check(_ name: String, _ passed: Bool) { results[name] = passed }
@@ -130,7 +140,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func down(_ point: CGPoint) -> FakeTouch { let t = FakeTouch(point, in: view); grid.touchesBegan([t], with: nil); return t }
         func down(_ label: String) -> FakeTouch { if find(label) == nil { print("FAIL missing key \(label)"); fflush(stdout); exit(1) }; return down(CGPoint(x: rect(find(label)!).midX, y: rect(find(label)!).midY)) }
         func up(_ touch: FakeTouch) { grid.touchesEnded([touch], with: nil) }
-        func tap(_ label: String) { up(down(label)) }
+        func tap(_ label: String) { up(down(label)); keyboard.testFinishConversion() }
         func popup() -> UIView? { descendants(view).first { String(describing: type(of: $0)).contains("KeyPopup") && !$0.isHidden } }
         func first(_ word: String) -> String { var s = InputSession(); _ = s.append(word); return s.candidates.first ?? "" }
 
@@ -220,7 +230,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         textIs("all_suggestions_close_keeps_typing", "afnai")
         clear()
 
-        // Wrong word? at the end of the list. Nothing is saved until Send report.
+        // Wrong word? at the end of the list. Nothing is saved until Save report.
         do {
             var saved: [[String: String]] = [], accepts = true
             keyboard.testSaveReport = { saved.append($0); return accepts }
@@ -250,19 +260,20 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             let other = chips.first { $0 != top && ($0.unicodeScalars.first?.value ?? 0) > 0x900 } ?? ""
             check("report_offers_other_spellings", !other.isEmpty && !chips.contains(top) && !chips.contains("jharna"))
             tap(other); check("report_waits_for_send", saved.isEmpty)
-            tap("Send report")
+            tap("Save report")
             var fields = saved.last ?? [:]; fields["version"] = nil
-            check("report_saves_only_what_it_shows", saved.count == 1 && fields == ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": top, "expected": other])
-            check("report_thanks", label("next time you open the NepType app"))
+            check("report_saves_only_what_it_shows", saved.count == 1 && fields == ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": top, "expected": other, "choices": fields["choices"] ?? ""])
+            check("report_keeps_the_choices", (fields["choices"] ?? "").split(separator: "\n").map(String.init).contains(other))
+            check("report_thanks", label("Open the NepType app to check your report and send it."))
             size(390); capture("neptype-native-keyboard-report-thanks.png"); size(380)
             tap("Done"); check("report_closes_to_the_keys", keyboard.reportPanel == nil && !grid.isHidden)
             textIs("report_keeps_the_text", "jharna")
             press("Space"); textIs("typing_goes_on_after_report", top + " ")
-            open("jharna"); tap("None of these"); tap("Send report")
+            open("jharna"); tap("None of these"); tap("Save report")
             check("report_none_of_these", saved.last?["expected"] == nil && saved.last?["comment"] == "None of the suggestions")
             tap("Done")
             accepts = false
-            open("jharna"); tap("Send report"); check("report_says_when_not_saved", label("Your report was not saved") && !label("धन्यवाद"))
+            open("jharna"); tap("Save report"); check("report_says_when_not_saved", label("Your report was not saved") && !label("धन्यवाद"))
             tap("Done")
             let before = saved.count
             open("jharna"); tap("Close report"); check("closed_report_saves_nothing", saved.count == before && keyboard.reportPanel == nil)
@@ -402,7 +413,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testLiteralField = false; keyboard.testEditor = ViewEditor(text); secret.removeFromSuperview(); text.becomeFirstResponder()
         }
         clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("ma"); textIs("literal_field_types_letters", "ma")
-        check("literal_disables_switch", find("Typing mode")?.isEnabled == false); check("literal_no_suggestions", find("Choose ma") == nil)
+        check("literal_disables_switch", find("Typing mode")?.isEnabled == false && mode()?.isEnabled == false && chip()?.isHidden == true); check("literal_no_suggestions", find("Choose ma") == nil)
         check("literal_hides_settings", find("Keyboard settings")?.isHidden == true); press("Keyboard settings"); check("literal_blocks_settings", keyboard.settingsPanel == nil)
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
         check("url_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .URL))
@@ -414,42 +425,62 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         // Suggestions for a finished word
         func wait(_ seconds: Double = 0.5) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        // Waits until the keyboard has finished, so a slow machine does not fail the check; gives up after a few seconds.
+        func waitUntil(_ timeout: Double = 4, _ done: () -> Bool) {
+            let end = Date().addingTimeInterval(timeout)
+            while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        }
         func caret(_ position: Int) { text.selectedRange = NSRange(location: position, length: 0); keyboard.textDidChange(text) }
         clear("mero namaste ramro"); caret(8)
         check("caret_roman_offers_spelling", find("Choose नमस्ते") != nil && find("Choose namaste")?.accessibilityTraits.contains(.selected) == true)
-        press("Choose नमस्ते"); wait(); textIs("caret_roman_replaced", "mero नमस्ते ramro")
+        press("Choose नमस्ते"); waitUntil { text.text == "mero नमस्ते ramro" }; textIs("caret_roman_replaced", "mero नमस्ते ramro")
         check("caret_after_replacement", text.selectedRange.location == ("mero नमस्ते" as NSString).length)
         clear("घर पनि छ"); caret(5); check("caret_nepali_offers_other", find("Choose पानी") != nil)
-        press("Choose पानी"); wait(); textIs("caret_nepali_replaced", "घर पानी छ")
+        press("Choose पानी"); waitUntil { text.text == "घर पानी छ" }; textIs("caret_nepali_replaced", "घर पानी छ")
+        // A chevron tap while the chosen word is still being written opens the list once it is done (#223).
+        do {
+            func chevron() -> UIButton? { descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" } as? UIButton }
+            clear("घर पनि छ"); caret(5)
+            check("chevron_tap_during_replacement_visible", chevron()?.isHidden == false)
+            press("Choose पानी"); chevron()?.sendActions(for: .touchUpInside)
+            check("chevron_tap_during_replacement_not_dropped_early", keyboard.candidatePanel == nil)
+            waitUntil { text.text == "घर पानी छ" && keyboard.candidatePanel != nil }
+            check("chevron_tap_during_replacement_opens_list", text.text == "घर पानी छ" && keyboard.candidatePanel != nil)
+            if keyboard.candidatePanel != nil { press("Hide all suggestions") }
+            clear("घर पनि छ"); caret(5)
+            press("Choose पानी"); chevron()?.sendActions(for: .touchUpInside); chevron()?.sendActions(for: .touchUpInside)
+            waitUntil { text.text == "घर पानी छ" }; wait(0.2)
+            check("chevron_double_tap_during_replacement_cancels", keyboard.candidatePanel == nil)
+        }
         for (original, choice) in [("कम", "काम"), ("पनि", "पानी")] {
-            clear(original); caret((original as NSString).length); press("Choose " + choice); wait(); textIs("caret_whole_document_" + choice, choice)
+            clear(original); caret((original as NSString).length); press("Choose " + choice); waitUntil { text.text == choice }; textIs("caret_whole_document_" + choice, choice)
         }
         clear(); write("namaste"); press("Space"); caret(3); check("caret_typed_word_offers_roman", find("Choose namaste") != nil)
-        press("Choose namaste"); wait(); textIs("caret_typed_word_back_to_roman", "namaste ")
+        press("Choose namaste"); waitUntil { text.text == "namaste " }; textIs("caret_typed_word_back_to_roman", "namaste ")
         clear("ab  cd"); caret(3); check("caret_between_words_shows_nothing", find("Choose ab") == nil && find("Choose cd") == nil)
         clear("mero"); caret(2); text.selectedRange = NSRange(location: 0, length: 4); keyboard.textDidChange(text); check("selection_shows_nothing", find("Choose मेरो") == nil)
         clear("mero ghar"); caret(2); let staleChoice = find("Choose मेरो"); _ = staleChoice?.beginTracking(FakeTouch(.zero, in: view), with: nil); text.selectedRange = NSRange(location: 7, length: 0); keyboard.textDidChange(text); staleChoice?.sendActions(for: .touchUpInside); wait(); textIs("caret_moved_before_tap_changes_nothing", "mero ghar")
         clear("namaste"); caret(3); keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("caret_literal_shows_nothing", find("Choose नमस्ते") == nil); keyboard.testLiteralField = false; keyboard.textDidChange(nil)
-        clear("ghar namaste. ramro"); caret(7); press("Choose नमस्ते"); press("x"); press("Space"); wait(); textIs("keys_wait_for_replacement", "ghar नमस्ते. ramro")
-        clear("mero"); caret(4); press("o"); wait(); check("typing_after_word_still_composes", keyboard.testHasComposition); textIs("typing_after_word_keeps_letters", "meroo")
+        clear("ghar namaste. ramro"); caret(7); press("Choose नमस्ते"); press("x"); press("Space"); waitUntil { text.text == "ghar नमस्ते. ramro" }; textIs("keys_wait_for_replacement", "ghar नमस्ते. ramro")
+        clear("mero"); caret(4); press("o"); waitUntil { text.text == "meroo" && keyboard.testHasComposition }; check("typing_after_word_still_composes", keyboard.testHasComposition); textIs("typing_after_word_keeps_letters", "meroo")
 
         // Correcting a letter in a finished word converts the whole word (issue 85)
         func marked() -> String { text.markedTextRange.flatMap { text.text(in: $0) } ?? "" }
-        clear("ma mail"); caret(7); press("e"); wait()
+        clear("ma mail"); caret(7); press("e"); waitUntil { marked() == "maile" && find("Choose मैले") != nil }
         check("correct_marks_whole_word", marked() == "maile"); check("correct_suggests_whole_word", find("Choose मैले") != nil)
         press("Choose मैले"); textIs("correct_replaces_whole_word", "ma मैले ")
-        clear("male gare"); caret(2); press("i"); wait()
+        clear("male gare"); caret(2); press("i"); waitUntil { marked() == "maile" }
         check("correct_middle_keeps_caret", marked() == "maile" && text.selectedRange.location == 3)
         press("i"); textIs("correct_middle_next_letter", "maiile gare"); press("Delete"); textIs("correct_middle_delete", "maile gare")
         press("Choose मैले"); textIs("correct_middle_replaced", "मैले gare")
-        clear("मले गरे"); caret(1); press("i"); wait(); check("correct_nepali_word", marked() == "maile"); press("Space"); textIs("correct_nepali_space_accepts", "मैले गरे")
+        clear("मले गरे"); caret(1); press("i"); waitUntil { marked() == "maile" }; check("correct_nepali_word", marked() == "maile"); press("Space"); textIs("correct_nepali_space_accepts", "मैले गरे")
         clear("मैल"); caret(3); press("e"); wait(); press("Space"); textIs("correct_nepali_end", "मैले ")
         clear("घर"); caret(2); press("m"); press("a"); press("Space"); wait(); textIs("keys_wait_for_corrected_word", "घरमा ")
         clear("कम"); caret(2); press("m"); wait(); press("a"); press("Space"); textIs("correct_keeps_nepali_spelling", "कममा ")
         clear("male"); caret(2); press("i"); wait(); press("Numbers and symbols"); press(","); textIs("correct_punctuation_finishes_word", "मैले,"); press("Letters")
         clear("ghar"); caret(0); write("mero"); press("Space"); textIs("new_word_before_word", "मेरो ghar")
         clear("x aile"); caret(2); press("m"); check("first_letter_offers_whole_word", find("Choose मैले") != nil)
-        press("Choose मैले"); wait(); textIs("first_letter_joins_word", "x मैले")
+        press("Choose मैले"); waitUntil { text.text == "x मैले" }; textIs("first_letter_joins_word", "x मैले")
         clear("me@gmil.com"); caret(5); press("a"); wait(); textIs("correct_email_types_letter", "me@gmail.com"); check("correct_email_not_converted", !keyboard.testHasComposition)
         clear("ma "); caret(3); press("e"); check("after_space_starts_new_word", marked() == "e")
         clear("male x"); caret(2); press("i"); text.selectedRange = NSRange(location: 6, length: 0); wait(0.8); check("caret_moved_during_correction_keeps_word", text.text.contains("male"))
@@ -463,6 +494,46 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             let spellingKeys = [KeyboardViewController.spellingsKey, KeyboardViewController.pendingSpellingsKey]
             func savedSpellings() -> [NSDictionary] { spellingKeys.map { (UserDefaults.standard.dictionary(forKey: $0) ?? [:]) as NSDictionary } }
             let savedBefore = savedSpellings()
+            func selectedButton() -> UIButton? {
+                descendants(predictionRow).compactMap { $0 as? UIButton }.first { !$0.isHidden && $0.accessibilityTraits.contains(.selected) }
+            }
+            let predictionsStack = predictionRow.subviews.compactMap { $0 as? UIStackView }.first ?? predictionRow
+            func selectedCentred() -> Bool {
+                view.layoutIfNeeded()
+                guard let button = selectedButton() else { return false }
+                return abs(rect(button).midX - rect(predictionsStack).midX) < 1.5
+            }
+            func dividersHidden() -> [Bool] {
+                descendants(predictionRow).filter { $0.accessibilityIdentifier == "suggestion-divider" }.map(\.isHidden)
+            }
+            func expectedDividers(_ visible: Int) -> [Bool] {
+                visible >= 3 ? [false, false] : visible == 2 ? [false, true] : [true, true]
+            }
+            clear(); press("Shift"); press("N")
+            check("first_letter_selected_word", selectedButton()?.accessibilityLabel == "Choose N")
+            check("first_letter_selected_centred", selectedCentred())
+            check("first_letter_offers_alternatives", bar().count == 3)
+            check("dividers_show_between_three_choices", dividersHidden() == expectedDividers(bar().count))
+            clear(); write("namas")
+            check("word_selected_centred", selectedButton()?.accessibilityLabel == "Choose " + first("namas") && selectedCentred())
+            check("dividers_follow_visible_choices", dividersHidden() == expectedDividers(bar().count))
+            wait(0.2); check("dividers_follow_completion", dividersHidden() == expectedDividers(bar().count))
+            clear()
+            // Every bar keeps its highlighted word in the middle, not only while typing (#188).
+            func selected() -> String? { selectedButton()?.accessibilityLabel }
+            clear("mero namaste ramro"); caret(8)
+            check("caret_roman_selected_centred", selected() == "Choose namaste" && selectedCentred())
+            clear("घर पनि छ"); caret(5)
+            check("caret_word_selected_centred", selected() == "Choose पनि" && selectedCentred())
+            keyboard.testChangePage(by: 1)
+            check("caret_word_stays_centred_on_next_page", selected() == "Choose पनि" && selectedCentred())
+            clear(); write("ghar"); press("Space"); press("Numbers and symbols"); press("."); press("Letters")
+            check("full_stop_selected_centred", selected() == "Choose ।" && selectedCentred())
+            check("full_stop_choices_order", bar() == [".", "।"] && dividersHidden() == expectedDividers(2))
+            clear("मेरो "); write("namas"); wait(0.2); completion()?.sendActions(for: .touchUpInside)
+            check("undo_row_selected_centred", selected() == "Choose नमस्ते" && selectedCentred())
+            check("undo_row_typed_word_left", bar().first == "“namas”")
+            clear()
             for (letters, word) in [("namas", "नमस्ते"), ("dhany", "धन्यवाद"), ("bho", "भोलि"), ("pari", "परिवार")] {
                 check("completion_offered_\(letters)", offered(letters).contains(word))
                 clear(); write(letters)
@@ -512,7 +583,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             press("Typing mode"); press("Typing mode"); write("teh"); check("english_nothing_without_autocorrection", choices().isEmpty)
             keyboard.testAutocorrection = .default
             check("english_mode_for_suggestions", find("Typing mode")?.accessibilityValue == "English")
-            clear(); write("teh"); check("english_offers_typed_word_and_fix", choices().prefix(2) == ["Choose teh", "Choose the"])
+            clear(); write("teh"); check("english_offers_typed_word_and_fix", choices().prefix(2) == ["Choose the", "Choose teh"])
+            check("english_typed_word_selected_centred", selected() == "Choose teh" && selectedCentred())
             press("Space"); textIs("english_space_keeps_typed_word", "teh ")
             clear(); write("teh"); press("Choose the"); wait(); textIs("english_tap_replaces_word", "the ")
             check("english_typed_word_stays_on_offer", find("Choose teh") != nil)
@@ -539,6 +611,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             press("Choose kukur"); wait(); textIs("emoji_typed_letters_come_back", "kukur")
             clear(); write("nepal"); wait(0.2); check("emoji_flag_suggested", emojiShown() == "🇳🇵"); press("Space"); textIs("space_never_writes_emoji", "नेपाल ")
             clear(); write("namaste"); wait(0.2); check("emoji_greeting_suggested", emojiShown() == "🙏")
+            // With only two suggestions the emoji takes the empty third cell instead of its spot by the chevron.
+            let emojiButton = descendants(keyboard.view).compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "emoji-suggestion" && !$0.isHidden }
+            check("emoji_in_empty_last_cell", emojiButton?.superview?.accessibilityIdentifier != "prediction-row" && emojiButton?.superview != nil)
             clear(); write("ghar"); wait(0.2); check("no_emoji_for_other_words", emojiShown() == nil)
             // Only the word Space would write is looked up: chin writes छिन, not चीन.
             clear(); write("chin"); wait(0.2); check("no_emoji_from_later_spellings", emojiShown() == nil)
@@ -548,6 +623,12 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.overrideUserInterfaceStyle = .light; capture("neptype-native-keyboard-completion-light.png"); keyboard.overrideUserInterfaceStyle = .unspecified; size(380)
             clear()
             check("typed_part_ends_at_whole_letter", Completions.typedPart(of: "नमस्ते", spellings: ["नमस", "नमास"]) == "नम" && Completions.typedPart(of: "नमस्ते", spellings: ["नमस्त"]) == "नम" && Completions.typedPart(of: "परिवार", spellings: ["परि"]) == "परि")
+            check("centred_suggestion_moves_selected_word", Completions.centered(["N", "न", "न्"], selected: "N") == ["न", "N", "न्"])
+            check("centred_suggestion_keeps_selected_word", Completions.centered(["namas", "नमस", "नमस्ते"], selected: "नमस") == ["namas", "नमस", "नमस्ते"])
+            check("centred_suggestion_handles_duplicates", Completions.centered(["a", "N", "N", "c"], selected: "N") == ["a", "N", "c"])
+            check("centred_suggestion_handles_small_and_absent", Completions.centered(["N"], selected: "N") == ["N"] && Completions.centered(["a", "b"], selected: "missing") == ["a", "b"] && Completions.centered([], selected: "N").isEmpty)
+            check("centred_suggestion_moves_later_selection", Completions.centered(["a", "c", "N"], selected: "N") == ["a", "N", "c"])
+            check("prediction_slots_centre_single_suggestion", Completions.valueIndex(at: 0, count: 1) == nil && Completions.valueIndex(at: 1, count: 1) == 0 && Completions.valueIndex(at: 2, count: 1) == nil && Completions.valueIndex(at: 0, count: 2) == 0 && Completions.valueIndex(at: 1, count: 2) == 1 && Completions.valueIndex(at: 2, count: 2) == nil)
             let tap = TappedCompletion(value: "नमस्ते", typed: "namas")
             check("typed_letters_only_beside_word", tap.written(before: "मेरो नमस्ते ", after: "") == "नमस्ते " && tap.written(before: "नमस्ते", after: "।") == "नमस्ते" && tap.written(before: "कनमस्ते ", after: nil) == nil && tap.written(before: "नमस्ते", after: "हरू") == nil && tap.written(before: "नमस्ते घर", after: nil) == nil)
         }
@@ -688,6 +769,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         // All Nepali
         func mode(in root: UIView = keyboard.view) -> UIButton? { descendants(root).first { $0.accessibilityIdentifier == "typing-mode" } as? UIButton }
+        func chip() -> UIButton? { descendants(keyboard.view).first { $0.accessibilityIdentifier == "typing-mode-chip" } as? UIButton }
+        func notice() -> UIButton? { descendants(keyboard.view).first { $0.accessibilityIdentifier == "mode-notice" } as? UIButton }
         func language(in root: UIView = keyboard.view) -> String? { find("Typing mode", in: root)?.accessibilityValue }
         clear(); check("mode_starts_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && !(mode()?.isHidden ?? true))
         check("mode_and_gear_shown", mode()?.isUserInteractionEnabled == true && find("Keyboard settings")?.isHidden == false)
@@ -700,6 +783,16 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         write("office"); check("mode_hidden_while_suggesting", mode()?.isHidden == true && find("Keyboard settings")?.isHidden == true)
         press("Keyboard settings"); check("settings_wait_for_the_word", keyboard.settingsPanel == nil && keyboard.testHasComposition)
         press("Space"); textIs("all_nepali_space", (session.candidates.first ?? "") + " ")
+        // While there are suggestions, the short mode name and ⇄ stay at the start of the bar (#194).
+        clear(); write("ma")
+        check("chip_shows_while_typing", chip()?.isHidden == false && chip()?.currentTitle == "ने" && chip()?.currentImage != nil && chip()?.isEnabled == true)
+        chip()?.sendActions(for: .touchUpInside); textIs("chip_keeps_the_word", "म")
+        check("chip_switches_mode", mode()?.accessibilityValue == "English" && notice()?.currentTitle == "English" && notice()?.alpha == 1)
+        let hostAutocorrection = keyboard.testAutocorrection; keyboard.testAutocorrection = .default
+        clear(); write("teh"); check("chip_in_english", chip()?.isHidden == false && chip()?.currentTitle == "EN")
+        keyboard.testAutocorrection = hostAutocorrection
+        clear(); press("Typing mode"); write("ma"); check("chip_in_nepali_en", chip()?.isHidden == false && chip()?.currentTitle == "ने+EN")
+        clear(); press("Typing mode"); check("chip_hidden_when_bar_idle", chip()?.isHidden == true && mode()?.accessibilityValue == "All Nepali")
         // The mode name steps Nepali + EN -> All Nepali -> English -> Nepali + EN.
         press("Typing mode"); check("all_nepali_to_english", language() == "English" && mode()?.accessibilityValue == "English")
         press("Typing mode"); check("english_to_nepali_en", language() == "Nepali + EN" && mode()?.accessibilityValue == "Nepali + EN")
@@ -730,10 +823,15 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func haptics() -> UISwitch? { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-haptics" } } }
         func preview(in panel: SettingsPanel?) -> UISwitch? { panel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-key-preview" } } }
         check("settings_show_mode", chosen("English"))
-        choose("All Nepali"); check("settings_change_mode", chosen("All Nepali") && !chosen("English") && mode()?.accessibilityValue == "All Nepali")
-        check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali && keyboard.settingsPanel != nil)
-        choose("Nepali + EN"); check("settings_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN")
-        check("settings_fit_narrow", fits(320)); size(380)
+        // iOS sends a keyboard no touches where it draws nothing, so the space around the gear and ✕ must not be fully clear.
+        check("keyboard_background_takes_touches", (keyboard.view.backgroundColor?.cgColor.alpha ?? 0) >= 0.01)
+        // Picking a mode goes straight back to the keys and names the new mode over them (#195).
+        choose("All Nepali"); check("settings_change_mode", keyboard.settingsPanel == nil && !grid.isHidden && mode()?.accessibilityValue == "All Nepali")
+        check("settings_mode_notice", notice()?.currentTitle == "All Nepali" && notice()?.alpha == 1 && notice()?.isUserInteractionEnabled == false)
+        check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali)
+        press("Keyboard settings"); check("settings_show_new_mode", chosen("All Nepali") && !chosen("English"))
+        choose("Nepali + EN"); check("settings_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && keyboard.settingsPanel == nil)
+        press("Keyboard settings"); check("settings_fit_narrow", fits(320)); size(380)
         press("Close settings"); check("settings_close", keyboard.settingsPanel == nil && !grid.isHidden); textIs("settings_keep_text", "ab ")
         press("Keyboard settings"); keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("literal_field_closes_settings", keyboard.settingsPanel == nil)
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
@@ -762,7 +860,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); previewTouch = down("e"); check("preview_on_shows_again", popup() != nil); up(previewTouch)
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.keyPreviewKey)
 
-        // Nepali digits (#25): off by default in Nepali + EN, on in All Nepali; a flipped switch holds in every mode.
+        // Nepali digits (#25): on by default and only typed in All Nepali; the switch shows the same choice and works in every mode.
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
         func digitsSwitch(in panel: SettingsPanel?) -> UISwitch? { panel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-nepali-digits" } } }
         // The digit keys left to right, as on screen; checks their order, not only that they exist.
@@ -787,17 +885,17 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("3"); press("Space"); textIs("digits_ascii_in_nepali_en", "3 ")
         press("Keyboard settings")
         check("settings_digits_named", digitsSwitch(in: keyboard.settingsPanel)?.accessibilityLabel == "Nepali digits (१२३)")
-        check("settings_digits_default_off", digitsSwitch(in: keyboard.settingsPanel)?.isOn == false)
-        choose("All Nepali")
-        check("settings_digits_follow_mode", digitsSwitch(in: keyboard.settingsPanel)?.isOn == true && KeyboardViewController.savedNepaliDigits == nil)
-        choose("Nepali + EN")
-        check("settings_digits_follow_mode_back", digitsSwitch(in: keyboard.settingsPanel)?.isOn == false && KeyboardViewController.savedNepaliDigits == nil)
-        choose("All Nepali"); size(393)
+        check("settings_digits_default_on", digitsSwitch(in: keyboard.settingsPanel).map { $0.isOn && $0.isEnabled } == true)
+        choose("All Nepali"); press("Keyboard settings")
+        check("settings_digits_same_in_all_nepali", digitsSwitch(in: keyboard.settingsPanel)?.isOn == true && KeyboardViewController.savedNepaliDigits == nil)
+        choose("Nepali + EN"); press("Keyboard settings")
+        check("settings_digits_same_in_nepali_en", digitsSwitch(in: keyboard.settingsPanel)?.isOn == true && KeyboardViewController.savedNepaliDigits == nil)
+        size(393)
         // The switch is the last row: scroll to it, as a person would, for the picture.
         if let scroll = keyboard.settingsPanel.flatMap({ descendants($0).compactMap { $0 as? UIScrollView }.first }) {
             scroll.contentOffset.y = max(0, scroll.contentSize.height - scroll.bounds.height)
         }
-        capture("neptype-nepali-digits-settings.png"); press("Close settings")
+        capture("neptype-nepali-digits-settings.png"); choose("All Nepali")
         check("digits_mode_change_saves_nothing", KeyboardViewController.savedNepaliDigits == nil)
         clear(); press("Numbers and symbols"); check("all_nepali_digit_keys", keysShow("१२३४५६७८९०") && find("3") == nil)
         press("३"); press("Space"); write("baje"); press("Space"); textIs("all_nepali_3_baje", "३ बजे ")
@@ -817,29 +915,33 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         // Flipped off in All Nepali: saved, and it holds in Nepali + EN and back in All Nepali.
         clear(); press("Keyboard settings"); flipDigits(false)
         check("settings_digits_flip_saved", KeyboardViewController.savedNepaliDigits == false)
-        choose("Nepali + EN"); choose("All Nepali")
+        choose("Nepali + EN"); press("Keyboard settings"); choose("All Nepali"); press("Keyboard settings")
         check("settings_digits_choice_holds", digitsSwitch(in: keyboard.settingsPanel)?.isOn == false && KeyboardViewController.savedNepaliDigits == false)
         press("Close settings")
         clear(); press("Numbers and symbols"); check("all_nepali_digits_off", keysShow("1234567890"))
         press("3"); press("Space"); textIs("all_nepali_digits_off_types_ascii", "3 ")
-        // Turned back on: Nepali + EN still shows and types 0-9, and so does English.
-        clear(); press("Keyboard settings"); flipDigits(true)
+        // Turned back on from Nepali + EN: that mode still shows and types 0-9, and so does English.
+        clear(); press("Keyboard settings"); choose("Nepali + EN"); press("Keyboard settings"); flipDigits(true)
         check("settings_digits_on_saved", KeyboardViewController.savedNepaliDigits == true)
-        choose("Nepali + EN")
-        check("settings_digits_dimmed_in_nepali_en", digitsSwitch(in: keyboard.settingsPanel).map { !$0.isOn && !$0.isEnabled } == true)
+        check("settings_digits_usable_in_nepali_en", digitsSwitch(in: keyboard.settingsPanel).map { $0.isOn && $0.isEnabled } == true)
         press("Close settings")
         clear(); press("Numbers and symbols"); check("nepali_en_digits_stay_ascii", keysShow("1234567890") && find("५") == nil)
         captureScreen("neptype-nepali-digits-nepali-en.png")
         press("5"); press("Space"); textIs("nepali_en_types_ascii_digit", "5 ")
-        clear(); press("Keyboard settings"); choose("English")
-        check("settings_digits_dimmed_in_english", digitsSwitch(in: keyboard.settingsPanel).map { !$0.isOn && !$0.isEnabled } == true)
+        clear(); press("Keyboard settings"); choose("English"); press("Keyboard settings")
+        check("settings_digits_usable_in_english", digitsSwitch(in: keyboard.settingsPanel).map { $0.isOn && $0.isEnabled } == true)
         press("Close settings")
         clear(); press("Numbers and symbols"); check("english_digit_keys_ascii", keysShow("1234567890"))
         press("7"); press("Space"); textIs("english_types_ascii_digit", "7 ")
+        // A choice made in English is what All Nepali then uses.
+        clear(); press("Keyboard settings"); flipDigits(false); choose("All Nepali")
+        clear(); press("Numbers and symbols"); check("digits_off_from_english_holds", keysShow("1234567890")); press("Letters")
+        clear(); press("Keyboard settings"); choose("English"); press("Keyboard settings"); flipDigits(true); choose("All Nepali")
+        clear(); press("Numbers and symbols"); check("digits_on_from_english_holds", keysShow("१२३४५६७८९०")); press("Letters")
         let reloadedDigits = KeyboardViewController(); reloadedDigits.loadViewIfNeeded()
         find("Keyboard settings", in: reloadedDigits.view)?.sendActions(for: .touchUpInside)
         check("reloaded_digits_saved_on", KeyboardViewController.savedNepaliDigits == true && KeyboardViewController.nepaliDigits(.allNepali))
-        clear(); press("Keyboard settings"); choose("Nepali + EN"); press("Close settings")
+        clear(); press("Keyboard settings"); choose("Nepali + EN")
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
         check("digits_back_to_default", KeyboardViewController.savedNepaliDigits == nil && mode()?.accessibilityValue == "Nepali + EN")
 
@@ -1073,8 +1175,24 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func typed(_ labels: [String]) -> Int { taps = 0; for label in labels { up(down(label)) }; return taps }
         keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
         check("no_taps_without_full_access", typed(["m", "a"]) == 0 && tapSettings.access == .off)
-        clear(); press("Keyboard settings"); check("no_haptics_switch_without_full_access", keyboard.settingsPanel != nil && haptics() == nil)
-        size(393); capture("neptype-native-keyboard-settings-no-access.png"); press("Close settings")
+        clear(); press("Keyboard settings"); check("haptics_switch_off_without_full_access", haptics()?.isOn == false)
+        size(393); capture("neptype-native-keyboard-settings-no-access.png")
+        // Turning it on explains Full Access in place of the settings, and the switch stays off.
+        func inPanel(_ id: String) -> UIView? { keyboard.settingsPanel.flatMap { descendants($0).first { $0.accessibilityIdentifier == id } } }
+        haptics()?.isOn = true; haptics()?.sendActions(for: .valueChanged)
+        check("haptics_on_shows_full_access", inPanel("keyboard-full-access") != nil && haptics()?.isOn == false && taps == 0)
+        size(393); capture("neptype-native-keyboard-full-access.png")
+        (inPanel("keyboard-full-access-not-now") as? UIButton)?.sendActions(for: .touchUpInside)
+        check("full_access_not_now", inPanel("keyboard-full-access") == nil && haptics() != nil)
+        var settingsOpens = 0
+        keyboard.testOpenSettings = { done in settingsOpens += 1; done(false) }
+        tapSettings.isEnabled = false
+        haptics()?.isOn = true; haptics()?.sendActions(for: .valueChanged)
+        (inPanel("keyboard-full-access-settings") as? UIButton)?.sendActions(for: .touchUpInside)
+        check("full_access_opens_settings", settingsOpens == 1 && tapSettings.isEnabled)
+        check("full_access_refused_steps", (inPanel("keyboard-full-access-steps") as? UILabel)?.text?.hasPrefix("Open the Settings app") == true)
+        keyboard.testOpenSettings = nil
+        press("Close settings")
         clear(); keyboard.testFullAccess = true; keyboard.refreshKeyTaps()
         check("keyboard_notes_full_access", tapSettings.access == .on)
         check("one_tap_per_key", typed(["m", "a", "Space", "Delete", "Return"]) == 5)
@@ -1097,24 +1215,123 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         tapDefaults.removePersistentDomain(forName: tapSuite)
         keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
 
+        // Paste the last copy (#208). The text is read only when the chip is tapped.
+        clear(); size(393)
+        let pasteSuite = "app.neptype.simulatorhost.paste", pasteDefaults = UserDefaults(suiteName: pasteSuite)!
+        pasteDefaults.removePersistentDomain(forName: pasteSuite)
+        let board = FakeClipboard()
+        keyboard.testClipboard = board; keyboard.testPasteDefaults = pasteDefaults; keyboard.testFullAccess = true
+        keyboard.testRefreshPaste()
+        let pasteChip = find("Paste copied text")
+        func pasteShown() -> Bool { pasteChip?.isHidden == false }
+        check("paste_chip_exists", pasteChip != nil)
+        check("paste_not_offered_for_copy_before_first_run", !pasteShown())
+        board.changeCount = 2; keyboard.testRefreshPaste()
+        check("paste_offered_after_new_copy", pasteShown())
+        check("paste_offer_reads_no_text", board.reads == 0)
+        if let chip = pasteChip, let mode = descendants(view).first(where: { $0.accessibilityIdentifier == "typing-mode" }) {
+            check("paste_left_of_mode_name", rect(chip).maxX <= rect(mode).minX)
+            size(320); check("paste_left_of_mode_name_320", rect(chip).maxX <= rect(mode).minX && rect(chip).minX >= 0); size(393)
+        }
+        pasteChip?.sendActions(for: .touchUpInside)
+        check("paste_chip_hides_on_tap", !pasteShown())
+        waitUntil { text.text == board.text }
+        textIs("paste_inserts_copy", board.text!)
+        check("paste_reads_text_once", board.reads == 1)
+        keyboard.testRefreshPaste(); check("pasted_copy_not_offered_again", !pasteShown())
+        clear(); board.changeCount = 3; keyboard.testRefreshPaste(); check("next_copy_offered", pasteShown())
+        write("ma"); check("typing_hides_paste", !pasteShown())
+        press("Delete"); press("Delete"); keyboard.testRefreshPaste()
+        check("typed_over_copy_not_offered_again", !pasteShown() && text.text == "")
+        board.changeCount = 4; keyboard.testLiteralField = true; keyboard.textDidChange(nil)
+        check("no_paste_in_password_field", !pasteShown())
+        keyboard.testLiteralField = false; keyboard.textDidChange(nil); check("paste_back_after_password_field", pasteShown())
+        keyboard.testFullAccess = false; keyboard.testRefreshPaste(); check("no_paste_without_full_access", !pasteShown())
+        keyboard.testFullAccess = true; board.hasStrings = false; board.changeCount = 5; keyboard.testRefreshPaste()
+        check("no_paste_for_copy_without_text", !pasteShown())
+        check("paste_checks_read_no_text", board.reads == 1)
+        var offer = PasteOffer(count: 1, seenAt: 1000, used: 0)
+        check("offer_within_five_minutes", offer.offers(hasText: true, now: 1299))
+        check("offer_ends_after_five_minutes", !offer.offers(hasText: true, now: 1301) && offer.remaining(now: 1301) == nil)
+        offer.observe(count: 1, now: 2000); check("same_copy_keeps_its_time", !offer.offers(hasText: true, now: 2000))
+        offer.observe(count: 2, now: 2000); check("new_copy_starts_new_time", offer.offers(hasText: true, now: 2100))
+        offer.use(); check("used_copy_not_offered", !offer.offers(hasText: true, now: 2100))
+        check("clock_moved_back_offers_nothing", !PasteOffer(count: 2, seenAt: 5000, used: 1).offers(hasText: true, now: 4000))
+        keyboard.testClipboard = nil; keyboard.testPasteDefaults = nil; keyboard.testFullAccess = false
+        pasteDefaults.removePersistentDomain(forName: pasteSuite)
+        keyboard.refreshKeyTaps(); clear()
+
+        // Letters show at once; converting them runs behind (#222). A slow phone is a long
+        // conversion here, and `quick` types without waiting for it.
+        func quick(_ string: String) { for char in string { find(char == " " ? "Space" : String(char))?.sendActions(for: .touchUpInside) } }
+        let sentences = ["mero ghar kathmandu ma chha ", "tapaailaai kasto chha ", "nana nana na ", "aaja farkinchhu bhanera chhutchha ", "dhanyabaad sathi "]
+        for mode in ["", "all_nepali_"] {
+            if !mode.isEmpty { clear(); press("Typing mode") }
+            let steady = sentences.map { sentence -> String in
+                clear(); for char in sentence { press(char == " " ? "Space" : String(char)) }
+                return text.text
+            }
+            for (index, sentence) in sentences.enumerated() {
+                keyboard.testConversionDelay = 0.03
+                clear(); quick(sentence); textIs("\(mode)fast_sentence_\(index)", steady[index])
+                // Keys a moment apart land before, during and after a conversion.
+                clear(); for (step, char) in sentence.enumerated() { quick(String(char)); wait([0, 0.01, 0.04][step % 3]) }
+                textIs("\(mode)uneven_sentence_\(index)", steady[index]); keyboard.testConversionDelay = 0
+            }
+        }
+        press("Typing mode"); press("Typing mode")
+        check("fast_tests_back_in_nepali_en", find("Typing mode")?.accessibilityValue != "English")
+        keyboard.testConversionDelay = 0.15
+        clear(); let typedAt = DispatchTime.now().uptimeNanoseconds; quick("namaste")
+        check("letters_show_before_conversion", text.text == "namaste" && keyboard.testConverting && DispatchTime.now().uptimeNanoseconds - typedAt < 150_000_000)
+        waitUntil { !keyboard.testConverting }; check("suggestions_follow_fast_letters", find("Choose नमस्ते") != nil); textIs("conversion_leaves_typed_letters", "namaste")
+        clear(); quick("namaste "); textIs("space_waits_for_last_letter", first("namaste") + " ")
+        clear(); quick("na"); wait(0.02); quick(" na"); wait(0.2); quick(" "); textIs("old_conversion_not_used_for_next_word", first("na") + " " + first("na") + " ")
+        clear(); quick("mama"); wait(0.02); for _ in 0..<4 { find("Delete")?.sendActions(for: .touchUpInside) }; textIs("fast_delete_whole_word", "")
+        wait(0.3); textIs("deleted_word_stays_deleted", ""); check("deleted_word_not_converting", !keyboard.testConverting && !keyboard.testHasComposition && find("Choose mama") == nil)
+        clear(); quick("namastek"); wait(0.02); find("Delete")?.sendActions(for: .touchUpInside); textIs("fast_delete_one_letter", "namaste"); quick(" "); textIs("space_after_fast_delete", first("namaste") + " ")
+        clear(); write("gha"); quick("r"); find("Delete")?.sendActions(for: .touchUpInside); check("suggestions_back_after_fast_delete", find("Choose " + first("gha")) != nil)
+        clear(); write("ma"); let under = find("Choose म"); quick("n"); under?.sendActions(for: .touchUpInside); textIs("older_suggestion_ignored_while_converting", "man")
+        clear(); quick("man"); text.selectedRange = NSRange(location: 1, length: 0); keyboard.textDidChange(text); wait(0.3)
+        textIs("caret_move_while_converting_keeps_text", "man"); check("caret_move_while_converting_ends_word", text.selectedRange.location == 1 && !keyboard.testConverting)
+        clear(); quick("ghar"); find("Return")?.sendActions(for: .touchUpInside); textIs("return_waits_for_last_letter", first("ghar") + "\n")
+        clear(); quick("ghar"); press("Numbers and symbols"); press("?"); press("Letters"); let fastMark = text.text; keyboard.testConversionDelay = 0
+        clear(); write("ghar"); press("Numbers and symbols"); press("?"); press("Letters"); check("mark_waits_for_last_letter", fastMark == text.text); keyboard.testConversionDelay = 0.15
+        clear(); quick("ma"); keyboard.viewWillDisappear(false); wait(0.3); textIs("dismissal_while_converting_keeps_roman", "ma")
+        // A field that turns literal ends the word as it does after slow typing.
+        let literal = [false, true].map { fast -> String in
+            clear(); if fast { quick("ma") } else { write("ma") }
+            keyboard.testLiteralField = true; keyboard.textDidChange(text); quick("x"); wait(0.3)
+            defer { keyboard.testLiteralField = false }
+            return text.text
+        }
+        check("literal_field_while_converting", literal[0] == literal[1] && !keyboard.testConverting)
+        keyboard.testConversionDelay = 0
+
         // Speed: full cost of each tap, including layout and drawing commit.
         clear(); size(393)
-        var times: [Double] = []
+        var times: [Double] = [], letters: [Double] = []
         for word in ["mero", "namaste", "dhanyabaad", "kathmandu", "garnuhunchha", "kasto", "chha", "tapaailaai"] {
             for label in word.map(String.init) + ["Space"] {
                 let touch = down(label)
                 let start = DispatchTime.now().uptimeNanoseconds
                 up(touch); view.layoutIfNeeded(); CATransaction.flush()
                 times.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
+                if label != "Space" { letters.append(times.last!) }
+                keyboard.testFinishConversion()
             }
         }
         times.sort()
+        letters.sort()
+        metrics.merge(["letter_ms_median": letters[letters.count / 2], "letter_ms_p95": letters[letters.count * 95 / 100], "letter_ms_max": letters.last!]) { $1 }
         metrics.merge(["key_ms_median": times[times.count / 2], "key_ms_p95": times[times.count * 95 / 100], "key_ms_max": times.last!]) { $1 }
         // 8 ms on a developer Mac. Shared CI runners are slower, so CI passes its own budget
         // (simctl hands SIMCTL_CHILD_NEPTYPE_KEY_MS_BUDGET to the app as NEPTYPE_KEY_MS_BUDGET).
         let keyBudget = ProcessInfo.processInfo.environment["NEPTYPE_KEY_MS_BUDGET"].flatMap(Double.init) ?? 8
         metrics["key_ms_budget"] = keyBudget
         check("median_key_within_budget", metrics["key_ms_median"]! < keyBudget)
+        // Slow words must not hold a letter back either (#222).
+        check("slow_letters_within_budget", metrics["letter_ms_p95"]! < keyBudget)
         // English mode looks up suggestions on every key; it must stay as quick as Nepali.
         clear(); press("Typing mode"); press("Typing mode"); keyboard.testAutocorrection = .default
         var english: [Double] = []

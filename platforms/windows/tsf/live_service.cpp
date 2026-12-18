@@ -4,12 +4,15 @@
 #include "owned_range.h"
 #include "keyboard_session.h"
 #include "keyboard_engine.h"
+#include "candidate_lookups.h"
 #include "input_mode.h"
 #include "nepali_digits.h"
 #include <array>
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <thread>
 #ifdef NEPTYPE_TSF_DIAGNOSTICS
 #include <cstdio>
@@ -84,13 +87,20 @@ struct State {
     ComPtr<ITfSource> source;
     DWORD edit_sink_cookie = TF_INVALID_COOKIE;
     bool terminated = false, disabled = false, editing = false, retired = false, literal_tail = false;
+    std::optional<AutomaticSpace> automatic_space; // the space a pick wrote, until the next key or a caret move
     std::optional<StopChoice> stop; // । and . are on screen for the full stop just written
     bool text_follows = false; // more text on the line after the word being typed or joined
     // The number being typed stays 0-9: it follows letters (covid|19) or sits inside `code`.
     bool literal_number = false;
+    // The suggestions for the word as it is now are still being worked out off this thread.
+    struct PendingLookup { std::uint64_t ticket = 0; KeyboardSession::Lookup asked; CandidateLookups::Work work; };
+    std::optional<PendingLookup> lookup;
+    // The lookup whose answer the window is about to show.
+    std::uint64_t answered = 0;
     void reset() {
+        lookup.reset(); answered = 0;
         adapter = CandidateAdapter(next_session.fetch_add(1));
-        policy.reset(); text_follows = false; stop.reset(); literal_number = false;
+        policy.reset(); text_follows = false; stop.reset(); automatic_space.reset(); literal_number = false;
         terminated = false;
     }
 };
@@ -103,7 +113,10 @@ struct Key {
     WPARAM virtual_key = 0;
     char16_t text = 0;
     bool control = false, shift = false, alt = false, windows = false, repeat = false;
-    bool mode() const { return control && shift && !alt && !windows && virtual_key == VK_SPACE; }
+    // Ctrl+Shift+Space: English on/off. Ctrl+Shift+Alt+Space: Nepali + EN / All Nepali.
+    bool english_switch() const { return control && shift && !alt && !windows && virtual_key == VK_SPACE; }
+    bool nepali_switch() const { return control && shift && alt && !windows && virtual_key == VK_SPACE; }
+    bool mode() const { return english_switch() || nepali_switch(); }
     int choice() const { return control && !shift && !alt && !windows && virtual_key >= '1' && virtual_key <= '9' ? static_cast<int>(virtual_key - '1') : -1; }
     bool shortcut() const { return control || alt || windows; }
 };
@@ -113,6 +126,20 @@ bool modifier_key(WPARAM key) {
         key == VK_MENU || key == VK_LMENU || key == VK_RMENU ||
         key == VK_LWIN || key == VK_RWIN || key == VK_CAPITAL;
 }
+// English stays on in this app (this process) until turned off here, also when the
+// keyboard is switched away and back. Other apps keep their own choice. Windows keeps
+// one text service per UI thread, so every window of the app reads this at focus.
+std::atomic<bool> app_english{false};
+std::wstring this_app_digest() {
+    static const std::wstring digest = [] {
+        std::wstring path(32768, L'\0');
+        const DWORD n = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+        path.resize(n);
+        return app_digest(app_name(path));
+    }();
+    return digest;
+}
+
 Key translate(WPARAM key, LPARAM flags) {
     Key value; value.virtual_key = key; value.repeat = (flags & (1LL << 30)) != 0;
     BYTE state[256]{};
@@ -133,6 +160,7 @@ Key translate(WPARAM key, LPARAM flags) {
 class TextService final : public ITfTextInputProcessorEx, public ITfKeyEventSink,
                           public ITfThreadMgrEventSink, public ITfTextEditSink, private Lifetime {
 public:
+    ~TextService() { close_lookups(); }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override {
         if (!out) return E_POINTER; *out = nullptr;
         if (iid == IID_IUnknown || iid == IID_ITfTextInputProcessor || iid == IID_ITfTextInputProcessorEx)
@@ -153,7 +181,9 @@ public:
         // Never instantiate the engine or sink on the Windows secure desktop.
         if (flags & TF_TMAE_SECUREMODE) return E_ACCESSDENIED;
         try {
-            auto path = std::filesystem::path(module_path()).parent_path() / L"NepTypeEngine.dll";
+            // The 32-bit keyboard (for 32-bit apps such as 32-bit Word) has its own engine
+            // beside it; both map the one neptype.pack in this folder.
+            auto path = std::filesystem::path(module_path()).parent_path() / (sizeof(void*) == 4 ? L"NepTypeEngine32.dll" : L"NepTypeEngine.dll");
             engine_ = std::make_shared<Engine>(path.u8string(), "");
             // Without it, numbers stay 0-9 unless the person turned Nepali digits on.
             try { digit_defaults_ = std::make_unique<NepaliDigitsDefaults>(path.u8string()); } catch (...) {}
@@ -171,14 +201,20 @@ public:
             activation_trace("advise-keys",hr,client);
             if (FAILED(hr)) { source_->UnadviseSink(sink_cookie_); sink_cookie_ = TF_INVALID_COOKIE; source_.reset(); keys_.reset(); engine_.reset(); return hr; }
             thread_ = ComPtr<ITfThreadMgr>(thread); client_ = client; active_ = true;
-            mode_ = load_mode();
+            // English if it was left on in this app (while it runs, or saved when the person asked);
+            // otherwise the Nepali mode chosen for every app.
+            if (!app_english && remember_apps() && load_english_apps().english(this_app_digest())) app_english = true;
+            mode_ = app_english ? kEnglish : load_mode();
             load_digits();
+            open_notify();
             return S_OK;
         } catch (...) { activation_trace("exception",E_FAIL,client); engine_.reset(); return E_FAIL; }
     }
     HRESULT STDMETHODCALLTYPE Deactivate() override {
         active_ = false; window_.hide();
         leave();
+        // The worker thread ends here, before the engine it reads and before this DLL can unload.
+        close_lookups();
         if (!states_.empty()) return E_FAIL;
         if (keys_) {
             const auto hr = keys_->UnadviseKeyEventSink(client_);
@@ -198,7 +234,13 @@ public:
     }
     HRESULT STDMETHODCALLTYPE OnInitDocumentMgr(ITfDocumentMgr*) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE OnUninitDocumentMgr(ITfDocumentMgr*) override { leave(); return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) override { leave(); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) override {
+        leave();
+        // English may have been turned on or off in another window of this app, and
+        // Nepali + EN or All Nepali changed in another app: pick both up here.
+        if (active_) { mode_ = app_english ? kEnglish : load_mode(); load_digits(); }
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE OnPushContext(ITfContext*) override { leave(); return S_OK; }
     HRESULT STDMETHODCALLTYPE OnPopContext(ITfContext*) override { leave(); return S_OK; }
     HRESULT STDMETHODCALLTYPE OnEndEdit(ITfContext* context, TfEditCookie cookie, ITfEditRecord*) override {
@@ -207,6 +249,8 @@ public:
         auto state = found->second;
         // The caret or the text may have moved away from the full stop just written.
         if (state->stop && !at_stop(*state, cookie)) { state->stop.reset(); window_.hide(); }
+        // A click or an edit elsewhere: a space before the caret is now the user's own.
+        if (state->automatic_space && !at_automatic_space(*state, cookie)) state->automatic_space.reset();
         if (state->host.active() && (!state->host.can_edit(cookie) || !allows_conversion(context, cookie))) {
             // Mouse selection or an external edit invalidates candidate UI
             // immediately, before another key can select an obsolete choice.
@@ -225,7 +269,10 @@ public:
         // candidate/mode state. Field/ownership checks happen under a cookie.
         const bool tail = found != states_.end() && found->second->literal_tail;
         const bool stop = found != states_.end() && found->second->stop;
-        *eaten = value.mode() || (mode_ != 1 && value.text) || composing || tail || stop;
+        // A space key after a pick is the space the pick already wrote.
+        const bool automatic = found != states_.end() &&
+            space_already_written(found->second->automatic_space.has_value(), key == VK_SPACE, value.shortcut());
+        *eaten = value.mode() || (mode_ != 1 && value.text) || composing || tail || stop || automatic;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnKeyDown(ITfContext* context, WPARAM key, LPARAM flags, BOOL* eaten) override {
@@ -234,9 +281,17 @@ public:
         bool consumed = false;
         try {
             auto state = get(context);
-            if (state->disabled || state->retired) return S_OK;
+            if (state->retired) return S_OK;
             auto value = translate(key, flags);
+            // After an edit the app did not accept, the rest of that word goes in as typed.
+            if (state->disabled && !resumes_after_failure(value.text)) return S_OK;
             auto* edit = new Edit([&, state](TfEditCookie cookie) {
+                if (state->disabled) {
+                    // A new word: let go of the failed one, its text exactly as it is, then carry
+                    // on with this key. While the app keeps that word, keys pass through.
+                    if (!state->host.recover(cookie)) return S_OK;
+                    state->disabled = false; state->reset(); window_.hide();
+                }
                 if (state->terminated) { state->reset(); window_.hide(); }
                 if (!allows_conversion(context, cookie)) {
                     state->host.finish(cookie); state->reset(); window_.hide(); return S_OK;
@@ -271,8 +326,11 @@ public:
                     if (!state->host.finish(cookie)) { state->disabled = true; return E_FAIL; }
                     state->reset(); window_.hide();
                     if (!value.repeat) {
-                        mode_ = next_mode(mode_);
-                        if (saves_mode(mode_)) save_mode(mode_);
+                        const int saved = load_mode();
+                        mode_ = value.nepali_switch() ? swap_nepali(mode_, static_cast<unsigned long>(saved))
+                                                      : toggle_english(mode_, static_cast<unsigned long>(saved));
+                        if (saves_mode(mode_) && value.nepali_switch()) save_mode(mode_);
+                        remember_english(mode_ == kEnglish);
                         load_digits();
                         window_.show_mode(context, cookie, mode_);
                     }
@@ -292,13 +350,37 @@ public:
                 const bool letter = (value.text >= u'a' && value.text <= u'z') || (value.text >= u'A' && value.text <= u'Z');
                 const auto tail = composition.tail();
                 const auto roman = composition.original();
+                if (composing && state->lookup) {
+                    // A key that acts on the suggestions first gets them for every letter typed.
+                    // Letters and Backspace only change the word, and Esc keeps it as typed.
+                    const bool plain = !value.shortcut();
+                    if (plain && key == VK_ESCAPE) {
+                        const auto asked = state->lookup->asked;
+                        state->lookup.reset(); state->policy.accept_roman(asked);
+                    } else if (value.choice() >= 0 || (value.text && tail > 0 && !letter) ||
+                               (plain && (key == VK_NEXT || key == VK_PRIOR || key == VK_UP || key == VK_DOWN ||
+                                          key == VK_SPACE || key == VK_RETURN || key == VK_TAB))) {
+                        finish_lookup(*state);
+                    }
+                }
                 std::optional<std::u16string> joined;
                 // Space is not added again when a corrected word already has text after it.
+                bool spaced = false, picked = false;
                 const auto choose = [&](std::size_t index, bool space, bool passes) {
                     joined = state->policy.joins(index);
                     const bool add = space && !((tail > 0 || joined) && state->text_follows);
+                    spaced = add;
                     return state->policy.choose(index, add, passes);
                 };
+                // The space a pick wrote is here until this key; a mark takes its place.
+                const bool automatic = state->automatic_space && at_automatic_space(*state, cookie);
+                state->automatic_space.reset();
+                if (automatic && !value.shortcut() && value.text != u'.') {
+                    if (const auto mark = mark_after_space(automatic, value.text)) {
+                        if (write_stop(*state, cookie, u" ", *mark)) { consumed = true; return S_OK; }
+                        if (state->disabled) { consumed = true; return E_FAIL; }
+                    }
+                }
                 if (!composing && value.text == u'.') {
                     if (const auto stop = full_stop(*state, cookie)) {
                         if (write_stop(*state, cookie, stop->replaced_space ? u" " : u"", stop->mark())) {
@@ -306,12 +388,16 @@ public:
                         }
                         if (state->disabled) { consumed = true; return E_FAIL; }
                     }
+                    // The space a pick wrote becomes the full stop typed after it.
+                    if (automatic && write_stop(*state, cookie, u" ", u".")) { consumed = true; return S_OK; }
+                    if (state->disabled) { consumed = true; return E_FAIL; }
                 }
                 if (composing && value.choice() >= 0) {
                     const auto total = state->adapter.candidates().size();
                     const auto index = window_.choice_for_row(total, static_cast<std::size_t>(value.choice()));
                     if (index >= total) { consumed = true; return S_OK; }
-                    intent = choose(index, false, false);
+                    // Mid-line the space after the word is already there.
+                    intent = choose(index, pick_writes_space(state->text_follows), false); picked = true;
                     if (intent.kind == Kind::Block) return S_OK;
                 } else if (composing && !value.shortcut() && (key == VK_NEXT || key == VK_PRIOR)) {
                     window_.expand(key == VK_NEXT);
@@ -329,6 +415,9 @@ public:
                     intent = choose(state->policy.selected(), true, false);
                 } else if (composing && !value.shortcut() && (key == VK_RETURN || key == VK_TAB)) {
                     intent = choose(state->policy.selected(), false, true); forward = true;
+                } else if (!composing && space_already_written(automatic, key == VK_SPACE, value.shortcut())) {
+                    // The pick already wrote this space.
+                    consumed = true; return S_OK;
                 } else if (value.text && tail > 0 && !letter) {
                     // Punctuation inside a corrected word finishes it, then goes in after it.
                     intent = choose(state->policy.selected(), false, true); forward = true;
@@ -373,12 +462,17 @@ public:
                 if (intent.kind == Kind::Commit && !joined) remember(roman, chosen);
                 if (intent.kind == Kind::Commit || state->adapter.composition().original().empty()) {
                     state->host.finish(cookie); state->reset(); window_.hide();
+                    // The next mark takes the place of the space this pick wrote.
+                    if (spaced && picked && !joined && !forward) {
+                        AutomaticSpace written;
+                        if (state->host.around(cookie, written.before, written.after) && written.at(written.before, written.after))
+                            state->automatic_space = std::move(written);
+                    }
                 } else {
                     // A new word reads the setting again, so a change in the tray or pad applies at once.
                     if (!composing) load_digits();
-                    try { engine_->set_nepali_digits(nepali_digits_ && !state->literal_number); } catch (...) {}
-                    state->policy.refresh(mode_);
-                    window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
+                    // The letter is in the text. Its suggestions follow, off this thread.
+                    start_lookup(*state, cookie);
                 }
                 return S_OK;
             });
@@ -421,11 +515,123 @@ private:
         if (RegGetValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) return kNepaliEn;
         return saved_mode(value);
     }
+    // English on or off in this app; saved across restarts only when the person turned that on.
+    static void remember_english(bool english) {
+        app_english = english;
+        if (!remember_apps()) return;
+        auto apps = load_english_apps();
+        apps.set(this_app_digest(), english);
+        save_english_apps(apps);
+    }
     static void save_mode(int mode) {
         const DWORD value = static_cast<DWORD>(mode);
         RegSetKeyValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", REG_DWORD, &value, sizeof(value));
     }
     // "Nepali digits (१२३)": in All Nepali the saved choice, else the engine's default; 0-9 elsewhere.
+    static constexpr UINT kLookupReady = WM_APP + 0x4e;
+    // Starts working out the suggestions for the word as it is now. A newer word's lookup
+    // takes the place of one that has not started.
+    void start_lookup(State& state, TfEditCookie cookie) {
+        state.lookup.reset(); state.answered = 0;
+        const auto asked = state.policy.lookup(mode_);
+        if (!asked) return;
+        const auto engine = engine_;
+        const auto gate = engine_gate_;
+        const auto job = *asked;
+        const bool digits = nepali_digits_ && !state.literal_number;
+        // One lookup at a time uses the engine's document, on whichever thread runs it.
+        CandidateLookups::Work work = [engine, gate, job, digits] {
+            std::lock_guard<std::mutex> lock(*gate);
+            try { engine->set_nepali_digits(digits); } catch (...) {}
+            return KeyboardSession::rank(job,
+                [&engine](const std::u16string& token, int mode) { return keyboard_candidates(*engine, token, mode); },
+                [&engine](const TouchedWord& word, const std::u16string& roman, int mode) { return keyboard_continued(*engine, word, roman, mode); });
+        };
+        try {
+            if (!notify_) throw std::runtime_error("No window to hear from the worker");
+            if (!lookups_) {
+                const HWND window = notify_;
+                lookups_ = std::make_unique<CandidateLookups>([window] { PostMessageW(window, kLookupReady, 0, 0); });
+            }
+            State::PendingLookup pending;
+            pending.asked = job; pending.work = work;
+            pending.ticket = lookups_->submit(work);
+            state.lookup = std::move(pending);
+        } catch (...) {
+            // No worker thread: the key waits for its suggestions, as it always did.
+            state.lookup.reset();
+            try { state.policy.accept(job, work()); } catch (...) { state.policy.accept_roman(job); }
+            window_.show(state.context.get(), cookie, state.adapter.candidates(), state.policy.selected(), mode_);
+        }
+    }
+    // The suggestions for every letter typed, now: waits for a lookup that is running, or works
+    // out one that has not started.
+    void finish_lookup(State& state) {
+        if (!state.lookup) return;
+        const auto pending = std::move(*state.lookup);
+        state.lookup.reset();
+        try {
+            std::optional<KeyboardSession::Ranked> ranked;
+            if (lookups_) ranked = lookups_->finish(pending.ticket);
+            if (!ranked) ranked = pending.work();
+            state.policy.accept(pending.asked, *ranked);
+        } catch (...) { state.policy.accept_roman(pending.asked); }
+        window_.arrange(state.adapter.candidates(), state.policy.selected());
+    }
+    // On this thread, after the worker posted that an answer is ready.
+    void lookup_ready() {
+        if (!active_ || !lookups_) return;
+        const auto answer = lookups_->take();
+        if (!answer) return;
+        for (const auto& item : states_) {
+            const auto state = item.second;
+            if (!state->lookup || state->lookup->ticket != answer->first) continue;
+            const auto ticket = answer->first;
+            const auto asked = state->lookup->asked;
+            state->lookup.reset();
+            if (state->retired || state->disabled || !state->policy.accept(asked, answer->second)) return;
+            state->answered = ticket;
+            // The window is placed at the caret, which is read under a lock the app grants.
+            ComPtr<ITfTextInputProcessorEx> self(static_cast<ITfTextInputProcessorEx*>(this));
+            auto* edit = new(std::nothrow) Edit([this, self, state, ticket](TfEditCookie cookie) -> HRESULT {
+                if (!active_ || state->retired || state->disabled || state->lookup || state->answered != ticket || !state->host.active()) return S_OK;
+                window_.show(state->context.get(), cookie, state->adapter.candidates(), state->policy.selected(), mode_);
+                return S_OK;
+            });
+            if (!edit) return;
+            HRESULT result = E_FAIL;
+            state->context->RequestEditSession(client_, edit, TF_ES_ASYNCDONTCARE | TF_ES_READ, &result);
+            edit->Release();
+            return;
+        }
+    }
+    // A hidden window of this thread, only to hear from the worker.
+    void open_notify() {
+        if (notify_) return;
+        notify_ = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, module, nullptr);
+        if (!notify_) return;
+        SetWindowLongPtrW(notify_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+        notify_default_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(notify_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&TextService::notify_proc)));
+    }
+    static LRESULT CALLBACK notify_proc(HWND window, UINT message, WPARAM first, LPARAM second) {
+        auto* self = reinterpret_cast<TextService*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+        if (message == kLookupReady) {
+            if (self) { try { self->lookup_ready(); } catch (...) {} }
+            return 0;
+        }
+        if (self && self->notify_default_) return CallWindowProcW(self->notify_default_, window, message, first, second);
+        return DefWindowProcW(window, message, first, second);
+    }
+    // Waits for a lookup that is running, so no thread of this DLL outlives the service.
+    void close_lookups() {
+        lookups_.reset();
+        if (!notify_) return;
+        const HWND window = notify_; const WNDPROC original = notify_default_;
+        notify_ = nullptr; notify_default_ = nullptr;
+        SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+        if (original) SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(original));
+        DestroyWindow(window);
+    }
     void load_digits() {
         nepali_digits_ = nepali_digits_for(mode_, load_nepali_digits(), [this](int mode) {
             if (!digit_defaults_) throw std::runtime_error("Nepali digits default unavailable");
@@ -460,8 +666,10 @@ private:
             state.text_follows = false;
             if (!state.host.around(cookie, before, after)) return std::nullopt;
             auto word = keyboard_touched(*engine_, before, after, typed_roman_);
-            if (word && after.size() > word->after.size()) {
-                const auto next = after[word->after.size()];
+            // A new word has nothing of its own after the caret.
+            const auto end = word ? word->after.size() : 0;
+            if (after.size() > end) {
+                const auto next = after[end];
                 state.text_follows = next != u'\n' && next != u'\r' && next != 0x2028 && next != 0x2029;
             }
             return word;
@@ -500,6 +708,11 @@ private:
         state.terminated = false; // this composition was ours to end
         return written;
     }
+    // Whether the caret still sits right after the space the last pick wrote.
+    static bool at_automatic_space(const State& state, TfEditCookie cookie) {
+        std::u16string before, after;
+        return state.automatic_space && state.host.around(cookie, before, after) && state.automatic_space->at(before, after);
+    }
     static bool at_stop(const State& state, TfEditCookie cookie) {
         std::u16string before, after;
         return state.host.around(cookie, before, after) && !before.empty() && before.substr(before.size() - 1) == state.stop->mark();
@@ -524,8 +737,10 @@ private:
     }
     void leave() {
         window_.hide();
+        // An answer for a word that was left is not kept.
+        if (lookups_) lookups_->drop();
         for (auto item = states_.begin(); item != states_.end();) {
-            auto state = item->second; state->retired = true; cleanup(state);
+            auto state = item->second; state->retired = true; state->lookup.reset(); state->answered = 0; cleanup(state);
             if (unadvise(state)) item = states_.erase(item); else ++item;
         }
         eaten_.fill(false);
@@ -546,6 +761,10 @@ private:
     bool active_ = false;
     int mode_ = 0;
     std::shared_ptr<Engine> engine_;
+    std::shared_ptr<std::mutex> engine_gate_ = std::make_shared<std::mutex>();
+    std::unique_ptr<CandidateLookups> lookups_;
+    HWND notify_ = nullptr;
+    WNDPROC notify_default_ = nullptr;
     std::unique_ptr<NepaliDigitsDefaults> digit_defaults_;
     bool nepali_digits_ = false;
     std::map<ITfContext*, std::shared_ptr<State>> states_;

@@ -13,6 +13,15 @@ protocol NepTypeDocumentEditing: AnyObject {
     func adjustTextPosition(byCharacterOffset offset: Int)
 }
 
+/// What the paste chip asks of the clipboard. `changeCount` and `hasStrings` are read without
+/// iOS asking the user; `string` makes iOS ask, so it is read only when the chip is tapped.
+protocol NepTypeClipboard: AnyObject {
+    var changeCount: Int { get }
+    var hasStrings: Bool { get }
+    var string: String? { get }
+}
+extension UIPasteboard: NepTypeClipboard {}
+
 private final class ProxyEditor: NepTypeDocumentEditing {
     private weak var owner: UIInputViewController?
     init(_ owner: UIInputViewController) { self.owner = owner }
@@ -52,6 +61,11 @@ final class KeyboardViewController: UIInputViewController {
     var testAutoCapitalization: UITextAutocapitalizationType?
     var testAutocorrection: UITextAutocorrectionType?
     var testHasComposition: Bool { session.isComposing }
+    /// Test hosts make each background conversion take this long, as on a slow phone.
+    var testConversionDelay: TimeInterval = 0
+    var testConverting: Bool { !pendingLetters.isEmpty }
+    /// Brings the suggestions up to date now, for checks that read them right after a key.
+    func testFinishConversion() { showConversion() }
     /// Test hosts run through many fields at once; they opt out of the grace
     /// period in which a host callback is assumed to echo our own edit.
     var testOwnEditGrace: TimeInterval?
@@ -65,13 +79,37 @@ final class KeyboardViewController: UIInputViewController {
     func testChangePage(by offset: Int) { changeCandidatePage(by: offset) }
     func testMoveCursor(_ direction: Int) { moveCursor(direction) }
     func testReset() { forgetComposition(); stopCursor(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
+    /// Setting either starts the paste offer afresh, as on a new install.
+    var testClipboard: NepTypeClipboard? { didSet { pasteOffer = nil } }
+    var testPasteDefaults: UserDefaults? { didSet { pasteOffer = nil } }
+    /// Reads the clipboard's state again, as when the keyboard appears.
+    func testRefreshPaste() { refreshPasteOffer(); updateKeyboard() }
 
     // MARK: Typing state
-    private var session: InputSession = {
+    /// The word being typed, with every letter converted. Reading it waits for letters still being
+    /// converted, so Space or a suggestion never acts on an older word. Code that runs on every
+    /// letter reads `isComposing`, `shownText` and `convertedSession` instead, which never wait.
+    private var session: InputSession {
+        get { finishConversion(); return convertedSession }
+        set { finishConversion(); convertedSession = newValue }
+    }
+    /// The word as last converted, without `pendingLetters`.
+    private var convertedSession: InputSession = {
         var session = InputSession()
         session.setLanguage(KeyboardViewController.savedLanguage)
         return session
     }()
+    /// Letters already in the text field but not converted yet, in the order typed.
+    private var pendingLetters = ""
+    /// The lookup now running and the letters it converts. It always starts from `convertedSession`
+    /// as it is now: whatever changes that word or clears the letters drops the lookup.
+    private var conversion: (letters: String, work: DispatchWorkItem, result: Converted)?
+    /// Written by the lookup before it ends, and read only after that.
+    private final class Converted: @unchecked Sendable { var session: InputSession? }
+    private static let conversionQueue = DispatchQueue(label: "app.neptype.conversion", qos: .userInteractive)
+    private var isComposing: Bool { !pendingLetters.isEmpty || convertedSession.isComposing }
+    /// What the text field shows for the word.
+    private var shownText: String { pendingLetters.isEmpty ? convertedSession.composingText : convertedSession.roman + pendingLetters }
     private var shift = Shift.automatic
     private var lastShiftTap: TimeInterval = 0
     private var page = Page.letters
@@ -117,6 +155,8 @@ final class KeyboardViewController: UIInputViewController {
     /// English mode: the word right before the caret and words to replace it with.
     private var englishWord: EnglishWord?
     private var replacingWord = false
+    /// A chevron tap made while a word was being replaced, run once the replacement ends (#223).
+    private var toggleAfterReplacing = false
     /// Keys pressed while a finished word is being taken up, in order.
     private var heldKeys: [() -> Void]?
     /// The word being typed continues one already in the text, and more text follows it.
@@ -162,7 +202,7 @@ final class KeyboardViewController: UIInputViewController {
     static var savedKeyPreview: Bool {
         (UserDefaults.standard.object(forKey: keyPreviewKey) as? Bool) ?? true
     }
-    /// Whether 0–9 types ०–९. Nil until the person flips the switch; then it holds in every mode.
+    /// Whether 0–9 types ०–९ in All Nepali. Nil until the person flips the switch, which any mode can do.
     static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
     static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
     /// The saved choice, or the engine's default for `language`.
@@ -198,12 +238,27 @@ final class KeyboardViewController: UIInputViewController {
     private var predictionButtons: [PredictionButton] = []
     /// Shown in the suggestion bar when it has no words: the typing mode, tap to switch.
     private let modeButton = UIButton(type: .custom)
+    /// While the bar has words: the short mode name and ⇄ at its start, so the switch stays in reach.
+    private let modeChip = UIButton(type: .custom)
+    private lazy var modeChipWidth = modeChip.widthAnchor.constraint(equalToConstant: 64)
+    /// The new mode's name over the keys for a moment after a switch. It takes no touches.
+    private let modeNotice = UIButton(type: .custom)
+    private var modeNoticeHide: DispatchWorkItem?
     /// Opens the keyboard's settings. Like the mode name, it gives its room to suggestions.
     private let settingsButton = NativeKeyButton(type: .custom)
+    /// "Paste" at the start of the idle bar after something new was copied (#208).
+    private let pasteButton = UIButton(type: .custom)
+    private var pasteOffer: PasteOffer?
+    /// Something copied lately can be offered; the bar shows it only while idle.
+    private var pasteReady = false
+    private var pasteExpiry: DispatchWorkItem?
+    private var clipboard: NepTypeClipboard { testClipboard ?? UIPasteboard.general }
     private var dividers: [UIView] = []
     private let moreButton = NativeKeyButton(type: .custom)
     /// The emoji the word Space would write names, after its spellings. Tapping it replaces the word.
     private let emojiSuggestion = PredictionButton(type: .custom)
+    /// The same emoji in the last suggestion cell, used when no suggestion fills it, so it sits next to the words.
+    private let cellEmoji = PredictionButton(type: .custom)
     private var suggestedEmoji: String?
     /// The last word looked up and its emoji, so a redraw does not ask the engine again.
     private var emojiLookup: (word: String, emoji: String?)?
@@ -235,8 +290,9 @@ final class KeyboardViewController: UIInputViewController {
         buildBar()
         buildGrid()
         viewsReady = true
-        // Clear, so iOS's own rounded keyboard panel shows behind the keys.
-        view.backgroundColor = .clear
+        // All but clear, so iOS's own rounded keyboard panel shows behind the keys. Not fully clear:
+        // iOS sends a keyboard no touches where nothing is drawn, so only the lines of the gear and ✕ would respond.
+        view.backgroundColor = UIColor(white: 0, alpha: 0.01)
         preferredHeight.isActive = true
         inputView?.allowsSelfSizing = true
         refreshAppearance()
@@ -248,6 +304,7 @@ final class KeyboardViewController: UIInputViewController {
         refreshKeyTaps()
         appliedHostAppearance = nil
         refreshAppearance()
+        refreshPasteOffer()
         updateKeyboard()
     }
 
@@ -264,13 +321,15 @@ final class KeyboardViewController: UIInputViewController {
             compactKeyboard = compact
             preferredHeight.constant = compact ? 218 : 253
             barHeight.constant = compact ? 36 : 40
-            grid.rowSpacing = compact ? 6 : 10
-            grid.topInset = 6
+            grid.rowSpacing = compact ? 6 : 11
+            grid.topInset = compact ? 6 : 8
+            grid.bottomInset = compact ? 6 : 0
         }
         if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        pasteExpiry?.cancel()
         hideAllSuggestions()
         stopDeleting()
         hideEmoji()
@@ -325,6 +384,7 @@ final class KeyboardViewController: UIInputViewController {
     /// and in literal fields, where taps go to the nearest key.
     private var letterContext: Substring? {
         guard shownPage == .letters, directLayout == nil, !literalField else { return nil }
+        if !pendingLetters.isEmpty { return Substring(shownText) }
         if session.isComposing { return Substring(session.romanBeforeCaret) }
         let before = editor.contextBefore ?? ""
         return before[(before.lastIndex { !($0.isASCII && $0.isLetter) }.map { before.index(after: $0) } ?? before.startIndex)...]
@@ -359,7 +419,7 @@ final class KeyboardViewController: UIInputViewController {
         case .automatic: break
         }
         // Devanagari Shift shows a second set of letters, not uppercase.
-        guard directLayout == nil, !session.isComposing, let context = editor.contextBefore else { return false }
+        guard directLayout == nil, !isComposing, let context = editor.contextBefore else { return false }
         switch testAutoCapitalization ?? textDocumentProxy.autocapitalizationType {
         case .allCharacters: return true
         case .words: return context.isEmpty || context.last?.isWhitespace == true
@@ -394,6 +454,12 @@ final class KeyboardViewController: UIInputViewController {
             button.frame = cell.bounds
             button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             cell.addSubview(button)
+            if index == 2 {
+                styleEmoji(cellEmoji)
+                cellEmoji.frame = cell.bounds
+                cellEmoji.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                cell.addSubview(cellEmoji)
+            }
             if index < 2 { addDivider(to: cell) }
             predictions.addArrangedSubview(cell)
             predictionButtons.append(button)
@@ -420,14 +486,42 @@ final class KeyboardViewController: UIInputViewController {
         modeButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
         modeButton.addTarget(self, action: #selector(changeMode(_:)), for: .touchUpInside)
         modeButton.translatesAutoresizingMaskIntoConstraints = false
+
+        modeChip.titleLabel?.font = .systemFont(ofSize: 15)
+        modeChip.setTitleColor(KeyboardColors.secondaryText, for: .normal)
+        modeChip.setTitleColor(KeyboardColors.text, for: .highlighted)
+        modeChip.contentEdgeInsets = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 14)
+        modeChip.semanticContentAttribute = .forceRightToLeft
+        modeChip.imageEdgeInsets = UIEdgeInsets(top: 0, left: 4, bottom: 0, right: -4)
+        modeChip.tintColor = KeyboardColors.secondaryText
+        modeChip.setImage(UIImage(systemName: "arrow.left.arrow.right"), for: .normal)
+        modeChip.setPreferredSymbolConfiguration(.init(pointSize: 11, weight: .medium), forImageIn: .normal)
+        modeChip.adjustsImageWhenHighlighted = false
+        modeChip.accessibilityLabel = "Typing mode"
+        modeChip.accessibilityHint = modeButton.accessibilityHint
+        modeChip.accessibilityIdentifier = "typing-mode-chip"
+        modeChip.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        modeChip.addTarget(self, action: #selector(changeMode(_:)), for: .touchUpInside)
+        modeChip.setContentHuggingPriority(.required, for: .horizontal)
+        modeChip.setContentCompressionResistancePriority(.required, for: .horizontal)
+        modeChip.isHidden = true
+        modeChipWidth.isActive = true
+        let chipLine = UIView()
+        chipLine.backgroundColor = KeyboardColors.divider
+        chipLine.isUserInteractionEnabled = false
+        chipLine.translatesAutoresizingMaskIntoConstraints = false
+        modeChip.addSubview(chipLine)
+        NSLayoutConstraint.activate([
+            // Right, not trailing: the chip lays itself out right to left to put ⇄ after the name.
+            chipLine.rightAnchor.constraint(equalTo: modeChip.rightAnchor),
+            chipLine.centerYAnchor.constraint(equalTo: modeChip.centerYAnchor),
+            chipLine.widthAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
+            chipLine.heightAnchor.constraint(equalTo: modeChip.heightAnchor, multiplier: 0.65)
+        ])
+        bar.addArrangedSubview(modeChip)
         bar.addArrangedSubview(predictions)
 
-        style(emojiSuggestion, title: "", label: "")
-        emojiSuggestion.restingFill = .clear
-        emojiSuggestion.layer.shadowOpacity = 0
-        emojiSuggestion.accessibilityIdentifier = "emoji-suggestion"
-        emojiSuggestion.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
-        emojiSuggestion.addTarget(self, action: #selector(chooseEmojiSuggestion(_:)), for: .touchUpInside)
+        styleEmoji(emojiSuggestion)
         emojiSuggestion.widthAnchor.constraint(equalToConstant: 44).isActive = true
         emojiSuggestion.isHidden = true
         bar.addArrangedSubview(emojiSuggestion)
@@ -456,6 +550,25 @@ final class KeyboardViewController: UIInputViewController {
         bar.addArrangedSubview(settingsButton)
         bar.addSubview(modeButton)
 
+        pasteButton.titleLabel?.font = .systemFont(ofSize: 16)
+        pasteButton.titleLabel?.lineBreakMode = .byTruncatingTail
+        pasteButton.setTitle("Paste", for: .normal)
+        pasteButton.setTitleColor(KeyboardColors.secondaryText, for: .normal)
+        pasteButton.setTitleColor(KeyboardColors.text, for: .highlighted)
+        pasteButton.tintColor = KeyboardColors.secondaryText
+        pasteButton.setImage(UIImage(systemName: "doc.on.clipboard"), for: .normal)
+        pasteButton.setPreferredSymbolConfiguration(.init(pointSize: 15, weight: .regular), forImageIn: .normal)
+        pasteButton.adjustsImageWhenHighlighted = false
+        pasteButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 16)
+        pasteButton.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        pasteButton.accessibilityLabel = "Paste copied text"
+        pasteButton.accessibilityIdentifier = "paste-copied-text"
+        pasteButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        pasteButton.addTarget(self, action: #selector(pasteCopiedText), for: .touchUpInside)
+        pasteButton.translatesAutoresizingMaskIntoConstraints = false
+        pasteButton.isHidden = true
+        bar.addSubview(pasteButton)
+
         view.addSubview(bar)
         barHeight = bar.heightAnchor.constraint(equalToConstant: 40)
         NSLayoutConstraint.activate([
@@ -465,7 +578,12 @@ final class KeyboardViewController: UIInputViewController {
             barHeight,
             modeButton.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
             modeButton.topAnchor.constraint(equalTo: bar.topAnchor),
-            modeButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
+            modeButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            // At the start of the bar, never over the centred mode name.
+            pasteButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+            pasteButton.topAnchor.constraint(equalTo: bar.topAnchor),
+            pasteButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            pasteButton.trailingAnchor.constraint(lessThanOrEqualTo: modeButton.leadingAnchor, constant: -4)
         ])
         grid.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(grid)
@@ -475,6 +593,38 @@ final class KeyboardViewController: UIInputViewController {
             grid.topAnchor.constraint(equalTo: bar.bottomAnchor),
             grid.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+
+        modeNotice.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
+        modeNotice.setTitleColor(KeyboardColors.text, for: .normal)
+        modeNotice.backgroundColor = KeyboardColors.popup
+        modeNotice.contentEdgeInsets = UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 20)
+        modeNotice.layer.cornerRadius = 22
+        modeNotice.layer.masksToBounds = true
+        modeNotice.isUserInteractionEnabled = false
+        modeNotice.isAccessibilityElement = false
+        modeNotice.accessibilityIdentifier = "mode-notice"
+        modeNotice.alpha = 0
+        modeNotice.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(modeNotice)
+        NSLayoutConstraint.activate([
+            modeNotice.centerXAnchor.constraint(equalTo: grid.centerXAnchor),
+            modeNotice.centerYAnchor.constraint(equalTo: grid.centerYAnchor, constant: -20),
+            modeNotice.heightAnchor.constraint(equalToConstant: 44),
+            modeNotice.widthAnchor.constraint(greaterThanOrEqualToConstant: 120)
+        ])
+    }
+
+    /// Names the new mode over the keys for a second: the letter keys look the same in every mode.
+    private func showModeNotice(_ name: String) {
+        modeNotice.setTitle(name, for: .normal)
+        modeNoticeHide?.cancel()
+        view.bringSubviewToFront(modeNotice)
+        modeNotice.alpha = 1
+        let hide = DispatchWorkItem { [weak self] in
+            UIView.animate(withDuration: 0.2) { self?.modeNotice.alpha = 0 }
+        }
+        modeNoticeHide = hide
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: hide)
     }
 
     private func buildGrid() {
@@ -506,8 +656,13 @@ final class KeyboardViewController: UIInputViewController {
         numbersButton.titleLabel?.font = .systemFont(ofSize: 18)
         emojiButton = key("", label: "Emoji", kind: .command, action: #selector(showEmoji(_:)))
         emojiButton.setImage(UIImage(systemName: "face.smiling"), for: .normal)
-        emojiButton.setPreferredSymbolConfiguration(.init(pointSize: 21), forImageIn: .normal)
+        emojiButton.setPreferredSymbolConfiguration(.init(pointSize: 19), forImageIn: .normal)
     }
+
+    /// Apple's keyboard draws lowercase letters larger than capitals, on the
+    /// same baseline. These match its glyph sizes and baseline.
+    static func letterSize(uppercase: Bool) -> CGFloat { uppercase ? 22 : 25 }
+    static func letterLift(uppercase: Bool) -> CGFloat { uppercase ? 1 : 2 }
 
     private func buildRows(_ page: Page, _ rows: [String]) -> [[NativeKeyButton]] {
         buildRows(page, rows.map { $0.map(String.init) }, direct: false)
@@ -520,7 +675,8 @@ final class KeyboardViewController: UIInputViewController {
                 let label = character == "\u{200D}" ? "Zero-width joiner" : character == "\u{200C}" ? "Zero-width non-joiner" : title
                 let button = key(title, label: label, kind: .character, action: #selector(typeKey(_:)))
                 if direct { button.directText = character }
-                button.titleLabel?.font = .systemFont(ofSize: page == .letters ? 22 : 20)
+                button.titleLabel?.font = .systemFont(ofSize: page == .letters ? (direct ? 22 : Self.letterSize(uppercase: false)) : 20)
+                if page == .letters, !direct { button.titleLift = Self.letterLift(uppercase: false) }
                 return button
             }
             guard index == 2 else { return buttons }
@@ -528,7 +684,7 @@ final class KeyboardViewController: UIInputViewController {
             switch page {
             case .letters:
                 leading = key("", label: "Shift", kind: .immediate, action: #selector(toggleShift(_:)))
-                leading.setPreferredSymbolConfiguration(.init(pointSize: 20, weight: .regular), forImageIn: .normal)
+                leading.setPreferredSymbolConfiguration(.init(pointSize: 19, weight: .regular), forImageIn: .normal)
                 leading.accessibilityHint = "Capitalizes the next letter. Double tap for caps lock."
                 if direct {
                     leading.accessibilityHint = "Shows alternate Nepali letters. Double tap to lock."
@@ -545,7 +701,7 @@ final class KeyboardViewController: UIInputViewController {
             buttons.insert(leading, at: 0)
             let delete = key("", label: "Delete", kind: .delete, action: #selector(deleteKey(_:)))
             delete.setImage(UIImage(systemName: "delete.left"), for: .normal)
-            delete.setPreferredSymbolConfiguration(.init(pointSize: 20, weight: .regular), forImageIn: .normal)
+            delete.setPreferredSymbolConfiguration(.init(pointSize: 19, weight: .regular), forImageIn: .normal)
             buttons.append(delete)
             return buttons
         }
@@ -577,7 +733,7 @@ final class KeyboardViewController: UIInputViewController {
         row.append(space)
         let enter = key("", label: "Return", kind: .command, action: #selector(returnKey(_:)))
         enter.setImage(UIImage(systemName: "return"), for: .normal)
-        enter.setPreferredSymbolConfiguration(.init(pointSize: 24), forImageIn: .normal)
+        enter.setPreferredSymbolConfiguration(.init(pointSize: 19), forImageIn: .normal)
         row.append(enter)
         bottomRow = row
     }
@@ -609,6 +765,16 @@ final class KeyboardViewController: UIInputViewController {
         button.layer.shadowRadius = 0.5
     }
 
+    private func styleEmoji(_ button: PredictionButton) {
+        style(button, title: "", label: "")
+        button.restingFill = .clear
+        button.layer.shadowOpacity = 0
+        button.accessibilityIdentifier = "emoji-suggestion"
+        button.isHidden = true
+        button.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        button.addTarget(self, action: #selector(chooseEmojiSuggestion(_:)), for: .touchUpInside)
+    }
+
     private func addDivider(to cell: UIView) {
         let line = UIView()
         line.backgroundColor = KeyboardColors.divider
@@ -635,7 +801,8 @@ final class KeyboardViewController: UIInputViewController {
             hideEmoji(); hideSettings(); hideReport()
         }
         if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
-        updateBar(literal: literal)
+        // While letters are being converted the bar waits; `showConversion` brings it up to date.
+        if pendingLetters.isEmpty || literal { updateBar(literal: literal) }
         updatePage()
         if page == .symbols, directPage == nil {
             let digits = Array(activeDigitKeys())
@@ -648,8 +815,17 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         updateCase()
-        let indicator = literal || session.language == .english ? "EN" : directLayout != nil || session.language == .allNepali ? "ने" : "ने+EN"
+        let language = convertedSession.language // a letter never changes it
+        let indicator = literal || language == .english ? "EN" : (directLayout != nil || language == .allNepali) ? "ने" : "ने+EN"
         if spaceIndicator.text != indicator { spaceIndicator.text = indicator }
+        if modeChip.currentTitle != indicator {
+            modeChip.setTitle(indicator, for: .normal)
+            // A fixed width that fits the name, ⇄ and the margins, so the stack never shortens the name.
+            let text = (indicator as NSString).size(withAttributes: [.font: modeChip.titleLabel?.font ?? .systemFont(ofSize: 15)]).width
+            modeChipWidth.constant = ceil(text) + 10 + 4 + 14 + 16
+        }
+        let chipValue = literal ? "English" : Self.modeName(language)
+        if modeChip.accessibilityValue != chipValue { modeChip.accessibilityValue = chipValue }
     }
 
     private func updateBar(literal: Bool) {
@@ -665,26 +841,39 @@ final class KeyboardViewController: UIInputViewController {
         let shownEnglish = english.isEmpty ? nil : englishWord?.word
         let accepted = session.isComposing ? acceptedText : fullStopChoices.first ?? caretWord?.text ?? shownEnglish ?? undo?.value ?? ""
         let original = session.isComposing ? session.roman : shownEnglish ?? undo?.typed ?? caretRoman
+        // The highlighted word sits in the middle on every bar, as while typing (#188).
+        values = Completions.centered(values, selected: accepted)
         let parts = completionParts
         for (index, button) in predictionButtons.enumerated() {
-            guard index < values.count else {
+            guard let valueIndex = Completions.valueIndex(at: index, count: values.count) else {
                 button.show(nil, selected: false, original: false)
                 continue
             }
-            let value = values[index]
+            let value = values[valueIndex]
             button.show(value, selected: value == accepted, original: value == original, typed: parts[value])
         }
         let idle = values.isEmpty
         suggestedEmoji = literal || idle || !session.isComposing ? nil : self.emoji(for: acceptedText)
         let emoji = suggestedEmoji
-        if emojiSuggestion.value != emoji {
-            emojiSuggestion.show(emoji, selected: false, original: false)
-            emojiSuggestion.titleLabel?.font = .systemFont(ofSize: 22)
-            emojiSuggestion.accessibilityLabel = emoji.map { "Replace with emoji \($0)" }
-            emojiSuggestion.accessibilityHint = "Writes this emoji in place of the word."
+        let inCell = predictionButtons[2].isHidden
+        for (button, value) in [(emojiSuggestion, inCell ? nil : emoji), (cellEmoji, inCell ? emoji : nil)] where button.value != value {
+            button.show(value, selected: false, original: false)
+            button.titleLabel?.font = .systemFont(ofSize: 22)
+            button.accessibilityLabel = value.map { "Replace with emoji \($0)" }
+            button.accessibilityHint = "Writes this emoji in place of the word."
         }
         if modeButton.isHidden == idle { modeButton.isHidden = !idle }
-        for line in dividers where line.isHidden != idle { line.isHidden = idle }
+        // Typing over the offer sets that copy aside: it does not come back after the word.
+        if !pasteButton.isHidden, session.isComposing { setPasteAside() }
+        let pasteHidden = !(idle && !literal && pasteReady)
+        if pasteButton.isHidden != pasteHidden { pasteButton.isHidden = pasteHidden }
+        let chipHidden = idle || literal
+        if modeChip.isHidden != chipHidden { modeChip.isHidden = chipHidden }
+        if modeChip.isEnabled == literal { modeChip.isEnabled = !literal }
+        for (index, line) in dividers.enumerated() {
+            let needed = !idle && !predictionButtons[index].isHidden && !predictionButtons[index + 1].isHidden
+            if line.isHidden != !needed { line.isHidden = !needed }
+        }
         // Password, email, link and number fields always type plain letters.
         if settingsButton.isHidden != (literal || !idle) { settingsButton.isHidden = literal || !idle }
         updateAllSuggestions(literal: literal)
@@ -751,6 +940,8 @@ final class KeyboardViewController: UIInputViewController {
             guard let title = button.currentTitle else { continue }
             let value = upper ? title.uppercased() : title.lowercased()
             button.setTitle(value, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: Self.letterSize(uppercase: upper))
+            button.titleLift = Self.letterLift(uppercase: upper)
             button.accessibilityLabel = value
         }
     }
@@ -763,9 +954,10 @@ final class KeyboardViewController: UIInputViewController {
         hideAllSuggestions()
         grid.cancelTouches()
         let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
-                                  nepaliDigits: Self.nepaliDigits, nepaliLayout: nepaliLayout)
+                                  nepaliDigits: Self.nepaliDigits(.allNepali), nepaliLayout: nepaliLayout)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
-        panel.onLanguage = { [weak self] in self?.setLanguage($0) }
+        // Back to the keys right away, so the new mode is what the person sees next.
+        panel.onLanguage = { [weak self] in self?.setLanguage($0); self?.hideSettings() }
         panel.onNepaliLayout = { [weak self] in self?.setNepaliLayout($0) }
         panel.onHaptics = { [weak self] on in
             guard let self else { return }
@@ -773,6 +965,12 @@ final class KeyboardViewController: UIInputViewController {
             self.refreshKeyTaps()
             // The first tap felt after turning it on shows what the setting does.
             self.keyTaps.tap()
+        }
+        panel.onOpenSettings = { [weak self, weak panel] in
+            guard let self else { return }
+            // On, so taps start the first time the keyboard runs with Full Access.
+            (self.testKeyTapSettings ?? KeyTapSettings()).isEnabled = true
+            self.openSettingsApp { opened in if !opened { panel?.settingsDidNotOpen() } }
         }
         panel.onKeyPreview = { [weak self] on in
             guard let self else { return }
@@ -801,6 +999,24 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
         UIAccessibility.post(notification: .screenChanged, argument: settingsButton)
     }
+    /// Test hosts answer here in place of iOS.
+    var testOpenSettings: ((@escaping (Bool) -> Void) -> Void)?
+    /// A keyboard may open Settings and no other app. Extensions have no `UIApplication.shared`,
+    /// so the app is found up the responder chain; iOS may still refuse without Full Access.
+    private func openSettingsApp(_ done: @escaping (Bool) -> Void) {
+        if let testOpenSettings { testOpenSettings(done); return }
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { done(false); return }
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let app = current as? UIApplication {
+                app.open(url, options: [:]) { opened in DispatchQueue.main.async { done(opened) } }
+                return
+            }
+            responder = current.next
+        }
+        done(false)
+    }
+
     /// iOS plays haptics from a keyboard only with Full Access, and iPads have none.
     private var haptics: SettingsPanel.Haptics {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return .unavailable }
@@ -862,7 +1078,14 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Suggestions
 
     /// What Space, Return and the highlighted suggestion insert.
-    private var acceptedText: String { pagedChoice ?? orderedCandidates.first ?? session.roman }
+    private var acceptedText: String { selectedCandidate() }
+
+    private func selectedCandidate() -> String {
+        finishConversion()
+        if candidatePage == 0 { return orderedCandidates.first ?? session.roman }
+        let page = Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
+        return pagedChoice ?? page.dropFirst().first ?? session.roman
+    }
 
     private func refreshCandidates() {
         candidatePage = 0
@@ -881,6 +1104,72 @@ final class KeyboardViewController: UIInputViewController {
         orderedCandidates = values
         addJoinedWord()
         requestCompletions()
+    }
+
+    // MARK: Converting in the background
+
+    /// Whether `value` goes into the text field at once and is converted after. A letter of a new
+    /// word only shows as typed, so nothing it writes depends on the engine. Other keys, English
+    /// and words taken up again from the text are converted first.
+    private func convertsLater(_ value: String) -> Bool {
+        value.count == 1 && value.allSatisfy { $0.isASCII && $0.isLetter } && convertedSession.language != .english
+            && convertedSession.tail == 0 && !convertedSession.continuesNepali && joinedWord == nil
+            && convertedSession.composingText == convertedSession.roman
+    }
+
+    /// Converts the pending letters off the main thread. Letters typed meanwhile wait for it to
+    /// end and then go together, so typing faster than the phone converts skips the steps between.
+    private func startConversion() {
+        completionLookup?.cancel()
+        completionRequest += 1 // whole words for the older letters no longer fit
+        guard conversion == nil, !pendingLetters.isEmpty else { return }
+        let letters = pendingLetters, before = convertedSession, delay = testConversionDelay
+        let result = Converted()
+        let work = DispatchWorkItem {
+            if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+            var session = before
+            if session.append(letters) { result.session = session }
+        }
+        conversion = (letters, work, result)
+        work.notify(queue: .main) { [weak self] in self?.conversionEnded(result) }
+        Self.conversionQueue.async(execute: work)
+    }
+
+    private func conversionEnded(_ result: Converted) {
+        guard conversion?.result === result else { return }
+        if conversion?.letters == pendingLetters { showConversion(); return }
+        conversion = nil
+        startConversion()
+    }
+
+    /// Takes in the pending letters now, waiting for their lookup when it is already running.
+    private func finishConversion() {
+        guard !pendingLetters.isEmpty else { return }
+        let letters = pendingLetters
+        pendingLetters = ""
+        if let conversion, conversion.letters == letters {
+            conversion.work.wait()
+            self.conversion = nil
+            if let session = conversion.result.session { convertedSession = session }
+        } else {
+            dropConversion()
+            _ = convertedSession.append(letters)
+        }
+        refreshCandidates()
+        // The emoji on screen may name the word before these letters.
+        suggestedEmoji = emoji(for: acceptedText)
+    }
+
+    /// An older lookup must never answer for letters typed later.
+    private func dropConversion() {
+        conversion?.work.cancel()
+        conversion = nil
+    }
+
+    private func showConversion() {
+        guard !pendingLetters.isEmpty else { return }
+        finishConversion()
+        updateKeyboard()
     }
 
     /// The emoji `word`, the word Space would write, names: the chosen Nepali spelling, or the
@@ -966,8 +1255,9 @@ final class KeyboardViewController: UIInputViewController {
         orderedCandidates.insert(value, at: first.map { $0 + 1 } ?? orderedCandidates.count)
     }
 
-    private var alternatives: [String] { orderedCandidates.filter { $0 != session.roman } }
+    private var alternatives: [String] { finishConversion(); return orderedCandidates.filter { $0 != session.roman } }
 
+    /// The typed word, the spellings and the best completion; `updateBar` puts the selected one in the middle.
     private func displayedCandidates() -> [String] {
         Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
     }
@@ -976,14 +1266,16 @@ final class KeyboardViewController: UIInputViewController {
         if !session.isComposing, caretWord != nil, !literalField {
             let pages = max(1, (caretOthers.count + 1) / 2)
             candidatePage = (candidatePage + offset + pages) % pages
+            pagedChoice = nil
             updateKeyboard()
             return
         }
         guard session.isComposing, !literalField else { return }
         let count = Completions.pageCount(spellings: alternatives.count, completions: completions.count)
         candidatePage = (candidatePage + offset + count) % count
+        let page = Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
         // The accepted word must always be one the user can see.
-        pagedChoice = candidatePage == 0 ? nil : displayedCandidates().dropFirst().first
+        pagedChoice = candidatePage == 0 ? nil : page.dropFirst().first
         updateKeyboard()
     }
 
@@ -1089,7 +1381,7 @@ final class KeyboardViewController: UIInputViewController {
                                                           after: String((editor.contextAfter ?? "").prefix(1)))
     }
 
-    /// The typed word, then the two best suggestions; nothing when there are none.
+    /// The typed word and the two best suggestions; nothing when there are none. `updateBar` puts the typed word in the middle.
     private func englishPage() -> [String] {
         guard let englishWord, !englishWord.suggestions.isEmpty else { return [] }
         return [englishWord.word] + englishWord.suggestions.prefix(2)
@@ -1167,7 +1459,10 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func toggleAllSuggestions(_ sender: UIButton) {
         if candidatePanel != nil { hideAllSuggestions(); updateKeyboard(); return }
-        guard let all = allSuggestions(literal: literalField), !replacingWord else { return }
+        // The chevron stays on screen while a chosen word is written: keep the tap for then
+        // instead of dropping it. A second tap before then takes it back.
+        if replacingWord { toggleAfterReplacing.toggle(); return }
+        guard let all = allSuggestions(literal: literalField) else { return }
         grid.cancelTouches()
         let panel = CandidatePanel(frame: grid.frame)
         panel.onChoose = { [weak self] in self?.keyTaps.tap(); self?.choose($0) }
@@ -1208,7 +1503,8 @@ final class KeyboardViewController: UIInputViewController {
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         panel.onClose = { [weak self] in self?.hideReport() }
         panel.onSend = { [weak self] expected, noneOfThese in
-            var report = ["kind": "word", "platform": "ios", "mode": mode, "typed": word.typed, "gave": word.gave,
+            // The suggestions go too, so the app can show the same choices; they are never sent.
+            var report = ["kind": "word", "platform": "ios", "mode": mode, "typed": word.typed, "gave": word.gave, "choices": word.choices.joined(separator: "\n"),
                           "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""]
             if let expected { report["expected"] = expected }
             if noneOfThese { report["comment"] = "None of the suggestions" }
@@ -1243,12 +1539,13 @@ final class KeyboardViewController: UIInputViewController {
     private func updateCaretWord(literal: Bool) {
         guard !literal, !session.isComposing, !replacingWord, session.language != .english, editor.hasSelection == false,
               let word = WordAtCaret(contextBefore: editor.contextBefore, contextAfter: editor.contextAfter) else {
-            if caretWord != nil { caretWord = nil; caretChoices = []; candidatePage = 0 }
+            if caretWord != nil { caretWord = nil; caretChoices = []; candidatePage = 0; pagedChoice = nil }
             return
         }
         guard word != caretWord else { return }
         if word.text != caretWord?.text {
             candidatePage = 0
+            pagedChoice = nil
             let roman = word.isRoman ? word.text : typedRoman[word.text] ?? WordAtCaret.romanize(word.text)
             var lookup = InputSession()
             lookup.setLanguage(session.language)
@@ -1267,7 +1564,7 @@ final class KeyboardViewController: UIInputViewController {
         return ([tapped?.word.typed ?? "", caretRoman] + caretChoices).filter { seen.insert($0).inserted }
     }
 
-    /// The word as it is, then other spellings; a word with none shows nothing.
+    /// The word as it is and other spellings; a word with none shows nothing. `updateBar` puts the word in the middle.
     private func caretPage() -> [String] {
         guard let caretWord else { return [] }
         let others = caretOthers
@@ -1310,7 +1607,7 @@ final class KeyboardViewController: UIInputViewController {
     /// text and typed again with the new letter at the caret, so the suggestions are for all
     /// of it. Returns false when the letter starts a new word.
     private func correctTouchedWord(typing value: String) -> Bool {
-        guard !literalField, !session.isComposing, session.language != .english, editor.documentIdentifier != nil,
+        guard !literalField, !isComposing, session.language != .english, editor.documentIdentifier != nil,
               value.count == 1, value.allSatisfy({ $0.isASCII && $0.isLetter }), !editor.hasSelection else { return false }
         let after = editor.contextAfter ?? ""
         guard let word = TouchedWord(before: editor.contextBefore, after: after) else { return false }
@@ -1373,6 +1670,7 @@ final class KeyboardViewController: UIInputViewController {
         func finish(_ removed: Bool) {
             replacingWord = false
             completion(removed)
+            runHeldToggle()
         }
         /// How much of the word is before the caret once the host settles.
         func settle(_ then: @escaping (Int) -> Void) {
@@ -1403,7 +1701,14 @@ final class KeyboardViewController: UIInputViewController {
         }
         if settleFirst { settle { $0 == before.unicodeScalars.count ? start() : finish(false) } } else { start() }
     }
-    private func afterSettling(_ work: @escaping () -> Void) {
+    /// Opens the list for a chevron tap made during a replacement, if the bar still offers it.
+    private func runHeldToggle() {
+        guard toggleAfterReplacing, !replacingWord else { return }
+        toggleAfterReplacing = false
+        guard candidatePanel == nil, !moreButton.isHidden else { return }
+        toggleAllSuggestions(moreButton)
+    }
+        private func afterSettling(_ work: @escaping () -> Void) {
         Timer.scheduledTimer(withTimeInterval: 0.03, repeats: false) { _ in work() }
     }
 
@@ -1458,9 +1763,9 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func refreshMarked() {
-        let text = session.composingText
+        let text = shownText
         edit {
-            editor.setMarkedText(text, selectedRange: NSRange(location: String(text.dropLast(session.tail)).utf16.count, length: 0))
+            editor.setMarkedText(text, selectedRange: NSRange(location: String(text.dropLast(convertedSession.tail)).utf16.count, length: 0))
             if text.isEmpty { editor.unmarkText() }
         }
         if !text.isEmpty, hostShowsWord { contextShowsMark = true }
@@ -1469,8 +1774,8 @@ final class KeyboardViewController: UIInputViewController {
     private var hostShowsWord: Bool {
         guard let context = editor.contextBefore else { return false }
         // Some hosts put the caret after the marked word, whatever was asked.
-        let text = session.composingText
-        return context.hasSuffix(String(text.dropLast(session.tail))) || context.hasSuffix(text)
+        let text = shownText
+        return context.hasSuffix(String(text.dropLast(convertedSession.tail))) || context.hasSuffix(text)
     }
 
     /// Replaces the marked word and ends the composition. The boundary goes in
@@ -1502,6 +1807,8 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Stop tracking the word without writing anything to the host.
     private func forgetComposition() {
+        pendingLetters = ""
+        dropConversion()
         session.reset()
         automaticSpace = false
         endComposition()
@@ -1510,7 +1817,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Leave the Roman word where it is and stop tracking it. `unmarkText`
     /// writes no characters, so it is safe even if another field is active.
     private func releaseComposition() {
-        guard session.isComposing else { return }
+        guard isComposing else { return }
         forgetComposition()
         edit { editor.unmarkText() }
     }
@@ -1521,7 +1828,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Called before every edit: is the word still the one we marked?
     private func confirmOwnership() {
-        guard session.isComposing else { return }
+        guard isComposing else { return }
         guard compositionEditor === editor, let expected = compositionDocumentID, expected == editor.documentIdentifier else {
             forgetComposition()
             return
@@ -1534,7 +1841,7 @@ final class KeyboardViewController: UIInputViewController {
     private func hostDidChange() {
         guard !replacingWord else { return }
         refreshAppearance()
-        if session.isComposing {
+        if isComposing {
             let sameField = compositionEditor === editor && compositionDocumentID == editor.documentIdentifier
             let showsWord = hostShowsWord
             if !sameField || literalField { forgetComposition() }
@@ -1543,7 +1850,63 @@ final class KeyboardViewController: UIInputViewController {
             if !session.context.isEmpty { session.reset() }
             automaticSpace = false
         }
+        // Text copied while the keyboard is open shows at the next caret move.
+        if !isComposing { refreshPasteOffer() }
         updateKeyboard()
+    }
+
+    // MARK: - Paste the last copy (#208)
+
+    /// Looks at the clipboard's change count and whether it holds text, never the text itself.
+    /// Needs Full Access, and stays off in password and other literal fields.
+    private func refreshPasteOffer() {
+        pasteExpiry?.cancel()
+        pasteExpiry = nil
+        guard testFullAccess ?? hasFullAccess else { pasteReady = false; return }
+        let board = clipboard
+        let now = Date().timeIntervalSince1970
+        let defaults = testPasteDefaults ?? .standard
+        let count = board.changeCount
+        var offer = pasteOffer ?? PasteOffer.load(defaults, currentCount: count, now: now)
+        offer.observe(count: count, now: now)
+        if offer != pasteOffer { offer.save(defaults) }
+        pasteOffer = offer
+        pasteReady = offer.offers(hasText: board.hasStrings, now: now)
+        guard pasteReady, let left = offer.remaining(now: now) else { return }
+        let expiry = DispatchWorkItem { [weak self] in self?.refreshPasteOffer(); self?.updateKeyboard() }
+        pasteExpiry = expiry
+        DispatchQueue.main.asyncAfter(deadline: .now() + left + 0.5, execute: expiry)
+    }
+
+    private func setPasteAside() {
+        guard var offer = pasteOffer else { return }
+        offer.use()
+        offer.save(testPasteDefaults ?? .standard)
+        pasteOffer = offer
+        pasteReady = false
+        pasteExpiry?.cancel()
+    }
+
+    /// Reading the text is what makes iOS ask "Allow Paste?", so it happens only here, off the
+    /// main thread, and the text goes in only if the same field still has the caret.
+    @objc private func pasteCopiedText() {
+        guard pasteReady, !literalField, !session.isComposing else { return }
+        setPasteAside()
+        updateKeyboard()
+        let board = clipboard
+        let document = editor.documentIdentifier
+        let targetEditor = editor
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let text = board.string
+            DispatchQueue.main.async {
+                guard let self, let text, !text.isEmpty, self.editor === targetEditor,
+                      self.editor.documentIdentifier == document, !self.literalField, !self.session.isComposing else { return }
+                self.edit { self.editor.insertText(text) }
+                if !self.session.context.isEmpty { self.session.reset() }
+                self.automaticSpace = false
+                self.updateKeyboard()
+            }
+        }
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -1602,7 +1965,7 @@ final class KeyboardViewController: UIInputViewController {
         // After a finished Nepali word the engine writes a full stop as it does inside a typed
         // word: the purnabiram, or a full stop after a short form such as डा.
         var stop: FullStop?
-        if value == ".", !literalField, !session.isComposing {
+        if value == ".", !literalField, !isComposing {
             stop = Transliterator().fullStop(after: String((editor.contextBefore ?? "").suffix(48)), language: session.language)
         }
         if let stop {
@@ -1614,14 +1977,19 @@ final class KeyboardViewController: UIInputViewController {
             edit { editor.insertText(value) }
         } else if stop != nil {
             edit { editor.insertText(value) }
-        } else if session.tail > 0, !value.allSatisfy(\.isLetter) {
+        } else if convertedSession.tail > 0, !value.allSatisfy(\.isLetter) {
             // Punctuation inside a corrected word finishes it.
             commitAccepted(adding: value, keepContext: false)
         } else if !asNewWord, correctTouchedWord(typing: value) {
             // The word at the caret takes the letter.
-        } else if !session.isComposing && editor.documentIdentifier == nil {
+        } else if !isComposing && editor.documentIdentifier == nil {
             // No document identity: literal typing avoids an unbound mark.
             edit { editor.insertText(value) }
+        } else if convertsLater(value) {
+            pendingLetters += value
+            if compositionDocumentID == nil { compositionDocumentID = editor.documentIdentifier; compositionEditor = editor }
+            refreshMarked()
+            startConversion()
         } else if session.append(value, localizeDigit: localizeDigit) {
             if compositionDocumentID == nil { compositionDocumentID = editor.documentIdentifier; compositionEditor = editor }
             refreshCandidates()
@@ -1681,8 +2049,14 @@ final class KeyboardViewController: UIInputViewController {
         if holdsKey({ [weak self] in self?.deleteKey(sender) }) { return }
         automaticSpace = false
         confirmOwnership()
-        if literalField && session.isComposing { forgetComposition() }
-        if session.backspace() {
+        if literalField && isComposing { forgetComposition() }
+        if !pendingLetters.isEmpty {
+            // Not converted yet, so the letter just goes away.
+            pendingLetters.removeLast()
+            if pendingLetters.isEmpty { dropConversion(); refreshCandidates() } else { startConversion() }
+            refreshMarked()
+            if !isComposing { endComposition() }
+        } else if session.backspace() {
             refreshCandidates()
             refreshMarked()
             if !session.isComposing { endComposition() }
@@ -1763,7 +2137,9 @@ final class KeyboardViewController: UIInputViewController {
             lastSpaceTap = 0
         }
         updateKeyboard()
-        announce(directLayout?.title ?? Self.modeName(mode))
+        let title = directLayout?.title ?? Self.modeName(mode)
+        showModeNotice(title)
+        announce(title)
     }
     private func announce(_ text: String) {
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: text) }
@@ -1908,11 +2284,14 @@ private class NativeKeyButton: UIButton {
         return ch
     }
     var restingFill: UIColor = .clear { didSet { if !isHighlighted { backgroundColor = restingFill } } }
+    /// Moves the title up by this many points.
+    var titleLift: CGFloat = 0 { didSet { if oldValue != titleLift { setNeedsLayout() } } }
     override var isHighlighted: Bool {
         didSet { if oldValue != isHighlighted { backgroundColor = isHighlighted ? KeyboardColors.pressed : restingFill } }
     }
     override func layoutSubviews() {
         super.layoutSubviews()
+        if titleLift != 0, let label = titleLabel { label.frame.origin.y -= titleLift }
         // An explicit path keeps shadows out of the offscreen render pass.
         if layer.shadowOpacity > 0 { layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath }
     }
@@ -1982,8 +2361,10 @@ private final class KeyGridView: UIView {
     private var cursorDrag = CursorDrag(at: .zero)
     weak var popupContainer: UIView?
     var showsPreview = true
-    var rowSpacing: CGFloat = 10 { didSet { setNeedsLayout() } }
-    var topInset: CGFloat = 6 { didSet { setNeedsLayout() } }
+    // Apple's portrait keys: 43pt tall, 11pt apart, the last row at the bottom.
+    var rowSpacing: CGFloat = 11 { didSet { setNeedsLayout() } }
+    var topInset: CGFloat = 8 { didSet { setNeedsLayout() } }
+    var bottomInset: CGFloat = 0 { didSet { setNeedsLayout() } }
     private var rows: [[NativeKeyButton]] = []
     private var resolvesReplacedKeys = false
     /// Asked on each tap; see KeyboardViewController.letterContext.
@@ -2022,7 +2403,7 @@ private final class KeyGridView: UIView {
         let inset: CGFloat = 6.5, gap: CGFloat = 6
         let width = bounds.width - 2 * inset
         let keyWidth = max(1, (width - 9 * gap) / 10)
-        let height = max(1, (bounds.height - topInset - 6 - rowSpacing * CGFloat(rows.count - 1)) / CGFloat(rows.count))
+        let height = max(1, (bounds.height - topInset - bottomInset - rowSpacing * CGFloat(rows.count - 1)) / CGFloat(rows.count))
         for (index, buttons) in rows.enumerated() {
             let y = topInset + CGFloat(index) * (height + rowSpacing)
             func place(_ button: UIButton, _ x: CGFloat, _ keyWidth: CGFloat) {

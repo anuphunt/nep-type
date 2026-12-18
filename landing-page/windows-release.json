@@ -1,23 +1,23 @@
 {
-  "version": "0.1.7-preview.1",
+  "version": "0.1.8-preview.1",
   "verified": true,
-  "url": "https://github.com/anuphunt/nep-type/releases/download/windows-v0.1.7-preview.1/NepType-0.1.7-preview.1-windows-x64-setup.exe",
-  "sha256": "36be54a98266463235ac4e5cfa0749af012671cf600191c48815f848c386db34",
-  "bytes": 107161416,
-  "sourceCommit": "fd5b105630fbe4c60736df0353fc7214866fb59f",
-  "verificationUrl": "https://github.com/anuphunt/nep-type/actions/runs/49719994602",
+  "url": "https://github.com/anuphunt/nep-type/releases/download/windows-v0.1.8-preview.1/NepType-0.1.8-preview.1-windows-x64-setup.exe",
+  "sha256": "6ab50793ce6ad6b05c1bf60d449de58245f787ea7b9492f6609de463dc3c7fde",
+  "bytes": 120636498,
+  "sourceCommit": "237714ad9d36a81ce9512d4d421511e10ab14071",
+  "verificationUrl": "https://github.com/anuphunt/nep-type/actions/runs/50230088366",
   "signing": "unsigned",
   "systemKeyboard": true,
   "dictionaryId": "77fb2c90cd99ef6687f508c965af49d794a2dfe415281249f3bbf58e7aec32d7",
   "linguisticApproval": false,
-  "published": "2026-12-16T04:53:12Z",
+  "published": "2026-12-18T07:32:44Z",
   "notes": [
-    "Typing is much faster: each key is handled up to 16 times quicker, with the same suggestions.",
-    "Fix one letter inside a word and the whole word converts again.",
-    "Nepali + EN keeps everyday English words, app names and brands in English.",
-    "All Nepali writes numbers as ०–९. Turn it off with Nepali digits (१२३) in the pad's More menu or the tray menu.",
-    "Report a wrong word from the typing pad or the tray menu.",
-    "Setup explains which versions of Word the keyboard works in."
+    "New mode shortcuts, the same as the Mac: Ctrl+Shift+Space turns English on and off, and Ctrl+Shift+Alt+Space switches between Nepali + EN and All Nepali.",
+    "English stays on only in the app where you turned it on. Your Nepali mode is remembered for every app.",
+    "The keyboard now works in 32-bit apps, including 32-bit Word.",
+    "Letters appear as you type, and suggestions are looked up in the background.",
+    "If an app rejects an edit, the keyboard recovers at the next word.",
+    "More words come out right: first-person verbs agree, more chat verb forms are read, momo gives मःमः and sadhain gives सधैँ."
   ],
-  "edSignature": "WSv5Xz/rE+phDRGAPU240JYh1nzdZL3vRJkFSmclr4nToVPJy+V3zAdskR2hCMsoMBwZieEvfZ2H7/+J4y7YBg=="
+  "edSignature": "tRrJeDvO1hGEMYSFx/XIE127WC5pQMJqhLF6qfMwNPmUB/kUbPaXx/Ndzw214ka9dNHBgv8/hmoVvIiwUz/NCw=="
 }

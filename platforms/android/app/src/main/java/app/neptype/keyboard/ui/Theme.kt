@@ -23,6 +23,8 @@ object SetupStyle {
     val blue = Color.rgb(10, 99, 255)
     val darkBlue = Color.rgb(23, 56, 110)
     val ring = Color.rgb(107, 163, 255)
+    /** The dark blue behind anything the pictures point at. */
+    val tint = Color.rgb(29, 49, 87)
     val success = Color.rgb(122, 212, 139)
     val warning = Color.rgb(240, 180, 91)
     val promptBackground = gray(48)
