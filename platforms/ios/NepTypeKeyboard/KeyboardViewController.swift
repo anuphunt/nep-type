@@ -216,7 +216,7 @@ final class KeyboardViewController: UIInputViewController {
     private var viewsReady = false
     private var preferredHeight: NSLayoutConstraint!
     private var barHeight: NSLayoutConstraint!
-    private var compactKeyboard = false
+    private var keyLayout = KeyLayout.standard
     private let predictions = UIStackView()
     private var predictionButtons: [PredictionButton] = []
     /// Shown in the suggestion bar when it has no words: the typing mode, tap to switch.
@@ -267,11 +267,12 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.global(qos: .userInitiated).async { var warm = InputSession(); _ = warm.append("namaste") }
         // Build everything first. Asking UIKit for the host's traits or sizing
         // can lay out this view or deliver a host change before this returns.
-        preferredHeight = view.heightAnchor.constraint(equalToConstant: 253)
+        preferredHeight = view.heightAnchor.constraint(equalToConstant: keyLayout.height)
         preferredHeight.priority = .init(999)
         buildBar()
         buildGrid()
         viewsReady = true
+        use(currentLayout(width: 0))
         // All but clear, so iOS's own rounded keyboard panel shows behind the keys. Not fully clear:
         // iOS sends a keyboard no touches where nothing is drawn, so only the lines of the gear and ✕ would respond.
         view.backgroundColor = UIColor(white: 0, alpha: 0.01)
@@ -299,16 +300,24 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard viewsReady else { return }
-        let compact = UIDevice.current.userInterfaceIdiom == .phone && view.bounds.width > 600
-        if compactKeyboard != compact {
-            compactKeyboard = compact
-            preferredHeight.constant = compact ? 218 : 253
-            barHeight.constant = compact ? 36 : 40
-            grid.rowSpacing = compact ? 6 : 11
-            grid.topInset = compact ? 6 : 8
-            grid.bottomInset = compact ? 6 : 0
-        }
+        use(currentLayout(width: view.bounds.width))
         if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
+    }
+
+    private func currentLayout(width: CGFloat) -> KeyLayout {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return .standard }
+        if width > 600 { return .landscape }
+        let screen = UIScreen.main.bounds.size
+        // On its side with Display Zoom, an iPhone can be under 600 wide. UIScreen does not turn with the keyboard.
+        if width > min(screen.width, screen.height) + 1 { return .standard }
+        return .portrait(screen: screen, iOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+    }
+    private func use(_ layout: KeyLayout) {
+        guard keyLayout != layout else { return }
+        keyLayout = layout
+        preferredHeight.constant = layout.height
+        barHeight.constant = layout.bar
+        grid.keyLayout = layout
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -2305,10 +2314,7 @@ private final class KeyGridView: UIView {
     private var cursorDrag = CursorDrag(at: .zero)
     weak var popupContainer: UIView?
     var showsPreview = true
-    // Apple's portrait keys: 43pt tall, 11pt apart, the last row at the bottom.
-    var rowSpacing: CGFloat = 11 { didSet { setNeedsLayout() } }
-    var topInset: CGFloat = 8 { didSet { setNeedsLayout() } }
-    var bottomInset: CGFloat = 0 { didSet { setNeedsLayout() } }
+    var keyLayout = KeyLayout.standard { didSet { setNeedsLayout() } }
     private var rows: [[NativeKeyButton]] = []
     /// Asked on each tap; see KeyboardViewController.letterContext.
     var letterContext: () -> Substring? = { nil }
@@ -2345,9 +2351,9 @@ private final class KeyGridView: UIView {
         let inset: CGFloat = 6.5, gap: CGFloat = 6
         let width = bounds.width - 2 * inset
         let keyWidth = max(1, (width - 9 * gap) / 10)
-        let height = max(1, (bounds.height - topInset - bottomInset - rowSpacing * CGFloat(rows.count - 1)) / CGFloat(rows.count))
+        let places = keyLayout.rows(rows.count, in: bounds.height)
         for (index, buttons) in rows.enumerated() {
-            let y = topInset + CGFloat(index) * (height + rowSpacing)
+            let y = places[index].y, height = places[index].height
             func place(_ button: UIButton, _ x: CGFloat, _ keyWidth: CGFloat) {
                 button.frame = CGRect(x: inset + x, y: y, width: max(1, keyWidth), height: height)
             }
