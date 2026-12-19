@@ -1,9 +1,9 @@
 import {legalPages} from './legal-pages.mjs';
 
 export const repository = 'https://github.com/anuphunt/nep-type';
-export const homeDescription = 'Free Nepali typing online: turn Roman letters into Nepali Unicode, choose spellings, and copy your text. Type on your phone, tablet or computer. No account needed.';
-export const homeTitle = {en: 'Nepali Typing Online — Roman to Nepali | NepType', ne: 'अनलाइन नेपाली टाइपिङ — रोमनबाट नेपाली | NepType'};
-export const homeDescriptions = {en: homeDescription, ne: 'NepType मा रोमन अक्षरबाट नेपाली युनिकोड लेख्नुहोस्। हिज्जे रोज्नुहोस् र तयार पाठ कपी गर्नुहोस्। निःशुल्क अनलाइन टाइपिङ, खाता खोल्नु पर्दैन।'};
+export const homeDescription = 'Type Nepali with English letters and get Nepali Unicode. Free in any browser, with keyboard apps for iPhone, Mac and Windows. Android app coming soon.';
+export const homeTitle = {en: 'Roman to Nepali Typing Online: iPhone, Android, Mac, Windows', ne: 'रोमनबाट नेपाली टाइपिङ अनलाइन: iPhone, Android, Mac, Windows'};
+export const homeDescriptions = {en: homeDescription, ne: 'अंग्रेजी अक्षरमा टाइप गरेर नेपाली युनिकोड लेख्नुहोस्। ब्राउजरमा निःशुल्क चल्छ; iPhone, Mac र Windows का किबोर्ड एप पनि छन्। Android एप छिट्टै आउँदैछ।'};
 
 export const nepaliCopy = {
   webLoading: 'टाइपिङ तयार हुँदैछ… अहिले लेख्न सक्नुहुन्छ; तयार भएपछि नेपाली पाठ देखिनेछ।',
