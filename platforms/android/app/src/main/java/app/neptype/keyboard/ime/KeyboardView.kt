@@ -138,7 +138,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     /** A flag or animal for the word being typed, after the spellings. Tapping it replaces the word. */
     var emoji: String? = null
         set(value) { if (field != value) { field = value; layoutKeys(); invalidate(); notifyAccessibilityChanged() } }
-    private val emojiVisible get() = emoji != null && predictions.isNotEmpty()
+    private val emojiVisible get() = emoji != null
     /** No suggestion fills the last cell, so the emoji goes there, next to the words, instead of its own spot by the chevron. */
     private val lastCellFree get() = predictions.indices.none { predictionSlot(it, predictions.size) == 2 }
     private val emojiTarget: RectF get() = if (lastCellFree) predictionCells[2] else emojiRect

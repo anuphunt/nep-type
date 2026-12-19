@@ -2,6 +2,8 @@ package app.neptype.keyboard.ime
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import app.neptype.keyboard.core.EnglishWord
+import app.neptype.keyboard.core.TypingLanguage
 import java.io.File
 import java.util.Base64
 import org.junit.Assert.assertArrayEquals
@@ -242,5 +244,30 @@ class KeyboardLogicTest {
         assertNull(tap.written("नमस्ते", "हरू"))
         assertNull(tap.written("कनमस्ते ", ""))
         assertNull(tap.written("", ""))
+    }
+
+    @Test
+    fun englishEmojiLooksUpTheWordAtTheCaret() {
+        val dog = EnglishWord("dog", emptyList())
+        assertEquals("dog", NepTypeInputMethodService.emojiWord(TypingLanguage.ENGLISH, false, "", dog))
+        assertNull(NepTypeInputMethodService.emojiWord(TypingLanguage.ENGLISH, false, "", null))
+        assertEquals("कुकुर", NepTypeInputMethodService.emojiWord(TypingLanguage.NEPALI, true, "कुकुर", null))
+        assertNull(NepTypeInputMethodService.emojiWord(TypingLanguage.NEPALI, false, "", dog))
+        assertEquals("नेपाल", NepTypeInputMethodService.emojiWord(TypingLanguage.ALL_NEPALI, true, "नेपाल", null))
+    }
+
+    @Test
+    fun emojiReplacementCanBeUndoneLikeAnEnglishWord() {
+        for ((emoji, typed) in listOf("🐶" to "dog", "🇳🇵" to "nepal")) {
+            val tap = TappedCompletion(emoji, typed)
+            assertEquals("$emoji ", tap.written("$emoji ", ""))
+            assertEquals(emoji, tap.written(emoji, "."))
+            assertNull(tap.written("o$emoji ", ""))
+            // The typed word is kept beside the selected emoji so it can be tapped to come back.
+            val values = Completions.centered(listOf(emoji, typed), emoji)
+            assertEquals(typed, values[0])
+            assertEquals(emoji, values[1])
+            assertEquals(1, KeyboardView.predictionSlot(values.indexOf(emoji), values.size))
+        }
     }
 }
