@@ -983,8 +983,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         applyPadFonts()
         selectedOutputSource = nil
         suppressCandidateSuggestions = false
-        let caret = composer.setSource(input.string, caret: input.selectedRange().location)
-        showRewrittenPadText(caret)
+        if input.string.isEmpty && !composer.state.source.isEmpty {
+            composer.clear(caret: (composer.state.source as NSString).length)
+        } else {
+            let caret = composer.setSource(input.string, caret: input.selectedRange().location)
+            showRewrittenPadText(caret)
+        }
         status.stringValue = "Local & offline"
         refreshLater()
         if padUpdatesAtOnce { finishPad() }
@@ -1098,12 +1102,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     /// `prepared` is what `padQueue` worked out for the text and caret as they are now.
-    func refresh(syncInput: Bool, prepared: PadView? = nil) {
+    func refresh(syncInput: Bool, prepared: PadView? = nil, caret: Int? = nil) {
         padRequest &+= 1
         padWaiting = false
         refreshing = true
         if syncInput {
-            let oldCaret = input.selectedRange().location
+            let oldCaret = caret ?? input.selectedRange().location
             input.string = composer.state.source
             input.setSelectedRange(NSRange(location: min(oldCaret, (input.string as NSString).length), length: 0))
         }
@@ -1331,10 +1335,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         modeChanged(sender)
     }
 
-    @objc func undoAction(_ sender: Any?) { composer.undo(); refresh(syncInput: true); status.stringValue = "Undone · ⌘⇧Z to redo" }
-    @objc func redoAction(_ sender: Any?) { composer.redo(); refresh(syncInput: true); status.stringValue = "Redone" }
-    @objc func clearAction(_ sender: Any?) { composer.setSource(""); refresh(syncInput: true); window.makeFirstResponder(input); status.stringValue = "Start typing · ⌘Z restores your text" }
+   @objc func undoAction(_ sender: Any?) {
+        let selection = input.selectedRange()
+        let selectedAll = selection.length > 0 && selection.length == (input.string as NSString).length
+        let restoredCaret = composer.undo()
+        let caret = restoredCaret ?? (selectedAll ? (composer.state.source as NSString).length : nil)
+        refresh(syncInput: true, caret: caret)
+        if caret != nil {
+            input.scrollRangeToVisible(input.selectedRange())
+            scrollOutputToInputCaret()
+        }
+        status.stringValue = "Undone · ⌘⇧Z to redo"
+    }
 
+    @objc func redoAction(_ sender: Any?) {
+        composer.redo()
+        refresh(syncInput: true)
+        status.stringValue = "Redone"
+    }
+
+    @objc func clearAction(_ sender: Any?) {
+        composer.clear(caret: input.selectedRange().location)
+        refresh(syncInput: true)
+        window.makeFirstResponder(input)
+        status.stringValue = "Start typing · ⌘Z restores your text"
+    }
     @objc func copyOutput(_ sender: Any?) {
         guard !composer.output.isEmpty else { return }
         NSPasteboard.general.clearContents()
@@ -1566,6 +1591,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         copyButton.performClick(nil)
         check("copy_output", NSPasteboard.general.string(forType: .string) == "👋 म पानी ")
         check("copy_output_feedback", copyButton.feedbackLabel?.isHidden == false && copyButton.accessibilityValue() as? String == "Copied")
+        let beforeClear = NSRange(location: 6, length: 0)
+        input.setSelectedRange(beforeClear)
         clearAction(nil)
         check("clear", output.string.isEmpty && input.string.isEmpty)
         check("copy_disabled_after_clear", !copyButton.isEnabled)
@@ -1579,7 +1606,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         NSPasteboard.general.writeObjects(restored)
         undoAction(nil)
         check("undo_clear", output.string == "👋 म पानी " && input.string == "👋 ma pani ")
+        check("undo_clear_restores_caret", input.selectedRange() == beforeClear)
         check("copy_reenabled_after_undo", copyButton.isEnabled)
+        input.selectAll(nil)
+        input.deleteBackward(nil)
+        check("select_all_delete", input.string.isEmpty)
+        undoAction(nil)
+        check("undo_delete_restores_text", input.string == "👋 ma pani ")
+        check("undo_delete_restores_caret", input.selectedRange() == NSRange(location: 11, length: 0))
+        let priorText = input.string
+        input.insertText("more", replacementRange: input.selectedRange())
+        check("append_more", input.string == priorText + "more")
+        input.selectAll(nil)
+        check("all_selected", input.selectedRange().length == (input.string as NSString).length)
+        undoAction(nil)
+        check("undo_selected_text", input.string == priorText)
+        check("undo_selected_end", input.selectedRange() == NSRange(location: (priorText as NSString).length, length: 0))
+        input.insertText("!", replacementRange: input.selectedRange())
+        check("append_after_undo", input.string == priorText + "!")
         input.string = "ma pani"
         input.setSelectedRange(NSRange(location: (input.string as NSString).length, length: 0))
         textDidChange(Notification(name: NSText.didChangeNotification, object: input))
