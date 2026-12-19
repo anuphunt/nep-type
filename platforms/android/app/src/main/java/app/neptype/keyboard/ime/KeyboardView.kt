@@ -20,6 +20,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import app.neptype.keyboard.ui.KeyboardColors
+import app.neptype.keyboard.ui.SetupStyle
 import app.neptype.keyboard.ui.dpf
 import kotlin.math.abs
 import kotlin.math.max
@@ -147,6 +148,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
     var keysHidden = false; set(value) { if (field != value) { field = value; if (value) cancelTouches(); invalidate() } }
     var barHidden = false; set(value) { if (field != value) { field = value; invalidate() } }
+    /** The app noted a newer version: the gear gets a dot. */
+    var updateAvailable = false
+        set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
     /** The last copy, shortened, or the mask for a sensitive clip. Null hides the paste chip (#208). */
     var pastePreview: String? = null
         set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
@@ -370,6 +374,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 val x = left + textWidth + gap
                 IconPainter.draw(canvas, Icon.SWAP, RectF(x, 0f, x + arrows, barHeight), arrows, colors.secondaryText)
                 IconPainter.draw(canvas, Icon.GEAR, settingsRect, context.dpf(22f), colors.secondaryText)
+                if (updateAvailable) {
+                    fill.color = SetupStyle.blue
+                    canvas.drawCircle(settingsRect.centerX() + context.dpf(10f), settingsRect.centerY() - context.dpf(9f), context.dpf(4f), fill)
+                }
             }
             drawPasteChip(canvas)
         } else {
@@ -871,7 +879,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 list += Node.Bar(RectF(emojiTarget), "Replace with emoji $value") { listener?.onEmojiSuggestion(value) }
             }
             if (moreVisible) list += Node.Bar(RectF(moreRect), moreDescription) { listener?.onMoreTap() }
-            if (controlsVisible) list += Node.Bar(RectF(settingsRect), "Keyboard settings") { listener?.onSettingsTap() }
+            if (controlsVisible) list += Node.Bar(RectF(settingsRect), if (updateAvailable) "Keyboard settings, update available" else "Keyboard settings") { listener?.onSettingsTap() }
         }
         if (!keysHidden) keys.forEach { list += Node.KeyNode(it) }
         return list

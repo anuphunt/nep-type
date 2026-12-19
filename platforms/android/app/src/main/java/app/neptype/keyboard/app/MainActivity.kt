@@ -40,6 +40,7 @@ import app.neptype.keyboard.R
 import app.neptype.keyboard.core.Composer
 import app.neptype.keyboard.core.LocalExperience
 import app.neptype.keyboard.core.TypingLanguage
+import app.neptype.keyboard.core.UpdateNotice
 import app.neptype.keyboard.core.WordReport
 import app.neptype.keyboard.core.WordToken
 import app.neptype.keyboard.ime.ROMAN_INPUT_OPTION
@@ -76,6 +77,10 @@ class MainActivity : Activity() {
     private lateinit var mode: SegmentedControl
     private lateinit var setupBanner: FrameLayout
     private lateinit var setupLink: Button
+    private lateinit var updateBanner: View
+    private lateinit var updateTitle: TextView
+    private lateinit var updateDetail: TextView
+    private lateinit var updateButton: Button
     private lateinit var scrollHost: FrameLayout
     private lateinit var input: PadEditText
     private lateinit var output: TextView
@@ -97,8 +102,11 @@ class MainActivity : Activity() {
     private var points = 18f
     private var userEditedPad = false
     private var draftSave: Runnable? = null
-    private val hint = "Type Roman Nepali, e.g. ma office janchu"
+    private val hint = "aba nepalima message lekhna sajilo bhayo"
     private lateinit var analytics: Analytics
+    private lateinit var play: PlayUpdates
+    private lateinit var updates: UpdateCheck
+    private var updateVisit = UpdateCheck.Visit()
     private var lastText = ""
     private lateinit var review: ReviewRequest
     private lateinit var reviewMoment: ReviewMoment
@@ -117,6 +125,11 @@ class MainActivity : Activity() {
         reviewMoment = ReviewMoment(review)
         val savedMoment = savedInstanceState?.getLongArray(REVIEW_MOMENT)
         if (savedMoment != null) reviewMoment.restore(savedMoment) else reviewMoment.opened()
+        @Suppress("DEPRECATION")
+        (lastNonConfigurationInstance as? UpdateCheck.Visit)?.let { updateVisit = it }
+        play = PlayUpdates(this, REQUEST_UPDATE)
+        updates = UpdateCheck(prefs, UpdateNotice(this), play, visit = updateVisit) { updateSetupBanner() }
+        play.onInstallStatus = updates::installStatus
         ShareReceiver.onShared = onShared
         points = prefs.getFloat(TEXT_SIZE, 18f).coerceIn(16f, 28f)
         buildViews()
@@ -137,14 +150,20 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        updates.opened()
+        play.listen(true)
         if (reviewMoment.returned()) main.postDelayed(askForReview, REVIEW_DELAY)
     }
 
     override fun onStop() {
         super.onStop()
+        play.listen(false)
         // Turning the phone also stops the screen, but nobody left.
-        if (!isChangingConfigurations) reviewMoment.left()
+        if (!isChangingConfigurations) { reviewMoment.left(); updates.left() }
     }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onRetainNonConfigurationInstance(): Any = updateVisit
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -162,8 +181,11 @@ class MainActivity : Activity() {
             updateSetupBanner()
             analytics.keyboardStatus(keyboardSetup.isEnabled)
         }, 400)
+        // The box can keep the cursor while the app is away, and the banner waits for typing to stop.
+        if (updates.showsBanner && input.hasFocus()) hideKeyboard()
         updateSetupBanner()
         analytics.becameActive()
+        updates.check()
     }
 
     override fun onPause() {
@@ -183,6 +205,7 @@ class MainActivity : Activity() {
     @Deprecated("Platform Activity result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_UPDATE) return updates.dialogClosed(resultCode)
         updateSetupBanner()
         when (data?.getStringExtra(HelpActivity.ACTION)) {
             HelpActivity.ACTION_SETUP -> showKeyboardSetup()
@@ -217,6 +240,12 @@ class MainActivity : Activity() {
         val help = iconButton(R.drawable.ic_gear, "Settings and help") { showHelp() }
         val toolbar = horizontal(dp(8), brand, spacer(), mode, help)
         column.addView(capped(toolbar, 392, dp(44)).also { (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(4) })
+
+        updateBanner = capped(updateCard(), 392, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
+            visibility = View.GONE
+        }
+        column.addView(updateBanner)
 
         // Setup banner: a small, quiet pill right above the Roman box. It stays until setup
         // is done, so it must not outweigh the boxes. It is 30 tall inside a 44 touch area.
@@ -321,7 +350,7 @@ class MainActivity : Activity() {
         val contentFrame = MaxWidthFrame(this, dp(360)).apply { addView(content) }
         val canvas = FrameLayout(this).apply {
             // Short text sits in the middle of the free space, as on iPhone; long text scrolls.
-            addView(contentFrame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL).apply {
+            addView(contentFrame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
                 setMargins(dp(16), dp(12), dp(16), dp(12))
             })
         }
@@ -366,6 +395,71 @@ class MainActivity : Activity() {
             if (wordmark.visibility != visibility) wordmark.post { wordmark.visibility = visibility }
         }
         updateSetupBanner()
+    }
+
+    /** A quiet card in the panels' own style: what is new, one button and a close button. */
+    private fun updateCard(): View {
+        updateTitle = label("", 14f, Graphite.ink).apply { typeface = semibold() }
+        updateDetail = label("", 12f)
+        val words = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(updateTitle)
+            addView(updateDetail)
+        }
+        updateButton = Button(this).apply {
+            isAllCaps = false
+            textSize = 14f
+            typeface = semibold()
+            setTextColor(SetupStyle.ring)
+            stateListAnimator = null
+            minWidth = dp(44); minimumWidth = dp(44)
+            // Drawn smaller than its 44 touch area, like the setup button.
+            fun pill(color: Int) = InsetDrawable(rounded(color, dpf(17f)), 0, dp(5), 0, dp(5))
+            background = RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), pill(SetupStyle.tint), pill(Color.WHITE))
+            setPadding(dp(16), 0, dp(16), 0)
+            setOnClickListener { updateTapped() }
+        }
+        val close = iconButton(R.drawable.ic_close, "Not now") {
+            stillWorking()
+            updates.dismiss()
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(Graphite.surface, dpf(9f), dp(1), SetupStyle.tint)
+            setPadding(dp(14), dp(8), dp(2), dp(8))
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_update) }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(14) })
+            addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(updateButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
+            addView(close)
+        }
+    }
+
+    private fun updateTapped() {
+        // Coming back from Google Play is not coming back from using the text.
+        stillWorking()
+        if (updates.phase == UpdateCheck.Phase.READY) {
+            if (!updates.restart(::flushDraft)) showProblem(DRAFT_NOT_SAVED)
+            return
+        }
+        analytics.capture(Analytics.Event.UPDATE_BANNER_TAPPED)
+        updates.update()
+    }
+
+    private fun showUpdateBanner() {
+        val shows = updates.showsBanner && !typing()
+        updateBanner.visibility = if (shows) View.VISIBLE else View.GONE
+        if (!shows) return
+        val (title, detail, button) = when (updates.phase) {
+            UpdateCheck.Phase.AVAILABLE -> Triple("New version available", "Get it from Google Play", "Update")
+            UpdateCheck.Phase.DOWNLOADING -> Triple("Downloading update", "You can keep typing", null)
+            UpdateCheck.Phase.READY -> Triple("Update ready", "Restart NepType to finish", "Restart")
+        }
+        updateTitle.text = title
+        updateDetail.text = detail
+        updateButton.text = button
+        updateButton.visibility = if (button == null) View.GONE else View.VISIBLE
+        if (isShowing && updates.claimShown()) analytics.capture(Analytics.Event.UPDATE_BANNER_SHOWN)
     }
 
     /** Centres [view] at most [maxWidth] wide with 16 on each side. */
@@ -596,15 +690,16 @@ class MainActivity : Activity() {
     private fun scheduleDraftSave() {
         draftSave?.let { main.removeCallbacks(it) }
         val state = composer.state
-        val task = Runnable { if (!experience.saveDraft(state)) showProblem("Draft could not be saved. Copy text you want to keep.") }
+        val task = Runnable { if (!experience.saveDraft(state)) showProblem(DRAFT_NOT_SAVED) }
         draftSave = task
         main.postDelayed(task, 400)
     }
 
-    private fun flushDraft() {
+    /** False when the text could not be saved. */
+    private fun flushDraft(): Boolean {
         draftSave?.let { main.removeCallbacks(it) }
         draftSave = null
-        experience.saveDraft(composer.state)
+        return experience.saveDraft(composer.state)
     }
 
     /** The form opens in the browser with the word filled in. Nothing is sent until Send is pressed there. */
@@ -706,6 +801,7 @@ class MainActivity : Activity() {
      */
     private fun updateSetupBanner() {
         if (!::setupLink.isInitialized || !::input.isInitialized) return
+        showUpdateBanner()
         val notOn = keyboardSetup.state == KeyboardSetup.State.NOT_ON
         setupLink.text = if (notOn) "Turn on keyboard" else "Finish: choose NepType"
         val lead = getDrawable(if (notOn) R.drawable.ic_keyboard else R.drawable.ic_globe)!!.mutate().apply { setBounds(0, 0, dp(16), dp(16)) }
@@ -780,6 +876,8 @@ class MainActivity : Activity() {
         private const val REVIEW_DELAY = 2_000L
         private const val REQUEST_SETUP = 1
         private const val REQUEST_HELP = 2
+        private const val REQUEST_UPDATE = 3
+        private const val DRAFT_NOT_SAVED = "Draft could not be saved. Copy text you want to keep."
     }
 }
 

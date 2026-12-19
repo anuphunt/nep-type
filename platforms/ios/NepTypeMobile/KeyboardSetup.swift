@@ -274,6 +274,10 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private weak var practiceField: UITextField?
     private weak var practiceHint: UILabel?
     private var footerBottom = NSLayoutConstraint()
+    /// The last view of the page's heading; the free space is shared out after it.
+    private weak var headingEnd: UIView?
+    /// Stretches a page that fits down to the buttons, so it has free space to share.
+    private var fillsPage = NSLayoutConstraint()
 
     /// Starts on `start`, or where this person's setup stands: turning it on,
     /// switching to it, or the pages on how to use it.
@@ -331,6 +335,9 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         scroll.addSubview(content)
         let contentWidth = content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
         footerBottom = footer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -12)
+        fillsPage = content.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor, constant: -16)
+        // Below the labels' own 750, so a page that does not fit scrolls instead of squeezing its text.
+        fillsPage.priority = .init(740)
         let footerWidth = footer.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -40)
         let headerWidth = header.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -20)
         for width in [contentWidth, footerWidth, headerWidth] { width.priority = .init(999) }
@@ -474,6 +481,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         case .privacy: showPrivacy()
         case .keyTaps: showKeyTaps()
         }
+        balancePage()
         updateHeader()
         // Page 2 shares the screen with the keyboard, so its link sits close above the keys.
         footerBottom.constant = next == .practice ? -2 : -12
@@ -484,9 +492,39 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private func heading(_ text: String, _ detail: String? = nil, gap: CGFloat = 16) {
         let title = SetupStyle.label(text, .title1, Graphite.ink, weight: .bold)
         title.accessibilityTraits.insert(.header)
+        title.textAlignment = .center
         content.addArrangedSubview(title)
-        if let detail { content.addArrangedSubview(SetupStyle.label(detail, .body)) }
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(gap, after: last) }
+        if let detail {
+            let line = SetupStyle.label(detail, .body)
+            line.textAlignment = .center
+            content.addArrangedSubview(line)
+        }
+        headingEnd = content.arrangedSubviews.last
+        if let headingEnd { content.setCustomSpacing(gap, after: headingEnd) }
+    }
+    /// Puts a third of the free space above the steps or picture and the rest below,
+    /// so a tall phone has no single large gap. Page 2 shares the screen with the
+    /// keyboard and the haptics step fills up with its recording, so both stay at the top.
+    private func balancePage() {
+        let balanced = stage != .practice && stage != .keyTaps
+        fillsPage.isActive = balanced
+        guard balanced, let headingEnd, let index = content.arrangedSubviews.firstIndex(of: headingEnd), let last = content.arrangedSubviews.last else { return }
+        let above = UIView(), below = UIView()
+        content.insertArrangedSubview(above, at: index + 1)
+        content.addArrangedSubview(below)
+        for view in [headingEnd, above, last] { content.setCustomSpacing(0, after: view) }
+        let least = above.heightAnchor.constraint(greaterThanOrEqualToConstant: 24)
+        least.priority = .init(730)
+        // A limit and a wish, not an equality: past 110 an equality stretches the rows instead.
+        let third = above.heightAnchor.constraint(lessThanOrEqualTo: below.heightAnchor, multiplier: 0.5)
+        third.priority = .init(725)
+        let most = above.heightAnchor.constraint(equalToConstant: 110)
+        most.priority = .init(200)
+        NSLayoutConstraint.activate([
+            above.heightAnchor.constraint(greaterThanOrEqualToConstant: 16),
+            above.heightAnchor.constraint(lessThanOrEqualToConstant: 110),
+            least, third, most
+        ])
     }
     private func nextButton() -> UIButton {
         let next = SetupStyle.primary("Next", nil, id: "keyboard-setup-next")
@@ -523,6 +561,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         path.accessibilityIdentifier = "keyboard-setup-long-path"
         path.isHidden = !showsLongPath
         content.addArrangedSubview(path)
+        content.setCustomSpacing(0, after: path) // the link is gone once this shows, so it ends the page
         let help = SetupStyle.link("I can't find it", id: "keyboard-setup-help")
         help.isHidden = showsLongPath
         help.addAction(UIAction { [weak self, weak path, weak help] _ in
@@ -549,8 +588,11 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         check.tintColor = SetupStyle.success
         check.setContentHuggingPriority(.required, for: .horizontal)
         let line = SetupStyle.stack([check, SetupStyle.label("Keyboard is on", .callout, SetupStyle.success)], spacing: 8, axis: .horizontal)
-        content.addArrangedSubview(line)
-        content.setCustomSpacing(16, after: line)
+        let centred = SetupStyle.stack([line])
+        centred.alignment = .center
+        content.addArrangedSubview(centred)
+        if let headingEnd { content.setCustomSpacing(8, after: headingEnd) }
+        headingEnd = centred
     }
 
     /// Leaving practice without Nepali arriving, by any route, counts once.
@@ -687,7 +729,6 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         shield.accessibilityElementsHidden = true
         let promise = SetupStyle.label("Words you type never leave your device.", .title2, Graphite.ink, weight: .semibold)
         promise.textAlignment = .center
-        content.setCustomSpacing(24, after: content.arrangedSubviews[0])
         content.addArrangedSubview(shield)
         content.setCustomSpacing(18, after: shield)
         content.addArrangedSubview(promise)

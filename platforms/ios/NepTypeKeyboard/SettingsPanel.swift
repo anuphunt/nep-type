@@ -22,7 +22,10 @@ final class SettingsPanel: UIView {
     private var fullAccess: UIView?
     private var fullAccessSteps: UILabel?
 
-    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool) {
+    static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
+
+    /// `update` is the newer version the app found, if any.
+    init(update: String? = nil, barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool) {
         self.language = language
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -53,6 +56,11 @@ final class SettingsPanel: UIView {
         }
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(digitsRow(nepaliDigits))
+        if let update {
+            let row = updateRow(update)
+            content.insertArrangedSubview(row, at: 0)
+            content.setCustomSpacing(12, after: row)
+        }
         for view in [title, close] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
         NSLayoutConstraint.activate([
             title.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -106,7 +114,7 @@ final class SettingsPanel: UIView {
 
         var style = UIButton.Configuration.filled()
         style.title = "Settings"
-        style.baseBackgroundColor = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
+        style.baseBackgroundColor = Self.blue
         style.baseForegroundColor = .white
         style.background.cornerRadius = 10
         let open = UIButton(configuration: style)
@@ -195,6 +203,27 @@ final class SettingsPanel: UIView {
             button.titleLabel?.font = .systemFont(ofSize: 14, weight: on ? .medium : .regular)
             button.accessibilityTraits = on ? [.button, .selected] : .button
         }
+    }
+
+    /// Says where the update is: iOS lets a keyboard open neither the App Store nor its app.
+    private func updateRow(_ version: String) -> UIView {
+        let glyph = UIImageView(image: UIImage(systemName: "arrow.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20)))
+        glyph.tintColor = Self.blue
+        glyph.setContentHuggingPriority(.required, for: .horizontal)
+        let name = label("New version \(version) available", size: 15, color: KeyboardColors.text)
+        name.font = .systemFont(ofSize: 15, weight: .medium)
+        let words = UIStackView(arrangedSubviews: [name, label("Open the NepType app to update.", size: 13, color: KeyboardColors.secondaryText)])
+        words.axis = .vertical
+        words.spacing = 1
+        let row = UIStackView(arrangedSubviews: [glyph, words])
+        row.alignment = .center
+        row.spacing = 12
+        row.backgroundColor = KeyboardColors.key
+        row.layer.cornerRadius = 10
+        row.isLayoutMarginsRelativeArrangement = true
+        row.directionalLayoutMargins = .init(top: 8, leading: 14, bottom: 8, trailing: 14)
+        row.accessibilityIdentifier = "keyboard-update"
+        return row
     }
 
     private func hapticsRow(_ haptics: Haptics) -> UIView {

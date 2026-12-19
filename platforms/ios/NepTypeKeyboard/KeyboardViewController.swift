@@ -68,6 +68,7 @@ final class KeyboardViewController: UIInputViewController {
     var testFullAccess: Bool?
     var testKeyTapSettings: KeyTapSettings?
     var testKeyboardDays: KeyboardDays?
+    var testUpdateNotice: UpdateNotice?
     /// Takes the place of the mailbox, and says whether the report was saved.
     var testSaveReport: (([String: String]) -> Bool)?
     /// Only with Full Access; nil otherwise.
@@ -224,6 +225,8 @@ final class KeyboardViewController: UIInputViewController {
     private var modeNoticeHide: DispatchWorkItem?
     /// Opens the keyboard's settings. Like the mode name, it gives its room to suggestions.
     private let settingsButton = NativeKeyButton(type: .custom)
+    /// On the gear while the app has noted a newer version.
+    private let updateDot = UIView()
     /// "Paste" at the start of the idle bar after something new was copied (#208).
     private let pasteButton = UIButton(type: .custom)
     private var pasteOffer: PasteOffer?
@@ -280,6 +283,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refreshKeyTaps()
+        refreshUpdateNotice()
         appliedHostAppearance = nil
         refreshAppearance()
         refreshPasteOffer()
@@ -524,6 +528,18 @@ final class KeyboardViewController: UIInputViewController {
         settingsButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
         settingsButton.addTarget(self, action: #selector(showSettings(_:)), for: .touchUpInside)
         settingsButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        updateDot.backgroundColor = SettingsPanel.blue
+        updateDot.layer.cornerRadius = 4
+        updateDot.isHidden = true
+        updateDot.isUserInteractionEnabled = false
+        updateDot.accessibilityIdentifier = "keyboard-update-dot"
+        updateDot.translatesAutoresizingMaskIntoConstraints = false
+        settingsButton.addSubview(updateDot)
+        NSLayoutConstraint.activate([
+            updateDot.widthAnchor.constraint(equalToConstant: 8), updateDot.heightAnchor.constraint(equalToConstant: 8),
+            updateDot.centerXAnchor.constraint(equalTo: settingsButton.centerXAnchor, constant: 10),
+            updateDot.centerYAnchor.constraint(equalTo: settingsButton.centerYAnchor, constant: -9)
+        ])
         bar.addArrangedSubview(settingsButton)
         bar.addSubview(modeButton)
 
@@ -890,7 +906,7 @@ final class KeyboardViewController: UIInputViewController {
         guard settingsPanel == nil, !literalField, !session.isComposing, !replacingWord else { return }
         hideAllSuggestions()
         grid.cancelTouches()
-        let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
+        let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
                                   nepaliDigits: Self.nepaliDigits(.allNepali))
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
@@ -926,6 +942,13 @@ final class KeyboardViewController: UIInputViewController {
         setKeysHidden(true)
         settingsPanel = panel
         UIAccessibility.post(notification: .screenChanged, argument: panel)
+    }
+    /// Reads what the app noted, when the keyboard appears and when its settings open.
+    @discardableResult private func refreshUpdateNotice() -> String? {
+        let version = (testUpdateNotice ?? UpdateNotice()).version
+        updateDot.isHidden = version == nil
+        settingsButton.accessibilityLabel = version == nil ? "Keyboard settings" : "Keyboard settings, update available"
+        return version
     }
     private func hideSettings() {
         guard let panel = settingsPanel else { return }

@@ -142,6 +142,14 @@ repository. The review library is distributed under the
 which allow it to be distributed only inside an app and not modified. It is not
 covered by NepType's MIT license.
 
+## Google Play In-App Updates (Android update banner)
+
+The Android app includes `com.google.android.play:app-update` 2.1.0, to ask Google
+Play for a newer version and install it. It comes from Google's Maven repository,
+is not in this repository, and is distributed under the same
+[Play Core Software Development Kit Terms of Service](https://developer.android.com/guide/playcore/license)
+as the rating card above. It is not covered by NepType's MIT license.
+
 ## OpenSpec (development skills)
 
 The `openspec-*` skills in `.claude/skills/` and the starter configuration in
