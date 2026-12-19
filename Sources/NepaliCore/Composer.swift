@@ -69,7 +69,15 @@ public struct Composer: Sendable {
     /// Writes numbers in the output with ०–९. A view setting: undo leaves it alone.
     public mutating func setNepaliDigits(_ on: Bool) { change(["op":"nepaliDigits","on":on]); nepaliDigits = on }
     public private(set) var nepaliDigits = false
-    public mutating func undo() { change(["op":"undo"]) }
+    public mutating func clear(caret: Int) {
+        change(["op":"clear", "caret":caret])
+    }
+
+    @discardableResult
+    public mutating func undo() -> Int? {
+        change(["op":"undo"])
+        return movedCaret
+    }
     public mutating func redo() { change(["op":"redo"]) }
     public mutating func setPreferredSpellings(_ values: [String:String]) {
         preferredSpellings = values

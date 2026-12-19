@@ -2,6 +2,24 @@ import XCTest
 @testable import NepaliCore
 
 final class ComposerTests: XCTestCase {
+     func testUndoClearRestoresTheCaretForEachClear() {
+        var composer = Composer()
+        composer.setSource("👋 ma pani")
+        composer.clear(caret: 6)
+        composer.clear(caret: 0)
+        composer.setSource("ghar")
+        composer.clear(caret: 4)
+
+        XCTAssertEqual(composer.undo(), 4)
+        XCTAssertEqual(composer.state.source, "ghar")
+        XCTAssertNil(composer.undo())
+        XCTAssertEqual(composer.undo(), 6)
+        XCTAssertEqual(composer.state.source, "👋 ma pani")
+
+        composer.redo()
+        XCTAssertTrue(composer.state.source.isEmpty)
+        XCTAssertEqual(composer.undo(), 6)
+    }
     func testCopiedComposerHasIndependentRustHistory() {
         var original = Composer()
         original.setSource("ma pani")
