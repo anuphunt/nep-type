@@ -248,16 +248,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     fun refreshKeys() { invalidate() }
 
-    /** The mode's name over the keys for a second after a switch. It is only drawn, so taps go to the keys. */
-    private var modeNotice: String? = null
-    private val hideNotice = Runnable { modeNotice = null; invalidate() }
-    fun showModeNotice(name: String) {
-        modeNotice = name
-        handler.removeCallbacks(hideNotice)
-        handler.postDelayed(hideNotice, 1000)
-        invalidate()
-    }
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val metrics = resources.displayMetrics
@@ -349,7 +339,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (!keysHidden) {
             for (key in keys) drawKey(canvas, key)
             if (KeyPreview.enabled && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
-            modeNotice?.let { drawModeNotice(canvas, it) }
         }
     }
 
@@ -429,23 +418,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             val fm = chipText.fontMetrics
             canvas.drawText(label, side + pad + icon + gap, pasteRect.centerY() - (fm.ascent + fm.descent) / 2, chipText)
         }
-    }
-
-    /** A pill with the mode's name, centred over the middle letter row. */
-    private fun drawModeNotice(canvas: Canvas, name: String) {
-        text.textSize = context.dpf(17f)
-        text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        val w = text.measureText(name) + context.dpf(40f)
-        val h = context.dpf(44f)
-        val cy = barHeight + (height - barHeight) / 2 - context.dpf(24f)
-        val r = RectF(width / 2f - w / 2, cy - h / 2, width / 2f + w / 2, cy + h / 2)
-        fill.color = colors.popup
-        fill.setShadowLayer(context.dpf(6f), 0f, context.dpf(1f), 0x40000000)
-        canvas.drawRoundRect(r, h / 2, h / 2, fill)
-        fill.clearShadowLayer()
-        text.color = colors.text
-        canvas.drawText(name, r.centerX(), baseline(r), text)
-        text.typeface = Typeface.DEFAULT
     }
 
     /** EN ⇄, ने+EN ⇄ or ने ⇄, then a divider before the suggestions. */
