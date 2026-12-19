@@ -1,0 +1,43 @@
+import CoreGraphics
+
+/// Apple's English keyboard upright, measured from simulator screenshots on 2026-12-19 (#260): the
+/// middle of the Q, A, Z and space rows in points up from the bottom of the screen, and the key height.
+/// To add an iPhone or iOS version, measure both keyboards on the same simulator.
+private let apple: [(name: String, width: CGFloat, height: CGFloat, iOS: Int, rows: [CGFloat], key: CGFloat)] = [
+    ("iPhone SE 3", 375, 667, 27, [187, 133, 79, 25], 42),
+    ("iPhone 13 mini", 375, 812, 27, [262.5, 206.2, 149.8, 93.8], 45),
+    ("iPhone 17e", 390, 844, 27, [254.5, 200.5, 146.5, 92.5], 43),
+    ("iPhone 16", 393, 852, 27, [254.5, 200.5, 146.5, 92.5], 43),
+    ("iPhone 18 Pro", 402, 874, 27, [254.5, 200.5, 146.5, 92.5], 43),
+    ("iPhone Air", 420, 912, 27, [272.5, 216.5, 160.5, 104.5], 45),
+    ("iPhone 14 Plus", 428, 926, 27, [272.5, 216.5, 160.5, 104.5], 45),
+    ("iPhone 16 Plus", 430, 932, 27, [272.5, 216.5, 160.5, 104.5], 45),
+    ("iPhone 18 Pro Max", 440, 956, 27, [272.5, 216.5, 160.5, 104.5], 45),
+    ("iPhone SE 3", 375, 667, 26, [187, 133, 79, 25], 42),
+    ("iPhone 13 mini", 375, 812, 26, [269.4, 213.2, 156.8, 100.7], 45),
+    ("iPhone 16e", 390, 844, 26, [261.5, 207.5, 153.5, 99.5], 43),
+    ("iPhone 17 Pro", 402, 874, 26, [261.5, 207.5, 153.5, 99.5], 43),
+    ("iPhone 11", 414, 896, 26, [270.5, 214.5, 158.5, 102.5], 45),
+    ("iPhone 17 Pro Max", 440, 956, 26, [270.5, 214.5, 158.5, 102.5], 45),
+]
+
+func checkKeyLayout() {
+    for phone in apple {
+        let layout = KeyLayout.portrait(screen: CGSize(width: phone.width, height: phone.height), iOS: phone.iOS)
+        // iOS puts the globe and microphone below the keyboard, except with a home button.
+        let strip: CGFloat = phone.height < 2 * phone.width ? 0 : 75
+        let space = layout.height - layout.bar
+        let rows = layout.rows(4, in: space)
+        for (index, row) in rows.enumerated() {
+            let middle = strip + space - row.y - row.height / 2
+            // The space row may end early at the bottom edge; every letter row must match.
+            let allowed: CGFloat = index == 3 ? 2 : 0.5
+            require(abs(middle - phone.rows[index]) <= allowed + 0.001, "\(phone.name), iOS \(phone.iOS), row \(index + 1): middle at \(middle), Apple's at \(phone.rows[index])")
+            if index < 3 { require(abs(row.height - phone.key) <= 0.5, "\(phone.name), iOS \(phone.iOS), row \(index + 1): key height") }
+        }
+        require(rows[0].y >= layout.underBar - 0.001 && rows[3].y + rows[3].height <= space + 0.001, "\(phone.name): rows inside the keyboard")
+        let small = layout.rows(4, in: 180)
+        require(small[0].y >= -0.001 && small[3].y + small[3].height <= 180.001, "\(phone.name): rows fit a smaller space")
+    }
+    print("PASS: letter rows match Apple's on \(apple.count) iPhone and iOS pairs")
+}
