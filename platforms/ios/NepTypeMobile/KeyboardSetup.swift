@@ -33,6 +33,7 @@ final class KeyboardSetup {
     private static let surveyKey = "neptype.acquisitionSurvey.shown"
     private static let tipsSeenKey = "neptype.keyboardSetup.tipsSeen"
     private static let tipsOfferedKey = "neptype.keyboardSetup.tipsOffered"
+    private static let settingsTripKey = "neptype.keyboardSetup.settingsTrip"
     private static let falseOnRepairedKey = "neptype.keyboardSetup.falseOnRepaired.v1"
     static let maximumPrompts = 3
     static let maximumResumeOffers = 3
@@ -135,8 +136,8 @@ final class KeyboardSetup {
     var tipsSeen: Bool { defaults.bool(forKey: Self.tipsSeenKey) }
     func markTipsSeen() { defaults.set(true, forKey: Self.tipsSeenKey) }
 
-    /// Someone who left the guide early and turned the keyboard on later gets those
-    /// pages once, by themselves, the next time the app opens.
+    /// For someone who left the guide early and turned the keyboard on later, the guide
+    /// opens once by itself, where setup stands, the next time the app opens.
     func claimTips() -> Bool {
         guard !tipsSeen, !defaults.bool(forKey: Self.tipsOfferedKey), keyboardDetected else { return false }
         defaults.set(true, forKey: Self.tipsOfferedKey)
@@ -160,6 +161,22 @@ final class KeyboardSetup {
 
     /// Whether a keyboard was added since Settings was opened.
     func returnedFromSettings() -> Bool { state != .notOn || keyboardDetected }
+
+    /// The guide's own trip to Settings. iOS ends this app when Allow Full Access is
+    /// changed there, so the trip is kept on the device until its result is known.
+    func startSettingsTrip() {
+        willOpenSettings()
+        defaults.set(true, forKey: Self.settingsTripKey)
+    }
+    func endSettingsTrip() { defaults.removeObject(forKey: Self.settingsTripKey) }
+
+    /// For a fresh launch: whether the app was closed during a trip that turned the
+    /// keyboard on. True once per trip.
+    func claimInterruptedTrip() -> Bool {
+        guard defaults.bool(forKey: Self.settingsTripKey) else { return false }
+        endSettingsTrip()
+        return keyboardDetected
+    }
 
     /// After the second copy, once a day and three times in all.
     func shouldPromptAfterCopy() -> Bool {
@@ -261,6 +278,8 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private let onDismiss: () -> Void
     private(set) var stage: Stage
     private var awaitingReturn = false
+    /// The keyboard was already known to be on when page 1 was shown, so seeing it is no news.
+    private var knownOnAtFirstPage = false
     private var showsLongPath = false
     private var practiceActive = false
     private var practiceSucceeded = false
@@ -390,6 +409,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         }
     }
     func checkReturn() {
+        setup.endSettingsTrip()
         guard stage.page == 1 else { return }
         let found = setup.returnedFromSettings()
         AppAnalytics.shared.capture(found ? .setupKeyboardSeen : .setupKeyboardNotSeen)
@@ -399,13 +419,13 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     func checkQuietly() {
         // The app may already have marked it on when it came back to the front.
         guard stage.page == 1, setup.keyboardDetected else { return }
-        AppAnalytics.shared.capture(.setupKeyboardSeen)
+        if !knownOnAtFirstPage { AppAnalytics.shared.capture(.setupKeyboardSeen) }
         onChange()
         show(.practice)
     }
 
     private func goToSettings() {
-        setup.willOpenSettings()
+        setup.startSettingsTrip()
         awaitingReturn = true
         openSettings()
     }
@@ -469,6 +489,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private func show(_ next: Stage) {
         if stage == .practice, next != .practice { leavePractice() }
         stage = next
+        if next.page == 1 { knownOnAtFirstPage = setup.state != .notOn }
         for stack in [content, footer] { for item in stack.arrangedSubviews { item.removeFromSuperview() } }
         if next != .practice { view.endEditing(true) }
         switch next {

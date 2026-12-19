@@ -58,7 +58,11 @@ final class AppAnalytics {
         case friendFamily = "friend_family", facebook, tiktok, youtube, instagram, search, appStore = "app_store", other, x
     }
 
+    #if NEPTYPE_CONTAINER_TEST
+    static var shared = AppAnalytics()
+    #else
     static let shared = AppAnalytics()
+    #endif
     private static let preferenceKey = "neptype.usageAnalyticsEnabled"
     private static let keyboardStatusDayKey = "neptype.analytics.keyboardStatusDay"
     private static let pendingWordsKey = "neptype.analytics.pendingWords"

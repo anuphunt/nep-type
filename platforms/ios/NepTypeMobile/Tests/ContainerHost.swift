@@ -541,6 +541,111 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         defaults.removePersistentDomain(forName: suite)
     }
 
+    /// iOS ends the app when Allow Full Access is changed, so the guide's trip to Settings
+    /// is finished by the next launch: a new controller over the same defaults.
+    func checkInterruptedTrip(then next: @escaping () -> Void) {
+        let suite = "app.neptype.containerhost.trip", defaults = UserDefaults(suiteName: suite)!
+        let eventSuite = "app.neptype.containerhost.trip.events", eventDefaults = UserDefaults(suiteName: eventSuite)!
+        let original = controller!, originalAnalytics = AppAnalytics.shared
+        var keyboards = 2, seen = 0
+        AppAnalytics.shared = AppAnalytics(defaults: eventDefaults, keyboardDays: KeyboardDays(defaults: eventDefaults)) { event, _, _ in
+            if event == AppAnalytics.Event.setupKeyboardSeen.rawValue { seen += 1 }
+        }
+        func setup() -> KeyboardSetup { KeyboardSetup(defaults: defaults, activeModes: { keyboards }) }
+        func restart() {
+            defaults.removePersistentDomain(forName: suite)
+            defaults.set(true, forKey: "neptype.keyboardSetupPresented.v2")
+            defaults.set(true, forKey: "neptype.acquisitionSurvey.shown")
+            keyboards = 2; seen = 0
+            setup().recordBaseline()
+        }
+        func tap(_ id: String, in guide: UIViewController) {
+            (descendants(guide.view).first { $0.accessibilityIdentifier == id } as? UIButton)?.sendActions(for: .touchUpInside)
+        }
+        /// Page 1's Open Settings button, in a guide that never sees the return unless asked to.
+        @discardableResult func leaveForSettings() -> KeyboardSetupViewController {
+            let guide = KeyboardSetupViewController(setup: setup(), start: .invite, openSettings: {})
+            guide.loadViewIfNeeded()
+            tap("keyboard-setup-settings", in: guide)
+            return guide
+        }
+        func launch() {
+            controller = WelcomeViewController(setupDefaults: defaults, keyboardSetup: setup())
+            window?.rootViewController = controller
+        }
+        func launchToGuide(_ name: String, then next: @escaping (KeyboardSetupViewController) -> Void) {
+            launch()
+            waitFor(name, { self.controller.presentedViewController is KeyboardSetupViewController && self.controller.presentedViewController?.isBeingPresented == false }) {
+                next(self.controller.presentedViewController as! KeyboardSetupViewController)
+            }
+        }
+        func done() {
+            for (name, store) in [(suite, defaults), (eventSuite, eventDefaults)] { store.removePersistentDomain(forName: name) }
+            AppAnalytics.shared = originalAnalytics
+            controller = original
+            window?.rootViewController = original
+            next()
+        }
+
+        restart(); leaveForSettings()
+        let off = setup()
+        let claimedWhileOff = off.claimInterruptedTrip()
+        keyboards = 3
+        checks["interrupted_trip_with_keyboard_off_is_forgotten"] = !claimedWhileOff && !off.claimInterruptedTrip()
+
+        restart(); leaveForSettings(); keyboards = 3
+        launchToGuide("interrupted_trip_opens_guide") { guide in
+            self.checks["interrupted_trip_opens_practice"] = guide.stage == .practice
+            self.checks["interrupted_trip_seen_once"] = seen == 1
+            tap("keyboard-setup-back", in: guide)
+            guide.checkQuietly()
+            self.checks["known_keyboard_not_counted_again"] = guide.stage == .practice && seen == 1
+            guide.dismiss(animated: false) {
+                // The one-time opening is used up, and an unfinished practice would bring the resume alert.
+                leaveForSettings()
+                launchToGuide("second_interrupted_trip_opens_guide") { guide in
+                    self.checks["second_interrupted_trip_opens_practice"] = guide.stage == .practice && seen == 2
+                    guide.dismiss(animated: false, completion: normalReturn)
+                }
+            }
+        }
+        func normalReturn() {
+            restart()
+            let guide = leaveForSettings()
+            keyboards = 3
+            guide.checkReturn()
+            launchToGuide("launch_after_normal_return") { guide in
+                self.checks["normal_return_seen_once"] = seen == 1
+                guide.dismiss(animated: false, completion: turnedOnLater)
+            }
+        }
+        func turnedOnLater() {
+            restart(); setup().markClosed(); keyboards = 3
+            launchToGuide("turned_on_later_opens_guide") { guide in
+                self.checks["turned_on_later_opens_practice"] = guide.stage == .practice && seen == 0
+                guide.dismiss(animated: false, completion: usagePagesLeft)
+            }
+        }
+        func usagePagesLeft() {
+            restart(); keyboards = 3
+            _ = setup().claimTips() // the one-time opening is used up
+            setup().markDone(); leaveForSettings()
+            launchToGuide("trip_before_usage_pages_opens_guide") { guide in
+                self.checks["trip_before_usage_pages_opens_modes"] = guide.stage == .modes && seen == 1
+                guide.dismiss(animated: false, completion: everythingSeen)
+            }
+        }
+        func everythingSeen() {
+            restart(); keyboards = 3
+            setup().markDone(); setup().markTipsSeen(); leaveForSettings()
+            launch()
+            waitFor("finished_setup_trip_counted", { seen == 1 }) {
+                self.checks["finished_setup_stays_closed"] = self.controller.presentedViewController == nil
+                done()
+            }
+        }
+    }
+
     func checkPromptLimits() {
         let suite = "app.neptype.containerhost.prompts", defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
@@ -612,7 +717,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 let setUp = self.descendants(help.view).first { $0.accessibilityIdentifier == "help-keyboard-setup" } as? UIButton
                 setUp?.sendActions(for: .touchUpInside)
                 self.waitFor("settings_reopen_guide", { self.controller.presentedViewController is KeyboardSetupViewController }) {
-                    self.controller.presentedViewController?.dismiss(animated: false) { self.checkReviewMoments { self.checkTyping() } }
+                    self.controller.presentedViewController?.dismiss(animated: false) { self.checkReviewMoments { self.checkInterruptedTrip { self.checkTyping() } } }
                 }
                 }
             }
