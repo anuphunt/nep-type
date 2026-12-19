@@ -30,6 +30,7 @@ enum SharedPanel {
                 let candidateWindow = NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)) == "IMKUIPanel" }
                 let frame = KeyHintStrip.resolvedFrame(reported: panel.candidateFrame(), visible: candidateWindow?.frame, caret: caret)
                 ShortcutHints.shared.update(rowFrame: frame, mode: mode, stop: hint == KeyHintStrip.stopText,
+                                            hidden: hidden, expanded: expanded,
                                             appearance: candidateWindow?.effectiveAppearance)
             }
             guard let seconds else { return }
@@ -1141,6 +1142,12 @@ class NepTypeInputController: IMKInputController {
         guard limited == Array(synthetic.prefix(8)) else { return false }
         let everything = visibleCandidateList(synthetic + ["original"], original: "original", all: true)
         guard everything == synthetic else { return false }
+        let allForWord = visibleCandidateList(choices, original: session.roman, all: true)
+        guard hiddenCandidateCount() == allForWord.count - visible.count else { return false }
+        showsAllCandidates = true
+        guard hiddenCandidateCount() == 0 else { return false }
+        showsAllCandidates = false
+        guard hiddenCandidateCount() == allForWord.count - visible.count else { return false }
         cycleVisibleCandidate(1)
         let selected = session.markedText
         guard visible.contains(selected), selected != initial else { return false }
@@ -1576,21 +1583,35 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     NepaliDigitsPreference.shared = NepaliDigitsPreference(modeDefaults)
     let digitsSafe = controller.checkNepaliDigits()
     let hintRows = ShortcutHints.rows(stop: false)
+    let hiddenRows = ShortcutHints.rows(stop: false, hidden: 4)
+    let expandedRows = ShortcutHints.rows(stop: false, expanded: true)
     let stopRows = ShortcutHints.rows(stop: true)
-    let hintsContentSafe = hintRows == [
-            ShortcutHintRow(keys: ["Tab", "⇧Tab"], text: "Next / previous word"),
-            ShortcutHintRow(keys: ["Space", "Return"], text: "Pick highlighted word"),
-            ShortcutHintRow(keys: ["Esc"], text: "Keep Roman letters"),
-        ]
+    let baseHintRows = [
+        ShortcutHintRow(keys: ["Tab", "⇧Tab"], text: "Next / previous word"),
+        ShortcutHintRow(keys: ["Space", "Return"], text: "Pick highlighted word"),
+        ShortcutHintRow(keys: ["Esc"], text: "Keep Roman letters"),
+    ]
+    let hintsContentSafe = hintRows == baseHintRows
+        && hiddenRows == baseHintRows + [ShortcutHintRow(keys: ["↓"], text: "Show all 4 more")]
+        && expandedRows == baseHintRows + [ShortcutHintRow(keys: ["↑"], text: "Show fewer")]
+        && ShortcutHints.rows(stop: false, hidden: 0) == baseHintRows
+        && ShortcutHints.badgeText(hidden: 4) == "+4"
+        && ShortcutHints.badgeText(hidden: 0).isEmpty
+        && ShortcutHints.badgeText(hidden: -2).isEmpty
         && stopRows == [
             ShortcutHintRow(keys: ["Tab"], text: "Swap । and ."),
             ShortcutHintRow(keys: ["Esc"], text: "Close"),
         ]
     let testScreen = NSRect(x: 0, y: 0, width: 1440, height: 900)
     let testRow = NSRect(x: 400, y: 300, width: 220, height: 28)
-    let buttonPlacementSafe = ShortcutHints.buttonOrigin(rowFrame: testRow, screen: testScreen) == NSPoint(x: 624, y: 303)
-        && ShortcutHints.buttonOrigin(rowFrame: NSRect(x: 1218, y: 300, width: 220, height: 28), screen: testScreen) == NSPoint(x: 1192, y: 303)
-        && ShortcutHints.buttonOrigin(rowFrame: NSRect(x: 400, y: -10, width: 220, height: 28), screen: testScreen) == NSPoint(x: 624, y: 4)
+    let chipSize = NSSize(width: 26, height: 26)
+    let badgeChipSize = NSSize(width: 52, height: 26)
+    let buttonPlacementSafe = ShortcutHints.chipOrigin(rowFrame: testRow, size: chipSize, screen: testScreen) == NSPoint(x: 624, y: 301)
+        && ShortcutHints.chipOrigin(rowFrame: NSRect(x: 1218, y: 300, width: 220, height: 28), size: chipSize, screen: testScreen) == NSPoint(x: 1188, y: 301)
+        && ShortcutHints.chipOrigin(rowFrame: NSRect(x: 400, y: -10, width: 220, height: 28), size: chipSize, screen: testScreen) == NSPoint(x: 624, y: 4)
+        && ShortcutHints.chipOrigin(rowFrame: testRow, size: badgeChipSize, screen: testScreen) == NSPoint(x: 624, y: 301)
+        && ShortcutHints.chipOrigin(rowFrame: NSRect(x: 1218, y: 300, width: 220, height: 28), size: badgeChipSize, screen: testScreen) == NSPoint(x: 1162, y: 301)
+        && ShortcutHints.chipOrigin(rowFrame: NSRect(x: 20, y: 300, width: 1400, height: 28), size: badgeChipSize, screen: testScreen) == NSPoint(x: 1384, y: 301)
         && ShortcutHints.bestScreenIndex(for: testRow, frames: [testScreen]) == 0
         && ShortcutHints.bestScreenIndex(for: testRow, frames: [NSRect(x: 2000, y: 2000, width: 100, height: 100)]) == nil
         && ShortcutHints.bestScreenIndex(for: NSRect(x: 900, y: 100, width: 200, height: 100),
@@ -1601,15 +1622,27 @@ if CommandLine.arguments.contains("--mode-menu-check") {
         && ShortcutHints.hintOrigin(rowFrame: NSRect(x: 400, y: 10, width: 220, height: 28), size: hintPanelSize, screen: testScreen) == NSPoint(x: 400, y: 46)
         && ShortcutHints.hintOrigin(rowFrame: NSRect(x: 1400, y: 300, width: 30, height: 28), size: hintPanelSize, screen: testScreen) == NSPoint(x: 1254, y: 172)
     let testFrame = NSRect(x: 200, y: 300, width: 120, height: 28)
-    ShortcutHints.shared.update(rowFrame: testFrame, mode: "Nepali + EN", stop: false)
+    ShortcutHints.shared.update(rowFrame: testFrame, mode: "Nepali + EN", stop: false, hidden: 4, expanded: false)
     let iconShown = ShortcutHints.shared.isButtonVisible && ShortcutHints.shared.buttonFrame.intersects(testFrame.insetBy(dx: -40, dy: -20))
+    let badgeShown = ShortcutHints.shared.isBadgeVisible && ShortcutHints.shared.badgeText == "+4"
+        && ShortcutHints.shared.chipFrame.width > ShortcutHints.buttonSide
+        && ShortcutHints.shared.buttonFrame == ShortcutHints.shared.chipFrame
+        && ShortcutHints.shared.hintRows == hiddenRows
     ShortcutHints.shared.toggleHintForCheck()
     let popoverShown = ShortcutHints.shared.isHintVisible
     ShortcutHints.shared.hideHint()
     let popoverHidden = !ShortcutHints.shared.isHintVisible
+    ShortcutHints.shared.update(rowFrame: testFrame, mode: "Nepali + EN", stop: false, hidden: 4, expanded: true)
+    let expandedSafe = ShortcutHints.shared.isButtonVisible && !ShortcutHints.shared.isBadgeVisible
+        && ShortcutHints.shared.badgeText.isEmpty && ShortcutHints.shared.chipFrame.width == ShortcutHints.buttonSide
+        && ShortcutHints.shared.hintRows == expandedRows
+    ShortcutHints.shared.update(rowFrame: testFrame, mode: "Nepali + EN", stop: false, hidden: 0, expanded: false)
+    let quietSafe = ShortcutHints.shared.isButtonVisible && !ShortcutHints.shared.isBadgeVisible
+        && ShortcutHints.shared.badgeText.isEmpty && ShortcutHints.shared.chipFrame.width == ShortcutHints.buttonSide
+        && ShortcutHints.shared.hintRows == baseHintRows
     ShortcutHints.shared.hide()
     let iconHidden = !ShortcutHints.shared.isButtonVisible
-    let iconSafe = iconShown && popoverShown && popoverHidden && iconHidden
+    let iconSafe = iconShown && popoverShown && popoverHidden && iconHidden && badgeShown && expandedSafe && quietSafe
     let hintsSafe = hintsContentSafe && iconSafe && buttonPlacementSafe && hintPlacementSafe
     let reported = NSRect(x: 0, y: 0, width: 128, height: 28)
     let actual = NSRect(x: 203, y: 857, width: 128, height: 28)
@@ -1627,7 +1660,7 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     print("Fast typing: \(fastSafe)")
     print("Report a wrong word: \(reportSafe)")
     print("Nepali digits: \(digitsSafe)")
-    print("Shortcut hints: frame=\(hintFrameSafe) content=\(hintsContentSafe) icon=\(iconSafe)")
+    print("Shortcut hints: frame=\(hintFrameSafe) content=\(hintsContentSafe) icon=\(iconSafe) placement=\(buttonPlacementSafe) hint=\(hintPlacementSafe)")
     print("Saved Nepali mode: all-nepali-kept=\(allKept) english-leaves-saved=\(englishLeavesSaved) names=\(names) shortcuts=\(modeSwitch) non-client-ignored=\(shortcutsSafe)")
     print("Mode menu: initial=\(nepaliInitially) english=\(englishSelected) all-nepali=\(allSelected) all-composition=\(allCompositionSafe) restored=\(nepaliRestored) missing-client-preserves=\(preserved) isolated=\(isolated) bounded=\(bounded) activation-blocked=\(activationSafe) deactivation-preserves=\(deactivationSafe) owner-guard=\(ownerSafe) invalid-event-preserves=\(invalidEventSafe) context-boundary=\(contextSafe) candidate-navigation-recovery=\(candidateSafe) persistence=\(persistenceSafe)")
     modeDefaults.removePersistentDomain(forName: modeSuite)

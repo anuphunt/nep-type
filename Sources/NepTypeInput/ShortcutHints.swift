@@ -17,14 +17,17 @@ final class ShortcutHints {
     static func hideIfNeeded() { instance?.hide() }
     static func hideHintIfNeeded() { instance?.hideHint() }
 
-    nonisolated static let buttonSide: CGFloat = 22
+    nonisolated static let buttonSide: CGFloat = 26
     nonisolated static let buttonGap: CGFloat = 4
+    nonisolated static let badgePadding: CGFloat = 6
     nonisolated static let edgeMargin: CGFloat = 4
     nonisolated static let hintGap: CGFloat = 8
     nonisolated static let hintMargin: CGFloat = 6
 
     private let buttonWindow: HintWindow
+    private let chipContent: NSView
     private let buttonBackdrop: NSVisualEffectView
+    private let tintView: NSView
     private let button: HintButton
     private let hintWindow: HintWindow
     private let effect: NSVisualEffectView
@@ -32,6 +35,9 @@ final class ShortcutHints {
     private var rowFrame = NSRect.zero
     private var currentMode = ""
     private var currentStop = false
+    private var currentHidden = 0
+    private var currentExpanded = false
+    private var badgeWidth: CGFloat = 0
     private var hintVisible = false
     private var hideToken = 0
 
@@ -41,27 +47,33 @@ final class ShortcutHints {
                                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         buttonWindow.isOpaque = false
         buttonWindow.backgroundColor = .clear
-        buttonWindow.hasShadow = false
+        buttonWindow.hasShadow = true
         buttonWindow.level = .popUpMenu
         buttonWindow.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         buttonWindow.hidesOnDeactivate = false
-        buttonBackdrop = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        chipContent = NSView(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        buttonWindow.contentView = chipContent
+
+        let frame = NSRect(x: 0, y: 0, width: side, height: side)
+        buttonBackdrop = NSVisualEffectView(frame: frame)
         buttonBackdrop.material = .popover
         buttonBackdrop.state = .active
         buttonBackdrop.wantsLayer = true
         buttonBackdrop.layer?.cornerRadius = side / 2
         buttonBackdrop.layer?.masksToBounds = true
-        button = HintButton(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        buttonBackdrop.layer?.borderWidth = 0.5
+        chipContent.addSubview(buttonBackdrop)
+
+        tintView = NSView(frame: frame)
+        tintView.wantsLayer = true
+        buttonBackdrop.addSubview(tintView)
+
+        button = HintButton(frame: frame)
         button.isBordered = false
-        button.imagePosition = .imageOnly
-        button.imageScaling = .scaleProportionallyDown
-        button.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Shortcut hints")?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .regular))
-        button.contentTintColor = .secondaryLabelColor
+        button.title = ""
         button.toolTip = "Shortcut hints"
         button.setAccessibilityLabel("Shortcut hints")
         buttonBackdrop.addSubview(button)
-        buttonWindow.contentView = buttonBackdrop
 
         hintWindow = HintWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -86,7 +98,8 @@ final class ShortcutHints {
         button.action = #selector(toggleHint)
     }
 
-    func update(rowFrame: NSRect, mode: String, stop: Bool, appearance: NSAppearance? = nil) {
+    func update(rowFrame: NSRect, mode: String, stop: Bool, hidden: Int = 0, expanded: Bool = false,
+                appearance: NSAppearance? = nil) {
         guard rowFrame.width > 0, rowFrame.height > 0,
               let screen = Self.visibleScreen(for: rowFrame) else {
             hide()
@@ -98,12 +111,40 @@ final class ShortcutHints {
         hintWindow.appearance = resolved
         resolved.performAsCurrentDrawingAppearance {
             effect.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+            buttonBackdrop.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+            tintView.layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.35).cgColor
         }
         currentMode = mode
         currentStop = stop
+        currentHidden = expanded ? 0 : max(0, hidden)
+        currentExpanded = expanded
+        updateBadge(hidden: currentHidden)
         hideHint()
-        buttonWindow.setFrameOrigin(Self.buttonOrigin(rowFrame: rowFrame, screen: screen))
+        let size = NSSize(width: Self.buttonSide + badgeWidth, height: Self.buttonSide)
+        let origin = Self.chipOrigin(rowFrame: rowFrame, size: size, screen: screen)
+        buttonWindow.setFrame(NSRect(origin: origin, size: size), display: true)
+        layoutChip(size)
         buttonWindow.orderFrontRegardless()
+    }
+
+    private func updateBadge(hidden: Int) {
+        let text = Self.badgeText(hidden: hidden)
+        button.badgeText = text
+        button.setAccessibilityLabel(hidden > 0 ? "Shortcut hints, \(hidden) more suggestions" : "Shortcut hints")
+        guard !text.isEmpty else {
+            badgeWidth = 0
+            return
+        }
+        let textWidth = ceil((text as NSString).size(withAttributes: [.font: HintButton.badgeFont]).width)
+        badgeWidth = max(Self.buttonSide, textWidth + Self.badgePadding * 2)
+    }
+
+    private func layoutChip(_ size: NSSize) {
+        chipContent.frame = NSRect(origin: .zero, size: size)
+        buttonBackdrop.frame = NSRect(origin: .zero, size: size)
+        buttonBackdrop.layer?.cornerRadius = size.height / 2
+        tintView.frame = NSRect(origin: .zero, size: size)
+        button.frame = NSRect(origin: .zero, size: size)
     }
 
     func hide() {
@@ -121,7 +162,13 @@ final class ShortcutHints {
 
     var isButtonVisible: Bool { buttonWindow.isVisible }
     var isHintVisible: Bool { hintVisible && hintWindow.isVisible }
+    var isBadgeVisible: Bool { !button.badgeText.isEmpty }
+    var badgeText: String { button.badgeText }
+    var chipFrame: NSRect { buttonWindow.frame }
     var buttonFrame: NSRect { buttonWindow.frame }
+    var hintRows: [ShortcutHintRow] {
+        ShortcutHints.rows(stop: currentStop, hidden: currentHidden, expanded: currentExpanded)
+    }
     func toggleHintForCheck() { toggleHint() }
 
     private static func visibleScreen(for rect: NSRect) -> NSRect? {
@@ -141,17 +188,18 @@ final class ShortcutHints {
         return best?.index
     }
 
-    nonisolated static func buttonOrigin(rowFrame: NSRect, screen: NSRect) -> NSPoint {
-        let side = buttonSide
+    nonisolated static func chipOrigin(rowFrame: NSRect, size: NSSize, screen: NSRect) -> NSPoint {
         let x: CGFloat
-        if rowFrame.maxX + buttonGap + side <= screen.maxX - edgeMargin {
+        if rowFrame.maxX + buttonGap + size.width <= screen.maxX - edgeMargin {
             x = rowFrame.maxX + buttonGap
-        } else if rowFrame.minX - buttonGap - side >= screen.minX + edgeMargin {
-            x = rowFrame.minX - buttonGap - side
+        } else if rowFrame.minX - buttonGap - size.width >= screen.minX + edgeMargin {
+            x = rowFrame.minX - buttonGap - size.width
         } else {
-            x = min(max(rowFrame.maxX + buttonGap, screen.minX + edgeMargin), screen.maxX - side - edgeMargin)
+            x = min(max(rowFrame.maxX + buttonGap, screen.minX + edgeMargin),
+                    screen.maxX - size.width - edgeMargin)
         }
-        let y = min(max(rowFrame.midY - side / 2, screen.minY + edgeMargin), screen.maxY - side - edgeMargin)
+        let y = min(max(rowFrame.midY - size.height / 2, screen.minY + edgeMargin),
+                    screen.maxY - size.height - edgeMargin)
         return NSPoint(x: x, y: y)
     }
 
@@ -171,7 +219,7 @@ final class ShortcutHints {
     private func showHint() {
         guard rowFrame.width > 0, rowFrame.height > 0,
               let screen = Self.visibleScreen(for: rowFrame) else { return }
-        let rows = ShortcutHints.rows(stop: currentStop)
+        let rows = hintRows
         let size = HintPanelView.panelSize(mode: currentMode, rows: rows)
         hintView.frame = NSRect(origin: .zero, size: size)
         hintView.configure(mode: currentMode, rows: rows)
@@ -188,24 +236,42 @@ final class ShortcutHints {
         }
     }
 
-    nonisolated static func rows(stop: Bool) -> [ShortcutHintRow] {
+    nonisolated static func badgeText(hidden: Int) -> String {
+        let count = max(0, hidden)
+        return count > 0 ? "+\(count)" : ""
+    }
+
+    nonisolated static func rows(stop: Bool, hidden: Int = 0, expanded: Bool = false) -> [ShortcutHintRow] {
         if stop {
             return [
                 ShortcutHintRow(keys: ["Tab"], text: "Swap । and ."),
                 ShortcutHintRow(keys: ["Esc"], text: "Close"),
             ]
         }
-        return [
+        var rows = [
             ShortcutHintRow(keys: ["Tab", "⇧Tab"], text: "Next / previous word"),
             ShortcutHintRow(keys: ["Space", "Return"], text: "Pick highlighted word"),
             ShortcutHintRow(keys: ["Esc"], text: "Keep Roman letters"),
         ]
+        if expanded {
+            rows.append(ShortcutHintRow(keys: ["↑"], text: "Show fewer"))
+        } else if hidden > 0 {
+            rows.append(ShortcutHintRow(keys: ["↓"], text: "Show all \(hidden) more"))
+        }
+        return rows
     }
 }
 
 private final class HintButton: NSButton {
+    static let badgeFont = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
     private var hover = false
     private var hoverArea: NSTrackingArea?
+    var badgeText = "" {
+        didSet {
+            guard badgeText != oldValue else { return }
+            needsDisplay = true
+        }
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -227,7 +293,6 @@ private final class HintButton: NSButton {
 
     override func mouseEntered(with event: NSEvent) {
         hover = true
-        contentTintColor = .labelColor
         needsDisplay = true
     }
 
@@ -237,7 +302,6 @@ private final class HintButton: NSButton {
 
     func resetHover() {
         hover = false
-        contentTintColor = .secondaryLabelColor
         needsDisplay = true
     }
 
@@ -246,11 +310,37 @@ private final class HintButton: NSButton {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if hover || isHighlighted {
+        let active = hover || isHighlighted
+        if active {
+            let inset = bounds.insetBy(dx: 1, dy: 1)
+            let radius = inset.height / 2
             NSColor.labelColor.withAlphaComponent(isHighlighted ? 0.12 : 0.07).setFill()
-            NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill()
+            NSBezierPath(roundedRect: inset, xRadius: radius, yRadius: radius).fill()
         }
-        super.draw(dirtyRect)
+        let color: NSColor = active ? .labelColor : .secondaryLabelColor
+        // Keep the same order on either side of the word list: count, divider, info.
+        let iconSide = bounds.height
+        let iconArea = NSRect(x: bounds.width - iconSide, y: 0, width: iconSide, height: iconSide)
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        if let icon = NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) {
+            let size = icon.size
+            icon.draw(in: NSRect(x: iconArea.midX - size.width / 2, y: iconArea.midY - size.height / 2,
+                                 width: size.width, height: size.height),
+                      from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        guard !badgeText.isEmpty else { return }
+        let dividerX = bounds.width - iconSide
+        let dividerHeight = max(10, bounds.height - 12)
+        NSColor.labelColor.withAlphaComponent(active ? 0.48 : 0.36).setFill()
+        NSRect(x: dividerX - 0.5, y: (bounds.height - dividerHeight) / 2,
+               width: 1, height: dividerHeight).fill()
+        let attrs: [NSAttributedString.Key: Any] = [.font: Self.badgeFont, .foregroundColor: color]
+        let text = badgeText as NSString
+        let size = text.size(withAttributes: attrs)
+        let area = NSRect(x: 0, y: 0, width: bounds.width - iconSide, height: bounds.height)
+        text.draw(at: NSPoint(x: area.midX - size.width / 2, y: area.midY - size.height / 2), withAttributes: attrs)
     }
 }
 
