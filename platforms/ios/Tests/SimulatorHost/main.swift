@@ -3,6 +3,11 @@ import UIKit
 final class ViewEditor: NepTypeDocumentEditing {
     let view: UITextView
     var markedWrites = 0
+    /// Every write with the run-loop pass it was made in: iOS joins insertions made together.
+    var writes: [(text: String, pass: Int)] = []
+    var onWrite: ((String) -> Void)?
+    nonisolated(unsafe) static var pass = 0
+    private func wrote(_ text: String) { writes.append((text, Self.pass)); onWrite?(text) }
     var hideContext = false
     /// What Safari gave a real keyboard on iOS 27: text after the caret stops at the end of the
     /// sentence, and there is none at the end of a line.
@@ -31,10 +36,10 @@ final class ViewEditor: NepTypeDocumentEditing {
     var hasSelection: Bool { view.selectedRange.length > 0 }
     let documentIdentifier: UUID?
     init(_ view: UITextView, documentIdentifier: UUID? = UUID()) { self.view = view; self.documentIdentifier = documentIdentifier }
-    func setMarkedText(_ text: String, selectedRange: NSRange) { markedWrites += 1;  view.setMarkedText(text, selectedRange: selectedRange) }
+    func setMarkedText(_ text: String, selectedRange: NSRange) { markedWrites += 1;  view.setMarkedText(text, selectedRange: selectedRange); wrote("mark:" + text) }
     func unmarkText() { view.unmarkText() }
-    func insertText(_ text: String) { view.insertText(text) }
-    func deleteBackward() { view.deleteBackward() }
+    func insertText(_ text: String) { view.insertText(text); wrote(text) }
+    func deleteBackward() { view.deleteBackward(); wrote("delete") }
     func adjustTextPosition(byCharacterOffset offset: Int) {
         if countsLetters {
             let text = view.text!, caret = String.Index(utf16Offset: NSMaxRange(view.selectedRange), in: text)
@@ -200,7 +205,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("top_suggestion_is_nepali", first("namaste") == "नमस्ते")
         write("mero"); press("Choose mero"); textIs("roman_is_one_tap", "नमस्ते mero ")
         press("Space"); textIs("space_after_tapped_suggestion_not_doubled", "नमस्ते mero ")
-        clear(); write("ma"); press("Return"); textIs("return_inserts_top_suggestion", first("ma") + "\n")
+        clear(); write("ma"); press("Return"); RunLoop.main.run(until: Date().addingTimeInterval(0.05)); textIs("return_inserts_top_suggestion", first("ma") + "\n")
         clear(); write("office"); press("Space"); textIs("engine_default_kept_for_english", first("office") + " ")
         clear(); write("namaste"); press("Choose नमस्ते"); press("Numbers and symbols"); press("?")
         textIs("punctuation_replaces_automatic_space", "नमस्ते?")
@@ -548,7 +553,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("completion_chosen_from_all_suggestions", "नमस्ते ")
             // Only a tap writes one.
             clear(); write("namas"); wait(0.2); press("Space"); textIs("space_never_writes_completion", first("namas") + " ")
-            clear(); write("namas"); wait(0.2); press("Return"); textIs("return_never_writes_completion", first("namas") + "\n")
+            clear(); write("namas"); wait(0.2); press("Return"); wait(0.05); textIs("return_never_writes_completion", first("namas") + "\n")
             clear(); write("namas"); wait(0.2); press("Numbers and symbols"); press(","); press("Space"); textIs("punctuation_never_writes_completion", first("namas") + ", ")
             // A wrong tap, with the space and after deleting it.
             for deleted in [false, true] {
@@ -1120,7 +1125,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); write("ma"); let under = find("Choose म"); quick("n"); under?.sendActions(for: .touchUpInside); textIs("older_suggestion_ignored_while_converting", "man")
         clear(); quick("man"); text.selectedRange = NSRange(location: 1, length: 0); keyboard.textDidChange(text); wait(0.3)
         textIs("caret_move_while_converting_keeps_text", "man"); check("caret_move_while_converting_ends_word", text.selectedRange.location == 1 && !keyboard.testConverting)
-        clear(); quick("ghar"); find("Return")?.sendActions(for: .touchUpInside); textIs("return_waits_for_last_letter", first("ghar") + "\n")
+        clear(); quick("ghar"); find("Return")?.sendActions(for: .touchUpInside); wait(0.05); textIs("return_waits_for_last_letter", first("ghar") + "\n")
         clear(); quick("ghar"); press("Numbers and symbols"); press("?"); press("Letters"); let fastMark = text.text; keyboard.testConversionDelay = 0
         clear(); write("ghar"); press("Numbers and symbols"); press("?"); press("Letters"); check("mark_waits_for_last_letter", fastMark == text.text); keyboard.testConversionDelay = 0.15
         clear(); quick("ma"); keyboard.viewWillDisappear(false); wait(0.3); textIs("dismissal_while_converting_keeps_roman", "ma")
@@ -1133,6 +1138,50 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         }
         check("literal_field_while_converting", literal[0] == literal[1] && !keyboard.testConverting)
         keyboard.testConversionDelay = 0
+
+        // Return reaches a page as Enter only when its line break is written on its own (#258).
+        let passes = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeTimers.rawValue, true, 0) { _, _ in ViewEditor.pass += 1 }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), passes, .commonModes)
+        let returnEditor = keyboard.testEditor
+        let recorder = ViewEditor(text); keyboard.testEditor = recorder
+        func tap(_ labels: String...) { for label in labels { find(label)?.sendActions(for: .touchUpInside) } }
+        func startReturn() { clear(); recorder.writes = [] }
+        func lineBreaksAlone(_ count: Int) -> Bool {
+            let breaks = recorder.writes.filter { $0.text.contains("\n") }
+            return breaks.count == count && breaks.allSatisfy { one in one.text == "\n" && recorder.writes.filter { $0.pass == one.pass }.count == 1 }
+        }
+        let ghar = first("ghar")
+        startReturn(); quick("ghar"); tap("Return"); wait(0.2); textIs("return_after_word", ghar + "\n"); check("return_is_written_alone", lineBreaksAlone(1))
+        startReturn(); quick("ghar"); tap("Return", "Return"); wait(0.2); textIs("return_twice", ghar + "\n\n"); check("each_return_is_written_alone", lineBreaksAlone(2))
+        startReturn(); quick("ghar"); tap("Return"); quick("m"); wait(0.2); textIs("letter_after_return", ghar + "\nm"); check("return_is_not_joined_with_next_letter", lineBreaksAlone(1))
+        startReturn(); quick("ghar"); tap("Return"); quick("ma"); tap("Return"); quick("na "); wait(0.3)
+        textIs("keys_after_return_stay_in_order", ghar + "\n" + first("ma") + "\n" + first("na") + " "); check("returns_in_fast_typing_are_alone", lineBreaksAlone(2))
+        startReturn(); quick("ghar"); tap("Return", "Return", "Delete"); wait(0.2); textIs("delete_after_two_returns", ghar + "\n")
+        startReturn(); recorder.onWrite = { if $0 == "\n" { recorder.onWrite = nil; DispatchQueue.main.async { quick("a") } } }
+        quick("ghar"); tap("Return"); quick("m"); wait(0.2); textIs("key_pressed_while_keys_wait_goes_last", ghar + "\nma")
+        // A waiting letter that changes the finished word; the next keys arrive during the change.
+        func settled(_ labels: [String]) -> String { startReturn(); for label in labels { press(label); wait(0.4) }; return text.text }
+        let changed = settled(["g", "h", "a", "r", "Return", "Delete", "m", "a", "Space"])
+        startReturn(); recorder.onWrite = { if $0 == "delete", recorder.writes.filter({ $0.text == "delete" }).count == 2 { recorder.onWrite = nil; tap("Space") } }
+        quick("ghar"); tap("Return", "Delete"); quick("ma"); wait(1); recorder.onWrite = nil
+        textIs("waiting_letter_changes_finished_word", changed)
+        // Return and a letter pressed while a finished word is being taken up.
+        let takenUp = settled(["g", "h", "a", "r", "Space", "Delete", "m", "Return", "x"])
+        startReturn(); for label in ["g", "h", "a", "r", "Space", "Delete"] { press(label); wait(0.4) }
+        tap("m", "Return", "x"); wait(1); textIs("return_while_word_is_taken_up", takenUp); check("return_after_taken_up_word_is_alone", lineBreaksAlone(1))
+        // The line break and the keys behind it never reach another field.
+        startReturn(); quick("ghar"); tap("Return", "Return"); quick("m"); keyboard.testLiteralField = true; wait(0.2); textIs("waiting_keys_not_written_to_protected_field", ghar)
+        quick("x"); textIs("protected_field_types_after_dropped_keys", ghar + "x"); keyboard.testLiteralField = false
+        let nextView = UITextView(frame: text.frame); nextView.inputView = UIView(); let nextField = ViewEditor(nextView)
+        startReturn(); quick("ghar"); tap("Return", "Return"); quick("m"); keyboard.testEditor = nextField; wait(0.2)
+        check("waiting_keys_not_written_to_next_field", text.text == ghar && nextView.text.isEmpty)
+        quick("ma "); wait(0.2); check("next_field_types_after_dropped_keys", nextView.text == first("ma") + " "); nextView.text = ""
+        keyboard.testEditor = recorder; startReturn(); recorder.onWrite = { if $0 == "\n" { recorder.onWrite = nil; keyboard.testEditor = nextField } }
+        quick("ghar"); tap("Return"); quick("m"); wait(0.2); check("letter_dropped_when_field_changes_after_return", text.text == ghar + "\n" && nextView.text.isEmpty)
+        keyboard.testEditor = recorder; clear(); press("Typing mode"); press("Typing mode")
+        check("return_english_mode", find("Typing mode")?.accessibilityValue == "English")
+        quick("hd"); tap("Return"); textIs("return_in_english_is_immediate", "hd\n"); press("Typing mode")
+        keyboard.testEditor = returnEditor; CFRunLoopRemoveObserver(CFRunLoopGetMain(), passes, .commonModes)
 
         // Speed: full cost of each tap, including layout and drawing commit.
         clear(); size(393)

@@ -138,6 +138,10 @@ final class KeyboardViewController: UIInputViewController {
     private var toggleAfterReplacing = false
     /// Keys pressed while a finished word is being taken up, in order.
     private var heldKeys: [() -> Void]?
+    /// The line break of a Return that finished a word, and keys pressed after it, in order.
+    private var returnQueue: [() -> Void]?
+    /// The field that Return was pressed in.
+    private var returnField: (editor: NepTypeDocumentEditing, document: UUID?)?
     /// The word being typed continues one already in the text, and more text follows it.
     private var textFollowsWord = false
     /// A finished word right after the one being typed, and the two read as one word.
@@ -1605,8 +1609,33 @@ final class KeyboardViewController: UIInputViewController {
     /// suggestion is replacing one.
     private func holdsKey(_ action: @escaping () -> Void) -> Bool {
         guard replacingWord else { return false }
-        heldKeys?.append(action)
+        if returnQueue != nil { returnQueue?.append(action) } else { heldKeys?.append(action) }
         return true
+    }
+
+    /// Runs the next key waiting behind a Return on its own turn of the main queue. iOS joins
+    /// insertions made in one turn, and a page then never sees the Enter key.
+    private func scheduleReturnQueue() {
+        guard returnQueue != nil, !replacingWord else { return }
+        replacingWord = true
+        DispatchQueue.main.async { [weak self] in self?.runReturnQueue() }
+    }
+
+    private func runReturnQueue() {
+        guard let key = returnQueue?.first, let field = returnField,
+              editor === field.editor, editor.documentIdentifier == field.document, !literalField else {
+            let fieldChanged = returnQueue?.isEmpty == false
+            returnQueue = nil
+            returnField = nil
+            replacingWord = false
+            if fieldChanged { toggleAfterReplacing = false; hostDidChange() } else { updateKeyboard(); runHeldToggle() }
+            return
+        }
+        returnQueue?.removeFirst()
+        replacingWord = false
+        key()
+        // A key that started replacing a word goes on from `removeText`.
+        scheduleReturnQueue()
     }
 
     /// Deletes the text on both sides of the caret.
@@ -1626,6 +1655,7 @@ final class KeyboardViewController: UIInputViewController {
         func finish(_ removed: Bool) {
             replacingWord = false
             completion(removed)
+            scheduleReturnQueue()
             runHeldToggle()
         }
         /// How much of the word is before the caret once the host settles.
@@ -1975,8 +2005,21 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func returnKey(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.returnKey(sender) }) { return }
         automaticSpace = false
-        commitAccepted(adding: "\n", keepContext: false)
+        confirmOwnership()
+        guard isComposing, !literalField else {
+            commitAccepted(adding: "\n", keepContext: false)
+            updateKeyboard()
+            return
+        }
+        if returnQueue == nil { returnQueue = []; returnField = (editor, editor.documentIdentifier) }
+        commitAccepted(keepContext: false)
+        returnQueue?.insert({ [weak self] in
+            guard let self else { return }
+            self.edit { self.editor.insertText("\n") }
+            self.updateKeyboard()
+        }, at: 0)
         updateKeyboard()
+        scheduleReturnQueue()
     }
 
     @objc private func deleteKey(_ sender: UIButton) {
