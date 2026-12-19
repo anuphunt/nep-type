@@ -782,7 +782,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); write("ma")
         check("chip_shows_while_typing", chip()?.isHidden == false && chip()?.currentTitle == "ने" && chip()?.currentImage != nil && chip()?.isEnabled == true)
         chip()?.sendActions(for: .touchUpInside); textIs("chip_keeps_the_word", "म")
-        check("chip_switches_mode", mode()?.accessibilityValue == "English" && notice()?.currentTitle == "English" && notice()?.alpha == 1)
+        check("chip_switches_mode", mode()?.accessibilityValue == "English" && notice() == nil)
         let hostAutocorrection = keyboard.testAutocorrection; keyboard.testAutocorrection = .default
         clear(); write("teh"); check("chip_in_english", chip()?.isHidden == false && chip()?.currentTitle == "EN")
         keyboard.testAutocorrection = hostAutocorrection
@@ -820,9 +820,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("settings_show_mode", chosen("English"))
         // iOS sends a keyboard no touches where it draws nothing, so the space around the gear and ✕ must not be fully clear.
         check("keyboard_background_takes_touches", (keyboard.view.backgroundColor?.cgColor.alpha ?? 0) >= 0.01)
-        // Picking a mode goes straight back to the keys and names the new mode over them (#195).
+        // Picking a mode goes straight back to the keys without a popup over them (#195, #283).
         choose("All Nepali"); check("settings_change_mode", keyboard.settingsPanel == nil && !grid.isHidden && mode()?.accessibilityValue == "All Nepali")
-        check("settings_mode_notice", notice()?.currentTitle == "All Nepali" && notice()?.alpha == 1 && notice()?.isUserInteractionEnabled == false)
+        check("settings_no_mode_notice", notice() == nil)
         check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali)
         press("Keyboard settings"); check("settings_show_new_mode", chosen("All Nepali") && !chosen("English"))
         choose("Nepali + EN"); check("settings_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && keyboard.settingsPanel == nil)

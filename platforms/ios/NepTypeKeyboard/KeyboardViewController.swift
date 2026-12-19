@@ -220,9 +220,6 @@ final class KeyboardViewController: UIInputViewController {
     /// While the bar has words: the short mode name and ⇄ at its start, so the switch stays in reach.
     private let modeChip = UIButton(type: .custom)
     private lazy var modeChipWidth = modeChip.widthAnchor.constraint(equalToConstant: 64)
-    /// The new mode's name over the keys for a moment after a switch. It takes no touches.
-    private let modeNotice = UIButton(type: .custom)
-    private var modeNoticeHide: DispatchWorkItem?
     /// Opens the keyboard's settings. Like the mode name, it gives its room to suggestions.
     private let settingsButton = NativeKeyButton(type: .custom)
     /// On the gear while the app has noted a newer version.
@@ -586,38 +583,6 @@ final class KeyboardViewController: UIInputViewController {
             grid.topAnchor.constraint(equalTo: bar.bottomAnchor),
             grid.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-
-        modeNotice.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
-        modeNotice.setTitleColor(KeyboardColors.text, for: .normal)
-        modeNotice.backgroundColor = KeyboardColors.popup
-        modeNotice.contentEdgeInsets = UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 20)
-        modeNotice.layer.cornerRadius = 22
-        modeNotice.layer.masksToBounds = true
-        modeNotice.isUserInteractionEnabled = false
-        modeNotice.isAccessibilityElement = false
-        modeNotice.accessibilityIdentifier = "mode-notice"
-        modeNotice.alpha = 0
-        modeNotice.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(modeNotice)
-        NSLayoutConstraint.activate([
-            modeNotice.centerXAnchor.constraint(equalTo: grid.centerXAnchor),
-            modeNotice.centerYAnchor.constraint(equalTo: grid.centerYAnchor, constant: -20),
-            modeNotice.heightAnchor.constraint(equalToConstant: 44),
-            modeNotice.widthAnchor.constraint(greaterThanOrEqualToConstant: 120)
-        ])
-    }
-
-    /// Names the new mode over the keys for a second: the letter keys look the same in every mode.
-    private func showModeNotice(_ name: String) {
-        modeNotice.setTitle(name, for: .normal)
-        modeNoticeHide?.cancel()
-        view.bringSubviewToFront(modeNotice)
-        modeNotice.alpha = 1
-        let hide = DispatchWorkItem { [weak self] in
-            UIView.animate(withDuration: 0.2) { self?.modeNotice.alpha = 0 }
-        }
-        modeNoticeHide = hide
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: hide)
     }
 
     private func buildGrid() {
@@ -2043,7 +2008,6 @@ final class KeyboardViewController: UIInputViewController {
         if mode != .english { UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey) }
         chooseLanguage(mode)
         updateKeyboard()
-        showModeNotice(Self.modeName(mode))
         announce(Self.modeName(mode))
     }
     private func announce(_ text: String) {

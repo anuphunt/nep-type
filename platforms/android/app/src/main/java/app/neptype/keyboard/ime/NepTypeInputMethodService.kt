@@ -1613,8 +1613,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (mode != TypingLanguage.ENGLISH) prefs.edit().putString(NEPALI_MODE, mode.raw).apply()
         chooseLanguage(mode)
         updateKeyboard()
-        // The letter keys look the same in every mode, so name the new one over them for a moment.
-        keyboard?.showModeNotice(modeName(mode))
         announce(modeName(mode))
     }
 
