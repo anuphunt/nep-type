@@ -1336,6 +1336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     @objc func clearAction(_ sender: Any?) { composer.setSource(""); refresh(syncInput: true); window.makeFirstResponder(input); status.stringValue = "Start typing · ⌘Z restores your text" }
 
     @objc func copyOutput(_ sender: Any?) {
+        guard !composer.output.isEmpty else { return }
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.setString(composer.output, forType: .string) {
             copyButton.showCopied(); status.stringValue = "Copied"
@@ -1343,6 +1344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     @objc func copyOriginal(_ sender: Any?) {
+        guard !composer.state.source.isEmpty else { return }
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.setString(composer.state.source, forType: .string) {
             status.stringValue = "Original copied"
