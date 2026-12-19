@@ -138,6 +138,10 @@ final class KeyboardViewController: UIInputViewController {
     private var toggleAfterReplacing = false
     /// Keys pressed while a finished word is being taken up, in order.
     private var heldKeys: [() -> Void]?
+    /// The line break of a Return that finished a word, and keys pressed after it, in order.
+    private var returnQueue: [() -> Void]?
+    /// The field that Return was pressed in.
+    private var returnField: (editor: NepTypeDocumentEditing, document: UUID?)?
     /// The word being typed continues one already in the text, and more text follows it.
     private var textFollowsWord = false
     /// A finished word right after the one being typed, and the two read as one word.
@@ -220,9 +224,6 @@ final class KeyboardViewController: UIInputViewController {
     /// While the bar has words: the short mode name and ⇄ at its start, so the switch stays in reach.
     private let modeChip = UIButton(type: .custom)
     private lazy var modeChipWidth = modeChip.widthAnchor.constraint(equalToConstant: 64)
-    /// The new mode's name over the keys for a moment after a switch. It takes no touches.
-    private let modeNotice = UIButton(type: .custom)
-    private var modeNoticeHide: DispatchWorkItem?
     /// Opens the keyboard's settings. Like the mode name, it gives its room to suggestions.
     private let settingsButton = NativeKeyButton(type: .custom)
     /// On the gear while the app has noted a newer version.
@@ -586,38 +587,6 @@ final class KeyboardViewController: UIInputViewController {
             grid.topAnchor.constraint(equalTo: bar.bottomAnchor),
             grid.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-
-        modeNotice.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
-        modeNotice.setTitleColor(KeyboardColors.text, for: .normal)
-        modeNotice.backgroundColor = KeyboardColors.popup
-        modeNotice.contentEdgeInsets = UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 20)
-        modeNotice.layer.cornerRadius = 22
-        modeNotice.layer.masksToBounds = true
-        modeNotice.isUserInteractionEnabled = false
-        modeNotice.isAccessibilityElement = false
-        modeNotice.accessibilityIdentifier = "mode-notice"
-        modeNotice.alpha = 0
-        modeNotice.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(modeNotice)
-        NSLayoutConstraint.activate([
-            modeNotice.centerXAnchor.constraint(equalTo: grid.centerXAnchor),
-            modeNotice.centerYAnchor.constraint(equalTo: grid.centerYAnchor, constant: -20),
-            modeNotice.heightAnchor.constraint(equalToConstant: 44),
-            modeNotice.widthAnchor.constraint(greaterThanOrEqualToConstant: 120)
-        ])
-    }
-
-    /// Names the new mode over the keys for a second: the letter keys look the same in every mode.
-    private func showModeNotice(_ name: String) {
-        modeNotice.setTitle(name, for: .normal)
-        modeNoticeHide?.cancel()
-        view.bringSubviewToFront(modeNotice)
-        modeNotice.alpha = 1
-        let hide = DispatchWorkItem { [weak self] in
-            UIView.animate(withDuration: 0.2) { self?.modeNotice.alpha = 0 }
-        }
-        modeNoticeHide = hide
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: hide)
     }
 
     private func buildGrid() {
@@ -829,9 +798,10 @@ final class KeyboardViewController: UIInputViewController {
             let value = values[valueIndex]
             button.show(value, selected: value == accepted, original: value == original, typed: parts[value])
         }
-        let idle = values.isEmpty
-        suggestedEmoji = literal || idle || !session.isComposing ? nil : self.emoji(for: acceptedText)
+        let emojiWord: String? = session.isComposing ? accepted : session.language == .english ? englishWord?.word : nil
+        suggestedEmoji = literal || emojiWord == nil ? nil : self.emoji(for: emojiWord!)
         let emoji = suggestedEmoji
+        let idle = values.isEmpty && emoji == nil
         let inCell = predictionButtons[2].isHidden
         for (button, value) in [(emojiSuggestion, inCell ? nil : emoji), (cellEmoji, inCell ? emoji : nil)] where button.value != value {
             button.show(value, selected: false, original: false)
@@ -1131,11 +1101,11 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
 
-    /// The emoji `word`, the word Space would write, names: the chosen Nepali spelling, or the
-    /// English word Nepali + EN keeps. Never in password, email and link fields. Every emoji in
-    /// the list is one iOS 17 draws.
+    /// The emoji `word` names: the chosen Nepali spelling, the English word Nepali + EN keeps,
+    /// or the word typed in English mode. Never in password, email and link fields. Every emoji
+    /// in the list is one iOS 17 draws.
     private func emoji(for word: String) -> String? {
-        guard !literalField, session.language != .english else { return nil }
+        guard !literalField else { return nil }
         if let lookup = emojiLookup, lookup.word == word { return lookup.emoji }
         let found = Transliterator().emoji(for: word)
         emojiLookup = (word, found)
@@ -1152,7 +1122,11 @@ final class KeyboardViewController: UIInputViewController {
         guard !replacingWord else { return }
         hideAllSuggestions()
         confirmOwnership()
-        guard !literalField, session.isComposing, value == suggestedEmoji else { updateKeyboard(); return }
+        guard !literalField, value == suggestedEmoji else { updateKeyboard(); return }
+        if !session.isComposing {
+            chooseEnglishEmoji(value)
+            return
+        }
         let before = session
         let document = compositionDocumentID
         let space = textFollowsWord ? "" : " "
@@ -1164,6 +1138,30 @@ final class KeyboardViewController: UIInputViewController {
         lastSpaceTap = 0
         shift = shift == .locked ? .locked : .automatic
         updateKeyboard()
+    }
+
+    /// Replaces the English word before the caret with its emoji. The typed word stays one tap away.
+    private func chooseEnglishEmoji(_ value: String) {
+        guard session.language == .english, let english = englishWord else { updateKeyboard(); return }
+        let after = editor.contextAfter ?? ""
+        guard (editor.contextBefore ?? "").hasSuffix(english.word),
+              after.first.map({ $0.isLetter || $0.isNumber }) != true else { updateKeyboard(); return }
+        let typed = english.word
+        let space = after.first?.isWhitespace == true ? "" : " "
+        let document = editor.documentIdentifier
+        let before = session
+        removeText(before: typed, after: "") { [weak self] removed in
+            guard let self else { return }
+            if removed {
+                self.edit { self.editor.insertText(value + space) }
+                self.tapped = (TappedCompletion(value: value, typed: typed), before, document, false)
+            }
+            self.englishWord = nil
+            self.automaticSpace = !space.isEmpty
+            self.lastSpaceTap = 0
+            self.shift = self.shift == .locked ? .locked : .automatic
+            self.updateKeyboard()
+        }
     }
 
     /// Only for a new word at the end of the text, never while a word already there is changed.
@@ -1251,7 +1249,7 @@ final class KeyboardViewController: UIInputViewController {
         guard !replacingWord else { return }
         hideAllSuggestions()
         if !session.isComposing, fullStopChoices.contains(value) { replaceFullStop(with: value); return }
-        if !session.isComposing, let english = englishWord, value == english.word || english.suggestions.contains(value) {
+        if !session.isComposing, englishSuggestionsEnabled, let english = englishWord, value == english.word || english.suggestions.contains(value) {
             chooseEnglish(english, value)
             return
         }
@@ -1330,8 +1328,7 @@ final class KeyboardViewController: UIInputViewController {
     /// In English mode letters go straight into the text, so suggestions are for the word that
     /// ends at the caret. Nothing is changed until a suggestion is tapped.
     private func updateEnglishWord(literal: Bool) {
-        guard !literal, !session.isComposing, !replacingWord, session.language == .english, !editor.hasSelection,
-              (testAutocorrection ?? textDocumentProxy.autocorrectionType) != .no else {
+        guard !literal, !session.isComposing, !replacingWord, session.language == .english, !editor.hasSelection else {
             englishWord = nil
             return
         }
@@ -1339,9 +1336,14 @@ final class KeyboardViewController: UIInputViewController {
                                                           after: String((editor.contextAfter ?? "").prefix(1)))
     }
 
+    /// The host can turn word suggestions off, though the word at the caret is still known for its emoji.
+    private var englishSuggestionsEnabled: Bool {
+        (testAutocorrection ?? textDocumentProxy.autocorrectionType) != .no
+    }
+
     /// The typed word and the two best suggestions; nothing when there are none. `updateBar` puts the typed word in the middle.
     private func englishPage() -> [String] {
-        guard let englishWord, !englishWord.suggestions.isEmpty else { return [] }
+        guard englishSuggestionsEnabled, let englishWord, !englishWord.suggestions.isEmpty else { return [] }
         return [englishWord.word] + englishWord.suggestions.prefix(2)
     }
 
@@ -1384,7 +1386,7 @@ final class KeyboardViewController: UIInputViewController {
     private func allSuggestions(literal: Bool) -> (values: [String], selected: String, original: String)? {
         guard !literal else { return nil }
         if session.isComposing { return ([session.roman] + alternatives + completions, acceptedText, session.roman) }
-        if let englishWord, !englishWord.suggestions.isEmpty { return ([englishWord.word] + englishWord.suggestions, englishWord.word, englishWord.word) }
+        if englishSuggestionsEnabled, let englishWord, !englishWord.suggestions.isEmpty { return ([englishWord.word] + englishWord.suggestions, englishWord.word, englishWord.word) }
         guard let caretWord else { return nil }
         let others = caretOthers
         return others.isEmpty ? nil : ([caretWord.text] + others, caretWord.text, tapped?.word.typed ?? caretRoman)
@@ -1607,8 +1609,33 @@ final class KeyboardViewController: UIInputViewController {
     /// suggestion is replacing one.
     private func holdsKey(_ action: @escaping () -> Void) -> Bool {
         guard replacingWord else { return false }
-        heldKeys?.append(action)
+        if returnQueue != nil { returnQueue?.append(action) } else { heldKeys?.append(action) }
         return true
+    }
+
+    /// Runs the next key waiting behind a Return on its own turn of the main queue. iOS joins
+    /// insertions made in one turn, and a page then never sees the Enter key.
+    private func scheduleReturnQueue() {
+        guard returnQueue != nil, !replacingWord else { return }
+        replacingWord = true
+        DispatchQueue.main.async { [weak self] in self?.runReturnQueue() }
+    }
+
+    private func runReturnQueue() {
+        guard let key = returnQueue?.first, let field = returnField,
+              editor === field.editor, editor.documentIdentifier == field.document, !literalField else {
+            let fieldChanged = returnQueue?.isEmpty == false
+            returnQueue = nil
+            returnField = nil
+            replacingWord = false
+            if fieldChanged { toggleAfterReplacing = false; hostDidChange() } else { updateKeyboard(); runHeldToggle() }
+            return
+        }
+        returnQueue?.removeFirst()
+        replacingWord = false
+        key()
+        // A key that started replacing a word goes on from `removeText`.
+        scheduleReturnQueue()
     }
 
     /// Deletes the text on both sides of the caret.
@@ -1628,6 +1655,7 @@ final class KeyboardViewController: UIInputViewController {
         func finish(_ removed: Bool) {
             replacingWord = false
             completion(removed)
+            scheduleReturnQueue()
             runHeldToggle()
         }
         /// How much of the word is before the caret once the host settles.
@@ -1977,8 +2005,21 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func returnKey(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.returnKey(sender) }) { return }
         automaticSpace = false
-        commitAccepted(adding: "\n", keepContext: false)
+        confirmOwnership()
+        guard isComposing, !literalField else {
+            commitAccepted(adding: "\n", keepContext: false)
+            updateKeyboard()
+            return
+        }
+        if returnQueue == nil { returnQueue = []; returnField = (editor, editor.documentIdentifier) }
+        commitAccepted(keepContext: false)
+        returnQueue?.insert({ [weak self] in
+            guard let self else { return }
+            self.edit { self.editor.insertText("\n") }
+            self.updateKeyboard()
+        }, at: 0)
         updateKeyboard()
+        scheduleReturnQueue()
     }
 
     @objc private func deleteKey(_ sender: UIButton) {
@@ -2043,7 +2084,6 @@ final class KeyboardViewController: UIInputViewController {
         if mode != .english { UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey) }
         chooseLanguage(mode)
         updateKeyboard()
-        showModeNotice(Self.modeName(mode))
         announce(Self.modeName(mode))
     }
     private func announce(_ text: String) {
