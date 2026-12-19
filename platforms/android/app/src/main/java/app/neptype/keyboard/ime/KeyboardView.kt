@@ -138,7 +138,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     /** A flag or animal for the word being typed, after the spellings. Tapping it replaces the word. */
     var emoji: String? = null
         set(value) { if (field != value) { field = value; layoutKeys(); invalidate(); notifyAccessibilityChanged() } }
-    private val emojiVisible get() = emoji != null && predictions.isNotEmpty()
+    private val emojiVisible get() = emoji != null
     /** No suggestion fills the last cell, so the emoji goes there, next to the words, instead of its own spot by the chevron. */
     private val lastCellFree get() = predictions.indices.none { predictionSlot(it, predictions.size) == 2 }
     private val emojiTarget: RectF get() = if (lastCellFree) predictionCells[2] else emojiRect
@@ -173,11 +173,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val moreRect = RectF()
     private val emojiRect = RectF()
     private val settingsRect = RectF()
-    /** While there are suggestions, a short mode name and ⇄ at the start of the bar keep the mode switch in reach. */
+    /** While there are suggestions or an emoji, a short mode name and ⇄ at the start of the bar keep the mode switch in reach. */
     private val chipRect = RectF()
-    private val chipVisible get() = modeEnabled && predictions.isNotEmpty() && spaceIndicator.isNotEmpty()
-    /** The full mode name and the gear share the bar only while there is nothing to suggest. */
-    private val controlsVisible get() = modeEnabled && predictions.isEmpty()
+    private val barLayout get() = barControls(modeEnabled, predictions.isNotEmpty(), emojiVisible, spaceIndicator.isNotEmpty())
+    private val idleBar get() = barLayout.idle
+    private val chipVisible get() = barLayout.chipVisible
+    /** The full mode name and the gear share the bar only while there is nothing to suggest or write. */
+    private val controlsVisible get() = barLayout.controlsVisible
     /** At the start of the idle bar, left of the mode name, which stays centred. */
     private val pasteRect = RectF()
     private val pasteVisible get() = pastePreview != null && controlsVisible && !pasteRect.isEmpty
@@ -195,7 +197,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private var barPointer = -1
     private var barDownX = 0f
     private var barDownValue: String? = null
-    private var barTarget = 0
+    private var barTarget = BarTarget.NONE
     private var cursorPointer = -1
     private var cursorDrag: CursorDrag? = null
     private var spaceDownX = 0f
@@ -356,7 +358,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun drawBar(canvas: Canvas) {
         val radius = context.dpf(5f)
         text.typeface = Typeface.DEFAULT
-        if (predictions.isEmpty()) {
+        if (idleBar) {
             // Names the typing mode. The arrows say that a tap changes it.
             text.textSize = context.dpf(16f)
             text.color = colors.secondaryText
@@ -813,19 +815,24 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         barPointer = id
         barDownX = x
         barDownValue = null
-        barTarget = 0
-        when {
-            controlsVisible && settingsRect.contains(x, 1f) -> { barTarget = 1; tapFeedback() }
-            pasteVisible && pasteRect.contains(x, 1f) -> { barTarget = 6; tapFeedback() }
-            (controlsVisible || chipVisible) && modeRect.contains(x, 1f) -> { barTarget = 3; tapFeedback() }
-            moreVisible && moreRect.contains(x, 1f) -> { barTarget = 2; tapFeedback() }
-            emojiVisible && emojiTarget.contains(x, 1f) -> { barTarget = 5; barDownValue = emoji; tapFeedback() }
-            predictionsArea.contains(x, 1f) -> {
-                barTarget = 4
+        val target = barTarget(
+            controlsVisible = controlsVisible, settingsHit = settingsRect.contains(x, 1f),
+            pasteVisible = pasteVisible, pasteHit = pasteRect.contains(x, 1f),
+            modeVisible = controlsVisible || chipVisible, modeHit = modeRect.contains(x, 1f),
+            moreVisible = moreVisible, moreHit = moreRect.contains(x, 1f),
+            emojiVisible = emojiVisible, emojiHit = emojiTarget.contains(x, 1f),
+            predictionsHit = predictionsArea.contains(x, 1f),
+        )
+        barTarget = target
+        when (target) {
+            BarTarget.SETTINGS, BarTarget.PASTE, BarTarget.MODE, BarTarget.MORE -> tapFeedback()
+            BarTarget.EMOJI -> { barDownValue = emoji; tapFeedback() }
+            BarTarget.PREDICTIONS -> {
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
                 barDownValue = predictions.getOrNull(predictionIndex(cell, predictions.size))?.value
                 if (barDownValue != null) tapFeedback()
             }
+            BarTarget.NONE -> Unit
         }
     }
 
@@ -834,19 +841,20 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val swipe = x - barDownX
         when (barTarget) {
             // Suggestions can replace both controls while the finger is down.
-            1 -> if (controlsVisible && settingsRect.contains(x, 1f)) listener?.onSettingsTap()
-            2 -> if (moreRect.contains(x, 1f)) listener?.onMoreTap()
+            BarTarget.SETTINGS -> if (controlsVisible && settingsRect.contains(x, 1f)) listener?.onSettingsTap()
+            BarTarget.MORE -> if (moreRect.contains(x, 1f)) listener?.onMoreTap()
             // An emoji that changed while the finger was down is not what the user chose.
-            5 -> { val value = emoji; if (emojiVisible && emojiTarget.contains(x, 1f) && value != null && value == barDownValue) listener?.onEmojiSuggestion(value) }
-            3 -> if ((controlsVisible || chipVisible) && modeRect.contains(x, 1f)) listener?.onModeTap()
-            6 -> if (pasteVisible && pasteRect.contains(x, 1f)) listener?.onPasteTap()
-            4 -> {
+            BarTarget.EMOJI -> { val value = emoji; if (emojiVisible && emojiTarget.contains(x, 1f) && value != null && value == barDownValue) listener?.onEmojiSuggestion(value) }
+            BarTarget.MODE -> if ((controlsVisible || chipVisible) && modeRect.contains(x, 1f)) listener?.onModeTap()
+            BarTarget.PASTE -> if (pasteVisible && pasteRect.contains(x, 1f)) listener?.onPasteTap()
+            BarTarget.PREDICTIONS -> {
                 if (abs(swipe) > context.dpf(30f)) { listener?.onSwipePredictions(if (swipe < 0) 1 else -1); return }
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
                 val value = predictions.getOrNull(predictionIndex(cell, predictions.size))?.value
                 // A suggestion that changed while the finger was down is not what the user chose.
                 if (value != null && value == barDownValue) listener?.onPrediction(value)
             }
+            BarTarget.NONE -> Unit
         }
     }
 
@@ -943,11 +951,46 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         super.onDetachedFromWindow()
     }
 
+    enum class BarTarget { NONE, SETTINGS, PASTE, MODE, MORE, EMOJI, PREDICTIONS }
+
+    data class BarControls(val idle: Boolean, val controlsVisible: Boolean, val chipVisible: Boolean)
+
     companion object {
         /** Gboard's default long-press delay. */
         const val MENU_DELAY_MS = 300L
         const val DELETE_SWIPE_START = 16f
         const val DELETE_SWIPE_WORD = 28f
+
+        /**
+         * The bar is idle only while it has neither a suggestion nor an emoji to show. An emoji
+         * alone takes the third cell, so the compact mode chip replaces the centred controls
+         * and their Settings gear; a touch there must write the emoji, not open Settings.
+         */
+        fun barControls(modeEnabled: Boolean, hasPredictions: Boolean, hasEmoji: Boolean, hasSpaceIndicator: Boolean): BarControls {
+            val idle = !hasPredictions && !hasEmoji
+            return BarControls(
+                idle = idle,
+                controlsVisible = modeEnabled && idle,
+                chipVisible = modeEnabled && !idle && hasSpaceIndicator,
+            )
+        }
+
+        fun barTarget(
+            controlsVisible: Boolean, settingsHit: Boolean,
+            pasteVisible: Boolean, pasteHit: Boolean,
+            modeVisible: Boolean, modeHit: Boolean,
+            moreVisible: Boolean, moreHit: Boolean,
+            emojiVisible: Boolean, emojiHit: Boolean,
+            predictionsHit: Boolean,
+        ): BarTarget = when {
+            controlsVisible && settingsHit -> BarTarget.SETTINGS
+            pasteVisible && pasteHit -> BarTarget.PASTE
+            modeVisible && modeHit -> BarTarget.MODE
+            moreVisible && moreHit -> BarTarget.MORE
+            emojiVisible && emojiHit -> BarTarget.EMOJI
+            predictionsHit -> BarTarget.PREDICTIONS
+            else -> BarTarget.NONE
+        }
 
         fun predictionSlot(index: Int, count: Int) = if (count == 1) 1 else index
         fun predictionIndex(cell: Int, count: Int) = if (count == 1) { if (cell == 1) 0 else -1 } else cell
