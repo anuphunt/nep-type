@@ -49,6 +49,9 @@ import kotlin.math.sign
 /** Private IME option the app sets on its typing pad, which converts the Roman text itself. */
 const val ROMAN_INPUT_OPTION = "app.neptype.romanInput"
 
+/** Replacing the English word before the caret with its emoji, and the space to write after it. */
+data class EnglishEmojiReplacement(val typed: String, val space: String)
+
 class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private enum class Shift { AUTOMATIC, ON, OFF, LOCKED }
     private enum class Page { LETTERS, SYMBOLS, MORE_SYMBOLS }
@@ -499,7 +502,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val values = Completions.centered(page, accepted)
         val original = if (session.isComposing) session.roman else englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.typed ?: caretRoman
         view.setPredictions(values.map { Prediction(it, it == accepted, it == original, typedPart(it)) })
-        suggestedEmoji = if (literal || !session.isComposing) null else emojiFor(acceptedText)
+        val wordForEmoji = emojiWord(session.language, session.isComposing, acceptedText, englishWord, literal)
+        suggestedEmoji = if (wordForEmoji == null) null else emojiFor(wordForEmoji)
         view.emoji = suggestedEmoji
         updateAllSuggestions(view, literal)
         view.modeTitle = if (literal) "English" else modeName(session.language)
@@ -783,12 +787,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     /**
-     * The emoji [word], the word Space would write, names: the chosen Nepali spelling, or the
-     * English word Nepali + EN keeps. Never in password, email and link fields, and only an
-     * emoji this phone can draw.
+     * The emoji [word] names: the chosen Nepali spelling, the English word Nepali + EN keeps, or
+     * the word typed in English mode. Never in password, email and link fields, and only an emoji
+     * this phone can draw.
      */
     private fun emojiFor(word: String): String? {
-        if (literalField || session.language == TypingLanguage.ENGLISH) return null
+        if (literalField) return null
         emojiLookup?.let { (looked, emoji) -> if (looked == word) return emoji }
         val emoji = runCatching { engine.emoji(word) }.getOrNull()?.takeIf { glyphs.hasGlyph(it) }
         emojiLookup = word to emoji
@@ -799,7 +803,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun chooseEmoji(value: String) {
         hideAllSuggestions()
         confirmOwnership()
-        if (literalField || !session.isComposing || value != suggestedEmoji) { updateKeyboard(); return }
+        if (literalField || value != suggestedEmoji) { updateKeyboard(); return }
+        if (!session.isComposing) { chooseEnglishEmoji(value); return }
         val before = session.copy()
         val space = if (textFollowsWord) "" else " "
         session.cancel()
@@ -808,6 +813,25 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         tapped = TappedCompletion(value, before.roman)
         sessionBeforeTap = before
         automaticSpace = space.isNotEmpty()
+        lastSpaceTap = 0
+        shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
+        updateKeyboard()
+    }
+
+    /** Replaces the English word before the caret with its emoji. The typed word stays one tap away. */
+    private fun chooseEnglishEmoji(value: String) {
+        val plan = englishEmojiReplacement(session.language, englishWord, before(), after(1)) ?: run { updateKeyboard(); return }
+        confirmOwnership()
+        forgetTapped()
+        edit { connection ->
+            connection.beginBatchEdit()
+            connection.deleteSurroundingText(plan.typed.length, 0)
+            connection.commitText(value + plan.space, 1)
+            connection.endBatchEdit()
+        }
+        tapped = TappedCompletion(value, plan.typed)
+        englishWord = null
+        automaticSpace = plan.space.isNotEmpty()
         lastSpaceTap = 0
         shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
         updateKeyboard()
@@ -881,7 +905,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hideAllSuggestions()
         if (!session.isComposing && value in fullStopChoices) { replaceFullStop(value); return }
         val english = englishWord
-        if (!session.isComposing && english != null && (value == english.word || value in english.suggestions)) { chooseEnglish(english, value); return }
+        if (!session.isComposing && englishSuggestionsEnabled && english != null && (value == english.word || value in english.suggestions)) { chooseEnglish(english, value); return }
         if (!session.isComposing && value == tapped?.typed) { restoreTypedLetters(); return }
         if (!session.isComposing) { replaceCaretWord(value); return }
         confirmOwnership()
@@ -961,7 +985,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun allSuggestions(literal: Boolean): Triple<List<String>, String, String>? {
         if (literal) return null
         if (session.isComposing) return Triple(listOf(session.roman) + alternatives + completions, acceptedText, session.roman)
-        englishWord?.let { if (it.suggestions.isNotEmpty()) return Triple(listOf(it.word) + it.suggestions, it.word, it.word) }
+        if (englishSuggestionsEnabled) englishWord?.let { if (it.suggestions.isNotEmpty()) return Triple(listOf(it.word) + it.suggestions, it.word, it.word) }
         val word = caretWord ?: return null
         val others = caretOthers()
         return if (others.isEmpty()) null else Triple(listOf(word.text) + others, word.text, tapped?.typed ?: caretRoman)
@@ -1134,17 +1158,15 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
      * ends at the caret. Nothing is changed until a suggestion is tapped.
      */
     private fun updateEnglishWord(literal: Boolean) {
-        val noSuggestions = (editorInfo?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
-        englishWord = if (literal || noSuggestions || session.isComposing || session.language != TypingLanguage.ENGLISH || hasSelection()) null
+        englishWord = if (!tracksEnglishWord(literal, session.isComposing, session.language, hasSelection())) null
         else runCatching { engine.englishSuggestions(before(48), after(1)) }.getOrNull()
     }
 
+    /** The host can turn word suggestions off, though the word at the caret is still known for its emoji. */
+    private val englishSuggestionsEnabled get() = suggestionsAllowed(editorInfo?.inputType ?: 0)
+
     /** The typed word, then the two best suggestions; nothing when there are none. */
-    private fun englishPage(): List<String> {
-        val word = englishWord ?: return emptyList()
-        if (word.suggestions.isEmpty()) return emptyList()
-        return listOf(word.word) + word.suggestions.take(2)
-    }
+    private fun englishPage(): List<String> = englishPageValues(englishSuggestionsEnabled, englishWord)
 
     /**
      * A tap on a suggestion replaces the typed word with it and a space; a tap on the typed
@@ -1755,6 +1777,28 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             TypingLanguage.NEPALI -> "Nepali + EN"
             TypingLanguage.ALL_NEPALI -> "All Nepali"
             TypingLanguage.ENGLISH -> "English"
+        }
+
+        /** The word an emoji is looked up for: the word being composed, or the English word at the caret. */
+        fun emojiWord(language: TypingLanguage, composing: Boolean, accepted: String, english: EnglishWord?, literal: Boolean = false): String? =
+            if (literal) null else if (composing) accepted else if (language == TypingLanguage.ENGLISH) english?.word else null
+
+        fun tracksEnglishWord(literal: Boolean, composing: Boolean, language: TypingLanguage, hasSelection: Boolean): Boolean =
+            !literal && !composing && language == TypingLanguage.ENGLISH && !hasSelection
+
+        fun suggestionsAllowed(inputType: Int): Boolean = (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
+
+        fun englishPageValues(enabled: Boolean, word: EnglishWord?): List<String> {
+            if (!enabled || word == null || word.suggestions.isEmpty()) return emptyList()
+            return listOf(word.word) + word.suggestions.take(2)
+        }
+
+        /** The English word to replace with its emoji, when the caret is still right after it. */
+        fun englishEmojiReplacement(language: TypingLanguage, english: EnglishWord?, before: String, after: String): EnglishEmojiReplacement? {
+            if (language != TypingLanguage.ENGLISH || english == null || !before.endsWith(english.word)) return null
+            val next = after.firstOrNull()
+            if (next?.isLetterOrDigit() == true) return null
+            return EnglishEmojiReplacement(english.word, if (next?.isWhitespace() == true) "" else " ")
         }
 
         /**
