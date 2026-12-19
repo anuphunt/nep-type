@@ -1336,6 +1336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     @objc func clearAction(_ sender: Any?) { composer.setSource(""); refresh(syncInput: true); window.makeFirstResponder(input); status.stringValue = "Start typing · ⌘Z restores your text" }
 
     @objc func copyOutput(_ sender: Any?) {
+        guard !composer.output.isEmpty else { return }
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.setString(composer.output, forType: .string) {
             copyButton.showCopied(); status.stringValue = "Copied"
@@ -1343,6 +1344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     @objc func copyOriginal(_ sender: Any?) {
+        guard !composer.state.source.isEmpty else { return }
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.setString(composer.state.source, forType: .string) {
             status.stringValue = "Original copied"
@@ -1564,12 +1566,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         copyButton.performClick(nil)
         check("copy_output", NSPasteboard.general.string(forType: .string) == "👋 म पानी ")
         check("copy_output_feedback", copyButton.feedbackLabel?.isHidden == false && copyButton.accessibilityValue() as? String == "Copied")
-        NSPasteboard.general.clearContents()
-        let restored = saved.map { pairs in let item = NSPasteboardItem(); for (type, data) in pairs { item.setData(data, forType: type) }; return item }
-        NSPasteboard.general.writeObjects(restored)
         clearAction(nil)
         check("clear", output.string.isEmpty && input.string.isEmpty)
         check("copy_disabled_after_clear", !copyButton.isEnabled)
+        // Copying empty text must preserve the existing clipboard.
+        copyOutput(nil)
+        check("empty_copy_output_preserves_clipboard", NSPasteboard.general.string(forType: .string) == "👋 म पानी ")
+        copyOriginal(nil)
+        check("empty_copy_original_preserves_clipboard", NSPasteboard.general.string(forType: .string) == "👋 म पानी ")
+        NSPasteboard.general.clearContents()
+        let restored = saved.map { pairs in let item = NSPasteboardItem(); for (type, data) in pairs { item.setData(data, forType: type) }; return item }
+        NSPasteboard.general.writeObjects(restored)
         undoAction(nil)
         check("undo_clear", output.string == "👋 म पानी " && input.string == "👋 ma pani ")
         check("copy_reenabled_after_undo", copyButton.isEnabled)
