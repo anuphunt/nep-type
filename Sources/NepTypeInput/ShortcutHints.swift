@@ -16,15 +16,52 @@ final class ShortcutHints {
     }
     static func hideIfNeeded() { instance?.hide() }
     static func hideHintIfNeeded() { instance?.hideHint() }
+    /// Tests exercise final layout synchronously; Reduce Motion also turns these off.
+    nonisolated(unsafe) static var animationsEnabled = true
+    /// Wait for a pause in typing before showing the shortcut chip.
+    nonisolated(unsafe) static var idleRevealEnabled = true
+    nonisolated static let minimumIdleDelay: Double = 0.5
+    nonisolated static let maximumIdleDelay: Double = 1.2
+    nonisolated static let idleExpandDelay: Double = 0.06
+    private nonisolated static let fastTypingGap: Double = 0.25
+    private nonisolated static let activeTypingGap: Double = 0.8
+    private nonisolated static let pressureHideThreshold: Double = 0.35
 
-    nonisolated static let buttonSide: CGFloat = 22
+    /// Smoothstep from slow (0 at 0.8s) to fast (1 at 0.25s) typing.
+    nonisolated static func typingTarget(for gap: TimeInterval) -> Double {
+        if gap <= fastTypingGap { return 1 }
+        if gap >= activeTypingGap { return 0 }
+        let t = (activeTypingGap - gap) / (activeTypingGap - fastTypingGap)
+        return t * t * (3 - 2 * t)
+    }
+
+    /// Ease the typing pressure up quickly with quick keys, and let slow keys
+    /// cool it down quickly too, so slow and fast typing blend instead of flipping.
+    nonisolated static func nextPressure(_ pressure: Double, gap: TimeInterval) -> Double {
+        guard gap > 0 else { return pressure }
+        if gap >= activeTypingGap { return 0 }
+        let target = typingTarget(for: gap)
+        let ease = target > pressure ? 0.7 : 0.35
+        return pressure + ease * (target - pressure)
+    }
+
+    nonisolated static let buttonSide: CGFloat = 26
     nonisolated static let buttonGap: CGFloat = 4
+    nonisolated static let badgePadding: CGFloat = 6
     nonisolated static let edgeMargin: CGFloat = 4
     nonisolated static let hintGap: CGFloat = 8
     nonisolated static let hintMargin: CGFloat = 6
 
+    private static var canAnimateNow: Bool {
+        animationsEnabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
     private let buttonWindow: HintWindow
+    private let chipContent: NSView
     private let buttonBackdrop: NSVisualEffectView
+    private let tintView: NSView
+    private let hoverView: NSView
+    private let badgeView: BadgeView
     private let button: HintButton
     private let hintWindow: HintWindow
     private let effect: NSVisualEffectView
@@ -32,8 +69,18 @@ final class ShortcutHints {
     private var rowFrame = NSRect.zero
     private var currentMode = ""
     private var currentStop = false
+    private var currentHidden = 0
+    private var currentExpanded = false
+    private var badgeWidth: CGFloat = 0
     private var hintVisible = false
     private var hideToken = 0
+    private var revealToken = 0
+    private var chipAnimationToken = 0
+    private var chipShown = false
+    private var lastKeyTime: TimeInterval?
+    private var lastKeyGap: TimeInterval?
+    private var typingPressure = 0.0
+    private var hasRevealedInWord = false
 
     private init() {
         let side = Self.buttonSide
@@ -41,27 +88,50 @@ final class ShortcutHints {
                                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         buttonWindow.isOpaque = false
         buttonWindow.backgroundColor = .clear
-        buttonWindow.hasShadow = false
+        buttonWindow.hasShadow = true
         buttonWindow.level = .popUpMenu
         buttonWindow.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         buttonWindow.hidesOnDeactivate = false
-        buttonBackdrop = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        chipContent = NSView(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        buttonWindow.contentView = chipContent
+
+        let frame = NSRect(x: 0, y: 0, width: side, height: side)
+        buttonBackdrop = NSVisualEffectView(frame: frame)
         buttonBackdrop.material = .popover
         buttonBackdrop.state = .active
         buttonBackdrop.wantsLayer = true
         buttonBackdrop.layer?.cornerRadius = side / 2
         buttonBackdrop.layer?.masksToBounds = true
-        button = HintButton(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        buttonBackdrop.layer?.borderWidth = 0.5
+        buttonBackdrop.autoresizingMask = [.width, .height]
+        chipContent.addSubview(buttonBackdrop)
+
+        tintView = NSView(frame: frame)
+        tintView.wantsLayer = true
+        tintView.autoresizingMask = [.width, .height]
+        buttonBackdrop.addSubview(tintView)
+
+        hoverView = NSView(frame: frame.insetBy(dx: 1, dy: 1))
+        hoverView.wantsLayer = true
+        hoverView.layer?.cornerRadius = (side - 2) / 2
+        hoverView.layer?.masksToBounds = true
+        hoverView.alphaValue = 0
+        hoverView.autoresizingMask = [.width, .height]
+        buttonBackdrop.addSubview(hoverView)
+
+        badgeView = BadgeView(frame: .zero)
+        badgeView.alphaValue = 0
+        badgeView.isHidden = true
+        badgeView.autoresizingMask = [.height]
+        buttonBackdrop.addSubview(badgeView)
+
+        button = HintButton(frame: frame)
         button.isBordered = false
-        button.imagePosition = .imageOnly
-        button.imageScaling = .scaleProportionallyDown
-        button.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Shortcut hints")?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .regular))
-        button.contentTintColor = .secondaryLabelColor
+        button.title = ""
         button.toolTip = "Shortcut hints"
         button.setAccessibilityLabel("Shortcut hints")
+        button.autoresizingMask = [.width, .height]
         buttonBackdrop.addSubview(button)
-        buttonWindow.contentView = buttonBackdrop
 
         hintWindow = HintWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -84,11 +154,15 @@ final class ShortcutHints {
         hintWindow.contentView = effect
         button.target = self
         button.action = #selector(toggleHint)
+        button.onIntensityChange = { [weak self] intensity in
+            self?.setChipIntensity(intensity)
+        }
     }
 
-    func update(rowFrame: NSRect, mode: String, stop: Bool, appearance: NSAppearance? = nil) {
+    func update(rowFrame: NSRect, mode: String, stop: Bool, hidden: Int = 0, expanded: Bool = false,
+                appearance: NSAppearance? = nil) {
         guard rowFrame.width > 0, rowFrame.height > 0,
-              let screen = Self.visibleScreen(for: rowFrame) else {
+              Self.visibleScreen(for: rowFrame) != nil else {
             hide()
             return
         }
@@ -98,30 +172,280 @@ final class ShortcutHints {
         hintWindow.appearance = resolved
         resolved.performAsCurrentDrawingAppearance {
             effect.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+            buttonBackdrop.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+            tintView.layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.35).cgColor
+            hoverView.layer?.backgroundColor = NSColor.labelColor.cgColor
         }
         currentMode = mode
         currentStop = stop
+        currentHidden = expanded ? 0 : max(0, hidden)
+        currentExpanded = expanded
+        let previousBadgeWidth = badgeWidth
+        updateBadgeLayout(hidden: currentHidden)
         hideHint()
-        buttonWindow.setFrameOrigin(Self.buttonOrigin(rowFrame: rowFrame, screen: screen))
+        let delay = Self.minimumIdleDelay
+            + (Self.maximumIdleDelay - Self.minimumIdleDelay) * min(1, max(0, typingPressure))
+        revealToken &+= 1
+        if !Self.idleRevealEnabled {
+            showSettledChip()
+            return
+        }
+        if chipShown {
+            let slowKey = (lastKeyGap ?? .infinity) >= Self.activeTypingGap
+            if slowKey || typingPressure < Self.pressureHideThreshold {
+                // Slow or isolated keys keep the chip in place; contents refresh.
+                showSettledChip(animateWidthChange: abs(previousBadgeWidth - badgeWidth) > 0.5)
+                return
+            }
+            // A fast key resumes active typing: hide right away.
+        }
+        if chipShown {
+            hideChip(animated: true)
+        }
+        let token = revealToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.revealToken == token else { return }
+                self.revealAfterIdle()
+            }
+        }
+    }
+
+    private func updateBadgeLayout(hidden: Int) {
+        let text = Self.badgeText(hidden: hidden)
+        button.setAccessibilityLabel(hidden > 0 ? "Shortcut hints, \(hidden) more suggestions" : "Shortcut hints")
+        guard !text.isEmpty else {
+            badgeWidth = 0
+            return
+        }
+        let textWidth = ceil((text as NSString).size(withAttributes: [.font: BadgeView.font]).width)
+        badgeWidth = max(Self.buttonSide, textWidth + Self.badgePadding * 2)
+    }
+
+    private func showSettledChip(animateWidthChange: Bool = false) {
+        guard rowFrame.width > 0, rowFrame.height > 0,
+              let screen = Self.visibleScreen(for: rowFrame) else { return }
+        let size = NSSize(width: Self.buttonSide + badgeWidth, height: Self.buttonSide)
+        let origin = Self.chipOrigin(rowFrame: rowFrame, size: size, screen: screen)
+        let targetFrame = NSRect(origin: origin, size: size)
+        let hasBadge = currentHidden > 0
+        let expanding = chipShown && Self.canAnimateNow && buttonWindow.isVisible
+            && animateWidthChange && size.width > buttonWindow.frame.width + 0.5
+            && (buttonWindow.frame.midX >= rowFrame.midX) == (targetFrame.midX >= rowFrame.midX)
+        chipAnimationToken &+= 1
+        let token = chipAnimationToken
+        badgeView.text = Self.badgeText(hidden: currentHidden)
+        if expanding {
+            // Grow the capsule around the settled info icon as the count appears.
+            badgeView.isHidden = false
+            badgeView.alphaValue = 0
+            badgeView.frame = NSRect(x: 0, y: 0, width: badgeWidth, height: size.height)
+            badgeView.needsDisplay = true
+            button.needsDisplay = true
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.16
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+                buttonWindow.animator().setFrame(targetFrame, display: true)
+                badgeView.animator().alphaValue = 1
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.chipAnimationToken == token, self.chipShown else { return }
+                    self.layoutChip(size)
+                }
+            })
+            chipShown = true
+            hasRevealedInWord = true
+            return
+        }
+        badgeView.isHidden = !hasBadge
+        badgeView.alphaValue = hasBadge ? 1 : 0
+        buttonWindow.alphaValue = 1
+        buttonWindow.setFrame(targetFrame, display: true)
+        layoutChip(size)
+        button.needsDisplay = true
+        badgeView.needsDisplay = true
         buttonWindow.orderFrontRegardless()
+        chipShown = true
+        hasRevealedInWord = true
+    }
+
+    private func revealAfterIdle() {
+        guard rowFrame.width > 0, rowFrame.height > 0,
+              let screen = Self.visibleScreen(for: rowFrame) else { return }
+        if hasRevealedInWord || !Self.canAnimateNow {
+            // Already introduced in this word; return settled with no replay.
+            showSettledChip()
+            return
+        }
+        hasRevealedInWord = true
+        chipAnimationToken &+= 1
+        let hasBadge = currentHidden > 0
+        let fullSize = NSSize(width: Self.buttonSide + badgeWidth, height: Self.buttonSide)
+        let fullFrame = NSRect(origin: Self.chipOrigin(rowFrame: rowFrame, size: fullSize, screen: screen),
+                               size: fullSize)
+        let iconOnly = NSSize(width: Self.buttonSide, height: Self.buttonSide)
+        // Keep the info icon settled in its final cell; the count grows outward.
+        let infoFrame = NSRect(x: fullFrame.maxX - Self.buttonSide, y: fullFrame.minY,
+                               width: Self.buttonSide, height: Self.buttonSide)
+        let token = revealToken
+        badgeView.text = Self.badgeText(hidden: currentHidden)
+        badgeView.isHidden = true
+        badgeView.alphaValue = 0
+        buttonWindow.setFrame(infoFrame, display: true)
+        layoutChip(iconOnly)
+        button.needsDisplay = true
+        buttonWindow.alphaValue = 0
+        buttonWindow.orderFrontRegardless()
+        chipShown = true
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.12
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            buttonWindow.animator().alphaValue = 1
+        }
+        guard hasBadge else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.idleExpandDelay) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.revealToken == token, self.currentHidden > 0 else { return }
+                self.expandRevealedChip(to: fullFrame, size: fullSize, token: token)
+            }
+        }
+    }
+
+    private func expandRevealedChip(to frame: NSRect, size: NSSize, token: Int) {
+        guard Self.canAnimateNow else {
+            showSettledChip()
+            return
+        }
+        badgeView.isHidden = false
+        badgeView.alphaValue = 0
+        badgeView.frame = NSRect(x: 0, y: 0, width: badgeWidth, height: size.height)
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.16
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+            buttonWindow.animator().setFrame(frame, display: true)
+            badgeView.animator().alphaValue = 1
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.revealToken == token else { return }
+                self.layoutChip(size)
+            }
+        })
+    }
+
+    private func hideChip(animated: Bool) {
+        chipAnimationToken &+= 1
+        let token = chipAnimationToken
+        chipShown = false
+        button.resetHover()
+        if animated && Self.canAnimateNow && buttonWindow.isVisible {
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.08
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                buttonWindow.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.chipAnimationToken == token, !self.chipShown else { return }
+                    self.buttonWindow.orderOut(nil)
+                    self.buttonWindow.alphaValue = 1
+                }
+            })
+        } else {
+            buttonWindow.orderOut(nil)
+            buttonWindow.alphaValue = 1
+        }
+    }
+
+    private func setChipIntensity(_ intensity: CGFloat) {
+        let target = max(0, min(0.12, intensity))
+        let active = target > 0
+        button.active = active
+        badgeView.active = active
+        if Self.canAnimateNow {
+            let growing = target > hoverView.alphaValue
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = growing ? 0.10 : 0.22
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+                hoverView.animator().alphaValue = target
+            }
+        } else {
+            hoverView.alphaValue = target
+        }
+    }
+
+    private func layoutChip(_ size: NSSize) {
+        chipContent.frame = NSRect(origin: .zero, size: size)
+        buttonBackdrop.frame = NSRect(origin: .zero, size: size)
+        buttonBackdrop.layer?.cornerRadius = size.height / 2
+        tintView.frame = NSRect(origin: .zero, size: size)
+        hoverView.frame = NSRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
+        hoverView.layer?.cornerRadius = (size.height - 2) / 2
+        badgeView.frame = NSRect(x: 0, y: 0, width: badgeWidth, height: size.height)
+        button.frame = NSRect(origin: .zero, size: size)
     }
 
     func hide() {
+        revealToken &+= 1
+        hasRevealedInWord = false
         hideHint()
         button.resetHover()
-        buttonWindow.orderOut(nil)
+        hideChip(animated: true)
+    }
+
+    /// Called on real key-down events, before conversions finish, so typing
+    /// rhythm reflects the keys themselves rather than engine timing.
+    static func noteKeypress() {
+        shared.noteKeypress()
+    }
+
+    private func noteKeypress() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = lastKeyTime {
+            let gap = now - last
+            typingPressure = Self.nextPressure(typingPressure, gap: gap)
+            lastKeyGap = gap
+            if chipShown && gap < Self.activeTypingGap && typingPressure >= Self.pressureHideThreshold {
+                hideChip(animated: true)
+            }
+        } else {
+            typingPressure = 0
+            lastKeyGap = nil
+        }
+        lastKeyTime = now
+        // Any new key supersedes a pending reveal/expansion until conversion updates.
+        revealToken &+= 1
     }
 
     func hideHint() {
         guard hintVisible else { return }
         hintVisible = false
         hideToken &+= 1
-        hintWindow.orderOut(nil)
+        let token = hideToken
+        if Self.canAnimateNow && hintWindow.isVisible {
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.12
+                context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                hintWindow.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.hideToken == token else { return }
+                    self.hintWindow.orderOut(nil)
+                }
+            })
+        } else {
+            hintWindow.alphaValue = 0
+            hintWindow.orderOut(nil)
+        }
     }
 
     var isButtonVisible: Bool { buttonWindow.isVisible }
     var isHintVisible: Bool { hintVisible && hintWindow.isVisible }
+    var isBadgeVisible: Bool { currentHidden > 0 }
+    var badgeText: String { Self.badgeText(hidden: currentHidden) }
+    var chipFrame: NSRect { buttonWindow.frame }
     var buttonFrame: NSRect { buttonWindow.frame }
+    var hintRows: [ShortcutHintRow] {
+        ShortcutHints.rows(stop: currentStop, hidden: currentHidden, expanded: currentExpanded)
+    }
     func toggleHintForCheck() { toggleHint() }
 
     private static func visibleScreen(for rect: NSRect) -> NSRect? {
@@ -141,17 +465,18 @@ final class ShortcutHints {
         return best?.index
     }
 
-    nonisolated static func buttonOrigin(rowFrame: NSRect, screen: NSRect) -> NSPoint {
-        let side = buttonSide
+    nonisolated static func chipOrigin(rowFrame: NSRect, size: NSSize, screen: NSRect) -> NSPoint {
         let x: CGFloat
-        if rowFrame.maxX + buttonGap + side <= screen.maxX - edgeMargin {
+        if rowFrame.maxX + buttonGap + size.width <= screen.maxX - edgeMargin {
             x = rowFrame.maxX + buttonGap
-        } else if rowFrame.minX - buttonGap - side >= screen.minX + edgeMargin {
-            x = rowFrame.minX - buttonGap - side
+        } else if rowFrame.minX - buttonGap - size.width >= screen.minX + edgeMargin {
+            x = rowFrame.minX - buttonGap - size.width
         } else {
-            x = min(max(rowFrame.maxX + buttonGap, screen.minX + edgeMargin), screen.maxX - side - edgeMargin)
+            x = min(max(rowFrame.maxX + buttonGap, screen.minX + edgeMargin),
+                    screen.maxX - size.width - edgeMargin)
         }
-        let y = min(max(rowFrame.midY - side / 2, screen.minY + edgeMargin), screen.maxY - side - edgeMargin)
+        let y = min(max(rowFrame.midY - size.height / 2, screen.minY + edgeMargin),
+                    screen.maxY - size.height - edgeMargin)
         return NSPoint(x: x, y: y)
     }
 
@@ -171,15 +496,30 @@ final class ShortcutHints {
     private func showHint() {
         guard rowFrame.width > 0, rowFrame.height > 0,
               let screen = Self.visibleScreen(for: rowFrame) else { return }
-        let rows = ShortcutHints.rows(stop: currentStop)
+        let rows = hintRows
         let size = HintPanelView.panelSize(mode: currentMode, rows: rows)
         hintView.frame = NSRect(origin: .zero, size: size)
         hintView.configure(mode: currentMode, rows: rows)
         hintView.needsDisplay = true
         hintWindow.setContentSize(size)
         effect.frame = NSRect(origin: .zero, size: size)
-        hintWindow.setFrameOrigin(Self.hintOrigin(rowFrame: rowFrame, size: size, screen: screen))
-        hintWindow.orderFrontRegardless()
+        let finalOrigin = Self.hintOrigin(rowFrame: rowFrame, size: size, screen: screen)
+        if Self.canAnimateNow {
+            let slide: CGFloat = finalOrigin.y < rowFrame.minY ? 4 : -4
+            hintWindow.alphaValue = 0
+            hintWindow.setFrameOrigin(NSPoint(x: finalOrigin.x, y: finalOrigin.y + slide))
+            hintWindow.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.18
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+                hintWindow.animator().alphaValue = 1
+                hintWindow.animator().setFrameOrigin(finalOrigin)
+            }
+        } else {
+            hintWindow.alphaValue = 1
+            hintWindow.setFrameOrigin(finalOrigin)
+            hintWindow.orderFrontRegardless()
+        }
         hintVisible = true
         hideToken &+= 1
         let token = hideToken
@@ -188,24 +528,44 @@ final class ShortcutHints {
         }
     }
 
-    nonisolated static func rows(stop: Bool) -> [ShortcutHintRow] {
+    nonisolated static func badgeText(hidden: Int) -> String {
+        let count = max(0, hidden)
+        return count > 0 ? "+\(count)" : ""
+    }
+
+    nonisolated static func rows(stop: Bool, hidden: Int = 0, expanded: Bool = false) -> [ShortcutHintRow] {
         if stop {
             return [
                 ShortcutHintRow(keys: ["Tab"], text: "Swap । and ."),
                 ShortcutHintRow(keys: ["Esc"], text: "Close"),
             ]
         }
-        return [
+        var rows = [
             ShortcutHintRow(keys: ["Tab", "⇧Tab"], text: "Next / previous word"),
             ShortcutHintRow(keys: ["Space", "Return"], text: "Pick highlighted word"),
             ShortcutHintRow(keys: ["Esc"], text: "Keep Roman letters"),
         ]
+        if expanded {
+            rows.append(ShortcutHintRow(keys: ["↑"], text: "Show fewer"))
+        } else if hidden > 0 {
+            rows.append(ShortcutHintRow(keys: ["↓"], text: "Show all \(hidden) more"))
+        }
+        return rows
     }
 }
 
 private final class HintButton: NSButton {
-    private var hover = false
+    private var hovered = false
+    private var pressed = false
+    private var lastIntensity: CGFloat = 0
     private var hoverArea: NSTrackingArea?
+    var active = false {
+        didSet {
+            guard active != oldValue else { return }
+            needsDisplay = true
+        }
+    }
+    var onIntensityChange: ((CGFloat) -> Void)?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -226,19 +586,34 @@ private final class HintButton: NSButton {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        hover = true
-        contentTintColor = .labelColor
-        needsDisplay = true
+        hovered = true
+        publishIntensity()
     }
 
     override func mouseExited(with event: NSEvent) {
-        resetHover()
+        hovered = false
+        publishIntensity()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        pressed = true
+        publishIntensity()
+        super.mouseDown(with: event)
+        pressed = false
+        publishIntensity()
     }
 
     func resetHover() {
-        hover = false
-        contentTintColor = .secondaryLabelColor
-        needsDisplay = true
+        hovered = false
+        pressed = false
+        publishIntensity()
+    }
+
+    private func publishIntensity() {
+        let value: CGFloat = pressed ? 0.12 : (hovered ? 0.07 : 0)
+        guard value != lastIntensity else { return }
+        lastIntensity = value
+        onIntensityChange?(value)
     }
 
     override func resetCursorRects() {
@@ -246,11 +621,51 @@ private final class HintButton: NSButton {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if hover || isHighlighted {
-            NSColor.labelColor.withAlphaComponent(isHighlighted ? 0.12 : 0.07).setFill()
-            NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill()
+        let color: NSColor = active ? .labelColor : .secondaryLabelColor
+        // The count sits before the divider; the info icon is always the right cell.
+        let iconSide = bounds.height
+        let iconArea = NSRect(x: bounds.width - iconSide, y: 0, width: iconSide, height: iconSide)
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        if let icon = NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) {
+            let size = icon.size
+            icon.draw(in: NSRect(x: iconArea.midX - size.width / 2, y: iconArea.midY - size.height / 2,
+                                 width: size.width, height: size.height),
+                      from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
-        super.draw(dirtyRect)
+    }
+}
+
+private final class BadgeView: NSView {
+    static let font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
+    var text = "" {
+        didSet {
+            guard text != oldValue else { return }
+            needsDisplay = true
+        }
+    }
+    var active = false {
+        didSet {
+            guard active != oldValue else { return }
+            needsDisplay = true
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard !text.isEmpty else { return }
+        let dividerHeight = max(10, bounds.height - 12)
+        NSColor.labelColor.withAlphaComponent(active ? 0.48 : 0.36).setFill()
+        NSRect(x: bounds.width - 1, y: (bounds.height - dividerHeight) / 2,
+               width: 1, height: dividerHeight).fill()
+        let color: NSColor = active ? .labelColor : .secondaryLabelColor
+        let attrs: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: color]
+        let value = text as NSString
+        let size = value.size(withAttributes: attrs)
+        value.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2),
+                   withAttributes: attrs)
     }
 }
 

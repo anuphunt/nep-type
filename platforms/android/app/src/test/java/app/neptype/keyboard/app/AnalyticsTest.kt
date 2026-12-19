@@ -11,7 +11,8 @@ class AnalyticsTest {
     /** The keyboard shares the app's internet permission, so its code must never reach for the network. */
     @Test
     fun keyboardCodeNeverUsesTheNetworkOrAnalytics() {
-        val forbidden = listOf("Analytics", "java.net", "HttpURLConnection", "Socket", "okhttp", "posthog")
+        val forbidden = listOf("Analytics", "java.net", "HttpURLConnection", "Socket", "okhttp", "posthog",
+            "com.google.android.play", "AppUpdate", "PlayUpdates", "UpdateCheck")
         val sources = listOf("ime", "core").flatMap { folder ->
             File("src/main/java/app/neptype/keyboard/$folder").walk().filter { it.isFile }.toList()
         }
