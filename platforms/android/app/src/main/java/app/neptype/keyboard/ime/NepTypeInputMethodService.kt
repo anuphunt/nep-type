@@ -254,6 +254,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             val switcher = Build.VERSION.SDK_INT >= 30 && insets.getInsets(WindowInsets.Type.navigationBars() or
                 WindowInsets.Type.tappableElement() or WindowInsets.Type.captionBar()).bottom >= dp(40)
             if (switcher != systemSwitcher) { systemSwitcher = switcher; v.post { updateKeyboard() } }
+            view.spaceBelow = bottom
             if (v.paddingBottom != bottom) {
                 v.setPadding(0, 0, 0, bottom)
                 // On first show the window is already sized without this padding, which would

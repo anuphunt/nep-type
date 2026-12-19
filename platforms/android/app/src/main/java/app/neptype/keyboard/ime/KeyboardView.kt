@@ -163,6 +163,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     /** Asks for one more key row of height, so the letters keep almost their size. */
     var showsNumberRow = false
         set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
+    /** Pixels Android keeps under the keyboard for its navigation bar. */
+    var spaceBelow = 0
+        set(value) { if (field != value) { field = value; requestLayout() } }
     val barHeight get() = context.dpf(keyLayout.bar)
     private val rowSpacing get() = context.dpf(keyLayout.rowGap)
     private val topInset get() = context.dpf(keyLayout.underBar)
@@ -258,7 +261,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         keyLayout = if (resources.configuration.smallestScreenWidthDp >= 600) KeyLayout.TABLET else {
             val screen = screenSize()
             val short = min(screen.x, screen.y) / metrics.density
-            KeyLayout.phone(short, max(screen.x, screen.y) / metrics.density, sideways = width / metrics.density > 600)
+            KeyLayout.phone(short, max(screen.x, screen.y) / metrics.density, sideways = screen.x > screen.y, spaceBelow / metrics.density)
         }
         val height = context.dpf(keyLayout.height + if (showsNumberRow) keyLayout.numberRow else 0f).toInt()
         setMeasuredDimension(width, height)
