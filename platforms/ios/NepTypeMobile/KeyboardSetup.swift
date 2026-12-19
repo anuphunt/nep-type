@@ -504,7 +504,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     }
     /// Puts a third of the free space above the steps or picture and the rest below,
     /// so a tall phone has no single large gap. Page 2 shares the screen with the
-    /// keyboard and the haptics step is only text, so both stay at the top.
+    /// keyboard and the haptics step fills up with its recording, so both stay at the top.
     private func balancePage() {
         let balanced = stage != .practice && stage != .keyTaps
         fillsPage.isActive = balanced
@@ -768,12 +768,25 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     /// iOS plays haptics from a keyboard only with Full Access, which the person has to
     /// allow in Settings. Typing never needs it, so this step can always be skipped.
     private func showKeyTaps() {
-        heading("Turn on haptic feedback on the keyboard (optional)", "Turn on Allow Full Access to enable haptic feedback.")
-        content.addArrangedSubview(SetupStyle.label("In Settings: Keyboards → Allow Full Access", .headline, Graphite.ink, weight: .semibold))
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
-        content.addArrangedSubview(SetupStyle.label(KeyTapsRow.privacy, .body))
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
-        content.addArrangedSubview(SetupStyle.label("You can turn this on later in NepType's settings.", .body))
+        heading("Haptic feedback", "Optional. Tap Keyboards, turn on Allow Full Access, then tap Allow.")
+        let demo = SettingsRecordingView()
+        demo.accessibilityIdentifier = "keyboard-setup-key-taps-demo"
+        demo.translatesAutoresizingMaskIntoConstraints = false
+        let holder = UIView()
+        holder.addSubview(demo)
+        content.addArrangedSubview(holder)
+        content.setCustomSpacing(16, after: holder)
+        let width = demo.widthAnchor.constraint(equalTo: holder.widthAnchor)
+        width.priority = .defaultHigh
+        // What the words and buttons leave at the normal text size, so nothing scrolls, even on an iPhone SE.
+        let room = demo.heightAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.heightAnchor, constant: -350)
+        room.priority = .init(999)
+        NSLayoutConstraint.activate([
+            demo.topAnchor.constraint(equalTo: holder.topAnchor), demo.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
+            demo.centerXAnchor.constraint(equalTo: holder.centerXAnchor), demo.widthAnchor.constraint(lessThanOrEqualTo: holder.widthAnchor), width,
+            demo.heightAnchor.constraint(greaterThanOrEqualToConstant: 200), room
+        ])
+        content.addArrangedSubview(SetupStyle.label("Words you type never leave your device, even with Full Access on.", .body))
         let open = SetupStyle.primary("Open Settings", nil, id: "keyboard-setup-key-taps-settings")
         let skip = SetupStyle.link("Not now", id: "keyboard-setup-key-taps-skip")
         open.addAction(UIAction { [weak self, weak skip] _ in
@@ -854,7 +867,6 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
 
 /// The haptic feedback switch in the app's settings, with what is still needed for it to work.
 final class KeyTapsRow: UIStackView {
-    static let privacy = "iOS will warn that keyboards with Full Access can send what you type. NepType's keyboard has no internet code, and your typing stays on your phone. It keeps only the words you choose to report, and which days you used it, for the anonymous usage count you can turn off in Help."
     /// iPads have no haptics.
     static var isSupported: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
