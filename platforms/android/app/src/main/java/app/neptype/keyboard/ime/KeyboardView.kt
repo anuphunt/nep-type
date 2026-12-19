@@ -4,10 +4,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Point
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +18,7 @@ import android.text.TextPaint
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
@@ -156,19 +159,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
 
     // Layout
-    private var compact = false
-    /**
-     * Portrait phones under 400dp wide (a Galaxy S22 is 384dp): Gboard draws 40dp keys on a
-     * 50dp pitch there, against 47dp keys on a 59dp pitch on wider phones.
-     */
-    private var narrow = false
+    private var keyLayout = KeyLayout.TABLET
     /** Asks for one more key row of height, so the letters keep almost their size. */
     var showsNumberRow = false
         set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
-    val barHeight get() = context.dpf(if (compact) 36f else 44f)
-    private val rowSpacing get() = context.dpf(if (compact) 6f else if (narrow) 10f else 11.7f)
-    private val topInset get() = context.dpf(6f)
-    private val bottomInset get() = context.dpf(if (compact) 6f else 13f)
+    val barHeight get() = context.dpf(keyLayout.bar)
+    private val rowSpacing get() = context.dpf(keyLayout.rowGap)
+    private val topInset get() = context.dpf(keyLayout.underBar)
+    private val bottomInset get() = context.dpf(keyLayout.bottom)
     private var rows: List<List<Key>> = emptyList()
     private val keys get() = rows.flatten()
     private val predictionCells = List(3) { RectF() }
@@ -257,12 +255,20 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val metrics = resources.displayMetrics
-        compact = width / metrics.density > 600 && resources.configuration.smallestScreenWidthDp < 600
-        narrow = !compact && width / metrics.density < 400
-        // Bar 44 + insets 19 + four rows: 4 × 40 + 3 × 10 when narrow, 4 × 47.2 + 3 × 11.7 otherwise.
-        val extra = if (showsNumberRow) context.dpf(if (narrow) 37f else 44f) else 0f
-        val height = context.dpf(if (compact) 218f else if (narrow) 253f else 287f).toInt() + extra.toInt()
+        keyLayout = if (resources.configuration.smallestScreenWidthDp >= 600) KeyLayout.TABLET else {
+            val screen = screenSize()
+            val short = min(screen.x, screen.y) / metrics.density
+            KeyLayout.phone(short, max(screen.x, screen.y) / metrics.density, sideways = width / metrics.density > 600)
+        }
+        val height = context.dpf(keyLayout.height + if (showsNumberRow) keyLayout.numberRow else 0f).toInt()
         setMeasuredDimension(width, height)
+    }
+
+    /** The whole screen in pixels: the configuration leaves out the bars on older Android. */
+    private fun screenSize(): Point {
+        val manager = context.getSystemService(WindowManager::class.java)
+        if (Build.VERSION.SDK_INT >= 30) return manager.maximumWindowMetrics.bounds.let { Point(it.width(), it.height()) }
+        @Suppress("DEPRECATION") return Point().also { manager.defaultDisplay.getRealSize(it) }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { layoutKeys() }
@@ -296,8 +302,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
         // Keys sit on fixed QWERTY pitches.
         if (rows.isEmpty()) return
-        val inset = context.dpf(4.5f)
-        val gap = context.dpf(5.4f)
+        val inset = context.dpf(keyLayout.side)
+        val gap = context.dpf(keyLayout.keyGap)
         val width = w - 2 * inset
         val keyWidth = max(1f, (width - 9 * gap) / 10)
         val gridHeight = height - bar
