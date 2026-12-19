@@ -39,5 +39,17 @@ func checkKeyLayout() {
         let small = layout.rows(4, in: 180)
         require(small[0].y >= -0.001 && small[3].y + small[3].height <= 180.001, "\(phone.name): rows fit a smaller space")
     }
+    // iPad and landscape keep the rows they had before #260, also at the heights iOS gives while turning.
+    for (layout, top, gap, bottom) in [(KeyLayout.standard, 8, 11, 0), (.landscape, 6, 6, 6)] as [(KeyLayout, CGFloat, CGFloat, CGFloat)] {
+        for space in [141, 182, 213, 239] as [CGFloat] {
+            let height = (space - top - bottom - 3 * gap) / 4
+            for (index, row) in layout.rows(4, in: space).enumerated() {
+                require(abs(row.y - top - CGFloat(index) * (height + gap)) < 0.001 && abs(row.height - height) < 0.001, "unmatched layout, \(space) high, row \(index + 1)")
+            }
+        }
+    }
+    require(KeyLayout.standard.height == 253 && KeyLayout.landscape.height == 218, "iPad and landscape heights")
+    // iPhone Duo's outer screen: short for its width, but no home button.
+    require(KeyLayout.portrait(screen: CGSize(width: 466, height: 678), iOS: 27) == KeyLayout.portrait(screen: CGSize(width: 440, height: 956), iOS: 27), "a folding iPhone has no home button")
     print("PASS: letter rows match Apple's on \(apple.count) iPhone and iOS pairs")
 }

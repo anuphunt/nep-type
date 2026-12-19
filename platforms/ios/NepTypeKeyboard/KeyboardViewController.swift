@@ -307,7 +307,10 @@ final class KeyboardViewController: UIInputViewController {
     private func currentLayout(width: CGFloat) -> KeyLayout {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return .standard }
         if width > 600 { return .landscape }
-        return .portrait(screen: UIScreen.main.bounds.size, iOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+        let screen = UIScreen.main.bounds.size
+        // On its side with Display Zoom, an iPhone can be under 600 wide. UIScreen does not turn with the keyboard.
+        if width > min(screen.width, screen.height) + 1 { return .standard }
+        return .portrait(screen: screen, iOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
     }
     private func use(_ layout: KeyLayout) {
         guard keyLayout != layout else { return }

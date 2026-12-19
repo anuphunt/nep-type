@@ -12,20 +12,23 @@ struct KeyLayout: Equatable {
     /// From the bottom of Apple's last row up from the bottom of this keyboard. Negative when
     /// Apple's row ends lower than iOS lets this keyboard draw; the last row is then shorter.
     var bottom: CGFloat
+    /// The rows share whatever height iOS gives, instead of keeping their size and place from the bottom.
+    var stretches = false
 
     /// The whole keyboard, with its four rows.
     var height: CGFloat { bar + underBar + bottom + 4 * key + 3 * gap }
 
     /// iPad.
-    static let standard = KeyLayout(key: 43, gap: 11, bottom: 0)
+    static let standard = KeyLayout(key: 43, gap: 11, bottom: 0, stretches: true)
     /// iPhone on its side; not yet matched to Apple's.
-    static let landscape = KeyLayout(bar: 36, underBar: 6, key: 38, gap: 6, bottom: 6)
+    static let landscape = KeyLayout(bar: 36, underBar: 6, key: 38, gap: 6, bottom: 6, stretches: true)
 
     /// Sizes not measured use the nearest group. iOS 25 and older use the iOS 26 numbers.
     static func portrait(screen: CGSize, iOS: Int) -> KeyLayout {
         let width = min(screen.width, screen.height), height = max(screen.width, screen.height)
-        // iPhones with a home button have no strip with the globe below the keyboard.
-        if height < 2 * width { return KeyLayout(key: 42, gap: 12, bottom: 4) }
+        // iPhones with a home button have no strip with the globe below the keyboard. They are narrow;
+        // a folding iPhone's screen is as short for its width, but has the strip.
+        if height < 2 * width, width < 400 { return KeyLayout(key: 42, gap: 12, bottom: 4) }
         let new = iOS >= 27
         if width >= 408 { return KeyLayout(key: 45, gap: 11, bottom: new ? 7 : 5) }
         if width < 382 { return KeyLayout(key: 45, gap: 11, bottom: new ? -3.5 : 3.5) }
@@ -35,6 +38,10 @@ struct KeyLayout: Equatable {
     /// The top and height of each row, first row first, in a key grid this tall.
     func rows(_ count: Int, in space: CGFloat) -> [(y: CGFloat, height: CGFloat)] {
         guard count > 0, space > 0 else { return Array(repeating: (0, 1), count: count) }
+        if stretches {
+            let height = max(1, (space - underBar - bottom - CGFloat(count - 1) * gap) / CGFloat(count))
+            return (0..<count).map { (underBar + CGFloat($0) * (height + gap), height) }
+        }
         // iOS can briefly give less room than asked for: shrink the rows to fit.
         let needed = bottom + CGFloat(count) * key + CGFloat(count - 1) * gap
         let scale = min(1, space / needed)
