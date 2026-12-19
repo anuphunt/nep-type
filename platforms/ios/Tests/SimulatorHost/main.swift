@@ -807,7 +807,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); write("ma")
         check("chip_shows_while_typing", chip()?.isHidden == false && chip()?.currentTitle == "ने" && chip()?.currentImage != nil && chip()?.isEnabled == true)
         chip()?.sendActions(for: .touchUpInside); textIs("chip_keeps_the_word", "म")
-        check("chip_switches_mode", mode()?.accessibilityValue == "English" && notice()?.currentTitle == "English" && notice()?.alpha == 1)
+        check("chip_switches_mode", mode()?.accessibilityValue == "English" && notice() == nil)
         let hostAutocorrection = keyboard.testAutocorrection; keyboard.testAutocorrection = .default
         clear(); write("teh"); check("chip_in_english", chip()?.isHidden == false && chip()?.currentTitle == "EN")
         keyboard.testAutocorrection = hostAutocorrection
@@ -845,9 +845,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("settings_show_mode", chosen("English"))
         // iOS sends a keyboard no touches where it draws nothing, so the space around the gear and ✕ must not be fully clear.
         check("keyboard_background_takes_touches", (keyboard.view.backgroundColor?.cgColor.alpha ?? 0) >= 0.01)
-        // Picking a mode goes straight back to the keys and names the new mode over them (#195).
+        // Picking a mode goes straight back to the keys without a popup over them (#195, #283).
         choose("All Nepali"); check("settings_change_mode", keyboard.settingsPanel == nil && !grid.isHidden && mode()?.accessibilityValue == "All Nepali")
-        check("settings_mode_notice", notice()?.currentTitle == "All Nepali" && notice()?.alpha == 1 && notice()?.isUserInteractionEnabled == false)
+        check("settings_no_mode_notice", notice() == nil)
         check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali)
         press("Keyboard settings"); check("settings_show_new_mode", chosen("All Nepali") && !chosen("English"))
         choose("Nepali + EN"); check("settings_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && keyboard.settingsPanel == nil)
@@ -855,6 +855,32 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("Close settings"); check("settings_close", keyboard.settingsPanel == nil && !grid.isHidden); textIs("settings_keep_text", "ab ")
         press("Keyboard settings"); keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("literal_field_closes_settings", keyboard.settingsPanel == nil)
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+
+        // A newer version noted by the app (#266): a dot on the gear and a first row in the settings.
+        for (version, other, newer) in [("0.1.10", "0.1.9", true), ("0.2.0", "0.2", false), ("0.1.5", "0.1.6", false), ("", "0.1.6", false), ("0.1.7b", "0.1.6", false), ("0.1.", "0.1", false)] {
+            check("newer_\(version)_than_\(other)", UpdateNotice.isNewer(version, than: other) == newer)
+        }
+        let noticeSuite = "app.neptype.simulatorhost.notice", noticeDefaults = UserDefaults(suiteName: noticeSuite)!
+        noticeDefaults.removePersistentDomain(forName: noticeSuite)
+        func updateDot() -> Bool { descendants(view).first { $0.accessibilityIdentifier == "keyboard-update-dot" }?.isHidden == false }
+        func updateRow() -> UIView? { keyboard.settingsPanel.flatMap { descendants($0).first { $0.accessibilityIdentifier == "keyboard-update" } } }
+        func appear(_ saved: String?, _ notice: UpdateNotice) { notice.save(saved); keyboard.testUpdateNotice = notice; keyboard.viewWillAppear(false) }
+        let notice = UpdateNotice(defaults: noticeDefaults, installed: "0.1.6"), gearWithDot = "Keyboard settings, update available"
+        clear(); size(393); appear("0.1.7", notice)
+        check("update_dot_and_name", updateDot() && find(gearWithDot) != nil && find("Keyboard settings") == nil)
+        capture("neptype-keyboard-update-dot.png")
+        press(gearWithDot); size(393); capture("neptype-keyboard-update-row.png")
+        check("update_row_text", updateRow().map { descendants($0).compactMap { ($0 as? UILabel)?.text } } == ["New version 0.1.7 available", "Open the NepType app to update."])
+        check("update_row_comes_first", (updateRow()?.superview as? UIStackView)?.arrangedSubviews.first === updateRow())
+        check("update_row_has_no_button", updateRow().map { row in !descendants(row).contains { $0 is UIControl } } == true)
+        check("update_row_fits_narrow", fits(320) && updateRow().map { rect($0).minX >= 0 && rect($0).maxX <= 320 } == true); size(393)
+        press("Close settings")
+        for (name, saved, source) in [("none", nil, notice), ("installed", "0.1.6", notice), ("unreadable", "0.1.7", UpdateNotice(defaults: nil, installed: "0.1.6"))] {
+            appear(saved, source)
+            check("no_update_dot_\(name)", !updateDot() && find("Keyboard settings") != nil)
+            press("Keyboard settings"); check("no_update_row_\(name)", keyboard.settingsPanel != nil && updateRow() == nil); press("Close settings")
+        }
+        noticeDefaults.removePersistentDomain(forName: noticeSuite); keyboard.testUpdateNotice = nil; size(380)
 
         // Key preview (#88): the enlarged letter above a pressed key follows the switch.
         clear(); size(393)

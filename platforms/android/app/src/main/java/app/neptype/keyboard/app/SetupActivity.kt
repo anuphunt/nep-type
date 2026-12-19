@@ -28,6 +28,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import app.neptype.keyboard.R
+import app.neptype.keyboard.ui.BalancedColumn
 import app.neptype.keyboard.ui.Graphite
 import app.neptype.keyboard.ui.MaxWidthFrame
 import app.neptype.keyboard.ui.SetupStyle
@@ -55,7 +56,9 @@ class SetupActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var setup: KeyboardSetup
     private lateinit var scroll: ScrollView
-    private lateinit var content: LinearLayout
+    private lateinit var content: BalancedColumn
+    /** How many views at the top of [content] are the page's heading. */
+    private var headingViews = 0
     private lateinit var footer: LinearLayout
     private lateinit var back: View
     private lateinit var forward: View
@@ -105,12 +108,13 @@ class SetupActivity : Activity() {
                     setMargins(dp(8), dp(6), dp(8), dp(4))
                 })
         })
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content = BalancedColumn(this)
         scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
+            isFillViewport = true // tells the page how much free space it has
             addView(FrameLayout(context).apply {
                 addView(MaxWidthFrame(context, dp(480)).apply { addView(content) },
-                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL).apply {
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL).apply {
                         setMargins(dp(20), dp(4), dp(20), dp(12))
                     })
             })
@@ -255,6 +259,7 @@ class SetupActivity : Activity() {
     private fun show(next: Stage) {
         if (next != Stage.PRACTICE) hideKeyboard()
         stage = next
+        content.body = null
         content.removeAllViews()
         footer.removeAllViews()
         practiceField = null
@@ -268,6 +273,8 @@ class SetupActivity : Activity() {
             Stage.REPORT -> showTip("Wrong word? Tell us", null, DemoScript.report)
             Stage.PRIVACY -> showPrivacy()
         }
+        // Page 2 shares the screen with the keyboard, so it stays at the top.
+        if (next != Stage.PRACTICE) content.body = content.getChildAt(headingViews)
         updateHeader()
         scroll.scrollTo(0, 0)
         (0 until content.childCount).map(content::getChildAt).firstOrNull { it.isAccessibilityHeading }
@@ -298,8 +305,9 @@ class SetupActivity : Activity() {
     private fun title(text: String) = label(text, 28f, Graphite.ink, Typeface.BOLD).apply { isAccessibilityHeading = true }
 
     private fun heading(text: String, detail: String? = null) {
-        add(title(text))
-        if (detail != null) add(label(detail, 17f))
+        add(title(text).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        if (detail != null) add(label(detail, 17f).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        headingViews = content.childCount
     }
 
     private fun later() = linkButton("Later") {
@@ -310,13 +318,13 @@ class SetupActivity : Activity() {
     private fun showInvite() {
         heading("Type Nepali in any app")
         if (setup.state == KeyboardSetup.State.NOT_ON) {
-            addSteps(20)
+            addSteps()
             addFooter(primaryButton("Open Settings") { goToSettings() })
             addFooter(later())
         } else {
             // Back from page 2, or an update on a phone where the keyboard is already on.
             addKeyboardIsOn()
-            addSteps(16)
+            addSteps()
             addFooter(primaryButton("Next") { goForward() })
             addFooterLinks(linkButton("Open Settings") { goToSettings() }, later())
         }
@@ -324,7 +332,7 @@ class SetupActivity : Activity() {
 
     private fun showNotSeen() {
         heading("NepType is still off", "Turn it on in Settings, then come back here.")
-        addSteps(16)
+        addSteps()
         val path = label("Open Settings, then System → Keyboard → On-screen keyboard (some phones: Languages & input), and turn on NepType.", 16f, Graphite.ink)
         path.visibility = if (showsLongPath) View.VISIBLE else View.GONE
         add(path)
@@ -341,7 +349,7 @@ class SetupActivity : Activity() {
         addFooter(later())
     }
 
-    private fun checkLine(text: String): View {
+    private fun checkLine(text: String): LinearLayout {
         val check = ImageView(this).apply {
             setImageResource(R.drawable.ic_check_circle)
             imageTintList = ColorStateList.valueOf(SetupStyle.success)
@@ -350,7 +358,10 @@ class SetupActivity : Activity() {
         return horizontal(dp(8), check, label(text, 16f, SetupStyle.success))
     }
 
-    private fun addKeyboardIsOn() = add(checkLine("Keyboard is on"), 12)
+    private fun addKeyboardIsOn() {
+        add(checkLine("Keyboard is on").apply { gravity = Gravity.CENTER }, 12)
+        headingViews = content.childCount
+    }
 
     /**
      * Page 2. Until NepType is the keyboard in use, step 2 is dimmed: anything typed
@@ -461,7 +472,7 @@ class SetupActivity : Activity() {
             setImageResource(R.drawable.ic_shield_lock)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        content.addView(shield, LinearLayout.LayoutParams(dp(116), dp(132)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(30) })
+        content.addView(shield, LinearLayout.LayoutParams(dp(116), dp(132)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         add(label("Words you type never leave your device.", 22f, Graphite.ink).apply { typeface = semibold(); gravity = Gravity.CENTER }, 20)
         listOf(Triple(R.drawable.ic_gift, "Free", "No account, no sign-up"),
             Triple(R.drawable.ic_code, "Open source", "Anyone can read the code on GitHub"),
@@ -489,8 +500,8 @@ class SetupActivity : Activity() {
     }
 
     /** Android shows its own note after the switch, for every keyboard. */
-    private fun addSteps(spacingAfterHeading: Int) {
-        addStep(1, "Turn on NepType", SetupPicture.toggle(this), spacingAfterHeading)
+    private fun addSteps() {
+        addStep(1, "Turn on NepType", SetupPicture.toggle(this), 16)
         addStep(2, "Tap OK", SetupPicture.dialog(this), 22)
     }
 

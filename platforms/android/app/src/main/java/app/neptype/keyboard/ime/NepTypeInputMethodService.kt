@@ -27,6 +27,7 @@ import app.neptype.keyboard.app.MainActivity
 import app.neptype.keyboard.core.EnglishWord
 import app.neptype.keyboard.core.InputSession
 import app.neptype.keyboard.core.KeyboardDays
+import app.neptype.keyboard.core.UpdateNotice
 import app.neptype.keyboard.core.TouchedWord
 import app.neptype.keyboard.core.Transliterator
 import app.neptype.keyboard.core.TypingLanguage
@@ -57,6 +58,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var keyboardDays: KeyboardDays
+    private lateinit var updateNotice: UpdateNotice
     private val handler = Handler(Looper.getMainLooper())
 
     // Typing state
@@ -197,6 +199,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         KeyTaps.load(this)
         KeyPreview.load(this)
         keyboardDays = KeyboardDays(this)
+        updateNotice = UpdateNotice(this)
         savedSpellings += readMap(SPELLINGS)
         pendingSpellings += readMap(PENDING_SPELLINGS)
         session.setLanguage(savedLanguage)
@@ -365,6 +368,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         page = Page.LETTERS
         if (!restarting) session.setLanguage(savedLanguage)
         refreshPasteOffer()
+        keyboard?.updateAvailable = updateNotice.isActive
         updateKeyboard()
     }
 
@@ -637,7 +641,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (settingsPanel != null || literalField || session.isComposing) return
         hideAllSuggestions()
         view.cancelTouches()
-        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, ::nepaliDigits, object : SettingsPanel.Listener {
+        view.updateAvailable = updateNotice.isActive
+        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, view.updateAvailable, ::nepaliDigits, object : SettingsPanel.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
             override fun onLanguage(language: TypingLanguage) { setLanguage(language); hideSettings() }
             override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
@@ -1630,8 +1635,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (mode != TypingLanguage.ENGLISH) prefs.edit().putString(NEPALI_MODE, mode.raw).apply()
         chooseLanguage(mode)
         updateKeyboard()
-        // The letter keys look the same in every mode, so name the new one over them for a moment.
-        keyboard?.showModeNotice(modeName(mode))
         announce(modeName(mode))
     }
 

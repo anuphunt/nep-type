@@ -7,7 +7,7 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "Updated December 14, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
+          "Updated December 18, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
         ],
         [
           "Your typing",
@@ -40,6 +40,10 @@ export const legalPages = {
         [
           "",
           "App events exclude typed input and output, suggested words, clipboard contents, text lengths, surrounding text, the names of apps you type in and URLs. Session recording, automatic input capture and location enrichment are disabled. Turning analytics off stops new collection; a request already in progress may finish. Previously queued events may be sent if you turn analytics on again."
+        ],
+        [
+          "Checking for a new version",
+          "The phone apps check whether the app store has a newer version of NepType, so they can tell you about it. This happens when you open the app and does not depend on the analytics setting. The iPhone and iPad app asks Apple’s public lookup service, and after an answer it waits a day before asking again. NepType adds only its own public app ID, never typed text or anything that identifies you. As with any web request, Apple receives your IP address and standard connection details, such as the app and system version and your language. On Android, Google Play does the check and NepType makes no version request of its own. The keyboards never contact an app store. They only read a note the app leaves on your device."
         ],
         [
           "The Mac and Windows apps",
@@ -106,7 +110,7 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "अद्यावधिक: १४ डिसेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
+          "अद्यावधिक: १८ डिसेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
         ],
         [
           "तपाईंको लेखाइ",
@@ -139,6 +143,10 @@ export const legalPages = {
         [
           "",
           "एपका घटनामा लेखेको वा तयार पाठ, सुझावका शब्द, क्लिपबोर्ड, पाठको लम्बाइ, वरिपरिको पाठ, लेखिरहेको एपको नाम र URL समावेश हुँदैनन्। सेसन रेकर्डिङ, स्वचालित इनपुट सङ्कलन र स्थानसम्बन्धी जानकारी थप्ने सुविधा बन्द छन्। एनालिटिक्स बन्द गर्दा नयाँ सङ्कलन रोकिन्छ, तर पठाउन थालिसकेको अनुरोध पूरा हुन सक्छ। फेरि सक्रिय गर्दा पहिले लाममा रहेका घटना पठाइन सक्छन्।"
+        ],
+        [
+          "नयाँ संस्करण आएको छ कि भनेर हेर्ने",
+          "फोनका एपले एप स्टोरमा NepType को नयाँ संस्करण आएको छ कि छैन भनेर हेर्छन्, ताकि तपाईंलाई जानकारी दिन सकियोस्। यो एप खोल्दा हुन्छ र एनालिटिक्सको सेटिङमा भर पर्दैन। iPhone र iPad को एपले Apple को सार्वजनिक सेवालाई सोध्छ र जवाफ पाएपछि एक दिनसम्म फेरि सोध्दैन। NepType ले एपको सार्वजनिक परिचायक मात्र पठाउँछ। लेखेको पाठ वा तपाईंलाई चिनाउने कुनै कुरा पठाउँदैन। अन्य वेब अनुरोधमा जस्तै Apple ले तपाईंको IP ठेगाना र एप तथा सिस्टमको संस्करण र भाषाजस्ता सामान्य जडान विवरण पाउँछ। Android मा यो काम Google Play ले गर्छ र NepType आफैँले संस्करणबारे कुनै अनुरोध पठाउँदैन। किबोर्डले एप स्टोरलाई कहिल्यै सम्पर्क गर्दैन। एपले उपकरणमा राखेको टिपोट मात्र पढ्छ।"
         ],
         [
           "Mac र Windows एप",

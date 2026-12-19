@@ -20,6 +20,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import app.neptype.keyboard.ui.KeyboardColors
+import app.neptype.keyboard.ui.SetupStyle
 import app.neptype.keyboard.ui.dpf
 import kotlin.math.abs
 import kotlin.math.max
@@ -147,6 +148,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
     var keysHidden = false; set(value) { if (field != value) { field = value; if (value) cancelTouches(); invalidate() } }
     var barHidden = false; set(value) { if (field != value) { field = value; invalidate() } }
+    /** The app noted a newer version: the gear gets a dot. */
+    var updateAvailable = false
+        set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
     /** The last copy, shortened, or the mask for a sensitive clip. Null hides the paste chip (#208). */
     var pastePreview: String? = null
         set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
@@ -250,16 +254,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     fun refreshKeys() { invalidate() }
 
-    /** The mode's name over the keys for a second after a switch. It is only drawn, so taps go to the keys. */
-    private var modeNotice: String? = null
-    private val hideNotice = Runnable { modeNotice = null; invalidate() }
-    fun showModeNotice(name: String) {
-        modeNotice = name
-        handler.removeCallbacks(hideNotice)
-        handler.postDelayed(hideNotice, 1000)
-        invalidate()
-    }
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val metrics = resources.displayMetrics
@@ -351,7 +345,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (!keysHidden) {
             for (key in keys) drawKey(canvas, key)
             if (KeyPreview.enabled && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
-            modeNotice?.let { drawModeNotice(canvas, it) }
         }
     }
 
@@ -372,6 +365,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 val x = left + textWidth + gap
                 IconPainter.draw(canvas, Icon.SWAP, RectF(x, 0f, x + arrows, barHeight), arrows, colors.secondaryText)
                 IconPainter.draw(canvas, Icon.GEAR, settingsRect, context.dpf(22f), colors.secondaryText)
+                if (updateAvailable) {
+                    fill.color = SetupStyle.blue
+                    canvas.drawCircle(settingsRect.centerX() + context.dpf(10f), settingsRect.centerY() - context.dpf(9f), context.dpf(4f), fill)
+                }
             }
             drawPasteChip(canvas)
         } else {
@@ -431,23 +428,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             val fm = chipText.fontMetrics
             canvas.drawText(label, side + pad + icon + gap, pasteRect.centerY() - (fm.ascent + fm.descent) / 2, chipText)
         }
-    }
-
-    /** A pill with the mode's name, centred over the middle letter row. */
-    private fun drawModeNotice(canvas: Canvas, name: String) {
-        text.textSize = context.dpf(17f)
-        text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        val w = text.measureText(name) + context.dpf(40f)
-        val h = context.dpf(44f)
-        val cy = barHeight + (height - barHeight) / 2 - context.dpf(24f)
-        val r = RectF(width / 2f - w / 2, cy - h / 2, width / 2f + w / 2, cy + h / 2)
-        fill.color = colors.popup
-        fill.setShadowLayer(context.dpf(6f), 0f, context.dpf(1f), 0x40000000)
-        canvas.drawRoundRect(r, h / 2, h / 2, fill)
-        fill.clearShadowLayer()
-        text.color = colors.text
-        canvas.drawText(name, r.centerX(), baseline(r), text)
-        text.typeface = Typeface.DEFAULT
     }
 
     /** EN ⇄, ने+EN ⇄ or ने ⇄, then a divider before the suggestions. */
@@ -879,7 +859,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 list += Node.Bar(RectF(emojiTarget), "Replace with emoji $value") { listener?.onEmojiSuggestion(value) }
             }
             if (moreVisible) list += Node.Bar(RectF(moreRect), moreDescription) { listener?.onMoreTap() }
-            if (controlsVisible) list += Node.Bar(RectF(settingsRect), "Keyboard settings") { listener?.onSettingsTap() }
+            if (controlsVisible) list += Node.Bar(RectF(settingsRect), if (updateAvailable) "Keyboard settings, update available" else "Keyboard settings") { listener?.onSettingsTap() }
         }
         if (!keysHidden) keys.forEach { list += Node.KeyNode(it) }
         return list

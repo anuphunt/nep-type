@@ -71,6 +71,8 @@ android {
 dependencies {
     // Google Play's rating card. See THIRD_PARTY_NOTICES.md.
     implementation 'com.google.android.play:review:2.0.2'
+    // Google Play's in-app updates. See THIRD_PARTY_NOTICES.md.
+    implementation 'com.google.android.play:app-update:2.1.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
 }
