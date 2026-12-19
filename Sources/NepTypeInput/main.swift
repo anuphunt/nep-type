@@ -698,12 +698,14 @@ class NepTypeInputController: IMKInputController {
     override func menu() -> NSMenu! {
         let menu = NSMenu(title: "NepType")
         menu.autoenablesItems = false
+        // Read only the converted state: a menu redraw must not consume a pending lookup.
+        let state = convertedSession
         let nepali = NSMenuItem(title: "Nepali + EN", action: #selector(selectNepali(_:)), keyEquivalent: "")
-        nepali.state = session.language == .nepali ? .on : .off
+        nepali.state = state.language == .nepali ? .on : .off
         let english = NSMenuItem(title: "English", action: #selector(selectEnglish(_:)), keyEquivalent: "")
-        english.state = session.language == .english ? .on : .off
+        english.state = state.language == .english ? .on : .off
         let allNepali = NSMenuItem(title: "All Nepali", action: #selector(selectAllNepali(_:)), keyEquivalent: "")
-        allNepali.state = session.language == .allNepali ? .on : .off
+        allNepali.state = state.language == .allNepali ? .on : .off
         nepali.isEnabled = !activationBlocked
         english.isEnabled = !activationBlocked
         allNepali.isEnabled = !activationBlocked
@@ -718,8 +720,8 @@ class NepTypeInputController: IMKInputController {
         menu.addItem(.separator())
         let digits = NSMenuItem(title: "Nepali digits (१२३)", action: #selector(toggleNepaliDigits(_:)), keyEquivalent: "")
         digits.target = self
-        digits.state = NepaliDigitsPreference.shared.enabled(in: session.language) ? .on : .off
-        digits.isEnabled = session.language == .allNepali
+        digits.state = NepaliDigitsPreference.shared.enabled(in: state.language) ? .on : .off
+        digits.isEnabled = state.language == .allNepali
         menu.addItem(digits)
         let remember = NSMenuItem(title: "Remember my language for each app", action: #selector(toggleModePersistence(_:)), keyEquivalent: "")
         remember.target = self
@@ -753,7 +755,16 @@ class NepTypeInputController: IMKInputController {
     }
 
     /// Opens the form in the browser. Nothing is sent until Send is pressed there.
-    @objc func reportWrongWord(_ sender: Any?) { wordToReport().open(language: session.language) }
+    @objc func reportWrongWord(_ sender: Any?) {
+        let report = wordToReport()
+        if activationBlocked {
+            report.open(language: convertedSession.language)
+            return
+        }
+        let language = session.language
+        if session.isComposing { showPanel() }
+        report.open(language: language)
+    }
 
     // Exercised only by --mode-menu-check. No page is opened.
     func checkReport() -> Bool {
@@ -781,8 +792,8 @@ class NepTypeInputController: IMKInputController {
     // Only an explicit user action copies a retained token. Do not put the
     // token itself in the menu, which could expose it to an observer.
     private func retainedOriginalForRecovery() -> String? {
-        guard activationBlocked, session.isComposing else { return nil }
-        return session.roman
+        guard activationBlocked, isComposing else { return nil }
+        return convertedSession.roman + pending.letters
     }
 
     @objc func copyRetainedOriginal(_ sender: Any?) {
@@ -839,15 +850,15 @@ class NepTypeInputController: IMKInputController {
     }
 
     private func changeLanguage(_ language: TypingLanguage, command: Any?) {
-        guard !activationBlocked, session.language != language else { return }
+        guard !activationBlocked, convertedSession.language != language else { return }
         let info = command as? [AnyHashable: Any]
         let currentClient = info?[kIMKCommandClientName] as? IMKTextInput
-        if session.isComposing {
+        if isComposing {
             // IMK passes the current client in the command dictionary. If it
             // is absent, do not discard or rewrite an uncommitted word.
             guard let currentClient else { return }
             commitOriginal(currentClient)
-            guard !session.isComposing else { return }
+            guard !isComposing else { return }
         }
         session.setLanguage(language)
         stop = nil
@@ -901,6 +912,29 @@ class NepTypeInputController: IMKInputController {
         NepaliModePreference.shared.mode = .nepali
         activateServer(probe)
         return fresh && session.language == .nepali && probe.inserted.isEmpty
+    }
+
+    /// Read-only menu/candidates callbacks must not consume an in-flight lookup.
+    func checkPendingReadCallbacks() -> Bool {
+        session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
+        pending.delay = 0.2
+        defer { pending.delay = 0 }
+        let document = DocumentProbe("", caret: 0)
+        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                   windowNumber: 0, context: nil, characters: "a", charactersIgnoringModifiers: "a",
+                                   isARepeat: false, keyCode: 0)!
+        guard handle(key, client: document), pending.letters == "a" else { return false }
+        let menuSafe = menu() != nil && pending.letters == "a"
+        let rows = candidates(document) as? [String]
+        let candidatesSafe = pending.letters == "a" && rows == ["a  │"]
+        let deadline = Date().addingTimeInterval(1.5)
+        while !pending.isEmpty && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        let settled = pending.isEmpty && convertedSession.roman == "a"
+        _ = session.cancel()
+        compositionOwner.clear()
+        return menuSafe && candidatesSafe && settled
     }
 
     func checkAllNepaliComposition() -> Bool {
@@ -1170,8 +1204,9 @@ class NepTypeInputController: IMKInputController {
 
     /// Saves the opposite of what the menu shows. Only All Nepali offers the choice.
     @objc func toggleNepaliDigits(_ command: Any?) {
-        guard session.language == .allNepali else { return }
-        NepaliDigitsPreference.shared.saved = !NepaliDigitsPreference.shared.enabled(in: session.language)
+        let language = convertedSession.language
+        guard language == .allNepali else { return }
+        NepaliDigitsPreference.shared.saved = !NepaliDigitsPreference.shared.enabled(in: language)
     }
 
     @objc func selectNepali(_ command: Any?) { changeLanguage(.nepali, command: command) }
@@ -1217,8 +1252,22 @@ class NepTypeInputController: IMKInputController {
     }
 
     override func candidates(_ sender: Any!) -> [Any]! {
-        guard !activationBlocked, session.isComposing else { return [] }
-        return SharedPanel.row(visibleCandidates(), letters: session.roman, expanded: showsAllCandidates)
+        guard !activationBlocked, isComposing else { return [] }
+        if !pending.isEmpty {
+            // Never consume a pending lookup from this read-only callback and
+            // never pair new letters with the previous word's suggestions.
+            let letters = convertedSession.roman + pending.letters
+            return SharedPanel.row([], letters: letters, expanded: false)
+        }
+        let state = session
+        return SharedPanel.row(visibleCandidates(for: state), letters: state.roman, expanded: showsAllCandidates)
+    }
+
+    /// Read-only candidate list for one session snapshot.
+    private func visibleCandidates(for state: InputSession) -> [String] {
+        var values = state.candidates
+        if let value = joined?.value, !value.isEmpty { values.insert(value, at: min(1, values.count)) }
+        return visibleCandidateList(values, original: state.roman, all: showsAllCandidates)
     }
 
     override func candidateSelected(_ candidateString: NSAttributedString!) {
@@ -1336,6 +1385,11 @@ class NepTypeInputController: IMKInputController {
         if !isModifierKey { newWordAfterReturn = nil }
         if let client = sender as? IMKTextInput, keyAfterStop(event, in: client) { return true }
         let mods = event.modifierFlags.intersection([.command, .control, .option])
+        let nonTypingKeys: Set<UInt16> = [36, 48, 49, 53, 76, 115, 116, 119, 121, 123, 124, 125, 126]
+        let isPrintable = event.characters?.unicodeScalars.contains { $0.value >= 0x20 && $0.value != 0x7f } ?? false
+        if mods.isEmpty && (event.keyCode == 51 || (isPrintable && !nonTypingKeys.contains(event.keyCode))) {
+            MainActor.assumeIsolated { ShortcutHints.noteKeypress() }
+        }
         // An explicit language toggle is handled before passing shortcuts to the host.
         // Commit first: changing language must never silently discard marked text.
         // Option-Z: English on/off. Option-Shift-Z: Nepali + EN / All Nepali (kept for every app).
@@ -1504,6 +1558,8 @@ let application = NSApplication.shared
 let server = IMKServer(name: "NepTypeInput_Connection", bundleIdentifier: Bundle.main.bundleIdentifier!)
 if CommandLine.arguments.contains("--mode-menu-check") {
     guard let server else { fputs("IMKServer unavailable\n", stderr); exit(1) }
+    ShortcutHints.animationsEnabled = false
+    ShortcutHints.idleRevealEnabled = false
     // The saved mode goes to a throwaway preferences suite, never the person's own.
     let modeSuite = "local.neptype.test.mode." + UUID().uuidString
     guard let modeDefaults = UserDefaults(suiteName: modeSuite) else { exit(2) }
@@ -1575,6 +1631,7 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     let invalidEventSafe = controller.checkInvalidEventSender()
     let contextSafe = controller.checkContextBoundary()
     let candidateSafe = controller.checkCandidateNavigationAndRecovery()
+    let pendingReadSafe = controller.checkPendingReadCallbacks()
     let allCompositionSafe = controller.checkAllNepaliComposition()
     let correctionSafe = controller.checkWordCorrection()
     let fastSafe = controller.checkFastTyping()
@@ -1598,6 +1655,12 @@ if CommandLine.arguments.contains("--mode-menu-check") {
         && ShortcutHints.badgeText(hidden: 4) == "+4"
         && ShortcutHints.badgeText(hidden: 0).isEmpty
         && ShortcutHints.badgeText(hidden: -2).isEmpty
+        && ShortcutHints.typingTarget(for: 0.15) == 1
+        && ShortcutHints.typingTarget(for: 0.95) == 0
+        && abs(ShortcutHints.typingTarget(for: 0.525) - 0.5) < 0.0001
+        && abs(ShortcutHints.nextPressure(0, gap: 0.15) - 0.7) < 0.0001
+        && ShortcutHints.nextPressure(0.8, gap: 1.0) == 0
+        && abs(ShortcutHints.nextPressure(0.3, gap: 0.525) - 0.44) < 0.0001
         && stopRows == [
             ShortcutHintRow(keys: ["Tab"], text: "Swap । and ."),
             ShortcutHintRow(keys: ["Esc"], text: "Close"),
@@ -1660,13 +1723,14 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     print("Fast typing: \(fastSafe)")
     print("Report a wrong word: \(reportSafe)")
     print("Nepali digits: \(digitsSafe)")
+    print("Pending read callbacks: \(pendingReadSafe)")
     print("Shortcut hints: frame=\(hintFrameSafe) content=\(hintsContentSafe) icon=\(iconSafe) placement=\(buttonPlacementSafe) hint=\(hintPlacementSafe)")
     print("Saved Nepali mode: all-nepali-kept=\(allKept) english-leaves-saved=\(englishLeavesSaved) names=\(names) shortcuts=\(modeSwitch) non-client-ignored=\(shortcutsSafe)")
     print("Mode menu: initial=\(nepaliInitially) english=\(englishSelected) all-nepali=\(allSelected) all-composition=\(allCompositionSafe) restored=\(nepaliRestored) missing-client-preserves=\(preserved) isolated=\(isolated) bounded=\(bounded) activation-blocked=\(activationSafe) deactivation-preserves=\(deactivationSafe) owner-guard=\(ownerSafe) invalid-event-preserves=\(invalidEventSafe) context-boundary=\(contextSafe) candidate-navigation-recovery=\(candidateSafe) persistence=\(persistenceSafe)")
     modeDefaults.removePersistentDomain(forName: modeSuite)
     try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Preferences/\(modeSuite).plist"))
-    exit(returnSafe && correctionSafe && fastSafe && reportSafe && digitsSafe && hintsSafe && hintFrameSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
+    exit(returnSafe && correctionSafe && fastSafe && reportSafe && digitsSafe && hintsSafe && hintFrameSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && pendingReadSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
 }
 if CommandLine.arguments.contains("--server-check") {
     print(server == nil ? "IMKServer unavailable" : "IMKServer created")
