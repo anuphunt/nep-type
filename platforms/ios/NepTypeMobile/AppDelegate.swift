@@ -784,12 +784,16 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         guard openPrompts else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.offerOpenPrompt() }
     }
-    /// At most one prompt per open: the pages on using the keyboard for someone who
-    /// turned it on after leaving the guide, then finishing setup, then the one-time question.
+    /// At most one prompt per open: the guide for someone whose keyboard was turned on
+    /// while it was closed, then finishing setup, then the one-time question.
     private func offerOpenPrompt() {
         guard view.window != nil, presentedViewController == nil else { return }
-        if keyboardSetup.claimTips() {
-            presentKeyboardSetup(start: .modes)
+        let interrupted = keyboardSetup.claimInterruptedTrip()
+        if interrupted { AppAnalytics.shared.capture(.setupKeyboardSeen) }
+        let unfinished = keyboardSetup.state != .done || !keyboardSetup.tipsSeen
+        // Opens where setup stands: practice until Nepali was typed, then the usage pages.
+        if keyboardSetup.claimTips() || (interrupted && unfinished) {
+            presentKeyboardSetup(start: nil)
         } else if keyboardSetup.claimResumeOffer() {
             showResumeOffer()
         } else if keyboardSetup.claimSurvey() {
