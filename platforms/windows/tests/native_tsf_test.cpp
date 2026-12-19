@@ -309,7 +309,7 @@ static int run(int argc,wchar_t** argv) {
     };
     // Letters go in at once; their suggestions are worked out off this thread and the window
     // follows. Typed with no pause, so the lookups run behind the keys.
-    auto choices_window=[] { return FindWindowW(L"STATIC",L"NepType keyboard choices"); };
+    auto choices_window=[] { return FindWindowW(L"NepTypeCandidateBox",L"NepType keyboard choices"); };
     for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
     CHECK(store.text==L"ghar");
     bool appeared=false;
