@@ -8,7 +8,32 @@ public struct RenderedText: Sendable { public let text: String; public let words
 public struct FullStop: Equatable, Sendable { public let mark: String; public let replacesSpace: Bool }
 public struct ContextChoice: Equatable, Sendable { public let token: WordToken; public let preferred: String; public let uncertain: Bool }
 /// English mode: the word right before the caret and up to three words to replace it with, best first.
-public struct EnglishWord: Equatable, Sendable { public let word: String; public let suggestions: [String] }
+/// `correction` is the single replacement safe to apply automatically at a word boundary, or nil.
+public struct EnglishWord: Equatable, Sendable {
+    public let word: String
+    public let suggestions: [String]
+    public let correction: String?
+    public init(word: String, suggestions: [String], correction: String? = nil) {
+        self.word = word
+        self.suggestions = suggestions
+        self.correction = correction
+    }
+}
+
+/// Backtick parity for the current line, tracked by the engine across keyboard edits.
+public struct LineState: Equatable, Sendable {
+    public let startKnown: Bool
+    public let inside: Bool
+    public init(startKnown: Bool = true, inside: Bool = false) {
+        self.startKnown = startKnown
+        self.inside = inside
+    }
+    var json: [String: Any] { ["startKnown": startKnown, "inside": inside] }
+    init(json value: [String: Any]) {
+        startKnown = value["startKnown"] as? Bool ?? true
+        inside = value["inside"] as? Bool ?? false
+    }
+}
 
 /// Swift value/type adapter only. Every language decision is made by Rust.
 public struct Transliterator: Sendable {
@@ -25,8 +50,41 @@ public struct Transliterator: Sendable {
     /// The flag, animal or greeting `word`, the word to be written, names; nil for none.
     public func emoji(for word: String) -> String? { call("emoji",word) as? String }
     /// The word that ends at the caret and English words for it; nil inside a word, a link, an email address or code.
+    /// Legacy callers use English mode (1).
     public func englishSuggestions(before: String, after: String) -> EnglishWord? {
-        (RustEngine.query(["op":"englishSuggestions","before":before,"after":after]) as? [String:Any]).map { EnglishWord(word:$0["word"] as! String,suggestions:$0["suggestions"] as! [String]) }
+        englishSuggestions(before: before, after: after, mode: .english)
+    }
+    /// English suggestions and an optional automatic correction for `mode`
+    /// (0 Nepali + EN, 1 English, 2 All Nepali), with clipping and tracked line parity.
+    public func englishSuggestions(before: String, after: String, mode: TypingLanguage, clippedBefore: Bool = false, lineState: LineState? = nil) -> EnglishWord? {
+        var request: [String: Any] = [
+            "op": "englishSuggestions", "before": before, "after": after,
+            "mode": RustEngine.mode(mode), "clippedBefore": clippedBefore
+        ]
+        if let lineState { request["lineState"] = lineState.json }
+        guard let value = RustEngine.query(request) as? [String: Any] else { return nil }
+        return EnglishWord(word: value["word"] as! String,
+                           suggestions: value["suggestions"] as! [String],
+                           correction: value["correction"] as? String)
+    }
+    /// Seeds line parity from the available context; a clipped line start seeds from visible backticks.
+    public func seedLineState(before: String, clippedBefore: Bool) -> LineState {
+        let value = RustEngine.query(["op": "lineState", "action": "seed", "before": before, "clippedBefore": clippedBefore]) as! [String: Any]
+        return LineState(json: value)
+    }
+    /// Updates tracked line parity after committed or composed characters.
+    public func lineState(_ state: LineState, appending text: String) -> LineState {
+        let value = RustEngine.query(["op": "lineState", "action": "append", "state": state.json, "text": text]) as! [String: Any]
+        return LineState(json: value)
+    }
+    /// Updates tracked line parity after deleting a character.
+    public func lineState(_ state: LineState, backspace removed: Character?) -> LineState {
+        let value = RustEngine.query(["op": "lineState", "action": "backspace", "state": state.json, "removed": removed.map(String.init) ?? ""]) as! [String: Any]
+        return LineState(json: value)
+    }
+    /// Resets line parity to a fresh field.
+    public func resetLineState() -> LineState {
+        LineState(json: RustEngine.query(["op": "lineState", "action": "reset"]) as! [String: Any])
     }
     public func experimentalCandidates(for input: String) -> [String] { call("experimental",input) as! [String] }
     public func dictionaryCandidates(for input: String) -> [String] { call("dictionaryCandidates",input) as! [String] }

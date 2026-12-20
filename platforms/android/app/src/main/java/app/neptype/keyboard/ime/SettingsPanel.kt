@@ -40,6 +40,7 @@ class SettingsPanel(
     barHeight: Int,
     private var language: TypingLanguage,
     private val numberRowOn: Boolean,
+    private val autoCorrectEnglishOn: Boolean,
     /** Nepali digits for a typing mode: the saved choice, or that mode's default. */
     private val nepaliDigitsOn: (TypingLanguage) -> Boolean,
     private val listener: Listener
@@ -47,6 +48,7 @@ class SettingsPanel(
     interface Listener {
         fun onLanguage(language: TypingLanguage)
         fun onNumberRow(on: Boolean)
+        fun onAutoCorrectEnglish(on: Boolean)
         fun onDevanagariDigits(on: Boolean)
         fun onSwitchKeyboard()
         fun onOpenApp()
@@ -149,6 +151,8 @@ class SettingsPanel(
         addView(switch("Key preview", KeyPreview.enabled) { KeyPreview.set(context, it) })
         addView(divider())
         addView(switch("Number row", numberRowOn) { listener.onNumberRow(it) })
+        addView(divider())
+        addView(switch("Auto-correct English", autoCorrectEnglishOn) { listener.onAutoCorrectEnglish(it) })
         addView(divider())
         addView(switch("Nepali digits (१२३)", nepaliDigitsOn(language)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it; showDigits() })
         addView(divider())
