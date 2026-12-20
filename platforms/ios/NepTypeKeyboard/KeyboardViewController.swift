@@ -617,6 +617,7 @@ final class KeyboardViewController: UIInputViewController {
         grid.onCursorMove = { [weak self] in self?.queueCursor(letters: $0, lines: $1) }
         grid.onCursorEnd = { [weak self] in self?.endCursor() }
         grid.letterContext = { [weak self] in self?.letterContext }
+        grid.letterModel = { [weak self] in KeyLetterModel.forLanguage(self?.convertedSession.language ?? .nepali) }
         pages = [
             .letters: buildRows(.letters, ["qwertyuiop", "asdfghjkl", "zxcvbnm"]),
             .symbols: buildRows(.symbols, ["1234567890", "-/:;()$&@\"", ".,?!'"]),
@@ -2342,6 +2343,8 @@ private final class KeyGridView: UIView {
     private var rows: [[NativeKeyButton]] = []
     /// Asked on each tap; see KeyboardViewController.letterContext.
     var letterContext: () -> Substring? = { nil }
+    /// Asked on each tap: the letter table of the typing mode.
+    var letterModel: () -> KeyLetterModel = { .nepali }
     private var targets: [NativeKeyButton] = []
     private var targetKeys: [KeyDecoder.Key] = []
     private var active: [UITouch: NativeKeyButton] = [:]
@@ -2409,7 +2412,7 @@ private final class KeyGridView: UIView {
 
     private func intendedKey(at point: CGPoint) -> NativeKeyButton? {
         if targets.isEmpty { layoutIfNeeded() }
-        return KeyDecoder.choose(point, keys: targetKeys, context: letterContext()).map { targets[$0] }
+        return KeyDecoder.choose(point, keys: targetKeys, context: letterContext(), model: letterModel()).map { targets[$0] }
     }
 
     private func nearestKey(to point: CGPoint) -> NativeKeyButton? {

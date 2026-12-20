@@ -235,7 +235,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         colors = palette
         dark = isDark
         buildKeys()
-        val view = KeyboardView(this, KeyDecoder(KeyLetterModel.load(this), dpf(3f)))
+        val view = KeyboardView(this, KeyDecoder(dpf(3f)))
         view.listener = this
         view.colors = palette
         keyboard = view
@@ -1677,6 +1677,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (session.isComposing) return session.romanBeforeCaret
         return before(24).takeLastWhile { it.code < 128 && it.isLetter() }
     }
+
+    /** Never waits for a conversion: a letter never changes the mode. */
+    override fun letterModel(): KeyLetterModel = KeyLetterModel.load(this).forLanguage(convertedSession.language)
 
     // MARK: - Cursor (hold Space and slide)
 
