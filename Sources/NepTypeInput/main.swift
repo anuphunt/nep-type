@@ -324,6 +324,7 @@ final class DocumentProbe: NSObject, IMKTextInput {
     var ignoresReplacement = false
     var staleMarkedRange = false
     var lengthExcludesMarkedText = false
+    var hidesText = false
     private var staleMarked = NSRange(location: NSNotFound, length: 0)
     init(_ value: String, caret: Int) { text = NSMutableString(string: value); self.caret = NSRange(location: caret, length: 0) }
     private func put(_ string: Any!, _ range: NSRange) -> NSRange {
@@ -349,7 +350,7 @@ final class DocumentProbe: NSObject, IMKTextInput {
     func selectedRange() -> NSRange { caret }
     func markedRange() -> NSRange { staleMarkedRange ? staleMarked : marked }
     func attributedSubstring(from range: NSRange) -> NSAttributedString! {
-        guard NSMaxRange(range) <= text.length else { return nil }
+        guard !hidesText, NSMaxRange(range) <= text.length else { return nil }
         return NSAttributedString(string: text.substring(with: range))
     }
     func length() -> Int {
@@ -560,17 +561,39 @@ class NepTypeInputController: IMKInputController {
         guard let before = client.attributedSubstring(from: NSRange(location: start, length: caret.location - start))?.string,
               before.utf16.count == caret.location - start,
               let mark = Transliterator().fullStop(after: before, language: session.language) else { return false }
+        let space = mark.replacesSpace ? String(before.suffix(1)) : "" // a no-break space in web editors
         if mark.replacesSpace {
-            guard replace(" ", at: caret.location - 1, with: mark.mark, in: client) else { return false }
+            guard replace(space, at: caret.location - 1, with: mark.mark, in: client) else { return false }
         } else {
             client.insertText(mark.mark, replacementRange: replacement)
         }
         let marks = Transliterator().fullStopChoices(after: String(before.dropLast(mark.replacesSpace ? 1 : 0)) + mark.mark, language: session.language)
         // The sentence ends here, unless this is a short form.
         if mark.mark != "." { session.reset() }
-        stop = Stop(marks: marks, typed: mark.replacesSpace ? " ." : ".", caret: caret.location + (mark.replacesSpace ? 0 : 1))
+        stop = Stop(marks: marks, typed: space + ".", caret: caret.location + (mark.replacesSpace ? 0 : 1))
         showStop(caret: caretRect(for: client))
         return true
+    }
+
+    /// Punctuation typed after a word was picked with Tab: the picked word is written, then the mark.
+    private func finishPick(with text: String, sender: Any!, in client: IMKTextInput) {
+        let word = session.markedText
+        commit(sender, keepContext: true)
+        let caret = client.selectedRange()
+        var before = word, shared = false // the word alone, in apps that do not share their text
+        if caret.location != NSNotFound, caret.length == 0, caret.location <= client.length() {
+            let start = max(0, caret.location - 64)
+            if let text = client.attributedSubstring(from: NSRange(location: start, length: caret.location - start))?.string, text.hasSuffix(word) { (before, shared) = (text, true) }
+        }
+        // The space stands for the one a finished word has.
+        let mark = text == "." ? Transliterator().fullStop(after: before + " ", language: session.language)?.mark ?? text : text
+        client.insertText(mark, replacementRange: replacement)
+        if "।?!".contains(mark) { session.reset() }
+        guard text == ".", shared else { return }
+        let marks = Transliterator().fullStopChoices(after: before + mark, language: session.language)
+        guard !marks.isEmpty else { return }
+        stop = Stop(marks: marks, typed: text, caret: caret.location + 1)
+        showStop(caret: caretRect(for: client))
     }
 
     private func showStop(caret: NSRect) {
@@ -999,13 +1022,13 @@ class NepTypeInputController: IMKInputController {
     /// Corrects letters inside words of a small document, through the real key handling.
     func checkWordCorrection() -> Bool {
         func result(_ text: String, _ caret: Int, _ keys: String, ignoring: Bool = false,
-                    staleMarked: Bool = false, lengthExcludesMarked: Bool = false) -> String {
+                    staleMarked: Bool = false, lengthExcludesMarked: Bool = false, hidesText: Bool = false) -> String {
             session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
             newWordAfterReturn = nil; lastEventClient = nil
             let document = DocumentProbe(text, caret: caret)
             document.ignoresReplacement = ignoring
             document.staleMarkedRange = staleMarked
-            document.lengthExcludesMarkedText = lengthExcludesMarked
+            document.lengthExcludesMarkedText = lengthExcludesMarked; document.hidesText = hidesText
             for key in keys {
                 if key == "^" { document.caret.location = 0; continue } // a click at the start
                 let code: UInt16 = key == ">" ? 48 : key == "!" ? 53 : key == "<" ? 51 : key == " " ? 49 : 0
@@ -1040,7 +1063,16 @@ class NepTypeInputController: IMKInputController {
             (result("घर", 2, "..."), "घर...|"), (result("घर ", 3, "... "), "घर ... "), (result("घर", 2, ".>."), "घर..|"),
             (result("घर ", 3, ".", ignoring: true), "घर .|"), (result("घर", 2, ".>", ignoring: true), "घर।"), (result("घर", 2, ".>", staleMarked: true), "घर."),
             (result("घर", 2, "ma ", staleMarked: true), "घरमा "), (result("घर", 2, "ma ", lengthExcludesMarked: true), "घरमा "),
-            (result("", 0, "`ghar ."), "`ghar .|"), (result("ok ", 3, "."), "ok .|"), (result("३", 1, "."), "३.|")
+            (result("", 0, "`ghar ."), "`ghar .|"), (result("ok ", 3, "."), "ok .|"), (result("३", 1, "."), "३.|"),
+            // Web editors write the space after a word as a no-break space.
+            (result("घर\u{a0}", 3, "."), "घर।"), (result("घर\u{a0}", 3, "... "), "घर\u{a0}... "),
+            (result("", 0, "ma office ."), "म office।"), (result("", 0, "ma office .>"), "म office."), (result("ma office ", 10, "."), "ma office .|"),
+            // Punctuation after a word picked with Tab keeps that word.
+            (result("", 0, "pani>."), "\(second("pani"))।"), (result("", 0, "pani>.>"), "\(second("pani"))."), (result("", 0, "pani>. "), "\(second("pani"))। "),
+            (result("", 0, "pani>, "), "\(second("pani")), "), (result("", 0, "pani>.", hidesText: true), "\(second("pani"))।"),
+            (result("aile", 0, "m>."), "m.aile|"),
+            // । ends the sentence; a comma does not.
+            (result("", 0, "pani>. office. "), "\(second("pani"))। office. "), (result("", 0, "pani>, office. "), "\(second("pani")), office। ")
         ]
         for (got, want) in checks where got != want { print("Word correction: got \(got), want \(want)") }
         return checks.allSatisfy { $0.0 == $0.1 }
@@ -1487,6 +1519,9 @@ class NepTypeInputController: IMKInputController {
             let spaced = text == " " && textFollowsWord
             commit(sender, keepContext: text == " ")
             return spaced
+        } else if text.count == 1, ".,?!;:)".contains(text), session.selection != 0, joined?.selected != true, let client = sender as? IMKTextInput {
+            finishPick(with: text, sender: sender, in: client)
+            return true
         }
         if convertsLater(text) {
             pending.add(text, to: convertedSession)

@@ -52,6 +52,7 @@ class CompositionPolicy:
         self.word = None      # (word, its Roman) when a finished word was taken up again
         self.follows = False  # more text on the line after that word
         self.default = 0      # the choice Space uses without Tab
+        self.keep_typed = False  # the typed letters were picked and punctuation followed
         self.touched = None   # the finished word at the caret, as last reported
         self.looking = 0
         self.stop = None      # what a full stop typed at the caret is written as, as last reported
@@ -157,6 +158,7 @@ class CompositionPolicy:
         self.options = [self.raw] if self.raw else []
         self.selection = self.default = 0
         self.composing = None
+        self.keep_typed = False
 
     def _queue(self):
         self._invalidate()
@@ -168,23 +170,41 @@ class CompositionPolicy:
             elif self.word: self.worker.submit(self.raw, self.generation, self.language, self.word)
             else: self.worker.submit(self.raw, self.generation, self.language)
 
+    def _keep_pick(self, mark):
+        """The choices once mark is typed, until the engine's arrive: a picked word keeps its
+        place, and so do typed letters picked as they are."""
+        picked = self.options[self.selection] if self.selection != self.default else None
+        if picked is None and not self.keep_typed: return None
+        return picked + mark if picked and picked != self.raw else ""
+
     def candidates_ready(self, generation, raw, values, error, composing=None):
         # Called only on the IBus thread by the supplied scheduler.
         if self.closed or self.secure or self.code_before_token or "`" in raw or generation != self.generation or raw != self.raw or not raw:
             return
-        if error:
+        # A word picked before its punctuation was typed (see _keep_pick).
+        pick = self.options[self.selection] if self.selection != self.default else None
+        if error and not pick:
             # Keep the marked original under user control and stop waiting for
             # candidates. A key or focus transition can still commit it.
             self._invalidate()
             self._show()
             return
-        self.options = ([raw] + list(dict.fromkeys(v for v in values if safe_candidate(v) and v != raw)))[:9]
+        keep_typed = self.keep_typed
+        options = [raw] + list(dict.fromkeys(v for v in values if safe_candidate(v) and v != raw))
+        if pick:
+            # The engine may end it with । instead of the full stop typed. It may also stand
+            # past the choices shown: a full stop adds one.
+            pick = next((v for v in options if v.replace("।", ".") == pick.replace("।", ".")), pick)
+            if pick not in options[:9]: options[8:] = [pick]
+        self.options = options[:9]
         # A corrected Nepali word stays Nepali unless another choice is made.
         self.selection = self.default = 1 if self.word and len(self.options) > 1 else 0
         if not self.tail and composing != raw and safe_candidate(composing) and composing in self.options:
             # A number with Nepali digits is written as shown unless another choice is made.
             self.composing = composing
             self.selection = self.default = self.options.index(composing)
+        if pick: self.selection = self.options.index(pick)
+        elif keep_typed: self.selection, self.keep_typed = 0, True
         self._show()
 
     def flush_original(self, restore=False):
@@ -281,7 +301,8 @@ class CompositionPolicy:
             self.raw = self.raw[:at - 1] + self.raw[at:]
             self._queue(); self._show(); return True
         if keyval == ord(".") and stop and not self.raw and not self.code_before_token:
-            space = " " if stop["replacesSpace"] else ""
+            # The space as the host has it: a no-break space in web editors.
+            space = (self.before[-1:] or " ") if stop["replacesSpace"] else ""
             if self._write_mark(space, stop["choices"][0]):
                 self.marks, self.mark, self.mark_typed = list(stop["choices"]), 0, space + "."
                 self._show_marks(); return True
@@ -296,8 +317,12 @@ class CompositionPolicy:
                 self.flush_original(); return False
             at = len(self.raw) - self.tail
             if not self.raw: self.token_before = self.number_before
+            kept = self._keep_pick(chr(keyval)) if chr(keyval) in ".,?!;:)" and not self.tail else None
             self.raw = self.raw[:at] + chr(keyval) + self.raw[at:]
-            self._queue(); self._show(); return True
+            self._queue()
+            if kept: self.options, self.selection = [self.raw, kept], 1
+            elif kept is not None: self.keep_typed = True
+            self._show(); return True
         if self.raw:
             # Only deliberate whitespace boundaries may accept a selected
             # preview. Cursor navigation, forward-delete, non-ASCII input and

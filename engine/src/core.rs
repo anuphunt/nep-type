@@ -2402,7 +2402,7 @@ pub fn nepali_abbreviation(roman: &str) -> Option<&'static str> {
 /// What a typed full stop becomes after text a keyboard has already written.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct FullStop {
-    /// The purnabiram after a Nepali word, a full stop after a Nepali short form.
+    /// The purnabiram, or a full stop after a Nepali short form.
     pub mark: &'static str,
     /// The text ends with the space a keyboard adds after a word; the mark replaces it.
     #[serde(rename = "replacesSpace")]
@@ -2414,29 +2414,72 @@ impl FullStop {
         if self.mark == "।" { ["।", "."] } else { [".", "।"] }
     }
 }
-/// Whether `text` ends in a Devanagari letter or sign. A digit does not count (३.५ is a number).
-fn ends_nepali_word(text: &str) -> bool {
-    text.chars().next_back().is_some_and(|c| matches!(c, '\u{0900}'..='\u{0963}' | '\u{0970}'..='\u{097f}'))
+/// A Devanagari letter or sign. A digit does not count (३.५ is a number), nor do । and ॥.
+fn nepali_letter(c: char) -> bool {
+    matches!(c, '\u{0900}'..='\u{0963}' | '\u{0970}'..='\u{097f}')
 }
-/// What a full stop typed after `before` is written as; None when no Nepali word comes
-/// right before it, so it stays an ordinary full stop.
+fn ends_nepali_word(text: &str) -> bool {
+    text.chars().next_back().is_some_and(nepali_letter)
+}
+/// The last token of `text`, without the quotes or brackets that open it.
+fn last_token(text: &str) -> &str {
+    text.rsplit(char::is_whitespace).next().unwrap_or("").trim_start_matches(['(', '"', '\'', '['])
+}
+/// The sentence `text` is in the middle of. A short form's full stop does not end one.
+fn open_sentence(text: &str) -> &str {
+    let mut start = 0;
+    for (at, c) in text.char_indices() {
+        let after = at + c.len_utf8();
+        let ends = match c {
+            '।' | '॥' | '?' | '!' | '\n' | '\r' => true,
+            '.' if text[after..].starts_with(char::is_whitespace) => {
+                let word = last_token(&text[..at]);
+                !NEPALI_ABBREVIATIONS.iter().any(|(_, n)| *n == word) && !ABBREVIATIONS.contains(&word.to_lowercase().as_str())
+            }
+            _ => false,
+        };
+        if ends {
+            start = after;
+        }
+    }
+    &text[start..]
+}
+/// Whether `text` ends with an English word that closes a Nepali sentence (म office), by the
+/// rules `Session::candidates` uses for a word still being typed.
+fn ends_nepali_sentence_in_english(text: &str) -> bool {
+    let word = last_token(text);
+    let in_code = text.rsplit(['\n', '\r']).next().is_some_and(|line| line.matches('`').count() % 2 == 1);
+    !word.is_empty()
+        && word.bytes().all(|b| b.is_ascii_alphabetic())
+        && !in_code
+        && !ABBREVIATIONS.contains(&word.to_lowercase().as_str())
+        && open_sentence(text).chars().any(nepali_letter)
+        && !keeps_inner_capital(word)
+}
+/// What a full stop typed after `before` is written as; None when it stays an ordinary full
+/// stop. An English word needs its space: without one, म google may become google.com.
 pub fn full_stop(before: &str, mode: u8) -> Option<FullStop> {
-    let word = before.strip_suffix(' ').unwrap_or(before);
-    if mode == 1 || !ends_nepali_word(word) {
+    // Web editors write the space after a word as a no-break space.
+    let word = before.strip_suffix([' ', '\u{a0}']).unwrap_or(before);
+    let replaces_space = word.len() < before.len();
+    if mode == 1 {
         return None;
     }
+    if !ends_nepali_word(word) {
+        return (replaces_space && ends_nepali_sentence_in_english(word)).then_some(FullStop { mark: "।", replaces_space });
+    }
     // The last word with the full stops inside it: वि.सं, or वि on the way to it.
-    let start = word.char_indices().rev().take_while(|(_, c)| *c == '.' || ends_nepali_word(c.encode_utf8(&mut [0; 4]))).last().map_or(word.len(), |(i, _)| i);
+    let start = word.char_indices().rev().take_while(|(_, c)| *c == '.' || nepali_letter(*c)).last().map_or(word.len(), |(i, _)| i);
     let last = word[start..].trim_start_matches('.');
     let short = NEPALI_ABBREVIATIONS.iter().any(|(_, n)| *n == last || n.strip_prefix(last).is_some_and(|rest| rest.starts_with('.')));
-    Some(FullStop { mark: if short { "." } else { "।" }, replaces_space: word.len() < before.len() })
+    Some(FullStop { mark: if short { "." } else { "।" }, replaces_space })
 }
-/// The marks to offer when `before` ends with a purnabiram or full stop right after a
-/// Nepali word: the one written, then the other. Empty anywhere else.
+/// The marks to offer when `before` ends with a purnabiram or full stop right after a Nepali
+/// word or an English word closing a Nepali sentence: the one written, then the other.
 pub fn full_stop_choices(before: &str, mode: u8) -> Vec<&'static str> {
     let marks = if before.ends_with('।') { ["।", "."] } else { [".", "।"] };
     match before.strip_suffix(marks[0]) {
-        Some(word) if mode != 1 && ends_nepali_word(word) => marks.to_vec(),
+        Some(word) if mode != 1 && (ends_nepali_word(word) || ends_nepali_sentence_in_english(word)) => marks.to_vec(),
         _ => vec![],
     }
 }
