@@ -728,7 +728,10 @@ fn base_uncached(input: &str) -> Vec<String> {
         // For a word that is not a common English word (dar, jan: names in the English
         // list), a Nepali reading that is itself a known word stays first.
         // A built verb form also stays first (paula is पाउँला, not the name Paula).
+        // So does an everyday Nepali word that is also an English one (her is हेर, not हर),
+        // unless the loan spelling is that Nepali word (pap is पाप).
         let keep_nepali = !reviewed.is_empty()
+            || (d.either_language(&key) && !fallback::natural_reading(&key, loan))
             || promoted.as_ref().is_some_and(|p| future_form(&key).or_else(|| past_first(&key)).or_else(|| present_form(&key)).is_some_and(|f| &f == p))
             || nepali_first.as_ref().is_some_and(|n| {
                 n != loan
@@ -1017,7 +1020,24 @@ fn short_before_i(word: &str, other: &str) -> bool {
         short == other
     })
 }
+/// The trusted word for `key`, with the े of a typed -chhe kept: garchhe is गर्छे and chhe
+/// छे, though गर्छ and छ are far more common. Without the second h (parche, janche, hunche)
+/// the ending is the usual chat spelling of छ, except where `generated_choices` corrects an
+/// unseen -चे to -छे (garche).
 fn promoted_word(key: &str) -> Option<String> {
+    let word = trusted_word(key);
+    if !word.as_ref().is_some_and(|w| w.ends_with('छ')) {
+        return word;
+    }
+    if key.ends_with("chhe") {
+        return word.map(|w| w + "े");
+    }
+    let d = Dictionaries::shared();
+    let corrected = generated_choices(d, key, true);
+    let kept = key.ends_with("che") && corrected.first() != d.intentional(key).first();
+    word.filter(|_| !kept)
+}
+fn trusted_word(key: &str) -> Option<String> {
     let d = Dictionaries::shared();
     let generated = d.intentional(key);
     let current = generated.first().cloned().unwrap_or_else(|| phonetic(key));
@@ -1144,6 +1164,18 @@ pub fn candidates(input: &str) -> Vec<String> {
     crate::verb_forms::offer(&input.to_lowercase(), &mut list);
     let mut list = unique(list.iter().map(|w| eyelash(w)));
     offer_persons(&input.to_lowercase(), &mut list);
+    // Further choices go right after the first Nepali one and never decide the word.
+    if let Some(at) = list.iter().position(|c| native(c)) {
+        // For a name an English list has (lindsey) a choice only moves up from the first few,
+        // so it pushes none of them out.
+        let key = input.to_lowercase();
+        let name = key.ends_with("ey") && Dictionaries::shared().known(&key);
+        let extra = extra_choice(&key).filter(|w| !list[..=at].contains(w) && (!name || list.iter().take(at + 3).any(|c| c == w)));
+        if let Some(word) = extra {
+            list.retain(|c| c != &word);
+            list.insert(at + 1, word);
+        }
+    }
     // A final n may be written as anusvara or chandrabindu (kan → कं, naun → नौँ). They
     // go after the first five Nepali choices, before the lower spare guesses.
     let nasals: Vec<String> = final_nasals(&input.to_lowercase()).into_iter().filter(|w| !list.contains(w)).collect();
@@ -1153,6 +1185,21 @@ pub fn candidates(input: &str) -> Vec<String> {
         list.splice(at..at, nasals);
     }
     list
+}
+/// A Nepali word people write with an English one's letters (an is also अँ, moon is मन in
+/// loose chat spelling), or the े reading of a final -ey (gharey is घरे, as maley is माले).
+fn extra_choice(key: &str) -> Option<String> {
+    match key {
+        "an" => return Some("अँ".into()),
+        "moon" => return Some("मन".into()),
+        _ => {}
+    }
+    let d = Dictionaries::shared();
+    let stem = key.strip_suffix("ey").filter(|s| s.len() >= 2 && !s.ends_with(['a', 'e', 'i', 'o', 'u']) && !s.contains('y'))?;
+    if d.lexicon.contains_key(key) || d.english_common(key) {
+        return None;
+    }
+    candidates(&format!("{stem}e")).into_iter().find(|w| native(w) && w.ends_with('े'))
 }
 /// Spellings of a word typed with a final n that write it with anusvara or chandrabindu
 /// instead, when Nepali text uses them: kan also offers कं and काँ, naun offers नौँ and
@@ -1740,6 +1787,8 @@ pub fn contextual_candidates(choice: &Choice, mode: u8) -> Vec<String> {
     }
     c
 }
+/// Forms of पर्नु that follow मन in "to like".
+const LIKED: [&str; 8] = ["पर्छ", "पर्यो", "पर्दैन", "परेन", "पर्ने", "परेको", "पराउँछु", "पर्थ्यो"];
 /// English grammar words people do not mix into a Nepali sentence, sorted.
 const ENGLISH_GRAMMAR: [&str; 29] = [
     "a", "an", "and", "are", "at", "for", "from", "he", "his", "i", "in", "is", "it", "my", "of", "on", "our", "she", "that", "the", "their", "they",
@@ -2122,6 +2171,13 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
         for i in 0..words.len() {
             if lower[i] == "satta" && !words[i].literal && i > 0 && contiguous(i - 1, i) && choices[i - 1].preferred.ends_with("को") {
                 set(&mut choices[i], "सट्टा");
+            }
+        }
+        // "moon" before a form of पर्नु is मन (moon porx is मन पर्छ); elsewhere it stays English.
+        for i in 0..words.len().saturating_sub(1) {
+            if lower[i] == "moon" && !words[i].literal && contiguous(i, i + 1) && LIKED.contains(&choices[i + 1].preferred.replace('\u{200d}', "").as_str()) {
+                choices[i].preferred = "मन".into();
+                choices[i].uncertain = true;
             }
         }
         // A past verb agrees with the subject of its sentence. After म or मैले it takes its
