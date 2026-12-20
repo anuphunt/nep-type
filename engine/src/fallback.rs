@@ -632,14 +632,10 @@ pub(crate) fn respects_typing(roman: &str, nepali: &str) -> bool {
     keeps_long_vowels(roman, nepali) && (!doubled || nepali.contains('्'))
 }
 
-/// Whether `nepali` keeps a final vowel that was typed on purpose: a single final e
-/// (not ee or ae) as े, ै or ए, and au as anything but the single ो (batau is बताउ,
-/// not बाटो).
-fn keeps_final_vowel(roman: &str, nepali: &str) -> bool {
-    let bytes = roman.as_bytes();
-    let single_e = bytes.len() >= 2 && bytes[bytes.len() - 1] == b'e' && !b"aeiou".contains(&bytes[bytes.len() - 2]);
-    let tail = nepali.trim_end_matches(['ँ', 'ं', 'ः']);
-    (!single_e || tail.ends_with(['े', 'ै', 'ए'])) && (!roman.ends_with("au") || !tail.ends_with('ो'))
+/// Whether `nepali` keeps a final au that was typed, as anything but the single ो (batau is
+/// बताउ, not बाटो).
+fn keeps_final_au(roman: &str, nepali: &str) -> bool {
+    !roman.ends_with("au") || !nepali.trim_end_matches(['ँ', 'ं', 'ः']).ends_with('ो')
 }
 
 /// Whether `nepali` has a long vowel for every ii, ee, uu or oo that was typed. The
@@ -668,7 +664,7 @@ pub fn promoted(word: &str, current: &str, generated: bool) -> Option<String> {
     }
     let result = trusted_ranked(word, weights)
         .into_iter()
-        .find(|(_, w, _)| respects_typing(word, w) && (keeps_final_vowel(word, w) || Dictionaries::shared().known(word)))
+        .find(|(_, w, _)| respects_typing(word, w) && (keeps_final_au(word, w) || Dictionaries::shared().known(word)))
         .and_then(|(best, w, count)| {
             if w == current {
                 return None;
