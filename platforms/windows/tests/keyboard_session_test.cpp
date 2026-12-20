@@ -55,6 +55,29 @@ int main(int argc, char** argv) {
     type(picked, u"pani"); assert(choosing.refresh(0));
     auto kept = choosing.choose(1, false);
     assert(kept.text == u"पनि" && picked.composition().acknowledge(kept.generation, true));
+    // A picked word is finished by punctuation; a pick of the typed text stays in its token.
+    assert(finishes_pick(u'.') && finishes_pick(u',') && finishes_pick(u')') && !finishes_pick(u'a') && !finishes_pick(0));
+    CandidateAdapter marks(3);
+    KeyboardSession marking(marks, [](const std::u16string& word, int) {
+        return word[0] == u'1' ? std::vector<std::u16string>{u"१०", word} : std::vector<std::u16string>{u"पनि", u"पानी"};
+    });
+    const auto key = [&](char16_t text) {
+        marking.before_key(text);
+        auto intent = marks.composition().character(text);
+        assert(intent.kind == Kind::Mark && marks.composition().acknowledge(intent.generation, true) && marking.refresh(0));
+    };
+    for (auto ch : std::u16string(u"pani")) key(ch);
+    assert(!marking.picked()); marking.cycle(1); assert(marking.picked()); // पानी
+    key(u's'); assert(!marking.picked() && marking.selected() == 1);       // a letter starts again
+    marking.cycle(-1); assert(marking.selected() == 0 && !marking.picked()); // the typed letters
+    key(u'.'); assert(marking.selected() == 0); key(u'c'); assert(marking.selected() == 1);
+    marking.cycle(-1); key(u'.');
+    auto literal = marking.commit(); assert(literal.text == u"panis.c.");
+    assert(marks.composition().acknowledge(literal.generation, true)); marking.reset();
+    for (auto ch : std::u16string(u"10")) key(ch);
+    marking.cycle(-1); key(u'.'); assert(marking.selected() == 0); key(u'5');
+    const auto decimals = marks.candidates(); assert(decimals[0] == u"10.5");
+    marking.reset();
     CandidateAdapter adapter(1);
     KeyboardSession policy(adapter, [](const std::u16string& word, int mode) {
         assert(word == u"namaste" && mode == 0);
@@ -120,7 +143,8 @@ int main(int argc, char** argv) {
         auto email = keyboard_touched(engine, u"me@gm", u"il.com", typed); assert(email && !email->editable);
         // A full stop after a finished word.
         auto stop = keyboard_full_stop(engine, u"म घर ", 0);
-        assert(stop && stop->mark() == u"।" && stop->marks[1] == u"." && stop->replaced_space && stop->typed() == u" .");
+        assert(stop && stop->mark() == u"।" && stop->marks[1] == u"." && stop->space == u" " && stop->typed() == u" .");
+        stop = keyboard_full_stop(engine, u"घर\u00a0", 0); assert(stop && stop->mark() == u"।" && stop->typed() == u"\u00a0.");
         stop = keyboard_full_stop(engine, u"डा", 2); assert(stop && stop->mark() == u"." && stop->marks[1] == u"।" && stop->typed() == u".");
         for (const auto& before : {u"ok", u"३", u"घर।", u""}) assert(!keyboard_full_stop(engine, before, 0));
         assert(!keyboard_full_stop(engine, u"घर", 1));
@@ -131,6 +155,7 @@ int main(int argc, char** argv) {
         assert(whole != values.end());
         const auto at = static_cast<std::size_t>(whole - values.begin());
         assert(editing.selected() != at && editing.joins(at) == std::u16string(u"aile") && !editing.joins(editing.selected()));
+        editing.cycle(1); assert(editing.selected() == at && !editing.picked()); // joined: left as it was
         auto both = editing.choose(at); assert(both.text == u"मैले" && real.composition().acknowledge(both.generation, true)); editing.reset();
         type(real,u"hello"); assert(live.refresh(1)); assert(live.commit().text == u"hello");
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-begin).count();

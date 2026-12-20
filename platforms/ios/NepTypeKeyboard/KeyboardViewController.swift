@@ -1941,15 +1941,16 @@ final class KeyboardViewController: UIInputViewController {
         confirmOwnership()
         var value = title
         let localizeDigit = digitIndex.map { Array(activeDigitKeys())[$0] != Character(value) } ?? false
-        if automaticSpace {
-            automaticSpace = false
-            if ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { edit { editor.deleteBackward() } }
-        }
         // After a finished Nepali word the engine writes a full stop as it does inside a typed
         // word: the purnabiram, or a full stop after a short form such as डा.
         var stop: FullStop?
         if value == ".", !literalField, !isComposing {
             stop = Transliterator().fullStop(after: String((editor.contextBefore ?? "").suffix(48)), language: session.language)
+        }
+        // A mark takes the place of the space a suggestion added. The engine was asked with it there.
+        if automaticSpace {
+            automaticSpace = false
+            if stop == nil, ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { edit { editor.deleteBackward() } }
         }
         if let stop {
             if stop.replacesSpace { edit { editor.deleteBackward() } }
@@ -1960,6 +1961,9 @@ final class KeyboardViewController: UIInputViewController {
             edit { editor.insertText(value) }
         } else if stop != nil {
             edit { editor.insertText(value) }
+            if value == "।" { session.reset() } // the sentence ends here
+        } else if finishPick(with: value) {
+            // The picked word and the mark are written.
         } else if convertedSession.tail > 0, !value.allSatisfy(\.isLetter) {
             // Punctuation inside a corrected word finishes it.
             commitAccepted(adding: value, keepContext: false)
@@ -1983,6 +1987,26 @@ final class KeyboardViewController: UIInputViewController {
         if shift != .locked { shift = .automatic }
         lastShiftTap = 0
         updateKeyboard()
+    }
+
+    /// Punctuation typed after a spelling was picked by paging: the picked word is written with the mark.
+    private func finishPick(with text: String) -> Bool {
+        guard text.count == 1, ".,?!;:)".contains(text), pagedChoice != nil else { return false }
+        finishConversion() // letters typed since the pick drop it
+        guard session.isComposing, session.tail == 0, let word = pagedChoice, word != joinedWord?.value else { return false }
+        var before = editor.contextBefore ?? ""
+        if before.hasSuffix(shownText) { before.removeLast(shownText.count) }
+        // The space stands for the one a finished word has.
+        let mark = text == "." ? Transliterator().fullStop(after: String((before + word + " ").suffix(48)), language: session.language)?.mark ?? text : text
+        if completions.contains(word), mayComplete, session.complete(word) {
+            endComposition()
+            edit { editor.insertText(word + mark) }
+        } else {
+            commit(word, adding: mark, keepContext: true)
+        }
+        if "।?!".contains(mark) { session.reset() }
+        lastSpaceTap = 0
+        return true
     }
 
     @objc private func spaceKey(_ sender: UIButton) {
