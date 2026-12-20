@@ -683,6 +683,18 @@ pub fn base(input: &str) -> Vec<String> {
     cache.insert(input.to_string(), result.clone());
     result
 }
+/// Generated spellings for `key`, with a -छे spelling typed as -che put before an unseen
+/// -चे one (garche is गर्छे, not गर्चे).
+fn generated_choices(d: &Dictionaries, key: &str, unreviewed: bool) -> Vec<String> {
+    let mut generated = d.intentional(key);
+    if unreviewed && key.ends_with("che") && generated.first().is_some_and(|w| w.ends_with("चे") && d.frequency(w) == 0) {
+        if let Some(at) = generated.iter().position(|w| w.ends_with("छे") && d.frequency(w) >= fallback::WEIGHTS.min_count) {
+            let word = generated.remove(at);
+            generated.insert(0, word);
+        }
+    }
+    generated
+}
 fn base_uncached(input: &str) -> Vec<String> {
     if input.is_empty() {
         return vec![];
@@ -692,7 +704,7 @@ fn base_uncached(input: &str) -> Vec<String> {
     // Established common spellings and individually reviewed aliases precede
     // generated intentional spellings. Typo suggestions remain separate.
     let reviewed = d.lexicon.get(&key).cloned().unwrap_or_default();
-    let generated = d.intentional(&key);
+    let generated = generated_choices(d, &key, reviewed.is_empty());
     let mut choices = reviewed.clone();
     choices.extend(generated.iter().cloned());
     let covered = !choices.is_empty();
@@ -1132,7 +1144,43 @@ pub fn candidates(input: &str) -> Vec<String> {
     crate::verb_forms::offer(&input.to_lowercase(), &mut list);
     let mut list = unique(list.iter().map(|w| eyelash(w)));
     offer_persons(&input.to_lowercase(), &mut list);
+    // A final n may be written as anusvara or chandrabindu (kan → कं, naun → नौँ). They
+    // go after the first five Nepali choices, before the lower spare guesses.
+    let nasals: Vec<String> = final_nasals(&input.to_lowercase()).into_iter().filter(|w| !list.contains(w)).collect();
+    if !nasals.is_empty() {
+        let sixth = list.iter().enumerate().filter(|(_, w)| native(w)).nth(5).map(|(i, _)| i);
+        let at = sixth.unwrap_or_else(|| list.iter().rposition(|w| native(w)).map_or(0, |i| i + 1));
+        list.splice(at..at, nasals);
+    }
     list
+}
+/// Spellings of a word typed with a final n that write it with anusvara or chandrabindu
+/// instead, when Nepali text uses them: kan also offers कं and काँ, naun offers नौँ and
+/// नौं. The spelling model's list is short and a dictionary entry can hide these, so they
+/// are added as choices even when a list already covers the word.
+fn final_nasals(key: &str) -> Vec<String> {
+    if key.len() < 3 || !key.ends_with('n') || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+        return vec![];
+    }
+    let d = Dictionaries::shared();
+    if d.lexicon.contains_key(key) || d.stays_english(key) {
+        return vec![];
+    }
+    let mut out: Vec<String> = fallback::modelled(key)
+        .into_iter()
+        .map(|(w, _, _)| w)
+        .filter(|w| w.ends_with(['ं', 'ँ']) && d.frequency(w) > 0)
+        .collect();
+    if let Some(stem) = phonetic(key).strip_suffix('न') {
+        for mark in ['ं', 'ँ'] {
+            let word = format!("{stem}{mark}");
+            if d.frequency(&word) > 0 {
+                out.push(word);
+            }
+        }
+    }
+    out.retain(|w| !crate::dictionary::non_nepali(w));
+    unique(out)
 }
 /// The consonants and typed vowels of a word, ignoring what Roman typing does not show
 /// reliably: अ/आ, vowel length, aspiration, ट/त and ड/द, the three sibilants, ब/व,
@@ -1725,7 +1773,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             let curated = d.lexicon.get(&key);
             let common = d.common.contains(&key);
             let known = common || d.known(&key);
-            let a = d.intentional(&key);
+            let a = generated_choices(d, &key, curated.is_none());
             let promoted = if w.literal || curated.is_some() { None } else { promoted(&key) };
             // A word in the large English list that is not a common English word is often
             // a name or a Nepali word (dar, jan, mahila); a common Nepali reading decides it.
@@ -2193,6 +2241,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 && !NOT_VERBS.contains(&roman)
                 && (written.ends_with('ए') || written.ends_with('े'))
                 && !written.ends_with("ने")
+                && !written.ends_with("छे")
                 && ends_clause(i)
             {
                 Some(format!("{written}ँ"))

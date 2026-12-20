@@ -166,3 +166,61 @@ fn tya_typed_as_te() {
     assert_eq!(mixed("the yeti is big"), "the yeti is big");
     assert_eq!(mixed("malai testai lagyo"), "मलाई त्यस्तै लाग्यो");
 }
+
+#[test]
+fn chhe_keeps_the_typed_final_e() {
+    // Issue 298: छ is far more common than छे, but a typed chhe is छे, not छ.
+    first(&[("chhe", "छे"), ("garchhe", "गर्छे")]);
+    assert!(core::candidates("chhe").iter().any(|c| c == "छ"), "chhe keeps छ as a choice");
+    assert!(core::candidates("garchhe").iter().any(|c| c == "गर्छ"), "garchhe keeps गर्छ as a choice");
+    // The same -छे ending typed without its h (garche) is गर्छे, not गर्छ or गर्चे.
+    let garche = core::candidates("garche");
+    assert_eq!(garche[0], "गर्छे", "garche gives गर्छे first: {garche:?}");
+    assert_ne!(garche[0], "गर्छ", "garche is not गर्छ: {garche:?}");
+    for mode in [0, 2] {
+        let session = core::Session { roman: "garche".into(), mode, ..Default::default() }.candidates();
+        assert_eq!(session[0], "गर्छे", "garche in mode {mode}: {session:?}");
+    }
+    // A sentence's first-person -e agreement never turns -छे into a non-word.
+    let all = |s: &str| core::render(s, 0, &Default::default()).text;
+    assert_eq!(all("ma chhe"), "म छे");
+    assert_eq!(all("ma garchhe"), "म गर्छे");
+    assert_eq!(all("ma gare"), "म गरेँ");
+}
+
+#[test]
+fn final_ee_and_english_e_keep_their_spelling() {
+    // Final ee is the long vowel ी/ई, not the single final e of chhe.
+    first(&[("gaadee", "गाडी"), ("bajee", "बाजी"), ("kaalee", "काली")]);
+    // An English word keeps its usual Nepali spelling (name → नाम, not नेम).
+    let name = |mode| core::Session { roman: "name".into(), mode, ..Default::default() }.candidates();
+    assert_eq!(name(2)[0], "नाम");
+    assert!(name(0).iter().any(|c| c == "नाम"), "name offers नाम: {:?}", name(0));
+}
+
+#[test]
+fn final_n_offers_nasal_marks() {
+    // Issue 298: a final n typed in Roman can be ं or ँ in Nepali.
+    for (typed, wanted) in [("kan", "कं"), ("kan", "काँ"), ("han", "हं"), ("naun", "नौँ"), ("naun", "नौं"), ("aan", "आँ")] {
+        let all = core::candidates(typed);
+        assert!(all.iter().any(|c| c == wanted), "{typed} should offer {wanted}: {all:?}");
+    }
+    // The ordinary readings stay first.
+    let top_nepali = |typed: &str| core::candidates(typed).into_iter().find(|c| core::native(c)).unwrap();
+    assert_eq!(top_nepali("kan"), "कान");
+    assert_eq!(top_nepali("han"), "हान");
+    assert_eq!(top_nepali("naun"), "नाउँ");
+    // Two-letter words and English words do not gain unrelated nasal spellings.
+    assert!(core::candidates("on").iter().all(|c| !c.starts_with("ओं") && !c.starts_with("ओँ")));
+    for typed in ["pan", "dragon", "ban", "win", "men"] {
+        assert!(core::candidates(typed).iter().all(|c| !c.ends_with('ं') && !c.ends_with('ँ')), "{typed}: {:?}", core::candidates(typed));
+    }
+}
+
+#[test]
+fn batau_keeps_the_typed_u() {
+    // Issue 265: बाटो is common, but a typed batau is बताउ.
+    first(&[("batau", "बताउ")]);
+    assert!(core::candidates("batau").iter().any(|c| c == "बाटो"), "batau keeps बाटो as a choice");
+    assert_eq!(core::candidates("banau")[0], "बनाउ");
+}
