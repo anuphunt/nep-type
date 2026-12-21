@@ -313,7 +313,7 @@ static int run(int argc,wchar_t** argv) {
     };
     // Letters go in at once; their suggestions are worked out off this thread and the window
     // follows. Typed with no pause, so the lookups run behind the keys.
-    auto choices_window=[] { return FindWindowW(L"STATIC",L"NepType keyboard choices"); };
+    auto choices_window=[] { return FindWindowW(L"NepTypeCandidateBox",L"NepType keyboard choices"); };
     for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
     CHECK(store.text==L"ghar");
     bool appeared=false;
@@ -323,6 +323,22 @@ static int run(int argc,wchar_t** argv) {
     std::cerr<<"Choices window: after typing="<<appeared<<" after a key="<<can_show<<std::endl;
     CHECK(appeared==can_show);
     if (can_show) {
+        // The shortcut panel exposes its key list to Narrator as live-region text.
+        HWND info=FindWindowExW(choices_window(),nullptr,L"BUTTON",L"Shortcut hints");
+        CHECK(info!=nullptr);
+        SendMessageW(info,BM_CLICK,0,0);
+        HWND panel=nullptr;
+        for(const auto until=GetTickCount64()+2000; !panel && GetTickCount64()<until; Sleep(5)) { pump(); panel=FindWindowW(L"NepTypeShortcutPanel",nullptr); }
+        CHECK(panel!=nullptr && IsWindowVisible(panel));
+        wchar_t caption[2048]{};
+        CHECK(GetWindowTextW(panel,caption,2048)>0);
+        const std::wstring accessible(caption);
+        CHECK(accessible.find(L"Shortcut keys")==0);
+        CHECK(accessible.find(L"Space: Accept highlighted word")!=std::wstring::npos);
+        CHECK(accessible.find(L"Ctrl+1–9: Pick suggestion directly")!=std::wstring::npos);
+        SendMessageW(info,BM_CLICK,0,0);
+        pump();
+        CHECK(!IsWindowVisible(panel));
         // A transient Chromium TF_E_NOLAYOUT keeps the last caret for this context.
         store.fail_ext=true;
         CHECK(key(VK_DOWN));
