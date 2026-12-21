@@ -51,6 +51,38 @@ class PolicyTests(unittest.TestCase):
         self.type('..'); self.assertEqual((self.host.committed, self.host.display), ('घर .', '..'))
         self.setUp(); self.stop('घर'); self.p.process(ord('.'), 0); self.report()
         self.assertTrue(self.p.process(0xff1b, 0)); self.assertFalse(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर।')
+    def test_ellipsis_puts_a_no_break_space_back(self):
+        self.stop('घर\u00a0', space=True); self.p.process(ord('.'), 0); self.assertEqual(self.host.committed, 'घर।'); self.report()
+        self.type('..'); self.assertEqual((self.host.committed, self.host.display), ('घर\u00a0.', '..'))
+    def pick_pani(self):
+        self.setUp(); self.type('pani'); self.deliver(['पनि', 'पानी']); self.p.process(TAB, 0); self.p.process(TAB, 0)
+    def space(self):
+        self.assertFalse(self.p.process(32, 0)); return self.host.committed
+    def test_punctuation_keeps_a_picked_word(self):
+        self.pick_pani(); self.type('.'); self.deliver(['पनि।', 'पनि.', 'पानी।'])
+        self.assertEqual(self.host.candidates, (['pani.', 'पनि।', 'पनि.', 'पानी।'], 3)); self.assertEqual(self.space(), 'पानी।')
+        self.pick_pani(); self.type(','); self.deliver(['पनि,', 'पानी,']); self.assertEqual(self.space(), 'पानी,')
+        self.pick_pani(); self.type('.)'); self.deliver(['पनि।)', 'पानी।)']); self.assertEqual(self.space(), 'पानी।)')
+        # Before the choices arrive, without them and without the picked word among them.
+        self.pick_pani(); self.type('.'); self.assertEqual(self.space(), 'पानी.')
+        self.pick_pani(); self.type('.'); self.deliver([], error=True); self.assertEqual(self.space(), 'पानी.')
+        self.pick_pani(); self.type('.'); self.deliver(['पनि।']); self.assertEqual(self.space(), 'पानी.')
+    def test_a_letter_or_backspace_after_the_punctuation_returns_to_the_typed_word(self):
+        self.pick_pani(); self.type('.c'); self.deliver(['x']); self.assertEqual(self.space(), 'pani.c')
+        self.pick_pani(); self.type('.'); self.p.process(BACKSPACE, 0); self.deliver(['पनि।', 'पानी।']); self.assertEqual(self.space(), 'pani.')
+        self.setUp(); self.type('pani'); self.deliver(['पनि', 'पानी']); self.type('.'); self.deliver(['पनि।', 'पानी।']); self.assertEqual(self.space(), 'pani.')
+    def test_the_ninth_choice_survives_the_choice_a_full_stop_adds(self):
+        words = ['क', 'ख', 'ग', 'घ', 'च', 'छ', 'ज', 'झ']
+        self.type('x'); self.deliver(words)
+        for _ in range(8): self.p.process(TAB, 0)
+        self.type('.'); self.deliver(['क।', 'क.'] + [w + '।' for w in words[1:]])
+        self.assertEqual((len(self.host.candidates[0]), self.host.candidates[1])  , (9, 8)); self.assertEqual(self.space(), 'झ।')
+    def test_typed_digits_picked_as_they_are_stay_picked(self):
+        self.p.nepali_digits = True; self.worker.submit = lambda raw, generation, *rest: self.worker.jobs.append((raw, generation))
+        def ready(*values):
+            raw, generation = self.worker.jobs[-1]; self.p.candidates_ready(generation, raw, list(values), False, values[0])
+        self.type('10'); ready('१०', '10'); self.assertEqual(self.host.candidates[1], 1)
+        self.p.process(TAB, 0); self.type('.'); ready('१०.', '10.'); self.assertEqual(self.space(), '10.')
     def test_full_stop_choice_needs_the_mark_at_the_caret(self):
         self.stop('घर'); self.p.process(ord('.'), 0)
         self.assertFalse(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर।')  # not reported yet

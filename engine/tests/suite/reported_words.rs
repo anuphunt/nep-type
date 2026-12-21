@@ -166,3 +166,215 @@ fn tya_typed_as_te() {
     assert_eq!(mixed("the yeti is big"), "the yeti is big");
     assert_eq!(mixed("malai testai lagyo"), "मलाई त्यस्तै लाग्यो");
 }
+
+#[test]
+fn chhe_keeps_the_typed_final_e() {
+    // Issue 298: छ is far more common than छे, but a typed chhe is छे, not छ.
+    first(&[("chhe", "छे"), ("garchhe", "गर्छे")]);
+    assert!(core::candidates("chhe").iter().any(|c| c == "छ"), "chhe keeps छ as a choice");
+    assert!(core::candidates("garchhe").iter().any(|c| c == "गर्छ"), "garchhe keeps गर्छ as a choice");
+    // The same -छे ending typed without its h (garche) is गर्छे, not गर्छ or गर्चे.
+    let garche = core::candidates("garche");
+    assert_eq!(garche[0], "गर्छे", "garche gives गर्छे first: {garche:?}");
+    assert_ne!(garche[0], "गर्छ", "garche is not गर्छ: {garche:?}");
+    for mode in [0, 2] {
+        let session = core::Session { roman: "garche".into(), mode, ..Default::default() }.candidates();
+        assert_eq!(session[0], "गर्छे", "garche in mode {mode}: {session:?}");
+    }
+    // A sentence's first-person -e agreement never turns -छे into a non-word.
+    let all = |s: &str| core::render(s, 0, &Default::default()).text;
+    assert_eq!(all("ma chhe"), "म छे");
+    assert_eq!(all("ma garchhe"), "म गर्छे");
+    assert_eq!(all("ma gare"), "म गरेँ");
+}
+
+#[test]
+fn final_ee_and_english_e_keep_their_spelling() {
+    // Final ee is the long vowel ी/ई, not the single final e of chhe.
+    first(&[("gaadee", "गाडी"), ("bajee", "बाजी"), ("kaalee", "काली")]);
+    // An English word keeps its usual Nepali spelling (name → नाम, not नेम).
+    let name = |mode| core::Session { roman: "name".into(), mode, ..Default::default() }.candidates();
+    assert_eq!(name(2)[0], "नाम");
+    assert!(name(0).iter().any(|c| c == "नाम"), "name offers नाम: {:?}", name(0));
+}
+
+#[test]
+fn final_n_offers_nasal_marks() {
+    // Issue 298: a final n typed in Roman can be ं or ँ in Nepali.
+    for (typed, wanted) in [("kan", "कं"), ("kan", "काँ"), ("han", "हं"), ("naun", "नौँ"), ("naun", "नौं"), ("aan", "आँ")] {
+        let all = core::candidates(typed);
+        assert!(all.iter().any(|c| c == wanted), "{typed} should offer {wanted}: {all:?}");
+    }
+    // The ordinary readings stay first.
+    let top_nepali = |typed: &str| core::candidates(typed).into_iter().find(|c| core::native(c)).unwrap();
+    assert_eq!(top_nepali("kan"), "कान");
+    assert_eq!(top_nepali("han"), "हान");
+    assert_eq!(top_nepali("naun"), "नाउँ");
+    // Two-letter words and English words do not gain unrelated nasal spellings.
+    assert!(core::candidates("on").iter().all(|c| !c.starts_with("ओं") && !c.starts_with("ओँ")));
+    for typed in ["pan", "dragon", "ban", "win", "men"] {
+        assert!(core::candidates(typed).iter().all(|c| !c.ends_with('ं') && !c.ends_with('ँ')), "{typed}: {:?}", core::candidates(typed));
+    }
+}
+
+#[test]
+fn batau_keeps_the_typed_u() {
+    // Issue 265: बाटो is common, but a typed batau is बताउ.
+    first(&[("batau", "बताउ")]);
+    assert!(core::candidates("batau").iter().any(|c| c == "बाटो"), "batau keeps बाटो as a choice");
+    assert_eq!(core::candidates("banau")[0], "बनाउ");
+}
+
+#[test]
+fn words_reported_from_the_website_and_iphone() {
+    // Issues 302 to 305, 307 and 309.
+    first(&[
+        ("anar", "अनार"),
+        ("anarko", "अनारको"),
+        ("anarma", "अनारमा"),
+        ("majhidai", "माझिदै"),
+        ("majhidaai", "माझीदाई"),
+        ("chlaayako", "चलायको"),
+        ("chlayako", "चलायको"),
+        ("chlayo", "चलायो"),
+        ("chlaayo", "चलायो"),
+        ("chlaunu", "चलाउनु"),
+        ("hasilo", "हसिलो"),
+        ("hasila", "हसिला"),
+        ("parkhi", "पर्खि"),
+        ("baaseko", "बासेको"),
+        ("baaseka", "बासेका"),
+    ]);
+    for (typed, kept) in [("majhidai", "माझीदाई"), ("parkhi", "पारखी"), ("hasilo", "हासिल")] {
+        let all = core::candidates(typed);
+        assert!(all.iter().any(|c| c == kept), "{typed} keeps {kept}: {all:?}");
+    }
+    // The same letters with a different meaning keep their own word.
+    first(&[("hasil", "हासिल"), ("baseko", "बसेको")]);
+}
+
+#[test]
+fn her_in_all_nepali() {
+    // Issue 308: हेर in All Nepali, with हर a choice. A sentence decides in Nepali + EN.
+    let her = |mode| core::Session { roman: "her".into(), mode, ..Default::default() }.candidates();
+    assert_eq!(her(2)[0], "हेर", "{:?}", her(2));
+    assert!(her(2).iter().any(|c| c == "हर"), "{:?}", her(2));
+    assert_eq!(her(0)[0], "her");
+    let text = |s: &str, mode| core::render(s, mode, &Default::default()).text;
+    assert_eq!(text("her na", 2), "हेर न");
+    assert_eq!(text("malai her", 0), "मलाई हेर");
+    assert_eq!(text("tell her to wait", 0), "tell her to wait");
+    // Other everyday Nepali words spelled like an English one, in All Nepali.
+    for (typed, wanted) in [("base", "बसे"), ("chute", "छुटे"), ("gala", "गला"), ("harsh", "हर्ष"), ("pale", "पाले"), ("sake", "सके"), ("pap", "पाप")] {
+        let all = core::Session { roman: typed.into(), mode: 2, ..Default::default() }.candidates();
+        assert_eq!(all[0], wanted, "{typed}: {all:?}");
+    }
+}
+
+#[test]
+fn short_a_spellings_stay_near_the_top() {
+    // Issue 299: काम and वाल stay first, with कम and वल among the first three choices.
+    for (typed, wanted, short) in [("kam", "काम", "कम"), ("wal", "वाल", "वल")] {
+        let all = core::candidates(typed);
+        assert_eq!(all[0], wanted, "{typed}: {all:?}");
+        assert!(all[..3].iter().any(|c| c == short), "{typed}: {all:?}");
+    }
+    first(&[("waala", "वाला"), ("kaam", "काम")]);
+}
+
+#[test]
+fn hu_with_chandrabindu() {
+    // Issue 310.
+    first(&[("hu", "हुँ"), ("hun", "हुन्")]);
+    assert!(core::candidates("hun")[..3].iter().any(|c| c == "हुँ"), "{:?}", core::candidates("hun"));
+    for mode in [0, 2] {
+        let text = |s: &str| core::render(s, mode, &Default::default()).text;
+        assert_eq!(text("ma nepali hu"), "म नेपाली हुँ");
+        assert_eq!(text("ma bidyarthi hu"), "म विद्यार्थी हुँ");
+        assert_eq!(text("uniharu nepali hun"), "उनीहरू नेपाली हुन्");
+    }
+}
+
+#[test]
+fn an_offers_chandrabindu() {
+    // Issue 311: अँ is a choice, and English an stays first in Nepali + EN.
+    let an = |mode| core::Session { roman: "an".into(), mode, ..Default::default() }.candidates();
+    assert_eq!(an(0)[0], "an");
+    for mode in [0, 2] {
+        assert!(an(mode)[..4].iter().any(|c| c == "अँ"), "{:?}", an(mode));
+    }
+}
+
+#[test]
+fn final_ey_offers_the_e_reading() {
+    // Issue 312.
+    first(&[("daley", "दले"), ("dale", "दले"), ("tyasley", "त्यसले"), ("usley", "उसले"), ("hamiley", "हामीले")]);
+    for (typed, at, wanted) in [("gharey", 1, "घरे"), ("kaley", 1, "काले"), ("maley", 0, "माले"), ("garey", 0, "गरे")] {
+        let nepali: Vec<String> = core::candidates(typed).into_iter().filter(|c| core::native(c)).collect();
+        assert_eq!(nepali[at], wanted, "{typed}: {nepali:?}");
+    }
+    let mixed = |s: &str| core::render(s, 0, &Default::default()).text;
+    assert_eq!(mixed("daley haru"), "दले हरू");
+    assert_eq!(mixed("dale haru"), "दले हरू");
+}
+
+#[test]
+fn hainan_and_short_haru() {
+    // Issue 313.
+    first(&[
+        ("hainan", "हैनन्"),
+        ("hunnan", "हुन्नन्"),
+        ("chhainan", "छैनन्"),
+        ("yinaru", "यिनीहरू"),
+        ("yinarle", "यिनीहरूले"),
+        ("yinaruko", "यिनीहरूको"),
+        ("unaru", "उनीहरू"),
+        ("unarle", "उनीहरूले"),
+        ("tinaru", "तिनीहरू"),
+        ("tinarle", "तिनीहरूले"),
+    ]);
+    assert!(core::candidates("hainan").iter().any(|c| c == "हाइनान"));
+}
+
+#[test]
+fn loose_chat_spellings() {
+    // Issue 314: moon is मन before पर्छ and stays English elsewhere.
+    first(&[("tme", "तिमी")]);
+    let text = |s: &str, mode| core::render(s, mode, &Default::default()).text;
+    for mode in [0, 2] {
+        assert_eq!(text("molai tme moon porx", mode), "मलाई तिमी मन पर्छ");
+        assert_eq!(text("malai moon paryo", mode), "मलाई मन पर्\u{200d}यो");
+    }
+    assert_eq!(text("the moon is bright", 0), "the moon is bright");
+    assert_eq!(text("moon herna", 0), "moon हेर्न");
+    let moon = core::Session { roman: "moon".into(), mode: 0, ..Default::default() }.candidates();
+    assert_eq!(moon[0], "moon");
+    assert!(moon.iter().any(|c| c == "मन"), "{moon:?}");
+}
+
+#[test]
+fn chat_che_is_still_chha() {
+    // Keeping the typed e of chhe (issue 298) must not reach the chat ending -che, or other
+    // words whose last vowel is typed as e.
+    first(&[
+        ("parche", "पर्छ"),
+        ("janche", "जान्छ"),
+        ("hunche", "हुन्छ"),
+        ("aunche", "आउँछ"),
+        ("dinche", "दिन्छ"),
+        ("sakche", "सक्छ"),
+        ("pache", "पछि"),
+        ("pachhe", "पछि"),
+        ("chaine", "छैन"),
+        ("chhaine", "छैन"),
+    ]);
+    // With the second h the e is kept.
+    first(&[("janchhe", "जान्छे"), ("parchhe", "पर्छे"), ("hunchhe", "हुन्छे")]);
+    for mode in [0, 2] {
+        let text = |s: &str| core::render(s, mode, &Default::default()).text;
+        assert_eq!(text("malai parche"), "मलाई पर्छ");
+        assert_eq!(text("ma janche"), "म जान्छ");
+        assert_eq!(text("khana pache"), "खाना पछि");
+        assert_eq!(text("paisa chaine"), "पैसा छैन");
+    }
+}

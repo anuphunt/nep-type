@@ -1862,10 +1862,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // If the next key is a letter, the engine can leave the entire token literal.
         var value = if (digitIndex == null) title else ('0' + digitIndex).toString()
         val localizeDigit = digitIndex != null && activeDigitKeys()[digitIndex].toString() != value
-        if (automaticSpace) {
-            automaticSpace = false
-            if (value in listOf(".", ",", "?", "!", ";", ":", ")", "।") && before(1) == " ") edit { it.deleteSurroundingText(1, 0) }
-        }
         val language = convertedSession.language
         val type = inputType
         if (language == TypingLanguage.ENGLISH && !literalField && englishComposition.isNotEmpty()) {
@@ -1886,22 +1882,28 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 return
             }
         }
+        // After a finished Nepali word the engine writes a full stop as it does inside a typed
+        // word: the purnabiram, or a full stop after a short form such as डा.
+        val stop = if (value == "." && !literalField && !isComposing) engine.fullStop(before(48), session.language) else null
+        // A mark takes the place of the space a suggestion added. The engine was asked with it there.
+        if (automaticSpace) {
+            automaticSpace = false
+            if (stop == null && value in listOf(".", ",", "?", "!", ";", ":", ")", "।") && before(1) == " ") edit { it.deleteSurroundingText(1, 0) }
+        }
+        if (stop != null) {
+            if (stop.replacesSpace) edit { it.deleteSurroundingText(1, 0) }
+            value = stop.mark
+        }
         if (EnglishField.englishCompositionAllowed(autoCorrectEnglish, language, literalField, type) &&
             value.isNotEmpty() && value.all { isEnglishWordChar(it) } && !hasSelection()) {
             appendEnglish(value)
             finishTypingKey()
             return
         }
-        // After a finished Nepali word the engine writes a full stop as it does inside a typed
-        // word: the purnabiram, or a full stop after a short form such as डा.
-        val stop = if (value == "." && !literalField && !isComposing) engine.fullStop(before(48), session.language) else null
-        if (stop != null) {
-            if (stop.replacesSpace) edit { it.deleteSurroundingText(1, 0) }
-            value = stop.mark
-        }
         when {
             literalField -> { forgetComposition(); insert(value) }
-            stop != null -> insert(value)
+            stop != null -> { insert(value); if (PickedWord.endsSentence(value)) session.reset() }
+            finishPick(value) -> Unit
             // Punctuation inside a corrected word finishes it.
             convertedSession.tail > 0 && !value.all { it.isLetter() } -> commitAccepted(value, keepContext = false)
             correctTouchedWord(value) -> Unit
@@ -1927,6 +1929,24 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (shift != Shift.LOCKED) shift = Shift.AUTOMATIC
         lastShiftTap = 0
         updateKeyboard()
+    }
+
+    /** Punctuation typed after a spelling was picked by paging: the picked word is written with the mark. */
+    private fun finishPick(text: String): Boolean {
+        if (!PickedWord.finishes(text) || pagedChoice == null) return false
+        finishConversion() // letters typed since the pick drop it
+        val word = pagedChoice ?: return false
+        if (!session.isComposing || session.tail > 0 || word == joinedValue) return false
+        val mark = PickedWord.mark(text, before(), shownText, word) { engine.fullStop(it, session.language)?.mark }
+        if (word in completions && mayComplete && session.complete(word)) {
+            endComposition()
+            edit { it.commitText(word + mark, 1) }
+        } else {
+            commit(word, mark, keepContext = true)
+        }
+        if (PickedWord.endsSentence(mark)) session.reset()
+        lastSpaceTap = 0
+        return true
     }
 
     private fun spaceKey() {

@@ -683,6 +683,18 @@ pub fn base(input: &str) -> Vec<String> {
     cache.insert(input.to_string(), result.clone());
     result
 }
+/// Generated spellings for `key`, with a -छे spelling typed as -che put before an unseen
+/// -चे one (garche is गर्छे, not गर्चे).
+fn generated_choices(d: &Dictionaries, key: &str, unreviewed: bool) -> Vec<String> {
+    let mut generated = d.intentional(key);
+    if unreviewed && key.ends_with("che") && generated.first().is_some_and(|w| w.ends_with("चे") && d.frequency(w) == 0) {
+        if let Some(at) = generated.iter().position(|w| w.ends_with("छे") && d.frequency(w) >= fallback::WEIGHTS.min_count) {
+            let word = generated.remove(at);
+            generated.insert(0, word);
+        }
+    }
+    generated
+}
 fn base_uncached(input: &str) -> Vec<String> {
     if input.is_empty() {
         return vec![];
@@ -692,7 +704,7 @@ fn base_uncached(input: &str) -> Vec<String> {
     // Established common spellings and individually reviewed aliases precede
     // generated intentional spellings. Typo suggestions remain separate.
     let reviewed = d.lexicon.get(&key).cloned().unwrap_or_default();
-    let generated = d.intentional(&key);
+    let generated = generated_choices(d, &key, reviewed.is_empty());
     let mut choices = reviewed.clone();
     choices.extend(generated.iter().cloned());
     let covered = !choices.is_empty();
@@ -716,7 +728,10 @@ fn base_uncached(input: &str) -> Vec<String> {
         // For a word that is not a common English word (dar, jan: names in the English
         // list), a Nepali reading that is itself a known word stays first.
         // A built verb form also stays first (paula is पाउँला, not the name Paula).
+        // So does an everyday Nepali word that is also an English one (her is हेर, not हर),
+        // unless the loan spelling is that Nepali word (pap is पाप).
         let keep_nepali = !reviewed.is_empty()
+            || (d.either_language(&key) && !fallback::natural_reading(&key, loan))
             || promoted.as_ref().is_some_and(|p| future_form(&key).or_else(|| past_first(&key)).or_else(|| present_form(&key)).is_some_and(|f| &f == p))
             || nepali_first.as_ref().is_some_and(|n| {
                 n != loan
@@ -1005,7 +1020,24 @@ fn short_before_i(word: &str, other: &str) -> bool {
         short == other
     })
 }
+/// The trusted word for `key`, with the े of a typed -chhe kept: garchhe is गर्छे and chhe
+/// छे, though गर्छ and छ are far more common. Without the second h (parche, janche, hunche)
+/// the ending is the usual chat spelling of छ, except where `generated_choices` corrects an
+/// unseen -चे to -छे (garche).
 fn promoted_word(key: &str) -> Option<String> {
+    let word = trusted_word(key);
+    if !word.as_ref().is_some_and(|w| w.ends_with('छ')) {
+        return word;
+    }
+    if key.ends_with("chhe") {
+        return word.map(|w| w + "े");
+    }
+    let d = Dictionaries::shared();
+    let corrected = generated_choices(d, key, true);
+    let kept = key.ends_with("che") && corrected.first() != d.intentional(key).first();
+    word.filter(|_| !kept)
+}
+fn trusted_word(key: &str) -> Option<String> {
     let d = Dictionaries::shared();
     let generated = d.intentional(key);
     let current = generated.first().cloned().unwrap_or_else(|| phonetic(key));
@@ -1132,7 +1164,70 @@ pub fn candidates(input: &str) -> Vec<String> {
     crate::verb_forms::offer(&input.to_lowercase(), &mut list);
     let mut list = unique(list.iter().map(|w| eyelash(w)));
     offer_persons(&input.to_lowercase(), &mut list);
+    // Further choices go right after the first Nepali one and never decide the word.
+    if let Some(at) = list.iter().position(|c| native(c)) {
+        // For a name an English list has (lindsey) a choice only moves up from the first few,
+        // so it pushes none of them out.
+        let key = input.to_lowercase();
+        let name = key.ends_with("ey") && Dictionaries::shared().known(&key);
+        let extra = extra_choice(&key).filter(|w| !list[..=at].contains(w) && (!name || list.iter().take(at + 3).any(|c| c == w)));
+        if let Some(word) = extra {
+            list.retain(|c| c != &word);
+            list.insert(at + 1, word);
+        }
+    }
+    // A final n may be written as anusvara or chandrabindu (kan → कं, naun → नौँ). They
+    // go after the first five Nepali choices, before the lower spare guesses.
+    let nasals: Vec<String> = final_nasals(&input.to_lowercase()).into_iter().filter(|w| !list.contains(w)).collect();
+    if !nasals.is_empty() {
+        let sixth = list.iter().enumerate().filter(|(_, w)| native(w)).nth(5).map(|(i, _)| i);
+        let at = sixth.unwrap_or_else(|| list.iter().rposition(|w| native(w)).map_or(0, |i| i + 1));
+        list.splice(at..at, nasals);
+    }
     list
+}
+/// A Nepali word people write with an English one's letters (an is also अँ, moon is मन in
+/// loose chat spelling), or the े reading of a final -ey (gharey is घरे, as maley is माले).
+fn extra_choice(key: &str) -> Option<String> {
+    match key {
+        "an" => return Some("अँ".into()),
+        "moon" => return Some("मन".into()),
+        _ => {}
+    }
+    let d = Dictionaries::shared();
+    let stem = key.strip_suffix("ey").filter(|s| s.len() >= 2 && !s.ends_with(['a', 'e', 'i', 'o', 'u']) && !s.contains('y'))?;
+    if d.lexicon.contains_key(key) || d.english_common(key) {
+        return None;
+    }
+    candidates(&format!("{stem}e")).into_iter().find(|w| native(w) && w.ends_with('े'))
+}
+/// Spellings of a word typed with a final n that write it with anusvara or chandrabindu
+/// instead, when Nepali text uses them: kan also offers कं and काँ, naun offers नौँ and
+/// नौं. The spelling model's list is short and a dictionary entry can hide these, so they
+/// are added as choices even when a list already covers the word.
+fn final_nasals(key: &str) -> Vec<String> {
+    if key.len() < 3 || !key.ends_with('n') || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+        return vec![];
+    }
+    let d = Dictionaries::shared();
+    if d.lexicon.contains_key(key) || d.stays_english(key) {
+        return vec![];
+    }
+    let mut out: Vec<String> = fallback::modelled(key)
+        .into_iter()
+        .map(|(w, _, _)| w)
+        .filter(|w| w.ends_with(['ं', 'ँ']) && d.frequency(w) > 0)
+        .collect();
+    if let Some(stem) = phonetic(key).strip_suffix('न') {
+        for mark in ['ं', 'ँ'] {
+            let word = format!("{stem}{mark}");
+            if d.frequency(&word) > 0 {
+                out.push(word);
+            }
+        }
+    }
+    out.retain(|w| !crate::dictionary::non_nepali(w));
+    unique(out)
 }
 /// The consonants and typed vowels of a word, ignoring what Roman typing does not show
 /// reliably: अ/आ, vowel length, aspiration, ट/त and ड/द, the three sibilants, ब/व,
@@ -1692,6 +1787,8 @@ pub fn contextual_candidates(choice: &Choice, mode: u8) -> Vec<String> {
     }
     c
 }
+/// Forms of पर्नु that follow मन in "to like".
+const LIKED: [&str; 8] = ["पर्छ", "पर्यो", "पर्दैन", "परेन", "पर्ने", "परेको", "पराउँछु", "पर्थ्यो"];
 /// English grammar words people do not mix into a Nepali sentence, sorted.
 const ENGLISH_GRAMMAR: [&str; 29] = [
     "a", "an", "and", "are", "at", "for", "from", "he", "his", "i", "in", "is", "it", "my", "of", "on", "our", "she", "that", "the", "their", "they",
@@ -1725,7 +1822,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             let curated = d.lexicon.get(&key);
             let common = d.common.contains(&key);
             let known = common || d.known(&key);
-            let a = d.intentional(&key);
+            let a = generated_choices(d, &key, curated.is_none());
             let promoted = if w.literal || curated.is_some() { None } else { promoted(&key) };
             // A word in the large English list that is not a common English word is often
             // a name or a Nepali word (dar, jan, mahila); a common Nepali reading decides it.
@@ -2076,6 +2173,13 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 set(&mut choices[i], "सट्टा");
             }
         }
+        // "moon" before a form of पर्नु is मन (moon porx is मन पर्छ); elsewhere it stays English.
+        for i in 0..words.len().saturating_sub(1) {
+            if lower[i] == "moon" && !words[i].literal && contiguous(i, i + 1) && LIKED.contains(&choices[i + 1].preferred.replace('\u{200d}', "").as_str()) {
+                choices[i].preferred = "मन".into();
+                choices[i].uncertain = true;
+            }
+        }
         // A past verb agrees with the subject of its sentence. After म or मैले it takes its
         // chandrabindu at the end of a clause (maile gare is गरेँ); after हामी so do यौ and
         // छौ (hamile garyau is गर्‍यौँ); with another subject, or before पछि or पनि, it has
@@ -2193,6 +2297,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 && !NOT_VERBS.contains(&roman)
                 && (written.ends_with('ए') || written.ends_with('े'))
                 && !written.ends_with("ने")
+                && !written.ends_with("छे")
                 && ends_clause(i)
             {
                 Some(format!("{written}ँ"))
@@ -2353,7 +2458,7 @@ pub fn nepali_abbreviation(roman: &str) -> Option<&'static str> {
 /// What a typed full stop becomes after text a keyboard has already written.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct FullStop {
-    /// The purnabiram after a Nepali word, a full stop after a Nepali short form.
+    /// The purnabiram, or a full stop after a Nepali short form.
     pub mark: &'static str,
     /// The text ends with the space a keyboard adds after a word; the mark replaces it.
     #[serde(rename = "replacesSpace")]
@@ -2365,29 +2470,72 @@ impl FullStop {
         if self.mark == "।" { ["।", "."] } else { [".", "।"] }
     }
 }
-/// Whether `text` ends in a Devanagari letter or sign. A digit does not count (३.५ is a number).
-fn ends_nepali_word(text: &str) -> bool {
-    text.chars().next_back().is_some_and(|c| matches!(c, '\u{0900}'..='\u{0963}' | '\u{0970}'..='\u{097f}'))
+/// A Devanagari letter or sign. A digit does not count (३.५ is a number), nor do । and ॥.
+fn nepali_letter(c: char) -> bool {
+    matches!(c, '\u{0900}'..='\u{0963}' | '\u{0970}'..='\u{097f}')
 }
-/// What a full stop typed after `before` is written as; None when no Nepali word comes
-/// right before it, so it stays an ordinary full stop.
+fn ends_nepali_word(text: &str) -> bool {
+    text.chars().next_back().is_some_and(nepali_letter)
+}
+/// The last token of `text`, without the quotes or brackets that open it.
+fn last_token(text: &str) -> &str {
+    text.rsplit(char::is_whitespace).next().unwrap_or("").trim_start_matches(['(', '"', '\'', '['])
+}
+/// The sentence `text` is in the middle of. A short form's full stop does not end one.
+fn open_sentence(text: &str) -> &str {
+    let mut start = 0;
+    for (at, c) in text.char_indices() {
+        let after = at + c.len_utf8();
+        let ends = match c {
+            '।' | '॥' | '?' | '!' | '\n' | '\r' => true,
+            '.' if text[after..].starts_with(char::is_whitespace) => {
+                let word = last_token(&text[..at]);
+                !NEPALI_ABBREVIATIONS.iter().any(|(_, n)| *n == word) && !ABBREVIATIONS.contains(&word.to_lowercase().as_str())
+            }
+            _ => false,
+        };
+        if ends {
+            start = after;
+        }
+    }
+    &text[start..]
+}
+/// Whether `text` ends with an English word that closes a Nepali sentence (म office), by the
+/// rules `Session::candidates` uses for a word still being typed.
+fn ends_nepali_sentence_in_english(text: &str) -> bool {
+    let word = last_token(text);
+    let in_code = text.rsplit(['\n', '\r']).next().is_some_and(|line| line.matches('`').count() % 2 == 1);
+    !word.is_empty()
+        && word.bytes().all(|b| b.is_ascii_alphabetic())
+        && !in_code
+        && !ABBREVIATIONS.contains(&word.to_lowercase().as_str())
+        && open_sentence(text).chars().any(nepali_letter)
+        && !keeps_inner_capital(word)
+}
+/// What a full stop typed after `before` is written as; None when it stays an ordinary full
+/// stop. An English word needs its space: without one, म google may become google.com.
 pub fn full_stop(before: &str, mode: u8) -> Option<FullStop> {
-    let word = before.strip_suffix(' ').unwrap_or(before);
-    if mode == 1 || !ends_nepali_word(word) {
+    // Web editors write the space after a word as a no-break space.
+    let word = before.strip_suffix([' ', '\u{a0}']).unwrap_or(before);
+    let replaces_space = word.len() < before.len();
+    if mode == 1 {
         return None;
     }
+    if !ends_nepali_word(word) {
+        return (replaces_space && ends_nepali_sentence_in_english(word)).then_some(FullStop { mark: "।", replaces_space });
+    }
     // The last word with the full stops inside it: वि.सं, or वि on the way to it.
-    let start = word.char_indices().rev().take_while(|(_, c)| *c == '.' || ends_nepali_word(c.encode_utf8(&mut [0; 4]))).last().map_or(word.len(), |(i, _)| i);
+    let start = word.char_indices().rev().take_while(|(_, c)| *c == '.' || nepali_letter(*c)).last().map_or(word.len(), |(i, _)| i);
     let last = word[start..].trim_start_matches('.');
     let short = NEPALI_ABBREVIATIONS.iter().any(|(_, n)| *n == last || n.strip_prefix(last).is_some_and(|rest| rest.starts_with('.')));
-    Some(FullStop { mark: if short { "." } else { "।" }, replaces_space: word.len() < before.len() })
+    Some(FullStop { mark: if short { "." } else { "।" }, replaces_space })
 }
-/// The marks to offer when `before` ends with a purnabiram or full stop right after a
-/// Nepali word: the one written, then the other. Empty anywhere else.
+/// The marks to offer when `before` ends with a purnabiram or full stop right after a Nepali
+/// word or an English word closing a Nepali sentence: the one written, then the other.
 pub fn full_stop_choices(before: &str, mode: u8) -> Vec<&'static str> {
     let marks = if before.ends_with('।') { ["।", "."] } else { [".", "।"] };
     match before.strip_suffix(marks[0]) {
-        Some(word) if mode != 1 && ends_nepali_word(word) => marks.to_vec(),
+        Some(word) if mode != 1 && (ends_nepali_word(word) || ends_nepali_sentence_in_english(word)) => marks.to_vec(),
         _ => vec![],
     }
 }

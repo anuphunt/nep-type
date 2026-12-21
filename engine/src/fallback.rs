@@ -632,6 +632,12 @@ pub(crate) fn respects_typing(roman: &str, nepali: &str) -> bool {
     keeps_long_vowels(roman, nepali) && (!doubled || nepali.contains('्'))
 }
 
+/// Whether `nepali` keeps a final au that was typed, as anything but the single ो (batau is
+/// बताउ, not बाटो).
+fn keeps_final_au(roman: &str, nepali: &str) -> bool {
+    !roman.ends_with("au") || !nepali.trim_end_matches(['ँ', 'ं', 'ः']).ends_with('ो')
+}
+
 /// Whether `nepali` has a long vowel for every ii, ee, uu or oo that was typed. The
 /// spelling model is held to this alone: in the names it mostly decides, a doubled
 /// consonant is English spelling (miller is मिलर), not a joined pair.
@@ -656,21 +662,24 @@ pub fn promoted(word: &str, current: &str, generated: bool) -> Option<String> {
     if word.len() <= SHORT_INPUT {
         return None;
     }
-    let result = trusted_ranked(word, weights).into_iter().find(|(_, w, _)| respects_typing(word, w)).and_then(|(best, w, count)| {
-        if w == current {
-            return None;
-        }
-        let d = Dictionaries::shared();
-        // A generated entry already carries typing knowledge, so a trusted word replaces it
-        // only on strong evidence.
-        let current_count = d.frequency(current);
-        if generated && (count < weights.min_count_over_generated || count < weights.ratio_over_generated * current_count.max(1)) {
-            return None;
-        }
-        let cost = reading_cost(word, current).unwrap_or(weights.generated);
-        let cost = if generated { cost.min(weights.generated) } else { cost };
-        (best < score(cost, d.frequency(current), weights)).then_some(w)
-    });
+    let result = trusted_ranked(word, weights)
+        .into_iter()
+        .find(|(_, w, _)| respects_typing(word, w) && (keeps_final_au(word, w) || Dictionaries::shared().known(word)))
+        .and_then(|(best, w, count)| {
+            if w == current {
+                return None;
+            }
+            let d = Dictionaries::shared();
+            // A generated entry already carries typing knowledge, so a trusted word replaces it
+            // only on strong evidence.
+            let current_count = d.frequency(current);
+            if generated && (count < weights.min_count_over_generated || count < weights.ratio_over_generated * current_count.max(1)) {
+                return None;
+            }
+            let cost = reading_cost(word, current).unwrap_or(weights.generated);
+            let cost = if generated { cost.min(weights.generated) } else { cost };
+            (best < score(cost, d.frequency(current), weights)).then_some(w)
+        });
     let mut cache = cache.lock().unwrap();
     if cache.len() >= 4096 {
         cache.clear();

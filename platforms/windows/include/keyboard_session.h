@@ -18,10 +18,10 @@ struct TouchedWord {
 struct StopChoice {
     std::vector<std::u16string> marks; // the one written first, then the other
     std::size_t written = 0;
-    bool replaced_space = false;
+    std::u16string space; // the space it took the place of: a no-break space in web editors
     const std::u16string& mark() const { return marks[written]; }
     // What was typed: the full stop, and the space the mark took the place of.
-    std::u16string typed() const { return replaced_space ? u" ." : u"."; }
+    std::u16string typed() const { return space + u"."; }
 };
 // A mark typed right after a finished word takes the place of its space.
 inline bool takes_space(char16_t text) {
@@ -32,6 +32,8 @@ inline std::optional<std::u16string> mark_after_space(bool automatic, char16_t t
     if (!automatic || !takes_space(text)) return std::nullopt;
     return std::u16string(1, text);
 }
+// Punctuation that finishes a picked word and follows it.
+inline bool finishes_pick(char16_t text) { return takes_space(text) && text != u'\u0964'; }
 // A pick writes its space only where the word ends the line, like the shared
 // engine. Mid-line the space already there stays the only one.
 inline bool pick_writes_space(bool text_follows) { return !text_follows; }
@@ -80,7 +82,16 @@ public:
         if (!next_ || joined_.empty() || index >= values.size() || values[index] != joined_) return std::nullopt;
         return next_->after;
     }
-    void reset() { corrected_.reset(); next_.reset(); joined_.clear(); selected_ = 0; }
+    void reset() { corrected_.reset(); next_.reset(); joined_.clear(); selected_ = default_ = 0; keep_typed_ = false; }
+    // Whether another choice than the one Space writes by default was picked. The word as typed
+    // and a choice that takes in the next word are not finished by punctuation.
+    bool picked() const { return selected_ != default_ && selected_ != 0 && !joins(selected_); }
+    // Call before a key changes the word. Typed letters picked as they are stay picked through
+    // punctuation (google. or 10.); any other key starts the choice again.
+    void before_key(char16_t text) {
+        keep_typed_ = finishes_pick(text) && selected_ == 0 && default_ != 0;
+        if (!keep_typed_) selected_ = default_;
+    }
     // What the engine is asked for the word as it is now. It holds copies only, so `rank`
     // can work it out on another thread while typing goes on.
     struct Lookup {
@@ -124,21 +135,22 @@ public:
     bool accept(const Lookup& lookup, const Ranked& ranked) {
         const auto now = adapter_.query();
         if (!now || now->session != lookup.query.session || now->generation != lookup.query.generation || now->original != lookup.query.original) return false;
-        selected_ = 0;
+        selected_ = default_ = 0;
         joined_ = ranked.failed ? std::u16string() : ranked.joined;
         // Conversion failure keeps the exact Roman token as the only choice.
         if (ranked.failed || !adapter_.accept(lookup.query, ranked.values)) return adapter_.accept(lookup.query, {});
         const auto choices = adapter_.candidates();
         if (!ranked.values.empty()) {
             auto found = std::find(choices.begin(), choices.end(), ranked.values.front());
-            if (found != choices.end()) selected_ = static_cast<std::size_t>(found - choices.begin());
+            if (found != choices.end()) default_ = static_cast<std::size_t>(found - choices.begin());
+            if (!keep_typed_) selected_ = default_;
         }
         return true;
     }
     // Esc keeps the Roman word, which needs no answer from the engine.
     bool accept_roman(const Lookup& lookup) { Ranked none; none.failed = true; return accept(lookup, none); }
     bool refresh(int mode) {
-        selected_ = 0;
+        selected_ = default_ = 0;
         const auto asked = lookup(mode);
         if (!asked) return true;
         return accept(*asked, rank(*asked, convert_, continue_));
@@ -160,6 +172,7 @@ private:
     Continue continue_;
     std::optional<TouchedWord> corrected_, next_;
     std::u16string joined_;
-    std::size_t selected_ = 0;
+    std::size_t selected_ = 0, default_ = 0; // default_: what Space writes without a pick
+    bool keep_typed_ = false;
 };
 }
