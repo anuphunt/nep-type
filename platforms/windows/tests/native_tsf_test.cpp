@@ -196,7 +196,11 @@ struct Store final : ITextStoreACP, ITfInputScope {
     HRESULT STDMETHODCALLTYPE GetEndACP(LONG* length) override { *length=static_cast<LONG>(text.size()); return S_OK; }
     HRESULT STDMETHODCALLTYPE GetActiveView(TsViewCookie* view) override { *view=1; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetACPFromPoint(TsViewCookie,const POINT*,DWORD,LONG*) override { return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE GetTextExt(TsViewCookie,LONG,LONG,RECT* rect,BOOL* clipped) override { *rect={10,10,20,30}; *clipped=FALSE; return S_OK; }
+    bool fail_ext = false;
+    HRESULT STDMETHODCALLTYPE GetTextExt(TsViewCookie,LONG,LONG,RECT* rect,BOOL* clipped) override {
+        if (fail_ext) { *rect={0,0,0,0}; *clipped=FALSE; return E_FAIL; } // Chromium can report TF_E_NOLAYOUT mid-keystroke
+        *rect={10,10,20,30}; *clipped=FALSE; return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE GetScreenExt(TsViewCookie,RECT* rect) override { *rect={0,0,800,600}; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetWnd(TsViewCookie,HWND* out) override { *out=window; return S_OK; }
     void select(LONG a, LONG b) { start=a; end=b; if(sink) sink->OnSelectionChange(); }
@@ -318,6 +322,13 @@ static int run(int argc,wchar_t** argv) {
     const bool can_show=choices_window()!=nullptr;
     std::cerr<<"Choices window: after typing="<<appeared<<" after a key="<<can_show<<std::endl;
     CHECK(appeared==can_show);
+    if (can_show) {
+        // A transient Chromium TF_E_NOLAYOUT keeps the last caret for this context.
+        store.fail_ext=true;
+        CHECK(key(VK_DOWN));
+        CHECK(choices_window()!=nullptr);
+        store.fail_ext=false;
+    }
     CHECK(key(VK_ESCAPE)); CHECK(store.text==L"ghar" && !choices_window());
     pump(); CHECK(!choices_window()); // a late answer does not bring it back
     // Space with no pause still writes the whole word, never an earlier part of it.
