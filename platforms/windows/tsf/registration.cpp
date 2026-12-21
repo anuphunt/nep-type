@@ -1,4 +1,5 @@
 #include "windows_support.h"
+#include "profile_icon.h"
 #include <oleauto.h>
 #include <iterator>
 #include <vector>
@@ -79,6 +80,31 @@ HRESULT remove_registration() {
     } catch(const Failure& error) { return error.value; } catch(...) { return E_FAIL; }
 }
 }
+
+namespace neptype::tsf {
+HRESULT update_language_profile_icon(const std::wstring& icon_file, ULONG icon_index) {
+    wchar_t lang[8]{};
+    swprintf_s(lang, L"%04x", static_cast<unsigned>(language));
+    wchar_t service[64]{}, profile[64]{};
+    if (!StringFromGUID2(service_id, service, 64) || !StringFromGUID2(profile_id, profile, 64)) return E_FAIL;
+    const std::wstring key = std::wstring(L"SOFTWARE\\Microsoft\\CTF\\TIP\\") + service +
+        L"\\LanguageProfile\\" + lang + L"\\" + profile;
+    HKEY handle = nullptr;
+    auto error = RegCreateKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, nullptr, 0,
+        KEY_SET_VALUE | KEY_WOW64_64KEY, nullptr, &handle, nullptr);
+    if (error != ERROR_SUCCESS) return HRESULT_FROM_WIN32(error);
+    error = RegSetValueExW(handle, L"IconFile", 0, REG_SZ,
+        reinterpret_cast<const BYTE*>(icon_file.c_str()),
+        static_cast<DWORD>((icon_file.size() + 1) * sizeof(wchar_t)));
+    if (error == ERROR_SUCCESS) {
+        error = RegSetValueExW(handle, L"IconIndex", 0, REG_DWORD,
+            reinterpret_cast<const BYTE*>(&icon_index), sizeof(icon_index));
+    }
+    RegCloseKey(handle);
+    return error == ERROR_SUCCESS ? S_OK : HRESULT_FROM_WIN32(error);
+}
+}
+
 extern "C" HRESULT __stdcall DllRegisterServer() {
     using namespace neptype::tsf;
     const auto initialized=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
@@ -100,8 +126,12 @@ extern "C" HRESULT __stdcall DllRegisterServer() {
         if(!present) {
             if(FAILED(found) && found!=E_FAIL && found!=E_INVALIDARG) check(found);
             constexpr wchar_t name[]=L"NepType Nepali Keyboard";
-            check(profiles->AddLanguageProfile(service_id,language,profile_id,name,static_cast<ULONG>(std::size(name)-1),path.c_str(),static_cast<ULONG>(path.size()),0));
+            check(profiles->AddLanguageProfile(service_id,language,profile_id,name,static_cast<ULONG>(std::size(name)-1),path.c_str(),static_cast<ULONG>(path.size()),language_profile_icon_index));
             added_profile=true;
+        } else if (sizeof(void*) == 8) {
+            // Keep an existing profile's icon current across upgrades; the 32-bit
+            // registration must not replace the 64-bit DLL's icon path.
+            check(update_language_profile_icon(path));
         }
         if(!category_exists(categories.get())) { check(categories->RegisterCategory(service_id,GUID_TFCAT_TIP_KEYBOARD,service_id)); added_category=true; }
         // Keep existing profiles and every user's enabled state. During an
