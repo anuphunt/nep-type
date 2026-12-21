@@ -5,6 +5,9 @@
 Defines the deterministic state model, layout rules, visibility, interaction and
 accessibility behaviour of the Android NepType keyboard's top bar above the key rows.
 
+Visual catalogue with every state, its precedence rank and a copyable state object:
+[`../visuals/top-bar-variations.html`](../visuals/top-bar-variations.html).
+
 ## ADDED Requirements
 
 ### Requirement: Single top bar state and regions
@@ -44,7 +47,7 @@ chip.
 #### Scenario: Full mode name is not the persistent bar title
 
 - **WHEN** the bar is idle in a normal field
-- **THEN** the bar does not switch to a centred full mode title; the existing transient mode notice may still show the full name after a change
+- **THEN** the bar does not switch to a centred full mode title and no visible mode-name popup appears; TalkBack announces the full mode name on a mode change and Keyboard settings shows the current mode
 
 ### Requirement: Literal field label
 
@@ -65,11 +68,12 @@ or overflow controls.
 
 ### Requirement: Deterministic content precedence
 
-The content area SHALL be filled by at most one content state, selected in this
-priority order: (1) active composition suggestions, (2) full-stop swap choices after
-`।` or `.`, (3) caret-word alternatives, (4) English word suggestions in English mode,
-(5) restore-typed-letters offer, (6) fresh clipboard paste offer, (7) empty. A lower
-state SHALL NOT displace a higher state.
+The content area SHALL show at most one content state, chosen in this order:
+(1) composition suggestions, (2) full-stop choices, (3) caret-word alternatives,
+(4) English suggestions including pending correction and emoji, (5) restore typed
+letters or an auto-correct restore chip, (6) emoji-only English, (7) fresh clipboard
+paste, (8) empty. A lower state SHALL NOT displace a higher state; pending corrections
+and restore offers SHALL suppress emoji and paste.
 
 #### Scenario: Suggestions win over paste offer
 
@@ -81,9 +85,24 @@ state SHALL NOT displace a higher state.
 - **WHEN** the caret is just after a Nepali or English full stop and full-stop swap choices exist
 - **THEN** the content area shows those choices instead of caret-word alternatives, English suggestions or a paste chip
 
+#### Scenario: English emoji accompanies English suggestions
+
+- **WHEN** the word at the caret in English mode has an emoji and English word suggestions
+- **THEN** the content area shows the English suggestions and the emoji suggestion together
+
+#### Scenario: Emoji-only bar appears without English suggestions
+
+- **WHEN** the word at the caret in English mode has an emoji and no English suggestions are available
+- **THEN** the content area shows the emoji-only state instead of an empty bar or a paste chip
+
+#### Scenario: Pending correction and restore beat emoji and paste
+
+- **WHEN** a pending Auto-correct English correction exists or a corrected word offers its restore chip and an emoji or fresh paste offer also exists
+- **THEN** the bar shows the pending correction or restore chip and does not show the emoji or paste chip
+
 #### Scenario: Paste appears only when no other content is active
 
-- **WHEN** no composing word, full-stop choice, caret alternative, English suggestion or restore offer is active and a fresh clipboard offer exists
+- **WHEN** no composing word, full-stop choice, caret alternative, English suggestion, pending correction, restore offer, emoji-only suggestion or paste offer is active and a fresh clipboard offer exists
 - **THEN** the content area shows the paste chip
 
 #### Scenario: Empty content area
@@ -119,14 +138,17 @@ paging gestures SHALL continue to work.
 - **WHEN** the suggestion content has more than one page and the user swipes horizontally across the suggestion area
 - **THEN** the visible page changes and the accepted word remains visible
 
+#### Scenario: Swipe starting on an empty suggestion cell pages
+
+- **WHEN** the suggestion content has more than one page and a horizontal swipe starts on an empty cell in the suggestion area
+- **THEN** the visible page changes and no suggestion tap is fired
+
 ### Requirement: Overflow and emoji placement
 
-When active word-suggestion content (composing word, caret-word alternatives or English
-suggestions) has more than one total choice, or the all-suggestions panel is open, a
-chevron overflow control SHALL occupy the right action area and toggle the
-all-suggestions panel. An available emoji suggestion SHALL use a free third suggestion
-cell, otherwise a trailing space immediately before the right action area, and a tap
-SHALL replace the word with that emoji.
+With more than one word choice or the all-suggestions panel open, overflow SHALL occupy
+the right action area and toggle all suggestions. Beside words, an emoji SHALL use a
+free third cell or the trailing slot before the right action area; alone, emoji-only
+SHALL be centred in the content area. Tapping emoji replaces the word with it.
 
 #### Scenario: Overflow chevron reflects panel state
 
@@ -138,6 +160,11 @@ SHALL replace the word with that emoji.
 - **WHEN** one or two suggestion items leave the third cell free and an emoji suggestion exists
 - **THEN** the emoji is shown in the free third cell and tapping it replaces the word with the emoji
 
+#### Scenario: Emoji-only English state is centred
+
+- **WHEN** the word at the caret in English mode has an emoji and no English word suggestions are available
+- **THEN** the mode chip stays on the left, the emoji is centred in the content area, and the right action area shows the settings control when settings can open, with the update dot and spoken update notice if active
+
 #### Scenario: Emoji uses trailing space when cells are full
 
 - **WHEN** all three suggestion cells are used and an emoji suggestion exists
@@ -145,11 +172,16 @@ SHALL replace the word with that emoji.
 
 ### Requirement: Right action area
 
-In normal fields the bar SHALL reserve a right action area. It SHALL show the overflow
-chevron when word-suggestion overflow applies, otherwise the settings control when
-settings can open (idle, paste content, or non-composing content such as full-stop
-choices, caret-word alternatives, English suggestions or restore offer), and otherwise
-SHALL remain empty while keeping its width reserved.
+In normal fields the bar SHALL reserve a right action area. It SHALL show overflow
+when word-suggestion overflow applies, otherwise Settings when settings can open (idle,
+paste, or non-composing content such as full-stop, caret-word, English or restore
+content), otherwise stay empty. The composer SHALL derive settings availability from
+literal-field and composition facts (including Auto-correct English's owned word).
+
+#### Scenario: Settings unavailable during composition or pending correction
+
+- **WHEN** the field is composing, including an Auto-correct English pending correction/owned word, or is literal
+- **THEN** no Settings control is shown, exposed or actionable; the right action slot holds overflow or stays reserved and empty
 
 #### Scenario: Settings shows in idle and paste states
 
@@ -165,6 +197,75 @@ SHALL remain empty while keeping its width reserved.
 
 - **WHEN** composing content has no overflow control and settings cannot open
 - **THEN** the right action area remains reserved and empty
+
+### Requirement: Update notice on the settings control
+
+While an app update notice is active, every Settings control shown in the bar SHALL
+draw the existing update dot on its gear and expose a spoken name that includes that
+an update is available. When no notice is active the gear SHALL show no dot and use
+`Keyboard settings` as its spoken name. The update notice SHALL appear only on a shown
+Settings control, never on other controls or in literal fields.
+
+#### Scenario: Active notice shows dot and spoken notice
+
+- **WHEN** an app update notice is active and the bar shows the Settings gear
+- **THEN** the gear has the update dot and its accessible name is `Keyboard settings, update available`
+
+#### Scenario: No active notice
+
+- **WHEN** no app update notice is active and the bar shows the Settings gear
+- **THEN** the gear has no dot and its accessible name is `Keyboard settings`
+
+#### Scenario: Notice absent while composing or literal
+
+- **WHEN** an app update notice is active but the bar is composing with no Settings control or is a literal field
+- **THEN** no update dot or update-available bar control is drawn or exposed
+
+### Requirement: Pending autocorrect correction slots
+
+With Auto-correct English on, a pending correction SHALL use the suggestion cells:
+original typed word left, highlighted correction middle, runner-up English suggestion
+(or best Nepali choice in Nepali + EN) right, with remaining choices paged by overflow.
+Pending corrections SHALL suppress emoji and paste; with the setting off, existing
+suggestion behavior remains.
+
+#### Scenario: Pending correction shows typed, correction and runner-up
+
+- **WHEN** the person has typed `teh` in English mode with Auto-correct English on
+- **THEN** the bar shows the typed `teh` on the left, the highlighted `the` in the middle and the runner-up suggestion on the right
+
+#### Scenario: Pending correction in Nepali + EN shows best Nepali choice
+
+- **WHEN** a pending English correction exists in a fresh Nepali + EN field
+- **THEN** the bar shows the typed Roman word left, highlighted correction middle, and best Nepali choice right with overflow paging
+
+#### Scenario: Setting off keeps existing suggestions
+
+- **WHEN** Auto-correct English is off and the person types `teh` in English or Nepali + EN mode
+- **THEN** no pending correction appears and existing English or Nepali + EN suggestion behavior remains
+
+### Requirement: Auto-correct restore chip
+
+After an automatic correction applies, the original typed word SHALL be offered as one
+compact restore chip with an undo icon and `Restore <typed word>` accessible label,
+centred on the full bar width between the mode chip and right action slot. The restore
+chip SHALL suppress emoji and paste and SHALL disappear when the corrected word is
+edited, the next word starts, or Auto-correct English is off.
+
+#### Scenario: Auto-correct restore chip
+
+- **WHEN** `teh` has become `the` with a boundary and the restore offer is still valid
+- **THEN** the bar shows a single undo-icon restore chip with the typed word centred on the full bar, exposes it as `Restore teh`, and shows the Settings gear in the right action slot when settings can open
+
+#### Scenario: Editing or setting off clears restore
+
+- **WHEN** the person edits the corrected word, starts the next word, or turns Auto-correct English off
+- **THEN** no auto-correct restore chip is shown; existing English or Nepali + EN suggestions remain
+
+#### Scenario: Autocorrect restore accepts update notice
+
+- **WHEN** an update notice is active while the auto-correct restore chip and Settings gear are shown
+- **THEN** the gear keeps its update dot and `Keyboard settings, update available` spoken name
 
 ### Requirement: Clipboard paste chip presentation
 
@@ -200,8 +301,8 @@ with pressed feedback.
 A clipboard offer SHALL be eligible for five minutes from the clip timestamp, SHALL be
 shown only in non-literal fields when content precedence reaches paste, and SHALL
 survive entering a literal field without being consumed. It SHALL be consumed when
-pasted, when the user types a character or Space in a normal field, or when it expires.
-Changing the clipboard SHALL replace the offer.
+pasted, when the user types a character in a normal field, or when it expires. Space
+alone SHALL NOT consume the offer. Changing the clipboard SHALL replace the offer.
 
 #### Scenario: Copy offers then expires
 
@@ -215,8 +316,13 @@ Changing the clipboard SHALL replace the offer.
 
 #### Scenario: Typing consumes the offer in every mode
 
-- **WHEN** a clipboard offer is eligible and the user types a character or Space in Nepali, Nepali + English or English mode
+- **WHEN** a clipboard offer is eligible and the user types a character in Nepali, Nepali + English or English mode in a normal field
 - **THEN** the offer is set aside for that clip and does not reappear later
+
+#### Scenario: Space alone keeps the offer eligible
+
+- **WHEN** a clipboard offer is eligible and the user taps Space in a normal field without typing a character, including a Space press that only consumes an automatic space
+- **THEN** the offer is not consumed and remains eligible to appear when paste is the active content state
 
 #### Scenario: Literal field hides without consuming
 
@@ -272,7 +378,8 @@ state.
 Bar taps SHALL act on the drawn control under the finger. Except for a horizontal
 suggestion-paging swipe, a control SHALL act only when press and release occur on the
 same control; dragging away or cancelling SHALL cancel its tap. A horizontal swipe
-across the suggestion area SHALL page suggestions and suppress any suggestion tap.
+across the suggestion area SHALL page suggestions and suppress any suggestion tap,
+including when the swipe starts on an empty suggestion cell.
 
 #### Scenario: Tap inside inset pill pastes
 
@@ -298,7 +405,7 @@ revealing copied clipboard text, and nodes SHALL update whenever the bar state c
 #### Scenario: Accessible labels describe actions
 
 - **WHEN** accessibility services inspect the visible bar
-- **THEN** mode exposes `Typing mode, <full name>` enabled only when switchable, paste exposes `Paste copied text` without the copied text, suggestions expose keep/complete/choose labels with selected state, emoji exposes `Replace with emoji <value>`, overflow exposes show/hide all suggestions, and settings exposes `Keyboard settings`
+- **THEN** mode exposes `Typing mode, <full name>` enabled only when switchable, paste exposes `Paste copied text` without the copied text, suggestions expose keep/complete/choose labels with selected state, pending corrections expose keep/choose labels, the auto-correct restore chip exposes `Restore <typed word>`, emoji exposes `Replace with emoji <value>`, overflow exposes show/hide all suggestions, and settings exposes `Keyboard settings`, or `Keyboard settings, update available` while its update dot is shown
 
 #### Scenario: Accessibility updates with state
 
@@ -313,10 +420,15 @@ padding when text cannot fit and SHALL hide only when its minimum width cannot f
 Suggestion labels and mode labels SHALL keep the existing cell or chip fitting
 behaviour.
 
-#### Scenario: Compact and normal heights stay fixed
+#### Scenario: Configured bar heights stay fixed
 
-- **WHEN** the keyboard switches between visible bar states in compact or normal layout
+- **WHEN** the keyboard switches between visible bar states in the current `KeyLayout`, such as the 36dp sideways bar or the 44dp portrait/tablet bar
 - **THEN** the bar height does not change
+
+#### Scenario: Restore chip and pending slots stay inside the bar
+
+- **WHEN** a pending correction or single auto-correct restore chip is shown at narrow or sideways widths
+- **THEN** its slots stay inside the bar without overlapping the mode chip or right action slot, and its fitted word is shortened safely rather than spilling outside its chip/cell
 
 #### Scenario: Minimum-width paste chip
 
