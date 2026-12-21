@@ -380,36 +380,25 @@ private:
         return p;
     }
 
-    static ATOM ensure_box_class() {
-        static std::once_flag once;
-        static ATOM atom = 0;
-        std::call_once(once, [] {
-            WNDCLASSEXW wc{};
-            wc.cbSize = sizeof(wc);
-            wc.style = CS_DROPSHADOW | CS_HREDRAW | CS_VREDRAW;
-            wc.lpfnWndProc = &CandidateWindow::candidate_proc;
-            wc.hInstance = module;
-            wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-            wc.lpszClassName = L"NepTypeCandidateBox";
-            atom = RegisterClassExW(&wc);
-        });
-        return atom;
+    // A DLL's window classes stay registered after FreeLibrary; the DLL may be
+    // reloaded later at the same module handle. Treat the existing class as valid
+    // instead of failing registration when this module's statics start fresh.
+    static ATOM ensure_class(const wchar_t* name, WNDPROC proc) {
+        WNDCLASSEXW existing{};
+        existing.cbSize = sizeof(existing);
+        if (GetClassInfoExW(module, name, &existing)) return 1;
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.style = CS_DROPSHADOW | CS_HREDRAW | CS_VREDRAW;
+        wc.lpfnWndProc = proc;
+        wc.hInstance = module;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = name;
+        if (RegisterClassExW(&wc)) return 1;
+        return GetLastError() == ERROR_CLASS_ALREADY_EXISTS ? 1 : 0;
     }
-    static ATOM ensure_panel_class() {
-        static std::once_flag once;
-        static ATOM atom = 0;
-        std::call_once(once, [] {
-            WNDCLASSEXW wc{};
-            wc.cbSize = sizeof(wc);
-            wc.style = CS_DROPSHADOW | CS_HREDRAW | CS_VREDRAW;
-            wc.lpfnWndProc = &CandidateWindow::panel_proc;
-            wc.hInstance = module;
-            wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-            wc.lpszClassName = L"NepTypeShortcutPanel";
-            atom = RegisterClassExW(&wc);
-        });
-        return atom;
-    }
+    static ATOM ensure_box_class() { return ensure_class(L"NepTypeCandidateBox", &CandidateWindow::candidate_proc); }
+    static ATOM ensure_panel_class() { return ensure_class(L"NepTypeShortcutPanel", &CandidateWindow::panel_proc); }
     static void style_popup(HWND hwnd, const Palette& palette, UINT dpi, int width, int height) {
         using DwmSet = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
         static const DwmSet set_attribute = [] {
@@ -1005,4 +994,22 @@ private:
     // Selected index in `shown_`, maintained by arrange() and used while painting.
     std::size_t selected_index_ = 0;
 };
+
+// Destroy any candidate windows left open when the DLL really unloads, then
+// unregister our classes so the next LoadLibrary starts clean.
+inline void unregister_candidate_windows() {
+    auto clear_user_data = [](HWND hwnd) {
+        for (HWND child = GetWindow(hwnd, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
+            SetWindowLongPtrW(child, GWLP_USERDATA, 0);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+    };
+    for (const wchar_t* name : {L"NepTypeCandidateBox", L"NepTypeShortcutPanel"}) {
+        while (HWND hwnd = FindWindowExW(nullptr, nullptr, name, nullptr)) {
+            clear_user_data(hwnd);
+            DestroyWindow(hwnd);
+        }
+    }
+    UnregisterClassW(L"NepTypeCandidateBox", module);
+    UnregisterClassW(L"NepTypeShortcutPanel", module);
+}
 }
