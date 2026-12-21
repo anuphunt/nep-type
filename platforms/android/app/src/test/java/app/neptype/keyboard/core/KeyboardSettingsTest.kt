@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Auto-correct English preference storage: absent reads off, default off, persists on/off. */
+/** Auto-correct English preference storage: absent reads on, default on, persists off/on. */
 class KeyboardSettingsTest {
     private fun memoryPreferences(values: MutableMap<String, Any?>): SharedPreferences {
         val loader = javaClass.classLoader
@@ -25,10 +25,10 @@ class KeyboardSettingsTest {
     }
 
     @Test
-    fun absentKeyReadsOff() {
+    fun absentKeyReadsOn() {
         val stored = mutableMapOf<String, Any?>()
         val prefs = memoryPreferences(stored)
-        assertFalse(KeyboardSettings.autoCorrectEnglish(prefs))
+        assertTrue(KeyboardSettings.autoCorrectEnglish(prefs))
         assertTrue(stored.isEmpty())
     }
 
@@ -36,11 +36,11 @@ class KeyboardSettingsTest {
     fun settingPersistsOnAndOffUnderTheExistingPreferences() {
         val stored = mutableMapOf<String, Any?>()
         val prefs = memoryPreferences(stored)
-        KeyboardSettings.setAutoCorrectEnglish(prefs, true)
-        assertTrue(KeyboardSettings.autoCorrectEnglish(prefs))
-        assertEquals(true, stored[KeyboardSettings.AUTO_CORRECT_ENGLISH])
         KeyboardSettings.setAutoCorrectEnglish(prefs, false)
         assertFalse(KeyboardSettings.autoCorrectEnglish(prefs))
         assertEquals(false, stored[KeyboardSettings.AUTO_CORRECT_ENGLISH])
+        KeyboardSettings.setAutoCorrectEnglish(prefs, true)
+        assertTrue(KeyboardSettings.autoCorrectEnglish(prefs))
+        assertEquals(true, stored[KeyboardSettings.AUTO_CORRECT_ENGLISH])
     }
 }

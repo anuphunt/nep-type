@@ -2557,6 +2557,8 @@ fn render_with_spellings(
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct Snapshot {
+    #[serde(skip)]
+    pub(crate) undo_clear_caret: Option<usize>,
     pub source: String,
     pub mode: u8,
     pub overrides: HashMap<usize, String>,
@@ -2634,6 +2636,7 @@ impl Composer {
     }
     fn checkpoint(&mut self) {
         self.past.push(self.current.clone());
+        self.current.undo_clear_caret = None;
         if self.past.len() > 200 {
             self.past.remove(0);
         }

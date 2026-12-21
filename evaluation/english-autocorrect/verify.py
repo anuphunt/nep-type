@@ -14,7 +14,9 @@ Limits enforced:
 - zero wrong automatic changes on every keep and keep-nepali case;
 - overall wrong automatic-change rate at most 0.5% across all cases;
 - zero changes where the correction equals the typed word;
-- every expected automatic correction and suggestion-presence expectation matches.
+- every expected automatic correction and suggestion-presence expectation matches;
+- zero automatic changes on the public nepalipi word benchmark where the first
+  Devanagari candidate matches the benchmark references.
 """
 import argparse
 import ctypes
@@ -63,19 +65,22 @@ class Engine:
         self.lib.neptype_string_destroy.argtypes = [ctypes.c_void_p]
         self.lib.neptype_string_destroy.restype = None
 
-    def suggestions(self, before, mode):
-        request = json.dumps(
-            {"op": "englishSuggestions", "before": before, "after": "", "mode": mode},
-            ensure_ascii=False,
-        ).encode("utf8")
+    def query(self, payload):
+        request = json.dumps(payload, ensure_ascii=False).encode("utf8")
         raw = self.lib.neptype_engine_query(request)
         if not raw:
-            raise RuntimeError(f"engine rejected request for {before!r} mode {mode}")
+            raise RuntimeError(f"engine rejected request {payload!r}")
         try:
             text = ctypes.string_at(raw).decode("utf8")
         finally:
             self.lib.neptype_string_destroy(raw)
         return json.loads(text)
+
+    def suggestions(self, before, mode):
+        return self.query({"op": "englishSuggestions", "before": before, "after": "", "mode": mode})
+
+    def candidates(self, before):
+        return self.query({"op": "candidates", "source": before})
 
 
 def load_cases(path):
@@ -203,7 +208,28 @@ def main():
     for case, actual in identity_changes:
         print(f"IDENTITY CHANGE line {case['line']}: {case['input']!r} -> {actual!r}")
 
+    benchmark_changes = []
+    benchmark_path = ROOT / "evaluation/verify/data/nepalipi-v1.1.0/word-cases.json"
+    if benchmark_path.exists():
+        benchmark = json.loads(benchmark_path.read_text(encoding="utf8"))
+        for case in benchmark.get("cases", []):
+            references = set(case.get("references") or [])
+            if not references:
+                continue
+            candidates = engine.candidates(case["roman"])
+            if not candidates or candidates[0] not in references:
+                continue
+            result = engine.suggestions(case["roman"], 0)
+            actual = result.get("correction") if isinstance(result, dict) else None
+            if actual:
+                benchmark_changes.append((case["roman"], actual, candidates[0]))
+        print(f"nepalipi benchmark words kept: {len(benchmark.get('cases', [])) - len(benchmark_changes)}/{len(benchmark.get('cases', []))} (changed where Nepali first was right: {len(benchmark_changes)})")
+        for roman, actual, first in benchmark_changes[:20]:
+            print(f"BENCHMARK WRONG CHANGE: {roman!r} first={first!r} correction={actual!r}")
+
     violations = []
+    if benchmark_changes:
+        violations.append(f"{len(benchmark_changes)} benchmark words with the right Nepali first choice were autocorrected (must be 0)")
     for category in ("keep", "keep-nepali"):
         if stats[category]["wrong"]:
             violations.append(f"{stats[category]['wrong']} wrong automatic changes on {category} cases (must be 0)")

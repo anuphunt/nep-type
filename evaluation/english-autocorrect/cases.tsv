@@ -1,6 +1,8 @@
 # English autocorrect evaluation fixture for evaluation/english-autocorrect/verify.py.
 # Columns: input<TAB>mode<TAB>category<TAB>expected_correction<TAB>expect_suggestion
 # mode: 0 Nepali + EN, 1 English, 2 All Nepali. Common names/places are generic public examples.
+# In Nepali + EN mode (0), a fresh field with no English context only auto-corrects high-confidence slips;
+# weaker typos stay suggestions unless English context such as "the " precedes them.
 input	mode	category	expected_correction	expect_suggestion
 teh	1	typo	the	true
 teh	0	typo	the	true
@@ -126,101 +128,101 @@ htat	1	typo	that	true
 hteir	1	typo	their	true
 htem	1	typo	them	true
 hten	1	typo	then	true
-aagin	0	typo	again	true
+the aagin	0	typo	again	true
 aand	0	typo	and	true
-abck	0	typo	back	true
-accomodate	0	typo	accommodate	true
-acheive	0	typo	achieve	true
-acommodate	0	typo	accommodate	true
+the abck	0	typo	back	true
+the accomodate	0	typo	accommodate	true
+the acheive	0	typo	achieve	true
+the acommodate	0	typo	accommodate	true
 aech	0	typo	each	true
-afmily	0	typo	family	true
-ahppen	0	typo	happen	true
+the afmily	0	typo	family	true
+the ahppen	0	typo	happen	true
 ahve	0	typo	have	true
-alrge	0	typo	large	true
+the alrge	0	typo	large	true
 amke	0	typo	make	true
-apparant	0	typo	apparent	true
-appearence	0	typo	appearance	true
+the apparant	0	typo	apparent	true
+the appearence	0	typo	appearance	true
 aprt	0	typo	part	true
-arguement	0	typo	argument	true
+the arguement	0	typo	argument	true
 aslo	0	typo	also	true
 atfer	0	typo	after	true
-atke	0	typo	take	true
-atlk	0	typo	talk	true
-attendence	0	typo	attendance	true
-auxillary	0	typo	auxiliary	true
-awnt	0	typo	want	true
+the atke	0	typo	take	true
+the atlk	0	typo	talk	true
+the attendence	0	typo	attendance	true
+the auxillary	0	typo	auxiliary	true
+the awnt	0	typo	want	true
 baout	0	typo	about	true
 beacuse	0	typo	because	true
 becasue	0	typo	because	true
 becuase	0	typo	because	true
 becuse	0	typo	because	true
-begining	0	typo	beginning	true
-beleive	0	typo	believe	true
-belive	0	typo	believe	true
-benifit	0	typo	benefit	true
-birthdy	0	typo	birthday	true
-buisness	0	typo	business	true
-cemetary	0	typo	cemetery	true
-changable	0	typo	changeable	true
+the begining	0	typo	beginning	true
+the beleive	0	typo	believe	true
+the belive	0	typo	believe	true
+the benifit	0	typo	benefit	true
+the birthdy	0	typo	birthday	true
+the buisness	0	typo	business	true
+the cemetary	0	typo	cemetery	true
+the changable	0	typo	changeable	true
 cna	0	typo	can	true
-colection	0	typo	collection	true
-comming	0	typo	coming	true
-commited	0	typo	committed	true
-compitition	0	typo	competition	true
-completly	0	typo	completely	true
-concious	0	typo	conscious	true
-confidance	0	typo	confidence	true
+the colection	0	typo	collection	true
+the comming	0	typo	coming	true
+the commited	0	typo	committed	true
+the compitition	0	typo	competition	true
+the completly	0	typo	completely	true
+the concious	0	typo	conscious	true
+the confidance	0	typo	confidence	true
 coudl	0	typo	could	true
 csae	0	typo	case	true
-cshool	0	typo	school	true
-curiousity	0	typo	curiosity	true
-decieve	0	typo	deceive	true
-decison	0	typo	decision	true
-definately	0	typo	definitely	true
-dependance	0	typo	dependence	true
-didnt	0	typo	didn't	true
-diferant	0	typo	different	true
-diferent	0	typo	different	true
-diffrence	0	typo	difference	true
-dilemna	0	typo	dilemma	true
+the cshool	0	typo	school	true
+the curiousity	0	typo	curiosity	true
+the decieve	0	typo	deceive	true
+the decison	0	typo	decision	true
+the definately	0	typo	definitely	true
+the dependance	0	typo	dependence	true
+the didnt	0	typo	didn't	true
+the diferant	0	typo	different	true
+the diferent	0	typo	different	true
+the diffrence	0	typo	difference	true
+the dilemna	0	typo	dilemma	true
 dya	0	typo	day	true
 ebcause	0	typo	because	true
-ebcome	0	typo	become	true
+the ebcome	0	typo	become	true
 ebfore	0	typo	before	true
-ebgin	0	typo	begin	true
-eblieve	0	typo	believe	true
+the ebgin	0	typo	begin	true
+the eblieve	0	typo	believe	true
 ebtween	0	typo	between	true
 eevn	0	typo	even	true
-eevry	0	typo	every	true
-efel	0	typo	feel	true
-efw	0	typo	few	true
-egt	0	typo	get	true
-ehar	0	typo	hear	true
-ehlp	0	typo	help	true
+the eevry	0	typo	every	true
+the efel	0	typo	feel	true
+the efw	0	typo	few	true
+the egt	0	typo	get	true
+the ehar	0	typo	hear	true
+the ehlp	0	typo	help	true
 ehr	0	typo	her	true
-ekep	0	typo	keep	true
-elave	0	typo	leave	true
-embarass	0	typo	embarrass	true
-enver	0	typo	never	true
-enviroment	0	typo	environment	true
-enxt	0	typo	next	true
+the ekep	0	typo	keep	true
+the elave	0	typo	leave	true
+the embarass	0	typo	embarrass	true
+the enver	0	typo	never	true
+the enviroment	0	typo	environment	true
+the enxt	0	typo	next	true
 epople	0	typo	people	true
-erally	0	typo	really	true
-esem	0	typo	seem	true
-evning	0	typo	evening	true
-ewek	0	typo	week	true
+the erally	0	typo	really	true
+the esem	0	typo	seem	true
+the evning	0	typo	evening	true
+the ewek	0	typo	week	true
 ewll	0	typo	well	true
-excede	0	typo	exceed	true
-excitment	0	typo	excitement	true
-existance	0	typo	existence	true
-experiance	0	typo	experience	true
-familar	0	typo	familiar	true
-famly	0	typo	family	true
+the excede	0	typo	exceed	true
+the excitment	0	typo	excitement	true
+the existance	0	typo	existence	true
+the experiance	0	typo	experience	true
+the familar	0	typo	familiar	true
+the famly	0	typo	family	true
 ffor	0	typo	for	true
-foriegn	0	typo	foreign	true
-freind	0	typo	friend	true
-gaainst	0	typo	against	true
-goign	0	typo	going	true
+the foriegn	0	typo	foreign	true
+the freind	0	typo	friend	true
+the gaainst	0	typo	against	true
+the goign	0	typo	going	true
 goverment	0	typo	government	true
 the	1	keep		true
 and	0	keep		true
@@ -854,6 +856,16 @@ i	0	mode	I	true
 thier	1	mode	their	true
 thier	0	mode	their	true
 recieve	1	mode	receive	true
-recieve	0	mode	receive	true
+the recieve	0	mode	receive	true
 ma ghar wrold	0	mode		true
 ma ghar wrold	1	mode	world	true
+khaen	0	keep-nepali		true
+ghamle	0	keep-nepali		true
+Well	1	keep		true
+Its	1	keep		true
+Actions	1	keep		true
+Well	0	keep		true
+Its	0	keep		true
+Actions	0	keep		true
+wrold	0	keep		true
+the wrold	0	typo	world	true

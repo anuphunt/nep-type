@@ -61,6 +61,9 @@ pub const AUTOCORRECT_MARGIN: f64 = 10.0;
 pub const ENGLISH_EVIDENCE_SCORE: f64 = 80.0;
 /// A Slip candidate is suppressed when its first preferred Devanagari reading is this common.
 pub const NEPALI_GUARD_FREQUENCY: u32 = 20;
+/// In a fresh Nepali + EN field, a one-slip English correction needs this English word score;
+/// anything weaker stays as typed so common Roman Nepali names and words are not rewritten.
+pub const FRESH_NEPALI_EN_SLIP_SCORE: f64 = 90.0;
 /// Bounded context-independent Nepali guard evidence cache (same order as core::base).
 const NEPALI_GUARD_CACHE_LIMIT: usize = 2048;
 
@@ -336,7 +339,7 @@ fn choose_correction(word: &str, plain: &str, typed: &str, case: Case, ranked: &
     }
     let exact_entries = exactly(typed);
     // Typed words that are themselves a known English form or shorthand stay as typed.
-    if exact_entries.iter().any(|e| e.short || e.form == word || e.form == plain) {
+    if typed != "i" && exact_entries.iter().any(|e| e.short || e.form.eq_ignore_ascii_case(word) || e.form.eq_ignore_ascii_case(plain)) {
         return None;
     }
     // A prefix of a longer word waits for completion unless the exact letters also form a word.
@@ -577,6 +580,14 @@ fn guard_allows(before: &str, mode: u8, word: &str, candidate: &Candidate) -> bo
         if !english {
             return false;
         }
+        // In a fresh Nepali + EN field, a slip is only safe when it is a very common
+        // English word reached by one slip; likely Roman Nepali words/names stay put.
+        if candidate.kind == Kind::Slip && !context.english {
+            let one_slip = distance(typed_key.as_bytes(), candidate_key.as_bytes(), 1) == Some(1);
+            if candidate.raw < FRESH_NEPALI_EN_SLIP_SCORE || !one_slip {
+                return false;
+            }
+        }
     }
     true
 }
@@ -721,6 +732,22 @@ mod tests {
     }
 
     #[test]
+    fn sentence_start_real_words_are_not_rewritten() {
+        for (typed, wrong) in [("Well", "We'll"), ("Its", "It's"), ("Actions", "Action")] {
+            let result = suggestions_with(typed, "", 1, false, None).unwrap();
+            assert_eq!(result.word, typed);
+            assert_eq!(result.correction, None, "{typed} must stay as typed, not become {wrong}");
+        }
+        for typed in ["well", "its", "actions"] {
+            assert_eq!(suggestions_with(typed, "", 1, false, None).unwrap().correction, None, "{typed}");
+            assert_eq!(suggestions_with(typed, "", 0, false, None).unwrap().correction, None, "{typed}");
+        }
+        // Required corrections still work with their capitals.
+        assert_eq!(suggestions_with("Teh", "", 1, false, None).unwrap().correction.as_deref(), Some("The"));
+        assert_eq!(suggestions_with("Dont", "", 1, false, None).unwrap().correction.as_deref(), Some("Don't"));
+    }
+
+    #[test]
     fn modes_default_and_guard() {
         assert_eq!(suggestions("teh", "").unwrap().correction.as_deref(), Some("the"));
         assert_eq!(suggestions_with("teh", "", 0, false, None).unwrap().correction.as_deref(), Some("the"));
@@ -733,11 +760,11 @@ mod tests {
     fn guard_cache_is_context_and_mode_independent() {
         reset_guard_stats();
         // First lookup caches only the Nepali evidence; a second mode/context reuses it.
-        assert_eq!(suggestions("recieve", "").unwrap().correction.as_deref(), Some("receive"));
+        assert_eq!(suggestions("hhe", "").unwrap().correction.as_deref(), Some("the"));
         let after_first = guard_stats();
         assert_eq!(after_first.candidate_path_calls, 1);
-        assert_eq!(suggestions_with("recieve", "", 0, false, None).unwrap().correction.as_deref(), Some("receive"));
-        assert_eq!(suggestions("recieve", "").unwrap().correction.as_deref(), Some("receive"));
+        assert_eq!(suggestions_with("hhe", "", 0, false, None).unwrap().correction.as_deref(), Some("the"));
+        assert_eq!(suggestions("hhe", "").unwrap().correction.as_deref(), Some("the"));
         let after_reuse = guard_stats();
         assert_eq!(after_reuse.candidate_path_calls, 1);
         assert!(after_reuse.cache_hits >= after_first.cache_hits + 2);
@@ -792,10 +819,11 @@ mod tests {
         assert_eq!(suggestions("wrold", "").unwrap().correction.as_deref(), Some("world"));
         let after_first = guard_stats();
         assert_eq!(after_first.candidate_path_calls, 1);
-        assert_eq!(suggestions_with("wrold", "", 0, false, None).unwrap().correction.as_deref(), Some("world"));
+        assert_eq!(suggestions_with("wrold", "", 0, false, None).unwrap().correction, None);
         assert_eq!(suggestions_with("ma ghar wrold", "", 0, false, None).unwrap().correction, None);
         assert_eq!(suggestions_with("ma ghar wrold", "", 1, false, None).unwrap().correction.as_deref(), Some("world"));
-        assert_eq!(suggestions_with("wrold", "", 0, true, None).unwrap().correction.as_deref(), Some("world"));
+        assert_eq!(suggestions_with("wrold", "", 0, true, None).unwrap().correction, None);
+        assert_eq!(suggestions_with("the wrold", "", 0, false, None).unwrap().correction.as_deref(), Some("world"));
         let after_reuse = guard_stats();
         assert_eq!(after_reuse.candidate_path_calls, 1);
         assert!(after_reuse.cache_hits >= after_first.cache_hits + 4);
@@ -845,12 +873,18 @@ mod tests {
         // Existing Devanagari context suppresses English autocorrection in Nepali + EN.
         assert_eq!(suggestions_with("म घर wrold", "", 0, false, None).unwrap().correction, None);
         // Adjacency is only spaces/tabs between non-literal words on the same line.
-        assert_eq!(suggestions_with("घर\nwrold", "", 0, false, None).unwrap().correction.as_deref(), Some("world"));
-        assert_eq!(suggestions_with("घर. wrold", "", 0, false, None).unwrap().correction.as_deref(), Some("world"));
-        assert_eq!(suggestions_with("घर। wrold", "", 0, false, None).unwrap().correction.as_deref(), Some("world"));
-        assert_eq!(suggestions_with("घर । wrold", "", 0, false, None).unwrap().correction.as_deref(), Some("world"));
-        assert_eq!(suggestions_with("१२३ wrold", "", 0, false, None).unwrap().correction.as_deref(), Some("world"));
-        assert_eq!(suggestions_with("`घर` wrold", "", 0, false, None).unwrap().correction.as_deref(), Some("world"));
+        assert_eq!(suggestions_with("the wrold", "", 0, false, None).unwrap().correction.as_deref(), Some("world"));
+        assert_eq!(suggestions_with("घर\nwrold", "", 0, false, None).unwrap().correction, None);
+        assert_eq!(suggestions_with("घर. wrold", "", 0, false, None).unwrap().correction, None);
+        assert_eq!(suggestions_with("घर। wrold", "", 0, false, None).unwrap().correction, None);
+        assert_eq!(suggestions_with("घर । wrold", "", 0, false, None).unwrap().correction, None);
+        assert_eq!(suggestions_with("१२३ wrold", "", 0, false, None).unwrap().correction, None);
+        assert_eq!(suggestions_with("`घर` wrold", "", 0, false, None).unwrap().correction, None);
         assert!(suggestions_with("`घर wrold", "", 0, false, None).is_none());
+        // Common Nepali words/names stay as typed in a fresh field; English context still corrects.
+        for word in ["khaen", "ghamle", "kaki", "suri", "sodhen"] {
+            assert_eq!(suggestions_with(word, "", 0, false, None).unwrap().correction, None, "{word}");
+        }
+        assert_eq!(suggestions_with("the khaen", "", 0, false, None).unwrap().correction.as_deref(), Some("keen"));
     }
 }

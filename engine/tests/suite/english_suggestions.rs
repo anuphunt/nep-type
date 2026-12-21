@@ -272,8 +272,15 @@ fn nepali_guard_protects_words_names_places_and_chat_in_both_modes() {
     // Nepali context suppresses an unknown Roman token in Nepali + EN only.
     assert_eq!(correction("ma ghar wrold", 0), None);
     assert_eq!(correction("ma ghar wrold", 1).as_deref(), Some("world"));
+    for word in ["khaen", "ghamle"] {
+        assert_eq!(correction(word, 0), None, "{word}");
+    }
     // Existing Devanagari text beside the new word is Nepali context too.
     assert_eq!(correction("म घर wrold", 0), None);
+    // Real English words with sentence-start capitals stay as typed.
+    for (typed, wrong) in [("Well", "We'll"), ("Its", "It's"), ("Actions", "Action")] {
+        assert_eq!(correction(typed, 1), None, "{typed} must not become {wrong}");
+    }
 }
 
 #[test]

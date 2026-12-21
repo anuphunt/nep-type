@@ -3,6 +3,11 @@ import UIKit
 final class ViewEditor: NepTypeDocumentEditing {
     let view: UITextView
     var markedWrites = 0
+    /// Every write with the run-loop pass it was made in: iOS joins insertions made together.
+    var writes: [(text: String, pass: Int)] = []
+    var onWrite: ((String) -> Void)?
+    nonisolated(unsafe) static var pass = 0
+    private func wrote(_ text: String) { writes.append((text, Self.pass)); onWrite?(text) }
     var hideContext = false
     /// What Safari gave a real keyboard on iOS 27: text after the caret stops at the end of the
     /// sentence, and there is none at the end of a line.
@@ -65,10 +70,11 @@ final class ViewEditor: NepTypeDocumentEditing {
         marks.append(text)
         view.setMarkedText(text, selectedRange: selectedRange)
         if dropMarkedText { view.unmarkText() }
+        wrote("mark:" + text)
     }
     func unmarkText() { unmarks += 1; view.unmarkText() }
-    func insertText(_ text: String) { inserts.append(text); view.insertText(text) }
-    func deleteBackward() { deletes += 1; view.deleteBackward() }
+    func insertText(_ text: String) { inserts.append(text); view.insertText(text); wrote(text) }
+    func deleteBackward() { deletes += 1; view.deleteBackward(); wrote("delete") }
     func adjustTextPosition(byCharacterOffset offset: Int) {
         if countsLetters {
             let text = view.text!, caret = String.Index(utf16Offset: NSMaxRange(view.selectedRange), in: text)
@@ -142,6 +148,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         let text = UITextView(frame: CGRect(x: 20, y: 90, width: 340, height: 180)); text.font = .systemFont(ofSize: 24)
         text.inputView = UIView(); text.autocorrectionType = .no
         host.view.addSubview(text)
+        // Earlier behavior tests isolate the new default; the autocorrect block below
+        // removes the key again to verify the real absent-key default (on).
+        UserDefaults.standard.set(false, forKey: KeyboardViewController.autoCorrectEnglishKey)
         let keyboard = KeyboardViewController(); keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testEditor = ViewEditor(text); keyboard.testOwnEditGrace = 0
         keyboard.testLiteralField = false
         host.addChild(keyboard); keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 253); host.view.addSubview(keyboard.view); keyboard.didMove(toParent: host)
@@ -257,7 +266,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("top_suggestion_is_nepali", first("namaste") == "नमस्ते")
         write("mero"); press("Choose mero"); textIs("roman_is_one_tap", "नमस्ते mero ")
         press("Space"); textIs("space_after_tapped_suggestion_not_doubled", "नमस्ते mero ")
-        clear(); write("ma"); press("Return"); textIs("return_inserts_top_suggestion", first("ma") + "\n")
+        clear(); write("ma"); press("Return"); RunLoop.main.run(until: Date().addingTimeInterval(0.05)); textIs("return_inserts_top_suggestion", first("ma") + "\n")
         clear(); write("office"); press("Space"); textIs("engine_default_kept_for_english", first("office") + " ")
         clear(); write("namaste"); press("Choose नमस्ते"); press("Numbers and symbols"); press("?")
         textIs("punctuation_replaces_automatic_space", "नमस्ते?")
@@ -605,7 +614,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("completion_chosen_from_all_suggestions", "नमस्ते ")
             // Only a tap writes one.
             clear(); write("namas"); wait(0.2); press("Space"); textIs("space_never_writes_completion", first("namas") + " ")
-            clear(); write("namas"); wait(0.2); press("Return"); textIs("return_never_writes_completion", first("namas") + "\n")
+            clear(); write("namas"); wait(0.2); press("Return"); wait(0.05); textIs("return_never_writes_completion", first("namas") + "\n")
             clear(); write("namas"); wait(0.2); press("Numbers and symbols"); press(","); press("Space"); textIs("punctuation_never_writes_completion", first("namas") + ", ")
             // A wrong tap, with the space and after deleting it.
             for deleted in [false, true] {
@@ -671,6 +680,31 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             clear(); write("chin"); wait(0.2); check("no_emoji_from_later_spellings", emojiShown() == nil)
             clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("kukur"); wait(0.2); check("no_emoji_in_literal_field", emojiShown() == nil)
             keyboard.testLiteralField = false; keyboard.textDidChange(nil); clear()
+            // English mode suggests the emoji for the word typed (issue 282).
+            press("Typing mode"); press("Typing mode")
+            check("english_emoji_mode", find("Typing mode")?.accessibilityValue == "English")
+            clear(); write("dog"); wait(0.2)
+            check("english_emoji_without_word_suggestions", emojiShown() == "🐶" && choices().isEmpty)
+            keyboard.testAutocorrection = .default
+            clear(); write("dog"); wait(0.2)
+            check("english_emoji_keeps_word_suggestions", emojiShown() == "🐶" && choices().contains("Choose dog"))
+            press("Replace with emoji 🐶"); wait()
+            textIs("english_emoji_replaces_word", "🐶 ")
+            check("english_emoji_word_stays_on_offer", find("Choose dog") != nil)
+            press("Choose dog"); wait()
+            textIs("english_emoji_word_comes_back", "dog")
+            check("english_emoji_suggested_after_undo", emojiShown() == "🐶")
+            clear(); write("nepal"); wait(0.2)
+            check("english_emoji_shown_without_suggestions", emojiShown() == "🇳🇵")
+            press("Space"); textIs("english_space_never_writes_emoji", "nepal ")
+            clear("me@nepal"); check("english_no_emoji_in_email_text", emojiShown() == nil)
+            clear("https://nepal"); check("english_no_emoji_in_link", emojiShown() == nil)
+            clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("dog"); wait(0.2)
+            check("english_no_emoji_in_literal_field", emojiShown() == nil)
+            keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+            keyboard.testAutocorrection = nil
+            clear(); press("Typing mode")
+            check("english_emoji_back_to_nepali_en", find("Typing mode")?.accessibilityValue == "Nepali + EN")
             clear(); write("namas"); wait(0.2); size(440); capture("neptype-native-keyboard-completion.png")
             keyboard.overrideUserInterfaceStyle = .light; capture("neptype-native-keyboard-completion-light.png"); keyboard.overrideUserInterfaceStyle = .unspecified; size(380)
             clear()
@@ -839,7 +873,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); write("ma")
         check("chip_shows_while_typing", chip()?.isHidden == false && chip()?.currentTitle == "ने" && chip()?.currentImage != nil && chip()?.isEnabled == true)
         chip()?.sendActions(for: .touchUpInside); textIs("chip_keeps_the_word", "म")
-        check("chip_switches_mode", mode()?.accessibilityValue == "English" && notice()?.currentTitle == "English" && notice()?.alpha == 1)
+        check("chip_switches_mode", mode()?.accessibilityValue == "English" && notice() == nil)
         let hostAutocorrection = keyboard.testAutocorrection; keyboard.testAutocorrection = .default
         clear(); write("teh"); check("chip_in_english", chip()?.isHidden == false && chip()?.currentTitle == "EN")
         keyboard.testAutocorrection = hostAutocorrection
@@ -877,9 +911,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("settings_show_mode", chosen("English"))
         // iOS sends a keyboard no touches where it draws nothing, so the space around the gear and ✕ must not be fully clear.
         check("keyboard_background_takes_touches", (keyboard.view.backgroundColor?.cgColor.alpha ?? 0) >= 0.01)
-        // Picking a mode goes straight back to the keys and names the new mode over them (#195).
+        // Picking a mode goes straight back to the keys without a popup over them (#195, #283).
         choose("All Nepali"); check("settings_change_mode", keyboard.settingsPanel == nil && !grid.isHidden && mode()?.accessibilityValue == "All Nepali")
-        check("settings_mode_notice", notice()?.currentTitle == "All Nepali" && notice()?.alpha == 1 && notice()?.isUserInteractionEnabled == false)
+        check("settings_no_mode_notice", notice() == nil)
         check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali)
         press("Keyboard settings"); check("settings_show_new_mode", chosen("All Nepali") && !chosen("English"))
         choose("Nepali + EN"); check("settings_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && keyboard.settingsPanel == nil)
@@ -887,6 +921,32 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("Close settings"); check("settings_close", keyboard.settingsPanel == nil && !grid.isHidden); textIs("settings_keep_text", "ab ")
         press("Keyboard settings"); keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("literal_field_closes_settings", keyboard.settingsPanel == nil)
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+
+        // A newer version noted by the app (#266): a dot on the gear and a first row in the settings.
+        for (version, other, newer) in [("0.1.10", "0.1.9", true), ("0.2.0", "0.2", false), ("0.1.5", "0.1.6", false), ("", "0.1.6", false), ("0.1.7b", "0.1.6", false), ("0.1.", "0.1", false)] {
+            check("newer_\(version)_than_\(other)", UpdateNotice.isNewer(version, than: other) == newer)
+        }
+        let noticeSuite = "app.neptype.simulatorhost.notice", noticeDefaults = UserDefaults(suiteName: noticeSuite)!
+        noticeDefaults.removePersistentDomain(forName: noticeSuite)
+        func updateDot() -> Bool { descendants(view).first { $0.accessibilityIdentifier == "keyboard-update-dot" }?.isHidden == false }
+        func updateRow() -> UIView? { keyboard.settingsPanel.flatMap { descendants($0).first { $0.accessibilityIdentifier == "keyboard-update" } } }
+        func appear(_ saved: String?, _ notice: UpdateNotice) { notice.save(saved); keyboard.testUpdateNotice = notice; keyboard.viewWillAppear(false) }
+        let notice = UpdateNotice(defaults: noticeDefaults, installed: "0.1.6"), gearWithDot = "Keyboard settings, update available"
+        clear(); size(393); appear("0.1.7", notice)
+        check("update_dot_and_name", updateDot() && find(gearWithDot) != nil && find("Keyboard settings") == nil)
+        capture("neptype-keyboard-update-dot.png")
+        press(gearWithDot); size(393); capture("neptype-keyboard-update-row.png")
+        check("update_row_text", updateRow().map { descendants($0).compactMap { ($0 as? UILabel)?.text } } == ["New version 0.1.7 available", "Open the NepType app to update."])
+        check("update_row_comes_first", (updateRow()?.superview as? UIStackView)?.arrangedSubviews.first === updateRow())
+        check("update_row_has_no_button", updateRow().map { row in !descendants(row).contains { $0 is UIControl } } == true)
+        check("update_row_fits_narrow", fits(320) && updateRow().map { rect($0).minX >= 0 && rect($0).maxX <= 320 } == true); size(393)
+        press("Close settings")
+        for (name, saved, source) in [("none", nil, notice), ("installed", "0.1.6", notice), ("unreadable", "0.1.7", UpdateNotice(defaults: nil, installed: "0.1.6"))] {
+            appear(saved, source)
+            check("no_update_dot_\(name)", !updateDot() && find("Keyboard settings") != nil)
+            press("Keyboard settings"); check("no_update_row_\(name)", keyboard.settingsPanel != nil && updateRow() == nil); press("Close settings")
+        }
+        noticeDefaults.removePersistentDomain(forName: noticeSuite); keyboard.testUpdateNotice = nil; size(380)
 
         // Key preview (#88): the enlarged letter above a pressed key follows the switch.
         clear(); size(393)
@@ -1126,7 +1186,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); write("ma"); let under = find("Choose म"); quick("n"); under?.sendActions(for: .touchUpInside); textIs("older_suggestion_ignored_while_converting", "man")
         clear(); quick("man"); text.selectedRange = NSRange(location: 1, length: 0); keyboard.textDidChange(text); wait(0.3)
         textIs("caret_move_while_converting_keeps_text", "man"); check("caret_move_while_converting_ends_word", text.selectedRange.location == 1 && !keyboard.testConverting)
-        clear(); quick("ghar"); find("Return")?.sendActions(for: .touchUpInside); textIs("return_waits_for_last_letter", first("ghar") + "\n")
+        clear(); quick("ghar"); find("Return")?.sendActions(for: .touchUpInside); wait(0.05); textIs("return_waits_for_last_letter", first("ghar") + "\n")
         clear(); quick("ghar"); press("Numbers and symbols"); press("?"); press("Letters"); let fastMark = text.text; keyboard.testConversionDelay = 0
         clear(); write("ghar"); press("Numbers and symbols"); press("?"); press("Letters"); check("mark_waits_for_last_letter", fastMark == text.text); keyboard.testConversionDelay = 0.15
         clear(); quick("ma"); keyboard.viewWillDisappear(false); wait(0.3); textIs("dismissal_while_converting_keeps_roman", "ma")
@@ -1153,11 +1213,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
                 reset()
             }
             func setAutoCorrect(_ on: Bool) {
-                if on {
-                    UserDefaults.standard.set(true, forKey: KeyboardViewController.autoCorrectEnglishKey)
-                } else {
-                    UserDefaults.standard.removeObject(forKey: KeyboardViewController.autoCorrectEnglishKey)
-                }
+                UserDefaults.standard.set(on, forKey: KeyboardViewController.autoCorrectEnglishKey)
             }
             func currentMarked() -> String {
                 text.markedTextRange.flatMap { text.text(in: $0) } ?? ""
@@ -1268,19 +1324,30 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testAutocorrection = .default
             keyboard.testAutoCapitalization = UITextAutocapitalizationType.none
             keyboard.testEditor = ViewEditor(text)
-            setAutoCorrect(false)
+            UserDefaults.standard.removeObject(forKey: KeyboardViewController.autoCorrectEnglishKey)
 
-            // Auto-correct English defaults off: English keeps the typed word centered and tappable suggestions.
-            check("autocorrect_default_off", !KeyboardViewController.savedAutoCorrectEnglish)
+            // Auto-correct English defaults on when the key is absent.
+            check("autocorrect_default_on", KeyboardViewController.savedAutoCorrectEnglish)
             setTypingMode("English")
             reset(); write("teh")
-            check("english_default_off_slots", slots().prefix(2) == ["teh", "the"] || slots().contains("teh"))
-            check("english_default_off_typed_selected", selectedSlot() == "teh")
-            check("english_default_off_fix_tappable", slots().contains("the"))
-            press("Space"); textIs("english_default_off_space_keeps_typed", "teh ")
-            check("english_default_off_no_restore", find("Restore teh") == nil && (selectedSlot() == nil || currentMarked() == ""))
+            let englishDefault = expectedEnglish("teh")!
+            let defaultRunner = englishDefault.suggestions.first { $0 != "the" && $0 != "teh" } ?? ""
+            check("english_default_on_slots", slots() == (defaultRunner.isEmpty ? ["teh", "the"] : ["teh", "the", defaultRunner]))
+            check("english_default_on_fix_selected", selectedSlot() == "the")
+            press("Space"); textIs("english_default_on_space_corrects", "the ")
+            check("english_default_on_restore", find("Restore teh") != nil)
+            press("Restore teh"); wait()
+            reset()
 
-            // Off preserves existing Nepali + EN Session layout and conversion.
+            // Off preserves existing English suggestions and Nepali + EN Session layout/conversion.
+            setAutoCorrect(false)
+            setTypingMode("English")
+            reset(); write("teh")
+            check("english_off_slots", slots().prefix(2) == ["teh", "the"] || slots().contains("teh"))
+            check("english_off_typed_selected", selectedSlot() == "teh")
+            check("english_off_fix_tappable", slots().contains("the"))
+            press("Space"); textIs("english_off_space_keeps_typed", "teh ")
+            check("english_off_no_restore", find("Restore teh") == nil && (selectedSlot() == nil || currentMarked() == ""))
             setTypingMode("Nepali + EN")
             let nepaliTeh = expectedNepali("teh")
             reset(); write("teh")
@@ -1288,17 +1355,73 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("nepali_en_off_no_english_correction_slot", find("Choose the") == nil)
             press("Space"); textIs("nepali_en_off_space_existing", nepaliTeh + " ")
 
-            // Settings panel row: named, default off, stored, and turns correction on for both modes.
+            // Settings panel row: named, default on when absent, and stores the choice.
             setTypingMode("Nepali + EN")
+            UserDefaults.standard.removeObject(forKey: KeyboardViewController.autoCorrectEnglishKey)
             reset(); press("Keyboard settings")
             let autoSwitch = keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-auto-correct-english" } }
             check("settings_autocorrect_named", autoSwitch?.accessibilityLabel == "Auto-correct English")
-            check("settings_autocorrect_default_off", autoSwitch?.isOn == false)
-            check("settings_autocorrect_absent_off", !KeyboardViewController.savedAutoCorrectEnglish)
+            check("settings_autocorrect_default_on", autoSwitch?.isOn == true)
+            check("settings_autocorrect_absent_on", KeyboardViewController.savedAutoCorrectEnglish)
             size(393); size(320); check("settings_autocorrect_fits_narrow", fits(320)); size(380)
-            autoSwitch?.isOn = true; autoSwitch?.sendActions(for: .valueChanged)
-            check("settings_autocorrect_saves_on", KeyboardViewController.savedAutoCorrectEnglish)
+            autoSwitch?.isOn = false; autoSwitch?.sendActions(for: .valueChanged)
+            check("settings_autocorrect_saves_off", !KeyboardViewController.savedAutoCorrectEnglish)
             press("Close settings")
+            setAutoCorrect(true)
+
+            // Typing over selected text replaces it in both modes, with correction off or on.
+            func selectText(_ value: String, _ location: Int, _ length: Int) {
+                reset(value)
+                text.selectedRange = NSRange(location: location, length: length)
+                keyboard.textDidChange(text)
+            }
+            setTypingMode("English"); setAutoCorrect(false)
+            selectText("hello world", 0, 6); press("Space"); textIs("selection_english_off_space", " world")
+            selectText("hello world", 0, 5); press("Return"); wait(0.1); textIs("selection_english_off_return", "\n world")
+            selectText("hello world", 0, 5); pressSymbol("."); textIs("selection_english_off_dot", ". world")
+            selectText("hello world", 0, 5); press("t"); textIs("selection_english_off_letter", "t world")
+            setAutoCorrect(true)
+            selectText("hello world", 0, 6); press("Space"); textIs("selection_english_on_space", " world")
+            selectText("hello world", 0, 5); press("Return"); wait(0.1); textIs("selection_english_on_return", "\n world")
+            selectText("hello world", 0, 5); press("t"); textIs("selection_english_on_letter", "t world")
+            check("selection_english_on_letter_marked", currentMarked() == "t")
+            selectText("hello world", 0, 5); pressSymbol("."); textIs("selection_english_on_dot", ". world")
+            setTypingMode("Nepali + EN"); setAutoCorrect(false)
+            selectText("hello world", 0, 6); press("Space"); textIs("selection_nepali_off_space", " world")
+            selectText("hello world", 0, 5); press("Return"); wait(0.1); textIs("selection_nepali_off_return", "\n world")
+            selectText("hello world", 0, 5); pressSymbol("."); textIs("selection_nepali_off_dot", ". world")
+            selectText("hello world", 0, 5); press("k")
+            check("selection_nepali_off_letter_replaces", text.text.hasSuffix(" world") && !text.text.hasPrefix("hello"))
+            setAutoCorrect(true)
+            selectText("hello world", 0, 6); press("Space"); textIs("selection_nepali_space", " world")
+            selectText("hello world", 0, 5); press("Return"); wait(0.1); textIs("selection_nepali_return", "\n world")
+            selectText("hello world", 0, 5); pressSymbol("."); textIs("selection_nepali_dot", ". world")
+            selectText("hello world", 0, 5); press("k")
+            check("selection_nepali_letter_replaces", text.text.hasSuffix(" world") && !text.text.hasPrefix("hello"))
+
+            // Return commits correction then sends the newline on its own (#258).
+            setTypingMode("English"); setAutoCorrect(true)
+            let retHost = ViewEditor(text); keyboard.testEditor = retHost
+            reset(); retHost.writes = []; write("teh"); press("Return"); wait(0.3)
+            textIs("english_return_corrects", "the\n")
+            check("english_return_newline_alone", retHost.writes.filter { $0.text.contains("\n") }.map(\.text) == ["\n"])
+            setTypingMode("Nepali + EN"); setAutoCorrect(true)
+            reset(); retHost.writes = []; write("teh"); press("Return"); wait(0.4)
+            textIs("nepali_en_return_corrects", "the\n")
+            check("nepali_en_return_newline_alone", retHost.writes.filter { $0.text.contains("\n") }.map(\.text) == ["\n"])
+            // Return in search/send still sends the line break alone with Auto-correct English off.
+            setAutoCorrect(false)
+            setTypingMode("English")
+            reset(); retHost.writes = []; write("hd"); press("Return"); wait(0.3)
+            textIs("english_return_off_typed", "hd\n")
+            check("english_return_off_newline_alone", retHost.writes.filter { $0.text.contains("\n") }.map(\.text) == ["\n"])
+            setTypingMode("Nepali + EN")
+            let ghar = first("ghar")
+            reset(); retHost.writes = []; write("ghar"); press("Return"); wait(0.4)
+            textIs("nepali_en_return_off_word", ghar + "\n")
+            check("nepali_en_return_off_newline_alone", retHost.writes.filter { $0.text.contains("\n") }.map(\.text) == ["\n"])
+            setAutoCorrect(true)
+            keyboard.testEditor = ViewEditor(text)
 
             // English with Auto-correct English on: exact pending slots, marked word, single spanning edits, restore, suppression.
             setTypingMode("English")
@@ -1431,7 +1554,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
             // Boundaries in both modes: correction + boundary stays marked, restore uses one edit.
             setAutoCorrect(true)
-            let boundaryCases: [(String, String)] = [(" ", "space"), ("\n", "newline"), (",", "comma"), (".", "dot"), ("!", "bang"), ("?", "query"), (";", "semi"), (":", "colon"), (")", "rparen")]
+            let boundaryCases: [(String, String)] = [(" ", "space"), (",", "comma"), (".", "dot"), ("!", "bang"), ("?", "query"), (";", "semi"), (":", "colon"), (")", "rparen")]
             for (modeName, modeKey) in [("English", "english"), ("Nepali + EN", "nepali_en")] {
                 setTypingMode(modeName)
                 for (boundary, boundaryName) in boundaryCases {
@@ -1458,10 +1581,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("restore_punct_typed", text.text == "don't." && find("Restore dont") != nil)
             restoreChipChecks("restore_punct_chip", word: "dont")
             press("Restore dont"); wait(); textIs("restore_punct_preserves_mark", "dont.")
-            reset(); write("teh"); press("Return")
-            textIs("restore_newline_corrected", "the\n")
-            press("Restore teh"); wait(); textIs("restore_newline_preserves_newline", "teh\n")
-            for (boundary, boundaryName, presser) in [(" ", "space", { press("Space") }), (".", "dot", { pressSymbol(".") }), ("\n", "newline", { press("Return") })] {
+            reset(); write("teh"); press("Return"); wait()
+            textIs("return_newline_corrected", "the\n")
+            check("return_newline_no_restore", find("Restore teh") == nil)
+            for (_, boundaryName, presser) in [(" ", "space", { press("Space") }), (".", "dot", { pressSymbol(".") })] {
                 reset(); write("teh"); presser()
                 press("Delete")
                 check("delete_boundary_\(boundaryName)_text", text.text == "the")
@@ -1492,7 +1615,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("changed_mark_before_space_untouched", text.text == "zzz" && changedHost.deletes == changedDeletes)
             reset(); write("teh"); text.selectedRange = NSRange(location: 0, length: 3); keyboard.textDidChange(text)
             press("Space")
-            check("selection_before_space_untouched", text.text == "teh")
+            check("selection_before_space_replaces", text.text == " ")
             reset(); write("teh"); text.unmarkText(); text.selectedRange = NSRange(location: 0, length: 0); keyboard.textDidChange(text)
             let movedHost = host(); let movedDeletes = movedHost.deletes
             press("Space")
@@ -1743,12 +1866,13 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             // Long original words keep the pill compact with ellipsis and never meet the mode chip.
             for (modeName, modeKey) in [("English", "english"), ("Nepali + EN", "nepali_en")] {
                 setTypingMode(modeName); setAutoCorrect(true); size(320)
-                reset(); write("characteristicallyy")
+                let prefix = modeKey == "nepali_en" ? "the " : ""
+                reset(prefix); write("characteristicallyy")
                 check("long_restore_\(modeKey)_pending", selectedSlot() == "characteristically")
                 press("Space")
                 restoreChipChecks("long_restore_\(modeKey)_chip", word: "characteristicallyy", compact: false, truncated: true)
                 press("Restore characteristicallyy"); wait()
-                check("long_restore_\(modeKey)_restores", text.text == "characteristicallyy")
+                check("long_restore_\(modeKey)_restores", text.text == prefix + "characteristicallyy")
             }
             size(380)
 
@@ -1781,9 +1905,52 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testLiteralField = false
             keyboard.testEditor = ViewEditor(text)
             setAutoCorrect(false)
+            setTypingMode("Nepali + EN")
             reset()
         }
-
+        // Return reaches a page as Enter only when its line break is written on its own (#258).
+        let passes = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeTimers.rawValue, true, 0) { _, _ in ViewEditor.pass += 1 }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), passes, .commonModes)
+        let returnEditor = keyboard.testEditor
+        let recorder = ViewEditor(text); keyboard.testEditor = recorder
+        func tap(_ labels: String...) { for label in labels { find(label)?.sendActions(for: .touchUpInside) } }
+        func startReturn() { clear(); recorder.writes = [] }
+        func lineBreaksAlone(_ count: Int) -> Bool {
+            let breaks = recorder.writes.filter { $0.text.contains("\n") }
+            return breaks.count == count && breaks.allSatisfy { one in one.text == "\n" && recorder.writes.filter { $0.pass == one.pass }.count == 1 }
+        }
+        let ghar = first("ghar")
+        startReturn(); quick("ghar"); tap("Return"); wait(0.2); textIs("return_after_word", ghar + "\n"); check("return_is_written_alone", lineBreaksAlone(1))
+        startReturn(); quick("ghar"); tap("Return", "Return"); wait(0.2); textIs("return_twice", ghar + "\n\n"); check("each_return_is_written_alone", lineBreaksAlone(2))
+        startReturn(); quick("ghar"); tap("Return"); quick("m"); wait(0.2); textIs("letter_after_return", ghar + "\nm"); check("return_is_not_joined_with_next_letter", lineBreaksAlone(1))
+        startReturn(); quick("ghar"); tap("Return"); quick("ma"); tap("Return"); quick("na "); wait(0.3)
+        textIs("keys_after_return_stay_in_order", ghar + "\n" + first("ma") + "\n" + first("na") + " "); check("returns_in_fast_typing_are_alone", lineBreaksAlone(2))
+        startReturn(); quick("ghar"); tap("Return", "Return", "Delete"); wait(0.2); textIs("delete_after_two_returns", ghar + "\n")
+        startReturn(); recorder.onWrite = { if $0 == "\n" { recorder.onWrite = nil; DispatchQueue.main.async { quick("a") } } }
+        quick("ghar"); tap("Return"); quick("m"); wait(0.2); textIs("key_pressed_while_keys_wait_goes_last", ghar + "\nma")
+        // A waiting letter that changes the finished word; the next keys arrive during the change.
+        func settled(_ labels: [String]) -> String { startReturn(); for label in labels { press(label); wait(0.4) }; return text.text }
+        let changed = settled(["g", "h", "a", "r", "Return", "Delete", "m", "a", "Space"])
+        startReturn(); recorder.onWrite = { if $0 == "delete", recorder.writes.filter({ $0.text == "delete" }).count == 2 { recorder.onWrite = nil; tap("Space") } }
+        quick("ghar"); tap("Return", "Delete"); quick("ma"); wait(1); recorder.onWrite = nil
+        textIs("waiting_letter_changes_finished_word", changed)
+        // Return and a letter pressed while a finished word is being taken up.
+        let takenUp = settled(["g", "h", "a", "r", "Space", "Delete", "m", "Return", "x"])
+        startReturn(); for label in ["g", "h", "a", "r", "Space", "Delete"] { press(label); wait(0.4) }
+        tap("m", "Return", "x"); wait(1); textIs("return_while_word_is_taken_up", takenUp); check("return_after_taken_up_word_is_alone", lineBreaksAlone(1))
+        // The line break and the keys behind it never reach another field.
+        startReturn(); quick("ghar"); tap("Return", "Return"); quick("m"); keyboard.testLiteralField = true; wait(0.2); textIs("waiting_keys_not_written_to_protected_field", ghar)
+        quick("x"); textIs("protected_field_types_after_dropped_keys", ghar + "x"); keyboard.testLiteralField = false
+        let nextView = UITextView(frame: text.frame); nextView.inputView = UIView(); let nextField = ViewEditor(nextView)
+        startReturn(); quick("ghar"); tap("Return", "Return"); quick("m"); keyboard.testEditor = nextField; wait(0.2)
+        check("waiting_keys_not_written_to_next_field", text.text == ghar && nextView.text.isEmpty)
+        quick("ma "); wait(0.2); check("next_field_types_after_dropped_keys", nextView.text == first("ma") + " "); nextView.text = ""
+        keyboard.testEditor = recorder; startReturn(); recorder.onWrite = { if $0 == "\n" { recorder.onWrite = nil; keyboard.testEditor = nextField } }
+        quick("ghar"); tap("Return"); quick("m"); wait(0.2); check("letter_dropped_when_field_changes_after_return", text.text == ghar + "\n" && nextView.text.isEmpty)
+        keyboard.testEditor = recorder; clear(); press("Typing mode"); press("Typing mode")
+        check("return_english_mode", find("Typing mode")?.accessibilityValue == "English")
+        quick("hd"); tap("Return"); wait(0.1); textIs("return_in_english_immediate", "hd\n"); press("Typing mode")
+        keyboard.testEditor = returnEditor; CFRunLoopRemoveObserver(CFRunLoopGetMain(), passes, .commonModes)
         // Speed: full cost of each tap, including layout and drawing commit.
         clear(); size(393)
         var times: [Double] = [], letters: [Double] = []

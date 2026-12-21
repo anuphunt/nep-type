@@ -228,7 +228,16 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
                             .map_err(|e| e.to_string())?;
                         moved = c.choose_at(&token, text(action, "value").into(), caret).or(moved);
                     }
-                    "undo" => c.undo(),
+                   "clear" => {
+                        if !c.current.source.is_empty() {
+                            c.set_source(String::new());
+                            c.current.undo_clear_caret = caret;
+                        }
+                    }
+                    "undo" => {
+                        moved = c.current.undo_clear_caret;
+                        c.undo();
+                    }
                     "redo" => c.redo(),
                     "preferences" => c.set_preferences(
                         serde_json::from_value(action["values"].clone())

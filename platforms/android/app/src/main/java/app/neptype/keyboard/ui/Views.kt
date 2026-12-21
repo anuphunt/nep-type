@@ -119,6 +119,35 @@ class MaxWidthFrame(context: Context, private val maxWidth: Int) : FrameLayout(c
 }
 
 /**
+ * The space above a page's body, from the height left over by the heading and
+ * the body: a third, but 24 to 110 dp. All of it when less than 24 is left, and
+ * 16 when the page does not fit and scrolls.
+ */
+fun balancedGap(free: Int, dp: (Int) -> Int): Int =
+    if (free < dp(16)) dp(16) else minOf(free, (free / 3).coerceIn(dp(24), dp(110)))
+
+/** A column that places [body], its first view after the heading, by [balancedGap]. */
+class BalancedColumn(context: Context) : LinearLayout(context) {
+    /** Null keeps every view at the top, with its own margins. */
+    var body: View? = null
+        set(value) { field = value; requestLayout() }
+
+    init { orientation = VERTICAL }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val params = body?.layoutParams as? LayoutParams
+        if (params != null) {
+            params.topMargin = 0
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            // The scroll view gives an exact height only to a page shorter than itself.
+            val free = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) - measuredHeight else 0
+            params.topMargin = balancedGap(free, context::dp)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}
+
+/**
  * Draws behind the system bars and pads [root] by the bars, cutouts and the
  * soft keyboard, so the bottom of the layout rides on top of the keyboard.
  */

@@ -75,6 +75,12 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private let keyboardSetup: KeyboardSetup
     private let setupLink = UIButton(type: .system)
     private let setupBanner = UIStackView()
+    private let updates: UpdateCheck
+    private let updateBanner = UIStackView()
+    private let updateDetail = UILabel()
+    /// The pad starts under the toolbar, or under the banner while it shows.
+    private var padBelowToolbar: NSLayoutConstraint?
+    private var padBelowBanner: NSLayoutConstraint?
     private var copyPrompt: CopyPromptView?
     private weak var suggestionDock: UIView?
     private var shareButton: UIButton?
@@ -123,7 +129,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private var analyticsMode: AppAnalytics.Mode { mode.selectedSegmentIndex == 0 ? .mixed : .allNepali }
 
     init(setupDefaults: UserDefaults = .standard, keyboardSetup: KeyboardSetup? = nil, openPrompts: Bool = true,
-         reviewRequest: ReviewRequest? = nil, reviewDelay: TimeInterval = 2,
+         updates: UpdateCheck? = nil, reviewRequest: ReviewRequest? = nil, reviewDelay: TimeInterval = 2,
          showReviewPrompt: @escaping @MainActor (UIWindowScene) -> Void = ReviewRequest.showSystemPrompt,
          savedReports: @escaping () -> [(id: String, report: [String: String])] = { ReportMailbox().waiting() },
          removeSavedReport: @escaping (String) -> Void = { ReportMailbox().remove($0) }) {
@@ -132,6 +138,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         self.removeSavedReport = removeSavedReport
         self.keyboardSetup = keyboardSetup ?? KeyboardSetup(defaults: setupDefaults)
         self.openPrompts = openPrompts
+        self.updates = updates ?? UpdateCheck(defaults: setupDefaults)
         self.reviewRequest = reviewRequest ?? ReviewRequest(defaults: setupDefaults)
         self.reviewDelay = reviewDelay
         self.showReviewPrompt = showReviewPrompt
@@ -147,6 +154,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         keyboardSetup = KeyboardSetup()
         experience = LocalExperience()
         openPrompts = true
+        updates = UpdateCheck()
         reviewRequest = ReviewRequest()
         reviewDelay = 2
         showReviewPrompt = ReviewRequest.showSystemPrompt
@@ -161,6 +169,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             launchHandled = true
             appOpened()
         }
+        // Also after a full-screen guide that covered the banner closes.
+        countUpdateBanner()
         guard !setupDefaults.bool(forKey: Self.setupPresentedKey), presentedViewController == nil else { return }
         // Everyone sees the whole guide once, from its first page, whether or not the keyboard is on.
         // Someone who turned it on earlier reaches practice through "It's already on" on the next page.
@@ -333,6 +343,11 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let reportRow = row([UIView(), wrongWord], spacing: 0)
         wrongWord.heightAnchor.constraint(equalToConstant: 44).isActive = true
         (result as? UIStackView)?.addArrangedSubview(reportRow)
+        makeUpdateBanner()
+        view.addSubview(updateBanner)
+        let belowToolbar = scroll.topAnchor.constraint(equalTo: toolbar.bottomAnchor)
+        padBelowToolbar = belowToolbar
+        padBelowBanner = scroll.topAnchor.constraint(equalTo: updateBanner.bottomAnchor)
         // The setup button sits right above the Roman box and is centred with the boxes.
         let content = UIStackView(arrangedSubviews: [setupBanner, source, result])
         content.accessibilityIdentifier = "document-stack"
@@ -375,7 +390,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             candidateScroll.widthAnchor.constraint(lessThanOrEqualToConstant: 392), dockWidth,
             scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+            updateBanner.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 8),
+            updateBanner.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor),
+            updateBanner.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor),
+            belowToolbar,
             setupLink.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             scroll.bottomAnchor.constraint(equalTo: dock.topAnchor),
             canvas.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
@@ -395,6 +413,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             content.bottomAnchor.constraint(lessThanOrEqualTo: canvas.bottomAnchor, constant: -12)
         ])
         suggestionDock = dock
+        updates.onChange = { [weak self] in self?.updateSetupBanner() }
         updateSetupBanner()
         // Settings can also be opened from help, with no setup sheet to return to.
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -412,6 +431,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         lastPadLength = (input.text as NSString).length
         inputHint.isHidden = !input.text.isEmpty
         refresh()
+        updates.check()
     }
 
     private func configure(_ text: UITextView, editable: Bool) {
@@ -747,6 +767,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     }
     /// A return after a real break counts as an app open; a trip to Settings does not.
     @objc private func willEnterForeground() {
+        // The box can keep the cursor while the app is away, and the banner waits for typing to stop.
+        if updates.available != nil { view.endEditing(true) }
+        updates.check()
         guard let away = backgroundedAt else { return }
         let backFromUsingText = finishedText
         finishedText = false
@@ -761,12 +784,16 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         guard openPrompts else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.offerOpenPrompt() }
     }
-    /// At most one prompt per open: the pages on using the keyboard for someone who
-    /// turned it on after leaving the guide, then finishing setup, then the one-time question.
+    /// At most one prompt per open: the guide for someone whose keyboard was turned on
+    /// while it was closed, then finishing setup, then the one-time question.
     private func offerOpenPrompt() {
         guard view.window != nil, presentedViewController == nil else { return }
-        if keyboardSetup.claimTips() {
-            presentKeyboardSetup(start: .modes)
+        let interrupted = keyboardSetup.claimInterruptedTrip()
+        if interrupted { AppAnalytics.shared.capture(.setupKeyboardSeen) }
+        let unfinished = keyboardSetup.state != .done || !keyboardSetup.tipsSeen
+        // Opens where setup stands: practice until Nepali was typed, then the usage pages.
+        if keyboardSetup.claimTips() || (interrupted && unfinished) {
+            presentKeyboardSetup(start: nil)
         } else if keyboardSetup.claimResumeOffer() {
             showResumeOffer()
         } else if keyboardSetup.claimSurvey() {
@@ -865,6 +892,76 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         setupLink.accessibilityLabel = title
         setupBanner.isHidden = !keyboardSetup.showsBanner || input.isFirstResponder
         if state != .notOn { hideCopyPrompt() }
+        let version = updates.available
+        let showsUpdate = version != nil && !input.isFirstResponder
+        if let version { updateDetail.text = "NepType \(version)" }
+        updateBanner.isHidden = !showsUpdate
+        // Never both at once.
+        (showsUpdate ? padBelowToolbar : padBelowBanner)?.isActive = false
+        (showsUpdate ? padBelowBanner : padBelowToolbar)?.isActive = true
+        countUpdateBanner()
+    }
+    /// Counts the banner only when a person can see it: not behind setup, help or another sheet.
+    private func countUpdateBanner() {
+        guard !updateBanner.isHidden, view.window != nil, setupDefaults.bool(forKey: Self.setupPresentedKey),
+              presentedViewController.map(\.isBeingDismissed) ?? true else { return }
+        updates.bannerShown()
+    }
+    /// A quiet card in the panels' own style: what is new, one Update button and a close button.
+    private func makeUpdateBanner() {
+        let glyph = UIImageView(image: UIImage(systemName: "arrow.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)))
+        glyph.tintColor = SetupStyle.ring
+        glyph.setContentHuggingPriority(.required, for: .horizontal)
+        glyph.setContentCompressionResistancePriority(.required, for: .horizontal)
+        func font(_ size: CGFloat, _ weight: UIFont.Weight, maximum: CGFloat) -> UIFont {
+            UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: size, weight: weight), maximumPointSize: maximum)
+        }
+        let title = label("New version available", size: 14, color: Graphite.ink)
+        title.font = font(14, .semibold, maximum: 20)
+        updateDetail.font = font(12, .regular, maximum: 18)
+        updateDetail.textColor = Graphite.muted
+        updateDetail.numberOfLines = 0
+        updateDetail.adjustsFontForContentSizeCategory = true
+        let words = UIStackView(arrangedSubviews: [title, updateDetail])
+        words.axis = .vertical
+        words.spacing = 1
+        var style = UIButton.Configuration.filled()
+        style.attributedTitle = AttributedString("Update", attributes: AttributeContainer([.font: font(14, .semibold, maximum: 20)]))
+        style.contentInsets = NSDirectionalEdgeInsets(top: 13, leading: 14, bottom: 13, trailing: 14)
+        // Drawn smaller than its 44-point touch area, like the setup button.
+        style.background.backgroundInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
+        style.cornerStyle = .capsule
+        style.baseForegroundColor = SetupStyle.ring
+        style.baseBackgroundColor = SetupStyle.tint
+        let update = UIButton(configuration: style)
+        update.accessibilityIdentifier = "update-app"
+        update.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        update.setContentHuggingPriority(.required, for: .horizontal)
+        update.setContentCompressionResistancePriority(.required, for: .horizontal)
+        update.addAction(UIAction { [weak self] _ in
+            // Coming back from the store is not coming back from using the text.
+            self?.stillWorking()
+            self?.updates.openStore()
+        }, for: .touchUpInside)
+        let close = icon("xmark", label: "Not now", action: #selector(dismissUpdate))
+        close.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold), forImageIn: .normal)
+        close.accessibilityIdentifier = "update-dismiss"
+        for view in [glyph, words, update, close] { updateBanner.addArrangedSubview(view) }
+        updateBanner.alignment = .center
+        updateBanner.spacing = 10
+        updateBanner.setCustomSpacing(0, after: update)
+        updateBanner.isLayoutMarginsRelativeArrangement = true
+        updateBanner.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 2)
+        updateBanner.backgroundColor = Graphite.surface
+        updateBanner.layer.cornerRadius = 9
+        updateBanner.layer.borderWidth = 1
+        updateBanner.layer.borderColor = SetupStyle.tint.cgColor
+        updateBanner.accessibilityIdentifier = "update-banner"
+        updateBanner.translatesAutoresizingMaskIntoConstraints = false
+    }
+    @objc private func dismissUpdate() {
+        stillWorking()
+        updates.dismiss()
     }
     private func showCopyPrompt() {
         guard copyPrompt == nil, let dock = suggestionDock else { return }

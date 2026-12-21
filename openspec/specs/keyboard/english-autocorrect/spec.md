@@ -20,6 +20,16 @@ When **Auto-correct English** is on, in English mode, pressing a word boundary (
 - **WHEN** in a field where Return inserts a newline the person types `teh` and presses Return in English mode
 - **THEN** the text becomes `the\n`
 
+#### Scenario: iPhone Return sends the corrected word and line break separately
+
+- **WHEN** on iPhone the person types `teh` and presses Return in English or Nepali + EN mode
+- **THEN** `the` is committed first and the `\n` is sent in its own insert, so search/send fields act as Enter and never lose the line break
+
+#### Scenario: Typing over selected text replaces the selection
+
+- **WHEN** the person selects text and presses Space, Return, `.`, or types a letter in English or Nepali + EN mode, with Auto-correct English on or off
+- **THEN** the key replaces the selected text instead of doing nothing
+
 #### Scenario: Android Return editor action corrects before acting
 
 - **WHEN** on Android the person types `teh` and presses Return where the editor requests a search, send, next, done, raw key, or custom action
@@ -88,6 +98,11 @@ Autocorrection SHALL NOT automatically change a typed word that is already a kno
 - **WHEN** the person types `monday` or `tuesday` and presses Space in English or Nepali + EN mode
 - **THEN** the lowercase typed word stays as typed and any capitalized suggestion is only tappable
 
+#### Scenario: Sentence-start real words keep their capitalization
+
+- **WHEN** the person starts a sentence with `Well`, `Its`, or `Actions` and presses Space in English or Nepali + EN mode
+- **THEN** the word stays as typed and is not changed to `We'll`, `It's`, or `Action`; lowercase real words are equally protected
+
 ### Requirement: Nepali words, names, and places are protected in both modes
 
 The Nepali word guard SHALL apply in both English and Nepali + EN modes. Autocorrection MUST NOT automatically change Roman Nepali words or common Nepali chat words, names, and places, using existing bundled Nepali evidence plus a documented project-authored keep list; any new list MUST state its source and reuse terms.
@@ -123,7 +138,7 @@ When no eligible correction clears the engine's autocorrect floor (final adjuste
 
 ### Requirement: Safe corrections in Nepali + EN mode
 
-In Nepali + EN mode, a pending English correction SHALL apply on the same Space/Return/closing-punctuation boundaries as English mode (including Android Return editor actions), only when the engine finds no curated/high-frequency Nepali evidence and the candidate is common, everyday, or high-frequency English or context leans English. It MUST NOT change a likely Nepali word.
+In Nepali + EN mode, a pending English correction SHALL apply on the same Space/Return/closing-punctuation boundaries as English mode (including Android Return editor actions), only when the engine finds no curated/high-frequency Nepali evidence and the candidate is common, everyday, or high-frequency English or context leans English. In a fresh field with no English context, automatic correction SHALL be limited to high-confidence one-slip fixes to very common English words; weaker fixes remain tappable suggestions so likely Roman Nepali words are not rewritten. It MUST NOT change a likely Nepali word.
 
 #### Scenario: English typo in a fresh field is corrected
 
@@ -142,8 +157,13 @@ In Nepali + EN mode, a pending English correction SHALL apply on the same Space/
 
 #### Scenario: Likely Nepali word is left to Nepali behavior
 
-- **WHEN** the person types `pani` and presses Space in Nepali + EN mode
+- **WHEN** the person types `pani`, `khaen`, or `ghamle` and presses Space in a fresh Nepali + EN field
 - **THEN** existing Nepali behavior applies and no English autocorrection runs
+
+#### Scenario: Weak English typo in a fresh Nepali + EN field stays a suggestion
+
+- **WHEN** the person types a less common English slip such as `wrold` in a fresh Nepali + EN field with no English context
+- **THEN** the text stays as typed and `world` is offered as a suggestion only; with English context (`the wrold`) it is corrected
 
 #### Scenario: Unknown Roman token beside Nepali text is not autocorrected
 
@@ -153,7 +173,7 @@ In Nepali + EN mode, a pending English correction SHALL apply on the same Space/
 #### Scenario: Nepali + EN Return and punctuation are correction boundaries
 
 - **WHEN** a pending correction is active in Nepali + EN mode and the person presses Return in a newline field, or presses `.` after `dont`
-- **THEN** `the\n` or `don't.` is committed with the typed word offered to restore and the boundary preserved
+- **THEN** `the\n` or `don't.` is committed; `.` preserves the restore offer, while iPhone Return sends the newline in its own insert and does not keep a restore offer
 
 #### Scenario: Android Return editor action corrects in Nepali + EN before acting
 
@@ -223,14 +243,14 @@ With a pending correction, the English bar SHALL show typed word on the left, hi
 - **WHEN** a pending English correction is offered in Nepali + EN mode and the person selects the best Nepali choice or a candidate from the next page
 - **THEN** that candidate commits and the pending English correction is cleared without being applied
 
-### Requirement: Auto-correct English setting defaults off
+### Requirement: Auto-correct English setting defaults on
 
-The keyboard settings SHALL include an **Auto-correct English** switch, stored locally and off by default for the first release, applying to English and Nepali + EN modes. When off, automatic English corrections and pending/restore offers MUST NOT appear: English mode keeps its existing typed-word-centered bar with tappable suggestions and restorable typed word; Nepali + EN keeps existing Session conversion/candidates unchanged.
+The keyboard settings SHALL include an **Auto-correct English** switch, stored locally and on by default, applying to English and Nepali + EN modes. When off, automatic English corrections and pending/restore offers MUST NOT appear: English mode keeps its existing typed-word-centered bar with tappable suggestions and restorable typed word; Nepali + EN keeps existing Session conversion/candidates unchanged.
 
-#### Scenario: Fresh install defaults to off
+#### Scenario: Fresh install defaults to on
 
-- **WHEN** the keyboard settings are opened with no saved preference
-- **THEN** the Auto-correct English switch is off
+- **WHEN** the person opens the keyboard settings on a fresh install with no saved switch value
+- **THEN** the Auto-correct English switch is on and automatic correction is enabled
 
 #### Scenario: Off keeps English typed word and tappable suggestions
 
@@ -261,9 +281,9 @@ After a correction, while its owned marked/composing span stays intact, the keyb
 - **WHEN** `dont` becomes `don't.` on `.` and the person taps the offered `dont`
 - **THEN** the text becomes `dont.`
 
-#### Scenario: Restore after Return preserves the newline
+#### Scenario: Android restore after Return preserves the newline
 
-- **WHEN** `teh` becomes `the\n` on Return and the person taps the offered `teh`
+- **WHEN** on Android `teh` becomes `the\n` on Return and the person taps the offered `teh`
 - **THEN** the text becomes `teh\n`
 
 #### Scenario: Restored word is not corrected again in the session in English mode
@@ -281,9 +301,9 @@ After a correction, while its owned marked/composing span stays intact, the keyb
 - **WHEN** `teh` becomes `the ` on Space and the person presses Delete once to remove only the space
 - **THEN** the text is `the` and the `teh` restore choice is still offered
 
-#### Scenario: Trailing punctuation or newline deleted keeps restore available
+#### Scenario: Trailing punctuation or Android newline deleted keeps restore available
 
-- **WHEN** `teh` becomes `the.` or `the\n` and the person presses Delete once
+- **WHEN** on Android `teh` becomes `the.` or `the\n`, or on either platform it becomes `the.`, and the person presses Delete once
 - **THEN** the text is `the`, the `teh` restore choice is still offered, and a second Delete edits the word and clears the offer
 
 #### Scenario: Editing clears the restore offer

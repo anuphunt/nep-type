@@ -33,6 +33,8 @@ final class AppAnalytics {
         case practiceOtherKeyboard = "neptype_ios_practice_other_keyboard"
         case practiceLeft = "neptype_ios_practice_left"
         case acquisitionSource = "neptype_ios_acquisition_source"
+        case updateBannerShown = "neptype_ios_update_banner_shown"
+        case updateBannerTapped = "neptype_ios_update_banner_tapped"
         case setupResumeShown = "neptype_ios_setup_resume_shown"
         case setupResumeAccepted = "neptype_ios_setup_resume_accepted"
         case keyboardStatus = "neptype_ios_keyboard_status"
@@ -56,7 +58,11 @@ final class AppAnalytics {
         case friendFamily = "friend_family", facebook, tiktok, youtube, instagram, search, appStore = "app_store", other, x
     }
 
+    #if NEPTYPE_CONTAINER_TEST
+    static var shared = AppAnalytics()
+    #else
     static let shared = AppAnalytics()
+    #endif
     private static let preferenceKey = "neptype.usageAnalyticsEnabled"
     private static let keyboardStatusDayKey = "neptype.analytics.keyboardStatusDay"
     private static let pendingWordsKey = "neptype.analytics.pendingWords"
