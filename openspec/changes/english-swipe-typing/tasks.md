@@ -12,6 +12,7 @@
 - [ ] 2.2 Draw the smoothed, age-faded trail and fade it out after lift; verify with emulator/device screenshots and touch checks in normal, light/dark and literal fields.
 - [ ] 2.3 Pre-warm the engine layout index when the letter layout appears and decode lifted paths on the background executor with generation/context guards; verify with timing logs and tests that typing/field changes discard stale results.
 - [ ] 2.4 Insert the best word + space, show ranked alternatives in the bar, support replacement/paging/all suggestions and clear state on punctuation, typing, Delete, Space, Return and mode changes; verify with unit/build tests and emulator/device checks.
+- [ ] 2.5 Expose swipe candidates through the existing Android accessibility nodes with selected state and labels, and keep the visual trail out of accessibility; verify with TalkBack/manual or unit checks of the node list.
 
 ## 3. iPhone keyboard
 
@@ -19,6 +20,7 @@
 - [ ] 3.2 Draw the smooth trail and fade it out after lift; verify with SimulatorHost snapshots and light/dark appearance checks.
 - [ ] 3.3 Pre-warm the engine on layout changes and decode off main with request/field/context guards; verify with SimulatorHost checks for delayed stale results and field changes.
 - [ ] 3.4 Insert best word + space, show alternatives and replace on tap, preserving punctuation-after-swipe and literal/non-English guards; verify with SimulatorHost checks covering alternatives, replacement, punctuation and protected fields.
+- [ ] 3.5 Expose swipe candidates through the existing accessible prediction buttons with selected state and labels, and keep the visual trail out of accessibility; verify with SimulatorHost accessibility checks and VoiceOver/manual checks.
 
 ## 4. Verification and performance
 
