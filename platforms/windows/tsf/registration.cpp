@@ -83,8 +83,8 @@ HRESULT remove_registration() {
 
 namespace neptype::tsf {
 HRESULT update_language_profile_icon(const std::wstring& icon_file, ULONG icon_index) {
-    wchar_t lang[8]{};
-    swprintf_s(lang, L"%04x", static_cast<unsigned>(language));
+    wchar_t lang[16]{};
+    swprintf_s(lang, L"0x%08x", static_cast<unsigned>(language));
     wchar_t service[64]{}, profile[64]{};
     if (!StringFromGUID2(service_id, service, 64) || !StringFromGUID2(profile_id, profile, 64)) return E_FAIL;
     const std::wstring key = std::wstring(L"SOFTWARE\\Microsoft\\CTF\\TIP\\") + service +
