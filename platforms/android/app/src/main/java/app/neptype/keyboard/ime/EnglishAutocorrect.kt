@@ -307,6 +307,34 @@ object RestoreChip {
     }
 }
 
+/**
+ * One bounded read of the editor around the caret. [before] is the text before the
+ * selection/caret and [after] is the text after it, each capped at the requested limit.
+ * Reused across the bar's lookups and across an editor's echo of our own edit.
+ */
+data class HostSnapshot(
+    val before: String,
+    val after: String,
+    val maxBefore: Int,
+    val maxAfter: Int,
+    val hasSelection: Boolean,
+    val absoluteSelectionStart: Int? = null,
+    val absoluteSelectionEnd: Int? = null,
+) {
+    /** True when this snapshot has enough text to answer a read of [count] characters. */
+    fun servesBefore(count: Int): Boolean = maxBefore >= count || before.length < maxBefore
+    fun servesAfter(count: Int): Boolean = maxAfter >= count || after.length < maxAfter
+    fun serves(beforeCount: Int, afterCount: Int): Boolean =
+        servesBefore(beforeCount) && servesAfter(afterCount)
+
+    fun beforeSuffix(count: Int): String =
+        if (count >= before.length) before else before.takeLast(count)
+    fun afterPrefix(count: Int): String =
+        if (count >= after.length) after else after.take(count)
+    fun matchesSelection(start: Int, end: Int): Boolean =
+        absoluteSelectionStart == start && absoluteSelectionEnd == end
+}
+
 /** Host context assembled with the keyboard's own uncommitted word included exactly once. */
 data class LookupContext(
     val hostBefore: String,
@@ -321,6 +349,34 @@ object OwnedWordContext {
     /** Generous current-line cap requested from the editor. */
     const val LINE_CAP = 4096
     const val AFTER_CAP = 64
+    /** English mode only looks at the word at the caret; the full line is not needed every key. */
+    const val ENGLISH_BEFORE_CAP = 128
+    const val ENGLISH_AFTER_CAP = 1
+
+    data class ReadLimits(val before: Int, val after: Int)
+
+    /**
+     * How much surrounding text an English lookup needs. Once line parity is known, the
+     * engine uses the tracked line state instead of re-scanning the whole line, so only the
+     * current word and a little context are read. Without a known line start, read the full
+     * line so code/backtick parity is seeded exactly as before.
+     */
+    fun readLimits(language: TypingLanguage, lineStartKnown: Boolean, ownedLength: Int = 0): ReadLimits {
+        if (language == TypingLanguage.ENGLISH) {
+            val before = if (lineStartKnown)
+                maxOf(ENGLISH_BEFORE_CAP, minOf(LINE_CAP, ownedLength + 1))
+            else LINE_CAP
+            return ReadLimits(before, ENGLISH_AFTER_CAP)
+        }
+        return ReadLimits(LINE_CAP, AFTER_CAP)
+    }
+
+    /**
+     * A truncated English window with no whitespace is one long token (link, code, path):
+     * read the full line once so its literal prefix is still seen.
+     */
+    fun needsWiderEnglishRead(before: String, limits: ReadLimits): Boolean =
+        limits.before < LINE_CAP && before.length >= limits.before && before.none { it.isWhitespace() }
 
     fun clippedBefore(hostBefore: String, cap: Int = LINE_CAP): Boolean =
         hostBefore.length >= cap && hostBefore.none { it == '\n' || it == '\r' }

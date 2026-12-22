@@ -311,6 +311,50 @@ class EnglishAutocorrectTest {
     }
 
     @Test
+    fun boundedHostSnapshotAndEnglishReadLimits() {
+        val snapshot = HostSnapshot(
+            before = "hello teh", after = "x", maxBefore = 9, maxAfter = 1,
+            hasSelection = false, absoluteSelectionStart = 40, absoluteSelectionEnd = 40,
+        )
+        assertTrue(snapshot.servesBefore(3))
+        assertTrue(snapshot.servesAfter(1))
+        assertFalse(snapshot.servesBefore(10))
+        assertFalse(snapshot.servesAfter(2))
+        assertTrue(snapshot.serves(9, 1))
+        assertEquals("teh", snapshot.beforeSuffix(3))
+        assertEquals("hello teh", snapshot.beforeSuffix(64))
+        assertEquals("x", snapshot.afterPrefix(1))
+        assertEquals("x", snapshot.afterPrefix(64))
+        assertTrue(snapshot.matchesSelection(40, 40))
+        assertFalse(snapshot.matchesSelection(41, 41))
+        // A short read that returned less than its cap already holds all the text.
+        val whole = HostSnapshot("hi", "", maxBefore = 128, maxAfter = 1, hasSelection = false)
+        assertTrue(whole.servesBefore(4096))
+        assertTrue(whole.servesAfter(64))
+
+        // English mode reads a small word window once line parity is known.
+        val known = OwnedWordContext.readLimits(TypingLanguage.ENGLISH, lineStartKnown = true)
+        assertEquals(OwnedWordContext.ENGLISH_BEFORE_CAP, known.before)
+        assertEquals(OwnedWordContext.ENGLISH_AFTER_CAP, known.after)
+        // The owned composing word is kept in the window.
+        val longWord = OwnedWordContext.readLimits(TypingLanguage.ENGLISH, lineStartKnown = true, ownedLength = 200)
+        assertEquals(201, longWord.before)
+        // Unknown line start still reads the full line for parity seeding.
+        assertEquals(OwnedWordContext.LINE_CAP,
+            OwnedWordContext.readLimits(TypingLanguage.ENGLISH, lineStartKnown = false).before)
+        // Nepali + EN keeps the full context for adjacent-token evidence.
+        val nepali = OwnedWordContext.readLimits(TypingLanguage.NEPALI, lineStartKnown = true)
+        assertEquals(OwnedWordContext.LINE_CAP, nepali.before)
+        assertEquals(OwnedWordContext.AFTER_CAP, nepali.after)
+        // A truncated window with no whitespace is one long token and reads wider.
+        assertTrue(OwnedWordContext.needsWiderEnglishRead("x".repeat(128), known))
+        assertFalse(OwnedWordContext.needsWiderEnglishRead("x".repeat(127), known))
+        assertFalse(OwnedWordContext.needsWiderEnglishRead("hello " + "x".repeat(122), known))
+        assertFalse(OwnedWordContext.needsWiderEnglishRead("x".repeat(128),
+            OwnedWordContext.ReadLimits(OwnedWordContext.LINE_CAP, 1)))
+    }
+
+    @Test
     fun fullLineRetrievalClippingAndLineParityTracking() {
         val atCap = "x".repeat(OwnedWordContext.LINE_CAP)
         assertTrue(OwnedWordContext.clippedBefore(atCap))
