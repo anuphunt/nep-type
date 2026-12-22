@@ -995,20 +995,12 @@ private:
     std::size_t selected_index_ = 0;
 };
 
-// Destroy any candidate windows left open when the DLL really unloads, then
-// unregister our classes so the next LoadLibrary starts clean.
+// Unregister our classes when the DLL really unloads, so the next LoadLibrary starts
+// clean. Our windows are already destroyed by then (~CandidateWindow and every hide()),
+// and UnregisterClassW simply fails if one somehow remains. Do not search for windows
+// here: FindWindowExW also returns other processes' windows, which this process cannot
+// destroy, so a loop over it could hang the host app under the loader lock.
 inline void unregister_candidate_windows() {
-    auto clear_user_data = [](HWND hwnd) {
-        for (HWND child = GetWindow(hwnd, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
-            SetWindowLongPtrW(child, GWLP_USERDATA, 0);
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-    };
-    for (const wchar_t* name : {L"NepTypeCandidateBox", L"NepTypeShortcutPanel"}) {
-        while (HWND hwnd = FindWindowExW(nullptr, nullptr, name, nullptr)) {
-            clear_user_data(hwnd);
-            DestroyWindow(hwnd);
-        }
-    }
     UnregisterClassW(L"NepTypeCandidateBox", module);
     UnregisterClassW(L"NepTypeShortcutPanel", module);
 }
