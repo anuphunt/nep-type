@@ -126,6 +126,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onPasteTap()
         fun onGlobeHold()
         fun letterContext(): CharSequence?
+        /** The letter table of the typing mode. */
+        fun letterModel(): KeyLetterModel
     }
 
     var listener: Listener? = null
@@ -552,7 +554,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun began(id: Int, x: Float, y: Float) {
         if (y < barHeight && !barHidden) { barBegan(id, x); return }
         if (keysHidden || cursorPointer >= 0) return
-        val index = decoder.choose(PointF(x, y), targets, listener?.letterContext()) ?: return
+        val index = decoder.choose(PointF(x, y), targets, listener?.letterContext(), listener?.letterModel()) ?: return
         val key = keys.getOrNull(index) ?: return
         if (!key.enabled) return
         // Fast typing overlaps fingers: finish the earlier key first, in order.
