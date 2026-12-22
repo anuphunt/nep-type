@@ -21,11 +21,14 @@ public:
         RECT caret{};
         const auto placement = caret_rect(context, cookie, caret);
         if (placement == CaretResult::Clipped || placement == CaretResult::Unavailable) { hide(); return; }
+        bool keep = false; int keep_x = 0, keep_y = 0;
         if (placement == CaretResult::NoLayout) {
             // Chromium's TSF view can briefly report TF_E_NOLAYOUT while a key is
             // being composed. Keep an already-visible box where it is; a box that
             // is opening fresh waits for real layout instead of using a stale caret.
-            if (!window_ || notice_ || !GetWindowRect(window_, &caret)) { hide(); return; }
+            RECT shown{};
+            if (!window_ || notice_ || !GetWindowRect(window_, &shown)) { hide(); return; }
+            keep = true; keep_x = shown.left; keep_y = shown.top; caret = shown;
         }
         hide();
         const auto monitor = MonitorFromRect(&caret, MONITOR_DEFAULTTONEAREST);
@@ -33,8 +36,9 @@ public:
         const int width = std::min<int>(480, info.rcWork.right - info.rcWork.left);
         const int more_height = more.empty() ? 0 : 22;
         const int height = 30 + static_cast<int>(rows_.count) * 24 + more_height + 30;
-        const int x = std::max(info.rcWork.left, std::min(caret.left, info.rcWork.right - width));
-        const int y = caret.bottom + height < info.rcWork.bottom ? caret.bottom + 3 : std::max(info.rcWork.top, caret.top - height);
+        // A kept box reuses its own top-left; its rect is not a caret to place below.
+        const int x = keep ? keep_x : std::max(info.rcWork.left, std::min(caret.left, info.rcWork.right - width));
+        const int y = keep ? keep_y : (caret.bottom + height < info.rcWork.bottom ? caret.bottom + 3 : std::max(info.rcWork.top, caret.top - height));
         window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
             L"STATIC", L"NepType keyboard choices", WS_POPUP | WS_BORDER,
             x, y, width, height, nullptr, nullptr, module, nullptr);

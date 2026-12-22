@@ -328,10 +328,13 @@ static int run(int argc,wchar_t** argv) {
     std::cerr<<"Choices window: after typing="<<appeared<<" after a key="<<can_show<<std::endl;
     CHECK(appeared==can_show);
     if (can_show) {
-        // A transient Chromium TF_E_NOLAYOUT keeps the last caret for this context.
+        // A transient Chromium TF_E_NOLAYOUT keeps the visible box exactly where it is.
+        RECT before_box{}; CHECK(GetWindowRect(choices_window(),&before_box));
         store.fail_ext=true;
         CHECK(key(VK_DOWN));
-        CHECK(choices_window()!=nullptr);
+        HWND kept=choices_window(); CHECK(kept!=nullptr);
+        RECT after_box{}; CHECK(GetWindowRect(kept,&after_box));
+        CHECK(after_box.left==before_box.left && after_box.top==before_box.top);
         store.fail_ext=false;
     }
     CHECK(key(VK_ESCAPE)); CHECK(store.text==L"ghar" && !choices_window());
