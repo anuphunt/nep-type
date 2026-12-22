@@ -1119,8 +1119,37 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         UserDefaults.standard.set("not-a-layout", forKey: KeyboardViewController.nepaliLayoutKey)
         check("invalid_saved_layout_falls_back_to_roman", KeyboardViewController.savedNepaliLayout == .roman)
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliLayoutKey)
-        press("Keyboard settings"); chooseLayout(.traditional); press("Close settings")
+        func digitsRowShown() -> Bool { digitsSwitch(in: keyboard.settingsPanel)?.superview?.isHidden == false }
+        press("Keyboard settings"); check("digits_switch_shown_for_roman", digitsRowShown())
+        chooseLayout(.traditional); check("digits_switch_hidden_for_traditional", !digitsRowShown())
+        chooseLayout(.roman); check("digits_switch_returns_for_roman", digitsRowShown())
+        chooseLayout(.traditional); press("Close settings")
+        press("Keyboard settings"); check("digits_switch_stays_hidden_on_reopen", !digitsRowShown()); press("Close settings")
         check("traditional_is_active", mode()?.accessibilityValue == "Traditional" && fits(320))
+        size(380)
+        // No label on any Traditional page touches its key's edges or is cut off.
+        func crowdedKeys() -> [String] {
+            grid.subviews.compactMap { $0 as? UIButton }.compactMap { button in
+                guard !button.isHidden, let label = button.titleLabel, let title = button.currentTitle, !title.isEmpty else { return nil }
+                let frame = label.convert(label.bounds, to: button)
+                let natural = (title as NSString).size(withAttributes: [.font: label.font!]).width
+                let clear = frame.minX >= 1.5 && button.bounds.width - frame.maxX >= 1.5
+                return clear && natural * label.minimumScaleFactor <= frame.width + 0.5 ? nil : title
+            }
+        }
+        func checkLabels(_ page: String, _ width: CGFloat) {
+            size(width)
+            let crowded = crowdedKeys()
+            check("labels_clear_of_edges_\(page)_\(Int(width))", crowded.isEmpty)
+            if !crowded.isEmpty { print("FAIL crowded \(page) \(width): \(crowded)") }
+        }
+        for width in [CGFloat(320), 375, 393] {
+            checkLabels("letters", width)
+            press("Shift"); checkLabels("shift", width); clear()
+            press("Numbers and symbols"); checkLabels("numbers", width)
+            press("More symbols"); checkLabels("more", width)
+            press("Punctuation"); checkLabels("punctuation", width); press("Letters")
+        }
         size(380)
         check("traditional_uses_its_key_positions", find("ट") != nil && find("q") == nil)
         for key in ["न", "म", "स", "◌्", "त", "◌े"] { tap(key) }
@@ -1303,8 +1332,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         typeDirectScalars("पाल")
         exactScalars("switching_layout_midword_preserves_exact_buffer", "नेपाल")
 
-        // The direct layout keeps Nepali digits whether mixed or All Nepali is selected.
-        clear(); press("Keyboard settings"); choose("All Nepali"); press("Keyboard settings"); flipDigits(true); press("Close settings")
+        // The direct layout types Nepali digits even when the Roman layout's switch was saved off.
+        UserDefaults.standard.set(false, forKey: KeyboardViewController.nepaliDigitsKey)
+        clear(); press("Keyboard settings"); choose("All Nepali")
         clear()
         press("Numbers and symbols")
         write("०१२३४५६७८९")

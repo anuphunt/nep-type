@@ -1175,7 +1175,7 @@ final class KeyboardViewController: UIInputViewController {
                 leading = key("#+=", label: "More symbols", kind: .immediate, action: #selector(showMoreSymbols(_:)))
                 leading.titleLabel?.font = .systemFont(ofSize: 16)
             case .moreSymbols, .directPunctuation:
-                leading = key("123", label: "Basic symbols", kind: .immediate, action: #selector(showBasicSymbols(_:)))
+                leading = key(page == .directPunctuation ? "१२३" : "123", label: "Basic symbols", kind: .immediate, action: #selector(showBasicSymbols(_:)))
                 leading.titleLabel?.font = .systemFont(ofSize: 16)
             }
             buttons.insert(leading, at: 0)
@@ -1442,6 +1442,10 @@ final class KeyboardViewController: UIInputViewController {
             ? (letters ? "?१२३" : "कखग") : (letters ? "123" : "ABC")
         if numbersButton.currentTitle != numbersTitle {
             numbersButton.setTitle(numbersTitle, for: .normal)
+            // Keeps wide labels (कखग, ABC) off the key's edges; they shrink on narrow phones.
+            numbersButton.titleLabel?.font = .systemFont(ofSize: typesDirectly ? 16 : 18)
+            let side: CGFloat = typesDirectly ? 5 : 4
+            numbersButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: side, bottom: 0, right: side)
             numbersButton.accessibilityLabel = letters ? "Numbers and symbols" : "Letters"
         }
         guard shownPage != page || shownDirectPage != direct, let rows = keyRows(for: direct) else { return }
@@ -3702,6 +3706,13 @@ private final class KeyGridView: UIView {
         let width = bounds.width - 2 * inset
         let keyWidth = max(1, (width - CGFloat(columns - 1) * gap) / CGFloat(columns))
         let places = keyLayout.rows(rows.count, in: bounds.height)
+        if columns == 11 {
+            // Eleven keys are narrow on small phones. One size for all, so letters stay even.
+            let size = min(22, (keyWidth * 0.8).rounded(.down))
+            for button in rows.dropLast().joined() where button.directText != nil && button.titleLabel?.font.pointSize != size {
+                button.titleLabel?.font = .systemFont(ofSize: size)
+            }
+        }
         for (index, buttons) in rows.enumerated() {
             let y = places[index].y, height = places[index].height
             func place(_ button: UIButton, _ x: CGFloat, _ keyWidth: CGFloat) {

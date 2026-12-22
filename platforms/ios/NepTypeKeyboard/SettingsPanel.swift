@@ -21,6 +21,8 @@ final class SettingsPanel: UIView {
     private var modes: [(language: TypingLanguage, button: UIButton)] = []
     private let barHeight: CGFloat
     private let scroll = UIScrollView()
+    /// Only for the Roman layout: Traditional always types ०–९.
+    private weak var digits: UIView?
     private var fullAccess: UIView?
     private var fullAccessSteps: UILabel?
 
@@ -59,10 +61,14 @@ final class SettingsPanel: UIView {
             content.addArrangedSubview(previewRow(keyPreview))
         }
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
-        content.addArrangedSubview(digitsRow(nepaliDigits))
-        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(label("Nepali layout", size: 13, color: KeyboardColors.secondaryText))
         content.addArrangedSubview(layoutPicker(nepaliLayout))
+        // Under the picker, so choosing a layout does not move the picker.
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        let digits = digitsRow(nepaliDigits)
+        digits.isHidden = nepaliLayout != .roman
+        self.digits = digits
+        content.addArrangedSubview(digits)
         if let update {
             let row = updateRow(update)
             content.insertArrangedSubview(row, at: 0)
@@ -208,6 +214,7 @@ final class SettingsPanel: UIView {
         picker.addAction(UIAction { [weak self, weak picker] _ in
             guard let index = picker?.selectedSegmentIndex, choices.indices.contains(index) else { return }
             self?.onPress()
+            self?.digits?.isHidden = choices[index] != .roman
             self?.onNepaliLayout(choices[index])
         }, for: .valueChanged)
         return picker
