@@ -21,7 +21,7 @@ keypad layout, so numeric fields require tapping letter keys.
   - `TYPE_CLASS_PHONE` shows a 4×4 phone dialpad with a phone-symbols page.
   - Text, URL, email, password, app typing-pad and `TYPE_NULL` fields keep the
     existing text keyboard unchanged.
-- Match the Gboard/AOSP/HeliBoard 4×4 key positions that Android users already
+- Match the Gboard/HeliBoard 4×4 key positions that Android users already
   know: digits 1–9, function column with minus, space and Delete, bottom row
   with punctuation, `0` and the editor action key.
   - Number fields use `, 0 .`; date, time and datetime fields swap the

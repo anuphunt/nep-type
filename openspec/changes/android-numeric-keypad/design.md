@@ -102,7 +102,9 @@ the text alphabet layouts:
   to `kbd_number`. The layout XML files are `rows_number_normal.xml`,
   `rows_number_password.xml`, `rows_phone.xml` and `rows_phone_symbols.xml`.
   `rows_phone_symbols.xml` documents Pause as comma and Wait as semicolon.
-  Source:
+  Its key placement differs from the chosen layout: AOSP keeps punctuation in
+  row 2 and Space in row 4 column 3 in several files, while Gboard/HeliBoard
+  have Space in row 2 column 4. Source:
   [KeyboardLayoutSet.java](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/refs/heads/master/java/src/com/android/inputmethod/keyboard/KeyboardLayoutSet.java),
   [res/xml](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/refs/heads/master/java/res/xml/).
 - **HeliBoard**: `KeyboardLayoutSet.kt` has the same `KeyboardMode` mapping
@@ -144,7 +146,9 @@ the text alphabet layouts:
 - The 4×4 Gboard/HeliBoard/FlorisBoard number and phone layouts are a de-facto
   Android convention and match the existing keyboard's goal that "keys sit
   where most Android keyboards put them". We adopt those positions, including
-  the phone-symbols page, rather than inventing a new keypad.
+  the phone-symbols page, rather than inventing a new keypad. AOSP is used for
+  the input-type mapping and the Pause/Wait/N outputs, not for exact key
+  placement (AOSP's Space/punctuation position differs; see above).
 - All reviewed keyboards keep suggestions/word logic off for non-text classes;
   NepType already has that literal-field guard, so keypads only add layout and
   key selection on top of it.
@@ -155,7 +159,7 @@ the text alphabet layouts:
 
 - Open the right keypad automatically when a numeric, phone or datetime field
   gets focus, without changing text fields.
-- Match Gboard/AOSP/HeliBoard 4×4 key positions so users switching keyboards
+- Match Gboard/HeliBoard 4×4 key positions so users switching keyboards
   already know where digits, Delete, Space and the action key are.
 - Keep the implementation small: a pure keypad model for input-type mapping,
   rows, outputs, descriptions and held choices, plus a simple 4-column grid
@@ -207,7 +211,7 @@ Alternative considered: infer numeric intent from `hintLocales`, field hints or
 package names. Rejected because Android provides `inputType` for this and
 guessing risks switching text fields (names, search) to a number pad.
 
-### D2. Keypad layouts (Gboard/AOSP/HeliBoard positions)
+### D2. Keypad layouts (Gboard/HeliBoard positions)
 
 All keypad pages are 4 columns by 4 rows. Key outputs are ASCII characters;
 labels/hints can differ from the output.
@@ -227,7 +231,7 @@ Punctuation by field variant:
 - Date: A = `.`, B = `/`
 - Time: A = `.`, B = `:`
 - Datetime: A = `.`, B = `/` with `:` available as the held alternative on B
-  (label shows `/ :` like HeliBoard/AOSP); held menu order keeps `/` primary.
+  (label shows `/ :` like HeliBoard); held menu order keeps `/` primary.
 
 **Phone keypad (main page)**
 
@@ -305,11 +309,23 @@ existing literal `typeKey()`/`insert()` path:
 - Digits always use ASCII `0`–`9` even in Nepali/All Nepali mode.
 - Delete uses existing `deleteKey()`/repeat/slide handling; Action uses
   `returnKey()`; Space uses `spaceKey()` with the page-reset exception above.
-- Held choices for `-`/`+` and phone `0`/`+` reuse `HeldMenu`/`HeldKeys` and
-  `onHeldChoice()`; tapping still inserts the primary character. Held choices
-  are only attached to keys that have them (minus and phone zero; datetime
-  punctuation key offers `/` with `:`). No letter hold menus are shown on the
-  keypad.
+- Page-toggle keys (`* #` and `123`) are non-character keys: planned
+  `Key.Kind.IMMEDIATE` with explicit stable ids (for example `phone-symbols`
+  and `phone-back`) handled in `pressed()` to call the pure transition helper
+  and `updateKeyboard()`/`show()`, never `typeKey()`.
+- Held choices for `-`/`+`, phone `0`/`+` and datetime `/`/`:` reuse
+  `HeldMenu`/`HeldKeys` and `onHeldChoice()`; tapping still inserts the primary
+  character. Held choice labels are the output characters (`+`, `:`).
+- Keypad keys are explicitly letter-free. Do not infer a letter from a
+  single-character label: `Key.letter` currently derives from the label, which
+  would make phone-symbol `N` a letter `n`. `Key` must allow an explicit null
+  letter (or keypad branch), so `heldMenu()` while a keypad is active returns
+  only the keypad model's held choices and never `HeldKeys.letter` accent/digit
+  menus. Holding `N` or any other keypad character without a documented held
+  choice inserts nothing extra.
+- The pressed-key preview shows the visible key label (`Pause`, `Wait`, `N`),
+  while release commits the output value (`,`/`;`/`N`). Leaving the key or
+  cancelling cancels the input as with other character keys.
 
 ### D5. View geometry and drawing
 
@@ -326,6 +342,10 @@ row shape from `rows.size`:
 - `onMeasure()` keeps the same total keyboard height (bar plus four key rows)
   and ignores `showsNumberRow` while a keypad is active, so enabling the number
   row does not add an extra row or height in keypads.
+- `KeyboardView` exposes a keypad-mode setter/state (or equivalent) that calls
+  `requestLayout()` whenever the mode changes between text and keypad, so
+  `onMeasure()` re-measures height with or without the number-row preference;
+  switching back to text restores the number row and the taller height.
 - The existing literal-field bar stays exactly as it is: non-interactive
   literal presentation with no suggestions, paste chip, emoji, settings, mode
   switch or candidate overflow. No keypad-specific bar controls are added.
@@ -337,10 +357,11 @@ row shape from `rows.size`:
 - Page toggles and field switches call `show()` with a new key set; existing
   `show()` clears pressed/non-visible keys and active touches. Popup/hold menu
   state must also be cleared so no old key or menu remains tappable.
-- `KeyDecoder` only applies letter-language correction to keys with a letter
-  `char`; keypad keys have no letter, so hit testing is geometric. Delete
-  swipe, Space hold/slide cursor drag, key preview and haptic feedback continue
-  to work through the existing `Key.Kind` paths.
+- `KeyDecoder` receives an explicit null letter for every keypad key
+  (including one-character labels such as `N`), never inferring a letter from
+  the label, so hit testing is geometric with no prediction lift. Delete swipe,
+  Space hold/slide cursor drag, key preview and haptic feedback continue to
+  work through the existing `Key.Kind` paths.
 
 ### D6. Accessibility
 
@@ -356,8 +377,9 @@ row shape from `rows.size`:
   Space → `Space`; Delete → `Delete`; Action uses the existing editor-action
   description/label and updates when `EditorInfo` changes.
 - `held choices` remain available through the existing held-menu interaction;
-  the key description notes the primary action, and the visible pressed key /
-  menu labels match the output.
+  choices expose their output characters (`+`, `:`), while the pressed-key
+  preview shows the visible key label (`Pause`, `Wait`, `N`) and release
+  commits the output value.
 
 Virtual nodes are rebuilt from the current keypad keys, so bounds/labels update
 immediately on page toggles and field switches; no hidden QWERTY keys or bar
@@ -392,6 +414,13 @@ View rendering, real touch/talkback and real apps remain manual checks.
   `EditorInfo` on every start/view, reset page on field entry, clear pressed/
   popup/held state in `show()`, and test switching number ↔ text ↔ phone on
   emulator.
+- [Phone symbols `N` has a one-letter label; existing `Key.letter`/`KeyDecoder`/
+  `heldMenu()` would treat it as letter `n`] → make keypad keys explicitly
+  letter-free, return only keypad-model held choices while a keypad is active,
+  and test holding `N` plus geometric hit testing.
+- [Switching text ↔ keypad with the number-row preference on may not re-run
+  `onMeasure()`] → make the keypad-mode setter call `requestLayout()` and test
+  that height and the number row follow the setting in both directions.
 - [Phone symbols Pause/Wait/N are niche and some apps may interpret punctuation
   differently] → follow AOSP/HeliBoard/Gboard outputs (`,`/`;`/`N`) through
   normal literal `commitText`; verify dialer, contacts and a phone-text field
@@ -400,9 +429,9 @@ View rendering, real touch/talkback and real apps remain manual checks.
   `EditorInfo.inputType` strictly; document that misdeclared text fields stay
   QWERTY. Do not add heuristics that could break search/name fields.
 - [Gboard's numeric layout is closed-source; observed page could vary by
-  locale/version] → the chosen layouts match AOSP/HeliBoard/FlorisBoard source
-  and the observed Gboard layout; keep layout definitions isolated in one model
-  so later adjustments are local.
+  locale/version] → the chosen layouts match observed Gboard behavior and
+  HeliBoard/FlorisBoard source (AOSP key placement differs); keep layout
+  definitions isolated in one model so later adjustments are local.
 - [Pending top-bar change (`android-keyboard-top-bar`) may alter bar state] →
   this change leaves literal-field bar state/controls untouched and only swaps
   key rows; keep the service/view boundary compatible.

@@ -105,7 +105,7 @@
   <h1>Android numeric keypad — layout catalogue</h1>
   <p class="lede">
     Visual reference for <code>specs/android-numeric-keypad/spec.md</code>. Key positions follow
-    Gboard/AOSP LatinIME/HeliBoard so Android users already know where digits, space, Delete and
+    Gboard and HeliBoard so Android users already know where digits, space, Delete and
     the action key sit. Layouts are shown inside NepType's existing light keyboard shell; the
     literal bar is unchanged by this change.
   </p>
@@ -188,7 +188,7 @@
       <div class="bar">English</div>
       <div class="keys" data-layout="phone-symbols"></div>
     </div>
-    <p class="detail"><b>Outputs:</b> <code>Pause</code> → <code>,</code>, <code>Wait</code> → <code>;</code>, <code>N</code> → <code>N</code>. <b>Tap <code>123</code></b> returns to the main phone pad. Re-entering a phone field starts on the main page.</p>
+    <p class="detail"><b>Outputs:</b> <code>Pause</code> → <code>,</code>, <code>Wait</code> → <code>;</code>, <code>N</code> → <code>N</code>. Key preview shows the visible label (<code>Pause</code>/<code>Wait</code>). <b>Tap <code>123</code></b> returns to the main phone pad. Re-entering a phone field starts on the main page.</p>
   </section>
 </main>
 
@@ -224,8 +224,8 @@
 </section>
 
 <p class="foot">
-  Mockups are drawn from the layout contract in <code>spec.md</code> and the Gboard/AOSP/HeliBoard
-  research in <code>design.md</code>. The thin top bar is the existing non-interactive literal-field
+  Mockups are drawn from the layout contract in <code>spec.md</code> and the Gboard/HeliBoard
+  research and open-source input-type mapping in <code>design.md</code>. The thin top bar is the existing non-interactive literal-field
   bar; its exact presentation is unchanged by this change.
 </p>
 
@@ -290,8 +290,7 @@
     const host = document.querySelector(`[data-layout="${name}"]`);
     host.innerHTML = grid.flat().map(cell => {
       if (Array.isArray(cell)) return k(cell[0], '', cell[1]);
-      const fn = (name === 'number-normal' || name === 'number-date' || name === 'number-time' || name === 'number-datetime') && cell === '-'
-        ? 'fn' : '';
+      const fn = cell === '-' ? 'fn' : '';
       return k(cell, fn);
     }).join('');
   }

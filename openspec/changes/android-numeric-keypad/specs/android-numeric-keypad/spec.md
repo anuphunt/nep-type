@@ -54,7 +54,7 @@ recreating the keyboard or requiring a setting change.
 
 ### Requirement: Number keypad layout
 
-The number keypad SHALL be a 4-column by 4-row grid matching the Gboard/AOSP/HeliBoard positions: row 1 `1 2 3 -`, row 2 `4 5 6 Space`, row 3 `7 8 9 Delete`, and row 4 punctuation A, `0`, punctuation B, Action. Digit taps SHALL insert ASCII digits 0–9, and punctuation taps SHALL insert their ASCII characters. Keys SHALL NOT transliterate, compose text or emit Devanagari digits in any typing mode.
+The number keypad SHALL be a 4-column by 4-row grid matching the Gboard/HeliBoard positions: row 1 `1 2 3 -`, row 2 `4 5 6 Space`, row 3 `7 8 9 Delete`, and row 4 punctuation A, `0`, punctuation B, Action. Digit taps SHALL insert ASCII digits 0–9, and punctuation taps SHALL insert their ASCII characters. Keys SHALL NOT transliterate, compose text or emit Devanagari digits in any typing mode.
 
 #### Scenario: Normal number keypad rows
 
@@ -155,12 +155,31 @@ Keypad fields SHALL keep the existing literal-field protections: no transliterat
 #### Scenario: Number-row preference does not add a keypad row
 
 - **WHEN** the user's number-row setting is on and a keypad field is focused
-- **THEN** the keypad remains four rows high without an extra number row or increased keyboard height, and the number row returns when a text field is focused
+- **THEN** the keypad remains four rows high without an extra number row or increased keyboard height, the keyboard re-measures height when switching between text and keypad fields, and the number row returns when a text field is focused
 
 #### Scenario: Leaving composed text does not write into a keypad field
 
 - **WHEN** text is being composed in a text field and focus moves to a keypad field
 - **THEN** the previous composition is released under the existing literal-field rules and no Roman or Devanagari text is inserted into the keypad field
+
+### Requirement: Keypad keys are letter-free
+
+Keypad keys SHALL NOT act as letter keys: the phone-symbol `N` key SHALL insert `N` without letter-accent or number hold menus, keypad touch selection SHALL use keypad bounds rather than letter prediction, and only documented keypad hold choices (`-`/`0` for `+`, datetime `/` for `:`) SHALL open a held menu.
+
+#### Scenario: Holding N does not open a letter menu
+
+- **WHEN** the user taps or holds the `N` key on the phone symbols page
+- **THEN** tapping inserts `N`, holding opens no accent or number choices and inserts no other character
+
+#### Scenario: Keypad touch selection is geometric
+
+- **WHEN** a touch lands near the edge of a keypad key such as `N` or a digit
+- **THEN** the nearest keypad key is selected from its keypad bounds without letter-prediction shifting
+
+#### Scenario: Only documented keypad hold choices open menus
+
+- **WHEN** the user holds any keypad character other than `-`, phone `0`, datetime `/` or other documented keypad hold keys
+- **THEN** no held menu opens
 
 ### Requirement: Keypad key actions and page state
 
@@ -180,6 +199,11 @@ Keypad keys SHALL reuse existing key actions: Action SHALL show and perform the 
 
 - **WHEN** the user holds Space and slides to move the cursor on a keypad page
 - **THEN** the cursor moves as in text fields and the active keypad page does not change
+
+#### Scenario: Pause and Wait preview and output labels
+
+- **WHEN** the user presses Pause or Wait on the phone symbols page
+- **THEN** the key preview shows `Pause` or `Wait`, releasing inserts `,` or `;`, and held-menu choices on other keys show their output characters
 
 #### Scenario: Only page toggles change keypad pages
 

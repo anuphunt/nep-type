@@ -22,8 +22,10 @@
   `7 8 9 Delete`, `* #`, `0 +`, `.`, Action with 2–9 letter hints) and the phone
   symbols page (`( / ) -`, `N Pause , Space`, `* Wait # Delete`, `123 + .`,
   Action) in the pure model, including outputs `Pause` → `,`, `Wait` → `;`,
-  `N` → `N`, and held `+` choices for `0` and `-`. Add JVM tests for both pages,
-  letter hints, output-vs-label separation and held choices, and verify
+  `N` → `N`, and held `+` choices for `0` and `-`; mark `* #` and `123` as
+  non-character page toggles with stable ids and make keypad `N` explicitly
+  letter-free (no letter hold menu). Add JVM tests for both pages, letter hints,
+  output-vs-label separation, page-toggle kinds and held choices, and verify
   `cd platforms/android && gradle testDebugUnitTest` passes.
 - [ ] 1.4 Add pure keypad page-transition/reset helpers (default number page;
   phone main; `* #` → phone symbols; `123` → phone main; reset when focusing
@@ -48,15 +50,18 @@
   is active. Verify with the pure state tests and
   `cd platforms/android && gradle testDebugUnitTest`.
 - [ ] 2.2 Support a key output separate from its visible label (needed for
-  `Pause`/`Wait`) and route keypad character keys through the existing literal
-  `typeKey()`/`insert()` path so digits and symbols commit raw ASCII with no
-  transliteration or Devanagari digit localization. Keep Delete and Action
-  routed to existing `deleteKey()`/`returnKey()` behaviour, connect held `-`/`+`,
-  phone `0`/`+` and datetime punctuation menus to existing `HeldMenu`/
-  `onHeldChoice` handling, and make `spaceKey()` insert a space without
+  `Pause`/`Wait`: preview shows the label, release commits the output) and route
+  keypad character keys through the existing literal `typeKey()`/`insert()`
+  path so digits and symbols commit raw ASCII with no transliteration or
+  Devanagari digit localization. Keep Delete and Action routed to existing
+  `deleteKey()`/`returnKey()` behaviour; connect held `-`/`+`, phone `0`/`+` and
+  datetime punctuation menus to existing `HeldMenu`/`onHeldChoice` handling;
+  make keypad keys explicitly letter-free so `heldMenu()` while a keypad is
+  active returns only keypad-model held choices (never `HeldKeys.letter`
+  menus, including for `N`) and make `spaceKey()` insert a space without
   resetting a keypad to the letter page. Add/update unit tests for literal
-  inputs including datetime and verify `cd platforms/android && gradle
-  testDebugUnitTest` passes.
+  inputs including datetime, Pause/Wait labels/outputs and letter-free keypad
+  keys, and verify `cd platforms/android && gradle testDebugUnitTest` passes.
 - [ ] 2.3 Update `updateKeyboard()`/`updatePage()` so the active keypad rows are
   sent to the view and QWERTY-only logic (Shift/case updates, digit hints,
   letter hints, `showsNumberRow` extra row and symbol pages) is skipped while a
@@ -70,6 +75,12 @@
   Action label) so `KeyboardView` exposes only the current keypad page.
   Verify pure description tests and `cd platforms/android && gradle
   testDebugUnitTest` pass.
+- [ ] 2.5 Route keypad page-toggle keys (`* #` and `123`) as non-character keys
+  (for example `Key.Kind.IMMEDIATE` with explicit ids handled in `pressed()`)
+  into the pure page-transition helper and `updateKeyboard()`/`show()`, never
+  through `typeKey()`, clearing pressed/popup state and refreshing accessibility.
+  Add tests for both transitions in the pure model and verify
+  `cd platforms/android && gradle testDebugUnitTest` passes.
 
 ## 3. KeyboardView keypad rendering and geometry
 
@@ -78,17 +89,23 @@
   using the pure 4×4 grid bounds helper. Update `layoutKeys()` and `show()` so
   keypad rows use equal 4-column geometry, keep the existing QWERTY/symbol
   layout untouched, and update `onMeasure()` so keypads ignore the number-row
-  extra height and keep the same keyboard/bar height. Verify with the pure
-  geometry tests and `cd platforms/android && gradle testDebugUnitTest`.
+  extra height and keep the same keyboard/bar height. Make the keypad-mode
+  setter call `requestLayout()` whenever the mode changes between text and
+  keypad so height and the number row re-measure on both switches. Verify with
+  the pure geometry tests and `cd platforms/android && gradle
+  testDebugUnitTest`.
 - [ ] 3.2 Render keypad keys with existing palette/styles, supporting secondary
   hint text for phone 2–9 letter groups, the phone `0` plus hint, punctuation
   displays and the page-toggle labels without clipping or overlap in narrow and
-  compact layouts. Verify via the geometry tests and a debug build
+  compact layouts. Render `-` as a function key on all keypad pages. Verify via
+  the geometry tests and a debug build
   (`cd platforms/android && gradle assembleDebug`).
 - [ ] 3.3 Ensure keypad page/field switches clear pressed keys, active touches,
-  popup preview and held-menu state, and keep geometric touch routing (no
-  letter correction) working for non-letter keys. Confirm Delete hold/slide,
-  Space hold/slide cursor drag, haptics and key preview still use existing
+  popup preview and held-menu state, and keep geometric touch routing working:
+  pass explicit null letters for keypad keys (including `N`) to
+  `KeyDecoder`/`Key` so no letter prediction or letter held menus apply.
+  Confirm Delete hold/slide, Space hold/slide cursor drag, haptics and key
+  preview (showing visible labels such as `Pause`/`Wait`) still use existing
   paths. Verify `cd platforms/android && gradle testDebugUnitTest
   assembleDebug` passes.
 
@@ -111,11 +128,15 @@
 - [ ] 4.4 (manual) Check switching and edge cases: text ↔ number ↔ phone ↔
   datetime while the keyboard is visible, the app's typing pad, a terminal or
   `TYPE_NULL` field, rotation, narrow phone, tablet/compact and sideways layouts,
-  enabled number-row setting, prior text composition, and returning to a phone
-  field. Verify no stale keys, layout, composition or menus remain and text
-  fields keep their existing QWERTY behaviour.
+  enabled number-row setting (verify height re-measures correctly in both
+  directions), prior text composition, and returning to a phone field. Verify
+  no stale keys, layout, composition or menus remain and text fields keep their
+  existing QWERTY behaviour.
 - [ ] 4.5 (manual) Verify interaction and accessibility in a keypad: Delete tap,
   repeat and slide-select; Space hold/slide cursor movement staying on the page;
-  haptics and key preview; TalkBack labels and traversal for digits, letter
-  hints, Pause/Wait, page toggles and Action; and capture before/after
-  screenshots on a small and a large screen for the implementation pull request.
+  holding `N` opens no accent/number menu and inserts only `N`; holding only
+  documented keys shows their output choices; Pause/Wait preview shows the label
+  and commits punctuation; haptics and key preview; TalkBack labels and
+  traversal for digits, letter hints, Pause/Wait, page toggles and Action; and
+  capture before/after screenshots on a small and a large screen for the
+  implementation pull request.
