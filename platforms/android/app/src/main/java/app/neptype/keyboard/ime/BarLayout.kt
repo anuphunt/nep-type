@@ -173,9 +173,11 @@ class BarLayout(
             val slots = ArrayList<BarSlot>()
             val mode = state.mode
             if (mode is BarMode.Static) {
+                // Literal fields keep today's centred static label with no interactive controls.
                 val textWidth = measure(mode.label, BarTextStyle.Literal)
+                val left = (width - textWidth) / 2f
                 slots += BarSlot.StaticLabel(
-                    BarBounds(metrics.sideInset, 0f, metrics.sideInset + textWidth, barHeight),
+                    BarBounds(left, 0f, left + textWidth, barHeight),
                     mode.label,
                 )
                 return BarLayout(slots, null)

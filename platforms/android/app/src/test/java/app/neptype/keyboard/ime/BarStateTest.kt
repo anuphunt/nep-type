@@ -212,7 +212,9 @@ class BarStateTest {
 
         val literal = layout(BarStateComposer.compose(base().copy(literal = true)))
         assertTrue(literal.slots.none { it.action != null })
-        assertEquals("English", literal.slots.filterIsInstance<BarSlot.StaticLabel>().single().text)
+        val literalSlot = literal.slots.filterIsInstance<BarSlot.StaticLabel>().single()
+        assertEquals("English", literalSlot.text)
+        assertEquals(411f / 2f, literalSlot.bounds.centerX, 0.01f)
 
         val hidden = layout(BarStateComposer.compose(base(covered = true)))
         assertTrue(hidden.slots.isEmpty())
