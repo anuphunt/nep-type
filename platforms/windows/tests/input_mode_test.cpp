@@ -32,7 +32,7 @@ int main() {
     check(mode_name(kNepaliEn) == L"Nepali + EN", "name_nepali_en");
     check(mode_name(kAllNepali) == L"All Nepali", "name_all_nepali");
     check(mode_name(kEnglish) == L"English", "name_english");
-    check(mode_line(kAllNepali) == L"All Nepali  ·  Ctrl+Shift+Space: English on/off", "header_names_mode_and_shortcut");
+    check(mode_line(kAllNepali) == L"All Nepali" && mode_line(kAllNepali).find(kEnglishShortcut) == std::wstring::npos, "header_names_mode_only");
     check(mode_notice(kNepaliEn) == L"Nepali + EN  ·  Ctrl+Shift+Space: English", "notice_names_mode");
     check(mode_notice(kEnglish) == L"English  ·  Ctrl+Shift+Space: back to Nepali", "notice_says_how_back");
     check(shortcuts_hint() == L"Ctrl+Shift+Space: English on/off  ·  Ctrl+Shift+Alt+Space: Nepali + EN / All Nepali", "menu_hint");

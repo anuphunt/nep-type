@@ -42,7 +42,8 @@ struct Random {  // SplitMix64, so every run taps the same points
 struct Score { var letters = 0, lettersRight = 0, words = 0, wordsRight = 0 }
 
 /// noise: spread of taps in points; drop: how far below the aimed point thumbs land.
-func type(_ words: [String], keys: [KeyDecoder.Key], noise: Double, drop: Double, decoder: Bool, seed: UInt64 = 7) -> Score {
+func type(_ words: [String], keys: [KeyDecoder.Key], noise: Double, drop: Double, decoder: Bool,
+          model: KeyLetterModel = .nepali, seed: UInt64 = 7) -> Score {
     var random = Random(state: seed), score = Score()
     let centers = Dictionary(uniqueKeysWithValues: keys.compactMap { k in k.letter.map { ($0, CGPoint(x: k.frame.midX, y: k.frame.midY)) } })
     for word in words {
@@ -51,7 +52,7 @@ func type(_ words: [String], keys: [KeyDecoder.Key], noise: Double, drop: Double
             guard let aim = centers[ch] else { continue }
             let point = CGPoint(x: aim.x + noise * random.normal(), y: aim.y + drop + noise * random.normal())
             let index: Int?
-            if decoder { index = KeyDecoder.choose(point, keys: keys, context: Substring(typed)) }
+            if decoder { index = KeyDecoder.choose(point, keys: keys, context: Substring(typed), model: model) }
             else { index = KeyDecoder.nearest(point, keys) }
             let got = index.flatMap { keys[$0].letter } ?? "_"
             typed.append(got)
@@ -75,7 +76,7 @@ let conditions: [(String, Double, Double)] = [("careful", 6, 0), ("fast", 9, 0),
 
 switch CommandLine.arguments[1] {
 case "tune":
-    // Tuned on nepalipi-words only; the other sets are the test.
+    // Tuned on nepalipi-words only, with the Nepali table; the other sets are the test.
     let words = load("nepalipi-words") + load("english-held-out").enumerated().filter { $0.offset % 4 == 0 }.map(\.element)
     var results: [(Double, String)] = []
     for weight in [0.1, 0.2, 0.3, 0.45, 0.6, 0.8] { for core in [0.3, 0.4, 0.5, 0.6] { for spread in [0.3, 0.4, 0.5] {
@@ -88,10 +89,12 @@ case "report":
     if CommandLine.arguments.count > 5 {
         KeyDecoder.languageWeight = Double(CommandLine.arguments[3])!; KeyDecoder.core = CGFloat(Double(CommandLine.arguments[4])!); KeyDecoder.spread = Double(CommandLine.arguments[5])!
     }
-    print("| Set | Taps | Words | Nearest key | Lift only | Lift + next letter |")
-    print("|---|---|---:|---:|---:|---:|")
-    for set in ["realtext", "nepalipi-sentences", "english-held-out"] {
-        let words = load(set)
+    // Nepali sets use the Nepali table only, as Nepali + EN does. English sets show it too, next to
+    // the English table that English mode uses.
+    print("| Set | Taps | Words | Nearest key | Lift only | Lift + next letter | Lift + English letters |")
+    print("|---|---|---:|---:|---:|---:|---:|")
+    for set in ["realtext", "nepalipi-sentences", "english-held-out", "english-common"] {
+        let words = load(set), english = set.hasPrefix("english")
         for condition in conditions {
             let base = type(words, keys: keys, noise: condition.1, drop: condition.2, decoder: false)
             let weight = KeyDecoder.languageWeight
@@ -99,29 +102,32 @@ case "report":
             let lift = type(words, keys: keys, noise: condition.1, drop: condition.2, decoder: true)
             KeyDecoder.languageWeight = weight
             let full = type(words, keys: keys, noise: condition.1, drop: condition.2, decoder: true)
-            print("| \(set) | \(condition.0) | \(base.words) | \(percent(base.wordsRight, base.words)) | \(percent(lift.wordsRight, lift.words)) | \(percent(full.wordsRight, full.words)) |")
+            let inEnglish = english ? type(words, keys: keys, noise: condition.1, drop: condition.2, decoder: true, model: .english) : nil
+            print("| \(set) | \(condition.0) | \(base.words) | \(percent(base.wordsRight, base.words)) | \(percent(lift.wordsRight, lift.words)) | \(percent(full.wordsRight, full.words)) | \(inEnglish.map { percent($0.wordsRight, $0.words) } ?? "") |")
         }
     }
     // Taps on the middle of a key must always type that key.
     var centreMisses = 0
-    for key in keys where key.letter != nil {
-        for context in ["", "a", "bh", "th", "kh", "q", "zz"] {
-            let point = CGPoint(x: key.frame.midX, y: key.frame.midY + KeyDecoder.lift)
-            if let i = KeyDecoder.choose(point, keys: keys, context: Substring(context)), keys[i].letter != key.letter { centreMisses += 1 }
+    for model in [KeyLetterModel.nepali, .english] {
+        for key in keys where key.letter != nil {
+            for context in ["", "a", "bh", "th", "kh", "q", "zz"] {
+                let point = CGPoint(x: key.frame.midX, y: key.frame.midY + KeyDecoder.lift)
+                if let i = KeyDecoder.choose(point, keys: keys, context: Substring(context), model: model), keys[i].letter != key.letter { centreMisses += 1 }
+            }
         }
     }
-    print("\nTaps on the centre of a letter key that typed another letter: \(centreMisses)")
+    print("\nTaps on the centre of a letter key that typed another letter (either table): \(centreMisses)")
     var spaceLost = 0
     for key in keys where key.letter == nil {
         for dx in stride(from: key.frame.minX + 1, to: key.frame.maxX, by: 2) {
             let point = CGPoint(x: dx, y: key.frame.minY + 0.5)
-            if KeyDecoder.choose(point, keys: keys, context: "bh") != keys.firstIndex(where: { $0.frame == key.frame }) { spaceLost += 1 }
+            if KeyDecoder.choose(point, keys: keys, context: "bh", model: .nepali) != keys.firstIndex(where: { $0.frame == key.frame }) { spaceLost += 1 }
         }
     }
     print("Taps inside Shift, Delete, 123, emoji, Space or Return that went to another key: \(spaceLost)")
     let clock = ContinuousClock(), start = clock.now
     var sink = 0
-    for i in 0..<100_000 { sink &+= KeyDecoder.choose(CGPoint(x: Double(i % 390), y: Double(i % 200)), keys: keys, context: "bhe") ?? 0 }
+    for i in 0..<100_000 { sink &+= KeyDecoder.choose(CGPoint(x: Double(i % 390), y: Double(i % 200)), keys: keys, context: "bhe", model: .nepali) ?? 0 }
     let each = (clock.now - start) / 100_000
     print("Time to decide one tap (Mac, average of 100,000): \(each)  [\(sink % 2)]")
 default:

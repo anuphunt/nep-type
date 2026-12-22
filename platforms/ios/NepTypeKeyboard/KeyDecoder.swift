@@ -5,7 +5,7 @@ import CoreGraphics
 /// 1. Thumbs land a little below the point they aim at, so the touch is read `lift` points higher.
 ///    A touch that starts inside Space, Shift, Delete or another non-letter key stays on that key.
 /// 2. A touch near the edge between letter keys goes to the letter that more often comes next in
-///    the word being typed (KeyLetterModel). A touch in the middle of a letter key always types it.
+///    the word being typed, by the given KeyLetterModel. A touch in the middle of a letter key always types it.
 /// Only arithmetic and one table lookup per nearby key: no engine call while typing.
 enum KeyDecoder {
     struct Key {
@@ -24,7 +24,8 @@ enum KeyDecoder {
 
     /// The index of the key meant, or nil when there are no keys. `context` is the word typed so
     /// far; pass nil where letters are not being typed as words (symbols, literal fields).
-    static func choose(_ point: CGPoint, keys: [Key], context: Substring?) -> Int? {
+    /// `model` is the table of the typing mode (KeyLetterModel.forLanguage).
+    static func choose(_ point: CGPoint, keys: [Key], context: Substring?, model: KeyLetterModel) -> Int? {
         guard let raw = nearest(point, keys) else { return nil }
         if keys[raw].letter == nil, keys[raw].frame.contains(point) { return raw }
         let lifted = CGPoint(x: point.x, y: point.y - lift)
@@ -38,7 +39,7 @@ enum KeyDecoder {
             guard let letter = candidate.letter, distance(candidate.frame, lifted) <= 0.5 * width else { continue }
             let dx = Double(lifted.x - candidate.frame.midX) / Double(width)
             let dy = Double(lifted.y - candidate.frame.midY) / Double(height)
-            let cost = (dx * dx + dy * dy) / (2 * spread * spread) / 0.693147 + languageWeight * KeyLetterModel.bits(letter, after: context)
+            let cost = (dx * dx + dy * dy) / (2 * spread * spread) / 0.693147 + languageWeight * model.bits(letter, after: context)
             if cost < lowest { lowest = cost; choice = index }
         }
         return choice

@@ -746,7 +746,7 @@ private:
     }
     void show_stop(State& state, TfEditCookie cookie, const StopChoice& stop) {
         state.stop = stop;
-        window_.show(state.context.get(), cookie, stop.marks, stop.written, mode_, L"↑/↓: choose  ·  Esc: close");
+        window_.show(state.context.get(), cookie, stop.marks, stop.written, mode_, true);
     }
     void remember(const std::u16string& roman, std::u16string word) {
         if (!word.empty() && word.back() == u' ') word.pop_back();
@@ -828,9 +828,11 @@ private:
 }
 }
 
-BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         neptype::tsf::module = instance; DisableThreadLibraryCalls(instance);
+    } else if (reason == DLL_PROCESS_DETACH && !reserved) {
+        neptype::tsf::unregister_candidate_windows();
     }
     return TRUE;
 }

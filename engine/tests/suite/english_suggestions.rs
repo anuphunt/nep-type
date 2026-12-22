@@ -145,3 +145,151 @@ fn looking_up_stays_fast() {
     let each = start.elapsed() / (rounds * inputs.len() as u32);
     assert!(each < std::time::Duration::from_millis(2), "{each:?} per lookup");
 }
+
+fn lookup(before: &str, extra: serde_json::Value) -> serde_json::Value {
+    let mut request = json!({"op": "englishSuggestions", "before": before, "after": ""});
+    request.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    dispatch(&request).unwrap()
+}
+
+fn correction(before: &str, mode: u8) -> Option<String> {
+    lookup(before, json!({"mode": mode})).get("correction").and_then(|v| v.as_str()).map(str::to_string)
+}
+
+#[test]
+fn autocorrect_mode_defaults_to_english_and_response_carries_optional_correction() {
+    let omitted = dispatch(&json!({"op": "englishSuggestions", "before": "teh", "after": ""})).unwrap();
+    let explicit = dispatch(&json!({"op": "englishSuggestions", "before": "teh", "after": "", "mode": 1})).unwrap();
+    assert_eq!(omitted, explicit);
+    assert_eq!(omitted["word"], "teh");
+    assert_eq!(omitted["suggestions"][0], "the");
+    assert_eq!(omitted["correction"], "the");
+    assert_eq!(lookup("teh", json!({"mode": 0}))["correction"], "the");
+    let all_nepali = lookup("teh", json!({"mode": 2}));
+    assert_eq!(all_nepali["word"], "teh");
+    assert!(all_nepali.get("correction").is_none());
+    // No candidate: correction is absent, not null.
+    let form = lookup("form", json!({}));
+    assert!(form.get("correction").is_none());
+    // Suggestions without a word return null as before.
+    assert!(dispatch(&json!({"op": "englishSuggestions", "before": "me@exa", "after": ""})).unwrap().is_null());
+}
+
+#[test]
+fn autocorrect_handles_case_slips_and_keeps_intentional_words() {
+    for (typed, expected) in [
+        ("teh", "the"), ("Teh", "The"), ("dont", "don't"), ("Dont", "Don't"),
+        ("i", "I"), ("thier", "their"),
+    ] {
+        for mode in [1, 0] {
+            assert_eq!(correction(typed, mode).as_deref(), Some(expected), "{typed} mode {mode}");
+        }
+    }
+    for word in ["form", "from", "u", "thx", "API", "iPhone", "NepType", "hel", "wich", "awng"] {
+        for mode in [1, 0] {
+            assert_eq!(correction(word, mode), None, "{word} mode {mode}");
+        }
+    }
+    let wich = lookup("wich", json!({}));
+    assert_eq!(wich["suggestions"], json!(["which", "with", "rich"]));
+    assert!(wich.get("correction").is_none());
+    let awng = lookup("awng", json!({}));
+    assert_eq!(awng["suggestions"][0], "awing");
+    assert!(awng.get("correction").is_none());
+}
+
+#[test]
+fn protected_tokens_and_literal_contexts_never_correct() {
+    for before in [
+        "https://teh.com", "me@teh", "`teh`", "src/teh", "#teh", "word 123teh", "३teh",
+        "नेपालीteh", "C:\\teh", "`code teh",
+    ] {
+        for mode in [1, 0] {
+            assert_eq!(correction(before, mode), None, "{before} mode {mode}");
+        }
+    }
+    assert_eq!(correction("`code` teh", 1).as_deref(), Some("the"));
+    assert!(dispatch(&json!({"op": "englishSuggestions", "before": "teh", "after": "s"})).unwrap().is_null());
+}
+
+#[test]
+fn line_parity_allows_ordinary_context_and_protects_long_code_spans() {
+    // Existing clipped context with no visible backtick still corrects.
+    for mode in [1, 0] {
+        let value = lookup("ordinary existing message teh", json!({"mode": mode, "clippedBefore": true}));
+        assert_eq!(value["correction"], "the", "mode {mode}");
+    }
+    // Visible unmatched backtick suppresses; exact line-start parity decides.
+    assert_eq!(correction("`open teh", 1), None);
+    assert_eq!(correction("closed `open teh", 1), None);
+    assert_eq!(correction("`closed` teh", 1).as_deref(), Some("the"));
+    assert_eq!(correction("line\n`open teh", 1), None);
+    assert_eq!(correction("line\n`closed` teh", 1).as_deref(), Some("the"));
+    let clipped_open = lookup("clipped `open teh", json!({"mode": 0, "clippedBefore": true}));
+    assert!(clipped_open.get("correction").is_none());
+
+    // A long span typed through the keyboard is tracked from its opening backtick even when
+    // the available host suffix no longer shows it.
+    let state = dispatch(&json!({"op": "lineState", "action": "seed", "before": "", "clippedBefore": false})).unwrap();
+    assert_eq!(state["inside"], false);
+    let typed = format!("`{}", "abcdefghij".repeat(6));
+    let opened = dispatch(&json!({"op": "lineState", "action": "append", "state": state, "text": typed})).unwrap();
+    assert_eq!(opened["inside"], true);
+    let visible_suffix = format!("{} teh", "abcdefghij".repeat(2));
+    let clipped = lookup(&visible_suffix, json!({"mode": 0, "clippedBefore": true, "lineState": opened}));
+    assert!(clipped.get("correction").is_none());
+    let full_long = format!("{} teh", "a".repeat(60));
+    assert_eq!(correction(&format!("`{full_long}"), 1), None);
+    let closed = dispatch(&json!({"op": "lineState", "action": "append", "state": opened, "text": "`"})).unwrap();
+    assert_eq!(closed["inside"], false);
+    let after_close = format!("{}` teh", "a".repeat(60));
+    let allowed = lookup(&after_close, json!({"mode": 1, "clippedBefore": true, "lineState": closed}));
+    assert_eq!(allowed["correction"], "the");
+
+    // Backspace updates parity from the tracked state.
+    let removed = dispatch(&json!({"op": "lineState", "action": "backspace", "state": opened, "removed": "`"})).unwrap();
+    assert_eq!(removed["inside"], false);
+}
+
+#[test]
+fn nepali_guard_protects_words_names_places_and_chat_in_both_modes() {
+    for mode in [1, 0] {
+        for word in [
+            "sita", "binod", "didi", "jasto", "ramesh", "suresh", "kathmandu", "nepal",
+            "nepali", "pokhara", "dipesh", "bikash", "pani", "hunxa", "monday", "tuesday",
+            "december",
+        ] {
+            assert_eq!(correction(word, mode), None, "{word} mode {mode}");
+        }
+        for word in ["sita", "binod", "didi", "jasto"] {
+            let value = lookup(word, json!({"mode": mode}));
+            assert_eq!(value["word"], word);
+        }
+    }
+    // All Nepali never returns an English correction.
+    assert_eq!(correction("teh", 2), None);
+    assert_eq!(correction("dont", 2), None);
+    // Nepali context suppresses an unknown Roman token in Nepali + EN only.
+    assert_eq!(correction("ma ghar wrold", 0), None);
+    assert_eq!(correction("ma ghar wrold", 1).as_deref(), Some("world"));
+    for word in ["khaen", "ghamle"] {
+        assert_eq!(correction(word, 0), None, "{word}");
+    }
+    // Existing Devanagari text beside the new word is Nepali context too.
+    assert_eq!(correction("म घर wrold", 0), None);
+    // Real English words with sentence-start capitals stay as typed.
+    for (typed, wrong) in [("Well", "We'll"), ("Its", "It's"), ("Actions", "Action")] {
+        assert_eq!(correction(typed, 1), None, "{typed} must not become {wrong}");
+    }
+}
+
+#[test]
+fn session_reseed_uses_visible_line_parity() {
+    let mut session = neptype_engine::core::Session::default();
+    session.reseed_line("clipped `code ", true);
+    assert!(session.code_before_token);
+    session.reseed_line("clipped code ", true);
+    assert!(!session.code_before_token);
+    session.reseed_line("`closed` ", false);
+    assert!(!session.code_before_token);
+}

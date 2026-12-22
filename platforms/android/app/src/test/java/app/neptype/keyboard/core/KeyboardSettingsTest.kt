@@ -1,0 +1,46 @@
+package app.neptype.keyboard.core
+
+import android.content.SharedPreferences
+import java.lang.reflect.Proxy
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Auto-correct English preference storage: absent reads on, default on, persists off/on. */
+class KeyboardSettingsTest {
+    private fun memoryPreferences(values: MutableMap<String, Any?>): SharedPreferences {
+        val loader = javaClass.classLoader
+        lateinit var editor: SharedPreferences.Editor
+        editor = Proxy.newProxyInstance(loader, arrayOf(SharedPreferences.Editor::class.java)) { _, method, args ->
+            if (method.name.startsWith("put")) { values[args[0] as String] = args[1]; editor } else null
+        } as SharedPreferences.Editor
+        return Proxy.newProxyInstance(loader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
+            when {
+                method.name == "edit" -> editor
+                method.name == "contains" -> values.containsKey(args[0])
+                else -> values[args[0] as String] ?: args[1]
+            }
+        } as SharedPreferences
+    }
+
+    @Test
+    fun absentKeyReadsOn() {
+        val stored = mutableMapOf<String, Any?>()
+        val prefs = memoryPreferences(stored)
+        assertTrue(KeyboardSettings.autoCorrectEnglish(prefs))
+        assertTrue(stored.isEmpty())
+    }
+
+    @Test
+    fun settingPersistsOnAndOffUnderTheExistingPreferences() {
+        val stored = mutableMapOf<String, Any?>()
+        val prefs = memoryPreferences(stored)
+        KeyboardSettings.setAutoCorrectEnglish(prefs, false)
+        assertFalse(KeyboardSettings.autoCorrectEnglish(prefs))
+        assertEquals(false, stored[KeyboardSettings.AUTO_CORRECT_ENGLISH])
+        KeyboardSettings.setAutoCorrectEnglish(prefs, true)
+        assertTrue(KeyboardSettings.autoCorrectEnglish(prefs))
+        assertEquals(true, stored[KeyboardSettings.AUTO_CORRECT_ENGLISH])
+    }
+}

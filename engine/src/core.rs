@@ -3026,6 +3026,98 @@ pub fn retain_choices(
     kept
 }
 
+/// Backtick parity for the current line, shared by composition sessions and English
+/// autocorrection. A known line/field start gives exact parity; a clipped context seeds
+/// parity from the visible backticks (odd = inside inline code, even = outside).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineState {
+    /// True when the parity is anchored at a known line/field start.
+    #[serde(default)]
+    pub start_known: bool,
+    /// True while the caret is inside inline code (odd backticks on this line).
+    #[serde(default)]
+    pub inside: bool,
+}
+
+impl LineState {
+    /// Seed parity from the available context. When the line start is clipped or absent,
+    /// this intentionally seeds from the visible backticks instead of failing closed.
+    pub fn seed(context: &str, clipped_before: bool) -> Self {
+        let has_break = context.contains(['\n', '\r']);
+        let line = context.rsplit(['\n', '\r']).next().unwrap_or(context);
+        let inside = line.bytes().filter(|&b| b == b'`').count() % 2 == 1;
+        Self { start_known: !clipped_before || has_break, inside }
+    }
+
+    /// Update parity as characters are committed to the field.
+    pub fn append(&mut self, text: &str) {
+        for c in text.chars() {
+            match c {
+                '\n' | '\r' => {
+                    self.inside = false;
+                    self.start_known = true;
+                }
+                '`' => self.inside = !self.inside,
+                _ => {}
+            }
+        }
+    }
+
+    /// Update parity when a character is removed by Backspace. Removing a backtick toggles
+    /// parity; removing a line break loses the visible line start until re-seeded.
+    pub fn backspace(&mut self, removed: Option<char>) {
+        match removed {
+            Some('`') => self.inside = !self.inside,
+            Some('\n' | '\r') => {
+                // Parity of the previous line cannot be trusted until the visible line is seeded again.
+                self.start_known = false;
+                self.inside = false;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Parse the optional `lineState` request value: an object `{startKnown, inside}` (with
+/// aliases accepted), a boolean, or `"inside"`/`"outside"`.
+pub fn parse_line_state(value: Option<&serde_json::Value>) -> Option<LineState> {
+    use serde_json::Value;
+    let value = value?;
+    if value.is_null() {
+        return None;
+    }
+    if let Some(inside) = value.as_bool() {
+        return Some(LineState { start_known: true, inside });
+    }
+    if let Some(text) = value.as_str() {
+        return match text.to_ascii_lowercase().as_str() {
+            "inside" | "code" | "true" => Some(LineState { start_known: true, inside: true }),
+            "outside" | "prose" | "false" => Some(LineState { start_known: true, inside: false }),
+            _ => None,
+        };
+    }
+    let object = value.as_object()?;
+    let inside = object
+        .get("inside")
+        .or_else(|| object.get("insideCode"))
+        .or_else(|| object.get("code"))
+        .and_then(Value::as_bool)
+        .or_else(|| {
+            object
+                .get("parity")
+                .and_then(Value::as_str)
+                .map(|p| matches!(p.to_ascii_lowercase().as_str(), "inside" | "code" | "true"))
+        })?;
+    let start_known = object
+        .get("startKnown")
+        .or_else(|| object.get("knownStart"))
+        .or_else(|| object.get("known"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    Some(LineState { start_known, inside })
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Session {
     pub roman: String,
@@ -3092,8 +3184,19 @@ impl Session {
         }
     }
 
+    fn line_state(&self) -> LineState {
+        let mut state = LineState { start_known: true, inside: self.code_before_token };
+        state.append(&self.roman);
+        state
+    }
+
     fn inside_code(&self) -> bool {
-        self.code_before_token ^ (self.roman.bytes().filter(|&b| b == b'`').count() % 2 == 1)
+        self.line_state().inside
+    }
+
+    /// Re-seed the line literal state from host context after a document/field/caret change.
+    pub fn reseed_line(&mut self, before: &str, clipped_before: bool) {
+        self.code_before_token = LineState::seed(before, clipped_before).inside;
     }
 
     /// Continues a word already in the text, with the caret between `before` and `after`.

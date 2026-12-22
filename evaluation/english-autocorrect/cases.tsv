@@ -1,0 +1,871 @@
+# English autocorrect evaluation fixture for evaluation/english-autocorrect/verify.py.
+# Columns: input<TAB>mode<TAB>category<TAB>expected_correction<TAB>expect_suggestion
+# mode: 0 Nepali + EN, 1 English, 2 All Nepali. Common names/places are generic public examples.
+# In Nepali + EN mode (0), a fresh field with no English context only auto-corrects high-confidence slips;
+# weaker typos stay suggestions unless English context such as "the " precedes them.
+input	mode	category	expected_correction	expect_suggestion
+teh	1	typo	the	true
+teh	0	typo	the	true
+dont	1	typo	don't	true
+dont	0	typo	don't	true
+i	1	typo	I	true
+i	0	typo	I	true
+thier	1	typo	their	true
+thier	0	typo	their	true
+aagin	1	typo	again	true
+aand	1	typo	and	true
+abck	1	typo	back	true
+accomodate	1	typo	accommodate	true
+acheive	1	typo	achieve	true
+acommodate	1	typo	accommodate	true
+aech	1	typo	each	true
+afmily	1	typo	family	true
+ahppen	1	typo	happen	true
+ahve	1	typo	have	true
+alrge	1	typo	large	true
+amke	1	typo	make	true
+apparant	1	typo	apparent	true
+appearence	1	typo	appearance	true
+aprt	1	typo	part	true
+arent	1	typo	aren't	true
+arguement	1	typo	argument	true
+aslo	1	typo	also	true
+atfer	1	typo	after	true
+atke	1	typo	take	true
+atlk	1	typo	talk	true
+attendence	1	typo	attendance	true
+auxillary	1	typo	auxiliary	true
+awnt	1	typo	want	true
+baout	1	typo	about	true
+beacuse	1	typo	because	true
+becasue	1	typo	because	true
+becuase	1	typo	because	true
+becuse	1	typo	because	true
+begining	1	typo	beginning	true
+beleive	1	typo	believe	true
+belive	1	typo	believe	true
+benifit	1	typo	benefit	true
+birthdy	1	typo	birthday	true
+buisness	1	typo	business	true
+cemetary	1	typo	cemetery	true
+changable	1	typo	changeable	true
+cna	1	typo	can	true
+colection	1	typo	collection	true
+comming	1	typo	coming	true
+commited	1	typo	committed	true
+compitition	1	typo	competition	true
+completly	1	typo	completely	true
+concious	1	typo	conscious	true
+confidance	1	typo	confidence	true
+coudl	1	typo	could	true
+couldnt	1	typo	couldn't	true
+csae	1	typo	case	true
+cshool	1	typo	school	true
+curiousity	1	typo	curiosity	true
+decieve	1	typo	deceive	true
+decison	1	typo	decision	true
+definately	1	typo	definitely	true
+dependance	1	typo	dependence	true
+didnt	1	typo	didn't	true
+diferant	1	typo	different	true
+diferent	1	typo	different	true
+diffrence	1	typo	difference	true
+dilemna	1	typo	dilemma	true
+doesnt	1	typo	doesn't	true
+dya	1	typo	day	true
+ebcause	1	typo	because	true
+ebcome	1	typo	become	true
+ebfore	1	typo	before	true
+ebgin	1	typo	begin	true
+eblieve	1	typo	believe	true
+ebtween	1	typo	between	true
+eevn	1	typo	even	true
+eevry	1	typo	every	true
+efel	1	typo	feel	true
+efw	1	typo	few	true
+egt	1	typo	get	true
+ehar	1	typo	hear	true
+ehlp	1	typo	help	true
+ehr	1	typo	her	true
+ekep	1	typo	keep	true
+elave	1	typo	leave	true
+embarass	1	typo	embarrass	true
+enver	1	typo	never	true
+enviroment	1	typo	environment	true
+enxt	1	typo	next	true
+epople	1	typo	people	true
+erally	1	typo	really	true
+esem	1	typo	seem	true
+evning	1	typo	evening	true
+ewek	1	typo	week	true
+ewll	1	typo	well	true
+excede	1	typo	exceed	true
+excitment	1	typo	excitement	true
+existance	1	typo	existence	true
+experiance	1	typo	experience	true
+familar	1	typo	familiar	true
+famly	1	typo	family	true
+ffor	1	typo	for	true
+foriegn	1	typo	foreign	true
+freind	1	typo	friend	true
+gaainst	1	typo	against	true
+goign	1	typo	going	true
+goverment	1	typo	government	true
+grammer	1	typo	grammar	true
+hadnt	1	typo	hadn't	true
+happend	1	typo	happened	true
+happyness	1	typo	happiness	true
+harrass	1	typo	harass	true
+hasnt	1	typo	hasn't	true
+havent	1	typo	haven't	true
+helllo	1	typo	hello	true
+hhand	1	typo	hand	true
+hlep	1	typo	help	true
+hlod	1	typo	hold	true
+hsi	1	typo	his	true
+htan	1	typo	than	true
+htat	1	typo	that	true
+hteir	1	typo	their	true
+htem	1	typo	them	true
+hten	1	typo	then	true
+the aagin	0	typo	again	true
+aand	0	typo	and	true
+the abck	0	typo	back	true
+the accomodate	0	typo	accommodate	true
+the acheive	0	typo	achieve	true
+the acommodate	0	typo	accommodate	true
+aech	0	typo	each	true
+the afmily	0	typo	family	true
+the ahppen	0	typo	happen	true
+ahve	0	typo	have	true
+the alrge	0	typo	large	true
+amke	0	typo	make	true
+the apparant	0	typo	apparent	true
+the appearence	0	typo	appearance	true
+aprt	0	typo	part	true
+the arguement	0	typo	argument	true
+aslo	0	typo	also	true
+atfer	0	typo	after	true
+the atke	0	typo	take	true
+the atlk	0	typo	talk	true
+the attendence	0	typo	attendance	true
+the auxillary	0	typo	auxiliary	true
+the awnt	0	typo	want	true
+baout	0	typo	about	true
+beacuse	0	typo	because	true
+becasue	0	typo	because	true
+becuase	0	typo	because	true
+becuse	0	typo	because	true
+the begining	0	typo	beginning	true
+the beleive	0	typo	believe	true
+the belive	0	typo	believe	true
+the benifit	0	typo	benefit	true
+the birthdy	0	typo	birthday	true
+the buisness	0	typo	business	true
+the cemetary	0	typo	cemetery	true
+the changable	0	typo	changeable	true
+cna	0	typo	can	true
+the colection	0	typo	collection	true
+the comming	0	typo	coming	true
+the commited	0	typo	committed	true
+the compitition	0	typo	competition	true
+the completly	0	typo	completely	true
+the concious	0	typo	conscious	true
+the confidance	0	typo	confidence	true
+coudl	0	typo	could	true
+csae	0	typo	case	true
+the cshool	0	typo	school	true
+the curiousity	0	typo	curiosity	true
+the decieve	0	typo	deceive	true
+the decison	0	typo	decision	true
+the definately	0	typo	definitely	true
+the dependance	0	typo	dependence	true
+the didnt	0	typo	didn't	true
+the diferant	0	typo	different	true
+the diferent	0	typo	different	true
+the diffrence	0	typo	difference	true
+the dilemna	0	typo	dilemma	true
+dya	0	typo	day	true
+ebcause	0	typo	because	true
+the ebcome	0	typo	become	true
+ebfore	0	typo	before	true
+the ebgin	0	typo	begin	true
+the eblieve	0	typo	believe	true
+ebtween	0	typo	between	true
+eevn	0	typo	even	true
+the eevry	0	typo	every	true
+the efel	0	typo	feel	true
+the efw	0	typo	few	true
+the egt	0	typo	get	true
+the ehar	0	typo	hear	true
+the ehlp	0	typo	help	true
+ehr	0	typo	her	true
+the ekep	0	typo	keep	true
+the elave	0	typo	leave	true
+the embarass	0	typo	embarrass	true
+the enver	0	typo	never	true
+the enviroment	0	typo	environment	true
+the enxt	0	typo	next	true
+epople	0	typo	people	true
+the erally	0	typo	really	true
+the esem	0	typo	seem	true
+the evning	0	typo	evening	true
+the ewek	0	typo	week	true
+ewll	0	typo	well	true
+the excede	0	typo	exceed	true
+the excitment	0	typo	excitement	true
+the existance	0	typo	existence	true
+the experiance	0	typo	experience	true
+the familar	0	typo	familiar	true
+the famly	0	typo	family	true
+ffor	0	typo	for	true
+the foriegn	0	typo	foreign	true
+the freind	0	typo	friend	true
+the gaainst	0	typo	against	true
+the goign	0	typo	going	true
+goverment	0	typo	government	true
+the	1	keep		true
+and	0	keep		true
+have	1	keep		true
+this	0	keep		true
+from	1	keep		false
+they	0	keep		true
+would	1	keep		true
+there	0	keep		true
+their	1	keep		true
+what	0	keep		true
+about	1	keep		false
+which	0	keep		true
+when	1	keep		true
+make	0	keep		true
+like	1	keep		true
+time	0	keep		true
+just	1	keep		true
+know	0	keep		true
+take	1	keep		true
+people	0	keep		true
+into	1	keep		true
+year	0	keep		true
+your	1	keep		true
+good	0	keep		true
+some	1	keep		true
+could	0	keep		true
+them	1	keep		true
+see	0	keep		true
+other	1	keep		true
+than	0	keep		true
+then	1	keep		true
+now	0	keep		true
+look	1	keep		true
+only	0	keep		false
+come	1	keep		true
+over	0	keep		true
+think	1	keep		true
+also	0	keep		false
+back	1	keep		true
+after	0	keep		true
+use	1	keep		true
+two	0	keep		true
+how	1	keep		true
+our	0	keep		true
+work	1	keep		true
+first	0	keep		true
+well	1	keep		true
+way	0	keep		true
+even	1	keep		true
+new	0	keep		true
+want	1	keep		true
+because	0	keep		false
+any	1	keep		true
+these	0	keep		true
+give	1	keep		true
+day	0	keep		true
+most	1	keep		true
+us	0	keep		true
+world	1	keep		true
+school	0	keep		true
+still	1	keep		true
+try	0	keep		true
+need	1	keep		true
+feel	0	keep		true
+three	1	keep		true
+state	0	keep		true
+never	1	keep		true
+become	0	keep		true
+between	1	keep		false
+high	0	keep		true
+really	1	keep		false
+something	0	keep		true
+another	1	keep		false
+much	0	keep		false
+family	1	keep		false
+own	0	keep		true
+leave	1	keep		true
+put	0	keep		true
+old	1	keep		true
+while	0	keep		true
+mean	1	keep		true
+keep	0	keep		true
+student	1	keep		true
+great	0	keep		true
+same	1	keep		true
+big	0	keep		true
+group	1	keep		true
+begin	0	keep		true
+seem	1	keep		true
+country	0	keep		true
+help	1	keep		true
+talk	0	keep		true
+where	1	keep		true
+turn	0	keep		true
+problem	1	keep		true
+every	0	keep		true
+start	1	keep		true
+hand	0	keep		true
+might	1	keep		true
+show	0	keep		true
+part	1	keep		true
+against	0	keep		false
+place	1	keep		true
+such	0	keep		false
+again	1	keep		true
+few	0	keep		true
+case	1	keep		true
+week	0	keep		true
+company	1	keep		false
+system	0	keep		true
+each	1	keep		false
+right	0	keep		true
+program	1	keep		true
+hear	0	keep		true
+question	1	keep		true
+during	0	keep		false
+play	1	keep		true
+government	0	keep		true
+run	1	keep		true
+small	0	keep		true
+number	1	keep		true
+off	0	keep		true
+always	1	keep		false
+move	0	keep		true
+night	1	keep		true
+live	0	keep		true
+point	1	keep		true
+believe	0	keep		true
+hold	1	keep		true
+today	0	keep		false
+bring	1	keep		true
+happen	0	keep		true
+next	1	keep		false
+without	0	keep		false
+before	1	keep		true
+large	0	keep		true
+under	1	keep		true
+water	0	keep		true
+hel	1	keep		true
+hel	0	keep		true
+goi	1	keep		true
+goi	0	keep		true
+happ	1	keep		true
+happ	0	keep		true
+beca	1	keep		true
+beca	0	keep		true
+tomo	1	keep		true
+tomo	0	keep		true
+pleas	1	keep		true
+pleas	0	keep		true
+whatsap	1	keep		true
+whatsap	0	keep		true
+faceb	1	keep		true
+faceb	0	keep		true
+kathm	1	keep		true
+kathm	0	keep		true
+nepa	1	keep		true
+nepa	0	keep		true
+meet	1	keep		true
+meet	0	keep		true
+engl	1	keep		true
+engl	0	keep		true
+birth	1	keep		true
+birth	0	keep		true
+th	1	keep		true
+th	0	keep		true
+rec	1	keep		true
+rec	0	keep		true
+defi	1	keep		true
+defi	0	keep		true
+accom	1	keep		true
+accom	0	keep		true
+API	1	keep		true
+USA	1	keep		true
+UK	1	keep		false
+NASA	1	keep		true
+FBI	1	keep		true
+CPU	1	keep		true
+GPU	1	keep		true
+RAM	1	keep		true
+USB	1	keep		true
+HTML	1	keep		false
+CSS	1	keep		false
+JSON	1	keep		false
+SQL	1	keep		false
+HTTP	1	keep		false
+HTTPS	1	keep		true
+PDF	1	keep		false
+CEO	1	keep		false
+CFO	1	keep		true
+DIY	1	keep		true
+FYI	1	keep		false
+ASAP	1	keep		false
+GPS	1	keep		false
+SMS	1	keep		false
+URL	1	keep		true
+DNS	1	keep		true
+TV	1	keep		false
+PC	1	keep		false
+AI	1	keep		true
+ML	1	keep		false
+OK	1	keep		true
+NGO	1	keep		true
+INGO	1	keep		true
+ATM	1	keep		true
+PIN	1	keep		true
+OTP	1	keep		false
+SIM	1	keep		true
+WIFI	1	keep		true
+u	1	keep		true
+u	0	keep		true
+thx	1	keep		true
+thx	0	keep		true
+pls	1	keep		true
+pls	0	keep		true
+plz	1	keep		true
+plz	0	keep		true
+idk	1	keep		true
+idk	0	keep		true
+omg	1	keep		false
+omg	0	keep		false
+lol	1	keep		true
+lol	0	keep		true
+brb	1	keep		true
+brb	0	keep		true
+btw	1	keep		false
+btw	0	keep		false
+np	1	keep		false
+np	0	keep		false
+ty	1	keep		true
+ty	0	keep		true
+thnx	1	keep		true
+thnx	0	keep		true
+tnx	1	keep		true
+tnx	0	keep		true
+tbh	1	keep		false
+tbh	0	keep		false
+fyi	1	keep		false
+fyi	0	keep		false
+rn	1	keep		false
+rn	0	keep		false
+dm	1	keep		false
+dm	0	keep		false
+gm	1	keep		true
+gm	0	keep		true
+gn	1	keep		true
+gn	0	keep		true
+jk	1	keep		false
+jk	0	keep		false
+wtf	1	keep		false
+wtf	0	keep		false
+omw	1	keep		true
+omw	0	keep		true
+nvm	1	keep		true
+nvm	0	keep		true
+tldr	1	keep		false
+tldr	0	keep		false
+asap	1	keep		false
+asap	0	keep		false
+iPhone	1	keep		false
+iPhone	0	keep		false
+NepType	1	keep		false
+NepType	0	keep		false
+getData	1	keep		false
+getData	0	keep		false
+eSewa	1	keep		false
+eSewa	0	keep		false
+WhatsApp	1	keep		false
+WhatsApp	0	keep		false
+YouTube	1	keep		false
+YouTube	0	keep		false
+GitHub	1	keep		false
+GitHub	0	keep		false
+LinkedIn	1	keep		false
+LinkedIn	0	keep		false
+McDonald	1	keep		false
+McDonald	0	keep		false
+JavaScript	1	keep		false
+JavaScript	0	keep		false
+TypeScript	1	keep		false
+TypeScript	0	keep		false
+iOS	1	keep		false
+iOS	0	keep		false
+macOS	1	keep		false
+macOS	0	keep		false
+eBay	1	keep		false
+eBay	0	keep		false
+PayPal	1	keep		false
+PayPal	0	keep		false
+Gmail	1	keep		false
+Gmail	0	keep		false
+iPad	1	keep		false
+iPad	0	keep		false
+OneToOne	1	keep		false
+OneToOne	0	keep		false
+wich	1	keep		true
+awng	1	keep		true
+wierd	1	keep		true
+thnk	1	keep		true
+beutiful	1	keep		true
+comittee	1	keep		true
+difrent	1	keep		true
+finaly	1	keep		true
+futher	1	keep		true
+millenium	1	keep		false
+occured	1	keep		true
+parliment	1	keep		true
+peice	1	keep		true
+proove	1	keep		true
+realy	1	keep		true
+similiar	1	keep		true
+therefor	1	keep		true
+calender	1	keep		true
+dissapoint	1	keep		true
+wont	1	keep		true
+cant	1	keep		true
+taht	1	keep		true
+adn	1	keep		true
+nad	1	keep		true
+plase	1	keep		true
+helo	1	keep		true
+moring	1	keep		true
+wonderfull	1	keep		true
+carefull	1	keep		true
+usefull	1	keep		true
+thankfull	1	keep		true
+helpfull	1	keep		true
+colorful	1	keep		false
+psycology	1	keep		true
+sciense	1	keep		true
+alot	1	keep		true
+becaus	1	keep		true
+ive	1	keep		true
+theyre	1	keep		true
+weve	1	keep		true
+mustnt	1	keep		true
+aint	1	keep		true
+lets	1	keep		true
+its	1	keep		true
+thats	1	keep		true
+whats	1	keep		true
+wheres	1	keep		true
+theres	1	keep		true
+hes	1	keep		true
+shes	1	keep		true
+ill	1	keep		true
+https://teh.com	1	keep		false
+https://teh.com	0	keep		false
+http://example.com/teh	1	keep		false
+http://example.com/teh	0	keep		false
+www.teh.com	1	keep		false
+www.teh.com	0	keep		false
+me@teh.com	1	keep		false
+me@teh.com	0	keep		false
+teh@example.com	1	keep		false
+teh@example.com	0	keep		false
+`teh`	1	keep		false
+`teh`	0	keep		false
+`code teh`	1	keep		false
+`code teh`	0	keep		false
+`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa teh	1	keep		false
+`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa teh	0	keep		false
+src/teh	1	keep		false
+src/teh	0	keep		false
+/usr/local/teh	1	keep		false
+/usr/local/teh	0	keep		false
+C:\Users\teh	1	keep		false
+C:\Users\teh	0	keep		false
+#teh	1	keep		false
+#teh	0	keep		false
+#tehcorrection	1	keep		false
+#tehcorrection	0	keep		false
+123teh	1	keep		false
+123teh	0	keep		false
+teh123	1	keep		false
+teh123	0	keep		false
+42	1	keep		false
+42	0	keep		false
+3.14	1	keep		false
+3.14	0	keep		false
+१२३teh	1	keep		false
+१२३teh	0	keep		false
+३teh	1	keep		false
+३teh	0	keep		false
+नेपालीteh	1	keep		false
+नेपालीteh	0	keep		false
+😀teh	1	keep		false
+😀teh	0	keep		false
+foo_bar_teh	1	keep		false
+foo_bar_teh	0	keep		false
+teh@	1	keep		false
+teh@	0	keep		false
+@teh	1	keep		false
+@teh	0	keep		false
+aarav	1	keep-nepali		true
+aayush	0	keep-nepali		true
+anil	1	keep-nepali		true
+anish	0	keep-nepali		true
+anita	1	keep-nepali		true
+arjun	0	keep-nepali		true
+asha	1	keep-nepali		true
+babita	0	keep-nepali		true
+bikash	1	keep-nepali		true
+bimala	0	keep-nepali		false
+binod	1	keep-nepali		true
+bishal	0	keep-nepali		true
+bishnu	1	keep-nepali		true
+buddha	0	keep-nepali		true
+deepa	1	keep-nepali		true
+deepak	0	keep-nepali		true
+dinesh	1	keep-nepali		true
+dipesh	0	keep-nepali		true
+gita	1	keep-nepali		false
+gopal	0	keep-nepali		true
+hari	1	keep-nepali		true
+kamal	0	keep-nepali		true
+kamala	1	keep-nepali		true
+kiran	0	keep-nepali		true
+krishna	1	keep-nepali		false
+kumar	0	keep-nepali		false
+laxmi	1	keep-nepali		true
+mahesh	0	keep-nepali		true
+manish	1	keep-nepali		true
+mukesh	0	keep-nepali		true
+nirmala	1	keep-nepali		true
+niraj	0	keep-nepali		false
+prakash	1	keep-nepali		true
+pramila	0	keep-nepali		false
+pratik	1	keep-nepali		true
+puja	0	keep-nepali		true
+rajan	1	keep-nepali		true
+rajesh	0	keep-nepali		true
+raju	1	keep-nepali		false
+rakesh	0	keep-nepali		true
+ramesh	1	keep-nepali		true
+rekha	0	keep-nepali		false
+sabin	1	keep-nepali		true
+sagar	0	keep-nepali		true
+sandesh	1	keep-nepali		true
+sanjay	0	keep-nepali		true
+santosh	1	keep-nepali		false
+sarita	0	keep-nepali		true
+shanti	1	keep-nepali		true
+shreya	0	keep-nepali		true
+sita	1	keep-nepali		true
+suma	0	keep-nepali		true
+sunita	1	keep-nepali		true
+suresh	0	keep-nepali		true
+sushma	1	keep-nepali		false
+baglung	0	keep-nepali		true
+bharatpur	1	keep-nepali		true
+bhaktapur	0	keep-nepali		true
+biratnagar	1	keep-nepali		false
+birgunj	0	keep-nepali		false
+butwal	1	keep-nepali		true
+chitwan	0	keep-nepali		true
+dang	1	keep-nepali		true
+dhangadhi	0	keep-nepali		false
+dharan	1	keep-nepali		true
+gorkha	0	keep-nepali		false
+hetauda	1	keep-nepali		false
+ilam	0	keep-nepali		true
+janakpur	1	keep-nepali		false
+jhapa	0	keep-nepali		true
+jomsom	1	keep-nepali		false
+kathmandu	0	keep-nepali		true
+kaski	1	keep-nepali		true
+lalitpur	0	keep-nepali		true
+mustang	1	keep-nepali		true
+nepal	0	keep-nepali		true
+nepalgunj	1	keep-nepali		false
+nepali	0	keep-nepali		true
+palpa	1	keep-nepali		true
+patan	0	keep-nepali		true
+pokhara	1	keep-nepali		true
+rupani	0	keep-nepali		false
+syangja	1	keep-nepali		false
+taplejung	0	keep-nepali		false
+terai	1	keep-nepali		true
+aama	0	keep-nepali		true
+aaja	1	keep-nepali		false
+bhai	0	keep-nepali		false
+bahini	1	keep-nepali		true
+bhane	0	keep-nepali		true
+bhayo	1	keep-nepali		true
+bholi	0	keep-nepali		true
+buba	1	keep-nepali		true
+buwa	0	keep-nepali		false
+cha	1	keep-nepali		true
+chha	0	keep-nepali		false
+chu	1	keep-nepali		true
+dai	0	keep-nepali		true
+didi	1	keep-nepali		true
+dherai	0	keep-nepali		true
+feri	1	keep-nepali		true
+garcha	0	keep-nepali		false
+garne	1	keep-nepali		true
+garna	0	keep-nepali		true
+hai	1	keep-nepali		true
+haina	0	keep-nepali		true
+hami	1	keep-nepali		true
+hamro	0	keep-nepali		true
+hunxa	1	keep-nepali		true
+hijo	0	keep-nepali		false
+jasto	1	keep-nepali		true
+kaha	0	keep-nepali		false
+kahi	1	keep-nepali		false
+kasto	0	keep-nepali		false
+kasari	1	keep-nepali		false
+kina	0	keep-nepali		true
+ma	1	keep-nepali		true
+malai	0	keep-nepali		true
+mero	1	keep-nepali		true
+pani	0	keep-nepali		true
+pheri	1	keep-nepali		true
+ra	0	keep-nepali		true
+sathi	1	keep-nepali		true
+tara	0	keep-nepali		true
+thikai	1	keep-nepali		false
+timi	0	keep-nepali		true
+timro	1	keep-nepali		true
+thiyo	0	keep-nepali		true
+yaha	1	keep-nepali		false
+ghar	0	keep-nepali		true
+ghara	1	keep-nepali		true
+gharma	0	keep-nepali		true
+gham	1	keep-nepali		true
+gaadi	0	keep-nepali		true
+gadi	1	keep-nepali		false
+bajar	0	keep-nepali		true
+bazar	1	keep-nepali		true
+bidesh	0	keep-nepali		true
+bihana	1	keep-nepali		true
+bhaye	0	keep-nepali		true
+bhayeko	1	keep-nepali		false
+ho	0	keep-nepali		true
+hoina	1	keep-nepali		true
+hola	0	keep-nepali		true
+hun	1	keep-nepali		true
+huna	0	keep-nepali		true
+huncha	1	keep-nepali		true
+hune	0	keep-nepali		true
+hunna	1	keep-nepali		true
+hunu	0	keep-nepali		true
+tapai	1	keep-nepali		true
+u	0	keep-nepali		true
+uni	1	keep-nepali		true
+yo	0	keep-nepali		true
+tyo	1	keep-nepali		true
+ke	0	keep-nepali		true
+kasko	1	keep-nepali		false
+kasle	0	keep-nepali		false
+kasta	1	keep-nepali		true
+kati	0	keep-nepali		false
+thorai	1	keep-nepali		true
+matra	0	keep-nepali		true
+ani	1	keep-nepali		true
+garxa	0	keep-nepali		true
+garyo	1	keep-nepali		true
+khana	0	keep-nepali		true
+khayo	1	keep-nepali		true
+paryo	0	keep-nepali		true
+bhako	1	keep-nepali		true
+gayeko	0	keep-nepali		true
+aaye	1	keep-nepali		true
+aayo	0	keep-nepali		false
+bujh	1	keep-nepali		true
+bujhcha	0	keep-nepali		false
+dekhi	1	keep-nepali		true
+lai	0	keep-nepali		true
+ko	1	keep-nepali		true
+ka	0	keep-nepali		true
+ki	1	keep-nepali		true
+le	0	keep-nepali		true
+bata	1	keep-nepali		true
+sanga	0	keep-nepali		true
+samma	1	keep-nepali		true
+tira	0	keep-nepali		true
+jastai	1	keep-nepali		false
+bhancha	0	keep-nepali		true
+bhannus	1	keep-nepali		false
+anup	0	keep-nepali		true
+asmita	1	keep-nepali		true
+dipa	0	keep-nepali		true
+sita	0	keep-nepali		true
+binod	0	keep-nepali		true
+didi	0	keep-nepali		true
+jasto	0	keep-nepali		true
+ramesh	0	keep-nepali		true
+suresh	1	keep-nepali		true
+kathmandu	1	keep-nepali		true
+nepal	1	keep-nepali		true
+nepali	1	keep-nepali		true
+pokhara	0	keep-nepali		true
+dipesh	1	keep-nepali		true
+bikash	0	keep-nepali		true
+pani	1	keep-nepali		true
+hunxa	0	keep-nepali		true
+ma ghar wrold	0	keep-nepali		true
+म घर wrold	0	keep-nepali		true
+ma office janchu	0	keep-nepali		false
+ma pani jaula	0	keep-nepali		true
+timi ghar jau	0	keep-nepali		true
+hami bazar gaye	0	keep-nepali		true
+mero sathi aayo	0	keep-nepali		false
+aama le khana banayo	0	keep-nepali		true
+bholi school jane	0	keep-nepali		true
+dherai dherai dhanyabad	0	keep-nepali		false
+kasto ramro din	0	keep-nepali		true
+ma ghar	0	keep-nepali		true
+ghar ma pani	0	keep-nepali		true
+teh	2	mode		true
+dont	2	mode		true
+i	2	mode		true
+thier	2	mode		true
+recieve	2	mode		true
+wrold	2	mode		true
+ma ghar wrold	2	mode		true
+definately	2	mode		true
+seperate	2	mode		true
+tommorow	2	mode		true
+helo	2	mode		true
+beacuse	2	mode		true
+teh	1	mode	the	true
+teh	0	mode	the	true
+dont	1	mode	don't	true
+dont	0	mode	don't	true
+i	1	mode	I	true
+i	0	mode	I	true
+thier	1	mode	their	true
+thier	0	mode	their	true
+recieve	1	mode	receive	true
+the recieve	0	mode	receive	true
+ma ghar wrold	0	mode		true
+ma ghar wrold	1	mode	world	true
+khaen	0	keep-nepali		true
+ghamle	0	keep-nepali		true
+Well	1	keep		true
+Its	1	keep		true
+Actions	1	keep		true
+Well	0	keep		true
+Its	0	keep		true
+Actions	0	keep		true
+wrold	0	keep		true
+the wrold	0	typo	world	true

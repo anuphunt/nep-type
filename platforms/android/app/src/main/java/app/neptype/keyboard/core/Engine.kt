@@ -21,8 +21,104 @@ data class RenderedText(val text: String, val words: List<RenderedWord>)
 /** What a typed full stop is written as, and whether it takes the place of the space before it. */
 data class FullStop(val mark: String, val replacesSpace: Boolean)
 data class ContextChoice(val token: WordToken, val preferred: String, val uncertain: Boolean)
+/**
+ * Backtick parity for the current line, shared by composition sessions and English
+ * autocorrection. Mirrors the engine's `LineState`: a known line/field start gives exact
+ * parity; a clipped context seeds parity from the visible backticks instead of failing closed.
+ */
+data class LineState(val startKnown: Boolean = true, val inside: Boolean = false) {
+    fun append(text: String): LineState {
+        var known = startKnown
+        var code = inside
+        for (c in text) when (c) {
+            '\n', '\r' -> { code = false; known = true }
+            '`' -> code = !code
+        }
+        return LineState(known, code)
+    }
+
+    fun backspace(removed: Char?): LineState = when (removed) {
+        '`' -> copy(inside = !inside)
+        '\n', '\r' -> copy(startKnown = false)
+        else -> this
+    }
+
+    companion object {
+        fun seed(context: String, clippedBefore: Boolean): LineState {
+            val line = context.split('\n', '\r').lastOrNull() ?: context
+            val hasBreak = context.any { it == '\n' || it == '\r' }
+            return LineState(startKnown = !clippedBefore || hasBreak, inside = line.count { it == '`' } % 2 == 1)
+        }
+    }
+}
+
 /** English mode: the word right before the caret and up to three words to replace it with, best first. */
-data class EnglishWord(val word: String, val suggestions: List<String>)
+data class EnglishWord(val word: String, val suggestions: List<String>, val correction: String? = null)
+
+/**
+ * Pure JSON request/response codec for `englishSuggestions` and `lineState`.
+ * Kept separate from the JNI transport so it can be tested on the JVM and shared by adapters.
+ */
+object EnglishSuggestionsJson {
+    fun request(
+        before: String,
+        after: String,
+        mode: Int = TypingLanguage.ENGLISH.mode,
+        clippedBefore: Boolean = false,
+        lineState: LineState? = null
+    ): Map<String, Any?> = buildMap {
+        put("op", "englishSuggestions")
+        put("before", before)
+        put("after", after)
+        put("mode", mode)
+        put("clippedBefore", clippedBefore)
+        if (lineState != null) put("lineState", lineStateJson(lineState))
+    }
+
+    fun requestJson(
+        before: String,
+        after: String,
+        mode: Int = TypingLanguage.ENGLISH.mode,
+        clippedBefore: Boolean = false,
+        lineState: LineState? = null
+    ): String = RustEngine.encode(request(before, after, mode, clippedBefore, lineState))
+
+    fun parse(value: Any?): EnglishWord? {
+        if (value == null) return null
+        val map = RustEngine.obj(value)
+        return EnglishWord(
+            word = map["word"] as String,
+            suggestions = RustEngine.strings(map["suggestions"]),
+            correction = (map["correction"] as? String)?.takeIf { it.isNotEmpty() },
+        )
+    }
+
+    fun decode(json: String): EnglishWord? = parse(RustEngine.decode(json))
+
+    fun lineStateJson(state: LineState): Map<String, Any?> =
+        mapOf("startKnown" to state.startKnown, "inside" to state.inside)
+
+    fun parseLineState(value: Any?): LineState? {
+        if (value == null) return null
+        val map = RustEngine.obj(value)
+        return LineState(
+            startKnown = map["startKnown"] as? Boolean ?: true,
+            inside = map["inside"] as? Boolean ?: false,
+        )
+    }
+
+    fun lineStateRequest(action: String, before: String? = null, clippedBefore: Boolean = false,
+                         state: LineState? = null, text: String? = null, removed: Char? = null): Map<String, Any?> =
+        buildMap {
+            put("op", "lineState")
+            put("action", action)
+            if (before != null) { put("before", before); put("clippedBefore", clippedBefore) }
+            if (state != null) put("state", lineStateJson(state))
+            if (text != null) put("text", text)
+            if (removed != null) put("removed", removed.toString())
+        }
+}
+
 
 /**
  * JSON transport to the shared Rust engine. Every language decision is made in
@@ -92,12 +188,51 @@ class Transliterator {
         RustEngine.strings(call("completions", input, mapOf("mode" to language.mode)))
     /** The flag, animal or greeting [word], the word to be written, names; null for none. */
     fun emoji(word: String): String? = call("emoji", word) as? String
-    /** The word that ends at the caret and English words for it; null inside a word, a link, an email address or code. */
+    /** Legacy caller: English mode (1), not clipped, no tracked line state. */
     fun englishSuggestions(before: String, after: String): EnglishWord? =
-        RustEngine.query(mapOf("op" to "englishSuggestions", "before" to before, "after" to after))?.let {
-            val map = RustEngine.obj(it)
-            EnglishWord(map["word"] as String, RustEngine.strings(map["suggestions"]))
-        }
+        englishSuggestions(before, after, TypingLanguage.ENGLISH.mode, false, null)
+
+    /** Explicit mode (0 Nepali + EN, 1 English, 2 All Nepali), clipping and tracked line parity. */
+    fun englishSuggestions(
+        before: String,
+        after: String,
+        mode: Int,
+        clippedBefore: Boolean = false,
+        lineState: LineState? = null
+    ): EnglishWord? = runCatching {
+        EnglishSuggestionsJson.parse(RustEngine.query(
+            EnglishSuggestionsJson.request(before, after, mode, clippedBefore, lineState)))
+    }.getOrNull()
+
+    /** Typed-language overload for callers that keep a [TypingLanguage]. */
+    fun englishSuggestions(
+        before: String,
+        after: String,
+        mode: TypingLanguage,
+        clippedBefore: Boolean = false,
+        lineState: LineState? = null
+    ): EnglishWord? = englishSuggestions(before, after, mode.mode, clippedBefore, lineState)
+
+    /** Seed the engine's line parity from available context; clipped starts seed from visible backticks. */
+    fun lineStateSeed(before: String, clippedBefore: Boolean = false): LineState {
+        val result = RustEngine.query(EnglishSuggestionsJson.lineStateRequest("seed", before, clippedBefore))
+        return EnglishSuggestionsJson.parseLineState(result) ?: LineState.seed(before, clippedBefore)
+    }
+
+    fun lineStateAppend(state: LineState, text: String): LineState {
+        val result = RustEngine.query(EnglishSuggestionsJson.lineStateRequest("append", state = state, text = text))
+        return EnglishSuggestionsJson.parseLineState(result) ?: state.append(text)
+    }
+
+    fun lineStateBackspace(state: LineState, removed: Char?): LineState {
+        val result = RustEngine.query(EnglishSuggestionsJson.lineStateRequest("backspace", state = state, removed = removed))
+        return EnglishSuggestionsJson.parseLineState(result) ?: state.backspace(removed)
+    }
+
+    fun lineStateReset(): LineState {
+        val result = RustEngine.query(EnglishSuggestionsJson.lineStateRequest("reset"))
+        return EnglishSuggestionsJson.parseLineState(result) ?: LineState()
+    }
     fun contextChoices(source: String, language: TypingLanguage): List<ContextChoice> =
         RustEngine.list(call("context", source, mapOf("mode" to language.mode))).map {
             val map = RustEngine.obj(it)
