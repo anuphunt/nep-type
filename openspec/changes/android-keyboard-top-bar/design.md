@@ -267,11 +267,11 @@ plain input snapshot:
 - literal field flag and composition-active fact (Session composition or Auto-correct
   English's owned word), from which the composer derives `settingsEnabled`;
 - mode short/full labels;
-- composing suggestion source, pending Auto-correct English correction source (typed,
-  correction, runner-up/best Nepali choice), full-stop source, caret-word source,
-  English source, manual restore-typed-letters source, auto-correct restore source, and
-  any emoji associated with the active word (including an English emoji when no word
-  suggestions are shown);
+- composing suggestion source, full-stop source, caret-word source, English source,
+  manual restore-typed-letters source, and any emoji associated with the active word
+  (including an English emoji when no word suggestions are shown);
+- pending Auto-correct English correction and restore sources as defined in
+  `openspec/specs/keyboard/english-autocorrect` (#290);
 - clipboard offer preview/mask if eligible;
 - `updateAvailable` input fact read from the app's saved update notice; the composer
   turns it into Settings-slot dot/label data only when a Settings slot exists;
@@ -283,13 +283,13 @@ plain input snapshot:
 
 The composer picks the first available source in the spec order and returns the
 `BarState`. An emoji accompanies composing and English suggestion content when
-available; a pending correction suppresses emoji and paste and uses the
-`PendingCorrection`/three-slot `Suggestions` shape. The auto-correct restore source
-returns `Restore(typed)` and suppresses emoji and paste. When an English word at the
-caret has an emoji but no English suggestions, the composer returns `EmojiOnly` (after
-restore, so an active restore chip wins and a lower state never hides a higher one).
-The service remains responsible for producing those inputs from the existing
-engine/session state and for mapping taps back to actions.
+available. Pending Auto-correct English corrections map to `Suggestions` with the
+`PendingCorrection` source and restore offers map to `Restore(typed)`, following the
+behaviour and slot rules in `openspec/specs/keyboard/english-autocorrect` (#290); both
+suppress emoji and paste, and both outrank emoji-only/paste so a lower state never hides
+a higher one. When an English word at the caret has an emoji but no English suggestions,
+the composer returns `EmojiOnly`. The service remains responsible for producing those
+inputs from the existing engine/session state and for mapping taps back to actions.
 
 Overflow rule for word suggestion content: composing, caret-word and English sources
 expose their total choice count to the composer, which sets
@@ -332,8 +332,8 @@ only by the measured chip width.
 | Full-stop choices | Switchable | Suggestions (no overflow) | none | Settings gear |
 | Caret-word alternatives | Switchable | Suggestions (paged) | none | Overflow or settings |
 | English suggestions | Switchable | Suggestions (paged) | free cell or trailing | Overflow or settings |
-| Pending English correction | Switchable | Suggestions (`typed`, `correction`, `runner-up`) | none | Overflow or settings |
-| Pending Nepali + EN correction | Switchable | Suggestions (`typed`, `correction`, best Nepali) | none | Overflow or settings |
+| Pending English correction | Switchable | Suggestions (`PendingCorrection` source) | none | Overflow |
+| Pending Nepali + EN correction | Switchable | Suggestions (`PendingCorrection` source) | none | Overflow |
 | Auto-correct restore chip | Switchable | Single `Restore` undo chip (centred on bar) | none | Settings gear |
 | Emoji only (English, no word suggestions) | Switchable | Empty | middle cell (centred) | Settings gear |
 | Restore typed letters (manual completion) | Switchable | Suggestions (`value`, `typed`) | none | Settings gear |
@@ -401,23 +401,13 @@ Notes:
   the left chip, centres the emoji in the content area (middle cell) and shows the
   Settings gear, unlike today's bar which puts the emoji in the right-hand cell and
   drops the gear.
-- Pending correction rows are the preserved Auto-correct English bars: the typed word is
-  on the left, the correction is highlighted in the middle and the runner-up English
-  suggestion (or best Nepali candidate in Nepali + EN) is on the right; pending
-  correction suppresses emoji and paste. The restore chip preserves the existing
-  `RestoreChip` look: undo icon, original typed word, subtle border, full-bar centered,
-  with `Restore <typed>` spoken label; it also suppresses emoji and paste.
+- Pending-correction and restore-chip behaviour, including their slots, labels and
+  lifecycle, is defined in `openspec/specs/keyboard/english-autocorrect` (#290); these
+  rows show how those states map into the catalogue, and both suppress emoji/paste.
 - There is no visible transient mode-name popup; #287 removed it. Full mode names remain
   available through TalkBack announcements, the Space indicator and Keyboard settings.
 - While a conversion is pending asynchronously the bar keeps its previous state until
   conversion finishes; that is a timing transition, not another `BarState`.
-
-The interactive visual catalogue lives at
-[`visuals/top-bar-variations.html`](visuals/top-bar-variations.html). Open it in a
-browser to inspect every catalogue row on real Android key rows, toggle the update dot
-and region guides, copy a compact `state = { left, content, right, settingsEnabled,
-updateAvailable }` object for each variation, and see each state's rank in the
-content-precedence ladder.
 
 ### 3. One pure layout pass produces slots used everywhere
 
@@ -525,18 +515,17 @@ Layout rules:
 - suggestions use up to three equal-width cells across the content area so the middle
   cell is centred; the service's paging/centering rules still decide item order, and the
   view keeps one-item middle placement; suggestion labels keep the existing cell
-  ellipsis behaviour. Pending corrections use the same cells: original typed word left,
-  selected correction middle, runner-up/Nepali choice right, with existing quote,
-  selected and completion styling;
+  ellipsis behaviour. Pending corrections use the same cells per
+  `openspec/specs/keyboard/english-autocorrect` (#290);
 - if an emoji suggestion accompanies word suggestions and the third cell is free, it
   renders in that cell; otherwise a `44dp` emoji slot is reserved immediately left of
   the right action slot. `EmojiOnly` has no suggestion items, so its emoji is centred
   in the content area (middle cell) and the right action slot follows the normal
   Settings gear rule; pending correction and `Restore` content never show an emoji;
-- `Restore` draws the existing single compact restore chip: undo icon `18dp`, icon-word
-  gap `8dp`, edge padding `10dp`, 17sp medium word, subtle 1dp border at the existing
-  alpha, rounded rect inside the bar; it uses the existing full-bar centering/fitting
-  and `Restore <typed>` accessibility label;
+- `Restore` draws the existing single compact restore chip using the canonical
+  `RestoreChip` metrics/fitting from `openspec/specs/keyboard/english-autocorrect`
+  (#290); it uses the existing full-bar centering/fitting and `Restore <typed>`
+  accessibility label;
 - paste pill uses `Suggestion`-independent chip layout: vertical inset `6dp` (`4dp` on
   the 36dp sideways bar), radius `height/2`, horizontal padding `10dp`, icon `18dp`,
   icon-text gap `6dp`; natural width is centred in the content region and capped to
@@ -583,22 +572,24 @@ functions) used by the service:
   state) and schedules expiry;
 - if the current field is literal, the offer is not exposed in bar state; the tracker
   keeps its timer/state;
-- consume the offer when pasted (after validating timestamp still matches) or when a
-  character is typed in a normal field; Space alone, including the automatic-space
-  no-op path, does not consume it; schedule no stale expiry afterwards;
+- consume the offer when pasted (after validating timestamp still matches), when a
+  character is typed, when a suggestion choice is tapped, or when an emoji suggestion is
+  picked in a normal field; Space alone, including the automatic-space no-op path, does
+  not consume it; schedule no stale expiry afterwards;
 - deletion, cursor movement, changing fields, Space alone, or opening/closing panels do
   not consume it;
 - build content uses the masked preview when sensitive; tap uses actual clip text only
   after timestamp validation.
 
-The service calls a single consume hook before every normal-field character insertion
-path: `typeKey` (letters, digits, punctuation and stop keys) and held-choice `typeMark`
-punctuation. It does not call the hook on `spaceKey` paths (including the
-automatic-space early return), because a Space by itself is not typing over the offer.
-Literal-field paths skip consumption. The old `session.isComposing` check in `updateBar`
-is removed, so English mode and non-composing input behave identically to Nepali
-composing; deletion, Space alone, Return, cursor movement, mode switches and panels do
-not consume the offer.
+The service calls a single consume hook before normal-field character insertion paths:
+`typeKey` (letters, digits, punctuation and stop keys) and held-choice `typeMark`
+punctuation. It also calls it when a suggestion is chosen (`onPrediction`/`choose`
+paths) or an emoji suggestion is picked (`onEmojiSuggestion`/`chooseEmoji`). It does not
+call the hook on `spaceKey` paths (including the automatic-space early return), because
+a Space by itself is not typing over the offer. Literal-field paths skip consumption.
+The old `session.isComposing` check in `updateBar` is removed, so English mode and
+non-composing input behave identically to Nepali composing; deletion, Space alone,
+Return, cursor movement, mode switches and panels do not consume the offer.
 
 ### 6. One refresh path and no-op state delivery
 

@@ -61,12 +61,9 @@ deterministic, Gboard-style top bar with explicit states and a single layout pip
   right action area. English mode can show an emoji alongside English suggestions or as
   an emoji-only bar with no word options; the emoji-only emoji is centred in the content
   area instead of sitting in the right-hand cell.
-- Auto-correct English states use the same model: a pending correction shows the typed
-  word on the left, the highlighted correction in the middle and the runner-up (or best
-  Nepali choice in Nepali + EN) on the right; after a correction, the typed word is
-  offered as the existing single compact restore chip with an undo icon and `Restore
-  <typed word>` spoken name. These states are preserved from the auto-correct work, not
-  new editing behavior.
+- Auto-correct English pending corrections and the restore chip map into the same bar
+  model; their behaviour is owned by `openspec/specs/keyboard/english-autocorrect`
+  (#290). This change only adds their placement in the shared slots and precedence.
 - The clipboard offer reverses #208's placement: instead of an icon-and-preview chip
   directly left of the centred full mode name, it is a rounded, key-coloured pill with a
   clipboard icon and preview centred in the content area. It still appears only when no
@@ -78,9 +75,6 @@ deterministic, Gboard-style top bar with explicit states and a single layout pip
 
 Out of scope: iOS keyboard changes, engine/dictionary changes, keyboard key layout
 changes, a new "Undo paste" action, and clipboard history management.
-
-The browsable visual catalogue for these states and their precedence is
-[`visuals/top-bar-variations.html`](visuals/top-bar-variations.html).
 
 ## Capabilities
 

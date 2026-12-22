@@ -5,17 +5,14 @@
 Defines the deterministic state model, layout rules, visibility, interaction and
 accessibility behaviour of the Android NepType keyboard's top bar above the key rows.
 
-Visual catalogue with every state, its precedence rank and a copyable state object:
-[`../visuals/top-bar-variations.html`](../visuals/top-bar-variations.html).
-
 ## ADDED Requirements
 
 ### Requirement: Single top bar state and regions
 
 The top bar SHALL render one deterministic state at a time from a left mode area, a
-content area and a right action area. Every interactive control SHALL use matching
-regions for drawing, touch and accessibility, and changing state SHALL leave no
-control from the previous state tappable or accessible.
+content area and a right action area. Interactive controls SHALL use full-height slot
+bounds for touch and accessibility, with inset visual rects living inside their slot.
+Changing state SHALL leave no control from the previous state tappable or accessible.
 
 #### Scenario: State change leaves no stale target
 
@@ -25,7 +22,7 @@ control from the previous state tappable or accessible.
 #### Scenario: Regions stay separate
 
 - **WHEN** the bar is visible
-- **THEN** the left, content and right areas do not overlap and each interactive control's touch and accessibility bounds match its drawn area
+- **THEN** the left, content and right areas do not overlap and each interactive control uses its full-height slot bounds for touch and accessibility, with inset visuals such as the paste pill living inside that slot
 
 ### Requirement: Persistent mode chip in normal fields
 
@@ -221,51 +218,17 @@ Settings control, never on other controls or in literal fields.
 - **WHEN** an app update notice is active but the bar is composing with no Settings control or is a literal field
 - **THEN** no update dot or update-available bar control is drawn or exposed
 
-### Requirement: Pending autocorrect correction slots
+### Requirement: Auto-correct English bar states use the shared bar model
 
-With Auto-correct English on, a pending correction SHALL use the suggestion cells:
-original typed word left, highlighted correction middle, runner-up English suggestion
-(or best Nepali choice in Nepali + EN) right, with remaining choices paged by overflow.
-Pending corrections SHALL suppress emoji and paste; with the setting off, existing
-suggestion behavior remains.
+Pending corrections and auto-correct restore offers SHALL follow the behaviour in
+`openspec/specs/keyboard/english-autocorrect` (#290). This change maps those states to
+the shared bar: pending corrections occupy suggestion content, restore offers occupy
+the single restore slot, and both suppress emoji and paste while active.
 
-#### Scenario: Pending correction shows typed, correction and runner-up
+#### Scenario: Auto-correct states use shared slots
 
-- **WHEN** the person has typed `teh` in English mode with Auto-correct English on
-- **THEN** the bar shows the typed `teh` on the left, the highlighted `the` in the middle and the runner-up suggestion on the right
-
-#### Scenario: Pending correction in Nepali + EN shows best Nepali choice
-
-- **WHEN** a pending English correction exists in a fresh Nepali + EN field
-- **THEN** the bar shows the typed Roman word left, highlighted correction middle, and best Nepali choice right with overflow paging
-
-#### Scenario: Setting off keeps existing suggestions
-
-- **WHEN** Auto-correct English is off and the person types `teh` in English or Nepali + EN mode
-- **THEN** no pending correction appears and existing English or Nepali + EN suggestion behavior remains
-
-### Requirement: Auto-correct restore chip
-
-After an automatic correction applies, the original typed word SHALL be offered as one
-compact restore chip with an undo icon and `Restore <typed word>` accessible label,
-centred on the full bar width between the mode chip and right action slot. The restore
-chip SHALL suppress emoji and paste and SHALL disappear when the corrected word is
-edited, the next word starts, or Auto-correct English is off.
-
-#### Scenario: Auto-correct restore chip
-
-- **WHEN** `teh` has become `the` with a boundary and the restore offer is still valid
-- **THEN** the bar shows a single undo-icon restore chip with the typed word centred on the full bar, exposes it as `Restore teh`, and shows the Settings gear in the right action slot when settings can open
-
-#### Scenario: Editing or setting off clears restore
-
-- **WHEN** the person edits the corrected word, starts the next word, or turns Auto-correct English off
-- **THEN** no auto-correct restore chip is shown; existing English or Nepali + EN suggestions remain
-
-#### Scenario: Autocorrect restore accepts update notice
-
-- **WHEN** an update notice is active while the auto-correct restore chip and Settings gear are shown
-- **THEN** the gear keeps its update dot and `Keyboard settings, update available` spoken name
+- **WHEN** an Auto-correct English pending correction or restore offer is active as defined in `openspec/specs/keyboard/english-autocorrect`
+- **THEN** the bar shows it using the shared suggestion or restore slot, with emoji and paste suppressed
 
 ### Requirement: Clipboard paste chip presentation
 
@@ -301,8 +264,9 @@ with pressed feedback.
 A clipboard offer SHALL be eligible for five minutes from the clip timestamp, SHALL be
 shown only in non-literal fields when content precedence reaches paste, and SHALL
 survive entering a literal field without being consumed. It SHALL be consumed when
-pasted, when the user types a character in a normal field, or when it expires. Space
-alone SHALL NOT consume the offer. Changing the clipboard SHALL replace the offer.
+pasted, when the user types a character, taps a suggestion or picks an emoji suggestion
+in a normal field, or when it expires. Space alone SHALL NOT consume the offer.
+Changing the clipboard SHALL replace the offer.
 
 #### Scenario: Copy offers then expires
 
@@ -317,6 +281,11 @@ alone SHALL NOT consume the offer. Changing the clipboard SHALL replace the offe
 #### Scenario: Typing consumes the offer in every mode
 
 - **WHEN** a clipboard offer is eligible and the user types a character in Nepali, Nepali + English or English mode in a normal field
+- **THEN** the offer is set aside for that clip and does not reappear later
+
+#### Scenario: Suggestion tap or emoji pick consumes the offer
+
+- **WHEN** a clipboard offer is eligible and the user taps a suggestion or picks an emoji suggestion in a normal field
 - **THEN** the offer is set aside for that clip and does not reappear later
 
 #### Scenario: Space alone keeps the offer eligible
@@ -398,9 +367,10 @@ including when the swipe starts on an empty suggestion cell.
 
 ### Requirement: Accessibility for top bar controls
 
-Every visible interactive bar control SHALL expose one accessible button node whose
-bounds match the control's drawn area. Labels SHALL describe the action without
-revealing copied clipboard text, and nodes SHALL update whenever the bar state changes.
+Every interactive bar control SHALL expose one accessible button node whose full-height
+bounds match its touch slot; inset visual rects live inside that slot. Labels SHALL
+describe the action without revealing copied clipboard text, and nodes SHALL update
+whenever the bar state changes.
 
 #### Scenario: Accessible labels describe actions
 
@@ -410,7 +380,7 @@ revealing copied clipboard text, and nodes SHALL update whenever the bar state c
 #### Scenario: Accessibility updates with state
 
 - **WHEN** suggestions appear, paste chip appears or disappears, panel opens or closes, or mode changes
-- **THEN** the accessible nodes and bounds match the new state
+- **THEN** the accessible nodes and their full-height bounds match the new state's slots
 
 ### Requirement: Stable bar geometry and text fitting
 
