@@ -249,7 +249,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     fun setBarState(state: BarState) {
         if (state == barState) return
         barState = state
-        layoutBar()
+        layoutBar(notifyChanges = false)
         if (barPressedKey != null && (!state.visible || barLayout.slots.none { it.key == barPressedKey && it.action != null })) {
             barPointer = -1
             barPressedKey = null
@@ -282,7 +282,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { layoutKeys() }
 
-    private fun layoutBar() {
+    private fun layoutBar(notifyChanges: Boolean = false) {
         val w = width.toFloat()
         if (w <= 0f) {
             barLayout = BarLayout(emptyList(), null)
@@ -291,7 +291,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val previous = barLayout.slots.map { it.key to it.bounds }
         barLayout = BarLayout.compute(barState, w, barHeight, barMetrics(), ::measureBarText)
         val updated = barLayout.slots.map { it.key to it.bounds }
-        if (previous.isNotEmpty() && previous != updated) notifyAccessibilityChanged()
+        if (notifyChanges && previous.isNotEmpty() && previous != updated) notifyAccessibilityChanged()
     }
 
     private fun barMetrics() = BarMetrics(
@@ -329,7 +329,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun layoutKeys() {
         val w = width.toFloat()
         if (w <= 0) return
-        layoutBar()
+        layoutBar(notifyChanges = true)
         val bar = barHeight
 
         // Keys sit on fixed QWERTY pitches.
