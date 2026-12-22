@@ -311,6 +311,46 @@ class BarStateTest {
         tap.down(mode, inSuggestionArea = false, x = mode.bounds.centerX)
         tap.cancel()
         assertNull(tap.up(mode.bounds.centerX, mode))
+
+        // A swipe past threshold suppresses the suggestion tap; a short move keeps it.
+        val suggestion = layout.slots.filterIsInstance<BarSlot.Suggestion>().first()
+        val swipe = BarTouchTracker()
+        swipe.down(suggestion, inSuggestionArea = true, x = suggestion.bounds.centerX)
+        assertTrue(swipe.move(suggestion.bounds.centerX + 40f, threshold = 30f))
+        assertNull(swipe.up(suggestion.bounds.centerX + 40f, suggestion))
+        val short = BarTouchTracker()
+        short.down(suggestion, inSuggestionArea = true, x = suggestion.bounds.centerX)
+        assertFalse(short.move(suggestion.bounds.centerX + 10f, threshold = 30f))
+        assertEquals(suggestion, short.up(suggestion.bounds.centerX, suggestion))
+    }
+
+    @Test
+    fun restoreChipStaysInsideAtNarrowAndSidewaysSizes() {
+        val state = BarStateComposer.compose(base().copy(autoCorrectRestore = "averylongtypedwordthatmustfit"))
+        for (height in listOf(36f, 44f)) for (width in listOf(320f, 411f, 600f)) {
+            val layout = layout(state, width, height)
+            val restore = layout.slots.filterIsInstance<BarSlot.Restore>().singleOrNull() ?: continue
+            val chipRight = layout.slots.filterIsInstance<BarSlot.Mode>().single().bounds.right
+            val settingsLeft = layout.slots.filterIsInstance<BarSlot.Settings>().single().bounds.left
+            assertTrue(restore.bounds.left >= chipRight + 6f - 0.5f)
+            assertTrue(restore.bounds.right <= settingsLeft - 6f + 0.5f)
+            assertEquals(height, restore.bounds.height, 0.01f)
+            assertTrue(restore.display.endsWith("…") || restore.display == "averylongtypedwordthatmustfit")
+        }
+    }
+
+    @Test
+    fun zeroWidthLayoutIsEmptyAndKeysAreUnique() {
+        val state = BarStateComposer.compose(base().copy(pastePreview = "Balance due"))
+        assertTrue(layout(state, width = 0f).slots.isEmpty())
+        val l = layout(state)
+        val keys = l.slots.map { it.key }
+        assertEquals(keys.size, keys.toSet().size)
+        assertTrue(l.slots.first() is BarSlot.Mode)
+        assertEquals(6.5f, l.slots.first().bounds.left, 0.01f)
+        val settings = l.slots.filterIsInstance<BarSlot.Settings>().single()
+        assertEquals(411f - 6.5f, settings.bounds.right, 0.01f)
+        assertEquals(44f, settings.bounds.width, 0.01f)
     }
 
     @Test

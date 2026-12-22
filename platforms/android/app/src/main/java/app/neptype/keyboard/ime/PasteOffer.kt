@@ -9,14 +9,15 @@ object PasteOffer {
     /** Shown in place of a clip the copying app marked sensitive, such as a password. */
     const val MASK = "••••"
 
-    /** User actions that dismiss a live paste offer in a normal field. */
-    enum class Use { TYPED_CHARACTER, SUGGESTION_TAP, EMOJI_PICK }
+    /** User actions that can dismiss a live paste offer; Space alone and other actions do not. */
+    enum class Use { TYPED_CHARACTER, SUGGESTION_TAP, EMOJI_PICK, SPACE }
 
     /** A normal-field character, suggestion tap or emoji pick consumes the offer; literal fields never do. */
     fun consumes(literalField: Boolean, use: Use): Boolean {
         if (literalField) return false
         return when (use) {
             Use.TYPED_CHARACTER, Use.SUGGESTION_TAP, Use.EMOJI_PICK -> true
+            Use.SPACE -> false
         }
     }
 
@@ -29,6 +30,62 @@ object PasteOffer {
 
     /** The text on one line: line breaks and runs of spaces become one space. */
     fun oneLine(text: CharSequence): String = text.toString().trim().replace(Regex("\\s+"), " ")
+
+    /**
+     * Pure lifecycle for the paste offer. It owns the current clip's eligibility, preview,
+     * masking, consumption and timestamp, while the service supplies clipboard/prefs facts.
+     */
+    class Lifecycle {
+        var offered: Boolean = false
+            private set
+        var copiedAt: Long = 0L
+            private set
+        var preview: String? = null
+            private set
+        var sensitive: Boolean = false
+            private set
+
+        /**
+         * Recomputes eligibility for the current clipboard facts. Returns whether an offer is
+         * active; a sensitive clip is offered with [MASK] as its display preview.
+         */
+        fun refresh(hasText: Boolean, copiedAt: Long, used: Long, now: Long, preview: String?, sensitive: Boolean): Boolean {
+            if (!offers(hasText, copiedAt, used, now)) {
+                clear()
+                return false
+            }
+            if (!offered || copiedAt != this.copiedAt) {
+                this.copiedAt = copiedAt
+                this.sensitive = sensitive
+                this.preview = if (sensitive) null else preview?.let(::oneLine)?.takeIf { it.isNotEmpty() }
+                offered = sensitive || this.preview != null
+            }
+            return offered
+        }
+
+        fun displayPreview(): String? = when {
+            !offered -> null
+            sensitive -> MASK
+            else -> preview
+        }
+
+        fun matches(timestamp: Long): Boolean = offered && timestamp == copiedAt
+
+        fun remaining(now: Long): Long = PasteOffer.remaining(copiedAt, now)
+
+        /** Consumes a normal-field character/suggestion/emoji action; Space/literal do nothing. */
+        fun consume(literalField: Boolean, use: Use): Boolean {
+            if (!offered || !consumes(literalField, use)) return false
+            clear()
+            return true
+        }
+
+        fun clear() {
+            offered = false
+            preview = null
+            sensitive = false
+        }
+    }
 
     /**
      * [text] cut to [maxWidth], ending in "…" when shortened. It cuts only between whole

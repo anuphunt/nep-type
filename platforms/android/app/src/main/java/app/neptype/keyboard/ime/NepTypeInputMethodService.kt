@@ -157,10 +157,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: Paste the last copy (#208). The text stays in memory only, never in logs or storage.
     private var clipboard: ClipboardManager? = null
     /** The offered clip's timestamp, and its text on one line (null for a sensitive clip). */
-    private var clipCopiedAt = 0L
-    private var clipPreview: String? = null
-    private var clipSensitive = false
-    private var clipOffered = false
+    private val pasteOffer = PasteOffer.Lifecycle()
     private val clipChanged = ClipboardManager.OnPrimaryClipChangedListener { refreshPasteOffer(); updateKeyboard() }
     private val clipExpired = Runnable { refreshPasteOffer(); updateKeyboard() }
     private var colors: KeyboardColors? = null
@@ -583,7 +580,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val composingSource = if (pendingSource) SuggestionSource.PendingCorrection else SuggestionSource.Composing
         val englishSource = if (session.language == TypingLanguage.ENGLISH && pendingSource) SuggestionSource.PendingCorrection else SuggestionSource.English
         val manualRestorePage = if (!literal && !session.isComposing && restoreTyped == null && undo != null) listOf(undo.value, undo.typed) else emptyList()
-        val pastePreview = if (!literal && clipOffered) (if (clipSensitive) PasteOffer.MASK else clipPreview) else null
+        val pastePreview = if (!literal) pasteOffer.displayPreview() else null
         val inputs = BarInputs(
             literal = literal,
             modeShort = modeShortLabel(literal, session.language),
@@ -610,7 +607,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             autoCorrectRestore = restoreTyped,
             emojiOnly = if (restoreTyped == null && pending == null) suggestedEmoji else null,
             pastePreview = pastePreview,
-            pasteSensitive = clipSensitive,
+            pasteSensitive = pasteOffer.sensitive,
             updateAvailable = updateNotice.isActive,
             barCovered = emojiPanel != null || settingsPanel != null,
             allSuggestionsPanelOpen = panelOpen,
@@ -629,15 +626,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             (description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) || description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML))
         val copiedAt = description?.timestamp ?: 0L
         val now = System.currentTimeMillis()
-        if (!PasteOffer.offers(hasText, copiedAt, prefs.getLong(PASTE_USED, 0L), now)) { clearPasteOffer(); return }
-        if (!clipOffered || copiedAt != clipCopiedAt) {
-            clipSensitive = description?.extras?.getBoolean(CLIP_SENSITIVE, false) == true
-            clipPreview = if (clipSensitive) null else clipText()?.let(PasteOffer::oneLine)?.takeIf { it.isNotEmpty() }
-            clipCopiedAt = copiedAt
-            clipOffered = clipSensitive || clipPreview != null
-            if (!clipOffered) return
-        }
-        handler.postDelayed(clipExpired, PasteOffer.remaining(copiedAt, now) + 500)
+        val sensitive = description?.extras?.getBoolean(CLIP_SENSITIVE, false) == true
+        val preview = if (sensitive) null else clipText()?.let(PasteOffer::oneLine)
+        if (!pasteOffer.refresh(hasText, copiedAt, prefs.getLong(PASTE_USED, 0L), now, preview, sensitive)) return
+        handler.postDelayed(clipExpired, pasteOffer.remaining(now) + 500)
     }
 
     private fun clipText(): String? = runCatching {
@@ -645,24 +637,27 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }.getOrNull()
 
     private fun clearPasteOffer() {
-        clipOffered = false; clipPreview = null; clipSensitive = false
+        pasteOffer.clear()
         handler.removeCallbacks(clipExpired)
     }
 
     private fun setPasteAside() {
-        prefs.edit().putLong(PASTE_USED, clipCopiedAt).apply()
+        prefs.edit().putLong(PASTE_USED, pasteOffer.copiedAt).apply()
         clearPasteOffer()
     }
 
     private fun consumePasteOffer(use: PasteOffer.Use) {
-        if (clipOffered && PasteOffer.consumes(literalField, use)) setPasteAside()
+        if (pasteOffer.consume(literalField, use)) {
+            prefs.edit().putLong(PASTE_USED, pasteOffer.copiedAt).apply()
+            handler.removeCallbacks(clipExpired)
+        }
     }
 
     override fun onPasteTap() {
-        if (!clipOffered || literalField || session.isComposing) return
+        if (!pasteOffer.offered || literalField || session.isComposing) return
         val description = runCatching { clipboard?.primaryClipDescription }.getOrNull()
         // The clip changed since the chip was drawn: offer the new one instead of pasting.
-        if (description?.timestamp != clipCopiedAt) { refreshPasteOffer(); updateKeyboard(); return }
+        if (!pasteOffer.matches(description?.timestamp ?: 0L)) { refreshPasteOffer(); updateKeyboard(); return }
         val text = clipText()
         setPasteAside()
         if (!text.isNullOrEmpty()) {

@@ -26,10 +26,54 @@ class PasteOfferTest {
 
     @Test
     fun consumingActionsOnlyDismissInNormalFields() {
-        for (use in PasteOffer.Use.entries) {
+        for (use in listOf(PasteOffer.Use.TYPED_CHARACTER, PasteOffer.Use.SUGGESTION_TAP, PasteOffer.Use.EMOJI_PICK)) {
             assertTrue(PasteOffer.consumes(literalField = false, use = use))
             assertFalse(PasteOffer.consumes(literalField = true, use = use))
         }
+        assertFalse(PasteOffer.consumes(literalField = false, use = PasteOffer.Use.SPACE))
+    }
+
+    @Test
+    fun lifecycleOffersRefreshesReplacesAndExpires() {
+        val lifecycle = PasteOffer.Lifecycle()
+        assertFalse(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied, preview = "  hello\nworld ", sensitive = false) == false)
+        assertTrue(lifecycle.offered)
+        assertEquals("hello world", lifecycle.displayPreview())
+        assertTrue(lifecycle.matches(copied))
+        assertFalse(lifecycle.matches(copied + 1))
+        assertEquals(300_000L, lifecycle.remaining(copied))
+
+        // Same timestamp stays offered; a new timestamp replaces preview.
+        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied + 10, preview = "ignored", sensitive = false))
+        assertEquals("hello world", lifecycle.displayPreview())
+        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied + 5, used = 0, now = copied + 10, preview = "fresh", sensitive = false))
+        assertEquals("fresh", lifecycle.displayPreview())
+        assertEquals(copied + 5, lifecycle.copiedAt)
+
+        // Expiry clears the offer.
+        assertFalse(lifecycle.refresh(hasText = true, copiedAt = copied + 5, used = 0, now = copied + 300_006, preview = "fresh", sensitive = false))
+        assertFalse(lifecycle.offered)
+        assertEquals(null, lifecycle.displayPreview())
+    }
+
+    @Test
+    fun lifecycleMasksSensitiveClipsAndConsumesOnlyNormalActions() {
+        val lifecycle = PasteOffer.Lifecycle()
+        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied, preview = "secret", sensitive = true))
+        assertTrue(lifecycle.sensitive)
+        assertEquals(PasteOffer.MASK, lifecycle.displayPreview())
+        // Space and literal fields keep the offer.
+        assertFalse(lifecycle.consume(literalField = false, use = PasteOffer.Use.SPACE))
+        assertFalse(lifecycle.consume(literalField = true, use = PasteOffer.Use.TYPED_CHARACTER))
+        assertTrue(lifecycle.offered)
+        assertTrue(lifecycle.consume(literalField = false, use = PasteOffer.Use.EMOJI_PICK))
+        assertFalse(lifecycle.offered)
+        assertEquals(copied, lifecycle.copiedAt) // timestamp retained for set-aside persistence
+
+        // Used timestamp suppresses the same clip but a newer clip is offered again.
+        val used = PasteOffer.Lifecycle()
+        assertFalse(used.refresh(hasText = true, copiedAt = copied, used = copied, now = copied + 10, preview = "x", sensitive = false))
+        assertTrue(used.refresh(hasText = true, copiedAt = copied + 5, used = copied, now = copied + 10, preview = "x", sensitive = false))
     }
 
     @Test
