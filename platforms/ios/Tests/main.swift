@@ -3,6 +3,8 @@ import Foundation
 func require(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() { fputs("FAIL: \(message)\n", stderr); exit(1) }
 }
+checkKeyLayout()
+checkKeyDecoder()
 let start = DispatchTime.now().uptimeNanoseconds
 var session = InputSession()
 require(session.append("namaste"), "accept roman")

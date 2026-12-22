@@ -44,7 +44,36 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
         "completions" => json!(completions::completions(s, m)),
         // The flag, animal or greeting the word to be written names; null for none.
         "emoji" => json!(emoji::emoji(s)),
-        "englishSuggestions" => json!(english::suggestions(text(request, "before"), text(request, "after"))),
+        "englishSuggestions" => {
+            // English mode is the legacy default (1); do not use shared `mode()` (default 0).
+            let requested = request.get("mode").and_then(Value::as_u64).unwrap_or(1).min(2) as u8;
+            let clipped_before = request.get("clippedBefore").and_then(Value::as_bool).unwrap_or(false);
+            let line_state = core::parse_line_state(request.get("lineState"));
+            json!(english::suggestions_with(
+                text(request, "before"),
+                text(request, "after"),
+                requested,
+                clipped_before,
+                line_state,
+            ))
+        }
+        "lineState" => {
+            let action = request.get("action").and_then(Value::as_str).unwrap_or("seed");
+            let mut state = core::parse_line_state(request.get("state")).unwrap_or_default();
+            match action {
+                "seed" => {
+                    state = core::LineState::seed(
+                        text(request, "before"),
+                        request.get("clippedBefore").and_then(Value::as_bool).unwrap_or(false),
+                    );
+                }
+                "append" => state.append(text(request, "text")),
+                "backspace" => state.backspace(text(request, "removed").chars().next()),
+                "reset" => state = core::LineState::default(),
+                _ => return Err("Unknown lineState action".into()),
+            }
+            json!(state)
+        }
         "experimental" => json!(experimental(s)),
         "aksharantar" => json!(aksharantar(s)), // legacy protocol name
         "dictionaryCandidates" => json!(Dictionaries::shared().intentional(&s.to_lowercase())),
@@ -199,7 +228,16 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
                             .map_err(|e| e.to_string())?;
                         moved = c.choose_at(&token, text(action, "value").into(), caret).or(moved);
                     }
-                    "undo" => c.undo(),
+                   "clear" => {
+                        if !c.current.source.is_empty() {
+                            c.set_source(String::new());
+                            c.current.undo_clear_caret = caret;
+                        }
+                    }
+                    "undo" => {
+                        moved = c.current.undo_clear_caret;
+                        c.undo();
+                    }
                     "redo" => c.redo(),
                     "preferences" => c.set_preferences(
                         serde_json::from_value(action["values"].clone())

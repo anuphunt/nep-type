@@ -98,17 +98,30 @@ enum AnalyticsTests {
         for (event, name) in newEvents { precondition(event.rawValue == name && AppAnalytics.sanitized(event: name, properties: [:]) != nil) }
         precondition(AppAnalytics.sanitized(event: "neptype_ios_practice_failed", properties: [:]) == nil)
 
-        // The status event fires once per UTC day and carries only the boolean.
+        // The status event fires once per UTC day and carries only the boolean. A "no" can be
+        // followed by one "yes" the same day, never the other way, and never twice.
         events.removeAll()
         analytics.keyboardStatus(enabled: false)
-        analytics.keyboardStatus(enabled: true)
+        analytics.keyboardStatus(enabled: false)
         var statuses = events.filter { $0.0 == AppAnalytics.Event.keyboardStatus.rawValue }
         precondition(statuses.count == 1 && statuses[0].1["keyboard_enabled"] as? Bool == false)
         precondition(statuses[0].1["is_test"] as? Bool == true)
-        date = date.addingTimeInterval(86_400)
         analytics.keyboardStatus(enabled: true)
+        analytics.keyboardStatus(enabled: true)
+        analytics.keyboardStatus(enabled: false)
         statuses = events.filter { $0.0 == AppAnalytics.Event.keyboardStatus.rawValue }
         precondition(statuses.count == 2 && statuses[1].1["keyboard_enabled"] as? Bool == true)
+        date = date.addingTimeInterval(86_400)
+        analytics.keyboardStatus(enabled: true)
+        analytics.keyboardStatus(enabled: false)
+        statuses = events.filter { $0.0 == AppAnalytics.Event.keyboardStatus.rawValue }
+        precondition(statuses.count == 3 && statuses[2].1["keyboard_enabled"] as? Bool == true)
+        // A new day starts over: "no" first, then one "yes".
+        date = date.addingTimeInterval(86_400)
+        analytics.keyboardStatus(enabled: false)
+        analytics.keyboardStatus(enabled: true)
+        statuses = events.filter { $0.0 == AppAnalytics.Event.keyboardStatus.rawValue }
+        precondition(statuses.count == 5 && statuses[3].1["keyboard_enabled"] as? Bool == false && statuses[4].1["keyboard_enabled"] as? Bool == true)
         analytics.capture(.acquisitionSource, source: .tiktok)
         precondition(events.last?.0 == AppAnalytics.Event.acquisitionSource.rawValue && events.last?.1["source"] as? String == "tiktok")
         analytics.setEnabled(false)

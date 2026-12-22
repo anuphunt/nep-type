@@ -1,13 +1,40 @@
 package app.neptype.keyboard.ime
 
-/** A completion the user tapped, and the letters typed for it, to bring them back after a wrong tap. */
-data class TappedCompletion(val value: String, val typed: String) {
+/**
+ * A completion the user tapped, or an automatic correction, and the letters typed for it,
+ * to bring them back after a wrong tap. [boundary] anchors an optional trailing boundary
+ * character (space, punctuation or newline); at most one boundary character is kept.
+ */
+data class TappedCompletion(
+    val value: String,
+    val typed: String,
+    val boundary: String = "",
+    val autoCorrected: Boolean = false,
+) {
     /** What to take out to go back to the letters; null when the caret is no longer beside the word. */
     fun written(before: String, after: String): String? {
         if (after.firstOrNull()?.let { it.isLetter() || it in 'ऀ'..'ॣ' } == true) return null
-        val text = listOf("$value ", value).firstOrNull { before.endsWith(it) } ?: return null
+        val candidates = when {
+            boundary.isEmpty() || boundary == " " -> listOf("$value ", value)
+            boundary.length == 1 -> listOf(value + boundary, value)
+            else -> listOf(value, value + boundary.first()) // at most one trailing boundary
+        }
+        val text = candidates.firstOrNull { before.endsWith(it) } ?: return null
         val previous = before.dropLast(text.length).lastOrNull()
         return text.takeIf { previous == null || !(previous.isLetter() || previous in 'ऀ'..'ॣ') }
+    }
+
+    /** True while the corrected word still has its trailing boundary character before the caret. */
+    fun boundaryPresent(before: String, after: String): Boolean {
+        if (boundary.isEmpty()) return false
+        val text = written(before, after) ?: return false
+        return text.length > value.length && text.startsWith(value)
+    }
+
+    /** What a restore writes for the matched [text]: preserve punctuation/newline, drop Space's space. */
+    fun restored(text: String): String {
+        val keep = boundary.isNotEmpty() && boundary != " " && text.length > value.length && text.startsWith(value)
+        return if (keep) typed + text.drop(value.length) else typed
     }
 }
 

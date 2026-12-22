@@ -30,6 +30,7 @@ enum SharedPanel {
                 let candidateWindow = NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)) == "IMKUIPanel" }
                 let frame = KeyHintStrip.resolvedFrame(reported: panel.candidateFrame(), visible: candidateWindow?.frame, caret: caret)
                 ShortcutHints.shared.update(rowFrame: frame, mode: mode, stop: hint == KeyHintStrip.stopText,
+                                            hidden: hidden, expanded: expanded,
                                             appearance: candidateWindow?.effectiveAppearance)
             }
             guard let seconds else { return }
@@ -323,6 +324,7 @@ final class DocumentProbe: NSObject, IMKTextInput {
     var ignoresReplacement = false
     var staleMarkedRange = false
     var lengthExcludesMarkedText = false
+    var hidesText = false
     private var staleMarked = NSRange(location: NSNotFound, length: 0)
     init(_ value: String, caret: Int) { text = NSMutableString(string: value); self.caret = NSRange(location: caret, length: 0) }
     private func put(_ string: Any!, _ range: NSRange) -> NSRange {
@@ -348,7 +350,7 @@ final class DocumentProbe: NSObject, IMKTextInput {
     func selectedRange() -> NSRange { caret }
     func markedRange() -> NSRange { staleMarkedRange ? staleMarked : marked }
     func attributedSubstring(from range: NSRange) -> NSAttributedString! {
-        guard NSMaxRange(range) <= text.length else { return nil }
+        guard !hidesText, NSMaxRange(range) <= text.length else { return nil }
         return NSAttributedString(string: text.substring(with: range))
     }
     func length() -> Int {
@@ -559,17 +561,39 @@ class NepTypeInputController: IMKInputController {
         guard let before = client.attributedSubstring(from: NSRange(location: start, length: caret.location - start))?.string,
               before.utf16.count == caret.location - start,
               let mark = Transliterator().fullStop(after: before, language: session.language) else { return false }
+        let space = mark.replacesSpace ? String(before.suffix(1)) : "" // a no-break space in web editors
         if mark.replacesSpace {
-            guard replace(" ", at: caret.location - 1, with: mark.mark, in: client) else { return false }
+            guard replace(space, at: caret.location - 1, with: mark.mark, in: client) else { return false }
         } else {
             client.insertText(mark.mark, replacementRange: replacement)
         }
         let marks = Transliterator().fullStopChoices(after: String(before.dropLast(mark.replacesSpace ? 1 : 0)) + mark.mark, language: session.language)
         // The sentence ends here, unless this is a short form.
         if mark.mark != "." { session.reset() }
-        stop = Stop(marks: marks, typed: mark.replacesSpace ? " ." : ".", caret: caret.location + (mark.replacesSpace ? 0 : 1))
+        stop = Stop(marks: marks, typed: space + ".", caret: caret.location + (mark.replacesSpace ? 0 : 1))
         showStop(caret: caretRect(for: client))
         return true
+    }
+
+    /// Punctuation typed after a word was picked with Tab: the picked word is written, then the mark.
+    private func finishPick(with text: String, sender: Any!, in client: IMKTextInput) {
+        let word = session.markedText
+        commit(sender, keepContext: true)
+        let caret = client.selectedRange()
+        var before = word, shared = false // the word alone, in apps that do not share their text
+        if caret.location != NSNotFound, caret.length == 0, caret.location <= client.length() {
+            let start = max(0, caret.location - 64)
+            if let text = client.attributedSubstring(from: NSRange(location: start, length: caret.location - start))?.string, text.hasSuffix(word) { (before, shared) = (text, true) }
+        }
+        // The space stands for the one a finished word has.
+        let mark = text == "." ? Transliterator().fullStop(after: before + " ", language: session.language)?.mark ?? text : text
+        client.insertText(mark, replacementRange: replacement)
+        if "।?!".contains(mark) { session.reset() }
+        guard text == ".", shared else { return }
+        let marks = Transliterator().fullStopChoices(after: before + mark, language: session.language)
+        guard !marks.isEmpty else { return }
+        stop = Stop(marks: marks, typed: text, caret: caret.location + 1)
+        showStop(caret: caretRect(for: client))
     }
 
     private func showStop(caret: NSRect) {
@@ -697,12 +721,14 @@ class NepTypeInputController: IMKInputController {
     override func menu() -> NSMenu! {
         let menu = NSMenu(title: "NepType")
         menu.autoenablesItems = false
+        // Read only the converted state: a menu redraw must not consume a pending lookup.
+        let state = convertedSession
         let nepali = NSMenuItem(title: "Nepali + EN", action: #selector(selectNepali(_:)), keyEquivalent: "")
-        nepali.state = session.language == .nepali ? .on : .off
+        nepali.state = state.language == .nepali ? .on : .off
         let english = NSMenuItem(title: "English", action: #selector(selectEnglish(_:)), keyEquivalent: "")
-        english.state = session.language == .english ? .on : .off
+        english.state = state.language == .english ? .on : .off
         let allNepali = NSMenuItem(title: "All Nepali", action: #selector(selectAllNepali(_:)), keyEquivalent: "")
-        allNepali.state = session.language == .allNepali ? .on : .off
+        allNepali.state = state.language == .allNepali ? .on : .off
         nepali.isEnabled = !activationBlocked
         english.isEnabled = !activationBlocked
         allNepali.isEnabled = !activationBlocked
@@ -717,8 +743,8 @@ class NepTypeInputController: IMKInputController {
         menu.addItem(.separator())
         let digits = NSMenuItem(title: "Nepali digits (१२३)", action: #selector(toggleNepaliDigits(_:)), keyEquivalent: "")
         digits.target = self
-        digits.state = NepaliDigitsPreference.shared.enabled(in: session.language) ? .on : .off
-        digits.isEnabled = session.language == .allNepali
+        digits.state = NepaliDigitsPreference.shared.enabled(in: state.language) ? .on : .off
+        digits.isEnabled = state.language == .allNepali
         menu.addItem(digits)
         let remember = NSMenuItem(title: "Remember my language for each app", action: #selector(toggleModePersistence(_:)), keyEquivalent: "")
         remember.target = self
@@ -752,7 +778,16 @@ class NepTypeInputController: IMKInputController {
     }
 
     /// Opens the form in the browser. Nothing is sent until Send is pressed there.
-    @objc func reportWrongWord(_ sender: Any?) { wordToReport().open(language: session.language) }
+    @objc func reportWrongWord(_ sender: Any?) {
+        let report = wordToReport()
+        if activationBlocked {
+            report.open(language: convertedSession.language)
+            return
+        }
+        let language = session.language
+        if session.isComposing { showPanel() }
+        report.open(language: language)
+    }
 
     // Exercised only by --mode-menu-check. No page is opened.
     func checkReport() -> Bool {
@@ -780,8 +815,8 @@ class NepTypeInputController: IMKInputController {
     // Only an explicit user action copies a retained token. Do not put the
     // token itself in the menu, which could expose it to an observer.
     private func retainedOriginalForRecovery() -> String? {
-        guard activationBlocked, session.isComposing else { return nil }
-        return session.roman
+        guard activationBlocked, isComposing else { return nil }
+        return convertedSession.roman + pending.letters
     }
 
     @objc func copyRetainedOriginal(_ sender: Any?) {
@@ -838,15 +873,15 @@ class NepTypeInputController: IMKInputController {
     }
 
     private func changeLanguage(_ language: TypingLanguage, command: Any?) {
-        guard !activationBlocked, session.language != language else { return }
+        guard !activationBlocked, convertedSession.language != language else { return }
         let info = command as? [AnyHashable: Any]
         let currentClient = info?[kIMKCommandClientName] as? IMKTextInput
-        if session.isComposing {
+        if isComposing {
             // IMK passes the current client in the command dictionary. If it
             // is absent, do not discard or rewrite an uncommitted word.
             guard let currentClient else { return }
             commitOriginal(currentClient)
-            guard !session.isComposing else { return }
+            guard !isComposing else { return }
         }
         session.setLanguage(language)
         stop = nil
@@ -900,6 +935,29 @@ class NepTypeInputController: IMKInputController {
         NepaliModePreference.shared.mode = .nepali
         activateServer(probe)
         return fresh && session.language == .nepali && probe.inserted.isEmpty
+    }
+
+    /// Read-only menu/candidates callbacks must not consume an in-flight lookup.
+    func checkPendingReadCallbacks() -> Bool {
+        session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
+        pending.delay = 0.2
+        defer { pending.delay = 0 }
+        let document = DocumentProbe("", caret: 0)
+        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                   windowNumber: 0, context: nil, characters: "a", charactersIgnoringModifiers: "a",
+                                   isARepeat: false, keyCode: 0)!
+        guard handle(key, client: document), pending.letters == "a" else { return false }
+        let menuSafe = menu() != nil && pending.letters == "a"
+        let rows = candidates(document) as? [String]
+        let candidatesSafe = pending.letters == "a" && rows == ["a  │"]
+        let deadline = Date().addingTimeInterval(1.5)
+        while !pending.isEmpty && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        let settled = pending.isEmpty && convertedSession.roman == "a"
+        _ = session.cancel()
+        compositionOwner.clear()
+        return menuSafe && candidatesSafe && settled
     }
 
     func checkAllNepaliComposition() -> Bool {
@@ -964,13 +1022,13 @@ class NepTypeInputController: IMKInputController {
     /// Corrects letters inside words of a small document, through the real key handling.
     func checkWordCorrection() -> Bool {
         func result(_ text: String, _ caret: Int, _ keys: String, ignoring: Bool = false,
-                    staleMarked: Bool = false, lengthExcludesMarked: Bool = false) -> String {
+                    staleMarked: Bool = false, lengthExcludesMarked: Bool = false, hidesText: Bool = false) -> String {
             session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
             newWordAfterReturn = nil; lastEventClient = nil
             let document = DocumentProbe(text, caret: caret)
             document.ignoresReplacement = ignoring
             document.staleMarkedRange = staleMarked
-            document.lengthExcludesMarkedText = lengthExcludesMarked
+            document.lengthExcludesMarkedText = lengthExcludesMarked; document.hidesText = hidesText
             for key in keys {
                 if key == "^" { document.caret.location = 0; continue } // a click at the start
                 let code: UInt16 = key == ">" ? 48 : key == "!" ? 53 : key == "<" ? 51 : key == " " ? 49 : 0
@@ -1005,7 +1063,16 @@ class NepTypeInputController: IMKInputController {
             (result("घर", 2, "..."), "घर...|"), (result("घर ", 3, "... "), "घर ... "), (result("घर", 2, ".>."), "घर..|"),
             (result("घर ", 3, ".", ignoring: true), "घर .|"), (result("घर", 2, ".>", ignoring: true), "घर।"), (result("घर", 2, ".>", staleMarked: true), "घर."),
             (result("घर", 2, "ma ", staleMarked: true), "घरमा "), (result("घर", 2, "ma ", lengthExcludesMarked: true), "घरमा "),
-            (result("", 0, "`ghar ."), "`ghar .|"), (result("ok ", 3, "."), "ok .|"), (result("३", 1, "."), "३.|")
+            (result("", 0, "`ghar ."), "`ghar .|"), (result("ok ", 3, "."), "ok .|"), (result("३", 1, "."), "३.|"),
+            // Web editors write the space after a word as a no-break space.
+            (result("घर\u{a0}", 3, "."), "घर।"), (result("घर\u{a0}", 3, "... "), "घर\u{a0}... "),
+            (result("", 0, "ma office ."), "म office।"), (result("", 0, "ma office .>"), "म office."), (result("ma office ", 10, "."), "ma office .|"),
+            // Punctuation after a word picked with Tab keeps that word.
+            (result("", 0, "pani>."), "\(second("pani"))।"), (result("", 0, "pani>.>"), "\(second("pani"))."), (result("", 0, "pani>. "), "\(second("pani"))। "),
+            (result("", 0, "pani>, "), "\(second("pani")), "), (result("", 0, "pani>.", hidesText: true), "\(second("pani"))।"),
+            (result("aile", 0, "m>."), "m.aile|"),
+            // । ends the sentence; a comma does not.
+            (result("", 0, "pani>. office. "), "\(second("pani"))। office. "), (result("", 0, "pani>, office. "), "\(second("pani")), office। ")
         ]
         for (got, want) in checks where got != want { print("Word correction: got \(got), want \(want)") }
         return checks.allSatisfy { $0.0 == $0.1 }
@@ -1141,6 +1208,12 @@ class NepTypeInputController: IMKInputController {
         guard limited == Array(synthetic.prefix(8)) else { return false }
         let everything = visibleCandidateList(synthetic + ["original"], original: "original", all: true)
         guard everything == synthetic else { return false }
+        let allForWord = visibleCandidateList(choices, original: session.roman, all: true)
+        guard hiddenCandidateCount() == allForWord.count - visible.count else { return false }
+        showsAllCandidates = true
+        guard hiddenCandidateCount() == 0 else { return false }
+        showsAllCandidates = false
+        guard hiddenCandidateCount() == allForWord.count - visible.count else { return false }
         cycleVisibleCandidate(1)
         let selected = session.markedText
         guard visible.contains(selected), selected != initial else { return false }
@@ -1163,8 +1236,9 @@ class NepTypeInputController: IMKInputController {
 
     /// Saves the opposite of what the menu shows. Only All Nepali offers the choice.
     @objc func toggleNepaliDigits(_ command: Any?) {
-        guard session.language == .allNepali else { return }
-        NepaliDigitsPreference.shared.saved = !NepaliDigitsPreference.shared.enabled(in: session.language)
+        let language = convertedSession.language
+        guard language == .allNepali else { return }
+        NepaliDigitsPreference.shared.saved = !NepaliDigitsPreference.shared.enabled(in: language)
     }
 
     @objc func selectNepali(_ command: Any?) { changeLanguage(.nepali, command: command) }
@@ -1210,8 +1284,22 @@ class NepTypeInputController: IMKInputController {
     }
 
     override func candidates(_ sender: Any!) -> [Any]! {
-        guard !activationBlocked, session.isComposing else { return [] }
-        return SharedPanel.row(visibleCandidates(), letters: session.roman, expanded: showsAllCandidates)
+        guard !activationBlocked, isComposing else { return [] }
+        if !pending.isEmpty {
+            // Never consume a pending lookup from this read-only callback and
+            // never pair new letters with the previous word's suggestions.
+            let letters = convertedSession.roman + pending.letters
+            return SharedPanel.row([], letters: letters, expanded: false)
+        }
+        let state = session
+        return SharedPanel.row(visibleCandidates(for: state), letters: state.roman, expanded: showsAllCandidates)
+    }
+
+    /// Read-only candidate list for one session snapshot.
+    private func visibleCandidates(for state: InputSession) -> [String] {
+        var values = state.candidates
+        if let value = joined?.value, !value.isEmpty { values.insert(value, at: min(1, values.count)) }
+        return visibleCandidateList(values, original: state.roman, all: showsAllCandidates)
     }
 
     override func candidateSelected(_ candidateString: NSAttributedString!) {
@@ -1329,6 +1417,11 @@ class NepTypeInputController: IMKInputController {
         if !isModifierKey { newWordAfterReturn = nil }
         if let client = sender as? IMKTextInput, keyAfterStop(event, in: client) { return true }
         let mods = event.modifierFlags.intersection([.command, .control, .option])
+        let nonTypingKeys: Set<UInt16> = [36, 48, 49, 53, 76, 115, 116, 119, 121, 123, 124, 125, 126]
+        let isPrintable = event.characters?.unicodeScalars.contains { $0.value >= 0x20 && $0.value != 0x7f } ?? false
+        if mods.isEmpty && (event.keyCode == 51 || (isPrintable && !nonTypingKeys.contains(event.keyCode))) {
+            MainActor.assumeIsolated { ShortcutHints.noteKeypress() }
+        }
         // An explicit language toggle is handled before passing shortcuts to the host.
         // Commit first: changing language must never silently discard marked text.
         // Option-Z: English on/off. Option-Shift-Z: Nepali + EN / All Nepali (kept for every app).
@@ -1426,6 +1519,9 @@ class NepTypeInputController: IMKInputController {
             let spaced = text == " " && textFollowsWord
             commit(sender, keepContext: text == " ")
             return spaced
+        } else if text.count == 1, ".,?!;:)".contains(text), session.selection != 0, joined?.selected != true, let client = sender as? IMKTextInput {
+            finishPick(with: text, sender: sender, in: client)
+            return true
         }
         if convertsLater(text) {
             pending.add(text, to: convertedSession)
@@ -1497,6 +1593,8 @@ let application = NSApplication.shared
 let server = IMKServer(name: "NepTypeInput_Connection", bundleIdentifier: Bundle.main.bundleIdentifier!)
 if CommandLine.arguments.contains("--mode-menu-check") {
     guard let server else { fputs("IMKServer unavailable\n", stderr); exit(1) }
+    ShortcutHints.animationsEnabled = false
+    ShortcutHints.idleRevealEnabled = false
     // The saved mode goes to a throwaway preferences suite, never the person's own.
     let modeSuite = "local.neptype.test.mode." + UUID().uuidString
     guard let modeDefaults = UserDefaults(suiteName: modeSuite) else { exit(2) }
@@ -1568,6 +1666,7 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     let invalidEventSafe = controller.checkInvalidEventSender()
     let contextSafe = controller.checkContextBoundary()
     let candidateSafe = controller.checkCandidateNavigationAndRecovery()
+    let pendingReadSafe = controller.checkPendingReadCallbacks()
     let allCompositionSafe = controller.checkAllNepaliComposition()
     let correctionSafe = controller.checkWordCorrection()
     let fastSafe = controller.checkFastTyping()
@@ -1576,21 +1675,41 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     NepaliDigitsPreference.shared = NepaliDigitsPreference(modeDefaults)
     let digitsSafe = controller.checkNepaliDigits()
     let hintRows = ShortcutHints.rows(stop: false)
+    let hiddenRows = ShortcutHints.rows(stop: false, hidden: 4)
+    let expandedRows = ShortcutHints.rows(stop: false, expanded: true)
     let stopRows = ShortcutHints.rows(stop: true)
-    let hintsContentSafe = hintRows == [
-            ShortcutHintRow(keys: ["Tab", "⇧Tab"], text: "Next / previous word"),
-            ShortcutHintRow(keys: ["Space", "Return"], text: "Pick highlighted word"),
-            ShortcutHintRow(keys: ["Esc"], text: "Keep Roman letters"),
-        ]
+    let baseHintRows = [
+        ShortcutHintRow(keys: ["Tab", "⇧Tab"], text: "Next / previous word"),
+        ShortcutHintRow(keys: ["Space", "Return"], text: "Pick highlighted word"),
+        ShortcutHintRow(keys: ["Esc"], text: "Keep Roman letters"),
+    ]
+    let hintsContentSafe = hintRows == baseHintRows
+        && hiddenRows == baseHintRows + [ShortcutHintRow(keys: ["↓"], text: "Show all 4 more")]
+        && expandedRows == baseHintRows + [ShortcutHintRow(keys: ["↑"], text: "Show fewer")]
+        && ShortcutHints.rows(stop: false, hidden: 0) == baseHintRows
+        && ShortcutHints.badgeText(hidden: 4) == "+4"
+        && ShortcutHints.badgeText(hidden: 0).isEmpty
+        && ShortcutHints.badgeText(hidden: -2).isEmpty
+        && ShortcutHints.typingTarget(for: 0.15) == 1
+        && ShortcutHints.typingTarget(for: 0.95) == 0
+        && abs(ShortcutHints.typingTarget(for: 0.525) - 0.5) < 0.0001
+        && abs(ShortcutHints.nextPressure(0, gap: 0.15) - 0.7) < 0.0001
+        && ShortcutHints.nextPressure(0.8, gap: 1.0) == 0
+        && abs(ShortcutHints.nextPressure(0.3, gap: 0.525) - 0.44) < 0.0001
         && stopRows == [
             ShortcutHintRow(keys: ["Tab"], text: "Swap । and ."),
             ShortcutHintRow(keys: ["Esc"], text: "Close"),
         ]
     let testScreen = NSRect(x: 0, y: 0, width: 1440, height: 900)
     let testRow = NSRect(x: 400, y: 300, width: 220, height: 28)
-    let buttonPlacementSafe = ShortcutHints.buttonOrigin(rowFrame: testRow, screen: testScreen) == NSPoint(x: 624, y: 303)
-        && ShortcutHints.buttonOrigin(rowFrame: NSRect(x: 1218, y: 300, width: 220, height: 28), screen: testScreen) == NSPoint(x: 1192, y: 303)
-        && ShortcutHints.buttonOrigin(rowFrame: NSRect(x: 400, y: -10, width: 220, height: 28), screen: testScreen) == NSPoint(x: 624, y: 4)
+    let chipSize = NSSize(width: 26, height: 26)
+    let badgeChipSize = NSSize(width: 52, height: 26)
+    let buttonPlacementSafe = ShortcutHints.chipOrigin(rowFrame: testRow, size: chipSize, screen: testScreen) == NSPoint(x: 624, y: 301)
+        && ShortcutHints.chipOrigin(rowFrame: NSRect(x: 1218, y: 300, width: 220, height: 28), size: chipSize, screen: testScreen) == NSPoint(x: 1188, y: 301)
+        && ShortcutHints.chipOrigin(rowFrame: NSRect(x: 400, y: -10, width: 220, height: 28), size: chipSize, screen: testScreen) == NSPoint(x: 624, y: 4)
+        && ShortcutHints.chipOrigin(rowFrame: testRow, size: badgeChipSize, screen: testScreen) == NSPoint(x: 624, y: 301)
+        && ShortcutHints.chipOrigin(rowFrame: NSRect(x: 1218, y: 300, width: 220, height: 28), size: badgeChipSize, screen: testScreen) == NSPoint(x: 1162, y: 301)
+        && ShortcutHints.chipOrigin(rowFrame: NSRect(x: 20, y: 300, width: 1400, height: 28), size: badgeChipSize, screen: testScreen) == NSPoint(x: 1384, y: 301)
         && ShortcutHints.bestScreenIndex(for: testRow, frames: [testScreen]) == 0
         && ShortcutHints.bestScreenIndex(for: testRow, frames: [NSRect(x: 2000, y: 2000, width: 100, height: 100)]) == nil
         && ShortcutHints.bestScreenIndex(for: NSRect(x: 900, y: 100, width: 200, height: 100),
@@ -1601,15 +1720,27 @@ if CommandLine.arguments.contains("--mode-menu-check") {
         && ShortcutHints.hintOrigin(rowFrame: NSRect(x: 400, y: 10, width: 220, height: 28), size: hintPanelSize, screen: testScreen) == NSPoint(x: 400, y: 46)
         && ShortcutHints.hintOrigin(rowFrame: NSRect(x: 1400, y: 300, width: 30, height: 28), size: hintPanelSize, screen: testScreen) == NSPoint(x: 1254, y: 172)
     let testFrame = NSRect(x: 200, y: 300, width: 120, height: 28)
-    ShortcutHints.shared.update(rowFrame: testFrame, mode: "Nepali + EN", stop: false)
+    ShortcutHints.shared.update(rowFrame: testFrame, mode: "Nepali + EN", stop: false, hidden: 4, expanded: false)
     let iconShown = ShortcutHints.shared.isButtonVisible && ShortcutHints.shared.buttonFrame.intersects(testFrame.insetBy(dx: -40, dy: -20))
+    let badgeShown = ShortcutHints.shared.isBadgeVisible && ShortcutHints.shared.badgeText == "+4"
+        && ShortcutHints.shared.chipFrame.width > ShortcutHints.buttonSide
+        && ShortcutHints.shared.buttonFrame == ShortcutHints.shared.chipFrame
+        && ShortcutHints.shared.hintRows == hiddenRows
     ShortcutHints.shared.toggleHintForCheck()
     let popoverShown = ShortcutHints.shared.isHintVisible
     ShortcutHints.shared.hideHint()
     let popoverHidden = !ShortcutHints.shared.isHintVisible
+    ShortcutHints.shared.update(rowFrame: testFrame, mode: "Nepali + EN", stop: false, hidden: 4, expanded: true)
+    let expandedSafe = ShortcutHints.shared.isButtonVisible && !ShortcutHints.shared.isBadgeVisible
+        && ShortcutHints.shared.badgeText.isEmpty && ShortcutHints.shared.chipFrame.width == ShortcutHints.buttonSide
+        && ShortcutHints.shared.hintRows == expandedRows
+    ShortcutHints.shared.update(rowFrame: testFrame, mode: "Nepali + EN", stop: false, hidden: 0, expanded: false)
+    let quietSafe = ShortcutHints.shared.isButtonVisible && !ShortcutHints.shared.isBadgeVisible
+        && ShortcutHints.shared.badgeText.isEmpty && ShortcutHints.shared.chipFrame.width == ShortcutHints.buttonSide
+        && ShortcutHints.shared.hintRows == baseHintRows
     ShortcutHints.shared.hide()
     let iconHidden = !ShortcutHints.shared.isButtonVisible
-    let iconSafe = iconShown && popoverShown && popoverHidden && iconHidden
+    let iconSafe = iconShown && popoverShown && popoverHidden && iconHidden && badgeShown && expandedSafe && quietSafe
     let hintsSafe = hintsContentSafe && iconSafe && buttonPlacementSafe && hintPlacementSafe
     let reported = NSRect(x: 0, y: 0, width: 128, height: 28)
     let actual = NSRect(x: 203, y: 857, width: 128, height: 28)
@@ -1627,13 +1758,14 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     print("Fast typing: \(fastSafe)")
     print("Report a wrong word: \(reportSafe)")
     print("Nepali digits: \(digitsSafe)")
-    print("Shortcut hints: frame=\(hintFrameSafe) content=\(hintsContentSafe) icon=\(iconSafe)")
+    print("Pending read callbacks: \(pendingReadSafe)")
+    print("Shortcut hints: frame=\(hintFrameSafe) content=\(hintsContentSafe) icon=\(iconSafe) placement=\(buttonPlacementSafe) hint=\(hintPlacementSafe)")
     print("Saved Nepali mode: all-nepali-kept=\(allKept) english-leaves-saved=\(englishLeavesSaved) names=\(names) shortcuts=\(modeSwitch) non-client-ignored=\(shortcutsSafe)")
     print("Mode menu: initial=\(nepaliInitially) english=\(englishSelected) all-nepali=\(allSelected) all-composition=\(allCompositionSafe) restored=\(nepaliRestored) missing-client-preserves=\(preserved) isolated=\(isolated) bounded=\(bounded) activation-blocked=\(activationSafe) deactivation-preserves=\(deactivationSafe) owner-guard=\(ownerSafe) invalid-event-preserves=\(invalidEventSafe) context-boundary=\(contextSafe) candidate-navigation-recovery=\(candidateSafe) persistence=\(persistenceSafe)")
     modeDefaults.removePersistentDomain(forName: modeSuite)
     try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Preferences/\(modeSuite).plist"))
-    exit(returnSafe && correctionSafe && fastSafe && reportSafe && digitsSafe && hintsSafe && hintFrameSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
+    exit(returnSafe && correctionSafe && fastSafe && reportSafe && digitsSafe && hintsSafe && hintFrameSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && pendingReadSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
 }
 if CommandLine.arguments.contains("--server-check") {
     print(server == nil ? "IMKServer unavailable" : "IMKServer created")

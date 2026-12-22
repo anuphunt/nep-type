@@ -196,7 +196,11 @@ struct Store final : ITextStoreACP, ITfInputScope {
     HRESULT STDMETHODCALLTYPE GetEndACP(LONG* length) override { *length=static_cast<LONG>(text.size()); return S_OK; }
     HRESULT STDMETHODCALLTYPE GetActiveView(TsViewCookie* view) override { *view=1; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetACPFromPoint(TsViewCookie,const POINT*,DWORD,LONG*) override { return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE GetTextExt(TsViewCookie,LONG,LONG,RECT* rect,BOOL* clipped) override { *rect={10,10,20,30}; *clipped=FALSE; return S_OK; }
+    bool fail_ext = false;
+    HRESULT STDMETHODCALLTYPE GetTextExt(TsViewCookie,LONG,LONG,RECT* rect,BOOL* clipped) override {
+        if (fail_ext) { *rect={0,0,0,0}; *clipped=FALSE; return E_FAIL; } // Chromium can report TF_E_NOLAYOUT mid-keystroke
+        *rect={10,10,20,30}; *clipped=FALSE; return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE GetScreenExt(TsViewCookie,RECT* rect) override { *rect={0,0,800,600}; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetWnd(TsViewCookie,HWND* out) override { *out=window; return S_OK; }
     void select(LONG a, LONG b) { start=a; end=b; if(sink) sink->OnSelectionChange(); }
@@ -309,7 +313,7 @@ static int run(int argc,wchar_t** argv) {
     };
     // Letters go in at once; their suggestions are worked out off this thread and the window
     // follows. Typed with no pause, so the lookups run behind the keys.
-    auto choices_window=[] { return FindWindowW(L"STATIC",L"NepType keyboard choices"); };
+    auto choices_window=[] { return FindWindowW(L"NepTypeCandidateBox",L"NepType keyboard choices"); };
     for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
     CHECK(store.text==L"ghar");
     bool appeared=false;
@@ -318,6 +322,29 @@ static int run(int argc,wchar_t** argv) {
     const bool can_show=choices_window()!=nullptr;
     std::cerr<<"Choices window: after typing="<<appeared<<" after a key="<<can_show<<std::endl;
     CHECK(appeared==can_show);
+    if (can_show) {
+        // The shortcut panel exposes its key list to Narrator as live-region text.
+        HWND info=FindWindowExW(choices_window(),nullptr,L"BUTTON",L"Shortcut hints");
+        CHECK(info!=nullptr);
+        SendMessageW(info,BM_CLICK,0,0);
+        HWND panel=nullptr;
+        for(const auto until=GetTickCount64()+2000; !panel && GetTickCount64()<until; Sleep(5)) { pump(); panel=FindWindowW(L"NepTypeShortcutPanel",nullptr); }
+        CHECK(panel!=nullptr && IsWindowVisible(panel));
+        wchar_t caption[2048]{};
+        CHECK(GetWindowTextW(panel,caption,2048)>0);
+        const std::wstring accessible(caption);
+        CHECK(accessible.find(L"Shortcut keys")==0);
+        CHECK(accessible.find(L"Space: Accept highlighted word")!=std::wstring::npos);
+        CHECK(accessible.find(L"Ctrl+1–9: Pick suggestion directly")!=std::wstring::npos);
+        SendMessageW(info,BM_CLICK,0,0);
+        pump();
+        CHECK(!IsWindowVisible(panel));
+        // A transient Chromium TF_E_NOLAYOUT keeps the last caret for this context.
+        store.fail_ext=true;
+        CHECK(key(VK_DOWN));
+        CHECK(choices_window()!=nullptr);
+        store.fail_ext=false;
+    }
     CHECK(key(VK_ESCAPE)); CHECK(store.text==L"ghar" && !choices_window());
     pump(); CHECK(!choices_window()); // a late answer does not bring it back
     // Space with no pause still writes the whole word, never an earlier part of it.
@@ -410,7 +437,75 @@ static int run(int argc,wchar_t** argv) {
     CoFreeUnusedLibraries(); runtime.close();
     auto unload=reinterpret_cast<HRESULT (__stdcall*)()>(GetProcAddress(library.value,"DllCanUnloadNow"));
     CHECK(unload && unload()==S_OK);
-    std::cout << "PASS: registered production DLL/shared engine through native TSF key routing: typing, commit, escape, backspace, selected text, moved caret, read-only, denied locks, profile cleanup and teardown\n";
+    // Candidate window classes must still work after the DLL is unloaded and loaded again in
+    // the same process (the loader may reuse the same module handle and window class).
+    CHECK(FreeLibrary(library.value));
+    library.value=LoadLibraryW(argv[1]);
+    CHECK(library.value!=nullptr);
+    ComRuntime reloaded_runtime;
+    Store reloaded_store;
+    reloaded_store.window=CreateWindowExW(0,L"STATIC",L"NepType native TSF reload test",WS_OVERLAPPEDWINDOW,0,0,800,600,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    CHECK(reloaded_store.window);
+    ComPtr<ITfThreadMgr> reloaded_thread;
+    CHECK(SUCCEEDED(CoCreateInstance(CLSID_TF_ThreadMgr,nullptr,CLSCTX_INPROC_SERVER,IID_ITfThreadMgr,reinterpret_cast<void**>(reloaded_thread.put()))));
+    TfClientId reloaded_client=TF_CLIENTID_NULL;
+    CHECK(SUCCEEDED(reloaded_thread->Activate(&reloaded_client)));
+    ComPtr<ITfDocumentMgr> reloaded_document;
+    CHECK(SUCCEEDED(reloaded_thread->CreateDocumentMgr(reloaded_document.put())));
+    ComPtr<ITfContext> reloaded_context; TfEditCookie reloaded_cookie=0;
+    CHECK(SUCCEEDED(reloaded_document->CreateContext(reloaded_client,0,static_cast<ITextStoreACP*>(&reloaded_store),reloaded_context.put(),&reloaded_cookie)));
+    CHECK(SUCCEEDED(reloaded_document->Push(reloaded_context.get())));
+    CHECK(SUCCEEDED(reloaded_thread->SetFocus(reloaded_document.get())));
+    ComPtr<ITfDocumentMgr> reloaded_previous_document;
+    require_hr("Associate reloaded host window",reloaded_thread->AssociateFocus(reloaded_store.window,reloaded_document.get(),reloaded_previous_document.put()));
+    ShowWindow(reloaded_store.window,SW_SHOW); SetForegroundWindow(reloaded_store.window); SetFocus(reloaded_store.window); pump();
+    profile.begin(library.value,use_existing); pump();
+    require_hr("Focus reloaded test document",reloaded_thread->SetFocus(reloaded_document.get()));
+    ComPtr<ITfKeystrokeMgr> reloaded_keys;
+    CHECK(SUCCEEDED(reloaded_thread->QueryInterface(IID_ITfKeystrokeMgr,reinterpret_cast<void**>(reloaded_keys.put()))));
+    CLSID reloaded_foreground{};
+    const auto reloaded_deadline=GetTickCount64()+5000;
+    do { pump(); reloaded_keys->GetForeground(&reloaded_foreground); if(reloaded_foreground==service_id) break; Sleep(10); } while(GetTickCount64()<reloaded_deadline);
+    CHECK(reloaded_foreground==service_id);
+    ComPtr<ITfClientId> reloaded_client_ids;
+    CHECK(SUCCEEDED(reloaded_thread->QueryInterface(IID_ITfClientId,reinterpret_cast<void**>(reloaded_client_ids.put()))));
+    TfClientId reloaded_service_client=TF_CLIENTID_NULL;
+    CHECK(SUCCEEDED(reloaded_client_ids->GetClientId(service_id,&reloaded_service_client))); CHECK(reloaded_service_client!=TF_CLIENTID_NULL);
+    auto reloaded_key=[&](UINT vk) {
+        BYTE saved[256]{}, state[256]{}; GetKeyboardState(saved); SetKeyboardState(state);
+        LPARAM flags=static_cast<LPARAM>(MapVirtualKeyW(vk,MAPVK_VK_TO_VSC))<<16;
+        BOOL eaten=FALSE,tested=FALSE;
+        CHECK(SUCCEEDED(reloaded_keys->TestKeyDown(vk,flags,&tested)));
+        if(tested) CHECK(SUCCEEDED(reloaded_keys->KeyDown(vk,flags,&eaten)));
+        BOOL up=FALSE,up_tested=FALSE; CHECK(SUCCEEDED(reloaded_keys->TestKeyUp(vk,flags,&up_tested))); if(up_tested) CHECK(SUCCEEDED(reloaded_keys->KeyUp(vk,flags,&up))); CHECK(up==eaten);
+        SetKeyboardState(saved);
+        return eaten!=FALSE;
+    };
+    for (auto vk : {'G','H','A','R'}) CHECK(reloaded_key(vk));
+    CHECK(reloaded_store.text==L"ghar");
+    if (can_show) {
+        HWND reloaded_choices=nullptr;
+        for(const auto until=GetTickCount64()+5000; !reloaded_choices && GetTickCount64()<until; Sleep(5)) { pump(); reloaded_choices=choices_window(); }
+        CHECK(reloaded_choices!=nullptr && IsWindowVisible(reloaded_choices));
+        HWND reloaded_info=FindWindowExW(reloaded_choices,nullptr,L"BUTTON",L"Shortcut hints");
+        CHECK(reloaded_info!=nullptr);
+        SendMessageW(reloaded_info,BM_CLICK,0,0);
+        HWND reloaded_panel=nullptr;
+        for(const auto until=GetTickCount64()+2000; !reloaded_panel && GetTickCount64()<until; Sleep(5)) { pump(); reloaded_panel=FindWindowW(L"NepTypeShortcutPanel",nullptr); }
+        CHECK(reloaded_panel!=nullptr && IsWindowVisible(reloaded_panel));
+        SendMessageW(reloaded_info,BM_CLICK,0,0);
+        pump();
+        CHECK(!IsWindowVisible(reloaded_panel));
+    }
+    reloaded_client_ids.reset(); reloaded_keys.reset();
+    require_hr("Deactivate/unregister reloaded test profile",profile.finish()); pump();
+    ComPtr<ITfDocumentMgr> reloaded_detached;
+    require_hr("Restore reloaded host association",reloaded_thread->AssociateFocus(reloaded_store.window,reloaded_previous_document.get(),reloaded_detached.put()));
+    reloaded_detached.reset(); reloaded_previous_document.reset();
+    reloaded_document->Pop(TF_POPF_ALL); reloaded_context.reset(); reloaded_document.reset(); reloaded_thread->Deactivate(); reloaded_thread.reset();
+    pump(); DestroyWindow(reloaded_store.window); reloaded_store.window=nullptr; reloaded_store.sink.reset();
+    CoFreeUnusedLibraries(); reloaded_runtime.close();
+    std::cout << "PASS: registered production DLL/shared engine through native TSF key routing: typing, commit, escape, backspace, selected text, moved caret, read-only, denied locks, profile cleanup, DLL reload and teardown\n";
     return 0;
 }
 int wmain(int argc,wchar_t** argv) {

@@ -1,4 +1,4 @@
-// Adapted from Nepali MPP Romanized and Traditional (MIT).
+// Adapted from Nepali MPP Traditional (MIT).
 // Visible letter and Shift keys follow the Nepali (Nepal) Gboard 18.6.5
 // positions documented in upstream PR #183.
 // Copyright © 2026 Language Technology Kendra / Madan Puraskar Pustakalaya.
@@ -6,33 +6,28 @@
 
 /// The Nepali letter grid, independent of the engine's Roman typing mode.
 enum NepaliKeyLayout: String, CaseIterable {
-    case roman, phonetic, traditional
+    case roman, traditional
 
     var title: String {
         switch self {
         case .roman: "Roman"
-        case .phonetic: "Phonetic"
         case .traditional: "Traditional"
         }
     }
 
+    /// The pages of the Traditional layout.
     enum Layer: Hashable { case letters, shifted, symbols, supplemental }
 
     /// Space separates keys, not characters: a conjunct such as क्ष is one key.
-    func rows(for layer: Layer) -> [[String]] {
+    static func rows(for layer: Layer) -> [[String]] {
         let rows: [String]
-        switch (self, layer) {
-        case (.roman, _): return []
-        case (_, .supplemental): return Self.supplementalRows
-        case (.phonetic, .letters):
-            rows = ["ट ौ े र त य ु ि ो प इ", "ा स द उ ग ह ज क ल ए ॐ", "ष ड च व ब न म ्"]
-        case (.phonetic, .shifted):
-            rows = ["ठ औ ै ृ थ ञ ू ी ओ फ ई", "आ श ध ऊ घ अ झ ख ॥ ऐ ः", "ऋ ढ छ ँ भ ण ं ङ"]
-        case (.phonetic, .symbols), (.traditional, .symbols):
+        switch layer {
+        case .supplemental: return supplementalRows
+        case .symbols:
             rows = ["१ २ ३ ४ ५ ६ ७ ८ ९ ०", "@ # रु. _ & - + ( ) /", "* \" ' : ; ! ?"]
-        case (.traditional, .letters):
+        case .letters:
             rows = ["ट ध भ च त थ ग ष य उ इ", "ब क म ा न ज व प ि स ु", "श ह अ ख द ल े ् र"]
-        case (.traditional, .shifted):
+        case .shifted:
             rows = ["त्त ड्ढ ऐ द्ध ट्ट ठ ऊ क्ष इ ए ृ", "आ ङ् ड्ड ँ द्द झ ो फ ी ट्ठ ू", "क् ह्म ऋ ॐ ौ द्य ं ङ ै"]
         }
         // A vowel sign or joiner can be part of the space's grapheme cluster.
@@ -41,15 +36,14 @@ enum NepaliKeyLayout: String, CaseIterable {
         }
     }
 
-    /// Extra direct keys remain reachable without changing the Gboard grids.
+    /// Extra direct keys remain reachable without changing the Gboard grid.
     static let supplementalRows = [
         ["घ", "ञ", "छ", "ड", "ढ", "ण", "ई", "ओ", "औ", "ः"],
         ["़", "।", "॥", ".", ",", "?", "!", ":", ";", "–"],
         ["क्ष", "त्र", "ज्ञ", "—", "…"]
     ]
 
-    func alternates(for layer: Layer, row: Int, column: Int) -> [String] {
-        guard self != .roman else { return [] }
+    static func alternates(for layer: Layer, row: Int, column: Int) -> [String] {
         if layer == .letters, row == 0, (0..<10).contains(column) {
             return [String(Array("१२३४५६७८९०")[column]), String((column + 1) % 10)]
         }
@@ -57,23 +51,23 @@ enum NepaliKeyLayout: String, CaseIterable {
             // NepType keeps the invisible joiners on the halant, not as keycaps.
             return ["\u{200D}", "\u{200C}"]
         }
-        // Traditional holds observed in Gboard 14.2 on the Android emulator.
-        return switch (self, layer, row, column) {
-        case (.traditional, .letters, 0, 10): ["औ"]
-        case (.traditional, .letters, 2, 6): ["ः", "ऽ"]
-        case (.traditional, .letters, 2, 8): ["रु"]
-        case (.traditional, .shifted, 0, 0): ["ञ", "ज्ञ", "॥"]
-        case (.traditional, .shifted, 0, 1): ["ई"]
-        case (.traditional, .shifted, 0, 2): ["घ", "ऍ"]
-        case (.traditional, .shifted, 0, 4): ["छ"]
-        case (.traditional, .shifted, 0, 5): ["ट"]
-        case (.traditional, .shifted, 0, 6): ["ठ"]
-        case (.traditional, .shifted, 0, 7): ["ड"]
-        case (.traditional, .shifted, 0, 8): ["ढ"]
-        case (.traditional, .shifted, 0, 9): ["ण"]
-        case (.traditional, .shifted, 0, 10): ["ओ"]
-        case (.traditional, .shifted, 2, 6): ["़"]
-        case (.traditional, .shifted, 2, 8): ["श्र"]
+        // Holds observed in Gboard 14.2 on the Android emulator.
+        return switch (layer, row, column) {
+        case (.letters, 0, 10): ["औ"]
+        case (.letters, 2, 6): ["ः", "ऽ"]
+        case (.letters, 2, 8): ["रु"]
+        case (.shifted, 0, 0): ["ञ", "ज्ञ", "॥"]
+        case (.shifted, 0, 1): ["ई"]
+        case (.shifted, 0, 2): ["घ", "ऍ"]
+        case (.shifted, 0, 4): ["छ"]
+        case (.shifted, 0, 5): ["ट"]
+        case (.shifted, 0, 6): ["ठ"]
+        case (.shifted, 0, 7): ["ड"]
+        case (.shifted, 0, 8): ["ढ"]
+        case (.shifted, 0, 9): ["ण"]
+        case (.shifted, 0, 10): ["ओ"]
+        case (.shifted, 2, 6): ["़"]
+        case (.shifted, 2, 8): ["श्र"]
         default: []
         }
     }

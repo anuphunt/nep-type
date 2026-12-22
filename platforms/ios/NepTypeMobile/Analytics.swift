@@ -33,6 +33,8 @@ final class AppAnalytics {
         case practiceOtherKeyboard = "neptype_ios_practice_other_keyboard"
         case practiceLeft = "neptype_ios_practice_left"
         case acquisitionSource = "neptype_ios_acquisition_source"
+        case updateBannerShown = "neptype_ios_update_banner_shown"
+        case updateBannerTapped = "neptype_ios_update_banner_tapped"
         case setupResumeShown = "neptype_ios_setup_resume_shown"
         case setupResumeAccepted = "neptype_ios_setup_resume_accepted"
         case keyboardStatus = "neptype_ios_keyboard_status"
@@ -56,9 +58,14 @@ final class AppAnalytics {
         case friendFamily = "friend_family", facebook, tiktok, youtube, instagram, search, appStore = "app_store", other, x
     }
 
+    #if NEPTYPE_CONTAINER_TEST
+    static var shared = AppAnalytics()
+    #else
     static let shared = AppAnalytics()
+    #endif
     private static let preferenceKey = "neptype.usageAnalyticsEnabled"
     private static let keyboardStatusDayKey = "neptype.analytics.keyboardStatusDay"
+    private static let keyboardStatusOnKey = "neptype.analytics.keyboardStatusOn"
     private static let pendingWordsKey = "neptype.analytics.pendingWords"
     private let defaults: UserDefaults
     private let now: () -> Date
@@ -184,10 +191,15 @@ final class AppAnalytics {
         capture(.padUsed, mode: mode)
     }
 
-    /// One yes/no per UTC day: whether this app can see its keyboard turned on.
+    /// One yes/no per UTC day: whether this app can see its keyboard turned on. A "no" can be
+    /// followed by one "yes" the same day, so a keyboard turned on during the first visit
+    /// (iOS restarts the app when Full Access changes) is not reported as off until tomorrow.
     func keyboardStatus(enabled: Bool) {
-        guard isEnabled, send != nil, defaults.object(forKey: Self.keyboardStatusDayKey) as? Int != utcDay else { return }
+        guard isEnabled, send != nil else { return }
+        let sentToday = defaults.object(forKey: Self.keyboardStatusDayKey) as? Int == utcDay
+        guard !sentToday || (enabled && !defaults.bool(forKey: Self.keyboardStatusOnKey)) else { return }
         defaults.set(utcDay, forKey: Self.keyboardStatusDayKey)
+        defaults.set(enabled, forKey: Self.keyboardStatusOnKey)
         capture(.keyboardStatus, keyboardEnabled: enabled)
     }
 

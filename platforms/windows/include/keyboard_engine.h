@@ -66,7 +66,7 @@ inline std::optional<StopChoice> keyboard_full_stop(Engine& engine, const std::u
     if (found.candidates.size() != 2) return std::nullopt;
     StopChoice stop;
     for (const auto& mark : found.candidates) stop.marks.push_back(keyboard_utf16(mark));
-    stop.replaced_space = found.length == 1;
+    if (found.length == 1 && !before.empty()) stop.space = before.substr(before.size() - 1);
     return stop;
 }
 inline std::vector<std::u16string> keyboard_continued(Engine& engine, const TouchedWord& word, const std::u16string& roman, int mode) {

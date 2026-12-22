@@ -55,6 +55,10 @@ evaluation/nepalipi/long-sentences-*.json
 # Accuracy-check baseline for sets built from the private dictionary exports
 evaluation/verify/private-baseline/
 
+# iOS simulator test results, rewritten by every run; CI uploads its own copy
+platforms/ios/Tests/SimulatorHost/last-results.json
+platforms/ios/NepTypeMobile/Tests/last-results.json
+
 # Internal planning notes, kept local only
 NEPTYPE_PRODUCT_PLAN.md
 NEPTYPE_READINESS.md
@@ -75,10 +79,17 @@ evaluation/nepalipi/benchmark-v1.1.0/ISSUE_DRAFT.md
 *.pem
 *.key
 .claude/settings.local.json
-# Local agent skills, launch configs and worktrees stay on this machine
-.claude/
+# Shared Claude skills and settings are tracked; launch configs, worktrees and
+# everything else in .claude stay on this machine
+.claude/*
+!.claude/skills/
+!.claude/settings.json
 # Local evaluation work; files already tracked there stay tracked
-evaluation/
+evaluation/*
+# The checked-in English autocorrect evaluation fixture and verifier
+!evaluation/english-autocorrect/
+!evaluation/english-autocorrect/**
+evaluation/english-autocorrect/__pycache__/
 # Local screenshots; files already tracked there stay tracked
 evidence/
 launch-video/

@@ -2,26 +2,47 @@ package app.neptype.keyboard.ime
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import app.neptype.keyboard.core.EnglishWord
+import app.neptype.keyboard.core.TypingLanguage
 import java.io.File
 import java.util.Base64
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Keyboard logic that runs without a device. Gradle runs unit tests from the app module folder. */
 class KeyboardLogicTest {
     private val model = File("src/main/res/raw/key_letter_model.bin").readBytes()
+    private val englishModel = File("src/main/res/raw/key_letter_model_english.bin").readBytes()
 
     @Test
-    fun keyModelMatchesTheIphoneKeyboard() {
+    fun keyModelsMatchTheIphoneKeyboard() {
         val swift = File("../../ios/NepTypeKeyboard/KeyLetterModel.swift").readText()
-        val encoded = swift.substringAfter("base64Encoded: \"\"\"").substringBefore("\"\"\"")
-        val iphone = Base64.getMimeDecoder().decode(encoded.filterNot { it.isWhitespace() })
+        fun iphone(name: String): ByteArray {
+            val encoded = swift.substringAfter("static let $name").substringAfter("\"\"\"").substringBefore("\"\"\"")
+            return Base64.getMimeDecoder().decode(encoded.filterNot { it.isWhitespace() })
+        }
         assertEquals(KeyLetterModel.SIZE, model.size)
-        assertArrayEquals(iphone, model)
+        assertEquals(KeyLetterModel.SIZE, englishModel.size)
+        assertArrayEquals(iphone("nepali"), model)
+        assertArrayEquals(iphone("english"), englishModel)
+    }
+
+    @Test
+    fun englishModeUsesEnglishLetterPatterns() {
+        val nepali = KeyLetterModel(model)
+        val english = KeyLetterModel(englishModel)
+        // After "ma", Roman Nepali goes on with "a" (maa) more than "s"; English with "s" (mas).
+        assertTrue(nepali.bits('a', "ma") < nepali.bits('s', "ma"))
+        assertTrue(english.bits('s', "ma") < english.bits('a', "ma"))
+        val models = KeyLetterModels(nepali, english)
+        assertSame(english, models.forLanguage(TypingLanguage.ENGLISH))
+        assertSame(nepali, models.forLanguage(TypingLanguage.NEPALI))
+        assertSame(nepali, models.forLanguage(TypingLanguage.ALL_NEPALI))
     }
 
     @Test
@@ -242,5 +263,111 @@ class KeyboardLogicTest {
         assertNull(tap.written("नमस्ते", "हरू"))
         assertNull(tap.written("कनमस्ते ", ""))
         assertNull(tap.written("", ""))
+    }
+
+    @Test
+    fun englishEmojiLooksUpTheWordAtTheCaret() {
+        val dog = EnglishWord("dog", emptyList())
+        assertEquals("dog", NepTypeInputMethodService.emojiWord(TypingLanguage.ENGLISH, false, "", dog))
+        assertNull(NepTypeInputMethodService.emojiWord(TypingLanguage.ENGLISH, false, "", null))
+        assertEquals("कुकुर", NepTypeInputMethodService.emojiWord(TypingLanguage.NEPALI, true, "कुकुर", null))
+        assertNull(NepTypeInputMethodService.emojiWord(TypingLanguage.NEPALI, false, "", dog))
+        assertEquals("नेपाल", NepTypeInputMethodService.emojiWord(TypingLanguage.ALL_NEPALI, true, "नेपाल", null))
+    }
+
+    @Test
+    fun emojiReplacementCanBeUndoneLikeAnEnglishWord() {
+        for ((emoji, typed) in listOf("🐶" to "dog", "🇳🇵" to "nepal")) {
+            val tap = TappedCompletion(emoji, typed)
+            assertEquals("$emoji ", tap.written("$emoji ", ""))
+            assertEquals(emoji, tap.written(emoji, "."))
+            assertNull(tap.written("o$emoji ", ""))
+            // The typed word is kept beside the selected emoji so it can be tapped to come back.
+            val values = Completions.centered(listOf(emoji, typed), emoji)
+            assertEquals(typed, values[0])
+            assertEquals(emoji, values[1])
+            assertEquals(1, KeyboardView.predictionSlot(values.indexOf(emoji), values.size))
+        }
+    }
+
+    @Test
+    fun literalFieldsSuppressEnglishWordsAndEmoji() {
+        val dog = EnglishWord("dog", listOf("doggy"))
+        assertNull(NepTypeInputMethodService.emojiWord(TypingLanguage.ENGLISH, false, "", dog, literal = true))
+        assertNull(NepTypeInputMethodService.emojiWord(TypingLanguage.NEPALI, true, "कुकुर", null, literal = true))
+        assertFalse(NepTypeInputMethodService.tracksEnglishWord(literal = true, composing = false, language = TypingLanguage.ENGLISH, hasSelection = false))
+        assertTrue(NepTypeInputMethodService.tracksEnglishWord(literal = false, composing = false, language = TypingLanguage.ENGLISH, hasSelection = false))
+        assertFalse(NepTypeInputMethodService.tracksEnglishWord(literal = false, composing = true, language = TypingLanguage.ENGLISH, hasSelection = false))
+        assertFalse(NepTypeInputMethodService.tracksEnglishWord(literal = false, composing = false, language = TypingLanguage.NEPALI, hasSelection = false))
+        assertFalse(NepTypeInputMethodService.tracksEnglishWord(literal = false, composing = false, language = TypingLanguage.ENGLISH, hasSelection = true))
+    }
+
+    @Test
+    fun noSuggestionsDisablesEnglishWordsButKeepsEmojiLookup() {
+        val type = InputType.TYPE_CLASS_TEXT
+        val noSuggestions = type or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        assertTrue(NepTypeInputMethodService.suggestionsAllowed(type))
+        assertFalse(NepTypeInputMethodService.suggestionsAllowed(noSuggestions))
+        val dog = EnglishWord("dog", listOf("doggy", "doge", "dogs"))
+        assertEquals(listOf("dog", "doggy", "doge"), NepTypeInputMethodService.englishPageValues(true, dog))
+        assertTrue(NepTypeInputMethodService.englishPageValues(false, dog).isEmpty())
+        assertEquals(emptyList<String>(), NepTypeInputMethodService.englishPageValues(true, EnglishWord("dog", emptyList())))
+        // The caret word is still known for its emoji when the host turns suggestions off.
+        assertEquals("dog", NepTypeInputMethodService.emojiWord(TypingLanguage.ENGLISH, false, "", dog))
+    }
+
+    @Test
+    fun englishEmojiReplacementChecksTheWordAtTheCaretAndSpace() {
+        val dog = EnglishWord("dog", listOf("doggy"))
+        val plain = NepTypeInputMethodService.englishEmojiReplacement(TypingLanguage.ENGLISH, dog, "I love dog", "")
+        assertEquals(EnglishEmojiReplacement("dog", " "), plain)
+        val beforeSpace = NepTypeInputMethodService.englishEmojiReplacement(TypingLanguage.ENGLISH, dog, "I love dog", " next")
+        assertEquals(EnglishEmojiReplacement("dog", ""), beforeSpace)
+        assertEquals(EnglishEmojiReplacement("dog", ""), NepTypeInputMethodService.englishEmojiReplacement(TypingLanguage.ENGLISH, dog, "dog", "\nnext"))
+        assertNull(NepTypeInputMethodService.englishEmojiReplacement(TypingLanguage.ENGLISH, dog, "I love dog", "s next"))
+        assertNull(NepTypeInputMethodService.englishEmojiReplacement(TypingLanguage.ENGLISH, dog, "I love dog", "2 next"))
+        assertNull(NepTypeInputMethodService.englishEmojiReplacement(TypingLanguage.ENGLISH, dog, "I love cat", ""))
+        assertNull(NepTypeInputMethodService.englishEmojiReplacement(TypingLanguage.NEPALI, dog, "I love dog", ""))
+        assertNull(NepTypeInputMethodService.englishEmojiReplacement(TypingLanguage.ENGLISH, null, "I love dog", ""))
+        val tap = TappedCompletion("🐶", plain!!.typed)
+        assertEquals("🐶 ", tap.written("I love 🐶 ", ""))
+        assertEquals("🐶", tap.written("🐶", "."))
+    }
+
+    @Test
+    fun emojiAloneInTheBarUsesTheChipAndHidesSettings() {
+        val emojiOnly = KeyboardView.barControls(modeEnabled = true, hasPredictions = false, hasEmoji = true, hasSpaceIndicator = true)
+        assertFalse(emojiOnly.idle)
+        assertFalse(emojiOnly.controlsVisible)
+        assertTrue(emojiOnly.chipVisible)
+        // Even if Settings' old bounds still overlapped the emoji cell, the tap belongs to the emoji.
+        assertEquals(KeyboardView.BarTarget.EMOJI, KeyboardView.barTarget(
+            controlsVisible = emojiOnly.controlsVisible, settingsHit = true,
+            pasteVisible = false, pasteHit = false,
+            modeVisible = emojiOnly.controlsVisible || emojiOnly.chipVisible, modeHit = false,
+            moreVisible = false, moreHit = false,
+            emojiVisible = true, emojiHit = true,
+            predictionsHit = true,
+        ))
+        val withWords = KeyboardView.barControls(modeEnabled = true, hasPredictions = true, hasEmoji = true, hasSpaceIndicator = true)
+        assertFalse(withWords.idle)
+        assertFalse(withWords.controlsVisible)
+        assertTrue(withWords.chipVisible)
+        val idle = KeyboardView.barControls(modeEnabled = true, hasPredictions = false, hasEmoji = false, hasSpaceIndicator = true)
+        assertTrue(idle.idle)
+        assertTrue(idle.controlsVisible)
+        assertFalse(idle.chipVisible)
+        assertEquals(KeyboardView.BarTarget.SETTINGS, KeyboardView.barTarget(
+            controlsVisible = idle.controlsVisible, settingsHit = true,
+            pasteVisible = false, pasteHit = false,
+            modeVisible = idle.controlsVisible || idle.chipVisible, modeHit = true,
+            moreVisible = false, moreHit = false,
+            emojiVisible = false, emojiHit = false,
+            predictionsHit = true,
+        ))
+        val literal = KeyboardView.barControls(modeEnabled = false, hasPredictions = false, hasEmoji = false, hasSpaceIndicator = true)
+        assertTrue(literal.idle)
+        assertFalse(literal.controlsVisible)
+        assertFalse(literal.chipVisible)
     }
 }

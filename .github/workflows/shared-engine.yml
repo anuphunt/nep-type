@@ -54,6 +54,10 @@ jobs:
               - '!README.md'
               - '!CLAUDE.md'
               - '!CONTRIBUTING.md'
+              - '!AGENTS.md'
+              - '!.claude/**'
+              - '!openspec/**'
+              - '!.github/pull_request_template.md'
               - '!THIRD_PARTY_NOTICES.md'
             native-linux:
               - *unread
@@ -204,6 +208,11 @@ jobs:
       # and every later check in this job uses that build.
       - run: cargo test --locked --profile ci-test --manifest-path engine/Cargo.toml
       - run: cargo build --locked --release --manifest-path engine/Cargo.toml
+      - name: English autocorrect evaluation
+        run: python evaluation/english-autocorrect/verify.py
+        env:
+          NEPTYPE_ENGINE_LIBRARY: '${{ github.workspace }}/${{ matrix.library }}'
+          NEPTYPE_DICTIONARY_DIR: '${{ github.workspace }}/engine/data'
       - run: python shared/tests/abi_smoke.py '${{ matrix.library }}'
       - run: python shared/tests/product_experience.py
         env:

@@ -33,6 +33,7 @@ final class KeyboardSetup {
     private static let surveyKey = "neptype.acquisitionSurvey.shown"
     private static let tipsSeenKey = "neptype.keyboardSetup.tipsSeen"
     private static let tipsOfferedKey = "neptype.keyboardSetup.tipsOffered"
+    private static let settingsTripKey = "neptype.keyboardSetup.settingsTrip"
     private static let falseOnRepairedKey = "neptype.keyboardSetup.falseOnRepaired.v1"
     static let maximumPrompts = 3
     static let maximumResumeOffers = 3
@@ -135,8 +136,8 @@ final class KeyboardSetup {
     var tipsSeen: Bool { defaults.bool(forKey: Self.tipsSeenKey) }
     func markTipsSeen() { defaults.set(true, forKey: Self.tipsSeenKey) }
 
-    /// Someone who left the guide early and turned the keyboard on later gets those
-    /// pages once, by themselves, the next time the app opens.
+    /// For someone who left the guide early and turned the keyboard on later, the guide
+    /// opens once by itself, where setup stands, the next time the app opens.
     func claimTips() -> Bool {
         guard !tipsSeen, !defaults.bool(forKey: Self.tipsOfferedKey), keyboardDetected else { return false }
         defaults.set(true, forKey: Self.tipsOfferedKey)
@@ -160,6 +161,22 @@ final class KeyboardSetup {
 
     /// Whether a keyboard was added since Settings was opened.
     func returnedFromSettings() -> Bool { state != .notOn || keyboardDetected }
+
+    /// The guide's own trip to Settings. iOS ends this app when Allow Full Access is
+    /// changed there, so the trip is kept on the device until its result is known.
+    func startSettingsTrip() {
+        willOpenSettings()
+        defaults.set(true, forKey: Self.settingsTripKey)
+    }
+    func endSettingsTrip() { defaults.removeObject(forKey: Self.settingsTripKey) }
+
+    /// For a fresh launch: whether the app was closed during a trip that turned the
+    /// keyboard on. True once per trip.
+    func claimInterruptedTrip() -> Bool {
+        guard defaults.bool(forKey: Self.settingsTripKey) else { return false }
+        endSettingsTrip()
+        return keyboardDetected
+    }
 
     /// After the second copy, once a day and three times in all.
     func shouldPromptAfterCopy() -> Bool {
@@ -261,6 +278,8 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private let onDismiss: () -> Void
     private(set) var stage: Stage
     private var awaitingReturn = false
+    /// The keyboard was already known to be on when page 1 was shown, so seeing it is no news.
+    private var knownOnAtFirstPage = false
     private var showsLongPath = false
     private var practiceActive = false
     private var practiceSucceeded = false
@@ -274,6 +293,10 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private weak var practiceField: UITextField?
     private weak var practiceHint: UILabel?
     private var footerBottom = NSLayoutConstraint()
+    /// The last view of the page's heading; the free space is shared out after it.
+    private weak var headingEnd: UIView?
+    /// Stretches a page that fits down to the buttons, so it has free space to share.
+    private var fillsPage = NSLayoutConstraint()
 
     /// Starts on `start`, or where this person's setup stands: turning it on,
     /// switching to it, or the pages on how to use it.
@@ -331,6 +354,9 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         scroll.addSubview(content)
         let contentWidth = content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
         footerBottom = footer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -12)
+        fillsPage = content.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor, constant: -16)
+        // Below the labels' own 750, so a page that does not fit scrolls instead of squeezing its text.
+        fillsPage.priority = .init(740)
         let footerWidth = footer.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -40)
         let headerWidth = header.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -20)
         for width in [contentWidth, footerWidth, headerWidth] { width.priority = .init(999) }
@@ -383,6 +409,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         }
     }
     func checkReturn() {
+        setup.endSettingsTrip()
         guard stage.page == 1 else { return }
         let found = setup.returnedFromSettings()
         AppAnalytics.shared.capture(found ? .setupKeyboardSeen : .setupKeyboardNotSeen)
@@ -392,13 +419,13 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     func checkQuietly() {
         // The app may already have marked it on when it came back to the front.
         guard stage.page == 1, setup.keyboardDetected else { return }
-        AppAnalytics.shared.capture(.setupKeyboardSeen)
+        if !knownOnAtFirstPage { AppAnalytics.shared.capture(.setupKeyboardSeen) }
         onChange()
         show(.practice)
     }
 
     private func goToSettings() {
-        setup.willOpenSettings()
+        setup.startSettingsTrip()
         awaitingReturn = true
         openSettings()
     }
@@ -462,6 +489,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private func show(_ next: Stage) {
         if stage == .practice, next != .practice { leavePractice() }
         stage = next
+        if next.page == 1 { knownOnAtFirstPage = setup.state != .notOn }
         for stack in [content, footer] { for item in stack.arrangedSubviews { item.removeFromSuperview() } }
         if next != .practice { view.endEditing(true) }
         switch next {
@@ -474,6 +502,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         case .privacy: showPrivacy()
         case .keyTaps: showKeyTaps()
         }
+        balancePage()
         updateHeader()
         // Page 2 shares the screen with the keyboard, so its link sits close above the keys.
         footerBottom.constant = next == .practice ? -2 : -12
@@ -484,9 +513,39 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private func heading(_ text: String, _ detail: String? = nil, gap: CGFloat = 16) {
         let title = SetupStyle.label(text, .title1, Graphite.ink, weight: .bold)
         title.accessibilityTraits.insert(.header)
+        title.textAlignment = .center
         content.addArrangedSubview(title)
-        if let detail { content.addArrangedSubview(SetupStyle.label(detail, .body)) }
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(gap, after: last) }
+        if let detail {
+            let line = SetupStyle.label(detail, .body)
+            line.textAlignment = .center
+            content.addArrangedSubview(line)
+        }
+        headingEnd = content.arrangedSubviews.last
+        if let headingEnd { content.setCustomSpacing(gap, after: headingEnd) }
+    }
+    /// Puts a third of the free space above the steps or picture and the rest below,
+    /// so a tall phone has no single large gap. Page 2 shares the screen with the
+    /// keyboard and the haptics step fills up with its recording, so both stay at the top.
+    private func balancePage() {
+        let balanced = stage != .practice && stage != .keyTaps
+        fillsPage.isActive = balanced
+        guard balanced, let headingEnd, let index = content.arrangedSubviews.firstIndex(of: headingEnd), let last = content.arrangedSubviews.last else { return }
+        let above = UIView(), below = UIView()
+        content.insertArrangedSubview(above, at: index + 1)
+        content.addArrangedSubview(below)
+        for view in [headingEnd, above, last] { content.setCustomSpacing(0, after: view) }
+        let least = above.heightAnchor.constraint(greaterThanOrEqualToConstant: 24)
+        least.priority = .init(730)
+        // A limit and a wish, not an equality: past 110 an equality stretches the rows instead.
+        let third = above.heightAnchor.constraint(lessThanOrEqualTo: below.heightAnchor, multiplier: 0.5)
+        third.priority = .init(725)
+        let most = above.heightAnchor.constraint(equalToConstant: 110)
+        most.priority = .init(200)
+        NSLayoutConstraint.activate([
+            above.heightAnchor.constraint(greaterThanOrEqualToConstant: 16),
+            above.heightAnchor.constraint(lessThanOrEqualToConstant: 110),
+            least, third, most
+        ])
     }
     private func nextButton() -> UIButton {
         let next = SetupStyle.primary("Next", nil, id: "keyboard-setup-next")
@@ -523,6 +582,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         path.accessibilityIdentifier = "keyboard-setup-long-path"
         path.isHidden = !showsLongPath
         content.addArrangedSubview(path)
+        content.setCustomSpacing(0, after: path) // the link is gone once this shows, so it ends the page
         let help = SetupStyle.link("I can't find it", id: "keyboard-setup-help")
         help.isHidden = showsLongPath
         help.addAction(UIAction { [weak self, weak path, weak help] _ in
@@ -549,8 +609,11 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         check.tintColor = SetupStyle.success
         check.setContentHuggingPriority(.required, for: .horizontal)
         let line = SetupStyle.stack([check, SetupStyle.label("Keyboard is on", .callout, SetupStyle.success)], spacing: 8, axis: .horizontal)
-        content.addArrangedSubview(line)
-        content.setCustomSpacing(16, after: line)
+        let centred = SetupStyle.stack([line])
+        centred.alignment = .center
+        content.addArrangedSubview(centred)
+        if let headingEnd { content.setCustomSpacing(8, after: headingEnd) }
+        headingEnd = centred
     }
 
     /// Leaving practice without Nepali arriving, by any route, counts once.
@@ -687,7 +750,6 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         shield.accessibilityElementsHidden = true
         let promise = SetupStyle.label("Words you type never leave your device.", .title2, Graphite.ink, weight: .semibold)
         promise.textAlignment = .center
-        content.setCustomSpacing(24, after: content.arrangedSubviews[0])
         content.addArrangedSubview(shield)
         content.setCustomSpacing(18, after: shield)
         content.addArrangedSubview(promise)
@@ -727,12 +789,25 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     /// iOS plays haptics from a keyboard only with Full Access, which the person has to
     /// allow in Settings. Typing never needs it, so this step can always be skipped.
     private func showKeyTaps() {
-        heading("Turn on haptic feedback on the keyboard (optional)", "Turn on Allow Full Access to enable haptic feedback.")
-        content.addArrangedSubview(SetupStyle.label("In Settings: Keyboards → Allow Full Access", .headline, Graphite.ink, weight: .semibold))
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
-        content.addArrangedSubview(SetupStyle.label(KeyTapsRow.privacy, .body))
-        if let last = content.arrangedSubviews.last { content.setCustomSpacing(16, after: last) }
-        content.addArrangedSubview(SetupStyle.label("You can turn this on later in NepType's settings.", .body))
+        heading("Haptic feedback", "Optional. Tap Keyboards, turn on Allow Full Access, then tap Allow.")
+        let demo = SettingsRecordingView()
+        demo.accessibilityIdentifier = "keyboard-setup-key-taps-demo"
+        demo.translatesAutoresizingMaskIntoConstraints = false
+        let holder = UIView()
+        holder.addSubview(demo)
+        content.addArrangedSubview(holder)
+        content.setCustomSpacing(16, after: holder)
+        let width = demo.widthAnchor.constraint(equalTo: holder.widthAnchor)
+        width.priority = .defaultHigh
+        // What the words and buttons leave at the normal text size, so nothing scrolls, even on an iPhone SE.
+        let room = demo.heightAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.heightAnchor, constant: -350)
+        room.priority = .init(999)
+        NSLayoutConstraint.activate([
+            demo.topAnchor.constraint(equalTo: holder.topAnchor), demo.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
+            demo.centerXAnchor.constraint(equalTo: holder.centerXAnchor), demo.widthAnchor.constraint(lessThanOrEqualTo: holder.widthAnchor), width,
+            demo.heightAnchor.constraint(greaterThanOrEqualToConstant: 200), room
+        ])
+        content.addArrangedSubview(SetupStyle.label("Words you type never leave your device, even with Full Access on.", .body))
         let open = SetupStyle.primary("Open Settings", nil, id: "keyboard-setup-key-taps-settings")
         let skip = SetupStyle.link("Not now", id: "keyboard-setup-key-taps-skip")
         open.addAction(UIAction { [weak self, weak skip] _ in
@@ -813,7 +888,6 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
 
 /// The haptic feedback switch in the app's settings, with what is still needed for it to work.
 final class KeyTapsRow: UIStackView {
-    static let privacy = "iOS will warn that keyboards with Full Access can send what you type. NepType's keyboard has no internet code, and your typing stays on your phone. It keeps only the words you choose to report, and which days you used it, for the anonymous usage count you can turn off in Help."
     /// iPads have no haptics.
     static var isSupported: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 

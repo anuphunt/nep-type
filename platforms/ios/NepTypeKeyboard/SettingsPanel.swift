@@ -11,6 +11,7 @@ final class SettingsPanel: UIView {
     var onHaptics: (Bool) -> Void = { _ in }
     var onKeyPreview: (Bool) -> Void = { _ in }
     var onNepaliDigits: (Bool) -> Void = { _ in }
+    var onAutoCorrectEnglish: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
     /// "Open Settings" on the Full Access page. The keyboard answers with `settingsDidNotOpen`
     /// when iOS refuses, and the written steps are then the way.
@@ -23,7 +24,10 @@ final class SettingsPanel: UIView {
     private var fullAccess: UIView?
     private var fullAccessSteps: UILabel?
 
-    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, nepaliLayout: NepaliKeyLayout) {
+    static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
+
+    /// `update` is the newer version the app found, if any.
+    init(update: String? = nil, barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, autoCorrectEnglish: Bool = true, nepaliLayout: NepaliKeyLayout = .roman) {
         self.language = language
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -45,11 +49,13 @@ final class SettingsPanel: UIView {
         let content = UIStackView(arrangedSubviews: [label("Typing mode", size: 13, color: KeyboardColors.secondaryText), modePicker()])
         content.axis = .vertical
         content.spacing = 6
+        content.setCustomSpacing(12, after: content.arrangedSubviews[1])
+        content.addArrangedSubview(autoCorrectRow(autoCorrectEnglish))
         // iPads get neither row: iOS plays no keyboard haptics there, and the popup is phone-only.
         if haptics != .unavailable {
-            content.setCustomSpacing(12, after: content.arrangedSubviews[1])
+            content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
             content.addArrangedSubview(hapticsRow(haptics))
-            content.setCustomSpacing(12, after: content.arrangedSubviews[2])
+            content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
             content.addArrangedSubview(previewRow(keyPreview))
         }
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
@@ -57,6 +63,11 @@ final class SettingsPanel: UIView {
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(label("Nepali layout", size: 13, color: KeyboardColors.secondaryText))
         content.addArrangedSubview(layoutPicker(nepaliLayout))
+        if let update {
+            let row = updateRow(update)
+            content.insertArrangedSubview(row, at: 0)
+            content.setCustomSpacing(12, after: row)
+        }
         for view in [title, close] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
         NSLayoutConstraint.activate([
             title.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -110,7 +121,7 @@ final class SettingsPanel: UIView {
 
         var style = UIButton.Configuration.filled()
         style.title = "Settings"
-        style.baseBackgroundColor = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
+        style.baseBackgroundColor = Self.blue
         style.baseForegroundColor = .white
         style.background.cornerRadius = 10
         let open = UIButton(configuration: style)
@@ -191,7 +202,7 @@ final class SettingsPanel: UIView {
         let picker = UISegmentedControl(items: choices.map(\.title))
         picker.accessibilityIdentifier = "keyboard-nepali-layout"
         picker.accessibilityLabel = "Nepali layout"
-        picker.accessibilityHint = "Applies when typing Nepali. Phonetic and Traditional type Nepali letters directly."
+        picker.accessibilityHint = "Applies when typing Nepali. Traditional types Nepali letters directly."
         picker.selectedSegmentIndex = choices.firstIndex(of: layout) ?? 0
         picker.heightAnchor.constraint(equalToConstant: 44).isActive = true
         picker.addAction(UIAction { [weak self, weak picker] _ in
@@ -217,6 +228,27 @@ final class SettingsPanel: UIView {
         }
     }
 
+    /// Says where the update is: iOS lets a keyboard open neither the App Store nor its app.
+    private func updateRow(_ version: String) -> UIView {
+        let glyph = UIImageView(image: UIImage(systemName: "arrow.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20)))
+        glyph.tintColor = Self.blue
+        glyph.setContentHuggingPriority(.required, for: .horizontal)
+        let name = label("New version \(version) available", size: 15, color: KeyboardColors.text)
+        name.font = .systemFont(ofSize: 15, weight: .medium)
+        let words = UIStackView(arrangedSubviews: [name, label("Open the NepType app to update.", size: 13, color: KeyboardColors.secondaryText)])
+        words.axis = .vertical
+        words.spacing = 1
+        let row = UIStackView(arrangedSubviews: [glyph, words])
+        row.alignment = .center
+        row.spacing = 12
+        row.backgroundColor = KeyboardColors.key
+        row.layer.cornerRadius = 10
+        row.isLayoutMarginsRelativeArrangement = true
+        row.directionalLayoutMargins = .init(top: 8, leading: 14, bottom: 8, trailing: 14)
+        row.accessibilityIdentifier = "keyboard-update"
+        return row
+    }
+
     private func hapticsRow(_ haptics: Haptics) -> UIView {
         // Without Full Access the switch stays off and explains what turns haptics on.
         toggleRow("Haptic feedback", isOn: haptics == .on, identifier: "keyboard-haptics") { [weak self] on, toggle in
@@ -229,6 +261,13 @@ final class SettingsPanel: UIView {
     private func previewRow(_ preview: Bool) -> UIView {
         toggleRow("Key preview", isOn: preview, identifier: "keyboard-key-preview") { [weak self] on, _ in
             self?.onKeyPreview(on)
+        }
+    }
+
+    /// Applies to English and Nepali + EN; off by default for new and existing installs.
+    private func autoCorrectRow(_ on: Bool) -> UIView {
+        toggleRow("Auto-correct English", isOn: on, identifier: "keyboard-auto-correct-english") { [weak self] on, _ in
+            self?.onAutoCorrectEnglish(on)
         }
     }
 

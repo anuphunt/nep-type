@@ -1,4 +1,5 @@
 #include "windows_support.h"
+#include "profile_icon.h"
 #include "keyboard_payload.h"
 #include "setup_transaction.h"
 #include <shlobj.h>
@@ -315,6 +316,7 @@ public:
             HKEY key=nullptr; require(RegOpenKeyExW(HKEY_LOCAL_MACHINE,registration_key,0,KEY_SET_VALUE|KEY_WOW64_64KEY,&key)==ERROR_SUCCESS,"Keyboard registration is not writable");
             const auto error=RegSetValueExW(key,nullptr,0,REG_SZ,reinterpret_cast<const BYTE*>(path.c_str()),static_cast<DWORD>((path.size()+1)*sizeof(wchar_t)));
             RegCloseKey(key); require(error==ERROR_SUCCESS,"Keyboard registration switch failed");
+            check(update_language_profile_icon(path),"Keyboard input icon metadata update failed");
         } else check(library.entry("DllRegisterServer")(),"Keyboard registration failed");
         register_x86(path);
     }

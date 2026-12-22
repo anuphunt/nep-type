@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {siteConfig} from '../site-config.mjs';
 import {examples} from '../typing-guide.mjs';
-import {loadArticles} from '../article-content.mjs';
+import {loadArticles, articleLocales} from '../article-content.mjs';
 import initRust, {query} from '../engine-build/neptype_engine.js';
 await initRust({module_or_path:await readFile(new URL('../engine-build/neptype_engine_bg.wasm',import.meta.url))});
 
@@ -34,7 +34,9 @@ test('production pages expose unique crawlable content, correct locales and vali
   build('production');
   const sitemap = await read('sitemap.xml');
   const urls = matches(sitemap, /<loc>(.*?)<\/loc>/g).map(match => match[1]);
-  assert.equal(urls.length, 24 + 2 * (await loadArticles()).length);
+  const articles = await loadArticles();
+  const englishOnly = new Set(articles.filter(article => article.englishOnly).map(article => `/articles/${article.slug}/`));
+  assert.equal(urls.length, 24 + articles.flatMap(articleLocales).length);
   assert.equal(new Set(urls).size, urls.length);
   const titles = new Set(), descriptions = new Set(), documents = new Map();
   for (const url of urls) {
@@ -53,7 +55,8 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(!descriptions.has(description), `duplicate description: ${description}`); descriptions.add(description);
     assert.match(html, new RegExp(`rel="canonical" href="https://neptype.com${pathname}"`));
     const slug = pathname.replace(/^\/ne\//, '/');
-    for (const [language, target] of [['en', slug], ['ne', '/ne' + (slug === '/' ? '/' : slug)], ['x-default', slug]]) {
+    if (englishOnly.has(slug)) assert.ok(!ne && !html.includes('hreflang="ne" href="https://neptype.com') && !documents.has('/ne'+slug), `${pathname}: no Nepali page yet`);
+    for (const [language, target] of [['en', slug], ...(englishOnly.has(slug) ? [] : [['ne', '/ne' + (slug === '/' ? '/' : slug)]]), ['x-default', slug]]) {
       assert.ok(html.includes(`hreflang="${language}" href="https://neptype.com${target}"`), `${pathname}: ${language}`);
     }
     assert.equal(graph(html).filter(entity => entity['@type'] === 'WebSite').length, 1);

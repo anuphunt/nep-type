@@ -4,13 +4,19 @@ import XCTest
 final class PendingLettersTests: XCTestCase {
     private func typed(_ text: String) -> InputSession { var session = InputSession(); _ = session.append(text); return session }
     private func run(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+    /// Waits as long as a busy test machine needs, then a moment more to catch a second call.
+    private func wait(until done: () -> Bool) {
+        let limit = Date().addingTimeInterval(30)
+        while !done(), Date() < limit { run(0.01) }
+        run(0.1)
+    }
 
     func testFastLettersEndAsTheSameWord() {
         let pending = PendingLetters(); pending.delay = 0.05
         var shown = 0; pending.ready = { shown += 1 }
         for letter in "namaste" { pending.add(String(letter), to: InputSession()) }
         XCTAssertEqual(pending.letters, "namaste")
-        run(0.4)
+        wait { shown > 0 }
         XCTAssertEqual(shown, 1)
         XCTAssertEqual(pending.finish(InputSession()).candidates, typed("namaste").candidates)
         XCTAssertTrue(pending.isEmpty)
@@ -30,7 +36,7 @@ final class PendingLettersTests: XCTestCase {
         pending.add("n", to: InputSession()); pending.add("a", to: InputSession())
         let first = pending.finish(InputSession())
         pending.add("n", to: first)
-        run(0.3)
+        wait { shown > 0 }
         XCTAssertEqual(shown, 1)
         XCTAssertEqual(pending.finish(first).roman, "nan")
     }
