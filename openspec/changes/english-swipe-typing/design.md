@@ -6,17 +6,19 @@ See `proposal.md` for motivation and `specs/phone-swipe-typing/spec.md` for the 
 
 The repository keeps every production language decision in the shared Rust engine (`engine/`). iOS (`platforms/ios/NepTypeKeyboard`) and Android (`platforms/android/.../ime`) own UI, touch handling, editor ownership and secure-field policy. The existing English vocabulary is `engine/data/english-suggestions.tsv` (about 40,800 spellings with frequency scores) and is already part of the engine build. The engine is also compiled to WebAssembly for the website, so a pure-Rust decoder without native ML runtimes fits the build constraints.
 
-The Android `KeyboardView`/`KeyLayout` and iOS `KeyboardViewController`/`KeyLayout` also render tablet/iPad layouts. This design applies swipe to those same full-letter layouts using their actual key frames; no separate tablet/iPad gate is introduced.
+Current main also has English autocorrect (#290): in English mode (when Auto-correct English is on and the field allows suggestions) typed letters are kept in a pre-commit composing word (`englishComposition`) until a boundary or choice; a safe correction is highlighted in the bar and applied on Space/Return/closing punctuation, with a restore chip for the corrected word. The design below explicitly integrates with that state rather than ignoring it.
+
+The Android `KeyboardView`/`KeyLayout` and iOS `KeyboardViewController`/`KeyLayout` also render tablet/iPad layouts. Swipe applies to those same full-letter layouts using their actual key frames; no separate tablet/iPad gate is introduced.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
 - Offline, deterministic English glide decoding shared by Android and iPhone/iPad keyboards.
-- Gesture capture and trail rendering that stay native and keep the existing tap/slide behavior intact.
+- Gesture capture and trail rendering that stay native, preserve non-English/literal behavior, and replace English slide-to-key predictably.
 - No new data files, dictionary pack changes, model downloads, network access or dependencies.
-- Safe asynchronous result application, cancellation/error handling and a fast first swipe through layout pre-warming.
-- A decoder contract that can be replaced later (for example by a small neural decoder or a Roman-Nepali vocabulary) without rewriting the native UI.
+- Safe asynchronous result application, cancellation/error handling, autocorrect composition interaction and a fast first swipe through layout pre-warming.
+- A local Swipe typing on/off switch, a committed accuracy check with a floor, and a decoder contract that can be replaced later without rewriting native UI.
 
 **Non-Goals:**
 
@@ -39,7 +41,7 @@ Alternatives considered:
 - **IndicSwipe-v2:** MIT project with Nepali/romanized support, but Android-oriented ONNX + KenLM runtime and its model/data terms need separate review; a later research path, not this engine contract.
 - **AnySoftKeyboard-style simple template matcher:** same family, but our implementation is independent Rust code and stays inside the shared engine.
 
-No third-party source code is copied. The evaluation used a local sample of the MIT-licensed FUTO swipe corpus; no corpus is committed or shipped.
+No third-party source code is copied. The evaluation used a local sample of the MIT-licensed FUTO swipe corpus for tuning; no corpus is committed or shipped.
 
 ### Engine contract and data model
 
@@ -52,32 +54,58 @@ Add JSON operations `swipe` and `swipeWarm` in `engine/src/lib.rs`.
 - Case transformation uses the existing `english::written` helper for the three request values: `lower` keeps stored proper-name capitalization (`iPhone`, `Nepal`); `title` capitalizes the first letter unless the form already has its own capitals; `upper` uppercases all letters. Contractions keep their apostrophe form. One-shot Shift resets after a swipe or alternative replacement; Caps Lock remains active.
 - No ABI version change is needed because the JSON query endpoint already exists on every frontend; Swift/Kotlin add thin value adapters only. Adapter/FFI failures are caught on the background thread and treated as an empty result, never as an insertion or crash.
 
-### Native gesture capture, multi-touch and trail
+### Settings off switch
 
-Both keyboards use the same gesture rule: start tracking only on a character key when English mode is active, the field is not literal/protected and there is no active composition/selection. Track raw points for decoding (iOS coalesced touches, Android historical samples) and keep a separate smoothed visual path.
+Add a local **Swipe typing** switch (on by default) to the existing keyboard settings panels on Android and iOS, stored with the keyboard's other local settings (never synced or sent). When off:
 
-- Swipe starts after a path-length threshold `max(40 dp, 1.4 * key width)`. Below it the existing tap/slide-to-key behavior applies. This deliberately means immediately adjacent same-row two-letter words such as `we` or `as` remain slide-to-key and are typed by tapping; this limitation is explicit and tested rather than weakening slide-to-neighbor correction.
+- `swipeEligible` is false, no trail is drawn, no layout is warmed, no glide starts and no swipe decoder call is made.
+- English mode keeps its existing tap and slide-to-key behavior; turning it off clears any active trail/state and invalidates pending swipe requests.
+- Turning it on warms the layout when the letter layout is available; no restart is required.
+
+### Native gesture capture, slide-to-key replacement, multi-touch and trail
+
+Both keyboards use the same gesture rule: start tracking only on a character key when Swipe typing is on, English mode is active, the field is not literal/protected, there is no active composition/selection, and no held-key menu is open. Track raw points for decoding (iOS coalesced touches, Android historical samples) and keep a separate smoothed visual path.
+
+- Swipe starts after a path-length threshold `max(40 dp, 1.4 * key width)`. The existing slide-to-key gesture only switches keys once the finger is more than 64 dp/pt outside the pressed key. Because the glide threshold is lower, **English mode replaces slide-to-key**: a drag past the glide threshold starts a glide, while a shorter drag (including `w` to adjacent `e`) stays on the originally pressed key and types it on release. Same-row adjacent two-letter words (`we`, `as`) are typed by tapping; this limitation is explicit and tested. In Nepali modes and literal fields, where swipe is off, the existing 64 dp/pt slide-to-key behavior remains unchanged.
+- An open held-key menu owns the touch: moving selects menu items and MUST NOT start a glide. Opening the menu cancels any not-yet-started glide trace.
 - Once the threshold is crossed, the pressed key's highlight, popup and any held-key timer/menu are cancelled. Lifting a glide MUST NOT dispatch `onKey` or the key's touch-up action; only the decoded word may be inserted.
 - An active glide owns its touch and is exempt from the existing fast-typing preemption loop. Additional touches on the key grid from another finger are ignored: they neither start another swipe nor preempt/finish/type into the active glide. Delete, Space hold and suggestion paging keep their existing behavior when no glide is active; controls outside the key grid cannot alter the active glide's word.
-- `ACTION_CANCEL`, `touchesCancelled`, `cancelTouches`, input-view finish/hide, focus loss and opening emoji/settings/candidate panels discard the active glide without decoding or inserting text and clear the trail/state.
-- Hide the key popup and cancel held-key menus when the swipe begins.
+- `ACTION_CANCEL`, `touchesCancelled`, `cancelTouches`, input-view finish/hide, focus loss and opening emoji/settings/candidate panels discard the active glide without decoding or inserting text and clear the trail/state, leaving typed composition/restore state untouched.
 - Draw the trail with quadratic Bézier curves through segment midpoints. Visual points are lightly smoothed (0.55 follow factor) and timed. Each point fades by age over ~650 ms and is dropped after that; the recent tip is ~92% opaque. After lift the trail fades over ~160 ms. Stroke width is 5.5 dp/pt. The engine receives the raw path, not the smoothed visual points.
-- If decoding returns an empty candidate list or fails, the keyboard inserts nothing, leaves existing text and suggestions unchanged and clears the trail/pending state.
+- If decoding returns an empty candidate list or fails, the keyboard inserts nothing, leaves existing text, suggestions, composition and restore state unchanged and clears the trail/pending state.
+
+### Integration with English autocorrect (#290)
+
+English autocorrect keeps typed English words in pre-commit composing text until a boundary/choice, shows a pending correction in the bar, and offers a restore chip after a boundary correction. Swipe integrates as follows:
+
+- **Starting a glide while a typed English word is composing:** allowed. Decoding still runs off-main while the typed word remains composing. On a successful, guard-passing swipe result, the keyboard first commits that typed word **as typed** plus one space using the existing safe English composition commit path (Android `commitEnglishBoundary`/ownership check; iOS `commitEnglishComposition`/mark-state check), discarding its pending automatic correction and offering no restore chip; it then inserts the swiped word plus one space. If the swipe is cancelled, empty, fails or is stale, the typed composition, pending correction and restore chip are left untouched.
+- **Swiped words are never auto-corrected and never get the restore chip:** the decoder returns already-ranked words and alternatives are the correction UI. No second autocorrect pass runs on a swiped word or a tapped alternative.
+- **Restore chip active before a swipe:** a successful swipe result dismisses the restore offer while keeping the corrected word, then inserts the swiped word and shows its alternatives. A cancelled/failed swipe leaves the restore chip as it was.
+- **Bar precedence:** while a swipe result is active, the swiped word + alternatives own the suggestion bar and hide the English typed/pending/restore state. Since a successful swipe first commits any typed composition and dismisses any restore chip, those states do not overlap with the swipe bar. After the swipe state clears (typing/Space/Return/Delete/selection/mode change), normal English autocorrect/suggestion bar state resumes.
+- Swipe eligibility allows starting over a typed English composition as above, but rejects literal/protected fields, selection, held-key menus and Nepali composition. The typed composition commit happens only when a result is actually applied, never on touch-down.
 
 ### Pre-warming, async decoding and ownership guards
 
-- When the letter layout is laid out, both frontends build the letter-key frames and call `swipeWarm` on a background queue/executor, once per distinct geometry. Warm layout index creation measured ~16–21 ms on the tested devices/emulator; warm decodes are ~1–2 ms. `ready: false` is ignored safely and retried if the geometry changes.
-- On lift, capture a generation/request id, field/document identity and context snapshot, then decode on a background serial queue/executor. On the main thread, apply only if the generation still matches, the same field/document and caret context are active, no selection/composition exists, the mode is still English and the field is not literal.
-- Android has no document UUID; it guards with `inputGeneration`, selection/literal/mode checks and a request counter invalidated on every new glide start/completion and every key, Space, Return, Delete, delete-swipe, cursor drag, paste, suggestion/emoji choice, caret/selection change, mode switch and input lifecycle change. It does not compare before/after text snapshots, because browser search/address fields may rewrite after-caret or autocomplete state during the background decode; request invalidation is the authority. iOS guards with the editor identity, `documentIdentifier`, before/after context, composition/selection/literal/mode checks, `swipeRequest` invalidated by the same set of actions plus host selection/text callbacks, and test editor hooks. Fail closed on any mismatch or unavailable identity.
+- When the letter layout is laid out and Swipe typing is on, both frontends build the letter-key frames and call `swipeWarm` on a background queue/executor, once per distinct geometry. Warm layout index creation measured ~16–21 ms on the tested devices/emulator; warm decodes are ~1–2 ms. `ready: false` is ignored safely and retried if the geometry changes.
+- On lift, capture a generation/request id, field/document identity and current context, then decode on a background serial queue/executor. On the main thread, apply only if the generation still matches, the same field/document and caret context are active, no selection/composition exists (or the typed English composition state is still exactly what was captured), the mode is still English, Swipe typing is still on and the field is not literal.
+- Android has no document UUID; it guards with `inputGeneration`, selection/literal/mode/setting checks and a request counter invalidated on every new glide start/completion and every key, Space, Return, Delete, delete-swipe, cursor drag, paste, suggestion/emoji choice, caret/selection change, mode switch, setting change and input lifecycle change. It does not compare before/after text snapshots, because browser search/address fields may rewrite after-caret or autocomplete state during the background decode; request invalidation is the authority. iOS guards with the editor identity, `documentIdentifier`, before/after context, composition/selection/literal/mode/setting checks, `swipeRequest` invalidated by the same set of actions plus host selection/text callbacks, and test editor hooks. Fail closed on any mismatch or unavailable identity.
 
 ### Insertion, automatic space, alternatives and paging
 
-- Insert `best + " "` as one edit: one `insertText` on iOS and one `beginBatchEdit`/`commitText`/`endBatchEdit` on Android. This mirrors the proxy behavior already required for Nepali word+space commits.
+- Insert `best + " "` as one edit: one `insertText` on iOS and one `beginBatchEdit`/`commitText`/`endBatchEdit` on Android. When a typed English composition must be committed first, commit the typed word + space via its safe path, then insert the swiped word + space; do not leave a partial mark if either ownership check fails.
 - Set the existing `automaticSpace` state on insertion and on alternative replacement, and keep it until the normal punctuation handler consumes it. Thus `swipe world` then `.` and `swipe world` → tap alternative → `.` both remove the inserted space before writing the mark.
 - Store the swiped word and alternatives with the field identity; validate that the text before the caret still ends in `word + " "` before showing or replacing alternatives. A swipe-specific page model anchors `word` first and pages the alternatives in pairs, then centers `word` with `Completions.centered`; the all-suggestions panel lists `[word] + alternatives`. Replacing an alternative deletes the word and its space and inserts the replacement plus one space; the previous word joins the alternatives so it stays one tap away. Tapping the selected word is a no-op.
 - iOS replacement MUST reuse the existing `removeText` settling/ownership path and `replacingWord` serialization (the same path as English suggestion replacement), not a naive delete+insert. Android must re-check field/connection/generation, context and selection immediately before its batch replacement edit. A field/caret change during replacement abandons it without touching unrelated text.
-- Clear swipe state on typing, Space, Return, Delete, mode/language changes, input lifecycle, selection/caret movement, cancellation and stale context.
+- Clear swipe state on typing, Space, Return, Delete, mode/language changes, input lifecycle, selection/caret movement, cancellation, setting off and stale context.
 - The visual trail is excluded from accessibility; candidates use the existing suggestion bar/panel accessibility labels, selected state and actions.
+
+### Committed accuracy check
+
+Add a committed, project-authored accuracy check under `evaluation/english-swipe/` so CI and contributors can measure regressions without the local FUTO corpus:
+
+- A deterministic script/fixture generates a fixed sample of at least 300 English words from the existing vocabulary and active QWERTY geometry, with clean and seeded-perturbed swipe paths (project-authored synthetic traces; no third-party data).
+- The checker runs the engine swipe decoder over the sample and enforces a committed floor: **top-1 ≥ 75% and top-3 ≥ 85%** on the committed perturbed sample, plus clean-path sanity checks for known words (`hello`, `world`, `computer`, doubled letters, contractions). The floor is recorded in the evaluation baseline and may only be raised for an intended improvement; it is wired into the local/CI verification path.
+- The local FUTO sample replay remains a non-committed tuning aid; the implementation PR reports both the committed check and the local replay numbers separately.
 
 ### Performance and instrumentation
 
@@ -93,18 +121,19 @@ Timing instrumentation logs only duration and success/readiness (never typed tex
 
 ## Risks / Trade-offs
 
-- **Accuracy below stock neural keyboards** (~70% top-1 on the local sample vs stock ~90%+): mitigate with ranked alternatives, paging, and a swappable decoder contract; evaluate a compact neural model later if the product needs it.
-- **Android field ownership is coarse** (no document UUID): mitigate with generation, context snapshots, selection/literal checks and request invalidation on every edit/caret path; accept that pathological same-context switches are unverifiable, consistent with existing keyboard guards.
-- **Same-row adjacent two-letter words** cannot be swiped without weakening slide-to-key correction: documented limitation, typed by tapping, and tested.
+- **Accuracy below stock neural keyboards** (~70% top-1 on the local sample vs stock ~90%+): mitigate with ranked alternatives, paging, the committed accuracy floor, and a swappable decoder contract; evaluate a compact neural model later if the product needs it.
+- **Android field ownership is coarse** (no document UUID): mitigate with generation, selection/literal/setting checks and request invalidation on every edit/caret path; accept that pathological same-context switches are unverifiable, consistent with existing keyboard guards.
+- **Same-row adjacent two-letter words** cannot be swiped without weakening slide-to-key correction: documented limitation, typed by tapping, and tested. English slide-to-key is intentionally replaced by swipe; non-English/literal slide-to-key remains.
+- **Autocorrect composition overlap** could lose text or create a stale restore chip: mitigate by committing typed composition as typed + space only on a successful guarded swipe, never auto-correcting swiped words, and clearing/restoring state on cancel/failure.
 - **First-swipe hitch on low-end devices:** pre-warm on layout; measure on a low-end device and move any remaining work fully off main.
-- **iOS keyboard extension memory:** avoid precomputed word templates and keep the index to a few MB; measure extension memory on device.
+- **iOS keyboard extension memory:** avoid precomputed word templates and keep the index to a few MB; add an explicit memory measurement task on device/simulator before release.
 - **Jank from per-move trail redraw/path rebuild:** use a short time window of points, smooth curves and avoid engine calls until lift; tune if device timing shows issues.
 - **Injected-touch tests do not prove real keyboard-extension or third-party-host behavior:** keep SimulatorHost and emulator checks plus real-device manual tasks in the PR.
 - **No new third-party data/licence risk:** reuse the existing vocabulary; do not ship the FUTO evaluation sample or its name/licence implications.
 
 ## Migration Plan
 
-No data migration. The change is additive and English-only; removing the swipe adapter/engine operations restores the previous keyboard behavior. Existing tap conversion and dictionary fingerprint stay unchanged.
+No data migration. The change is additive, English-only and switchable off; removing the swipe adapter/engine operations or turning the switch off restores the previous keyboard behavior. Existing tap conversion, autocorrect and dictionary fingerprint stay unchanged.
 
 ## Open Questions
 
