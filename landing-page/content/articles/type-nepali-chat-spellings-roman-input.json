@@ -3,14 +3,14 @@
   "topicId": "nepali-chat-spellings",
   "status": "published",
   "published": "2026-12-08",
-  "primaryQuery": "type Nepali with chat spellings like xa for छ",
+  "primaryQuery": "xa in nepali",
   "searchIntent": "Type Nepali the way it is written in chat (x for छ, tmi for तिमी, v for भ) and know which shortcuts the pad reads correctly and which need a fuller spelling or a suggestion pick before the message is sent.",
   "originalValue": "Current-engine results for chat Roman Nepali after the December 7 engine change (origin/main 2b4dd4e): x before a vowel at a word start or after a consonant gives छ (k xa?, xaina, xito, aauxu, hunuhunxa) while x between vowels does not (taxi, ट्याक्सी in All Nepali); tmi, tmro and tmle are known but hjr gives ह्ज्र; v gives भ in known or common words (vai, vayo, vok) and वेतौला elsewhere, with the bh repairs; jam stays English in Nepali + EN (repair: pick जाम or type jaam); garxas loses its final ् (repair: pick गर्छस् or type garchhas); khayau and khaayau both give खायौ (khayau gave खयौ before the हामी/तिमी verb change). Every example and repair was typed key by key in the built pad in both locales with Copy and clipboard readback, and the two picks were made in the suggestion bar. No autocorrect, chat-app integration or complete shorthand coverage is claimed.",
   "overlapReview": "No published page covers chat spellings. The Romanized-keyboard article compares a fixed layout with phonetic typing; the mixed-language article covers English words and names staying Roman (mummy is mentioned here only for its mode difference and linked there); the aa article covers आ length (khaayau is linked there, not explained again); the practice article uses full spellings (chha, bhayo). The full stop article owns ।. The typing guide's homepage examples also use chha. This page is limited to chat shorthand: x for छ, dropped vowels (tmi, hjr) and v for भ, plus the repairs for results that come out wrong. The held nepali-whatsapp-web topic (line breaks) stays separate.",
   "keywordEvidence": {
     "measured": true,
     "researchFile": "research/2026-12-02-keywords.json",
-    "note": "Related terms only. The December 2 Keyword Planner refresh (Google, Nepal, English, November 2025–October 2026, 393 ideas; raw export evidence/seo/2026-12-02/keyword-planner-nepal-2026-12-02.txt) displays 10 – 100 average monthly searches for 'nepali typing in messenger' and 10 – 100 for 'nepali type for facebook' (not summed; Ads competition is not organic difficulty). They show people typing Nepali for chat apps, not demand for the exact primary query, which is unmeasured. Search Console (Nov 9–Dec 6, 81 query rows) has no chat or x/छ query. The main evidence is a sourced reader report: GitHub issue #9 (an outside user, 2026-12-07) shows a screenshot of chat input such as k xa, xas, vai, kay ha, tmle and vidhalaya coming out wrong before the December 7 engine change. Sparse demand; labelled as such."
+    "note": "Related terms only. The December 2 Keyword Planner refresh (Google, Nepal, English, November 2025–October 2026, 393 ideas; raw export evidence/seo/2026-12-02/keyword-planner-nepal-2026-12-02.txt) displays 10 – 100 average monthly searches for 'nepali typing in messenger' and 10 – 100 for 'nepali type for facebook' (not summed; Ads competition is not organic difficulty). They show people typing Nepali for chat apps, not demand for the exact primary query, which is unmeasured. Search Console (Nov 9–Dec 6, 81 query rows) has no chat or x/छ query. The main evidence is a sourced reader report: GitHub issue #9 (an outside user, 2026-12-07) shows a screenshot of chat input such as k xa, xas, vai, kay ha, tmle and vidhalaya coming out wrong before the December 7 engine change. Sparse demand; labelled as such. Revision 2026-12-22: Search Console (Google Web, Nov 23–Dec 20) now shows 'xa in nepali' 17 impressions at 8.4 and 'xaina in nepali' 9 at 9.7 for this page, 0 clicks; sparse. primaryQuery changed to 'xa in nepali', a measured query row (no Keyword Planner volume)."
   },
   "research": [
     {
@@ -32,6 +32,11 @@
       "url": "https://neptype.com/",
       "checked": "2026-12-08",
       "note": "Shared Rust/Wasm engine from origin/main 2b4dd4e (dictionary id 77fb2c90…, local wasm sha256 81f54de3…) verifies every displayed pair and every result quoted in prose (27 render checks and 2 candidate checks). The built pad was driven in Chrome in both locales: every mode-0 check typed key by key, output read, Copy clicked and the clipboard read back; in the suggestion bar, jam (in la jam.) offered जाम and picking it gave ल जाम।, and garxas (in k garxas?) offered गर्छस् and picking it gave के गर्छस्?. Probe results not used: kay ha → के ha; khaish/khayesh garbled; janxe → जान्छ; pathau → पठाउ; vetaula suggestions include भेटौला but not भेटौँला."
+    },
+    {
+      "url": "https://search.google.com/search-console (property neptype.com, Google Web, Nov 23–Dec 20, 2026)",
+      "checked": "2026-12-22",
+      "note": "Owner's Search Console, read by the daily SEO review on 2026-12-22 (evidence/seo/2026-12-22/search-console.json). Page 63 impressions at average position 7.9, 0 clicks. Query rows 'xa in nepali' 17 at 8.4 and 'xaina in nepali' 9 at 9.7, 0 clicks; earlier daily reviews attribute 'xa in nepali' to this page. Sparse. These queries ask what xa and xaina are in Nepali script, which the page answered only in passing; the revision adds the full set of छ forms. Average position is an aggregate, not a fixed rank."
     }
   ],
   "exampleContexts": [
@@ -48,7 +53,14 @@
     "see you again",
     "let's go out",
     "asking what someone is doing",
-    "asking whether someone has eaten"
+    "asking whether someone has eaten",
+    "being at home",
+    "family at the market",
+    "sister in the kitchen",
+    "asking where a close friend is",
+    "at school",
+    "no tea at the shop",
+    "family not home today"
   ],
   "checks": [
     {
@@ -284,16 +296,169 @@
       "includes": [
         "गर्छस्"
       ]
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ma ghar ma xu.",
+        "mode": 0
+      },
+      "expectedText": "म घर मा छु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "uniharu bajar ma xan.",
+        "mode": 0
+      },
+      "expectedText": "उनीहरू बजार मा छन्।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "didi kitchen ma xin.",
+        "mode": 0
+      },
+      "expectedText": "दिदी kitchen मा छिन्।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ta kaha xas?",
+        "mode": 0
+      },
+      "expectedText": "त कहाँ छस्?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami school ma xau.",
+        "mode": 0
+      },
+      "expectedText": "हामी school मा छौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pasal ma chiya xaina.",
+        "mode": 0
+      },
+      "expectedText": "पसल मा चिया छैन।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "uniharu aaja ghar ma xainan.",
+        "mode": 0
+      },
+      "expectedText": "उनीहरू आज घर मा छैनन्।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xu",
+        "mode": 0
+      },
+      "expectedText": "छु"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xau",
+        "mode": 0
+      },
+      "expectedText": "छौ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xa",
+        "mode": 0
+      },
+      "expectedText": "छ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xan",
+        "mode": 0
+      },
+      "expectedText": "छन्"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xin",
+        "mode": 0
+      },
+      "expectedText": "छिन्"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xas",
+        "mode": 0
+      },
+      "expectedText": "छस्"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xaina",
+        "mode": 0
+      },
+      "expectedText": "छैन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xainau",
+        "mode": 0
+      },
+      "expectedText": "छैनौ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xainan",
+        "mode": 0
+      },
+      "expectedText": "छैनन्"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "xito",
+        "mode": 0
+      },
+      "expectedText": "छिटो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami school ma xau.",
+        "mode": 2
+      },
+      "expectedText": "हामी स्कुल मा छौँ।"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "xau"
+      },
+      "includes": [
+        "छौँ"
+      ]
     }
   ],
   "en": {
-    "title": "Chat-style Roman Nepali: x for छ, tmi and vai | NepType",
-    "heading": "Type Nepali the way you chat: xa, tmi and vai in Roman input",
-    "description": "Writing a Nepali message for Messenger or Facebook in Roman letters? NepType reads chat spellings such as k xa, tmi kaha xau and vai ghar aayo. Some shortcuts (hjr, vetaula, jam) need a fuller spelling or a suggestion pick.",
+    "title": "xa and xaina in Nepali (छ, छैन): chat-style Roman typing | NepType",
+    "heading": "Type Nepali the way you chat: xa, xaina, tmi and vai",
+    "description": "xa in Nepali is छ and xaina is छैन. Writing a message for Messenger or Facebook in Roman letters? NepType reads chat spellings such as k xa, tmi kaha xau and vai ghar aayo. A few (hjr, vetaula, jam) need a fuller spelling or a suggestion pick.",
     "sections": [
       [
         "Type x for छ",
-        "When you type a Nepali message for Messenger, Facebook or another chat in Roman letters, छ is often written as x: xa, xaina, xito. NepType reads x as छ when a vowel follows it at the start of a word or after a consonant. k xa? gives के छ? and malai thaha xaina. gives मलाई थाहा छैन।. The longer spelling works too: k chha? also gives के छ?. An x between two vowels keeps its English sound. taxi ma aaudai xu. gave taxi मा आउँदै छु। in Nepali + EN and ट्याक्सी मा आउँदै छु। in All Nepali.",
+        "When you type a Nepali message for Messenger, Facebook or another chat in Roman letters, छ is often written as x: xa for छ, xaina for छैन, xito for छिटो. NepType reads x as छ when a vowel follows it at the start of a word or after a consonant. k xa? gives के छ? and malai thaha xaina. gives मलाई थाहा छैन।. The longer spelling works too: k chha? also gives के छ?. An x between two vowels keeps its English sound. taxi ma aaudai xu. gave taxi मा आउँदै छु। in Nepali + EN and ट्याक्सी मा आउँदै छु। in All Nepali.",
         {
           "examples": [
             [
@@ -325,6 +490,48 @@
             [
               "How the full stop becomes ।",
               "/articles/nepali-full-stop-numbers-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "xa, xaina and the other forms of छ",
+        "xa in Nepali script is छ, the word for \"is\". The form changes with the subject, and chat spelling keeps the x in each one: xu gives छु (म), xau gives छौ (तिमी), xa gives छ (ऊ, यो), xan gives छन् (उनीहरू), xin gives छिन् (उनी, for a woman) and xas gives छस् (त). For \"is not\", type xaina for छैन, xainau for छैनौ and xainan for छैनन्. ma ghar ma xu. gives म घर मा छु। and uniharu bajar ma xan. gives उनीहरू बजार मा छन्।. After हामी the pad writes छौँ with the chandrabindu: hami school ma xau. gives हामी school मा छौँ। in Nepali + EN and हामी स्कुल मा छौँ। in All Nepali. Typed on its own, xau gives छौ, the form used with तिमी. If you need छौँ somewhere else, pick it from the suggestions for xau.",
+        {
+          "examples": [
+            [
+              "ma ghar ma xu.",
+              "म घर मा छु।"
+            ],
+            [
+              "uniharu bajar ma xan.",
+              "उनीहरू बजार मा छन्।"
+            ],
+            [
+              "didi kitchen ma xin.",
+              "दिदी kitchen मा छिन्।"
+            ],
+            [
+              "ta kaha xas?",
+              "त कहाँ छस्?"
+            ],
+            [
+              "hami school ma xau.",
+              "हामी school मा छौँ।"
+            ],
+            [
+              "pasal ma chiya xaina.",
+              "पसल मा चिया छैन।"
+            ],
+            [
+              "uniharu aaja ghar ma xainan.",
+              "उनीहरू आज घर मा छैनन्।"
+            ]
+          ],
+          "links": [
+            [
+              "Chandrabindu words and how to type them",
+              "/articles/type-nepali-chandrabindu-roman-input/"
             ]
           ]
         }
@@ -454,13 +661,13 @@
     ]
   },
   "ne": {
-    "title": "च्याटमा लेखेजस्तै रोमन नेपाली: छ का लागि x, tmi र vai | NepType",
-    "heading": "च्याटमा लेखेजस्तै नेपाली टाइप गर्नुहोस्: xa, tmi र vai",
-    "description": "Messenger वा Facebook का लागि रोमनमा नेपाली सन्देश लेख्दै हुनुहुन्छ? NepType ले k xa, tmi kaha xau र vai ghar aayo जस्ता च्याट हिज्जे पढ्छ। hjr, vetaula र jam जस्ता केही छोटो रूप भने पूरा लेख्नुपर्छ वा सुझावबाट छान्नुपर्छ।",
+    "title": "नेपालीमा xa र xaina (छ, छैन): च्याटमा लेखेजस्तै रोमन टाइपिङ | NepType",
+    "heading": "च्याटमा लेखेजस्तै नेपाली टाइप गर्नुहोस्: xa, xaina, tmi र vai",
+    "description": "नेपालीमा xa भनेको छ र xaina भनेको छैन हो। Messenger वा Facebook का लागि रोमनमा सन्देश लेख्दै हुनुहुन्छ? NepType ले k xa, tmi kaha xau र vai ghar aayo जस्ता च्याट हिज्जे पढ्छ। hjr, vetaula र jam जस्ता केही भने पूरा लेख्नुपर्छ वा सुझावबाट छान्नुपर्छ।",
     "sections": [
       [
         "छ का लागि x लेख्नुहोस्",
-        "Messenger, Facebook वा अरू च्याटका लागि रोमनमा नेपाली सन्देश लेख्दा छ लाई धेरैजसो x लेखिन्छ: xa, xaina, xito। शब्दको सुरुमा वा व्यञ्जनपछि आएको x का पछाडि स्वर छ भने NepType ले त्यसलाई छ पढ्छ। k xa? ले के छ? र malai thaha xaina. ले मलाई थाहा छैन। दिन्छ। chha लेख्दा पनि हुन्छ: k chha? ले पनि के छ? नै दिन्छ। दुई स्वरबीचको x ले अंग्रेजीकै आवाज राख्छ। taxi ma aaudai xu. ले Nepali + EN मा taxi मा आउँदै छु। र All Nepali मा ट्याक्सी मा आउँदै छु। दियो।",
+        "Messenger, Facebook वा अरू च्याटका लागि रोमनमा नेपाली सन्देश लेख्दा छ लाई धेरैजसो x लेखिन्छ: छ का लागि xa, छैन का लागि xaina, छिटो का लागि xito। शब्दको सुरुमा वा व्यञ्जनपछि आएको x का पछाडि स्वर छ भने NepType ले त्यसलाई छ पढ्छ। k xa? ले के छ? र malai thaha xaina. ले मलाई थाहा छैन। दिन्छ। chha लेख्दा पनि हुन्छ: k chha? ले पनि के छ? नै दिन्छ। दुई स्वरबीचको x ले अंग्रेजीकै आवाज राख्छ। taxi ma aaudai xu. ले Nepali + EN मा taxi मा आउँदै छु। र All Nepali मा ट्याक्सी मा आउँदै छु। दियो।",
         {
           "examples": [
             [
@@ -492,6 +699,48 @@
             [
               "पूर्णविराम । कसरी आउँछ",
               "/articles/nepali-full-stop-numbers-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "xa, xaina र छ का अरू रूप",
+        "नेपाली लिपिमा xa भनेको छ हो। वाक्यको कर्ताअनुसार छ को रूप फेरिन्छ, र च्याट हिज्जेमा हरेक रूपमा x नै रहन्छ: xu ले छु (म), xau ले छौ (तिमी), xa ले छ (ऊ, यो), xan ले छन् (उनीहरू), xin ले छिन् (उनी, महिलाका लागि) र xas ले छस् (त) दिन्छ। नभएको जनाउन xaina ले छैन, xainau ले छैनौ र xainan ले छैनन् दिन्छ। ma ghar ma xu. ले म घर मा छु। र uniharu bajar ma xan. ले उनीहरू बजार मा छन्। दिन्छ। हामीपछि प्याडले चन्द्रबिन्दुसहितको छौँ लेख्छ: hami school ma xau. ले Nepali + EN मा हामी school मा छौँ। र All Nepali मा हामी स्कुल मा छौँ। दिन्छ। xau मात्र लेख्दा तिमीसँग मिल्ने छौ आउँछ। अरू ठाउँमा छौँ चाहियो भने xau का सुझावबाट छान्नुहोस्।",
+        {
+          "examples": [
+            [
+              "ma ghar ma xu.",
+              "म घर मा छु।"
+            ],
+            [
+              "uniharu bajar ma xan.",
+              "उनीहरू बजार मा छन्।"
+            ],
+            [
+              "didi kitchen ma xin.",
+              "दिदी kitchen मा छिन्।"
+            ],
+            [
+              "ta kaha xas?",
+              "त कहाँ छस्?"
+            ],
+            [
+              "hami school ma xau.",
+              "हामी school मा छौँ।"
+            ],
+            [
+              "pasal ma chiya xaina.",
+              "पसल मा चिया छैन।"
+            ],
+            [
+              "uniharu aaja ghar ma xainan.",
+              "उनीहरू आज घर मा छैनन्।"
+            ]
+          ],
+          "links": [
+            [
+              "चन्द्रबिन्दु भएका नेपाली शब्द र लेख्ने तरिका",
+              "/articles/type-nepali-chandrabindu-roman-input/"
             ]
           ]
         }
@@ -627,6 +876,9 @@
       "en",
       "ne"
     ],
-    "pass": "Humanizer pass on 2026-12-08 over the first draft of both languages (draft kept in the run report as before-humanizer.json). English tells marked and rewritten: the staged opener 'It's important to know that' and the 'now reads' change narration in the description, plus a triad-shaped description; the dash heading 'Type x for छ — just like in chat'; the clipped contrast 'keeps its English sound and isn't turned into छ'; 'seamlessly'; the unsupported 'Lots of people'; 'In other words, v stays व' (ambiguous connector, now 'Elsewhere'); 'Not every short form is known, though'; 'Always read'; and the closer 'In short, chat spellings save time, but a quick check makes sure your message says exactly what you mean', cut. Nepali: 'ध्यान दिनुपर्ने कुरा के छ भने' and 'अब' in the description, the dash heading, 'सहजै', the contrast 'भोक होइन, वोक' (now 'भोक लेख्न खोज्दा'), the unclear 'स्वरबिनाका अक्षरको झुप्पो' (now 'बीचमा स्वर नभएका तीन व्यञ्जन'), 'सधैँ', and the closer 'छोटकरीमा … सुनिश्चित गर्छ', cut; 'धेरैले … लेख्छन्' became the impersonal 'लेखिन्छ'. Nepali link paths were corrected to the shared paths used by the other pairs. Examples, inputs, outputs and links were checked unchanged against the draft. AI editorial pass, not human or expert review. Same-day keyword placement (2026-12-08, owner request): the measured related terms 'nepali typing in messenger' and 'nepali type for facebook' (Keyword Planner, 10 – 100 each) were not in the visible text; Messenger and Facebook were added to the description and first paragraph in both languages as the reader's context only. No claim about how those apps handle pasted text was added (not tested). The description's question opener was kept because it names the reader's task; no other prose changed. Same day, after engine PR #42 merged: pheri vetaula. now gives फेरि वेतौला। (was फेरि वेतौल।); the example, its check and the prose in both languages were updated. v still gives व here, so the advice is unchanged."
-  }
+    "pass": "Humanizer pass on 2026-12-08 over the first draft of both languages (draft kept in the run report as before-humanizer.json). English tells marked and rewritten: the staged opener 'It's important to know that' and the 'now reads' change narration in the description, plus a triad-shaped description; the dash heading 'Type x for छ — just like in chat'; the clipped contrast 'keeps its English sound and isn't turned into छ'; 'seamlessly'; the unsupported 'Lots of people'; 'In other words, v stays व' (ambiguous connector, now 'Elsewhere'); 'Not every short form is known, though'; 'Always read'; and the closer 'In short, chat spellings save time, but a quick check makes sure your message says exactly what you mean', cut. Nepali: 'ध्यान दिनुपर्ने कुरा के छ भने' and 'अब' in the description, the dash heading, 'सहजै', the contrast 'भोक होइन, वोक' (now 'भोक लेख्न खोज्दा'), the unclear 'स्वरबिनाका अक्षरको झुप्पो' (now 'बीचमा स्वर नभएका तीन व्यञ्जन'), 'सधैँ', and the closer 'छोटकरीमा … सुनिश्चित गर्छ', cut; 'धेरैले … लेख्छन्' became the impersonal 'लेखिन्छ'. Nepali link paths were corrected to the shared paths used by the other pairs. Examples, inputs, outputs and links were checked unchanged against the draft. AI editorial pass, not human or expert review. Same-day keyword placement (2026-12-08, owner request): the measured related terms 'nepali typing in messenger' and 'nepali type for facebook' (Keyword Planner, 10 – 100 each) were not in the visible text; Messenger and Facebook were added to the description and first paragraph in both languages as the reader's context only. No claim about how those apps handle pasted text was added (not tested). The description's question opener was kept because it names the reader's task; no other prose changed. Same day, after engine PR #42 merged: pheri vetaula. now gives फेरि वेतौला। (was फेरि वेतौल।); the example, its check and the prose in both languages were updated. v still gives व here, so the advice is unchanged.",
+    "revision2026-12-22": "Substantive revision on 2026-12-22 (published date kept). Added a section listing every chat form of छ (xu छु, xau छौ, xa छ, xan छन्, xin छिन्, xas छस्; xaina छैन, xainau छैनौ, xainan छैनन्) with the subject each goes with, the हामी → छौँ agreement (four sentences probed, all छौँ) and the suggestion pick for छौँ; seven new examples and 19 new checks, all run on the engine built from origin/main f72657d. First-paragraph list now maps xa→छ, xaina→छैन, xito→छिटो; titles, heading and descriptions name xa and xaina. Other sections unchanged (asserted by make-revision.py). Humanizer pass (draft in reports/articles/2026-12-22/before-humanizer.json, not committed). English: dash heading 'every form of छ — what they mean' → 'xa, xaina and the other forms of छ'; staged opener 'So what does xa mean in Nepali? It's simply' → direct statement; not-X-but-Y 'reads the sentence, not just the word' → the concrete हामी rule; closer 'It's important to remember that chat spellings work the same way for every form' cut (repeated the point); 'Each pronoun' → 'the subject' (accurate); title dash and 'Wondering what…? It's simply' and 'seamlessly' removed from title/description. Nepali: dash heading and question heading → 'xa, xaina र छ का अरू रूप'; 'त्यसो भए … के हो? सजिलो छ' opener cut; 'शब्द मात्र होइन, पूरै वाक्य पढ्छ' contrast cut; 'याद राख्नुहोस् …' closer cut; 'सहजै' and 'सजिलो छ' removed from description; 'हरेक सर्वनामको' → 'वाक्यको कर्ताअनुसार'; 'छैन का लागि xaina ले छैन' (circular) → 'नभएको जनाउन'. Examples, outputs and links checked unchanged between draft and final. AI editorial pass, not human or expert review.",
+    "keywordMap2026-12-22": "'xa in nepali' (GSC 17 at 8.4): title, description and first sentence of the new section in both languages ('xa in Nepali is छ' / 'नेपालीमा xa भनेको छ'); primaryQuery. 'xaina in nepali' (GSC 9 at 9.7): title and description in both languages, first-paragraph list. Earlier map kept: Messenger and Facebook in the description and first paragraph. No phrase repeated beyond these placements."
+  },
+  "modified": "2026-12-22"
 }
