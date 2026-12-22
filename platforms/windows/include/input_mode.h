@@ -47,8 +47,8 @@ inline std::wstring shortcuts_hint() {
     return std::wstring(kEnglishShortcut) + L": English on/off  ·  " + kNepaliShortcut + L": Nepali + EN / All Nepali";
 }
 
-// Header line of the suggestion window.
-inline std::wstring mode_line(int mode) { return mode_name(mode) + L"  ·  " + kEnglishShortcut + L": English on/off"; }
+// Header line of the suggestion window; the mode shortcut is in the info panel.
+inline std::wstring mode_line(int mode) { return mode_name(mode); }
 
 // Shown by the caret for a moment after a switch.
 inline std::wstring mode_notice(int mode) {

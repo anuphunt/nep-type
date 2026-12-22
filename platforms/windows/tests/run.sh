@@ -22,6 +22,8 @@ clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/start_wi
 "${TMPDIR:-/tmp}/neptype-windows-start-with-windows-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/candidate_rows_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-candidate-rows-test"
 "${TMPDIR:-/tmp}/neptype-windows-candidate-rows-test"
+clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/candidate_help_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-candidate-help-test"
+"${TMPDIR:-/tmp}/neptype-windows-candidate-help-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/pad_candidate_view_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-pad-candidate-view-test"
 "${TMPDIR:-/tmp}/neptype-windows-pad-candidate-view-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/report_link_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-report-link-test"
