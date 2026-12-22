@@ -1439,10 +1439,10 @@ final class KeyboardViewController: UIInputViewController {
         }
         let letters = page == .letters
         let numbersTitle = typesDirectly
-            ? (letters ? "?१२३" : "कखग") : (letters ? "123" : "ABC")
+            ? (letters ? "?१२३" : "क ख") : (letters ? "123" : "ABC")
         if numbersButton.currentTitle != numbersTitle {
             numbersButton.setTitle(numbersTitle, for: .normal)
-            // Keeps wide labels (कखग, ABC) off the key's edges; they shrink on narrow phones.
+            // Keeps wide labels (क ख, ABC) off the key's edges; they shrink on narrow phones.
             numbersButton.titleLabel?.font = .systemFont(ofSize: typesDirectly ? 16 : 18)
             let side: CGFloat = typesDirectly ? 5 : 4
             numbersButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: side, bottom: 0, right: side)
