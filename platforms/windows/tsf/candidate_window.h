@@ -1,5 +1,6 @@
 #pragma once
 #include "windows_support.h"
+#include "candidate_accessibility.h"
 #include "candidate_help.h"
 #include "candidate_rows.h"
 #include "input_mode.h"
@@ -19,12 +20,14 @@ class CandidateWindow {
 public:
     ~CandidateWindow() { hide(); }
     void hide() {
+        if (ime_visible_ && window_) NotifyWinEvent(EVENT_OBJECT_IME_HIDE, window_, OBJID_CLIENT, CHILDID_SELF);
+        ime_visible_ = false;
         hide_windows();
         session_width_ = 0;
     }
     void show(ITfContext* context, TfEditCookie cookie,
               const std::vector<std::u16string>& choices, std::size_t selected, int mode,
-              bool stop = false) {
+              bool stop = false, bool navigation = false) {
         if (choices.empty()) { hide(); return; }
         arrange(choices, selected);
         const std::wstring more = candidate_more_line(rows_, expanded_);
@@ -41,7 +44,8 @@ public:
             keep = true; keep_x = shown.left; keep_y = shown.top; caret = shown;
         }
         hide_windows();
-        if (!ensure_box_class()) return;
+        if (!ensure_box_class()) { hide(); return; }
+        if (!accessible_) *accessible_.put() = new (std::nothrow) CandidateAccessibleRoot();
         mode_ = mode;
         stop_ = stop;
         box_dpi_ = dpi_for_window(GetForegroundWindow());
@@ -69,10 +73,26 @@ public:
             : caret.bottom + px(3, box_dpi_) + height < info.rcWork.bottom
                 ? caret.bottom + px(3, box_dpi_)
                 : std::max<int>(info.rcWork.top, caret.top - height);
+        // An IME candidate window must be owned by the application window, and
+        // CreateWindowExW owner windows must belong to the current thread.
+        const auto current_thread_window = [](HWND window) {
+            return window && GetWindowThreadProcessId(window, nullptr) == GetCurrentThreadId();
+        };
+        HWND owner = nullptr;
+        ComPtr<ITfContextView> view;
+        if (SUCCEEDED(context->GetActiveView(view.put())) && view) view->GetWnd(&owner);
+        if (owner) {
+            owner = GetAncestor(owner, GA_ROOT);
+            if (!current_thread_window(owner)) owner = nullptr;
+        }
+        if (!owner) {
+            owner = GetForegroundWindow();
+            if (!current_thread_window(owner)) owner = nullptr;
+        }
         window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
             L"NepTypeCandidateBox", L"NepType keyboard choices", WS_POPUP,
-            x, y, width, height, nullptr, nullptr, module, nullptr);
-        if (!window_) return;
+            x, y, width, height, owner, nullptr, module, nullptr);
+        if (!window_) { hide(); return; }
         SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         style_popup(window_, palette, box_dpi_, width, height);
         const int button_side = px(kInfoButtonSide, box_dpi_);
@@ -88,6 +108,35 @@ public:
             SetWindowLongPtrW(button_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         }
         ShowWindow(window_, SW_SHOWNOACTIVATE);
+        if (ime_visible_) NotifyWinEvent(EVENT_OBJECT_IME_CHANGE, window_, OBJID_CLIENT, CHILDID_SELF);
+        else { NotifyWinEvent(EVENT_OBJECT_IME_SHOW, window_, OBJID_CLIENT, CHILDID_SELF); ime_visible_ = true; }
+        if (accessible_) {
+            std::vector<CandidateAccessibleRow> items;
+            items.reserve(rows_.count);
+            const int rows_top = layout.pad_top + layout.header_h + layout.header_gap;
+            for (std::size_t row = 0; row < rows_.count; ++row) {
+                const std::size_t index = rows_.first + row;
+                CandidateAccessibleRow item;
+                item.name = std::to_wstring(row + 1) + L" " + wide(shown_[index]);
+                const int row_top = y + rows_top + static_cast<int>(row) * (layout.row_h + layout.row_gap);
+                item.rect = {x + layout.pad_x, row_top, x + width - layout.pad_x, row_top + layout.row_h};
+                items.push_back(std::move(item));
+            }
+            const int selected_row = selected_index_ >= rows_.first &&
+                selected_index_ < rows_.first + rows_.count ? static_cast<int>(selected_index_ - rows_.first) : -1;
+            RECT window_rect{};
+            GetWindowRect(window_, &window_rect);
+            CandidateAccessibleItem* selected_provider = nullptr;
+            if (selected_row >= 0) {
+                const auto index = static_cast<std::size_t>(selected_row);
+                if (accessible_items_.size() <= index) accessible_items_.resize(index + 1);
+                auto& slot = accessible_items_[index];
+                if (!slot) *slot.put() = new (std::nothrow) CandidateAccessibleItem(accessible_.get(), selected_row);
+                selected_provider = slot.get();
+            }
+            accessible_->update(window_, L"Suggested words", std::move(items), selected_row, window_rect,
+                                navigation, selected_provider);
+        }
     }
     // A one-line note by the caret naming the new mode after Ctrl+Shift+Space. It hides
     // itself after 2 seconds, or with the next key. Its text is read by Narrator as a
@@ -532,8 +581,14 @@ private:
 
     void hide_windows() {
         hide_hint();
+        // MenuClosed must be raised while the popup HWND is still alive.
+        if (accessible_) accessible_->clear();
         if (panel_) { DestroyWindow(panel_); panel_ = nullptr; }
-        if (window_) { DestroyWindow(window_); window_ = nullptr; }
+        if (window_) {
+            uia_return_raw_element_provider(window_, 0, 0, nullptr);
+            DestroyWindow(window_);
+            window_ = nullptr;
+        }
         button_ = nullptr; button_original_ = nullptr;
         button_pressed_ = false; button_hover_ = false;
         notice_ = false; hint_visible_ = false;
@@ -957,6 +1012,10 @@ private:
     static LRESULT CALLBACK candidate_proc(HWND hwnd, UINT message, WPARAM first, LPARAM second) {
         auto* self = reinterpret_cast<CandidateWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         if (!self) return DefWindowProcW(hwnd, message, first, second);
+        if (message == WM_GETOBJECT && self->accessible_ &&
+            static_cast<LONG_PTR>(second) == static_cast<LONG_PTR>(UiaRootObjectId)) {
+            return uia_return_raw_element_provider(hwnd, first, second, self->accessible_.get());
+        }
         if (message == WM_PAINT) { self->paint_box(hwnd); return 0; }
         if (message == WM_ERASEBKGND) return 1;
         if (message == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
@@ -976,12 +1035,17 @@ private:
     HWND button_ = nullptr;
     HWND panel_ = nullptr;
     WNDPROC button_original_ = nullptr;
+    ComPtr<CandidateAccessibleRoot> accessible_;
+    // Keep one provider per row alive for this text service: Narrator reads UIA
+    // notification providers asynchronously after the popup may have hidden.
+    std::vector<ComPtr<CandidateAccessibleItem>> accessible_items_;
     bool notice_ = false;
     bool hint_visible_ = false;
     bool button_hover_ = false;
     bool button_pressed_ = false;
     int mode_ = 0;
     bool stop_ = false;
+    bool ime_visible_ = false;
     UINT box_dpi_ = 96;
     UINT hint_dpi_ = 96;
     std::vector<std::u16string> shown_;
