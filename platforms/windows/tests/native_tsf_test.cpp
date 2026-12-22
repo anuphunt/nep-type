@@ -198,7 +198,7 @@ struct Store final : ITextStoreACP, ITfInputScope {
     HRESULT STDMETHODCALLTYPE GetACPFromPoint(TsViewCookie,const POINT*,DWORD,LONG*) override { return E_NOTIMPL; }
     bool fail_ext = false;
     HRESULT STDMETHODCALLTYPE GetTextExt(TsViewCookie,LONG,LONG,RECT* rect,BOOL* clipped) override {
-        if (fail_ext) { *rect={0,0,0,0}; *clipped=FALSE; return E_FAIL; } // Chromium can report TF_E_NOLAYOUT mid-keystroke
+        if (fail_ext) { *rect={0,0,0,0}; *clipped=FALSE; return TF_E_NOLAYOUT; }
         *rect={10,10,20,30}; *clipped=FALSE; return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetScreenExt(TsViewCookie,RECT* rect) override { *rect={0,0,800,600}; return S_OK; }
@@ -314,6 +314,11 @@ static int run(int argc,wchar_t** argv) {
     // Letters go in at once; their suggestions are worked out off this thread and the window
     // follows. Typed with no pause, so the lookups run behind the keys.
     auto choices_window=[] { return FindWindowW(L"NepTypeCandidateBox",L"NepType keyboard choices"); };
+    auto wait_choices=[&](DWORD ms) -> HWND {
+        const auto until=GetTickCount64()+ms;
+        do { pump(); if(HWND found=choices_window()) return found; Sleep(5); } while(GetTickCount64()<until);
+        return choices_window();
+    };
     for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
     CHECK(store.text==L"ghar");
     bool appeared=false;
@@ -339,10 +344,13 @@ static int run(int argc,wchar_t** argv) {
         SendMessageW(info,BM_CLICK,0,0);
         pump();
         CHECK(!IsWindowVisible(panel));
-        // A transient Chromium TF_E_NOLAYOUT keeps the last caret for this context.
+        // A transient Chromium TF_E_NOLAYOUT keeps the visible box exactly where it is.
+        RECT before_box{}; CHECK(GetWindowRect(choices_window(),&before_box));
         store.fail_ext=true;
         CHECK(key(VK_DOWN));
-        CHECK(choices_window()!=nullptr);
+        HWND kept=choices_window(); CHECK(kept!=nullptr);
+        RECT after_box{}; CHECK(GetWindowRect(kept,&after_box));
+        CHECK(after_box.left==before_box.left && after_box.top==before_box.top);
         store.fail_ext=false;
     }
     CHECK(key(VK_ESCAPE)); CHECK(store.text==L"ghar" && !choices_window());
@@ -352,6 +360,32 @@ static int run(int argc,wchar_t** argv) {
     for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
     CHECK(key(VK_SPACE)); CHECK(store.text==L"घर ");
     Sleep(100); pump(); CHECK(store.text==L"घर " && !choices_window());
+    if (can_show) {
+        // Layout failure on the first key of the next word must not reuse the
+        // previous word's caret: there is no box on screen to keep, so wait.
+        store.fail_ext=true;
+        CHECK(key('K'));
+        Sleep(150); pump();
+        CHECK(!choices_window());
+        store.fail_ext=false;
+        CHECK(key('A'));
+        CHECK(wait_choices(5000)!=nullptr);
+        CHECK(key(VK_ESCAPE));
+        Sleep(50); pump(); CHECK(!choices_window());
+        // The same after Esc keeps the Roman word and hides the box.
+        store.replace(L"",0);
+        for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
+        CHECK(wait_choices(5000)!=nullptr);
+        CHECK(key(VK_ESCAPE)); CHECK(store.text==L"ghar" && !choices_window());
+        store.fail_ext=true;
+        CHECK(key('K'));
+        Sleep(150); pump();
+        CHECK(!choices_window());
+        store.fail_ext=false;
+        CHECK(key('A'));
+        CHECK(wait_choices(5000)!=nullptr);
+        CHECK(key(VK_ESCAPE)); CHECK(!choices_window());
+    }
     store.replace(L"",0);
     for (auto vk : {'N','A','M','A','S','T','E'}) CHECK(key(vk));
     CHECK(store.text==L"namaste"); CHECK(key(VK_SPACE));

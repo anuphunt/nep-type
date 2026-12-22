@@ -30,17 +30,15 @@ public:
         const std::wstring more = candidate_more_line(rows_, expanded_);
         RECT caret{};
         const auto placement = caret_rect(context, cookie, caret);
-        if (placement == CaretResult::Clipped) { hide(); return; }
-        if (placement == CaretResult::Unavailable) {
+        if (placement == CaretResult::Clipped || placement == CaretResult::Unavailable) { hide(); return; }
+        bool keep = false; int keep_x = 0, keep_y = 0;
+        if (placement == CaretResult::NoLayout) {
             // Chromium's TSF view can briefly report TF_E_NOLAYOUT while a key is
-            // being composed. Keep the box at the last valid caret for this context
-            // instead of making the suggestions flicker away.
-            if (!have_caret_ || caret_context_ != context) { hide(); return; }
-            caret = last_caret_;
-        } else {
-            last_caret_ = caret;
-            caret_context_ = context;
-            have_caret_ = true;
+            // being composed. Keep an already-visible box where it is; a box that
+            // is opening fresh waits for real layout instead of using a stale caret.
+            RECT shown{};
+            if (!window_ || notice_ || !GetWindowRect(window_, &shown)) { hide(); return; }
+            keep = true; keep_x = shown.left; keep_y = shown.top; caret = shown;
         }
         hide_windows();
         if (!ensure_box_class()) return;
@@ -64,10 +62,13 @@ public:
             : std::max(session_width_, bounded_width));
         session_width_ = width;
         const int height = std::max(1, layout.height);
-        const int x = std::max<int>(info.rcWork.left, std::min<int>(caret.left, info.rcWork.right - width));
-        const int y = caret.bottom + px(3, box_dpi_) + height < info.rcWork.bottom
-            ? caret.bottom + px(3, box_dpi_)
-            : std::max<int>(info.rcWork.top, caret.top - height);
+        // A kept box reuses its own top-left; its rect is not a caret to place below.
+        const int x = keep ? keep_x
+            : std::max<int>(info.rcWork.left, std::min<int>(caret.left, info.rcWork.right - width));
+        const int y = keep ? keep_y
+            : caret.bottom + px(3, box_dpi_) + height < info.rcWork.bottom
+                ? caret.bottom + px(3, box_dpi_)
+                : std::max<int>(info.rcWork.top, caret.top - height);
         window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
             L"NepTypeCandidateBox", L"NepType keyboard choices", WS_POPUP,
             x, y, width, height, nullptr, nullptr, module, nullptr);
@@ -113,8 +114,6 @@ public:
         notice_ = true;
     }
     bool showing_mode() const { return window_ && notice_; }
-    // Drop the fallback caret when focus or the context moves.
-    void forget_caret() { have_caret_ = false; caret_context_ = nullptr; }
     // Lays out the rows for these choices without drawing them, so Ctrl+N picks what the
     // window is about to show when a key comes before it.
     void arrange(const std::vector<std::u16string>& choices, std::size_t selected) {
@@ -133,7 +132,7 @@ private:
     static constexpr int kHintTimeoutMs = 8000;
     static constexpr int kInfoButtonSide = 28;
 
-    enum class CaretResult { Ok, Clipped, Unavailable };
+    enum class CaretResult { Ok, Clipped, NoLayout, Unavailable };
     static void CALLBACK hide_note(HWND note, UINT, UINT_PTR id, DWORD) { KillTimer(note, id); ShowWindow(note, SW_HIDE); }
     static CaretResult caret_rect(ITfContext* context, TfEditCookie cookie, RECT& caret) {
         ComPtr<ITfContextView> view;
@@ -146,6 +145,7 @@ private:
         }
         const auto hr = view->GetTextExt(cookie, selection.range, &caret, &clipped);
         selection.range->Release();
+        if (hr == TF_E_NOLAYOUT) return CaretResult::NoLayout;
         if (FAILED(hr)) return CaretResult::Unavailable;
         return clipped ? CaretResult::Clipped : CaretResult::Ok;
     }
@@ -972,9 +972,6 @@ private:
         return DefWindowProcW(hwnd, message, first, second);
     }
 
-    bool have_caret_ = false;
-    ITfContext* caret_context_ = nullptr;
-    RECT last_caret_{};
     HWND window_ = nullptr;
     HWND button_ = nullptr;
     HWND panel_ = nullptr;
