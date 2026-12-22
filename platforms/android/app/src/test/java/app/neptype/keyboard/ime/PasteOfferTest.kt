@@ -25,6 +25,14 @@ class PasteOfferTest {
     }
 
     @Test
+    fun consumingActionsOnlyDismissInNormalFields() {
+        for (use in PasteOffer.Use.entries) {
+            assertTrue(PasteOffer.consumes(literalField = false, use = use))
+            assertFalse(PasteOffer.consumes(literalField = true, use = use))
+        }
+    }
+
+    @Test
     fun remainingTimeCountsDown() {
         assertEquals(300_000L, PasteOffer.remaining(copied, copied))
         assertEquals(0L, PasteOffer.remaining(copied, copied + 400_000))

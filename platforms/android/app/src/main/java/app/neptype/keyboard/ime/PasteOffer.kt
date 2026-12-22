@@ -9,6 +9,12 @@ object PasteOffer {
     /** Shown in place of a clip the copying app marked sensitive, such as a password. */
     const val MASK = "••••"
 
+    /** User actions that dismiss a live paste offer in a normal field. */
+    enum class Use { TYPED_CHARACTER, SUGGESTION_TAP, EMOJI_PICK }
+
+    /** A normal-field character, suggestion tap or emoji pick consumes the offer; literal fields never do. */
+    fun consumes(literalField: Boolean, use: Use): Boolean = !literalField && use in Use.entries
+
     /** Text copied after the last paste or dismissal ([used]), no more than five minutes ago. */
     fun offers(hasText: Boolean, copiedAt: Long, used: Long, now: Long): Boolean =
         hasText && copiedAt > used && now >= copiedAt && now - copiedAt <= LIFETIME_MS
