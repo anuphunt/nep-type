@@ -48,8 +48,8 @@ deterministic, Gboard-style top bar with explicit states and a single layout pip
   full mode name with swap arrows; the full name is not shown in a visible mode popup
   (#287 removed it), while TalkBack still announces it on a mode change and Keyboard
   settings shows the current mode.
-- In literal fields the static, non-interactive `English` label moves from the centre to
-  the left mode area.
+- In literal fields the static, non-interactive `English` label stays centred as today
+  with no interactive controls.
 - A `44dp` right action area is reserved in every normal-field state: the settings gear
   stays at the right edge in idle and paste states, appears for non-composing suggestion
   content when settings can open, and keeps its update dot and "update available" spoken

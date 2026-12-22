@@ -499,8 +499,8 @@ that was hit-tested and exposed.
 Layout rules:
 
 - left inset `6.5dp`; mode chip starts there in every normal state and has fixed width
-  from its short label; literal fields show static `English` at the same left inset
-  with no interactive slot;
+  from its short label; literal fields keep the static `English` label centred with no
+  interactive slot;
 - right action slot is reserved `44dp` at the right edge in normal fields; it holds
   overflow chevron when applicable, otherwise settings gear when settings can open
   (idle/paste or non-composing content), otherwise it stays empty. A Settings slot

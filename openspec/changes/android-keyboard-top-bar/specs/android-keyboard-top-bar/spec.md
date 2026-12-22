@@ -50,8 +50,8 @@ chip.
 
 In literal fields where typing mode switching is disabled (password, email, URL,
 number and other literal fields), the bar SHALL show a non-interactive `English` label
-in the left mode area and SHALL NOT show mode swap, settings, paste, suggestions, emoji
-or overflow controls.
+centred in the bar as today, and SHALL NOT show mode swap, settings, paste, suggestions,
+emoji or overflow controls.
 
 #### Scenario: Password field shows only static label
 
