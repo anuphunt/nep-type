@@ -90,6 +90,10 @@ evaluation/*
 !evaluation/english-autocorrect/
 !evaluation/english-autocorrect/**
 evaluation/english-autocorrect/__pycache__/
+# The checked-in English swipe evaluation verifier
+!evaluation/english-swipe/
+!evaluation/english-swipe/**
+evaluation/english-swipe/__pycache__/
 # Local screenshots; files already tracked there stay tracked
 evidence/
 launch-video/

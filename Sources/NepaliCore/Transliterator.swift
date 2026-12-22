@@ -20,6 +20,15 @@ public struct EnglishWord: Equatable, Sendable {
     }
 }
 
+/// One letter key's frame in the same coordinate space as a swipe path.
+public struct SwipeKey: Equatable, Sendable {
+    public let letter: String
+    public let x: Double, y: Double, width: Double, height: Double
+    public init(letter: String, x: Double, y: Double, width: Double, height: Double) {
+        self.letter = letter; self.x = x; self.y = y; self.width = width; self.height = height
+    }
+}
+
 /// Backtick parity for the current line, tracked by the engine across keyboard edits.
 public struct LineState: Equatable, Sendable {
     public let startKnown: Bool
@@ -49,6 +58,27 @@ public struct Transliterator: Sendable {
     public func completions(for input: String, language: TypingLanguage) -> [String] { call("completions",input,["mode":RustEngine.mode(language)]) as! [String] }
     /// The flag, animal or greeting `word`, the word to be written, names; nil for none.
     public func emoji(for word: String) -> String? { call("emoji",word) as? String }
+    /// Ranked English words for a swipe path over the given letter-key geometry.
+    public func swipe(points: [[Double]], keys: [SwipeKey], letterCase: String) -> [String] {
+        let request: [String: Any] = [
+            "op": "swipe",
+            "points": points,
+            "keys": keys.map { ["letter": $0.letter, "x": $0.x, "y": $0.y, "width": $0.width, "height": $0.height] },
+            "case": letterCase
+        ]
+        return (RustEngine.query(request) as? [String: Any])?["candidates"] as? [String] ?? []
+    }
+
+    /// Build or reuse the layout index before the first swipe on this layout.
+    @discardableResult
+    public func swipeWarm(keys: [SwipeKey]) -> Bool {
+        let request: [String: Any] = [
+            "op": "swipeWarm",
+            "keys": keys.map { ["letter": $0.letter, "x": $0.x, "y": $0.y, "width": $0.width, "height": $0.height] }
+        ]
+        return (RustEngine.query(request) as? [String: Any])?["ready"] as? Bool ?? false
+    }
+
     /// The word that ends at the caret and English words for it; nil inside a word, a link, an email address or code.
     /// Legacy callers use English mode (1).
     public func englishSuggestions(before: String, after: String) -> EnglishWord? {

@@ -5,6 +5,7 @@ pub mod emoji;
 pub mod english;
 pub mod fallback;
 pub mod resume;
+pub mod swipe;
 pub mod translit;
 pub mod verb_forms;
 mod ffi;
@@ -74,6 +75,8 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             }
             json!(state)
         }
+        "swipe" => json!(swipe::decode(request)),
+        "swipeWarm" => json!(swipe::warm(request)),
         "experimental" => json!(experimental(s)),
         "aksharantar" => json!(aksharantar(s)), // legacy protocol name
         "dictionaryCandidates" => json!(Dictionaries::shared().intentional(&s.to_lowercase())),
