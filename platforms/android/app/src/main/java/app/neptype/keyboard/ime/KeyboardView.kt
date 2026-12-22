@@ -76,8 +76,36 @@ object KeyPreview : SavedSwitch("neptype.keypreview", "neptype.keyboard.keyPrevi
 /** A light tap for a key press. */
 fun View.tapFeedback() { if (KeyTaps.enabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
 
-/** One suggestion cell in the bar. [typed] is set for a completion: how much of it is typed already. */
-data class Prediction(val value: String, val selected: Boolean, val original: Boolean, val typed: Int? = null)
+/**
+ * One suggestion cell in the bar. [typed] is set for a completion: how much of it is typed
+ * already. [restore] is the single Auto-correct English revert chip: its [value] is always
+ * the original typed word (taps send that value), drawn with an undo icon instead of quotes.
+ */
+data class Prediction(
+    val value: String,
+    val selected: Boolean,
+    val original: Boolean,
+    val typed: Int? = null,
+    val restore: Boolean = false,
+)
+
+/** Plain presentation rules for predictions, shared by drawing, accessibility and JVM tests. */
+object Predictions {
+    fun displayText(prediction: Prediction): String =
+        if (prediction.original && !prediction.restore) "“${prediction.value}”" else prediction.value
+
+    fun showsUndoIcon(prediction: Prediction): Boolean = prediction.restore
+
+    fun accessibilityLabel(prediction: Prediction): String {
+        val action = when {
+            prediction.restore -> "Restore ${prediction.value}"
+            prediction.original -> "Keep ${prediction.value}"
+            prediction.typed != null -> "Complete as ${prediction.value}"
+            else -> "Choose ${prediction.value}"
+        }
+        return action + if (prediction.selected) ", selected" else ""
+    }
+}
 
 /** Draws a completion around [center] with the part still to be typed in [rest]. */
 fun Canvas.drawCompletion(value: String, typed: Int, center: Float, baseline: Float, paint: TextPaint, rest: Int) {
@@ -126,6 +154,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onPasteTap()
         fun onGlobeHold()
         fun letterContext(): CharSequence?
+        /** The letter table of the typing mode. */
+        fun letterModel(): KeyLetterModel
     }
 
     var listener: Listener? = null
@@ -145,7 +175,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val emojiVisible get() = emoji != null
     /** No suggestion fills the last cell, so the emoji goes there, next to the words, instead of its own spot by the chevron. */
     private val lastCellFree get() = predictions.indices.none { predictionSlot(it, predictions.size) == 2 }
-    private val emojiTarget: RectF get() = if (lastCellFree) predictionCells[2] else emojiRect
+    private val emojiTarget: RectF get() =
+        if (lastCellFree && !predictionCells[2].isEmpty) predictionCells[2] else emojiRect
     /** The short mode name (EN, ने+EN, ने) on Space, also used by the mode chip while there are suggestions. */
     var spaceIndicator = ""; set(value) { if (field != value) { field = value; layoutBar(); invalidate() } }
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
@@ -173,6 +204,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private var rows: List<List<Key>> = emptyList()
     private val keys get() = rows.flatten()
     private val predictionCells = List(3) { RectF() }
+    /** Fitted text measured for the compact single restore pill. */
+    private var restoreFittedText = ""
     private val predictionsArea = RectF()
     private val modeRect = RectF()
     private val moreRect = RectF()
@@ -246,9 +279,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     fun setPredictions(values: List<Prediction>) {
         if (values == predictions) return
         val wasFree = lastCellFree
+        val wasRestore = predictions.size == 1 && predictions[0].restore
         val reshape = values.isEmpty() != predictions.isEmpty()
+        val restore = values.size == 1 && values[0].restore
         predictions = values
-        if (reshape || wasFree != lastCellFree) layoutBar()
+        if (reshape || wasFree != lastCellFree || wasRestore != restore || restore || wasRestore) layoutBar()
         invalidate()
         notifyAccessibilityChanged()
     }
@@ -295,6 +330,27 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         predictionsArea.set(if (chipVisible) chipRect.right else side, 0f, if (emojiAtSide) emojiRect.left else end, bar)
         val cell = predictionsArea.width() / 3
         for ((i, rect) in predictionCells.withIndex()) rect.set(predictionsArea.left + i * cell, 0f, predictionsArea.left + (i + 1) * cell, bar)
+        restoreFittedText = ""
+        if (predictions.size == 1 && predictions[0].restore) {
+            // The single restore pill centers on the full keyboard bar, not on the suggestion
+            // area after the mode chip, and hugs the undo icon + word + padding.
+            val icon = context.dpf(RestoreChip.ICON_SIZE_DP)
+            val gap = context.dpf(RestoreChip.ICON_GAP_DP)
+            val padding = context.dpf(RestoreChip.EDGE_PADDING_DP)
+            val margin = context.dpf(RestoreChip.SIDE_MARGIN_DP)
+            val leftLimit = if (chipVisible) chipRect.right else side
+            val rightLimit = if (moreVisible) moreRect.left else w - side
+            val maxWord = RestoreChip.maxWordWidth(w, leftLimit, rightLimit, margin, padding, icon, gap)
+            text.textSize = context.dpf(17f)
+            text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            val word = TextUtils.ellipsize(predictions[0].value, text, maxWord, TextUtils.TruncateAt.END).toString()
+            restoreFittedText = word
+            val wordWidth = if (word.isEmpty()) 0f else text.measureText(word)
+            val restoreCell = RestoreChip.cell(w, leftLimit, rightLimit, margin, padding, icon, gap, wordWidth)
+            predictionCells[0].setEmpty()
+            predictionCells[1].set(restoreCell.pillLeft, 0f, restoreCell.pillRight, bar)
+            predictionCells[2].setEmpty()
+        }
     }
 
     private fun layoutKeys() {
@@ -391,14 +447,44 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                     fill.color = colors.selectedPrediction
                     canvas.drawRoundRect(RectF(rect.left + 1, rect.top + context.dpf(4f), rect.right - 1, rect.bottom - context.dpf(4f)), radius, radius, fill)
                 }
+                if (Predictions.showsUndoIcon(p)) {
+                    // A subtle border separates the revert pill from the bar in light and dark.
+                    fill.style = Paint.Style.STROKE
+                    fill.strokeWidth = context.dpf(RestoreChip.PILL_BORDER_DP)
+                    fill.color = (colors.hint and 0x00FFFFFF) or (RestoreChip.PILL_BORDER_ALPHA shl 24)
+                    val inset = fill.strokeWidth / 2f
+                    val border = RectF(rect.left + 1 + inset, rect.top + context.dpf(4f) + inset,
+                        rect.right - 1 - inset, rect.bottom - context.dpf(4f) - inset)
+                    canvas.drawRoundRect(border, radius, radius, fill)
+                    fill.style = Paint.Style.FILL
+                }
                 text.textSize = context.dpf(17f)
                 text.typeface = if (p.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
                 text.color = colors.text
-                // The word exactly as typed is shown in quotes, so it reads as "keep what I typed".
-                val label = if (p.original) "“${p.value}”" else p.value
-                val fitted = TextUtils.ellipsize(label, text, rect.width() - context.dpf(12f), TextUtils.TruncateAt.END).toString()
-                if (p.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
-                else canvas.drawCompletion(fitted, p.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
+                val available = rect.width() - context.dpf(12f)
+                if (Predictions.showsUndoIcon(p)) {
+                    // Compact pill on the full bar: undo arrow, breathing room, then the typed word.
+                    val icon = context.dpf(RestoreChip.ICON_SIZE_DP)
+                    val gap = context.dpf(RestoreChip.ICON_GAP_DP)
+                    val word = restoreFittedText
+                    val wordWidth = if (word.isEmpty()) 0f else text.measureText(word)
+                    val layout = RestoreChip.layout(rect.centerX(), icon, gap, wordWidth)
+                    val box = RectF(layout.iconLeft, rect.centerY() - icon / 2f, layout.iconRight, rect.centerY() + icon / 2f)
+                    IconPainter.draw(canvas, RestoreChip.icon(), box, icon, colors.secondaryText)
+                    if (word.isNotEmpty()) {
+                        // The bar's text paint is centered; the restore word starts after the gap.
+                        val align = text.textAlign
+                        text.textAlign = Paint.Align.LEFT
+                        canvas.drawText(word, layout.wordLeft, baseline(rect), text)
+                        text.textAlign = align
+                    }
+                } else {
+                    // The word exactly as typed is shown in quotes, so it reads as "keep what I typed".
+                    val label = Predictions.displayText(p)
+                    val fitted = TextUtils.ellipsize(label, text, available, TextUtils.TruncateAt.END).toString()
+                    if (p.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
+                    else canvas.drawCompletion(fitted, p.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
+                }
                 if (slot + 1 in filled) {
                     fill.color = colors.divider
                     val h = rect.height() * 0.65f
@@ -552,7 +638,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun began(id: Int, x: Float, y: Float) {
         if (y < barHeight && !barHidden) { barBegan(id, x); return }
         if (keysHidden || cursorPointer >= 0) return
-        val index = decoder.choose(PointF(x, y), targets, listener?.letterContext()) ?: return
+        val index = decoder.choose(PointF(x, y), targets, listener?.letterContext(), listener?.letterModel()) ?: return
         val key = keys.getOrNull(index) ?: return
         if (!key.enabled) return
         // Fast typing overlaps fingers: finish the earlier key first, in order.
@@ -861,7 +947,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             if (pasteVisible) list += Node.Bar(RectF(pasteRect), "Paste copied text") { listener?.onPasteTap() }
             if (predictions.isEmpty() || chipVisible) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle", modeEnabled) { if (modeEnabled) listener?.onModeTap() }
             for ((i, p) in predictions.withIndex()) {
-                val label = (if (p.original) "Keep ${p.value}" else if (p.typed != null) "Complete as ${p.value}" else "Choose ${p.value}") + if (p.selected) ", selected" else ""
+                val label = Predictions.accessibilityLabel(p)
                 list += Node.Bar(RectF(predictionCells[predictionSlot(i, predictions.size)]), label) { listener?.onPrediction(p.value) }
             }
             emoji?.takeIf { emojiVisible }?.let { value ->

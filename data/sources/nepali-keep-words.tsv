@@ -1,0 +1,142 @@
+# Nepali keep words for the shared engine's English autocorrection guard.
+# Project-authored by NepType contributors under the project MIT licence (see LICENSE).
+# No third-party dataset was used or copied; these are generic public examples,
+# not personal data. Reuse terms: MIT licence; keep this header, the source file
+# and LICENSE with redistributed copies.
+# Columns: lowercase ASCII Roman key <TAB> category (name/place/chat) <TAB> short note.
+# Maintainer-reviewed additions: edit this file, then run scripts/build-nepali-keep-words.py.
+#
+# Common Nepali names.
+aarav	name	common Nepali given name
+aayush	name	common Nepali given name
+anil	name	common Nepali given name
+anish	name	common Nepali given name
+anita	name	common Nepali given name
+arjun	name	common Nepali given name
+asha	name	common Nepali given name
+babita	name	common Nepali given name
+bikash	name	common Nepali given name
+bimala	name	common Nepali given name
+binod	name	common Nepali given name
+bishal	name	common Nepali given name
+bishnu	name	common Nepali given name
+buddha	name	common Nepali given name
+deepa	name	common Nepali given name
+deepak	name	common Nepali given name
+dinesh	name	common Nepali given name
+dipesh	name	common Nepali given name
+gita	name	common Nepali given name
+gopal	name	common Nepali given name
+hari	name	common Nepali given name
+kamal	name	common Nepali given name
+kamala	name	common Nepali given name
+kiran	name	common Nepali given name
+krishna	name	common Nepali given name
+kumar	name	common Nepali given name
+laxmi	name	common Nepali given name
+mahesh	name	common Nepali given name
+manish	name	common Nepali given name
+mukesh	name	common Nepali given name
+nirmala	name	common Nepali given name
+niraj	name	common Nepali given name
+prakash	name	common Nepali given name
+pramila	name	common Nepali given name
+pratik	name	common Nepali given name
+puja	name	common Nepali given name
+rajan	name	common Nepali given name
+rajesh	name	common Nepali given name
+raju	name	common Nepali given name
+rakesh	name	common Nepali given name
+ramesh	name	common Nepali given name
+rekha	name	common Nepali given name
+sabin	name	common Nepali given name
+sagar	name	common Nepali given name
+sandesh	name	common Nepali given name
+sanjay	name	common Nepali given name
+santosh	name	common Nepali given name
+sarita	name	common Nepali given name
+shanti	name	common Nepali given name
+shreya	name	common Nepali given name
+sita	name	common Nepali given name
+suma	name	common Nepali given name
+sunita	name	common Nepali given name
+suresh	name	common Nepali given name
+sushma	name	common Nepali given name
+#
+# Common Nepali places.
+baglung	place	Nepali district town
+bharatpur	place	Nepali city
+bhaktapur	place	Nepali city
+biratnagar	place	Nepali city
+birgunj	place	Nepali city
+butwal	place	Nepali city
+chitwan	place	Nepali district
+dang	place	Nepali district
+dhangadhi	place	Nepali city
+dharan	place	Nepali city
+gorkha	place	Nepali district town
+hetauda	place	Nepali city
+ilam	place	Nepali district town
+janakpur	place	Nepali city
+jhapa	place	Nepali district
+jomsom	place	Nepali town
+kathmandu	place	Nepali capital
+kaski	place	Nepali district
+lalitpur	place	Nepali city
+mustang	place	Nepali district
+nepal	place	Nepali country name
+nepalgunj	place	Nepali city
+nepali	place	Nepali language or person
+palpa	place	Nepali district town
+patan	place	Nepali city name
+pokhara	place	Nepali city
+rupani	place	Nepali town
+syangja	place	Nepali district
+taplejung	place	Nepali district
+terai	place	Nepali region
+#
+# Common Nepali chat words.
+aama	chat	mother
+aaja	chat	today
+bhai	chat	younger brother
+bahini	chat	younger sister
+bhane	chat	if or said
+bhayo	chat	happened
+bholi	chat	tomorrow
+buba	chat	father
+buwa	chat	father
+cha	chat	is
+chha	chat	is
+chu	chat	am
+dai	chat	elder brother
+didi	chat	elder sister
+dherai	chat	many or very
+feri	chat	again
+garcha	chat	does
+garne	chat	will do
+garna	chat	to do
+hai	chat	right or is
+haina	chat	is not
+hami	chat	we
+hamro	chat	our
+hunxa	chat	is or will be
+hijo	chat	yesterday
+jasto	chat	like or as
+kaha	chat	where
+kahi	chat	somewhere
+kasto	chat	how or what kind
+kasari	chat	how
+kina	chat	why
+ma	chat	I or in
+malai	chat	to me
+mero	chat	my
+pani	chat	also or water
+pheri	chat	again
+ra	chat	and
+sathi	chat	friend
+tara	chat	but
+thikai	chat	fine or okay
+timi	chat	you
+timro	chat	your
+thiyo	chat	was
+yaha	chat	here

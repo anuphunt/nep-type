@@ -182,6 +182,9 @@ function Verify-InstalledKeyboard {
     Check ((Get-FileHash -LiteralPath $path32).Hash.ToLowerInvariant() -eq $package.keyboardPayload.tsf32Sha256) 'Installed 32-bit TSF bytes match the package'
     Check ((Get-FileHash -LiteralPath (Join-Path (Split-Path $path) 'NepTypeEngine32.dll')).Hash.ToLowerInvariant() -eq $package.keyboardPayload.engine32Sha256) 'Installed 32-bit engine bytes match the package'
     Check ((Get-FileHash -LiteralPath (Join-Path (Split-Path $path) 'neptype.pack')).Hash.ToLowerInvariant() -eq $package.keyboardPayload.packSha256) 'Installed dictionary pack bytes match the package'
+    $profileKey = 'HKLM:/Software/Microsoft/CTF/TIP/{B6A68F96-5819-4B7F-8569-A11590D12001}/LanguageProfile/0x00000461/{B6A68F96-5819-4B7F-8569-A11590D12002}'
+    $profileIcon = Get-ItemProperty -LiteralPath $profileKey
+    Check (($profileIcon.IconFile -ieq $path) -and ($profileIcon.IconIndex -eq 1)) 'Language profile uses the dedicated ने input icon'
     $statusText = Run-KeyboardHelper (Join-Path $installed 'NepTypeKeyboardSetup.exe') @('status')
     Check ($statusText -match 'User enabled: 1') 'Existing account enablement is retained'
     & "$root/build/windows/Release/NepTypeNativeTsfTests.exe" $path --existing-registration 2>&1 | Tee-Object -FilePath (Join-Path $output 'installed-keyboard-test.log') -Append

@@ -9,10 +9,17 @@ struct TappedCompletion {
         scalar.properties.isAlphabetic || (0x0900...0x0963).contains(scalar.value)
     }
     /// What to take out to go back to the letters; nil when the caret is no longer beside the word.
-    func written(before: String?, after: String?) -> String? {
+    /// An optional trailing boundary character (space, newline or closing punctuation) anchors
+    /// the corrected word with at most one boundary before the caret.
+    func written(before: String?, after: String?, boundary: String? = nil) -> String? {
         if let next = after?.unicodeScalars.first, Self.inWord(next) { return nil }
         let context = Array((before ?? "").unicodeScalars)
-        for text in [value + " ", value] {
+        var texts = [value + " ", value]
+        if let boundary, !boundary.isEmpty, boundary != " " {
+            texts.insert(value + boundary, at: 0)
+        }
+        var seen = Set<String>()
+        for text in texts where seen.insert(text).inserted {
             let scalars = Array(text.unicodeScalars)
             guard context.count >= scalars.count, context.suffix(scalars.count).elementsEqual(scalars) else { continue }
             if let previous = context.dropLast(scalars.count).last, Self.inWord(previous) { return nil }

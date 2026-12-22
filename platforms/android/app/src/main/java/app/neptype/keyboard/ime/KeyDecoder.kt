@@ -4,12 +4,13 @@ import android.content.Context
 import android.graphics.PointF
 import android.graphics.RectF
 import app.neptype.keyboard.R
+import app.neptype.keyboard.core.TypingLanguage
 import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * How likely each letter is after the two letters before it, in Roman Nepali and English
- * typing. The table is the iPhone keyboard's, byte for byte (res/raw/key_letter_model.bin).
+ * How likely each letter is after the two letters before it, for settling taps between letter
+ * keys. Each table is the iPhone keyboard's, byte for byte (res/raw/key_letter_model*.bin).
  */
 class KeyLetterModel(private val costs: ByteArray) {
     /** Cost in bits of typing [letter] (a-z) after [context] (the word so far). Unknown letters cost nothing. */
@@ -28,12 +29,20 @@ class KeyLetterModel(private val costs: ByteArray) {
 
     companion object {
         const val SIZE = 27 * 27 * 26
-        @Volatile private var shared: KeyLetterModel? = null
-        fun load(context: Context): KeyLetterModel = shared ?: synchronized(this) {
-            shared ?: KeyLetterModel(context.resources.openRawResource(R.raw.key_letter_model).use { it.readBytes() }
-                .also { check(it.size == SIZE) }).also { shared = it }
+        @Volatile private var shared: KeyLetterModels? = null
+        fun load(context: Context): KeyLetterModels = shared ?: synchronized(this) {
+            fun table(id: Int) = KeyLetterModel(context.resources.openRawResource(id).use { it.readBytes() }
+                .also { check(it.size == SIZE) })
+            shared ?: KeyLetterModels(table(R.raw.key_letter_model), table(R.raw.key_letter_model_english))
+                .also { shared = it }
         }
     }
+}
+
+/** The Roman Nepali table (Nepali + EN, All Nepali) and the English-only table (English mode). */
+class KeyLetterModels(val nepali: KeyLetterModel, val english: KeyLetterModel) {
+    fun forLanguage(language: TypingLanguage): KeyLetterModel =
+        if (language == TypingLanguage.ENGLISH) english else nepali
 }
 
 /**
@@ -44,21 +53,24 @@ class KeyLetterModel(private val costs: ByteArray) {
  * 2. A touch near the edge between letter keys goes to the letter that more often comes next in
  *    the word being typed. A touch in the middle of a letter key always types it.
  */
-class KeyDecoder(private val model: KeyLetterModel, private val lift: Float) {
+class KeyDecoder(private val lift: Float) {
     class Target(val frame: RectF, val letter: Char?)
 
     var core = 0.5f
     var languageWeight = 0.45
     var spread = 0.4
 
-    /** The index of the key meant, or null when there are no keys. [context] is the word typed so far. */
-    fun choose(point: PointF, keys: List<Target>, context: CharSequence?): Int? {
+    /**
+     * The index of the key meant, or null when there are no keys. [context] is the word typed so far;
+     * [model] is the table of the typing mode ([KeyLetterModels.forLanguage]); null types the nearest key.
+     */
+    fun choose(point: PointF, keys: List<Target>, context: CharSequence?, model: KeyLetterModel?): Int? {
         val raw = nearest(point, keys) ?: return null
         if (keys[raw].letter == null && keys[raw].frame.contains(point.x, point.y)) return raw
         val lifted = PointF(point.x, point.y - lift)
         val best = nearest(lifted, keys) ?: return null
         val key = keys[best]
-        if (context == null || key.letter == null || languageWeight <= 0) return best
+        if (context == null || model == null || key.letter == null || languageWeight <= 0) return best
         val width = key.frame.width()
         val height = key.frame.height()
         if (abs(lifted.x - key.frame.centerX()) <= core * width / 2 && abs(lifted.y - key.frame.centerY()) <= core * height / 2) return best

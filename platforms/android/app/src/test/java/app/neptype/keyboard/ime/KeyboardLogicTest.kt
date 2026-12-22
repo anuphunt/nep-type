@@ -10,20 +10,39 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Keyboard logic that runs without a device. Gradle runs unit tests from the app module folder. */
 class KeyboardLogicTest {
     private val model = File("src/main/res/raw/key_letter_model.bin").readBytes()
+    private val englishModel = File("src/main/res/raw/key_letter_model_english.bin").readBytes()
 
     @Test
-    fun keyModelMatchesTheIphoneKeyboard() {
+    fun keyModelsMatchTheIphoneKeyboard() {
         val swift = File("../../ios/NepTypeKeyboard/KeyLetterModel.swift").readText()
-        val encoded = swift.substringAfter("base64Encoded: \"\"\"").substringBefore("\"\"\"")
-        val iphone = Base64.getMimeDecoder().decode(encoded.filterNot { it.isWhitespace() })
+        fun iphone(name: String): ByteArray {
+            val encoded = swift.substringAfter("static let $name").substringAfter("\"\"\"").substringBefore("\"\"\"")
+            return Base64.getMimeDecoder().decode(encoded.filterNot { it.isWhitespace() })
+        }
         assertEquals(KeyLetterModel.SIZE, model.size)
-        assertArrayEquals(iphone, model)
+        assertEquals(KeyLetterModel.SIZE, englishModel.size)
+        assertArrayEquals(iphone("nepali"), model)
+        assertArrayEquals(iphone("english"), englishModel)
+    }
+
+    @Test
+    fun englishModeUsesEnglishLetterPatterns() {
+        val nepali = KeyLetterModel(model)
+        val english = KeyLetterModel(englishModel)
+        // After "ma", Roman Nepali goes on with "a" (maa) more than "s"; English with "s" (mas).
+        assertTrue(nepali.bits('a', "ma") < nepali.bits('s', "ma"))
+        assertTrue(english.bits('s', "ma") < english.bits('a', "ma"))
+        val models = KeyLetterModels(nepali, english)
+        assertSame(english, models.forLanguage(TypingLanguage.ENGLISH))
+        assertSame(nepali, models.forLanguage(TypingLanguage.NEPALI))
+        assertSame(nepali, models.forLanguage(TypingLanguage.ALL_NEPALI))
     }
 
     @Test
