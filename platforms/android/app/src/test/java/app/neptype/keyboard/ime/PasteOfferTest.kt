@@ -55,5 +55,14 @@ class PasteOfferTest {
         val emoji = PasteOffer.fit("ab🙏🏽cd", 6f, width)
         assertTrue(emoji, emoji == "ab…" || emoji == "ab🙏🏽…")
         assertEquals("", PasteOffer.fit("Meeting", 0.5f, width))
+        // A virama-joined conjunct stays whole; ZWNJ/ZWJ and flags are never split.
+        assertFalse(PasteOffer.isLetterBoundary("स्त", 2))
+        assertFalse(PasteOffer.isLetterBoundary("क्\u200Cष", 2))
+        assertFalse(PasteOffer.isLetterBoundary("क्\u200Cष", 3))
+        assertFalse(PasteOffer.isLetterBoundary("क्\u200Dष", 3))
+        assertFalse(PasteOffer.isLetterBoundary("🇳🇵", 2))
+        assertEquals("", PasteOffer.fit("स्त", 2.5f, { it.length.toFloat() }))
+        assertEquals("", PasteOffer.fit("क्\u200Cष", 3f, { it.length.toFloat() }))
+        assertEquals("", PasteOffer.fit("🇳🇵", 3f, { it.length.toFloat() }))
     }
 }

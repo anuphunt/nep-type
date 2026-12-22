@@ -183,6 +183,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var candidatePanel: CandidatePanel? = null
     private var emojiPanel: EmojiPanel? = null
     private var settingsPanel: SettingsPanel? = null
+    private var barBeforeCover: BarState? = null
     private var deleting = false
     private var deletedWhileHeld = false
     // A slide left from Delete: where the caret was, the text before it, and the words selected
@@ -769,6 +770,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
         view.keysHidden = true
         settingsPanel = panel
+        coverBar(view, true)
         updateKeyboard()
     }
 
@@ -778,7 +780,21 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         settingsPanel = null
         applyNumberRowChoice()
         keyboard?.keysHidden = false
+        coverBar(keyboard, false)
         updateKeyboard()
+    }
+
+    /** Hide the bar synchronously when a panel opens, even while letters are still converting. */
+    private fun coverBar(view: KeyboardView?, covered: Boolean) {
+        if (view == null) return
+        if (covered) {
+            if (barBeforeCover == null && view.currentBarState.visible) barBeforeCover = view.currentBarState
+            view.setBarState(view.currentBarState.hidden())
+        } else {
+            val saved = barBeforeCover
+            barBeforeCover = null
+            if (saved != null && !view.currentBarState.visible) view.setBarState(saved)
+        }
     }
 
     private val savedNumberRow get() = prefs.getBoolean(NUMBER_ROW, false)
@@ -823,6 +839,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         view.keysHidden = true
         emojiPanel = panel
         page = Page.LETTERS
+        coverBar(view, true)
         updateKeyboard()
     }
 
@@ -833,6 +850,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         root?.removeView(panel)
         emojiPanel = null
         keyboard?.keysHidden = candidatePanel != null
+        coverBar(keyboard, false)
         updateKeyboard()
     }
 

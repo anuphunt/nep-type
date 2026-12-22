@@ -53,6 +53,9 @@ data class BarState(
     val updateAvailable: Boolean,
 ) {
     val settingsEnabled: Boolean get() = _settingsEnabled
+
+    /** The same display state with no visible bar, used while a panel covers it. */
+    fun hidden(): BarState = copy(visible = false, content = BarContent.Empty)
 }
 
 /** A prepared suggestion source; the composer decides which source wins. */
@@ -114,9 +117,7 @@ object BarStateComposer {
         fun suggestion(input: SuggestionInput, source: SuggestionSource): BarContent.Suggestions {
             val wordContent = source != SuggestionSource.FullStop && source != SuggestionSource.Restore
             val emoji = if (wordContent && source != SuggestionSource.PendingCorrection) input.emoji else null
-            val overflow = wordContent && (
-                input.totalCount > 1 || inputs.allSuggestionsPanelOpen || source == SuggestionSource.PendingCorrection
-                )
+            val overflow = wordContent && (input.totalCount > 1 || inputs.allSuggestionsPanelOpen)
             val panelOpen = wordContent && inputs.allSuggestionsPanelOpen
             return BarContent.Suggestions(
                 source = source,

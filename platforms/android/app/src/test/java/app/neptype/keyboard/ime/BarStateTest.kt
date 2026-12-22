@@ -317,9 +317,24 @@ class BarStateTest {
     fun everyStateStaysInsideBarAndKeepsConfiguredHeight() {
         val states = listOf(
             BarStateComposer.compose(base()),
+            BarStateComposer.compose(base().copy(literal = true)),
+            BarStateComposer.compose(base(covered = true)),
             BarStateComposer.compose(base().copy(pastePreview = "Balance due Rs 1,250")),
             BarStateComposer.compose(base().copy(emojiOnly = "🐶")),
             BarStateComposer.compose(base().copy(autoCorrectRestore = "teh")),
+            BarStateComposer.compose(base().copy(
+                fullStop = SuggestionInput(listOf(BarSuggestion("।", true, false), BarSuggestion(".", false, false)), totalCount = 2),
+            )),
+            BarStateComposer.compose(base().copy(
+                manualRestore = SuggestionInput(listOf(BarSuggestion("राम", true, false), BarSuggestion("ram", false, true)), totalCount = 0),
+            )),
+            BarStateComposer.compose(base().copy(
+                composingActive = true,
+                english = SuggestionInput(
+                    listOf(BarSuggestion("teh", false, true), BarSuggestion("the", true, false), BarSuggestion("ten", false, false)),
+                    totalCount = 3, source = SuggestionSource.PendingCorrection,
+                ),
+            )),
             BarStateComposer.compose(base().copy(
                 english = SuggestionInput(
                     listOf(BarSuggestion("dog", false, true), BarSuggestion("doggy", true, false), BarSuggestion("doge", false, false)),

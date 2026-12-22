@@ -288,7 +288,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             barLayout = BarLayout(emptyList(), null)
             return
         }
+        val previous = barLayout.slots.map { it.key to it.bounds }
         barLayout = BarLayout.compute(barState, w, barHeight, barMetrics(), ::measureBarText)
+        val updated = barLayout.slots.map { it.key to it.bounds }
+        if (previous.isNotEmpty() && previous != updated) notifyAccessibilityChanged()
     }
 
     private fun barMetrics() = BarMetrics(

@@ -13,7 +13,12 @@ object PasteOffer {
     enum class Use { TYPED_CHARACTER, SUGGESTION_TAP, EMOJI_PICK }
 
     /** A normal-field character, suggestion tap or emoji pick consumes the offer; literal fields never do. */
-    fun consumes(literalField: Boolean, use: Use): Boolean = !literalField && use in Use.entries
+    fun consumes(literalField: Boolean, use: Use): Boolean {
+        if (literalField) return false
+        return when (use) {
+            Use.TYPED_CHARACTER, Use.SUGGESTION_TAP, Use.EMOJI_PICK -> true
+        }
+    }
 
     /** Text copied after the last paste or dismissal ([used]), no more than five minutes ago. */
     fun offers(hasText: Boolean, copiedAt: Long, used: Long, now: Long): Boolean =
@@ -52,7 +57,10 @@ object PasteOffer {
         if (Character.isLowSurrogate(text[index]) && Character.isHighSurrogate(text[index - 1])) return false
         val next = text.codePointAt(index)
         val previous = text.codePointBefore(index)
-        if (next == 0x200D || previous == 0x200D) return false
+        // Never split around either joiner, after a virama (a conjunct), or inside a flag pair.
+        if (next == 0x200C || next == 0x200D || previous == 0x200C || previous == 0x200D) return false
+        if (previous == 0x094D) return false
+        if (next in 0x1F1E6..0x1F1FF && previous in 0x1F1E6..0x1F1FF) return false
         if (next in 0xFE00..0xFE0F || next in 0x1F3FB..0x1F3FF || next in 0xE0020..0xE007F) return false
         return when (Character.getType(next).toByte()) {
             Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK -> false
