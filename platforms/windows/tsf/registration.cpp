@@ -82,16 +82,30 @@ HRESULT remove_registration() {
 }
 
 namespace neptype::tsf {
-HRESULT update_language_profile_icon(const std::wstring& icon_file, ULONG icon_index) {
+namespace {
+std::wstring language_profile_key() {
     wchar_t lang[16]{};
     swprintf_s(lang, L"0x%08x", static_cast<unsigned>(language));
     wchar_t service[64]{}, profile[64]{};
-    if (!StringFromGUID2(service_id, service, 64) || !StringFromGUID2(profile_id, profile, 64)) return E_FAIL;
-    const std::wstring key = std::wstring(L"SOFTWARE\\Microsoft\\CTF\\TIP\\") + service +
+    if (!StringFromGUID2(service_id, service, 64) || !StringFromGUID2(profile_id, profile, 64)) return {};
+    return std::wstring(L"SOFTWARE\\Microsoft\\CTF\\TIP\\") + service +
         L"\\LanguageProfile\\" + lang + L"\\" + profile;
+}
+}
+ULONG language_profile_icon_index_for(const std::wstring& icon_file) {
+    const auto module = LoadLibraryExW(icon_file.c_str(), nullptr,
+        LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if (!module) return 0;
+    const bool glyph = FindResourceW(module, MAKEINTRESOURCEW(language_profile_icon_resource), RT_GROUP_ICON) != nullptr;
+    FreeLibrary(module);
+    return glyph ? language_profile_icon_index : 0;
+}
+HRESULT update_language_profile_icon(const std::wstring& icon_file) {
+    const auto key = language_profile_key();
+    if (key.empty()) return E_FAIL;
+    const ULONG icon_index = language_profile_icon_index_for(icon_file);
     HKEY handle = nullptr;
-    auto error = RegCreateKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, nullptr, 0,
-        KEY_SET_VALUE | KEY_WOW64_64KEY, nullptr, &handle, nullptr);
+    auto error = RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, KEY_SET_VALUE | KEY_WOW64_64KEY, &handle);
     if (error != ERROR_SUCCESS) return HRESULT_FROM_WIN32(error);
     error = RegSetValueExW(handle, L"IconFile", 0, REG_SZ,
         reinterpret_cast<const BYTE*>(icon_file.c_str()),
@@ -111,7 +125,8 @@ extern "C" HRESULT __stdcall DllRegisterServer() {
     if(FAILED(initialized) && initialized!=RPC_E_CHANGED_MODE) return initialized;
     HRESULT result=E_FAIL;
     ComPtr<ITfInputProcessorProfiles> profiles; ComPtr<ITfCategoryMgr> categories;
-    bool added_service=false,added_profile=false,added_category=false;
+    bool added_service=false,added_profile=false,added_category=false,icon_changed=false;
+    std::wstring icon_key; Value icon_file,icon_index;
     try {
         RegistryChange registry; const auto path=module_path();
         registry.set(clsid_path,nullptr,L"NepType Nepali Keyboard");
@@ -130,17 +145,24 @@ extern "C" HRESULT __stdcall DllRegisterServer() {
             added_profile=true;
         } else if (sizeof(void*) == 8) {
             // Keep an existing profile's icon current across upgrades; the 32-bit
-            // registration must not replace the 64-bit DLL's icon path.
-            check(update_language_profile_icon(path));
+            // registration must not replace the 64-bit DLL's icon path. The old
+            // values come back if a later step fails.
+            icon_key=language_profile_key();
+            if(icon_key.empty()) check(E_FAIL);
+            icon_file=read_value(icon_key.c_str(),L"IconFile"); icon_index=read_value(icon_key.c_str(),L"IconIndex");
+            const auto updated=update_language_profile_icon(path);
+            icon_changed=updated!=HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+            check(updated);
         }
         if(!category_exists(categories.get())) { check(categories->RegisterCategory(service_id,GUID_TFCAT_TIP_KEYBOARD,service_id)); added_category=true; }
         // Keep existing profiles and every user's enabled state. During an
         // upgrade the old COM path remains until all metadata is ready. Old
-        // version folders are retained for loaded modules and icon metadata.
+        // version folders are retained for modules that apps still have loaded.
         registry.set(registry.server,nullptr,path);
         registry.committed=true; result=S_OK;
     } catch(const Failure& error) { result=error.value; } catch(...) { result=E_FAIL; }
     if(FAILED(result)) {
+        if(icon_changed) { restore_value(icon_key,L"IconFile",icon_file); restore_value(icon_key,L"IconIndex",icon_index); }
         if(added_category && categories) categories->UnregisterCategory(service_id,GUID_TFCAT_TIP_KEYBOARD,service_id);
         if(added_profile && profiles) profiles->RemoveLanguageProfile(service_id,language,profile_id);
         if(added_service && profiles) profiles->Unregister(service_id);
