@@ -13,7 +13,7 @@ import kotlin.math.sin
  */
 enum class Icon {
     SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, SEARCH, SEND, ARROW_RIGHT, ARROW_LEFT, CHECK, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP, GEAR, CLOSE, CHEVRON_RIGHT,
-    CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG, CLIPBOARD;
+    CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG, CLIPBOARD, UNDO;
 
     companion object {
         fun forEmojiGroup(symbol: String) = when (symbol) {
@@ -112,6 +112,20 @@ object IconPainter {
             Icon.SWAP -> {
                 path.moveTo(4f, 9f); path.lineTo(19f, 9f); path.moveTo(15.5f, 5.5f); path.lineTo(19f, 9f); path.lineTo(15.5f, 12.5f)
                 path.moveTo(20f, 15f); path.lineTo(5f, 15f); path.moveTo(8.5f, 11.5f); path.lineTo(5f, 15f); path.lineTo(8.5f, 18.5f)
+                canvas.drawPath(path, paint)
+            }
+            Icon.UNDO -> {
+                // A curved arrow pointing back to the left: revert to the typed word. Its ink
+                // stays inside RestoreChip.UNDO_MIN_X..UNDO_MAX_X so the arrow clears the word.
+                val left = RestoreChip.UNDO_MIN_X
+                val right = RestoreChip.UNDO_MAX_X
+                val top = RestoreChip.UNDO_MIN_Y
+                val bottom = RestoreChip.UNDO_MAX_Y
+                path.moveTo(8f, top); path.lineTo(left, 9f); path.lineTo(8f, 13.5f)
+                path.moveTo(left, 9f); path.lineTo(12.5f, 9f)
+                path.cubicTo(16f, 9f, right, 11.2f, right, 14.5f)
+                path.cubicTo(right, 17.8f, 16f, bottom, 12.5f, bottom)
+                path.lineTo(9f, bottom)
                 canvas.drawPath(path, paint)
             }
             Icon.CLOCK -> {

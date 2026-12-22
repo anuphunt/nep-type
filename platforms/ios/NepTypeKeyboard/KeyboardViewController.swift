@@ -6,6 +6,8 @@ protocol NepTypeDocumentEditing: AnyObject {
     var contextBefore: String? { get }
     var contextAfter: String? { get }
     var hasSelection: Bool { get }
+    /// The host's marked text, or nil when the host proxy cannot report it.
+    var markedText: String? { get }
     func setMarkedText(_ text: String, selectedRange: NSRange)
     func unmarkText()
     func insertText(_ text: String)
@@ -24,6 +26,8 @@ extension UIPasteboard: NepTypeClipboard {}
 
 private final class ProxyEditor: NepTypeDocumentEditing {
     private weak var owner: UIInputViewController?
+    private var activeMark: String?
+    private var markContext: (before: String, after: String)?
     init(_ owner: UIInputViewController) { self.owner = owner }
     /// UIKit declares this nonnull but returns nil while no document is attached,
     /// and bridging that nil to `UUID` traps. Read the object without bridging.
@@ -35,11 +39,44 @@ private final class ProxyEditor: NepTypeDocumentEditing {
     var contextBefore: String? { owner?.textDocumentProxy.documentContextBeforeInput }
     var contextAfter: String? { owner?.textDocumentProxy.documentContextAfterInput }
     var hasSelection: Bool { owner?.textDocumentProxy.selectedText?.isEmpty == false }
-    func setMarkedText(_ text: String, selectedRange: NSRange) { owner?.textDocumentProxy.setMarkedText(text, selectedRange: selectedRange) }
-    func unmarkText() { owner?.textDocumentProxy.unmarkText() }
-    func insertText(_ text: String) { owner?.textDocumentProxy.insertText(text) }
-    func deleteBackward() { owner?.textDocumentProxy.deleteBackward() }
-    func adjustTextPosition(byCharacterOffset offset: Int) { owner?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset) }
+    /// UIKit's proxy exposes no marked-text query. Track the span we set and confirm the
+    /// surrounding context has not changed since; nil means it is unconfirmed or lost.
+    var markedText: String? {
+        guard let text = activeMark, let proxy = owner?.textDocumentProxy else { return nil }
+        if let snapshot = markContext {
+            let before = proxy.documentContextBeforeInput ?? ""
+            let after = proxy.documentContextAfterInput ?? ""
+            if before != snapshot.before || after != snapshot.after { return nil }
+        }
+        return text
+    }
+    func setMarkedText(_ text: String, selectedRange: NSRange) {
+        owner?.textDocumentProxy.setMarkedText(text, selectedRange: selectedRange)
+        activeMark = text
+        if let proxy = owner?.textDocumentProxy {
+            markContext = (proxy.documentContextBeforeInput ?? "", proxy.documentContextAfterInput ?? "")
+        } else { markContext = nil }
+    }
+    func unmarkText() {
+        owner?.textDocumentProxy.unmarkText()
+        activeMark = nil
+        markContext = nil
+    }
+    func insertText(_ text: String) {
+        owner?.textDocumentProxy.insertText(text)
+        activeMark = nil
+        markContext = nil
+    }
+    func deleteBackward() {
+        owner?.textDocumentProxy.deleteBackward()
+        activeMark = nil
+        markContext = nil
+    }
+    func adjustTextPosition(byCharacterOffset offset: Int) {
+        owner?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+        activeMark = nil
+        markContext = nil
+    }
 }
 
 /// Offline Nepali keyboard.
@@ -75,7 +112,23 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardDays: KeyboardDays?
     func testChangePage(by offset: Int) { changeCandidatePage(by: offset) }
     func testMoveCursor(_ direction: Int) { moveCursor(direction) }
-    func testReset() { forgetComposition(); stopCursor(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
+    func testReset() {
+        forgetComposition()
+        correctionRestore = nil
+        englishComposition = ""
+        englishCompositionEditor = nil
+        englishCompositionDocument = nil
+        suppressedEnglishWords = []
+        correctionDismissed = false
+        tapped = nil
+        englishWord = nil
+        invalidateLineState()
+        stopCursor()
+        shift = .automatic
+        lastShiftTap = 0
+        lastSpaceTap = 0
+        updateKeyboard()
+    }
     /// Setting either starts the paste offer afresh, as on a new install.
     var testClipboard: NepTypeClipboard? { didSet { pasteOffer = nil } }
     var testPasteDefaults: UserDefaults? { didSet { pasteOffer = nil } }
@@ -185,6 +238,11 @@ final class KeyboardViewController: UIInputViewController {
     static var savedKeyPreview: Bool {
         (UserDefaults.standard.object(forKey: keyPreviewKey) as? Bool) ?? true
     }
+    /// Automatic English correction in English and Nepali + EN; absent reads on.
+    static let autoCorrectEnglishKey = "neptype.keyboard.autoCorrectEnglish"
+    static var savedAutoCorrectEnglish: Bool {
+        (UserDefaults.standard.object(forKey: autoCorrectEnglishKey) as? Bool) ?? true
+    }
     /// Whether 0–9 types ०–९ in All Nepali. Nil until the person flips the switch, which any mode can do.
     static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
     static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
@@ -212,6 +270,405 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var proxyEditor: NepTypeDocumentEditing = ProxyEditor(self)
     private var editor: NepTypeDocumentEditing { testEditor ?? proxyEditor }
 
+    // MARK: English composition and automatic correction
+    private struct CorrectionRestore {
+        let original: String
+        let corrected: String
+        var boundary: String
+        let editor: NepTypeDocumentEditing
+        let document: UUID?
+        var span: String { corrected + boundary }
+    }
+    private enum OwnedMarkState { case intact, lost, changed, selection, otherDocument }
+    private enum BoundaryOutcome { case handled, blocked, literal }
+    private struct PendingCorrection {
+        let typed: String
+        let correction: String
+        let runnerUp: String?
+        let bestNepali: String?
+    }
+    private struct EnglishLookupKey: Equatable {
+        let before: String
+        let after: String
+        let mode: String
+        let clipped: Bool
+        let startKnown: Bool
+        let inside: Bool
+    }
+
+    /// The Roman word English mode keeps as marked text until a boundary or choice.
+    private var englishComposition = ""
+    private var englishCompositionEditor: NepTypeDocumentEditing?
+    private var englishCompositionDocument: UUID?
+    /// The corrected word plus at most one trailing boundary kept marked while restore is offered.
+    private var correctionRestore: CorrectionRestore?
+    /// Typed words restored this session; automatic correction will not fire for them again.
+    private var suppressedEnglishWords: Set<String> = []
+    private var correctionDismissed = false
+    /// Backtick parity for the current line, seeded on field/caret/context changes and tracked on edits.
+    private var lineState = LineState()
+    private var lineStateDirty = true
+    private var lineStateEditor: NepTypeDocumentEditing?
+    private var lineStateDocument: UUID?
+    private var englishLookupCache: (key: EnglishLookupKey, result: EnglishWord?)?
+
+    private var hostAutocorrectionOff: Bool { (testAutocorrection ?? textDocumentProxy.autocorrectionType) == .no }
+
+    private func invalidateLineState() {
+        lineStateDirty = true
+        lineStateEditor = nil
+        lineStateDocument = nil
+        englishLookupCache = nil
+    }
+
+    /// The text before the caret with the keyboard's own uncommitted word included exactly once.
+    private func contextBeforeIncludingOwned() -> String? {
+        guard let host = editor.contextBefore else { return nil }
+        var before = host
+        if !englishComposition.isEmpty {
+            if !before.hasSuffix(englishComposition) { before += englishComposition }
+        } else if let restore = correctionRestore {
+            let span = restore.span
+            if !span.isEmpty, !before.hasSuffix(span) { before += span }
+        } else if isComposing {
+            let prefix = String(shownText.dropLast(convertedSession.tail))
+            if !prefix.isEmpty, !before.hasSuffix(prefix) { before += prefix }
+        }
+        return before
+    }
+
+    /// The text after the caret with any uncommitted suffix included once.
+    private func contextAfterIncludingOwned() -> String {
+        var after = editor.contextAfter ?? ""
+        if isComposing {
+            let suffix = String(shownText.suffix(convertedSession.tail))
+            if !suffix.isEmpty, !after.hasPrefix(suffix) { after = suffix + after }
+        }
+        return after
+    }
+
+    /// Seeds line parity from the available context; re-seeds on field/document/caret/external change.
+    @discardableResult
+    private func ensureLineState(before: String? = nil) -> LineState {
+        if lineStateDirty || !lineState.startKnown || lineStateEditor !== editor || lineStateDocument != editor.documentIdentifier {
+            let context = before ?? contextBeforeIncludingOwned() ?? ""
+            lineState = Transliterator().seedLineState(before: context, clippedBefore: false)
+            lineStateDirty = false
+            lineStateEditor = editor
+            lineStateDocument = editor.documentIdentifier
+            englishLookupCache = nil
+        }
+        return lineState
+    }
+
+    /// Adds characters the keyboard itself is committing or composing to tracked line parity.
+    /// Only backticks and line breaks change parity, so ordinary letters stay cheap.
+    private func appendTrackedLine(_ text: String) {
+        guard text.unicodeScalars.contains(where: { $0 == "`" || $0 == "\n" || $0 == "\r" }) else { return }
+        let current = ensureLineState()
+        lineState = Transliterator().lineState(current, appending: text)
+    }
+
+    /// Removes one character the keyboard itself deleted from tracked line parity.
+    private func backspaceTrackedLine(_ removed: Character?) {
+        guard let removed, removed == "`" || removed == "\n" || removed == "\r" else { return }
+        let current = ensureLineState()
+        lineState = Transliterator().lineState(current, backspace: removed)
+    }
+
+    private func ownedMarkState(expected: String, editor expectedEditor: NepTypeDocumentEditing?, document expectedDocument: UUID?) -> OwnedMarkState {
+        if editor.hasSelection { return .selection }
+        if expectedEditor !== editor || expectedDocument != editor.documentIdentifier { return .otherDocument }
+        if let actual = editor.markedText {
+            if actual == expected { return .intact }
+            return actual.isEmpty ? .lost : .changed
+        }
+        // When the host cannot confirm the marked span (or its context changed), never
+        // assume it is still ours: fail closed without rewriting host text.
+        return .lost
+    }
+    private func englishMarkState() -> OwnedMarkState {
+        ownedMarkState(expected: englishComposition, editor: englishCompositionEditor, document: englishCompositionDocument)
+    }
+    private func restoreMarkState() -> OwnedMarkState {
+        guard let restore = correctionRestore else { return .lost }
+        return ownedMarkState(expected: restore.span, editor: restore.editor, document: restore.document)
+    }
+
+    private func clearEnglishComposition() {
+        englishComposition = ""
+        englishCompositionEditor = nil
+        englishCompositionDocument = nil
+        correctionDismissed = false
+    }
+    /// Drops the restore offer; an intact marked span is released without rewriting text.
+    private func clearRestore() {
+        guard correctionRestore != nil else { return }
+        switch restoreMarkState() {
+        case .intact, .lost: edit { editor.unmarkText() }
+        case .changed, .selection, .otherDocument: break
+        }
+        correctionRestore = nil
+    }
+
+    /// Keeps owned state honest without ever writing or deleting host text.
+    private func reconcileOwnedState() {
+        if correctionRestore != nil {
+            if !Self.savedAutoCorrectEnglish || literalField || hostAutocorrectionOff || restoreMarkState() != .intact {
+                clearRestore()
+            }
+        }
+        if !englishComposition.isEmpty {
+            let state = englishMarkState()
+            if literalField || hostAutocorrectionOff || englishCompositionEditor !== editor
+                || englishCompositionDocument != editor.documentIdentifier {
+                clearEnglishComposition()
+            } else if state == .lost {
+                edit { editor.unmarkText() }
+                clearEnglishComposition()
+            } else if state != .intact {
+                clearEnglishComposition()
+            }
+        }
+    }
+
+    private func refreshMarkedEnglish() {
+        let text = englishComposition
+        edit {
+            editor.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
+            if text.isEmpty { editor.unmarkText() }
+        }
+    }
+
+    /// English and Nepali + EN suggestions/corrections for the current owned word, including it once.
+    private func englishLookup(literal: Bool) -> EnglishWord? {
+        guard !literal, !replacingWord, !editor.hasSelection else { return nil }
+        let language = convertedSession.language
+        guard language == .english || language == .nepali else { return nil }
+        if hostAutocorrectionOff && language != .english { return nil }
+        if language == .english {
+            if correctionRestore != nil { return nil }
+        } else {
+            guard Self.savedAutoCorrectEnglish, isComposing, convertedSession.tail == 0 else { return nil }
+        }
+        let displayBefore = contextBeforeIncludingOwned() ?? ""
+        let after = contextAfterIncludingOwned()
+        let line = ensureLineState(before: displayBefore)
+        var before = displayBefore
+        let substitutedRomanContext = language == .nepali && isComposing && !convertedSession.context.isEmpty
+        if substitutedRomanContext {
+            // The host holds the converted Devanagari text; give the engine the recent Roman
+            // words of this composition so Nepali context evidence can protect the new word.
+            let prefix = String(shownText.dropLast(convertedSession.tail))
+            before = convertedSession.context.joined(separator: " ") + (prefix.isEmpty ? "" : " " + prefix)
+        }
+        // Preserve freshly seeded visible parity when Roman context replaces host text.
+        let engineLine = substitutedRomanContext && !line.startKnown ? LineState(startKnown: true, inside: line.inside) : line
+        let key = EnglishLookupKey(before: before, after: after, mode: language.rawValue, clipped: false, startKnown: engineLine.startKnown, inside: engineLine.inside)
+        if let cached = englishLookupCache, cached.key == key { return cached.result }
+        let result = Transliterator().englishSuggestions(before: before, after: after, mode: language, clippedBefore: false, lineState: engineLine)
+        englishLookupCache = (key, result)
+        return result
+    }
+
+    private func pendingCorrection(validateMark: Bool = true) -> PendingCorrection? {
+        guard Self.savedAutoCorrectEnglish, !literalField, !hostAutocorrectionOff, !replacingWord, !editor.hasSelection,
+              let word = englishWord, let correction = word.correction else { return nil }
+        let language = convertedSession.language
+        switch language {
+        case .english:
+            guard !englishComposition.isEmpty, !correctionDismissed, word.word == englishComposition,
+                  !suppressedEnglishWords.contains(word.word.lowercased()) else { return nil }
+            if validateMark, englishMarkState() != .intact { return nil }
+            let runnerUp = word.suggestions.first { $0 != correction && $0 != word.word }
+            return PendingCorrection(typed: word.word, correction: correction, runnerUp: runnerUp, bestNepali: nil)
+        case .nepali:
+            guard isComposing, convertedSession.tail == 0, !correctionDismissed else { return nil }
+            let typed = convertedSession.roman
+            guard word.word == typed, !suppressedEnglishWords.contains(typed.lowercased()),
+                  !suppressedEnglishWords.contains(word.word.lowercased()) else { return nil }
+            if validateMark,
+               ownedMarkState(expected: shownText, editor: compositionEditor, document: compositionDocumentID) != .intact { return nil }
+            let best = orderedCandidates.first { $0 != typed } ?? convertedSession.candidates.first { $0 != typed }
+            return PendingCorrection(typed: typed, correction: correction, runnerUp: nil, bestNepali: best)
+        default:
+            return nil
+        }
+    }
+
+    private func refreshEnglishForBoundary() {
+        if isComposing { finishConversion() }
+        updateEnglishWord(literal: literalField)
+    }
+
+    /// Applies a pending correction over the owned marked span and keeps correction + boundary marked for restore.
+    private func applyPendingCorrection(_ pending: PendingCorrection, boundary: String, moveCaretAfter: Bool = true) {
+        let owner = editor
+        let document = owner.documentIdentifier
+        appendTrackedLine(boundary)
+        let span = pending.correction + boundary
+        correctionRestore = nil
+        edit { editor.setMarkedText(span, selectedRange: NSRange(location: span.utf16.count, length: 0)) }
+        let restore = CorrectionRestore(original: pending.typed, corrected: pending.correction, boundary: boundary, editor: owner, document: document)
+        forgetComposition()
+        correctionRestore = restore
+        englishWord = nil
+        tapped = nil
+        automaticSpace = false
+        correctionDismissed = false
+    }
+
+    private func commitEnglishComposition(boundary: String) {
+        let text = englishComposition + boundary
+        appendTrackedLine(boundary)
+        edit { editor.insertText(text) }
+        clearEnglishComposition()
+        clearRestore()
+        tapped = nil
+        automaticSpace = false
+    }
+
+    /// Applies a boundary to English marked composition or commits it as typed, failing closed on loss.
+    private func handleEnglishBoundary(_ boundary: String) -> BoundaryOutcome {
+        guard !englishComposition.isEmpty else { return .literal }
+        switch englishMarkState() {
+        case .intact:
+            refreshEnglishForBoundary()
+            if let pending = pendingCorrection() {
+                applyPendingCorrection(pending, boundary: boundary)
+                return .handled
+            }
+            commitEnglishComposition(boundary: boundary)
+            return .handled
+        case .lost:
+            // If the host committed or still holds our marked word without reporting it,
+            // release that span as typed before inserting the boundary literally.
+            edit { editor.unmarkText() }
+            clearEnglishComposition()
+            clearRestore()
+            return .literal
+        case .otherDocument:
+            clearEnglishComposition()
+            clearRestore()
+            return .literal
+        case .changed, .selection:
+            clearEnglishComposition()
+            clearRestore()
+            return .blocked
+        }
+    }
+
+    /// Commits an active English word (corrected when safe) without the newline, so Return
+    /// can send the line break in its own insert (#258).
+    private func commitEnglishForReturn() {
+        guard !englishComposition.isEmpty else { return }
+        switch englishMarkState() {
+        case .intact:
+            refreshEnglishForBoundary()
+            let word = pendingCorrection()?.correction ?? englishComposition
+            edit { editor.insertText(word) }
+        case .lost:
+            // Release a span the host still holds (no-op when already committed).
+            edit { editor.unmarkText() }
+        case .otherDocument, .changed, .selection:
+            break
+        }
+        clearEnglishComposition()
+        clearRestore()
+        englishWord = nil
+        tapped = nil
+        automaticSpace = false
+        correctionDismissed = false
+    }
+
+    /// Sends the line break on its own turn, never joined with the word before it (#258).
+    private func queueReturnNewline() {
+        if returnQueue == nil { returnQueue = []; returnField = (editor, editor.documentIdentifier) }
+        returnQueue?.insert({ [weak self] in
+            guard let self else { return }
+            self.edit { self.editor.insertText("\n") }
+            self.updateKeyboard()
+        }, at: 0)
+        updateKeyboard()
+        scheduleReturnQueue()
+    }
+
+    /// Applies a pending English correction in Nepali + EN, if one is active and ownership holds.
+    private func handleSessionPendingBoundary(_ boundary: String) -> BoundaryOutcome? {
+        guard Self.savedAutoCorrectEnglish, !literalField, !hostAutocorrectionOff, !replacingWord,
+              convertedSession.language == .nepali else { return nil }
+        if isComposing { finishConversion() }
+        guard isComposing else { return nil }
+        updateEnglishWord(literal: false)
+        guard let pending = pendingCorrection(validateMark: false) else { return nil }
+        switch ownedMarkState(expected: shownText, editor: compositionEditor, document: compositionDocumentID) {
+        case .intact:
+            applyPendingCorrection(pending, boundary: boundary)
+            return .handled
+        case .lost:
+            edit { editor.unmarkText() }
+            forgetComposition()
+            return .literal
+        case .otherDocument:
+            forgetComposition()
+            return .literal
+        case .changed, .selection:
+            forgetComposition()
+            return .blocked
+        }
+    }
+
+    /// Releases a previous marked restore span before a boundary or next word.
+    private func releaseRestoreForBoundary() -> Bool {
+        guard correctionRestore != nil else { return true }
+        switch restoreMarkState() {
+        case .intact:
+            edit { editor.unmarkText() }
+            correctionRestore = nil
+            return true
+        case .changed, .selection:
+            correctionRestore = nil
+            return false
+        case .lost:
+            edit { editor.unmarkText() }
+            correctionRestore = nil
+            return true
+        case .otherDocument:
+            correctionRestore = nil
+            return true
+        }
+    }
+
+    /// Restores the original typed word over the marked corrected span with one insertText.
+    private func restoreCorrectedWord() {
+        guard let restore = correctionRestore else { return }
+        guard restoreMarkState() == .intact else {
+            clearRestore()
+            updateKeyboard()
+            return
+        }
+        correctionRestore = nil
+        let restored = restore.original + (restore.boundary == " " ? "" : restore.boundary)
+        edit { editor.insertText(restored) }
+        suppressedEnglishWords.insert(restore.original.lowercased())
+        automaticSpace = false
+        lastSpaceTap = 0
+        englishWord = nil
+        tapped = nil
+        shift = shift == .locked ? .locked : .automatic
+        updateKeyboard()
+    }
+
+    private func insertLiteralCharacter(_ value: String) {
+        let wasComposing = isComposing || !englishComposition.isEmpty
+        if !englishComposition.isEmpty { clearEnglishComposition() }
+        if wasComposing { forgetComposition() }
+        appendTrackedLine(value)
+        edit { editor.insertText(value) }
+        tapped = nil
+        automaticSpace = false
+    }
+
     // MARK: Views
     private var viewsReady = false
     private var preferredHeight: NSLayoutConstraint!
@@ -219,6 +676,9 @@ final class KeyboardViewController: UIInputViewController {
     private var keyLayout = KeyLayout.standard
     private let predictions = UIStackView()
     private var predictionButtons: [PredictionButton] = []
+    private var predictionCells: [UIView] = []
+    /// A compact undo pill centered on the full bar while an automatic correction can be restored.
+    private let restoreChip = PredictionButton(type: .custom)
     /// Shown in the suggestion bar when it has no words: the typing mode, tap to switch.
     private let modeButton = UIButton(type: .custom)
     /// While the bar has words: the short mode name and ⇄ at its start, so the switch stays in reach.
@@ -410,7 +870,7 @@ final class KeyboardViewController: UIInputViewController {
         case .off: return false
         case .automatic: break
         }
-        guard !isComposing, let context = editor.contextBefore else { return false }
+        guard !isComposing, let context = contextBeforeIncludingOwned() else { return false }
         switch testAutoCapitalization ?? textDocumentProxy.autocapitalizationType {
         case .allCharacters: return true
         case .words: return context.isEmpty || context.last?.isWhitespace == true
@@ -453,6 +913,7 @@ final class KeyboardViewController: UIInputViewController {
             }
             if index < 2 { addDivider(to: cell) }
             predictions.addArrangedSubview(cell)
+            predictionCells.append(cell)
             predictionButtons.append(button)
         }
         for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
@@ -572,6 +1033,21 @@ final class KeyboardViewController: UIInputViewController {
         pasteButton.isHidden = true
         bar.addSubview(pasteButton)
 
+        restoreChip.isHidden = true
+        restoreChip.translatesAutoresizingMaskIntoConstraints = false
+        restoreChip.layer.shadowOpacity = 0
+        restoreChip.layer.cornerRadius = 15
+        restoreChip.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
+        restoreChip.titleLabel?.lineBreakMode = .byTruncatingTail
+        restoreChip.titleLabel?.numberOfLines = 1
+        restoreChip.setTitleColor(KeyboardColors.text, for: .normal)
+        restoreChip.tintColor = KeyboardColors.text
+        restoreChip.accessibilityIdentifier = "restore-correction"
+        restoreChip.isAccessibilityElement = true
+        restoreChip.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        restoreChip.addTarget(self, action: #selector(chooseCandidate(_:)), for: .touchUpInside)
+        bar.addSubview(restoreChip)
+
         view.addSubview(bar)
         barHeight = bar.heightAnchor.constraint(equalToConstant: 40)
         NSLayoutConstraint.activate([
@@ -586,7 +1062,12 @@ final class KeyboardViewController: UIInputViewController {
             pasteButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
             pasteButton.topAnchor.constraint(equalTo: bar.topAnchor),
             pasteButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
-            pasteButton.trailingAnchor.constraint(lessThanOrEqualTo: modeButton.leadingAnchor, constant: -4)
+            pasteButton.trailingAnchor.constraint(lessThanOrEqualTo: modeButton.leadingAnchor, constant: -4),
+            restoreChip.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
+            restoreChip.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            restoreChip.heightAnchor.constraint(equalToConstant: 30),
+            restoreChip.leadingAnchor.constraint(greaterThanOrEqualTo: modeChip.trailingAnchor, constant: 6),
+            restoreChip.trailingAnchor.constraint(lessThanOrEqualTo: bar.trailingAnchor, constant: -6)
         ])
         grid.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(grid)
@@ -611,6 +1092,11 @@ final class KeyboardViewController: UIInputViewController {
         grid.onCursorStart = { [weak self] in
             guard let self else { return }
             // The caret cannot leave a marked word, so finish it first.
+            if self.correctionRestore != nil { self.clearRestore() }
+            if !self.englishComposition.isEmpty {
+                if self.englishMarkState() == .intact { self.edit { self.editor.unmarkText() } }
+                self.clearEnglishComposition()
+            }
             self.commitAccepted(keepContext: false)
             self.updateKeyboard()
         }
@@ -786,30 +1272,81 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateBar(literal: Bool) {
+        reconcileOwnedState()
         updateCaretWord(literal: literal)
         updateFullStopChoices(literal: literal)
         updateEnglishWord(literal: literal)
+        let restore = correctionRestore
+        let pending = restore == nil ? pendingCorrection() : nil
         let undo = tappedAtCaret(literal: literal)
         let english = englishPage()
-        var values = literal ? [] : session.isComposing ? displayedCandidates() : fullStopChoices.isEmpty ? caretPage() : fullStopChoices
-        if values.isEmpty { values = english }
-        if values.isEmpty, let undo { values = [undo.value, undo.typed] }
-        let shownEnglish = english.isEmpty ? nil : englishWord?.word
-        let accepted = session.isComposing ? acceptedText : fullStopChoices.first ?? caretWord?.text ?? shownEnglish ?? undo?.value ?? ""
-        let original = session.isComposing ? session.roman : shownEnglish ?? undo?.typed ?? caretRoman
-        // The highlighted word sits in the middle on every bar, as while typing (#188).
-        values = Completions.centered(values, selected: accepted)
-        let parts = completionParts
-        for (index, button) in predictionButtons.enumerated() {
-            guard let valueIndex = Completions.valueIndex(at: index, count: values.count) else {
-                button.show(nil, selected: false, original: false)
-                continue
+        var values: [String]
+        var accepted: String
+        var original: String
+        if literal {
+            values = []
+            accepted = ""
+            original = ""
+        } else if let restore {
+            values = [restore.original]
+            accepted = restore.original
+            original = restore.original
+        } else if let pending {
+            switch convertedSession.language {
+            case .english:
+                if let runner = pending.runnerUp {
+                    values = [pending.typed, pending.correction, runner]
+                } else {
+                    values = [pending.typed, pending.correction]
+                }
+            case .nepali:
+                if let best = pending.bestNepali, best != pending.typed {
+                    values = [pending.typed, pending.correction, best]
+                } else {
+                    values = [pending.typed, pending.correction]
+                }
+            default:
+                values = [pending.typed, pending.correction]
             }
-            let value = values[valueIndex]
-            button.show(value, selected: value == accepted, original: value == original, typed: parts[value])
+            accepted = pending.correction
+            original = pending.typed
+        } else {
+            var base = session.isComposing ? displayedCandidates() : fullStopChoices.isEmpty ? caretPage() : fullStopChoices
+            if base.isEmpty { base = english }
+            if base.isEmpty, let undo { base = [undo.value, undo.typed] }
+            values = base
+            let shownEnglish = english.isEmpty ? nil : englishWord?.word
+            accepted = session.isComposing ? acceptedText : fullStopChoices.first ?? caretWord?.text ?? shownEnglish ?? undo?.value ?? ""
+            original = session.isComposing ? session.roman : shownEnglish ?? undo?.typed ?? caretRoman
         }
-        let emojiWord: String? = session.isComposing ? accepted : session.language == .english ? englishWord?.word : nil
-        suggestedEmoji = literal || emojiWord == nil ? nil : self.emoji(for: emojiWord!)
+        // The highlighted word sits in the middle on every bar, as while typing (#188).
+        if !literal, restore == nil, pending == nil {
+            values = Completions.centered(values, selected: accepted)
+        }
+        let parts = restore == nil && pending == nil ? completionParts : [:]
+        let restoring = restore != nil
+        for cell in predictionCells where cell.isHidden != restoring { cell.isHidden = restoring }
+        if let restore, restoring {
+            // The restore pill is an overlay centered on the full bar; prediction cells
+            // are hidden so they neither shift it nor remain reachable.
+            for button in predictionButtons { button.show(nil, selected: false, original: false) }
+            restoreChip.show(restore.original, selected: true, original: false, restore: true)
+            restoreChip.isHidden = false
+        } else {
+            restoreChip.show(nil, selected: false, original: false)
+            restoreChip.isHidden = true
+            for (index, button) in predictionButtons.enumerated() {
+                guard let valueIndex = Completions.valueIndex(at: index, count: values.count) else {
+                    button.show(nil, selected: false, original: false)
+                    continue
+                }
+                let value = values[valueIndex]
+                button.show(value, selected: value == accepted, original: value == original, typed: parts[value])
+            }
+        }
+        let emojiWord: String? = literal || restore != nil || pending != nil ? nil
+            : session.isComposing ? accepted : session.language == .english ? englishWord?.word : nil
+        suggestedEmoji = emojiWord == nil ? nil : self.emoji(for: emojiWord!)
         let emoji = suggestedEmoji
         let idle = values.isEmpty && emoji == nil
         let inCell = predictionButtons[2].isHidden
@@ -883,11 +1420,12 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Opens over the keys, so the app and its text field stay as they are.
     @objc private func showSettings(_ sender: UIButton) {
-        guard settingsPanel == nil, !literalField, !session.isComposing, !replacingWord else { return }
+        guard settingsPanel == nil, !literalField, !session.isComposing, !replacingWord,
+              englishComposition.isEmpty, correctionRestore == nil else { return }
         hideAllSuggestions()
         grid.cancelTouches()
         let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
-                                  nepaliDigits: Self.nepaliDigits(.allNepali))
+                                  nepaliDigits: Self.nepaliDigits(.allNepali), autoCorrectEnglish: Self.savedAutoCorrectEnglish)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
         panel.onLanguage = { [weak self] in self?.setLanguage($0); self?.hideSettings() }
@@ -910,6 +1448,11 @@ final class KeyboardViewController: UIInputViewController {
             self.grid.showsPreview = on
         }
         panel.onNepaliDigits = { on in UserDefaults.standard.set(on, forKey: Self.nepaliDigitsKey) }
+        panel.onAutoCorrectEnglish = { [weak self] on in
+            UserDefaults.standard.set(on, forKey: Self.autoCorrectEnglishKey)
+            self?.reconcileOwnedState()
+            self?.updateKeyboard()
+        }
         panel.onClose = { [weak self] in self?.hideSettings() }
         panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
@@ -1000,11 +1543,34 @@ final class KeyboardViewController: UIInputViewController {
         grid.isHidden = hidden
         predictions.superview?.isHidden = hidden
     }
+    /// Preserves an active English composition and drops any restore offer before unrelated text.
+    private func commitOwnedEnglishForInsertion() {
+        if !englishComposition.isEmpty {
+            let word = englishComposition
+            switch englishMarkState() {
+            case .intact:
+                edit { editor.insertText(word) }
+            case .lost:
+                // Release any span the host still holds but cannot confirm before inserting.
+                edit { editor.unmarkText() }
+            case .otherDocument, .changed, .selection:
+                break
+            }
+            clearEnglishComposition()
+        }
+        if correctionRestore != nil {
+            _ = releaseRestoreForBoundary()
+        }
+        englishWord = nil
+        tapped = nil
+    }
+
     private func insertEmoji(_ emoji: String) {
         guard !replacingWord else { return }
         guard !literalField else { hideEmoji(); return }
         automaticSpace = false
         lastSpaceTap = 0
+        commitOwnedEnglishForInsertion()
         commitAccepted(adding: emoji, keepContext: false)
         updateKeyboard()
     }
@@ -1022,7 +1588,7 @@ final class KeyboardViewController: UIInputViewController {
     private func selectedCandidate() -> String {
         finishConversion()
         if candidatePage == 0 { return orderedCandidates.first ?? session.roman }
-        let page = Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
+        let page = candidatePageValues(candidatePage)
         return pagedChoice ?? page.dropFirst().first ?? session.roman
     }
 
@@ -1142,6 +1708,7 @@ final class KeyboardViewController: UIInputViewController {
         let space = textFollowsWord ? "" : " "
         _ = session.cancel()
         endComposition()
+        appendTrackedLine(space)
         edit { editor.insertText(value + space) }
         tapped = (TappedCompletion(value: value, typed: before.roman), before, document, false)
         automaticSpace = !space.isEmpty
@@ -1224,9 +1791,30 @@ final class KeyboardViewController: UIInputViewController {
 
     private var alternatives: [String] { finishConversion(); return orderedCandidates.filter { $0 != session.roman } }
 
+    /// English lookup choices still reachable after the pending correction was dismissed by paging.
+    private var pendingEnglishRemainder: [String]? {
+        guard let word = englishWord, let correction = word.correction, correctionDismissed else { return nil }
+        let listed = Set(alternatives + [session.roman, correction])
+        let extras = word.suggestions.filter { !$0.isEmpty && !listed.contains($0) }
+        var seen = Set<String>()
+        let choices = Array(alternatives.dropFirst()) + completions + extras
+        return choices.filter { $0 != correction && $0 != session.roman && seen.insert($0).inserted }
+    }
+    private var pendingEnglishPages: Int? {
+        guard let remainder = pendingEnglishRemainder else { return nil }
+        return 1 + (remainder.count + 1) / 2
+    }
+    private func candidatePageValues(_ page: Int) -> [String] {
+        guard page > 0, let remainder = pendingEnglishRemainder else {
+            return Completions.page(session.roman, spellings: alternatives, completions: completions, page: page)
+        }
+        let start = (page - 1) * 2
+        return [session.roman] + Array(remainder.dropFirst(start).prefix(2))
+    }
+
     /// The typed word, the spellings and the best completion; `updateBar` puts the selected one in the middle.
     private func displayedCandidates() -> [String] {
-        Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
+        candidatePageValues(candidatePage)
     }
 
     private func changeCandidatePage(by offset: Int) {
@@ -1238,9 +1826,24 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         guard session.isComposing, !literalField else { return }
-        let count = Completions.pageCount(spellings: alternatives.count, completions: completions.count)
+        if pendingCorrection() != nil, candidatePage == 0 {
+            // Paging away cancels the pending English correction and exposes the Session choices.
+            correctionDismissed = true
+            let pages = pendingEnglishPages ?? Completions.pageCount(spellings: alternatives.count, completions: completions.count)
+            if pages > 1 {
+                candidatePage = offset >= 0 ? 1 : pages - 1
+                let page = candidatePageValues(candidatePage)
+                pagedChoice = page.dropFirst().first
+            } else {
+                candidatePage = 0
+                pagedChoice = nil
+            }
+            updateKeyboard()
+            return
+        }
+        let count = pendingEnglishPages ?? Completions.pageCount(spellings: alternatives.count, completions: completions.count)
         candidatePage = (candidatePage + offset + count) % count
-        let page = Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
+        let page = candidatePageValues(candidatePage)
         // The accepted word must always be one the user can see.
         pagedChoice = candidatePage == 0 ? nil : page.dropFirst().first
         updateKeyboard()
@@ -1255,9 +1858,38 @@ final class KeyboardViewController: UIInputViewController {
         choose(value)
     }
 
+    private func applyPendingCorrectionChoice() -> Bool {
+        refreshEnglishForBoundary()
+        guard let pending = pendingCorrection() else { return false }
+        switch convertedSession.language {
+        case .english:
+            guard englishMarkState() == .intact else { clearEnglishComposition(); return false }
+        case .nepali:
+            guard ownedMarkState(expected: shownText, editor: compositionEditor, document: compositionDocumentID) == .intact else { forgetComposition(); return false }
+        default:
+            return false
+        }
+        applyPendingCorrection(pending, boundary: " ")
+        lastSpaceTap = 0
+        return true
+    }
+
     private func choose(_ value: String) {
         guard !replacingWord else { return }
         hideAllSuggestions()
+        if let restore = correctionRestore {
+            guard restoreMarkState() == .intact else { clearRestore(); updateKeyboard(); return }
+            guard value == restore.original else { updateKeyboard(); return }
+            restoreCorrectedWord()
+            return
+        }
+        if let pending = pendingCorrection(), value == pending.correction {
+            if applyPendingCorrectionChoice() {
+                shift = shift == .locked ? .locked : .automatic
+                updateKeyboard()
+            } else { updateKeyboard() }
+            return
+        }
         if !session.isComposing, fullStopChoices.contains(value) { replaceFullStop(with: value); return }
         if !session.isComposing, englishSuggestionsEnabled, let english = englishWord, value == english.word || english.suggestions.contains(value) {
             chooseEnglish(english, value)
@@ -1267,11 +1899,40 @@ final class KeyboardViewController: UIInputViewController {
         if !session.isComposing { replaceCaretWord(with: value); return }
         confirmOwnership()
         if session.isComposing, completions.contains(value) { complete(value); return }
+        if session.isComposing, let english = englishWord,
+           english.word == session.roman, value != session.roman,
+           value == english.correction || english.suggestions.contains(value) {
+            chooseNepaliEnglish(english, value)
+            return
+        }
         guard !literalField, session.isComposing, ([session.roman] + alternatives).contains(value) else { updateKeyboard(); return }
         if let joined = joinedWord, joined.value == value { joinWords(joined.after, as: value); return }
         if value != session.roman, value != session.composingText, !session.continuesNepali { remember(session.roman, value: value) }
         let space = textFollowsWord ? "" : " "
+        if value == session.roman { correctionDismissed = true }
         commit(value, adding: space, keepContext: true)
+        automaticSpace = !space.isEmpty
+        lastSpaceTap = 0
+        shift = shift == .locked ? .locked : .automatic
+        updateKeyboard()
+    }
+
+    /// Commits a paged/All-suggestions English lookup choice over the owned Roman composition.
+    private func chooseNepaliEnglish(_ english: EnglishWord, _ value: String) {
+        let markState = session.isComposing
+            ? ownedMarkState(expected: shownText, editor: compositionEditor, document: compositionDocumentID)
+            : .lost
+        guard !literalField, session.isComposing, english.word == session.roman, markState == .intact else {
+            if session.isComposing {
+                if markState == .lost { edit { editor.unmarkText() } }
+                forgetSessionComposition()
+            }
+            updateKeyboard()
+            return
+        }
+        let space = textFollowsWord ? "" : " "
+        let pending = PendingCorrection(typed: english.word, correction: value, runnerUp: nil, bestNepali: nil)
+        applyPendingCorrection(pending, boundary: space)
         automaticSpace = !space.isEmpty
         lastSpaceTap = 0
         shift = shift == .locked ? .locked : .automatic
@@ -1287,6 +1948,7 @@ final class KeyboardViewController: UIInputViewController {
         guard mayComplete, session.complete(value) else { updateKeyboard(); return }
         let document = compositionDocumentID
         endComposition()
+        appendTrackedLine(" ")
         edit { editor.insertText(value + " ") }
         tapped = (TappedCompletion(value: value, typed: before.roman), before, document, false)
         automaticSpace = true
@@ -1298,8 +1960,8 @@ final class KeyboardViewController: UIInputViewController {
     /// The completion just tapped, while the caret is still beside it.
     private func tappedAtCaret(literal: Bool) -> TappedCompletion? {
         guard let last = tapped else { return nil }
-        guard !replacingWord else { return nil }
-        let there = last.word.written(before: editor.contextBefore, after: editor.contextAfter) != nil
+        guard !replacingWord, correctionRestore == nil else { return nil }
+        let there = last.word.written(before: contextBeforeIncludingOwned(), after: contextAfterIncludingOwned()) != nil
         if there { tapped?.seen = true }
         if literal || session.isComposing || editor.hasSelection || editor.documentIdentifier != last.document
             || (!there && (last.seen || !withinOwnEditGrace)) { tapped = nil }
@@ -1311,7 +1973,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let last = tapped, tappedAtCaret(literal: literalField) != nil else { updateKeyboard(); return }
         tapped = nil
         // The host may still report the text from before the tap; the word then has its space.
-        let written = last.word.written(before: editor.contextBefore, after: editor.contextAfter) ?? last.word.value + " "
+        let written = last.word.written(before: contextBeforeIncludingOwned(), after: contextAfterIncludingOwned()) ?? last.word.value + " "
         automaticSpace = false
         heldKeys = []
         removeText(before: written, after: "", settleFirst: withinOwnEditGrace) { [weak self] removed in
@@ -1321,12 +1983,14 @@ final class KeyboardViewController: UIInputViewController {
             if removed, last.session.roman.isEmpty {
                 // English mode writes letters straight into the text: they go back the same way.
                 self.edit { self.editor.insertText(last.word.typed) }
+                self.invalidateLineState()
             } else if removed {
                 self.session = last.session
                 self.compositionDocumentID = self.editor.documentIdentifier
                 self.compositionEditor = self.editor
                 self.refreshCandidates()
                 self.refreshMarked()
+                self.invalidateLineState()
             }
             self.updateKeyboard()
             held.forEach { $0() }
@@ -1335,15 +1999,28 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - English words
 
-    /// In English mode letters go straight into the text, so suggestions are for the word that
-    /// ends at the caret. Nothing is changed until a suggestion is tapped.
+    /// Suggestions for the word at the caret, including English mode's own marked composition
+    /// once even when the host excludes marked text from surrounding context.
     private func updateEnglishWord(literal: Bool) {
-        guard !literal, !session.isComposing, !replacingWord, session.language == .english, !editor.hasSelection else {
+        guard !literal, !replacingWord, !editor.hasSelection else {
             englishWord = nil
             return
         }
-        englishWord = Transliterator().englishSuggestions(before: String((editor.contextBefore ?? "").suffix(48)),
-                                                          after: String((editor.contextAfter ?? "").prefix(1)))
+        let language = convertedSession.language
+        switch language {
+        case .english:
+            // Keep the word available for the emoji suggestion even when the host hides
+            // suggestions; pending correction and the bar apply their own host guard.
+            guard correctionRestore == nil else { englishWord = nil; return }
+            englishWord = englishLookup(literal: literal)
+        case .nepali:
+            guard Self.savedAutoCorrectEnglish, !hostAutocorrectionOff, isComposing,
+                  convertedSession.tail == 0 else { englishWord = nil; return }
+            let result = englishLookup(literal: literal)
+            englishWord = result?.correction == nil ? nil : result
+        default:
+            englishWord = nil
+        }
     }
 
     /// The host can turn word suggestions off, though the word at the caret is still known for its emoji.
@@ -1360,10 +2037,20 @@ final class KeyboardViewController: UIInputViewController {
     /// A tap on a suggestion replaces the typed word with it and a space; a tap on the typed
     /// word keeps it and adds the space. The typed word stays one tap away afterwards.
     private func chooseEnglish(_ english: EnglishWord, _ value: String) {
-        let after = editor.contextAfter ?? ""
-        guard !literalField, (editor.contextBefore ?? "").hasSuffix(english.word),
+        let after = contextAfterIncludingOwned()
+        guard !literalField, (contextBeforeIncludingOwned() ?? "").hasSuffix(english.word),
               after.first.map({ $0.isLetter || $0.isNumber }) != true else { updateKeyboard(); return }
         let space = after.first?.isWhitespace == true ? "" : " "
+        let hadComposition = !englishComposition.isEmpty
+        if hadComposition {
+            switch englishMarkState() {
+            case .intact: break
+            default:
+                clearEnglishComposition()
+                updateKeyboard()
+                return
+            }
+        }
         let finish = { [weak self] in
             guard let self else { return }
             self.englishWord = nil
@@ -1373,8 +2060,26 @@ final class KeyboardViewController: UIInputViewController {
             self.updateKeyboard()
         }
         tapped = nil
+        if hadComposition {
+            clearRestore()
+            appendTrackedLine(space)
+            if value == english.word {
+                edit { editor.insertText(english.word + space) }
+                clearEnglishComposition()
+                finish()
+                return
+            }
+            let document = editor.documentIdentifier
+            let before = session
+            edit { editor.insertText(value + space) }
+            clearEnglishComposition()
+            tapped = (TappedCompletion(value: value, typed: english.word), before, document, false)
+            finish()
+            return
+        }
         guard value != english.word else {
             edit { editor.insertText(space) }
+            appendTrackedLine(space)
             finish()
             return
         }
@@ -1383,8 +2088,10 @@ final class KeyboardViewController: UIInputViewController {
         removeText(before: english.word, after: "") { [weak self] removed in
             guard let self else { return }
             if removed {
+                self.appendTrackedLine(space)
                 self.edit { self.editor.insertText(value + space) }
                 self.tapped = (TappedCompletion(value: value, typed: english.word), before, document, false)
+                self.invalidateLineState()
             }
             finish()
         }
@@ -1395,8 +2102,30 @@ final class KeyboardViewController: UIInputViewController {
     /// Everything the bar could show for the word being typed or the word at the caret.
     private func allSuggestions(literal: Bool) -> (values: [String], selected: String, original: String)? {
         guard !literal else { return nil }
-        if session.isComposing { return ([session.roman] + alternatives + completions, acceptedText, session.roman) }
-        if englishSuggestionsEnabled, let englishWord, !englishWord.suggestions.isEmpty { return ([englishWord.word] + englishWord.suggestions, englishWord.word, englishWord.word) }
+        if let pending = pendingCorrection() {
+            var values = [pending.typed, pending.correction]
+            let extras: [String]
+            if convertedSession.language == .english {
+                extras = englishWord?.suggestions ?? []
+            } else {
+                extras = alternatives + (englishWord?.suggestions ?? []) + completions
+            }
+            for value in extras where !value.isEmpty && !values.contains(value) { values.append(value) }
+            return (values, pending.correction, pending.typed)
+        }
+        if let restore = correctionRestore { return ([restore.original], restore.original, restore.original) }
+        if session.isComposing {
+            var extras = alternatives + completions
+            if correctionDismissed, let word = englishWord, let correction = word.correction {
+                extras = [correction] + word.suggestions + extras
+            }
+            var seen = Set<String>()
+            let values = ([session.roman] + extras).filter { !$0.isEmpty && seen.insert($0).inserted }
+            return (values, acceptedText, session.roman)
+        }
+        if englishSuggestionsEnabled, let englishWord, !englishWord.suggestions.isEmpty {
+            return ([englishWord.word] + englishWord.suggestions, englishWord.word, englishWord.word)
+        }
         guard let caretWord else { return nil }
         let others = caretOthers
         return others.isEmpty ? nil : ([caretWord.text] + others, caretWord.text, tapped?.word.typed ?? caretRoman)
@@ -1607,6 +2336,7 @@ final class KeyboardViewController: UIInputViewController {
                 self.compositionEditor = self.editor
                 self.refreshCandidates()
                 self.refreshMarked()
+                self.invalidateLineState()
             } else if !self.literalField {
                 self.type(value, asNewWord: true)
             }
@@ -1773,6 +2503,10 @@ final class KeyboardViewController: UIInputViewController {
         let text = shownText
         return context.hasSuffix(String(text.dropLast(convertedSession.tail))) || context.hasSuffix(text)
     }
+    private var hostShowsEnglishWord: Bool {
+        guard let context = editor.contextBefore else { return false }
+        return !englishComposition.isEmpty && context.hasSuffix(englishComposition)
+    }
 
     /// Replaces the marked word and ends the composition. The boundary goes in
     /// with the word: UIKit's proxy can place a separate insertion before it.
@@ -1782,6 +2516,7 @@ final class KeyboardViewController: UIInputViewController {
         if session.select(value) { _ = session.commit(keepContext: keepContext, keepLiteralState: keepContext) }
         else { _ = session.cancel() }
         endComposition()
+        appendTrackedLine(boundary)
         edit { editor.insertText(value + boundary) }
     }
 
@@ -1790,7 +2525,10 @@ final class KeyboardViewController: UIInputViewController {
         // A word typed elsewhere must never be written into a protected field.
         if literalField { forgetComposition() }
         if session.isComposing { commit(acceptedText, adding: boundary, keepContext: keepContext) }
-        else if !boundary.isEmpty { edit { editor.insertText(boundary) } }
+        else if !boundary.isEmpty {
+            appendTrackedLine(boundary)
+            edit { editor.insertText(boundary) }
+        }
     }
 
     private func endComposition() {
@@ -1798,6 +2536,7 @@ final class KeyboardViewController: UIInputViewController {
         compositionEditor = nil
         contextShowsMark = false
         textFollowsWord = false
+        correctionDismissed = false
         refreshCandidates()
     }
 
@@ -1807,13 +2546,15 @@ final class KeyboardViewController: UIInputViewController {
         dropConversion()
         session.reset()
         automaticSpace = false
+        clearEnglishComposition()
+        clearRestore()
         endComposition()
     }
 
     /// Leave the Roman word where it is and stop tracking it. `unmarkText`
     /// writes no characters, so it is safe even if another field is active.
     private func releaseComposition() {
-        guard isComposing else { return }
+        guard isComposing || !englishComposition.isEmpty || correctionRestore != nil else { return }
         forgetComposition()
         edit { editor.unmarkText() }
     }
@@ -1824,12 +2565,25 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Called before every edit: is the word still the one we marked?
     private func confirmOwnership() {
-        guard isComposing else { return }
-        guard compositionEditor === editor, let expected = compositionDocumentID, expected == editor.documentIdentifier else {
-            forgetComposition()
-            return
+        if isComposing {
+            if compositionEditor !== editor || compositionDocumentID == nil || compositionDocumentID != editor.documentIdentifier {
+                if !englishComposition.isEmpty { forgetComposition() } else { forgetSessionComposition() }
+            } else if contextShowsMark, !withinOwnEditGrace, !hostShowsWord {
+                releaseComposition()
+            }
+        } else if !englishComposition.isEmpty {
+            if englishMarkState() != .intact { clearEnglishComposition() }
         }
-        if contextShowsMark, !withinOwnEditGrace, !hostShowsWord { releaseComposition() }
+        if correctionRestore != nil, restoreMarkState() != .intact { clearRestore() }
+    }
+
+    /// Clears the Nepali + EN session composition without discarding other owned state.
+    private func forgetSessionComposition() {
+        pendingLetters = ""
+        dropConversion()
+        session.reset()
+        automaticSpace = false
+        endComposition()
     }
 
     /// Hosts also send these callbacks for our own edits, sometimes late. Only
@@ -1840,11 +2594,35 @@ final class KeyboardViewController: UIInputViewController {
         if isComposing {
             let sameField = compositionEditor === editor && compositionDocumentID == editor.documentIdentifier
             let showsWord = hostShowsWord
-            if !sameField || literalField { forgetComposition() }
+            if !sameField || literalField { forgetSessionComposition() }
             else if !showsWord, !withinOwnEditGrace { releaseComposition() }
-        } else if !withinOwnEditGrace {
+        }
+        if correctionRestore != nil {
+            if !withinOwnEditGrace || restoreMarkState() != .intact { clearRestore() }
+        }
+        if !englishComposition.isEmpty {
+            let sameField = englishCompositionEditor === editor && englishCompositionDocument == editor.documentIdentifier
+            let markState = englishMarkState()
+            if !sameField || literalField || hostAutocorrectionOff || editor.hasSelection {
+                clearEnglishComposition()
+            } else if markState == .lost {
+                // Release any still-marked span (no-op if already gone) before dropping the state.
+                edit { editor.unmarkText() }
+                clearEnglishComposition()
+            } else if markState != .intact {
+                clearEnglishComposition()
+            } else if !withinOwnEditGrace, !hostShowsEnglishWord {
+                clearEnglishComposition()
+            }
+        }
+        if !isComposing && correctionRestore == nil && englishComposition.isEmpty, !withinOwnEditGrace {
             if !session.context.isEmpty { session.reset() }
             automaticSpace = false
+        } else if !withinOwnEditGrace {
+            automaticSpace = false
+        }
+        if !withinOwnEditGrace || editor !== lineStateEditor || editor.documentIdentifier != lineStateDocument {
+            invalidateLineState()
         }
         // Text copied while the keyboard is open shows at the next caret move.
         if !isComposing { refreshPasteOffer() }
@@ -1888,6 +2666,7 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func pasteCopiedText() {
         guard pasteReady, !literalField, !session.isComposing else { return }
         setPasteAside()
+        commitOwnedEnglishForInsertion()
         updateKeyboard()
         let board = clipboard
         let document = editor.documentIdentifier
@@ -1896,7 +2675,9 @@ final class KeyboardViewController: UIInputViewController {
             let text = board.string
             DispatchQueue.main.async {
                 guard let self, let text, !text.isEmpty, self.editor === targetEditor,
-                      self.editor.documentIdentifier == document, !self.literalField, !self.session.isComposing else { return }
+                      self.editor.documentIdentifier == document, !self.literalField, !self.session.isComposing,
+                      self.englishComposition.isEmpty, self.correctionRestore == nil else { return }
+                self.appendTrackedLine(text)
                 self.edit { self.editor.insertText(text) }
                 if !self.session.context.isEmpty { self.session.reset() }
                 self.automaticSpace = false
@@ -1936,12 +2717,180 @@ final class KeyboardViewController: UIInputViewController {
         let before = String((editor.contextBefore ?? "").suffix(129))
         return session.digitKeys(before: before, clippedBefore: before.count >= 129, enabled: Self.savedNepaliDigits)
     }
+    private func typeEnglish(_ value: String) {
+        let isLetter = value.count == 1 && value.allSatisfy { $0.isASCII && $0.isLetter }
+        let isApostrophe = value == "'" || value == "’"
+        let isClosingBoundary = value.count == 1 && ",.!?;:)".contains(value)
+        if editor.hasSelection {
+            // Typing over selected text replaces it, as on main; a letter starts a fresh
+            // marked word so autocorrect still applies to the replacement word.
+            clearEnglishComposition()
+            clearRestore()
+            if isComposing { forgetComposition() }
+            if isLetter {
+                ensureLineState()
+                englishComposition = value
+                englishCompositionEditor = editor
+                englishCompositionDocument = editor.documentIdentifier
+                appendTrackedLine(value)
+                correctionDismissed = false
+                tapped = nil
+                refreshMarkedEnglish()
+            } else {
+                insertLiteralCharacter(value)
+            }
+            if shift != .locked { shift = .automatic }
+            lastShiftTap = 0
+            updateKeyboard()
+            return
+        }
+        if editor.documentIdentifier == nil, englishComposition.isEmpty, correctionRestore == nil {
+            // No document identity: literal typing avoids an unbound mark.
+            insertLiteralCharacter(value)
+            if shift != .locked { shift = .automatic }
+            lastShiftTap = 0
+            updateKeyboard()
+            return
+        }
+        if !englishComposition.isEmpty {
+            switch englishMarkState() {
+            case .intact: break
+            case .changed, .selection:
+                clearEnglishComposition()
+                updateKeyboard()
+                return
+            case .lost:
+                edit { editor.unmarkText() }
+                clearEnglishComposition()
+            case .otherDocument:
+                clearEnglishComposition()
+            }
+        }
+        if correctionRestore != nil {
+            switch restoreMarkState() {
+            case .intact:
+                edit { editor.unmarkText() }
+                correctionRestore = nil
+            case .changed, .selection:
+                correctionRestore = nil
+                updateKeyboard()
+                return
+            case .lost:
+                edit { editor.unmarkText() }
+                correctionRestore = nil
+            case .otherDocument:
+                correctionRestore = nil
+            }
+        }
+        // The current word stays as marked text until a boundary or explicit choice.
+        if isLetter || (isApostrophe && !englishComposition.isEmpty) {
+            ensureLineState()
+            if englishComposition.isEmpty {
+                englishCompositionEditor = editor
+                englishCompositionDocument = editor.documentIdentifier
+            }
+            englishComposition += value
+            appendTrackedLine(value)
+            correctionDismissed = false
+            tapped = nil
+            refreshMarkedEnglish()
+            if shift != .locked { shift = .automatic }
+            lastShiftTap = 0
+            updateKeyboard()
+            return
+        }
+        if isClosingBoundary, !englishComposition.isEmpty {
+            switch handleEnglishBoundary(value) {
+            case .handled:
+                lastSpaceTap = correctionRestore != nil ? 0 : ProcessInfo.processInfo.systemUptime
+                if shift != .locked { shift = .automatic }
+                lastShiftTap = 0
+                updateKeyboard()
+                return
+            case .blocked:
+                updateKeyboard()
+                return
+            case .literal:
+                insertLiteralCharacter(value)
+                if shift != .locked { shift = .automatic }
+                lastShiftTap = 0
+                updateKeyboard()
+                return
+            }
+        }
+        if !englishComposition.isEmpty {
+            let state = englishMarkState()
+            if state == .changed || state == .selection {
+                clearEnglishComposition()
+                updateKeyboard()
+                return
+            }
+            if state == .intact { edit { editor.unmarkText() } }
+            clearEnglishComposition()
+        }
+        insertLiteralCharacter(value)
+        if shift != .locked { shift = .automatic }
+        lastShiftTap = 0
+        updateKeyboard()
+    }
+
     private func type(_ title: String, asNewWord: Bool = false, digitIndex: Int? = nil) {
         if holdsKey({ [weak self] in self?.type(title, digitIndex: digitIndex) }) { return }
         keyboardDays?.note()
-        confirmOwnership()
         var value = title
         let localizeDigit = digitIndex.map { Array(activeDigitKeys())[$0] != Character(value) } ?? false
+        let language = convertedSession.language
+        if !literalField, language == .english, !hostAutocorrectionOff, !replacingWord {
+            if automaticSpace {
+                automaticSpace = false
+                if ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true {
+                    ensureLineState()
+                    edit { editor.deleteBackward() }
+                    backspaceTrackedLine(" ")
+                }
+            }
+            typeEnglish(value)
+            return
+        }
+        if editor.hasSelection { forgetComposition() }
+        if !literalField, language == .nepali, !hostAutocorrectionOff, !replacingWord,
+           Self.savedAutoCorrectEnglish, value.count == 1, ",.!?;:)".contains(value) {
+            if let outcome = handleSessionPendingBoundary(value) {
+                switch outcome {
+                case .handled:
+                    lastSpaceTap = 0
+                    if shift != .locked { shift = .automatic }
+                    lastShiftTap = 0
+                    updateKeyboard()
+                    return
+                case .blocked:
+                    updateKeyboard()
+                    return
+                case .literal:
+                    insertLiteralCharacter(value)
+                    if shift != .locked { shift = .automatic }
+                    lastShiftTap = 0
+                    updateKeyboard()
+                    return
+                }
+            }
+        }
+        if correctionRestore != nil {
+            switch restoreMarkState() {
+            case .intact:
+                let ok = releaseRestoreForBoundary()
+                if !ok { updateKeyboard(); return }
+            case .lost:
+                // Release any still-held span and let the key act normally.
+                clearRestore()
+            case .changed, .selection, .otherDocument:
+                clearRestore()
+                updateKeyboard()
+                return
+            }
+        }
+        confirmOwnership()
+        ensureLineState()
         // After a finished Nepali word the engine writes a full stop as it does inside a typed
         // word: the purnabiram, or a full stop after a short form such as डा.
         var stop: FullStop?
@@ -1954,14 +2903,19 @@ final class KeyboardViewController: UIInputViewController {
             if stop == nil, ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { edit { editor.deleteBackward() } }
         }
         if let stop {
-            if stop.replacesSpace { edit { editor.deleteBackward() } }
+            if stop.replacesSpace {
+                edit { editor.deleteBackward() }
+                backspaceTrackedLine(" ")
+            }
             value = stop.mark
         }
         if literalField {
             forgetComposition()
             edit { editor.insertText(value) }
+            appendTrackedLine(value)
         } else if stop != nil {
             edit { editor.insertText(value) }
+            appendTrackedLine(value)
             if value == "।" { session.reset() } // the sentence ends here
         } else if finishPick(with: value) {
             // The picked word and the mark are written.
@@ -1973,12 +2927,17 @@ final class KeyboardViewController: UIInputViewController {
         } else if !isComposing && editor.documentIdentifier == nil {
             // No document identity: literal typing avoids an unbound mark.
             edit { editor.insertText(value) }
+            appendTrackedLine(value)
         } else if convertsLater(value) {
             pendingLetters += value
+            appendTrackedLine(value)
+            correctionDismissed = false
             if compositionDocumentID == nil { compositionDocumentID = editor.documentIdentifier; compositionEditor = editor }
             refreshMarked()
             startConversion()
         } else if session.append(value, localizeDigit: localizeDigit) {
+            appendTrackedLine(value)
+            correctionDismissed = false
             if compositionDocumentID == nil { compositionDocumentID = editor.documentIdentifier; compositionEditor = editor }
             refreshCandidates()
             refreshMarked()
@@ -2018,6 +2977,45 @@ final class KeyboardViewController: UIInputViewController {
             automaticSpace = false
             if editor.contextBefore?.hasSuffix(" ") == true { updateKeyboard(); return }
         }
+        if editor.hasSelection { forgetComposition() }
+        if correctionRestore != nil {
+            let ok = releaseRestoreForBoundary()
+            if !ok { updateKeyboard(); return }
+        }
+        if !englishComposition.isEmpty {
+            switch handleEnglishBoundary(" ") {
+            case .handled:
+                lastSpaceTap = correctionRestore != nil ? 0 : now
+                if page != .letters { page = .letters }
+                updateKeyboard()
+                return
+            case .blocked:
+                updateKeyboard()
+                return
+            case .literal:
+                insertLiteralCharacter(" ")
+                if page != .letters { page = .letters }
+                updateKeyboard()
+                return
+            }
+        }
+        if let outcome = handleSessionPendingBoundary(" ") {
+            switch outcome {
+            case .handled:
+                lastSpaceTap = 0
+                if page != .letters { page = .letters }
+                updateKeyboard()
+                return
+            case .blocked:
+                updateKeyboard()
+                return
+            case .literal:
+                insertLiteralCharacter(" ")
+                if page != .letters { page = .letters }
+                updateKeyboard()
+                return
+            }
+        }
         confirmOwnership()
         let before = editor.contextBefore ?? ""
         if !session.isComposing, !literalField, now - lastSpaceTap < 0.5, before.hasSuffix(" "),
@@ -2040,40 +3038,130 @@ final class KeyboardViewController: UIInputViewController {
         if holdsKey({ [weak self] in self?.returnKey(sender) }) { return }
         automaticSpace = false
         confirmOwnership()
+        // Selection replaces the selected text with the newline, as on main.
+        if editor.hasSelection {
+            forgetComposition()
+            commitAccepted(adding: "\n", keepContext: false)
+            updateKeyboard()
+            return
+        }
+        if correctionRestore != nil {
+            let ok = releaseRestoreForBoundary()
+            if !ok { updateKeyboard(); return }
+        }
+        if !englishComposition.isEmpty {
+            commitEnglishForReturn()
+            queueReturnNewline()
+            return
+        }
+        // Nepali + EN pending correction commits its accepted word, then sends the newline alone.
+        refreshEnglishForBoundary()
         guard isComposing, !literalField else {
             commitAccepted(adding: "\n", keepContext: false)
             updateKeyboard()
             return
         }
         if returnQueue == nil { returnQueue = []; returnField = (editor, editor.documentIdentifier) }
-        commitAccepted(keepContext: false)
-        returnQueue?.insert({ [weak self] in
-            guard let self else { return }
-            self.edit { self.editor.insertText("\n") }
-            self.updateKeyboard()
-        }, at: 0)
-        updateKeyboard()
-        scheduleReturnQueue()
+        if let pending = pendingCorrection() {
+            commit(pending.correction, adding: "", keepContext: false)
+            clearRestore()
+            englishWord = nil
+            tapped = nil
+            correctionDismissed = false
+        } else {
+            commitAccepted(keepContext: false)
+        }
+        queueReturnNewline()
     }
 
     @objc private func deleteKey(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.deleteKey(sender) }) { return }
         automaticSpace = false
+        if editor.hasSelection {
+            forgetComposition()
+            edit { editor.deleteBackward() }
+            updateKeyboard()
+            return
+        }
+        if let restore = correctionRestore {
+            switch restoreMarkState() {
+            case .intact:
+                if !restore.boundary.isEmpty {
+                    var next = restore
+                    let removed = next.boundary
+                    next.boundary = ""
+                    correctionRestore = next
+                    backspaceTrackedLine(removed.last)
+                    edit { editor.setMarkedText(next.corrected, selectedRange: NSRange(location: next.corrected.utf16.count, length: 0)) }
+                    updateKeyboard()
+                    return
+                }
+                correctionRestore = nil
+                backspaceTrackedLine(restore.corrected.last)
+                edit {
+                    editor.unmarkText()
+                    editor.deleteBackward()
+                }
+                updateKeyboard()
+                return
+            case .lost:
+                // Release any still-held span and let Delete act normally.
+                clearRestore()
+            case .changed, .selection, .otherDocument:
+                clearRestore()
+                updateKeyboard()
+                return
+            }
+        }
+        if !englishComposition.isEmpty {
+            switch englishMarkState() {
+            case .intact:
+                if let removed = englishComposition.popLast() { backspaceTrackedLine(removed) }
+                correctionDismissed = false
+                if englishComposition.isEmpty {
+                    edit {
+                        editor.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
+                        editor.unmarkText()
+                    }
+                    clearEnglishComposition()
+                } else {
+                    refreshMarkedEnglish()
+                }
+            default:
+                clearEnglishComposition()
+            }
+            updateKeyboard()
+            return
+        }
         confirmOwnership()
         if literalField && isComposing { forgetComposition() }
         if !pendingLetters.isEmpty {
             // Not converted yet, so the letter just goes away.
-            pendingLetters.removeLast()
+            ensureLineState()
+            let removed = pendingLetters.removeLast()
+            backspaceTrackedLine(removed)
             if pendingLetters.isEmpty { dropConversion(); refreshCandidates() } else { startConversion() }
             refreshMarked()
             if !isComposing { endComposition() }
-        } else if session.backspace() {
-            refreshCandidates()
-            refreshMarked()
-            if !session.isComposing { endComposition() }
+        } else if isComposing {
+            ensureLineState()
+            let removed = session.romanBeforeCaret.last
+            if session.backspace() {
+                backspaceTrackedLine(removed)
+                correctionDismissed = false
+                refreshCandidates()
+                refreshMarked()
+                if !session.isComposing { endComposition() }
+            } else {
+                releaseComposition()
+                edit { editor.deleteBackward() }
+            }
         } else {
-            releaseComposition() // the caret is at the start of a corrected word
+            ensureLineState()
+            let removed = (editor.contextBefore ?? "").last
+            releaseComposition()
             edit { editor.deleteBackward() }
+            backspaceTrackedLine(removed)
         }
         updateKeyboard()
     }
@@ -2113,7 +3201,13 @@ final class KeyboardViewController: UIInputViewController {
     /// Picks a typing mode and keeps it across apps and keyboard reloads.
     private func setLanguage(_ mode: TypingLanguage) {
         guard !literalField else { return }
+        if correctionRestore != nil { clearRestore() }
+        if !englishComposition.isEmpty {
+            if englishMarkState() == .intact { edit { editor.unmarkText() } }
+            clearEnglishComposition()
+        }
         commitAccepted(keepContext: false)
+        englishWord = nil
         tapped = nil
         if mode != .english { UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey) }
         chooseLanguage(mode)
@@ -2186,7 +3280,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Moves across the next letters. Without context it does nothing instead of guessing a boundary.
     private func moveCursor(_ letters: Int) {
-        guard !session.isComposing, !replacingWord else { return }
+        guard !session.isComposing, englishComposition.isEmpty, correctionRestore == nil, !replacingWord else { return }
         guard caretJump == nil else { pendingCursor += letters; return }
         let before = editor.contextBefore ?? "", after = editor.contextAfter ?? ""
         if !before.isEmpty || !after.isEmpty { hostGivesText = true }
@@ -2290,30 +3384,68 @@ extension NSAttributedString {
 }
 
 private final class PredictionButton: NativeKeyButton {
+    private static let restoreIconSide: CGFloat = 16
+    private static let restoreGap: CGFloat = 5
+    private static let restorePadding: CGFloat = 12
+
     private(set) var value: String?
     private var touchedValue: String?
     private var touching = false
     private var typed: String?
+    private var isRestore = false
 
-    /// `typed` is set for a completion: the part of it typed already.
-    func show(_ newValue: String?, selected: Bool, original: Bool, typed newTyped: String? = nil) {
+    /// `typed` is set for a completion: the part of it typed already. `restore` shows
+    /// the compact undo pill (icon + original word) for an automatic correction.
+    func show(_ newValue: String?, selected: Bool, original: Bool, typed newTyped: String? = nil, restore: Bool = false) {
+        let showRestore = restore && newValue != nil
         // The word exactly as typed is shown in quotes, like Apple's keyboard, so it reads
-        // as "keep what I typed" rather than another spelling (#26).
-        let title = newValue.map { original ? "“\($0)”" : $0 }
-        if newValue != value || title != currentTitle || newTyped != typed {
+        // as "keep what I typed" rather than another spelling (#26). The restore pill shows
+        // the original word with an undo icon instead, never in quotes.
+        let title = newValue.map { showRestore ? $0 : (original ? "“\($0)”" : $0) }
+        if newValue != value || title != currentTitle || newTyped != typed || showRestore != isRestore {
             value = newValue
             typed = newTyped
+            isRestore = showRestore
             setTitle(title, for: .normal)
-            setAttributedTitle(newValue.flatMap { value in newTyped.map { .completion(value, typed: $0, font: .systemFont(ofSize: 17)) } }, for: .normal)
-            accessibilityLabel = newValue.map { (newTyped == nil ? "Choose " : "Complete as ") + $0 }
+            setAttributedTitle(newValue.flatMap { value in
+                showRestore ? nil : newTyped.map { .completion(value, typed: $0, font: .systemFont(ofSize: 17)) }
+            }, for: .normal)
+            if showRestore, let newValue {
+                setImage(UIImage(systemName: "arrow.uturn.backward",
+                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)), for: .normal)
+                accessibilityLabel = "Restore " + newValue
+                contentHorizontalAlignment = .center
+                semanticContentAttribute = .forceLeftToRight
+                imageView?.contentMode = .scaleAspectFit
+                titleLabel?.lineBreakMode = .byTruncatingTail
+                titleLabel?.numberOfLines = 1
+                titleLabel?.adjustsFontSizeToFitWidth = false
+            } else {
+                setImage(nil, for: .normal)
+                accessibilityLabel = newValue.map { (newTyped == nil ? "Choose " : "Complete as ") + $0 }
+            }
             isHidden = newValue == nil
+            invalidateIntrinsicContentSize()
+            setNeedsLayout()
         }
         guard newValue != nil else { return }
         restingFill = selected ? KeyboardColors.selectedPrediction : .clear
         titleLabel?.font = .systemFont(ofSize: 17, weight: selected ? .medium : .regular)
         accessibilityTraits = selected ? [.button, .selected] : .button
         accessibilityValue = selected ? "Selected" : nil
-        accessibilityHint = original ? "Keeps the Roman spelling" : typed != nil ? "Writes the whole word." : "Inserts this spelling. Swipe the suggestions for more."
+        accessibilityHint = showRestore
+            ? "Restores the original typed word and suppresses this correction for the session."
+            : original ? "Keeps the Roman spelling" : typed != nil ? "Writes the whole word." : "Inserts this spelling. Swipe the suggestions for more."
+        if showRestore {
+            invalidateIntrinsicContentSize()
+            setNeedsLayout()
+        }
+    }
+    override var intrinsicContentSize: CGSize {
+        guard isRestore, let title = currentTitle else { return super.intrinsicContentSize }
+        let font = titleLabel?.font ?? UIFont.systemFont(ofSize: 17, weight: .medium)
+        let textWidth = ceil((title as NSString).size(withAttributes: [.font: font]).width)
+        return CGSize(width: ceil(Self.restorePadding * 2 + Self.restoreIconSide + Self.restoreGap + textWidth), height: 30)
     }
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool { touching = true; touchedValue = value; return super.beginTracking(touch, with: event) }
     override func cancelTracking(with event: UIEvent?) { touching = false; super.cancelTracking(with: event) }
@@ -2321,6 +3453,27 @@ private final class PredictionButton: NativeKeyButton {
     func takeTouchedValue() -> String? {
         defer { touching = false; touchedValue = nil }
         return touching && touchedValue != value ? nil : value
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard isRestore else { return }
+        layer.cornerRadius = bounds.height / 2
+        layer.borderWidth = 1
+        layer.borderColor = KeyboardColors.divider.resolvedColor(with: traitCollection).cgColor
+        layer.masksToBounds = true
+        guard let imageView, let titleLabel, imageView.image != nil else { return }
+        let padding = Self.restorePadding, gap = Self.restoreGap, iconSide = Self.restoreIconSide
+        let font = titleLabel.font ?? UIFont.systemFont(ofSize: 17, weight: .medium)
+        let textWidth = ceil(((titleLabel.text ?? "") as NSString).size(withAttributes: [.font: font]).width)
+        let maxTitleWidth = max(0, bounds.width - padding * 2 - iconSide - gap)
+        let titleWidth = min(textWidth, maxTitleWidth)
+        let total = iconSide + gap + titleWidth
+        let start = max(padding, floor((bounds.width - total) / 2))
+        imageView.frame = CGRect(x: start, y: (bounds.height - iconSide) / 2, width: iconSide, height: iconSide)
+        titleLabel.frame = CGRect(x: start + iconSide + gap, y: 0, width: titleWidth, height: bounds.height)
+        titleLabel.textAlignment = .left
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.numberOfLines = 1
     }
 }
 
