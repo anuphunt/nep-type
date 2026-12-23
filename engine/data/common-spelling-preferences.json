@@ -5616,6 +5616,4760 @@
     ],
     "udhyoga": [
       "उद्योग"
+    ],
+    "akha": [
+      "आँखा",
+      "अक्खा"
+    ],
+    "akada": [
+      "आँकडा"
+    ],
+    "dant": [
+      "दाँत",
+      "दन्त"
+    ],
+    "danta": [
+      "दाँत",
+      "दन्त"
+    ],
+    "bandar": [
+      "बाँदर",
+      "बन्दर"
+    ],
+    "badar": [
+      "बाँदर",
+      "बदर"
+    ],
+    "chandi": [
+      "चाँदी",
+      "चण्डी"
+    ],
+    "bhando": [
+      "भाँडो"
+    ],
+    "haga": [
+      "हाँगा"
+    ],
+    "ganja": [
+      "गाँजा",
+      "गाँज"
+    ],
+    "bhui": [
+      "भुइँ"
+    ],
+    "jwai": [
+      "ज्वाइँ",
+      "ज्वाई"
+    ],
+    "juwai": [
+      "ज्वाइँ",
+      "जुवाइँ"
+    ],
+    "ladai": [
+      "लडाइँ",
+      "लडाई"
+    ],
+    "ladaai": [
+      "लडाइँ",
+      "लडाई"
+    ],
+    "basai": [
+      "बसाइँ",
+      "बसाई"
+    ],
+    "basaai": [
+      "बसाइँ",
+      "बसाई"
+    ],
+    "dasain": [
+      "दसैँ",
+      "दशैँ"
+    ],
+    "dasai": [
+      "दसैँ",
+      "दशैँ"
+    ],
+    "arghakhanchi": [
+      "अर्घाखाँची"
+    ],
+    "saap": [
+      "साँप",
+      "साप"
+    ],
+    "dayan": [
+      "दायाँ"
+    ],
+    "hyun": [
+      "हिउँ"
+    ]
+  },
+  "forms": {
+    "chandika": [
+      "चण्डिका",
+      "चाँदीका"
+    ],
+    "chandikaa": [
+      "चण्डिका",
+      "चाँदीका"
+    ],
+    "aabukhaireni": [
+      "आँबुखैरेनी"
+    ],
+    "aadhihuri": [
+      "आँधीहुरी"
+    ],
+    "aafaiko": [
+      "आफैँको"
+    ],
+    "aafaisanga": [
+      "आफैँसँग"
+    ],
+    "aakhibhau": [
+      "आँखीभौँ"
+    ],
+    "aakhibhaun": [
+      "आँखीभौँ"
+    ],
+    "aakhijhyal": [
+      "आँखीझ्याल"
+    ],
+    "aankhibhau": [
+      "आँखीभौँ"
+    ],
+    "aankhibhaun": [
+      "आँखीभौँ"
+    ],
+    "aaphusangai": [
+      "आफूसँगै",
+      "आफुसँगै"
+    ],
+    "aateko": [
+      "आँटेको"
+    ],
+    "aatilo": [
+      "आँटिलो"
+    ],
+    "abukhaireni": [
+      "आँबुखैरेनी"
+    ],
+    "adhikash": [
+      "अधिकांश"
+    ],
+    "adhiya": [
+      "अधियाँ"
+    ],
+    "adhiyaa": [
+      "अधियाँ"
+    ],
+    "afaiko": [
+      "आफैँको"
+    ],
+    "afaisanga": [
+      "आफैँसँग"
+    ],
+    "agaalne": [
+      "अँगाल्ने"
+    ],
+    "agaalo": [
+      "अँगालो"
+    ],
+    "agaleko": [
+      "अँगालेको"
+    ],
+    "agalera": [
+      "अँगालेर"
+    ],
+    "agalne": [
+      "अँगाल्ने"
+    ],
+    "agalo": [
+      "अँगालो"
+    ],
+    "agaloma": [
+      "अँगालोमा"
+    ],
+    "ahaan": [
+      "अहँ",
+      "आहान"
+    ],
+    "ahan": [
+      "अहँ",
+      "आहान"
+    ],
+    "ahinsawadi": [
+      "अहिंसावादी"
+    ],
+    "aichopaicho": [
+      "ऐँचोपैँचो"
+    ],
+    "aichopaincho": [
+      "ऐँचोपैँचो"
+    ],
+    "ainchopaicho": [
+      "ऐँचोपैँचो"
+    ],
+    "ainchopaincho": [
+      "ऐँचोपैँचो"
+    ],
+    "akankshi": [
+      "आकांक्षी"
+    ],
+    "akhabhari": [
+      "आँखाभरि"
+    ],
+    "akhi": [
+      "आँखी"
+    ],
+    "akhibhau": [
+      "आँखीभौँ"
+    ],
+    "akhijhyal": [
+      "आँखीझ्याल"
+    ],
+    "akshansh": [
+      "अक्षांश",
+      "अक्षांस"
+    ],
+    "akura": [
+      "आँकुरा"
+    ],
+    "alaichiko": [
+      "अलैँचीको"
+    ],
+    "andheri": [
+      "अँधेरी"
+    ],
+    "andhihuri": [
+      "आँधीहुरी"
+    ],
+    "andrabhudi": [
+      "आन्द्राभुँडी"
+    ],
+    "andrabhundi": [
+      "आन्द्राभुँडी"
+    ],
+    "angaar": [
+      "अँगार"
+    ],
+    "angalnu": [
+      "अँगाल्नु"
+    ],
+    "angar": [
+      "अँगार"
+    ],
+    "anido": [
+      "अनिँदो"
+    ],
+    "anindo": [
+      "अनिँदो"
+    ],
+    "ankalan": [
+      "आँकलन"
+    ],
+    "ankhibhau": [
+      "आँखीभौँ"
+    ],
+    "ankhibhaun": [
+      "आँखीभौँ"
+    ],
+    "anshiyar": [
+      "अंशियार"
+    ],
+    "ansiyar": [
+      "अंशियार"
+    ],
+    "ansuko": [
+      "आँसुको"
+    ],
+    "ansule": [
+      "आँसुले"
+    ],
+    "ansuma": [
+      "आँसुमा"
+    ],
+    "anuvanshikata": [
+      "आनुवंशिकता"
+    ],
+    "aphukaha": [
+      "आफूकहाँ"
+    ],
+    "apnauchha": [
+      "अपनाउँछ"
+    ],
+    "apnauchhan": [
+      "अपनाउँछन्"
+    ],
+    "apnauda": [
+      "अपनाउँदा"
+    ],
+    "apnaunthe": [
+      "अपनाउँथे"
+    ],
+    "apnauthe": [
+      "अपनाउँथे"
+    ],
+    "aprasangik": [
+      "अप्रासंगिक",
+      "अप्रासङ्गिक"
+    ],
+    "arbau": [
+      "अर्बौँ"
+    ],
+    "arbauko": [
+      "अर्बौँको"
+    ],
+    "arbaun": [
+      "अर्बौँ",
+      "अरबौँ"
+    ],
+    "arghakhanchiko": [
+      "अर्घाखाँचीको"
+    ],
+    "arghakhanchima": [
+      "अर्घाखाँचीमा"
+    ],
+    "arusang": [
+      "अरूसँग",
+      "अरुसँग"
+    ],
+    "atauchan": [
+      "अटाउँछन्"
+    ],
+    "atauchhan": [
+      "अटाउँछन्"
+    ],
+    "athaarau": [
+      "अठारौँ",
+      "अठारौ"
+    ],
+    "atharau": [
+      "अठारौँ",
+      "अठारौं",
+      "अठारौ"
+    ],
+    "athaun": [
+      "आठौँ"
+    ],
+    "aulyaeko": [
+      "औँल्याएको"
+    ],
+    "aulyaudai": [
+      "औँल्याउँदै"
+    ],
+    "aunlyaeko": [
+      "औँल्याएको"
+    ],
+    "aunsiko": [
+      "औँसीको",
+      "औँशीको"
+    ],
+    "authen": [
+      "आउँथेँ"
+    ],
+    "baachchaun": [
+      "बाँच्छौँ"
+    ],
+    "baachchhaun": [
+      "बाँच्छौँ"
+    ],
+    "baachdainaun": [
+      "बाँच्दैनौँ"
+    ],
+    "baachdina": [
+      "बाँच्दिनँ"
+    ],
+    "baachenaun": [
+      "बाँचेनौँ"
+    ],
+    "baachina": [
+      "बाँचिनँ"
+    ],
+    "baachnechaun": [
+      "बाँच्नेछौँ"
+    ],
+    "baachnechhaun": [
+      "बाँच्नेछौँ"
+    ],
+    "baachthyaun": [
+      "बाँच्थ्यौँ"
+    ],
+    "baachula": [
+      "बाँचुँला"
+    ],
+    "baachunjel": [
+      "बाँचुन्जेल"
+    ],
+    "baachunla": [
+      "बाँचुँला"
+    ],
+    "baachxaun": [
+      "बाँच्छौँ"
+    ],
+    "baachyaun": [
+      "बाँच्यौँ"
+    ],
+    "baadau": [
+      "बाँडौँ"
+    ],
+    "baadaun": [
+      "बाँडौँ"
+    ],
+    "baadaunla": [
+      "बाँडौँला"
+    ],
+    "baadchaun": [
+      "बाँड्छौँ"
+    ],
+    "baadchhaun": [
+      "बाँड्छौँ"
+    ],
+    "baadchud": [
+      "बाँडचुँड"
+    ],
+    "baaddainaun": [
+      "बाँड्दैनौँ"
+    ],
+    "baaddina": [
+      "बाँड्दिनँ"
+    ],
+    "baadenaun": [
+      "बाँडेनौँ"
+    ],
+    "baadhchaun": [
+      "बाँध्छौँ"
+    ],
+    "baadhdina": [
+      "बाँध्दिनँ"
+    ],
+    "baadheko": [
+      "बाँधेको"
+    ],
+    "baadhenaun": [
+      "बाँधेनौँ"
+    ],
+    "baadhina": [
+      "बाँधिनँ"
+    ],
+    "baadhnechaun": [
+      "बाँध्नेछौँ"
+    ],
+    "baadhnechhaun": [
+      "बाँध्नेछौँ"
+    ],
+    "baadhula": [
+      "बाँधुँला"
+    ],
+    "baadhunla": [
+      "बाँधुँला"
+    ],
+    "baadnechaun": [
+      "बाँड्नेछौँ"
+    ],
+    "baadnechhaun": [
+      "बाँड्नेछौँ"
+    ],
+    "baadnu": [
+      "बाँड्नु"
+    ],
+    "baadula": [
+      "बाँडुँला"
+    ],
+    "baadunla": [
+      "बाँडुँला"
+    ],
+    "baadxaun": [
+      "बाँड्छौँ"
+    ],
+    "baadyaun": [
+      "बाँड्यौँ"
+    ],
+    "baadyo": [
+      "बाँड्यो"
+    ],
+    "baajhi": [
+      "बाँझी"
+    ],
+    "baarau": [
+      "बाह्रौँ"
+    ],
+    "baasghari": [
+      "बाँसघारी"
+    ],
+    "baaya": [
+      "बायाँ",
+      "बाय"
+    ],
+    "bachaudachha": [
+      "बचाउँदछ"
+    ],
+    "bachchhan": [
+      "बाँच्छन्"
+    ],
+    "bachchhu": [
+      "बाँच्छु"
+    ],
+    "bachincha": [
+      "बाँचिन्छ"
+    ],
+    "bachinxa": [
+      "बाँचिन्छ"
+    ],
+    "bachunjel": [
+      "बाँचुन्जेल"
+    ],
+    "badadasai": [
+      "बडादसैँ",
+      "बडादशैं"
+    ],
+    "badaraharu": [
+      "बाँदरहरू"
+    ],
+    "badau": [
+      "बाँडौँ"
+    ],
+    "badaun": [
+      "बाँडौँ"
+    ],
+    "badaunla": [
+      "बाँडौँला",
+      "बडाउँला"
+    ],
+    "badchaun": [
+      "बाँड्छौँ"
+    ],
+    "badchhaun": [
+      "बाँड्छौँ"
+    ],
+    "badchud": [
+      "बाँडचुँड"
+    ],
+    "badchund": [
+      "बाँडचुँड"
+    ],
+    "baddainaun": [
+      "बाँड्दैनौँ"
+    ],
+    "baddina": [
+      "बाँड्दिनँ"
+    ],
+    "badenaun": [
+      "बाँडेनौँ"
+    ],
+    "badfand": [
+      "बाँडफाँड"
+    ],
+    "badhirahada": [
+      "बढिरहँदा"
+    ],
+    "badnechaun": [
+      "बाँड्नेछौँ"
+    ],
+    "badnechhaun": [
+      "बाँड्नेछौँ"
+    ],
+    "badnu": [
+      "बाँड्नु"
+    ],
+    "badthyaun": [
+      "बाँड्थ्यौँ"
+    ],
+    "badula": [
+      "बाँडुँला"
+    ],
+    "badunla": [
+      "बाँडुँला"
+    ],
+    "badxaun": [
+      "बाँड्छौँ"
+    ],
+    "badyaun": [
+      "बाँड्यौँ"
+    ],
+    "bahinijuwai": [
+      "बहिनीज्वाइँ"
+    ],
+    "bahinijwai": [
+      "बहिनीज्वाइँ"
+    ],
+    "bahinijwain": [
+      "बहिनीज्वाइँ"
+    ],
+    "bahrabude": [
+      "बाह्रबुँदे"
+    ],
+    "bainsalu": [
+      "बैँसालु"
+    ],
+    "baisalu": [
+      "बैँसालु"
+    ],
+    "baisau": [
+      "बाइसौँ"
+    ],
+    "baisaun": [
+      "बाइसौँ"
+    ],
+    "bajhi": [
+      "बाँझी"
+    ],
+    "bakeko": [
+      "बाँकेको"
+    ],
+    "bakema": [
+      "बाँकेमा"
+    ],
+    "baklidai": [
+      "बाक्लिँदै"
+    ],
+    "baklindai": [
+      "बाक्लिँदै"
+    ],
+    "balesi": [
+      "बलेँसी"
+    ],
+    "banaaulaa": [
+      "बनाउँला"
+    ],
+    "banchcha": [
+      "बाँच्छ"
+    ],
+    "banchchaun": [
+      "बाँच्छौँ"
+    ],
+    "banchchhaun": [
+      "बाँच्छौँ"
+    ],
+    "banchenaun": [
+      "बाँचेनौँ"
+    ],
+    "banchinxa": [
+      "बाँचिन्छ"
+    ],
+    "banchiyo": [
+      "बाँचियो"
+    ],
+    "banchthyaun": [
+      "बाँच्थ्यौँ"
+    ],
+    "banchxa": [
+      "बाँच्छ"
+    ],
+    "banchxaun": [
+      "बाँच्छौँ"
+    ],
+    "banchyaun": [
+      "बाँच्यौँ"
+    ],
+    "bandaraharu": [
+      "बाँदरहरू"
+    ],
+    "bandau": [
+      "बाँडौँ"
+    ],
+    "bandaun": [
+      "बाँडौँ"
+    ],
+    "bandaunla": [
+      "बाँडौँला"
+    ],
+    "bandchaun": [
+      "बाँड्छौँ"
+    ],
+    "bandchhaun": [
+      "बाँड्छौँ"
+    ],
+    "bandchud": [
+      "बाँडचुँड"
+    ],
+    "bandchund": [
+      "बाँडचुँड"
+    ],
+    "banddainaun": [
+      "बाँड्दैनौँ"
+    ],
+    "bandenaun": [
+      "बाँडेनौँ"
+    ],
+    "bandfad": [
+      "बाँडफाँड"
+    ],
+    "bandhdainaun": [
+      "बाँध्दैनौँ"
+    ],
+    "bandhenaun": [
+      "बाँधेनौँ"
+    ],
+    "bandhnechaun": [
+      "बाँध्नेछौँ"
+    ],
+    "bandhnechhaun": [
+      "बाँध्नेछौँ"
+    ],
+    "bandhthyaun": [
+      "बाँध्थ्यौँ"
+    ],
+    "bandhxaun": [
+      "बाँध्छौँ"
+    ],
+    "bandhyaun": [
+      "बाँध्यौँ"
+    ],
+    "bandieko": [
+      "बाँडिएको",
+      "बन्दीको"
+    ],
+    "bandina": [
+      "बाँडिनँ"
+    ],
+    "bandiyo": [
+      "बाँडियो"
+    ],
+    "bandnechaun": [
+      "बाँड्नेछौँ"
+    ],
+    "bandnechhaun": [
+      "बाँड्नेछौँ"
+    ],
+    "bandthyaun": [
+      "बाँड्थ्यौँ"
+    ],
+    "bandunla": [
+      "बाँडुँला"
+    ],
+    "bandxaun": [
+      "बाँड्छौँ"
+    ],
+    "bandyaun": [
+      "बाँड्यौँ"
+    ],
+    "banjhakri": [
+      "बनझाँक्री"
+    ],
+    "banshabad": [
+      "वंशवाद"
+    ],
+    "banshabadi": [
+      "वंशवादी"
+    ],
+    "barhau": [
+      "बाह्रौँ"
+    ],
+    "barsaganth": [
+      "वर्षगाँठ"
+    ],
+    "barsagath": [
+      "वर्षगाँठ"
+    ],
+    "barsaudekhi": [
+      "वर्षौँदेखि"
+    ],
+    "barsaun": [
+      "वर्षौँ"
+    ],
+    "barsaundekhi": [
+      "वर्षौँदेखि"
+    ],
+    "barshaganth": [
+      "वर्षगाँठ"
+    ],
+    "barshagath": [
+      "वर्षगाँठ"
+    ],
+    "barshau": [
+      "वर्षौँ"
+    ],
+    "barshaudekhi": [
+      "वर्षौँदेखि"
+    ],
+    "barshaun": [
+      "वर्षौँ"
+    ],
+    "barshaupachhi": [
+      "वर्षौँपछि"
+    ],
+    "basghari": [
+      "बाँसघारी"
+    ],
+    "basidaina": [
+      "बसिँदैन"
+    ],
+    "basunla": [
+      "बसुँला"
+    ],
+    "bataudachha": [
+      "बताउँदछ"
+    ],
+    "baya": [
+      "बायाँ",
+      "बया"
+    ],
+    "bayaa": [
+      "बायाँ",
+      "बया"
+    ],
+    "bayahate": [
+      "बायाँहाते"
+    ],
+    "bayantira": [
+      "बायाँतिर"
+    ],
+    "bayapatti": [
+      "बायाँपट्टि"
+    ],
+    "bechaun": [
+      "बेचौँ"
+    ],
+    "beldadi": [
+      "बेलडाँडी"
+    ],
+    "bensi": [
+      "बेँसी",
+      "बेंसी"
+    ],
+    "bhachau": [
+      "भाँचौँ"
+    ],
+    "bhachaun": [
+      "भाँचौँ"
+    ],
+    "bhachaunla": [
+      "भाँचौँला"
+    ],
+    "bhachchaun": [
+      "भाँच्छौँ"
+    ],
+    "bhachchhaun": [
+      "भाँच्छौँ"
+    ],
+    "bhachdina": [
+      "भाँच्दिनँ"
+    ],
+    "bhachenaun": [
+      "भाँचेनौँ"
+    ],
+    "bhachidiyo": [
+      "भाँचिदियो"
+    ],
+    "bhachina": [
+      "भाँचिनँ"
+    ],
+    "bhachinchha": [
+      "भाँचिन्छ"
+    ],
+    "bhachnechaun": [
+      "भाँच्नेछौँ"
+    ],
+    "bhachula": [
+      "भाँचुँला"
+    ],
+    "bhachunla": [
+      "भाँचुँला"
+    ],
+    "bhachxaun": [
+      "भाँच्छौँ"
+    ],
+    "bhachyaun": [
+      "भाँच्यौँ"
+    ],
+    "bhadakunda": [
+      "भाँडाकुँडा"
+    ],
+    "bhaejhai": [
+      "भएझैँ"
+    ],
+    "bhainsepati": [
+      "भैँसेपाटी"
+    ],
+    "bhaisepati": [
+      "भैँसेपाटी"
+    ],
+    "bhanau": [
+      "भनौँ",
+      "भनौ"
+    ],
+    "bhanaunla": [
+      "भनौँला"
+    ],
+    "bhanchchaun": [
+      "भाँच्छौँ"
+    ],
+    "bhanchchhaun": [
+      "भाँच्छौँ"
+    ],
+    "bhanchdainaun": [
+      "भाँच्दैनौँ"
+    ],
+    "bhanchenaun": [
+      "भाँचेनौँ"
+    ],
+    "bhanchnechaun": [
+      "भाँच्नेछौँ"
+    ],
+    "bhanchnechhaun": [
+      "भाँच्नेछौँ"
+    ],
+    "bhanchthyaun": [
+      "भाँच्थ्यौँ"
+    ],
+    "bhanchula": [
+      "भाँचुँला"
+    ],
+    "bhanchunla": [
+      "भाँचुँला"
+    ],
+    "bhanchxaun": [
+      "भाँच्छौँ"
+    ],
+    "bhanchyaun": [
+      "भाँच्यौँ"
+    ],
+    "bhangaha": [
+      "भँगाहा"
+    ],
+    "bhanirahada": [
+      "भनिरहँदा"
+    ],
+    "bhatyaudai": [
+      "भट्याउँदै"
+    ],
+    "bhautarinu": [
+      "भौँतारिनु"
+    ],
+    "bhayenaun": [
+      "भएनौँ"
+    ],
+    "bhetaunla": [
+      "भेटौँला",
+      "भेटाउँला"
+    ],
+    "bhetthyaun": [
+      "भेट्थ्यौँ"
+    ],
+    "bhetxaun": [
+      "भेट्छौँ"
+    ],
+    "bhetyaun": [
+      "भेट्यौँ"
+    ],
+    "bhuikatahar": [
+      "भुइँकटहर",
+      "भूइँकटहर"
+    ],
+    "bhuimanche": [
+      "भुइँमान्छे"
+    ],
+    "bhuimanchhe": [
+      "भुइँमान्छे"
+    ],
+    "bhuitala": [
+      "भुइँतला"
+    ],
+    "bhuitalako": [
+      "भुइँतलाको"
+    ],
+    "bhuitalla": [
+      "भुइँतला"
+    ],
+    "bidhwansakari": [
+      "विध्वंसकारी"
+    ],
+    "bidhwansatmak": [
+      "विध्वंसात्मक"
+    ],
+    "bigrado": [
+      "बिग्रँदो"
+    ],
+    "birsadaina": [
+      "बिर्सिँदैन"
+    ],
+    "birsaucha": [
+      "बिर्साउँछ"
+    ],
+    "birsauchha": [
+      "बिर्साउँछ"
+    ],
+    "birsauchhu": [
+      "बिर्साउँछु"
+    ],
+    "birsauchu": [
+      "बिर्साउँछु"
+    ],
+    "birsauda": [
+      "बिर्साउँदा"
+    ],
+    "birsaudai": [
+      "बिर्साउँदै"
+    ],
+    "birsaudaina": [
+      "बिर्साउँदैन"
+    ],
+    "birsauthyo": [
+      "बिर्साउँथ्यो"
+    ],
+    "birsauxa": [
+      "बिर्साउँछ"
+    ],
+    "bisangati": [
+      "विसंगति",
+      "बिसंगति"
+    ],
+    "bitaunchhin": [
+      "बिताउँछिन्"
+    ],
+    "biujhanu": [
+      "बिउँझनु"
+    ],
+    "biujhaunu": [
+      "बिउँझाउनु"
+    ],
+    "bolauchas": [
+      "बोलाउँछस्"
+    ],
+    "bolauche": [
+      "बोलाउँछे"
+    ],
+    "budagat": [
+      "बुँदागत"
+    ],
+    "bujhula": [
+      "बुझुँला"
+    ],
+    "byujhanu": [
+      "बिउँझनु"
+    ],
+    "byujhaunu": [
+      "बिउँझाउनु"
+    ],
+    "byujhiyo": [
+      "बिउँझियो"
+    ],
+    "chaadochaado": [
+      "चाँडोचाँडो"
+    ],
+    "chaajo": [
+      "चाँजो"
+    ],
+    "chaajopaajo": [
+      "चाँजोपाँजो"
+    ],
+    "chadhauda": [
+      "चढाउँदा"
+    ],
+    "chadhxaun": [
+      "चढ्छौँ"
+    ],
+    "chadochado": [
+      "चाँडोचाँडो"
+    ],
+    "chaguma": [
+      "चाँगुमा"
+    ],
+    "chahadain": [
+      "चाहँदैन"
+    ],
+    "chahadinan": [
+      "चाहँदिनन्"
+    ],
+    "chahanda": [
+      "चाहँदा"
+    ],
+    "chahandinan": [
+      "चाहँदिनन्"
+    ],
+    "chaidaina": [
+      "चाहिँदैन"
+    ],
+    "chaido": [
+      "चाहिँदो"
+    ],
+    "chaithau": [
+      "छैठौँ"
+    ],
+    "chajo": [
+      "चाँजो"
+    ],
+    "chajopajo": [
+      "चाँजोपाँजो"
+    ],
+    "chajopanjo": [
+      "चाँजोपाँजो"
+    ],
+    "chalaudathe": [
+      "चलाउँदथे"
+    ],
+    "chalauthyo": [
+      "चलाउँथ्यो"
+    ],
+    "chalchaun": [
+      "चल्छौँ"
+    ],
+    "chalchhaun": [
+      "चल्छौँ"
+    ],
+    "chalenaun": [
+      "चलेनौँ"
+    ],
+    "chalnechaun": [
+      "चल्नेछौँ"
+    ],
+    "chalnechhaun": [
+      "चल्नेछौँ"
+    ],
+    "chalunla": [
+      "चलुँला"
+    ],
+    "chanau": [
+      "छानौँ"
+    ],
+    "chanaun": [
+      "छानौँ"
+    ],
+    "chanaunla": [
+      "छानौँला"
+    ],
+    "chanchaun": [
+      "छान्छौँ"
+    ],
+    "chanchhaun": [
+      "छान्छौँ"
+    ],
+    "chandainaun": [
+      "छान्दैनौँ"
+    ],
+    "chandochando": [
+      "चाँडोचाँडो"
+    ],
+    "chanina": [
+      "छानिनँ"
+    ],
+    "chanjopajo": [
+      "चाँजोपाँजो"
+    ],
+    "channechhaun": [
+      "छान्नेछौँ"
+    ],
+    "chanthyaun": [
+      "छान्थ्यौँ"
+    ],
+    "chanunla": [
+      "छानुँला"
+    ],
+    "chanxaun": [
+      "छान्छौँ"
+    ],
+    "chanyaun": [
+      "छान्यौँ"
+    ],
+    "chapagai": [
+      "चापागाईं",
+      "चापागाई"
+    ],
+    "charauchan": [
+      "चराउँछन्"
+    ],
+    "charauchhan": [
+      "चराउँछन्"
+    ],
+    "charkidai": [
+      "चर्किँदै",
+      "चर्किदै"
+    ],
+    "chatkat": [
+      "छाँटकाँट"
+    ],
+    "chaubisau": [
+      "चौबीसौँ"
+    ],
+    "chaukidada": [
+      "चौकीडाँडा"
+    ],
+    "chaunri": [
+      "चौँरी",
+      "चौंरी"
+    ],
+    "chaunrigai": [
+      "चौँरीगाई"
+    ],
+    "chaunsatthi": [
+      "चौँसट्ठी"
+    ],
+    "chaurigai": [
+      "चौँरीगाई"
+    ],
+    "chautees": [
+      "चौँतीस"
+    ],
+    "chhaatkaat": [
+      "छाँटकाँट"
+    ],
+    "chhadachhadai": [
+      "छँदाछँदै"
+    ],
+    "chhadaichhan": [
+      "छँदैछन्"
+    ],
+    "chhadau": [
+      "छाडौँ"
+    ],
+    "chhanau": [
+      "छानौँ"
+    ],
+    "chhanaunla": [
+      "छानौँला"
+    ],
+    "chhandainaun": [
+      "छान्दैनौँ"
+    ],
+    "chhantkant": [
+      "छाँटकाँट"
+    ],
+    "chhanxaun": [
+      "छान्छौँ"
+    ],
+    "chhanyaun": [
+      "छान्यौँ"
+    ],
+    "chhatkant": [
+      "छाँटकाँट"
+    ],
+    "chhatnu": [
+      "छाँट्नु"
+    ],
+    "chhaucha": [
+      "छाउँछ"
+    ],
+    "chhodau": [
+      "छोडौँ"
+    ],
+    "chhodaucha": [
+      "छोडाउँछ"
+    ],
+    "chhodauchha": [
+      "छोडाउँछ"
+    ],
+    "chhodauchhu": [
+      "छोडाउँछु"
+    ],
+    "chhodauchu": [
+      "छोडाउँछु"
+    ],
+    "chhodauda": [
+      "छोडाउँदा"
+    ],
+    "chhodaudai": [
+      "छोडाउँदै"
+    ],
+    "chhodaudaina": [
+      "छोडाउँदैन"
+    ],
+    "chhodaun": [
+      "छोडौँ"
+    ],
+    "chhodaunla": [
+      "छोडौँला"
+    ],
+    "chhodauthyo": [
+      "छोडाउँथ्यो"
+    ],
+    "chhodauxa": [
+      "छोडाउँछ"
+    ],
+    "chhodchaun": [
+      "छोड्छौँ"
+    ],
+    "chhodxaun": [
+      "छोड्छौँ"
+    ],
+    "chhodyaun": [
+      "छोड्यौँ"
+    ],
+    "chhorijuwai": [
+      "छोरीज्वाइँ"
+    ],
+    "chhorijwai": [
+      "छोरीज्वाइँ"
+    ],
+    "chinau": [
+      "चिनौँ"
+    ],
+    "chinaudachha": [
+      "चिनाउँदछ"
+    ],
+    "chinaunla": [
+      "चिनौँला"
+    ],
+    "chindina": [
+      "चिन्दिनँ"
+    ],
+    "chodaunla": [
+      "छोडौँला"
+    ],
+    "chodchhaun": [
+      "छोड्छौँ"
+    ],
+    "chodnechhaun": [
+      "छोड्नेछौँ"
+    ],
+    "chodxaun": [
+      "छोड्छौँ"
+    ],
+    "chorijwai": [
+      "छोरीज्वाइँ"
+    ],
+    "chorijwain": [
+      "छोरीज्वाइँ"
+    ],
+    "chudalera": [
+      "चुँडालेर"
+    ],
+    "chudalnu": [
+      "चुँडाल्नु"
+    ],
+    "chudinu": [
+      "चुँडिनु"
+    ],
+    "chutyaucha": [
+      "छुट्याउँछ"
+    ],
+    "daadakaada": [
+      "डाँडाकाँडा"
+    ],
+    "daadapari": [
+      "डाँडापारि"
+    ],
+    "daado": [
+      "डाँडो"
+    ],
+    "daajnu": [
+      "दाँज्नु"
+    ],
+    "daajo": [
+      "दाँजो"
+    ],
+    "daako": [
+      "डाँको"
+    ],
+    "daayaabaayaa": [
+      "दायाँबायाँ"
+    ],
+    "dadabazar": [
+      "डाँडाबजार"
+    ],
+    "dadagau": [
+      "डाँडागाउँ"
+    ],
+    "dadagaun": [
+      "डाँडागाउँ"
+    ],
+    "dadakada": [
+      "डाँडाकाँडा"
+    ],
+    "dadapari": [
+      "डाँडापारि"
+    ],
+    "dajda": [
+      "दाँज्दा"
+    ],
+    "dajeko": [
+      "दाँजेको"
+    ],
+    "dajer": [
+      "दाँजेर"
+    ],
+    "dajera": [
+      "दाँजेर"
+    ],
+    "dajna": [
+      "दाँज्न"
+    ],
+    "dajnu": [
+      "दाँज्नु"
+    ],
+    "dajo": [
+      "दाँजो"
+    ],
+    "dako": [
+      "डाँको"
+    ],
+    "dandapari": [
+      "डाँडापारि"
+    ],
+    "daraucha": [
+      "डराउँछ"
+    ],
+    "darauchin": [
+      "डराउँछिन्"
+    ],
+    "darauchu": [
+      "डराउँछु"
+    ],
+    "daraudi": [
+      "दरौँदी"
+    ],
+    "darshaudachhan": [
+      "दर्शाउँदछन्"
+    ],
+    "dasainma": [
+      "दसैँमा",
+      "दशैंमा"
+    ],
+    "dasaintihar": [
+      "दसैँतिहार"
+    ],
+    "dasaitihar": [
+      "दसैँतिहार"
+    ],
+    "dashailai": [
+      "दसैँलाई"
+    ],
+    "dashaile": [
+      "दसैँले"
+    ],
+    "dashaintihar": [
+      "दशैँतिहार"
+    ],
+    "dashaitihar": [
+      "दशैँतिहार"
+    ],
+    "dashkausamma": [
+      "दशकौँसम्म"
+    ],
+    "datale": [
+      "दाँतले"
+    ],
+    "datlai": [
+      "दाँतलाई"
+    ],
+    "datle": [
+      "दाँतले"
+    ],
+    "datma": [
+      "दाँतमा"
+    ],
+    "daudxaun": [
+      "दौड्छौँ"
+    ],
+    "dautari": [
+      "दौँतरी",
+      "दौतरी"
+    ],
+    "dayabaya": [
+      "दायाँबायाँ"
+    ],
+    "dayanbayan": [
+      "दायाँबायाँ"
+    ],
+    "dayapatti": [
+      "दायाँपट्टि"
+    ],
+    "dayatarfa": [
+      "दायाँतर्फ"
+    ],
+    "dayatira": [
+      "दायाँतिर"
+    ],
+    "dekhaudachhan": [
+      "देखाउँदछन्"
+    ],
+    "dekhaunchhin": [
+      "देखाउँछिन्"
+    ],
+    "deunso": [
+      "दिउँसो"
+    ],
+    "deuso": [
+      "दिउँसो"
+    ],
+    "dhaat": [
+      "ढाँट"
+    ],
+    "dhaatau": [
+      "ढाँटौँ"
+    ],
+    "dhaataun": [
+      "ढाँटौँ"
+    ],
+    "dhaataunla": [
+      "ढाँटौँला"
+    ],
+    "dhaatchaun": [
+      "ढाँट्छौँ"
+    ],
+    "dhaatchhaun": [
+      "ढाँट्छौँ"
+    ],
+    "dhaatdainaun": [
+      "ढाँट्दैनौँ"
+    ],
+    "dhaatdina": [
+      "ढाँट्दिनँ"
+    ],
+    "dhaateko": [
+      "ढाँटेको"
+    ],
+    "dhaatenaun": [
+      "ढाँटेनौँ"
+    ],
+    "dhaatera": [
+      "ढाँटेर"
+    ],
+    "dhaatina": [
+      "ढाँटिनँ"
+    ],
+    "dhaatnechaun": [
+      "ढाँट्नेछौँ"
+    ],
+    "dhaatnechhaun": [
+      "ढाँट्नेछौँ"
+    ],
+    "dhaatnu": [
+      "ढाँट्नु"
+    ],
+    "dhaatthyaun": [
+      "ढाँट्थ्यौँ"
+    ],
+    "dhaatula": [
+      "ढाँटुँला"
+    ],
+    "dhaatunla": [
+      "ढाँटुँला"
+    ],
+    "dhaatxaun": [
+      "ढाँट्छौँ"
+    ],
+    "dhaatyaun": [
+      "ढाँट्यौँ"
+    ],
+    "dhaatyo": [
+      "ढाँट्यो"
+    ],
+    "dhamijhakri": [
+      "धामीझाँक्री"
+    ],
+    "dhamilidai": [
+      "धमिलिँदै"
+    ],
+    "dhant": [
+      "ढाँट"
+    ],
+    "dhantau": [
+      "ढाँटौँ"
+    ],
+    "dhantaun": [
+      "ढाँटौँ"
+    ],
+    "dhantaunla": [
+      "ढाँटौँला"
+    ],
+    "dhantchaun": [
+      "ढाँट्छौँ"
+    ],
+    "dhantchhaun": [
+      "ढाँट्छौँ"
+    ],
+    "dhantdainaun": [
+      "ढाँट्दैनौँ"
+    ],
+    "dhantenaun": [
+      "ढाँटेनौँ"
+    ],
+    "dhantina": [
+      "ढाँटिनँ"
+    ],
+    "dhantnechaun": [
+      "ढाँट्नेछौँ"
+    ],
+    "dhantnechhaun": [
+      "ढाँट्नेछौँ"
+    ],
+    "dhantthyaun": [
+      "ढाँट्थ्यौँ"
+    ],
+    "dhantula": [
+      "ढाँटुँला"
+    ],
+    "dhantunla": [
+      "ढाँटुँला"
+    ],
+    "dhantxaun": [
+      "ढाँट्छौँ"
+    ],
+    "dhantyaun": [
+      "ढाँट्यौँ"
+    ],
+    "dhatau": [
+      "ढाँटौँ"
+    ],
+    "dhataun": [
+      "ढाँटौँ"
+    ],
+    "dhataunla": [
+      "ढाँटौँला",
+      "धाताउँला"
+    ],
+    "dhatdainaun": [
+      "ढाँट्दैनौँ"
+    ],
+    "dhatdina": [
+      "ढाँट्दिनँ"
+    ],
+    "dhatenaun": [
+      "ढाँटेनौँ"
+    ],
+    "dhatina": [
+      "ढाँटिनँ"
+    ],
+    "dhatnechaun": [
+      "ढाँट्नेछौँ"
+    ],
+    "dhatthyaun": [
+      "ढाँट्थ्यौँ"
+    ],
+    "dhatula": [
+      "ढाँटुँला"
+    ],
+    "dhatunla": [
+      "ढाँटुँला"
+    ],
+    "dhatxaun": [
+      "ढाँट्छौँ"
+    ],
+    "dhatyaun": [
+      "ढाँट्यौँ"
+    ],
+    "dhatyo": [
+      "ढाँट्यो"
+    ],
+    "dheedo": [
+      "ढिँडो"
+    ],
+    "dhilochado": [
+      "ढिलोचाँडो"
+    ],
+    "dhudai": [
+      "धुँदै"
+    ],
+    "dhuwarahit": [
+      "धुवाँरहित"
+    ],
+    "dhwansatmak": [
+      "ध्वंसात्मक"
+    ],
+    "didainaun": [
+      "दिँदैनौँ"
+    ],
+    "diidaina": [
+      "दिइँदैन"
+    ],
+    "dinhu": [
+      "दिनहुँ"
+    ],
+    "dinuhudain": [
+      "दिनुहुँदैन"
+    ],
+    "diusai": [
+      "दिउँसै"
+    ],
+    "dohoraudai": [
+      "दोहोराउँदै"
+    ],
+    "dohoraundai": [
+      "दोहोराउँदै"
+    ],
+    "dohoryauchu": [
+      "दोहोर्‍याउँछु"
+    ],
+    "dohoryauthyo": [
+      "दोहोर्‍याउँथ्यो"
+    ],
+    "duhudai": [
+      "दुहुँदै"
+    ],
+    "dulaucha": [
+      "डुलाउँछ"
+    ],
+    "ekaithau": [
+      "एकैठाउँ"
+    ],
+    "ekaithaun": [
+      "एकैठाउँ"
+    ],
+    "ekarkasanga": [
+      "एकअर्कासँग"
+    ],
+    "ekkaisau": [
+      "एक्काइसौँ"
+    ],
+    "ekkaisaun": [
+      "एक्काइसौँ"
+    ],
+    "ekthau": [
+      "एकठाउँ"
+    ],
+    "fadera": [
+      "फाँडेर"
+    ],
+    "fadnu": [
+      "फाँड्नु"
+    ],
+    "fijayera": [
+      "फिँजाएर"
+    ],
+    "fyak": [
+      "फ्याँक",
+      "फ्याक"
+    ],
+    "fyakau": [
+      "फ्याँकौँ"
+    ],
+    "fyakaun": [
+      "फ्याँकौँ"
+    ],
+    "fyakaunla": [
+      "फ्याँकौँला"
+    ],
+    "fyakdina": [
+      "फ्याँक्दिनँ"
+    ],
+    "fyakenaun": [
+      "फ्याँकेनौँ"
+    ],
+    "fyakera": [
+      "फ्याँकेर",
+      "फ्याकेर"
+    ],
+    "fyakidinchha": [
+      "फ्याँकिदिन्छ"
+    ],
+    "fyakidinu": [
+      "फ्याँकिदिनु"
+    ],
+    "fyakidiyo": [
+      "फ्याँकिदियो"
+    ],
+    "fyakina": [
+      "फ्याँकिनँ"
+    ],
+    "fyakiyeko": [
+      "फ्याँकिएको"
+    ],
+    "fyakne": [
+      "फ्याँक्ने",
+      "फ्याक्ने"
+    ],
+    "fyaknechaun": [
+      "फ्याँक्नेछौँ"
+    ],
+    "fyaknus": [
+      "फ्याँक्नुस्"
+    ],
+    "fyakula": [
+      "फ्याँकुँला"
+    ],
+    "fyakunla": [
+      "फ्याँकुँला"
+    ],
+    "fyankaun": [
+      "फ्याँकौँ"
+    ],
+    "fyankaunla": [
+      "फ्याँकौँला"
+    ],
+    "fyankchhaun": [
+      "फ्याँक्छौँ"
+    ],
+    "fyankdainaun": [
+      "फ्याँक्दैनौँ"
+    ],
+    "fyankenaun": [
+      "फ्याँकेनौँ"
+    ],
+    "fyanknechaun": [
+      "फ्याँक्नेछौँ"
+    ],
+    "fyanknechhaun": [
+      "फ्याँक्नेछौँ"
+    ],
+    "fyankthyaun": [
+      "फ्याँक्थ्यौँ"
+    ],
+    "fyankxa": [
+      "फ्याँक्छ"
+    ],
+    "fyankxaun": [
+      "फ्याँक्छौँ"
+    ],
+    "gaauchau": [
+      "गाउँछौ"
+    ],
+    "gaauchaun": [
+      "गाउँछौँ"
+    ],
+    "gaaugaau": [
+      "गाउँगाउँ"
+    ],
+    "gadyaulo": [
+      "गँड्यौलो",
+      "गँड्यौला"
+    ],
+    "gadyaunla": [
+      "गड्यौँला"
+    ],
+    "gaen": [
+      "गएँ",
+      "गएन"
+    ],
+    "gaenaun": [
+      "गएनौँ"
+    ],
+    "gagato": [
+      "गँगटो"
+    ],
+    "gahrau": [
+      "गह्रौँ",
+      "गह्रौ"
+    ],
+    "gahugoro": [
+      "गहुँगोरो"
+    ],
+    "gaida": [
+      "गैँडा",
+      "गाइड"
+    ],
+    "gaidakotama": [
+      "गैँडाकोटमा"
+    ],
+    "gaidakotma": [
+      "गैँडाकोटमा"
+    ],
+    "ganjieko": [
+      "गाँजिएको"
+    ],
+    "garaidain": [
+      "गराइँदैन"
+    ],
+    "garaindain": [
+      "गराइँदैन"
+    ],
+    "garauchu": [
+      "गराउँछु"
+    ],
+    "garnuhudain": [
+      "गर्नुहुँदैन"
+    ],
+    "gaseka": [
+      "गाँसेका"
+    ],
+    "gaseko": [
+      "गाँसेको"
+    ],
+    "gasiyeka": [
+      "गाँसिएका"
+    ],
+    "gaucha": [
+      "गाउँछ"
+    ],
+    "gauchas": [
+      "गाउँछस्"
+    ],
+    "gaudo": [
+      "गाउँदो"
+    ],
+    "gaugau": [
+      "गाउँगाउँ"
+    ],
+    "gaugauma": [
+      "गाउँगाउँमा"
+    ],
+    "gaunchhin": [
+      "गाउँछिन्"
+    ],
+    "gaupanchayat": [
+      "गाउँपञ्चायत"
+    ],
+    "gaupanchayatko": [
+      "गाउँपञ्चायतको"
+    ],
+    "gauthau": [
+      "गाउँठाउँ"
+    ],
+    "gauvari": [
+      "गाउँभरि"
+    ],
+    "gauvikas": [
+      "गाउँविकास"
+    ],
+    "gayenaun": [
+      "गएनौँ"
+    ],
+    "ghaasdaura": [
+      "घाँसदाउरा"
+    ],
+    "ghaaspaat": [
+      "घाँसपात"
+    ],
+    "ghaitama": [
+      "घैँटामा"
+    ],
+    "ghaitoma": [
+      "घैँटोमा"
+    ],
+    "ghansdaura": [
+      "घाँसदाउरा"
+    ],
+    "ghantau": [
+      "घण्टौँ"
+    ],
+    "ghantaun": [
+      "घण्टौँ"
+    ],
+    "ghantiko": [
+      "घाँटीको",
+      "घण्टीको"
+    ],
+    "ghargaule": [
+      "घरगाउँले"
+    ],
+    "gharjuwai": [
+      "घरज्वाइँ"
+    ],
+    "gharjwai": [
+      "घरज्वाइँ"
+    ],
+    "gharjwain": [
+      "घरज्वाइँ"
+    ],
+    "ghasdaura": [
+      "घाँसदाउरा"
+    ],
+    "ghaspat": [
+      "घाँसपात"
+    ],
+    "ghatidekhi": [
+      "घाँटीदेखि"
+    ],
+    "ghatisamma": [
+      "घाँटीसम्म"
+    ],
+    "ghogi": [
+      "घोँगी"
+    ],
+    "ghumunla": [
+      "घुमुँला"
+    ],
+    "goligatho": [
+      "गोलीगाँठो"
+    ],
+    "golveda": [
+      "गोलभेँडा"
+    ],
+    "golvenda": [
+      "गोलभेँडा"
+    ],
+    "gudaka": [
+      "गुँडका"
+    ],
+    "gudlai": [
+      "गुँडलाई"
+    ],
+    "haadigaun": [
+      "हाँडीगाउँ"
+    ],
+    "haaknu": [
+      "हाँक्नु"
+    ],
+    "haalaaki": [
+      "हालाँकि"
+    ],
+    "haarchaun": [
+      "हार्छौँ"
+    ],
+    "haardina": [
+      "हार्दिनँ"
+    ],
+    "haarina": [
+      "हारिनँ"
+    ],
+    "haarula": [
+      "हारुँला"
+    ],
+    "haaschaun": [
+      "हाँस्छौँ"
+    ],
+    "haasda": [
+      "हाँस्दा"
+    ],
+    "haasdina": [
+      "हाँस्दिनँ"
+    ],
+    "haasenaun": [
+      "हाँसेनौँ"
+    ],
+    "haasikhusi": [
+      "हाँसीखुसी"
+    ],
+    "haaskhel": [
+      "हाँसखेल"
+    ],
+    "haasnechaun": [
+      "हाँस्नेछौँ"
+    ],
+    "haasula": [
+      "हाँसुँला"
+    ],
+    "haasunla": [
+      "हाँसुँला"
+    ],
+    "hadigau": [
+      "हाँडीगाउँ"
+    ],
+    "hadigaun": [
+      "हाँडीगाउँ"
+    ],
+    "haknu": [
+      "हाँक्नु"
+    ],
+    "halaki": [
+      "हालाँकि"
+    ],
+    "handigau": [
+      "हाँडीगाउँ"
+    ],
+    "hansaucha": [
+      "हँसाउँछ"
+    ],
+    "hansauchha": [
+      "हँसाउँछ"
+    ],
+    "hansauxa": [
+      "हँसाउँछ"
+    ],
+    "hanscha": [
+      "हाँस्छ"
+    ],
+    "hansdainaun": [
+      "हाँस्दैनौँ"
+    ],
+    "hansenaun": [
+      "हाँसेनौँ"
+    ],
+    "hansina": [
+      "हाँसिनँ"
+    ],
+    "hansiraheko": [
+      "हाँसिरहेको"
+    ],
+    "hanskhel": [
+      "हाँसखेल"
+    ],
+    "hansmukh": [
+      "हँसमुख"
+    ],
+    "hansnechaun": [
+      "हाँस्नेछौँ"
+    ],
+    "hansnechhaun": [
+      "हाँस्नेछौँ"
+    ],
+    "hansthyaun": [
+      "हाँस्थ्यौँ"
+    ],
+    "hansunla": [
+      "हाँसुँला"
+    ],
+    "hansxa": [
+      "हाँस्छ"
+    ],
+    "hansxaun": [
+      "हाँस्छौँ"
+    ],
+    "hansyaun": [
+      "हाँस्यौँ"
+    ],
+    "hansyo": [
+      "हाँस्यो"
+    ],
+    "hapkauchhin": [
+      "हप्काउँछिन्"
+    ],
+    "haptau": [
+      "हप्तौँ"
+    ],
+    "haraucha": [
+      "हराउँछ"
+    ],
+    "harchaun": [
+      "हार्छौँ"
+    ],
+    "harchhaun": [
+      "हार्छौँ"
+    ],
+    "hardina": [
+      "हार्दिनँ"
+    ],
+    "harnechaun": [
+      "हार्नेछौँ"
+    ],
+    "harnechhaun": [
+      "हार्नेछौँ"
+    ],
+    "harula": [
+      "हारुँला"
+    ],
+    "harusanga": [
+      "हरूसँग"
+    ],
+    "harxaun": [
+      "हार्छौँ"
+    ],
+    "haryaun": [
+      "हार्‍यौँ"
+    ],
+    "hasaucha": [
+      "हँसाउँछ"
+    ],
+    "hasauchu": [
+      "हँसाउँछु"
+    ],
+    "hasauthyo": [
+      "हँसाउँथ्यो"
+    ],
+    "hascha": [
+      "हाँस्छ"
+    ],
+    "hasda": [
+      "हाँस्दा"
+    ],
+    "hasdina": [
+      "हाँस्दिनँ"
+    ],
+    "hasen": [
+      "हाँसेँ"
+    ],
+    "hasenaun": [
+      "हाँसेनौँ"
+    ],
+    "hasi": [
+      "हाँसी"
+    ],
+    "hasikhushi": [
+      "हाँसीखुसी"
+    ],
+    "hasikhusi": [
+      "हाँसीखुसी"
+    ],
+    "hasiraheko": [
+      "हाँसिरहेको"
+    ],
+    "haskhel": [
+      "हाँसखेल"
+    ],
+    "hasmukh": [
+      "हँसमुख"
+    ],
+    "hasnus": [
+      "हाँस्नुस्"
+    ],
+    "hasula": [
+      "हाँसुँला"
+    ],
+    "hasunla": [
+      "हाँसुँला"
+    ],
+    "hasyauli": [
+      "हँस्यौली"
+    ],
+    "hataudachha": [
+      "हटाउँदछ"
+    ],
+    "haunla": [
+      "हौँला"
+    ],
+    "heedera": [
+      "हिँडेर"
+    ],
+    "heeu": [
+      "हिउँ"
+    ],
+    "herau": [
+      "हेरौँ",
+      "हेरौ"
+    ],
+    "herina": [
+      "हेरिनँ"
+    ],
+    "hetaura": [
+      "हेटौँडा"
+    ],
+    "hichkichauchan": [
+      "हिचकिचाउँछन्"
+    ],
+    "hichkichauchhan": [
+      "हिचकिचाउँछन्"
+    ],
+    "hichkichauchhin": [
+      "हिचकिचाउँछिन्"
+    ],
+    "hidaai": [
+      "हिँडाइ"
+    ],
+    "hidaun": [
+      "हिँडौँ"
+    ],
+    "hidaunla": [
+      "हिँडौँला",
+      "हिडाउँला"
+    ],
+    "hidaunu": [
+      "हिँडाउनु"
+    ],
+    "hiddul": [
+      "हिँडडुल"
+    ],
+    "hiden": [
+      "हिँडेँ"
+    ],
+    "hidenaun": [
+      "हिँडेनौँ"
+    ],
+    "hididaina": [
+      "हिँडिँदैन"
+    ],
+    "hidina": [
+      "हिँडिनँ"
+    ],
+    "hidne": [
+      "हिँड्ने",
+      "हिड्ने"
+    ],
+    "hidnu": [
+      "हिँड्नु",
+      "हिड्नु"
+    ],
+    "hidnus": [
+      "हिँड्नुस्"
+    ],
+    "hidul": [
+      "हिँडडुल"
+    ],
+    "hidula": [
+      "हिँडुँला"
+    ],
+    "hidunla": [
+      "हिँडुँला"
+    ],
+    "hidxaun": [
+      "हिँड्छौँ"
+    ],
+    "hindaun": [
+      "हिँडौँ"
+    ],
+    "hindaunla": [
+      "हिँडौँला"
+    ],
+    "hindchaun": [
+      "हिँड्छौँ"
+    ],
+    "hindchhaun": [
+      "हिँड्छौँ"
+    ],
+    "hindenaun": [
+      "हिँडेनौँ"
+    ],
+    "hindidaina": [
+      "हिँडिँदैन"
+    ],
+    "hindina": [
+      "हिँडिनँ"
+    ],
+    "hindnechaun": [
+      "हिँड्नेछौँ"
+    ],
+    "hindnechhaun": [
+      "हिँड्नेछौँ"
+    ],
+    "hindthyaun": [
+      "हिँड्थ्यौँ"
+    ],
+    "hindxaun": [
+      "हिँड्छौँ"
+    ],
+    "hindyaun": [
+      "हिँड्यौँ"
+    ],
+    "hisa": [
+      "हिंसा"
+    ],
+    "hiuchituwa": [
+      "हिउँचितुवा"
+    ],
+    "hiupaat": [
+      "हिउँपात"
+    ],
+    "hiupat": [
+      "हिउँपात"
+    ],
+    "hudaar": [
+      "हुँडार",
+      "हुडार"
+    ],
+    "hudachan": [
+      "हुँदछन्"
+    ],
+    "hudachhan": [
+      "हुँदछन्"
+    ],
+    "hudaihudaina": [
+      "हुँदैहुँदैन"
+    ],
+    "hudaithiyo": [
+      "हुँदैथियो"
+    ],
+    "hudar": [
+      "हुँडार",
+      "हुडार"
+    ],
+    "huikinu": [
+      "हुइँकिनु"
+    ],
+    "hundina": [
+      "हुँदिनँ"
+    ],
+    "hunthen": [
+      "हुन्थेँ"
+    ],
+    "itabhatta": [
+      "इँटाभट्टा"
+    ],
+    "itaharu": [
+      "इँटाहरू"
+    ],
+    "itako": [
+      "इँटाको"
+    ],
+    "itama": [
+      "इँटामा"
+    ],
+    "jaachau": [
+      "जाँचौँ"
+    ],
+    "jaachaun": [
+      "जाँचौँ"
+    ],
+    "jaachaunla": [
+      "जाँचौँला"
+    ],
+    "jaachdina": [
+      "जाँच्दिनँ"
+    ],
+    "jaachenaun": [
+      "जाँचेनौँ"
+    ],
+    "jaachina": [
+      "जाँचिनँ"
+    ],
+    "jaachnechaun": [
+      "जाँच्नेछौँ"
+    ],
+    "jaachpadtal": [
+      "जाँचपड्ताल"
+    ],
+    "jaachula": [
+      "जाँचुँला"
+    ],
+    "jaachunla": [
+      "जाँचुँला"
+    ],
+    "jaadaajaadai": [
+      "जाँदाजाँदै"
+    ],
+    "jaadainaun": [
+      "जाँदैनौँ"
+    ],
+    "jaadaithiyo": [
+      "जाँदैथियो"
+    ],
+    "jaadraksi": [
+      "जाँडरक्सी"
+    ],
+    "jaagarilo": [
+      "जाँगरिलो"
+    ],
+    "jaaghe": [
+      "जाँघे"
+    ],
+    "jaaghiya": [
+      "जाँघिया"
+    ],
+    "jaaidaina": [
+      "जाइँदैन"
+    ],
+    "jaanchna": [
+      "जाँच्न",
+      "जान्छन"
+    ],
+    "jaandraksi": [
+      "जाँडरक्सी"
+    ],
+    "jaanghiya": [
+      "जाँघिया"
+    ],
+    "jaaulaa": [
+      "जाउँला"
+    ],
+    "jachaera": [
+      "जँचाएर"
+    ],
+    "jachau": [
+      "जाँचौँ"
+    ],
+    "jachaun": [
+      "जाँचौँ"
+    ],
+    "jachauna": [
+      "जँचाउन"
+    ],
+    "jachaunla": [
+      "जाँचौँला",
+      "जचाउँला"
+    ],
+    "jachaunu": [
+      "जँचाउनु"
+    ],
+    "jachayera": [
+      "जँचाएर"
+    ],
+    "jachayo": [
+      "जँचायो"
+    ],
+    "jachchha": [
+      "जाँच्छ"
+    ],
+    "jachdaina": [
+      "जाँच्दैन"
+    ],
+    "jachdainaun": [
+      "जाँच्दैनौँ"
+    ],
+    "jachdina": [
+      "जाँच्दिनँ"
+    ],
+    "jachen": [
+      "जाँचेँ"
+    ],
+    "jachenaun": [
+      "जाँचेनौँ"
+    ],
+    "jachina": [
+      "जाँचिनँ"
+    ],
+    "jachne": [
+      "जाँच्ने"
+    ],
+    "jachnechaun": [
+      "जाँच्नेछौँ"
+    ],
+    "jachpadtal": [
+      "जाँचपड्ताल"
+    ],
+    "jachula": [
+      "जाँचुँला"
+    ],
+    "jachunla": [
+      "जाँचुँला"
+    ],
+    "jachxaun": [
+      "जाँच्छौँ"
+    ],
+    "jachyo": [
+      "जाँच्यो"
+    ],
+    "jadaichaun": [
+      "जाँदैछौँ"
+    ],
+    "jadaichhaun": [
+      "जाँदैछौँ"
+    ],
+    "jadaigarda": [
+      "जाँदैगर्दा"
+    ],
+    "jadainaun": [
+      "जाँदैनौँ"
+    ],
+    "jadaithiyo": [
+      "जाँदैथियो"
+    ],
+    "jadajadai": [
+      "जाँदाजाँदै"
+    ],
+    "jadyaaha": [
+      "जँड्याहा"
+    ],
+    "jadyaha": [
+      "जँड्याहा"
+    ],
+    "jagarilo": [
+      "जाँगरिलो"
+    ],
+    "jagaudachha": [
+      "जगाउँदछ"
+    ],
+    "jaghe": [
+      "जाँघे"
+    ],
+    "jaghiya": [
+      "जाँघिया"
+    ],
+    "jahajaha": [
+      "जहाँजहाँ"
+    ],
+    "jahasukai": [
+      "जहाँसुकै"
+    ],
+    "jahin": [
+      "जहीँ"
+    ],
+    "jaidaina": [
+      "जाइँदैन"
+    ],
+    "janchaera": [
+      "जँचाएर"
+    ],
+    "janchaun": [
+      "जान्छौँ"
+    ],
+    "janchauna": [
+      "जँचाउन"
+    ],
+    "janchaunla": [
+      "जाँचौँला"
+    ],
+    "janchaunu": [
+      "जँचाउनु"
+    ],
+    "janchayera": [
+      "जँचाएर"
+    ],
+    "janchayo": [
+      "जँचायो"
+    ],
+    "janchchaun": [
+      "जाँच्छौँ"
+    ],
+    "janchchhaun": [
+      "जाँच्छौँ"
+    ],
+    "janchdainaun": [
+      "जाँच्दैनौँ"
+    ],
+    "janchenaun": [
+      "जाँचेनौँ"
+    ],
+    "janchnechaun": [
+      "जाँच्नेछौँ"
+    ],
+    "janchnechhaun": [
+      "जाँच्नेछौँ"
+    ],
+    "janchthyaun": [
+      "जाँच्थ्यौँ"
+    ],
+    "janchxaun": [
+      "जाँच्छौँ"
+    ],
+    "jandaixu": [
+      "जाँदैछु"
+    ],
+    "jandraksi": [
+      "जाँडरक्सी"
+    ],
+    "jandyaha": [
+      "जँड्याहा"
+    ],
+    "janghiya": [
+      "जाँघिया"
+    ],
+    "janthyaun": [
+      "जान्थ्यौँ"
+    ],
+    "janxaun": [
+      "जान्छौँ"
+    ],
+    "jhalkaudachha": [
+      "झल्काउँदछ"
+    ],
+    "jharaun": [
+      "झरौँ"
+    ],
+    "jharaunla": [
+      "झरौँला"
+    ],
+    "jhige": [
+      "झिँगे"
+    ],
+    "jhochen": [
+      "झोछेँ"
+    ],
+    "jhok": [
+      "झोँक"
+    ],
+    "jhwak": [
+      "झ्वाँक"
+    ],
+    "jhyaukiri": [
+      "झ्याउँकिरी"
+    ],
+    "jiskyaucha": [
+      "जिस्क्याउँछ"
+    ],
+    "jiskyauchha": [
+      "जिस्क्याउँछ"
+    ],
+    "jiskyauchhu": [
+      "जिस्क्याउँछु"
+    ],
+    "jiskyauchu": [
+      "जिस्क्याउँछु"
+    ],
+    "jiskyauda": [
+      "जिस्क्याउँदा"
+    ],
+    "jiskyaudai": [
+      "जिस्क्याउँदै"
+    ],
+    "jiskyaudaina": [
+      "जिस्क्याउँदैन"
+    ],
+    "jiskyauthyo": [
+      "जिस्क्याउँथ्यो"
+    ],
+    "jiskyauxa": [
+      "जिस्क्याउँछ"
+    ],
+    "jitunla": [
+      "जितुँला"
+    ],
+    "juwaai": [
+      "ज्वाइँ"
+    ],
+    "juwaain": [
+      "ज्वाइँ"
+    ],
+    "juwain": [
+      "ज्वाइँ"
+    ],
+    "juwaisab": [
+      "ज्वाइँसाब"
+    ],
+    "juwaisaheb": [
+      "ज्वाइँसाहेब"
+    ],
+    "jwaai": [
+      "ज्वाइँ",
+      "ज्वाई"
+    ],
+    "jwainsab": [
+      "ज्वाइँसाब"
+    ],
+    "jwaisab": [
+      "ज्वाइँसाब"
+    ],
+    "jwaisaheb": [
+      "ज्वाइँसाहेब"
+    ],
+    "kaadaghari": [
+      "काँडाघारी"
+    ],
+    "kaapau": [
+      "काँपौँ"
+    ],
+    "kaapaun": [
+      "काँपौँ"
+    ],
+    "kaapaunla": [
+      "काँपौँला",
+      "कापाउँला"
+    ],
+    "kaapchaun": [
+      "काँप्छौँ"
+    ],
+    "kaapdina": [
+      "काँप्दिनँ"
+    ],
+    "kaapenaun": [
+      "काँपेनौँ"
+    ],
+    "kaapina": [
+      "काँपिनँ"
+    ],
+    "kaapnechaun": [
+      "काँप्नेछौँ"
+    ],
+    "kaapula": [
+      "काँपुँला"
+    ],
+    "kaapunla": [
+      "काँपुँला"
+    ],
+    "kaatchaun": [
+      "काट्छौँ"
+    ],
+    "kaatchhaat": [
+      "काँटछाँट"
+    ],
+    "kaatchhaun": [
+      "काट्छौँ"
+    ],
+    "kaatnechaun": [
+      "काट्नेछौँ"
+    ],
+    "kaatthyaun": [
+      "काट्थ्यौँ"
+    ],
+    "kaatxaun": [
+      "काट्छौँ"
+    ],
+    "kaatyaun": [
+      "काट्यौँ"
+    ],
+    "kachuli": [
+      "काँचुली"
+    ],
+    "kadaghari": [
+      "काँडाघारी"
+    ],
+    "kadetar": [
+      "काँडेतार"
+    ],
+    "kahakaha": [
+      "कहाँकहाँ"
+    ],
+    "kahaner": [
+      "कहाँनेर"
+    ],
+    "kahanera": [
+      "कहाँनेर"
+    ],
+    "kahanir": [
+      "कहाँनिर"
+    ],
+    "kahanira": [
+      "कहाँनिर"
+    ],
+    "kahanner": [
+      "कहाँनेर"
+    ],
+    "kahikahi": [
+      "कहीँकहीँ"
+    ],
+    "kahikatai": [
+      "कहीँकतै"
+    ],
+    "kahilekaahi": [
+      "कहिलेकाहीँ",
+      "कहिलेकाँही"
+    ],
+    "kaichi": [
+      "कैँची",
+      "कैंची"
+    ],
+    "kainchee": [
+      "कैँची",
+      "कैंची"
+    ],
+    "kakarvitta": [
+      "काँकडभिट्टा"
+    ],
+    "kakrebihar": [
+      "काँक्रेबिहार"
+    ],
+    "kakri": [
+      "काँक्री"
+    ],
+    "kandetar": [
+      "काँडेतार"
+    ],
+    "kanpau": [
+      "काँपौँ"
+    ],
+    "kanpaun": [
+      "काँपौँ"
+    ],
+    "kanpaunla": [
+      "काँपौँला"
+    ],
+    "kanpcha": [
+      "काँप्छ"
+    ],
+    "kanpchaun": [
+      "काँप्छौँ"
+    ],
+    "kanpchhaun": [
+      "काँप्छौँ"
+    ],
+    "kanpdainaun": [
+      "काँप्दैनौँ"
+    ],
+    "kanpenaun": [
+      "काँपेनौँ"
+    ],
+    "kanpnechaun": [
+      "काँप्नेछौँ"
+    ],
+    "kanpnechhaun": [
+      "काँप्नेछौँ"
+    ],
+    "kanpthyaun": [
+      "काँप्थ्यौँ"
+    ],
+    "kanpunla": [
+      "काँपुँला"
+    ],
+    "kanpxa": [
+      "काँप्छ"
+    ],
+    "kanpxaun": [
+      "काँप्छौँ"
+    ],
+    "kanpyaun": [
+      "काँप्यौँ"
+    ],
+    "kantchhant": [
+      "काँटछाँट"
+    ],
+    "kapau": [
+      "काँपौँ"
+    ],
+    "kapaunla": [
+      "काँपौँला",
+      "कपाउँला"
+    ],
+    "kapcha": [
+      "काँप्छ"
+    ],
+    "kapchaun": [
+      "काँप्छौँ"
+    ],
+    "kapdina": [
+      "काँप्दिनँ"
+    ],
+    "kapenaun": [
+      "काँपेनौँ"
+    ],
+    "kapina": [
+      "काँपिनँ"
+    ],
+    "kapnechaun": [
+      "काँप्नेछौँ"
+    ],
+    "kapula": [
+      "काँपुँला"
+    ],
+    "kapunla": [
+      "काँपुँला"
+    ],
+    "karorau": [
+      "करोडौँ"
+    ],
+    "kasasanga": [
+      "कससँग"
+    ],
+    "kasaudi": [
+      "कसौँडी"
+    ],
+    "kasaundi": [
+      "कसौँडी"
+    ],
+    "kassanga": [
+      "कससँग"
+    ],
+    "katchaun": [
+      "काट्छौँ"
+    ],
+    "katchhat": [
+      "काँटछाँट"
+    ],
+    "katchhaun": [
+      "काट्छौँ"
+    ],
+    "kathmandusthit": [
+      "काठमाडौंस्थित"
+    ],
+    "katiau": [
+      "कतिऔँ"
+    ],
+    "katina": [
+      "काटिनँ"
+    ],
+    "katthyaun": [
+      "काट्थ्यौँ"
+    ],
+    "katxaun": [
+      "काट्छौँ"
+    ],
+    "katyaun": [
+      "काट्यौँ"
+    ],
+    "khaaba": [
+      "खाँबा"
+    ],
+    "khaabo": [
+      "खाँबो"
+    ],
+    "khaadaakhaadai": [
+      "खाँदाखाँदै"
+    ],
+    "khaadainaun": [
+      "खाँदैनौँ"
+    ],
+    "khaadaithiyo": [
+      "खाँदैथियो"
+    ],
+    "khaadilo": [
+      "खँदिलो"
+    ],
+    "khaambo": [
+      "खाँबो"
+    ],
+    "khaanchhaun": [
+      "खान्छौँ"
+    ],
+    "khaaulaa": [
+      "खाउँला"
+    ],
+    "khaba": [
+      "खाँबा"
+    ],
+    "khabo": [
+      "खाँबो"
+    ],
+    "khadaichaun": [
+      "खाँदैछौँ"
+    ],
+    "khadaichhaun": [
+      "खाँदैछौँ"
+    ],
+    "khadainaun": [
+      "खाँदैनौँ"
+    ],
+    "khadaithiyo": [
+      "खाँदैथियो"
+    ],
+    "khadakhadai": [
+      "खाँदाखाँदै"
+    ],
+    "khadilo": [
+      "खँदिलो"
+    ],
+    "khaidain": [
+      "खाइँदैन"
+    ],
+    "khambo": [
+      "खाँबो"
+    ],
+    "khanchaun": [
+      "खान्छौँ"
+    ],
+    "khanthen": [
+      "खान्थेँ"
+    ],
+    "khanthyaun": [
+      "खान्थ्यौँ"
+    ],
+    "khanxaun": [
+      "खान्छौँ"
+    ],
+    "khaskidai": [
+      "खस्किँदै"
+    ],
+    "khayaun": [
+      "खायौँ"
+    ],
+    "khayen": [
+      "खाएँ",
+      "खाएन"
+    ],
+    "khojaun": [
+      "खोजौँ"
+    ],
+    "kholaun": [
+      "खोलौँ"
+    ],
+    "khuikhui": [
+      "खुइँखुइँ"
+    ],
+    "khulaudachha": [
+      "खुलाउँदछ"
+    ],
+    "kinaun": [
+      "किनौँ"
+    ],
+    "kinchaun": [
+      "किन्छौँ"
+    ],
+    "kindina": [
+      "किन्दिनँ"
+    ],
+    "kinnechaun": [
+      "किन्नेछौँ"
+    ],
+    "kudera": [
+      "कुँदेर"
+    ],
+    "kujo": [
+      "कुँजो"
+    ],
+    "kundeka": [
+      "कुँदेका"
+    ],
+    "kundeko": [
+      "कुँदेको"
+    ],
+    "kwaati": [
+      "क्वाँटी",
+      "क्वाटी"
+    ],
+    "kwati": [
+      "क्वाँटी",
+      "क्वाटी"
+    ],
+    "laagina": [
+      "लागिनँ"
+    ],
+    "laagnechaun": [
+      "लाग्नेछौँ"
+    ],
+    "ladaima": [
+      "लडाइँमा",
+      "लडाईमा"
+    ],
+    "ladenaun": [
+      "लडेनौँ"
+    ],
+    "ladina": [
+      "लडिनँ"
+    ],
+    "ladnechaun": [
+      "लड्नेछौँ"
+    ],
+    "ladnechhaun": [
+      "लड्नेछौँ"
+    ],
+    "ladxaun": [
+      "लड्छौँ"
+    ],
+    "ladyaun": [
+      "लड्यौँ"
+    ],
+    "lagangatho": [
+      "लगनगाँठो"
+    ],
+    "lagaudachan": [
+      "लगाउँदछन्"
+    ],
+    "lagaudachhan": [
+      "लगाउँदछन्"
+    ],
+    "lagauti": [
+      "लँगौटी"
+    ],
+    "lagdainaun": [
+      "लाग्दैनौँ"
+    ],
+    "lagina": [
+      "लागिनँ"
+    ],
+    "lagnechaun": [
+      "लाग्नेछौँ"
+    ],
+    "lagnechhaun": [
+      "लाग्नेछौँ"
+    ],
+    "lagxaun": [
+      "लाग्छौँ"
+    ],
+    "lajaudai": [
+      "लजाउँदै"
+    ],
+    "langauti": [
+      "लँगौटी"
+    ],
+    "lekhaun": [
+      "लेखौँ"
+    ],
+    "lekhaunla": [
+      "लेखौँला",
+      "लेखाउँला"
+    ],
+    "lekhinda": [
+      "लेखिँदा"
+    ],
+    "lindachha": [
+      "लिँदछ"
+    ],
+    "lindachhan": [
+      "लिँदछन्"
+    ],
+    "liyaun": [
+      "लियौँ"
+    ],
+    "luchachudi": [
+      "लुछाचुँडी"
+    ],
+    "luchhachudi": [
+      "लुछाचुँडी"
+    ],
+    "lyayen": [
+      "ल्याएँ",
+      "ल्याएन"
+    ],
+    "maagina": [
+      "मागिनँ"
+    ],
+    "maagnechaun": [
+      "माग्नेछौँ"
+    ],
+    "maanau": [
+      "मानौँ",
+      "मानौ"
+    ],
+    "maanchaun": [
+      "मान्छौँ"
+    ],
+    "maannechaun": [
+      "मान्नेछौँ"
+    ],
+    "maanthyaun": [
+      "मान्थ्यौँ"
+    ],
+    "magau": [
+      "मागौँ"
+    ],
+    "magaun": [
+      "मागौँ"
+    ],
+    "magaunla": [
+      "मागौँला",
+      "मगाउँला"
+    ],
+    "magina": [
+      "मागिनँ"
+    ],
+    "magxaun": [
+      "माग्छौँ"
+    ],
+    "mahagai": [
+      "महँगाइ"
+    ],
+    "mahinau": [
+      "महिनौँ",
+      "महिनौ"
+    ],
+    "mahinaudekhi": [
+      "महिनौँदेखि"
+    ],
+    "mahinauko": [
+      "महिनौँको"
+    ],
+    "manchaun": [
+      "मान्छौँ"
+    ],
+    "mandainaun": [
+      "मान्दैनौँ"
+    ],
+    "manenaun": [
+      "मानेनौँ"
+    ],
+    "mansahar": [
+      "मांसाहार"
+    ],
+    "manthyaun": [
+      "मान्थ्यौँ"
+    ],
+    "manunla": [
+      "मानुँला"
+    ],
+    "manxaun": [
+      "मान्छौँ"
+    ],
+    "marau": [
+      "मरौँ"
+    ],
+    "maraun": [
+      "मरौँ"
+    ],
+    "maraunla": [
+      "मरौँला"
+    ],
+    "marchaun": [
+      "मर्छौँ"
+    ],
+    "mardina": [
+      "मर्दिनँ"
+    ],
+    "marnechaun": [
+      "मर्नेछौँ"
+    ],
+    "marnechhaun": [
+      "मर्नेछौँ"
+    ],
+    "marula": [
+      "मरुँला"
+    ],
+    "masagai": [
+      "मसँगै"
+    ],
+    "masidai": [
+      "मासिँदै"
+    ],
+    "masindai": [
+      "मासिँदै"
+    ],
+    "milina": [
+      "मिलिनँ"
+    ],
+    "myau": [
+      "म्याउँ",
+      "म्याउ"
+    ],
+    "naachina": [
+      "नाचिनँ"
+    ],
+    "naachnechaun": [
+      "नाच्नेछौँ"
+    ],
+    "naai": [
+      "नाइँ",
+      "नाइ"
+    ],
+    "nachahadai": [
+      "नचाहँदै"
+    ],
+    "nachahido": [
+      "नचाहिँदो"
+    ],
+    "nachaido": [
+      "नचाहिँदो"
+    ],
+    "nachxaun": [
+      "नाच्छौँ"
+    ],
+    "nadida": [
+      "नदिँदा"
+    ],
+    "nahid": [
+      "नहिँड"
+    ],
+    "nahind": [
+      "नहिँड"
+    ],
+    "najaada": [
+      "नजाँदा"
+    ],
+    "najada": [
+      "नजाँदा"
+    ],
+    "najanda": [
+      "नजाँदा"
+    ],
+    "najanido": [
+      "नजानिँदो"
+    ],
+    "najanindo": [
+      "नजानिँदो"
+    ],
+    "nakhaada": [
+      "नखाँदा"
+    ],
+    "nakhada": [
+      "नखाँदा"
+    ],
+    "nakhanda": [
+      "नखाँदा"
+    ],
+    "nayaanayaa": [
+      "नयाँनयाँ"
+    ],
+    "nayabarsha": [
+      "नयाँवर्ष"
+    ],
+    "nayagaau": [
+      "नयाँगाउँ"
+    ],
+    "nayagau": [
+      "नयाँगाउँ"
+    ],
+    "nayanbaneshwor": [
+      "नयाँबानेश्वर"
+    ],
+    "nayanbazar": [
+      "नयाँबजार"
+    ],
+    "nayannayan": [
+      "नयाँनयाँ"
+    ],
+    "nayapan": [
+      "नयाँपन"
+    ],
+    "nayasadak": [
+      "नयाँसडक"
+    ],
+    "nayasadakko": [
+      "नयाँसडकको"
+    ],
+    "nayawarsha": [
+      "नयाँवर्ष"
+    ],
+    "nibhauchhan": [
+      "निभाउँछन्",
+      "निभाउछन्"
+    ],
+    "niskadain": [
+      "निस्कँदैन"
+    ],
+    "niskida": [
+      "निस्किँदा"
+    ],
+    "oilaudain": [
+      "ओइलाउँदैन"
+    ],
+    "oilaudaina": [
+      "ओइलाउँदैन"
+    ],
+    "paauchaun": [
+      "पाउँछौँ",
+      "पाउँछौं"
+    ],
+    "paauthen": [
+      "पाउँथेँ"
+    ],
+    "pachaudekhi": [
+      "पाँचौँदेखि"
+    ],
+    "pachauma": [
+      "पाँचौँमा"
+    ],
+    "pachbarse": [
+      "पाँचवर्षे"
+    ],
+    "pachbarshe": [
+      "पाँचवर्षे"
+    ],
+    "pachchisau": [
+      "पच्चीसौँ"
+    ],
+    "pachchisaun": [
+      "पच्चीसौँ"
+    ],
+    "pachhyaudachhan": [
+      "पछ्याउँदछन्"
+    ],
+    "pachisau": [
+      "पच्चीसौँ"
+    ],
+    "pachisaun": [
+      "पच्चीसौँ"
+    ],
+    "pachsaya": [
+      "पाँचसय"
+    ],
+    "pachtale": [
+      "पाँचतले"
+    ],
+    "pachtare": [
+      "पाँचतारे"
+    ],
+    "pachwatai": [
+      "पाँचवटै"
+    ],
+    "padhero": [
+      "पँधेरो"
+    ],
+    "padhxaun": [
+      "पढ्छौँ"
+    ],
+    "pahela": [
+      "पहेँला"
+    ],
+    "pahelpur": [
+      "पहेँलपुर"
+    ],
+    "pahuchnu": [
+      "पहुँच्नु"
+    ],
+    "paicho": [
+      "पैँचो"
+    ],
+    "painsatthi": [
+      "पैँसट्ठी"
+    ],
+    "paitaalis": [
+      "पैँतालीस"
+    ],
+    "paitees": [
+      "पैँतीस"
+    ],
+    "paitis": [
+      "पैँतीस"
+    ],
+    "pakauthyo": [
+      "पकाउँथ्यो"
+    ],
+    "paltauda": [
+      "पल्टाउँदा"
+    ],
+    "panchma": [
+      "पाँचमा",
+      "पंचम"
+    ],
+    "pandhero": [
+      "पँधेरो"
+    ],
+    "pandrau": [
+      "पन्ध्रौँ"
+    ],
+    "panisangai": [
+      "पानीसँगै"
+    ],
+    "pankha": [
+      "पंखा",
+      "पङ्खा",
+      "पंख"
+    ],
+    "pasaunla": [
+      "पसौँला"
+    ],
+    "pasnechaun": [
+      "पस्नेछौँ"
+    ],
+    "pasunla": [
+      "पसुँला"
+    ],
+    "pathayaun": [
+      "पठायौँ"
+    ],
+    "pauthen": [
+      "पाउँथेँ"
+    ],
+    "payaun": [
+      "पायौँ"
+    ],
+    "phadera": [
+      "फाँडेर"
+    ],
+    "phadnu": [
+      "फाँड्नु"
+    ],
+    "phailauchan": [
+      "फैलाउँछन्"
+    ],
+    "phastaunchhan": [
+      "फस्टाउँछन्"
+    ],
+    "phyak": [
+      "फ्याँक"
+    ],
+    "phyakau": [
+      "फ्याँकौँ"
+    ],
+    "phyakaun": [
+      "फ्याँकौँ"
+    ],
+    "phyakaunla": [
+      "फ्याँकौँला"
+    ],
+    "phyakdina": [
+      "फ्याँक्दिनँ"
+    ],
+    "phyakenaun": [
+      "फ्याँकेनौँ"
+    ],
+    "phyakera": [
+      "फ्याँकेर",
+      "फ्याकेर"
+    ],
+    "phyakidinchha": [
+      "फ्याँकिदिन्छ"
+    ],
+    "phyakidinu": [
+      "फ्याँकिदिनु"
+    ],
+    "phyakidiyo": [
+      "फ्याँकिदियो"
+    ],
+    "phyakieko": [
+      "फ्याँकिएको"
+    ],
+    "phyakina": [
+      "फ्याँकिनँ"
+    ],
+    "phyakne": [
+      "फ्याँक्ने",
+      "फ्याक्ने"
+    ],
+    "phyaknechaun": [
+      "फ्याँक्नेछौँ"
+    ],
+    "phyakula": [
+      "फ्याँकुँला"
+    ],
+    "phyakunla": [
+      "फ्याँकुँला"
+    ],
+    "pidh": [
+      "पिँध"
+    ],
+    "pidhnu": [
+      "पिँध्नु"
+    ],
+    "pijada": [
+      "पिँजडा"
+    ],
+    "pijara": [
+      "पिँजरा"
+    ],
+    "pindaalu": [
+      "पिँडालु",
+      "पिंडालु"
+    ],
+    "pindhi": [
+      "पिँढी"
+    ],
+    "pindhnu": [
+      "पिँध्नु"
+    ],
+    "pinjra": [
+      "पिँजरा",
+      "पिंजरा"
+    ],
+    "piunxu": [
+      "पिउँछु"
+    ],
+    "piyaucha": [
+      "पियाउँछ"
+    ],
+    "piyaun": [
+      "पियौँ"
+    ],
+    "prashansayogya": [
+      "प्रशंसायोग्य"
+    ],
+    "pratihinsa": [
+      "प्रतिहिंसा"
+    ],
+    "pratihinsako": [
+      "प्रतिहिंसाको"
+    ],
+    "pugaunla": [
+      "पुगौँला",
+      "पुगाउँला"
+    ],
+    "pugina": [
+      "पुगिनँ"
+    ],
+    "pugyaun": [
+      "पुग्यौँ"
+    ],
+    "pujibad": [
+      "पुँजीवाद"
+    ],
+    "pujipati": [
+      "पुँजीपति"
+    ],
+    "puryauchu": [
+      "पुर्‍याउँछु"
+    ],
+    "puryauthyo": [
+      "पुर्‍याउँथ्यो"
+    ],
+    "pustau": [
+      "पुस्तौँ"
+    ],
+    "raakhnechaun": [
+      "राख्नेछौँ"
+    ],
+    "rahaunla": [
+      "रहौँला"
+    ],
+    "rakhxaun": [
+      "राख्छौँ"
+    ],
+    "ramtoriya": [
+      "रामतोरियाँ"
+    ],
+    "rokaun": [
+      "रोकौँ"
+    ],
+    "rokaunla": [
+      "रोकौँला"
+    ],
+    "royen": [
+      "रोएँ"
+    ],
+    "rudairudai": [
+      "रुँदैरुँदै"
+    ],
+    "rudarudai": [
+      "रुँदारुँदै"
+    ],
+    "rupaiyaa": [
+      "रुपैयाँ",
+      "रूपैयाँ"
+    ],
+    "ruwaucha": [
+      "रुवाउँछ"
+    ],
+    "ruwauchha": [
+      "रुवाउँछ"
+    ],
+    "ruwauchhu": [
+      "रुवाउँछु"
+    ],
+    "ruwauchu": [
+      "रुवाउँछु"
+    ],
+    "ruwauda": [
+      "रुवाउँदा"
+    ],
+    "ruwaudai": [
+      "रुवाउँदै"
+    ],
+    "ruwaudaina": [
+      "रुवाउँदैन"
+    ],
+    "ruwauthyo": [
+      "रुवाउँथ्यो"
+    ],
+    "ruwauxa": [
+      "रुवाउँछ"
+    ],
+    "saachai": [
+      "साँच्चै"
+    ],
+    "saachau": [
+      "साँचौँ"
+    ],
+    "saachaun": [
+      "साँचौँ"
+    ],
+    "saachaunla": [
+      "साँचौँला"
+    ],
+    "saachdina": [
+      "साँच्दिनँ"
+    ],
+    "saachenaun": [
+      "साँचेनौँ"
+    ],
+    "saachikai": [
+      "साँच्चिकै"
+    ],
+    "saachina": [
+      "साँचिनँ"
+    ],
+    "saachnechaun": [
+      "साँच्नेछौँ"
+    ],
+    "saachula": [
+      "साँचुँला"
+    ],
+    "saachunla": [
+      "साँचुँला"
+    ],
+    "saaghu": [
+      "साँघु"
+    ],
+    "saahilo": [
+      "साहिँलो"
+    ],
+    "saajhai": [
+      "साँझै"
+    ],
+    "saajhbihan": [
+      "साँझबिहान"
+    ],
+    "saamp": [
+      "साँप"
+    ],
+    "saanchai": [
+      "साँच्चै"
+    ],
+    "saanjhbihan": [
+      "साँझबिहान"
+    ],
+    "sabaithau": [
+      "सबैठाउँ"
+    ],
+    "sabaithaun": [
+      "सबैठाउँ"
+    ],
+    "sachai": [
+      "साँच्चै"
+    ],
+    "sachau": [
+      "साँचौँ"
+    ],
+    "sachaun": [
+      "साँचौँ"
+    ],
+    "sachaunla": [
+      "साँचौँला"
+    ],
+    "sachchaun": [
+      "साँच्छौँ"
+    ],
+    "sachchhaun": [
+      "साँच्छौँ"
+    ],
+    "sachchikai": [
+      "साँच्चिकै"
+    ],
+    "sachdainaun": [
+      "साँच्दैनौँ"
+    ],
+    "sachdina": [
+      "साँच्दिनँ"
+    ],
+    "sacheko": [
+      "साँचेको"
+    ],
+    "sachenaun": [
+      "साँचेनौँ"
+    ],
+    "sachera": [
+      "साँचेर"
+    ],
+    "sachnechaun": [
+      "साँच्नेछौँ"
+    ],
+    "sachnechhaun": [
+      "साँच्नेछौँ"
+    ],
+    "sachthyaun": [
+      "साँच्थ्यौँ"
+    ],
+    "sachula": [
+      "साँचुँला"
+    ],
+    "sachunla": [
+      "साँचुँला"
+    ],
+    "sachxaun": [
+      "साँच्छौँ"
+    ],
+    "sadai": [
+      "सधैँ"
+    ],
+    "sadh": [
+      "साँध"
+    ],
+    "sadhaibhari": [
+      "सधैँभरि"
+    ],
+    "sadhaijaso": [
+      "सधैँजसो"
+    ],
+    "sadhainvari": [
+      "सधैँभरि",
+      "सधैंभरि"
+    ],
+    "sadhaisadhai": [
+      "सधैँसधैँ"
+    ],
+    "sadhnu": [
+      "साँध्नु"
+    ],
+    "sadiyau": [
+      "सदियौँ"
+    ],
+    "sagalera": [
+      "सँगालेर"
+    ],
+    "sagalnu": [
+      "सँगाल्नु"
+    ],
+    "saghu": [
+      "साँघु"
+    ],
+    "saghurieko": [
+      "साँघुरिएको"
+    ],
+    "saguro": [
+      "साँगुरो"
+    ],
+    "sahinli": [
+      "साहिँली"
+    ],
+    "saintalis": [
+      "सैँतालीस"
+    ],
+    "saintis": [
+      "सैँतीस"
+    ],
+    "saitaalis": [
+      "सैँतालीस"
+    ],
+    "saitees": [
+      "सैँतीस"
+    ],
+    "saiyau": [
+      "सयौँ"
+    ],
+    "saiyaun": [
+      "सयौँ"
+    ],
+    "sajhai": [
+      "साँझै"
+    ],
+    "sajhasamma": [
+      "साँझसम्म"
+    ],
+    "sajhbihana": [
+      "साँझबिहान"
+    ],
+    "sajhpakh": [
+      "साँझपख"
+    ],
+    "sambaddata": [
+      "संवाददाता"
+    ],
+    "samjhaucha": [
+      "सम्झाउँछ"
+    ],
+    "samjhen": [
+      "सम्झेँ"
+    ],
+    "samvaddata": [
+      "संवाददाता"
+    ],
+    "samwaddata": [
+      "संवाददाता"
+    ],
+    "sanchau": [
+      "साँचौँ"
+    ],
+    "sanchaun": [
+      "साँचौँ"
+    ],
+    "sanchaunla": [
+      "साँचौँला"
+    ],
+    "sanchchaun": [
+      "साँच्छौँ"
+    ],
+    "sanchchhaun": [
+      "साँच्छौँ"
+    ],
+    "sanchdainaun": [
+      "साँच्दैनौँ"
+    ],
+    "sancheko": [
+      "साँचेको"
+    ],
+    "sanchenaun": [
+      "साँचेनौँ"
+    ],
+    "sanchikai": [
+      "साँच्चिकै"
+    ],
+    "sanchnechaun": [
+      "साँच्नेछौँ"
+    ],
+    "sanchnechhaun": [
+      "साँच्नेछौँ"
+    ],
+    "sanchthyaun": [
+      "साँच्थ्यौँ"
+    ],
+    "sanchula": [
+      "साँचुँला"
+    ],
+    "sanchunla": [
+      "साँचुँला"
+    ],
+    "sanchxaun": [
+      "साँच्छौँ"
+    ],
+    "sanchyaun": [
+      "साँच्यौँ"
+    ],
+    "sangakai": [
+      "सँगकै"
+    ],
+    "sangalera": [
+      "सँगालेर"
+    ],
+    "sangalnu": [
+      "सँगाल्नु"
+    ],
+    "sanghasansthako": [
+      "संघसंस्थाको"
+    ],
+    "sanghurieko": [
+      "साँघुरिएको"
+    ],
+    "sangsang": [
+      "सँगसँग"
+    ],
+    "sanjhai": [
+      "साँझै"
+    ],
+    "sanjhbihana": [
+      "साँझबिहान"
+    ],
+    "sankhuwa": [
+      "संखुवा"
+    ],
+    "sanrakshanakartaharu": [
+      "संरक्षणकर्ताहरू"
+    ],
+    "sanrakshanwadako": [
+      "संरक्षणवादको"
+    ],
+    "sansthamarfat": [
+      "संस्थामार्फत"
+    ],
+    "sansthamarphat": [
+      "संस्थामार्फत"
+    ],
+    "santanasanga": [
+      "सन्तानसँग"
+    ],
+    "saple": [
+      "साँपले"
+    ],
+    "sataucha": [
+      "सताउँछ"
+    ],
+    "satsang": [
+      "सत्संग",
+      "सत्सङ्ग"
+    ],
+    "satsanga": [
+      "सत्संग",
+      "सत्सङ्ग"
+    ],
+    "sauf": [
+      "सौँफ"
+    ],
+    "saunf": [
+      "सौँफ"
+    ],
+    "saunph": [
+      "सौँफ"
+    ],
+    "senasanga": [
+      "सेनासँग",
+      "सेनसँग"
+    ],
+    "sigarieko": [
+      "सिँगारिएको"
+    ],
+    "siken": [
+      "सिकेँ",
+      "सिकेन"
+    ],
+    "singarnu": [
+      "सिँगार्नु"
+    ],
+    "singhadurbar": [
+      "सिंहदरबार"
+    ],
+    "siudo": [
+      "सिउँदो"
+    ],
+    "siudoma": [
+      "सिउँदोमा"
+    ],
+    "sochina": [
+      "सोचिनँ"
+    ],
+    "sorau": [
+      "सोह्रौँ"
+    ],
+    "sorhau": [
+      "सोह्रौँ"
+    ],
+    "sughema": [
+      "सुँघेमा"
+    ],
+    "suhaudain": [
+      "सुहाउँदैन"
+    ],
+    "suhaudaina": [
+      "सुहाउँदैन"
+    ],
+    "sunauchau": [
+      "सुनाउँछौ"
+    ],
+    "sunchadi": [
+      "सुनचाँदी"
+    ],
+    "sundeni": [
+      "सुँडेनी"
+    ],
+    "sutidaina": [
+      "सुतिँदैन"
+    ],
+    "sutunla": [
+      "सुतुँला"
+    ],
+    "taageko": [
+      "टाँगेको"
+    ],
+    "taagnu": [
+      "टाँग्नु"
+    ],
+    "taanka": [
+      "टाँका"
+    ],
+    "taasau": [
+      "टाँसौँ"
+    ],
+    "taasaun": [
+      "टाँसौँ"
+    ],
+    "taasaunla": [
+      "टाँसौँला",
+      "तासाउँला"
+    ],
+    "taaschaun": [
+      "टाँस्छौँ"
+    ],
+    "taaschhaun": [
+      "टाँस्छौँ"
+    ],
+    "taasdina": [
+      "टाँस्दिनँ"
+    ],
+    "taaseko": [
+      "टाँसेको"
+    ],
+    "taasenaun": [
+      "टाँसेनौँ"
+    ],
+    "taasera": [
+      "टाँसेर"
+    ],
+    "taasina": [
+      "टाँसिनँ"
+    ],
+    "taasnechaun": [
+      "टाँस्नेछौँ"
+    ],
+    "taasnechhaun": [
+      "टाँस्नेछौँ"
+    ],
+    "taasnu": [
+      "टाँस्नु"
+    ],
+    "taasula": [
+      "टाँसुँला"
+    ],
+    "taasunla": [
+      "टाँसुँला"
+    ],
+    "taasxaun": [
+      "टाँस्छौँ"
+    ],
+    "tadhidai": [
+      "टाढिँदै"
+    ],
+    "tageko": [
+      "टाँगेको"
+    ],
+    "tagieko": [
+      "टाँगिएको"
+    ],
+    "tagnu": [
+      "टाँग्नु"
+    ],
+    "tain": [
+      "तैँ",
+      "तैं"
+    ],
+    "tairida": [
+      "तैरिँदा"
+    ],
+    "tanhule": [
+      "तनहुँले"
+    ],
+    "tanhuma": [
+      "तनहुँमा"
+    ],
+    "tansanga": [
+      "तँसँग"
+    ],
+    "tansau": [
+      "टाँसौँ"
+    ],
+    "tansaun": [
+      "टाँसौँ"
+    ],
+    "tansaunla": [
+      "टाँसौँला"
+    ],
+    "tanschaun": [
+      "टाँस्छौँ"
+    ],
+    "tanschhaun": [
+      "टाँस्छौँ"
+    ],
+    "tansdainaun": [
+      "टाँस्दैनौँ"
+    ],
+    "tansenaun": [
+      "टाँसेनौँ"
+    ],
+    "tansnechaun": [
+      "टाँस्नेछौँ"
+    ],
+    "tansnechhaun": [
+      "टाँस्नेछौँ"
+    ],
+    "tansthyaun": [
+      "टाँस्थ्यौँ"
+    ],
+    "tansunla": [
+      "टाँसुँला"
+    ],
+    "tansxaun": [
+      "टाँस्छौँ"
+    ],
+    "tansyaun": [
+      "टाँस्यौँ"
+    ],
+    "tapaaisanga": [
+      "तपाईंसँग"
+    ],
+    "tasanga": [
+      "तँसँग"
+    ],
+    "tasau": [
+      "टाँसौँ"
+    ],
+    "tasaun": [
+      "टाँसौँ"
+    ],
+    "tasaunla": [
+      "टाँसौँला"
+    ],
+    "taschaun": [
+      "टाँस्छौँ"
+    ],
+    "taschha": [
+      "टाँस्छ"
+    ],
+    "taschhan": [
+      "टाँस्छन्"
+    ],
+    "taschhaun": [
+      "टाँस्छौँ"
+    ],
+    "tasdai": [
+      "टाँस्दै"
+    ],
+    "tasdainaun": [
+      "टाँस्दैनौँ"
+    ],
+    "tasdina": [
+      "टाँस्दिनँ"
+    ],
+    "taseko": [
+      "टाँसेको"
+    ],
+    "tasenaun": [
+      "टाँसेनौँ"
+    ],
+    "tasera": [
+      "टाँसेर"
+    ],
+    "tasie": [
+      "टाँसिए"
+    ],
+    "tasina": [
+      "टाँसिनँ"
+    ],
+    "tasinchha": [
+      "टाँसिन्छ"
+    ],
+    "tasine": [
+      "टाँसिने"
+    ],
+    "tasna": [
+      "टाँस्न"
+    ],
+    "tasne": [
+      "टाँस्ने"
+    ],
+    "tasnechaun": [
+      "टाँस्नेछौँ"
+    ],
+    "tasnechhaun": [
+      "टाँस्नेछौँ"
+    ],
+    "tasnu": [
+      "टाँस्नु"
+    ],
+    "tasnuhos": [
+      "टाँस्नुहोस्"
+    ],
+    "tasnus": [
+      "टाँस्नुस्"
+    ],
+    "tasthyaun": [
+      "टाँस्थ्यौँ"
+    ],
+    "tasula": [
+      "टाँसुँला"
+    ],
+    "tasunla": [
+      "टाँसुँला"
+    ],
+    "tasxaun": [
+      "टाँस्छौँ"
+    ],
+    "tasyaun": [
+      "टाँस्यौँ"
+    ],
+    "teesau": [
+      "तीसौँ"
+    ],
+    "teisau": [
+      "तेइसौँ"
+    ],
+    "terau": [
+      "तेह्रौँ"
+    ],
+    "terhau": [
+      "तेह्रौँ"
+    ],
+    "terhaun": [
+      "तेह्रौँ"
+    ],
+    "thaalau": [
+      "थालौँ"
+    ],
+    "thakaucha": [
+      "थकाउँछ"
+    ],
+    "thakauchha": [
+      "थकाउँछ"
+    ],
+    "thakauchhu": [
+      "थकाउँछु"
+    ],
+    "thakauchu": [
+      "थकाउँछु"
+    ],
+    "thakauda": [
+      "थकाउँदा"
+    ],
+    "thakaudai": [
+      "थकाउँदै"
+    ],
+    "thakaudaina": [
+      "थकाउँदैन"
+    ],
+    "thakauthyo": [
+      "थकाउँथ्यो"
+    ],
+    "thakauxa": [
+      "थकाउँछ"
+    ],
+    "thalau": [
+      "थालौँ"
+    ],
+    "thalaun": [
+      "थालौँ"
+    ],
+    "thalunla": [
+      "थालुँला"
+    ],
+    "thalxaun": [
+      "थाल्छौँ"
+    ],
+    "thalyaun": [
+      "थाल्यौँ"
+    ],
+    "thapinda": [
+      "थपिँदा"
+    ],
+    "thauanusar": [
+      "ठाउँअनुसार"
+    ],
+    "thaule": [
+      "ठाउँले"
+    ],
+    "thausanga": [
+      "ठाउँसँग"
+    ],
+    "thauthau": [
+      "ठाउँठाउँ"
+    ],
+    "thudo": [
+      "ठुँडो"
+    ],
+    "thundo": [
+      "ठुँडो"
+    ],
+    "thungaa": [
+      "थुँगा",
+      "थुङ्गा",
+      "थुंगा"
+    ],
+    "tikaucha": [
+      "टिकाउँछ"
+    ],
+    "tikauchha": [
+      "टिकाउँछ"
+    ],
+    "tikauchhu": [
+      "टिकाउँछु"
+    ],
+    "tikauchu": [
+      "टिकाउँछु"
+    ],
+    "tikauda": [
+      "टिकाउँदा"
+    ],
+    "tikaudai": [
+      "टिकाउँदै"
+    ],
+    "tikaudaina": [
+      "टिकाउँदैन"
+    ],
+    "tikauthyo": [
+      "टिकाउँथ्यो"
+    ],
+    "tikauxa": [
+      "टिकाउँछ"
+    ],
+    "tipau": [
+      "टिपौँ"
+    ],
+    "tipaun": [
+      "टिपौँ"
+    ],
+    "tipaunla": [
+      "टिपौँला",
+      "टिपाउँला"
+    ],
+    "tipnechaun": [
+      "टिप्नेछौँ"
+    ],
+    "tipxaun": [
+      "टिप्छौँ"
+    ],
+    "tisau": [
+      "तीसौँ"
+    ],
+    "tisaun": [
+      "तीसौँ"
+    ],
+    "tulyaudachha": [
+      "तुल्याउँदछ"
+    ],
+    "turmakhad": [
+      "तुर्माखाँद"
+    ],
+    "tuvalo": [
+      "तुवाँलो"
+    ],
+    "tuvanlo": [
+      "तुवाँलो"
+    ],
+    "tuwaalo": [
+      "तुवाँलो"
+    ],
+    "tuwalo": [
+      "तुवाँलो"
+    ],
+    "tuwanlo": [
+      "तुवाँलो"
+    ],
+    "tyahakai": [
+      "त्यहाँकै"
+    ],
+    "tyahaner": [
+      "त्यहाँनेर"
+    ],
+    "tyahanera": [
+      "त्यहाँनेर"
+    ],
+    "udho": [
+      "उँधो"
+    ],
+    "ufradai": [
+      "उफ्रँदै"
+    ],
+    "ughnu": [
+      "उँघ्नु"
+    ],
+    "uhasangai": [
+      "उहाँसँगै"
+    ],
+    "uhu": [
+      "उहुँ"
+    ],
+    "uphradai": [
+      "उफ्रँदै"
+    ],
+    "upiya": [
+      "उपियाँ"
+    ],
+    "upiyaa": [
+      "उपियाँ"
+    ],
+    "urlado": [
+      "उर्लँदो"
+    ],
+    "urlando": [
+      "उर्लँदो"
+    ],
+    "uthen": [
+      "उठेँ",
+      "उठेन"
+    ],
+    "uththyaun": [
+      "उठ्थ्यौँ"
+    ],
+    "uthxaun": [
+      "उठ्छौँ"
+    ],
+    "uthyaun": [
+      "उठ्यौँ"
+    ],
+    "vaachnu": [
+      "भाँच्नु"
+    ],
+    "vaanchnu": [
+      "भाँच्नु"
+    ],
+    "vachau": [
+      "भाँचौँ"
+    ],
+    "vachaun": [
+      "भाँचौँ"
+    ],
+    "vachaunla": [
+      "भाँचौँला"
+    ],
+    "vachchaun": [
+      "भाँच्छौँ"
+    ],
+    "vachchhaun": [
+      "भाँच्छौँ"
+    ],
+    "vachdainaun": [
+      "भाँच्दैनौँ"
+    ],
+    "vachdina": [
+      "भाँच्दिनँ"
+    ],
+    "vacheko": [
+      "भाँचेको"
+    ],
+    "vachenaun": [
+      "भाँचेनौँ"
+    ],
+    "vachina": [
+      "भाँचिनँ"
+    ],
+    "vachiyeko": [
+      "भाँचिएको"
+    ],
+    "vachiyo": [
+      "भाँचियो"
+    ],
+    "vachnechaun": [
+      "भाँच्नेछौँ"
+    ],
+    "vachnechhaun": [
+      "भाँच्नेछौँ"
+    ],
+    "vachnu": [
+      "भाँच्नु"
+    ],
+    "vachthyaun": [
+      "भाँच्थ्यौँ"
+    ],
+    "vachula": [
+      "भाँचुँला"
+    ],
+    "vachunla": [
+      "भाँचुँला"
+    ],
+    "vachxaun": [
+      "भाँच्छौँ"
+    ],
+    "vachyaun": [
+      "भाँच्यौँ"
+    ],
+    "vainsepati": [
+      "भैँसेपाटी"
+    ],
+    "vaisepati": [
+      "भैँसेपाटी"
+    ],
+    "vaisiko": [
+      "भैँसीको"
+    ],
+    "vanau": [
+      "भनौँ"
+    ],
+    "vanaunla": [
+      "भनौँला"
+    ],
+    "vanchaun": [
+      "भन्छौँ"
+    ],
+    "vancheko": [
+      "भाँचेको"
+    ],
+    "vanchhaun": [
+      "भन्छौँ"
+    ],
+    "vanchnu": [
+      "भाँच्नु"
+    ],
+    "vandainaun": [
+      "भन्दैनौँ"
+    ],
+    "vandin": [
+      "भन्दिनँ"
+    ],
+    "vanenaun": [
+      "भनेनौँ"
+    ],
+    "vanidai": [
+      "भनिँदै"
+    ],
+    "vanidaina": [
+      "भनिँदैन"
+    ],
+    "vanina": [
+      "भनिनँ"
+    ],
+    "vanindai": [
+      "भनिँदै"
+    ],
+    "vannechaun": [
+      "भन्नेछौँ"
+    ],
+    "vannechhaun": [
+      "भन्नेछौँ"
+    ],
+    "vannuhudaina": [
+      "भन्नुहुँदैन"
+    ],
+    "vanthyaun": [
+      "भन्थ्यौँ"
+    ],
+    "vanunla": [
+      "भनुँला"
+    ],
+    "vanxaun": [
+      "भन्छौँ"
+    ],
+    "vanyaun": [
+      "भन्यौँ"
+    ],
+    "varshagath": [
+      "वर्षगाँठ"
+    ],
+    "varshau": [
+      "वर्षौँ",
+      "वर्षौ"
+    ],
+    "vayaun": [
+      "भयौँ"
+    ],
+    "vayenaun": [
+      "भएनौँ"
+    ],
+    "vetau": [
+      "भेटौँ"
+    ],
+    "vetaun": [
+      "भेटौँ"
+    ],
+    "vetaunla": [
+      "भेटौँला"
+    ],
+    "vetchaun": [
+      "भेट्छौँ"
+    ],
+    "vetchhaun": [
+      "भेट्छौँ"
+    ],
+    "vetdainaun": [
+      "भेट्दैनौँ"
+    ],
+    "vetdina": [
+      "भेट्दिनँ"
+    ],
+    "vetenaun": [
+      "भेटेनौँ"
+    ],
+    "vetnechaun": [
+      "भेट्नेछौँ"
+    ],
+    "vetnechhaun": [
+      "भेट्नेछौँ"
+    ],
+    "vetthyaun": [
+      "भेट्थ्यौँ"
+    ],
+    "vetula": [
+      "भेटुँला"
+    ],
+    "vetunla": [
+      "भेटुँला"
+    ],
+    "vetxaun": [
+      "भेट्छौँ"
+    ],
+    "vetyaun": [
+      "भेट्यौँ"
+    ],
+    "vui": [
+      "भुइँ"
+    ],
+    "vuikatahar": [
+      "भुइँकटहर"
+    ],
+    "vuimanche": [
+      "भुइँमान्छे"
+    ],
+    "vuin": [
+      "भुइँ"
+    ],
+    "vuinma": [
+      "भुइँमा"
+    ],
+    "vuitala": [
+      "भुइँतला"
+    ],
+    "wahabata": [
+      "वहाँबाट"
+    ],
+    "wahadekhi": [
+      "वहाँदेखि"
+    ],
+    "wahaharu": [
+      "वहाँहरू"
+    ],
+    "wahasanga": [
+      "वहाँसँग"
+    ],
+    "warsau": [
+      "वर्षौँ",
+      "वर्षौ"
+    ],
+    "warshasangai": [
+      "वर्षासँगै"
+    ],
+    "warshau": [
+      "वर्षौँ",
+      "वर्षौ"
+    ],
+    "warshaupachhi": [
+      "वर्षौँपछि"
+    ],
+    "widhwansakari": [
+      "विध्वंसकारी"
+    ],
+    "widhwansatmak": [
+      "विध्वंसात्मक"
+    ],
+    "xaatkaat": [
+      "छाँटकाँट"
+    ],
+    "xadaixa": [
+      "छँदैछ"
+    ],
+    "xadaxadai": [
+      "छँदाछँदै"
+    ],
+    "xago": [
+      "छाँगो"
+    ],
+    "xainaun": [
+      "छैनौँ"
+    ],
+    "xaitaun": [
+      "छैटौँ"
+    ],
+    "xodau": [
+      "छोडौँ"
+    ],
+    "xodaun": [
+      "छोडौँ"
+    ],
+    "xodaunla": [
+      "छोडौँला"
+    ],
+    "xodchaun": [
+      "छोड्छौँ"
+    ],
+    "xodchhaun": [
+      "छोड्छौँ"
+    ],
+    "xoddainaun": [
+      "छोड्दैनौँ"
+    ],
+    "xoddina": [
+      "छोड्दिनँ"
+    ],
+    "xodenaun": [
+      "छोडेनौँ"
+    ],
+    "xodnechaun": [
+      "छोड्नेछौँ"
+    ],
+    "xodnechhaun": [
+      "छोड्नेछौँ"
+    ],
+    "xodthyaun": [
+      "छोड्थ्यौँ"
+    ],
+    "xodula": [
+      "छोडुँला"
+    ],
+    "xodunla": [
+      "छोडुँला"
+    ],
+    "xodxaun": [
+      "छोड्छौँ"
+    ],
+    "xodyaun": [
+      "छोड्यौँ"
+    ],
+    "xudai": [
+      "छुँदै"
+    ],
+    "xudaina": [
+      "छुँदैन"
+    ],
+    "xundai": [
+      "छुँदै"
+    ],
+    "xundaina": [
+      "छुँदैन"
+    ],
+    "yahaner": [
+      "यहाँनेर"
+    ],
+    "yahanera": [
+      "यहाँनेर"
+    ],
+    "yugaudekhi": [
+      "युगौँदेखि"
+    ],
+    "yuktisangat": [
+      "युक्तिसंगत",
+      "युक्तिसङ्गत"
     ]
   },
   "additional_provenance": {
@@ -5634,6 +10388,8 @@
     "issues-302-309": "Words reported from the website and iPhone (GitHub issues 302 to 309): anar as अनार (with अनारको and अनारमा), majhidai as माझिदै with माझीदाई (Majhi dai) second and majhidaai the other way round, chlaayako as चलायको and the same dropped a in chlayako, chlayo, chlaayo and chlaunu, hasilo and hasila as हसिलो and हसिला instead of हासिल, parkhi as पर्खि (पारखी kept second), and baaseko and baaseka as बासेको and बासेका. Awaiting review by a Nepali reader.",
     "issues-310-314": "Words reported on X (GitHub issues 310, 312, 313 and 314): hu as हुँ (हु kept second) and हुँ as a choice for hun, dale and daley as दले (दल and दली kept second), hainan as हैनन् (the place हाइनान kept second), hunnan as हुन्नन्, the short chat forms yinaru, unaru and tinaru as यिनीहरू, उनीहरू and तिनीहरू and their -arle forms with ले, and tme as तिमी, as tmi already gives. Awaiting review by a Nepali reader.",
     "aan-2026-12-22": "aan as अँ, asked for by the maintainer after GitHub issue 311; आँ and आन kept next.",
-    "issue-328": "Udhyog and udhyoga as उद्योग instead of उध्योग, as reported in GitHub issue 328. उद्योग is present in the trusted word list. Awaiting review by a Nepali reader."
+    "issue-328": "Udhyog and udhyoga as उद्योग instead of उध्योग, as reported in GitHub issue 328. उद्योग is present in the trusted word list. Awaiting review by a Nepali reader.",
+    "nasal-marks-2026-12-22": "Common words with a nasal vowel that a rare or misspelled word hid, after user feedback about चन्द्रविन्दु and शिरविन्दु: akha, akada, dant and danta, bandar and badar, chandi, bhando, haga, ganja, bhui, jwai and juwai, ladai, basai, dasain and dasai, arghakhanchi and saap. The spelling follows the more used form in the trusted Wikipedia word list, or Schmidt (साँप); the word that came first before is kept as a choice. Awaiting review by a Nepali reader.",
+    "nasal-forms-2026-12-22": "Everyday words and verb forms with चन्द्रविन्दु or शिरविन्दु whose first choice was another word or lacked the mark. Found by typing all 8,247 such words of the trusted Wikipedia list several ways, plus about 2,200 household, chat and verb forms gathered separately with an AI model. Only spellings judged clear were added; a word that came first before and that Nepali text uses is kept as a choice. Awaiting review by a Nepali reader."
   }
 }
