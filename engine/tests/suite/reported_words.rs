@@ -378,3 +378,15 @@ fn chat_che_is_still_chha() {
         assert_eq!(text("paisa chaine"), "पैसा छैन");
     }
 }
+
+#[test]
+fn udhyog_uses_the_unaspirated_conjunct() {
+    // Issue 328: the everyday noun is उद्योग, not उध्योग.
+    first(&[("Udhyog", "उद्योग"), ("udhyog", "उद्योग"), ("udhyoga", "उद्योग"), ("udyog", "उद्योग"), ("udhyogko", "उद्योगको"), ("udhyogma", "उद्योगमा")]);
+    for mode in [0, 2] {
+        let session = core::Session { roman: "Udhyog".into(), mode, ..Default::default() };
+        let candidates = session.candidates();
+        assert_eq!(candidates[0], "उद्योग", "{mode}: {candidates:?}");
+        assert!(candidates.iter().any(|c| c == "Udhyog"));
+    }
+}
