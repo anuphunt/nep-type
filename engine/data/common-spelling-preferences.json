@@ -5605,6 +5605,11 @@
     ],
     "tme": [
       "तिमी"
+    ],
+    "aan": [
+      "अँ",
+      "आँ",
+      "आन"
     ]
   },
   "additional_provenance": {
@@ -5621,6 +5626,7 @@
     "issues-206-207": "sadhain as सधैँ, reported in GitHub issue 206 (सधैं kept second, as sadhai already gives सधैँ). chat as चट, reported in GitHub issue 207 from All Nepali mode; च्याट kept second, and English chat stays first in Nepali + EN. Awaiting review by a Nepali reader.",
     "issues-269-270": "asadhai, asaddhai and asadyai as असाध्यै (GitHub issue 269; असधै is not a word), and the same dropped y in bidharthi and vidharthi (विद्यार्थी) and adhayan and adhyan (अध्ययन, अध्यन kept second). testai as त्यस्तै (GitHub issue 270), with the rest of the chat spellings that write त्य as te or tye, as testo and tesko already did: tesle, teslai, tesma, tesari, tesai, tesaile, tesaiko, tesbela, tehi, tei, tehin, teta, tetai, teti, tetti, tetikai, tettikai, teso, testa, tyesle, tyeslai, tyesma, tyesari and tyetikai. The same e for अ in yei (यही, यै second), yeti (यति), yetikai, kesle, kesko, kesma, keso and kesari (कसरी, केसरी kept second), as kesto already gives कस्तो. Awaiting review by a Nepali reader.",
     "issues-302-309": "Words reported from the website and iPhone (GitHub issues 302 to 309): anar as अनार (with अनारको and अनारमा), majhidai as माझिदै with माझीदाई (Majhi dai) second and majhidaai the other way round, chlaayako as चलायको and the same dropped a in chlayako, chlayo, chlaayo and chlaunu, hasilo and hasila as हसिलो and हसिला instead of हासिल, parkhi as पर्खि (पारखी kept second), and baaseko and baaseka as बासेको and बासेका. Awaiting review by a Nepali reader.",
-    "issues-310-314": "Words reported on X (GitHub issues 310, 312, 313 and 314): hu as हुँ (हु kept second) and हुँ as a choice for hun, dale and daley as दले (दल and दली kept second), hainan as हैनन् (the place हाइनान kept second), hunnan as हुन्नन्, the short chat forms yinaru, unaru and tinaru as यिनीहरू, उनीहरू and तिनीहरू and their -arle forms with ले, and tme as तिमी, as tmi already gives. Awaiting review by a Nepali reader."
+    "issues-310-314": "Words reported on X (GitHub issues 310, 312, 313 and 314): hu as हुँ (हु kept second) and हुँ as a choice for hun, dale and daley as दले (दल and दली kept second), hainan as हैनन् (the place हाइनान kept second), hunnan as हुन्नन्, the short chat forms yinaru, unaru and tinaru as यिनीहरू, उनीहरू and तिनीहरू and their -arle forms with ले, and tme as तिमी, as tmi already gives. Awaiting review by a Nepali reader.",
+    "aan-2026-12-22": "aan as अँ, asked for by the maintainer after GitHub issue 311; आँ and आन kept next."
   }
 }

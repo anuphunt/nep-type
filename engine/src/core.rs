@@ -1173,7 +1173,8 @@ pub fn candidates(input: &str) -> Vec<String> {
         let extra = extra_choice(&key).filter(|w| !list[..=at].contains(w) && (!name || list.iter().take(at + 3).any(|c| c == w)));
         if let Some(word) = extra {
             list.retain(|c| c != &word);
-            list.insert(at + 1, word);
+            // अँ is a word of its own and अन is not, so an gives अँ before any other Nepali.
+            list.insert(if key == "an" { at } else { at + 1 }, word);
         }
     }
     // A final n may be written as anusvara or chandrabindu (kan → कं, naun → नौँ). They
@@ -1186,11 +1187,12 @@ pub fn candidates(input: &str) -> Vec<String> {
     }
     list
 }
-/// A Nepali word people write with an English one's letters (an is also अँ, moon is मन in
-/// loose chat spelling), or the े reading of a final -ey (gharey is घरे, as maley is माले).
+/// A Nepali word people write with an English one's letters (an is also अँ, han and haan are
+/// also हँ, moon is मन in loose chat spelling), or the े reading of a final -ey (gharey is घरे, as maley is माले).
 fn extra_choice(key: &str) -> Option<String> {
     match key {
         "an" => return Some("अँ".into()),
+        "han" | "haan" => return Some("हँ".into()),
         "moon" => return Some("मन".into()),
         _ => {}
     }
