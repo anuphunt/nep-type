@@ -335,6 +335,35 @@ data class HostSnapshot(
         absoluteSelectionStart == start && absoluteSelectionEnd == end
 }
 
+/** Decides whether a selection report from the editor is only the echo of our own edit. */
+object HostEcho {
+    /**
+     * True when the report shows exactly what our edit left: it came soon after the edit,
+     * the caret is where [snapshot] was read, and the composing span is our word
+     * ([composingLength] characters, with [tail] of them after the caret). With no word of
+     * ours there must be no composing span. A snapshot without absolute positions (older
+     * Android, or an editor that does not give them) is never confirmed.
+     */
+    fun confirms(
+        snapshot: HostSnapshot?,
+        withinGrace: Boolean,
+        selStart: Int,
+        selEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+        composingLength: Int,
+        tail: Int = 0,
+    ): Boolean {
+        if (snapshot == null || !withinGrace || !snapshot.matchesSelection(selStart, selEnd)) return false
+        if (composingLength <= 0) return candidatesStart < 0 || candidatesStart == candidatesEnd
+        return candidatesStart >= 0 && selStart == selEnd && selEnd == candidatesEnd - tail &&
+            candidatesEnd - candidatesStart == composingLength
+    }
+
+    /** The bar was already drawn for our edit; draw again only if the report changed something. */
+    fun skipsBarUpdate(ownEcho: Boolean, stateChanged: Boolean): Boolean = ownEcho && !stateChanged
+}
+
 /** Host context assembled with the keyboard's own uncommitted word included exactly once. */
 data class LookupContext(
     val hostBefore: String,

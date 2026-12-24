@@ -423,8 +423,15 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // from our word ends it; typing always continues.
         val moved = oldSelStart != newSelStart || oldSelEnd != newSelEnd
         val grace = withinOwnEditGrace
-        val ownEcho = grace && hostSnapshot?.matchesSelection(newSelStart, newSelEnd) == true
+        // The saved read is kept only when the editor reports exactly our own edit: same
+        // selection and the composing span we set. Anything else is read again.
+        val ownedLength = if (englishComposition.isNotEmpty()) englishComposition.length
+            else if (isComposing) convertedSession.roman.length + pending.letters.length else 0
+        val ownedTail = if (englishComposition.isEmpty() && isComposing) convertedSession.tail else 0
+        val ownEcho = HostEcho.confirms(
+            hostSnapshot, grace, newSelStart, newSelEnd, candidatesStart, candidatesEnd, ownedLength, ownedTail)
         if (!ownEcho) hostSnapshot = null
+        hostSnapshotEchoed = ownEcho
         var changed = false
         if (isComposing) {
             val showsWord = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd - convertedSession.tail &&
@@ -452,7 +459,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             }
         }
         // Our own composing edit already refreshed the bar; skip the duplicate callback pass.
-        if (changed || !ownEcho) updateKeyboard()
+        if (!HostEcho.skipsBarUpdate(ownEcho, changed)) updateKeyboard()
     }
 
     // MARK: - Editor access
@@ -460,9 +467,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private val ic: InputConnection? get() = currentInputConnection
     /** The last bounded editor read, reused within a bar update and across our own selection echo. */
     private var hostSnapshot: HostSnapshot? = null
+    /** True once the editor's own report confirmed [hostSnapshot]; a new key trusts only that. */
+    private var hostSnapshotEchoed = false
 
-    private fun readHostSnapshot(maxBefore: Int, maxAfter: Int): HostSnapshot {
-        val connection = ic ?: return HostSnapshot("", "", maxBefore, maxAfter, false)
+    /** Null when there is no editor or it did not answer: that is not the same as empty text. */
+    private fun readHostSnapshot(maxBefore: Int, maxAfter: Int): HostSnapshot? {
+        val connection = ic ?: return null
         if (Build.VERSION.SDK_INT >= 31) {
             val surrounding = runCatching { connection.getSurroundingText(maxBefore, maxAfter, 0) }.getOrNull()
             val text = surrounding?.text?.toString()
@@ -485,8 +495,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 }
             }
         }
-        val beforeText = connection.getTextBeforeCursor(maxBefore, 0)?.toString() ?: ""
-        val afterText = connection.getTextAfterCursor(maxAfter, 0)?.toString() ?: ""
+        val beforeText = connection.getTextBeforeCursor(maxBefore, 0)?.toString() ?: return null
+        val afterText = connection.getTextAfterCursor(maxAfter, 0)?.toString() ?: return null
         val selected = connection.getSelectedText(0)
         return HostSnapshot(beforeText, afterText, maxBefore, maxAfter, !selected.isNullOrEmpty())
     }
@@ -494,7 +504,18 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun hostSnapshotFor(maxBefore: Int, maxAfter: Int): HostSnapshot {
         val current = hostSnapshot
         if (current != null && current.serves(maxBefore, maxAfter)) return current
-        return readHostSnapshot(maxBefore, maxAfter).also { hostSnapshot = it }
+        hostSnapshotEchoed = false
+        val read = readHostSnapshot(maxBefore, maxAfter)
+        hostSnapshot = read
+        // A failed read answers this one lookup as empty, as before, but is never kept.
+        return read ?: HostSnapshot("", "", maxBefore, maxAfter, false)
+    }
+
+    /** Send, Search and other actions can change the field without an edit of ours. */
+    private fun performAction(action: Int) {
+        hostSnapshot = null
+        ic?.performEditorAction(action)
+        hostSnapshot = null
     }
 
     private fun before(count: Int = 64): String {
@@ -1902,8 +1923,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun performReturnChoice(choice: AutocorrectReturn.Choice) {
         when (choice) {
-            is AutocorrectReturn.Choice.EditorAction -> ic?.performEditorAction(choice.action)
-            is AutocorrectReturn.Choice.CustomAction -> choice.actionId?.let { ic?.performEditorAction(it) }
+            is AutocorrectReturn.Choice.EditorAction -> performAction(choice.action)
+            is AutocorrectReturn.Choice.CustomAction -> choice.actionId?.let { performAction(it) }
             is AutocorrectReturn.Choice.RawKey -> edit { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
             is AutocorrectReturn.Choice.Newline -> Unit
         }
@@ -1954,6 +1975,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun typeKey(title: String, digitIndex: Int? = null) {
         keyboardDays.note()
+        // The saved read is from the last key. Unless the editor has confirmed it since,
+        // check the word against the editor itself, so a change by the app is seen.
+        if (!hostSnapshotEchoed) hostSnapshot = null
         confirmOwnership()
         ensureLineState()
         if (tapped?.autoCorrected == true) forgetTapped()
@@ -2118,11 +2142,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         when (choice) {
             is AutocorrectReturn.Choice.EditorAction -> {
                 commitAccepted(keepContext = false)
-                ic?.performEditorAction(choice.action)
+                performAction(choice.action)
             }
             is AutocorrectReturn.Choice.CustomAction -> {
                 commitAccepted(keepContext = false)
-                choice.actionId?.let { ic?.performEditorAction(it) }
+                choice.actionId?.let { performAction(it) }
             }
             is AutocorrectReturn.Choice.RawKey -> {
                 commitAccepted(keepContext = false)
