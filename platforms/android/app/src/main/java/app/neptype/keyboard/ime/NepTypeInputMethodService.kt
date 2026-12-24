@@ -2409,7 +2409,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 // The other script is written as chosen: the engine keeps one script per word.
                 val digit = Character.digit(choice[0], 10)
                 if (HeldKeys.typedByKey(choice, activeDigitKeys())) typeKey(('0' + digit).toString(), digit)
-                else typeMark(choice)
+                else {
+                    // The word is finished as typed: a digit is no place to apply an English correction
+                    // that Backspace could not then undo. Converting the last letters clears the flag, so that comes first.
+                    finishConversion()
+                    pendingCancelled = true
+                    typeMark(choice)
+                }
             }
             choice.any { it.isLetter() } -> typeKey(choice)
             else -> typeMark(choice)

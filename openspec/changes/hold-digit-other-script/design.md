@@ -32,6 +32,8 @@ Cost: a long Nepali number in Nepali + EN is one hold per digit. For that, All N
 
 The engine cannot hold a word with digits in both scripts, so a held choice does not join the word being typed. The keyboard finishes that word as it stands (its current choice, no space added) and inserts the chosen digit after it, the same path a held punctuation mark takes on Android (`typeMark`) and `commitAccepted(adding:)` on iPhone.
 
+A pending English correction is not applied by a held digit: the word is written as the engine has it, as when Auto-correct English is off. A correction applied there could not be undone with Backspace.
+
 Consequences, all intended:
 
 - `20` typed, then `८` held: `20८`.

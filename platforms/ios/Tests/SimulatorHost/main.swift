@@ -1100,6 +1100,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("Close settings")
         clear(); press("Numbers and symbols"); check("all_nepali_digits_off", keysShow("1234567890"))
         press("3"); press("Space"); textIs("all_nepali_digits_off_types_ascii", "3 ")
+        // With the switch off the keys show 0–9, so a hold gives the Nepali digit.
+        clear(); press("Numbers and symbols")
+        check("all_nepali_digits_off_hold_offers_nepali_digit", holdDigit("3") == ["३"]); textIs("all_nepali_digits_off_hold_types_nepali_digit", "३"); press("Letters")
         // Nepali + EN shows the switch inactive and leaves the saved choice; it is turned back on in All Nepali.
         clear(); press("Keyboard settings"); choose("Nepali + EN"); press("Keyboard settings")
         check("settings_digits_off_kept_in_nepali_en", digitsInactive(heldDigitNote) && KeyboardViewController.savedNepaliDigits == false)
