@@ -1045,7 +1045,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         // VoiceOver has the same choice as an action on the key.
         clear(); press("Numbers and symbols")
         let digitAction = find("3")?.accessibilityCustomActions?.first
-        check("nepali_en_digit_action_named", digitAction?.name == "३" && find("3")?.accessibilityHint == nil)
+        check("nepali_en_digit_action_named", digitAction?.name == "३" && find("3")?.accessibilityHint == "Hold for ३.")
         check("nepali_en_digit_action_runs", digitAction.flatMap { $0.actionHandler?($0) } == true); textIs("nepali_en_digit_action_types", "३"); press("Letters")
         for width in [320, 430] as [CGFloat] {
             clear(); size(width); press("Numbers and symbols")

@@ -2840,6 +2840,7 @@ final class KeyboardViewController: UIInputViewController {
         guard button.directAlternates != values else { return }
         button.directAlternates = values
         button.cornerHint = other
+        button.accessibilityHint = other.map { "Hold for \($0)." }
         button.accessibilityCustomActions = other.map { value in
             [UIAccessibilityCustomAction(name: value) { [weak self, weak button] _ in
                 guard let self, let button else { return false }
