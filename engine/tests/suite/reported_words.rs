@@ -410,6 +410,18 @@ fn udhyog_uses_the_unaspirated_conjunct() {
 }
 
 #[test]
+fn bidambana_prefers_the_trusted_spelling() {
+    // Issue 344: prefer the established spelling for this reported Roman input.
+    first(&[("bidambana", "विडम्बना"), ("vidambana", "विडम्बना"), ("bidambanako", "विडम्बनाको"), ("bidambanama", "विडम्बनामा")]);
+    for mode in [0, 2] {
+        let session = core::Session { roman: "bidambana".into(), mode, ..Default::default() };
+        let candidates = session.candidates();
+        assert_eq!(candidates[0], "विडम्बना", "{mode}: {candidates:?}");
+        assert!(candidates.iter().any(|c| c == "bidambana"));
+    }
+}
+
+#[test]
 fn the_nasal_mark_follows_nepali_spelling() {
     first(&[
         // A native word's nasal vowel takes चन्द्रविन्दु, also above a vowel sign.
