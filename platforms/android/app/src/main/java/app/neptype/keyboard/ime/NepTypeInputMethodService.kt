@@ -157,10 +157,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: Paste the last copy (#208). The text stays in memory only, never in logs or storage.
     private var clipboard: ClipboardManager? = null
     /** The offered clip's timestamp, and its text on one line (null for a sensitive clip). */
-    private var clipCopiedAt = 0L
-    private var clipPreview: String? = null
-    private var clipSensitive = false
-    private var clipOffered = false
+    private val pasteOffer = PasteOffer.Lifecycle()
     private val clipChanged = ClipboardManager.OnPrimaryClipChangedListener { refreshPasteOffer(); updateKeyboard() }
     private val clipExpired = Runnable { refreshPasteOffer(); updateKeyboard() }
     private var colors: KeyboardColors? = null
@@ -393,7 +390,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         page = Page.LETTERS
         if (!restarting) session.setLanguage(savedLanguage)
         refreshPasteOffer()
-        keyboard?.updateAvailable = updateNotice.isActive
         updateKeyboard()
     }
 
@@ -573,9 +569,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             emojiKey.enabled = emojiAllowed
             view.notifyAccessibilityChanged()
         }
+        val language = convertedSession.language // a letter never changes it
+        view.spaceIndicator = modeShortLabel(literal, language)
         // While letters are being converted the bar waits; showConversion brings it up to date.
         if (pending.isEmpty || literal) updateBar(view, literal)
-        val language = convertedSession.language // a letter never changes it
         // On Gboard's =\< page the bottom row's comma and full stop become < and >.
         if (page == Page.MORE_SYMBOLS) {
             commaKey.label = "<"
@@ -608,12 +605,29 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateCase()
         updateHints(digitKeys)
         updateActionKey()
-        view.spaceIndicator = when {
-            literal || language == TypingLanguage.ENGLISH -> "EN"
-            language == TypingLanguage.ALL_NEPALI -> "ने"
-            else -> "ने+EN"
-        }
         view.refreshKeys()
+    }
+
+    private fun modeShortLabel(literal: Boolean, language: TypingLanguage): String = when {
+        literal || language == TypingLanguage.ENGLISH -> "EN"
+        language == TypingLanguage.ALL_NEPALI -> "ने"
+        else -> "ने+EN"
+    }
+
+    private fun suggestionInput(
+        page: List<String>,
+        accepted: String,
+        original: String?,
+        source: SuggestionSource?,
+        emoji: String?,
+        totalCount: Int,
+    ): SuggestionInput? {
+        if (page.isEmpty()) return null
+        val items = Completions.centered(page, accepted).map { value ->
+            val p = Prediction(value, value == accepted, value == original, typedPart(value))
+            BarSuggestion(p.value, p.selected, p.original, p.typed)
+        }
+        return SuggestionInput(items = items, totalCount = totalCount, emoji = emoji, source = source)
     }
 
     private fun updateBar(view: KeyboardView, literal: Boolean) {
@@ -625,41 +639,69 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!EnglishAutocorrect.restoreOffered(autoCorrectEnglish, tapped?.autoCorrected == true) && tapped?.autoCorrected == true) forgetTapped()
         val pending = pendingCorrection
         val undo = tappedAtCaret(literal)
-        val english = englishPage()
+        val english = if (!literal) englishPage() else emptyList()
+        val composingPage = if (!literal && session.isComposing) displayedCandidates() else emptyList()
         val restore = undo?.takeIf { it.autoCorrected && !literal && !session.isComposing }
-        val page = when {
-            literal -> emptyList()
-            session.isComposing -> displayedCandidates()
-            restore != null -> RestoreChip.page(restore)
-            else -> fullStopChoices.ifEmpty { caretPage() }.ifEmpty { english }.ifEmpty {
-                if (undo == null) emptyList() else listOf(undo.value, undo.typed)
-            }
+        val restoreTyped = restore?.typed?.takeIf { it.isNotEmpty() }
+        val all = allSuggestions(literal)
+        val allCount = all?.first?.size ?: 0
+        candidatePanel?.let { panel ->
+            if (all == null || allCount <= 1) hideAllSuggestions() else panel.show(all.first, all.second, all.third, completionParts())
         }
-        val accepted = when {
-            literal -> ""
-            session.isComposing -> acceptedText
-            restore != null -> restore.typed
-            else -> fullStopChoices.firstOrNull() ?: caretWord?.text
-                ?: (if (session.language == TypingLanguage.ENGLISH && pending != null) pending.correction else null)
-                ?: englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.value ?: ""
+        val panelOpen = candidatePanel != null
+
+        // The composer picks one source by precedence; prepare its inputs from the same facts.
+        val composingAccepted = if (composingPage.isNotEmpty()) acceptedText else ""
+        val englishAccepted = when {
+            session.language == TypingLanguage.ENGLISH && pending != null -> pending.correction
+            english.isNotEmpty() -> englishWord?.word ?: ""
+            else -> ""
         }
-        // Every bar keeps the word Space or a tap would keep in the middle cell; taps choose by value.
-        val values = Completions.centered(page, accepted)
-        val original = if (restore != null) false else if (session.isComposing) session.roman
+        val fullStopAccepted = fullStopChoices.firstOrNull() ?: ""
+        val caretAccepted = caretWord?.text ?: ""
+        val manualRestoreAccepted = undo?.value ?: ""
+        val original: String? = if (restore != null) null else if (session.isComposing) session.roman
             else englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.typed ?: caretRoman
-        val predictions = if (restore != null) RestoreChip.predictions(restore)
-            else values.map { Prediction(it, it == accepted, it == original, typedPart(it)) }
-        view.setPredictions(predictions)
-        val wordForEmoji = if (restore != null || pending != null) null
+        val wordForEmoji = if (restoreTyped != null || pending != null) null
             else emojiWord(session.language, session.isComposing, acceptedText, englishWord, literal)
         suggestedEmoji = if (wordForEmoji == null) null else emojiFor(wordForEmoji)
-        view.emoji = suggestedEmoji
-        updateAllSuggestions(view, literal)
-        view.modeTitle = if (literal) "English" else modeName(session.language)
-        view.modeEnabled = !literal
-        // Typing over the offer sets that copy aside: it does not come back after the word.
-        if (clipOffered && session.isComposing) setPasteAside()
-        view.pastePreview = if (clipOffered && !literal && values.isEmpty()) (if (clipSensitive) PasteOffer.MASK else clipPreview) else null
+        val pendingSource = pending != null && !pendingCancelled
+        val composingSource = if (pendingSource) SuggestionSource.PendingCorrection else SuggestionSource.Composing
+        val englishSource = if (session.language == TypingLanguage.ENGLISH && pendingSource) SuggestionSource.PendingCorrection else SuggestionSource.English
+        val manualRestorePage = if (!literal && !session.isComposing && restoreTyped == null && undo != null) listOf(undo.value, undo.typed) else emptyList()
+        val pastePreview = if (!literal) pasteOffer.displayPreview() else null
+        val inputs = BarInputs(
+            literal = literal,
+            modeShort = modeShortLabel(literal, session.language),
+            modeFull = modeName(session.language),
+            composingActive = session.isComposing || englishComposition.isNotEmpty(),
+            composing = if (composingPage.isNotEmpty()) suggestionInput(
+                composingPage, composingAccepted, original, composingSource,
+                if (composingSource != SuggestionSource.PendingCorrection) suggestedEmoji else null, allCount,
+            ) else null,
+            fullStop = if (restoreTyped == null && fullStopChoices.isNotEmpty() && !session.isComposing) suggestionInput(
+                fullStopChoices, fullStopAccepted, original, SuggestionSource.FullStop, null, 0,
+            ) else null,
+            caretWord = if (restoreTyped == null && !session.isComposing) {
+                val caret = caretPage()
+                suggestionInput(caret, caretAccepted, original, SuggestionSource.CaretWord, null, allCount)
+            } else null,
+            english = if (restoreTyped == null) suggestionInput(
+                english, englishAccepted, original, englishSource,
+                if (englishSource != SuggestionSource.PendingCorrection) suggestedEmoji else null, allCount,
+            ) else null,
+            manualRestore = suggestionInput(
+                manualRestorePage, manualRestoreAccepted, original, SuggestionSource.Restore, null, 0,
+            ),
+            autoCorrectRestore = restoreTyped,
+            emojiOnly = if (restoreTyped == null && pending == null) suggestedEmoji else null,
+            pastePreview = pastePreview,
+            pasteSensitive = pasteOffer.sensitive,
+            updateAvailable = updateNotice.isActive,
+            barCovered = emojiPanel != null || settingsPanel != null,
+            allSuggestionsPanelOpen = panelOpen,
+        )
+        view.setBarState(BarStateComposer.compose(inputs))
     }
 
     /**
@@ -673,15 +715,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             (description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) || description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML))
         val copiedAt = description?.timestamp ?: 0L
         val now = System.currentTimeMillis()
-        if (!PasteOffer.offers(hasText, copiedAt, prefs.getLong(PASTE_USED, 0L), now)) { clearPasteOffer(); return }
-        if (!clipOffered || copiedAt != clipCopiedAt) {
-            clipSensitive = description?.extras?.getBoolean(CLIP_SENSITIVE, false) == true
-            clipPreview = if (clipSensitive) null else clipText()?.let(PasteOffer::oneLine)?.takeIf { it.isNotEmpty() }
-            clipCopiedAt = copiedAt
-            clipOffered = clipSensitive || clipPreview != null
-            if (!clipOffered) return
-        }
-        handler.postDelayed(clipExpired, PasteOffer.remaining(copiedAt, now) + 500)
+        val sensitive = description?.extras?.getBoolean(CLIP_SENSITIVE, false) == true
+        // The copied text is read only for a new clip that qualifies, not each time the keyboard opens.
+        if (!pasteOffer.refresh(hasText, copiedAt, prefs.getLong(PASTE_USED, 0L), now, sensitive, ::clipText)) return
+        handler.postDelayed(clipExpired, pasteOffer.remaining(now) + 500)
     }
 
     private fun clipText(): String? = runCatching {
@@ -689,21 +726,28 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }.getOrNull()
 
     private fun clearPasteOffer() {
-        clipOffered = false; clipPreview = null; clipSensitive = false
+        pasteOffer.clear()
         handler.removeCallbacks(clipExpired)
     }
 
     private fun setPasteAside() {
-        prefs.edit().putLong(PASTE_USED, clipCopiedAt).apply()
+        prefs.edit().putLong(PASTE_USED, pasteOffer.copiedAt).apply()
         clearPasteOffer()
+    }
+
+    private fun consumePasteOffer(use: PasteOffer.Use) {
+        if (pasteOffer.consume(literalField, use)) {
+            prefs.edit().putLong(PASTE_USED, pasteOffer.copiedAt).apply()
+            handler.removeCallbacks(clipExpired)
+        }
     }
 
     override fun onPasteTap() {
         hostSnapshot = null
-        if (!clipOffered || literalField || session.isComposing) return
+        if (!pasteOffer.offered || literalField || session.isComposing) return
         val description = runCatching { clipboard?.primaryClipDescription }.getOrNull()
         // The clip changed since the chip was drawn: offer the new one instead of pasting.
-        if (description?.timestamp != clipCopiedAt) { refreshPasteOffer(); updateKeyboard(); return }
+        if (!pasteOffer.matches(description?.timestamp ?: 0L)) { refreshPasteOffer(); updateKeyboard(); return }
         val text = clipText()
         setPasteAside()
         if (!text.isNullOrEmpty()) {
@@ -790,12 +834,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val frame = root ?: return
         val view = keyboard ?: return
         val palette = colors ?: return
-        if (settingsPanel != null || literalField || session.isComposing || englishComposition.isNotEmpty()) return
+        if (settingsPanel != null || !BarStateComposer.settingsAvailable(literalField, session.isComposing || englishComposition.isNotEmpty())) return
         hideAllSuggestions()
         view.cancelTouches()
-        view.updateAvailable = updateNotice.isActive
+        val updateAvailable = view.currentBarState.updateAvailable
         val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow,
-            view.updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), ::nepaliDigits, object : SettingsPanel.Listener {
+            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), ::nepaliDigits, object : SettingsPanel.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
             override fun onLanguage(language: TypingLanguage) { setLanguage(language); hideSettings() }
             override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
@@ -810,8 +854,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         })
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
         view.keysHidden = true
-        view.barHidden = true
         settingsPanel = panel
+        coverBar(view)
+        updateKeyboard()
     }
 
     private fun hideSettings() {
@@ -820,7 +865,18 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         settingsPanel = null
         applyNumberRowChoice()
         keyboard?.keysHidden = false
-        keyboard?.barHidden = false
+        uncoverBar()
+    }
+
+    /** Hide the bar synchronously when a panel opens, even while letters are still converting. */
+    private fun coverBar(view: KeyboardView) = view.setBarState(view.currentBarState.hidden())
+
+    /**
+     * A closed panel shows the bar for the text as it is now, never the bar from before the
+     * panel opened. Letters still converting are taken in first, so the bar does not wait.
+     */
+    private fun uncoverBar() {
+        finishConversion()
         updateKeyboard()
     }
 
@@ -864,9 +920,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val panel = EmojiPanel(this, palette, EmojiMemory(prefs), { insertEmoji(it) }, { hideEmoji() }, ::onDeleteDown, ::onDeleteUp)
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
         view.keysHidden = true
-        view.barHidden = true
         emojiPanel = panel
         page = Page.LETTERS
+        coverBar(view)
+        updateKeyboard()
     }
 
     private fun hideEmoji() {
@@ -876,13 +933,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         root?.removeView(panel)
         emojiPanel = null
         keyboard?.keysHidden = candidatePanel != null
-        keyboard?.barHidden = false
-        updateKeyboard()
+        uncoverBar()
     }
 
     private fun insertEmoji(emoji: String) {
         hostSnapshot = null
         if (!emojiAllowed) { hideEmoji(); return }
+        consumePasteOffer(PasteOffer.Use.EMOJI_PICK)
         automaticSpace = false
         lastSpaceTap = 0
         commitOwnedEnglishForInsertion()
@@ -973,6 +1030,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** The emoji takes the place of the word. Tapping the typed letters after it brings them back. */
     private fun chooseEmoji(value: String) {
         hostSnapshot = null
+        consumePasteOffer(PasteOffer.Use.EMOJI_PICK)
         hideAllSuggestions()
         confirmOwnership()
         if (literalField || value != suggestedEmoji) { updateKeyboard(); return }
@@ -1111,6 +1169,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun choose(value: String) {
         hostSnapshot = null
+        consumePasteOffer(PasteOffer.Use.SUGGESTION_TAP)
         hideAllSuggestions()
         val pending = pendingCorrection
         if (session.isComposing && session.language == TypingLanguage.NEPALI) {
@@ -1304,18 +1363,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         return if (others.isEmpty()) null else Triple(listOf(word.text) + others, word.text, tapped?.typed ?: caretRoman)
     }
 
-    /** The chevron appears for every word with a Nepali spelling, so "Wrong word?" is always one tap away. */
-    private fun updateAllSuggestions(view: KeyboardView, literal: Boolean) {
-        val all = allSuggestions(literal)
-        val count = all?.first?.size ?: 0
-        candidatePanel?.let { panel ->
-            if (all == null || count <= 1) hideAllSuggestions() else panel.show(all.first, all.second, all.third, completionParts())
-        }
-        view.moreVisible = candidatePanel != null || count > 1
-        view.moreOpen = candidatePanel != null
-        view.moreDescription = if (candidatePanel == null) "Show all $count suggestions" else "Hide all suggestions"
-    }
-
     private fun completionParts() = completions.associateWith { typedPart(it) ?: 0 }
 
     private fun toggleAllSuggestions() {
@@ -1352,7 +1399,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         root?.removeView(panel)
         candidatePanel = null
         keyboard?.keysHidden = emojiPanel != null
-        keyboard?.moreOpen = false
     }
 
     // MARK: - Changing a finished word
@@ -1978,6 +2024,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // The saved read is from the last key. Unless the editor has confirmed it since,
         // check the word against the editor itself, so a change by the app is seen.
         if (!hostSnapshotEchoed) hostSnapshot = null
+        consumePasteOffer(PasteOffer.Use.TYPED_CHARACTER)
         confirmOwnership()
         ensureLineState()
         if (tapped?.autoCorrected == true) forgetTapped()
@@ -2368,6 +2415,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Punctuation from a held key, typed as shown: a full stop stays a full stop. */
     private fun typeMark(value: String) {
         hostSnapshot = null
+        consumePasteOffer(PasteOffer.Use.TYPED_CHARACTER)
         confirmOwnership()
         ensureLineState()
         if (tapped?.autoCorrected == true) forgetTapped()

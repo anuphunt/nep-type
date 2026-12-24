@@ -161,33 +161,20 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     var listener: Listener? = null
     var colors = KeyboardColors(KeyboardColors.isDark(context)); set(value) { field = value; invalidate() }
 
-    // Bar state
-    private var predictions: List<Prediction> = emptyList()
-    var modeTitle = ""; set(value) { if (field != value) { field = value; invalidate() } }
-    /** Off in password, email, link and number fields, which always type plain letters. */
-    var modeEnabled = true; set(value) { if (field != value) { field = value; layoutBar(); invalidate(); notifyAccessibilityChanged() } }
-    var moreVisible = false; set(value) { if (field != value) { field = value; layoutKeys(); invalidate() } }
-    var moreOpen = false; set(value) { if (field != value) { field = value; invalidate() } }
-    var moreDescription = ""
-    /** A flag or animal for the word being typed, after the spellings. Tapping it replaces the word. */
-    var emoji: String? = null
-        set(value) { if (field != value) { field = value; layoutKeys(); invalidate(); notifyAccessibilityChanged() } }
-    private val emojiVisible get() = emoji != null
-    /** No suggestion fills the last cell, so the emoji goes there, next to the words, instead of its own spot by the chevron. */
-    private val lastCellFree get() = predictions.indices.none { predictionSlot(it, predictions.size) == 2 }
-    private val emojiTarget: RectF get() =
-        if (lastCellFree && !predictionCells[2].isEmpty) predictionCells[2] else emojiRect
-    /** The short mode name (EN, ने+EN, ने) on Space, also used by the mode chip while there are suggestions. */
-    var spaceIndicator = ""; set(value) { if (field != value) { field = value; layoutBar(); invalidate() } }
+    // Bar state: the service builds one immutable state and the view derives all slots from it.
+    private var barState = BarState(
+        visible = true,
+        mode = BarMode.Switchable("", ""),
+        content = BarContent.Empty,
+        _settingsEnabled = false,
+        updateAvailable = false,
+    )
+    private var barLayout = BarLayout(emptyList(), null)
+    val currentBarState get() = barState
+    /** The short mode name (EN, ने+EN, ने) drawn on the Space key. */
+    var spaceIndicator = ""; set(value) { if (field != value) { field = value; invalidate() } }
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
     var keysHidden = false; set(value) { if (field != value) { field = value; if (value) cancelTouches(); invalidate() } }
-    var barHidden = false; set(value) { if (field != value) { field = value; invalidate() } }
-    /** The app noted a newer version: the gear gets a dot. */
-    var updateAvailable = false
-        set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
-    /** The last copy, shortened, or the mask for a sensitive clip. Null hides the paste chip (#208). */
-    var pastePreview: String? = null
-        set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
 
     // Layout
     private var keyLayout = KeyLayout.TABLET
@@ -203,24 +190,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val bottomInset get() = context.dpf(keyLayout.bottom)
     private var rows: List<List<Key>> = emptyList()
     private val keys get() = rows.flatten()
-    private val predictionCells = List(3) { RectF() }
-    /** Fitted text measured for the compact single restore pill. */
-    private var restoreFittedText = ""
-    private val predictionsArea = RectF()
-    private val modeRect = RectF()
-    private val moreRect = RectF()
-    private val emojiRect = RectF()
-    private val settingsRect = RectF()
-    /** While there are suggestions or an emoji, a short mode name and ⇄ at the start of the bar keep the mode switch in reach. */
-    private val chipRect = RectF()
-    private val barLayout get() = barControls(modeEnabled, predictions.isNotEmpty(), emojiVisible, spaceIndicator.isNotEmpty())
-    private val idleBar get() = barLayout.idle
-    private val chipVisible get() = barLayout.chipVisible
-    /** The full mode name and the gear share the bar only while there is nothing to suggest or write. */
-    private val controlsVisible get() = barLayout.controlsVisible
-    /** At the start of the idle bar, left of the mode name, which stays centred. */
-    private val pasteRect = RectF()
-    private val pasteVisible get() = pastePreview != null && controlsVisible && !pasteRect.isEmpty
     /** The area the emoji and suggestion panels cover: the keys, below the bar. */
     val gridTop get() = barHeight
 
@@ -229,13 +198,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val small = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
     private val chipText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = context.dpf(15f) }
+    private val measurePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
     // Touches
     private val active = HashMap<Int, Key>()
     private var barPointer = -1
     private var barDownX = 0f
-    private var barDownValue: String? = null
-    private var barTarget = BarTarget.NONE
+    private var barPressedKey: String? = null
+    private val barTouch = BarTouchTracker()
     private var cursorPointer = -1
     private var cursorDrag: CursorDrag? = null
     private var spaceDownX = 0f
@@ -276,14 +246,15 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         notifyAccessibilityChanged()
     }
 
-    fun setPredictions(values: List<Prediction>) {
-        if (values == predictions) return
-        val wasFree = lastCellFree
-        val wasRestore = predictions.size == 1 && predictions[0].restore
-        val reshape = values.isEmpty() != predictions.isEmpty()
-        val restore = values.size == 1 && values[0].restore
-        predictions = values
-        if (reshape || wasFree != lastCellFree || wasRestore != restore || restore || wasRestore) layoutBar()
+    fun setBarState(state: BarState) {
+        if (state == barState) return
+        barState = state
+        layoutBar(notifyChanges = false)
+        if (barPressedKey != null && (!state.visible || barLayout.slots.none { it.key == barPressedKey && it.action != null })) {
+            barPointer = -1
+            barPressedKey = null
+            barTouch.cancel()
+        }
         invalidate()
         notifyAccessibilityChanged()
     }
@@ -311,52 +282,54 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { layoutKeys() }
 
-    /** Bar: the mode chip, then predictions filling what the emoji and chevron leave. The gear shows only without them. */
-    private fun layoutBar() {
+    private fun layoutBar(notifyChanges: Boolean = false) {
         val w = width.toFloat()
-        if (w <= 0) return
-        val side = context.dpf(6.5f)
-        val bar = barHeight
-        settingsRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
-        moreRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
-        val end = if (moreVisible) moreRect.left else w - side
-        val emojiAtSide = emoji != null && !lastCellFree
-        if (emojiAtSide) emojiRect.set(end - context.dpf(44f), 0f, end, bar) else emojiRect.setEmpty()
-        if (chipVisible) {
-            val width = chipText.measureText(spaceIndicator) + context.dpf(4f + 14f + 20f)
-            chipRect.set(side, 0f, side + width, bar)
-            modeRect.set(chipRect)
-        } else chipRect.setEmpty()
-        predictionsArea.set(if (chipVisible) chipRect.right else side, 0f, if (emojiAtSide) emojiRect.left else end, bar)
-        val cell = predictionsArea.width() / 3
-        for ((i, rect) in predictionCells.withIndex()) rect.set(predictionsArea.left + i * cell, 0f, predictionsArea.left + (i + 1) * cell, bar)
-        restoreFittedText = ""
-        if (predictions.size == 1 && predictions[0].restore) {
-            // The single restore pill centers on the full keyboard bar, not on the suggestion
-            // area after the mode chip, and hugs the undo icon + word + padding.
-            val icon = context.dpf(RestoreChip.ICON_SIZE_DP)
-            val gap = context.dpf(RestoreChip.ICON_GAP_DP)
-            val padding = context.dpf(RestoreChip.EDGE_PADDING_DP)
-            val margin = context.dpf(RestoreChip.SIDE_MARGIN_DP)
-            val leftLimit = if (chipVisible) chipRect.right else side
-            val rightLimit = if (moreVisible) moreRect.left else w - side
-            val maxWord = RestoreChip.maxWordWidth(w, leftLimit, rightLimit, margin, padding, icon, gap)
-            text.textSize = context.dpf(17f)
-            text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            val word = TextUtils.ellipsize(predictions[0].value, text, maxWord, TextUtils.TruncateAt.END).toString()
-            restoreFittedText = word
-            val wordWidth = if (word.isEmpty()) 0f else text.measureText(word)
-            val restoreCell = RestoreChip.cell(w, leftLimit, rightLimit, margin, padding, icon, gap, wordWidth)
-            predictionCells[0].setEmpty()
-            predictionCells[1].set(restoreCell.pillLeft, 0f, restoreCell.pillRight, bar)
-            predictionCells[2].setEmpty()
+        if (w <= 0f) {
+            barLayout = BarLayout(emptyList(), null)
+            return
         }
+        val previous = barLayout.slots.map { it.key to it.bounds }
+        barLayout = BarLayout.compute(barState, w, barHeight, barMetrics(), ::measureBarText)
+        val updated = barLayout.slots.map { it.key to it.bounds }
+        if (notifyChanges && previous.isNotEmpty() && previous != updated) notifyAccessibilityChanged()
+    }
+
+    private fun barMetrics() = BarMetrics(
+        sideInset = context.dpf(6.5f),
+        rightSlotWidth = context.dpf(44f),
+        modePadding = context.dpf(10f),
+        modeArrowGap = context.dpf(4f),
+        modeArrowSize = context.dpf(14f),
+        emojiSlotWidth = context.dpf(44f),
+        pasteVerticalInset = context.dpf(if (keyLayout.bar <= 36f) 4f else 6f),
+        pastePadding = context.dpf(10f),
+        pasteIconSize = context.dpf(18f),
+        pasteIconGap = context.dpf(6f),
+        restoreSideMargin = context.dpf(RestoreChip.SIDE_MARGIN_DP),
+        restoreEdgePadding = context.dpf(RestoreChip.EDGE_PADDING_DP),
+        restoreIconSize = context.dpf(RestoreChip.ICON_SIZE_DP),
+        restoreIconGap = context.dpf(RestoreChip.ICON_GAP_DP),
+    )
+
+    private fun measureBarText(value: String, style: BarTextStyle): Float {
+        measurePaint.typeface = when (style) {
+            BarTextStyle.RestoreWord -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            else -> Typeface.DEFAULT
+        }
+        measurePaint.textSize = context.dpf(when (style) {
+            BarTextStyle.ModeChip -> 15f
+            BarTextStyle.Literal -> 16f
+            BarTextStyle.Suggestion -> 17f
+            BarTextStyle.PastePreview -> 15f
+            BarTextStyle.RestoreWord -> 17f
+        })
+        return measurePaint.measureText(value)
     }
 
     private fun layoutKeys() {
         val w = width.toFloat()
         if (w <= 0) return
-        layoutBar()
+        layoutBar(notifyChanges = true)
         val bar = barHeight
 
         // Keys sit on fixed QWERTY pitches.
@@ -406,138 +379,151 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(colors.background)
-        if (!barHidden) drawBar(canvas)
+        if (barState.visible) drawBar(canvas)
         if (!keysHidden) {
             for (key in keys) drawKey(canvas, key)
             if (KeyPreview.enabled && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
         }
     }
 
+    private fun boundsRect(bounds: BarBounds) = RectF(bounds.left, bounds.top, bounds.right, bounds.bottom)
+
     private fun drawBar(canvas: Canvas) {
-        val radius = context.dpf(5f)
-        text.typeface = Typeface.DEFAULT
-        if (idleBar) {
-            // Names the typing mode. The arrows say that a tap changes it.
-            text.textSize = context.dpf(16f)
-            text.color = colors.secondaryText
-            val arrows = if (modeEnabled) context.dpf(16f) else 0f
-            val gap = if (modeEnabled) context.dpf(6f) else 0f
-            val textWidth = text.measureText(modeTitle)
-            val left = (width - textWidth - gap - arrows) / 2
-            modeRect.set(left - context.dpf(16f), 0f, left + textWidth + gap + arrows + context.dpf(16f), barHeight)
-            canvas.drawText(modeTitle, left + textWidth / 2, baseline(modeRect), text)
-            if (controlsVisible) {
-                val x = left + textWidth + gap
-                IconPainter.draw(canvas, Icon.SWAP, RectF(x, 0f, x + arrows, barHeight), arrows, colors.secondaryText)
-                IconPainter.draw(canvas, Icon.GEAR, settingsRect, context.dpf(22f), colors.secondaryText)
-                if (updateAvailable) {
-                    fill.color = SetupStyle.blue
-                    canvas.drawCircle(settingsRect.centerX() + context.dpf(10f), settingsRect.centerY() - context.dpf(9f), context.dpf(4f), fill)
+        for ((index, slot) in barLayout.slots.withIndex()) {
+            val rect = boundsRect(slot.bounds)
+            when (slot) {
+                is BarSlot.Mode -> drawModeChip(canvas, slot)
+                is BarSlot.StaticLabel -> drawLiteralLabel(canvas, slot)
+                is BarSlot.Suggestion -> drawSuggestion(canvas, slot, rect, index)
+                is BarSlot.Emoji -> {
+                    text.textSize = context.dpf(22f)
+                    text.typeface = Typeface.DEFAULT
+                    text.textAlign = Paint.Align.CENTER
+                    text.color = colors.text
+                    canvas.drawText(slot.emoji, rect.centerX(), baseline(rect), text)
                 }
-            }
-            drawPasteChip(canvas)
-        } else {
-            pasteRect.setEmpty()
-            if (chipVisible) drawModeChip(canvas) else modeRect.setEmpty()
-            val filled = predictions.indices.map { predictionSlot(it, predictions.size) }.toSet()
-            for ((i, p) in predictions.withIndex()) {
-                val slot = predictionSlot(i, predictions.size)
-                val rect = predictionCells[slot]
-                if (p.selected) {
-                    fill.color = colors.selectedPrediction
-                    canvas.drawRoundRect(RectF(rect.left + 1, rect.top + context.dpf(4f), rect.right - 1, rect.bottom - context.dpf(4f)), radius, radius, fill)
-                }
-                if (Predictions.showsUndoIcon(p)) {
-                    // A subtle border separates the revert pill from the bar in light and dark.
-                    fill.style = Paint.Style.STROKE
-                    fill.strokeWidth = context.dpf(RestoreChip.PILL_BORDER_DP)
-                    fill.color = (colors.hint and 0x00FFFFFF) or (RestoreChip.PILL_BORDER_ALPHA shl 24)
-                    val inset = fill.strokeWidth / 2f
-                    val border = RectF(rect.left + 1 + inset, rect.top + context.dpf(4f) + inset,
-                        rect.right - 1 - inset, rect.bottom - context.dpf(4f) - inset)
-                    canvas.drawRoundRect(border, radius, radius, fill)
-                    fill.style = Paint.Style.FILL
-                }
-                text.textSize = context.dpf(17f)
-                text.typeface = if (p.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
-                text.color = colors.text
-                val available = rect.width() - context.dpf(12f)
-                if (Predictions.showsUndoIcon(p)) {
-                    // Compact pill on the full bar: undo arrow, breathing room, then the typed word.
-                    val icon = context.dpf(RestoreChip.ICON_SIZE_DP)
-                    val gap = context.dpf(RestoreChip.ICON_GAP_DP)
-                    val word = restoreFittedText
-                    val wordWidth = if (word.isEmpty()) 0f else text.measureText(word)
-                    val layout = RestoreChip.layout(rect.centerX(), icon, gap, wordWidth)
-                    val box = RectF(layout.iconLeft, rect.centerY() - icon / 2f, layout.iconRight, rect.centerY() + icon / 2f)
-                    IconPainter.draw(canvas, RestoreChip.icon(), box, icon, colors.secondaryText)
-                    if (word.isNotEmpty()) {
-                        // The bar's text paint is centered; the restore word starts after the gap.
-                        val align = text.textAlign
-                        text.textAlign = Paint.Align.LEFT
-                        canvas.drawText(word, layout.wordLeft, baseline(rect), text)
-                        text.textAlign = align
+                is BarSlot.Overflow -> IconPainter.draw(
+                    canvas, if (slot.open) Icon.CHEVRON_UP else Icon.CHEVRON_DOWN, rect, context.dpf(20f), colors.text,
+                )
+                is BarSlot.Settings -> {
+                    IconPainter.draw(canvas, Icon.GEAR, rect, context.dpf(22f), colors.secondaryText)
+                    if (slot.updateAvailable) {
+                        fill.color = SetupStyle.blue
+                        canvas.drawCircle(rect.centerX() + context.dpf(10f), rect.centerY() - context.dpf(9f), context.dpf(4f), fill)
                     }
-                } else {
-                    // The word exactly as typed is shown in quotes, so it reads as "keep what I typed".
-                    val label = Predictions.displayText(p)
-                    val fitted = TextUtils.ellipsize(label, text, available, TextUtils.TruncateAt.END).toString()
-                    if (p.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
-                    else canvas.drawCompletion(fitted, p.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
                 }
-                if (slot + 1 in filled) {
-                    fill.color = colors.divider
-                    val h = rect.height() * 0.65f
-                    canvas.drawRect(rect.right - 0.5f, rect.centerY() - h / 2, rect.right + 0.5f, rect.centerY() + h / 2, fill)
-                }
+                is BarSlot.Restore -> drawRestoreChip(canvas, slot, rect)
+                is BarSlot.Paste -> drawPasteChip(canvas, slot)
             }
         }
-        if (emojiVisible) {
-            text.textSize = context.dpf(22f)
-            text.typeface = Typeface.DEFAULT
-            text.color = colors.text
-            val target = emojiTarget
-            canvas.drawText(emoji!!, target.centerX(), baseline(target), text)
-        }
-        if (moreVisible) IconPainter.draw(canvas, if (moreOpen) Icon.CHEVRON_UP else Icon.CHEVRON_DOWN, moreRect, context.dpf(20f), colors.text)
     }
 
-    /** The clipboard icon and the copy, cut short so it never reaches the mode name. */
-    private fun drawPasteChip(canvas: Canvas) {
-        val preview = pastePreview
-        if (preview == null || !controlsVisible) { pasteRect.setEmpty(); return }
-        val side = context.dpf(6.5f)
+    private fun drawLiteralLabel(canvas: Canvas, slot: BarSlot.StaticLabel) {
+        chipText.typeface = Typeface.DEFAULT
+        chipText.textSize = context.dpf(16f)
+        chipText.color = colors.secondaryText
+        val fm = chipText.fontMetrics
+        canvas.drawText(slot.text, slot.bounds.left, slot.bounds.centerY - (fm.ascent + fm.descent) / 2f, chipText)
+    }
+
+    private fun drawSuggestion(canvas: Canvas, slot: BarSlot.Suggestion, rect: RectF, index: Int) {
+        val radius = context.dpf(5f)
+        val item = slot.item
+        if (item.selected) {
+            fill.color = colors.selectedPrediction
+            canvas.drawRoundRect(
+                RectF(rect.left + 1f, rect.top + context.dpf(4f), rect.right - 1f, rect.bottom - context.dpf(4f)),
+                radius, radius, fill,
+            )
+        }
+        text.textAlign = Paint.Align.CENTER
+        text.textSize = context.dpf(17f)
+        text.typeface = if (item.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+        text.color = colors.text
+        val label = if (item.original) "“${item.value}”" else item.value
+        val available = rect.width() - context.dpf(12f)
+        val fitted = TextUtils.ellipsize(label, text, available, TextUtils.TruncateAt.END).toString()
+        if (item.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
+        else canvas.drawCompletion(fitted, item.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
+        val next = barLayout.slots.getOrNull(index + 1)
+        if (next is BarSlot.Suggestion && abs(next.bounds.left - slot.bounds.right) < 0.5f) {
+            fill.color = colors.divider
+            val h = rect.height() * 0.65f
+            canvas.drawRect(rect.right - 0.5f, rect.centerY() - h / 2f, rect.right + 0.5f, rect.centerY() + h / 2f, fill)
+        }
+    }
+
+    private fun drawRestoreChip(canvas: Canvas, slot: BarSlot.Restore, rect: RectF) {
+        val radius = context.dpf(5f)
+        val pill = RectF(rect.left + 1f, rect.top + context.dpf(4f), rect.right - 1f, rect.bottom - context.dpf(4f))
+        fill.style = Paint.Style.FILL
+        fill.color = if (barPressedKey == slot.key) colors.pressed else colors.selectedPrediction
+        canvas.drawRoundRect(pill, radius, radius, fill)
+        fill.style = Paint.Style.STROKE
+        fill.strokeWidth = context.dpf(RestoreChip.PILL_BORDER_DP)
+        fill.color = (colors.hint and 0x00FFFFFF) or (RestoreChip.PILL_BORDER_ALPHA shl 24)
+        val inset = fill.strokeWidth / 2f
+        canvas.drawRoundRect(
+            RectF(pill.left + inset, pill.top + inset, pill.right - inset, pill.bottom - inset),
+            radius, radius, fill,
+        )
+        fill.style = Paint.Style.FILL
+        val icon = context.dpf(RestoreChip.ICON_SIZE_DP)
+        val gap = context.dpf(RestoreChip.ICON_GAP_DP)
+        text.textSize = context.dpf(17f)
+        text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        text.color = colors.text
+        val wordWidth = if (slot.display.isEmpty()) 0f else text.measureText(slot.display)
+        val layout = RestoreChip.layout(rect.centerX(), icon, gap, wordWidth)
+        val box = RectF(layout.iconLeft, rect.centerY() - icon / 2f, layout.iconRight, rect.centerY() + icon / 2f)
+        IconPainter.draw(canvas, RestoreChip.icon(), box, icon, colors.secondaryText)
+        if (slot.display.isNotEmpty()) {
+            val align = text.textAlign
+            text.textAlign = Paint.Align.LEFT
+            canvas.drawText(slot.display, layout.wordLeft, baseline(rect), text)
+            text.textAlign = align
+        }
+    }
+
+    private fun drawPasteChip(canvas: Canvas, slot: BarSlot.Paste) {
+        val pill = boundsRect(slot.pill)
+        fill.color = if (barPressedKey == slot.key) colors.pressed else colors.key
+        val radius = pill.height() / 2f
+        canvas.drawRoundRect(pill, radius, radius, fill)
         val icon = context.dpf(18f)
         val pad = context.dpf(10f)
         val gap = context.dpf(6f)
-        val end = modeRect.left - context.dpf(4f)
-        chipText.textSize = context.dpf(15f)
-        val room = end - side - pad - icon - gap - context.dpf(8f)
-        val label = PasteOffer.fit(preview, room) { chipText.measureText(it) }
-        if (end - side < pad + icon + context.dpf(8f)) { pasteRect.setEmpty(); return }
-        val width = pad + icon + (if (label.isEmpty()) 0f else gap + chipText.measureText(label)) + context.dpf(8f)
-        pasteRect.set(side, 0f, side + width, barHeight)
-        IconPainter.draw(canvas, Icon.CLIPBOARD, RectF(side + pad, 0f, side + pad + icon, barHeight), icon, colors.secondaryText)
-        if (label.isNotEmpty()) {
-            chipText.color = colors.secondaryText
+        val top = pill.centerY() - icon / 2f
+        IconPainter.draw(canvas, Icon.CLIPBOARD, RectF(pill.left + pad, top, pill.left + pad + icon, top + icon), icon, colors.text)
+        if (slot.preview.isNotEmpty()) {
+            chipText.typeface = Typeface.DEFAULT
+            chipText.textSize = context.dpf(15f)
+            chipText.color = colors.text
             val fm = chipText.fontMetrics
-            canvas.drawText(label, side + pad + icon + gap, pasteRect.centerY() - (fm.ascent + fm.descent) / 2, chipText)
+            canvas.drawText(
+                slot.preview,
+                pill.left + pad + icon + gap,
+                pill.centerY() - (fm.ascent + fm.descent) / 2f,
+                chipText,
+            )
         }
     }
 
-    /** EN ⇄, ने+EN ⇄ or ने ⇄, then a divider before the suggestions. */
-    private fun drawModeChip(canvas: Canvas) {
-        modeRect.set(chipRect)
+    /** EN ⇄, ने+EN ⇄ or ने ⇄, then a divider before the content. */
+    private fun drawModeChip(canvas: Canvas, slot: BarSlot.Mode) {
+        val rect = boundsRect(slot.bounds)
+        chipText.typeface = Typeface.DEFAULT
+        chipText.textSize = context.dpf(15f)
         chipText.color = colors.secondaryText
-        val x = chipRect.left + context.dpf(10f)
+        val x = slot.bounds.left + context.dpf(10f)
         val fm = chipText.fontMetrics
-        canvas.drawText(spaceIndicator, x, chipRect.centerY() - (fm.ascent + fm.descent) / 2, chipText)
+        canvas.drawText(slot.mode.shortLabel, x, slot.bounds.centerY - (fm.ascent + fm.descent) / 2f, chipText)
         val arrows = context.dpf(14f)
-        val ax = x + chipText.measureText(spaceIndicator) + context.dpf(4f)
+        val ax = x + chipText.measureText(slot.mode.shortLabel) + context.dpf(4f)
         IconPainter.draw(canvas, Icon.SWAP, RectF(ax, 0f, ax + arrows, barHeight), arrows, colors.secondaryText)
         fill.color = colors.divider
-        val h = chipRect.height() * 0.65f
-        canvas.drawRect(chipRect.right - 0.5f, chipRect.centerY() - h / 2, chipRect.right + 0.5f, chipRect.centerY() + h / 2, fill)
+        val h = rect.height() * 0.65f
+        canvas.drawRect(rect.right - 0.5f, rect.centerY() - h / 2f, rect.right + 0.5f, rect.centerY() + h / 2f, fill)
     }
 
     private fun drawKey(canvas: Canvas, key: Key) {
@@ -632,11 +618,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     fun cancelTouches() {
         for (id in active.keys.toList()) release(id, cancelled = true)
         barPointer = -1
+        barPressedKey = null
+        barTouch.cancel()
         invalidate()
     }
 
     private fun began(id: Int, x: Float, y: Float) {
-        if (y < barHeight && !barHidden) { barBegan(id, x); return }
+        if (y < barHeight && barState.visible) { barBegan(id, x); return }
         if (keysHidden || cursorPointer >= 0) return
         val index = decoder.choose(PointF(x, y), targets, listener?.letterContext(), listener?.letterModel()) ?: return
         val key = keys.getOrNull(index) ?: return
@@ -659,7 +647,16 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     private fun moved(id: Int, x: Float, y: Float) {
-        if (id == barPointer) return
+        if (id == barPointer) {
+            if (barTouch.move(x, context.dpf(30f))) {
+                barPressedKey = null
+                listener?.onSwipePredictions(if (x < barDownX) 1 else -1)
+            } else if (barPressedKey != null && barTouch.pressedKey == null) {
+                barPressedKey = null
+                invalidate()
+            }
+            return
+        }
         if (id == cursorPointer) { moveCursor(x, y); return }
         if (id == menuPointer) { selectMenuChoice(x, y); return }
         val key = active[id] ?: return
@@ -889,47 +886,35 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (barPointer >= 0) return
         barPointer = id
         barDownX = x
-        barDownValue = null
-        val target = barTarget(
-            controlsVisible = controlsVisible, settingsHit = settingsRect.contains(x, 1f),
-            pasteVisible = pasteVisible, pasteHit = pasteRect.contains(x, 1f),
-            modeVisible = controlsVisible || chipVisible, modeHit = modeRect.contains(x, 1f),
-            moreVisible = moreVisible, moreHit = moreRect.contains(x, 1f),
-            emojiVisible = emojiVisible, emojiHit = emojiTarget.contains(x, 1f),
-            predictionsHit = predictionsArea.contains(x, 1f),
-        )
-        barTarget = target
-        when (target) {
-            BarTarget.SETTINGS, BarTarget.PASTE, BarTarget.MODE, BarTarget.MORE -> tapFeedback()
-            BarTarget.EMOJI -> { barDownValue = emoji; tapFeedback() }
-            BarTarget.PREDICTIONS -> {
-                val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
-                barDownValue = predictions.getOrNull(predictionIndex(cell, predictions.size))?.value
-                if (barDownValue != null) tapFeedback()
-            }
-            BarTarget.NONE -> Unit
-        }
+        val region = barLayout.regionAt(x, barHeight / 2f)
+        val slot = (region as? BarRegion.Slot)?.slot
+        val inSuggestionArea = slot is BarSlot.Suggestion || region is BarRegion.SuggestionArea
+        barTouch.down(slot, inSuggestionArea, x)
+        barPressedKey = slot?.key
+        if (slot?.action != null) tapFeedback()
+        invalidate()
     }
 
     private fun barEnded(x: Float) {
+        // Only the horizontal position counts, as on touch down: a finger that lifts a little
+        // above or below the bar still taps the slot under it.
+        val slotAtRelease = barLayout.slotAt(x, barHeight / 2f)
+        val released = barTouch.up(x, slotAtRelease)
         barPointer = -1
-        val swipe = x - barDownX
-        when (barTarget) {
-            // Suggestions can replace both controls while the finger is down.
-            BarTarget.SETTINGS -> if (controlsVisible && settingsRect.contains(x, 1f)) listener?.onSettingsTap()
-            BarTarget.MORE -> if (moreRect.contains(x, 1f)) listener?.onMoreTap()
-            // An emoji that changed while the finger was down is not what the user chose.
-            BarTarget.EMOJI -> { val value = emoji; if (emojiVisible && emojiTarget.contains(x, 1f) && value != null && value == barDownValue) listener?.onEmojiSuggestion(value) }
-            BarTarget.MODE -> if ((controlsVisible || chipVisible) && modeRect.contains(x, 1f)) listener?.onModeTap()
-            BarTarget.PASTE -> if (pasteVisible && pasteRect.contains(x, 1f)) listener?.onPasteTap()
-            BarTarget.PREDICTIONS -> {
-                if (abs(swipe) > context.dpf(30f)) { listener?.onSwipePredictions(if (swipe < 0) 1 else -1); return }
-                val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
-                val value = predictions.getOrNull(predictionIndex(cell, predictions.size))?.value
-                // A suggestion that changed while the finger was down is not what the user chose.
-                if (value != null && value == barDownValue) listener?.onPrediction(value)
-            }
-            BarTarget.NONE -> Unit
+        barPressedKey = null
+        if (released != null) dispatchBarAction(released.action)
+        invalidate()
+    }
+
+    private fun dispatchBarAction(action: BarAction?) {
+        when (action) {
+            BarAction.ModeTap -> listener?.onModeTap()
+            is BarAction.SuggestionTap -> listener?.onPrediction(action.value)
+            BarAction.PasteTap -> listener?.onPasteTap()
+            BarAction.SettingsTap -> listener?.onSettingsTap()
+            BarAction.OverflowTap -> listener?.onMoreTap()
+            is BarAction.EmojiTap -> listener?.onEmojiSuggestion(action.emoji)
+            null -> Unit
         }
     }
 
@@ -942,19 +927,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     private fun nodes(): List<Node> {
         val list = ArrayList<Node>()
-        if (!barHidden) {
-            // Read as an action only: the copy itself, masked or not, is never read out.
-            if (pasteVisible) list += Node.Bar(RectF(pasteRect), "Paste copied text") { listener?.onPasteTap() }
-            if (predictions.isEmpty() || chipVisible) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle", modeEnabled) { if (modeEnabled) listener?.onModeTap() }
-            for ((i, p) in predictions.withIndex()) {
-                val label = Predictions.accessibilityLabel(p)
-                list += Node.Bar(RectF(predictionCells[predictionSlot(i, predictions.size)]), label) { listener?.onPrediction(p.value) }
+        if (barState.visible) {
+            for (slot in barLayout.slots) {
+                val action = slot.action ?: continue
+                list += Node.Bar(boundsRect(slot.bounds), slot.label) { dispatchBarAction(action) }
             }
-            emoji?.takeIf { emojiVisible }?.let { value ->
-                list += Node.Bar(RectF(emojiTarget), "Replace with emoji $value") { listener?.onEmojiSuggestion(value) }
-            }
-            if (moreVisible) list += Node.Bar(RectF(moreRect), moreDescription) { listener?.onMoreTap() }
-            if (controlsVisible) list += Node.Bar(RectF(settingsRect), if (updateAvailable) "Keyboard settings, update available" else "Keyboard settings") { listener?.onSettingsTap() }
         }
         if (!keysHidden) keys.forEach { list += Node.KeyNode(it) }
         return list
@@ -1026,46 +1003,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         super.onDetachedFromWindow()
     }
 
-    enum class BarTarget { NONE, SETTINGS, PASTE, MODE, MORE, EMOJI, PREDICTIONS }
-
-    data class BarControls(val idle: Boolean, val controlsVisible: Boolean, val chipVisible: Boolean)
-
     companion object {
         /** Gboard's default long-press delay. */
         const val MENU_DELAY_MS = 300L
         const val DELETE_SWIPE_START = 16f
         const val DELETE_SWIPE_WORD = 28f
-
-        /**
-         * The bar is idle only while it has neither a suggestion nor an emoji to show. An emoji
-         * alone takes the third cell, so the compact mode chip replaces the centred controls
-         * and their Settings gear; a touch there must write the emoji, not open Settings.
-         */
-        fun barControls(modeEnabled: Boolean, hasPredictions: Boolean, hasEmoji: Boolean, hasSpaceIndicator: Boolean): BarControls {
-            val idle = !hasPredictions && !hasEmoji
-            return BarControls(
-                idle = idle,
-                controlsVisible = modeEnabled && idle,
-                chipVisible = modeEnabled && !idle && hasSpaceIndicator,
-            )
-        }
-
-        fun barTarget(
-            controlsVisible: Boolean, settingsHit: Boolean,
-            pasteVisible: Boolean, pasteHit: Boolean,
-            modeVisible: Boolean, modeHit: Boolean,
-            moreVisible: Boolean, moreHit: Boolean,
-            emojiVisible: Boolean, emojiHit: Boolean,
-            predictionsHit: Boolean,
-        ): BarTarget = when {
-            controlsVisible && settingsHit -> BarTarget.SETTINGS
-            pasteVisible && pasteHit -> BarTarget.PASTE
-            modeVisible && modeHit -> BarTarget.MODE
-            moreVisible && moreHit -> BarTarget.MORE
-            emojiVisible && emojiHit -> BarTarget.EMOJI
-            predictionsHit -> BarTarget.PREDICTIONS
-            else -> BarTarget.NONE
-        }
 
         fun predictionSlot(index: Int, count: Int) = if (count == 1) 1 else index
         fun predictionIndex(cell: Int, count: Int) = if (count == 1) { if (cell == 1) 0 else -1 } else cell
