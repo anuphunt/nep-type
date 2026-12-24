@@ -1126,7 +1126,10 @@ final class KeyboardViewController: UIInputViewController {
         grid.onCursorMove = { [weak self] in self?.queueCursor(letters: $0, lines: $1) }
         grid.onCursorEnd = { [weak self] in self?.endCursor() }
         grid.letterContext = { [weak self] in self?.letterContext }
-        grid.onDirectAlternate = { [weak self] key, value in self?.typeDirectAlternate(value, from: key) }
+        grid.onDirectAlternate = { [weak self] key, value in
+            guard let self else { return }
+            if !self.typeHeldDigit(value, from: key) { self.typeDirectAlternate(value, from: key) }
+        }
         grid.letterModel = { [weak self] in KeyLetterModel.forLanguage(self?.convertedSession.language ?? .nepali) }
         pages = [
             .letters: buildRows(.letters, ["qwertyuiop", "asdfghjkl", "zxcvbnm"]),
@@ -1285,9 +1288,13 @@ final class KeyboardViewController: UIInputViewController {
         if pendingLetters.isEmpty || literal { updateBar(literal: literal) }
         if page == .symbols, directPage == nil {
             let digits = Array(activeDigitKeys())
+            // Held, a digit key types the same digit in the other script. English typing and
+            // fields that must stay 0–9 offer none.
+            let offersOtherScript = !literal && session.language != .english
             // The row reads 1 2 … 9 0, as on the system keyboard.
             for (index, button) in digitButtons.enumerated() {
                 let digit = String(digits[Self.digit(atKey: index)])
+                offerHeldDigit(offersOtherScript ? Self.otherScriptDigit(digit) : nil, on: button)
                 guard button.currentTitle != digit else { continue }
                 button.setTitle(digit, for: .normal)
                 button.accessibilityLabel = digit
@@ -2819,6 +2826,38 @@ final class KeyboardViewController: UIInputViewController {
         return true
     }
 
+    /// The same digit in the other script: ३ for 3, and 3 for ३. Nil for anything else.
+    static func otherScriptDigit(_ digit: String) -> String? {
+        let ascii = Array("0123456789"), nepali = Array("०१२३४५६७८९")
+        guard digit.count == 1, let character = digit.first else { return nil }
+        if let index = ascii.firstIndex(of: character) { return String(nepali[index]) }
+        if let index = nepali.firstIndex(of: character) { return String(ascii[index]) }
+        return nil
+    }
+    /// Sets or clears what a held digit key offers, for the finger and for VoiceOver.
+    private func offerHeldDigit(_ other: String?, on button: NativeKeyButton) {
+        let values = other.map { [$0] } ?? []
+        guard button.directAlternates != values else { return }
+        button.directAlternates = values
+        button.cornerHint = other
+        button.accessibilityHint = other.map { "Hold for \($0)." }
+        button.accessibilityCustomActions = other.map { value in
+            [UIAccessibilityCustomAction(name: value) { [weak self, weak button] _ in
+                guard let self, let button else { return false }
+                return self.typeHeldDigit(value, from: button)
+            }]
+        }
+    }
+    /// A digit chosen by holding a digit key is written as chosen, after the word being typed:
+    /// the engine keeps one script for the digits of a word.
+    @discardableResult
+    private func typeHeldDigit(_ value: String, from key: NativeKeyButton) -> Bool {
+        guard directPage == nil, digitButtons.contains(where: { $0 === key }), key.directAlternates.contains(value),
+              !literalField, session.language != .english else { return false }
+        type(value, asWritten: true)
+        return true
+    }
+
     /// The digit keys on the symbols page, in their order on screen: 1 2 … 9 0.
     private var digitButtons: ArraySlice<NativeKeyButton> {
         guard page == .symbols, directPage == nil else { return [] }
@@ -2949,8 +2988,8 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
 
-    private func type(_ title: String, asNewWord: Bool = false, digitIndex: Int? = nil) {
-        if holdsKey({ [weak self] in self?.type(title, asNewWord: asNewWord, digitIndex: digitIndex) }) { return }
+    private func type(_ title: String, asNewWord: Bool = false, digitIndex: Int? = nil, asWritten: Bool = false) {
+        if holdsKey({ [weak self] in self?.type(title, asNewWord: asNewWord, digitIndex: digitIndex, asWritten: asWritten) }) { return }
         keyboardDays?.note()
         if typesDirectly {
             typeDirect(title)
@@ -3040,6 +3079,9 @@ final class KeyboardViewController: UIInputViewController {
             // The picked word and the mark are written.
         } else if convertedSession.tail > 0, !value.allSatisfy(\.isLetter) {
             // Punctuation inside a corrected word finishes it.
+            commitAccepted(adding: value, keepContext: false)
+        } else if asWritten {
+            // A held digit in the other script never joins the word being typed.
             commitAccepted(adding: value, keepContext: false)
         } else if !asNewWord, correctTouchedWord(typing: value) {
             // The word at the caret takes the letter.
@@ -3520,12 +3562,38 @@ private class NativeKeyButton: UIButton {
     var restingFill: UIColor = .clear { didSet { if !isHighlighted { backgroundColor = restingFill } } }
     /// Moves the title up by this many points.
     var titleLift: CGFloat = 0 { didSet { if oldValue != titleLift { setNeedsLayout() } } }
+    /// The small character in the top corner: what the key types when held.
+    var cornerHint: String? {
+        didSet {
+            guard oldValue != cornerHint else { return }
+            if cornerHint != nil, hintLabel == nil {
+                let label = UILabel()
+                label.font = .systemFont(ofSize: 10, weight: .medium)
+                label.textColor = KeyboardColors.secondaryText
+                label.textAlignment = .right
+                label.isAccessibilityElement = false
+                label.accessibilityIdentifier = "key-corner-hint"
+                label.alpha = contentAlpha
+                addSubview(label)
+                hintLabel = label
+            }
+            hintLabel?.text = cornerHint
+            hintLabel?.isHidden = cornerHint == nil
+            setNeedsLayout()
+        }
+    }
+    private var hintLabel: UILabel?
+    /// Fades what the key shows, for a Space cursor drag: its title, icon and corner hint together.
+    var contentAlpha: CGFloat = 1 {
+        didSet { titleLabel?.alpha = contentAlpha; imageView?.alpha = contentAlpha; hintLabel?.alpha = contentAlpha }
+    }
     override var isHighlighted: Bool {
         didSet { if oldValue != isHighlighted { backgroundColor = isHighlighted ? KeyboardColors.pressed : restingFill } }
     }
     override func layoutSubviews() {
         super.layoutSubviews()
         if titleLift != 0, let label = titleLabel { label.frame.origin.y -= titleLift }
+        hintLabel?.frame = CGRect(x: 0, y: 2, width: bounds.width - 4, height: 13)
         // An explicit path keeps shadows out of the offscreen render pass.
         if layer.shadowOpacity > 0 { layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath }
     }
@@ -3886,7 +3954,7 @@ private final class KeyGridView: UIView {
             guard let self, let touch, self.active[touch] != nil, self.cursorTouch == nil else { return }
             self.cursorTouch = touch
             self.cursorDrag = CursorDrag(at: touch.location(in: self))
-            for key in self.rows.joined() { key.titleLabel?.alpha = 0.15; key.imageView?.alpha = 0.15 }
+            for key in self.rows.joined() { key.contentAlpha = 0.15 }
             self.onCursorStart()
         }
     }
@@ -3899,7 +3967,7 @@ private final class KeyGridView: UIView {
         cursorTimer = nil
         guard cursorTouch === touch else { return }
         cursorTouch = nil
-        for key in rows.joined() { key.titleLabel?.alpha = 1; key.imageView?.alpha = 1 }
+        for key in rows.joined() { key.contentAlpha = 1 }
         onCursorEnd()
     }
 
