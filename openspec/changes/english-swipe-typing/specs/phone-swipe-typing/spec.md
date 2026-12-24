@@ -7,7 +7,7 @@ Defines how the Android and iPhone/iPad keyboards turn a glide over the letter k
 ## ADDED Requirements
 
 ### Requirement: Glide starts on a letter key in English mode
-In English mode with Swipe typing on, in a non-literal field with no selection, open held-key menu or active composition, pressing a letter key and moving past the swipe threshold SHALL start a glide instead of typing the key. Drags below the threshold SHALL type the originally pressed key on release; non-English and literal fields keep slide-to-key.
+In English mode with Swipe typing on, in a non-literal field where the host has not disabled suggestions, with no selection, no open held-key menu and no active composition other than a typed English word awaiting autocorrect, pressing a letter key and moving past the swipe threshold SHALL start a glide instead of typing the key. Drags below the threshold SHALL type the originally pressed key on release; non-English and literal fields keep slide-to-key.
 
 #### Scenario: Swiping a word
 - **WHEN** a person slides a finger from `w` through `o`, `r`, `l` and `d` in English mode and lifts
@@ -72,11 +72,19 @@ While a glide is active, the keyboard SHALL draw a smooth curved trail over the 
 - **THEN** the trail and pending swipe are cleared without decoding or inserting text
 
 ### Requirement: Glide inserts the best English word and a space
-When a glide ends, the keyboard SHALL rank English words from the existing English suggestion vocabulary for the path and active letter-key geometry and SHALL insert the best word followed by one space using a single text insertion. The pressed key and any held-key menu SHALL be cancelled once the glide threshold is crossed, so lifting never types a leading key. Repeated letters, contractions, proper-name spellings and the active Shift/auto-capitalization state SHALL be respected.
+On lift, the keyboard SHALL insert the best ranked word from the existing English vocabulary and active key geometry followed by one space in one edit, adding one leading space when text before the caret is non-whitespace. The pressed key and held-key menu SHALL be cancelled at threshold so lifting never types a leading key. Repeated letters, contractions, every spelling sharing a normalized key, proper names and Shift/auto-capitalization SHALL be respected.
 
 #### Scenario: Common word
 - **WHEN** a person swipes a common word such as `world` or `computer` in English mode
 - **THEN** the best ranked word followed by one space is inserted at the caret, with no extra leading letter
+
+#### Scenario: Leading space after existing text or punctuation
+- **WHEN** the text before the caret is non-empty and ends in a non-whitespace character, such as after swiping `hello` and typing `,` (text `hello,`) and then swiping `world`, or with Auto-correct English off after typing `I` and immediately swiping `am`
+- **THEN** one leading space is inserted as part of the swipe edit, producing `hello, world ` and `I am ` while the existing text stays unchanged
+
+#### Scenario: No leading space at start or after whitespace
+- **WHEN** a word is swiped in an empty field, after a space or newline, or after another swipe result's trailing space
+- **THEN** the insertion is `best + " "` with no extra leading space
 
 #### Scenario: Doubled letter
 - **WHEN** a person swipes `hello`, looping around the doubled `l` key
@@ -85,6 +93,10 @@ When a glide ends, the keyboard SHALL rank English words from the existing Engli
 #### Scenario: Contraction spelling
 - **WHEN** a person swipes the letter keys `d-o-n-t`
 - **THEN** `don't` can be returned as a candidate using the existing English vocabulary spelling
+
+#### Scenario: Shared-key contraction forms remain candidates
+- **WHEN** a person swipes the letter keys `i-t-s`, `w-e-l-l`, `w-e-r-e`, `h-e-l-l` or `s-h-e-l-l`
+- **THEN** the apostrophe spelling (`it's`, `we'll`, `we're`, `he'll`, `she'll`) is available as a ranked candidate alongside the plain spelling rather than being dropped by key normalization
 
 #### Scenario: Capitalization
 - **WHEN** Shift is on, or auto-capitalization is active at the start of a sentence, and a word is swiped
@@ -99,15 +111,19 @@ When a glide ends, the keyboard SHALL rank English words from the existing Engli
 - **THEN** Shift resets for the next word while Caps Lock remains active
 
 #### Scenario: Existing text stays intact
-- **WHEN** a word is swiped after existing text, a number, an emoji or Devanagari text
-- **THEN** only the new word and its space are inserted; the existing text is unchanged
+- **WHEN** a word is swiped after existing text, a number, an emoji or Devanagari text (with or without trailing whitespace)
+- **THEN** only the optional leading separator, the new word and its trailing space are inserted; the existing text is unchanged
 
 ### Requirement: Swipe with typed English composition
-When a glide starts while a typed English word is composing, a successful guarded swipe SHALL commit that typed word as typed plus one space, discarding pending correction and offering no restore chip, then insert the swiped word plus its space. Cancelled, empty, failed or stale swipes SHALL leave composition, pending correction and restore untouched.
+When a glide starts while a typed English word is composing, a successful guarded swipe SHALL commit that typed word as typed plus one space (discarding pending correction and offering no restore chip), then insert the swiped word plus its space. Cancelled, empty, failed or stale swipes SHALL leave composition, pending correction and restore untouched.
 
 #### Scenario: Swipe while a typed English word is composing
 - **WHEN** Auto-correct English is on, the person has typed `teh` and not yet pressed a boundary, and then swipes `world` successfully
 - **THEN** the text becomes `teh world ` (the typed word is committed as typed with one space, no correction or restore chip), and the bar shows the swiped word and its alternatives
+
+#### Scenario: Standalone `i` is committed as typed before a swipe
+- **WHEN** Auto-correct English is on, the person taps `i` (which Space would write as `I`) and then swipes `am` successfully
+- **THEN** the text becomes `i am `; the typed `i` is deliberately committed as typed with its pending correction discarded, while pressing Space after a standalone `i` still writes `I`
 
 #### Scenario: Cancelled or empty swipe leaves composition alone
 - **WHEN** a glide starts while a typed English word is composing or a restore chip is active, and the glide is cancelled or produces no candidates
@@ -182,11 +198,15 @@ An active glide SHALL be discarded without decoding or inserting text when the t
 - **THEN** the glide is discarded without inserting text into the host and typed composition is untouched
 
 ### Requirement: Literal fields and non-English modes keep tap behavior
-Swipe typing SHALL be disabled in password, email, URL, phone and number fields, in composing Nepali text or text with a selection, when a held-key menu is open, when Swipe typing is off, and in the Nepali + EN and All Nepali modes. In those places key taps, slides, Delete, Space and mode switching SHALL behave as before.
+Swipe typing SHALL be disabled in password, email, URL, phone and number fields; in fields where the host disables suggestions (Android no-suggestions input flag or iOS autocorrection off); in active Nepali composition or text with a selection; when a held-key menu is open; when Swipe typing is off; and in the Nepali + EN and All Nepali modes. In those places key taps, slides, Delete, Space and mode switching SHALL behave as before.
 
 #### Scenario: Password field
 - **WHEN** the person drags across letter keys in a password field
 - **THEN** no swipe word is decoded or inserted and the existing literal typing behavior remains
+
+#### Scenario: Suggestions disabled by the host
+- **WHEN** the focused field disables suggestions/correction even in English mode
+- **THEN** no swipe trail appears, no glide starts and no swipe word is decoded or inserted; existing tap and slide-to-key behavior remains
 
 #### Scenario: Nepali + EN mode
 - **WHEN** the person slides across letter keys while Nepali + EN is active
@@ -216,11 +236,15 @@ Swipe decoding SHALL run away from the main keyboard thread and SHALL only apply
 - **THEN** the old swipe result is discarded and the other field is unchanged
 
 ### Requirement: Swipe decoding is warmed and offline
-The shared Rust engine SHALL own swipe matching and ranking, using the existing English vocabulary and the active letter-key geometry with no network access, accounts, downloads or typed-text logging. The keyboard SHALL warm the swipe layout index when the letter layout appears (when Swipe typing is on) so the first glide does not pay the full cold setup cost, and SHALL keep decoding off the main thread.
+The shared Rust engine SHALL own swipe matching and ranking using the existing English vocabulary and active key geometry, offline with no typed-text logging. The keyboard SHALL pre-warm the shared swipe index only in English mode with Swipe typing on, suggestions allowed and the English letter layout available, never in other modes or disabled settings, and keep decoding off the main thread.
 
 #### Scenario: Keyboard opens in English
-- **WHEN** the letter keyboard layout becomes available with Swipe typing on
-- **THEN** the swipe layout index is prepared in the background before the person's first glide
+- **WHEN** the English letter keyboard layout becomes available with Swipe typing on and suggestions allowed
+- **THEN** the shared swipe index is prepared in the background before the person's first glide
+
+#### Scenario: Non-English modes and disabled settings do not pre-warm
+- **WHEN** the keyboard opens in Nepali + EN or All Nepali, in a literal/protected field, in a field with suggestions off, or with Swipe typing off
+- **THEN** no swipe pre-warm or decoder call is made; switching to eligible English with Swipe typing on warms the shared index without restarting
 
 #### Scenario: Offline typing
 - **WHEN** the device has no network connection
