@@ -596,8 +596,8 @@ fn sthiti_typed_with_its_h_moved() {
     let words = [("stithi", "स्थिति"), ("paristithi", "परिस्थिति"), ("stithima", "स्थितिमा"), ("paristithima", "परिस्थितिमा"), ("stithiko", "स्थितिको"), ("paristithile", "परिस्थितिले")];
     first(&words);
     // The spelling as typed stays a choice.
-    assert!(core::candidates("stithi").iter().any(|c| c == "स्तिथि"));
-    assert!(core::candidates("paristithi").iter().any(|c| c == "परिस्तिथि"));
+    assert_eq!(core::candidates("stithi")[1], "स्तिथि");
+    assert_eq!(core::candidates("paristithi")[1], "परिस्तिथि");
     for mode in [0, 2] {
         for (typed, wanted) in words {
             let session = core::Session { roman: typed.into(), mode, ..Default::default() };
@@ -610,4 +610,6 @@ fn sthiti_typed_with_its_h_moved() {
     }
     // The usual spelling is as before.
     first(&[("sthiti", "स्थिति"), ("paristhiti", "परिस्थिति"), ("sthitima", "स्थितिमा"), ("paristhitima", "परिस्थितिमा"), ("sthitiko", "स्थितिको")]);
+    // तिथि and थिति are words of their own, one moved h apart.
+    first(&[("tithi", "तिथि"), ("thiti", "थिति")]);
 }
