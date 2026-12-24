@@ -59,7 +59,7 @@ fn one_d_may_stand_for_two() {
 fn words_that_only_end_like_present_verbs_are_left_alone() {
     for (typed, expected) in [
         ("khada", "खडा"),
-        ("ladai", "लडाई"),
+        ("ladai", "लडाइँ"),
         ("pudina", "पुदिना"),
         ("madina", "मदिना"),
         ("karauda", "करोड"),

@@ -408,3 +408,86 @@ fn udhyog_uses_the_unaspirated_conjunct() {
         assert!(candidates.iter().any(|c| c == "Udhyog"));
     }
 }
+
+#[test]
+fn the_nasal_mark_follows_nepali_spelling() {
+    first(&[
+        // A native word's nasal vowel takes चन्द्रविन्दु, also above a vowel sign.
+        ("egharaun", "एघारौँ"),
+        ("sataun", "सातौँ"),
+        ("aathaun", "आठौँ"),
+        ("lakhaun", "लाखौँ"),
+        ("pahenlo", "पहेँलो"),
+        ("bhainsi", "भैँसी"),
+        ("bagaincha", "बगैँचा"),
+        ("dasainko", "दसैँको"),
+        // शिरविन्दु in words from Sanskrit.
+        ("sanskritik", "सांस्कृतिक"),
+        ("sansar", "संसार"),
+        ("sanrakshan", "संरक्षण"),
+        ("singh", "सिंह"),
+        ("swayam", "स्वयं"),
+        ("ewam", "एवं"),
+        // Written with the dot by choice.
+        ("tapai", "तपाईं"),
+        ("tapaiko", "तपाईंको"),
+        ("kathmandu", "काठमाडौं"),
+    ]);
+}
+
+#[test]
+fn a_nasal_word_is_not_hidden_by_a_rare_one() {
+    first(&[
+        ("jahan", "जहाँ"),
+        ("uhan", "उहाँ"),
+        ("nayan", "नयाँ"),
+        ("akha", "आँखा"),
+        ("ankhama", "आँखामा"),
+        ("akada", "आँकडा"),
+        ("dant", "दाँत"),
+        ("bandar", "बाँदर"),
+        ("chandi", "चाँदी"),
+        ("bhando", "भाँडो"),
+        ("saap", "साँप"),
+        ("dasain", "दसैँ"),
+        ("andhyaro", "अँध्यारो"),
+        ("aphusangai", "आफूसँगै"),
+        ("bhui", "भुइँ"),
+        ("ladai", "लडाइँ"),
+    ]);
+    for (typed, kept) in [("jahan", "जहान"), ("nayan", "नयन"), ("chandi", "चण्डी"), ("ladai", "लडाई"), ("saap", "साप")] {
+        let all = core::candidates(typed);
+        assert!(all[..4].iter().any(|c| c == kept), "{typed} keeps {kept}: {all:?}");
+    }
+    // Words with न or without a mark keep it.
+    first(&[("bayan", "बयान"), ("khaye", "खाएँ"), ("bhanda", "भन्दा"), ("sathi", "साथी")]);
+}
+
+#[test]
+fn a_nasal_left_out_is_restored_from_the_stem() {
+    first(&[
+        // Verbs in -आउनु, the passive, and stems in a plain consonant.
+        ("pathauchhin", "पठाउँछिन्"),
+        ("pauthyo", "पाउँथ्यो"),
+        ("kamaucha", "कमाउँछ"),
+        ("bhanida", "भनिँदा"),
+        ("chahada", "चाहँदा"),
+        // Verbs with a nasal of their own.
+        ("hasnu", "हाँस्नु"),
+        ("hasaunu", "हँसाउनु"),
+        ("tasnu", "टाँस्नु"),
+        ("hidnu", "हिँड्नु"),
+        // The word before an ending.
+        ("thaudekhi", "ठाउँदेखि"),
+        ("gaubhari", "गाउँभरि"),
+        // First person, with x for छ too.
+        ("herau", "हेरौँ"),
+        ("garxaun", "गर्छौँ"),
+        ("hunchaun", "हुन्छौँ"),
+    ]);
+    // Other words that begin or end like these are left alone.
+    first(&[("hospital", "हस्पिटल"), ("hastalekhan", "हस्तलेखन"), ("hasilo", "हसिलो"), ("garchhau", "गर्छौ"), ("thie", "थिए"), ("bhanda", "भन्दा")]);
+    first(&[("sidaa", "सिदा"), ("asuka", "असुका"), ("bensima", "बेँसीमा"), ("chandikaa", "चण्डिका"), ("paanchaundekhi", "पाँचौँदेखि"), ("adkauchhaun", "अड्काउँछौँ")]);
+    // After -इ, दिन is the verb दिनु and takes no nasal.
+    first(&[("pathaidina", "पठाइदिन"), ("dekhaidina", "देखाइदिन"), ("lyaidina", "ल्याइदिन"), ("bandina", "बन्दिन")]);
+}

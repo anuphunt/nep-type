@@ -137,6 +137,9 @@ pub fn held_out(_word: &str) -> bool {
 #[derive(Deserialize)]
 struct CommonPreferences {
     spellings: HashMap<String, Vec<String>>,
+    /// Spellings of word forms, which decide what is typed but are not everyday words that
+    /// completions put forward.
+    forms: HashMap<String, Vec<String>>,
 }
 #[derive(Deserialize)]
 struct Meta {
@@ -150,6 +153,8 @@ pub struct Dictionaries {
     reviewed: Vec<String>,
     /// The reviewed everyday words (common-spelling-preferences.json), sorted.
     everyday: Vec<String>,
+    /// The Roman spellings that common-spelling-preferences.json sets.
+    settled: HashSet<String>,
     english: &'static [u8],
     pool: &'static [u8],
     aliases: &'static [u8],
@@ -196,6 +201,8 @@ impl Dictionaries {
             let mut everyday: Vec<String> = preferences.spellings.values().flatten().filter(|w| !non_nepali(w)).cloned().collect();
             everyday.sort();
             everyday.dedup();
+            let settled = preferences.forms.keys().chain(preferences.spellings.keys()).cloned().collect();
+            meta.lexicon.extend(preferences.forms);
             meta.lexicon.extend(preferences.spellings);
             // NepType works only with Nepali: drop Hindi spellings from every entry.
             for values in meta.lexicon.values_mut() {
@@ -208,6 +215,7 @@ impl Dictionaries {
             Self {
                 reviewed,
                 everyday,
+                settled,
                 lexicon: meta.lexicon,
                 common: meta.common,
                 english: part(),
@@ -297,6 +305,10 @@ impl Dictionaries {
     /// Whether any trusted word starts with `prefix`.
     pub fn trusted_starts(&self, prefix: &str) -> bool {
         Self::trusted_from(prefix.as_bytes()).is_some_and(|(w, _)| w.starts_with(prefix.as_bytes()))
+    }
+    /// Whether the word for `key` is set in common-spelling-preferences.json rather than generated.
+    pub fn settled(&self, key: &str) -> bool {
+        self.settled.contains(key)
     }
     /// Whether any everyday word starts with `prefix`.
     pub fn everyday_starts(&self, prefix: &str) -> bool {

@@ -795,7 +795,7 @@ sentences-3-general:53#4	1	1
 sentences-3-general:53#5	1	1
 sentences-3-general:53#6	1	1
 sentences-4-patterns:11#0	1	1
-sentences-4-patterns:11#1	t	t
+sentences-4-patterns:11#1	1	1
 sentences-4-patterns:11#2	1	1
 sentences-4-patterns:12#0	1	1
 sentences-4-patterns:12#1	1	1
@@ -822,7 +822,7 @@ sentences-4-patterns:17#2	1	1
 sentences-4-patterns:17#3	1	1
 sentences-4-patterns:18#0	1	1
 sentences-4-patterns:18#1	1	1
-sentences-4-patterns:18#2	t	t
+sentences-4-patterns:18#2	1	1
 sentences-4-patterns:18#3	1	1
 sentences-4-patterns:19#0	1	1
 sentences-4-patterns:19#1	1	1
@@ -990,7 +990,7 @@ sentences-5-final:11#4	1	1
 sentences-5-final:12#0	1	1
 sentences-5-final:12#1	1	1
 sentences-5-final:12#2	1	1
-sentences-5-final:12#3	0	0
+sentences-5-final:12#3	1	1
 sentences-5-final:13#0	1	1
 sentences-5-final:13#1	1	1
 sentences-5-final:14#0	1	1
@@ -1461,7 +1461,7 @@ sentences-7-retroflex:23#1	1	1
 sentences-7-retroflex:23#2	1	1
 sentences-7-retroflex:24#0	1	1
 sentences-7-retroflex:24#1	1	1
-sentences-7-retroflex:25#0	t	t
+sentences-7-retroflex:25#0	1	1
 sentences-7-retroflex:25#1	1	1
 sentences-7-retroflex:25#2	1	1
 sentences-7-retroflex:25#3	1	1
@@ -1681,7 +1681,7 @@ sentences-7-retroflex:88#0	1	1
 sentences-7-retroflex:88#1	1	1
 sentences-7-retroflex:89#0	1	1
 sentences-7-retroflex:89#1	1	1
-sentences-7-retroflex:89#2	t	1
+sentences-7-retroflex:89#2	1	1
 sentences-7-retroflex:90#0	1	1
 sentences-7-retroflex:90#1	1	1
 sentences-7-retroflex:90#2	1	1
@@ -2428,7 +2428,7 @@ sentences:54#5	1	1
 sentences:55#0	1	1
 sentences:55#1	1	1
 sentences:55#2	1	1
-sentences:55#3	0	0
+sentences:55#3	1	1
 sentences:56#0	1	1
 sentences:56#1	1	1
 sentences:56#2	1	1
