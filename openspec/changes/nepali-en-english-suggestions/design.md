@@ -23,9 +23,11 @@ Without a correction the composing bar is `Completions.page`: typed word, first 
 
 1. mode is 0 and there is no `correction`;
 2. the suggestion is of the existing `SameLetters` kind (the typed letters with an apostrophe, capitals or their usual long form: `it's`, `we'll`, `Monday`) and is in `suggestions`;
-3. `core::context` in mode 0 gives the typed word itself (ignoring letter case) as the preferred output for the last word of `before`, which is the judgement that already decides whether Nepali + EN writes `its` or `इट्स`.
+3. Nepali + EN's own first choice for the word is the typed word itself (ignoring letter case). The keyboards send that choice in a new optional request field, `written`: the first candidate of their engine `Session` for the letters being typed. The engine compares it with the typed word. A caller with no Session (tools, tests) leaves the field out, and the engine then reads the choice from `core::context` in mode 0 over the typed word and the four words before it on the line, the same number a Session keeps.
 
-Rule 3 means a word shown in Devanagari can never get the English slot. Rule 2 keeps the slot away from words both languages use: measured in a fresh field, `the`, `sun`, `ka`, `me`, `to`, `par`, `time`, `line`, `her`, `we`, `office` and `hello` all stay English under rule 3 but have no same-letters form, so their bar does not change. The check reads only the current line's last four words of `before`, so its cost does not grow with the field; it runs only when rule 1 and 2 already hold.
+Rule 3 means a word shown in Devanagari can never get the English slot. Rule 2 keeps the slot away from words both languages use: measured in a fresh field, `the`, `sun`, `ka`, `me`, `to`, `par`, `time`, `line`, `her`, `we`, `office` and `hello` all stay English under rule 3 but have no same-letters form, so their bar does not change. The keyboards' path is one string comparison. The fallback reads at most five words, so its cost does not grow with the field; it runs only when rule 1 and 2 already hold.
+
+`written` exists because the keyboards do not always send the Session's context as `before`: after punctuation, a caret move or reopening the keyboard the Session starts fresh while `before` is host text. Found in code review: after `hello,` the Session writes `london` as `लन्डन`, but a reading of `hello, london` kept it English and named `London`. With `written` the Session's own answer decides, so the slot can never sit beside a word the bar shows in Devanagari as its first choice.
 
 *Alternative considered:* offer every English suggestion for a word that stays English. Rejected in spec review: it replaces the Nepali third slot of `the` (`थे`), `sun` (`सुन`), `time` (`टाइम`) and many more with a prefix guess.
 
@@ -54,5 +56,5 @@ The Nepali + EN lookup runs only when Auto-correct English is on and the field a
 ## Risks / Trade-offs
 
 - A word with an English suggestion loses its best completion or second Nepali spelling from the first page → it is first on the next page and in All suggestions.
-- One more `core::context` call per key for the few words that have a same-letters form in Nepali + EN → bounded to four words; covered by the existing simulator key-time budget check.
+- The keyboards add one string to the lookup request; no extra engine work per key on that path.
 - Capital forms count as same letters, so `monday` offers `Monday` and `ok` offers `OK` → wanted, and never applied automatically.

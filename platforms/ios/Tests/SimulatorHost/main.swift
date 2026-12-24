@@ -1851,6 +1851,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
                 check("nepali_en_english_slot_" + typed, slots().last == offered && selectedSlot() == typed)
                 press("Space"); textIs("nepali_en_english_space_keeps_" + typed, typed + " ")
             }
+            // After punctuation the session starts fresh: the English slot follows the session's own
+            // first choice, never the host text before the word.
+            reset(); typeKeys("hello, "); write("london")
+            check("nepali_en_english_slot_follows_session_choice", keyboard.testHasComposition && (selectedSlot() == "london") == (find("Choose London") != nil))
             // Roman Nepali words, the setting off and a suggestions-off field keep today's bar.
             for typed in ["pani", "sita", "khaen", "hel", "the", "time", "office"] {
                 let guesses = expectedEnglish(typed, mode: .nepali)?.suggestions ?? []

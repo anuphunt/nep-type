@@ -2,7 +2,7 @@
 
 ### Requirement: Nepali + EN offers another way to write a word that stays English
 
-In Nepali + EN mode, when no correction is pending or was paged away, the bar SHALL add an English suggestion for the word being typed only from the list the engine names for that mode. The engine SHALL name a suggestion only when the lookup has no automatic correction, the suggestion is another way to write the typed letters (an apostrophe, capitals or the usual long form, such as `it's` for `its`), and the engine's own Nepali + EN choice for the word is the typed word in English letters. The rest of an unfinished word and near words MUST NOT be named. The decision MUST be made in the shared engine, not in the iPhone or Android code. The bar SHALL show the suggestion only when the looked-up word is exactly the Roman word being composed. A word the engine writes in Devanagari, and a word with no such other way to write it, MUST keep the bar it has today. Showing the suggestion MUST NOT change what Space, Return or punctuation write, on the first page or after turning the page. Tapping the suggestion SHALL write it with a space and offer the typed word as the one-tap restore choice. The suggestion SHALL NOT appear when Auto-correct English is off, in protected or suggestions-off fields, with a selection, with the caret inside the word, or in All Nepali mode.
+In Nepali + EN mode, when no correction is pending or was paged away, the bar SHALL add an English suggestion for the word being typed only from the list the engine names for that mode. The engine SHALL name a suggestion only when the lookup has no automatic correction, the suggestion is another way to write the typed letters (an apostrophe, capitals or the usual long form, such as `it's` for `its`), and Nepali + EN's own first choice for the word is the typed word in English letters. The iPhone and Android keyboards SHALL tell the engine that first choice from their composing session, so the engine judges it from the same context the bar shows. The rest of an unfinished word and near words MUST NOT be named. The decision MUST be made in the shared engine, not in the iPhone or Android code. The bar SHALL show the suggestion only when the looked-up word is exactly the Roman word being composed. A word the engine writes in Devanagari, and a word with no such other way to write it, MUST keep the bar it has today. Showing the suggestion MUST NOT change what Space, Return or punctuation write, on the first page or after turning the page. Tapping the suggestion SHALL write it with a space and offer the typed word as the one-tap restore choice. The suggestion SHALL NOT appear when Auto-correct English is off, in protected or suggestions-off fields, with a selection, with the caret inside the word, or in All Nepali mode.
 
 #### Scenario: its offers it's
 
@@ -48,6 +48,11 @@ In Nepali + EN mode, when no correction is pending or was paged away, the bar SH
 
 - **WHEN** the engine's `englishSuggestions` operation is asked about `its` in mode 0, and about `pani`, `the` and `teh` in mode 0 and `its` in modes 1 and 2
 - **THEN** the first answer has `nepaliEnglish` equal to `["it's"]` and the others have no `nepaliEnglish`
+
+#### Scenario: The session's own choice decides after punctuation
+
+- **WHEN** the person types `hello,` and then `london` in Nepali + EN mode, and the bar's first choice for `london` is the Devanagari word
+- **THEN** no `London` slot is shown; and when the engine is asked about `hello, london` in mode 0 it names `London` if told the session writes `london` and nothing if told the session writes `लन्डन`
 
 #### Scenario: A bracket typed before the word gives no English slot
 
