@@ -18,7 +18,7 @@
 
 ## 3. Checks
 
-- [ ] 3.1 Run the Android unit tests and build, the iPhone core tests, simulator host and build, and `bash scripts/verify-accuracy.sh`
+- [x] 3.1 Run the Android unit tests and build, the iPhone core tests, simulator host and build, and `bash scripts/verify-accuracy.sh`
 
 ## 4. Manual
 

@@ -3573,6 +3573,7 @@ private class NativeKeyButton: UIButton {
                 label.textAlignment = .right
                 label.isAccessibilityElement = false
                 label.accessibilityIdentifier = "key-corner-hint"
+                label.alpha = contentAlpha
                 addSubview(label)
                 hintLabel = label
             }
@@ -3582,6 +3583,10 @@ private class NativeKeyButton: UIButton {
         }
     }
     private var hintLabel: UILabel?
+    /// Fades what the key shows, for a Space cursor drag: its title, icon and corner hint together.
+    var contentAlpha: CGFloat = 1 {
+        didSet { titleLabel?.alpha = contentAlpha; imageView?.alpha = contentAlpha; hintLabel?.alpha = contentAlpha }
+    }
     override var isHighlighted: Bool {
         didSet { if oldValue != isHighlighted { backgroundColor = isHighlighted ? KeyboardColors.pressed : restingFill } }
     }
@@ -3949,7 +3954,7 @@ private final class KeyGridView: UIView {
             guard let self, let touch, self.active[touch] != nil, self.cursorTouch == nil else { return }
             self.cursorTouch = touch
             self.cursorDrag = CursorDrag(at: touch.location(in: self))
-            for key in self.rows.joined() { key.titleLabel?.alpha = 0.15; key.imageView?.alpha = 0.15 }
+            for key in self.rows.joined() { key.contentAlpha = 0.15 }
             self.onCursorStart()
         }
     }
@@ -3962,7 +3967,7 @@ private final class KeyGridView: UIView {
         cursorTimer = nil
         guard cursorTouch === touch else { return }
         cursorTouch = nil
-        for key in rows.joined() { key.titleLabel?.alpha = 1; key.imageView?.alpha = 1 }
+        for key in rows.joined() { key.contentAlpha = 1 }
         onCursorEnd()
     }
 
