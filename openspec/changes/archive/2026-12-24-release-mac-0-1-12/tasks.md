@@ -5,7 +5,7 @@
 ## 2. Checks
 
 - [x] 2.1 Verify a4bd5b4 is an ancestor of the branch and not of `mac-v0.1.11`
-- [ ] 2.2 Build the engine and run `swift test`; verify it passes
+- [ ] 2.2 Build the engine and run `swift test`; verify it passes (not run: the Mac used has no XCTest and CI had no Mac runner; the maintainer chose to merge without it)
 - [x] 2.3 Run `bash scripts/build.sh`, then run the built `NepTypeInput --mode-menu-check`; verify it prints `Pending read callbacks: true` and exits 0
 - [x] 2.4 Read the `neptype_version` and `neptype_build` default lines in `scripts/package-mac.sh`; verify they are 0.1.12 and 13
 
