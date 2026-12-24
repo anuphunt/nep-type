@@ -2407,6 +2407,28 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 set(&mut choices[i], value);
             }
         }
+        // "ta" is तँ (the low-respect you) when it opens a clause and the sentence confirms it:
+        // a verb ending in स् (ta kaha xas is तँ कहाँ छस्) or a postposition right after it
+        // (ta sanga). After another word it is the particle त (ma ta jadina), and it stays त
+        // when nothing confirms the pronoun (ta k garne).
+        for i in 0..words.len() {
+            if lower[i] != "ta" || words[i].literal {
+                continue;
+            }
+            let breaks = |j: usize, marks: &[u16]| text[words[j].end..words[j + 1].start].iter().any(|u| marks.contains(u));
+            let opens = i == 0 || breaks(i - 1, &[46, 63, 33, 10, 44, 0x964]) || before(i).is_some_and(|w| YOU_OPENERS.contains(&w));
+            let marked = after(i).is_some_and(|w| YOU_POSTPOSITIONS.contains(&w));
+            let verb = || {
+                (i + 1..words.len()).take_while(|j| !breaks(j - 1, &[46, 63, 33, 10, 0x964])).any(|j| {
+                    let w = choices[j].preferred.as_str();
+                    // गर्नुस् is said to तपाईं, and आओस् of someone else; होस् is also तँ होस्.
+                    !words[j].literal && w.chars().count() >= 2 && w.ends_with("स्") && !w.ends_with("नुस्") && (w == "होस्" || !(w.ends_with("ोस्") || w.ends_with("ओस्")))
+                })
+            };
+            if opens && (marked || verb()) {
+                set(&mut choices[i], "तँ");
+            }
+        }
         // "pani" is पनि (also) unless a neighbour says it means water.
         for i in 0..words.len() {
             if lower[i] == "pani" && !words[i].literal {
@@ -2627,6 +2649,10 @@ fn ends_like_verb(written: &str) -> bool {
 }
 /// Words that join two clauses: a verb before one ends its clause.
 const CLAUSE_JOINERS: [&str; 10] = ["ra", "ani", "tara", "ki", "ta", "tyasaile", "kinaki", "kinabhane", "tesaile", "tyaspachhi"];
+/// Words "ta" can follow and still open a clause as तँ: calls and joiners.
+const YOU_OPENERS: [&str; 9] = ["oi", "oe", "oye", "ae", "e", "ra", "ani", "tara", "ki"];
+/// Postpositions that follow तँ but never the particle त.
+const YOU_POSTPOSITIONS: [&str; 6] = ["lai", "sanga", "sang", "sita", "bhanda", "jasto"];
 /// Postpositions typed as separate words.
 const POSTPOSITIONS: [&str; 16] =
     ["lai", "sanga", "sang", "sangai", "sita", "ko", "ka", "ki", "bata", "tira", "dekhi", "bare", "barema", "samma", "bhanda", "jasto"];
