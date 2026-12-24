@@ -382,6 +382,11 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("comma_after_paged_choice_keeps_the_sentence", picked + ", office। ")
             clear("३"); dot(); textIs("full_stop_after_nepali_digit", "३.")
             clear("ok "); dot(); textIs("full_stop_after_english_space", "ok .")
+            keyboard.testReloadLearned(forget: true)
+            func learnedTable() -> String? { UserDefaults.standard.string(forKey: KeyboardViewController.learnedKey) }
+            clear(); write("ghar"); press("Choose ghar"); check("roman_tap_with_nothing_learned_stores_nothing", learnedTable() == nil)
+            for _ in 0..<2 { clear(); write("ghar"); press("Choose " + ghar) }
+            check("taps_on_the_first_suggestion_store_nothing", learnedTable() == nil)
             var afnai = InputSession(); _ = afnai.append("afnai")
             let top = afnai.candidates[0], other = afnai.candidates.first { $0 != top && $0 != "afnai" }!
             clear(); write("afnai"); press("Choose " + top); clear()
@@ -393,7 +398,27 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             clear(); write("afnai"); press("Space"); textIs("second_choice_comes_first", other + " ")
             clear(); write("afnai"); press("Show all \(afnai.candidates.count) suggestions")
             if let b = keyboard.candidatePanel.flatMap({ find("Choose " + top, in: $0) }) { b.sendActions(for: .touchUpInside) }
-            clear(); write("afnai"); press("Space"); textIs("engine_choice_restores_first", top + " ")
+            clear(); write("afnai"); press("Space"); textIs("one_stray_choice_keeps_learned_first", other + " ")
+            clear(); write("afnai"); press("Show all \(afnai.candidates.count) suggestions")
+            if let b = keyboard.candidatePanel.flatMap({ find("Choose " + top, in: $0) }) { b.sendActions(for: .touchUpInside) }
+            clear(); write("afnai"); press("Space"); textIs("repeated_engine_choice_restores_first", top + " ")
+            // A learned Nepali word for an English spelling gives way to the Roman word again.
+            keyboard.testReloadLearned(forget: true)
+            for _ in 0..<2 { clear(); write("bus"); press("Choose बस") }
+            clear(); write("bus"); press("Space"); textIs("learned_word_for_english_spelling_comes_first", "बस ")
+            for _ in 0..<2 { clear(); write("bus"); press("Choose bus") }
+            clear(); write("bus"); press("Space"); textIs("roman_taps_bring_the_typed_word_back", "bus ")
+            // Spellings saved by an earlier version keep their place.
+            keyboard.testReloadLearned(forget: true)
+            UserDefaults.standard.set(["afnai": other], forKey: KeyboardViewController.spellingsKey)
+            UserDefaults.standard.set(["ghar": "घार"], forKey: KeyboardViewController.pendingSpellingsKey)
+            keyboard.testReloadLearned()
+            clear(); write("afnai"); press("Space"); textIs("earlier_saved_spelling_comes_first", other + " ")
+            clear(); write("ghar"); press("Space"); textIs("earlier_pending_spelling_still_waits", ghar + " ")
+            check("earlier_spellings_moved_to_the_table", learnedTable()?.contains("afnai") == true && learnedTable()?.contains("ghar") == true
+                  && UserDefaults.standard.object(forKey: KeyboardViewController.spellingsKey) == nil
+                  && UserDefaults.standard.object(forKey: KeyboardViewController.pendingSpellingsKey) == nil)
+            keyboard.testReloadLearned(forget: true)
             clear()
             if wasSymbols { press("Numbers and symbols") }
         }
@@ -566,8 +591,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             func completion() -> UIButton? { descendants(predictionRow).compactMap { $0 as? UIButton }.first { !$0.isHidden && $0.accessibilityLabel?.hasPrefix("Complete as ") == true } }
             func offered(_ letters: String) -> [String] { Transliterator().completions(for: letters, language: .nepali) }
             func bar() -> [String] { descendants(predictionRow).compactMap { $0 as? UIButton }.filter { !$0.isHidden && ["Choose ", "Complete as "].contains(where: ($0.accessibilityLabel ?? "").hasPrefix) }.compactMap(\.currentTitle) }
-            let spellingKeys = [KeyboardViewController.spellingsKey, KeyboardViewController.pendingSpellingsKey]
-            func savedSpellings() -> [NSDictionary] { spellingKeys.map { (UserDefaults.standard.dictionary(forKey: $0) ?? [:]) as NSDictionary } }
+            func savedSpellings() -> String? { UserDefaults.standard.string(forKey: KeyboardViewController.learnedKey) }
             let savedBefore = savedSpellings()
             func selectedButton() -> UIButton? {
                 descendants(predictionRow).compactMap { $0 as? UIButton }.first { !$0.isHidden && $0.accessibilityTraits.contains(.selected) }

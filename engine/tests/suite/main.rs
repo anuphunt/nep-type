@@ -14,6 +14,7 @@ mod full_stop;
 mod future_verbs;
 mod gayera;
 mod inner_capitals;
+mod learned_choices;
 mod mixed_choice;
 mod mixed_english;
 mod mixed_names;

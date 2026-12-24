@@ -112,6 +112,12 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardDays: KeyboardDays?
     func testChangePage(by offset: Int) { changeCandidatePage(by: offset) }
     func testMoveCursor(_ direction: Int) { moveCursor(direction) }
+    /// Reads the learned words again, as when the keyboard starts; `forget` clears them first.
+    func testReloadLearned(forget: Bool = false) {
+        if forget { learned.reset() }
+        learned = LearnedChoices(key: Self.learnedKey, savedKey: Self.spellingsKey, pendingKey: Self.pendingSpellingsKey)
+        InputSession.learned = learned.preferences
+    }
     func testReset() {
         forgetComposition()
         correctionRestore = nil
@@ -234,13 +240,10 @@ final class KeyboardViewController: UIInputViewController {
     private var cursorStepper: Timer?
     /// Roman typed for words committed this session. Memory only, never stored.
     private var typedRoman: [String: String] = [:]
-    /// Spellings chosen twice over the engine's first choice; they then come first.
-    /// (Version 2: before, one tap was enough, so a single mistaken tap stuck.)
-    private lazy var savedSpellings: [String: String] =
-        UserDefaults.standard.dictionary(forKey: Self.spellingsKey) as? [String: String] ?? [:]
-    /// Spellings chosen once, waiting for a second choice.
-    private lazy var pendingSpellings: [String: String] =
-        UserDefaults.standard.dictionary(forKey: Self.pendingSpellingsKey) as? [String: String] ?? [:]
+    /// Learned word choices. The engine owns the rule and the order; this only stores
+    /// its table on the phone. The two older keys are imported once, then removed.
+    private lazy var learned = LearnedChoices(key: Self.learnedKey, savedKey: Self.spellingsKey, pendingKey: Self.pendingSpellingsKey)
+    static let learnedKey = "neptype.keyboard.learned.v1"
     static let spellingsKey = "neptype.keyboard.spellings.v2"
     static let pendingSpellingsKey = "neptype.keyboard.spellings.pending"
     /// Nepali + EN or All Nepali, kept until the person picks the other one.
@@ -746,6 +749,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         // Load dictionary metadata before the first key rather than during it.
+        InputSession.learned = learned.preferences
         DispatchQueue.global(qos: .userInitiated).async { var warm = InputSession(); _ = warm.append("namaste") }
         // Build everything first. Asking UIKit for the host's traits or sizing
         // can lay out this view or deliver a host change before this returns.
@@ -1693,13 +1697,8 @@ final class KeyboardViewController: UIInputViewController {
         completionLookup = nil
         completionRequest += 1
         guard session.isComposing else { orderedCandidates = []; joinedWord = nil; return }
-        var values = Array(session.candidates.prefix(30))
-        // A Nepali word taken up again keeps its own spelling first.
-        if !session.continuesNepali, session.composingText == session.roman, let saved = savedSpellings[session.roman.lowercased()], let index = session.candidates.firstIndex(of: saved) {
-            values.removeAll { $0 == saved }
-            values.insert(session.candidates[index], at: 0)
-        }
-        orderedCandidates = values
+        // The engine already puts a learned word first.
+        orderedCandidates = Array(session.candidates.prefix(30))
         addJoinedWord()
         requestCompletions()
     }
@@ -2001,10 +2000,12 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard !literalField, session.isComposing, ([session.roman] + alternatives).contains(value) else { updateKeyboard(); return }
         if let joined = joinedWord, joined.value == value { joinWords(joined.after, as: value); return }
-        if value != session.roman, value != session.composingText, !session.continuesNepali { remember(session.roman, value: value) }
+        // A tap on the suggestion already shown first chose nothing new: it counts as a use.
+        let roman = session.roman, learns = !session.continuesNepali, shownFirst = orderedCandidates.first
         let space = textFollowsWord ? "" : " "
         if value == session.roman { correctionDismissed = true }
         commit(value, adding: space, keepContext: true)
+        if learns { remember(roman, value: value, picked: value != shownFirst) }
         automaticSpace = !space.isEmpty
         lastSpaceTap = 0
         shift = shift == .locked ? .locked : .automatic
@@ -2550,26 +2551,13 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
 
-    private func remember(_ roman: String, value: String) {
-        guard roman.range(of: "^[A-Za-z]{1,64}$", options: .regularExpression) != nil,
-              let first = session.candidates.first else { return }
-        let key = roman.lowercased()
-        if value == first {
-            let saved = savedSpellings.removeValue(forKey: key), pending = pendingSpellings.removeValue(forKey: key)
-            guard saved != nil || pending != nil else { return }
-        } else if savedSpellings[key] == value {
-            pendingSpellings.removeValue(forKey: key)
-        } else if pendingSpellings[key] == value {
-            // Chosen a second time: now it comes first.
-            pendingSpellings.removeValue(forKey: key)
-            if savedSpellings.count >= 256, savedSpellings[key] == nil, let oldest = savedSpellings.keys.min() { savedSpellings.removeValue(forKey: oldest) }
-            savedSpellings[key] = value
-        } else {
-            if pendingSpellings.count >= 256, let oldest = pendingSpellings.keys.min() { pendingSpellings.removeValue(forKey: oldest) }
-            pendingSpellings[key] = value
-        }
-        UserDefaults.standard.set(savedSpellings, forKey: Self.spellingsKey)
-        UserDefaults.standard.set(pendingSpellings, forKey: Self.pendingSpellingsKey)
+    /// Reports a tap on a suggestion to the engine's learning. `picked` is false when the
+    /// first suggestion was written without a tap.
+    private func remember(_ roman: String, value: String, picked: Bool = true) {
+        guard LearnedChoices.mayLearn(literal: literalField, secure: textDocumentProxy.isSecureTextEntry == true) else { return }
+        if picked { learned.pick(roman, value: value, language: session.language, keyboard: true) }
+        else { learned.use(roman, value: value, language: session.language) }
+        InputSession.learned = learned.preferences
     }
 
     // MARK: - Editing the host
@@ -2618,8 +2606,11 @@ final class KeyboardViewController: UIInputViewController {
         confirmOwnership()
         // A word typed elsewhere must never be written into a protected field.
         if literalField { forgetComposition() }
-        if session.isComposing { commit(acceptedText, adding: boundary, keepContext: keepContext) }
-        else if !boundary.isEmpty {
+        if session.isComposing {
+            let roman = session.roman, written = acceptedText, first = candidatePage == 0 && !session.continuesNepali
+            commit(written, adding: boundary, keepContext: keepContext)
+            if first { remember(roman, value: written, picked: false) }
+        } else if !boundary.isEmpty {
             appendTrackedLine(boundary)
             edit { editor.insertText(boundary) }
         }

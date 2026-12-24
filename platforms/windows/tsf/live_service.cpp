@@ -7,6 +7,7 @@
 #include "candidate_lookups.h"
 #include "input_mode.h"
 #include "nepali_digits.h"
+#include "learned_store.h"
 #include <array>
 #include <atomic>
 #include <functional>
@@ -185,6 +186,7 @@ public:
             // beside it; both map the one neptype.pack in this folder.
             auto path = std::filesystem::path(module_path()).parent_path() / (sizeof(void*) == 4 ? L"NepTypeEngine32.dll" : L"NepTypeEngine.dll");
             engine_ = std::make_shared<Engine>(path.u8string(), "");
+            learned_ = std::make_unique<LearnedStore<Engine>>(*engine_, load_learned_choices, save_learned_choices);
             // Without it, numbers stay 0-9 unless the person turned Nepali digits on.
             try { digit_defaults_ = std::make_unique<NepaliDigitsDefaults>(path.u8string()); } catch (...) {}
             activation_trace("engine",S_OK,client);
@@ -196,19 +198,20 @@ public:
             if (FAILED(hr)) return hr;
             hr = source_->AdviseSink(IID_ITfThreadMgrEventSink, static_cast<ITfThreadMgrEventSink*>(this), &sink_cookie_);
             activation_trace("advise-thread-events",hr,client);
-            if (FAILED(hr)) { source_.reset(); keys_.reset(); engine_.reset(); return hr; }
+            if (FAILED(hr)) { source_.reset(); keys_.reset(); learned_.reset(); engine_.reset(); return hr; }
             hr = keys_->AdviseKeyEventSink(client, static_cast<ITfKeyEventSink*>(this), TRUE);
             activation_trace("advise-keys",hr,client);
-            if (FAILED(hr)) { source_->UnadviseSink(sink_cookie_); sink_cookie_ = TF_INVALID_COOKIE; source_.reset(); keys_.reset(); engine_.reset(); return hr; }
+            if (FAILED(hr)) { source_->UnadviseSink(sink_cookie_); sink_cookie_ = TF_INVALID_COOKIE; source_.reset(); keys_.reset(); learned_.reset(); engine_.reset(); return hr; }
             thread_ = ComPtr<ITfThreadMgr>(thread); client_ = client; active_ = true;
             // English if it was left on in this app (while it runs, or saved when the person asked);
             // otherwise the Nepali mode chosen for every app.
             if (!app_english && remember_apps() && load_english_apps().english(this_app_digest())) app_english = true;
             mode_ = app_english ? kEnglish : load_mode();
             load_digits();
+            load_learned();
             open_notify();
             return S_OK;
-        } catch (...) { activation_trace("exception",E_FAIL,client); engine_.reset(); return E_FAIL; }
+        } catch (...) { activation_trace("exception",E_FAIL,client); learned_.reset(); engine_.reset(); return E_FAIL; }
     }
     HRESULT STDMETHODCALLTYPE Deactivate() override {
         active_ = false; window_.hide();
@@ -226,7 +229,7 @@ public:
             if (FAILED(hr)) return hr;
             sink_cookie_ = TF_INVALID_COOKIE;
         }
-        source_.reset(); thread_.reset(); engine_.reset(); digit_defaults_.reset(); client_ = TF_CLIENTID_NULL;
+        source_.reset(); thread_.reset(); learned_.reset(); engine_.reset(); digit_defaults_.reset(); client_ = TF_CLIENTID_NULL;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnSetFocus(BOOL focused) override {
@@ -238,7 +241,8 @@ public:
         leave();
         // English may have been turned on or off in another window of this app, and
         // Nepali + EN or All Nepali changed in another app: pick both up here.
-        if (active_) { mode_ = app_english ? kEnglish : load_mode(); load_digits(); }
+        // A word may have been learned in another app since: read the table again too.
+        if (active_) { mode_ = app_english ? kEnglish : load_mode(); load_digits(); load_learned(); }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnPushContext(ITfContext*) override { leave(); return S_OK; }
@@ -367,7 +371,13 @@ public:
                 // Space is not added again when a corrected word already has text after it.
                 bool spaced = false, picked = false;
                 bool ends_pick = false; // a full stop follows the picked word
+                // For learning: the choice written, the one Space writes by default, and
+                // whether this is a word from the text taken up again, which teaches nothing.
+                std::optional<std::size_t> written;
+                const auto usual = state->policy.usual();
+                const bool continued = tail > 0 || state->policy.correcting();
                 const auto choose = [&](std::size_t index, bool space, bool passes) {
+                    written = index;
                     joined = state->policy.joins(index);
                     const bool add = space && !((tail > 0 || joined) && state->text_follows);
                     spaced = add;
@@ -409,7 +419,7 @@ public:
                     window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
                     consumed = true; return S_OK;
                 } else if (composing && !value.shortcut() && key == VK_ESCAPE) {
-                    intent = state->policy.commit(false, false, true);
+                    intent = state->policy.commit(false, false, true); written = 0;
                 } else if (composing && !value.shortcut() && key == VK_BACK && roman.size() > tail) {
                     state->policy.before_key(0);
                     intent = composition.backspace();
@@ -467,7 +477,10 @@ public:
                     state->disabled = true; state->host.finish(cookie); window_.hide(); return E_FAIL;
                 }
                 consumed = !forward;
-                if (intent.kind == Kind::Commit && !joined) remember(roman, chosen);
+                if (intent.kind == Kind::Commit && !joined) {
+                    remember(roman, chosen);
+                    if (written && !continued) learn(roman, chosen, *written != usual);
+                }
                 if (intent.kind == Kind::Commit || state->adapter.composition().original().empty()) {
                     state->host.finish(cookie); state->reset(); window_.hide();
                     if (ends_pick) {
@@ -752,6 +765,33 @@ private:
         if (!word.empty() && word.back() == u' ') word.pop_back();
         if (typed_roman_.size() < 400 && word != roman) typed_roman_[word] = roman;
     }
+    // Counts the word written for `roman` in the engine's learning: `chosen` when the person
+    // picked it, not when Space wrote the first suggestion. No word is composed in a password
+    // or other protected field, so none is ever counted from one.
+    void learn(const std::u16string& roman, std::u16string word, bool chosen) {
+        if (!learned_ || !engine_ || mode_ == kEnglish) return;
+        if (!word.empty() && word.back() == u' ') word.pop_back();
+        try {
+            const auto before = learned_->preferences();
+            const auto typed = keyboard_utf8(roman), value = keyboard_utf8(word);
+            if (chosen) learned_->pick(typed, value, mode_, true);
+            else learned_->use(typed, value, mode_);
+            if (learned_->preferences() != before) {
+                // Not in the middle of a lookup's several calls.
+                std::lock_guard<std::mutex> lock(*engine_gate_);
+                engine_->set_preferences(learned_->preferences());
+            }
+        } catch (...) {}
+    }
+    // The table is one for every app: read it again and give the engine its first words.
+    void load_learned() {
+        if (!learned_ || !engine_) return;
+        try {
+            const auto& preferences = learned_->reload();
+            std::lock_guard<std::mutex> lock(*engine_gate_);
+            engine_->set_preferences(preferences);
+        } catch (...) {}
+    }
     void cleanup(const std::shared_ptr<State>& state) {
         if (!state->host.active()) return;
         auto* edit = new(std::nothrow) Edit([state](TfEditCookie cookie) {
@@ -788,6 +828,8 @@ private:
     bool active_ = false;
     int mode_ = 0;
     std::shared_ptr<Engine> engine_;
+    // Learned word choices, stored for every app of this Windows user. Holds engine_.
+    std::unique_ptr<LearnedStore<Engine>> learned_;
     std::shared_ptr<std::mutex> engine_gate_ = std::make_shared<std::mutex>();
     std::unique_ptr<CandidateLookups> lookups_;
     HWND notify_ = nullptr;

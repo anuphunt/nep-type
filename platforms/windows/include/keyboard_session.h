@@ -166,6 +166,10 @@ public:
         if (count) selected_ = (selected_ + count + direction) % count;
     }
     std::size_t selected() const { return selected_; }
+    // The choice Space writes when the person picks nothing.
+    std::size_t usual() const { return default_; }
+    // Whether the word is one already in the text, taken up again.
+    bool correcting() const { return corrected_.has_value(); }
 private:
     CandidateAdapter& adapter_;
     Convert convert_;

@@ -36,29 +36,35 @@ class LocalExperience {
     }
 public:
     std::string source; int mode=0;bool guide_seen=false;
-    std::map<std::string,std::string> spellings;
     explicit LocalExperience(std::filesystem::path root):root_(std::move(root)) {
         if(!root_.empty()&&!root_.is_absolute())root_.clear();
         source=read("draft.txt",1048576);mode=read("mode",8)=="2"?2:0;
         guide_seen=read("guide",8)=="1";
-        auto words=read("spellings.tsv",524288);size_t start=0;
-        while(start<words.size()&&spellings.size()<256){auto end=words.find('\n',start);if(end==std::string::npos)end=words.size();auto row=words.substr(start,end-start);auto tab=row.find('\t');if(tab!=std::string::npos)save_word(row.substr(0,tab),row.substr(tab+1),{"",row.substr(tab+1)});start=end+1;}
     }
-    void save_word(std::string key,const std::string& value,const std::vector<std::string>& offered) {
-        if(key.empty()||key.size()>64||value.size()>1024||value.find_first_of("\t\r\n")!=std::string::npos||value.find('\0')!=std::string::npos)return;
-        for(auto& c:key){if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')))return;c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));}
-        bool valid=false;for(const auto& item:offered)valid|=item==value;if(!valid)return;
-        auto existing=spellings.find(key);
-        if(offered.front()==value&&(existing==spellings.end()||existing->second!=value)){spellings.erase(key);return;}
-        if(spellings.size()>=256&&!spellings.count(key))spellings.erase(spellings.begin());spellings[key]=value;
+    /* The learned word choices: the engine's table text, kept beside the draft. The engine
+       owns the rule; these two only read and store what it returns. */
+    std::string learned() const { return read("learned.json",524288); }
+    bool store_learned(const std::string& table) { return write("learned.json",table); }
+    /* Spellings an earlier version saved in spellings.tsv, as a JSON object of Roman spelling
+       to word for the engine to take over. Empty when there are none. */
+    std::string earlier_spellings() const {
+        auto words=read("spellings.tsv",524288);std::map<std::string,std::string> saved;size_t start=0;
+        while(start<words.size()&&saved.size()<256){
+            auto end=words.find('\n',start);if(end==std::string::npos)end=words.size();
+            auto row=words.substr(start,end-start);start=end+1;auto tab=row.find('\t');if(tab==std::string::npos)continue;
+            auto key=row.substr(0,tab),value=row.substr(tab+1);
+            if(key.empty()||key.size()>64||value.empty()||value.size()>1024||value.find_first_of("\t\r")!=std::string::npos||value.find('\0')!=std::string::npos)continue;
+            bool letters=true;for(auto& c:key){if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')))letters=false;c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));}
+            if(letters)saved[key]=value;
+        }
+        if(saved.empty())return {};
+        std::string result="{";for(const auto& pair:saved){if(result.size()>1)result+=',';result+='"'+escaped(pair.first)+"\":\""+escaped(pair.second)+'"';}return result+'}';
     }
-    std::string preferences() const {
-        std::string result="{";for(const auto& pair:spellings){if(result.size()>1)result+=',';result+='"'+escaped(pair.first)+"\":\""+escaped(pair.second)+'"';}return result+'}';
-    }
+    /* Call once the engine's table holds them. */
+    void forget_earlier_spellings() { if(root_.empty())return; std::error_code ec; std::filesystem::remove(root_/"spellings.tsv",ec); }
     bool save() {
         if(source.size()>1048576)return false;
-        std::string words;for(const auto& pair:spellings)words+=pair.first+'\t'+pair.second+'\n';
-        return write("draft.txt",source)&&write("mode",std::to_string(mode))&&write("spellings.tsv",words)&&write("guide",guide_seen?"1":"0");
+        return write("draft.txt",source)&&write("mode",std::to_string(mode))&&write("guide",guide_seen?"1":"0");
     }
 };
 }
