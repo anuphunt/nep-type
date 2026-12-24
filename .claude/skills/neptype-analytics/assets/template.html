@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NepType analytics</title>
+<meta name="claude:search" content="A dark product analytics dashboard for the NepType Nepali keyboard: iPhone installs, keyboard activation, typing reach, Mac and Windows downloads, App Store ratings, setup funnel by app version, activation by install day, acquisition sources, problems, app return, benchmark accuracy and methodology.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a product console that states facts with their n. No targets it can't defend.
+   LAYOUT: top bar, one factual headline, KPI strip, installs chart + activation table,
+   funnel + problems, then reach, sources, desktop, app opens + return, quality and method. */
+:root{color-scheme:dark;--bg:#08080a;--card:#121216;--card2:#17171c;--line:#24242b;--ink:#f2f2f4;--muted:#8b8b95;--dim:#55555e;
+--ios:#3d8ff0;--mac:#ee6a2a;--windows:#12b892;--web:#e0a10b;--android:#e5508f;--good:#22c55e;--bad:#ef4444}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#16203a 0,transparent 60%),var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;min-height:100vh}
+.wrap{max-width:1280px;margin:0 auto;padding:20px max(3vw,14px) 60px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:18px}
+.logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(145deg,#fff,#c9c9d1);color:#0a0a0c;display:grid;place-items:center;font:700 20px 'Noto Sans Devanagari',sans-serif;flex:none}
+.brand b{display:block;font-size:17px}.brand span{font-size:12px;color:var(--muted)}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px}
+.pills button{font:inherit;font-size:13px;font-weight:500;color:var(--muted);background:none;border:0;border-radius:999px;padding:0 14px;min-height:36px;cursor:pointer}
+.pills button[aria-pressed=true]{background:#26262e;color:var(--ink)}
+.dates{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--muted)}
+.dates input{font:inherit;font-size:16px;background:none;border:0;color:var(--ink);color-scheme:dark;min-height:34px;width:9.2em}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ios);outline-offset:2px}
+h1{font-size:clamp(24px,3.4vw,38px);line-height:1.12;letter-spacing:-.02em;margin:6px 0 4px;text-wrap:balance;font-weight:700}
+.day{color:var(--muted);margin:0 0 18px;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.kpi{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:20px;padding:16px 18px 12px;display:flex;flex-direction:column;gap:2px}
+.kpi h2{font-size:13px;font-weight:500;color:var(--muted);margin:0}
+.kpi .n{font-size:32px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.kpi .s{font-size:12px;color:var(--muted)}
+.kpi svg{width:100%;height:34px;margin-top:6px;overflow:visible}
+.delta{font-size:12px;font-weight:600;margin-left:6px}.delta.up{color:var(--good)}.delta.down{color:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.card{grid-column:span 12;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:20px;padding:18px 20px;position:relative}
+.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}
+.card h2{font-size:15px;font-weight:600;margin:0 0 12px}
+.card h3{font-size:13px;font-weight:600;color:var(--muted);margin:16px 0 8px}
+.big{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.sub{font-size:12px;color:var(--muted)}
+.fig{position:relative;height:250px}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:#f4f4f6;color:#0a0a0c;font-size:12px;padding:7px 10px;border-radius:10px;white-space:nowrap;display:none;z-index:4;box-shadow:0 8px 24px #0008}
+.tip b{font-size:13px}
+.keys{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-bottom:8px}
+.keys span{display:flex;align-items:center;gap:6px}.dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.rows{display:grid;gap:12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-items:center;font-size:13px}.row .track{grid-column:1/-1;grid-row:2}
+.track{height:10px;background:#1f1f26;border-radius:999px;overflow:hidden}
+.track i{display:block;height:100%;border-radius:999px}
+.row .v{text-align:right;white-space:nowrap;color:var(--muted)}.row .v b{color:var(--ink);font-weight:600}
+.step{font-size:11px;color:var(--muted);margin-left:6px}
+.alerts{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.alerts li{display:flex;gap:10px;align-items:flex-start;font-size:13px;background:#0e0e12;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.alerts li::before{content:"";width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none;background:var(--bad)}
+.alerts li.ok::before{background:var(--good)}
+.alerts .st{font-size:11px;font-weight:600;color:#ff8a8a}.alerts li.ok .st{color:#6ee7a0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:500}
+td.today{color:var(--muted)}
+.scroll{overflow-x:auto}
+.na{color:var(--dim)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:0;padding:0;list-style:none}
+.facts li{background:#0e0e12;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:13px}
+.facts b{display:block;font-size:20px}
+.method{font-size:12px;color:var(--muted);margin:14px 0 0;display:grid;gap:4px}
+.method p{margin:0}
+.rev{display:grid;gap:10px;margin:0;padding:0;list-style:none}.rev li{background:#0e0e12;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:13px}.rev .stars{color:#f5c542;letter-spacing:1px}.rev b{display:block;margin:2px 0}
+.stack{display:flex;height:12px;border-radius:999px;overflow:hidden;gap:2px;margin:12px 0}
+.stack i{display:block;height:100%}
+footer{color:var(--dim);font-size:12px;margin-top:22px}
+.public [data-private]{display:none!important}
+.public .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1000px){.kpis,.public .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.c4,.c5,.c6,.c7,.c8{grid-column:span 12}}
+@media(max-width:600px){.kpis,.public .kpis{grid-template-columns:1fr}.pills{margin-left:0}.kpi .n{font-size:28px}.card{padding:16px}}
+#findings{grid-template-columns:repeat(3,minmax(0,1fr))}#cohort-body{max-height:290px;overflow-y:auto}#cohort-body th{position:sticky;top:0;background:#16161b}@media(max-width:1000px){#findings{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top">
+  <div class="logo" aria-hidden="true">ने</div>
+  <div class="brand"><b>NepType</b><span id="updated"></span></div>
+  <div class="pills" role="group" aria-label="Date range">
+    <button data-range="all" aria-pressed="true">All time</button><button data-range="7">7 days</button><button data-range="30">30 days</button><button data-range="90">90 days</button>
+  </div>
+  <div class="dates"><label for="from">From</label><input type="date" id="from"><label for="to">to</label><input type="date" id="to"></div>
+</div>
+<h1 id="headline">NepType analytics</h1>
+<p class="day" id="day"></p>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="card" id="findings-card" style="margin-bottom:14px" data-private><h2>What stands out</h2><ul class="facts" id="findings"></ul><p class="sub" style="margin:10px 0 0">Written for this update. These do not change with the date range.</p></div>
+
+<div class="grid">
+  <div class="card c8"><h2>Installs and downloads per day</h2><div class="keys" id="dl-keys"></div><div class="fig" id="bars-fig"><svg id="bars"></svg><div class="tip"></div></div></div>
+  <div class="card c4"><h2>Activation by install day</h2><div class="scroll" id="cohort-body" tabindex="0" role="region" aria-label="Activation by install day"></div></div>
+
+  <div class="card c6" data-private><h2>iPhone setup funnel</h2><div id="funnel-body"></div></div>
+  <div class="card c6" data-private><h2>Problems</h2><ul class="alerts" id="alerts"></ul><p class="sub" id="alerts-note" style="margin:10px 0 0"></p></div>
+
+  <div class="card c4"><h2>Typing</h2><div id="typing-body"></div></div>
+  <div class="card c4"><h2>Where people come from</h2><div id="source-body"></div></div>
+  <div class="card c4"><h2>Mac and Windows</h2><div id="desk-body"></div></div>
+
+  <div class="card c8" data-private><h2>Opened the app per day</h2><div id="opens-head"></div><div class="keys" id="opens-keys"></div><div class="fig" id="opens-fig" style="height:210px"><svg id="opens"></svg><div class="tip"></div></div><p class="sub" id="opens-note" style="margin:8px 0 0"></p></div>
+  <div class="card c4" data-private><h2>App return</h2><div id="ret-body"></div></div>
+  <div class="card c6" data-private><h2>Android</h2><div id="android-body"></div></div>
+  <div class="card c6" data-private><h2>Used the keyboard per day</h2><div id="kdays-body"></div></div>
+  <div class="card c6" data-private><h2>Word choices</h2><div id="words-body"></div></div>
+  <div class="card c6" data-private><h2>Versions and speed</h2><div id="ver-body"></div></div>
+
+  <div class="card"><h2>About the product</h2><ul class="facts" id="facts"></ul><div class="method" id="method"></div></div>
+  <div class="card" data-private><h2>App Store reviews</h2><div id="reviews-body"></div></div>
+</div>
+<footer><p id="sources"></p></footer>
+</div>
+<script id="metrics" type="application/json">"__METRICS__"</script>
+<script>
+{
+const M=JSON.parse(document.getElementById('metrics').textContent);
+const PUBLIC=M.public===true;if(PUBLIC)document.body.classList.add('public');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const fmt=n=>n==null?'—':Number(n).toLocaleString('en-US');
+const pc=(a,b)=>b?Math.round(1000*a/b)/10:null;const pct=(a,b)=>b?pc(a,b)+'%':'—';
+const C={ios:'#3d8ff0',mac:'#ee6a2a',windows:'#12b892',web:'#e0a10b',android:'#e5508f',good:'#22c55e',bad:'#ef4444',line:'#24242b',muted:'#8b8b95',neutral:'#9a9aa6'};
+const NAME={ios:'iPhone',mac:'Mac',windows:'Windows',web:'Web',android:'Android'};
+const RV=M.reviews||{};const G=M.github||{},P=M.posthog||{},A=M.app_store||{},R=M.ratings||{},B=M.benchmark||{};
+const gh=G.status==='ok',ph=P.status==='ok',asc=A.status==='ok';
+const NOPH=P.status==='error'?'PostHog query failed.':'PostHog not connected.';
+const empty=m=>`<p class="sub">${esc(m)}</p>`;
+const MIN=20; // smallest group shown as a rate
+const iso=d=>`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
+const addDays=(s,n)=>{const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return iso(d)};
+const diffDays=(a,b)=>Math.round((new Date(b+'T00:00:00Z')-new Date(a+'T00:00:00Z'))/864e5);
+const TODAY=String(M.generated_at||iso(new Date())).slice(0,10);
+const installs=(asc?A.daily:P.ios_installs_daily)||[];
+const LAUNCH=(installs.find(r=>r.new>=100)||{}).date||null;
+const START=[...(G.releases||[]).map(r=>r.published),...installs.map(r=>r.date),...(P.daily||[]).map(r=>r.date)].reduce((m,d)=>d<m?d:m,TODAY);
+let range={key:'all',from:START,to:TODAY};const inR=d=>d>=range.from&&d<=range.to;
+const wk=()=>{const n=Number(range.key);return [7,30,90].includes(n)?String(n):'90'};
+const U=e=>(((P.uniques_by_window||{})[wk()]||{})[e]||{}).users||0;
+const days=()=>{const o=[];let d=range.from;while(d<=range.to){o.push(d);d=addDays(d,1)}return o};
+const cohorts=()=>(P.ios_cohorts||[]).filter(r=>inR(r.cohort));
+const sum=(rows,k)=>rows.reduce((s,r)=>s+(r[k]||0),0);
+const byDay=rows=>{const o={};rows.forEach(r=>{const d=o[r.cohort]||(o[r.cohort]={cohort:r.cohort});for(const[k,v]of Object.entries(r))if(typeof v==='number')d[k]=(d[k]||0)+v});return Object.values(o).sort((a,b)=>a.cohort<b.cohort?-1:1)};
+const vnum=v=>String(v).split(/[.-]/).slice(0,3).map(Number);
+const vgt=(a,b)=>{const x=vnum(a),y=vnum(b);for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i]}return false};
+
+function ticks(max){const s0=Math.pow(10,Math.floor(Math.log10(max||1)));const s=[1,2,5,10].map(m=>m*s0).find(s=>max/s<=4)||s0*10;const t=[];for(let v=0;v<max+s;v+=s)t.push(v);return t}
+function hover(fig,svg,n,x0,step,html){const tip=fig.querySelector('.tip');svg.onmousemove=e=>{const r=svg.getBoundingClientRect();const i=Math.max(0,Math.min(n-1,Math.floor((e.clientX-r.left-x0)/step)));tip.innerHTML=html(i);tip.style.display='block';tip.style.left=Math.min(r.width-tip.offsetWidth-4,Math.max(4,x0+i*step+step/2-tip.offsetWidth/2))+'px';tip.style.top='-8px'};svg.onmouseleave=()=>{tip.style.display='none'}}
+function bar(label,n,of,color,extra){const low=of!=null&&of<MIN;return `<div class="row"><span>${esc(label)}${extra||''}</span><div class="track"><i style="width:${of&&!low?Math.min(100,100*n/of):0}%;background:${color}"></i></div><span class="v">${of==null?`<b>${fmt(n)}</b>`:low?`<span class="na">${fmt(n)} of ${fmt(of)}</span>`:`<b>${pct(n,of)}</b> ${fmt(n)} of ${fmt(of)}`}</span></div>`}
+function spark(vals,color){if(vals.length<2)return '';const W=200,H=34,mx=Math.max(...vals,1e-9);const pts=vals.map((v,i)=>[i*W/(vals.length-1),H-2-(H-4)*v/mx]);const d='M'+pts.map(p=>p.map(x=>x.toFixed(1)).join(',')).join(' L');return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d} L${W},${H} L0,${H} Z" fill="${color}" fill-opacity=".14"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
+
+/* ---------- numbers shared by several cards ---------- */
+function iosInstalls(from,to){return installs.filter(r=>r.date>=from&&r.date<=to).reduce((s,r)=>s+r.new,0)}
+function desk(p,from,to){if(!gh)return null;if(range.key==='all'&&from===range.from&&to===range.to)return G.totals[p];return (G.daily||[]).filter(r=>r.date>=from&&r.date<=to).reduce((s,r)=>s+(r[p]||0),0)}
+function prevWindow(){ // previous period of equal length, only once both periods are after launch
+  if(!LAUNCH||!['7','30'].includes(range.key))return null;const n=Number(range.key);const pf=addDays(range.from,-n),pt=addDays(range.from,-1);return pf>=LAUNCH?{from:pf,to:pt}:null}
+function delta(cur,prev){if(prev==null||!prev)return '';const d=Math.round(100*(cur-prev)/prev);return `<span class="delta ${d>=0?'up':'down'}">${d>=0?'▲':'▼'} ${Math.abs(d)}%</span>`}
+
+function head(){
+  $('updated').textContent='Updated '+new Date(M.generated_at).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})+' UTC'+(PUBLIC?' · public view':'');
+  const c=cohorts();const n=sum(c,'installs'),k=sum(c,'kbd_typed');
+  $('headline').textContent=ph&&n>=MIN?`${pct(k,n)} of iPhone installs have typed Nepali with the NepType keyboard`:'NepType analytics';
+  $('day').textContent=LAUNCH?`Day ${diffDays(LAUNCH,TODAY)+1} since the App Store launch on ${new Date(LAUNCH+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})}`:'';
+}
+function kpis(){
+  const pw=prevWindow();const ds=days();const c=cohorts(),cd=byDay(c);
+  const inst=iosInstalls(range.from,range.to),instP=pw?iosInstalls(pw.from,pw.to):null;
+  const iByDay=Object.fromEntries(installs.map(r=>[r.date,r.new]));
+  const fromL=ds.filter(d=>!LAUNCH||d>=LAUNCH);
+  const kb=sum(c,'kbd_typed'),any=sum(c,'any_route'),ci=sum(c,'installs');
+  const pcRows=(P.ios_cohorts||[]);const prevC=pw?pcRows.filter(r=>r.cohort>=pw.from&&r.cohort<=pw.to):null;
+  const rate=(rows,k)=>{const n=sum(rows,'installs');return n>=MIN?100*sum(rows,k)/n:null};
+  const ptDelta=(cur,prev)=>cur==null||prev==null?'':`<span class="delta ${cur>=prev?'up':'down'}">${cur>=prev?'▲':'▼'} ${Math.abs(Math.round((cur-prev)*10)/10)} pts</span>`;
+  const dm=desk('mac',range.from,range.to),dw=desk('windows',range.from,range.to);
+  const dP=pw&&gh?desk('mac',pw.from,pw.to)+desk('windows',pw.from,pw.to):null;
+  const deskDaily=Object.fromEntries((G.daily||[]).map(r=>[r.date,(r.mac||0)+(r.windows||0)]));
+  const rateSpark=k=>spark(cd.filter(r=>r.installs>=MIN).map(r=>r[k]/r.installs),C.ios);
+  const tiles=[
+   {h:'iPhone installs',n:ph||asc?fmt(inst):'—',d:delta(inst,instP),s:asc?'App Store first-time downloads':`first app opens${range.key==='all'&&A.total_new?` · ${fmt(A.total_new)} App Store downloads to ${A.through}`:''}`,sp:spark(fromL.map(d=>iByDay[d]||0),C.ios)},
+   {h:'Keyboard activated',n:ph&&ci>=MIN?pct(kb,ci):'—',d:pw?ptDelta(rate(c,'kbd_typed'),prevC?rate(prevC,'kbd_typed'):null):'',s:ph?`${fmt(kb)} typed Nepali with the keyboard`:NOPH,sp:rateSpark('kbd_typed')},
+   {h:'Typed Nepali any way',n:ph&&ci>=MIN?pct(any,ci):'—',d:pw?ptDelta(rate(c,'any_route'),prevC?rate(prevC,'any_route'):null):'',s:ph?`${fmt(any)} with the keyboard or in-app pad`:NOPH,sp:rateSpark('any_route'),priv:true},
+   {h:'Mac + Windows downloads',n:gh?fmt(dm+dw):'—',d:delta(dm+dw,dP),s:gh?`${fmt(dm)} Mac · ${fmt(dw)} Windows`:'GitHub not connected',sp:spark(fromL.map(d=>deskDaily[d]||0),C.windows)},
+   {h:'App Store rating',n:R.status==='ok'&&R.count?`${R.average.toFixed(1)} ★`:'—',d:'',s:R.status==='ok'?`${fmt(R.count)} rating${R.count===1?'':'s'} · ${Object.entries(R.by_storefront||{}).map(([k,v])=>`${k.toUpperCase()} ${v.count}`).join(', ')||'none yet'}`:'not checked',sp:''}];
+  $('kpis').innerHTML=tiles.map(t=>`<div class="kpi"${t.priv?' data-private':''}><h2>${t.h}</h2><div class="n">${t.n}${t.d}</div><div class="s">${t.s}</div>${t.sp}</div>`).join('');
+}
+function bars(){
+  const svg=$('bars'),fig=$('bars-fig');const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+  const ds=days(),gb=Object.fromEntries((G.daily||[]).map(r=>[r.date,r])),ib=Object.fromEntries(installs.map(r=>[r.date,r.new]));
+  const keys=['ios','mac','windows'];const rows=ds.map(d=>({ios:ib[d]||0,mac:gb[d]?.mac||0,windows:gb[d]?.windows||0}));
+  const rel={};(P.ios_releases||[]).forEach(r=>(rel[r.date]=rel[r.date]||[]).push('iPhone '+r.version));
+  (G.releases||[]).filter(r=>!/preview/.test(r.version)||true).forEach(r=>(rel[r.published]=rel[r.published]||[]).push(NAME[r.platform]+' '+r.version));
+  const tk=ticks(Math.max(1,...rows.map(r=>r.ios+r.mac+r.windows)));const ymax=tk[tk.length-1];
+  const L=44,Rr=6,T=14,Bm=24,step=(W-L-Rr)/ds.length,bw=Math.max(1.5,Math.min(14,step*.6)),h=v=>(H-T-Bm)*v/ymax;
+  let g=tk.map(v=>`<line x1="${L}" x2="${W-Rr}" y1="${H-Bm-h(v)}" y2="${H-Bm-h(v)}" stroke="${C.line}"/><text x="${L-8}" y="${H-Bm-h(v)+4}" text-anchor="end" font-size="11" fill="${C.muted}">${v>=1000?v/1000+'k':v}</text>`).join('');
+  ds.forEach((d,i)=>{if(rel[d]){const x=L+i*step+step/2;g+=`<line x1="${x}" x2="${x}" y1="${T-6}" y2="${H-Bm}" stroke="#ffffff" stroke-opacity=".18" stroke-dasharray="2 3"/><circle cx="${x}" cy="${T-6}" r="2.5" fill="#cfcfd6"/>`}});
+  rows.forEach((r,i)=>{let base=H-Bm;const x=L+i*step+(step-bw)/2;for(const k of keys){const hh=h(r[k]);if(hh>0.4){const top=base-hh;g+=`<rect x="${x}" y="${top+(base<H-Bm?1:0)}" width="${bw}" height="${Math.max(0.8,hh-(base<H-Bm?1:0))}" rx="${Math.min(2,bw/2)}" fill="${C[k]}"/>`;base=top}}});
+  const n=W<520?3:5;for(let i=0;i<n;i++){const j=Math.round(i*(ds.length-1)/Math.max(1,n-1));g+=`<text x="${L+j*step+step/2}" y="${H-6}" text-anchor="${i===0?'start':i===n-1?'end':'middle'}" font-size="11" fill="${C.muted}">${ds[j]?.slice(5)}</text>`}
+  svg.innerHTML=g;hover(fig,svg,ds.length,L,step,i=>`<div>${ds[i]}</div>`+keys.map(k=>`<div>${NAME[k]}: <b>${fmt(rows[i][k])}</b></div>`).join('')+(rel[ds[i]]?`<div style="margin-top:4px">Release: ${esc(rel[ds[i]].join(', '))}</div>`:''));
+  $('dl-keys').innerHTML=keys.map(k=>`<span><i class="dot" style="background:${C[k]}"></i>${NAME[k]}${k==='ios'?(asc?' downloads':' installs'):' downloads'}</span>`).join('')+'<span><i class="dot" style="background:#cfcfd6"></i>release</span>';
+}
+function cohortCard(){
+  if(!ph){$('cohort-body').innerHTML=empty(NOPH);return}
+  const rows=byDay(cohorts());const shown=rows.filter(r=>r.installs>=MIN).reverse();const hidden=rows.filter(r=>r.installs<MIN);
+  $('cohort-body').innerHTML=`<table><thead><tr><th>Installed</th><th>Installs</th><th>Keyboard</th><th>Any way</th></tr></thead><tbody>${shown.map(r=>`<tr><td class="${r.cohort===TODAY?'today':''}">${r.cohort.slice(5)}${r.cohort===TODAY?' (today)':''}</td><td>${fmt(r.installs)}</td><td>${pct(r.kbd_typed,r.installs)}</td><td>${pct(r.any_route,r.installs)}</td></tr>`).join('')}${hidden.length?`<tr><td class="today">${hidden.length} smaller days</td><td>${fmt(sum(hidden,'installs'))}</td><td class="na">—</td><td class="na">—</td></tr>`:''}</tbody></table>`;
+}
+const STEPS=[['Installed','installs'],['Opened keyboard settings','s_settings'],['Turned the keyboard on','s_on'],['Started switch practice','s_practice'],['Typed Nepali with the keyboard','kbd_typed']];
+function funnel(){
+  if(!ph){$('funnel-body').innerHTML=empty(NOPH);return}
+  const c=cohorts();const top=sum(c,'installs');if(!top){$('funnel-body').innerHTML=empty('No installs in this range.');return}
+  const v=STEPS.map(([,k])=>sum(c,k));let worst=1,wi=-1;v.forEach((x,i)=>{if(i&&v[i-1]){const r=x/v[i-1];if(r<worst){worst=r;wi=i}}});
+  const vers=[...new Set(c.map(r=>r.version))].map(ver=>{const rs=c.filter(r=>r.version===ver);return {ver,n:sum(rs,'installs'),on:sum(rs,'s_on'),pr:sum(rs,'s_practice'),ty:sum(rs,'kbd_typed')}}).filter(x=>x.n>=MIN).sort((a,b)=>vgt(a.ver,b.ver)?-1:1);
+  $('funnel-body').innerHTML=`<div class="rows">${STEPS.map(([l],i)=>bar(l,v[i],top,i===wi?C.mac:C.ios,i&&v[i]<=v[i-1]?`<span class="step">${pct(v[i],v[i-1])} of previous step</span>`:'')).join('')}</div>
+  <h3>By app version at install</h3><div class="scroll"><table><thead><tr><th>Version</th><th>Installs</th><th>Keyboard on</th><th>Practice</th><th>Typed with keyboard</th></tr></thead><tbody>${vers.map(x=>`<tr><td>${esc(x.ver)}</td><td>${fmt(x.n)}</td><td>${pct(x.on,x.n)}</td><td>${pct(x.pr,x.n)}</td><td>${pct(x.ty,x.n)}</td></tr>`).join('')}</tbody></table></div>
+  <p style="font-size:12px;color:var(--muted);margin-top:8px">Typed with keyboard = finished practice, or the keyboard reported a day of use (only with Full Access). From 0.1.5 the setup guide skips practice for most people, so Keyboard on and Practice undercount there.</p>`;
+}
+function problems(){
+  if(!ph){$('alerts').innerHTML=`<li>${esc(NOPH)}</li>`;return}
+  const c=cohorts();const lat=P.latency_buckets||{};const ln=Object.values(lat).reduce((a,b)=>a+b,0);
+  const hv=P.health_by_version||[];const hs=k=>hv.reduce((s,r)=>s+(r[k]||0),0);const exits=hs('normal_exits')+hs('crash_exits')+hs('watchdog_exits')+hs('memory_exits');
+  const ch=(P.choice_rank_daily||[]).filter(r=>inR(r.date));const cn=ch.reduce((s,r)=>s+r.count,0);const cr=k=>ch.filter(r=>r.rank===k).reduce((s,r)=>s+r.count,0);const rn=ch.filter(r=>!r.rank.startsWith('kind_')).reduce((s,r)=>s+r.count,0);const ranked=rn>=100;
+  const started=sum(c,'s_practice')+sum(c,'practice_without_on');
+  const checks=[ // label, count, of, threshold, 'min' (rate must be at least) or 'max'
+   ['Practice starters who typed Nepali with the keyboard',U('neptype_ios_practice_completed'),U('neptype_ios_practice_started'),.5,'min'],
+   ['Started practice before the keyboard was on',sum(c,'practice_without_on'),started,.05,'max'],
+   ...(sum(P.ios_cohorts||[],'blocked')?[['Practice blocked because the keyboard was off',sum(c,'blocked'),started,.10,'max']]:[]),
+   ...(sum(P.ios_cohorts||[],'other_kbd')?[['Practice typed on another keyboard',sum(c,'other_kbd'),started,.20,'max']]:[]),
+   ['Keyboard not found during setup',U('neptype_ios_setup_keyboard_not_seen'),U('neptype_ios_setup_keyboard_not_seen')+U('neptype_ios_setup_keyboard_seen'),.30,'max'],
+   ['Chose "set up later"',U('neptype_ios_setup_later'),U('neptype_ios_setup_guide_opened'),.40,'max'],
+   ['Pad typists who copied or shared',U('ios_took_text_out'),U('neptype_ios_pad_used'),.25,'min'],
+   ranked?['Word taps not on the first suggestion (new app versions)',rn-cr('first'),rn,.25,'max']:['Word taps that kept the Roman word',cr('kind_original')+cr('original'),cn,.10,'max'],
+   ['Conversions slower than 150 ms',lat['150ms_plus']||0,ln,.05,'max'],
+   ['Crash, freeze or memory exits',hs('crash_exits')+hs('watchdog_exits')+hs('memory_exits'),exits,.02,'max']];
+  const shown=checks.filter(([, ,of])=>of>=100).map(([l,a,b,th,dir])=>{const r=a/b,bad=dir==='min'?r<th:r>th;return {bad,h:`<li class="${bad?'':'ok'}"><span><b>${esc(l)}: ${pct(a,b)}</b> <span class="sub">${fmt(a)} of ${fmt(b)}</span><br><span class="st">${dir==='min'?(bad?'below':'meets')+' the '+th*100+'% goal':(bad?'above':'within')+' the '+th*100+'% limit'}</span></span></li>`}}).sort((x,y)=>y.bad-x.bad);
+  $('alerts-note').textContent=`Practice timing, blocked and other-keyboard checks and word taps follow the date range. Speed and exits are all time. The rest cover the last ${wk()} days. Goals and limits are the maintainer's own.`;
+  $('alerts').innerHTML=shown.map(x=>x.h).join('')||'<li class="ok">No checks have enough data yet.</li>';
+}
+function typing(){
+  if(!ph){$('typing-body').innerHTML=empty(NOPH);return}
+  const io=U('ios_any'),ip=U('neptype_ios_pad_used'),wv=U('neptype_pageview'),wt=U('neptype_tool_used');
+  $('typing-body').innerHTML=`<div class="rows">${bar('iPhone: typed in the in-app pad',ip,io,C.ios)}${bar('iPhone pad: copied or shared the text',U('ios_took_text_out'),ip,C.ios)}${bar('Website: typed in the web pad',wt,wv,C.web)}${bar('Website pad: copied the text',U('neptype_tool_output_copied'),wt,C.web)}</div><p class="sub" style="margin-top:10px">Last ${wk()} days. Website counts are page loads.</p>`;
+}
+function sources(){
+  if(!ph){$('source-body').innerHTML=empty(NOPH);return}
+  const by={};(P.web_download_clicks||[]).filter(r=>inR(r.date)).forEach(r=>by[r.platform]=(by[r.platform]||0)+r.count);const tot=Object.values(by).reduce((a,b)=>a+b,0);
+  const col={macOS:C.mac,Windows:C.windows,iOS:C.ios,Android:C.android};
+  const ref=P.web_referrers||[];const rt=ref.reduce((s,r)=>s+r.views,0);
+  const src=P.sources||[];const ios=src.filter(s=>s.surface==='ios'),web=src.filter(s=>s.surface==='web');
+  const it=ios.reduce((s,r)=>s+r.people,0),wt=web.reduce((s,r)=>s+r.people,0);
+  $('source-body').innerHTML=`<h3 style="margin-top:0">iPhone: how they heard about NepType</h3>${it?`<div class="rows">${ios.sort((a,b)=>b.people-a.people).map(r=>bar(r.source.replace(/_/g,' '),r.people,it,C.ios)).join('')}</div>`:empty('No answers yet.')}
+   <h3>Website visits by referrer (90 days)</h3><div class="rows">${ref.filter(r=>r.views>=5).slice(0,5).map(r=>bar(r.referrer.replace(/^https:\/\//,'').replace(/\/$/,''),r.views,rt,C.neutral)).join('')}</div>
+   <h3>Website visits from tagged links</h3>${wt?`<div class="rows">${web.sort((a,b)=>b.people-a.people).map(r=>bar(r.source,r.people,wt,C.web)).join('')}</div>`:empty('No tagged links yet.')}
+   <h3>Top website pages (all time)</h3><div class="scroll"><table><thead><tr><th>Page</th><th>Views</th><th>Tried typing</th><th>Download clicks</th></tr></thead><tbody>${(P.web_pages||[]).slice(0,5).map(p=>`<tr><td>${esc(p.page)}</td><td>${fmt(p.views)}</td><td>${fmt(p.tool_used)}</td><td>${fmt(p.download_clicks)}</td></tr>`).join('')}</tbody></table></div>
+   <h3>Website download clicks (${fmt(tot)})</h3><div class="rows">${Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([p,c])=>bar(p,c,tot,col[p]||C.muted)).join('')||empty('None in range.')}</div>`;
+}
+function desktop(){
+  if(!gh){$('desk-body').innerHTML=empty('GitHub not connected.');return}
+  const rel=(G.releases||[]);const su=G.self_update_since||{};
+  const card=p=>{const rs=rel.filter(r=>r.platform===p);const tot=rs.reduce((s,r)=>s+r.downloads,0);const upd=rs.filter(r=>su[p]&&vgt(r.version,su[p])).reduce((s,r)=>s+r.downloads,0);const last=(G.latest||{})[p]||{};
+   return `<div class="row"><span><i class="dot" style="background:${C[p]}"></i> ${NAME[p]} <span class="sub">latest ${esc(last.version||'—')}</span></span><span class="v"><b>${fmt(tot)}</b> downloads</span></div><p class="sub" style="margin:2px 0 12px">${upd?`${fmt(upd)} of these are of versions the app can install as an automatic update, so up to ${fmt(upd)} may be updates.`:'None of these can be automatic updates yet.'}</p>`};
+  $('desk-body').innerHTML=card('mac')+card('windows')+`<p class="sub">All-time GitHub installer downloads. The desktop apps send no usage data.</p>`;
+}
+/* People who opened the iPhone companion app each day. New = first seen that day, returning = active minus new,
+   both from PostHog so they add up (App Store downloads are a different count). Not keyboard use. */
+function appOpens(){
+  const svg=$('opens'),fig=$('opens-fig');
+  const none=m=>{$('opens-head').innerHTML=empty(m);$('opens-keys').innerHTML='';$('opens-note').textContent='';fig.style.display='none'};
+  if(!ph){none(NOPH);return}
+  const act=Object.fromEntries((P.daily||[]).map(r=>[r.date,r.ios_active||0])),nw=Object.fromEntries((P.ios_installs_daily||[]).map(r=>[r.date,r.new]));
+  const ds=days().filter(d=>!LAUNCH||d>=LAUNCH);
+  const rows=ds.map(d=>{const a=act[d]||0,n=Math.min(a,nw[d]||0);return {d,a,n,r:a-n}});
+  if(!sum(rows,'a')){none('No app opens in this range.');return}
+  fig.style.display='';
+  const full=rows.filter(r=>r.d<TODAY),last=full[full.length-1];
+  $('opens-head').innerHTML=last?`<div class="big">${fmt(last.a)}</div><div class="sub" style="margin-bottom:10px">people opened the app on ${last.d.slice(5)}, the latest full day · ${fmt(last.r)} returning, ${fmt(last.n)} new</div>`:'';
+  $('opens-keys').innerHTML=`<span><i class="dot" style="background:${C.ios}"></i>returning</span><span><i class="dot" style="background:${C.neutral}"></i>new that day</span>`;
+  $('opens-note').textContent='This is not keyboard use. People who type with the keyboard in other apps without opening NepType are not counted.'+(ds.includes(TODAY)?' Today is faded because the day is not over.':'')+' Days are UTC.';
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+  const tk=ticks(Math.max(1,...rows.map(r=>r.a))),ymax=tk[tk.length-1];
+  const L=44,Rr=6,T=10,Bm=24,step=(W-L-Rr)/ds.length,bw=Math.max(1.5,Math.min(36,step*.6)),h=v=>(H-T-Bm)*v/ymax;
+  let g=tk.map(v=>`<line x1="${L}" x2="${W-Rr}" y1="${H-Bm-h(v)}" y2="${H-Bm-h(v)}" stroke="${C.line}"/><text x="${L-8}" y="${H-Bm-h(v)+4}" text-anchor="end" font-size="11" fill="${C.muted}">${v>=1000?v/1000+'k':v}</text>`).join('');
+  rows.forEach((r,i)=>{const x=L+i*step+(step-bw)/2,o=r.d===TODAY?.45:1,hr=h(r.r),hn=h(r.n),gap=hr>1&&hn>1?1:0;
+    if(hr>0)g+=`<rect x="${x}" y="${H-Bm-hr}" width="${bw}" height="${hr}" rx="${Math.min(2,bw/2)}" fill="${C.ios}" opacity="${o}"/>`;
+    if(hn>0)g+=`<rect x="${x}" y="${H-Bm-hr-hn}" width="${bw}" height="${Math.max(.8,hn-gap)}" rx="${Math.min(2,bw/2)}" fill="${C.neutral}" opacity="${o}"/>`});
+  const n=Math.min(ds.length,W<520?4:8);const idx=[...new Set(Array.from({length:n},(_,i)=>Math.round(i*(ds.length-1)/Math.max(1,n-1))))];
+  g+=idx.map(j=>`<text x="${L+j*step+step/2}" y="${H-6}" text-anchor="middle" font-size="11" fill="${C.muted}">${ds[j].slice(5)}</text>`).join('');
+  svg.innerHTML=g;hover(fig,svg,ds.length,L,step,i=>`<div>${ds[i]}${ds[i]===TODAY?' (so far)':''}</div><div>Opened the app: <b>${fmt(rows[i].a)}</b></div><div>Returning: <b>${fmt(rows[i].r)}</b></div><div>New: <b>${fmt(rows[i].n)}</b></div>`);
+}
+function appReturn(){
+  if(!ph){$('ret-body').innerHTML=empty(NOPH);return}
+  const c=byDay(cohorts()).filter(r=>r.d1_eligible>0);const e=sum(c,'d1_eligible'),r=sum(c,'d1_returned');
+  $('ret-body').innerHTML=(e>=MIN?`<div class="big">${pct(r,e)}</div><div class="sub">opened the app again the day after installing · ${fmt(r)} of ${fmt(e)}</div>`:empty('Not enough full days yet.'))+
+   `<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Installed</th><th>Installs</th><th>Back next day</th></tr></thead><tbody>${c.filter(x=>x.d1_eligible>=MIN).reverse().map(x=>`<tr><td>${x.cohort.slice(5)}</td><td>${fmt(x.d1_eligible)}</td><td>${pct(x.d1_returned,x.d1_eligible)}</td></tr>`).join('')}</tbody></table></div><p class="sub" style="margin-top:8px">Counts reopening the companion app, not keyboard use.</p>`;
+}
+/* Android first opens from PostHog. Google Play downloads are not connected. */
+function android(){
+  if(!ph){$('android-body').innerHTML=empty(NOPH);return}
+  const rows=(P.android_installs||[]).filter(r=>inR(r.date));const n=sum(rows,'installs');
+  if(!n){$('android-body').innerHTML=empty('No Android users in this range.');return}
+  const opened=Object.fromEntries((P.android_daily||[]).map(r=>[r.date,r.people])),nw=Object.fromEntries(rows.map(r=>[r.date,r.installs]));
+  const ds=Object.keys(opened).filter(inR).sort().reverse().slice(0,14);
+  $('android-body').innerHTML=`<div class="big">${fmt(n)}</div><div class="sub">people opened the Android app for the first time in this range</div>
+   <div class="rows" style="margin-top:12px">${bar('Turned the keyboard on',sum(rows,'kbd_on'),n,C.android)}${bar('Typed Nepali with the keyboard',sum(rows,'kbd_typed'),n,C.android)}${bar('Typed Nepali any way',sum(rows,'any_route'),n,C.android)}</div>
+   <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Day</th><th>Opened the app</th><th>New</th></tr></thead><tbody>${ds.map(d=>`<tr><td class="${d===TODAY?'today':''}">${d.slice(5)}${d===TODAY?' (today)':''}</td><td>${fmt(opened[d])}</td><td>${fmt(nw[d]||0)}</td></tr>`).join('')}</tbody></table></div>
+   <p class="sub" style="margin-top:8px">App opens, not keyboard use. Not included in the iPhone numbers above.</p>`;
+}
+/* Days the system keyboard was used in any app: one date per phone, sent by the app. Issue 139. */
+function keyboardDays(){
+  if(!ph){$('kdays-body').innerHTML=empty(NOPH);return}
+  const rows=(P.keyboard_days||[]).filter(r=>inR(r.date));
+  if(!rows.length){$('kdays-body').innerHTML=empty((P.keyboard_days||[]).length?'None in this range.':'No data yet. This starts when an app version that counts keyboard days is released (issue 139).');return}
+  const ds=[...new Set(rows.map(r=>r.date))].sort().reverse();const v=(d,p)=>rows.filter(r=>r.date===d&&r.platform===p).reduce((s,r)=>s+r.people,0);
+  $('kdays-body').innerHTML=`<div class="scroll"><table><thead><tr><th>Day</th><th>Android</th><th>iPhone (minimum)</th></tr></thead><tbody>${ds.slice(0,14).map(d=>`<tr><td class="${d===TODAY?'today':''}">${d.slice(5)}${d===TODAY?' (today)':''}</td><td>${fmt(v(d,'android'))}</td><td>${fmt(v(d,'ios'))}</td></tr>`).join('')}</tbody></table></div>
+   <p class="sub" style="margin-top:8px">People who typed with the NepType keyboard in any app. iPhone counts only people who allow Full Access and open the app again later, so recent days keep rising. App versions without this count are not included.</p>`;
+}
+const KINDS=[['first','First suggestion',C.ios],['second','Second',C.mac],['third','Third',C.windows],['fourth_plus','Fourth or later',C.web],['original','Kept the Roman word',C.android],['kind_suggestion','Picked a Nepali suggestion',C.ios],['kind_original','Kept the Roman word',C.android]];
+function words(){
+  if(!ph){$('words-body').innerHTML=empty(NOPH);return}
+  const rows=(P.choice_rank_daily||[]).filter(r=>inR(r.date));const n=rows.reduce((s,r)=>s+r.count,0);
+  if(n<MIN){$('words-body').innerHTML=empty('Not enough word taps in this range.');return}
+  const by=k=>rows.filter(r=>r.rank===k).reduce((s,r)=>s+r.count,0);const rn=rows.filter(r=>!r.rank.startsWith('kind_')).reduce((s,r)=>s+r.count,0);const hasRank=rn>=MIN;const shown=KINDS.filter(([k])=>by(k)>0);
+  const wd=(P.words_daily||[]).filter(r=>inR(r.date));const wdays=new Set(wd.map(r=>r.date));const wn=wd.reduce((s,r)=>s+r.words,0);
+  const notFirst=rows.filter(r=>wdays.has(r.date)&&['second','third','fourth_plus','original'].includes(r.rank)).reduce((s,r)=>s+r.count,0);
+  const share=hasRank&&wn>=100?`<div class="big">${pct(notFirst,wn)}</div><div class="sub">of ${fmt(wn)} words typed in the iPhone app needed a choice other than the first suggestion (including keeping the Roman word)</div><h3>All word taps</h3>`:'';
+  $('words-body').innerHTML=share+(share?'':hasRank?`<div class="big">${pct(by('first'),rn)}</div><div class="sub">of tapped words were the first suggestion · ${fmt(rn)} taps from app versions that report the position</div>`:`<div class="big">${fmt(n)}</div><div class="sub">word taps in the iPhone pad</div>`)+
+   `<div class="stack">${shown.map(([k,,c])=>`<i style="width:${100*by(k)/n}%;background:${c}"></i>`).join('')}</div><div class="rows">${shown.map(([k,l,c])=>{const old=k.startsWith('kind_');return bar(rn&&rn<n?l+(old?' (older versions)':' (new versions)'):l,by(k),old?n-rn:rn,c)}).join('')}</div>`;
+}
+function versions(){
+  if(!ph){$('ver-body').innerHTML=empty(NOPH);return}
+  const v=P.ios_versions_7d||{};const vn=Object.values(v).reduce((a,b)=>a+b,0);const big=Object.entries(v).filter(([,u])=>u>=MIN).sort((a,b)=>vgt(a[0],b[0])?-1:1);const other=vn-big.reduce((s,[,u])=>s+u,0);
+  const lat=P.latency_buckets||{};const ln=Object.values(lat).reduce((a,b)=>a+b,0);const fast=(lat.under_16ms||0)+(lat['16_to_49ms']||0);
+  $('ver-body').innerHTML=`<h3 style="margin-top:0">iPhone app users by version, last 7 days</h3><div class="rows">${big.map(([k,u])=>bar(k,u,vn,C.ios)).join('')}${other?bar('other',other,vn,C.neutral):''}</div>`+
+   (ln>=100?`<h3>Speed</h3><p class="sub" style="margin:0">${pct(fast,ln)} of conversions finished in under 50 ms (${fmt(ln)} measured).</p>`:'')+`<h3>Crashes and freezes, all time</h3><p class="sub" style="margin:0">iPhones sent ${fmt(sum(P.health_by_version||[],'crashes'))} crash reports and ${fmt(sum(P.health_by_version||[],'hangs'))} freeze report(s). The separate app exit counts, from a small number of phones, show no crash exits.</p>`;
+}
+function facts(){
+  const b=B.status==='ok'?B.suites||{}:{};const bal=b['balanced-2000'],fr=b['frequent-2000'];
+  const items=[
+   ['Open source','MIT license'],['Works offline','No account, no downloads while typing'],['Private by design','Typed text never leaves the device'],
+   ...(bal?[[pct(bal.first*bal.n,bal.n),`first suggestion right on ${fmt(bal.n)} balanced words (Nepalipi ${esc(B.benchmark.replace('benchmark-',''))}, engine ${esc(B.engine_version)})`]]:[]),
+   ...(fr?[[pct(fr.first*fr.n,fr.n),`first suggestion right on the ${fmt(fr.n)} most frequent words`]]:[]),
+   ...(R.status==='ok'&&R.count?[[`${R.average.toFixed(1)} ★`,`App Store average from ${fmt(R.count)} rating${R.count===1?'':'s'}`]]:[])];
+  $('facts').innerHTML=items.map(([a,b])=>`<li><b>${a}</b>${b}</li>`).join('');
+  $('method').innerHTML=[
+   `<p><b>iPhone installs</b> ${asc?'are App Store first-time downloads.':'are first opens of the iPhone app seen by anonymous app analytics; people who never open the app are not counted.'}</p>`,
+   `<p><b>Keyboard activated</b> means the person typed Nepali letters with the NepType keyboard in the app's practice field, or that the app reported a day of keyboard use. The app never sends what was typed.</p>`,
+   `<p><b>Mac and Windows</b> numbers are installer downloads from GitHub. The desktop apps send no usage data. Daily figures before Dec 9 are placed on each version's release date, and each later figure is what was added since the update before it.</p>`,
+   `<p><b>App Store downloads, written reviews and benchmark accuracy</b> are carried over from ${esc([...new Set([A,RV,B].map(x=>x.as_of||'—'))].join(', '))}. Everything else is current.</p>`,
+   `<p>Rates with fewer than ${MIN} people are not shown. Data as of ${esc(String(M.generated_at).slice(0,10))}.</p>`].join('');
+}
+function reviewsCard(){
+  if(RV.status!=='ok'){$('reviews-body').innerHTML=empty(RV.status==='not_connected'?'App Store Connect not connected.':'Could not load reviews.');return}
+  const r=RV.reviews||[];if(!r.length){$('reviews-body').innerHTML=empty('No written reviews yet.');return}
+  $('reviews-body').innerHTML=`<ul class="rev">${r.map(x=>`<li><span class="stars">${'★'.repeat(x.rating||0)}${'☆'.repeat(5-(x.rating||0))}</span> <span class="sub">${esc(x.date)} · ${esc(x.territory)}</span><b>${esc(x.title)}</b>${esc(x.body)}</li>`).join('')}</ul>`;
+}
+function footer(){
+  const s=x=>x.status==='ok'?'connected':x.status==='not_connected'?'not connected':x.status==='snapshot'?`saved figures to ${x.through}`:x.status;
+  $('sources').textContent=`Sources: GitHub releases (${s(G)}) · PostHog (${s(P)}) · App Store Connect (${s(A)}) · public App Store ratings (${s(R)}).`;
+}
+function setRange(key,from,to){range={key,from:from||(key==='all'?START:addDays(TODAY,-(Number(key)-1))),to:to||TODAY};$('from').value=range.from;$('to').value=range.to;document.querySelectorAll('[data-range]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.range===key)));render()}
+function render(){head();kpis();cohortCard();typing();sources();desktop();facts();footer();if(!PUBLIC){funnel();problems();appOpens();appReturn();android();keyboardDays();words();versions();reviewsCard()}bars()}
+document.querySelectorAll('[data-range]').forEach(b=>b.addEventListener('click',()=>setRange(b.dataset.range)));
+const custom=()=>{if($('from').value&&$('to').value&&$('from').value<=$('to').value)setRange('custom',$('from').value,$('to').value)};
+$('from').addEventListener('change',custom);$('to').addEventListener('change',custom);
+new ResizeObserver(bars).observe($('bars'));if(!PUBLIC)new ResizeObserver(appOpens).observe($('opens'));
+$('findings-card').hidden=!(M.findings||[]).length;
+$('findings').innerHTML=(M.findings||[]).map(([a,b])=>`<li><b style="font-size:15px;margin-bottom:4px">${esc(a)}</b>${esc(b)}</li>`).join('');
+setRange('all');
+}
+</script>
+</body>
+</html>
