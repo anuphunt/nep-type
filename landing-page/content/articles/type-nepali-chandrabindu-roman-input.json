@@ -5,7 +5,7 @@
   "published": "2026-11-18",
   "primaryQuery": "chandrabindu words in nepali",
   "searchIntent": "Write words containing chandrabindu in a Roman-input pad, distinguish the stored mark from anusvara, and check that the mark survives copying.",
-  "originalValue": "Six current-engine checks, an explicit failed borrowed-symbol shortcut, and a copy/readback check that detects U+0901 rather than relying on a tiny glyph. Four word examples span village, animal, body and question vocabulary; no fixed-layout or universal Roman mapping is invented. 2026-11-25 revision adds a dictionary-checked list of eight more chandrabindu words that the pad writes correctly, four common words where the current engine drops the mark (दाँत, पाँच, साँप, यहाँ) with no correct suggestion, and an in-pad repair: Devanagari pasted into the Roman box passes through unchanged. 2026-11-29 revision: पाँच and यहाँ are now written with the mark, so the failing examples are दाँत and साँप. Revision 2026-12-09: the eight-word list became a grouped list of 29 common chandrabindu words (place and question words; home, body and animals; plants, weather, numbers and verbs), each a chandrabindu headword in Schmidt's dictionary and each typed against the current engine, plus two words the pad gives as other words first (काँडा, जाँच, second suggestion) and the short spellings that keep the mark (jaha, uha versus jahaan, uhaan).",
+  "originalValue": "Six current-engine checks, an explicit failed borrowed-symbol shortcut, and a copy/readback check that detects U+0901 rather than relying on a tiny glyph. Four word examples span village, animal, body and question vocabulary; no fixed-layout or universal Roman mapping is invented. 2026-11-25 revision adds a dictionary-checked list of eight more chandrabindu words that the pad writes correctly, four common words where the current engine drops the mark (दाँत, पाँच, साँप, यहाँ) with no correct suggestion, and an in-pad repair: Devanagari pasted into the Roman box passes through unchanged. 2026-11-29 revision: पाँच and यहाँ are now written with the mark, so the failing examples are दाँत and साँप. Revision 2026-12-09: the eight-word list became a grouped list of 29 common chandrabindu words (place and question words; home, body and animals; plants, weather, numbers and verbs), each a chandrabindu headword in Schmidt's dictionary and each typed against the current engine, plus two words the pad gives as other words first (काँडा, जाँच, second suggestion) and the short spellings that keep the mark (jaha, uha versus jahaan, uhaan). Revision 2026-12-23: the engine now writes the mark for jahaan, uhaan and haasnu too, so the text says both spellings work.",
   "overlapReview": "Existing conjunct article concerns consonant/halant joins, not nasal marks. Layout comparison distinguishes input methods but does not identify U+0901 versus U+0902 or test borrowed asterisks. Practice and mixed-language articles do not provide a nasal-mark-focused copy check. Unicode/Preeti addresses legacy encoding; this article concerns the precise combining mark in newly composed Unicode. No general orthography lesson or duplicate beginner guide.",
   "keywordEvidence": {
     "measured": false,
@@ -205,7 +205,7 @@
         "source": "haasnu",
         "mode": 0
       },
-      "expectedText": "हास्नु"
+      "expectedText": "हाँस्नु"
     },
     {
       "request": {
@@ -382,7 +382,7 @@
         "source": "jahaan",
         "mode": 0
       },
-      "expectedText": "जहान"
+      "expectedText": "जहाँ"
     },
     {
       "request": {
@@ -390,7 +390,7 @@
         "source": "uhaan",
         "mode": 0
       },
-      "expectedText": "उहान"
+      "expectedText": "उहाँ"
     },
     {
       "request": {
@@ -474,7 +474,7 @@
       ],
       [
         "Place and question words",
-        "Type the short spelling for these. kaha, yaha, jaha and uha all keep the mark, and so do tyahan, yahan and yahaan. The longer spellings jahaan and uhaan give जहान and उहान instead.",
+        "The short and the long spellings both work for these. kaha, yaha, jaha and uha all keep the mark, and so do tyahan, yahan, yahaan, jahaan and uhaan.",
         {
           "examples": [
             [
@@ -562,7 +562,7 @@
       ],
       [
         "Plants, weather, numbers and verbs",
-        "These words also take chandrabindu in Schmidt's dictionary. Keep to the spelling shown: haansnu gives हाँस्नु, but haasnu gives हास्नु without the mark. sanga gives सँग (with).",
+        "These words also take chandrabindu in Schmidt's dictionary. Keep to the spelling shown. For one word either spelling works: haansnu and haasnu both give हाँस्नु. sanga gives सँग (with).",
         {
           "examples": [
             [
@@ -753,7 +753,7 @@
       ],
       [
         "ठाउँ र प्रश्न जनाउने शब्द",
-        "यी शब्दमा छोटो हिज्जे लेख्नुहोस्। kaha, yaha, jaha र uha लेख्दा चिह्नसहित शब्द आउँछ, tyahan, yahan र yahaan लेख्दा पनि। लामो हिज्जे jahaan र uhaan लेख्दा भने जहान र उहान आउँछ।",
+        "यी शब्दमा छोटो र लामो दुवै हिज्जे चल्छ। kaha, yaha, jaha र uha लेख्दा चिह्नसहित शब्द आउँछ, tyahan, yahan, yahaan, jahaan र uhaan लेख्दा पनि।",
         {
           "examples": [
             [
@@ -841,7 +841,7 @@
       ],
       [
         "बोटबिरुवा, मौसम, सङ्ख्या र क्रियापद",
-        "यी शब्द पनि Schmidt को शब्दकोशमा चन्द्रबिन्दुसहित छन्। हिज्जे त्यही राख्नुहोस्: haansnu लेख्दा हाँस्नु आउँछ, तर haasnu लेख्दा चिह्नबिनाको हास्नु आउँछ। sanga लेख्दा सँग आउँछ।",
+        "यी शब्द पनि Schmidt को शब्दकोशमा चन्द्रबिन्दुसहित छन्। हिज्जे त्यही राख्नुहोस्। एउटा शब्दमा भने दुवै हिज्जे चल्छ: haansnu र haasnu दुवै लेख्दा हाँस्नु आउँछ। sanga लेख्दा सँग आउँछ।",
         {
           "examples": [
             [
