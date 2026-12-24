@@ -1,7 +1,8 @@
 # digit-keys Specification
 
 ## Purpose
-TBD - created by archiving change hold-digit-other-script. Update Purpose after archive.
+How the digit keys on the iPhone and Android keyboards type 0–9 and ०–९ in each typing mode, and where the Nepali digits switch applies.
+
 ## Requirements
 ### Requirement: A held digit key offers the other script
 In Nepali + EN and All Nepali, outside literal fields, holding a digit key SHALL offer the same digit in the other script from the one the key shows: ०–९ when it shows 0–9, and 0–9 when it shows ०–९. Lifting the finger without sliding SHALL type the offered digit. This applies to the digit keys on the symbols page of the iPhone Roman layout, and to the digit keys on the symbols page and the number row on Android. A plain tap SHALL type what it typed before this change.
