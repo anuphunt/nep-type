@@ -5617,6 +5617,9 @@
     "udhyoga": [
       "उद्योग"
     ],
+    "bidambana": [
+      "विडम्बना"
+    ],
     "akha": [
       "आँखा",
       "अक्खा"
@@ -10391,6 +10394,7 @@
     "issues-310-314": "Words reported on X (GitHub issues 310, 312, 313 and 314): hu as हुँ (हु kept second) and हुँ as a choice for hun, dale and daley as दले (दल and दली kept second), hainan as हैनन् (the place हाइनान kept second), hunnan as हुन्नन्, the short chat forms yinaru, unaru and tinaru as यिनीहरू, उनीहरू and तिनीहरू and their -arle forms with ले, and tme as तिमी, as tmi already gives. Awaiting review by a Nepali reader.",
     "aan-2026-12-22": "aan as अँ, asked for by the maintainer after GitHub issue 311; आँ and आन kept next.",
     "issue-328": "Udhyog and udhyoga as उद्योग instead of उध्योग, as reported in GitHub issue 328. उद्योग is present in the trusted word list. Awaiting review by a Nepali reader.",
+    "issue-344": "bidambana as विडम्बना instead of बिदम्बना, as reported in GitHub issue 344. विडम्बना is present in the trusted word list. Awaiting review by a Nepali reader.",
     "nasal-marks-2026-12-22": "Common words with a nasal vowel that a rare or misspelled word hid, after user feedback about चन्द्रविन्दु and शिरविन्दु: akha, akada, dant and danta, bandar and badar, chandi, bhando, haga, ganja, bhui, jwai and juwai, ladai, basai, dasain and dasai, arghakhanchi and saap. The spelling follows the more used form in the trusted Wikipedia word list, or Schmidt (साँप); the word that came first before is kept as a choice. Awaiting review by a Nepali reader.",
     "nasal-forms-2026-12-22": "Everyday words and verb forms with चन्द्रविन्दु or शिरविन्दु whose first choice was another word or lacked the mark. Found by typing all 8,247 such words of the trusted Wikipedia list several ways, plus about 2,200 household, chat and verb forms gathered separately with an AI model. Only spellings judged clear were added; a word that came first before and that Nepali text uses is kept as a choice. Awaiting review by a Nepali reader."
   }
