@@ -1828,7 +1828,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("nepali_en_english_still_composing", currentMarked() == "its" && keyboard.testHasComposition)
             press("Space"); textIs("nepali_en_english_space_keeps_typed", "its ")
             for boundary in ["\n", "."] {
-                reset(); write("its"); pressBoundary(boundary)
+                reset(); write("its"); pressBoundary(boundary); wait(0.4) // Return is written a moment later.
                 check("nepali_en_english_boundary_keeps_typed_" + (boundary == "." ? "stop" : "return"), text.text.hasPrefix("its") && !text.text.contains("it's") && find("Restore its") == nil)
             }
             reset(); write("its"); press("Choose it's"); wait()
