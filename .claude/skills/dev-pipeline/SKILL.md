@@ -15,6 +15,8 @@ Run all five stages from one request. Report one line as each stage ends and car
 
 **Input:** a feature description, a requirements file, or the name of an existing OpenSpec change. Optional: the base branch.
 
+**Load each stage's skill.** Every stage below names a skill. Load it with the Skill tool when the stage begins and follow it in full: its setup, agents, ledger, limits and finish. The one-line notes here only say which skill and mode to use, so never run a stage from them alone. In the report, name the skills you loaded.
+
 ## What running this authorizes
 
 Invoking the pipeline is the user's explicit request for every stage, so when an OpenSpec skill says to wait for a new request before implementing, syncing or archiving, this is that request.
@@ -41,7 +43,7 @@ Follow the `openspec-propose` skill to create the change's artifacts. Ground the
 
 ## 2. Spec review loop
 
-Follow the `review-loop` skill in **spec** mode.
+Load the `review-loop` skill and run it in full in **spec** mode: a separate reviewer that follows `spec-review`, a separate implementer, a ledger, and its five-round cap.
 
 **Done when** the reviewer returns `No findings.` and strict validation passes.
 
@@ -55,7 +57,7 @@ If the work shows that a requirement or design decision is wrong, update the art
 
 ## 4. Code review loop
 
-Follow the `review-loop` skill in **code** mode against the base branch.
+Load the `review-loop` skill and run it in full in **code** mode against the base branch, as in stage 2.
 
 **Done when** the reviewer returns `No findings.` and the repository's required checks pass on the final code. If a failure looks like it was there before, prove it by running the same check on the base in a separate worktree.
 
