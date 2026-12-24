@@ -260,9 +260,9 @@ const STAYS_ENGLISH_WORDS: usize = 5;
 /// Whether Nepali + EN's own choice for `word`, the last word of `before`, is the typed
 /// letters themselves rather than a Devanagari word. `written` is that choice when the caller
 /// has it (a keyboard's `Session` knows its own context); without it the line is read.
-fn stays_english(before: &str, word: &str, written: Option<&str>) -> bool {
-    if let Some(written) = written {
-        return written.eq_ignore_ascii_case(word);
+fn stays_english(before: &str, word: &str, session_choice: Option<&str>) -> bool {
+    if let Some(choice) = session_choice {
+        return choice.eq_ignore_ascii_case(word);
     }
     let line = before.rsplit(['\n', '\r']).next().unwrap_or(before);
     let start = line
@@ -649,7 +649,7 @@ pub fn suggestions_for(
     mode: u8,
     clipped_before: bool,
     line_state: Option<LineState>,
-    written: Option<&str>,
+    session_choice: Option<&str>,
 ) -> Option<Suggestions> {
     // A state without a known line start (for example after deleting a newline) must be
     // re-seeded from the visible line instead of trusting its stale parity.
@@ -687,7 +687,7 @@ pub fn suggestions_for(
                 nepali_english.push(value);
             }
         }
-        if !nepali_english.is_empty() && !stays_english(before, word, written) {
+        if !nepali_english.is_empty() && !stays_english(before, word, session_choice) {
             nepali_english.clear();
         }
     }
