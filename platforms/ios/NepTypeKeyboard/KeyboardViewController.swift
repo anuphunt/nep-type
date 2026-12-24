@@ -315,6 +315,7 @@ final class KeyboardViewController: UIInputViewController {
         let clipped: Bool
         let startKnown: Bool
         let inside: Bool
+        let written: String?
     }
 
     /// The Roman word English mode keeps as marked text until a boundary or choice.
@@ -485,9 +486,11 @@ final class KeyboardViewController: UIInputViewController {
         }
         // Preserve freshly seeded visible parity when Roman context replaces host text.
         let engineLine = substitutedRomanContext && !line.startKnown ? LineState(startKnown: true, inside: line.inside) : line
-        let key = EnglishLookupKey(before: before, after: after, mode: language.rawValue, clipped: false, startKnown: engineLine.startKnown, inside: engineLine.inside)
+        // What this session writes for the word: the engine offers English beside it only when that is the word itself.
+        let written = language == .nepali ? convertedSession.candidates.first : nil
+        let key = EnglishLookupKey(before: before, after: after, mode: language.rawValue, clipped: false, startKnown: engineLine.startKnown, inside: engineLine.inside, written: written)
         if let cached = englishLookupCache, cached.key == key { return cached.result }
-        let result = Transliterator().englishSuggestions(before: before, after: after, mode: language, clippedBefore: false, lineState: engineLine)
+        let result = Transliterator().englishSuggestions(before: before, after: after, mode: language, clippedBefore: false, lineState: engineLine, written: written)
         englishLookupCache = (key, result)
         return result
     }
@@ -1897,8 +1900,21 @@ final class KeyboardViewController: UIInputViewController {
         guard let remainder = pendingEnglishRemainder else { return nil }
         return 1 + (remainder.count + 1) / 2
     }
+    /// English suggestions for a word Nepali + EN keeps in English, when it has no correction.
+    private var englishOffers: [String] {
+        guard session.language == .nepali, session.isComposing, let word = englishWord,
+              word.correction == nil, word.word == session.roman else { return [] }
+        return Completions.englishOffers(word.nepaliEnglish, roman: session.roman, listed: alternatives)
+    }
+    private var englishOfferPages: Int? {
+        englishOffers.isEmpty ? nil : Completions.englishPageCount(spellings: alternatives, completions: completions)
+    }
     private func candidatePageValues(_ page: Int) -> [String] {
         guard page > 0, let remainder = pendingEnglishRemainder else {
+            let offers = englishOffers
+            if !offers.isEmpty {
+                return Completions.englishPage(session.roman, spellings: alternatives, completions: completions, offers: offers, page: page)
+            }
             return Completions.page(session.roman, spellings: alternatives, completions: completions, page: page)
         }
         let start = (page - 1) * 2
@@ -1934,7 +1950,7 @@ final class KeyboardViewController: UIInputViewController {
             updateKeyboard()
             return
         }
-        let count = pendingEnglishPages ?? Completions.pageCount(spellings: alternatives.count, completions: completions.count)
+        let count = pendingEnglishPages ?? englishOfferPages ?? Completions.pageCount(spellings: alternatives.count, completions: completions.count)
         candidatePage = (candidatePage + offset + count) % count
         let page = candidatePageValues(candidatePage)
         // The accepted word must always be one the user can see.
@@ -2111,7 +2127,8 @@ final class KeyboardViewController: UIInputViewController {
             guard Self.savedAutoCorrectEnglish, !hostAutocorrectionOff, isComposing,
                   convertedSession.tail == 0 else { englishWord = nil; return }
             let result = englishLookup(literal: literal)
-            englishWord = result?.correction == nil ? nil : result
+            // Kept for a correction, or for suggestions the engine says belong in this bar.
+            englishWord = result?.correction != nil || result?.nepaliEnglish.isEmpty == false ? result : nil
         default:
             englishWord = nil
         }
@@ -2209,7 +2226,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         if let restore = correctionRestore { return ([restore.original], restore.original, restore.original) }
         if session.isComposing {
-            var extras = alternatives + completions
+            var extras = englishOffers + alternatives + completions
             if correctionDismissed, let word = englishWord, let correction = word.correction {
                 extras = [correction] + word.suggestions + extras
             }

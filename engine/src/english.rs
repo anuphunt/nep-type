@@ -246,6 +246,37 @@ pub struct Suggestions {
     /// The single replacement safe to apply automatically at a word boundary, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub correction: Option<String>,
+    /// Nepali + EN (mode 0) only: the suggestions that belong in that mode's bar, best first.
+    /// They are other ways to write the typed letters (its is it's), given only for a word
+    /// with no correction that Nepali + EN itself keeps in English letters.
+    #[serde(rename = "nepaliEnglish", skip_serializing_if = "Vec::is_empty")]
+    pub nepali_english: Vec<String>,
+}
+
+/// How many words `stays_english` reads on the current line: the typed one and the four
+/// before it that a `Session` keeps as context.
+const STAYS_ENGLISH_WORDS: usize = 5;
+
+/// Whether Nepali + EN's own choice for `word`, the last word of `before`, is the typed
+/// letters themselves rather than a Devanagari word. `written` is that choice when the caller
+/// has it (a keyboard's `Session` knows its own context); without it the line is read.
+fn stays_english(before: &str, word: &str, written: Option<&str>) -> bool {
+    if let Some(written) = written {
+        return written.eq_ignore_ascii_case(word);
+    }
+    let line = before.rsplit(['\n', '\r']).next().unwrap_or(before);
+    let start = line
+        .char_indices()
+        .rev()
+        .filter(|(_, c)| c.is_whitespace())
+        .nth(STAYS_ENGLISH_WORDS - 1)
+        .map_or(0, |(index, c)| index + c.len_utf8());
+    let recent = &line[start..];
+    let end = recent.encode_utf16().count();
+    core::context(recent, 0)
+        .iter()
+        .rfind(|choice| choice.token.end == end)
+        .is_some_and(|choice| !choice.token.literal && choice.token.text == word && choice.preferred.eq_ignore_ascii_case(word))
 }
 
 /// The word that ends at the caret: letters with apostrophes inside, after a space or an
@@ -607,6 +638,19 @@ pub fn suggestions_with(
     clipped_before: bool,
     line_state: Option<LineState>,
 ) -> Option<Suggestions> {
+    suggestions_for(before, after, mode, clipped_before, line_state, None)
+}
+
+/// `suggestions_with`, told what Nepali + EN writes for the word: `written` is the first
+/// choice of the caller's `Session` for the letters being typed, which decides `nepaliEnglish`.
+pub fn suggestions_for(
+    before: &str,
+    after: &str,
+    mode: u8,
+    clipped_before: bool,
+    line_state: Option<LineState>,
+    written: Option<&str>,
+) -> Option<Suggestions> {
     // A state without a known line start (for example after deleting a newline) must be
     // re-seeded from the visible line instead of trusting its stale parity.
     let inside_code = match line_state {
@@ -635,7 +679,19 @@ pub fn suggestions_with(
     let correction = choose_correction(word, &plain, &typed, case, &ranked)
         .filter(|candidate| guard_allows(before, mode.min(2), word, candidate))
         .map(|candidate| candidate.value);
-    Some(Suggestions { word: word.into(), suggestions: out, correction })
+    let mut nepali_english: Vec<String> = Vec::new();
+    if mode == 0 && correction.is_none() {
+        for candidate in ranked.iter().filter(|candidate| candidate.kind == Kind::SameLetters) {
+            let value = written(candidate.form, case);
+            if value != word && value != plain && out.contains(&value) && !nepali_english.contains(&value) {
+                nepali_english.push(value);
+            }
+        }
+        if !nepali_english.is_empty() && !stays_english(before, word, written) {
+            nepali_english.clear();
+        }
+    }
+    Some(Suggestions { word: word.into(), suggestions: out, correction, nepali_english })
 }
 
 #[cfg(test)]
@@ -745,6 +801,56 @@ mod tests {
         // Required corrections still work with their capitals.
         assert_eq!(suggestions_with("Teh", "", 1, false, None).unwrap().correction.as_deref(), Some("The"));
         assert_eq!(suggestions_with("Dont", "", 1, false, None).unwrap().correction.as_deref(), Some("Don't"));
+    }
+
+    #[test]
+    fn nepali_en_offers_other_ways_to_write_a_word_that_stays_english() {
+        let offered = |before: &str, mode: u8| suggestions_with(before, "", mode, false, None).unwrap().nepali_english;
+        for (before, word) in [
+            ("its", "it's"), ("well", "we'll"), ("were", "we're"), ("Its", "It's"), ("cant", "can't"),
+            ("monday", "Monday"), ("ma its", "it's"), ("timi were", "we're"), ("one two three four five its", "it's"),
+            ("पानी खानु\nits", "it's"),
+        ] {
+            assert_eq!(offered(before, 0), [word], "{before}");
+            assert!(offered(before, 1).is_empty() && offered(before, 2).is_empty(), "{before}");
+        }
+        // Words Nepali + EN writes in Devanagari keep their bar, whatever English guesses exist.
+        for before in ["pani", "sita", "khaen", "ghamle", "hel", "wrold", "timi", "ma ghar", "thats"] {
+            assert!(offered(before, 0).is_empty(), "{before}");
+        }
+        // These have another way to write them (Nepal, that's, are); only Nepali + EN writing
+        // them in Devanagari keeps it out of the bar.
+        for before in ["nepal", "kathmandu", "thats", "ram r"] {
+            assert!(offered(before, 0).is_empty(), "{before}");
+        }
+        for (before, word) in [("nepal", "Nepal"), ("thats", "that's")] {
+            assert!(suggestions(before, "").unwrap().suggestions.iter().any(|s| s == word), "{before}");
+        }
+        assert_eq!(offered("r", 0), ["are"]);
+        // The fourth word back still counts, as it does for a Session.
+        assert!(offered("sita where aama call christmas", 0).is_empty());
+        // A keyboard says what its Session writes; that alone decides, whatever the host text is.
+        let told = |before: &str, written: &str| suggestions_for(before, "", 0, false, None, Some(written)).unwrap().nepali_english;
+        assert_eq!(told("hello, london", "london"), ["London"]);
+        assert!(told("hello, london", "लन्डन").is_empty());
+        assert!(told("its", "इट्स").is_empty());
+        assert_eq!(told("ram r", "r"), ["are"]);
+        assert_eq!(told("Its", "its"), ["It's"]);
+        // The rest of a word and near words are not other ways to write the same letters.
+        for before in ["the", "sun", "ka", "me", "to", "par", "time", "line", "her", "we", "office", "hello"] {
+            let result = suggestions_with(before, "", 0, false, None).unwrap();
+            assert!(!result.suggestions.is_empty() && result.nepali_english.is_empty(), "{before}: {result:?}");
+        }
+        // A correction has its own bar, and nothing here is ever applied automatically.
+        for before in ["teh", "im", "dont"] {
+            let result = suggestions_with(before, "", 0, false, None).unwrap();
+            assert!(result.correction.is_some() && result.nepali_english.is_empty(), "{before}");
+        }
+        for before in ["its", "well", "were"] {
+            assert_eq!(suggestions_with(before, "", 0, false, None).unwrap().correction, None);
+        }
+        // A bracket before the word is not part of it.
+        assert_eq!(suggestions_with("(its", "", 0, false, None).unwrap().word, "its");
     }
 
     #[test]

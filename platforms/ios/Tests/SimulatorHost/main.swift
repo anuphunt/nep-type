@@ -1809,6 +1809,69 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
                 if keyboard.candidatePanel != nil { press("Hide all suggestions") }
             }
 
+            // Issue #354: a word Nepali + EN keeps in English also offers its English suggestions.
+            if keyboard.candidatePanel != nil { press("Hide all suggestions") }
+            setTypingMode("Nepali + EN"); setAutoCorrect(true)
+            var itsSession = InputSession()
+            itsSession.setLanguage(.nepali)
+            _ = itsSession.append("its")
+            let itsNepali = itsSession.candidates.first { $0 != "its" } ?? ""
+            check("nepali_en_english_engine_names_choice", expectedEnglish("its", mode: .nepali)?.nepaliEnglish == ["it's"] && expectedEnglish("pani", mode: .nepali)?.nepaliEnglish == [])
+            check("nepali_en_english_pages", Completions.englishPage("its", spellings: ["क", "ख", "ग"], completions: ["घ", "ङ"], offers: ["it's"], page: 0) == ["its", "क", "it's"]
+                && Completions.englishPage("its", spellings: ["क", "ख", "ग"], completions: ["घ", "ङ"], offers: ["it's"], page: 1) == ["its", "घ", "ख"]
+                && Completions.englishPage("its", spellings: ["क", "ख", "ग"], completions: ["घ", "ङ"], offers: ["it's"], page: 2) == ["its", "ग"]
+                && Completions.englishPageCount(spellings: ["क", "ख", "ग"], completions: ["घ"]) == 3
+                && Completions.centered(["its", "क", "it's"], selected: "क") == ["its", "क", "it's"]
+                && Completions.englishOffers(["its", "it's", "it's", "क", ""], roman: "its", listed: ["क"]) == ["it's"])
+            reset(); write("its")
+            check("nepali_en_english_slot", !itsNepali.isEmpty && slots() == [itsNepali, "its", "it's"] && selectedSlot() == "its")
+            check("nepali_en_english_still_composing", currentMarked() == "its" && keyboard.testHasComposition)
+            press("Space"); textIs("nepali_en_english_space_keeps_typed", "its ")
+            for boundary in ["\n", "."] {
+                reset(); write("its"); pressBoundary(boundary)
+                check("nepali_en_english_boundary_keeps_typed_" + (boundary == "." ? "stop" : "return"), text.text.hasPrefix("its") && !text.text.contains("it's") && find("Restore its") == nil)
+            }
+            reset(); write("its"); press("Choose it's"); wait()
+            check("nepali_en_english_tap_writes", text.text == "it's " && !keyboard.testHasComposition && find("Restore its") != nil)
+            press("Restore its"); wait(); textIs("nepali_en_english_tap_restores", "its")
+            reset(); write("its"); keyboard.testChangePage(by: 1)
+            check("nepali_en_english_next_page_is_nepali", slots().first == "its" && slots().count > 1 && !slots().contains("it's") && !slots().contains("itself") && selectedSlot() != "its")
+            let selectedBeforeSpace = selectedSlot()
+            press("Space"); check("nepali_en_english_paged_space_writes_nepali", text.text == (selectedBeforeSpace ?? "") + " ")
+            reset(); write("its"); keyboard.testChangePage(by: 1)
+            keyboard.testChangePage(by: -1)
+            check("nepali_en_english_page_back", slots() == [itsNepali, "its", "it's"] && selectedSlot() == "its")
+            (descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" } as? UIButton)?.sendActions(for: .touchUpInside)
+            wait(0.2)
+            let itsAll = keyboard.candidatePanel?.values ?? []
+            check("nepali_en_english_all_suggestions", itsAll.prefix(2) == ["its", "it's"] && itsAll.contains(itsNepali))
+            if keyboard.candidatePanel != nil { press("Hide all suggestions") }
+            for (typed, offered) in [("well", "we'll"), ("were", "we're")] {
+                reset(); write(typed)
+                check("nepali_en_english_slot_" + typed, slots().last == offered && selectedSlot() == typed)
+                press("Space"); textIs("nepali_en_english_space_keeps_" + typed, typed + " ")
+            }
+            // Roman Nepali words, the setting off and a suggestions-off field keep today's bar.
+            for typed in ["pani", "sita", "khaen", "hel", "the", "time", "office"] {
+                let guesses = expectedEnglish(typed, mode: .nepali)?.suggestions ?? []
+                reset(); write(typed)
+                check("nepali_en_no_english_slot_" + typed, !guesses.isEmpty && slots().allSatisfy { !guesses.contains($0) })
+            }
+            setAutoCorrect(false)
+            reset(); write("its")
+            check("nepali_en_english_slot_off_with_setting", find("Choose it's") == nil && selectedSlot() == "its")
+            setAutoCorrect(true); keyboard.testAutocorrection = .no
+            reset(); write("its")
+            check("nepali_en_english_slot_off_in_no_autocorrect_field", find("Choose it's") == nil && keyboard.testHasComposition)
+            keyboard.testAutocorrection = .default
+            setTypingMode("All Nepali")
+            reset(); write("its")
+            check("all_nepali_no_english_slot", find("Choose it's") == nil)
+            setTypingMode("Nepali + EN")
+            reset(); write("teh")
+            check("nepali_en_pending_layout_kept", slots() == ["teh", "the", bestTeh] && selectedSlot() == "the")
+            reset()
+
             // Existing Devanagari text beside the first typed word suppresses correction in Nepali + EN.
             setTypingMode("Nepali + EN"); setAutoCorrect(true)
             reset("म घर "); placeCaret(("म घर " as NSString).length)

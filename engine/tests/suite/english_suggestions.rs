@@ -293,3 +293,16 @@ fn session_reseed_uses_visible_line_parity() {
     session.reseed_line("`closed` ", false);
     assert!(!session.code_before_token);
 }
+
+#[test]
+fn nepali_en_says_which_suggestions_belong_in_its_bar() {
+    let ask = |before: &str, mode: u8| dispatch(&json!({"op":"englishSuggestions","before":before,"after":"","mode":mode})).unwrap();
+    let its = ask("its", 0);
+    assert_eq!(its["nepaliEnglish"], json!(["it's"]));
+    assert_eq!(its["suggestions"], json!(["it's", "itself"]));
+    assert!(its.get("correction").is_none());
+    let told = dispatch(&json!({"op":"englishSuggestions","before":"hello, london","after":"","mode":0,"written":"लन्डन"})).unwrap();
+    for answer in [told, ask("pani", 0), ask("the", 0), ask("its", 1), ask("its", 2), ask("teh", 0)] {
+        assert!(answer.get("nepaliEnglish").is_none(), "{answer}");
+    }
+}

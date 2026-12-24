@@ -49,12 +49,15 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             let requested = request.get("mode").and_then(Value::as_u64).unwrap_or(1).min(2) as u8;
             let clipped_before = request.get("clippedBefore").and_then(Value::as_bool).unwrap_or(false);
             let line_state = core::parse_line_state(request.get("lineState"));
-            json!(english::suggestions_with(
+            // What the caller's Session writes for the word, when it has one.
+            let written = request.get("written").and_then(Value::as_str);
+            json!(english::suggestions_for(
                 text(request, "before"),
                 text(request, "after"),
                 requested,
                 clipped_before,
                 line_state,
+                written,
             ))
         }
         "lineState" => {
