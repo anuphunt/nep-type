@@ -48,8 +48,11 @@ object PasteOffer {
         /**
          * Recomputes eligibility for the current clipboard facts. Returns whether an offer is
          * active; a sensitive clip is offered with [MASK] as its display preview.
+         *
+         * [preview] reads the copied text. It is called once per new clip that qualifies and is
+         * not sensitive, never for an old, used, expired, non-text or already offered clip.
          */
-        fun refresh(hasText: Boolean, copiedAt: Long, used: Long, now: Long, preview: String?, sensitive: Boolean): Boolean {
+        fun refresh(hasText: Boolean, copiedAt: Long, used: Long, now: Long, sensitive: Boolean, preview: () -> String?): Boolean {
             if (!offers(hasText, copiedAt, used, now)) {
                 clear()
                 return false
@@ -57,7 +60,7 @@ object PasteOffer {
             if (!offered || copiedAt != this.copiedAt) {
                 this.copiedAt = copiedAt
                 this.sensitive = sensitive
-                this.preview = if (sensitive) null else preview?.let(::oneLine)?.takeIf { it.isNotEmpty() }
+                this.preview = if (sensitive) null else preview()?.let(::oneLine)?.takeIf { it.isNotEmpty() }
                 offered = sensitive || this.preview != null
             }
             return offered

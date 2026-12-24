@@ -36,7 +36,7 @@ class PasteOfferTest {
     @Test
     fun lifecycleOffersRefreshesReplacesAndExpires() {
         val lifecycle = PasteOffer.Lifecycle()
-        assertFalse(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied, preview = "  hello\nworld ", sensitive = false) == false)
+        assertFalse(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied, sensitive = false) { "  hello\nworld " } == false)
         assertTrue(lifecycle.offered)
         assertEquals("hello world", lifecycle.displayPreview())
         assertTrue(lifecycle.matches(copied))
@@ -44,14 +44,14 @@ class PasteOfferTest {
         assertEquals(300_000L, lifecycle.remaining(copied))
 
         // Same timestamp stays offered; a new timestamp replaces preview.
-        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied + 10, preview = "ignored", sensitive = false))
+        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied + 10, sensitive = false) { "ignored" })
         assertEquals("hello world", lifecycle.displayPreview())
-        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied + 5, used = 0, now = copied + 10, preview = "fresh", sensitive = false))
+        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied + 5, used = 0, now = copied + 10, sensitive = false) { "fresh" })
         assertEquals("fresh", lifecycle.displayPreview())
         assertEquals(copied + 5, lifecycle.copiedAt)
 
         // Expiry clears the offer.
-        assertFalse(lifecycle.refresh(hasText = true, copiedAt = copied + 5, used = 0, now = copied + 300_006, preview = "fresh", sensitive = false))
+        assertFalse(lifecycle.refresh(hasText = true, copiedAt = copied + 5, used = 0, now = copied + 300_006, sensitive = false) { "fresh" })
         assertFalse(lifecycle.offered)
         assertEquals(null, lifecycle.displayPreview())
     }
@@ -59,7 +59,7 @@ class PasteOfferTest {
     @Test
     fun lifecycleMasksSensitiveClipsAndConsumesOnlyNormalActions() {
         val lifecycle = PasteOffer.Lifecycle()
-        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied, preview = "secret", sensitive = true))
+        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied, sensitive = true) { "secret" })
         assertTrue(lifecycle.sensitive)
         assertEquals(PasteOffer.MASK, lifecycle.displayPreview())
         // Space and literal fields keep the offer.
@@ -72,8 +72,29 @@ class PasteOfferTest {
 
         // Used timestamp suppresses the same clip but a newer clip is offered again.
         val used = PasteOffer.Lifecycle()
-        assertFalse(used.refresh(hasText = true, copiedAt = copied, used = copied, now = copied + 10, preview = "x", sensitive = false))
-        assertTrue(used.refresh(hasText = true, copiedAt = copied + 5, used = copied, now = copied + 10, preview = "x", sensitive = false))
+        assertFalse(used.refresh(hasText = true, copiedAt = copied, used = copied, now = copied + 10, sensitive = false) { "x" })
+        assertTrue(used.refresh(hasText = true, copiedAt = copied + 5, used = copied, now = copied + 10, sensitive = false) { "x" })
+    }
+
+    @Test
+    fun copiedTextIsReadOnlyForANewClipThatQualifies() {
+        var reads = 0
+        val read = { reads++; "hello" }
+        val lifecycle = PasteOffer.Lifecycle()
+        // Not text, already used, expired or from the future: the text is never read.
+        assertFalse(lifecycle.refresh(hasText = false, copiedAt = copied, used = 0, now = copied, sensitive = false, preview = read))
+        assertFalse(lifecycle.refresh(hasText = true, copiedAt = copied, used = copied, now = copied, sensitive = false, preview = read))
+        assertFalse(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied + PasteOffer.LIFETIME_MS + 1, sensitive = false, preview = read))
+        assertFalse(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied - 1, sensitive = false, preview = read))
+        assertEquals(0, reads)
+        // A sensitive clip is offered masked without reading it.
+        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied, used = 0, now = copied, sensitive = true, preview = read))
+        assertEquals(0, reads)
+        // A new clip that qualifies is read once, and not again while it stays the offer.
+        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied + 5, used = 0, now = copied + 5, sensitive = false, preview = read))
+        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied + 5, used = 0, now = copied + 10, sensitive = false, preview = read))
+        assertTrue(lifecycle.refresh(hasText = true, copiedAt = copied + 5, used = 0, now = copied + 20, sensitive = false, preview = read))
+        assertEquals(1, reads)
     }
 
     @Test

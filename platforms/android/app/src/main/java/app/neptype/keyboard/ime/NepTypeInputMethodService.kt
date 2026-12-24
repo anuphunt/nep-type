@@ -180,7 +180,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var candidatePanel: CandidatePanel? = null
     private var emojiPanel: EmojiPanel? = null
     private var settingsPanel: SettingsPanel? = null
-    private var barBeforeCover: BarState? = null
     private var deleting = false
     private var deletedWhileHeld = false
     // A slide left from Delete: where the caret was, the text before it, and the words selected
@@ -627,8 +626,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val copiedAt = description?.timestamp ?: 0L
         val now = System.currentTimeMillis()
         val sensitive = description?.extras?.getBoolean(CLIP_SENSITIVE, false) == true
-        val preview = if (sensitive) null else clipText()?.let(PasteOffer::oneLine)
-        if (!pasteOffer.refresh(hasText, copiedAt, prefs.getLong(PASTE_USED, 0L), now, preview, sensitive)) return
+        // The copied text is read only for a new clip that qualifies, not each time the keyboard opens.
+        if (!pasteOffer.refresh(hasText, copiedAt, prefs.getLong(PASTE_USED, 0L), now, sensitive, ::clipText)) return
         handler.postDelayed(clipExpired, pasteOffer.remaining(now) + 500)
     }
 
@@ -765,7 +764,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
         view.keysHidden = true
         settingsPanel = panel
-        coverBar(view, true)
+        coverBar(view)
         updateKeyboard()
     }
 
@@ -775,21 +774,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         settingsPanel = null
         applyNumberRowChoice()
         keyboard?.keysHidden = false
-        coverBar(keyboard, false)
-        updateKeyboard()
+        uncoverBar()
     }
 
     /** Hide the bar synchronously when a panel opens, even while letters are still converting. */
-    private fun coverBar(view: KeyboardView?, covered: Boolean) {
-        if (view == null) return
-        if (covered) {
-            if (barBeforeCover == null && view.currentBarState.visible) barBeforeCover = view.currentBarState
-            view.setBarState(view.currentBarState.hidden())
-        } else {
-            val saved = barBeforeCover
-            barBeforeCover = null
-            if (saved != null && !view.currentBarState.visible) view.setBarState(saved)
-        }
+    private fun coverBar(view: KeyboardView) = view.setBarState(view.currentBarState.hidden())
+
+    /**
+     * A closed panel shows the bar for the text as it is now, never the bar from before the
+     * panel opened. Letters still converting are taken in first, so the bar does not wait.
+     */
+    private fun uncoverBar() {
+        finishConversion()
+        updateKeyboard()
     }
 
     private val savedNumberRow get() = prefs.getBoolean(NUMBER_ROW, false)
@@ -834,7 +831,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         view.keysHidden = true
         emojiPanel = panel
         page = Page.LETTERS
-        coverBar(view, true)
+        coverBar(view)
         updateKeyboard()
     }
 
@@ -845,8 +842,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         root?.removeView(panel)
         emojiPanel = null
         keyboard?.keysHidden = candidatePanel != null
-        coverBar(keyboard, false)
-        updateKeyboard()
+        uncoverBar()
     }
 
     private fun insertEmoji(emoji: String) {

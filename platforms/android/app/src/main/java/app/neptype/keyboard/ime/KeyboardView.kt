@@ -682,7 +682,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     private fun ended(id: Int, x: Float, y: Float) {
-        if (id == barPointer) { barEnded(x, y); return }
+        if (id == barPointer) { barEnded(x); return }
         val key = active[id] ?: return
         val movedCursor = id == cursorPointer
         val heldGlobe = key.kind == Key.Kind.SYSTEM && holdRunnable == null
@@ -895,8 +895,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         invalidate()
     }
 
-    private fun barEnded(x: Float, y: Float) {
-        val slotAtRelease = barLayout.slotAt(x, y)
+    private fun barEnded(x: Float) {
+        // Only the horizontal position counts, as on touch down: a finger that lifts a little
+        // above or below the bar still taps the slot under it.
+        val slotAtRelease = barLayout.slotAt(x, barHeight / 2f)
         val released = barTouch.up(x, slotAtRelease)
         barPointer = -1
         barPressedKey = null
