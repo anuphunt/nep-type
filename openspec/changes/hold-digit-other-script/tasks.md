@@ -5,12 +5,16 @@
 - [x] 1.3 Return the digit menu from `heldMenu` for the symbols page and the number row, and write an other-script choice as text in `onHeldChoice`; unit-test the rule that decides between the key path and the text path
 - [x] 1.4 Add the second line to the Nepali digits switch outside All Nepali, with a unit test of the line for each mode
 
+- [x] 1.5 Show the other-script digit in the corner of the digit keys through `Key.hint`, from the unit-tested `HeldKeys.digit`
+
 ## 2. iPhone
 
 - [x] 2.1 Set the other-script digit as the held choice on the symbols page digit keys and type it as text; check `३` in Nepali + EN, `3` in All Nepali, `20८`, `घर२` and `२0` in the simulator host
 - [x] 2.2 Offer nothing in English mode and literal fields; check both in the simulator host
 - [x] 2.3 Add the accessibility action to the digit keys; check it in the simulator host
 - [x] 2.4 Show the switch off, dimmed and disabled outside All Nepali with its line, keeping the saved choice. In the simulator host: change `settings_digits_default_on`, `settings_digits_same_in_nepali_en`, `settings_digits_usable_in_nepali_en` and `settings_digits_usable_in_english` to expect it off and disabled with the line for that mode; move every flip into All Nepali; check that opening the settings in Nepali + EN and English with the choice saved on leaves it saved, and that All Nepali then shows it on and enabled with no line
+
+- [x] 2.5 Show the other-script digit in the corner of the digit keys; check it in Nepali + EN, All Nepali, English and a literal field in the simulator host
 
 ## 3. Checks
 

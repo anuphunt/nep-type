@@ -1022,6 +1022,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             let menu = descendants(view).first { $0.accessibilityIdentifier == "direct-alternates-popup" && !$0.isHidden } as? UIStackView
             return menu?.arrangedSubviews.compactMap { ($0 as? UILabel)?.text } ?? []
         }
+        /// The small digit in the corner of a digit key, if it shows one.
+        func cornerHint(_ label: String) -> String? {
+            find(label).flatMap { descendants($0).compactMap { $0 as? UILabel }.first { $0.accessibilityIdentifier == "key-corner-hint" && !$0.isHidden }?.text }
+        }
         /// Holds a digit key until its choice shows, then lifts. Returns what it offered.
         func holdDigit(_ label: String) -> [String] {
             let touch = down(label); wait(0.46)
@@ -1034,6 +1038,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("3"); press("Space"); textIs("digits_ascii_in_nepali_en", "3 ")
         // Held in Nepali + EN, a digit key types its Nepali digit as text; the next tap is 0–9 again.
         clear(); press("Numbers and symbols")
+        check("nepali_en_corner_shows_nepali_digit", cornerHint("3") == "३" && cornerHint("0") == "०")
         check("nepali_en_hold_offers_nepali_digit", holdDigit("3") == ["३"]); textIs("nepali_en_hold_types_nepali_digit", "३")
         press("0"); textIs("nepali_en_tap_after_hold_stays_ascii", "३0"); press("Letters")
         clear(); press("Numbers and symbols"); press("2"); press("0")
@@ -1082,6 +1087,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); press("Numbers and symbols"); press("५"); press("Choose 5"); textIs("digit_roman_choice_kept", "5 "); press("Letters")
         // Held in All Nepali, a digit key types 0–9 as text, also after Nepali digits.
         clear(); press("Numbers and symbols")
+        check("all_nepali_corner_shows_ascii_digit", cornerHint("३") == "3")
         check("all_nepali_hold_offers_ascii_digit", holdDigit("३") == ["3"]); press("Space"); textIs("all_nepali_hold_types_ascii_digit", "3 ")
         clear(); press("Numbers and symbols"); press("१"); press("२")
         check("all_nepali_hold_after_digits_offered", holdDigit("३") == ["3"]); textIs("all_nepali_hold_after_nepali_digits", "१२3")
@@ -1089,7 +1095,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         grid.touchesCancelled([heldInAllNepali], with: nil); press("Letters")
         keyboard.testLiteralField = true; keyboard.textDidChange(nil)
         clear(); press("Numbers and symbols"); check("literal_field_ascii_digit_keys", keysShow("1234567890"))
-        check("literal_field_hold_offers_nothing", holdDigit("3").isEmpty && find("3")?.accessibilityCustomActions == nil)
+        check("literal_field_hold_offers_nothing", holdDigit("3").isEmpty && find("3")?.accessibilityCustomActions == nil && cornerHint("3") == nil)
         textIs("literal_field_types_ascii_digit", "3"); press("Letters")
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
         // Flipped off in All Nepali: saved, and it holds in Nepali + EN and back in All Nepali.
@@ -1119,7 +1125,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         flipDigits(false); check("settings_digits_cannot_be_flipped_in_english", KeyboardViewController.savedNepaliDigits == true)
         press("Close settings")
         clear(); press("Numbers and symbols"); check("english_digit_keys_ascii", keysShow("1234567890"))
-        check("english_hold_offers_nothing", holdDigit("7").isEmpty && find("7")?.accessibilityCustomActions == nil)
+        check("english_hold_offers_nothing", holdDigit("7").isEmpty && find("7")?.accessibilityCustomActions == nil && cornerHint("7") == nil)
         press("Space"); textIs("english_types_ascii_digit", "7 ")
         // The choice is made in All Nepali and is still there after a visit to English.
         clear(); press("Keyboard settings"); choose("All Nepali"); press("Keyboard settings")

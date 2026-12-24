@@ -599,6 +599,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 val digit = digitKeys[index].toString()
                 key.label = digit
                 key.description = digit
+                // The corner shows what a hold types: the same digit in the other script.
+                key.hint = HeldKeys.digit(digit, nepaliTyping = !literal && language != TypingLanguage.ENGLISH)?.choices?.first()
             }
         }
         updatePage(view)

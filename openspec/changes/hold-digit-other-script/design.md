@@ -64,6 +64,10 @@ English mode offers nothing new: it types English.
 
 Digit keys get `directAlternates` set in `updateKeyboard`, where their labels are already refreshed, and cleared when nothing is offered. A new callback path types the choice; the Traditional layout's path is not touched. VoiceOver gets the same choice as a custom action on the key, as the Traditional layout does.
 
+### The corner shows what a hold types
+
+A digit key that offers the other-script digit shows it small in its top right corner, and shows nothing when it offers nothing. Android sets `Key.hint`, which `KeyboardView` already draws for q to p. iPhone's key button gets a small label in the same place, set together with the held choice so the two cannot disagree. The q to p hints on Android stay as they are: one digit, the one a lift types.
+
 ### The switch outside All Nepali
 
 Both phones: unchecked, disabled, dimmed, saved choice untouched, with a second line under the name:
@@ -75,7 +79,7 @@ In All Nepali there is no second line and the switch shows the saved choice or t
 
 ## Risks / Trade-offs
 
-- A hold is hidden until someone tries it → the settings line names it, and the pull request suggests a line in the release notes.
+- A hold is hidden until someone tries it → the corner of each digit key shows the digit it gives, and the settings line names it.
 - Mixed scripts in one number (`२0`) are possible → intended; the label on the key always shows what a tap types.
 - iPhone's simulator host checks are built on the old switch: `settings_digits_default_on` and `settings_digits_same_in_nepali_en` expect it on in Nepali + EN, `settings_digits_usable_in_nepali_en` and `settings_digits_usable_in_english` expect it enabled, and two flows flip it from Nepali + EN and English. The helper sets `isOn` and sends `.valueChanged`, which works on a disabled switch, so those flows would keep passing while testing what a person can no longer do → the flips move into All Nepali and the checks assert the inactive state.
 - Android has only plain JUnit tests, so its menus and the settings line are unit-tested and the typed text is checked by hand; the text path is the existing held-punctuation path.

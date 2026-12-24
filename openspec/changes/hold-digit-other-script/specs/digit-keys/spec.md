@@ -27,6 +27,21 @@ In Nepali + EN and All Nepali, outside literal fields, holding a digit key SHALL
 - **WHEN** the Android number row is on, the mode is Nepali + EN, and the person holds `5` in that row and lifts
 - **THEN** `५` is typed
 
+### Requirement: A digit key shows its held digit in the corner
+A digit key that offers the other-script digit when held SHALL show that digit small in its top corner. A digit key that offers none SHALL show no such digit.
+
+#### Scenario: Nepali + EN
+- **WHEN** the mode is Nepali + EN and the digit keys show
+- **THEN** the `3` key shows a small `३` in its corner
+
+#### Scenario: All Nepali
+- **WHEN** the mode is All Nepali with Nepali digits on
+- **THEN** the `३` key shows a small `3` in its corner
+
+#### Scenario: English mode and literal fields
+- **WHEN** the mode is English, or the field is a password, number, phone, email or URL field
+- **THEN** the digit keys show no small digit
+
 ### Requirement: A held top-row letter offers both digits on Android
 On Android, in Nepali + EN and All Nepali outside literal fields, with the number row off, holding a letter q to p SHALL offer the digit it typed before this change and, next to it, the same digit in the other script. The digit it typed before this change SHALL be the choice under the finger on every one of these keys, including those at the right edge, and lifting without sliding SHALL type it.
 

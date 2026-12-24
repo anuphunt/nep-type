@@ -2839,6 +2839,7 @@ final class KeyboardViewController: UIInputViewController {
         let values = other.map { [$0] } ?? []
         guard button.directAlternates != values else { return }
         button.directAlternates = values
+        button.cornerHint = other
         button.accessibilityHint = other.map { "Hold for \($0)." }
         button.accessibilityCustomActions = other.map { value in
             [UIAccessibilityCustomAction(name: value) { [weak self, weak button] _ in
@@ -3561,12 +3562,33 @@ private class NativeKeyButton: UIButton {
     var restingFill: UIColor = .clear { didSet { if !isHighlighted { backgroundColor = restingFill } } }
     /// Moves the title up by this many points.
     var titleLift: CGFloat = 0 { didSet { if oldValue != titleLift { setNeedsLayout() } } }
+    /// The small character in the top corner: what the key types when held.
+    var cornerHint: String? {
+        didSet {
+            guard oldValue != cornerHint else { return }
+            if cornerHint != nil, hintLabel == nil {
+                let label = UILabel()
+                label.font = .systemFont(ofSize: 10, weight: .medium)
+                label.textColor = KeyboardColors.secondaryText
+                label.textAlignment = .right
+                label.isAccessibilityElement = false
+                label.accessibilityIdentifier = "key-corner-hint"
+                addSubview(label)
+                hintLabel = label
+            }
+            hintLabel?.text = cornerHint
+            hintLabel?.isHidden = cornerHint == nil
+            setNeedsLayout()
+        }
+    }
+    private var hintLabel: UILabel?
     override var isHighlighted: Bool {
         didSet { if oldValue != isHighlighted { backgroundColor = isHighlighted ? KeyboardColors.pressed : restingFill } }
     }
     override func layoutSubviews() {
         super.layoutSubviews()
         if titleLift != 0, let label = titleLabel { label.frame.origin.y -= titleLift }
+        hintLabel?.frame = CGRect(x: 0, y: 2, width: bounds.width - 4, height: 13)
         // An explicit path keeps shadows out of the offscreen render pass.
         if layer.shadowOpacity > 0 { layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath }
     }

@@ -6,6 +6,7 @@ In Nepali + EN on iPhone and Android there is no way to type ०–९ ([#355](h
 
 - Holding a digit key offers the same digit in the other script. In Nepali + EN, hold `3` and lift to type `३`. In All Nepali, where the key shows `३`, hold it to type `3`. A plain tap types what it types today.
 - On Android, a held top-row letter (q to p, when the number row is off) offers both digits: the one it types today under the finger, the other script next to it.
+- Each digit key shows that other-script digit small in its top corner, the way Android's q to p keys already show their digit, so the hold can be found without opening the settings.
 - The chosen digit is written exactly as chosen. No setting is added and nothing is saved.
 - English mode and password, number, phone, email and URL fields offer no Nepali digit and keep 0–9.
 - The Nepali digits switch looks inactive outside All Nepali on both phones: off, dimmed, not tappable, with a line that says where it applies. The saved choice is kept. Android already dims it; iPhone does not.
