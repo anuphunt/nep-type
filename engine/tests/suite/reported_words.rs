@@ -306,6 +306,24 @@ fn an_offers_chandrabindu() {
 }
 
 #[test]
+fn nasal_interjections_come_early() {
+    let typed = |roman: &str, mode| core::Session { roman: roman.into(), mode, ..Default::default() }.candidates();
+    for mode in [0, 2] {
+        assert_eq!(typed("aan", mode)[..3], ["अँ", "आँ", "आन"], "{mode}");
+    }
+    assert_eq!(typed("an", 2)[0], "अँ");
+    assert_eq!(typed("an", 0)[..2], ["an", "अँ"]);
+    // हँ is the choice after हान (from हान्नु), which stays the first Nepali word.
+    for word in ["han", "haan"] {
+        assert_eq!(typed(word, 2)[..2], ["हान", "हँ"], "{word}");
+        assert!(typed(word, 0)[..3].iter().any(|c| c == "हँ"), "{word}: {:?}", typed(word, 0));
+        assert!(typed(word, 2).iter().any(|c| c == "हाँ"), "{word}");
+    }
+    let text = |s: &str| core::render(s, 0, &Default::default()).text;
+    assert_eq!(text("this is an apple"), "this is an apple");
+}
+
+#[test]
 fn final_ey_offers_the_e_reading() {
     // Issue 312.
     first(&[("daley", "दले"), ("dale", "दले"), ("tyasley", "त्यसले"), ("usley", "उसले"), ("hamiley", "हामीले")]);
@@ -376,5 +394,17 @@ fn chat_che_is_still_chha() {
         assert_eq!(text("ma janche"), "म जान्छ");
         assert_eq!(text("khana pache"), "खाना पछि");
         assert_eq!(text("paisa chaine"), "पैसा छैन");
+    }
+}
+
+#[test]
+fn udhyog_uses_the_unaspirated_conjunct() {
+    // Issue 328: the everyday noun is उद्योग, not उध्योग.
+    first(&[("Udhyog", "उद्योग"), ("udhyog", "उद्योग"), ("udhyoga", "उद्योग"), ("udyog", "उद्योग"), ("udhyogko", "उद्योगको"), ("udhyogma", "उद्योगमा")]);
+    for mode in [0, 2] {
+        let session = core::Session { roman: "Udhyog".into(), mode, ..Default::default() };
+        let candidates = session.candidates();
+        assert_eq!(candidates[0], "उद्योग", "{mode}: {candidates:?}");
+        assert!(candidates.iter().any(|c| c == "Udhyog"));
     }
 }
