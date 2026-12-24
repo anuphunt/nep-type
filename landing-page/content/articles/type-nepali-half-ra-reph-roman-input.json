@@ -1,0 +1,920 @@
+{
+  "slug": "type-nepali-half-ra-reph-roman-input",
+  "topicId": "nepali-ra-forms",
+  "status": "published",
+  "published": "2026-12-24",
+  "primaryQuery": "how to type half ra in Nepali (र्क, क्र, कृ, र्‍य) with Roman input",
+  "searchIntent": "Get the joined forms of र right in a Nepali word typed in Roman letters: र on top (कर्म), र below (क्रम, ट्रक), the vowel sign in कृषि, ऋ at the start of a word and the half form in गर्‍यो, and repair the word when another one comes out.",
+  "originalValue": "Current-engine results (origin/main 8d9f7e7) for every joined form of र inside words: fifteen words across four forms that come out right from plain small letters; kri and ri giving कृ or क्रि and ऋ or रि by the word, with what the bare syllables give; rya giving गर्‍यो in verbs and कार्य in nouns, with the stored code points of गर्‍यो (U+0930 U+094D U+200D U+092F) read from the engine output; and the results that need a repair (haryo gives हरियो, dirgha gives दिर्घा, truck stays English in Nepali + EN). Typed in the built pad in both locales with Copy and clipboard readback.",
+  "overlapReview": "nepali-half-letters-roman-input owns conjuncts in general (पुस्तक, क्ष, a bare क्, final halant, the slash shortcut); its only words with र are प्रश्न and क्षेत्र and it does not explain where र goes, ृ, ऋ or र्‍य. type-single-nepali-letters-roman-input has one sentence on ऋ (type ri and pick it); this page repeats that result in one clause and links there. The ट/ठ/ड page owns ट against त; ट्रक here is about the र stroke. The aa page owns आ length and is linked for haaryo. The typing guide explains suggestions in general. No example sentence is reused from another article.",
+  "keywordEvidence": {
+    "measured": false,
+    "researchFile": "research/2026-12-02-keywords.json",
+    "note": "Qualitative. The primary query is our wording of a reader problem and is unmeasured; no Keyword Planner row in the December 2 report names these forms. Search Console (28 days to Dec 22) has only loosely related rows: \"how to type half letter in nepali\" 6 impressions at 8.5 and \"ra in nepali\" 1 impression at 54. The basis is two reader reports in GitHub: issue 103 (an Android user could not get हृदय) and issue 307 (parkhi from the website pad). Sparse demand, labelled as such."
+  },
+  "research": [
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/103",
+      "checked": "2026-12-24",
+      "note": "Report relayed from an Android user (December 2026) who could not type हृदय and got र्हिदय. First reader source: the vowel sign ृ typed with r and h in the wrong order. The engine at 8d9f7e7 gives हृदय for hriday, hirday and rhiday; the page shows those results."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/307",
+      "checked": "2026-12-24",
+      "note": "Website pad report of 2026-12-20: parkhi gave पारखी when पर्खि was wanted. Second reader source: a word where r before a consonant should sit on top of the next letter. Fixed in the engine since; the word itself is not used on the page."
+    },
+    {
+      "url": "https://www.unicode.org/versions/Unicode16.0.0/core-spec/chapter-12/",
+      "checked": "2026-12-24",
+      "note": "The Unicode Standard 16.0, chapter 12, Devanagari rendering rules: R2 (reph), R6 (subscript RA after a dead consonant) and R5a, which says the dead consonant RA followed by ZERO WIDTH JOINER is shown as the half form called eyelash RA. Supports the statement about how गर्‍यो is stored. Read for the rule; the code points on the page were read from the engine output."
+    },
+    {
+      "url": "https://neptype.com/",
+      "checked": "2026-12-24",
+      "note": "Shared Rust/Wasm engine built from origin/main 8d9f7e7 verifies every displayed pair and every result quoted in prose. Not used because the result was poor or a spelling is disputed: barsa/barsha (वर्ष and वर्षा), rup and rukh (रुप, रुख), bigryo, shri (the suggestion list starts with the Roman word)."
+    }
+  ],
+  "exampleContexts": [
+    "hot weather",
+    "wedding invitation card",
+    "truck broken down on the road",
+    "grandfather farming",
+    "shoes outside the door",
+    "six seasons",
+    "younger brother's homework",
+    "yesterday's rain",
+    "team losing a match",
+    "Durga puja"
+  ],
+  "checks": [
+    {
+      "request": {
+        "op": "render",
+        "source": "aaja dherai garmi chha.",
+        "mode": 0
+      },
+      "expectedText": "आज धेरै गर्मी छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "nimantrana patra",
+        "mode": 0
+      },
+      "expectedText": "निमन्त्रणा पत्र"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "karma",
+        "mode": 0
+      },
+      "expectedText": "कर्म"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kram",
+        "mode": 0
+      },
+      "expectedText": "क्रम"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "trak batoma bigriyo.",
+        "mode": 0
+      },
+      "expectedText": "ट्रक बाटोमा बिग्रियो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "durga puja",
+        "mode": 0
+      },
+      "expectedText": "दुर्गा पूजा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "truck",
+        "mode": 0
+      },
+      "expectedText": "truck"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hajurbuwa krishi garnuhunchha.",
+        "mode": 0
+      },
+      "expectedText": "हजुरबुवा कृषि गर्नुहुन्छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kripaya juttaa baahira kholnuhos.",
+        "mode": 0
+      },
+      "expectedText": "कृपया जुत्ता बाहिर खोल्नुहोस्।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "nepalma chha ritu hunchhan.",
+        "mode": 0
+      },
+      "expectedText": "नेपालमा छ ऋतु हुन्छन्।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kri",
+        "mode": 0
+      },
+      "expectedText": "क्रि"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ri",
+        "mode": 0
+      },
+      "expectedText": "रि"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bhaile grihakarya garyo.",
+        "mode": 0
+      },
+      "expectedText": "भाइले गृहकार्य गर्‍यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hijo paani paryo.",
+        "mode": 0
+      },
+      "expectedText": "हिजो पानी पर्‍यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "karya",
+        "mode": 0
+      },
+      "expectedText": "कार्य"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "surya",
+        "mode": 0
+      },
+      "expectedText": "सूर्य"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hamro tim haryo.",
+        "mode": 0
+      },
+      "expectedText": "हाम्रो टिम हरियो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hamro tim haaryo.",
+        "mode": 0
+      },
+      "expectedText": "हाम्रो टिम हार्‍यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dirgha",
+        "mode": 0
+      },
+      "expectedText": "दिर्घा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "rka",
+        "mode": 0
+      },
+      "expectedText": "र्क"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kra",
+        "mode": 0
+      },
+      "expectedText": "क्र"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tra",
+        "mode": 0
+      },
+      "expectedText": "त्र"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "garmi",
+        "mode": 0
+      },
+      "expectedText": "गर्मी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kharcha",
+        "mode": 0
+      },
+      "expectedText": "खर्च"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "darshan",
+        "mode": 0
+      },
+      "expectedText": "दर्शन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "vidyarthi",
+        "mode": 0
+      },
+      "expectedText": "विद्यार्थी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aashirbad",
+        "mode": 0
+      },
+      "expectedText": "आशीर्वाद"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "prem",
+        "mode": 0
+      },
+      "expectedText": "प्रेम"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pranam",
+        "mode": 0
+      },
+      "expectedText": "प्रणाम"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "grahak",
+        "mode": 0
+      },
+      "expectedText": "ग्राहक"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shukrabar",
+        "mode": 0
+      },
+      "expectedText": "शुक्रबार"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "patra",
+        "mode": 0
+      },
+      "expectedText": "पत्र"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "yatra",
+        "mode": 0
+      },
+      "expectedText": "यात्रा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shram",
+        "mode": 0
+      },
+      "expectedText": "श्रम"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aashram",
+        "mode": 0
+      },
+      "expectedText": "आश्रम"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "trak",
+        "mode": 0
+      },
+      "expectedText": "ट्रक"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bahra",
+        "mode": 0
+      },
+      "expectedText": "बाह्र"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "krishi",
+        "mode": 0
+      },
+      "expectedText": "कृषि"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kripaya",
+        "mode": 0
+      },
+      "expectedText": "कृपया"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kriket",
+        "mode": 0
+      },
+      "expectedText": "क्रिकेट"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kriya",
+        "mode": 0
+      },
+      "expectedText": "क्रिया"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "griha",
+        "mode": 0
+      },
+      "expectedText": "गृह"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hriday",
+        "mode": 0
+      },
+      "expectedText": "हृदय"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "matribhasha",
+        "mode": 0
+      },
+      "expectedText": "मातृभाषा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ritu",
+        "mode": 0
+      },
+      "expectedText": "ऋतु"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "rishi",
+        "mode": 0
+      },
+      "expectedText": "ऋषि"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "rin",
+        "mode": 0
+      },
+      "expectedText": "ऋण"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hirday",
+        "mode": 0
+      },
+      "expectedText": "हृदय"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "rhiday",
+        "mode": 0
+      },
+      "expectedText": "हृदय"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "garyo",
+        "mode": 0
+      },
+      "expectedText": "गर्‍यो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "paryo",
+        "mode": 0
+      },
+      "expectedText": "पर्‍यो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "paryatan",
+        "mode": 0
+      },
+      "expectedText": "पर्यटन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "haryo",
+        "mode": 0
+      },
+      "expectedText": "हरियो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "haaryo",
+        "mode": 0
+      },
+      "expectedText": "हार्‍यो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sarkar",
+        "mode": 0
+      },
+      "expectedText": "सरकार"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "darbar",
+        "mode": 0
+      },
+      "expectedText": "दरबार"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "kri"
+      },
+      "includes": [
+        "कृ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "ri"
+      },
+      "includes": [
+        "ऋ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "haryo"
+      },
+      "includes": [
+        "हार्‍यो"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "dirgha"
+      },
+      "includes": [
+        "दीर्घ"
+      ]
+    }
+  ],
+  "en": {
+    "title": "How to type half ra in Nepali: र्क, क्र, कृ and र्‍य | NepType",
+    "heading": "How to type half ra in Nepali: र्क, क्र, कृ and र्‍य with Roman letters",
+    "description": "Type r where you say it: karma gives कर्म and kram gives क्रम. kri is typed in both कृषि and क्रिकेट, garyo gives गर्‍यो, and haaryo gives हार्‍यो when haryo comes out as हरियो.",
+    "sections": [
+      [
+        "Type r in the place where you say it",
+        "NepType has no separate key for the half forms of र. Type the whole word in Roman letters and put r where you hear it. An r before a consonant becomes the hook on top of the next letter: karma gives कर्म. An r after a consonant becomes the stroke under that letter: kram gives क्रम. Both words have the same letters, and the place of r decides the shape.",
+        {
+          "examples": [
+            [
+              "aaja dherai garmi chha.",
+              "आज धेरै गर्मी छ।"
+            ],
+            [
+              "nimantrana patra",
+              "निमन्त्रणा पत्र"
+            ],
+            [
+              "karma",
+              "कर्म"
+            ],
+            [
+              "kram",
+              "क्रम"
+            ]
+          ],
+          "links": [
+            [
+              "Open the typing pad",
+              "/#try"
+            ],
+            [
+              "Half letters and other joined consonants",
+              "/articles/nepali-half-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Words to try for each shape",
+        "Type these in small letters. Each one came out right on the first try in our check. An English spelling is kept in Nepali + EN mode, so truck stays truck. Type trak for ट्रक.",
+        {
+          "steps": [
+            "र on top: garmi gives गर्मी (heat), kharcha gives खर्च (expense), darshan gives दर्शन, vidyarthi gives विद्यार्थी (student), aashirbad gives आशीर्वाद (blessing)",
+            "र below: prem gives प्रेम (love), pranam gives प्रणाम, grahak gives ग्राहक (customer), shukrabar gives शुक्रबार (Friday)",
+            "त्र and श्र: patra gives पत्र (letter), yatra gives यात्रा (journey), shram gives श्रम (labour), aashram gives आश्रम",
+            "ट्र and ह्र: trak gives ट्रक (truck), bahra gives बाह्र (twelve)"
+          ],
+          "examples": [
+            [
+              "trak batoma bigriyo.",
+              "ट्रक बाटोमा बिग्रियो।"
+            ],
+            [
+              "durga puja",
+              "दुर्गा पूजा"
+            ],
+            [
+              "truck",
+              "truck"
+            ]
+          ]
+        }
+      ],
+      [
+        "कृ and क्रि are both typed kri",
+        "The vowel sign ृ in कृ has no Roman spelling of its own. Type kri for both कृ and क्रि: krishi gives कृषि (farming) and kripaya gives कृपया (please), while kriket gives क्रिकेट and kriya gives क्रिया. griha gives गृह, hriday gives हृदय and matribhasha gives मातृभाषा. At the start of a word, ri can give ऋ: ritu gives ऋतु (season), rishi gives ऋषि and rin gives ऋण (loan). Typed alone, kri gives क्रि and ri gives रि, and कृ and ऋ are in the suggestions. With the letters swapped, hirday and rhiday also gave हृदय.",
+        {
+          "examples": [
+            [
+              "hajurbuwa krishi garnuhunchha.",
+              "हजुरबुवा कृषि गर्नुहुन्छ।"
+            ],
+            [
+              "kripaya juttaa baahira kholnuhos.",
+              "कृपया जुत्ता बाहिर खोल्नुहोस्।"
+            ],
+            [
+              "nepalma chha ritu hunchhan.",
+              "नेपालमा छ ऋतु हुन्छन्।"
+            ],
+            [
+              "kri",
+              "क्रि"
+            ],
+            [
+              "ri",
+              "रि"
+            ]
+          ],
+          "links": [
+            [
+              "Type ऋ and other single letters",
+              "/articles/type-single-nepali-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "र्‍य in गर्‍यो and पर्‍यो",
+        "In past-tense verbs such as गर्‍यो, र stays on the line as a small half form before य. Type garyo or paryo. The same letters rya give कार्य, सूर्य and पर्यटन, with र on top, from karya, surya and paryatan. गर्‍यो is stored as र, the halant ् (U+094D), an invisible joiner (U+200D) and य, which is the sequence the Unicode Standard gives for this half form. Copy text kept all of them in our check.",
+        {
+          "examples": [
+            [
+              "bhaile grihakarya garyo.",
+              "भाइले गृहकार्य गर्‍यो।"
+            ],
+            [
+              "hijo paani paryo.",
+              "हिजो पानी पर्‍यो।"
+            ],
+            [
+              "karya",
+              "कार्य"
+            ],
+            [
+              "surya",
+              "सूर्य"
+            ]
+          ],
+          "links": [
+            [
+              "Unicode Standard, chapter 12: Devanagari",
+              "https://www.unicode.org/versions/Unicode16.0.0/core-spec/chapter-12/"
+            ]
+          ]
+        }
+      ],
+      [
+        "When another word comes out",
+        "haryo gave हरियो (green), so hamro tim haryo. came out as हाम्रो टिम हरियो। when we meant that the team lost. Type haaryo for हार्‍यो, or click the word and choose हार्‍यो from the suggestions. dirgha gave दिर्घा, and दीर्घ is in the suggestions. An r before a consonant does not join in every word: sarkar gives सरकार and darbar gives दरबार. For a chart or a worksheet, type rka for र्क, kra for क्र and tra for त्र.",
+        {
+          "examples": [
+            [
+              "hamro tim haryo.",
+              "हाम्रो टिम हरियो।"
+            ],
+            [
+              "hamro tim haaryo.",
+              "हाम्रो टिम हार्‍यो।"
+            ],
+            [
+              "dirgha",
+              "दिर्घा"
+            ],
+            [
+              "rka",
+              "र्क"
+            ],
+            [
+              "kra",
+              "क्र"
+            ],
+            [
+              "tra",
+              "त्र"
+            ]
+          ],
+          "links": [
+            [
+              "How to choose a suggestion",
+              "/typing-guide/"
+            ],
+            [
+              "When to type aa for आ",
+              "/articles/nepali-aa-long-vowel-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Check the word before you copy it",
+        "These results are from the typing pad on this website, checked on December 24, 2026. The NepType apps can carry an earlier version of the same word engine, so a word may come out differently there. Before you copy a sentence, read each word that has र in it and look at whether the stroke is above or below the letter.",
+        {
+          "links": [
+            [
+              "Practice with everyday Nepali sentences",
+              "/articles/nepali-typing-practice-everyday-sentences/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "ne": {
+    "title": "आधा र कसरी लेख्ने? रोमनबाट र्क, क्र, कृ र र्‍य लेख्ने तरिका | NepType",
+    "heading": "आधा र कसरी लेख्ने? रोमनबाट र्क, क्र, कृ र र्‍य लेख्ने तरिका",
+    "description": "r जहाँ बोलिन्छ त्यहीँ लेख्नुहोस्: karma बाट कर्म र kram बाट क्रम आउँछ। कृषि र क्रिकेट दुवैमा kri लेखिन्छ, garyo बाट गर्‍यो आउँछ, र haryo बाट हरियो आए haaryo लेखेर हार्‍यो पाइन्छ।",
+    "sections": [
+      [
+        "r जहाँ बोलिन्छ त्यहीँ लेख्नुहोस्",
+        "NepType मा रेफ वा र का अरू आधा रूपका लागि छुट्टै कुञ्जी छैन। पूरा शब्द रोमनमा लेख्नुहोस् र r जहाँ उच्चारण हुन्छ त्यहीँ राख्नुहोस्। व्यञ्जनभन्दा अगाडि r आए त्यो पछिल्लो अक्षरको माथि बस्छ: karma लेख्दा कर्म आउँछ। व्यञ्जनपछि r आए त्यही अक्षरको मुनि जोडिन्छ: kram लेख्दा क्रम आउँछ। दुवै शब्दमा रोमन अक्षर उही हुन्, r को ठाउँले रूप छुट्याउँछ।",
+        {
+          "examples": [
+            [
+              "aaja dherai garmi chha.",
+              "आज धेरै गर्मी छ।"
+            ],
+            [
+              "nimantrana patra",
+              "निमन्त्रणा पत्र"
+            ],
+            [
+              "karma",
+              "कर्म"
+            ],
+            [
+              "kram",
+              "क्रम"
+            ]
+          ],
+          "links": [
+            [
+              "टाइपिङ प्याड खोल्नुहोस्",
+              "/#try"
+            ],
+            [
+              "आधा अक्षर र जोडिएका अरू व्यञ्जन",
+              "/articles/nepali-half-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "हरेक रूपका शब्द लेखेर हेर्नुहोस्",
+        "यी शब्द साना अक्षरमा लेख्नुहोस्। हाम्रो जाँचमा सबै पहिलो पटकमै ठीक आए। Nepali + EN मोडमा अंग्रेजी हिज्जे जस्ताको तस्तै रहन्छ, त्यसैले truck लेख्दा truck नै आउँछ। ट्रक चाहिए trak लेख्नुहोस्।",
+        {
+          "steps": [
+            "माथि बस्ने र (रेफ): garmi लेख्दा गर्मी, kharcha लेख्दा खर्च, darshan लेख्दा दर्शन, vidyarthi लेख्दा विद्यार्थी, aashirbad लेख्दा आशीर्वाद",
+            "मुनि जोडिने र: prem लेख्दा प्रेम, pranam लेख्दा प्रणाम, grahak लेख्दा ग्राहक, shukrabar लेख्दा शुक्रबार",
+            "त्र र श्र: patra लेख्दा पत्र, yatra लेख्दा यात्रा, shram लेख्दा श्रम, aashram लेख्दा आश्रम",
+            "ट्र र ह्र: trak लेख्दा ट्रक, bahra लेख्दा बाह्र"
+          ],
+          "examples": [
+            [
+              "trak batoma bigriyo.",
+              "ट्रक बाटोमा बिग्रियो।"
+            ],
+            [
+              "durga puja",
+              "दुर्गा पूजा"
+            ],
+            [
+              "truck",
+              "truck"
+            ]
+          ]
+        }
+      ],
+      [
+        "कृ र क्रि दुवै kri बाटै आउँछन्",
+        "ऋकार (ृ) का लागि रोमनमा छुट्टै हिज्जे छैन। कृ र क्रि दुवैका लागि kri नै लेख्नुहोस्: krishi बाट कृषि र kripaya बाट कृपया आउँछ, kriket बाट क्रिकेट र kriya बाट क्रिया। griha बाट गृह, hriday बाट हृदय र matribhasha बाट मातृभाषा आउँछ। शब्दको सुरुमा ri बाट ऋ आउन सक्छ: ritu बाट ऋतु, rishi बाट ऋषि र rin बाट ऋण। kri मात्रै लेख्दा क्रि र ri मात्रै लेख्दा रि आउँछ, कृ र ऋ सुझावमा हुन्छन्। अक्षर अघिपछि पारेर hirday वा rhiday लेख्दा पनि हृदय नै आयो।",
+        {
+          "examples": [
+            [
+              "hajurbuwa krishi garnuhunchha.",
+              "हजुरबुवा कृषि गर्नुहुन्छ।"
+            ],
+            [
+              "kripaya juttaa baahira kholnuhos.",
+              "कृपया जुत्ता बाहिर खोल्नुहोस्।"
+            ],
+            [
+              "nepalma chha ritu hunchhan.",
+              "नेपालमा छ ऋतु हुन्छन्।"
+            ],
+            [
+              "kri",
+              "क्रि"
+            ],
+            [
+              "ri",
+              "रि"
+            ]
+          ],
+          "links": [
+            [
+              "ऋ र अरू अक्षर एक-एक गरी लेख्ने तरिका",
+              "/articles/type-single-nepali-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "गर्‍यो र पर्‍यो को र्‍य",
+        "गर्‍यो जस्ता क्रियामा र माथि चढ्दैन, य को अगाडि आधा भएर बस्छ। garyo वा paryo लेख्नुहोस्। karya, surya र paryatan मा पनि rya नै लेखिन्छ, तर तिनबाट कार्य, सूर्य र पर्यटन आउँछन्, जहाँ र माथि बस्छ। गर्‍यो भित्र र, हलन्त ् (U+094D), नदेखिने जोड्ने चिह्न (U+200D) र य हुन्छन्। युनिकोड मानकले र को यो आधा रूपका लागि यही क्रम दिएको छ। हाम्रो जाँचमा कपी गर्दा यी सबै सँगै कपी भए।",
+        {
+          "examples": [
+            [
+              "bhaile grihakarya garyo.",
+              "भाइले गृहकार्य गर्‍यो।"
+            ],
+            [
+              "hijo paani paryo.",
+              "हिजो पानी पर्‍यो।"
+            ],
+            [
+              "karya",
+              "कार्य"
+            ],
+            [
+              "surya",
+              "सूर्य"
+            ]
+          ],
+          "links": [
+            [
+              "युनिकोड मानक, अध्याय १२: देवनागरी",
+              "https://www.unicode.org/versions/Unicode16.0.0/core-spec/chapter-12/"
+            ]
+          ]
+        }
+      ],
+      [
+        "अर्कै शब्द आयो भने",
+        "haryo लेख्दा हरियो आयो, त्यसैले टिमले हारेको भन्न खोज्दा hamro tim haryo. बाट हाम्रो टिम हरियो। भयो। हार्‍यो का लागि haaryo लेख्नुहोस्, वा शब्दमा थिचेर सुझावबाट हार्‍यो छान्नुहोस्। dirgha बाट दिर्घा आयो, दीर्घ सुझावमा छ। व्यञ्जनअघिको r हरेक शब्दमा जोडिँदैन: sarkar बाट सरकार र darbar बाट दरबार आउँछ। चार्ट वा अभ्यासपत्रका लागि टुक्रा मात्रै चाहिए rka बाट र्क, kra बाट क्र र tra बाट त्र आउँछ।",
+        {
+          "examples": [
+            [
+              "hamro tim haryo.",
+              "हाम्रो टिम हरियो।"
+            ],
+            [
+              "hamro tim haaryo.",
+              "हाम्रो टिम हार्‍यो।"
+            ],
+            [
+              "dirgha",
+              "दिर्घा"
+            ],
+            [
+              "rka",
+              "र्क"
+            ],
+            [
+              "kra",
+              "क्र"
+            ],
+            [
+              "tra",
+              "त्र"
+            ]
+          ],
+          "links": [
+            [
+              "सुझाव कसरी छान्ने",
+              "/typing-guide/"
+            ],
+            [
+              "आ का लागि aa कहिले लेख्ने",
+              "/articles/nepali-aa-long-vowel-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "कपी गर्नुअघि शब्द पढ्नुहोस्",
+        "यी नतिजा यसै वेबसाइटको टाइपिङ प्याडका हुन्, २०२६ डिसेम्बर २४ मा जाँचिएका। NepType का एपमा यही शब्द इन्जिनको पुरानो संस्करण हुन सक्छ, त्यसैले त्यहाँ कुनै शब्द फरक आउन सक्छ। वाक्य कपी गर्नुअघि र भएका शब्द एक पटक पढ्नुहोस् र र अक्षरको माथि छ कि मुनि, हेर्नुहोस्।",
+        {
+          "links": [
+            [
+              "दैनिक नेपाली वाक्यबाट अभ्यास गर्नुहोस्",
+              "/articles/nepali-typing-practice-everyday-sentences/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "editorialReview": {
+    "skill": "humanizer",
+    "reviewedOn": "2026-12-24",
+    "languages": [
+      "en",
+      "ne"
+    ],
+    "pass": "Humanizer pass on 2026-12-24 over the first draft of both languages (draft kept in the run's scratch folder). English: three sentences that guessed how the engine works were replaced with what was observed ('the pad picks कृ or क्रि from the word', 'The pad chooses by the word', 'because the pad reads the whole word'); 'does not always join' became 'does not join in every word'; the description's inaccurate 'kri gives कृषि or क्रिकेट' and its 'See how … what to do when' list were rewritten as plain results. Nepali: the same three guesses cut ('प्याडले शब्द हेरेर छान्छ' twice, 'किनभने प्याडले पूरा शब्द हेर्छ'); the sentence in English word order with a bracketed list of Roman words was rewritten as 'karya, surya र paryatan मा पनि rya नै लेखिन्छ …'; the description's 'कसरी आउँछ … के गर्ने, हेर्नुहोस्' was rewritten as results. Examples, outputs, links, dates and code points were compared with the draft and are unchanged. AI editorial pass, not human or expert review.",
+    "keywordMap": {
+      "how to type half letter in nepali (6 impressions at 8.5, loosely related)": "English title and H1 as 'How to type half ra in Nepali'; the general half-letter intent stays on the half-letters page, which is linked first",
+      "हृदय cannot be typed (GitHub issue 103)": "section on कृ and क्रि in both languages, with hriday, hirday and rhiday",
+      "r before a consonant (GitHub issue 307)": "first section and the word list in both languages",
+      "आधा र कसरी लेख्ने": "Nepali title and H1; our wording of the reader problem, unmeasured"
+    }
+  }
+}
