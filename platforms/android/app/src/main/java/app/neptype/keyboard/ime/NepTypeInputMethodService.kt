@@ -2389,8 +2389,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun heldMenu(key: Key): HeldMenu? {
         if (page == Page.MORE_SYMBOLS) return null
-        if (page != Page.LETTERS && key.id != "stop" && key.id != "comma") return null
+        if (page != Page.LETTERS && key.id != "stop" && key.id != "comma" && digitIndex(key.id) == null) return null
         val english = literalField || session.language == TypingLanguage.ENGLISH
+        // The digit keys, on the symbols page and in the number row.
+        if (digitIndex(key.id) != null) return HeldKeys.digit(key.label, nepaliTyping = !english)
         return when {
             key.id == "stop" -> HeldKeys.stop(nepali = !english)
             key.id == "comma" -> HeldKeys.comma
@@ -2403,16 +2405,18 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         when {
             choice == HeldKeys.SETTINGS -> showSettings()
             choice.length == 1 && choice[0].isDigit() -> {
-                // A Nepali digit is typed through its key, so the engine can still keep a code literal.
+                // The digit its key types goes through the key, so the engine can still keep a code literal.
+                // The other script is written as chosen: the engine keeps one script per word.
                 val digit = Character.digit(choice[0], 10)
-                typeKey(('0' + digit).toString(), digit)
+                if (HeldKeys.typedByKey(choice, activeDigitKeys())) typeKey(('0' + digit).toString(), digit)
+                else typeMark(choice)
             }
             choice.any { it.isLetter() } -> typeKey(choice)
             else -> typeMark(choice)
         }
     }
 
-    /** Punctuation from a held key, typed as shown: a full stop stays a full stop. */
+    /** Punctuation or an other-script digit from a held key, typed as shown: a full stop stays a full stop. */
     private fun typeMark(value: String) {
         hostSnapshot = null
         consumePasteOffer(PasteOffer.Use.TYPED_CHARACTER)

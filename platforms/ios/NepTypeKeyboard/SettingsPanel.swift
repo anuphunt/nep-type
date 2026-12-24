@@ -278,15 +278,27 @@ final class SettingsPanel: UIView {
         }
     }
 
-    /// Can be set in any typing mode, though only All Nepali types ०–९.
+    /// The line under the switch's name in a mode where it does nothing, or nil where it works.
+    static func digitsNote(_ language: TypingLanguage) -> String? {
+        switch language {
+        case .allNepali: nil
+        case .nepali: "All Nepali only. Hold a number key for ०–९."
+        case .english: "All Nepali only."
+        }
+    }
+    /// Only All Nepali types ०–९ on a tap. In the other modes the switch is off and cannot be
+    /// flipped, the saved choice stays, and a line says where it applies. Choosing a mode closes
+    /// the panel, so this is set once.
     private func digitsRow(_ nepaliDigits: Bool) -> UIView {
-        toggleRow("Nepali digits (१२३)", isOn: nepaliDigits, identifier: "keyboard-nepali-digits") { [weak self] on, _ in
+        let note = Self.digitsNote(language)
+        return toggleRow("Nepali digits (१२३)", isOn: note == nil && nepaliDigits, identifier: "keyboard-nepali-digits", note: note) { [weak self] on, _ in
             self?.onNepaliDigits(on)
         }
     }
 
     /// A settings card with a name and a switch.
-    private func toggleRow(_ title: String, isOn: Bool, identifier: String, change: @escaping (Bool, UISwitch) -> Void) -> UIView {
+    /// With a `note` the switch does nothing here: it is dimmed and disabled, and the note says why.
+    private func toggleRow(_ title: String, isOn: Bool, identifier: String, note: String? = nil, change: @escaping (Bool, UISwitch) -> Void) -> UIView {
         let name = label(title, size: 16, color: KeyboardColors.text)
         let words = UIStackView(arrangedSubviews: [name])
         words.axis = .vertical
@@ -304,8 +316,17 @@ final class SettingsPanel: UIView {
         toggle.isOn = isOn
         toggle.accessibilityLabel = title
         toggle.accessibilityIdentifier = identifier
-        toggle.addAction(UIAction { [weak toggle] _ in if let toggle { change(toggle.isOn, toggle) } }, for: .valueChanged)
+        toggle.addAction(UIAction { [weak toggle] _ in if let toggle, toggle.isEnabled { change(toggle.isOn, toggle) } }, for: .valueChanged)
         row.addArrangedSubview(toggle)
+        if let note {
+            let line = label(note, size: 13, color: KeyboardColors.secondaryText)
+            line.isAccessibilityElement = false
+            line.accessibilityIdentifier = identifier + "-note"
+            words.addArrangedSubview(line)
+            name.alpha = 0.4
+            toggle.isEnabled = false
+            toggle.accessibilityValue = note
+        }
         return row
     }
 

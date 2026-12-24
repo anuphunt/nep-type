@@ -1,5 +1,6 @@
 package app.neptype.keyboard.ime
 
+import app.neptype.keyboard.core.TypingLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,10 +12,48 @@ class HeldKeysTest {
     private val nepali = "०१२३४५६७८९"
 
     @Test
-    fun heldTopRowLettersTypeTheirDigit() {
-        assertEquals(HeldMenu(listOf("1"), 0), HeldKeys.letter('q', false, numberRowShown = false, english = false, digits = ascii))
-        assertEquals(HeldMenu(listOf("0"), 0), HeldKeys.letter('p', false, numberRowShown = false, english = false, digits = ascii))
-        assertEquals(HeldMenu(listOf("१"), 0), HeldKeys.letter('q', false, numberRowShown = false, english = false, digits = nepali))
+    fun heldTopRowLettersOfferTheirDigitInBothScripts() {
+        assertEquals(HeldMenu(listOf("1", "१"), 0), HeldKeys.letter('q', false, numberRowShown = false, english = false, digits = ascii))
+        assertEquals(HeldMenu(listOf("१", "1"), 0), HeldKeys.letter('q', false, numberRowShown = false, english = false, digits = nepali))
+        // At the right edge the box opens to the left, so the other script comes first.
+        assertEquals(HeldMenu(listOf("९", "9"), 1), HeldKeys.letter('o', false, numberRowShown = false, english = false, digits = ascii))
+        assertEquals(HeldMenu(listOf("०", "0"), 1), HeldKeys.letter('p', false, numberRowShown = false, english = false, digits = ascii))
+        assertEquals(HeldMenu(listOf("0", "०"), 1), HeldKeys.letter('p', false, numberRowShown = false, english = false, digits = nepali))
+    }
+
+    @Test
+    fun theDigitUnderTheFingerIsTheOneTheLetterTypedBefore() {
+        for (digits in listOf(ascii, nepali)) for ((column, letter) in "qwertyuiop".withIndex()) {
+            val menu = HeldKeys.letter(letter, false, numberRowShown = false, english = false, digits = digits)!!
+            assertEquals("$letter in $digits", digits[(column + 1) % 10].toString(), menu.choices[menu.primary])
+            assertEquals("$letter in $digits", 2, menu.choices.size)
+        }
+    }
+
+    @Test
+    fun aHeldDigitKeyOffersTheOtherScript() {
+        assertEquals(HeldMenu(listOf("३"), 0), HeldKeys.digit("3", nepaliTyping = true))
+        assertEquals(HeldMenu(listOf("3"), 0), HeldKeys.digit("३", nepaliTyping = true))
+        assertEquals(HeldMenu(listOf("०"), 0), HeldKeys.digit("0", nepaliTyping = true))
+        // English typing and fields that must stay 0–9.
+        for (digit in ascii) assertNull(HeldKeys.digit(digit.toString(), nepaliTyping = false))
+        assertNull(HeldKeys.digit("@", nepaliTyping = true))
+    }
+
+    @Test
+    fun onlyTheDigitItsKeyTypesGoesThroughTheKey() {
+        assertTrue(HeldKeys.typedByKey("3", ascii))
+        assertTrue(HeldKeys.typedByKey("३", nepali))
+        assertFalse("written as chosen in Nepali + EN", HeldKeys.typedByKey("३", ascii))
+        assertFalse("written as chosen in All Nepali", HeldKeys.typedByKey("3", nepali))
+        assertFalse(HeldKeys.typedByKey("é", ascii))
+    }
+
+    @Test
+    fun theDigitsSwitchSaysWhereItApplies() {
+        assertNull(DigitsSwitch.note(TypingLanguage.ALL_NEPALI))
+        assertEquals("All Nepali only. Hold a number key for ०–९.", DigitsSwitch.note(TypingLanguage.NEPALI))
+        assertEquals("All Nepali only.", DigitsSwitch.note(TypingLanguage.ENGLISH))
     }
 
     @Test
@@ -42,7 +81,7 @@ class HeldKeysTest {
 
     @Test
     fun nepaliTypingOffersNoAccents() {
-        assertEquals(listOf("3"), HeldKeys.letter('e', false, numberRowShown = false, english = false, digits = ascii)!!.choices)
+        assertEquals(listOf("3", "३"), HeldKeys.letter('e', false, numberRowShown = false, english = false, digits = ascii)!!.choices)
         assertNull(HeldKeys.letter('a', false, numberRowShown = false, english = false, digits = ascii))
     }
 
