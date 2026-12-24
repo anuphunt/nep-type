@@ -669,7 +669,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                             self.stillWorking()
                             let caret = self.composer.choose(value, for: token, caret: self.input.selectedRange.location)
                             self.showRewrittenPadText(caret)
-                            self.experience.remember(token.text, value: value, candidates: baseChoices + [token.text])
+                            self.experience.remember(token.text, value: value, candidates: baseChoices + [token.text], language: self.composer.state.language)
                             self.composer.setPreferredSpellings(self.experience.spellings)
                             self.scheduleDraftSave()
                             let isOriginal = value == token.text

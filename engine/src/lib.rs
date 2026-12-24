@@ -4,6 +4,7 @@ pub mod dictionary;
 pub mod emoji;
 pub mod english;
 pub mod fallback;
+pub mod learning;
 pub mod resume;
 pub mod translit;
 pub mod verb_forms;
@@ -105,6 +106,24 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                     .map_err(|e| e.to_string())?;
             json!(retain_choices(text(request, "old"), s, &choices))
         }
+        // Learned word choices. `table` is the text the frontend stores; the reply holds the text
+        // to store and the word that comes first for each spelling. An import runs before a pick.
+        // The reply is null for a table saved by a newer NepType, which must be left as stored.
+        "learned" => {
+            let now = request["now"].as_i64().unwrap_or(0);
+            let Ok(mut table) = learning::Table::parse(text(request, "table")) else {
+                return Ok(Value::Null);
+            };
+            if let Some(import) = request.get("import").filter(|v| v.is_object()) {
+                let map = |key: &str| serde_json::from_value(import.get(key).cloned().unwrap_or(json!({}))).unwrap_or_default();
+                table.import(&map("saved"), &map("pending"), now);
+            }
+            if let Some(pick) = request.get("pick").filter(|v| v.is_object()) {
+                let picked = pick["picked"].as_bool().unwrap_or(true);
+                table.pick_in(text(pick, "roman"), text(pick, "value"), mode(pick), picked, now);
+            }
+            json!({"table":table.text(),"preferences":table.preferences()})
+        }
         "touchedWord" => json!(resume::touched(text(request, "before"), text(request, "after"))),
         "nepaliDigitsDefault" => json!(nepali_digits_default(m)),
         "digitKeys" => {
@@ -128,6 +147,10 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                     mode: m,
                     ..Default::default()
                 });
+            // The learned words come with every call and are never part of the state.
+            if let Some(learned) = request.get("learned").and_then(|v| serde_json::from_value(v.clone()).ok()) {
+                session.set_learned(learned);
+            }
             let actions = request
                 .get("actions")
                 .and_then(Value::as_array)

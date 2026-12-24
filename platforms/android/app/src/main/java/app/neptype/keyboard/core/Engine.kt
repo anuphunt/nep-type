@@ -350,7 +350,7 @@ class InputSession {
     val isComposing get() = roman.isNotEmpty()
 
     private fun change(action: Map<String, Any?>): Map<String, Any?> {
-        val r = RustEngine.obj(RustEngine.query(mapOf("op" to "session", "state" to payload, "actions" to listOf(action))))
+        val r = RustEngine.obj(RustEngine.query(mapOf("op" to "session", "state" to payload, "learned" to learned, "actions" to listOf(action))))
         val state = RustEngine.obj(r["state"])
         payload = state
         roman = state["roman"] as String
@@ -378,6 +378,12 @@ class InputSession {
             "clippedBefore" to clippedBefore, "enabled" to enabled)) as String
 
     companion object {
+        /**
+         * The learned word that comes first for a Roman spelling ([LearnedChoices.preferences]),
+         * for every session of this process: a copy kept for going back follows the words
+         * learned since. Read on conversion threads, set on the main one.
+         */
+        @Volatile var learned: Map<String, String> = emptyMap()
         /** Whether 0–9 types Nepali digits in [language] before a choice is saved. */
         fun nepaliDigitsDefault(language: TypingLanguage) =
             RustEngine.query(mapOf("op" to "nepaliDigitsDefault", "mode" to language.mode)) as Boolean

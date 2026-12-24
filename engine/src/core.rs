@@ -3419,6 +3419,11 @@ pub struct Session {
     /// The Nepali word that was taken up again, and the Roman it continued from.
     #[serde(default)]
     pub original: Option<(String, String)>,
+    /// The learned word that comes first for a Roman spelling (`learning::Table::preferences`).
+    /// Not part of the stored state: the `session` query brings it with every call, so a copy
+    /// of an older session never brings older words back.
+    #[serde(skip)]
+    pub learned: HashMap<String, String>,
 }
 /// Whether 0–9 keys type Nepali digits before the person picks a setting:
 /// on in All Nepali. Nepali + EN and English always type 0–9, whatever the setting.
@@ -3583,6 +3588,7 @@ impl Session {
         };
         let mut alternatives = contextual_candidates(&choice, self.mode);
         self.keep_original(&word, &mut alternatives);
+        self.order_learned(&word, &mut alternatives);
         let mut out = Vec::new();
         // A Nepali short form keeps its full stop and comes first (da. is डा.). What follows is
         // not typed yet, so nam. stays the everyday word नाम। with नं. as the next choice.
@@ -3617,6 +3623,23 @@ impl Session {
         }
         out.push(self.roman.clone());
         unique(out)
+    }
+    /// Replaces the learned words. Entries outside the limits are dropped.
+    pub fn set_learned(&mut self, values: HashMap<String, String>) {
+        self.learned = crate::learning::checked(values);
+    }
+    /// Puts the learned word for `word`, the letters being typed, first among its
+    /// alternatives. A word taken up again from the text keeps its own spelling first.
+    fn order_learned(&self, word: &str, values: &mut Vec<String>) {
+        if self.original.is_some() {
+            return;
+        }
+        if let Some(learned) = saved_spelling(&self.learned, word) {
+            if let Some(index) = values.iter().position(|value| value == learned) {
+                let value = values.remove(index);
+                values.insert(0, value);
+            }
+        }
     }
     pub fn marked(&self) -> String {
         self.marked_from(&self.candidates())

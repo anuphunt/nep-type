@@ -29,6 +29,7 @@ import app.neptype.keyboard.core.LineState
 import app.neptype.keyboard.core.InputSession
 import app.neptype.keyboard.core.KeyboardDays
 import app.neptype.keyboard.core.KeyboardSettings
+import app.neptype.keyboard.core.LearnedChoices
 import app.neptype.keyboard.core.UpdateNotice
 import app.neptype.keyboard.core.TouchedWord
 import app.neptype.keyboard.core.Transliterator
@@ -37,7 +38,6 @@ import app.neptype.keyboard.core.WordReport
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
-import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.sign
 
@@ -136,10 +136,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var lastCursorStep = 0L
     /** Roman typed for words committed this session. Memory only, never stored. */
     private val typedRoman = HashMap<String, String>()
-    /** Spellings chosen twice over the engine's first choice; they then come first. */
-    private val savedSpellings = HashMap<String, String>()
-    /** Spellings chosen once, waiting for a second choice. */
-    private val pendingSpellings = HashMap<String, String>()
+    /**
+     * Learned word choices. The engine owns the rule and the order; this only stores its
+     * table on the phone. The two older maps are imported once, then removed.
+     */
+    private lateinit var learned: LearnedChoices
 
     // Ownership of the composing word
     private var inputGeneration = 0
@@ -212,8 +213,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         KeyPreview.load(this)
         keyboardDays = KeyboardDays(this)
         updateNotice = UpdateNotice(this)
-        savedSpellings += readMap(SPELLINGS)
-        pendingSpellings += readMap(PENDING_SPELLINGS)
+        learned = LearnedChoices(prefs, LEARNED, savedKey = SPELLINGS, pendingKey = PENDING_SPELLINGS)
+        InputSession.learned = learned.preferences
         session.setLanguage(savedLanguage)
         clipboard = getSystemService(ClipboardManager::class.java)?.also { it.addPrimaryClipChangedListener(clipChanged) }
         // Load dictionary data before the first key rather than during it.
@@ -231,11 +232,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         session.setLanguage(language)
         prefs.edit().putBoolean(ENGLISH, language == TypingLanguage.ENGLISH).apply()
     }
-
-    private fun readMap(key: String): Map<String, String> = runCatching {
-        val json = JSONObject(prefs.getString(key, "{}") ?: "{}")
-        json.keys().asSequence().associateWith { json.getString(it) }
-    }.getOrDefault(emptyMap())
 
     // MARK: - Views
 
@@ -978,13 +974,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         completions = emptyList()
         completionRequest++
         if (!session.isComposing) { orderedCandidates = emptyList(); joinedAfter = null; joinedValue = null; return }
+        // The engine already puts a learned word first.
         val values = session.candidates.take(30).toMutableList()
-        // A Nepali word taken up again keeps its own spelling first.
-        val saved = if (session.continuesNepali || session.composingText != session.roman) null else savedSpellings[session.roman.lowercase()]
-        if (saved != null && saved in session.candidates) {
-            values.remove(saved)
-            values.add(0, saved)
-        }
         addJoinedWord(values)
         orderedCandidates = values
         requestCompletions()
@@ -1224,9 +1215,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (literalField || !session.isComposing || value !in listOf(session.roman) + alternatives) { updateKeyboard(); return }
         val after = joinedAfter
         if (after != null && value == joinedValue) { joinWords(after, value); return }
-        if (value != session.roman && value != session.composingText && !session.continuesNepali) remember(session.roman, value)
+        // Reported after the word is written: the order of the suggestions must not change under it.
+        val roman = session.roman
+        val learns = !session.continuesNepali
+        // A tap on the suggestion already shown first chose nothing new: it counts as a use.
+        val shownFirst = orderedCandidates.firstOrNull()
         val space = if (textFollowsWord) "" else " "
         commit(value, space, keepContext = true)
+        if (learns) remember(roman, value, picked = value != shownFirst)
         automaticSpace = space.isNotEmpty()
         lastSpaceTap = 0
         shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
@@ -1742,31 +1738,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateKeyboard()
     }
 
-    private fun remember(roman: String, value: String) {
-        if (!Regex("^[A-Za-z]{1,64}$").matches(roman)) return
-        val first = session.candidates.firstOrNull() ?: return
-        // Incognito fields ask keyboards not to learn from them.
-        if ((editorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) return
-        val key = roman.lowercase()
-        if (value == first) {
-            val saved = savedSpellings.remove(key)
-            val pending = pendingSpellings.remove(key)
-            if (saved == null && pending == null) return
-        } else if (savedSpellings[key] == value) {
-            pendingSpellings.remove(key)
-        } else if (pendingSpellings[key] == value) {
-            // Chosen a second time: now it comes first.
-            pendingSpellings.remove(key)
-            if (savedSpellings.size >= 256 && key !in savedSpellings) savedSpellings.keys.minOrNull()?.let(savedSpellings::remove)
-            savedSpellings[key] = value
-        } else {
-            if (pendingSpellings.size >= 256) pendingSpellings.keys.minOrNull()?.let(pendingSpellings::remove)
-            pendingSpellings[key] = value
-        }
-        prefs.edit()
-            .putString(SPELLINGS, JSONObject(savedSpellings as Map<*, *>).toString())
-            .putString(PENDING_SPELLINGS, JSONObject(pendingSpellings as Map<*, *>).toString())
-            .apply()
+    /**
+     * Reports a tap on a suggestion to the engine's learning; [picked] is false when the
+     * first suggestion was written without a tap. Literal fields never learn, nor do fields
+     * that ask keyboards not to, as incognito ones do.
+     */
+    private fun remember(roman: String, value: String, picked: Boolean = true) {
+        if (!LearnedChoices.mayLearn(literalField, editorInfo?.imeOptions ?: 0)) return
+        if (picked) learned.pick(roman, value, session.language, keyboard = true)
+        else learned.use(roman, value, session.language)
+        InputSession.learned = learned.preferences
     }
 
     // MARK: - Composition
@@ -1798,8 +1779,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         confirmOwnership()
         // A word typed elsewhere must never be written into a protected field.
         if (literalField) forgetComposition()
-        if (session.isComposing) commit(acceptedText, boundary, keepContext)
-        else if (boundary.isNotEmpty()) insert(boundary)
+        if (session.isComposing) {
+            val roman = session.roman
+            val written = acceptedText
+            val first = candidatePage == 0 && !session.continuesNepali && written == orderedCandidates.firstOrNull()
+            commit(written, boundary, keepContext)
+            if (first) remember(roman, written, picked = false)
+        } else if (boundary.isNotEmpty()) insert(boundary)
     }
 
     private fun endComposition() {
@@ -2617,6 +2603,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     companion object {
         private const val PREFS = "neptype.keyboard"
         private const val CURSOR_SETTLE_MS = 60L
+        private const val LEARNED = "neptype.keyboard.learned.v1"
         private const val SPELLINGS = "neptype.keyboard.spellings.v2"
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"
         /** The timestamp of the last clip pasted or set aside: never its text. */

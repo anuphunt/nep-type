@@ -5,7 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* ABI 2. All strings are NUL-terminated UTF-8. Inputs must stay valid for
+/* ABI 3. All strings are NUL-terminated UTF-8. Inputs must stay valid for
  * the duration of the call. Results own their strings until result_destroy.
  * A handle serializes calls; never destroy a handle/result during another call.
  * Dictionaries are embedded in the Rust library, or mapped from files given to
@@ -13,7 +13,7 @@ extern "C" {
  * a supplied legacy path must exist. No adapter may substitute its own data.
  * NULL results indicate invalid input or unsupported mode.
  * Modes: 0 mixed Nepali/English, 1 literal English, 2 All Nepali.
- * No function reads/writes the host editor, clipboard, network, or preferences.
+ * No function reads/writes the host editor, clipboard, network, clock, or preferences.
  */
 uint32_t neptype_engine_abi_version(void);
 bool neptype_engine_set_preferences(void *engine, const char *json);
@@ -65,6 +65,23 @@ int32_t neptype_engine_load_pack(int32_t fd, int64_t offset, int64_t length);
 char *neptype_engine_load_data(const char *pack_path, const char *model_path);
 /* A composer owns private undo history. Clone before mutating a shared value;
  * destroy with neptype_engine_destroy. Responses contain only the current view. */
+/* Learned word choices (ABI 3). The frontend stores table, UTF-8 text it never reads, on
+ * the device and passes it back; NULL or "" is an empty table. now is Unix seconds from
+ * the caller. Each call returns new text the caller frees with neptype_string_destroy, or
+ * NULL for invalid input or a table saved by a newer version, which must be left as stored.
+ * pick: counts value for the Roman spelling roman and returns the table to store. mode is
+ * the typing mode the word was offered in (0 or 2). picked is 1 when the person chose the
+ * word from the suggestions, 0 when it was the first suggestion and was written without a
+ * pick. Never call it from a secure or literal field.
+ * import: adds spellings saved by earlier versions. saved came first and pending waited
+ * for a second pick; each is a JSON object of Roman spelling to word, or NULL.
+ * preferences: the word that comes first for each spelling, as the JSON object
+ * neptype_engine_set_preferences takes. */
+char *neptype_learned_pick(const char *table, const char *roman, const char *value,
+                           int32_t mode, int32_t picked, int64_t now);
+char *neptype_learned_import(const char *table, const char *saved, const char *pending,
+                             int64_t now);
+char *neptype_learned_preferences(const char *table);
 void *neptype_composer_create(void);
 void *neptype_composer_clone(void *composer);
 char *neptype_composer_query(void *composer, const char *request);

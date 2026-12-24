@@ -370,6 +370,25 @@ final class DocumentProbe: NSObject, IMKTextInput {
     func firstRect(forCharacterRange aRange: NSRange, actualRange: NSRangePointer!) -> NSRect { .zero }
 }
 
+/// Learned word choices of the input source: one table for every app, kept on this Mac.
+/// The engine owns the rule; nothing is learned while macOS reports secure input.
+enum InputLearning {
+    nonisolated(unsafe) static var secure: () -> Bool = { IsSecureEventInputEnabled() }
+    nonisolated(unsafe) private static var store: LearnedChoices?
+    static func load(_ defaults: UserDefaults = .standard) {
+        let loaded = LearnedChoices(defaults: defaults, key: "neptype.input.learned.v1")
+        store = loaded
+        InputSession.learned = loaded.preferences
+    }
+    /// `word` was written for `roman`: chosen with Tab or the arrow keys, or the first suggestion.
+    static func wrote(_ word: String, for roman: String, chosen: Bool, language: TypingLanguage) {
+        guard let store, LearnedChoices.mayLearn(literal: false, secure: secure()) else { return }
+        if chosen { store.pick(roman, value: word, language: language, keyboard: true) }
+        else { store.use(roman, value: word, language: language) }
+        InputSession.learned = store.preferences
+    }
+}
+
 @objc(NepTypeInputController)
 class NepTypeInputController: IMKInputController {
     /// The word being typed, with every letter converted. Reading it waits for letters still being
@@ -677,7 +696,10 @@ class NepTypeInputController: IMKInputController {
         let number = session.composingText != roman
         if typedRoman.count < 400, !number, session.markedText != roman { typedRoman[session.markedText] = roman }
         lastWord = session.language == .english || number ? WordReport() : WordReport(typed: roman, gave: session.markedText, choices: choices)
+        // Reported after the word is written: the order of the suggestions must not change under it.
+        let written = session.markedText, chosen = session.selection != 0, language = session.language
         if let text = session.commit(keepContext: keepContext, keepLiteralState: keepLiteralState) { client.insertText(text, replacementRange: replacement) }
+        if !number { InputLearning.wrote(written, for: roman, chosen: chosen, language: language) }
         compositionOwner.clear()
         SharedPanel.hide()
     }
@@ -1331,6 +1353,47 @@ class NepTypeInputController: IMKInputController {
     }
 
     /// Exercise the actual key handler; a false return lets the host send or insert a newline.
+    /// Two Tab picks put a word first for the next word; nothing is stored during secure input.
+    func checkLearnedChoices(_ defaults: UserDefaults) -> Bool {
+        let key = "neptype.input.learned.v1"
+        func start() {
+            session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); joined = nil
+            newWordAfterReturn = nil; lastEventClient = nil
+        }
+        func write(_ tabs: Int) -> String {
+            start()
+            let document = DocumentProbe("", caret: 0)
+            func press(_ key: String, code: UInt16 = 0) {
+                let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                             windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
+                                             isARepeat: false, keyCode: code)!
+                if !handle(event, client: document), key == " " { document.insertText(key, replacementRange: replacement) }
+            }
+            "pani".forEach { press(String($0)) }
+            for _ in 0..<tabs { press("\t", code: 48) }
+            press(" ", code: 49)
+            return document.text as String
+        }
+        InputLearning.secure = { false }
+        let own = write(0)
+        let nothingForFirst = defaults.string(forKey: key) == nil
+        InputLearning.secure = { true }
+        let hidden = write(1)
+        let nothingWhenSecure = defaults.string(forKey: key) == nil && hidden != own
+        InputLearning.secure = { false }
+        let once = write(1) == hidden && write(0) == own
+        let twice = write(1) == hidden && write(0) == hidden
+        let stored = defaults.string(forKey: key)?.contains("pani") == true
+        defaults.removeObject(forKey: key)
+        InputLearning.load(defaults)
+        InputLearning.secure = { true }
+        start()
+        if !(nothingForFirst && nothingWhenSecure && once && twice && stored) {
+            print("Learned choices: first=\(nothingForFirst) secure=\(nothingWhenSecure) once=\(once) twice=\(twice) stored=\(stored)")
+        }
+        return nothingForFirst && nothingWhenSecure && once && twice && stored
+    }
+
     func checkReturnCommit() -> Bool {
         let cases: [(UInt16, String, NSEvent.ModifierFlags, String)] = [
             (36, "\r", [], "म"), (36, "\r", .shift, "म"),
@@ -1599,6 +1662,9 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     let modeSuite = "local.neptype.test.mode." + UUID().uuidString
     guard let modeDefaults = UserDefaults(suiteName: modeSuite) else { exit(2) }
     NepaliModePreference.shared = NepaliModePreference(modeDefaults)
+    // Learning stays off for the other checks, so a word one of them picks cannot change the next.
+    InputLearning.load(modeDefaults)
+    InputLearning.secure = { true }
     guard let controller = NepTypeInputController(server: server, delegate: nil, client: nil) else { fputs("Controller unavailable\n", stderr); exit(1) }
     let initial = controller.menu()!
     let nepaliInitially = initial.items[0].state == .on && initial.items[1].state == .off
@@ -1753,7 +1819,9 @@ if CommandLine.arguments.contains("--mode-menu-check") {
         && KeyHintStrip.resolvedFrame(reported: reported, visible: nil, caret: NSRect(x: 0, y: 12, width: 1, height: 14)) == NSRect(x: 0, y: -22, width: 128, height: 28)
         && KeyHintStrip.resolvedFrame(reported: reported, visible: nil, caret: .zero) == .zero
     let returnSafe = controller.checkReturnCommit()
+    let learnedSafe = controller.checkLearnedChoices(modeDefaults)
     print("Return commit and passthrough: \(returnSafe)")
+    print("Learned choices: \(learnedSafe)")
     print("Word correction: \(correctionSafe)")
     print("Fast typing: \(fastSafe)")
     print("Report a wrong word: \(reportSafe)")
@@ -1765,13 +1833,14 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     modeDefaults.removePersistentDomain(forName: modeSuite)
     try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Preferences/\(modeSuite).plist"))
-    exit(returnSafe && correctionSafe && fastSafe && reportSafe && digitsSafe && hintsSafe && hintFrameSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && pendingReadSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
+    exit(returnSafe && learnedSafe && correctionSafe && fastSafe && reportSafe && digitsSafe && hintsSafe && hintFrameSafe && allKept && englishLeavesSaved && names && modeSwitch && shortcutsSafe && nepaliInitially && englishSelected && allSelected && nepaliRestored && preserved && isolated && bounded && activationSafe && deactivationSafe && ownerSafe && invalidEventSafe && contextSafe && candidateSafe && pendingReadSafe && allCompositionSafe && persistenceSafe ? 0 : 1)
 }
 if CommandLine.arguments.contains("--server-check") {
     print(server == nil ? "IMKServer unavailable" : "IMKServer created")
     exit(server == nil ? 1 : 0)
 }
 if let server {
+    InputLearning.load()
     let panel = IMKCandidates(server: server, panelType: kIMKSingleRowSteppingCandidatePanel)
     // Candidate actions have no generation token. The controller must receive
     // keys first, and the panel must not use implicit number selection.
