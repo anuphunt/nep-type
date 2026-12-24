@@ -130,3 +130,12 @@ fn a_listed_misspelling_does_not_move_its_word_up() {
     assert_eq!(completions("paris", 0), ["परिषद्", "परिसर"]);
     assert_eq!(completions("paristh", 0), ["परिस्थिति", "पारिस्थितिक"]);
 }
+
+#[test]
+fn aushadi_alias_leaves_unfinished_word_completions_unchanged() {
+    assert_eq!(completions("aus", 0), ["औसत", "औषधि"]);
+    assert_eq!(completions("ausa", 0), ["औसत", "औषधि"]);
+    for typed in ["aush", "ausad", "aushad", "ausadh", "aushadh"] {
+        assert_eq!(completions(typed, 0), ["औषधि", "औषधीय"], "{typed}");
+    }
+}
