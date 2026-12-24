@@ -3,9 +3,8 @@
 ## Context
 
 See `proposal.md` — Why and `specs/android-numeric-keypad/spec.md` for the
-behaviour contract. Visual mockups of every keypad page are in
-[`visuals/numeric-keypad-variations.html`](visuals/numeric-keypad-variations.html)
-and [`visuals/numeric-keypad-variations.png`](visuals/numeric-keypad-variations.png).
+behaviour contract. Layout mockups are attached to the pull request
+screenshots rather than stored in this change.
 
 The Android keyboard lives in two main files:
 
@@ -55,6 +54,15 @@ the IME should detect the input type and provide an appropriate interface; the
 Latin IME reference screenshots show a number pad for numeric input
 ([Create an input method](https://developer.android.com/develop/ui/views/touch-and-input/creating-input-method),
 [InputType](https://developer.android.com/reference/android/text/InputType)).
+
+**Issue #331 field assumption:** the exact Outlook Web prompt in #331 could not
+be reproduced without its signed-in state, so its live `inputType` is not
+confirmed. On the API 33 emulator, Chrome/WebView reports
+`TYPE_CLASS_NUMBER` for both `<input type=number>` and
+`<input type=text inputmode=numeric>`, and `TYPE_CLASS_PHONE` for
+`<input type=tel>` (checked with `dumpsys input_method`). This spec follows
+`EditorInfo.inputType`; if the Outlook field reports `TYPE_CLASS_TEXT`, it
+stays QWERTY and manual task 4.2 records that app misdeclaration.
 
 ### Gboard (observed on emulator)
 
@@ -174,8 +182,8 @@ the text alphabet layouts:
 - No separate 3-column number-password/PIN layout in this change (HeliBoard and
   FlorisBoard use the same 4×4 number pad for all number variations; AOSP's
   optional password layout is not adopted).
-- No AM/PM popup, speech, emoji, clipboard paste, suggestions, toolbar or mode
-  switching in keypads.
+- No speech, emoji, clipboard paste, suggestions, toolbar or mode switching in
+  keypads.
 - No user-configurable keypad layout or option to force numeric layout in text
   fields.
 - No iOS/Windows/macOS/Linux changes.
@@ -229,9 +237,10 @@ Punctuation by field variant:
 
 - Normal number: A = `,`, B = `.`
 - Date: A = `.`, B = `/`
-- Time: A = `.`, B = `:`
-- Datetime: A = `.`, B = `/` with `:` available as the held alternative on B
-  (label shows `/ :` like HeliBoard); held menu order keeps `/` primary.
+- Time: A = `.` (held offers `AM` and `PM`), B = `:`
+- Datetime: A = `.` (held offers `AM` and `PM`), B = `/` with `:` available
+  as the held alternative on B (label shows `/ :` like HeliBoard); A's held
+  order keeps `.` primary and B's keeps `/` primary.
 
 **Phone keypad (main page)**
 
@@ -255,8 +264,12 @@ Phone digit keys 2–9 insert their digit only; the letter group is a visual hin
 | 4 | `123` (back to phone) | `+` | `.` | Action |
 
 Pause/Wait/N outputs follow AOSP/HeliBoard and the observed Gboard page. The
-`*#` and `123` keys are page toggles, not character keys. The page starts on
-the phone main page whenever a phone field is entered or resumed.
+`*#` and `123` keys are page toggles, not character keys. `N` and the phone
+symbols page are the documented phone-only exceptions to the otherwise
+numeric-only keypad pages. Entering a phone field from another field or after
+input ends starts on the main phone page; an app restarting input on the same
+phone field (`onStartInputView(..., restarting=true)` with the kind still
+phone) keeps the current phone page (main or symbols).
 
 The action key is the existing action key object and uses existing
 `updateActionKey()`/`returnKey()` behaviour (custom label, Done/Next/Search/Send/
@@ -264,12 +277,22 @@ Go/Previous icons and editor actions). Delete uses the existing delete icon and
 behaviour. Space inserts U+0020. The number-row setting is ignored while a
 keypad is active.
 
+**Keyboard-switch escape:** on phones where the existing text keyboard shows
+its own globe/next-keyboard key (same `systemSwitcher` and
+`shouldOfferSwitchingToNextInputMethod()` rule as today), keypad pages replace
+the Space key in row 2 column 4 with that existing `Key.Kind.SYSTEM` globe key
+(including on the phone symbols page). Tapping switches input method; holding
+opens the input-method picker. Where Android draws its own switcher, the Space
+key stays and no duplicate globe appears. Settings remains unavailable in
+literal fields, so this globe is the escape route when the system provides no
+switcher; it is not an ABC/QWERTY letter page.
+
 Alternative considered: a 3×4 numeric pad with a separate function column or
 custom phone layout. Rejected because the 4×4 Gboard/HeliBoard/FlorisBoard
 layout is already familiar and directly supported by the research. Unlike
-Unexpected Keyboard, no `switch_text`/ABC escape key is added, matching Gboard,
-AOSP and HeliBoard; changing fields or switching input method returns to letter
-typing.
+Unexpected Keyboard, no `switch_text`/ABC letter-page escape key is added,
+matching Gboard, AOSP and HeliBoard; the existing globe key keeps keyboard
+switching available where needed, and changing fields returns to letter typing.
 
 ### D3. Keypad state and lifecycle
 
@@ -278,13 +301,18 @@ current keypad page (number page; phone main or phone symbols) separately from
 the text `Page` enum. Derive the keypad kind from the current `EditorInfo`:
 
 - In `onStartInput()` and on `onStartInputView()` (including when `EditorInfo`
-  changes without a new view), update the keypad kind from `inputType`.
+  changes without a new view), update the keypad kind from `inputType`. Also
+  record whether the field is number-password
+  (`TYPE_CLASS_NUMBER | TYPE_NUMBER_VARIATION_PASSWORD`).
 - On entering a keypad field (new field or switch from text), reset to the
   keypad's default page (number page; phone main).
 - On switching back to a text field, reset to the existing text page behaviour
   (`Page.LETTERS` in `onStartInputView` as today).
-- `restarting` must not leave a stale keypad page or old key set; rotation
-  recreates the view and re-derives from `editorInfo`.
+- An input restart on the same phone field (`onStartInputView(..., restarting =
+  true)` and the kind remains phone) keeps the current phone page, main or
+  symbols. Any new field/input session (`restarting = false`) or kind change
+  resets to the default page. Rotation rebuilds the view from `editorInfo` and
+  keeps or resets by the same rule, clearing old keys and menus.
 - Entering a literal/keypad field releases any text composition using the
   existing rules, so Roman text is never carried into a number field.
 - Pressing Space in a keypad must not execute the text path's
@@ -313,9 +341,20 @@ existing literal `typeKey()`/`insert()` path:
   `Key.Kind.IMMEDIATE` with explicit stable ids (for example `phone-symbols`
   and `phone-back`) handled in `pressed()` to call the pure transition helper
   and `updateKeyboard()`/`show()`, never `typeKey()`.
-- Held choices for `-`/`+`, phone `0`/`+` and datetime `/`/`:` reuse
-  `HeldMenu`/`HeldKeys` and `onHeldChoice()`; tapping still inserts the primary
-  character. Held choice labels are the output characters (`+`, `:`).
+- Held choices for `-`/`+`, phone `0`/`+`, datetime `/`/`:` and time/datetime
+  `.`/`AM`/`PM` reuse `HeldMenu`/`HeldKeys` and `onHeldChoice()`; tapping still
+  inserts the primary character. Time/datetime `.` opens
+  `HeldMenu([".", "AM", "PM"], primary = ".")`, so holding and selecting
+  `AM`/`PM` inserts those literal strings through the normal literal path.
+  Held choice labels are the output characters (`+`, `:`, `AM`, `PM`).
+- Number-password fields (`TYPE_NUMBER_VARIATION_PASSWORD`) suppress the
+  enlarged pressed-key preview even when `KeyPreview.enabled` is on; haptics,
+  key input and Delete behave as usual. Other keypad fields follow the existing
+  `KeyPreview` setting.
+- Keypad pages that need a keyboard-switch escape include the existing globe
+  key (`Key.Kind.SYSTEM`, id `globe`, description `Next keyboard`) in the
+  Space slot when the text keyboard would show it; existing tap/long-press
+  routing handles switching and the picker.
 - Keypad keys are explicitly letter-free. Do not infer a letter from a
   single-character label: `Key.letter` currently derives from the label, which
   would make phone-symbol `N` a letter `n`. `Key` must allow an explicit null
@@ -353,7 +392,11 @@ row shape from `rows.size`:
   keys, minus/space/Delete as function keys (with existing icons/delete style),
   Action as the action key, and page toggles with the existing page/function
   key style. Phone letter hints reuse/extend the existing small-label drawing
-  (`Key.hint`/secondary label) so they fit on narrow phones.
+  (`Key.hint`/secondary label) so they fit on narrow phones. A globe key in the
+  Space slot draws with the existing globe icon/`Key.Kind.SYSTEM`.
+- The key-preview popup is gated by both `KeyPreview.enabled` and the
+  number-password suppression flag, so PIN digits never appear enlarged while
+  normal keypads keep the user's preview setting.
 - Page toggles and field switches call `show()` with a new key set; existing
   `show()` clears pressed/non-visible keys and active touches. Popup/hold menu
   state must also be cleared so no old key or menu remains tappable.
@@ -375,11 +418,14 @@ row shape from `rows.size`:
 - `Pause` → `Pause, comma`; `Wait` → `Wait, semicolon`; `N` → `Letter N`.
 - `* #` → `Phone symbols`; `123` → `Phone keypad`; `0` on phone → `0, plus`;
   Space → `Space`; Delete → `Delete`; Action uses the existing editor-action
-  description/label and updates when `EditorInfo` changes.
+  description/label and updates when `EditorInfo` changes. A globe key replacing
+  Space uses the existing `Next keyboard` description; its tap/long-press
+  action is unchanged.
 - `held choices` remain available through the existing held-menu interaction;
-  choices expose their output characters (`+`, `:`), while the pressed-key
-  preview shows the visible key label (`Pause`, `Wait`, `N`) and release
-  commits the output value.
+  choices expose their output characters (`+`, `:`, `AM`, `PM`), while the
+  pressed-key preview shows the visible key label (`Pause`, `Wait`, `N`) and
+  release commits the output value. Number-password fields show no pressed-key
+  preview popup.
 
 Virtual nodes are rebuilt from the current keypad keys, so bounds/labels update
 immediately on page toggles and field switches; no hidden QWERTY keys or bar
@@ -391,10 +437,13 @@ Keep keypad definitions, input-type mapping, held choices, page transitions
 and grid geometry in pure Kotlin (no Android views), with small pure functions
 for:
 
-- `keypadForInputType(inputType)` (including datetime variation)
-- keypad page rows/keys/labels/hints/outputs/descriptions
-- held choices for a key id
-- page transition for `*#`, `123` and field entry/reset
+- `keypadForInputType(inputType)` (including datetime variation and
+  number-password detection)
+- keypad page rows/keys/labels/hints/outputs/descriptions, including the optional
+  globe key in the Space slot
+- held choices for a key id (including `AM`/`PM`)
+- page transition for `*#`, `123`, field entry/reset and same-field restart
+- number-password preview suppression with `KeyPreview` on/off
 - 4×4 grid bounds from width/height/insets/gaps
 
 JVM tests in `platforms/android/app/src/test/java/app/neptype/keyboard/ime/`
@@ -421,6 +470,12 @@ View rendering, real touch/talkback and real apps remain manual checks.
 - [Switching text ↔ keypad with the number-row preference on may not re-run
   `onMeasure()`] → make the keypad-mode setter call `requestLayout()` and test
   that height and the number row follow the setting in both directions.
+- [A keypad with no Settings and no globe key could trap users on phones
+  without a system switcher] → replace Space with the existing globe key under
+  the same rule as the text keyboard and verify tap/hold switching on device.
+- [Enlarged key preview could expose PIN digits] → suppress preview in
+  number-password fields while keeping haptics/input, and test both password
+  and normal number fields.
 - [Phone symbols Pause/Wait/N are niche and some apps may interpret punctuation
   differently] → follow AOSP/HeliBoard/Gboard outputs (`,`/`;`/`N`) through
   normal literal `commitText`; verify dialer, contacts and a phone-text field

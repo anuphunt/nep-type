@@ -25,7 +25,8 @@ keypad layout, so numeric fields require tapping letter keys.
   know: digits 1–9, function column with minus, space and Delete, bottom row
   with punctuation, `0` and the editor action key.
   - Number fields use `, 0 .`; date, time and datetime fields swap the
-    punctuation for `/`, `:` and the combined datetime key.
+    punctuation for `/`, `:` and the combined datetime key, with `AM`/`PM`
+    offered on hold for time and datetime fields.
   - Phone fields show dialer letter hints on 2–9, `*#` to open a phone-symbols
     page, `0`/`+` and `-`/`+` held choices, and the standard phone-symbol keys
     including Pause (comma) and Wait (semicolon).
@@ -35,19 +36,17 @@ keypad layout, so numeric fields require tapping letter keys.
   non-interactive literal bar remains unchanged.
 - Reuse existing key behaviour: editor action labels/actions, Delete tap,
   repeat and slide, Space hold/slide cursor movement, haptic feedback and key
-  preview, virtual-key accessibility, and responsive geometry for narrow,
-  compact and sideways layouts. No new settings are added.
+  preview (suppressed in number-password fields), the existing globe switcher
+  when Android provides no switch control, virtual-key accessibility, and
+  responsive geometry for narrow, compact and sideways layouts. No new settings
+  are added.
 - Update the Android JVM tests for input-type selection, keypad rows and
-  outputs, held choices, page transitions, geometry and accessibility labels,
-  plus manual device checks for real number, phone, datetime and text fields.
-
-The visual catalogue for these layouts is
-[`visuals/numeric-keypad-variations.html`](visuals/numeric-keypad-variations.html)
-with a rendered screenshot at
-[`visuals/numeric-keypad-variations.png`](visuals/numeric-keypad-variations.png).
+  outputs, held choices including AM/PM, page transitions and restarts,
+  geometry, preview suppression, globe escape and accessibility labels, plus
+  manual device checks for real number, phone, datetime and text fields.
 
 Out of scope: iOS, Windows, macOS and Linux keyboards; engine, dictionary or
-website changes; a separate 3-column PIN/number-password layout; AM/PM popups;
+website changes; a separate 3-column PIN/number-password layout;
 custom user keypad layouts; overriding apps that declare a text input type for a
 numeric field; Gboard's suggestion/autofill strip, speech or emoji toolbar.
 
