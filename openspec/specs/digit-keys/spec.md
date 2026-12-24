@@ -92,19 +92,19 @@ In English mode, and in password, number, phone, email and URL fields in every m
 - **THEN** no Nepali digit is offered and `3` is typed when the finger lifts
 
 ### Requirement: The Nepali digits switch is inactive outside All Nepali
-On iPhone and Android, when the typing mode is not All Nepali, the Nepali digits switch in the keyboard settings SHALL be shown off, dimmed and not changeable, and the saved choice SHALL stay as it is. Under its name it SHALL say `All Nepali only. Hold a number key for ०–९.` in Nepali + EN and `All Nepali only.` in English. In All Nepali the switch SHALL show the saved choice, or on when none is saved, SHALL be changeable, and SHALL have no such line.
+On iPhone and Android, when the typing mode is not All Nepali, the Nepali digits switch in the keyboard settings SHALL be shown off, dimmed and not changeable, and the saved choice SHALL stay as it is. It SHALL show no line of explanation: the corner of each digit key already shows what a hold gives. In All Nepali the switch SHALL show the saved choice, or on when none is saved, and SHALL be changeable.
 
 #### Scenario: Nepali + EN
 - **WHEN** the settings open in Nepali + EN with Nepali digits saved on
-- **THEN** the switch is off, dimmed and cannot be flipped, the line names All Nepali and the hold, and the saved choice is still on
+- **THEN** the switch is off, dimmed and cannot be flipped, and the saved choice is still on
 
 #### Scenario: English
 - **WHEN** the settings open in English
-- **THEN** the switch is off, dimmed and cannot be flipped, and the line says `All Nepali only.`
+- **THEN** the switch is off, dimmed and cannot be flipped
 
 #### Scenario: All Nepali
 - **WHEN** the settings open in All Nepali with Nepali digits saved off
-- **THEN** the switch is off, can be flipped, and has no line under its name
+- **THEN** the switch is off and can be flipped
 
 ### Requirement: VoiceOver reaches the other digit on iPhone
 On iPhone, a digit key that offers the other-script digit SHALL expose it as an accessibility action named by that digit, and the action SHALL type it as a held choice does.

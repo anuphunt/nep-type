@@ -1,6 +1,5 @@
 package app.neptype.keyboard.ime
 
-import app.neptype.keyboard.core.TypingLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -47,13 +46,6 @@ class HeldKeysTest {
         assertFalse("written as chosen in Nepali + EN", HeldKeys.typedByKey("३", ascii))
         assertFalse("written as chosen in All Nepali", HeldKeys.typedByKey("3", nepali))
         assertFalse(HeldKeys.typedByKey("é", ascii))
-    }
-
-    @Test
-    fun theDigitsSwitchSaysWhereItApplies() {
-        assertNull(DigitsSwitch.note(TypingLanguage.ALL_NEPALI))
-        assertEquals("All Nepali only. Hold a number key for ०–९.", DigitsSwitch.note(TypingLanguage.NEPALI))
-        assertEquals("All Nepali only.", DigitsSwitch.note(TypingLanguage.ENGLISH))
     }
 
     @Test

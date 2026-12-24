@@ -8,10 +8,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -33,18 +29,6 @@ import app.neptype.keyboard.ui.label
 import app.neptype.keyboard.ui.pressable
 import app.neptype.keyboard.ui.rounded
 import app.neptype.keyboard.ui.semibold
-
-/** The Nepali digits switch: it sets what the digit keys type in All Nepali only. */
-object DigitsSwitch {
-    const val TITLE = "Nepali digits (१२३)"
-
-    /** The line under the name in a mode where the switch does nothing, or null where it works. */
-    fun note(language: TypingLanguage): String? = when (language) {
-        TypingLanguage.ALL_NEPALI -> null
-        TypingLanguage.NEPALI -> "All Nepali only. Hold a number key for ०–९."
-        TypingLanguage.ENGLISH -> "All Nepali only."
-    }
-}
 
 /**
  * The keyboard's own settings, the same size as the keyboard. Every choice applies at once
@@ -180,19 +164,8 @@ class SettingsPanel(
         switch.isChecked = nepaliDigitsOn(language)
         showingDigits = false
         // Only All Nepali types Nepali digits, so the switch does nothing in other modes.
-        // Its name and the switch fade there; the line that says where it applies stays readable.
-        val note = DigitsSwitch.note(language)
-        switch.isEnabled = note == null
-        val faded = if (note == null) 255 else 102
-        switch.trackDrawable?.alpha = faded
-        switch.thumbDrawable?.alpha = faded
-        switch.text = if (note == null) DigitsSwitch.TITLE else SpannableString("${DigitsSwitch.TITLE}\n$note").apply {
-            val title = DigitsSwitch.TITLE.length
-            setSpan(ForegroundColorSpan((colors.text and 0x00FFFFFF) or (faded shl 24)), 0, title, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(RelativeSizeSpan(0.8f), title + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(ForegroundColorSpan(colors.secondaryText), title + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        switch.contentDescription = if (note == null) null else "${DigitsSwitch.TITLE}. $note"
+        switch.isEnabled = language == TypingLanguage.ALL_NEPALI
+        switch.alpha = if (switch.isEnabled) 1f else 0.4f
     }
 
     private fun rows() = LinearLayout(context).apply {
@@ -207,7 +180,7 @@ class SettingsPanel(
         addView(divider())
         addView(switch("Auto-correct English", autoCorrectEnglishOn) { listener.onAutoCorrectEnglish(it) })
         addView(divider())
-        addView(switch(DigitsSwitch.TITLE, nepaliDigitsOn(language)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it; showDigits() })
+        addView(switch("Nepali digits (१२३)", nepaliDigitsOn(language)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it; showDigits() })
         addView(divider())
         addView(link("Switch keyboard") { listener.onSwitchKeyboard() })
         addView(divider())
