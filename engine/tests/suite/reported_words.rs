@@ -589,3 +589,25 @@ fn everyday_exclamations() {
     let launa = core::candidates("launa");
     assert_eq!(&launa[..2], ["लाउन", "लौन"], "{launa:?}");
 }
+
+#[test]
+fn sthiti_typed_with_its_h_moved() {
+    // Issue 352: stithi is a common way to type sthiti. स्तिथि is not a word; स्थिति is.
+    let words = [("stithi", "स्थिति"), ("paristithi", "परिस्थिति"), ("stithima", "स्थितिमा"), ("paristithima", "परिस्थितिमा"), ("stithiko", "स्थितिको"), ("paristithile", "परिस्थितिले")];
+    first(&words);
+    // The spelling as typed stays a choice.
+    assert!(core::candidates("stithi").iter().any(|c| c == "स्तिथि"));
+    assert!(core::candidates("paristithi").iter().any(|c| c == "परिस्तिथि"));
+    for mode in [0, 2] {
+        for (typed, wanted) in words {
+            let session = core::Session { roman: typed.into(), mode, ..Default::default() };
+            let candidates = session.candidates();
+            assert_eq!(candidates[0], wanted, "{mode} {typed}: {candidates:?}");
+            assert!(candidates.iter().any(|c| c == typed), "{mode} {typed}: {candidates:?}");
+        }
+        assert_eq!(core::render("deshko stithi kasto cha", mode, &Default::default()).text, "देशको स्थिति कस्तो छ");
+        assert_eq!(core::render("ahileko paristithi kasto cha", mode, &Default::default()).text, "अहिलेको परिस्थिति कस्तो छ");
+    }
+    // The usual spelling is as before.
+    first(&[("sthiti", "स्थिति"), ("paristhiti", "परिस्थिति"), ("sthitima", "स्थितिमा"), ("paristhitima", "परिस्थितिमा"), ("sthitiko", "स्थितिको")]);
+}
