@@ -84,7 +84,9 @@ builds, the Android build and the website tests on every pull request.
 - **Screenshots for UI changes.** When a pull request changes anything people
   see (app screens, keyboards, the website), put screenshots in its
   description: before and after where that helps, on a small and a large
-  screen (for example iPhone SE and a Pro Max). Commit the images to the
+  screen. Phones: for example iPhone SE and a Pro Max. Mac: 1280 × 800 and
+  1920 × 1080 or larger. Windows: 1366 × 768 at 100% scaling and
+  1920 × 1080 or larger at 150%. Commit the images to the
   `pr-screenshots` branch under `pr<number>/`, never to the change itself, and
   link them by that commit's hash. Use sample text, not personal data.
 - **Remove your worktree when its pull request is merged or closed.** Each one that
