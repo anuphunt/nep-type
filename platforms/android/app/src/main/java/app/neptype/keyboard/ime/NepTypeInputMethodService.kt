@@ -345,6 +345,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        hostSnapshot = null
         if (!restarting) inputGeneration++
         editorInfo = attribute
         val type = attribute?.inputType ?: InputType.TYPE_NULL
@@ -405,6 +406,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onFinishInput() {
+        hostSnapshot = null
         releaseComposition()
         releaseEnglishComposition()
         lineParity.reset()
@@ -416,39 +418,125 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // Editors also report our own edits, sometimes late. Only a change that moved away
         // from our word ends it; typing always continues.
         val moved = oldSelStart != newSelStart || oldSelEnd != newSelEnd
+        val grace = withinOwnEditGrace
+        // The saved read is kept only when the editor reports exactly our own edit: same
+        // selection and the composing span we set. Anything else is read again.
+        val ownedLength = if (englishComposition.isNotEmpty()) englishComposition.length
+            else if (isComposing) convertedSession.roman.length + pending.letters.length else 0
+        val ownedTail = if (englishComposition.isEmpty() && isComposing) convertedSession.tail else 0
+        val ownEcho = HostEcho.confirms(
+            hostSnapshot, grace, newSelStart, newSelEnd, candidatesStart, candidatesEnd, ownedLength, ownedTail)
+        if (!ownEcho) hostSnapshot = null
+        hostSnapshotEchoed = ownEcho
+        var changed = false
         if (isComposing) {
             val showsWord = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd - convertedSession.tail &&
                 candidatesEnd - candidatesStart == convertedSession.roman.length + pending.letters.length
-            if (compositionGeneration != inputGeneration || literalField) { forgetComposition(); lineParity.reset() }
-            else if (!showsWord && !withinOwnEditGrace) { releaseComposition(); lineParity.reset() }
-        } else if (!withinOwnEditGrace) {
+            if (compositionGeneration != inputGeneration || literalField) {
+                forgetComposition(); lineParity.reset(); changed = true
+            } else if (!showsWord && !grace) {
+                releaseComposition(); lineParity.reset(); changed = true
+            }
+        } else if (!grace) {
             if (session.context.isNotEmpty() || moved) session.reset()
             automaticSpace = false
             lineParity.reset()
             if (moved || newSelStart != newSelEnd) forgetTapped()
+            changed = true
         }
         // The English owned composing word is dropped when the caret/selection/document moves.
-        if (englishComposition.isNotEmpty() && !withinOwnEditGrace) {
+        if (englishComposition.isNotEmpty() && !grace) {
             val selection = newSelStart != newSelEnd
             if (moved || selection || !englishOwnershipValid()) {
                 clearEnglishCompositionState()
                 lineParity.reset()
                 forgetTapped()
+                changed = true
             }
         }
-        updateKeyboard()
+        // Our own composing edit already refreshed the bar; skip the duplicate callback pass.
+        if (!HostEcho.skipsBarUpdate(ownEcho, changed)) updateKeyboard()
     }
 
     // MARK: - Editor access
 
     private val ic: InputConnection? get() = currentInputConnection
-    private fun before(count: Int = 64): String = ic?.getTextBeforeCursor(count, 0)?.toString() ?: ""
-    private fun after(count: Int = 64): String = ic?.getTextAfterCursor(count, 0)?.toString() ?: ""
-    private fun hasSelection() = !ic?.getSelectedText(0).isNullOrEmpty()
+    /** The last bounded editor read, reused within a bar update and across our own selection echo. */
+    private var hostSnapshot: HostSnapshot? = null
+    /** True once the editor's own report confirmed [hostSnapshot]; a new key trusts only that. */
+    private var hostSnapshotEchoed = false
+
+    /** Null when there is no editor or it did not answer: that is not the same as empty text. */
+    private fun readHostSnapshot(maxBefore: Int, maxAfter: Int): HostSnapshot? {
+        val connection = ic ?: return null
+        if (Build.VERSION.SDK_INT >= 31) {
+            val surrounding = runCatching { connection.getSurroundingText(maxBefore, maxAfter, 0) }.getOrNull()
+            val text = surrounding?.text?.toString()
+            if (surrounding != null && text != null) {
+                val start = surrounding.selectionStart
+                val end = surrounding.selectionEnd
+                if (start >= 0 && end >= start && end <= text.length) {
+                    val beforeText = text.substring(0, start)
+                    val afterText = text.substring(end)
+                    val offset = surrounding.offset
+                    return HostSnapshot(
+                        before = if (beforeText.length > maxBefore) beforeText.takeLast(maxBefore) else beforeText,
+                        after = if (afterText.length > maxAfter) afterText.take(maxAfter) else afterText,
+                        maxBefore = maxBefore,
+                        maxAfter = maxAfter,
+                        hasSelection = start != end,
+                        absoluteSelectionStart = offset.takeIf { it >= 0 }?.plus(start),
+                        absoluteSelectionEnd = offset.takeIf { it >= 0 }?.plus(end),
+                    )
+                }
+            }
+        }
+        val beforeText = connection.getTextBeforeCursor(maxBefore, 0)?.toString() ?: return null
+        val afterText = connection.getTextAfterCursor(maxAfter, 0)?.toString() ?: return null
+        val selected = connection.getSelectedText(0)
+        return HostSnapshot(beforeText, afterText, maxBefore, maxAfter, !selected.isNullOrEmpty())
+    }
+
+    private fun hostSnapshotFor(maxBefore: Int, maxAfter: Int): HostSnapshot {
+        val current = hostSnapshot
+        if (current != null && current.serves(maxBefore, maxAfter)) return current
+        hostSnapshotEchoed = false
+        val read = readHostSnapshot(maxBefore, maxAfter)
+        hostSnapshot = read
+        // A failed read answers this one lookup as empty, as before, but is never kept.
+        return read ?: HostSnapshot("", "", maxBefore, maxAfter, false)
+    }
+
+    /** Send, Search and other actions can change the field without an edit of ours. */
+    private fun performAction(action: Int) {
+        hostSnapshot = null
+        ic?.performEditorAction(action)
+        hostSnapshot = null
+    }
+
+    private fun before(count: Int = 64): String {
+        val snapshot = hostSnapshot
+        if (snapshot != null && snapshot.servesBefore(count)) return snapshot.beforeSuffix(count)
+        return ic?.getTextBeforeCursor(count, 0)?.toString() ?: ""
+    }
+
+    private fun after(count: Int = 64): String {
+        val snapshot = hostSnapshot
+        if (snapshot != null && snapshot.servesAfter(count)) return snapshot.afterPrefix(count)
+        return ic?.getTextAfterCursor(count, 0)?.toString() ?: ""
+    }
+
+    private fun hasSelection(): Boolean {
+        val snapshot = hostSnapshot
+        if (snapshot != null) return snapshot.hasSelection
+        return !ic?.getSelectedText(0).isNullOrEmpty()
+    }
 
     private inline fun edit(operation: (InputConnection) -> Unit) {
+        hostSnapshot = null
         val connection = ic ?: return
         operation(connection)
+        hostSnapshot = null
         lastOwnEdit = SystemClock.uptimeMillis()
     }
 
@@ -543,9 +631,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun updateBar(view: KeyboardView, literal: Boolean) {
+        // The English word lookup reads the editor once; the caret and full-stop checks
+        // below reuse that snapshot instead of each reading the editor again.
+        updateEnglishWord(literal)
         updateCaretWord(literal)
         updateFullStopChoices(literal)
-        updateEnglishWord(literal)
         if (!EnglishAutocorrect.restoreOffered(autoCorrectEnglish, tapped?.autoCorrected == true) && tapped?.autoCorrected == true) forgetTapped()
         val pending = pendingCorrection
         val undo = tappedAtCaret(literal)
@@ -653,6 +743,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onPasteTap() {
+        hostSnapshot = null
         if (!pasteOffer.offered || literalField || session.isComposing) return
         val description = runCatching { clipboard?.primaryClipDescription }.getOrNull()
         // The clip changed since the chip was drawn: offer the new one instead of pasting.
@@ -846,6 +937,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun insertEmoji(emoji: String) {
+        hostSnapshot = null
         if (!emojiAllowed) { hideEmoji(); return }
         consumePasteOffer(PasteOffer.Use.EMOJI_PICK)
         automaticSpace = false
@@ -937,6 +1029,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** The emoji takes the place of the word. Tapping the typed letters after it brings them back. */
     private fun chooseEmoji(value: String) {
+        hostSnapshot = null
         consumePasteOffer(PasteOffer.Use.EMOJI_PICK)
         hideAllSuggestions()
         confirmOwnership()
@@ -1075,6 +1168,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun choose(value: String) {
+        hostSnapshot = null
         consumePasteOffer(PasteOffer.Use.SUGGESTION_TAP)
         hideAllSuggestions()
         val pending = pendingCorrection
@@ -1202,6 +1296,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** A wrong tap or automatic correction: the typed letters come back as the word being typed. */
     private fun restoreTypedLetters() {
+        hostSnapshot = null
         val word = tappedAtCaret(literalField)
         val typed = sessionBeforeTap
         val beforeText = before()
@@ -1428,9 +1523,39 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun updateEnglishWord(literal: Boolean) {
         val language = convertedSession.language
         val type = inputType
-        val selection = hasSelection()
         val autoOn = autoCorrectEnglish
         val suggestionsOn = suggestionsAllowed(type)
+        // Skip the editor read entirely when this field/mode can never show an English word.
+        val mayLookup = (language == TypingLanguage.ENGLISH && !literal) ||
+            (language == TypingLanguage.NEPALI && autoOn && !literal && suggestionsOn)
+        if (!mayLookup) {
+            englishWord = null
+            nepaliLookup = null
+            pendingCorrection = null
+            return
+        }
+        var activeNepali: InputSession? = null
+        if (language == TypingLanguage.NEPALI) {
+            if (isComposing) {
+                val current = session
+                if (current.isComposing && current.tail == 0 && current.language == TypingLanguage.NEPALI) activeNepali = current
+            }
+            // Nepali + EN only looks up a correction for the active Roman word at its end.
+            if (activeNepali == null) {
+                englishWord = null
+                nepaliLookup = null
+                pendingCorrection = null
+                return
+            }
+        }
+        val ownedLength = if (language == TypingLanguage.ENGLISH && autoOn && englishComposition.isNotEmpty() && !literal)
+            englishComposition.length else 0
+        val limits = OwnedWordContext.readLimits(language, lineParity.state?.startKnown == true, ownedLength)
+        var snapshot = hostSnapshotFor(limits.before, limits.after)
+        if (OwnedWordContext.needsWiderEnglishRead(snapshot.before, limits)) {
+            snapshot = hostSnapshotFor(OwnedWordContext.LINE_CAP, limits.after)
+        }
+        val selection = snapshot.hasSelection
         val allowEnglish = EnglishField.englishSuggestionsAllowed(language, literal, type) && !selection
         val allowNepali = autoOn && language == TypingLanguage.NEPALI && !literal && !selection && suggestionsOn
         // Main's English emoji suggestion still needs the word when suggestions are off or a
@@ -1442,23 +1567,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             pendingCorrection = null
             return
         }
-        var activeNepali: InputSession? = null
-        if (allowNepali && isComposing) {
-            val current = session
-            if (current.isComposing && current.tail == 0 && current.language == TypingLanguage.NEPALI) activeNepali = current
-        }
-        if (allowNepali && activeNepali == null) {
-            nepaliLookup = null
-            pendingCorrection = null
-            if (!allowEmojiWord) { englishWord = null; return }
-        }
         val ownedBefore = when (language) {
             TypingLanguage.ENGLISH -> if (autoOn && englishComposition.isNotEmpty() && !literal) englishComposition else ""
             else -> activeNepali?.romanBeforeCaret ?: ""
         }
         val ownedAfter = if (language == TypingLanguage.NEPALI) activeNepali?.let { it.roman.takeLast(it.tail) } ?: "" else ""
-        val hostBefore = before(OwnedWordContext.LINE_CAP)
-        val hostAfter = after(OwnedWordContext.AFTER_CAP)
+        val hostBefore = snapshot.before
+        val hostAfter = snapshot.after
         val clipped = OwnedWordContext.clippedBefore(hostBefore)
         val context = OwnedWordContext.build(hostBefore, hostAfter, ownedBefore, ownedAfter, clipped)
         val state = lineParity.ensure(context.before, context.clippedBefore)
@@ -1504,13 +1619,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             (pendingCancelled || pendingPaged || candidatePage != 0 || pagedChoice != null)) null else computed
     }
     /** Converts pending letters and refreshes the pending correction before a boundary acts. */
-    private fun refreshEnglishForBoundary(): PendingCorrection? =
-        AutocorrectBoundary.pending(
+    private fun refreshEnglishForBoundary(): PendingCorrection? {
+        // Re-read the editor before a boundary acts, so a moved caret or changed document is seen.
+        hostSnapshot = null
+        return AutocorrectBoundary.pending(
             hasPendingLetters = !pending.isEmpty,
             finishConversion = ::finishConversion,
             updateEnglishWord = { if (!literalField) updateEnglishWord(literalField) },
             readPending = { pendingCorrection },
         )
+    }
 
     /** Preserves an active English composition/restore text before an emoji or paste insertion. */
     private fun commitOwnedEnglishForInsertion() {
@@ -1710,8 +1828,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Seed line parity before the first tracked character, without failing closed on a clipped line. */
     private fun ensureLineState(): LineState {
         lineParity.state?.let { return it }
-        val host = before(OwnedWordContext.LINE_CAP)
-        return lineParity.seed(host, OwnedWordContext.clippedBefore(host))
+        val snapshot = hostSnapshotFor(OwnedWordContext.LINE_CAP, OwnedWordContext.AFTER_CAP)
+        return lineParity.seed(snapshot.before, OwnedWordContext.clippedBefore(snapshot.before))
     }
 
     /** True while the composing word is still exactly the text before the caret. */
@@ -1754,6 +1872,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** Commits the typed English word plus boundary without a correction, replacing composing text once. */
     private fun commitEnglishBoundary(boundary: String): Boolean {
+        hostSnapshot = null
         val word = englishComposition
         if (word.isEmpty()) return false
         if (!englishOwnershipValid()) {
@@ -1772,6 +1891,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** Commits the typed English word plus a non-word character without applying a correction. */
     private fun commitEnglishRaw(value: String) {
+        hostSnapshot = null
         val word = englishComposition
         if (word.isEmpty()) { insert(value); return }
         if (!englishOwnershipValid()) {
@@ -1849,8 +1969,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun performReturnChoice(choice: AutocorrectReturn.Choice) {
         when (choice) {
-            is AutocorrectReturn.Choice.EditorAction -> ic?.performEditorAction(choice.action)
-            is AutocorrectReturn.Choice.CustomAction -> choice.actionId?.let { ic?.performEditorAction(it) }
+            is AutocorrectReturn.Choice.EditorAction -> performAction(choice.action)
+            is AutocorrectReturn.Choice.CustomAction -> choice.actionId?.let { performAction(it) }
             is AutocorrectReturn.Choice.RawKey -> edit { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
             is AutocorrectReturn.Choice.Newline -> Unit
         }
@@ -1901,6 +2021,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun typeKey(title: String, digitIndex: Int? = null) {
         keyboardDays.note()
+        // The saved read is from the last key. Unless the editor has confirmed it since,
+        // check the word against the editor itself, so a change by the app is seen.
+        if (!hostSnapshotEchoed) hostSnapshot = null
         consumePasteOffer(PasteOffer.Use.TYPED_CHARACTER)
         confirmOwnership()
         ensureLineState()
@@ -1915,6 +2038,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             when {
                 value.isNotEmpty() && value.all { isEnglishWordChar(it) } -> { appendEnglish(value); finishTypingKey(); return }
                 EnglishAutocorrect.isClosingBoundary(value) -> {
+                    hostSnapshot = null
                     if (pendingCorrection == null || !applyPendingBoundary(value)) commitEnglishBoundary(value)
                     finishTypingKey()
                     return
@@ -1997,6 +2121,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun spaceKey() {
+        hostSnapshot = null
         val now = SystemClock.uptimeMillis()
         if (automaticSpace) {
             // The suggestion already added this space.
@@ -2039,6 +2164,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun returnKey() {
+        hostSnapshot = null
         automaticSpace = false
         ensureLineState()
         if (tapped?.autoCorrected == true) forgetTapped()
@@ -2063,11 +2189,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         when (choice) {
             is AutocorrectReturn.Choice.EditorAction -> {
                 commitAccepted(keepContext = false)
-                ic?.performEditorAction(choice.action)
+                performAction(choice.action)
             }
             is AutocorrectReturn.Choice.CustomAction -> {
                 commitAccepted(keepContext = false)
-                choice.actionId?.let { ic?.performEditorAction(it) }
+                choice.actionId?.let { performAction(it) }
             }
             is AutocorrectReturn.Choice.RawKey -> {
                 commitAccepted(keepContext = false)
@@ -2083,6 +2209,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun deleteKey() {
+        hostSnapshot = null
         automaticSpace = false
         confirmOwnership()
         ensureLineState()
@@ -2287,6 +2414,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** Punctuation from a held key, typed as shown: a full stop stays a full stop. */
     private fun typeMark(value: String) {
+        hostSnapshot = null
         consumePasteOffer(PasteOffer.Use.TYPED_CHARACTER)
         confirmOwnership()
         ensureLineState()
@@ -2330,6 +2458,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Picks a typing mode and keeps it across apps and keyboard restarts. */
     private fun setLanguage(mode: TypingLanguage) {
         if (literalField) return
+        hostSnapshot = null
         if (englishComposition.isNotEmpty()) commitEnglishBoundary("")
         commitAccepted(keepContext = false)
         forgetTapped()
