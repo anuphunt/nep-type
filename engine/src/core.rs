@@ -1565,7 +1565,8 @@ fn more_usual(key: &str, current: &str, options: &[String]) -> Option<String> {
     if let Some(noun) = current.strip_suffix('ै').filter(|_| key.ends_with("ai")).and_then(|stem| noun_in_ai(stem, d.frequency(current))) {
         return Some(noun);
     }
-    more_common(key, current, options)
+    dya_typed_dhya(key, current)
+        .or_else(|| more_common(key, current, options))
         .or_else(|| misplaced_nasal(key, current))
         .or_else(|| respelled(key, current))
         .or_else(|| vocalic_r(key, current))
@@ -1600,6 +1601,42 @@ fn misplaced_nasal(key: &str, current: &str) -> Option<String> {
     .then_some(word)
 }
 /// Every copy of `key` with one `from` replaced by `to`.
+/// द्य typed with an h, as it is often said: vidhyalay is विद्यालय and vidhyarthi is विद्यार्थी,
+/// as udhyog is उद्योग (issue 328). Only when Nepali text never uses the ध्य reading, or uses
+/// the द्य word far more: madhya, dhyan and adhyaksha keep their ध्य.
+fn dya_typed_dhya(key: &str, current: &str) -> Option<String> {
+    if !key.contains("dhy") || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let d = Dictionaries::shared();
+    let floor = fallback::WEIGHTS.min_count.max(10 * d.frequency(current));
+    let mut keys = each_replaced(key, "dhy", "dy");
+    keys.push(key.replace("dhy", "dy"));
+    keys.into_iter()
+        .filter_map(|k| candidates(&k).into_iter().find(|c| native(c)))
+        .filter(|w| w != current && w.contains("द्य") && d.frequency(w) >= floor)
+        .max_by_key(|w| d.frequency(w))
+}
+/// A word with the letters Roman typing cannot tell apart made the same: ब and व, त and ट,
+/// द and ड, न and ण, and the three sibilants. Vowel length is left alone: Nepali text is not
+/// consistent enough about it to overrule a reading (आइमाईको, not आइमाइको).
+fn same_typed_letters(a: &str, b: &str) -> bool {
+    let plain = |w: &str| -> String {
+        w.chars()
+            .map(|c| match c {
+                'व' => 'ब',
+                'ट' => 'त',
+                'ठ' => 'थ',
+                'ड' => 'द',
+                'ढ' => 'ध',
+                'ण' => 'न',
+                'श' | 'ष' => 'स',
+                other => other,
+            })
+            .collect()
+    };
+    plain(a) == plain(b)
+}
 fn each_replaced(key: &str, from: &str, to: &str) -> Vec<String> {
     key.match_indices(from).map(|(i, _)| format!("{}{to}{}", &key[..i], &key[i + from.len()..])).collect()
 }
@@ -1936,7 +1973,12 @@ fn inner_viramas(word: &str) -> usize {
 }
 fn more_common(key: &str, current: &str, options: &[String]) -> Option<String> {
     let d = Dictionaries::shared();
-    let floor = 5 * d.frequency(current).max(fallback::WEIGHTS.min_count);
+    // A first reading Nepali text never uses gives way to any trusted word that differs only
+    // in letters Roman typing cannot tell apart (bidambana is विडम्बना, issue 344). Any other
+    // word must be five times as common.
+    let seen = d.frequency(current);
+    let floor = 5 * seen.max(fallback::WEIGHTS.min_count);
+    let enough = |o: &str| d.frequency(o) >= floor || (seen == 0 && d.frequency(o) >= fallback::WEIGHTS.min_count && same_typed_letters(o, current));
     let target = shape(current);
     let typed_long = ["ii", "ee", "uu", "oo"].iter().any(|v| key.contains(v));
     let doubled = key.as_bytes().windows(2).any(|p| p[0] == p[1] && !b"aeiou".contains(&p[0]));
@@ -1946,7 +1988,7 @@ fn more_common(key: &str, current: &str, options: &[String]) -> Option<String> {
     options
         .iter()
         .take(5)
-        .filter(|o| native(o) && o.as_str() != current && d.frequency(o) >= floor)
+        .filter(|o| native(o) && o.as_str() != current && enough(o))
         .filter(|o| shape(o) == target && everyday(o) != current)
         // A final a typed out keeps its ा (jata is जता, not जात), and a typed cluster keeps
         // its half letter (bajna is बज्न, not वजन).
