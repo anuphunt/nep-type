@@ -13,10 +13,13 @@ public struct EnglishWord: Equatable, Sendable {
     public let word: String
     public let suggestions: [String]
     public let correction: String?
-    public init(word: String, suggestions: [String], correction: String? = nil) {
+    /// Nepali + EN only: the suggestions that belong in that mode's bar, best first.
+    public let nepaliEnglish: [String]
+    public init(word: String, suggestions: [String], correction: String? = nil, nepaliEnglish: [String] = []) {
         self.word = word
         self.suggestions = suggestions
         self.correction = correction
+        self.nepaliEnglish = nepaliEnglish
     }
 }
 
@@ -56,16 +59,19 @@ public struct Transliterator: Sendable {
     }
     /// English suggestions and an optional automatic correction for `mode`
     /// (0 Nepali + EN, 1 English, 2 All Nepali), with clipping and tracked line parity.
-    public func englishSuggestions(before: String, after: String, mode: TypingLanguage, clippedBefore: Bool = false, lineState: LineState? = nil) -> EnglishWord? {
+    /// `written` is the first choice of the caller's Nepali + EN session for the word, which decides `nepaliEnglish`.
+    public func englishSuggestions(before: String, after: String, mode: TypingLanguage, clippedBefore: Bool = false, lineState: LineState? = nil, written: String? = nil) -> EnglishWord? {
         var request: [String: Any] = [
             "op": "englishSuggestions", "before": before, "after": after,
             "mode": RustEngine.mode(mode), "clippedBefore": clippedBefore
         ]
         if let lineState { request["lineState"] = lineState.json }
+        if let written { request["written"] = written }
         guard let value = RustEngine.query(request) as? [String: Any] else { return nil }
         return EnglishWord(word: value["word"] as! String,
                            suggestions: value["suggestions"] as! [String],
-                           correction: value["correction"] as? String)
+                           correction: value["correction"] as? String,
+                           nepaliEnglish: value["nepaliEnglish"] as? [String] ?? [])
     }
     /// Seeds line parity from the available context; a clipped line start seeds from visible backticks.
     public func seedLineState(before: String, clippedBefore: Bool) -> LineState {

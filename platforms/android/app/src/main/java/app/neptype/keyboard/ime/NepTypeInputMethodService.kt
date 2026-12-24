@@ -966,7 +966,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             }
         }
         if (candidatePage == 0) return orderedCandidates.firstOrNull() ?: session.roman
-        return pagedChoice ?: Completions.page(session.roman, alternatives, completions, candidatePage).getOrNull(1) ?: session.roman
+        return pagedChoice ?: displayedCandidates().getOrNull(1) ?: session.roman
     }
 
     private fun refreshCandidates() {
@@ -1122,6 +1122,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             .distinct()
     }
 
+    /** English suggestions for a word Nepali + EN keeps in English, when no correction is pending or paged. */
+    private fun englishOffers(): List<String> {
+        if (session.language != TypingLanguage.NEPALI || !session.isComposing || pendingPaged || pendingCorrection != null) return emptyList()
+        return EnglishAutocorrect.nepaliEnglishOffers(nepaliLookup, session.roman, alternatives)
+    }
+
     private fun displayedCandidates(): List<String> {
         if (session.language == TypingLanguage.NEPALI && session.isComposing) {
             val pending = pendingCorrection
@@ -1132,6 +1138,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 return EnglishAutocorrect.nepaliPendingNextPage(
                     session.roman, alternatives, completions, pendingExtras(), pendingPagedCorrection, candidatePage - 1)
             }
+        }
+        val offers = englishOffers()
+        if (offers.isNotEmpty()) {
+            return EnglishAutocorrect.nepaliEnglishPage(session.roman, alternatives, completions, offers, candidatePage)
         }
         return Completions.page(session.roman, alternatives, completions, candidatePage)
     }
@@ -1161,10 +1171,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             updateKeyboard()
             return
         }
-        val count = Completions.pageCount(alternatives.size, completions.size)
+        val offers = englishOffers()
+        val count = if (offers.isNotEmpty()) EnglishAutocorrect.nepaliEnglishPageCount(alternatives, completions)
+            else Completions.pageCount(alternatives.size, completions.size)
         candidatePage = (candidatePage + offset + count) % count
         // The accepted word must always be one the user can see.
-        val page = Completions.page(session.roman, alternatives, completions, candidatePage)
+        val page = displayedCandidates()
         pagedChoice = if (candidatePage == 0) null else page.getOrNull(1)
         updateKeyboard()
     }
@@ -1348,7 +1360,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 roman = session.roman,
                 alternatives = alternatives,
                 completions = completions,
-                lookupSuggestions = if (includeLookup) nepaliLookup?.suggestions.orEmpty() else emptyList(),
+                lookupSuggestions = if (includeLookup) nepaliLookup?.suggestions.orEmpty() else englishOffers(),
                 correction = pending?.correction,
             )
             return Triple(values, acceptedText, session.roman)
@@ -1587,7 +1599,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val engineClipped = if (romanBefore != null) false else context.clippedBefore
         val engineState = EnglishAutocorrect.engineStateForRomanContext(state, substituted = romanBefore != null)
         val result = runCatching {
-            engine.englishSuggestions(engineBefore, context.after, mode, engineClipped, engineState)
+            // What this session writes for the word: the engine offers English beside it only when that is the word itself.
+            engine.englishSuggestions(engineBefore, context.after, mode, engineClipped, engineState,
+                written = activeNepali?.candidates?.firstOrNull())
         }.getOrNull()
         if (language == TypingLanguage.ENGLISH) {
             englishWord = if (allowEnglish || allowEmojiWord) result else null
