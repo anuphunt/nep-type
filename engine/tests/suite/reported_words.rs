@@ -488,4 +488,6 @@ fn a_nasal_left_out_is_restored_from_the_stem() {
     // Other words that begin or end like these are left alone.
     first(&[("hospital", "हस्पिटल"), ("hastalekhan", "हस्तलेखन"), ("hasilo", "हसिलो"), ("garchhau", "गर्छौ"), ("thie", "थिए"), ("bhanda", "भन्दा")]);
     first(&[("sidaa", "सिदा"), ("asuka", "असुका"), ("bensima", "बेँसीमा"), ("chandikaa", "चण्डिका"), ("paanchaundekhi", "पाँचौँदेखि"), ("adkauchhaun", "अड्काउँछौँ")]);
+    // After -इ, दिन is the verb दिनु and takes no nasal.
+    first(&[("pathaidina", "पठाइदिन"), ("dekhaidina", "देखाइदिन"), ("lyaidina", "ल्याइदिन"), ("bandina", "बन्दिन")]);
 }

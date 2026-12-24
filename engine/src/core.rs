@@ -1426,8 +1426,9 @@ fn missing_nasal(key: &str, current: &str) -> Option<String> {
         let Some(stem) = current.strip_suffix(tail) else { continue };
         let known = match stem.chars().last() {
             Some('उ') => shown(stem.strip_suffix('उ').unwrap_or(stem), &VOWEL_STEM_ENDINGS),
-            // भनिन्छ, गराइने; and चाहन्छ, बिर्सनु, whose stem ends in a plain consonant.
-            Some('ि' | 'इ') => shown(stem, &["न्छ", "ने", "एको", "एका", "यो", "न्थ्यो", "नु"]),
+            // भनिन्छ, गराइने; and चाहन्छ, बिर्सनु, whose stem ends in a plain consonant. After
+            // -इ, दिन is the verb दिनु (pathaidina is पठाइदिन), which takes no nasal.
+            Some('ि' | 'इ') => !tail.starts_with("दि") && shown(stem, &["न्छ", "ने", "एको", "एका", "यो", "न्थ्यो", "नु"]),
             Some('ु') => stem.ends_with("नुहु"),
             Some('क'..='ह') => shown(stem, &["न्छ", "न्छन्", "ने", "नु", "न", "न्थ्यो"]),
             _ => false,
