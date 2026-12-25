@@ -505,6 +505,18 @@
       "keywordEvidence": [],
       "evidenceNote": "Added and validated 2026-12-24 when no eligible topic remained and the handoff had no proposal: GitHub issue 103 (Android user could not get हृदय) and issue 307 (parkhi from the website pad) are reader reports about र forms, and no existing page explains them. Demand is qualitative: no Keyword Planner row, and Search Console has only loosely related rows (\"how to type half letter in nepali\" 6 impressions at 8.5; \"ra in nepali\" 1 at 54; 28 days to Dec 22). 60 current-engine checks plus built-pad checks in both locales.",
       "articleSlug": "type-nepali-half-ra-reph-roman-input"
+    },
+    {
+      "id": "nepali-aun-endings",
+      "status": "published",
+      "query": "how to type औँ in Nepali (गरौँ, जाऔँ, हौँ, सातौँ)",
+      "title": "How to type औँ in Nepali: गरौँ, जाऔँ, हौँ and सातौँ with Roman letters",
+      "intent": "Get the औँ ending right in \"let us\" verbs, हामी verbs and ordinals, and repair the word when आउन or आउँ comes out",
+      "angle": "Engine-checked spellings for the औँ ending: au without n, aaun for the आउन form, हामी against तिमी, ordinals from fifth on, and words that start with औँ.",
+      "overlapBoundary": "The औँ ending and औँ words only. The mark ँ in other words stays on the chandrabindu page; र्‍य verbs on the half ra page.",
+      "keywordEvidence": [],
+      "evidenceNote": "Added and validated 2026-12-25 when no eligible topic remained and the handoff had no proposal: GitHub issue 368 is a relayed user report that words with औ and a nasal mark come out with आउँ, and no existing page explains them. Demand is qualitative: no Keyword Planner or Search Console row names औँ. If the engine change proposed in that issue lands, recheck the page's suggestion advice.",
+      "articleSlug": "type-nepali-aun-endings-roman-input"
     }
   ],
   "researchFile": "research/2026-12-02-keywords.json",
