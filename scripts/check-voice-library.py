@@ -7,6 +7,8 @@
     python3 scripts/check-voice-library.py measure [--runtime LIBRARY] [--library FILE]   # time and memory
 
     python3 scripts/check-voice-library.py dictate [--runtime LIBRARY]   # two phrases in one dictation, and ten minutes of noise
+    python3 scripts/check-voice-library.py audio [--runtime LIBRARY] --save FILE   # the audio the model is given for the clips
+    python3 scripts/check-voice-library.py same-audio FILE FILE   # two builds gave the model the same audio
     python3 scripts/check-voice-library.py apple macosx           # what build-apple-voice.sh made; or iphoneos, iphonesimulator
     python3 scripts/check-voice-library.py android --ndk FOLDER   # builds and checks both phone architectures and the stub
     python3 scripts/check-voice-library.py swap                   # a build with another model in the manifest
@@ -228,7 +230,7 @@ def clip_paths(count):
     return [str(path) for path in list(clips.fetch_fleurs(entry).values())[:count]]
 
 
-def run(library_path, save=None):
+def run(library_path):
     if sys.platform not in ("darwin", "linux"):
         raise Bad("this check runs on macOS and Linux; Windows is covered by the import check")
     for name, code in CONTROLS.items():
@@ -257,8 +259,6 @@ def run(library_path, save=None):
             spoken = {word for text in said for word in text.split() if len(word) > 3}
             if any(word in printed for word in spoken):
                 raise Bad("the library printed words of the transcript")
-    if save:
-        Path(save).write_text(json.dumps(said, ensure_ascii=False), encoding="utf8")
     print("Transcribed the same text with no network and no file writes; no file was left and nothing else was printed")
 
 
@@ -268,6 +268,51 @@ def samples_of(path):
     start = data.index(b"data") + 8
     floats = struct.unpack(f"<{(len(data) - start) // 4}f", data[start:start + (len(data) - start) // 4 * 4])
     return struct.pack(f"<{len(floats)}h", *(max(-32768, min(32767, round(value * 32767))) for value in floats))
+
+
+AUDIO_RATES = (16000, 48000)
+ONE_STEP = 1 / 32768
+
+
+def audio(library_path, save):
+    """Writes the 16 kHz audio the library hands to the model, for every clip at each rate."""
+    count = len(json.loads((ROOT / "evaluation/voice/manifest.json").read_text(encoding="utf8"))["fleurs"]["clips"])
+    paths = clip_paths(count)
+    with open(save, "wb") as file:
+        for rate in AUDIO_RATES:
+            written = subprocess.run(runner_command(library_path) + ["--samples", "--rate", str(rate), *paths], capture_output=True, check=True).stdout
+            recordings = recordings_in(written)
+            if len(recordings) != count or not all(recordings):
+                raise Bad(f"at {rate} Hz not every clip gave the model audio")
+            file.write(written)
+    print(f"Wrote the model's audio for {count} clips at {' and '.join(map(str, AUDIO_RATES))} Hz")
+
+
+def recordings_in(data):
+    at, found = 0, []
+    while at < len(data):
+        size, = struct.unpack_from("<I", data, at)
+        if at + 4 + size * 4 > len(data):
+            raise Bad("a file of the model's audio is cut off")
+        found.append(struct.unpack_from(f"<{size}f", data, at + 4))
+        at += 4 + size * 4
+    return found
+
+
+def same_audio(first, second):
+    """Two builds must hand the model the same audio: no sample may differ by more than one
+    16-bit step."""
+    first, second = (recordings_in(Path(path).read_bytes()) for path in (first, second))
+    if not first or [len(samples) for samples in first] != [len(samples) for samples in second]:
+        raise Bad("the builds gave the model another number of recordings or of samples")
+    most = 0.0
+    for one, other in zip(first, second):
+        for a, b in zip(one, other):
+            difference = abs(a - b)
+            if not difference <= ONE_STEP:
+                raise Bad(f"the audio for the model differs by {difference / ONE_STEP:.2f} 16-bit steps")
+            most = max(most, difference)
+    print(f"Both builds gave the model the same audio in {len(first)} recordings; largest difference {most / ONE_STEP:.4f} 16-bit steps")
 
 
 def dictate(library_path):
@@ -500,11 +545,14 @@ def main():
     built = commands.add_parser("library")
     built.add_argument("--target", required=True)
     built.add_argument("file")
-    for name in ("run", "dictate", "measure"):
+    compared = commands.add_parser("same-audio")
+    compared.add_argument("first")
+    compared.add_argument("second")
+    for name in ("run", "dictate", "measure", "audio"):
         command = commands.add_parser(name)
         command.add_argument("--runtime")
-        if name == "run":
-            command.add_argument("--save", help="write what was heard to this file")
+        if name == "audio":
+            command.add_argument("--save", required=True, help="write the audio to this file")
         if name == "measure":
             command.add_argument("--library")
     args = parser.parse_args()
@@ -528,7 +576,11 @@ def main():
         elif args.command == "android":
             android(args.ndk)
         elif args.command == "run":
-            run(args.runtime, args.save)
+            run(args.runtime)
+        elif args.command == "audio":
+            audio(args.runtime, args.save)
+        elif args.command == "same-audio":
+            same_audio(args.first, args.second)
         elif args.command == "dictate":
             dictate(args.runtime)
         else:

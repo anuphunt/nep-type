@@ -116,7 +116,9 @@ it says so) or **unverified**.
   (35.44%). All are within 1.0 point of macOS arm64 (40.60%), and no fixture gave text. Some
   words differ between machines, and on one machine between glibc and musl: the pinned
   `libcactus.so` files take `powf` and `hypotf`, on x86_64 also `expf`, `sinf`, `tanhf` and
-  others, from the system's C library. 15 s of speech finished in 0.2 s to 1.0 s, on the Intel
+  others, from the system's C library. So the two Linux builds are not held to the same
+  text (the maintainer's decision): they must pass the runtime the same audio, and each must
+  stay within the accuracy rule. 15 s of speech finished in 0.2 s to 1.0 s, on the Intel
   Mac in up to 1.8 s with four threads and 1.1 s with one. Extra memory was 70 to 72 MB; it
   was not measured on Windows and musl, where the runner has no way to read it.
 - **Verified, telemetry**: the Python package has a telemetry module that posts usage

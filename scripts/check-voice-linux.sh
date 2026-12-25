@@ -32,7 +32,8 @@ python3 evaluation/voice/clips.py
 cargo test --locked --release --manifest-path voice/Cargo.toml
 bash scripts/verify-voice-accuracy.sh --streaming
 check library --target "$target" voice/target/release/libneptype_voice.so
-check run --runtime "$runtime" --save "voice/target/heard-$kind.json"
+check run --runtime "$runtime"
+check audio --runtime "$runtime" --save "voice/target/audio-$kind"
 check dictate --runtime "$runtime"
 check allocator --runtime "$runtime"
 check swap

@@ -149,7 +149,7 @@ typing engine's static library, and SHALL make no symbol visible except its own 
 #### Scenario: Linux on glibc and on musl
 
 - **WHEN** the fixture runner is run on a glibc 2.17 system and on a musl 1.2 system, on a machine without libc++ installed
-- **THEN** both load the model and, on the same machine, transcribe a fixture clip to the same text
+- **THEN** both load the model and, on the same machine, pass the speech runtime 16 kHz samples that differ by no more than one 16-bit step (1/32768) at any sample of the accuracy set, fed at 16000 Hz and at 48000 Hz, and each one's word error rate is at most 1.0 point above the baseline for that processor, or above the macOS arm64 baseline where it has none
 
 #### Scenario: Shared runtime library does not replace the host's allocator
 

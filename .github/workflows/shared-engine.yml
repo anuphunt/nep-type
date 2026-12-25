@@ -434,8 +434,9 @@ jobs:
           docker run --rm --privileged -e NEPTYPE_VOICE_CLIPS -e NEPTYPE_VOICE_CLIPS_TOKEN -e PYTHONUTF8
           -v "$PWD:/work" -w /work rust:alpine
           sh -c 'apk add --quiet bash && bash scripts/check-voice-linux.sh musl'
-      - name: Both C libraries give the same text
-        run: cmp voice/target/heard-glibc.json voice/target/heard-musl.json
+      # Not the same text: the speech runtime takes its maths from the C library.
+      - name: Both C libraries give the model the same audio
+        run: python3 scripts/check-voice-library.py same-audio voice/target/audio-glibc voice/target/audio-musl
   voice-mac:
     needs: changes
     if: needs.changes.outputs.voice-mac == 'true'

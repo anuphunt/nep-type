@@ -13,7 +13,8 @@
 //!   --no-text        leave the text out, so that any of it in the output was printed by a library
 //!   --cancel         cancel each session instead of finishing it
 //!   --measure        time and memory of one recording instead of its text
-//!   --samples        write the 16 kHz samples the runtime would get, as bare 32-bit floats
+//!   --samples        write the 16 kHz samples the runtime would get: for each recording their
+//!                    number (32 bits), then the samples as 32-bit floats
 use neptype_voice::*;
 use serde_json::{json, Value};
 use std::{
@@ -269,7 +270,8 @@ fn main() {
             }
             let prepared = unsafe { session_prepared_audio(session) }.unwrap_or_default();
             unsafe { neptype_voice_session_destroy(session) };
-            let bytes: Vec<u8> = prepared.iter().flat_map(|sample| sample.to_le_bytes()).collect();
+            let mut bytes = (prepared.len() as u32).to_le_bytes().to_vec();
+            bytes.extend(prepared.iter().flat_map(|sample| sample.to_le_bytes()));
             std::io::stdout().write_all(&bytes).unwrap_or_else(|_| stop("standard output is closed"));
         }
         return;

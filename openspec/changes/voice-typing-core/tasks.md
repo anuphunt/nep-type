@@ -239,8 +239,8 @@ Cactus version behaves differently.
   no symbol version is newer than 2.17; build the musl one with
   `-C target-feature=-crt-static`. With the four pinned `libcactus.so`, run the fixture
   runner, the accuracy check and the privacy checks on a glibc 2.17 container and a musl 1.2
-  container with no libc++ installed, for x86_64 and arm64, and test that both give the same
-  text for a clip on the same machine; add the allocator test in a host that uses the system
+  container with no libc++ installed, for x86_64 and arm64, and test that both pass the
+  runtime the same audio on the same machine; add the allocator test in a host that uses the system
   C++ library. If it fails, link the static archive with libc++ linked in statically,
   confirm it loads on the oldest glibc the packages support, and remove the musl target from
   the `voice-runtime` spec.

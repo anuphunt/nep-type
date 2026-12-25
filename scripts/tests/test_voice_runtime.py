@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,29 @@ HEADER = (ROOT / "shared/include/neptype_voice.h").read_text(encoding="utf8")
 
 def pin(data, path="file"):
     return {"path": path, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+class SameAudio(unittest.TestCase):
+    def compare(self, first, second):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [Path(folder) / name for name in ("first", "second")]
+            for path, recordings in zip(paths, (first, second)):
+                path.write_bytes(b"".join(struct.pack(f"<I{len(samples)}f", len(samples), *samples) for samples in recordings))
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                checks.same_audio(*paths)
+            return printed.getvalue()
+
+    def test_up_to_one_step_is_the_same(self):
+        step = 1 / 32768
+        self.assertIn("2 recordings; largest difference 1.0000", self.compare([[0.0, 0.5], [0.25]], [[step, 0.5], [0.25]]))
+
+    def test_more_than_one_step_or_another_length_is_not(self):
+        audio = [[0.0, 0.5], [0.25]]
+        for other in ([[0.0, 0.5], [0.25 + 1.5 / 32768]], [[0.0, float("nan")], [0.25]], [[0.0, 0.5]], [[0.0], [0.5, 0.25]]):
+            with self.assertRaises(checks.Bad):
+                self.compare(audio, other)
+        with self.assertRaises(checks.Bad):
+            self.compare([], [])
 
 
 class Manifest(unittest.TestCase):
