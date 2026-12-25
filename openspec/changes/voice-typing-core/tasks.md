@@ -231,7 +231,7 @@ Cactus version behaves differently.
   the fixture runner, the accuracy check and the import check from the MSVC voice DLL, and
   record the difference from macOS arm64. If it fails, fall back to the static archive
   with an LLVM MinGW build of the voice DLL.
-- [ ] 9.4 Intel macOS: with the pinned `libcactus.dylib`, run the fixture runner, the
+- [x] 9.4 Intel macOS: with the pinned `libcactus.dylib`, run the fixture runner, the
   accuracy check and the privacy checks under Rosetta, in a signed bundle; record the
   difference from macOS arm64, which must be within 1.0 point. If it fails, the x86_64
   slice is the stub.

@@ -46,8 +46,8 @@ it says so) or **unverified**.
   resampler included; word error rate, and in brackets without the numeral clips):
   - whole clip 40.60% (34.67%), 2.4 s spent in `finish` in total;
   - streaming calls in 1 s chunks 41.75% (35.82%), 20.2 s in total;
-  - whole clip from 48000 Hz copies 41.75% and from 44100 Hz copies 42.47%, both within 2.0
-    points of 16000 Hz. The copies were made with the system's converter.
+  - whole clip from 48000 Hz copies 41.75% and from 44100 Hz copies 41.61%, both within 2.0
+    points of 16000 Hz. The copies are made by the fixture runner.
 - **Unverified**: how streaming writes English words in mixed speech, which needs the
   recordings.
 - **Verified, oldest Apple systems**: the pinned Apple archives (macOS arm64, iOS device and
@@ -106,7 +106,9 @@ it says so) or **unverified**.
   `dlopen` and transcribes. Word error rate 42.04% (36.21% without numeral clips) against
   41.75% on arm64; 10 of the 40 clips differ in some word, so the same text on different
   processors cannot be promised. It took 378 s for 448 s of audio, which says nothing about
-  the speed of a real Intel Mac.
+  the speed of a real Intel Mac. Through the voice library, in a signed app whose signing
+  changed the file, it is 40.75% (35.25%), 0.15 points from arm64; with network and file
+  writes denied the text is the same.
 - **Verified, telemetry**: the Python package has a telemetry module that posts usage
   counts; that explains the network warning seen in the experiment. NepType does not use
   the Python package.
@@ -390,7 +392,7 @@ time. Voice settings are stored by the platform with its other settings and pass
   person started. The rules above then stop *listening*: audio is dropped at once and
   nothing reaches the library. The session, and with it the microphone, closes after an
   `error`, at the 5-minute cap, when the phone locks, and after a set time without a
-  dictation (5 minutes by default). While it is open the person sees that it is and can
+  dictation (1 hour by default on iOS). While it is open the person sees that it is and can
   end it.
 - **Typing ends a dictation on desktops.** On Mac, Windows and Linux input methods a key
   that types a character turns the microphone off; the phrase in progress is finished
@@ -693,7 +695,8 @@ chosen, without a change to the ABI.
 - **Language.** Every Cactus call passes language `ne`. There is no parameter for it.
   `keywords` is always NULL.
 - **Threads.** `cactus_set_threads` is set to the smaller of 4 and the available cores.
-  Its effect on speed is measured in task 9.1.
+  On the reference Mac the number made no difference (15 s of speech: 85, 84 and 85 ms with
+  1, 2 and 4 threads), so the call is kept only as an upper limit.
 
 These thresholds are the final ones of this change. They were checked against the 40 FLEURS
 clips and the nine silence and noise fixtures of the accuracy check (no fixture gives text)

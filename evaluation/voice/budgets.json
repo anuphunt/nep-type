@@ -7,7 +7,24 @@
   "library_mb": 6
  },
  "reference_devices": [
-  {"name": "Maintainer's Mac, Apple M3 Pro", "target": "aarch64-apple-darwin", "measured": {}}
+  {
+   "name": "Maintainer's Mac, Apple M3 Pro",
+   "target": "aarch64-apple-darwin",
+   "measured": {
+    "load_ms": 68.8,
+    "finish_15_s_ms": 87.7,
+    "finish_15_s_ms_by_threads": {
+     "1": 84.6,
+     "2": 83.5,
+     "4": 84.8
+    },
+    "threads_used": 4,
+    "extra_memory_30_s_mb": 72.1,
+    "feed_1_s_48000_ms": 0.257,
+    "partial_ms": 0.19,
+    "library_mb": 1.03
+   }
+  }
  ],
  "runners": []
 }
