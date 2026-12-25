@@ -626,9 +626,9 @@ the privacy rules name (Decision 9).
 
 The manifest pins each wheel and the library extracted from it by SHA-256; the fetch
 script extracts only that one file. The Intel macOS one has been opened and run under
-Rosetta (Context); the Windows, Linux and Intel Mac ones run in CI, which compares their
-accuracy with macOS arm64 (Context). A
-target that fails later falls back to the stub (on Linux, first to the
+Rosetta (Context); the Windows, Linux and Intel Mac ones run in CI (Context), which
+compares the accuracy of Linux x86_64 with its own baseline and of the others with macOS
+arm64. A target that fails later falls back to the stub (on Linux, first to the
 static archive with libc++ linked in, which would drop musl; the musl requirement is
 then removed by a spec change, not silently).
 

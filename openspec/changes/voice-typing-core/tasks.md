@@ -215,7 +215,7 @@ Cactus version behaves differently.
 
 ## 9. Budgets and platform toolchains
 
-- [x] 9.1 Add measurement modes to the fixture runner (load time with the hash check, time
+- [ ] 9.1 Add measurement modes to the fixture runner (load time with the hash check, time
   from finish to result for 15 s of speech, extra resident memory for a 30 s clip, longest
   `feed` for 1 s of 48000 Hz audio, longest `partial` during `finish`, thread count) and the
   size of the library plus runtime. Record the maintainer's Mac in
