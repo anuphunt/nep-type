@@ -61,8 +61,6 @@ fn lexicon() -> &'static [LexEntry] {
 #[derive(Clone, Copy)]
 struct KeyGeom {
     center: [f64; 2],
-    width: f64,
-    height: f64,
 }
 
 struct IndexEntry {
@@ -139,18 +137,14 @@ fn parse_layout(request: &Value) -> Option<([KeyGeom; 26], f64)> {
             return None;
         }
         let index = (bytes[0].to_ascii_lowercase() - b'a') as usize;
-        keys[index] = Some(KeyGeom {
-            center: [x + width / 2.0, y + height / 2.0],
-            width,
-            height,
-        });
+        keys[index] = Some(KeyGeom { center: [x + width / 2.0, y + height / 2.0] });
         width_sum += width;
         count += 1.0;
     }
     if count == 0.0 {
         return None;
     }
-    let mut result = [KeyGeom { center: [0.0, 0.0], width: 0.0, height: 0.0 }; 26];
+    let mut result = [KeyGeom { center: [0.0, 0.0] }; 26];
     for (i, key) in keys.into_iter().enumerate() {
         result[i] = key?;
     }

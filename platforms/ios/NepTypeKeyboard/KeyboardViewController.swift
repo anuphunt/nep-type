@@ -238,6 +238,7 @@ final class KeyboardViewController: UIInputViewController {
     private var swipeEligible = false
     private var selectionActive = false
     private var swipeWarmed = false
+    private var swipeWarmPending = false
     private static let swipeQueue = DispatchQueue(label: "app.neptype.swipe", qos: .userInteractive)
     private static let swipeLog = Logger(subsystem: "app.neptype.keyboard", category: "swipe")
     private var replacingWord = false
@@ -1621,6 +1622,7 @@ final class KeyboardViewController: UIInputViewController {
             self.swipeRequest += 1
             self.swiped = nil
             self.swipeWarmed = false
+            self.swipeWarmPending = false
             self.grid.cancelTouches()
             self.updateKeyboard()
             if on { self.warmSwipeLayout() }
@@ -2222,17 +2224,21 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Build the shared swipe index once in the background when eligible English is ready.
     private func warmSwipeLayout() {
-        guard swipeEligible, !swipeWarmed, page == .letters else { return }
+        guard swipeEligible, !swipeWarmed, !swipeWarmPending, page == .letters else { return }
         let keys = grid.letterKeys()
         guard !keys.isEmpty else { return }
         let layout = swipeKeys(from: keys)
-        swipeWarmed = true
+        swipeWarmPending = true
         testSwipeWarmCount += 1
-        Self.swipeQueue.async {
+        Self.swipeQueue.async { [weak self] in
             let start = ProcessInfo.processInfo.systemUptime
             let ready = Transliterator().swipeWarm(keys: layout)
             let ms = (ProcessInfo.processInfo.systemUptime - start) * 1000
             Self.swipeLog.debug("warm \(ms, format: .fixed(precision: 2)) ms ready=\(ready, privacy: .public)")
+            DispatchQueue.main.async {
+                self?.swipeWarmPending = false
+                if ready { self?.swipeWarmed = true }
+            }
         }
     }
 
@@ -2323,7 +2329,7 @@ final class KeyboardViewController: UIInputViewController {
     private func applySwipeResult(best: String, alternatives: [String], targetEditor: NepTypeDocumentEditing,
                                   document: UUID, expectedComposition: String, expectedRestore: Bool) {
         guard editor === targetEditor, editor.documentIdentifier == document,
-              !literalField, !replacingWord, !editor.hasSelection else { return }
+              !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
         if !expectedComposition.isEmpty {
             guard !englishComposition.isEmpty, englishComposition == expectedComposition,
                   englishCompositionEditor === targetEditor, englishCompositionDocument == document,

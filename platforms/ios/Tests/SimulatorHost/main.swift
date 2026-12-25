@@ -2528,6 +2528,45 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("swipe_on_warms_again", keyboard.testSwipeWarmCount > warmBeforeOn)
             wait(0.05)
 
+            // Host suggestions off: no eligibility, trail, decode or warm; enabling in eligible English warms.
+            keyboard.testAutocorrection = .no
+            keyboard.textDidChange(nil)
+            wait(0.05)
+            check("swipe_suggestions_off_ineligible", !keyboard.testSwipeEligible)
+            let warmBeforeSuggestOff = keyboard.testSwipeWarmCount
+            let decodeBeforeSuggestOff = keyboard.testSwipeDecodeCount
+            clear("I")
+            let suggestOffGlide = down(CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY))
+            for char in "orld" {
+                let target = rect(keyButton(char)); suggestOffGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([suggestOffGlide], with: nil)
+            }
+            check("swipe_suggestions_off_no_trail", !trailVisible())
+            up(suggestOffGlide); wait(0.15)
+            check("swipe_suggestions_off_no_decode", keyboard.testSwipeDecodeCount == decodeBeforeSuggestOff)
+            check("swipe_suggestions_off_no_warm", keyboard.testSwipeWarmCount == warmBeforeSuggestOff)
+            setSwipe(false)
+            let warmBeforeSuggestOffOn = keyboard.testSwipeWarmCount
+            setSwipe(true)
+            check("swipe_suggestions_off_turning_on_no_warm", keyboard.testSwipeWarmCount == warmBeforeSuggestOffOn && !keyboard.testSwipeEligible)
+            keyboard.testAutocorrection = .default
+            keyboard.textDidChange(nil)
+            wait(0.05)
+            check("swipe_suggestions_on_warms_eligible_english", keyboard.testSwipeEligible && keyboard.testSwipeWarmCount > warmBeforeSuggestOffOn)
+            wait(0.05)
+
+            // Nepali modes never warm; returning to eligible English warms again.
+            setSwipe(false)
+            press("Typing mode")
+            check("swipe_nepali_mode_selected", mode()?.accessibilityValue == "Nepali + EN")
+            let warmBeforeNepaliOn = keyboard.testSwipeWarmCount
+            setSwipe(true)
+            check("swipe_nepali_mode_ineligible_no_warm", !keyboard.testSwipeEligible && keyboard.testSwipeWarmCount == warmBeforeNepaliOn)
+            setEnglishMode()
+            wait(0.05)
+            check("swipe_returning_to_english_warms", keyboard.testSwipeEligible && keyboard.testSwipeWarmCount > warmBeforeNepaliOn)
+            wait(0.05)
+
             // Common word, trail while active, popup cancelled at threshold, no leading key.
             clear()
             var popupAtThreshold: UIView?
@@ -2546,6 +2585,27 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             size(440); capture("neptype-native-keyboard-swipe.png"); size(380)
             wait(0.25)
             check("swipe_trail_fades_after_lift", trailView?.isHidden == true)
+
+            // Leading space only follows non-whitespace text and skips opening brackets/quotes.
+            clear("hello,"); swipeWord("world"); waitUntil { text.text == "hello, world " }
+            textIs("swipe_leading_space_after_punctuation", "hello, world ")
+            clear("I"); swipeWord("am"); waitUntil { text.text == "I am " }
+            textIs("swipe_leading_space_after_letter", "I am ")
+            clear("hi "); swipeWord("world"); waitUntil { text.text == "hi world " }
+            textIs("swipe_no_extra_space_after_space", "hi world ")
+            clear("hi\n"); swipeWord("world"); waitUntil { text.text == "hi\nworld " }
+            textIs("swipe_no_extra_space_after_newline", "hi\nworld ")
+            for (delimiter, name) in [("(", "paren"), ("[", "bracket"), ("{", "brace"), ("\"", "double_quote"), ("'", "single_quote")] {
+                clear(delimiter); swipeWord("world"); waitUntil { text.text == delimiter + "world " }
+                textIs("swipe_no_leading_space_after_" + name, delimiter + "world ")
+            }
+            clear("hello,"); swipeWord("world"); waitUntil { text.text == "hello, world " }
+            if let alt = swipeChoices().first(where: { $0 != "world" }) {
+                press("Choose " + alt); waitUntil { text.text == "hello, " + alt + " " }
+                textIs("swipe_replacement_preserves_leading_space", "hello, " + alt + " ")
+                press("Numbers and symbols"); press("."); press("Letters")
+                textIs("swipe_replacement_leading_space_then_stop", "hello, " + alt + ".")
+            } else { check("swipe_replacement_leading_space_available", false) }
 
             // Short drag below threshold types the pressed key, not the neighbour or a swipe.
             let decodeBeforeShort = keyboard.testSwipeDecodeCount
@@ -2669,6 +2729,13 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("swipe_proper_name_nepal", "Nepal ")
             clear(); swipeWord("dont"); waitUntil { text.text?.hasSuffix(" ") == true }
             textIs("swipe_contraction", "don't ")
+            for (typed, pair) in [("its", ["its", "it's"]), ("well", ["well", "we'll"]),
+                                  ("were", ["were", "we're"]), ("hell", ["hell", "he'll"]),
+                                  ("shell", ["shell", "she'll"])] {
+                clear(); swipeWord(typed); waitUntil { text.text?.hasSuffix(" ") == true }
+                let choices = swipeChoices()
+                check("swipe_shared_key_" + typed, pair.allSatisfy { choices.contains($0) })
+            }
             clear(); keyboard.testAutoCapitalization = .sentences; swipeWord("world"); waitUntil { text.text == "World " }
             textIs("swipe_sentence_autocapitalization", "World ")
             keyboard.testAutoCapitalization = UITextAutocapitalizationType.none
@@ -2720,6 +2787,11 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("swipe_comp_commits_typed_as_typed", "teh world ")
             check("swipe_comp_no_restore", find("Restore teh") == nil && currentMarked() == "")
             check("swipe_comp_bar_precedence", swipeSelected() == "world" && swipeChoices().contains("world"))
+            clear(); write("i")
+            swipeWord("am"); waitUntil { text.text == "i am " }
+            textIs("swipe_standalone_i_committed_as_typed", "i am ")
+            clear(); write("i"); press("Space"); waitUntil { text.text == "I " }
+            textIs("space_after_standalone_i_still_capitalizes", "I ")
             // Cancelled, empty and failed glides leave the composition and pending correction untouched.
             for (name, setup) in [("cancel", 0), ("empty", 1), ("failure", 2)] {
                 clear(); write("teh")
@@ -2826,6 +2898,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             setAutoCorrect(false)
             setEnglishMode()
             wait(0.1)
+
         }
 
         // Speed: full cost of each tap, including layout and drawing commit.

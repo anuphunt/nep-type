@@ -120,6 +120,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var swiped: SwipeChoice? = null
     @Volatile private var swipeRequest = 0
     private var swipeWarmed = false
+    private var swipeWarmPending = false
     private var swipeEligible = false
     private var selectionActive = false
     /** Nepali + EN: the optional English correction lookup for the Roman word being typed. */
@@ -245,15 +246,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Views
 
     private fun warmSwipeLayout(view: KeyboardView) {
-        if (!swipeEligible || swipeWarmed) return
+        if (!swipeEligible || swipeWarmed || swipeWarmPending) return
         val keys = view.letterKeys()
         if (keys.isEmpty()) return
-        swipeWarmed = true
+        swipeWarmPending = true
         background.execute {
             val start = SystemClock.elapsedRealtimeNanos()
             val ready = runCatching { engine.swipeWarm(keys) }.getOrDefault(false)
             val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000.0
             android.util.Log.d("NepTypeSwipe", "warm %.2f ms ready=%s".format(ms, ready))
+            handler.post {
+                swipeWarmPending = false
+                if (ready) swipeWarmed = true
+            }
         }
     }
 
@@ -906,6 +911,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 swipeRequest++
                 swiped = null
                 swipeWarmed = false
+                swipeWarmPending = false
                 keyboard?.cancelTouches()
                 updateKeyboard()
                 if (on) keyboard?.let { warmSwipeLayout(it) }
