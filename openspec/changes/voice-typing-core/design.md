@@ -109,6 +109,16 @@ it says so) or **unverified**.
   the speed of a real Intel Mac. Through the voice library, in a signed app whose signing
   changed the file, it is 40.75% (35.25%), 0.15 points from arm64; with network and file
   writes denied the text is the same.
+- **Measured in CI, on hosted virtual machines**, through the voice library with whole clips
+  (word error rate, and without numeral clips): Intel Mac 39.89% (34.29%); Windows x86_64
+  40.89% and 41.03% (34.87%) in two runs; Windows arm64 40.89% (35.44%); Linux x86_64 41.32%
+  (35.44%) on glibc 2.17 and 40.75% (34.87%) on musl; Linux arm64 40.75% (34.87%) and 40.89%
+  (35.44%). All are within 1.0 point of macOS arm64 (40.60%), and no fixture gave text. Some
+  words differ between machines, and on one machine between glibc and musl: the pinned
+  `libcactus.so` files take `powf` and `hypotf`, on x86_64 also `expf`, `sinf`, `tanhf` and
+  others, from the system's C library. 15 s of speech finished in 0.2 s to 1.0 s, on the Intel
+  Mac in up to 1.8 s with four threads and 1.1 s with one. Extra memory was 70 to 72 MB; it
+  was not measured on Windows and musl, where the runner has no way to read it.
 - **Verified, telemetry**: the Python package has a telemetry module that posts usage
   counts; that explains the network warning seen in the experiment. NepType does not use
   the Python package.
@@ -614,9 +624,9 @@ the privacy rules name (Decision 9).
 
 The manifest pins each wheel and the library extracted from it by SHA-256; the fetch
 script extracts only that one file. The Intel macOS one has been opened and run under
-Rosetta (Context); the Windows and Linux ones are inspected but not yet run. Group 9 of the
-tasks does that for each target, including an accuracy comparison with macOS arm64, and a
-target that fails falls back to the stub (on Linux, first to the
+Rosetta (Context); the Windows, Linux and Intel Mac ones run in CI, which compares their
+accuracy with macOS arm64 (Context). A
+target that fails later falls back to the stub (on Linux, first to the
 static archive with libc++ linked in, which would drop musl; the musl requirement is
 then removed by a spec change, not silently).
 
@@ -1327,9 +1337,9 @@ About text; `README.md` needs the maintainer's approval by name.
   not change either way.
 - [Memory cannot be returned without ending the process] → Stated in the platform
   contract; measured in the budget task; platforms with tight limits choose the process.
-- [The shared libraries for Windows and Linux are inspected but have not run yet, and the
-  Intel macOS one only under Rosetta] → Group 9 opens and runs them before any platform relies on them; failure means
-  the stub on that target. On Windows the fallback is the static archive with an LLVM
+- [The shared libraries for Windows, Linux and Intel macOS have only run on hosted virtual
+  machines] → CI opens and runs them, the less common processors after a merge; each platform change tries a real
+  computer. Failure means the stub on that target. On Windows the fallback is the static archive with an LLVM
   MinGW build of the voice DLL.
 - [The Apple archives are built for a newer system than NepType's oldest, and one missing
   symbol stops the whole app from starting] → The library brings the two missing symbols and
@@ -1429,6 +1439,5 @@ For the maintainer:
    read-only token as an Actions secret in this one. Both are the maintainer's to create.
 2. Who are the other 4 to 7 speakers? The mark cannot be met with fewer than 5 in all.
 
-The technical points that are still open (streaming with mixed speech, and the Windows and Linux
-libraries, which have not run yet) are settled by group 9 of the tasks and by the
-streaming decision in group 11.
+The technical point that is still open, streaming with mixed speech, is settled by the
+streaming decision in group 11 of the tasks.

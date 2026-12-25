@@ -193,7 +193,7 @@ Cactus version behaves differently.
 
 ## 8. Baseline, offline and nothing-stored checks
 
-- [ ] 8.1 With the engine step in place, measure and commit
+- [x] 8.1 With the engine step in place, measure and commit
   `evaluation/voice/baseline.json` through the library on macOS arm64 and Linux x86_64 (the
   Linux figures from the CI run), with the model's identifier and both paths' word error
   rates; note the difference from the 42.2% Python figure. Test that another model
@@ -215,7 +215,7 @@ Cactus version behaves differently.
 
 ## 9. Budgets and platform toolchains
 
-- [ ] 9.1 Add measurement modes to the fixture runner (load time with the hash check, time
+- [x] 9.1 Add measurement modes to the fixture runner (load time with the hash check, time
   from finish to result for 15 s of speech, extra resident memory for a 30 s clip, longest
   `feed` for 1 s of 48000 Hz audio, longest `partial` during `finish`, thread count) and the
   size of the library plus runtime. Record the maintainer's Mac in
@@ -227,7 +227,7 @@ Cactus version behaves differently.
   removed, replaced by a different file, present but refused by the system, no path
   configured, and present; in the failing cases the process continues, typing works and load
   returns `-8`. On a target with the runtime linked in the call returns 0.
-- [ ] 9.3 Windows, in CI: with the pinned `win_amd64` and `win_arm64` `libcactus.dll`, run
+- [x] 9.3 Windows, in CI: with the pinned `win_amd64` and `win_arm64` `libcactus.dll`, run
   the fixture runner, the accuracy check and the import check from the MSVC voice DLL, and
   record the difference from macOS arm64. If it fails, fall back to the static archive
   with an LLVM MinGW build of the voice DLL.
@@ -247,7 +247,7 @@ Cactus version behaves differently.
 - [x] 9.6 Mobile: build and link the real library into a program for iOS device arm64, iOS
   simulator arm64, Android arm64-v8a and armeabi-v7a, and run the import check on each. The
   platform changes run it on a device or an emulator.
-- [ ] 9.7 Add the CI jobs to `.github/workflows/shared-engine.yml`: a `voice` filter
+- [x] 9.7 Add the CI jobs to `.github/workflows/shared-engine.yml`: a `voice` filter
   (`voice/**`, `evaluation/voice/**`, `shared/voice/**`, `shared/include/neptype_voice.h`, the
   voice scripts, `engine/src/**` and the workflow), `voice/**` left out of the filters of
   jobs that do not read it, and every voice job in the `needs` of `all-tests-pass`. On pull
@@ -273,9 +273,9 @@ Cactus version behaves differently.
 ## 11. Manual and later
 
 None of these holds back archiving this change. Each names what it waits for. The first public
-release of voice typing on any platform needs 11.1 to 11.6; 11.7 and 11.8 can come later.
+release of voice typing on any platform needs 11.1 to 11.6; 11.7 can come later.
 
-- [ ] 11.1 Waits for the maintainer's approval of `THIRD_PARTY_NOTICES.md` by name: add the
+- [x] 11.1 Approved by the maintainer: in `THIRD_PARTY_NOTICES.md`, add the
   Cactus engine, the model with its `NOTICE`, the C++ runtime (LLVM libc++ and its unwinder,
   after confirming its licence text from the LLVM project) and the FLEURS clips.
 - [ ] 11.2 Waits for the maintainer: confirm from the licence text shipped in the Cactus
@@ -297,7 +297,7 @@ release of voice typing on any platform needs 11.1 to 11.6; 11.7 and 11.8 can co
 - [ ] 11.7 Waits for 11.5: apply the streaming rule (streaming only if within 2.0 points and
   no fewer Latin-letter English words in the read set), record the choice in the manifest
   and the baseline, and remove the switch, or add the worker thread if streaming is chosen.
-- [ ] 11.8 Waits for the maintainer's approval of `shared/README.md` by name: correct the ABI
+- [x] 11.8 Approved by the maintainer: in `shared/README.md`, correct the ABI
   number it states.
 
 The privacy policy edit is not a task of this change. The first platform change to ship

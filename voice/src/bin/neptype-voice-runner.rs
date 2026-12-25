@@ -282,17 +282,15 @@ fn main() {
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         let (_, partial, most) = finish_watched(rate, &samples, &options);
         let mut threads = json!({});
-        for count in [1, 2, 4] {
-            if count > cores {
-                continue;
-            }
+        let used = cores.min(4);
+        for count in (1..=used).filter(|count| [1, 2, used].contains(count)) {
             set_threads_for_measurement(count as i32);
             let mut times: Vec<f64> = (0..5).map(|_| transcribe(rate, &samples, &options)["finish_ms"].as_f64().unwrap_or(f64::NAN)).collect();
             times.sort_by(f64::total_cmp);
             threads[count.to_string()] = json!({"median_ms": times[2], "slowest_ms": times[4]});
         }
         println!("{}", json!({
-            "audio_ms": samples.len() as u64 * 1000 / rate as u64, "load_ms": load_ms, "threads_used": cores.min(4),
+            "audio_ms": samples.len() as u64 * 1000 / rate as u64, "load_ms": load_ms, "threads_used": used,
             "finish_ms": threads, "slowest_partial_ms": partial,
             "extra_memory": before.zip(most).map(|(before, most)| most.saturating_sub(before)),
         }));
