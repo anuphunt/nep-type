@@ -239,6 +239,12 @@ final class KeyboardViewController: UIInputViewController {
     private var selectionActive = false
     private var swipeWarmed = false
     private var swipeWarmPending = false
+    private var touchEditor: NepTypeDocumentEditing?
+    private var touchDocument: UUID?
+    private var touchPage: Page?
+    private var touchLanguage: TypingLanguage?
+    private var observedFieldEditor: NepTypeDocumentEditing?
+    private var observedFieldDocument: UUID?
     private static let swipeQueue = DispatchQueue(label: "app.neptype.swipe", qos: .userInteractive)
     private static let swipeLog = Logger(subsystem: "app.neptype.keyboard", category: "swipe")
     private var replacingWord = false
@@ -808,6 +814,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        observedFieldEditor = editor
+        observedFieldDocument = editor.documentIdentifier
         swipeRequest += 1
         swiped = nil
         refreshKeyTaps()
@@ -1178,6 +1186,7 @@ final class KeyboardViewController: UIInputViewController {
             if !self.typeHeldDigit(value, from: key) { self.typeDirectAlternate(value, from: key) }
         }
         grid.onSwipe = { [weak self] points, keys in self?.finishSwipe(points: points, keys: keys) }
+        grid.onKeyTouchDown = { [weak self] in self?.beginKeyTouch() }
         grid.onSwipeStart = { [weak self] in self?.swipeRequest += 1 }
         grid.swipeEnabled = { [weak self] in self?.swipeEligible ?? false }
         grid.onLayout = { [weak self] in self?.warmSwipeLayout() }
@@ -2206,6 +2215,17 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - Swipe typing
 
+    /// Any new key-grid touch makes an earlier pending swipe result stale; record the field
+    /// so a lift during a field or mode change cannot target the new context.
+    private func beginKeyTouch() {
+        swipeRequest += 1
+        swiped = nil
+        touchEditor = editor
+        touchDocument = editor.documentIdentifier
+        touchPage = page
+        touchLanguage = convertedSession.language
+    }
+
     private func swipeKeys(from keys: [(Character, CGRect)]) -> [SwipeKey] {
         keys.map { SwipeKey(letter: String($0.0), x: Double($0.1.minX), y: Double($0.1.minY),
                             width: Double($0.1.width), height: Double($0.1.height)) }
@@ -2218,7 +2238,11 @@ final class KeyboardViewController: UIInputViewController {
     /// One leading space is needed before a swiped word after non-whitespace text,
     /// except after opening brackets and opening quotes.
     private func swipeNeedsLeadingSpace(before context: String?) -> Bool {
-        guard let last = context?.last else { return false }
+        swipeNeedsLeadingSpace(previous: context?.last)
+    }
+
+    private func swipeNeedsLeadingSpace(previous: Character?) -> Bool {
+        guard let last = previous else { return false }
         return !last.isWhitespace && !Self.swipeOpeningDelimiters.contains(last)
     }
 
@@ -2248,8 +2272,8 @@ final class KeyboardViewController: UIInputViewController {
         let tail = last.word + " "
         let there = (editor.contextBefore ?? "").hasSuffix(tail)
         if there { swiped?.seen = true }
-        if literal || isComposing || editor.hasSelection || !englishSuggestionsEnabled || editor !== last.editor
-            || editor.documentIdentifier != last.document
+        if literal || page != .letters || isComposing || editor.hasSelection || !englishSuggestionsEnabled
+            || editor !== last.editor || editor.documentIdentifier != last.document
             || (!there && (last.seen || !withinOwnEditGrace)) {
             swiped = nil
             return nil
@@ -2269,6 +2293,10 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func finishSwipe(points: [CGPoint], keys: [(Character, CGRect)]) {
+        guard let startEditor = touchEditor, let startDocument = touchDocument,
+              let startPage = touchPage, let startLanguage = touchLanguage,
+              editor === startEditor, editor.documentIdentifier == startDocument,
+              page == startPage, convertedSession.language == startLanguage else { return }
         guard Self.savedSwipeTyping, !literalField, !replacingWord, !isComposing,
               !editor.hasSelection, page == .letters, convertedSession.language == .english,
               englishSuggestionsEnabled, let document = editor.documentIdentifier else { return }
@@ -2330,6 +2358,7 @@ final class KeyboardViewController: UIInputViewController {
                                   document: UUID, expectedComposition: String, expectedRestore: Bool) {
         guard editor === targetEditor, editor.documentIdentifier == document,
               !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
+        let restoreBoundary = expectedRestore ? correctionRestore?.boundary : nil
         if !expectedComposition.isEmpty {
             guard !englishComposition.isEmpty, englishComposition == expectedComposition,
                   englishCompositionEditor === targetEditor, englishCompositionDocument == document,
@@ -2345,7 +2374,16 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard editor === targetEditor, editor.documentIdentifier == document,
               !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
-        let prefix = swipeNeedsLeadingSpace(before: editor.contextBefore) ? " " : ""
+        let needsSpace: Bool
+        if !expectedComposition.isEmpty {
+            // The typed word and its trailing space were just committed in one edit.
+            needsSpace = false
+        } else if expectedRestore, let boundary = restoreBoundary {
+            needsSpace = swipeNeedsLeadingSpace(previous: boundary.last)
+        } else {
+            needsSpace = swipeNeedsLeadingSpace(before: editor.contextBefore)
+        }
+        let prefix = needsSpace ? " " : ""
         let text = prefix + best + " "
         appendTrackedLine(text)
         edit { editor.insertText(text) }
@@ -2990,8 +3028,15 @@ final class KeyboardViewController: UIInputViewController {
     /// Hosts also send these callbacks for our own edits, sometimes late. Only
     /// a change that moved away from our word ends it; typing always continues.
     private func hostDidChange() {
+        let fieldDocument = editor.documentIdentifier
+        let fieldChanged = observedFieldEditor != nil
+            && (observedFieldEditor !== editor || observedFieldDocument != fieldDocument)
+        observedFieldEditor = editor
+        observedFieldDocument = fieldDocument
         swipeRequest += 1
-        if !withinOwnEditGrace || editor.hasSelection || literalField || !englishSuggestionsEnabled { swiped = nil }
+        let cancelGlide = fieldChanged || editor.hasSelection || literalField || !englishSuggestionsEnabled
+        if cancelGlide || !withinOwnEditGrace { swiped = nil }
+        if cancelGlide { grid.cancelGlide() }
         guard !replacingWord else { return }
         refreshAppearance()
         if isComposing {
@@ -3671,11 +3716,25 @@ final class KeyboardViewController: UIInputViewController {
         else { shift = uppercase ? .off : .on; lastShiftTap = now }
         updateKeyboard()
     }
-    @objc private func toggleSymbols(_ sender: UIButton) { page = page == .letters ? .symbols : .letters; shift = .automatic; updateKeyboard() }
-    @objc private func showMoreSymbols(_ sender: UIButton) { swipeRequest += 1; swiped = nil; page = .moreSymbols; updateKeyboard() }
+    @objc private func toggleSymbols(_ sender: UIButton) {
+        swipeRequest += 1
+        swiped = nil
+        grid.cancelGlide()
+        page = page == .letters ? .symbols : .letters
+        shift = .automatic
+        updateKeyboard()
+    }
+    @objc private func showMoreSymbols(_ sender: UIButton) {
+        swipeRequest += 1
+        swiped = nil
+        grid.cancelGlide()
+        page = .moreSymbols
+        updateKeyboard()
+    }
     @objc private func showBasicSymbols(_ sender: UIButton) {
         swipeRequest += 1
         swiped = nil
+        grid.cancelGlide()
         page = page == .moreSymbols && typesDirectly ? .directPunctuation : .symbols
         updateKeyboard()
     }
@@ -3695,6 +3754,8 @@ final class KeyboardViewController: UIInputViewController {
     }
     private func setNepaliLayout(_ layout: NepaliKeyLayout) {
         guard !literalField, layout != nepaliLayout else { return }
+        swipeRequest += 1
+        swiped = nil
         commitAccepted(keepContext: false)
         forgetComposition()
         tapped = nil
@@ -3724,6 +3785,7 @@ final class KeyboardViewController: UIInputViewController {
         tapped = nil
         if mode != .english { UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey) }
         chooseLanguage(mode)
+        grid.cancelGlide()
         if nepaliLayout != .roman {
             grid.cancelTouches()
             page = .letters
@@ -4110,6 +4172,7 @@ private final class KeyGridView: UIView {
     var onCursorMove: (_ letters: Int, _ lines: Int) -> Void = { _, _ in }
     var onCursorEnd: () -> Void = {}
     var onSwipe: (_ points: [CGPoint], _ keys: [(Character, CGRect)]) -> Void = { _, _ in }
+    var onKeyTouchDown: () -> Void = {}
     var onSwipeStart: () -> Void = {}
     var swipeEnabled: () -> Bool = { false }
     var onLayout: () -> Void = {}
@@ -4297,6 +4360,17 @@ private final class KeyGridView: UIView {
         for touch in Array(active.keys) { release(touch) }
     }
 
+    var hasActiveGlide: Bool {
+        swipeTouch != nil || swipeStarted || trailView.isHidden == false || trailFadeStart != nil || trailTimer != nil
+    }
+
+    func cancelGlide() {
+        guard hasActiveGlide else { return }
+        let touch = swipeTouch
+        clearSwipe()
+        if let touch, active[touch] != nil { release(touch) }
+    }
+
     private func trace(_ point: CGPoint, at time: TimeInterval) {
         let previous = swipePrevious ?? point
         let dx = point.x - previous.x, dy = point.y - previous.y
@@ -4441,6 +4515,7 @@ private final class KeyGridView: UIView {
         let key = startedOnDirectPage && resolvesReplacedKeys && firstKey.superview !== self
             ? intendedKey(at: point) : firstKey
         guard let key, key.isEnabled else { return }
+        onKeyTouchDown()
         active[touch] = key
         key.isHighlighted = true
         onPress()

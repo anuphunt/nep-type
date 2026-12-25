@@ -82,9 +82,8 @@ def key_of(form):
 
 
 def eligible_words():
-    """Every distinct spelling the swipe decoder can consider, with score."""
-    seen = set()
-    rows = []
+    """Every distinct spelling the swipe decoder can consider, keeping the highest score."""
+    rows = {}
     for line in WORDS.read_text(encoding="utf8").splitlines():
         if not line or line.startswith("#"):
             continue
@@ -100,15 +99,16 @@ def eligible_words():
         if not (2 <= len(key) <= 32):
             continue
         collapsed = 1 + sum(1 for a, b in zip(key, key[1:]) if a != b)
-        if collapsed < 2 or form in seen:
+        if collapsed < 2:
             continue
         try:
             value = float(score)
         except ValueError:
             continue
-        seen.add(form)
-        rows.append((value, form, key))
-    return rows
+        previous = rows.get(form)
+        if previous is None or value > previous[0]:
+            rows[form] = (value, form, key)
+    return list(rows.values())
 
 
 def length_band(key):

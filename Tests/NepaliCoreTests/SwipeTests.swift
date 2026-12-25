@@ -49,5 +49,8 @@ final class SwipeTests: XCTestCase {
         XCTAssertTrue(engine.swipe(points: [], keys: keys, letterCase: "lower").isEmpty)
         XCTAssertTrue(engine.swipe(points: [[10, 10], [11, 11]], keys: keys, letterCase: "lower").isEmpty)
         XCTAssertTrue(engine.swipe(points: path("hello"), keys: [], letterCase: "lower").isEmpty)
+        // Adapter/FFI failure paths return empty/false instead of trapping.
+        XCTAssertTrue(engine.swipe(points: [[Double.infinity, 0]], keys: keys, letterCase: "lower").isEmpty)
+        XCTAssertFalse(engine.swipeWarm(keys: [SwipeKey(letter: "a", x: .nan, y: 0, width: 32, height: 43)]))
     }
 }

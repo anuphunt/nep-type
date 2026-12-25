@@ -107,6 +107,33 @@ final class NilMarkedEditor: NepTypeDocumentEditing {
     func adjustTextPosition(byCharacterOffset offset: Int) { base.adjustTextPosition(byCharacterOffset: offset) }
 }
 
+/// Simulates a host still reporting the pre-edit context once after an insertion.
+final class StaleContextAfterInsertEditor: NepTypeDocumentEditing {
+    let base: ViewEditor
+    var armStale = false
+    private var staleBefore: String?
+    init(_ base: ViewEditor) { self.base = base }
+    var documentIdentifier: UUID? { base.documentIdentifier }
+    var contextBefore: String? {
+        if let stale = staleBefore { staleBefore = nil; return stale }
+        return base.contextBefore
+    }
+    var contextAfter: String? { base.contextAfter }
+    var hasSelection: Bool { base.hasSelection }
+    var markedText: String? { base.markedText }
+    func setMarkedText(_ text: String, selectedRange: NSRange) { base.setMarkedText(text, selectedRange: selectedRange) }
+    func unmarkText() { base.unmarkText() }
+    func insertText(_ text: String) {
+        if armStale, text.hasSuffix(" ") {
+            staleBefore = base.contextBefore
+            armStale = false
+        }
+        base.insertText(text)
+    }
+    func deleteBackward() { base.deleteBackward() }
+    func adjustTextPosition(byCharacterOffset offset: Int) { base.adjustTextPosition(byCharacterOffset: offset) }
+}
+
 /// Delivers an event the moment the controller first asks for its proxy, which
 /// is how a host can reach a keyboard that is still loading.
 nonisolated(unsafe) var duringProxyRead: (() -> Void)?
@@ -2769,6 +2796,72 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testSwipeDelay = 0
             wait(0.05)
 
+            // A new key touch-down (held letter or Delete) invalidates a pending result immediately.
+            keyboard.testSwipeDelay = 0.25
+            clear(); swipeWord("world"); let heldKey = down("a")
+            wait(0.5)
+            textIs("swipe_stale_after_key_down", "")
+            up(heldKey); wait(0.05)
+            clear(); swipeWord("world"); let heldDelete = down("Delete")
+            wait(0.5)
+            textIs("swipe_stale_after_delete_down", "")
+            up(heldDelete); wait(0.05)
+            keyboard.testSwipeDelay = 0
+            wait(0.05)
+
+            // Field, literal and mode changes during an active glide cancel it and clear its trail.
+            clear()
+            let fieldGlide = down(CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY))
+            for char in "orld" {
+                let target = rect(keyButton(char)); fieldGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([fieldGlide], with: nil)
+            }
+            check("swipe_active_field_glide_trail", trailVisible())
+            keyboard.testEditor = ViewEditor(text, documentIdentifier: UUID())
+            keyboard.textDidChange(nil); wait(0.1)
+            check("swipe_field_change_cancels_active_glide", !trailVisible())
+            up(fieldGlide); wait(0.2)
+            textIs("swipe_field_change_active_glide_no_insert", "")
+            keyboard.testEditor = ViewEditor(text)
+            keyboard.textDidChange(nil); wait(0.05)
+            clear()
+            let literalGlide = down(CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY))
+            for char in "orld" {
+                let target = rect(keyButton(char)); literalGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([literalGlide], with: nil)
+            }
+            keyboard.testLiteralField = true
+            keyboard.textDidChange(nil); wait(0.1)
+            check("swipe_literal_change_cancels_active_glide", !trailVisible())
+            up(literalGlide); wait(0.2)
+            textIs("swipe_literal_change_active_glide_no_insert", "")
+            keyboard.testLiteralField = false
+            keyboard.textDidChange(nil); wait(0.05)
+            clear()
+            let modeGlide = down(CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY))
+            for char in "orld" {
+                let target = rect(keyButton(char)); modeGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([modeGlide], with: nil)
+            }
+            check("swipe_active_mode_glide_trail", trailVisible())
+            press("Typing mode"); wait(0.1)
+            check("swipe_mode_change_cancels_active_glide", !trailVisible() && mode()?.accessibilityValue == "Nepali + EN")
+            up(modeGlide); wait(0.2)
+            textIs("swipe_mode_change_active_glide_no_insert", "")
+            setEnglishMode(); wait(0.05)
+
+            // Page switches clear swipe choices and stale results, and the bar hides off letters.
+            clear(); swipeWord("world"); waitUntil { text.text == "world " }
+            check("swipe_before_symbols_visible", swipeSelected() == "world")
+            press("Numbers and symbols"); wait(0.05)
+            check("swipe_symbols_clears_choice", keyboard.testSwipedWord == nil && swipeChoices().isEmpty)
+            press("Letters")
+            clear(); keyboard.testSwipeDelay = 0.25
+            swipeWord("world"); press("Numbers and symbols"); press("Letters"); wait(0.5)
+            textIs("swipe_stale_after_symbols_toggle", "")
+            keyboard.testSwipeDelay = 0
+            wait(0.05)
+
             // Empty and failed decoding change nothing and clear the trail.
             clear(); keyboard.testSwipeOverride = { _, _, _ in [] }; swipeWord("world"); wait(0.2)
             textIs("swipe_empty_no_insert", "")
@@ -2792,6 +2885,13 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("swipe_standalone_i_committed_as_typed", "i am ")
             clear(); write("i"); press("Space"); waitUntil { text.text == "I " }
             textIs("space_after_standalone_i_still_capitalizes", "I ")
+            let staleBase = ViewEditor(text)
+            let staleEditor = StaleContextAfterInsertEditor(staleBase)
+            keyboard.testEditor = staleEditor
+            clear(); write("teh"); staleEditor.armStale = true
+            swipeWord("world"); waitUntil { text.text == "teh world " }
+            textIs("swipe_composition_commit_ignores_stale_context", "teh world ")
+            keyboard.testEditor = ViewEditor(text); wait(0.05)
             // Cancelled, empty and failed glides leave the composition and pending correction untouched.
             for (name, setup) in [("cancel", 0), ("empty", 1), ("failure", 2)] {
                 clear(); write("teh")

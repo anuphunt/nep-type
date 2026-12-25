@@ -5,7 +5,7 @@
 //! letter-key frames; this module returns ranked words and makes every language decision.
 use crate::english;
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 const SAMPLES: usize = 32;
@@ -23,39 +23,46 @@ struct LexEntry {
 
 /// The English word list, with multi-word phrases and shorthand entries removed.
 /// Every distinct spelling is kept, including forms sharing a normalized key
-/// (`it's` alongside `its`, `we'll` alongside `well`).
+/// (`it's` alongside `its`, `we'll` alongside `well`). Repeated identical forms
+/// keep the highest score.
 fn lexicon() -> &'static [LexEntry] {
     static LEXICON: OnceLock<Vec<LexEntry>> = OnceLock::new();
-    LEXICON.get_or_init(|| {
-        let mut entries: Vec<LexEntry> = Vec::new();
-        let mut seen_forms: HashSet<&'static str> = HashSet::new();
-        for line in english::WORDS.lines() {
-            if line.starts_with('#') || line.is_empty() {
-                continue;
-            }
-            let mut parts = line.split('\t');
-            let (Some(form), Some(score)) = (parts.next(), parts.next()) else { continue };
-            // A third column marks shorthand, reached only by typing its exact letters.
-            if parts.next().is_some() {
-                continue;
-            }
-            if form.chars().any(char::is_whitespace)
-                || !form.chars().all(|c| c.is_ascii_alphabetic() || c == '\'' || c == '-')
-            {
-                continue;
-            }
-            let key = english::key(form);
-            if key.len() < 2 || key.len() > 32 {
-                continue;
-            }
-            let Ok(score) = score.parse::<f64>() else { continue };
-            if !seen_forms.insert(form) {
-                continue;
-            }
-            entries.push(LexEntry { key, form, score });
+    LEXICON.get_or_init(|| collect_lexicon(english::WORDS))
+}
+
+fn collect_lexicon(text: &'static str) -> Vec<LexEntry> {
+    let mut entries: Vec<LexEntry> = Vec::new();
+    let mut seen_forms: HashMap<&'static str, usize> = HashMap::new();
+    for line in text.lines() {
+        if line.starts_with('#') || line.is_empty() {
+            continue;
         }
-        entries
-    })
+        let mut parts = line.split('\t');
+        let (Some(form), Some(score)) = (parts.next(), parts.next()) else { continue };
+        // A third column marks shorthand, reached only by typing its exact letters.
+        if parts.next().is_some() {
+            continue;
+        }
+        if form.chars().any(char::is_whitespace)
+            || !form.chars().all(|c| c.is_ascii_alphabetic() || c == '\'' || c == '-')
+        {
+            continue;
+        }
+        let key = english::key(form);
+        if key.len() < 2 || key.len() > 32 {
+            continue;
+        }
+        let Ok(score) = score.parse::<f64>() else { continue };
+        if let Some(&index) = seen_forms.get(form) {
+            if score > entries[index].score {
+                entries[index].score = score;
+            }
+            continue;
+        }
+        seen_forms.insert(form, entries.len());
+        entries.push(LexEntry { key, form, score });
+    }
+    entries
 }
 
 #[derive(Clone, Copy)]
@@ -494,6 +501,14 @@ mod tests {
         assert!(too.iter().take(3).any(|v| v == "too"), "{too:?}");
         let dont = swipe("dont", "lower");
         assert!(dont.iter().take(3).any(|v| v == "don't"), "{dont:?}");
+    }
+
+    #[test]
+    fn repeated_forms_keep_highest_score() {
+        let entries = collect_lexicon("world\t20\nworld\t90\nworld\t55\n");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].form, "world");
+        assert_eq!(entries[0].score, 90.0);
     }
 
     #[test]

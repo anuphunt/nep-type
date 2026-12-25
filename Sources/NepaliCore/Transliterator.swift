@@ -61,25 +61,32 @@ public struct Transliterator: Sendable {
     public func completions(for input: String, language: TypingLanguage) -> [String] { call("completions",input,["mode":RustEngine.mode(language)]) as! [String] }
     /// The flag, animal or greeting `word`, the word to be written, names; nil for none.
     public func emoji(for word: String) -> String? { call("emoji",word) as? String }
+    private static func finite(_ keys: [SwipeKey]) -> Bool {
+        keys.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.width.isFinite && $0.height.isFinite }
+    }
+
     /// Ranked English words for a swipe path over the given letter-key geometry.
     public func swipe(points: [[Double]], keys: [SwipeKey], letterCase: String) -> [String] {
+        guard points.allSatisfy({ $0.count >= 2 && $0[0].isFinite && $0[1].isFinite }),
+              Self.finite(keys) else { return [] }
         let request: [String: Any] = [
             "op": "swipe",
             "points": points,
             "keys": keys.map { ["letter": $0.letter, "x": $0.x, "y": $0.y, "width": $0.width, "height": $0.height] },
             "case": letterCase
         ]
-        return (RustEngine.query(request) as? [String: Any])?["candidates"] as? [String] ?? []
+        return (RustEngine.queryIfAvailable(request) as? [String: Any])?["candidates"] as? [String] ?? []
     }
 
     /// Build or reuse the layout index before the first swipe on this layout.
     @discardableResult
     public func swipeWarm(keys: [SwipeKey]) -> Bool {
+        guard Self.finite(keys) else { return false }
         let request: [String: Any] = [
             "op": "swipeWarm",
             "keys": keys.map { ["letter": $0.letter, "x": $0.x, "y": $0.y, "width": $0.width, "height": $0.height] }
         ]
-        return (RustEngine.query(request) as? [String: Any])?["ready"] as? Bool ?? false
+        return (RustEngine.queryIfAvailable(request) as? [String: Any])?["ready"] as? Bool ?? false
     }
 
     /// The word that ends at the caret and English words for it; nil inside a word, a link, an email address or code.

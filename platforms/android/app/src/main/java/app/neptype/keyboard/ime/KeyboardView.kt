@@ -152,6 +152,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onPrediction(value: String)
         fun onEmojiSuggestion(value: String)
         fun onSwipePredictions(direction: Int)
+        /** Any new key-grid touch, before its action fires on release; any pending swipe result is stale. */
+        fun onKeyTouchStart()
         /** A glide crossed its threshold and owns the grid; any earlier pending result is stale. */
         fun onSwipeStart()
         /** A glide over the letter keys ended; [keys] are the letter-key frames in view pixels. */
@@ -724,6 +726,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val index = decoder.choose(PointF(x, y), targets, listener?.letterContext(), listener?.letterModel()) ?: return
         val key = keys.getOrNull(index) ?: return
         if (!key.enabled) return
+        listener?.onKeyTouchStart()
         // Fast typing overlaps fingers: finish the earlier key first, in order.
         for (earlier in active.filterValues { (it.typesOnRelease || it.kind == Key.Kind.DELETE) && it.kind != Key.Kind.SYSTEM }.keys.toList()) ended(earlier, x, y)
         active[id] = key

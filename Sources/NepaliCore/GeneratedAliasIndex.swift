@@ -52,6 +52,20 @@ enum RustEngine {
         defer { neptype_string_destroy(response) }
         return try! JSONSerialization.jsonObject(with: Data(bytes: response, count: strlen(response)), options: [.fragmentsAllowed])
     }
+
+    /// Non-trapping query for optional features: adapter or FFI failure returns nil.
+    static func queryIfAvailable(_ request: [String: Any], composer: UnsafeMutableRawPointer? = nil) -> Any? {
+        _ = ready
+        guard JSONSerialization.isValidJSONObject(request),
+              let data = try? JSONSerialization.data(withJSONObject: request, options: [.sortedKeys, .fragmentsAllowed]) else { return nil }
+        let response = String(decoding: data, as: UTF8.self).withCString { pointer in
+            if let composer { return neptype_composer_query(composer, pointer) }
+            return neptype_engine_query(pointer)
+        }
+        guard let response else { return nil }
+        defer { neptype_string_destroy(response) }
+        return try? JSONSerialization.jsonObject(with: Data(bytes: response, count: strlen(response)), options: [.fragmentsAllowed])
+    }
     static func object(_ value: Any) -> [String: Any] { value as! [String: Any] }
     static func mode(_ language: TypingLanguage) -> Int { language == .english ? 1 : language == .allNepali ? 2 : 0 }
     static func language(_ mode: Int) -> TypingLanguage { mode == 1 ? .english : mode == 2 ? .allNepali : .nepali }

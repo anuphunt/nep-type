@@ -121,6 +121,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     @Volatile private var swipeRequest = 0
     private var swipeWarmed = false
     private var swipeWarmPending = false
+    private var swipeStartInputGeneration = 0
     private var swipeEligible = false
     private var selectionActive = false
     /** Nepali + EN: the optional English correction lookup for the Roman word being typed. */
@@ -373,7 +374,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         hostSnapshot = null
-        if (!restarting) { inputGeneration++; swipeRequest++ }
+        keyboard?.cancelTouches()
+        swipeRequest++
+        swiped = null
+        if (!restarting) inputGeneration++
         editorInfo = attribute
         val type = attribute?.inputType ?: InputType.TYPE_NULL
         val romanPad = attribute?.packageName == packageName && attribute.privateImeOptions == ROMAN_INPUT_OPTION
@@ -406,6 +410,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         super.onStartInputView(info, restarting)
         swipeRequest++
         swiped = null
+        keyboard?.cancelTouches()
         val isDark = KeyboardColors.isDark(this)
         val palette = KeyboardColors(isDark, this)
         // Rebuilt on a light/dark switch and when the system colors change (a new wallpaper).
@@ -441,6 +446,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hostSnapshot = null
         swipeRequest++
         swiped = null
+        keyboard?.cancelTouches()
         releaseComposition()
         releaseEnglishComposition()
         lineParity.reset()
@@ -1626,7 +1632,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** The swiped word while the caret is still right after the word and space we inserted. */
     private fun swipeAtCaret(literal: Boolean): SwipeChoice? {
         val choice = swiped ?: return null
-        if (literal || isComposing || hasSelection() || !suggestionsAllowed(inputType) || inputGeneration != choice.generation) {
+        if (literal || page != Page.LETTERS || isComposing || hasSelection() || !suggestionsAllowed(inputType) || inputGeneration != choice.generation) {
             swiped = null
             return null
         }
@@ -1647,13 +1653,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun canSwipe(): Boolean = swipeEligible
 
+    override fun onKeyTouchStart() {
+        clearSwipeChoice()
+    }
+
     override fun onSwipeStart() {
         swipeRequest++
+        swipeStartInputGeneration = inputGeneration
     }
 
     override fun onSwipe(points: List<Pair<Float, Float>>, keys: List<SwipeKey>) {
         if (!KeyboardSettings.swipeTyping(prefs) || literalField || isComposing || hasSelection() ||
-            !suggestionsAllowed(inputType) || page != Page.LETTERS || convertedSession.language != TypingLanguage.ENGLISH) return
+            !suggestionsAllowed(inputType) || page != Page.LETTERS || convertedSession.language != TypingLanguage.ENGLISH ||
+            inputGeneration != swipeStartInputGeneration) return
         val request = ++swipeRequest
         val generation = inputGeneration
         val expectedComposition = englishComposition
@@ -1687,7 +1699,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 englishWord = null
                 pendingCorrection = null
                 nepaliLookup = null
-                val prefix = if (SwipeRules.needsLeadingSpace(before(1).lastOrNull())) " " else ""
+                val prefix = if (expectedComposition.isEmpty() && SwipeRules.needsLeadingSpace(before(1).lastOrNull())) " " else ""
                 if (!edit { connection ->
                     connection.beginBatchEdit()
                     connection.commitText("$prefix$best ", 1)
@@ -2690,6 +2702,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (literalField) return
         hostSnapshot = null
         clearSwipeChoice()
+        keyboard?.cancelTouches()
         if (englishComposition.isNotEmpty()) commitEnglishBoundary("")
         commitAccepted(keepContext = false)
         forgetTapped()
