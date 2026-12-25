@@ -118,8 +118,10 @@ it says so) or **unverified**.
   `libcactus.so` files take `powf` and `hypotf`, on x86_64 also `expf`, `sinf`, `tanhf` and
   others, from the system's C library. So the two Linux builds are not held to the same
   text (the maintainer's decision): they must pass the runtime the same audio, and each must
-  stay within the accuracy rule. 15 s of speech finished in 0.2 s to 1.0 s, on the Intel
-  Mac in up to 1.8 s with four threads and 1.1 s with one. Extra memory was 70 to 72 MB; it
+  stay within the accuracy rule. In CI that audio was bit for bit the same
+  on both processors. 15 s of speech finished in 0.2 s to 1.0 s, on the Intel Mac in 0.8 s
+  and 1.8 s in two runs, where `feed` also took 1.15 ms once, above its 1 ms budget; it shares
+  its processor, so a real Intel Mac has to be tried. Extra memory was 70 to 72 MB; it
   was not measured on Windows and musl, where the runner has no way to read it.
 - **Verified, telemetry**: the Python package has a telemetry module that posts usage
   counts; that explains the network warning seen in the experiment. NepType does not use

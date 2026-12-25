@@ -28,6 +28,24 @@
  ],
  "runners": [
   {
+   "name": "GitHub macos-latest",
+   "target": "aarch64-apple-darwin",
+   "measured": {
+    "load_ms": 106.1,
+    "finish_15_s_ms": 242.5,
+    "finish_15_s_ms_by_threads": {
+     "1": 192.5,
+     "2": 212.3,
+     "3": 200.9
+    },
+    "threads_used": 3,
+    "extra_memory_30_s_mb": 71.5,
+    "feed_1_s_48000_ms": 0.477,
+    "partial_ms": 0.053,
+    "library_mb": 1.03
+   }
+  },
+  {
    "name": "GitHub macos-15-intel",
    "target": "x86_64-apple-darwin",
    "measured": {

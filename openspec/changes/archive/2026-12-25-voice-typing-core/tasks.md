@@ -215,7 +215,7 @@ Cactus version behaves differently.
 
 ## 9. Budgets and platform toolchains
 
-- [ ] 9.1 Add measurement modes to the fixture runner (load time with the hash check, time
+- [x] 9.1 Add measurement modes to the fixture runner (load time with the hash check, time
   from finish to result for 15 s of speech, extra resident memory for a 30 s clip, longest
   `feed` for 1 s of 48000 Hz audio, longest `partial` during `finish`, thread count) and the
   size of the library plus runtime. Record the maintainer's Mac in
@@ -235,7 +235,7 @@ Cactus version behaves differently.
   accuracy check and the privacy checks under Rosetta, in a signed bundle; record the
   difference from macOS arm64, which must be within 1.0 point. If it fails, the x86_64
   slice is the stub.
-- [ ] 9.5 Linux, in CI: build the glibc library in a `manylinux2014` container and check that
+- [x] 9.5 Linux, in CI: build the glibc library in a `manylinux2014` container and check that
   no symbol version is newer than 2.17; build the musl one with
   `-C target-feature=-crt-static`. With the four pinned `libcactus.so`, run the fixture
   runner, the accuracy check and the privacy checks on a glibc 2.17 container and a musl 1.2
