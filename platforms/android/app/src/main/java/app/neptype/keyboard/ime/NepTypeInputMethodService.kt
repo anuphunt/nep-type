@@ -177,6 +177,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var systemSwitcher = false
     private var bottomRow: List<Key> = emptyList()
     private var shownPage: Page? = null
+    private var keypadKind: KeypadKind? = null
+    private var keypadPage = KeypadPage.NUMBER
+    private var numberPasswordField = false
+    private var shownKeypad: Triple<KeypadKind, KeypadPage, Boolean>? = null
+    private val keypadPages = HashMap<Triple<KeypadKind, KeypadPage, Boolean>, List<List<Key>>>()
     private var shownUppercase: Boolean? = null
     private var candidatePanel: CandidatePanel? = null
     private var emojiPanel: EmojiPanel? = null
@@ -274,6 +279,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         root = frame
         globeShown = null
         shownPage = null
+        shownKeypad = null
+        keypadPages.clear()
         shownUppercase = null
         matchNavigationButtons(isDark)
         updateKeyboard()
@@ -337,6 +344,47 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         bottomRow = row
     }
 
+    /** Whether the keyboard shows its own globe key because Android draws no switcher. */
+    private fun showsOwnGlobe() = !systemSwitcher && Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod()
+
+    private fun keypadRows(kind: KeypadKind, page: KeypadPage, globe: Boolean): List<List<Key>> =
+        keypadPages.getOrPut(Triple(kind, page, globe)) {
+            Keypad.rows(kind, page, showGlobe = globe).map { row -> row.map(::keypadKey) }
+        }
+
+    private fun keypadKey(spec: KeypadKey): Key {
+        if (spec.id == "return") return actionKey
+        val kind = when (spec.kind) {
+            KeypadKeyKind.CHARACTER -> Key.Kind.CHARACTER
+            KeypadKeyKind.ACTION -> Key.Kind.COMMAND
+            KeypadKeyKind.DELETE -> Key.Kind.DELETE
+            KeypadKeyKind.SPACE -> Key.Kind.SPACE
+            KeypadKeyKind.GLOBE -> Key.Kind.SYSTEM
+            KeypadKeyKind.TOGGLE -> Key.Kind.IMMEDIATE
+        }
+        val key = Key(spec.label, kind, spec.description, spec.id)
+        key.output = spec.output
+        key.subLabel = spec.subLabel
+        key.held = spec.held
+        key.style = when (spec.style) {
+            KeypadKeyStyle.LETTER -> Key.Style.LETTER
+            KeypadKeyStyle.FUNCTION -> Key.Style.FUNCTION
+            KeypadKeyStyle.ACTION -> Key.Style.ACTION
+        }
+        key.letterFree = true
+        key.textSize = when {
+            spec.label == "Pause" || spec.label == "Wait" -> 19f
+            spec.label == "* #" || spec.label == "123" -> 18f
+            else -> 24f
+        }
+        when (spec.kind) {
+            KeypadKeyKind.DELETE -> { key.icon = Icon.DELETE; key.iconSize = 28f }
+            KeypadKeyKind.GLOBE -> { key.icon = Icon.GLOBE; key.iconSize = 24f }
+            else -> Unit
+        }
+        return key
+    }
+
     // MARK: - Input lifecycle
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
@@ -349,6 +397,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         rawKeyField = type == InputType.TYPE_NULL
         literalField = requiresLiteralInput(type) || romanPad
         emojiAllowed = allowsEmoji(type, romanPad = romanPad)
+        updateKeypadForInput(type, restarting)
         if (!restarting) {
             forgetComposition()
             forgetTapped()
@@ -384,9 +433,20 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             hideAllSuggestions(); hideEmoji(); hideSettings()
         }
         page = Page.LETTERS
+        updateKeypadForInput(info?.inputType ?: editorInfo?.inputType ?: InputType.TYPE_NULL, restarting)
         if (!restarting) session.setLanguage(savedLanguage)
         refreshPasteOffer()
         updateKeyboard()
+    }
+
+    /** Select the keypad and page for [type]; a same-field phone restart keeps its page. */
+    private fun updateKeypadForInput(type: Int, restarting: Boolean) {
+        val nextKind = Keypad.forInputType(type)
+        val previousKind = keypadKind
+        val previousPage = keypadPage
+        keypadKind = nextKind
+        numberPasswordField = Keypad.isNumberPassword(type)
+        keypadPage = Keypad.pageForInput(previousKind, previousPage, nextKind, restarting) ?: keypadPage
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -405,6 +465,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hostSnapshot = null
         releaseComposition()
         releaseEnglishComposition()
+        keypadKind?.let { keypadPage = Keypad.defaultPage(it) }
         lineParity.reset()
         super.onFinishInput()
     }
@@ -559,6 +620,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun updateKeyboard() {
         val view = keyboard ?: return
         val literal = literalField
+        val keypad = keypadKind != null
+        view.keypadMode = keypad
+        view.previewSuppressed = keypad && numberPasswordField
         if (!emojiAllowed) hideEmoji()
         if (literal) hideSettings()
         if (emojiKey.enabled != emojiAllowed) {
@@ -566,7 +630,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             view.notifyAccessibilityChanged()
         }
         val language = convertedSession.language // a letter never changes it
-        view.spaceIndicator = modeShortLabel(literal, language)
+        view.spaceIndicator = if (keypad) "" else modeShortLabel(literal, language)
         // While letters are being converted the bar waits; showConversion brings it up to date.
         if (pending.isEmpty || literal) updateBar(view, literal)
         // On Gboard's =\< page the bottom row's comma and full stop become < and >.
@@ -584,6 +648,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             stopKey.description = if (nepaliStop) "Purnabiram" else "Full stop"
         }
         val digitRow = when {
+            keypad -> emptyList()
             page == Page.SYMBOLS -> pages.getValue(Page.SYMBOLS).first()
             page == Page.LETTERS && showsNumberRow -> numberRow
             else -> emptyList()
@@ -601,7 +666,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         updatePage(view)
         updateCase()
-        updateHints(digitKeys)
+        if (!keypad) updateHints(digitKeys)
         updateActionKey()
         view.refreshKeys()
     }
@@ -760,8 +825,22 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun updatePage(view: KeyboardView) {
+        val kind = keypadKind
+        if (kind != null) {
+            val page = if (kind == KeypadKind.PHONE) keypadPage else KeypadPage.NUMBER
+            val shown = Triple(kind, page, showsOwnGlobe())
+            if (shownKeypad == shown) return
+            shownKeypad = shown
+            shownPage = null
+            view.show(keypadRows(kind, page, shown.third))
+            return
+        }
+        if (shownKeypad != null) {
+            shownKeypad = null
+            shownPage = null
+        }
         // A second globe would take room from Space, so ours shows only when Android draws none.
-        val globe = !systemSwitcher && Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod()
+        val globe = showsOwnGlobe()
         if (globeShown != globe) { buildBottomRow(globe); shownPage = null }
         if (shownPage == page) return
         val pageRows = pages[page] ?: return
@@ -774,7 +853,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun updateCase() {
-        if (page != Page.LETTERS) return
+        if (keypadKind != null || page != Page.LETTERS) return
         val upper = uppercase
         shiftKey.icon = if (shift == Shift.LOCKED) Icon.CAPS_LOCK else if (upper) Icon.SHIFT_FILL else Icon.SHIFT
         shiftKey.description = "Shift, " + if (shift == Shift.LOCKED) "caps lock" else if (upper) "on" else "off"
@@ -2017,7 +2096,17 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             // and types > in the =< page's bottom row.
             "stop" -> typeKey(if (page == Page.MORE_SYMBOLS) ">" else ".")
             "globe" -> if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false)
-            else -> if (key.kind == Key.Kind.CHARACTER) typeKey(key.label, digitIndex(key.id))
+            Keypad.TOGGLE_SYMBOLS_ID, Keypad.TOGGLE_PHONE_ID -> {
+                if (keypadKind == KeypadKind.PHONE) {
+                    val next = Keypad.pageAfterToggle(keypadPage, key.id)
+                    if (next != null) keypadPage = next
+                }
+                updateKeyboard()
+            }
+            else -> if (key.kind == Key.Kind.CHARACTER) {
+                if (keypadKind != null) typeKey(key.output ?: key.label, digitIndex(key.id))
+                else typeKey(key.label, digitIndex(key.id))
+            }
         }
     }
 
@@ -2136,14 +2225,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         refreshEnglishForBoundary()
         if (pendingCorrection != null && applyPendingBoundary(" ")) {
             lastSpaceTap = now
-            if (page != Page.LETTERS) page = Page.LETTERS
+            if (keypadKind == null && page != Page.LETTERS) page = Page.LETTERS
             updateKeyboard()
             return
         }
         if (convertedSession.language == TypingLanguage.ENGLISH && !literalField && englishComposition.isNotEmpty()) {
             commitEnglishBoundary(" ")
             lastSpaceTap = now
-            if (page != Page.LETTERS) page = Page.LETTERS
+            if (keypadKind == null && page != Page.LETTERS) page = Page.LETTERS
             updateKeyboard()
             return
         }
@@ -2161,7 +2250,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             commitAccepted(if (session.tail > 0 && textFollowsWord) "" else " ", keepContext = true)
             lastSpaceTap = now
         }
-        if (page != Page.LETTERS) page = Page.LETTERS
+        if (keypadKind == null && page != Page.LETTERS) page = Page.LETTERS
         updateKeyboard()
     }
 
@@ -2390,6 +2479,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Held keys
 
     override fun heldMenu(key: Key): HeldMenu? {
+        if (keypadKind != null) return key.held
         if (page == Page.MORE_SYMBOLS) return null
         if (page != Page.LETTERS && key.id != "stop" && key.id != "comma" && digitIndex(key.id) == null) return null
         val english = literalField || session.language == TypingLanguage.ENGLISH
@@ -2494,7 +2584,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** The word typed so far, for settling taps between two letter keys. */
     override fun letterContext(): CharSequence? {
-        if (shownPage != Page.LETTERS || literalField) return null
+        if (keypadKind != null || shownPage != Page.LETTERS || literalField) return null
         if (!pending.isEmpty) return shownText
         if (session.isComposing) return session.romanBeforeCaret
         return before(24).takeLastWhile { it.code < 128 && it.isLetter() }
