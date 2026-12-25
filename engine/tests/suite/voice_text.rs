@@ -14,12 +14,12 @@ fn said(raw: &str, before: &str, after: &str, mode: u8, flags: u32) -> String {
 }
 
 extern "C" {
-    fn neptype_engine_create() -> *mut c_void;
+    fn neptype_engine_create(directory: *const c_char) -> *mut c_void;
     fn neptype_engine_destroy(engine: *mut c_void);
     fn neptype_engine_voice_text(engine: *mut c_void, raw: *const c_char, before: *const c_char, after: *const c_char, mode: i32, flags: u32) -> *mut c_void;
     fn neptype_result_output(result: *const c_void) -> *const c_char;
-    fn neptype_result_candidate_count(result: *const c_void) -> usize;
-    fn neptype_result_candidate(result: *const c_void, index: usize) -> *const c_char;
+    fn neptype_result_candidate_count(result: *const c_void) -> i32;
+    fn neptype_result_candidate(result: *const c_void, index: i32) -> *const c_char;
     fn neptype_result_destroy(result: *mut c_void);
 }
 /// The output and candidates through the C ABI, or None for NULL.
@@ -106,7 +106,7 @@ fn the_c_function_takes_any_surroundings_and_refuses_bad_arguments() {
     let c = |text: &str| CString::new(text).unwrap();
     let null = std::ptr::null();
     unsafe {
-        let engine = neptype_engine_create();
+        let engine = neptype_engine_create(std::ptr::null());
         let raw = c("घर");
         assert_eq!(through_c(engine, raw.as_ptr(), null, null, 0, 0), Some(("घर ".into(), vec![])));
         let long = c(&"क".repeat(400_000));
@@ -152,7 +152,7 @@ fn the_conformance_tool_gives_the_same_as_the_c_function() {
     let answers: Vec<Value> = output.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     let c = |text: &str| CString::new(text).unwrap();
     unsafe {
-        let engine = neptype_engine_create();
+        let engine = neptype_engine_create(std::ptr::null());
         for ((raw, before, after, mode, flags), answer) in cases.into_iter().zip(&answers[1..]) {
             let direct = through_c(engine, c(raw).as_ptr(), c(before).as_ptr(), c(after).as_ptr(), mode, flags);
             assert_eq!(answer["result"], direct.map_or(Value::Null, |(output, candidates)| json!({"output":output,"candidates":candidates})), "{answer}");

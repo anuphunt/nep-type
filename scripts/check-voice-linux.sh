@@ -13,7 +13,8 @@ cd "$root"
 case "$kind" in
   glibc)
     yum install -y -q strace
-    export PATH="/opt/python/cp312-cp312/bin:$PATH" NEPTYPE_OLDEST_GLIBC=2.17;;
+    # Rust comes from the host. The rest of PATH stays the image's own: its compiler is there.
+    export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:/opt/python/cp312-cp312/bin:$PATH" NEPTYPE_OLDEST_GLIBC=2.17;;
   musl)
     apk add --quiet build-base python3 strace util-linux
     # Rust links musl statically otherwise, and such a program cannot open a shared library.

@@ -420,13 +420,14 @@ jobs:
       NEPTYPE_VOICE_CLIPS_TOKEN: ${{ secrets.NEPTYPE_VOICE_CLIPS_TOKEN }}
     steps:
       - uses: actions/checkout@v5
+      - run: python3 scripts/engine-data.py check
       - name: Install the pinned Rust for the container
         run: rustup toolchain install
       - name: glibc 2.17
         run: >
           docker run --rm --privileged -e NEPTYPE_VOICE_CLIPS -e NEPTYPE_VOICE_CLIPS_TOKEN -e PYTHONUTF8
           -v "$PWD:/work" -w /work -v "$HOME/.rustup:/rustup" -v "$HOME/.cargo:/cargo"
-          -e RUSTUP_HOME=/rustup -e CARGO_HOME=/cargo -e PATH=/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          -e RUSTUP_HOME=/rustup -e CARGO_HOME=/cargo
           quay.io/pypa/manylinux2014_${{ matrix.arch }} bash scripts/check-voice-linux.sh glibc
       - name: musl 1.2
         run: >
@@ -454,6 +455,7 @@ jobs:
           workspaces: |
             voice
             engine
+      - run: python3 scripts/engine-data.py check
       - run: rustup component add llvm-tools
       - name: The library with its real runtime
         run: |
@@ -501,6 +503,7 @@ jobs:
           workspaces: |
             voice
             engine
+      - run: python scripts/engine-data.py check
       - run: rustup component add llvm-tools
       - name: The library with its real runtime
         run: |
@@ -532,6 +535,7 @@ jobs:
           workspaces: |
             voice
             engine
+      - run: python scripts/engine-data.py check
       - run: rustup component add llvm-tools
       - name: Every pinned runtime file
         run: |
