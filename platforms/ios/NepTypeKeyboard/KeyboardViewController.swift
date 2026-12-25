@@ -2358,6 +2358,7 @@ final class KeyboardViewController: UIInputViewController {
                                   document: UUID, expectedComposition: String, expectedRestore: Bool) {
         guard editor === targetEditor, editor.documentIdentifier == document,
               !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
+        // Hosts can report context from before our edit for one turn; use the boundary we know.
         let restoreBoundary = expectedRestore ? correctionRestore?.boundary : nil
         if !expectedComposition.isEmpty {
             guard !englishComposition.isEmpty, englishComposition == expectedComposition,
