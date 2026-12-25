@@ -31,7 +31,19 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
     func sceneDidEnterBackground(_ scene: UIScene) {
         (window?.rootViewController as? WelcomeViewController)?.flushDraft()
+        guard AppAnalytics.shared.isEnabled else { return }
+        // iOS suspends the app moments after it leaves the screen. Ask for a few seconds so the
+        // queued events are sent now and not at the next open, which may never come.
+        let app = UIApplication.shared
+        var task = UIBackgroundTaskIdentifier.invalid
+        let end = {
+            guard task != .invalid else { return }
+            app.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = app.beginBackgroundTask(withName: "analytics", expirationHandler: end)
         AppAnalytics.shared.backgrounded()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: end)
     }
 }
 #endif
@@ -657,7 +669,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                             self.stillWorking()
                             let caret = self.composer.choose(value, for: token, caret: self.input.selectedRange.location)
                             self.showRewrittenPadText(caret)
-                            self.experience.remember(token.text, value: value, candidates: baseChoices + [token.text])
+                            self.experience.remember(token.text, value: value, candidates: baseChoices + [token.text], language: self.composer.state.language)
                             self.composer.setPreferredSpellings(self.experience.spellings)
                             self.scheduleDraftSave()
                             let isOriginal = value == token.text

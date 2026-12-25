@@ -1173,7 +1173,8 @@ pub fn candidates(input: &str) -> Vec<String> {
         let extra = extra_choice(&key).filter(|w| !list[..=at].contains(w) && (!name || list.iter().take(at + 3).any(|c| c == w)));
         if let Some(word) = extra {
             list.retain(|c| c != &word);
-            list.insert(at + 1, word);
+            // अँ is a word of its own and अन is not, so an gives अँ before any other Nepali.
+            list.insert(if key == "an" { at } else { at + 1 }, word);
         }
     }
     // A final n may be written as anusvara or chandrabindu (kan → कं, naun → नौँ). They
@@ -1186,11 +1187,12 @@ pub fn candidates(input: &str) -> Vec<String> {
     }
     list
 }
-/// A Nepali word people write with an English one's letters (an is also अँ, moon is मन in
-/// loose chat spelling), or the े reading of a final -ey (gharey is घरे, as maley is माले).
+/// A Nepali word people write with an English one's letters (an is also अँ, han and haan are
+/// also हँ, moon is मन in loose chat spelling), or the े reading of a final -ey (gharey is घरे, as maley is माले).
 fn extra_choice(key: &str) -> Option<String> {
     match key {
         "an" => return Some("अँ".into()),
+        "han" | "haan" => return Some("हँ".into()),
         "moon" => return Some("मन".into()),
         _ => {}
     }
@@ -1309,6 +1311,218 @@ pub(crate) const EVERYDAY_STEMS: [&str; 3] = ["ठूल", "रुप", "सह�
 /// A better first word than `current` for the typed `key`, from the suggestions `options`
 /// or a fuller spelling of the key; None keeps `current`.
 fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> {
+    let better = more_usual(key, current, options);
+    let first = better.as_deref().unwrap_or(current);
+    // A spelling set in common-spelling-preferences.json is not put to the vote.
+    let settled = Dictionaries::shared().settled(key) && Dictionaries::shared().lexicon.get(key).is_some_and(|v| v[0] == first);
+    let marked = if settled { None } else { nasal_mark(key, first, options) };
+    missing_nasal(key, marked.as_deref().unwrap_or(first)).or(marked).or(better)
+}
+/// Verb stems with a nasal vowel of their own, as read without it and as written.
+const NASAL_STEMS: [(&str, &str); 21] = [
+    ("हस", "हाँस"),
+    ("गस", "गाँस"),
+    ("कप", "काँप"),
+    ("फ्यक", "फ्याँक"),
+    ("अगाल", "अँगाल"),
+    ("हास", "हाँस"),
+    ("फ्याक", "फ्याँक"),
+    ("भाच", "भाँच"),
+    ("टास", "टाँस"),
+    ("जाच", "जाँच"),
+    ("काप", "काँप"),
+    ("गास", "गाँस"),
+    ("चुड", "चुँड"),
+    ("ढाट", "ढाँट"),
+    ("साच", "साँच"),
+    ("छाट", "छाँट"),
+    ("बाध", "बाँध"),
+    ("बाड", "बाँड"),
+    ("हिड", "हिँड"),
+    ("सुघ", "सुँघ"),
+    ("बिउझ", "बिउँझ"),
+];
+/// What follows a verb stem in its forms, so हस्तलेखन is not read as one of हाँस्नु.
+const VERB_RESTS: [&str; 20] = [
+    "्नु", "्ने", "्न", "्यो", "्यौँ", "्छ", "्थ", "्दै", "्दा", "्दिन", "ेको", "ेका", "ेकी", "ेर", "िने", "िन्छ", "िए", "ियो", "िरह", "िसक",
+];
+/// Second parts, besides the usual endings, that keep a nasal word as it is (गाउँभरि, नयाँपन).
+const NASAL_JOINS: [&str; 9] = ["भरि", "प्रति", "कै", "मै", "पट्टि", "पन", "तर्फ", "अनुसार", "जसो"];
+/// The nasal vowel left out of a form Nepali text seldom has, restored from the stem: the word
+/// before an ending (thaudekhi is ठाउँदेखि), a verb in -उँछ, -उँथ्यो or -ँदा (pathauchhin is
+/// पठाउँछिन्, bhanida भनिँदा, chahada चाहँदा) and a verb with its own nasal (hasnu is हाँस्नु).
+/// A form Nepali text does use is left alone.
+fn missing_nasal(key: &str, current: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    let least = fallback::WEIGHTS.min_count;
+    let reviewed = d.lexicon.get(key).and_then(|v| v.first()).is_some_and(|w| w == current);
+    if reviewed || english_spelling(key).is_some() || !native(current) || current.contains('ं') || d.frequency(current) >= least {
+        return None;
+    }
+    // Chat spelling writes छ as x (garxaun is गर्छौँ), which the word lists seldom have.
+    if ["xa", "xu", "xau", "xaun", "xan", "xin", "xe", "xas"].iter().any(|v| key.ends_with(v)) && !current.contains('छ') {
+        let verb = |c: &String| ["छ", "छु", "छौ", "छौँ", "छन्", "छिन्", "छे", "छस्"].iter().any(|e| c.ends_with(e));
+        // Lenexa and Omaxe are not verbs: the form or its stem has to be known.
+        let known = |c: &String| {
+            let stem = c.split_once('छ').map_or("", |v| v.0).trim_end_matches(['्', 'न', 'ँ', 'उ', 'ं']);
+            d.frequency(c) > 0 || [&CONSONANT_STEM_ENDINGS[..], &VOWEL_STEM_ENDINGS[..]].iter().any(|e| {
+                let counts: Vec<u32> = e.iter().map(|e| d.frequency(&format!("{stem}{e}"))).collect();
+                counts.iter().filter(|n| **n > 0).count() >= 2 && counts.iter().sum::<u32>() >= VERB_EVIDENCE
+            })
+        };
+        return candidates(&key.replace('x', "chh")).into_iter().find(|c| native(c)).filter(verb).filter(known);
+    }
+    // garxaun read letter by letter ends in -छौन, which no word does.
+    if let Some(stem) = current.strip_suffix("छौन") {
+        let form = format!("{stem}छौँ");
+        return missing_nasal(key, &form).or(Some(form));
+    }
+    let shown = |stem: &str, endings: &[&str]| {
+        let counts: Vec<u32> = endings.iter().map(|e| d.frequency(&format!("{stem}{e}"))).collect();
+        counts.iter().filter(|n| **n > 0).count() >= 2 && counts.iter().sum::<u32>() >= VERB_EVIDENCE
+    };
+    // -उँछ and the like after a stem in a vowel; a final n is न् here (पठाउँछिन्).
+    const AFTER_U: [(&str, &str); 19] = [
+        ("छौँ", "छौँ"),
+        ("थ्यौँ", "थ्यौँ"),
+        ("थेँ", "थेँ"),
+        ("छ", "छ"),
+        ("च", "छ"),
+        ("चा", "छ"),
+        ("छु", "छु"),
+        ("छौ", "छौ"),
+        ("छे", "छे"),
+        ("छस्", "छस्"),
+        ("छन्", "छन्"),
+        ("छन", "छन्"),
+        ("छिन्", "छिन्"),
+        ("छिन", "छिन्"),
+        ("थ्यो", "थ्यो"),
+        ("थे", "थे"),
+        ("थ्यौ", "थ्यौ"),
+        ("थिन्", "थिन्"),
+        ("थिन", "थिन्"),
+    ];
+    for (read, written) in AFTER_U {
+        if let Some(stem) = current.strip_suffix(read).and_then(|v| v.strip_suffix('उ')) {
+            // -ाउछौँ is a verb whatever the stem; काउच may be another word.
+            if shown(stem, &VOWEL_STEM_ENDINGS) || (stem.ends_with('ा') && read != "छ" && !read.starts_with('च')) {
+                return Some(format!("{stem}उँ{written}"));
+            }
+        }
+    }
+    // "Let us" is -औँ (herau is हेरौँ); a consonant stem has no form in -औ.
+    if let Some(stem) = current.strip_suffix('ौ').filter(|v| v.ends_with(|c| ('क'..='ह').contains(&c)) && !v.ends_with(['य', 'छ'])) {
+        if shown(stem, &CONSONANT_STEM_ENDINGS) {
+            return Some(format!("{stem}ौँ"));
+        }
+    }
+    // The rest is a guess from the stem, so any use of the word as read rules it out (सिदा).
+    if d.frequency(current) > 0 {
+        return None;
+    }
+    // -ँदा, -ँदै and what follows them.
+    for tail in ["दा", "दो", "दी", "दै"].into_iter().chain(PRESENT_ENDINGS.iter().map(|(_, dev)| *dev)) {
+        let Some(stem) = current.strip_suffix(tail) else { continue };
+        let known = match stem.chars().last() {
+            Some('उ') => shown(stem.strip_suffix('उ').unwrap_or(stem), &VOWEL_STEM_ENDINGS),
+            // भनिन्छ, गराइने; and चाहन्छ, बिर्सनु, whose stem ends in a plain consonant. After
+            // -इ, दिन is the verb दिनु (pathaidina is पठाइदिन), which takes no nasal.
+            Some('ि' | 'इ') => !tail.starts_with("दि") && shown(stem, &["न्छ", "ने", "एको", "एका", "यो", "न्थ्यो", "नु"]),
+            Some('ु') => stem.ends_with("नुहु"),
+            Some('क'..='ह') => shown(stem, &["न्छ", "न्छन्", "ने", "नु", "न", "न्थ्यो"]),
+            _ => false,
+        };
+        if known {
+            return Some(format!("{stem}ँ{tail}"));
+        }
+    }
+    // The causative has a short vowel (हसायो is हँसायो).
+    if let Some(rest) = current.strip_prefix("हसा").filter(|r| !r.is_empty()) {
+        return Some(format!("हँसा{rest}"));
+    }
+    for (read, written) in NASAL_STEMS {
+        let verb = |rest: &&str| VERB_RESTS.iter().any(|r| rest.starts_with(r)) || ["े", "ी"].contains(rest);
+        if let Some(rest) = current.strip_prefix(read).filter(verb).filter(|r| read != "हस" || !r.starts_with('ि')) {
+            return Some(format!("{written}{rest}"));
+        }
+    }
+    let plain = current.replace('ँ', "");
+    fallback::ending_forms().chain(NASAL_JOINS).find_map(|ending| {
+        let stem = plain.strip_suffix(ending).filter(|s| s.chars().count() >= 3)?;
+        let word = fallback::nasalised(key, stem)?;
+        let whole = format!("{word}{ending}");
+        // Never at the cost of a nasal that is already there (पाँचौँमा).
+        let marks = |w: &str| w.matches('ँ').count();
+        (marks(&whole) > marks(current) && d.frequency(&word) >= 20 && d.frequency(&word) >= 5 * d.frequency(stem)).then_some(whole)
+    })
+}
+/// Words NepType writes with the dot, as most people do, where the formal rule has ँ.
+const EVERYDAY_DOTS: [&str; 3] = ["तपाईं", "काठमाडौं", "काठमाण्डौं"];
+/// `current` with the nasal mark Nepali writes, when it has the wrong one or has it in the
+/// wrong place. A native word's nasal vowel takes चन्द्रविन्दु, also above a vowel sign (एघारौँ,
+/// सधैँ, पहेँलो), where Hindi changes to the dot; शिरविन्दु belongs to words from Sanskrit,
+/// mostly before य र ल व श ष स ह (सांस्कृतिक, संसार). The old word lists mix the two, so the
+/// count of each spelling in Nepali text decides, leaning to ँ where the rule asks for it.
+fn nasal_mark(key: &str, current: &str, options: &[String]) -> Option<String> {
+    let d = Dictionaries::shared();
+    let least = fallback::WEIGHTS.min_count;
+    let count = |w: &str| d.frequency(w).max(fallback::stem_count(w));
+    if EVERYDAY_DOTS.iter().any(|w| current.starts_with(w)) {
+        return None;
+    }
+    // A final n typed for a nasal ाँ: jahan is जहाँ and nayan नयाँ, not जहान and नयन.
+    if let Some(stem) = current.strip_suffix('न').filter(|_| key.ends_with("an")) {
+        let word = format!("{}ाँ", stem.trim_end_matches('ा'));
+        return (d.frequency(&word) >= 20 * d.frequency(current).max(least)).then_some(word);
+    }
+    // स्वयं and एवं are written with the dot far more than with म्.
+    if let Some(stem) = current.strip_suffix("म्").filter(|_| key.ends_with('m')) {
+        let word = [format!("{stem}ँ"), format!("{stem}ं")].into_iter().max_by_key(|w| d.frequency(w))?;
+        return (d.frequency(&word) >= 2 * d.frequency(current).max(least)).then_some(word);
+    }
+    let (dot, moon) = (current.contains('ं'), current.contains('ँ'));
+    if dot == moon {
+        return None;
+    }
+    let seen = count(current);
+    let chars: Vec<char> = current.chars().collect();
+    let at = chars.iter().position(|c| matches!(c, 'ं' | 'ँ'))?;
+    let vowel = at.checked_sub(1).map(|i| chars[i]).filter(|c| ('ा'..='ौ').contains(c) || ('आ'..='औ').contains(c));
+    let rest: String = chars[at + 1..].iter().collect();
+    let last = vowel.is_some() && (rest.is_empty() || fallback::is_ending(&rest));
+    let above = matches!(vowel, Some('े' | 'ै' | 'ो' | 'ौ' | 'ए' | 'ऐ' | 'ओ' | 'औ'));
+    let swapped = if dot { current.replace('ं', "ँ") } else { current.replace('ँ', "ं") };
+    let other = count(&swapped);
+    let enough = match (dot, last, above) {
+        (true, true, _) => 5 * other >= seen,
+        (true, false, true) => 2 * other >= seen,
+        // ँ above a vowel sign is native (बेँसीमा), so only a word far more common with ं loses it.
+        (false, false, true) => other >= 20 * seen.max(1),
+        (false, true, _) => false,
+        _ => other >= 2 * seen,
+    };
+    // A rare first-person form (सुनें) follows the rule without a count of its own, and no
+    // native word ends in ौं.
+    if (other >= least && enough) || (dot && last && above && (seen < least || current.ends_with("ौं"))) {
+        return Some(swapped);
+    }
+    // A generated spelling Nepali text never uses (अँफुसँगै, अँध्याँरो) gives way to the known word
+    // with the same letters (आफूसँगै, अँध्यारो). A mark at the end is a verb's person (खाएँ,
+    // गइनँ), so it stays.
+    if seen > 0 || last || rest.is_empty() {
+        return None;
+    }
+    let letters = shape(&current.replace('ं', ""));
+    options
+        .iter()
+        .take(5)
+        .filter(|o| o.contains(['ँ', 'ं']) && shape(&o.replace('ं', "")) == letters && count(o) >= least)
+        .max_by_key(|o| count(o))
+        .cloned()
+}
+/// The more common word `better_first` prefers, before its nasal mark is checked.
+fn more_usual(key: &str, current: &str, options: &[String]) -> Option<String> {
     let d = Dictionaries::shared();
     // A reviewed entry's first spelling always stays first, and two letters without a vowel
     // are an abbreviation or initials (Dr), not a word.
@@ -1351,7 +1565,8 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
     if let Some(noun) = current.strip_suffix('ै').filter(|_| key.ends_with("ai")).and_then(|stem| noun_in_ai(stem, d.frequency(current))) {
         return Some(noun);
     }
-    more_common(key, current, options)
+    dya_typed_dhya(key, current)
+        .or_else(|| more_common(key, current, options))
         .or_else(|| misplaced_nasal(key, current))
         .or_else(|| respelled(key, current))
         .or_else(|| vocalic_r(key, current))
@@ -1386,6 +1601,42 @@ fn misplaced_nasal(key: &str, current: &str) -> Option<String> {
     .then_some(word)
 }
 /// Every copy of `key` with one `from` replaced by `to`.
+/// द्य typed with an h, as it is often said: vidhyalay is विद्यालय and vidhyarthi is विद्यार्थी,
+/// as udhyog is उद्योग (issue 328). Only when Nepali text never uses the ध्य reading, or uses
+/// the द्य word far more: madhya, dhyan and adhyaksha keep their ध्य.
+fn dya_typed_dhya(key: &str, current: &str) -> Option<String> {
+    if !key.contains("dhy") || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let d = Dictionaries::shared();
+    let floor = fallback::WEIGHTS.min_count.max(10 * d.frequency(current));
+    let mut keys = each_replaced(key, "dhy", "dy");
+    keys.push(key.replace("dhy", "dy"));
+    keys.into_iter()
+        .filter_map(|k| candidates(&k).into_iter().find(|c| native(c)))
+        .filter(|w| w != current && w.contains("द्य") && d.frequency(w) >= floor)
+        .max_by_key(|w| d.frequency(w))
+}
+/// A word with the letters Roman typing cannot tell apart made the same: ब and व, त and ट,
+/// द and ड, न and ण, and the three sibilants. Vowel length is left alone: Nepali text is not
+/// consistent enough about it to overrule a reading (आइमाईको, not आइमाइको).
+fn same_typed_letters(a: &str, b: &str) -> bool {
+    let plain = |w: &str| -> String {
+        w.chars()
+            .map(|c| match c {
+                'व' => 'ब',
+                'ट' => 'त',
+                'ठ' => 'थ',
+                'ड' => 'द',
+                'ढ' => 'ध',
+                'ण' => 'न',
+                'श' | 'ष' => 'स',
+                other => other,
+            })
+            .collect()
+    };
+    plain(a) == plain(b)
+}
 fn each_replaced(key: &str, from: &str, to: &str) -> Vec<String> {
     key.match_indices(from).map(|(i, _)| format!("{}{to}{}", &key[..i], &key[i + from.len()..])).collect()
 }
@@ -1722,7 +1973,12 @@ fn inner_viramas(word: &str) -> usize {
 }
 fn more_common(key: &str, current: &str, options: &[String]) -> Option<String> {
     let d = Dictionaries::shared();
-    let floor = 5 * d.frequency(current).max(fallback::WEIGHTS.min_count);
+    // A first reading Nepali text never uses gives way to any trusted word that differs only
+    // in letters Roman typing cannot tell apart (bidambana is विडम्बना, issue 344). Any other
+    // word must be five times as common.
+    let seen = d.frequency(current);
+    let floor = 5 * seen.max(fallback::WEIGHTS.min_count);
+    let enough = |o: &str| d.frequency(o) >= floor || (seen == 0 && d.frequency(o) >= fallback::WEIGHTS.min_count && same_typed_letters(o, current));
     let target = shape(current);
     let typed_long = ["ii", "ee", "uu", "oo"].iter().any(|v| key.contains(v));
     let doubled = key.as_bytes().windows(2).any(|p| p[0] == p[1] && !b"aeiou".contains(&p[0]));
@@ -1732,7 +1988,7 @@ fn more_common(key: &str, current: &str, options: &[String]) -> Option<String> {
     options
         .iter()
         .take(5)
-        .filter(|o| native(o) && o.as_str() != current && d.frequency(o) >= floor)
+        .filter(|o| native(o) && o.as_str() != current && enough(o))
         .filter(|o| shape(o) == target && everyday(o) != current)
         // A final a typed out keeps its ा (jata is जता, not जात), and a typed cluster keeps
         // its half letter (bajna is बज्न, not वजन).
@@ -2151,6 +2407,28 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 set(&mut choices[i], value);
             }
         }
+        // "ta" is तँ (the low-respect you) when it opens a clause and the sentence confirms it:
+        // a verb ending in स् (ta kaha xas is तँ कहाँ छस्) or a postposition right after it
+        // (ta sanga). After another word it is the particle त (ma ta jadina), and it stays त
+        // when nothing confirms the pronoun (ta k garne).
+        for i in 0..words.len() {
+            if lower[i] != "ta" || words[i].literal {
+                continue;
+            }
+            let breaks = |j: usize, marks: &[u16]| text[words[j].end..words[j + 1].start].iter().any(|u| marks.contains(u));
+            let opens = i == 0 || breaks(i - 1, &[46, 63, 33, 10, 44, 0x964]) || before(i).is_some_and(|w| YOU_OPENERS.contains(&w));
+            let marked = after(i).is_some_and(|w| YOU_POSTPOSITIONS.contains(&w));
+            let verb = || {
+                (i + 1..words.len()).take_while(|j| !breaks(j - 1, &[46, 63, 33, 10, 0x964])).any(|j| {
+                    let w = choices[j].preferred.as_str();
+                    // गर्नुस् is said to तपाईं, and आओस् of someone else; होस् is also तँ होस्.
+                    !words[j].literal && w.chars().count() >= 2 && w.ends_with("स्") && !w.ends_with("नुस्") && (w == "होस्" || !(w.ends_with("ोस्") || w.ends_with("ओस्")))
+                })
+            };
+            if opens && (marked || verb()) {
+                set(&mut choices[i], "तँ");
+            }
+        }
         // "pani" is पनि (also) unless a neighbour says it means water.
         for i in 0..words.len() {
             if lower[i] == "pani" && !words[i].literal {
@@ -2371,6 +2649,10 @@ fn ends_like_verb(written: &str) -> bool {
 }
 /// Words that join two clauses: a verb before one ends its clause.
 const CLAUSE_JOINERS: [&str; 10] = ["ra", "ani", "tara", "ki", "ta", "tyasaile", "kinaki", "kinabhane", "tesaile", "tyaspachhi"];
+/// Words "ta" can follow and still open a clause as तँ: calls and joiners.
+const YOU_OPENERS: [&str; 9] = ["oi", "oe", "oye", "ae", "e", "ra", "ani", "tara", "ki"];
+/// Postpositions that follow तँ but never the particle त.
+const YOU_POSTPOSITIONS: [&str; 6] = ["lai", "sanga", "sang", "sita", "bhanda", "jasto"];
 /// Postpositions typed as separate words.
 const POSTPOSITIONS: [&str; 16] =
     ["lai", "sanga", "sang", "sangai", "sita", "ko", "ka", "ki", "bata", "tira", "dekhi", "bare", "barema", "samma", "bhanda", "jasto"];
@@ -3137,6 +3419,11 @@ pub struct Session {
     /// The Nepali word that was taken up again, and the Roman it continued from.
     #[serde(default)]
     pub original: Option<(String, String)>,
+    /// The learned word that comes first for a Roman spelling (`learning::Table::preferences`).
+    /// Not part of the stored state: the `session` query brings it with every call, so a copy
+    /// of an older session never brings older words back.
+    #[serde(skip)]
+    pub learned: HashMap<String, String>,
 }
 /// Whether 0–9 keys type Nepali digits before the person picks a setting:
 /// on in All Nepali. Nepali + EN and English always type 0–9, whatever the setting.
@@ -3301,6 +3588,7 @@ impl Session {
         };
         let mut alternatives = contextual_candidates(&choice, self.mode);
         self.keep_original(&word, &mut alternatives);
+        self.order_learned(&word, &mut alternatives);
         let mut out = Vec::new();
         // A Nepali short form keeps its full stop and comes first (da. is डा.). What follows is
         // not typed yet, so nam. stays the everyday word नाम। with नं. as the next choice.
@@ -3335,6 +3623,23 @@ impl Session {
         }
         out.push(self.roman.clone());
         unique(out)
+    }
+    /// Replaces the learned words. Entries outside the limits are dropped.
+    pub fn set_learned(&mut self, values: HashMap<String, String>) {
+        self.learned = crate::learning::checked(values);
+    }
+    /// Puts the learned word for `word`, the letters being typed, first among its
+    /// alternatives. A word taken up again from the text keeps its own spelling first.
+    fn order_learned(&self, word: &str, values: &mut Vec<String>) {
+        if self.original.is_some() {
+            return;
+        }
+        if let Some(learned) = saved_spelling(&self.learned, word) {
+            if let Some(index) = values.iter().position(|value| value == learned) {
+                let value = values.remove(index);
+                values.insert(0, value);
+            }
+        }
     }
     pub fn marked(&self) -> String {
         self.marked_from(&self.candidates())

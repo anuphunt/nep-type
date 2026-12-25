@@ -35,4 +35,10 @@ mkdir -p "$project/../../evidence/nepali-digits"
 cp "$container/tmp/neptype-nepali-digits-all-nepali.png" "$project/../../evidence/nepali-digits/iphone-all-nepali-digits.png"
 cp "$container/tmp/neptype-nepali-digits-settings.png" "$project/../../evidence/nepali-digits/iphone-settings-digits.png"
 cp "$container/tmp/neptype-nepali-digits-nepali-en.png" "$project/../../evidence/nepali-digits/iphone-nepali-en-digits.png"
+for variant in settings-320 settings-430; do
+  cp "$container/tmp/neptype-nepali-digits-$variant.png" "$project/../../evidence/nepali-digits/iphone-$variant-digits.png"
+done
+for variant in nepali-en-320 nepali-en-430 all-nepali; do
+  cp "$container/tmp/neptype-held-digit-$variant.png" "$project/../../evidence/nepali-digits/iphone-held-digit-$variant.png"
+done
 python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); sys.exit(0 if r["passed"] else 1)' "$result"

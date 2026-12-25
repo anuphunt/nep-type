@@ -5,14 +5,12 @@
 //! letter-key frames; this module returns ranked words and makes every language decision.
 use crate::english;
 use serde_json::{json, Value};
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::collections::HashSet;
+use std::sync::OnceLock;
 
 const SAMPLES: usize = 32;
 const MAX_RESULTS: usize = 10;
 const MAX_POINTS: usize = 4096;
-const MAX_LAYOUTS: usize = 4;
 const NEAR_KEYS: usize = 3;
 const LN_10: f64 = std::f64::consts::LN_10;
 
@@ -23,12 +21,14 @@ struct LexEntry {
     score: f64,
 }
 
-/// The English word list, with multi-word phrases and shorthand entries removed and
-/// duplicate normalized spellings collapsed to the likeliest form.
+/// The English word list, with multi-word phrases and shorthand entries removed.
+/// Every distinct spelling is kept, including forms sharing a normalized key
+/// (`it's` alongside `its`, `we'll` alongside `well`).
 fn lexicon() -> &'static [LexEntry] {
     static LEXICON: OnceLock<Vec<LexEntry>> = OnceLock::new();
     LEXICON.get_or_init(|| {
         let mut entries: Vec<LexEntry> = Vec::new();
+        let mut seen_forms: HashSet<&'static str> = HashSet::new();
         for line in english::WORDS.lines() {
             if line.starts_with('#') || line.is_empty() {
                 continue;
@@ -49,10 +49,7 @@ fn lexicon() -> &'static [LexEntry] {
                 continue;
             }
             let Ok(score) = score.parse::<f64>() else { continue };
-            if entries.last().is_some_and(|last| last.key == key) {
-                if score > entries.last().unwrap().score {
-                    *entries.last_mut().unwrap() = LexEntry { key, form, score };
-                }
+            if !seen_forms.insert(form) {
                 continue;
             }
             entries.push(LexEntry { key, form, score });
@@ -74,34 +71,18 @@ struct IndexEntry {
 }
 
 struct LayoutIndex {
-    fingerprint: u64,
     entries: Vec<IndexEntry>,
     /// Words grouped by first key and last key (`first * 26 + last`).
     buckets: Vec<Vec<u32>>,
 }
 
-fn layouts() -> &'static Mutex<Vec<Arc<LayoutIndex>>> {
-    static LAYOUTS: OnceLock<Mutex<Vec<Arc<LayoutIndex>>>> = OnceLock::new();
-    LAYOUTS.get_or_init(|| Mutex::new(Vec::new()))
+/// One shared, layout-independent word index built once per process.
+fn layout_index() -> &'static LayoutIndex {
+    static INDEX: OnceLock<LayoutIndex> = OnceLock::new();
+    INDEX.get_or_init(build_layout)
 }
 
-fn quantized(v: f64) -> i64 {
-    (v * 16.0).round() as i64
-}
-
-fn layout_fingerprint(keys: &[KeyGeom; 26], kw: f64) -> u64 {
-    let mut h = DefaultHasher::new();
-    quantized(kw).hash(&mut h);
-    for key in keys {
-        quantized(key.center[0]).hash(&mut h);
-        quantized(key.center[1]).hash(&mut h);
-        quantized(key.width).hash(&mut h);
-        quantized(key.height).hash(&mut h);
-    }
-    h.finish()
-}
-
-fn build_layout(fingerprint: u64) -> LayoutIndex {
+fn build_layout() -> LayoutIndex {
     let lex = lexicon();
     let mut entries = Vec::with_capacity(lex.len());
     let mut buckets = vec![Vec::new(); 26 * 26];
@@ -132,21 +113,7 @@ fn build_layout(fingerprint: u64) -> LayoutIndex {
         entries.push(IndexEntry { lex: index as u32, double });
         buckets[first as usize * 26 + last as usize].push(i);
     }
-    LayoutIndex { fingerprint, entries, buckets }
-}
-
-fn layout_for(keys: &[KeyGeom; 26], kw: f64) -> Arc<LayoutIndex> {
-    let fingerprint = layout_fingerprint(keys, kw);
-    let mut cache = layouts().lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(index) = cache.iter().position(|layout| layout.fingerprint == fingerprint) {
-        return Arc::clone(&cache[index]);
-    }
-    if cache.len() == MAX_LAYOUTS {
-        cache.remove(0);
-    }
-    let layout = Arc::new(build_layout(fingerprint));
-    cache.push(Arc::clone(&layout));
-    layout
+    LayoutIndex { entries, buckets }
 }
 
 fn parse_float(value: &Value) -> Option<f64> {
@@ -385,13 +352,13 @@ fn parse_case(request: &Value) -> english::Case {
 }
 
 
-/// Build or reuse the layout index before the first swipe so the first decode stays quick.
+/// Build the shared word index before the first swipe so the first decode stays quick.
 pub fn warm(request: &Value) -> Value {
-    let Some((keys, kw)) = parse_layout(request) else { return json!({"ready": false}) };
+    let Some((_keys, kw)) = parse_layout(request) else { return json!({"ready": false}) };
     if kw <= 0.0 {
         return json!({"ready": false});
     }
-    let layout = layout_for(&keys, kw);
+    let layout = layout_index();
     json!({"ready": true, "words": layout.entries.len()})
 }
 
@@ -419,7 +386,7 @@ pub fn decode(request: &Value) -> Value {
     }
     let start_keys = nearest_keys(points[0], &centers, NEAR_KEYS);
     let end_keys = nearest_keys(*points.last().unwrap(), &centers, NEAR_KEYS);
-    let layout = layout_for(&keys, kw);
+    let layout = layout_index();
     let mut candidates: Vec<u32> = Vec::new();
     for &start in &start_keys {
         for &end in &end_keys {
@@ -533,6 +500,21 @@ mod tests {
         assert!(too.iter().take(3).any(|v| v == "too"), "{too:?}");
         let dont = swipe("dont", "lower");
         assert!(dont.iter().take(3).any(|v| v == "don't"), "{dont:?}");
+    }
+
+    #[test]
+    fn shared_key_forms_remain_candidates() {
+        for (path, plain, contraction) in [
+            ("its", "its", "it's"),
+            ("well", "well", "we'll"),
+            ("were", "were", "we're"),
+            ("hell", "hell", "he'll"),
+            ("shell", "shell", "she'll"),
+        ] {
+            let found = swipe(path, "lower");
+            assert!(found.iter().take(10).any(|v| v == plain), "{path} plain: {found:?}");
+            assert!(found.iter().take(10).any(|v| v == contraction), "{path} contraction: {found:?}");
+        }
     }
 
     #[test]

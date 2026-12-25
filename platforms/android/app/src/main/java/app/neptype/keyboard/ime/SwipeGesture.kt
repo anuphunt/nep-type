@@ -91,9 +91,15 @@ class SwipeGesture {
 
 /** Pure swipe eligibility, case and result rules shared by the keyboard and JVM tests. */
 object SwipeRules {
+    private const val OPENING = "([{<\"'“‘«「『（《〈"
+
     fun canStart(settingOn: Boolean, literal: Boolean, lettersPage: Boolean, english: Boolean,
-                 composing: Boolean, selection: Boolean): Boolean =
-        settingOn && !literal && lettersPage && english && !composing && !selection
+                 composing: Boolean, selection: Boolean, suggestions: Boolean): Boolean =
+        settingOn && !literal && lettersPage && english && !composing && !selection && suggestions
+
+    /** One leading space is needed before a swiped word after non-whitespace text, except opening brackets/quotes. */
+    fun needsLeadingSpace(previous: Char?): Boolean =
+        previous != null && !previous.isWhitespace() && previous !in OPENING
 
     fun letterCase(shiftLocked: Boolean, shiftOn: Boolean, hasTypedComposition: Boolean, uppercase: Boolean): String = when {
         shiftLocked -> "upper"
@@ -104,8 +110,8 @@ object SwipeRules {
 
     /** Why a decoded result must be dropped, or null when it may apply. */
     fun dropReason(requestStale: Boolean, literal: Boolean, composing: Boolean, selection: Boolean,
-                   lettersPage: Boolean, english: Boolean, settingOn: Boolean, generationChanged: Boolean,
-                   compositionChanged: Boolean, compositionOwnerInvalid: Boolean): String? = when {
+                   lettersPage: Boolean, english: Boolean, settingOn: Boolean, suggestions: Boolean,
+                   generationChanged: Boolean, compositionChanged: Boolean, compositionOwnerInvalid: Boolean): String? = when {
         requestStale -> "request"
         literal -> "literal"
         composing -> "composing"
@@ -113,6 +119,7 @@ object SwipeRules {
         !lettersPage -> "page"
         !english -> "language"
         !settingOn -> "setting"
+        !suggestions -> "suggestions"
         generationChanged -> "generation"
         compositionChanged -> "composition"
         compositionOwnerInvalid -> "composition-owner"

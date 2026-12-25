@@ -81,6 +81,41 @@ object EnglishAutocorrect {
         .filter { it.isNotEmpty() }
         .distinct()
 
+    /**
+     * English suggestions the Nepali + EN bar offers for the word being typed: the ones the
+     * engine names for exactly this word, never beside a correction, and never a choice the
+     * bar lists already.
+     */
+    fun nepaliEnglishOffers(lookup: EnglishWord?, roman: String, listed: Collection<String>): List<String> {
+        if (lookup == null || lookup.correction != null || lookup.word != roman) return emptyList()
+        return lookup.nepaliEnglish.filter { it.isNotEmpty() && it != roman && it !in listed }.distinct()
+    }
+
+    /**
+     * Nepali choices after the first Nepali + EN page with an English suggestion: the completion
+     * that suggestion took the place of, then the other spellings. Never an English suggestion.
+     */
+    fun nepaliEnglishRemainder(alternatives: List<String>, completions: List<String>): List<String> =
+        (completions.take(1) + alternatives.drop(1)).filter { it.isNotEmpty() }.distinct()
+
+    /**
+     * Nepali + EN page with an English suggestion, before centring: typed Roman | first Nepali
+     * spelling | best English suggestion; later pages are the typed word and two Nepali choices.
+     */
+    fun nepaliEnglishPage(
+        roman: String,
+        alternatives: List<String>,
+        completions: List<String>,
+        offers: List<String>,
+        page: Int,
+    ): List<String> {
+        if (page <= 0) return listOf(roman) + alternatives.take(1) + offers.take(1)
+        return listOf(roman) + nepaliEnglishRemainder(alternatives, completions).drop((page - 1) * 2).take(2)
+    }
+
+    fun nepaliEnglishPageCount(alternatives: List<String>, completions: List<String>): Int =
+        1 + (nepaliEnglishRemainder(alternatives, completions).size + 1) / 2
+
     fun matchesOwnedWord(active: String, word: String): Boolean {
         if (active == word) return true
         if (!active.endsWith(word)) return false
@@ -307,6 +342,63 @@ object RestoreChip {
     }
 }
 
+/**
+ * One bounded read of the editor around the caret. [before] is the text before the
+ * selection/caret and [after] is the text after it, each capped at the requested limit.
+ * Reused across the bar's lookups and across an editor's echo of our own edit.
+ */
+data class HostSnapshot(
+    val before: String,
+    val after: String,
+    val maxBefore: Int,
+    val maxAfter: Int,
+    val hasSelection: Boolean,
+    val absoluteSelectionStart: Int? = null,
+    val absoluteSelectionEnd: Int? = null,
+) {
+    /** True when this snapshot has enough text to answer a read of [count] characters. */
+    fun servesBefore(count: Int): Boolean = maxBefore >= count || before.length < maxBefore
+    fun servesAfter(count: Int): Boolean = maxAfter >= count || after.length < maxAfter
+    fun serves(beforeCount: Int, afterCount: Int): Boolean =
+        servesBefore(beforeCount) && servesAfter(afterCount)
+
+    fun beforeSuffix(count: Int): String =
+        if (count >= before.length) before else before.takeLast(count)
+    fun afterPrefix(count: Int): String =
+        if (count >= after.length) after else after.take(count)
+    fun matchesSelection(start: Int, end: Int): Boolean =
+        absoluteSelectionStart == start && absoluteSelectionEnd == end
+}
+
+/** Decides whether a selection report from the editor is only the echo of our own edit. */
+object HostEcho {
+    /**
+     * True when the report shows exactly what our edit left: it came soon after the edit,
+     * the caret is where [snapshot] was read, and the composing span is our word
+     * ([composingLength] characters, with [tail] of them after the caret). With no word of
+     * ours there must be no composing span. A snapshot without absolute positions (older
+     * Android, or an editor that does not give them) is never confirmed.
+     */
+    fun confirms(
+        snapshot: HostSnapshot?,
+        withinGrace: Boolean,
+        selStart: Int,
+        selEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+        composingLength: Int,
+        tail: Int = 0,
+    ): Boolean {
+        if (snapshot == null || !withinGrace || !snapshot.matchesSelection(selStart, selEnd)) return false
+        if (composingLength <= 0) return candidatesStart < 0 || candidatesStart == candidatesEnd
+        return candidatesStart >= 0 && selStart == selEnd && selEnd == candidatesEnd - tail &&
+            candidatesEnd - candidatesStart == composingLength
+    }
+
+    /** The bar was already drawn for our edit; draw again only if the report changed something. */
+    fun skipsBarUpdate(ownEcho: Boolean, stateChanged: Boolean): Boolean = ownEcho && !stateChanged
+}
+
 /** Host context assembled with the keyboard's own uncommitted word included exactly once. */
 data class LookupContext(
     val hostBefore: String,
@@ -321,6 +413,34 @@ object OwnedWordContext {
     /** Generous current-line cap requested from the editor. */
     const val LINE_CAP = 4096
     const val AFTER_CAP = 64
+    /** English mode only looks at the word at the caret; the full line is not needed every key. */
+    const val ENGLISH_BEFORE_CAP = 128
+    const val ENGLISH_AFTER_CAP = 1
+
+    data class ReadLimits(val before: Int, val after: Int)
+
+    /**
+     * How much surrounding text an English lookup needs. Once line parity is known, the
+     * engine uses the tracked line state instead of re-scanning the whole line, so only the
+     * current word and a little context are read. Without a known line start, read the full
+     * line so code/backtick parity is seeded exactly as before.
+     */
+    fun readLimits(language: TypingLanguage, lineStartKnown: Boolean, ownedLength: Int = 0): ReadLimits {
+        if (language == TypingLanguage.ENGLISH) {
+            val before = if (lineStartKnown)
+                maxOf(ENGLISH_BEFORE_CAP, minOf(LINE_CAP, ownedLength + 1))
+            else LINE_CAP
+            return ReadLimits(before, ENGLISH_AFTER_CAP)
+        }
+        return ReadLimits(LINE_CAP, AFTER_CAP)
+    }
+
+    /**
+     * A truncated English window with no whitespace is one long token (link, code, path):
+     * read the full line once so its literal prefix is still seen.
+     */
+    fun needsWiderEnglishRead(before: String, limits: ReadLimits): Boolean =
+        limits.before < LINE_CAP && before.length >= limits.before && before.none { it.isWhitespace() }
 
     fun clippedBefore(hostBefore: String, cap: Int = LINE_CAP): Boolean =
         hostBefore.length >= cap && hostBefore.none { it == '\n' || it == '\r' }

@@ -306,6 +306,24 @@ fn an_offers_chandrabindu() {
 }
 
 #[test]
+fn nasal_interjections_come_early() {
+    let typed = |roman: &str, mode| core::Session { roman: roman.into(), mode, ..Default::default() }.candidates();
+    for mode in [0, 2] {
+        assert_eq!(typed("aan", mode)[..3], ["अँ", "आँ", "आन"], "{mode}");
+    }
+    assert_eq!(typed("an", 2)[0], "अँ");
+    assert_eq!(typed("an", 0)[..2], ["an", "अँ"]);
+    // हँ is the choice after हान (from हान्नु), which stays the first Nepali word.
+    for word in ["han", "haan"] {
+        assert_eq!(typed(word, 2)[..2], ["हान", "हँ"], "{word}");
+        assert!(typed(word, 0)[..3].iter().any(|c| c == "हँ"), "{word}: {:?}", typed(word, 0));
+        assert!(typed(word, 2).iter().any(|c| c == "हाँ"), "{word}");
+    }
+    let text = |s: &str| core::render(s, 0, &Default::default()).text;
+    assert_eq!(text("this is an apple"), "this is an apple");
+}
+
+#[test]
 fn final_ey_offers_the_e_reading() {
     // Issue 312.
     first(&[("daley", "दले"), ("dale", "दले"), ("tyasley", "त्यसले"), ("usley", "उसले"), ("hamiley", "हामीले")]);
@@ -377,4 +395,221 @@ fn chat_che_is_still_chha() {
         assert_eq!(text("khana pache"), "खाना पछि");
         assert_eq!(text("paisa chaine"), "पैसा छैन");
     }
+}
+
+#[test]
+fn udhyog_uses_the_unaspirated_conjunct() {
+    // Issue 328: the everyday noun is उद्योग, not उध्योग.
+    first(&[("Udhyog", "उद्योग"), ("udhyog", "उद्योग"), ("udhyoga", "उद्योग"), ("udyog", "उद्योग"), ("udhyogko", "उद्योगको"), ("udhyogma", "उद्योगमा")]);
+    for mode in [0, 2] {
+        let session = core::Session { roman: "Udhyog".into(), mode, ..Default::default() };
+        let candidates = session.candidates();
+        assert_eq!(candidates[0], "उद्योग", "{mode}: {candidates:?}");
+        assert!(candidates.iter().any(|c| c == "Udhyog"));
+    }
+}
+
+#[test]
+fn bidambana_prefers_the_trusted_spelling() {
+    // Issue 344: prefer the established spelling for this reported Roman input.
+    first(&[("bidambana", "विडम्बना"), ("vidambana", "विडम्बना"), ("bidambanako", "विडम्बनाको"), ("bidambanama", "विडम्बनामा")]);
+    for mode in [0, 2] {
+        let session = core::Session { roman: "bidambana".into(), mode, ..Default::default() };
+        let candidates = session.candidates();
+        assert_eq!(candidates[0], "विडम्बना", "{mode}: {candidates:?}");
+        assert!(candidates.iter().any(|c| c == "bidambana"));
+    }
+}
+
+#[test]
+fn the_nasal_mark_follows_nepali_spelling() {
+    first(&[
+        // A native word's nasal vowel takes चन्द्रविन्दु, also above a vowel sign.
+        ("egharaun", "एघारौँ"),
+        ("sataun", "सातौँ"),
+        ("aathaun", "आठौँ"),
+        ("lakhaun", "लाखौँ"),
+        ("pahenlo", "पहेँलो"),
+        ("bhainsi", "भैँसी"),
+        ("bagaincha", "बगैँचा"),
+        ("dasainko", "दसैँको"),
+        // शिरविन्दु in words from Sanskrit.
+        ("sanskritik", "सांस्कृतिक"),
+        ("sansar", "संसार"),
+        ("sanrakshan", "संरक्षण"),
+        ("singh", "सिंह"),
+        ("swayam", "स्वयं"),
+        ("ewam", "एवं"),
+        // Written with the dot by choice.
+        ("tapai", "तपाईं"),
+        ("tapaiko", "तपाईंको"),
+        ("kathmandu", "काठमाडौं"),
+    ]);
+}
+
+#[test]
+fn a_nasal_word_is_not_hidden_by_a_rare_one() {
+    first(&[
+        ("jahan", "जहाँ"),
+        ("uhan", "उहाँ"),
+        ("nayan", "नयाँ"),
+        ("akha", "आँखा"),
+        ("ankhama", "आँखामा"),
+        ("akada", "आँकडा"),
+        ("dant", "दाँत"),
+        ("bandar", "बाँदर"),
+        ("chandi", "चाँदी"),
+        ("bhando", "भाँडो"),
+        ("saap", "साँप"),
+        ("dasain", "दसैँ"),
+        ("andhyaro", "अँध्यारो"),
+        ("aphusangai", "आफूसँगै"),
+        ("bhui", "भुइँ"),
+        ("ladai", "लडाइँ"),
+    ]);
+    for (typed, kept) in [("jahan", "जहान"), ("nayan", "नयन"), ("chandi", "चण्डी"), ("ladai", "लडाई"), ("saap", "साप")] {
+        let all = core::candidates(typed);
+        assert!(all[..4].iter().any(|c| c == kept), "{typed} keeps {kept}: {all:?}");
+    }
+    // Words with न or without a mark keep it.
+    first(&[("bayan", "बयान"), ("khaye", "खाएँ"), ("bhanda", "भन्दा"), ("sathi", "साथी")]);
+}
+
+#[test]
+fn a_nasal_left_out_is_restored_from_the_stem() {
+    first(&[
+        // Verbs in -आउनु, the passive, and stems in a plain consonant.
+        ("pathauchhin", "पठाउँछिन्"),
+        ("pauthyo", "पाउँथ्यो"),
+        ("kamaucha", "कमाउँछ"),
+        ("bhanida", "भनिँदा"),
+        ("chahada", "चाहँदा"),
+        // Verbs with a nasal of their own.
+        ("hasnu", "हाँस्नु"),
+        ("hasaunu", "हँसाउनु"),
+        ("tasnu", "टाँस्नु"),
+        ("hidnu", "हिँड्नु"),
+        // The word before an ending.
+        ("thaudekhi", "ठाउँदेखि"),
+        ("gaubhari", "गाउँभरि"),
+        // First person, with x for छ too.
+        ("herau", "हेरौँ"),
+        ("garxaun", "गर्छौँ"),
+        ("hunchaun", "हुन्छौँ"),
+    ]);
+    // Other words that begin or end like these are left alone.
+    first(&[("hospital", "हस्पिटल"), ("hastalekhan", "हस्तलेखन"), ("hasilo", "हसिलो"), ("garchhau", "गर्छौ"), ("thie", "थिए"), ("bhanda", "भन्दा")]);
+    first(&[("sidaa", "सिदा"), ("asuka", "असुका"), ("bensima", "बेँसीमा"), ("chandikaa", "चण्डिका"), ("paanchaundekhi", "पाँचौँदेखि"), ("adkauchhaun", "अड्काउँछौँ")]);
+    // After -इ, दिन is the verb दिनु and takes no nasal.
+    first(&[("pathaidina", "पठाइदिन"), ("dekhaidina", "देखाइदिन"), ("lyaidina", "ल्याइदिन"), ("bandina", "बन्दिन")]);
+}
+
+#[test]
+fn dya_typed_with_an_h() {
+    // The pattern behind issue 328: द्य is often typed dhy, in far more words than उद्योग.
+    first(&[
+        ("vidhyalay", "विद्यालय"),
+        ("bidhyalay", "विद्यालय"),
+        ("mahavidhyalay", "महाविद्यालय"),
+        ("vishwavidhyalay", "विश्वविद्यालय"),
+        ("vidhyarthi", "विद्यार्थी"),
+        ("bidhyarthi", "विद्यार्थी"),
+        ("vidhyarthiharu", "विद्यार्थीहरू"),
+        ("vidhya", "विद्या"),
+        ("khadhya", "खाद्य"),
+        ("yadhyapi", "यद्यपि"),
+        ("udhyam", "उद्यम"),
+        ("udhyami", "उद्यमी"),
+        ("udhyan", "उद्यान"),
+        ("audhyogik", "औद्योगिक"),
+        ("gadhya", "गद्य"),
+        // Words that really have ध्य keep it.
+        ("madhya", "मध्य"),
+        ("dhyan", "ध्यान"),
+        ("adhyaksha", "अध्यक्ष"),
+        ("adhyayan", "अध्ययन"),
+        ("sandhya", "सन्ध्या"),
+        ("badhya", "बाध्य"),
+        ("sadhya", "साध्य"),
+        ("andhyaro", "अँध्यारो"),
+    ]);
+}
+
+#[test]
+fn a_known_word_goes_before_a_spelling_nepali_never_uses() {
+    // Issue 344: bidambana gave बिदम्बना, which is no word. A word the trusted list has goes
+    // first when it differs only in letters Roman typing cannot tell apart (ब/व, द/ड, स/ष).
+    first(&[
+        ("bidambana", "विडम्बना"),
+        ("vidambana", "विडम्बना"),
+        ("abasarbat", "अवसरबाट"),
+        ("adhikaridwara", "अधिकारीद्वारा"),
+        ("apabah", "अपवाह"),
+        ("atiyatharthabad", "अतियथार्थवाद"),
+        ("anustup", "अनुष्टुप"),
+        // Vowel length alone does not overrule a reading.
+        ("aimaiko", "आइमाईको"),
+        // A word that differs in more than that still needs to be far more common.
+        ("hasideu", "हसिदेऊ"),
+        ("slakka", "स्लक्क"),
+    ]);
+}
+
+#[test]
+fn everyday_exclamations() {
+    // Issues 342 and 345, with other exclamations Nepali Wikipedia rarely writes.
+    first(&[
+        ("hait", "हैट"),
+        ("chya", "छ्या"),
+        ("chhya", "छ्या"),
+        ("xya", "छ्या"),
+        ("dhat", "धत्"),
+        ("abui", "आबुई"),
+        ("aabui", "आबुई"),
+        ("ammai", "आम्मै"),
+        ("aiya", "ऐया"),
+        ("achha", "अच्छा"),
+        ("acha", "अच्छा"),
+        ("chhi", "छि"),
+        ("wah", "वाह"),
+        ("syabas", "स्याबास"),
+        ("shyabash", "स्याबास"),
+        ("hya", "ह्या"),
+    ]);
+    // हाइट (height) stays a choice.
+    assert!(core::candidates("hait").iter().any(|c| c == "हाइट"));
+    // Typed with a capital T for ट, in both modes (issue 345 came from All Nepali).
+    for mode in [0, 2] {
+        let session = core::Session { roman: "HaiT".into(), mode, ..Default::default() };
+        let candidates = session.candidates();
+        assert_eq!(candidates[0], "हैट", "{mode}: {candidates:?}");
+        assert!(candidates.iter().any(|c| c == "HaiT"));
+    }
+    // launa is first the verb form (लुगा लाउन); लौन comes right after it.
+    let launa = core::candidates("launa");
+    assert_eq!(&launa[..2], ["लाउन", "लौन"], "{launa:?}");
+}
+
+#[test]
+fn sthiti_typed_with_its_h_moved() {
+    // Issue 352: stithi is a common way to type sthiti. स्तिथि is not a word; स्थिति is.
+    let words = [("stithi", "स्थिति"), ("paristithi", "परिस्थिति"), ("stithima", "स्थितिमा"), ("paristithima", "परिस्थितिमा"), ("stithiko", "स्थितिको"), ("paristithile", "परिस्थितिले")];
+    first(&words);
+    // The spelling as typed stays a choice.
+    assert_eq!(core::candidates("stithi")[1], "स्तिथि");
+    assert_eq!(core::candidates("paristithi")[1], "परिस्तिथि");
+    for mode in [0, 2] {
+        for (typed, wanted) in words {
+            let session = core::Session { roman: typed.into(), mode, ..Default::default() };
+            let candidates = session.candidates();
+            assert_eq!(candidates[0], wanted, "{mode} {typed}: {candidates:?}");
+            assert!(candidates.iter().any(|c| c == typed), "{mode} {typed}: {candidates:?}");
+        }
+        assert_eq!(core::render("deshko stithi kasto cha", mode, &Default::default()).text, "देशको स्थिति कस्तो छ");
+        assert_eq!(core::render("ahileko paristithi kasto cha", mode, &Default::default()).text, "अहिलेको परिस्थिति कस्तो छ");
+    }
+    // The usual spelling is as before.
+    first(&[("sthiti", "स्थिति"), ("paristhiti", "परिस्थिति"), ("sthitima", "स्थितिमा"), ("paristhitima", "परिस्थितिमा"), ("sthitiko", "स्थितिको")]);
+    // तिथि and थिति are words of their own, one moved h apart.
+    first(&[("tithi", "तिथि"), ("thiti", "थिति")]);
 }

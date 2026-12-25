@@ -21,10 +21,22 @@ public struct InputSession: Sendable {
     /// True inside `code` opened in an earlier word, where everything stays as typed.
     public private(set) var inCode = false
     public init(engine: Transliterator = Transliterator()) { _ = engine }
+    /// The learned word that comes first for a Roman spelling (`LearnedChoices.preferences`),
+    /// for every session in this process. It goes to the engine with each change and is not
+    /// part of a session's own state, so a copy kept from before a pick orders by the words
+    /// learned since. Read on conversion threads, set on the main one.
+    public static var learned: [String:String] {
+        get { learnedLock.withLock { learnedWords } }
+        set { learnedLock.withLock { learnedWords = newValue } }
+    }
+    private static let learnedLock = NSLock()
+    nonisolated(unsafe) private static var learnedWords: [String:String] = [:]
+    /// Suggestions for the word as it is, by the words learned now. Call after `learned` changes.
+    public mutating func refreshLearned() { cycle(0) }
     public var isComposing: Bool { !roman.isEmpty }
     public var romanBeforeCaret: String { String(roman.dropLast(tail)) }
     private mutating func change(_ action: [String:Any]) -> [String:Any] {
-        let r=RustEngine.query(["op":"session","state":RustEngine.decode(payload),"actions":[action]]) as! [String:Any]
+        let r=RustEngine.query(["op":"session","state":RustEngine.decode(payload),"learned":Self.learned,"actions":[action]]) as! [String:Any]
         let state=r["state"] as! [String:Any]
         payload=RustEngine.encode(state)
         roman=state["roman"] as! String

@@ -62,13 +62,14 @@ class SwipeGestureTest {
 
     @Test
     fun eligibilityRequiresSwipeEnglishLettersNoCompositionOrSelection() {
-        assertTrue(SwipeRules.canStart(true, false, true, true, false, false))
-        assertFalse(SwipeRules.canStart(false, false, true, true, false, false))
-        assertFalse(SwipeRules.canStart(true, true, true, true, false, false))
-        assertFalse(SwipeRules.canStart(true, false, false, true, false, false))
-        assertFalse(SwipeRules.canStart(true, false, true, false, false, false))
-        assertFalse(SwipeRules.canStart(true, false, true, true, true, false))
-        assertFalse(SwipeRules.canStart(true, false, true, true, false, true))
+        assertTrue(SwipeRules.canStart(true, false, true, true, false, false, true))
+        assertFalse(SwipeRules.canStart(false, false, true, true, false, false, true))
+        assertFalse(SwipeRules.canStart(true, true, true, true, false, false, true))
+        assertFalse(SwipeRules.canStart(true, false, false, true, false, false, true))
+        assertFalse(SwipeRules.canStart(true, false, true, false, false, false, true))
+        assertFalse(SwipeRules.canStart(true, false, true, true, true, false, true))
+        assertFalse(SwipeRules.canStart(true, false, true, true, false, true, true))
+        assertFalse(SwipeRules.canStart(true, false, true, true, false, false, false))
     }
 
     @Test
@@ -82,17 +83,29 @@ class SwipeGestureTest {
 
     @Test
     fun resultDropOrderCoversEveryGuard() {
-        assertNull(SwipeRules.dropReason(false, false, false, false, true, true, true, false, false, false))
-        assertEquals("request", SwipeRules.dropReason(true, true, true, true, false, false, false, true, true, true))
-        assertEquals("literal", SwipeRules.dropReason(false, true, false, false, true, true, true, false, false, false))
-        assertEquals("composing", SwipeRules.dropReason(false, false, true, false, true, true, true, false, false, false))
-        assertEquals("selection", SwipeRules.dropReason(false, false, false, true, true, true, true, false, false, false))
-        assertEquals("page", SwipeRules.dropReason(false, false, false, false, false, true, true, false, false, false))
-        assertEquals("language", SwipeRules.dropReason(false, false, false, false, true, false, true, false, false, false))
-        assertEquals("setting", SwipeRules.dropReason(false, false, false, false, true, true, false, false, false, false))
-        assertEquals("generation", SwipeRules.dropReason(false, false, false, false, true, true, true, true, false, false))
-        assertEquals("composition", SwipeRules.dropReason(false, false, false, false, true, true, true, false, true, false))
-        assertEquals("composition-owner", SwipeRules.dropReason(false, false, false, false, true, true, true, false, false, true))
+        assertNull(SwipeRules.dropReason(false, false, false, false, true, true, true, true, false, false, false))
+        assertEquals("request", SwipeRules.dropReason(true, true, true, true, false, false, false, false, true, true, true))
+        assertEquals("literal", SwipeRules.dropReason(false, true, false, false, true, true, true, true, false, false, false))
+        assertEquals("composing", SwipeRules.dropReason(false, false, true, false, true, true, true, true, false, false, false))
+        assertEquals("selection", SwipeRules.dropReason(false, false, false, true, true, true, true, true, false, false, false))
+        assertEquals("page", SwipeRules.dropReason(false, false, false, false, false, true, true, true, false, false, false))
+        assertEquals("language", SwipeRules.dropReason(false, false, false, false, true, false, true, true, false, false, false))
+        assertEquals("setting", SwipeRules.dropReason(false, false, false, false, true, true, false, true, false, false, false))
+        assertEquals("suggestions", SwipeRules.dropReason(false, false, false, false, true, true, true, false, false, false, false))
+        assertEquals("generation", SwipeRules.dropReason(false, false, false, false, true, true, true, true, true, false, false))
+        assertEquals("composition", SwipeRules.dropReason(false, false, false, false, true, true, true, true, false, true, false))
+        assertEquals("composition-owner", SwipeRules.dropReason(false, false, false, false, true, true, true, true, false, false, true))
+    }
+
+    @Test
+    fun leadingSpaceSkipsWhitespaceAndOpeningDelimiters() {
+        assertTrue(SwipeRules.needsLeadingSpace('.'))
+        assertTrue(SwipeRules.needsLeadingSpace('I'))
+        assertTrue(SwipeRules.needsLeadingSpace('9'))
+        assertFalse(SwipeRules.needsLeadingSpace(null))
+        assertFalse(SwipeRules.needsLeadingSpace(' '))
+        assertFalse(SwipeRules.needsLeadingSpace('\n'))
+        for (ch in "([{<\"'“‘«") assertFalse(SwipeRules.needsLeadingSpace(ch))
     }
 
     @Test

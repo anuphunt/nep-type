@@ -121,3 +121,12 @@ fn choices_and_space_do_not_change() {
     assert_eq!(dispatch(&session).unwrap(), before);
     assert!(!choices.iter().any(|w| w == "नमस्ते"));
 }
+
+#[test]
+fn a_listed_misspelling_does_not_move_its_word_up() {
+    // Issue 352: stithi and paristithi are read as स्थिति and परिस्थिति without making those
+    // everyday words, so the completions are as they were before.
+    assert_eq!(completions("sthi", 0), ["स्थित", "स्थिति"]);
+    assert_eq!(completions("paris", 0), ["परिषद्", "परिसर"]);
+    assert_eq!(completions("paristh", 0), ["परिस्थिति", "पारिस्थितिक"]);
+}

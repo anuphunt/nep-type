@@ -1304,7 +1304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let chosen = choices[index]
         let caret = composer.choose(chosen, for: word, caret: input.selectedRange().location)
         if modePersistence != nil {
-            experience.remember(word.text, value: chosen, candidates: composer.engine.candidates(for: word.text))
+            experience.remember(word.text, value: chosen, candidates: composer.engine.candidates(for: word.text), language: composer.state.language)
             composer.setPreferredSpellings(experience.spellings)
         }
         refresh(syncInput: true)

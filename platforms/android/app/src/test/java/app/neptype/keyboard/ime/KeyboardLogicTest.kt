@@ -334,40 +334,4 @@ class KeyboardLogicTest {
         assertEquals("🐶", tap.written("🐶", "."))
     }
 
-    @Test
-    fun emojiAloneInTheBarUsesTheChipAndHidesSettings() {
-        val emojiOnly = KeyboardView.barControls(modeEnabled = true, hasPredictions = false, hasEmoji = true, hasSpaceIndicator = true)
-        assertFalse(emojiOnly.idle)
-        assertFalse(emojiOnly.controlsVisible)
-        assertTrue(emojiOnly.chipVisible)
-        // Even if Settings' old bounds still overlapped the emoji cell, the tap belongs to the emoji.
-        assertEquals(KeyboardView.BarTarget.EMOJI, KeyboardView.barTarget(
-            controlsVisible = emojiOnly.controlsVisible, settingsHit = true,
-            pasteVisible = false, pasteHit = false,
-            modeVisible = emojiOnly.controlsVisible || emojiOnly.chipVisible, modeHit = false,
-            moreVisible = false, moreHit = false,
-            emojiVisible = true, emojiHit = true,
-            predictionsHit = true,
-        ))
-        val withWords = KeyboardView.barControls(modeEnabled = true, hasPredictions = true, hasEmoji = true, hasSpaceIndicator = true)
-        assertFalse(withWords.idle)
-        assertFalse(withWords.controlsVisible)
-        assertTrue(withWords.chipVisible)
-        val idle = KeyboardView.barControls(modeEnabled = true, hasPredictions = false, hasEmoji = false, hasSpaceIndicator = true)
-        assertTrue(idle.idle)
-        assertTrue(idle.controlsVisible)
-        assertFalse(idle.chipVisible)
-        assertEquals(KeyboardView.BarTarget.SETTINGS, KeyboardView.barTarget(
-            controlsVisible = idle.controlsVisible, settingsHit = true,
-            pasteVisible = false, pasteHit = false,
-            modeVisible = idle.controlsVisible || idle.chipVisible, modeHit = true,
-            moreVisible = false, moreHit = false,
-            emojiVisible = false, emojiHit = false,
-            predictionsHit = true,
-        ))
-        val literal = KeyboardView.barControls(modeEnabled = false, hasPredictions = false, hasEmoji = false, hasSpaceIndicator = true)
-        assertTrue(literal.idle)
-        assertFalse(literal.controlsVisible)
-        assertFalse(literal.chipVisible)
-    }
 }

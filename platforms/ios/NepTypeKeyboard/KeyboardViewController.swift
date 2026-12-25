@@ -121,6 +121,12 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardDays: KeyboardDays?
     func testChangePage(by offset: Int) { changeCandidatePage(by: offset) }
     func testMoveCursor(_ direction: Int) { moveCursor(direction) }
+    /// Reads the learned words again, as when the keyboard starts; `forget` clears them first.
+    func testReloadLearned(forget: Bool = false) {
+        if forget { learned.reset() }
+        learned = LearnedChoices(key: Self.learnedKey, savedKey: Self.spellingsKey, pendingKey: Self.pendingSpellingsKey)
+        InputSession.learned = learned.preferences
+    }
     func testReset() {
         forgetComposition()
         correctionRestore = nil
@@ -231,7 +237,7 @@ final class KeyboardViewController: UIInputViewController {
     private var swipeRequest = 0
     private var swipeEligible = false
     private var selectionActive = false
-    private var warmedSwipeLayout: [SwipeKey]?
+    private var swipeWarmed = false
     private static let swipeQueue = DispatchQueue(label: "app.neptype.swipe", qos: .userInteractive)
     private static let swipeLog = Logger(subsystem: "app.neptype.keyboard", category: "swipe")
     private var replacingWord = false
@@ -261,13 +267,10 @@ final class KeyboardViewController: UIInputViewController {
     private var cursorStepper: Timer?
     /// Roman typed for words committed this session. Memory only, never stored.
     private var typedRoman: [String: String] = [:]
-    /// Spellings chosen twice over the engine's first choice; they then come first.
-    /// (Version 2: before, one tap was enough, so a single mistaken tap stuck.)
-    private lazy var savedSpellings: [String: String] =
-        UserDefaults.standard.dictionary(forKey: Self.spellingsKey) as? [String: String] ?? [:]
-    /// Spellings chosen once, waiting for a second choice.
-    private lazy var pendingSpellings: [String: String] =
-        UserDefaults.standard.dictionary(forKey: Self.pendingSpellingsKey) as? [String: String] ?? [:]
+    /// Learned word choices. The engine owns the rule and the order; this only stores
+    /// its table on the phone. The two older keys are imported once, then removed.
+    private lazy var learned = LearnedChoices(key: Self.learnedKey, savedKey: Self.spellingsKey, pendingKey: Self.pendingSpellingsKey)
+    static let learnedKey = "neptype.keyboard.learned.v1"
     static let spellingsKey = "neptype.keyboard.spellings.v2"
     static let pendingSpellingsKey = "neptype.keyboard.spellings.pending"
     /// Nepali + EN or All Nepali, kept until the person picks the other one.
@@ -349,6 +352,7 @@ final class KeyboardViewController: UIInputViewController {
         let clipped: Bool
         let startKnown: Bool
         let inside: Bool
+        let written: String?
     }
 
     /// The Roman word English mode keeps as marked text until a boundary or choice.
@@ -519,9 +523,11 @@ final class KeyboardViewController: UIInputViewController {
         }
         // Preserve freshly seeded visible parity when Roman context replaces host text.
         let engineLine = substitutedRomanContext && !line.startKnown ? LineState(startKnown: true, inside: line.inside) : line
-        let key = EnglishLookupKey(before: before, after: after, mode: language.rawValue, clipped: false, startKnown: engineLine.startKnown, inside: engineLine.inside)
+        // What this session writes for the word: the engine offers English beside it only when that is the word itself.
+        let written = language == .nepali ? convertedSession.candidates.first : nil
+        let key = EnglishLookupKey(before: before, after: after, mode: language.rawValue, clipped: false, startKnown: engineLine.startKnown, inside: engineLine.inside, written: written)
         if let cached = englishLookupCache, cached.key == key { return cached.result }
-        let result = Transliterator().englishSuggestions(before: before, after: after, mode: language, clippedBefore: false, lineState: engineLine)
+        let result = Transliterator().englishSuggestions(before: before, after: after, mode: language, clippedBefore: false, lineState: engineLine, written: written)
         englishLookupCache = (key, result)
         return result
     }
@@ -780,6 +786,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         // Load dictionary metadata before the first key rather than during it.
+        InputSession.learned = learned.preferences
         DispatchQueue.global(qos: .userInitiated).async { var warm = InputSession(); _ = warm.append("namaste") }
         // Build everything first. Asking UIKit for the host's traits or sizing
         // can lay out this view or deliver a host change before this returns.
@@ -1165,7 +1172,10 @@ final class KeyboardViewController: UIInputViewController {
         grid.onCursorMove = { [weak self] in self?.queueCursor(letters: $0, lines: $1) }
         grid.onCursorEnd = { [weak self] in self?.endCursor() }
         grid.letterContext = { [weak self] in self?.letterContext }
-        grid.onDirectAlternate = { [weak self] key, value in self?.typeDirectAlternate(value, from: key) }
+        grid.onDirectAlternate = { [weak self] key, value in
+            guard let self else { return }
+            if !self.typeHeldDigit(value, from: key) { self.typeDirectAlternate(value, from: key) }
+        }
         grid.onSwipe = { [weak self] points, keys in self?.finishSwipe(points: points, keys: keys) }
         grid.onSwipeStart = { [weak self] in self?.swipeRequest += 1 }
         grid.swipeEnabled = { [weak self] in self?.swipeEligible ?? false }
@@ -1328,12 +1338,17 @@ final class KeyboardViewController: UIInputViewController {
         if pendingLetters.isEmpty || literal { updateBar(literal: literal) }
         swipeEligible = Self.savedSwipeTyping && !literal && page == .letters
             && convertedSession.language == .english && !isComposing && !replacingWord
-            && !selectionActive && editor.documentIdentifier != nil
+            && !selectionActive && editor.documentIdentifier != nil && englishSuggestionsEnabled
+        warmSwipeLayout()
         if page == .symbols, directPage == nil {
             let digits = Array(activeDigitKeys())
+            // Held, a digit key types the same digit in the other script. English typing and
+            // fields that must stay 0–9 offer none.
+            let offersOtherScript = !literal && session.language != .english
             // The row reads 1 2 … 9 0, as on the system keyboard.
             for (index, button) in digitButtons.enumerated() {
                 let digit = String(digits[Self.digit(atKey: index)])
+                offerHeldDigit(offersOtherScript ? Self.otherScriptDigit(digit) : nil, on: button)
                 guard button.currentTitle != digit else { continue }
                 button.setTitle(digit, for: .normal)
                 button.accessibilityLabel = digit
@@ -1605,10 +1620,10 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             self.swipeRequest += 1
             self.swiped = nil
-            self.warmedSwipeLayout = nil
+            self.swipeWarmed = false
             self.grid.cancelTouches()
-            if on { self.warmSwipeLayout() }
             self.updateKeyboard()
+            if on { self.warmSwipeLayout() }
         }
         panel.onClose = { [weak self] in self?.hideSettings() }
         panel.translatesAutoresizingMaskIntoConstraints = false
@@ -1762,13 +1777,8 @@ final class KeyboardViewController: UIInputViewController {
         completionLookup = nil
         completionRequest += 1
         guard session.isComposing else { orderedCandidates = []; joinedWord = nil; return }
-        var values = Array(session.candidates.prefix(30))
-        // A Nepali word taken up again keeps its own spelling first.
-        if !session.continuesNepali, session.composingText == session.roman, let saved = savedSpellings[session.roman.lowercased()], let index = session.candidates.firstIndex(of: saved) {
-            values.removeAll { $0 == saved }
-            values.insert(session.candidates[index], at: 0)
-        }
-        orderedCandidates = values
+        // The engine already puts a learned word first.
+        orderedCandidates = Array(session.candidates.prefix(30))
         addJoinedWord()
         requestCompletions()
     }
@@ -1970,8 +1980,21 @@ final class KeyboardViewController: UIInputViewController {
         guard let remainder = pendingEnglishRemainder else { return nil }
         return 1 + (remainder.count + 1) / 2
     }
+    /// English suggestions for a word Nepali + EN keeps in English, when it has no correction.
+    private var englishOffers: [String] {
+        guard session.language == .nepali, session.isComposing, let word = englishWord,
+              word.correction == nil, word.word == session.roman else { return [] }
+        return Completions.englishOffers(word.nepaliEnglish, roman: session.roman, listed: alternatives)
+    }
+    private var englishOfferPages: Int? {
+        englishOffers.isEmpty ? nil : Completions.englishPageCount(spellings: alternatives, completions: completions)
+    }
     private func candidatePageValues(_ page: Int) -> [String] {
         guard page > 0, let remainder = pendingEnglishRemainder else {
+            let offers = englishOffers
+            if !offers.isEmpty {
+                return Completions.englishPage(session.roman, spellings: alternatives, completions: completions, offers: offers, page: page)
+            }
             return Completions.page(session.roman, spellings: alternatives, completions: completions, page: page)
         }
         let start = (page - 1) * 2
@@ -2013,7 +2036,7 @@ final class KeyboardViewController: UIInputViewController {
             updateKeyboard()
             return
         }
-        let count = pendingEnglishPages ?? Completions.pageCount(spellings: alternatives.count, completions: completions.count)
+        let count = pendingEnglishPages ?? englishOfferPages ?? Completions.pageCount(spellings: alternatives.count, completions: completions.count)
         candidatePage = (candidatePage + offset + count) % count
         let page = candidatePageValues(candidatePage)
         // The accepted word must always be one the user can see.
@@ -2087,10 +2110,12 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard !literalField, session.isComposing, ([session.roman] + alternatives).contains(value) else { updateKeyboard(); return }
         if let joined = joinedWord, joined.value == value { joinWords(joined.after, as: value); return }
-        if value != session.roman, value != session.composingText, !session.continuesNepali { remember(session.roman, value: value) }
+        // A tap on the suggestion already shown first chose nothing new: it counts as a use.
+        let roman = session.roman, learns = !session.continuesNepali, shownFirst = orderedCandidates.first
         let space = textFollowsWord ? "" : " "
         if value == session.roman { correctionDismissed = true }
         commit(value, adding: space, keepContext: true)
+        if learns { remember(roman, value: value, picked: value != shownFirst) }
         automaticSpace = !space.isEmpty
         lastSpaceTap = 0
         shift = shift == .locked ? .locked : .automatic
@@ -2184,14 +2209,24 @@ final class KeyboardViewController: UIInputViewController {
                             width: Double($0.1.width), height: Double($0.1.height)) }
     }
 
-    /// Build or reuse the swipe layout index in the background when the letter layout is ready.
+    private static let swipeOpeningDelimiters: Set<Character> = [
+        "(", "[", "{", "<", "\"", "'", "“", "‘", "«", "「", "『", "（", "《", "〈",
+    ]
+
+    /// One leading space is needed before a swiped word after non-whitespace text,
+    /// except after opening brackets and opening quotes.
+    private func swipeNeedsLeadingSpace(before context: String?) -> Bool {
+        guard let last = context?.last else { return false }
+        return !last.isWhitespace && !Self.swipeOpeningDelimiters.contains(last)
+    }
+
+    /// Build the shared swipe index once in the background when eligible English is ready.
     private func warmSwipeLayout() {
-        guard Self.savedSwipeTyping, page == .letters else { return }
+        guard swipeEligible, !swipeWarmed, page == .letters else { return }
         let keys = grid.letterKeys()
         guard !keys.isEmpty else { return }
         let layout = swipeKeys(from: keys)
-        guard layout != warmedSwipeLayout else { return }
-        warmedSwipeLayout = layout
+        swipeWarmed = true
         testSwipeWarmCount += 1
         Self.swipeQueue.async {
             let start = ProcessInfo.processInfo.systemUptime
@@ -2207,7 +2242,7 @@ final class KeyboardViewController: UIInputViewController {
         let tail = last.word + " "
         let there = (editor.contextBefore ?? "").hasSuffix(tail)
         if there { swiped?.seen = true }
-        if literal || isComposing || editor.hasSelection || editor !== last.editor
+        if literal || isComposing || editor.hasSelection || !englishSuggestionsEnabled || editor !== last.editor
             || editor.documentIdentifier != last.document
             || (!there && (last.seen || !withinOwnEditGrace)) {
             swiped = nil
@@ -2230,7 +2265,7 @@ final class KeyboardViewController: UIInputViewController {
     private func finishSwipe(points: [CGPoint], keys: [(Character, CGRect)]) {
         guard Self.savedSwipeTyping, !literalField, !replacingWord, !isComposing,
               !editor.hasSelection, page == .letters, convertedSession.language == .english,
-              let document = editor.documentIdentifier else { return }
+              englishSuggestionsEnabled, let document = editor.documentIdentifier else { return }
         let targetEditor = editor
         swipeRequest += 1
         let request = swipeRequest
@@ -2266,7 +2301,7 @@ final class KeyboardViewController: UIInputViewController {
                       self.editor === targetEditor, self.editor.documentIdentifier == document,
                       !self.literalField, !self.replacingWord, !self.isComposing, !self.editor.hasSelection,
                       self.page == .letters, self.convertedSession.language == .english,
-                      Self.savedSwipeTyping,
+                      Self.savedSwipeTyping, self.englishSuggestionsEnabled,
                       self.editor.contextBefore == expectedBefore, self.editor.contextAfter == expectedAfter,
                       self.englishComposition == expectedComposition,
                       self.englishCompositionEditor === expectedCompositionEditor,
@@ -2303,8 +2338,9 @@ final class KeyboardViewController: UIInputViewController {
             guard englishComposition.isEmpty, correctionRestore == nil else { return }
         }
         guard editor === targetEditor, editor.documentIdentifier == document,
-              !literalField, !replacingWord, !editor.hasSelection else { return }
-        let text = best + " "
+              !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
+        let prefix = swipeNeedsLeadingSpace(before: editor.contextBefore) ? " " : ""
+        let text = prefix + best + " "
         appendTrackedLine(text)
         edit { editor.insertText(text) }
         englishWord = nil
@@ -2321,7 +2357,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Tapping an alternative replaces the swiped word and its space through the safe removal path.
     private func chooseSwipe(_ value: String) {
-        guard !literalField, !replacingWord, let last = swipeAtCaret(literal: literalField),
+        guard !literalField, !replacingWord, englishSuggestionsEnabled, let last = swipeAtCaret(literal: literalField),
               value != last.word, last.alternatives.contains(value),
               let document = editor.documentIdentifier, let stored = swiped,
               editor === stored.editor, editor.documentIdentifier == stored.document,
@@ -2380,7 +2416,8 @@ final class KeyboardViewController: UIInputViewController {
             guard Self.savedAutoCorrectEnglish, !hostAutocorrectionOff, isComposing,
                   convertedSession.tail == 0 else { englishWord = nil; return }
             let result = englishLookup(literal: literal)
-            englishWord = result?.correction == nil ? nil : result
+            // Kept for a correction, or for suggestions the engine says belong in this bar.
+            englishWord = result?.correction != nil || result?.nepaliEnglish.isEmpty == false ? result : nil
         default:
             englishWord = nil
         }
@@ -2481,7 +2518,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         if let restore = correctionRestore { return ([restore.original], restore.original, restore.original) }
         if session.isComposing {
-            var extras = alternatives + completions
+            var extras = englishOffers + alternatives + completions
             if correctionDismissed, let word = englishWord, let correction = word.correction {
                 extras = [correction] + word.suggestions + extras
             }
@@ -2824,26 +2861,13 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
 
-    private func remember(_ roman: String, value: String) {
-        guard roman.range(of: "^[A-Za-z]{1,64}$", options: .regularExpression) != nil,
-              let first = session.candidates.first else { return }
-        let key = roman.lowercased()
-        if value == first {
-            let saved = savedSpellings.removeValue(forKey: key), pending = pendingSpellings.removeValue(forKey: key)
-            guard saved != nil || pending != nil else { return }
-        } else if savedSpellings[key] == value {
-            pendingSpellings.removeValue(forKey: key)
-        } else if pendingSpellings[key] == value {
-            // Chosen a second time: now it comes first.
-            pendingSpellings.removeValue(forKey: key)
-            if savedSpellings.count >= 256, savedSpellings[key] == nil, let oldest = savedSpellings.keys.min() { savedSpellings.removeValue(forKey: oldest) }
-            savedSpellings[key] = value
-        } else {
-            if pendingSpellings.count >= 256, let oldest = pendingSpellings.keys.min() { pendingSpellings.removeValue(forKey: oldest) }
-            pendingSpellings[key] = value
-        }
-        UserDefaults.standard.set(savedSpellings, forKey: Self.spellingsKey)
-        UserDefaults.standard.set(pendingSpellings, forKey: Self.pendingSpellingsKey)
+    /// Reports a tap on a suggestion to the engine's learning. `picked` is false when the
+    /// first suggestion was written without a tap.
+    private func remember(_ roman: String, value: String, picked: Bool = true) {
+        guard LearnedChoices.mayLearn(literal: literalField, secure: textDocumentProxy.isSecureTextEntry == true) else { return }
+        if picked { learned.pick(roman, value: value, language: session.language, keyboard: true) }
+        else { learned.use(roman, value: value, language: session.language) }
+        InputSession.learned = learned.preferences
     }
 
     // MARK: - Editing the host
@@ -2892,8 +2916,11 @@ final class KeyboardViewController: UIInputViewController {
         confirmOwnership()
         // A word typed elsewhere must never be written into a protected field.
         if literalField { forgetComposition() }
-        if session.isComposing { commit(acceptedText, adding: boundary, keepContext: keepContext) }
-        else if !boundary.isEmpty {
+        if session.isComposing {
+            let roman = session.roman, written = acceptedText, first = candidatePage == 0 && !session.continuesNepali
+            commit(written, adding: boundary, keepContext: keepContext)
+            if first { remember(roman, value: written, picked: false) }
+        } else if !boundary.isEmpty {
             appendTrackedLine(boundary)
             edit { editor.insertText(boundary) }
         }
@@ -2958,7 +2985,7 @@ final class KeyboardViewController: UIInputViewController {
     /// a change that moved away from our word ends it; typing always continues.
     private func hostDidChange() {
         swipeRequest += 1
-        if !withinOwnEditGrace || editor.hasSelection { swiped = nil }
+        if !withinOwnEditGrace || editor.hasSelection || literalField || !englishSuggestionsEnabled { swiped = nil }
         guard !replacingWord else { return }
         refreshAppearance()
         if isComposing {
@@ -3097,6 +3124,38 @@ final class KeyboardViewController: UIInputViewController {
         return true
     }
 
+    /// The same digit in the other script: ३ for 3, and 3 for ३. Nil for anything else.
+    static func otherScriptDigit(_ digit: String) -> String? {
+        let ascii = Array("0123456789"), nepali = Array("०१२३४५६७८९")
+        guard digit.count == 1, let character = digit.first else { return nil }
+        if let index = ascii.firstIndex(of: character) { return String(nepali[index]) }
+        if let index = nepali.firstIndex(of: character) { return String(ascii[index]) }
+        return nil
+    }
+    /// Sets or clears what a held digit key offers, for the finger and for VoiceOver.
+    private func offerHeldDigit(_ other: String?, on button: NativeKeyButton) {
+        let values = other.map { [$0] } ?? []
+        guard button.directAlternates != values else { return }
+        button.directAlternates = values
+        button.cornerHint = other
+        button.accessibilityHint = other.map { "Hold for \($0)." }
+        button.accessibilityCustomActions = other.map { value in
+            [UIAccessibilityCustomAction(name: value) { [weak self, weak button] _ in
+                guard let self, let button else { return false }
+                return self.typeHeldDigit(value, from: button)
+            }]
+        }
+    }
+    /// A digit chosen by holding a digit key is written as chosen, after the word being typed:
+    /// the engine keeps one script for the digits of a word.
+    @discardableResult
+    private func typeHeldDigit(_ value: String, from key: NativeKeyButton) -> Bool {
+        guard directPage == nil, digitButtons.contains(where: { $0 === key }), key.directAlternates.contains(value),
+              !literalField, session.language != .english else { return false }
+        type(value, asWritten: true)
+        return true
+    }
+
     /// The digit keys on the symbols page, in their order on screen: 1 2 … 9 0.
     private var digitButtons: ArraySlice<NativeKeyButton> {
         guard page == .symbols, directPage == nil else { return [] }
@@ -3227,8 +3286,8 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
 
-    private func type(_ title: String, asNewWord: Bool = false, digitIndex: Int? = nil) {
-        if holdsKey({ [weak self] in self?.type(title, asNewWord: asNewWord, digitIndex: digitIndex) }) { return }
+    private func type(_ title: String, asNewWord: Bool = false, digitIndex: Int? = nil, asWritten: Bool = false) {
+        if holdsKey({ [weak self] in self?.type(title, asNewWord: asNewWord, digitIndex: digitIndex, asWritten: asWritten) }) { return }
         swipeRequest += 1
         swiped = nil
         keyboardDays?.note()
@@ -3320,6 +3379,9 @@ final class KeyboardViewController: UIInputViewController {
             // The picked word and the mark are written.
         } else if convertedSession.tail > 0, !value.allSatisfy(\.isLetter) {
             // Punctuation inside a corrected word finishes it.
+            commitAccepted(adding: value, keepContext: false)
+        } else if asWritten {
+            // A held digit in the other script never joins the word being typed.
             commitAccepted(adding: value, keepContext: false)
         } else if !asNewWord, correctTouchedWord(typing: value) {
             // The word at the caret takes the letter.
@@ -3814,12 +3876,38 @@ private class NativeKeyButton: UIButton {
     var restingFill: UIColor = .clear { didSet { if !isHighlighted { backgroundColor = restingFill } } }
     /// Moves the title up by this many points.
     var titleLift: CGFloat = 0 { didSet { if oldValue != titleLift { setNeedsLayout() } } }
+    /// The small character in the top corner: what the key types when held.
+    var cornerHint: String? {
+        didSet {
+            guard oldValue != cornerHint else { return }
+            if cornerHint != nil, hintLabel == nil {
+                let label = UILabel()
+                label.font = .systemFont(ofSize: 10, weight: .medium)
+                label.textColor = KeyboardColors.secondaryText
+                label.textAlignment = .right
+                label.isAccessibilityElement = false
+                label.accessibilityIdentifier = "key-corner-hint"
+                label.alpha = contentAlpha
+                addSubview(label)
+                hintLabel = label
+            }
+            hintLabel?.text = cornerHint
+            hintLabel?.isHidden = cornerHint == nil
+            setNeedsLayout()
+        }
+    }
+    private var hintLabel: UILabel?
+    /// Fades what the key shows, for a Space cursor drag: its title, icon and corner hint together.
+    var contentAlpha: CGFloat = 1 {
+        didSet { titleLabel?.alpha = contentAlpha; imageView?.alpha = contentAlpha; hintLabel?.alpha = contentAlpha }
+    }
     override var isHighlighted: Bool {
         didSet { if oldValue != isHighlighted { backgroundColor = isHighlighted ? KeyboardColors.pressed : restingFill } }
     }
     override func layoutSubviews() {
         super.layoutSubviews()
         if titleLift != 0, let label = titleLabel { label.frame.origin.y -= titleLift }
+        hintLabel?.frame = CGRect(x: 0, y: 2, width: bounds.width - 4, height: 13)
         // An explicit path keeps shadows out of the offscreen render pass.
         if layer.shadowOpacity > 0 { layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath }
     }
@@ -4454,7 +4542,7 @@ private final class KeyGridView: UIView {
             guard let self, let touch, self.active[touch] != nil, self.cursorTouch == nil else { return }
             self.cursorTouch = touch
             self.cursorDrag = CursorDrag(at: touch.location(in: self))
-            for key in self.rows.joined() { key.titleLabel?.alpha = 0.15; key.imageView?.alpha = 0.15 }
+            for key in self.rows.joined() { key.contentAlpha = 0.15 }
             self.onCursorStart()
         }
     }
@@ -4467,7 +4555,7 @@ private final class KeyGridView: UIView {
         cursorTimer = nil
         guard cursorTouch === touch else { return }
         cursorTouch = nil
-        for key in rows.joined() { key.titleLabel?.alpha = 1; key.imageView?.alpha = 1 }
+        for key in rows.joined() { key.contentAlpha = 1 }
         onCursorEnd()
     }
 

@@ -52,8 +52,16 @@ data class LineState(val startKnown: Boolean = true, val inside: Boolean = false
     }
 }
 
-/** English mode: the word right before the caret and up to three words to replace it with, best first. */
-data class EnglishWord(val word: String, val suggestions: List<String>, val correction: String? = null)
+/**
+ * The word right before the caret and up to three words to replace it with, best first.
+ * [nepaliEnglish] is given in Nepali + EN only: the suggestions that belong in that mode's bar.
+ */
+data class EnglishWord(
+    val word: String,
+    val suggestions: List<String>,
+    val correction: String? = null,
+    val nepaliEnglish: List<String> = emptyList(),
+)
 /** One letter key's frame in the same coordinate space as a swipe path. */
 data class SwipeKey(val letter: String, val x: Float, val y: Float, val width: Float, val height: Float)
 
@@ -67,7 +75,8 @@ object EnglishSuggestionsJson {
         after: String,
         mode: Int = TypingLanguage.ENGLISH.mode,
         clippedBefore: Boolean = false,
-        lineState: LineState? = null
+        lineState: LineState? = null,
+        written: String? = null,
     ): Map<String, Any?> = buildMap {
         put("op", "englishSuggestions")
         put("before", before)
@@ -75,6 +84,8 @@ object EnglishSuggestionsJson {
         put("mode", mode)
         put("clippedBefore", clippedBefore)
         if (lineState != null) put("lineState", lineStateJson(lineState))
+        // The first choice of the caller's Nepali + EN session for the word; decides nepaliEnglish.
+        if (written != null) put("written", written)
     }
 
     fun requestJson(
@@ -92,6 +103,7 @@ object EnglishSuggestionsJson {
             word = map["word"] as String,
             suggestions = RustEngine.strings(map["suggestions"]),
             correction = (map["correction"] as? String)?.takeIf { it.isNotEmpty() },
+            nepaliEnglish = map["nepaliEnglish"]?.let { RustEngine.strings(it) } ?: emptyList(),
         )
     }
 
@@ -225,10 +237,11 @@ class Transliterator {
         after: String,
         mode: Int,
         clippedBefore: Boolean = false,
-        lineState: LineState? = null
+        lineState: LineState? = null,
+        written: String? = null,
     ): EnglishWord? = runCatching {
         EnglishSuggestionsJson.parse(RustEngine.query(
-            EnglishSuggestionsJson.request(before, after, mode, clippedBefore, lineState)))
+            EnglishSuggestionsJson.request(before, after, mode, clippedBefore, lineState, written)))
     }.getOrNull()
 
     /** Typed-language overload for callers that keep a [TypingLanguage]. */
@@ -237,8 +250,9 @@ class Transliterator {
         after: String,
         mode: TypingLanguage,
         clippedBefore: Boolean = false,
-        lineState: LineState? = null
-    ): EnglishWord? = englishSuggestions(before, after, mode.mode, clippedBefore, lineState)
+        lineState: LineState? = null,
+        written: String? = null,
+    ): EnglishWord? = englishSuggestions(before, after, mode.mode, clippedBefore, lineState, written)
 
     /** Seed the engine's line parity from available context; clipped starts seed from visible backticks. */
     fun lineStateSeed(before: String, clippedBefore: Boolean = false): LineState {
@@ -371,7 +385,7 @@ class InputSession {
     val isComposing get() = roman.isNotEmpty()
 
     private fun change(action: Map<String, Any?>): Map<String, Any?> {
-        val r = RustEngine.obj(RustEngine.query(mapOf("op" to "session", "state" to payload, "actions" to listOf(action))))
+        val r = RustEngine.obj(RustEngine.query(mapOf("op" to "session", "state" to payload, "learned" to learned, "actions" to listOf(action))))
         val state = RustEngine.obj(r["state"])
         payload = state
         roman = state["roman"] as String
@@ -399,6 +413,12 @@ class InputSession {
             "clippedBefore" to clippedBefore, "enabled" to enabled)) as String
 
     companion object {
+        /**
+         * The learned word that comes first for a Roman spelling ([LearnedChoices.preferences]),
+         * for every session of this process: a copy kept for going back follows the words
+         * learned since. Read on conversion threads, set on the main one.
+         */
+        @Volatile var learned: Map<String, String> = emptyMap()
         /** Whether 0–9 types Nepali digits in [language] before a choice is saved. */
         fun nepaliDigitsDefault(language: TypingLanguage) =
             RustEngine.query(mapOf("op" to "nepaliDigitsDefault", "mode" to language.mode)) as Boolean

@@ -1,0 +1,348 @@
+package app.neptype.keyboard.ime
+
+import kotlin.math.abs
+import kotlin.math.max
+
+/** A rectangle in bar pixels, independent of Android's RectF so layout stays JVM-testable. */
+data class BarBounds(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+) {
+    val width get() = right - left
+    val height get() = bottom - top
+    val centerX get() = (left + right) / 2f
+    val centerY get() = (top + bottom) / 2f
+
+    fun contains(x: Float, y: Float): Boolean = x >= left && x <= right && y >= top && y <= bottom
+}
+
+enum class BarTextStyle { ModeChip, Literal, Suggestion, PastePreview, RestoreWord }
+
+/** Density-scaled measurements in pixels; pure tests pass their own numbers. */
+data class BarMetrics(
+    val sideInset: Float,
+    val rightSlotWidth: Float,
+    val modePadding: Float,
+    val modeArrowGap: Float,
+    val modeArrowSize: Float,
+    val emojiSlotWidth: Float,
+    val pasteVerticalInset: Float,
+    val pastePadding: Float,
+    val pasteIconSize: Float,
+    val pasteIconGap: Float,
+    val restoreSideMargin: Float,
+    val restoreEdgePadding: Float,
+    val restoreIconSize: Float,
+    val restoreIconGap: Float,
+)
+
+sealed interface BarAction {
+    data object ModeTap : BarAction
+    data class SuggestionTap(val value: String) : BarAction
+    data object PasteTap : BarAction
+    data object SettingsTap : BarAction
+    data object OverflowTap : BarAction
+    data class EmojiTap(val emoji: String) : BarAction
+}
+
+fun suggestionLabel(item: BarSuggestion): String {
+    val action = when {
+        item.original -> "Keep ${item.value}"
+        item.typed != null -> "Complete as ${item.value}"
+        else -> "Choose ${item.value}"
+    }
+    return action + if (item.selected) ", selected" else ""
+}
+
+sealed class BarSlot {
+    abstract val bounds: BarBounds
+    abstract val key: String
+    abstract val label: String
+    abstract val action: BarAction?
+
+    data class Mode(
+        override val bounds: BarBounds,
+        val chipBounds: BarBounds,
+        val mode: BarMode.Switchable,
+    ) : BarSlot() {
+        override val key = "mode"
+        override val label = "Typing mode, ${mode.fullTitle}"
+        override val action: BarAction = BarAction.ModeTap
+    }
+
+    data class StaticLabel(
+        override val bounds: BarBounds,
+        val text: String,
+    ) : BarSlot() {
+        override val key = "literal"
+        override val label = text
+        override val action: BarAction? = null
+    }
+
+    data class Suggestion(
+        override val bounds: BarBounds,
+        val item: BarSuggestion,
+        val source: SuggestionSource,
+        val cell: Int,
+    ) : BarSlot() {
+        override val key = "suggestion:${source.name}:$cell:${item.value}"
+        override val label = suggestionLabel(item)
+        override val action: BarAction = BarAction.SuggestionTap(item.value)
+    }
+
+    data class Emoji(
+        override val bounds: BarBounds,
+        val emoji: String,
+    ) : BarSlot() {
+        override val key = "emoji:$emoji"
+        override val label = "Replace with emoji $emoji"
+        override val action: BarAction = BarAction.EmojiTap(emoji)
+    }
+
+    data class Overflow(
+        override val bounds: BarBounds,
+        val open: Boolean,
+        val count: Int,
+    ) : BarSlot() {
+        override val key = "overflow"
+        override val label = if (open) "Hide all suggestions" else "Show all $count suggestions"
+        override val action: BarAction = BarAction.OverflowTap
+    }
+
+    data class Settings(
+        override val bounds: BarBounds,
+        val updateAvailable: Boolean,
+    ) : BarSlot() {
+        override val key = "settings"
+        override val label = if (updateAvailable) "Keyboard settings, update available" else "Keyboard settings"
+        override val action: BarAction = BarAction.SettingsTap
+    }
+
+    data class Restore(
+        override val bounds: BarBounds,
+        val typed: String,
+        val display: String,
+    ) : BarSlot() {
+        override val key = "restore:$typed"
+        override val label = "Restore $typed"
+        override val action: BarAction = BarAction.SuggestionTap(typed)
+    }
+
+    data class Paste(
+        override val bounds: BarBounds,
+        val pill: BarBounds,
+        val preview: String,
+    ) : BarSlot() {
+        override val key = "paste"
+        override val label = "Paste copied text"
+        override val action: BarAction = BarAction.PasteTap
+    }
+}
+
+sealed interface BarRegion {
+    data class Slot(val slot: BarSlot) : BarRegion
+    data class SuggestionArea(val bounds: BarBounds) : BarRegion
+}
+
+/** The complete pure result of laying out one [BarState]. */
+class BarLayout(
+    val slots: List<BarSlot>,
+    val suggestionArea: BarBounds?,
+) {
+    fun slotAt(x: Float, y: Float): BarSlot? =
+        slots.firstOrNull { it.action != null && it.bounds.contains(x, y) }
+
+    fun regionAt(x: Float, y: Float): BarRegion? {
+        val slot = slotAt(x, y)
+        if (slot != null) return BarRegion.Slot(slot)
+        val area = suggestionArea ?: return null
+        return if (area.contains(x, y)) BarRegion.SuggestionArea(area) else null
+    }
+
+    companion object {
+        fun compute(
+            state: BarState,
+            width: Float,
+            barHeight: Float,
+            metrics: BarMetrics,
+            measure: (String, BarTextStyle) -> Float,
+        ): BarLayout {
+            if (!state.visible || width <= 0f || barHeight <= 0f) return BarLayout(emptyList(), null)
+            val slots = ArrayList<BarSlot>()
+            val mode = state.mode
+            if (mode is BarMode.Static) {
+                // Literal fields keep today's centred static label with no interactive controls.
+                val textWidth = measure(mode.label, BarTextStyle.Literal)
+                val left = (width - textWidth) / 2f
+                slots += BarSlot.StaticLabel(
+                    BarBounds(left, 0f, left + textWidth, barHeight),
+                    mode.label,
+                )
+                return BarLayout(slots, null)
+            }
+            require(mode is BarMode.Switchable)
+            val modeText = measure(mode.shortLabel, BarTextStyle.ModeChip)
+            val chipWidth = metrics.modePadding * 2f + modeText + metrics.modeArrowGap + metrics.modeArrowSize
+            val chip = BarBounds(metrics.sideInset, 0f, metrics.sideInset + chipWidth, barHeight)
+            slots += BarSlot.Mode(chip, chip, mode)
+
+            val right = BarBounds(
+                max(chip.right, width - metrics.sideInset - metrics.rightSlotWidth), 0f,
+                width - metrics.sideInset, barHeight,
+            )
+            val contentLeft = chip.right
+            var contentRight = right.left
+            var suggestionArea: BarBounds? = null
+
+            val content = state.content
+            when (content) {
+                BarContent.Empty -> Unit
+                is BarContent.Restore -> {
+                    val leftLimit = chip.right
+                    val rightLimit = right.left
+                    val margin = metrics.restoreSideMargin
+                    val padding = metrics.restoreEdgePadding
+                    val icon = metrics.restoreIconSize
+                    val gap = metrics.restoreIconGap
+                    val maxWord = RestoreChip.maxWordWidth(width, leftLimit, rightLimit, margin, padding, icon, gap)
+                    val display = PasteOffer.fit(content.typed, maxWord) { measure(it, BarTextStyle.RestoreWord) }
+                    val wordWidth = if (display.isEmpty()) 0f else measure(display, BarTextStyle.RestoreWord)
+                    val cell = RestoreChip.cell(width, leftLimit, rightLimit, margin, padding, icon, gap, wordWidth)
+                    if (cell.pillWidth > 0f) {
+                        val bounds = BarBounds(cell.pillLeft, 0f, cell.pillRight, barHeight)
+                        slots += BarSlot.Restore(bounds, content.typed, display)
+                    }
+                }
+                is BarContent.EmojiOnly -> {
+                    val area = BarBounds(contentLeft, 0f, contentRight, barHeight)
+                    val cellWidth = area.width / 3f
+                    val middle = BarBounds(area.left + cellWidth, 0f, area.left + 2f * cellWidth, barHeight)
+                    slots += BarSlot.Emoji(middle, content.emoji)
+                }
+                is BarContent.Paste -> {
+                    val contentWidth = contentRight - contentLeft
+                    val minWidth = 2f * metrics.pastePadding + metrics.pasteIconSize
+                    if (contentWidth >= minWidth) {
+                        val maxText = contentWidth - 2f * metrics.pastePadding - metrics.pasteIconSize - metrics.pasteIconGap
+                        val label = if (maxText > 0f) PasteOffer.fit(content.preview, maxText) { measure(it, BarTextStyle.PastePreview) } else ""
+                        val textWidth = if (label.isEmpty()) 0f else measure(label, BarTextStyle.PastePreview)
+                        val pillWidth = minOf(
+                            contentWidth,
+                            2f * metrics.pastePadding + metrics.pasteIconSize +
+                                if (label.isEmpty()) 0f else metrics.pasteIconGap + textWidth,
+                        )
+                        val pillLeft = contentLeft + (contentWidth - pillWidth) / 2f
+                        val pill = BarBounds(
+                            pillLeft, metrics.pasteVerticalInset,
+                            pillLeft + pillWidth, barHeight - metrics.pasteVerticalInset,
+                        )
+                        slots += BarSlot.Paste(
+                            BarBounds(pillLeft, 0f, pillLeft + pillWidth, barHeight),
+                            pill,
+                            label,
+                        )
+                    }
+                }
+                is BarContent.Suggestions -> {
+                    val trailing = content.emoji != null && content.items.size >= 3
+                    val trailingBounds = if (trailing) {
+                        val bounds = BarBounds(contentRight - metrics.emojiSlotWidth, 0f, contentRight, barHeight)
+                        contentRight = bounds.left
+                        bounds
+                    } else null
+                    val area = BarBounds(contentLeft, 0f, max(contentLeft, contentRight), barHeight)
+                    suggestionArea = area
+                    val cellWidth = area.width / 3f
+                    val cells = List(3) { i ->
+                        BarBounds(area.left + i * cellWidth, 0f, area.left + (i + 1) * cellWidth, barHeight)
+                    }
+                    val occupied = BooleanArray(3)
+                    for ((i, item) in content.items.withIndex()) {
+                        val cell = if (content.items.size == 1) 1 else i
+                        if (cell !in 0..2) continue
+                        occupied[cell] = true
+                        slots += BarSlot.Suggestion(cells[cell], item, content.source, cell)
+                    }
+                    val emoji = content.emoji
+                    if (emoji != null) {
+                        if (trailing && trailingBounds != null) {
+                            slots += BarSlot.Emoji(trailingBounds, emoji)
+                        } else if (!occupied[2]) {
+                            slots += BarSlot.Emoji(cells[2], emoji)
+                        }
+                    }
+                }
+            }
+
+            when {
+                content is BarContent.Suggestions && content.overflow -> {
+                    slots += BarSlot.Overflow(right, content.panelOpen, content.totalCount)
+                }
+                state.settingsEnabled -> {
+                    slots += BarSlot.Settings(right, state.updateAvailable)
+                }
+            }
+            return BarLayout(slots, suggestionArea)
+        }
+    }
+}
+
+/**
+ * Pure press/swipe tracker. A pointerdown records the pressed slot (if any) and whether the
+ * gesture began in the suggestion paging area (including an empty cell); pointerup returns
+ * the pressed slot only when the same slot still occupies the release point.
+ */
+class BarTouchTracker {
+    private var downSlot: BarSlot? = null
+    private var downX = 0f
+    private var inSuggestionArea = false
+    private var paging = false
+    private var cancelled = false
+
+    val pressedKey: String? get() = if (cancelled || paging) null else downSlot?.key
+
+    fun down(slot: BarSlot?, inSuggestionArea: Boolean, x: Float) {
+        downSlot = slot
+        this.inSuggestionArea = inSuggestionArea
+        downX = x
+        paging = false
+        cancelled = false
+    }
+
+    fun move(x: Float, threshold: Float): Boolean {
+        if (downSlot == null && !inSuggestionArea) return false
+        if (cancelled || paging) return false
+        if (inSuggestionArea) {
+            if (abs(x - downX) > threshold) {
+                paging = true
+                cancelled = true
+                downSlot = null
+                return true
+            }
+        } else {
+            val slot = downSlot ?: return false
+            if (x < slot.bounds.left || x > slot.bounds.right) cancelled = true
+        }
+        return false
+    }
+
+    fun up(x: Float, slotAtRelease: BarSlot?): BarSlot? {
+        val pressed = downSlot
+        val wasPaging = paging
+        val wasCancelled = cancelled
+        reset()
+        if (wasPaging || wasCancelled || pressed == null || slotAtRelease == null) return null
+        return if (pressed.key == slotAtRelease.key && pressed.action == slotAtRelease.action) pressed else null
+    }
+
+    fun cancel() = reset()
+
+    private fun reset() {
+        downSlot = null
+        inSuggestionArea = false
+        paging = false
+        cancelled = false
+    }
+}

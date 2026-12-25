@@ -1,4 +1,4 @@
-"""Thin ctypes binding to ABI 2. All language decisions stay in Rust."""
+"""Thin ctypes binding to ABI 3. All language decisions stay in Rust."""
 import ctypes as C
 import os
 import sys
@@ -53,7 +53,7 @@ class Engine:
                 raise EngineError(message)
             self._lib.neptype_dictionary_id.restype, self._lib.neptype_dictionary_id.argtypes = C.c_char_p, []
             self.dictionary_id = self._lib.neptype_dictionary_id().decode("ascii")
-            if self._lib.neptype_engine_abi_version() != 2:
+            if self._lib.neptype_engine_abi_version() != 3:
                 raise EngineError("Unsupported shared engine ABI")
             self._handle = self._lib.neptype_engine_create(self._bytes(str(Path(dictionaries).resolve())))
             if not self._handle:
@@ -64,7 +64,7 @@ class Engine:
     @staticmethod
     def _bytes(text):
         if "\0" in text:
-            raise EngineError("Embedded NUL is not supported by ABI 2")
+            raise EngineError("Embedded NUL is not supported by ABI 3")
         return text.encode("utf-8", errors="strict")
 
     def _read(self, result):

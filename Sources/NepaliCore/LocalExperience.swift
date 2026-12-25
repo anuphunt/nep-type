@@ -10,31 +10,23 @@ public final class LocalExperience {
     private let defaults: UserDefaults
     private let draftURL: URL?
     private let key = "neptype.experience.v1."
+    private let learned: LearnedChoices
     public init(defaults: UserDefaults = .standard, directory: URL? = nil, persistent: Bool = true) {
         self.defaults = defaults
         let root = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent(Bundle.main.bundleIdentifier ?? "app.neptype.pad", isDirectory: true)
         draftURL = persistent ? root?.appendingPathComponent("draft-v1.json") : nil
+        // Earlier versions kept one saved word for a spelling; the engine takes them over.
+        learned = LearnedChoices(defaults: defaults, key: key + "learned", savedKey: key + "spellings")
     }
-    public var spellings: [String:String] {
-        (defaults.dictionary(forKey: key + "spellings") as? [String:String] ?? [:])
-            .filter { Self.validRoman($0.key) && $0.value.utf8.count <= 1024 }
+    /// The learned word that comes first for each Roman spelling.
+    public var spellings: [String:String] { learned.preferences }
+    /// Tells the engine that `value` was chosen for `roman` from `candidates` in `language`.
+    public func remember(_ roman: String, value: String, candidates: [String], language: TypingLanguage = .nepali, now: Date = Date()) {
+        guard candidates.contains(value) else { return }
+        learned.pick(roman, value: value, language: language, now: now)
     }
-    public func remember(_ roman: String, value: String, candidates: [String]) {
-        guard Self.validRoman(roman), candidates.contains(value), let first = candidates.first else { return }
-        var values = spellings
-        let key = roman.lowercased()
-        if value == first { values.removeValue(forKey: key) }
-        else {
-            if values.count >= 256, values[key] == nil { values.removeValue(forKey: values.keys.sorted().first!) }
-            values[key] = value
-        }
-        defaults.set(values, forKey: self.key + "spellings")
-    }
-    public func resetSpellings() { defaults.removeObject(forKey: key + "spellings") }
-    private static func validRoman(_ value: String) -> Bool {
-        !value.isEmpty && value.utf8.count <= 64 && value.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) }
-    }
+    public func resetSpellings() { learned.reset() }
     public func loadDraft() -> Draft? {
         guard let url = draftURL, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               size <= 2_000_000, let data = try? Data(contentsOf: url),
