@@ -100,7 +100,16 @@ async function finish() {
   if (samples / rate < .7) return setState('record', 'छोटो भयो, फेरि भन्नुस् न');
   if (peak < .01) return setState('record', 'आवाज सुनिएन, अलि नजिक बसेर फेरि भन्नुस् न');
   clip = wav(chunks, rate); chunks = [];
-  setState('next', 'ठीक छ? अर्कोमा जाऔँ');
+  setState('next'); play();
+}
+// Plays by itself after each recording, so people hear a problem before moving on.
+function play() {
+  stopPlaying();
+  const audio = player = new Audio(URL.createObjectURL(clip)), ready = () => { if (player === audio) $('status').textContent = 'ठीक छ? अर्कोमा जाऔँ'; };
+  $('status').textContent = 'सुन्नुस् त…';
+  audio.addEventListener('ended', ready);
+  // Some browsers refuse sound that did not come straight from a tap; the button still works.
+  audio.play().catch(ready);
 }
 function stopPlaying() { if (player) { player.pause(); URL.revokeObjectURL(player.src); player = undefined; } }
 
@@ -149,13 +158,13 @@ $('main').addEventListener('click', () => {
     waiting.set(id, {audio:clip, said:$('said').value.trim()}); send(id); advance();
   }
 });
-$('play').addEventListener('click', () => { stopPlaying(); player = new Audio(URL.createObjectURL(clip)); player.play(); });
+$('play').addEventListener('click', play);
 $('again').addEventListener('click', () => { if (!busy) record(); });
 $('retry').addEventListener('click', () => { for (const id of waiting.keys()) send(id); showDone(); });
 addEventListener('beforeunload', event => { if (waiting.size) event.preventDefault(); });
 // Never leave the microphone open behind another app.
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
-  clearTimeout(timer); closeMicrophone();
+  clearTimeout(timer); stopPlaying(); closeMicrophone();
   if (state === 'stop') setState('record', 'रोकियो, फेरि record गर्नुस्');
 });
