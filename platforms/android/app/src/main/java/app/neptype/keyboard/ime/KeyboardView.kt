@@ -39,14 +39,23 @@ class Key(var label: String, val kind: Kind, var description: String, val id: St
     var icon: Icon? = null
     /** The small character in the corner: the digit a held top-row letter types. */
     var hint: String? = null
+    /** A smaller label drawn beside the main label, such as a phone key's ABC group or 0+. */
+    var subLabel: String? = null
+    /** The character a keypad key commits when it differs from its visible label (Pause/Wait). */
+    var output: String? = null
+    /** The held choices for keypad keys; text keys use HeldKeys instead. */
+    var held: HeldMenu? = null
     var iconSize = 22f
     var textSize = 22f
     var enabled = true
     var pressed = false
+    /** Keypad keys never act as letters, even when their label is a single letter such as N. */
+    var letterFree = false
     val frame = RectF()
     val typesOnRelease get() = kind == Kind.CHARACTER || kind == Kind.COMMAND || kind == Kind.SPACE || kind == Kind.SYSTEM
     /** The a-z letter this key types, if any. */
-    val letter: Char? get() = if (kind == Kind.CHARACTER && label.length == 1 && label[0].lowercaseChar() in 'a'..'z') label[0].lowercaseChar() else null
+    val letter: Char?
+        get() = if (!letterFree && kind == Kind.CHARACTER && label.length == 1 && label[0].lowercaseChar() in 'a'..'z') label[0].lowercaseChar() else null
 }
 
 /** An on/off choice, on until turned off. The app and the keyboard share one process. */
@@ -178,6 +187,18 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     // Layout
     private var keyLayout = KeyLayout.TABLET
+    /** The keypad grid renders 4×4 and ignores the letter number-row height. */
+    var keypadMode = false
+        set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
+    /** Number-password fields hide the enlarged pressed-key preview even when it is enabled. */
+    var previewSuppressed = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (value) popupKey = null
+                invalidate()
+            }
+        }
     /** Asks for one more key row of height, so the letters keep almost their size. */
     var showsNumberRow = false
         set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
@@ -236,6 +257,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     fun show(rows: List<List<Key>>) {
+        closeMenu()
+        menuRunnable?.let(handler::removeCallbacks)
+        menuRunnable = null
+        popupKey = null
         // A finger on the page key is still down while its page is replaced.
         val next = rows.flatten().toSet()
         for (key in keys) if (key !in next) { key.pressed = false; if (popupKey === key) popupKey = null }
@@ -269,7 +294,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             val short = min(screen.x, screen.y) / metrics.density
             KeyLayout.phone(short, max(screen.x, screen.y) / metrics.density, sideways = screen.x > screen.y, spaceBelow / metrics.density)
         }
-        val height = context.dpf(keyLayout.height + if (showsNumberRow) keyLayout.numberRow else 0f).toInt()
+        val height = context.dpf(keyLayout.height + if (showsNumberRow && !keypadMode) keyLayout.numberRow else 0f).toInt()
         setMeasuredDimension(width, height)
     }
 
@@ -336,6 +361,26 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (rows.isEmpty()) return
         val inset = context.dpf(keyLayout.side)
         val gap = context.dpf(keyLayout.keyGap)
+        if (keypadMode) {
+            if (rows.size != KeypadGrid.ROWS || rows.any { it.size != KeypadGrid.COLUMNS }) return
+            val frames = KeypadGrid.frames(
+                width = w,
+                barHeight = bar,
+                gridHeight = height - bar,
+                inset = inset,
+                gap = gap,
+                topInset = topInset,
+                bottomInset = bottomInset,
+                rowSpacing = rowSpacing,
+            )
+            var index = 0
+            for (buttons in rows) for (key in buttons) {
+                val frame = frames[index++]
+                key.frame.set(frame.left, frame.top, frame.right, frame.bottom)
+            }
+            targets = keys.map { KeyDecoder.Target(RectF(it.frame), null) }
+            return
+        }
         val width = w - 2 * inset
         val keyWidth = max(1f, (width - 9 * gap) / 10)
         val gridHeight = height - bar
@@ -382,7 +427,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (barState.visible) drawBar(canvas)
         if (!keysHidden) {
             for (key in keys) drawKey(canvas, key)
-            if (KeyPreview.enabled && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
+            if (KeyPreview.enabled && !previewSuppressed && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
         }
     }
 
@@ -548,15 +593,41 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             IconPainter.draw(canvas, icon, r, context.dpf(key.iconSize), faded)
         } else if (key.label.isNotEmpty()) {
             text.typeface = Typeface.DEFAULT
-            text.textSize = context.dpf(key.textSize)
-            text.color = faded
             val maxWidth = r.width() - context.dpf(4f)
-            val measured = text.measureText(key.label)
-            if (measured > maxWidth) text.textSize *= max(0.6f, maxWidth / measured)
-            // After the 60% shrink a long app action label still overflows: cut it short instead.
-            val label = if (text.measureText(key.label) > maxWidth)
-                TextUtils.ellipsize(key.label, text, maxWidth, TextUtils.TruncateAt.END).toString() else key.label
-            canvas.drawText(label, r.centerX(), baseline(r), text)
+            val sub = key.subLabel
+            if (sub == null) {
+                text.textSize = context.dpf(key.textSize)
+                text.color = faded
+                val measured = text.measureText(key.label)
+                if (measured > maxWidth) text.textSize *= max(0.6f, maxWidth / measured)
+                // After the 60% shrink a long app action label still overflows: cut it short instead.
+                val label = if (text.measureText(key.label) > maxWidth)
+                    TextUtils.ellipsize(key.label, text, maxWidth, TextUtils.TruncateAt.END).toString() else key.label
+                canvas.drawText(label, r.centerX(), baseline(r), text)
+            } else {
+                val mainSize = key.textSize
+                val subSize = 12f
+                text.textSize = context.dpf(mainSize)
+                val mainWidth = text.measureText(key.label)
+                small.typeface = Typeface.DEFAULT
+                small.textAlign = Paint.Align.CENTER
+                small.textSize = context.dpf(subSize)
+                val subWidth = small.measureText(sub)
+                val gap = context.dpf(4f)
+                val total = mainWidth + gap + subWidth
+                val scale = if (total > maxWidth) maxWidth / total else 1f
+                text.textSize = context.dpf(mainSize * scale)
+                small.textSize = context.dpf(subSize * scale)
+                val fittedMain = text.measureText(key.label)
+                val fittedSub = small.measureText(sub)
+                val start = r.centerX() - (fittedMain + gap + fittedSub) / 2f
+                val y = baseline(r)
+                text.color = faded
+                small.color = if (dim) (colors.hint and 0x00FFFFFF) or (0x26 shl 24) else colors.hint
+                canvas.drawText(key.label, start + fittedMain / 2f, y, text)
+                canvas.drawText(sub, start + fittedMain + gap + fittedSub / 2f, y, small)
+                small.textAlign = Paint.Align.RIGHT
+            }
         }
         key.hint?.let { hint ->
             small.textSize = context.dpf(12f)
@@ -572,6 +643,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     private fun drawPopup(canvas: Canvas, key: Key) {
+        if (previewSuppressed) return
         val r = key.frame
         val w = r.width() + context.dpf(16f)
         val h = context.dpf(50f)
@@ -636,7 +708,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         tapFeedback()
         if (key.kind == Key.Kind.CHARACTER || key.kind == Key.Kind.COMMAND) waitForMenu(id, key)
         when (key.kind) {
-            Key.Kind.CHARACTER -> popupKey = key
+            Key.Kind.CHARACTER -> if (!previewSuppressed) popupKey = key
             Key.Kind.DELETE -> { deletePointer = id; deleteDownX = x; deleteSwiping = false; listener?.onDeleteDown() }
             Key.Kind.IMMEDIATE -> listener?.onKey(key)
             Key.Kind.SPACE -> waitForCursorHold(id, x, y)
@@ -676,7 +748,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         key.pressed = false
         next.pressed = true
         active[id] = next
-        popupKey = next
+        popupKey = if (!previewSuppressed) next else null
         waitForMenu(id, next)
         invalidate()
     }
