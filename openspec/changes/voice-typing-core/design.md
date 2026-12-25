@@ -695,8 +695,10 @@ chosen, without a change to the ABI.
 - **Threads.** `cactus_set_threads` is set to the smaller of 4 and the available cores.
   Its effect on speed is measured in task 9.1.
 
-The gate thresholds are starting values. They are constants in one place and are tuned
-against the silence and noise fixtures in the accuracy check, not per platform.
+These thresholds are the final ones of this change. They were checked against the 40 FLEURS
+clips and the nine silence and noise fixtures of the accuracy check (no fixture gives text)
+and needed no change. They are constants in one place, not per platform, and a change to
+them is measured with the same check.
 
 Alternative considered: a neural voice activity detector (for example Silero VAD, MIT).
 Rejected for now: a second model and a second runtime. Revisit only if the energy gate

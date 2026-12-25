@@ -189,6 +189,8 @@ def main():
         lines.append(f"Baseline of {args.platform} written.")
     problems, notes = judge(baseline, scores, noisy, voice.model, args.platform)
     lines += notes
+    if BASELINE.is_file() and not args.update and args.platform not in baseline["platforms"]:
+        lines.append("Its scores, for a baseline: " + json.dumps({args.platform: scores}))
     met, reasons = scoring.release_mark(scores, not noisy, not problems)
     lines.append(f"Release mark ({scoring.MARK_PERCENT}% in both mixed sets): " + (
         f"MET with {voice.model} on {args.platform}, runner {recordings.sha256(args.runner.read_bytes())[:12]}." if met

@@ -163,6 +163,43 @@ mod tests {
         }
     }
 
+    /// The same filter in double precision, straight from its formula. Machines may round the last
+    /// bit differently, so two of them are at most one step of a 16-bit sample apart.
+    #[test]
+    fn output_is_within_half_a_step_of_a_double_precision_reference() {
+        for rate in [44100u32, 48000] {
+            let mut seed = 1u32;
+            let input: Vec<f32> = (0..rate / 5)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    (seed >> 8) as f32 / (1 << 23) as f32 - 1.0
+                })
+                .collect();
+            let cutoff = 0.5 * 16000.0 / rate as f64 * PASSBAND;
+            let half = ((ZERO_CROSSINGS / (2.0 * cutoff)).ceil() as i64 + 3) / 4 * 4;
+            let mut worst = 0.0f64;
+            for (n, value) in convert(&input, rate, 441).iter().enumerate() {
+                let at = n as i64 * rate as i64;
+                let whole = at.div_euclid(16000);
+                let offset = at.rem_euclid(16000) as f64 / 16000.0;
+                let (mut sum, mut weights) = (0.0, 0.0);
+                for k in 1 - half..=half {
+                    let x = k as f64 - offset;
+                    let edge = x / half as f64;
+                    if edge.abs() >= 1.0 {
+                        continue;
+                    }
+                    let angle = 2.0 * std::f64::consts::PI * cutoff * x;
+                    let weight = if x == 0.0 { 1.0 } else { angle.sin() / angle } * bessel(KAISER_BETA * (1.0 - edge * edge).sqrt());
+                    weights += weight;
+                    sum += weight * input.get((whole + k) as usize).copied().unwrap_or(0.0) as f64;
+                }
+                worst = worst.max((sum / weights - *value as f64).abs());
+            }
+            assert!(worst < 0.5 / 32768.0, "{rate} Hz: off by {worst}");
+        }
+    }
+
     #[test]
     fn chunk_sizes_make_no_difference() {
         for rate in [44100, 48000] {

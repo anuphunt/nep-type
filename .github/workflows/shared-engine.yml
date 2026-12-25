@@ -35,6 +35,8 @@ jobs:
       # The Windows installer has its own push trigger on main, so here it runs
       # only for pull requests that touch Windows or installer files.
       windows-installer: ${{ github.event_name == 'pull_request' && steps.installer.outputs.windows-installer == 'true' }}
+      voice: ${{ github.event_name != 'pull_request' || steps.installer.outputs.voice == 'true' }}
+      voice-mac: ${{ github.event_name != 'pull_request' || steps.installer.outputs.voice-mac == 'true' }}
     steps:
       - uses: actions/checkout@v5
       # With "every", a file counts for a filter only if it matches all of the
@@ -61,6 +63,8 @@ jobs:
               - '!THIRD_PARTY_NOTICES.md'
             native-linux:
               - *unread
+              - '!voice/**'
+              - '!scripts/*voice*'
               - '!landing-page/**'
               - '!netlify.toml'
               - '!platforms/ios/**'
@@ -73,6 +77,8 @@ jobs:
             # which the Linux jobs test.
             native-mac:
               - *unread
+              - '!voice/**'
+              - '!scripts/*voice*'
               - '!data/**'
               - '!engine/**'
               - '!evaluation/**'
@@ -85,6 +91,8 @@ jobs:
               - '!Tests/**'
             native-windows:
               - *unread
+              - '!voice/**'
+              - '!scripts/*voice*'
               - '!evaluation/**'
               - '!landing-page/**'
               - '!netlify.toml'
@@ -97,6 +105,8 @@ jobs:
               - '!Package.resolved'
             apple:
               - *unread
+              - '!voice/**'
+              - '!scripts/*voice*'
               - '!data/**'
               - '!engine/**'
               - '!evaluation/**'
@@ -115,6 +125,8 @@ jobs:
               - '!Package.resolved'
             bindings:
               - *unread
+              - '!voice/**'
+              - '!scripts/*voice*'
               - '!evaluation/**'
               - '!landing-page/**'
               - '!netlify.toml'
@@ -123,6 +135,8 @@ jobs:
               - '!Sources/NepTypeInput/**'
             android:
               - *unread
+              - '!voice/**'
+              - '!scripts/*voice*'
               - '!evaluation/**'
               - '!landing-page/**'
               - '!netlify.toml'
@@ -154,6 +168,19 @@ jobs:
             android-binding:
               - 'platforms/android/app/src/main/java/app/neptype/keyboard/core/SharedEngine.java'
               - 'platforms/android/tests/SharedEngineProbe.java'
+            # The voice library and what its checks read.
+            voice:
+              - '.github/workflows/shared-engine.yml'
+              - 'voice/**'
+              - 'evaluation/voice/**'
+              - 'shared/voice/**'
+              - 'shared/include/neptype_voice.h'
+              - 'scripts/*voice*'
+              - 'scripts/tests/*voice*'
+              - 'engine/src/**'
+            voice-mac:
+              - 'voice/**'
+              - 'scripts/*voice*'
       - name: Choose the engine test machines
         id: native
         env:
@@ -375,10 +402,158 @@ jobs:
     needs: changes
     if: needs.changes.outputs.windows-installer == 'true'
     uses: ./.github/workflows/windows-installer.yml
+  # Voice typing. Pull requests check Linux, Windows and Android, and the Mac when the library
+  # itself changed. Main and "Run workflow" add the other processors.
+  voice-linux:
+    needs: changes
+    if: needs.changes.outputs.voice == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(github.event_name == 'pull_request' && '["x86_64"]' || '["x86_64","aarch64"]') }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    env:
+      # The project's own recordings: private, so only in runs that have these secrets, and
+      # never in a cache or an artifact. Without them that part says "not run" or "pending".
+      NEPTYPE_VOICE_CLIPS: ${{ secrets.NEPTYPE_VOICE_CLIPS }}
+      NEPTYPE_VOICE_CLIPS_TOKEN: ${{ secrets.NEPTYPE_VOICE_CLIPS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the pinned Rust for the container
+        run: rustup toolchain install
+      - name: glibc 2.17
+        run: >
+          docker run --rm --privileged -e NEPTYPE_VOICE_CLIPS -e NEPTYPE_VOICE_CLIPS_TOKEN -e PYTHONUTF8
+          -v "$PWD:/work" -w /work -v "$HOME/.rustup:/rustup" -v "$HOME/.cargo:/cargo"
+          -e RUSTUP_HOME=/rustup -e CARGO_HOME=/cargo -e PATH=/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          quay.io/pypa/manylinux2014_${{ matrix.arch }} bash scripts/check-voice-linux.sh glibc
+      - name: musl 1.2
+        run: >
+          docker run --rm --privileged -e NEPTYPE_VOICE_CLIPS -e NEPTYPE_VOICE_CLIPS_TOKEN -e PYTHONUTF8
+          -v "$PWD:/work" -w /work rust:alpine
+          sh -c 'apk add --quiet bash && bash scripts/check-voice-linux.sh musl'
+      - name: Both C libraries give the same text
+        run: cmp voice/target/heard-glibc.json voice/target/heard-musl.json
+  voice-mac:
+    needs: changes
+    if: needs.changes.outputs.voice-mac == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-latest"]' || '["macos-latest","macos-15-intel"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            voice
+            engine
+      - run: rustup component add llvm-tools
+      - name: The library with its real runtime
+        run: |
+          TARGET=$(rustc -vV | sed -n 's/^host: //p')
+          python3 scripts/fetch-voice-runtime.py --target "$TARGET"
+          python3 evaluation/voice/clips.py
+          cargo test --locked --release --manifest-path voice/Cargo.toml
+          bash scripts/verify-voice-accuracy.sh
+          RUNTIME=()
+          if [ -f "build/voice-runtime/$TARGET/libcactus.dylib" ]; then RUNTIME=(--runtime "build/voice-runtime/$TARGET/libcactus.dylib"); fi
+          python3 scripts/check-voice-library.py library --target "$TARGET" voice/target/release/libneptype_voice.dylib
+          python3 scripts/check-voice-library.py engine engine/target/release/libneptype_engine.dylib
+          # An empty list counts as unset in the old bash of macOS.
+          python3 scripts/check-voice-library.py run ${RUNTIME[@]+"${RUNTIME[@]}"}
+          python3 scripts/check-voice-library.py dictate ${RUNTIME[@]+"${RUNTIME[@]}"}
+          python3 scripts/check-voice-library.py swap
+          python3 scripts/check-voice-library.py measure --library voice/target/release/libneptype_voice.dylib ${RUNTIME[@]+"${RUNTIME[@]}"}
+      - name: The libraries the Mac and iPhone apps link
+        if: matrix.os == 'macos-latest'
+        run: |
+          for platform in macosx iphoneos iphonesimulator; do
+            bash scripts/build-apple-engine.sh "$platform"
+            bash scripts/build-apple-voice.sh "$platform"
+            python3 scripts/check-voice-library.py apple "$platform"
+          done
+  voice-windows:
+    needs: changes
+    if: needs.changes.outputs.voice == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["windows-latest","windows-11-arm"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            voice
+            engine
+      - run: rustup component add llvm-tools
+      - name: The library with its real runtime
+        run: |
+          TARGET=$(rustc -vV | sed -n 's/^host: //p')
+          python scripts/fetch-voice-runtime.py --target "$TARGET"
+          python evaluation/voice/clips.py
+          cargo test --locked --release --manifest-path voice/Cargo.toml
+          bash scripts/verify-voice-accuracy.sh
+          python scripts/check-voice-library.py library --target "$TARGET" voice/target/release/neptype_voice.dll
+          python scripts/check-voice-library.py dictate --runtime "build/voice-runtime/$TARGET/libcactus.dll"
+          python scripts/check-voice-library.py measure --runtime "build/voice-runtime/$TARGET/libcactus.dll" --library voice/target/release/neptype_voice.dll
+      - name: 32-bit Windows has no runtime and gets the stub
+        if: matrix.os == 'windows-latest'
+        run: |
+          rustup target add i686-pc-windows-msvc
+          cargo test --locked --release --target i686-pc-windows-msvc --manifest-path voice/Cargo.toml --test library
+  # Android, the typing engine without any of it, and the pinned files of every system.
+  voice-other:
+    needs: changes
+    if: needs.changes.outputs.voice == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            voice
+            engine
+      - run: rustup component add llvm-tools
+      - name: Every pinned runtime file
+        run: |
+          python scripts/fetch-voice-runtime.py --all-targets
+          python scripts/voice-runtime.py check
+          python scripts/check-voice-library.py runtime
+      - run: python -m unittest discover -s evaluation/voice/tests -v
+      # Also in the website job; here the header and the licences are staged.
+      - run: python -m unittest discover -s scripts/tests -p 'test_voice*.py' -v
+      - name: The typing engine has nothing of the speech runtime
+        run: |
+          cargo build --locked --release --lib --manifest-path engine/Cargo.toml
+          python scripts/check-voice-library.py engine engine/target/release/libneptype_engine.so
+      - run: python scripts/check-voice-library.py stub
+      - name: Android
+        run: |
+          NDK_PATH=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          python scripts/check-voice-library.py android --ndk "$NDK_PATH"
   all-tests-pass:
     name: All tests pass
     if: always()
-    needs: [changes, guards, native, bindings, apple, android, web, windows-installer]
+    needs: [changes, guards, native, bindings, apple, android, web, windows-installer, voice-linux, voice-mac, voice-windows, voice-other]
     runs-on: ubuntu-latest
     steps:
       # A test job may be skipped when the changes job decided the pull request

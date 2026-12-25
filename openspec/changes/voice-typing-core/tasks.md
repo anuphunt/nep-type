@@ -7,7 +7,7 @@ hold back archiving this one. Which change covers which requirement is in the de
 
 ## 1. Vendoring
 
-- [ ] 1.1 Add `voice/vendor/manifest.json` pinning Cactus 4.2.2 and the model: for each
+- [x] 1.1 Add `voice/vendor/manifest.json` pinning Cactus 4.2.2 and the model: for each
   source an ordered list of base addresses and a revision commit; for each Rust target the
   size and SHA-256 of `libcactus.a` and `cactus.h`, or of the wheel and the shared library
   extracted from it; the Cactus `LICENSE`; and a `model` block (id, file, size, SHA-256,
@@ -16,46 +16,46 @@ hold back archiving this one. Which change covers which requirement is in the de
   macos-arm64 `752bbc33…`, linux-x86_64 `29317053…`, windows-x86_64 `04ae67ce…`; wheels
   macosx x86_64 `add60387…`, win_amd64 `cedadc58…`, win_arm64 `5d5dbb54…`; model
   `af3bf553…`) match.
-- [ ] 1.2 Add `scripts/fetch-voice-runtime.py` (download to `build/voice-runtime/` in the
+- [x] 1.2 Add `scripts/fetch-voice-runtime.py` (download to `build/voice-runtime/` in the
   layout of the Platform contract, verify size and hash, extract only the pinned shared
   library from a wheel, stage the model as `voice-model.bin`, atomic rename, reuse a
   verified copy offline) and `scripts/voice-runtime.py check`; add tests for mismatch,
   truncated file, offline reuse, fallback to the next address, a revision that is a branch
   name, and the staged layout.
-- [ ] 1.3 Update `.gitignore`: add `*.cact`, `voice-model.bin`, `libcactus.*`, the fetch
+- [x] 1.3 Update `.gitignore`: add `*.cact`, `voice-model.bin`, `libcactus.*`, the fetch
   directory and `voice/target/`; add an exception for `evaluation/voice/` with its
   fetched-audio directory ignored again. Test with `git check-ignore` that a packaging copy
   and fetched audio are ignored and `evaluation/voice/baseline.json` is not, and that
   `git status` is clean after a fetch.
-- [ ] 1.4 Add the check that no source outside the manifest, the notices and OpenSpec
+- [x] 1.4 Add the check that no source outside the manifest, the notices and OpenSpec
   names the model file, its size or its hash.
-- [ ] 1.5 Add a check that `licenses/` in the staged directory holds both licence files and
+- [x] 1.5 Add a check that `licenses/` in the staged directory holds both licence files and
   the `NOTICE`, byte-identical to the pinned files, for packaging recipes to copy.
 
 ## 2. Voice crate skeleton and stub
 
-- [ ] 2.1 Create the `voice/` crate (`neptype-voice`, `rlib`, `staticlib`, `cdylib`) with
+- [x] 2.1 Create the `voice/` crate (`neptype-voice`, `rlib`, `staticlib`, `cdylib`) with
   a `build.rs` that reads the manifest (model id, size, hash, runtime library hash),
   links the pinned archive on a target that has one, prepares run-time opening of the
   shared library on a target that uses one, and selects the stub otherwise. The crate
   declares the Cactus functions itself; test the declarations against the pinned
   `cactus.h`.
-- [ ] 2.2 Write `shared/include/neptype_voice.h` exactly as in the design's Platform
+- [x] 2.2 Write `shared/include/neptype_voice.h` exactly as in the design's Platform
   contract, comments included, with the state codes and error codes as named constants.
   Test that it names neither the model nor the runtime, that no function takes a language,
   that it compiles as C and C++, and that `neptype_voice_abi_version()` returns 1.
-- [ ] 2.3 Put the runtime behind one internal interface (load, transcribe, optional
+- [x] 2.3 Put the runtime behind one internal interface (load, transcribe, optional
   streaming step, reset) with Cactus as its only shipped implementation and a fake one for
   tests, and implement `neptype_voice_model_id()` from the manifest. Test a model swap: a
   build with a second manifest whose model block has another id and hash reports that id
   and refuses the first model, with no source change.
-- [ ] 2.4 Implement the stub as in the lifecycle table: every function present,
+- [x] 2.4 Implement the stub as in the lifecycle table: every function present,
   `supported()` 0, load `-2`, `set_runtime_library` 0, `session_start` NULL with `-2`. Test
   it, and build it for `x86_64-apple-ios`, Android `x86_64` and `i686-pc-windows-msvc`
   with nothing fetched.
-- [ ] 2.5 Add a test that the typing engine library exports no `cactus_` symbol and that
+- [x] 2.5 Add a test that the typing engine library exports no `cactus_` symbol and that
   all engine tests pass with no model file present.
-- [ ] 2.6 Add `scripts/build-apple-voice.sh <macosx|iphoneos|iphonesimulator>`, in the shape
+- [x] 2.6 Add `scripts/build-apple-voice.sh <macosx|iphoneos|iphonesimulator>`, in the shape
   of `scripts/build-apple-engine.sh`: one object per architecture joined with `ld -r`,
   showing only `neptype_voice_` functions, written to
   `build/voice-apple/<platform>/libneptype_voice.a` (the x86_64 simulator slice is the
@@ -70,21 +70,21 @@ hold back archiving this one. Which change covers which requirement is in the de
 The answers are measured and stand in the design's Context. These tests fail if a later
 Cactus version behaves differently.
 
-- [ ] 3.1 Parse captured outputs of `cactus_transcribe`, `cactus_stream_transcribe_process`
+- [x] 3.1 Parse captured outputs of `cactus_transcribe`, `cactus_stream_transcribe_process`
   and `_stop`: text, empty text, a buffer that is too small (one retry at the size named)
   and a failure. Joining the streaming texts gives the full text.
-- [ ] 3.2 Test with the real model that transcription works after the mapping is dropped,
+- [x] 3.2 Test with the real model that transcription works after the mapping is dropped,
   that a second `cactus_load` works, that a bad buffer leaves the loaded model usable, and
   that a fixture clip gives the known result as 16 kHz float in [-1, 1].
 
 ## 4. Accuracy check: clips and scorer (needs no library)
 
-- [ ] 4.1 Create `evaluation/voice/` with the FLEURS Nepali manifest (revision, clip id,
+- [x] 4.1 Create `evaluation/voice/` with the FLEURS Nepali manifest (revision, clip id,
   SHA-256, reference text, CC-BY-4.0 attribution) for the 40 clips of the design's Decision
   10, a fetch step that downloads only the start of the pinned archive into an ignored
   directory and stops on a wrong hash, the generated silence and noise fixtures, and the
   reference text of the 20 read sentences with their accepted spellings.
-- [ ] 4.2 Write the scorer (normalisation, word error rate with and without numeral
+- [x] 4.2 Write the scorer (normalisation, word error rate with and without numeral
   clips, Latin/Devanagari/wrong counts before and after engine processing with the
   default flags, separate read and held-out scores, false English words, totals only for
   the held-out set, the release mark with its reasons when not met) and
@@ -92,7 +92,7 @@ Cactus version behaves differently.
   stored text, with no library: every scenario of "Voice accuracy check", "How an English
   word is counted", "Release pass mark", "Mixed Nepali-English recordings" and "Silence and
   noise fixtures".
-- [ ] 4.3 Fetch the private clips by hash from the location in the environment or a local
+- [x] 4.3 Fetch the private clips by hash from the location in the environment or a local
   folder. In CI: no cache, no artifact, no text of held-out clips in the log, deletion at
   the end, "not run" on pull requests from forks, "pending" while there are no recordings,
   and a run on the main branch after a merge. Test with made-up clips: the pending and
@@ -101,64 +101,64 @@ Cactus version behaves differently.
 
 ## 5. Library: loading, sessions, audio
 
-- [ ] 5.1 Implement `load_path` and `load_fd` (read-only mapping, size and SHA-256 check
+- [x] 5.1 Implement `load_path` and `load_fd` (read-only mapping, size and SHA-256 check
   against the pin compiled in from the manifest, `cactus_load`, mapping dropped,
   `cactus_set_threads`), `loaded` and `unload`. Test wrong, truncated and missing files, a
   descriptor range inside a larger file, that the descriptor stays open and its position
   unchanged, `-1` from `load_fd` on Windows, and that a load or an unload changes nothing
   in typing.
-- [ ] 5.2 Implement the session state machine with one session per process, `feed_i16`,
+- [x] 5.2 Implement the session state machine with one session per process, `feed_i16`,
   `feed_f32`, `partial` (state and `audio_ms`), `finish` (with `code` in its JSON, language
   `ne`, whole clip), `cancel`, `destroy`, buffer zeroing, `last_error` with fixed sentences
   and `last_error_code`.
-- [ ] 5.3 Test every row of the contract's lifecycle table, and: a session before load, a
+- [x] 5.3 Test every row of the contract's lifecycle table, and: a session before load, a
   rate that is not accepted, busy, a new session after destroy, NULL and negative
   arguments, each with the code it must report; with the fake runtime also a runtime
   failure (`error`, code `-6`, the runtime's message not passed on), empty text (`no_speech`,
   also at the limit), two loads at once, and cancel, partial and unload while `finish` is
   running.
-- [ ] 5.4 Implement the fixed resampler for 44100 and 48000 Hz, run inside `feed`. Test tone
+- [x] 5.4 Implement the fixed resampler for 44100 and 48000 Hz, run inside `feed`. Test tone
   frequency, aliasing below a stated bound, identical output for any chunking, and output
   within half of 1/32768 of a double-precision reference, so that two platforms differ by
   at most one step.
-- [ ] 5.5 Implement the voice gate inside `feed`: pre-roll, trailing trim, minimum-speech
+- [x] 5.5 Implement the voice gate inside `feed`: pre-roll, trailing trim, minimum-speech
   rule, state codes and the 120 s limit. Test on generated silence, noise, click,
   speech-after-silence, speech after state 2, and the limit with and without speech; that
   the same chunks give the same states; that NaN, infinite and out-of-range floats do not
   end a session; and that 16-bit and float input give the same text.
-- [ ] 5.6 Add the fixture runner executable (WAV or raw PCM in, result JSON on standard
+- [x] 5.6 Add the fixture runner executable (WAV or raw PCM in, result JSON on standard
   output, chunk size and rate options, a mode that prints the 16 kHz samples given to the
   runtime, and a continuous mode that applies the contract's microphone rules: new session
   after state 2, stop after `no_speech`, `limit`, `error`, 8 s of state 0 or 5 minutes),
   used by the checks and by the platform changes. Test the continuous mode with two phrases,
   where the first word of the second is kept, and with 10 minutes of noise, where it must
   stop.
-- [ ] 5.7 Test with the real model: one sentence gives `ok` with text; a Nepali-only clip
+- [x] 5.7 Test with the real model: one sentence gives `ok` with text; a Nepali-only clip
   gives only Devanagari words; the first word after 3 s of silence is kept; path and
   descriptor loads give the same text; the text after unload and load is the same.
 
 ## 6. First scores and the streaming measurement
 
-- [ ] 6.1 Run FLEURS Nepali and the fixtures through the library, compare with the figures
+- [x] 6.1 Run FLEURS Nepali and the fixtures through the library, compare with the figures
   in the design's Context, and tune the gate constants against them; record the final
   values in the design. Run the check again after each later task that can change text.
-- [ ] 6.2 Score the FLEURS set at 16000, 44100 and 48000 Hz and test that the word error
+- [x] 6.2 Score the FLEURS set at 16000, 44100 and 48000 Hz and test that the word error
   rates differ from the one at 16000 Hz by no more than 2.0 points.
-- [ ] 6.3 Implement the streaming path behind a switch of the fixture runner that is not in
+- [x] 6.3 Implement the streaming path behind a switch of the fixture runner that is not in
   the ABI (the gated audio in 1 s chunks at `finish`), run both paths through the accuracy
   check and record both word error rates. The library keeps whole-clip transcription.
 
 ## 7. Engine: transcript processing and insertion
 
-- [ ] 7.1 Implement the transcript processor in `engine/src` in the order the design
+- [x] 7.1 Implement the transcript processor in `engine/src` in the order the design
   gives (number patterns, loanwords, All Nepali spelling through `english_spelling` in lower
   case, digits by mode and flag bit 2, spacing, candidate 0; flags accepted and unknown bits
   ignored) with unit tests for every `voice-text` engine scenario, among them each opening
   and closing character, both straight quotes, `Facebook`, `ok`, and digits alone giving no
   candidate.
-- [ ] 7.2 Leave the word rules behind flag bits 0 and 1 to the `voice-text-normalization`
+- [x] 7.2 Leave the word rules behind flag bits 0 and 1 to the `voice-text-normalization`
   change; add a test that flags 0 changes no word in Nepali + EN and English modes.
-- [ ] 7.3 Add `neptype_engine_voice_text` with its `flags` argument, the constant
+- [x] 7.3 Add `neptype_engine_voice_text` with its `flags` argument, the constant
   `NEPTYPE_VOICE_NEPALI_DIGITS` (4), ABI 4 and the header entry. Rust FFI tests: every NULL
   cause in the contract, the 65536-byte limit, and `before` and `after` that are NULL,
   longer than 1 MB or not UTF-8. In the same task change the ABI checks in
@@ -168,7 +168,7 @@ Cactus version behaves differently.
   `engine/tests/suite/learned_choices.rs`, and run `shared/tests/abi_smoke.py` and
   `parity.py`. Bindings for the new function (Swift, JNI, Python, C++) are added by the
   platform changes; the WebAssembly binding is not changed.
-- [ ] 7.4 Add `voice_words` to `Snapshot` (left out of the saved state when empty) and the
+- [x] 7.4 Add `voice_words` to `Snapshot` (left out of the saved state when empty) and the
   composer `voice` action: replace the range from `caret` to `selectionEnd`, record each
   inserted Latin word, shift `overrides` and `applied_spellings` by position without the
   occurrence rule, record the trailing space as `automatic_space`, ignore flag bit 2,
@@ -182,13 +182,13 @@ Cactus version behaves differently.
   choosing a spelling for one, then undo, with the other voice words still protected; the
   returned caret with an emoji before the insertion and with a selection; a mode change; digits before and after a mode change; a full stop after `जान्छु` and after
   Latin words only.
-- [ ] 7.5 Add the composer `voiceRestore` action (one undo step, returned `caret`, no effect
+- [x] 7.5 Add the composer `voiceRestore` action (one undo step, returned `caret`, no effect
   after another edit) with tests, the caret with an emoji before the text among them.
-- [ ] 7.6 Add the `voice_text` operation to `engine/src/bin/neptype-conformance.rs` in the
+- [x] 7.6 Add the `voice_text` operation to `engine/src/bin/neptype-conformance.rs` in the
   form of the Platform contract, with tests that it equals `neptype_engine_voice_text`, that
   `language` can be left out, that `result` is `null` for a blank transcript, and that the
   session's state does not change.
-- [ ] 7.7 Run `bash scripts/verify-accuracy.sh` and confirm the typing baseline is
+- [x] 7.7 Run `bash scripts/verify-accuracy.sh` and confirm the typing baseline is
   unchanged.
 
 ## 8. Baseline, offline and nothing-stored checks
@@ -198,7 +198,7 @@ Cactus version behaves differently.
   Linux figures from the CI run), with the model's identifier and both paths' word error
   rates; note the difference from the 42.2% Python figure. Test that another model
   identifier fails the check.
-- [ ] 8.2 Add the import check with its deny list for every pinned Cactus binary (archives
+- [x] 8.2 Add the import check with its deny list for every pinned Cactus binary (archives
   and shared libraries, including DLL import tables) and for the built library in its linked
   form, where library-opening functions are allowed only on targets with a shared runtime
   library; the named exceptions `dlsym` and `syscall` with their reasons and hashes; and the
@@ -206,11 +206,11 @@ Cactus version behaves differently.
   another hash and a file the tool cannot read. Add the test that the library has one
   library-opening call site taking the configured absolute path, and the dependency-tree
   check.
-- [ ] 8.3 Add the no-network run (Linux network namespace, macOS sandbox profile) of the
+- [x] 8.3 Add the no-network run (Linux network namespace, macOS sandbox profile) of the
   fixture runner, with the same text as outside it.
-- [ ] 8.4 Add the no-files run with tracing and an empty temporary home and working
+- [x] 8.4 Add the no-files run with tracing and an empty temporary home and working
   directory, on macOS and Linux.
-- [ ] 8.5 Add a test that error messages and anything the library prints contain no
+- [x] 8.5 Add a test that error messages and anything the library prints contain no
   transcript text, for a session that succeeds, fails and is cancelled.
 
 ## 9. Budgets and platform toolchains
@@ -221,7 +221,7 @@ Cactus version behaves differently.
   size of the library plus runtime. Record the maintainer's Mac in
   `evaluation/voice/budgets.json` against each budget, with the effect of
   `cactus_set_threads`, and add the CI runners' figures as information only.
-- [ ] 9.2 Implement `neptype_voice_set_runtime_library` and run-time opening of the
+- [x] 9.2 Implement `neptype_voice_set_runtime_library` and run-time opening of the
   shared library inside load (hash check, absolute path, local visibility, `-8` on
   failure). Test on each such target: NULL and relative path (`-1`), runtime library
   removed, replaced by a different file, present but refused by the system, no path
@@ -244,7 +244,7 @@ Cactus version behaves differently.
   C++ library. If it fails, link the static archive with libc++ linked in statically,
   confirm it loads on the oldest glibc the packages support, and remove the musl target from
   the `voice-runtime` spec.
-- [ ] 9.6 Mobile: build and link the real library into a program for iOS device arm64, iOS
+- [x] 9.6 Mobile: build and link the real library into a program for iOS device arm64, iOS
   simulator arm64, Android arm64-v8a and armeabi-v7a, and run the import check on each. The
   platform changes run it on a device or an emulator.
 - [ ] 9.7 Add the CI jobs to `.github/workflows/shared-engine.yml`: a `voice` filter
@@ -259,11 +259,11 @@ Cactus version behaves differently.
 
 ## 10. Analytics schema and shared wording
 
-- [ ] 10.1 Publish the `voice_dictation` event schema (fields, values and the two patterns
+- [x] 10.1 Publish the `voice_dictation` event schema (fields, values and the two patterns
   from design Decision 12) as `shared/voice/analytics-schema.json`, with a test helper that
   rejects any payload field or value outside it, words in `app_version` and `model_id`
   included. Test that the pinned model's identifier passes.
-- [ ] 10.2 Add the Beta label strings in English and Nepali as
+- [x] 10.2 Add the Beta label strings in English and Nepali as
   `shared/voice/strings.json`, with the English practice and settings
   texts of design Decision 13, keyed by language, which the platform changes read or
   copy, and a helper that compares a platform's texts with it, knowing the placeholders

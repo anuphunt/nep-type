@@ -12,6 +12,7 @@
     python3 scripts/check-voice-library.py swap                   # a build with another model in the manifest
     python3 scripts/check-voice-library.py stub                   # a build for a system without a runtime, with its tests
     python3 scripts/check-voice-library.py bundle FOLDER          # a signed app with the Intel runner and runtime library in it
+    python3 scripts/check-voice-library.py allocator --runtime LIBRARY   # Linux: a C++ program keeps its memory functions
     python3 scripts/check-voice-library.py engine FILE            # the typing engine has nothing of the runtime
 
 "run" is for macOS and Linux (where it needs strace, and root or sudo for an empty network)."""
@@ -168,7 +169,7 @@ def library(path, target):
             return "opens the pinned runtime library at the configured path"
         where, reason = LIBRARY_REASONS.get(name, ("(?!)", ""))
         return reason if re.search(where, target) else None
-    names, reasons = check_imports(path, "WriteFile" if "windows" in target else "memcpy" if "apple" not in target else "malloc", allowed)
+    names, reasons = check_imports(path, "GetLastError" if "windows" in target else "memcpy" if "apple" not in target else "malloc", allowed)
     if "linux-gnu" in target:
         versions = {tuple(map(int, version.split("."))) for version in re.findall(r"GLIBC_([\d.]+)", output(tool("llvm-objdump"), "-p", path))}
         print("newest glibc needed:", ".".join(map(str, max(versions))))
@@ -227,7 +228,7 @@ def clip_paths(count):
     return [str(path) for path in list(clips.fetch_fleurs(entry).values())[:count]]
 
 
-def run(library_path):
+def run(library_path, save=None):
     if sys.platform not in ("darwin", "linux"):
         raise Bad("this check runs on macOS and Linux; Windows is covered by the import check")
     for name, code in CONTROLS.items():
@@ -256,6 +257,8 @@ def run(library_path):
             spoken = {word for text in said for word in text.split() if len(word) > 3}
             if any(word in printed for word in spoken):
                 raise Bad("the library printed words of the transcript")
+    if save:
+        Path(save).write_text(json.dumps(said, ensure_ascii=False), encoding="utf8")
     print("Transcribed the same text with no network and no file writes; no file was left and nothing else was printed")
 
 
@@ -434,6 +437,18 @@ def bundle(folder):
     print(app / "MacOS/neptype-voice-runner", app / "Frameworks/libcactus.dylib")
 
 
+def allocator(library_path):
+    """The runtime library has its own operator new: a program that opens it must keep the system's."""
+    with tempfile.TemporaryDirectory() as folder:
+        program = Path(folder) / "host"
+        output(shutil.which("g++") or "c++", ROOT / "voice/tests/allocator.cpp", "-std=c++11", "-ldl", "-o", program)
+        done = subprocess.run([str(program), str(ROOT / "voice/target/release/libneptype_voice.so"), str(Path(library_path).resolve()),
+                               str(fetcher.STAGE / "voice-model.bin")], capture_output=True, text=True)
+    if done.returncode:
+        raise Bad(f"the memory functions of a program changed: {done.stdout[-300:]}")
+    print("A program that uses the system's C++ library keeps its memory functions")
+
+
 def swap():
     """Another model in the manifest, and nothing else changed: the library names it and refuses the first one."""
     with tempfile.TemporaryDirectory() as folder:
@@ -477,6 +492,7 @@ def main():
     commands.add_parser("runtime")
     commands.add_parser("swap")
     commands.add_parser("stub")
+    commands.add_parser("allocator").add_argument("--runtime", required=True)
     commands.add_parser("bundle").add_argument("folder")
     commands.add_parser("engine").add_argument("file")
     commands.add_parser("apple").add_argument("platform", choices=["macosx", "iphoneos", "iphonesimulator"])
@@ -487,6 +503,8 @@ def main():
     for name in ("run", "dictate", "measure"):
         command = commands.add_parser(name)
         command.add_argument("--runtime")
+        if name == "run":
+            command.add_argument("--save", help="write what was heard to this file")
         if name == "measure":
             command.add_argument("--library")
     args = parser.parse_args()
@@ -497,6 +515,8 @@ def main():
             library(args.file, args.target)
         elif args.command == "swap":
             swap()
+        elif args.command == "allocator":
+            allocator(args.runtime)
         elif args.command == "stub":
             stub()
         elif args.command == "bundle":
@@ -508,7 +528,7 @@ def main():
         elif args.command == "android":
             android(args.ndk)
         elif args.command == "run":
-            run(args.runtime)
+            run(args.runtime, args.save)
         elif args.command == "dictate":
             dictate(args.runtime)
         else:
