@@ -147,7 +147,23 @@ function advance() {
   closeMicrophone(); showDone(); $('done-title').focus({preventScroll:true});
 }
 
-$('begin').addEventListener('click', () => { remember(); advance(); });
+// Someone who already said who they are goes straight on after a reload.
+for (const id of ['name', 'email']) $(id).hidden = Boolean(session.known);
+$('person').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (session.known) return advance();
+  const name = $('name').value.trim(), email = $('email').value.trim(), say = text => { $('person-status').textContent = text; };
+  if (!name) { say('नाम लेख्नुस् न'); return $('name').focus(); }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say('Email मिलेन जस्तो छ, एक चोटि हेर्नुस् न'); return $('email').focus(); }
+  $('begin').disabled = true; say('');
+  try {
+    // Only the server keeps the name and email; this browser remembers just that they were sent.
+    const response = await fetch(`/api/recording/${session.id}/person`, {method:'POST', headers:{'content-type':'application/json', 'x-agreement':agreement}, body:JSON.stringify({name, email})});
+    if (!response.ok) throw Error(response.status);
+    session.known = true; remember(); advance();
+  } catch { say('पठाउन सकिएन। Internet हेरेर फेरि थिच्नुस्।'); }
+  $('begin').disabled = false;
+});
 $('main').addEventListener('click', () => {
   if (busy) return;
   if (state === 'record') record();

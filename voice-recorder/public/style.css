@@ -17,11 +17,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 .progress{position:fixed;inset:0 0 auto;height:calc(4px + env(safe-area-inset-top));background:linear-gradient(var(--line),var(--line)) bottom/100% 4px no-repeat}
 .progress i{position:absolute;left:0;bottom:0;height:4px;width:0;background:var(--blue);transition:width .25s}
 
+form{width:100%;display:flex;flex-direction:column;align-items:center;gap:12px}
+form input{width:100%;min-height:56px;padding:12px 18px;text-align:center;background:#272726;border:1px solid var(--line);border-radius:16px}
+input::placeholder{color:var(--muted);opacity:1}
+#person-status:empty{display:none}
+#person-status{color:var(--ink)}
+.wide:disabled{opacity:.6}
+
 #speak{justify-content:flex-start;gap:12px}
 #line{margin:auto 0}
 .hint{color:var(--muted);min-height:1.65em;text-wrap:balance}
 #said{width:100%;font-size:17px;text-align:center;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0}
-#said::placeholder{color:var(--muted);opacity:1}
 .controls{width:100%}
 .wave{height:56px;display:flex;align-items:center;justify-content:center;gap:5px;visibility:hidden}
 .recording .wave{visibility:visible}
@@ -36,7 +42,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 .recording .round{background:var(--ink)}
 .recording .round svg{fill:var(--bg)}
 
-@media(min-width:700px) and (min-height:521px){main{max-width:720px;padding-top:56px;padding-bottom:48px}h1{font-size:56px}.wide{width:auto;min-width:260px}#start p{max-width:520px}#said{max-width:480px}.controls{max-width:420px}}
+@media(min-width:700px) and (min-height:521px){main{max-width:720px;padding-top:56px;padding-bottom:48px}h1{font-size:56px}.wide{width:auto;min-width:260px}#start p{max-width:520px}form{max-width:380px}form .wide{width:100%}#said{max-width:480px}.controls{max-width:420px}}
 /* A phone held sideways. */
 @media(max-height:520px){main{max-width:640px;gap:8px;padding-top:16px;padding-bottom:12px}h1{font-size:30px}.wave,.wave i{height:28px}.status{min-height:1.65em}.round{width:72px;height:72px}}
 @media(prefers-reduced-motion:reduce){.progress i{transition:none}}

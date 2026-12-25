@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {listenPage} from '../listen.mjs';
 import {handleRecording, maxAudioBytes} from '../server.mjs';
 import {agreement, lines} from '../public/lines.js';
 import {wav} from '../public/wav.js';
@@ -38,6 +42,27 @@ test('what someone said is kept only for their own sentences', async () => {
   assert.equal(saved[0][0], `${id}/own-01.txt`); assert.equal(new TextDecoder().decode(saved[0][1]), 'आज gym गएँ');
   assert.equal((await send({type, body})).status, 415);
   for (const bad of ['{', '{}', '{"said":" "}', 'null']) assert.equal((await send({path:`${id}/own-01`, type, body:bad})).status, 400);
+});
+test('a name and email are stored once, apart from the clips', async () => {
+  const type = 'application/json', path = `${id}/person`;
+  const {status, saved} = await send({path, type, body:JSON.stringify({name:' Sample Person ', email:'person@example.com', phone:'1'})});
+  assert.equal(status, 200); assert.equal(saved[0][0], `${id}/person.json`);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(saved[0][1])), {name:'Sample Person', email:'person@example.com'});
+  for (const bad of [{}, {name:'A'}, {name:'', email:'a@example.com'}, {name:'A', email:'nope'}, null]) assert.equal((await send({path, type, body:JSON.stringify(bad)})).status, 400);
+  assert.equal((await send({path})).status, 415);
+});
+test('the listening page shows names and answers as plain text', async () => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'recordings-'));
+  try {
+    await mkdir(path.join(folder, id));
+    await writeFile(path.join(folder, id, 'person.json'), JSON.stringify({name:'<b>A</b>', email:'a@example.com'}));
+    await writeFile(path.join(folder, id, 'read-01.wav'), audio);
+    await writeFile(path.join(folder, id, 'own-01.wav'), audio); await writeFile(path.join(folder, id, 'own-01.txt'), '<img src=x>');
+    assert.equal(await listenPage(folder), 1);
+    const html = await readFile(path.join(folder, 'index.html'), 'utf8');
+    assert.match(html, /&lt;b&gt;A&lt;\/b&gt;/); assert.match(html, /&lt;img src=x&gt;/); assert.doesNotMatch(html, /<b>A|<img/);
+    assert.equal(html.match(/<audio/g).length, 2);
+  } finally { await rm(folder, {recursive:true}); }
 });
 test('a storage failure is reported so the page can try again', async () => {
   assert.equal((await send({save:async () => { throw Error('down'); }})).status, 503);
