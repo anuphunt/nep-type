@@ -435,7 +435,7 @@ time. Voice settings are stored by the platform with its other settings and pass
 ### What a platform must know that the core cannot fix
 
 - **Memory.** The budget is 100 MB of extra resident memory while a session runs (the
-  authors measured 64 MB on Android and this change about 54 MB on a Mac; nothing is
+  authors measured 64 MB on Android and this change about 72 MB on a Mac; nothing is
   measured on iOS). Only ending the process gives that memory back: Cactus has no unload
   call, and `neptype_voice_unload` does not return it. A
   platform whose keyboard runs in a memory-limited process (iOS keyboard extension) must
@@ -676,7 +676,8 @@ chosen, without a change to the ABI.
   passes it straight through.
 - **Voice gate.** An energy gate over 20 ms frames with a noise floor tracked from the
   quietest frame of the last 3 s of sound. A frame with 2 ms or more of exact zeros in a
-  row (a microphone that is starting, or a dropout) is not sound and is left out of the
+  row, or quieter than -75 dBFS (a microphone that is starting, or a dropout; also the last
+  bit of a 16-bit sample or a constant offset), is not sound and is left out of the
   floor: one such frame would put it so low that ordinary room noise counts as speech. Until
   3 s of sound have been heard, the floor is never taken to be
   louder than -40 dBFS, so audio that starts in the middle of a word is still heard. After
@@ -703,10 +704,13 @@ chosen, without a change to the ABI.
 
 These thresholds are the final ones of this change. They were checked against the 40 FLEURS
 clips and the ten silence and noise fixtures of the accuracy check (no fixture gives text)
-and needed no change; only leaving digital silence out of the floor was added, for room noise
-after a microphone's first zeros. It has a price: from a microphone that itself writes zeros
+and needed no change; only leaving digital and almost digital silence out of the floor was
+added, for room noise after a microphone's start. It has a price: from a microphone that itself writes zeros
 between words, the floor is the quietest part of the speech, so fewer frames count as
-speech and a very short quiet phrase can be missed. They are constants in one place, not per platform, and a change to
+speech and a very short quiet phrase can be missed. A known limit: a microphone that fades
+in over 100 ms or more in a loud room can still make the noise after it look like speech for
+up to 3 s. That was seen only with generated signals; the platform changes check it with real
+microphones. The thresholds are constants in one place, not per platform, and a change to
 them is measured with the same check.
 
 Alternative considered: a neural voice activity detector (for example Silero VAD, MIT).
@@ -961,7 +965,7 @@ Budgets (failing one blocks a release of voice typing on that platform, not typi
 | --- | --- | --- |
 | Model on disk | the manifest's model size (29,659,439 bytes today), stored once per package, uncompressed | verified file size |
 | Voice library plus Cactus binary, per architecture | at most 6 MB added to the package | archives are 2.3–3.7 MB, shared libraries 1.8–2.2 MB |
-| Extra resident memory during a session | at most 100 MB above the idle keyboard | authors report 64 MB; about 54 MB measured on a Mac |
+| Extra resident memory during a session | at most 100 MB above the idle keyboard | authors report 64 MB; about 72 MB measured on a Mac |
 | Model load | at most 4 s on the reference device, off the UI thread | 0.09 s measured on a Mac without the hash check (3.3 s through Python) |
 | Final text after `finish` | at most 1.5 s for 15 s of speech on the reference device; on Intel Macs voice typing is turned off only above 3 s | 448 s in 3.8 s on a Mac |
 | `feed` call | returns within 1 ms for 1 s of audio | it resamples and runs the gate, never Cactus |

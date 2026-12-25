@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::{
     ffi::{c_void, CStr, CString},
     path::{Path, PathBuf},
-    ptr::{null, null_mut},
+    ptr::null,
     sync::{Mutex, MutexGuard},
 };
 
@@ -41,6 +41,7 @@ fn the_interface_is_version_1_and_names_its_model() {
 #[test]
 #[cfg(runtime = "stub")]
 fn a_stub_refuses_everything_and_needs_no_file() {
+    use std::ptr::null_mut;
     let _turn = turn();
     unsafe {
         assert_eq!(neptype_voice_supported(), 0);

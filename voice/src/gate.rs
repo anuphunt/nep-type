@@ -17,6 +17,9 @@ const FLOOR_FRAMES: usize = 150;
 /// 2 ms of exact zeros in a frame: a microphone that is starting or dropped out. That is no
 /// background, and one such frame would make any room noise after it look like speech.
 const NO_SOUND: usize = 32;
+/// In dBFS. Below this a frame is no background either: a starting microphone can also give
+/// the last bit of a 16-bit sample or a constant offset. A quiet room is louder.
+const QUIETEST_FLOOR: f32 = -75.0;
 /// Speech is 5 speech frames in any 8, about 100 ms.
 const WINDOW: usize = 8;
 const NEEDED: usize = 5;
@@ -89,7 +92,7 @@ impl Gate {
 
     fn frame(&mut self, frame: &[f32]) {
         let loudness = level(frame);
-        if !has_no_sound(frame) {
+        if !has_no_sound(frame) && loudness >= QUIETEST_FLOOR {
             if self.levels.len() == FLOOR_FRAMES {
                 self.levels.pop_front();
             }

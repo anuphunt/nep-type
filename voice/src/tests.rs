@@ -217,6 +217,13 @@ fn room_noise_next_to_digital_silence_is_not_speech() {
         assert!(states.iter().all(|state| *state == 0), "{zeros} zeros at {at}");
         assert_eq!(result["status"], "no_speech");
     }
+    // Almost silent starts: the last bit of a 16-bit sample, and a constant offset.
+    let dither: Vec<f32> = noise(16000, 0.2, 1.0).iter().map(|sample| sample.signum() / 32768.0).collect();
+    for start in [dither, vec![0.001; 3200]] {
+        let (states, result) = run(&[&start, &room]);
+        assert!(states.iter().all(|state| *state == 0));
+        assert_eq!(result["status"], "no_speech");
+    }
     assert_eq!(CALLS.load(SeqCst), 0);
     // A word after them is still heard, also through a microphone that gives zeros between words.
     let said = speech(16000, 1.0);
