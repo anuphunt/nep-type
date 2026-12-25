@@ -70,7 +70,7 @@ class KeypadTest {
         assertEquals(KeypadKeyKind.ACTION, rows[3][3].kind)
         assertEquals("return", rows[3][3].id)
         assertEquals("Delete", rows[2][3].description)
-        assertEquals(HeldMenu(listOf("-", "+"), 0), rows[0][3].held)
+        assertEquals(HeldMenu(listOf("+", "-"), 1), rows[0][3].held)
         assertEquals("Minus", rows[0][3].description)
         assertEquals("Comma", rows[3][0].description)
         assertEquals("Decimal point", rows[3][2].description)
@@ -142,13 +142,13 @@ class KeypadTest {
         assertEquals(Keypad.TOGGLE_PHONE_ID, symbols[3][0].id)
         assertEquals("Phone keypad", symbols[3][0].description)
         assertEquals(KeypadKeyKind.TOGGLE, symbols[3][0].kind)
-        assertEquals(HeldMenu(listOf("-", "+"), 0), symbols[0][3].held)
+        assertEquals(HeldMenu(listOf("+", "-"), 1), symbols[0][3].held)
     }
 
     @Test
     fun onlyDocumentedKeysHaveHeldMenus() {
         val numberAllowed = mapOf(
-            "pad-minus" to HeldMenu(listOf("-", "+"), 0),
+            "pad-minus" to HeldMenu(listOf("+", "-"), 1),
             "pad-slash-colon" to HeldMenu(listOf("/", ":"), 0),
         )
         for (kind in listOf(KeypadKind.NUMBER, KeypadKind.DATE, KeypadKind.TIME, KeypadKind.DATETIME)) {
@@ -163,7 +163,7 @@ class KeypadTest {
             }
         }
         val phoneAllowed = mapOf(
-            "pad-minus" to HeldMenu(listOf("-", "+"), 0),
+            "pad-minus" to HeldMenu(listOf("+", "-"), 1),
             "0" to HeldMenu(listOf("0", "+"), 0),
         )
         for (page in listOf(KeypadPage.PHONE_MAIN, KeypadPage.PHONE_SYMBOLS)) {

@@ -108,9 +108,10 @@ object Keypad {
         }
     }
 
+    // Right-column minus: put + on the left so the menu clamped to the screen edge keeps - under the finger.
     private val minus = KeypadKey(
         id = "pad-minus", label = "-", description = "Minus",
-        style = KeypadKeyStyle.FUNCTION, held = HeldMenu(listOf("-", "+"), 0),
+        style = KeypadKeyStyle.FUNCTION, held = HeldMenu(listOf("+", "-"), 1),
     )
     private val space = KeypadKey(
         id = "space", label = "", output = " ", description = "Space",
