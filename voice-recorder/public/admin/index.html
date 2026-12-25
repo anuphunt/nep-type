@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1c1c1b">
+<title>Recordings | NepType</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+<main id="lock" hidden>
+  <h1>Recordings</h1>
+  <form id="sign-in">
+    <input id="passcode" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Passcode" placeholder="Passcode" required>
+    <p class="small" id="lock-status" role="status"></p>
+    <button class="wide" id="open">Open</button>
+  </form>
+</main>
+<main id="list" hidden>
+  <h1>Recordings</h1>
+  <p class="hint" id="summary" role="status"></p>
+  <div id="people"></div>
+</main>
+</body>
+</html>

@@ -49,7 +49,11 @@ test('a name and email are stored once, apart from the clips', async () => {
   const {status, saved} = await send({path, type, body:JSON.stringify({name:' Sample Person ', email:'person@example.com', phone:'1'})});
   assert.equal(status, 200); assert.equal(saved[0][0], `${id}/person.json`);
   assert.deepEqual(JSON.parse(new TextDecoder().decode(saved[0][1])), {name:'Sample Person', email:'person@example.com'});
-  for (const bad of [{}, {name:'A'}, {name:'', email:'a@example.com'}, {name:'A', email:'nope'}, null]) assert.equal((await send({path, type, body:JSON.stringify(bad)})).status, 400);
+  for (const x of ['sample_1', '@sample_1', 'https://x.com/sample_1?s=20', 'twitter.com/sample_1/']) {
+    const {saved} = await send({path, type, body:JSON.stringify({name:'A', email:'a@example.com', x})});
+    assert.equal(JSON.parse(new TextDecoder().decode(saved[0][1])).x, 'sample_1');
+  }
+  for (const bad of [{name:'A', email:'a@example.com', x:'not a handle'}, {name:'A', email:'a@example.com', x:'@'}, {}, {name:'A'}, {name:'', email:'a@example.com'}, {name:'A', email:'nope'}, null]) assert.equal((await send({path, type, body:JSON.stringify(bad)})).status, 400);
   assert.equal((await send({path})).status, 415);
 });
 test('the listening page shows names and answers as plain text', async () => {

@@ -1,6 +1,7 @@
 // Receives what people send from the recorder page: who they are, then each clip. Only the fields
 // below are stored, always privately; the sender's IP address and browser details are never kept.
 import {agreement, lines, retired} from './public/lines.js';
+import {isEmail, xHandle} from './public/person.js';
 
 export const maxAudioBytes = 4_000_000; // 30 s at 48 kHz is 2.9 MB; the function limit is about 4.5 MB.
 const session = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -29,9 +30,9 @@ export async function handleRecording(request, {save, now = () => new Date()}) {
     let input;
     try { input = await request.json(); } catch { return answer(400, {error:'json'}); }
     if (clip === 'person') {
-      const name = tidy(input?.name, 80), email = tidy(input?.email, 254);
-      if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return answer(400, {error:'person'});
-      key = `${id}/person.json`; body = new TextEncoder().encode(JSON.stringify({name, email}));
+      const name = tidy(input?.name, 80), email = tidy(input?.email, 254), x = xHandle(tidy(input?.x, 60));
+      if (!name || !isEmail(email) || x === null) return answer(400, {error:'person'});
+      key = `${id}/person.json`; body = new TextEncoder().encode(JSON.stringify({name, email, ...(x && {x})}));
     } else {
       const said = tidy(input?.said, 300);
       if (!said) return answer(400, {error:'text'});

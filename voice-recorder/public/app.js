@@ -1,4 +1,5 @@
 import {agreement, lines, maxSeconds} from './lines.js';
+import {isEmail, xHandle} from './person.js';
 import {wav} from './wav.js';
 
 const $ = id => document.getElementById(id);
@@ -144,17 +145,18 @@ function advance() {
 }
 
 // Someone who already said who they are goes straight on after a reload.
-for (const id of ['name', 'email']) $(id).hidden = Boolean(session.known);
+for (const id of ['name', 'email', 'x']) $(id).hidden = Boolean(session.known);
 $('person').addEventListener('submit', async event => {
   event.preventDefault();
   if (session.known) return advance();
-  const name = $('name').value.trim(), email = $('email').value.trim(), say = text => { $('person-status').textContent = text; };
+  const name = $('name').value.trim(), email = $('email').value.trim(), x = xHandle($('x').value), say = text => { $('person-status').textContent = text; };
   if (!name) { say('नाम लेख्नुस् न'); return $('name').focus(); }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say('Email मिलेन जस्तो छ, एक चोटि हेर्नुस् न'); return $('email').focus(); }
+  if (!isEmail(email)) { say('Email मिलेन जस्तो छ, एक चोटि हेर्नुस् न'); return $('email').focus(); }
+  if (x === null) { say('X handle मिलेन जस्तो छ, नभए खाली छोड्नुस्'); return $('x').focus(); }
   $('begin').disabled = true; say('');
   try {
     // Only the server keeps the name and email; this browser remembers just that they were sent.
-    const response = await fetch(`/api/recording/${session.id}/person`, {method:'POST', headers:{'content-type':'application/json', 'x-agreement':agreement}, body:JSON.stringify({name, email})});
+    const response = await fetch(`/api/recording/${session.id}/person`, {method:'POST', headers:{'content-type':'application/json', 'x-agreement':agreement}, body:JSON.stringify({name, email, x})});
     if (!response.ok) throw Error(response.status);
     session.known = true; remember(); advance();
   } catch { say('पठाउन सकिएन। Internet हेरेर फेरि थिच्नुस्।'); }
