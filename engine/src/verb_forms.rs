@@ -141,7 +141,41 @@ pub fn forms(key: &str) -> Vec<String> {
         let most = if requests && i > 0 { 1 } else { built.len() };
         built.into_iter().take(most)
     });
-    core::unique(forms.filter(|w| !crate::dictionary::non_nepali(w)))
+    let mut forms = core::unique(forms.filter(|w| !crate::dictionary::non_nepali(w)));
+    // sunaun is सुनाउन and सुनौँ, two verbs: the second one is not left behind every rare
+    // form of the first, where `offer` would cut it off. With it, सुनाऔँ is the least likely.
+    if let Some(at) = let_us(key, &forms) {
+        if at > 1 {
+            let form = forms.remove(at);
+            forms.insert(1, form);
+        }
+        let (last, mut kept): (Vec<String>, Vec<String>) = forms.into_iter().partition(|f| f.ends_with("ाऔँ"));
+        kept.extend(last);
+        forms = kept;
+    }
+    forms
+}
+
+/// Where `forms` holds the "let us" form of a verb like बस्नु that -aun is short for (basaun
+/// is बसौँ). A long aa typed out belongs to the other verb (garaaun is गराउन).
+fn let_us(key: &str, forms: &[String]) -> Option<usize> {
+    if !key.ends_with("aun") || key.ends_with("aaun") {
+        return None;
+    }
+    forms.iter().position(|f| f.ends_with("ौँ"))
+}
+
+/// The "let us" form that goes before `current`, a rare "let me" of a verb in -ाउनु: basaun
+/// is बसौँ before बसाउँ, and kataun is काटौँ before कटाउँ.
+fn let_us_first(key: &str, current: &str, forms: &[String]) -> Option<String> {
+    let_us(key, forms).filter(|_| current.ends_with("ाउँ"))?;
+    // The same consonants: chunaun is चुनौँ, not छुनौँ.
+    let short = |w: &str| w.replace('ा', "");
+    let form = forms.iter().find(|f| f.strip_suffix("ौँ").is_some_and(|stem| short(current).starts_with(&short(stem))))?;
+    // napaun is न + पाउँ, "not" and a common verb, rather than नापौँ.
+    let verb = current.strip_prefix('न').and_then(|w| w.strip_suffix('ँ')).filter(|_| form.starts_with("ना"));
+    let negative = verb.is_some_and(|w| Dictionaries::shared().frequency(&format!("{w}न")) >= fallback::WEIGHTS.min_count);
+    (!negative).then(|| form.clone())
 }
 
 /// Put the forms `key` can stand for right after the first Nepali suggestion, and drop a
@@ -158,7 +192,15 @@ pub fn offer(key: &str, list: &mut Vec<String>) {
     let misplaced = |w: &String| w.contains('ँ') && !forms.contains(w) && d.frequency(w) == 0 && forms.iter().any(|f| bare(f) == bare(w));
     let first = list[at].clone();
     // One fewer where the Roman word comes first (pare), which takes a place itself.
-    let front: Vec<String> = forms.iter().filter(|f| **f != first).take(MOST.saturating_sub(at + usize::from(forms.contains(&first)))).cloned().collect();
+    let mut ordered: Vec<String> = forms.iter().filter(|f| **f != first).cloned().collect();
+    // Where "let us" took the first place (see `let_us_first`), the word it replaced is next.
+    let both = let_us(key, &forms).is_some();
+    if let Some(next) = list.get(at + 1).filter(|w| let_us_first(key, w, &forms).as_ref() == Some(&first)).cloned() {
+        ordered.retain(|f| *f != next);
+        ordered.insert(0, next);
+    }
+    let beyond = ordered.split_off(ordered.len().min(MOST.saturating_sub(at + usize::from(forms.contains(&first)))));
+    let front = ordered;
     list.retain(|c| *c == first || !misplaced(c));
     let in_reach: Vec<String> = list.iter().take(5).cloned().collect();
     if front.iter().all(|f| in_reach.contains(f)) {
@@ -171,11 +213,21 @@ pub fn offer(key: &str, list: &mut Vec<String>) {
     let kept = |c: &String| in_reach.contains(c) && (variant(c) || d.frequency(c) >= COMMON || core::english_spelling(key) == Some(c));
     let (known, rest): (Vec<String>, Vec<String>) = list.drain(at + 1..).filter(|c| !front.contains(c)).partition(kept);
     list.extend(front.into_iter().chain(known).chain(rest));
+    // A form that "let us" pushed out of the front is still a choice, after the first five.
+    if both {
+        for form in beyond.into_iter().rev() {
+            if !list.contains(&form) {
+                let end = list.iter().rposition(|w| core::native(w)).map_or(0, |i| i + 1);
+                list.insert(end.min(5), form);
+            }
+        }
+    }
 }
 
 /// The verb form that goes first in place of `current`, a reading Nepali text hardly uses and
 /// that is no spelling of any of the forms (khaina as खैन), or one that writes another vowel
-/// for a typed au (jaun as जोन). One of the verb's forms must itself be in use.
+/// for a typed au (jaun as जोन). One of the verb's forms must itself be in use. A rare "let
+/// me" also gives way to "let us" (basaun is बसौँ, not बसाउँ).
 pub fn instead_of(key: &str, current: &str) -> Option<String> {
     let d = Dictionaries::shared();
     if d.lexicon.contains_key(key) || d.english_common(key) || core::english_spelling(key).is_some() {
@@ -189,6 +241,9 @@ pub fn instead_of(key: &str, current: &str) -> Option<String> {
         return None;
     }
     let forms = forms(key);
+    if let Some(form) = let_us_first(key, current, &forms) {
+        return Some(form);
+    }
     let used = forms.iter().any(|f| d.frequency(f) >= fallback::WEIGHTS.min_count);
     (used && !forms.iter().any(|f| sound(f) == current_sound)).then(|| forms[0].clone())
 }
