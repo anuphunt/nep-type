@@ -1,0 +1,13 @@
+{
+ "budgets": {
+  "load_ms": 4000,
+  "finish_15_s_ms": 1500,
+  "extra_memory_30_s_mb": 100,
+  "feed_1_s_48000_ms": 1,
+  "library_mb": 6
+ },
+ "reference_devices": [
+  {"name": "Maintainer's Mac, Apple M3 Pro", "target": "aarch64-apple-darwin", "measured": {}}
+ ],
+ "runners": []
+}

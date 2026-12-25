@@ -10,6 +10,9 @@
 //!   --continuous     dictate as an app does: a new session after every pause, and the
 //!                    microphone turned off by the rules every platform follows
 //!   --streaming      give the runtime the audio piece by piece (measurement only)
+//!   --no-text        leave the text out, so that any of it in the output was printed by a library
+//!   --cancel         cancel each session instead of finishing it
+//!   --measure        time and memory of one recording instead of its text
 //!   --samples        write the 16 kHz samples the runtime would get, as bare 32-bit floats
 use neptype_voice::*;
 use serde_json::{json, Value};
@@ -71,6 +74,9 @@ struct Options {
     pcm_rate: Option<u32>,
     continuous: bool,
     samples: bool,
+    no_text: bool,
+    cancel: bool,
+    measure: bool,
     integers: bool,
     streaming: bool,
 }
@@ -136,6 +142,9 @@ fn transcribe(rate: u32, samples: &[f32], options: &Options) -> Value {
             states.push(state);
         }
     }
+    if options.cancel {
+        unsafe { neptype_voice_session_cancel(session) };
+    }
     let mut result = finish(session);
     result["slowest_feed_ms"] = json!(slowest * 1000.0);
     result["states"] = json!(states);
@@ -182,6 +191,38 @@ fn dictate(rate: u32, samples: &[f32], options: &Options) -> Value {
     json!({"phrases": phrases, "off": reason, "off_ms": ms(fed)})
 }
 
+/// Resident memory now, in bytes.
+fn memory() -> Option<u64> {
+    let id = std::process::id().to_string();
+    let output = std::process::Command::new("ps").args(["-o", "rss=", "-p", &id]).output().ok()?;
+    Some(String::from_utf8(output.stdout).ok()?.trim().parse::<u64>().ok()? * 1024)
+}
+
+/// Finishes a session on another thread; gives its time, and what `partial` took meanwhile and
+/// the most memory seen, in milliseconds and bytes.
+fn finish_watched(rate: u32, samples: &[f32], options: &Options) -> (f64, f64, Option<u64>) {
+    let session = start(rate, options);
+    for part in samples.chunks(rate as usize / 10) {
+        feed(session, part, options);
+    }
+    let address = session as usize;
+    let finishing = std::thread::spawn(move || {
+        let started = Instant::now();
+        unsafe { neptype_voice_string_destroy(neptype_voice_session_finish(address as *mut c_void)) };
+        started.elapsed().as_secs_f64() * 1000.0
+    });
+    let (mut partial, mut most) = (0.0f64, memory());
+    while !finishing.is_finished() {
+        let started = Instant::now();
+        unsafe { neptype_voice_string_destroy(neptype_voice_session_partial(session)) };
+        partial = partial.max(started.elapsed().as_secs_f64() * 1000.0);
+        most = most.max(memory());
+    }
+    let time = finishing.join().unwrap_or(f64::NAN);
+    unsafe { neptype_voice_session_destroy(session) };
+    (time, partial, most.max(memory()))
+}
+
 fn main() {
     let (mut model, mut runtime, mut files) = (None, None, vec![]);
     let mut options = Options { chunk_ms: 100, ..Options::default() };
@@ -197,12 +238,16 @@ fn main() {
             "--pcm-rate" => options.pcm_rate = Some(number(value())),
             "--continuous" => options.continuous = true,
             "--samples" => options.samples = true,
+            "--no-text" => options.no_text = true,
+            "--cancel" => options.cancel = true,
+            "--measure" => options.measure = true,
             "--format" => options.integers = value() == "i16",
             "--streaming" => options.streaming = true,
             _ => files.push(argument),
         }
     }
     let text = |value: String| CString::new(value).unwrap_or_else(|_| stop("a path holds a NUL"));
+    let before = if options.measure { memory() } else { None };
     let started = Instant::now();
     unsafe {
         if let Some(path) = runtime {
@@ -229,15 +274,42 @@ fn main() {
         }
         return;
     }
+    let load_ms = started.elapsed().as_secs_f64() * 1000.0;
+    if options.measure {
+        // The first run is the one a person waits for, so it is not left out.
+        let file = files.first().unwrap_or_else(|| stop("--measure needs a recording"));
+        let (rate, samples) = recording(file, &options);
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let (_, partial, most) = finish_watched(rate, &samples, &options);
+        let mut threads = json!({});
+        for count in [1, 2, 4] {
+            if count > cores {
+                continue;
+            }
+            set_threads_for_measurement(count as i32);
+            let mut times: Vec<f64> = (0..5).map(|_| transcribe(rate, &samples, &options)["finish_ms"].as_f64().unwrap_or(f64::NAN)).collect();
+            times.sort_by(f64::total_cmp);
+            threads[count.to_string()] = json!({"median_ms": times[2], "slowest_ms": times[4]});
+        }
+        println!("{}", json!({
+            "audio_ms": samples.len() as u64 * 1000 / rate as u64, "load_ms": load_ms, "threads_used": cores.min(4),
+            "finish_ms": threads, "slowest_partial_ms": partial,
+            "extra_memory": before.zip(most).map(|(before, most)| most.saturating_sub(before)),
+        }));
+        return;
+    }
     println!("{}", json!({
         "model": unsafe { CStr::from_ptr(neptype_voice_model_id()) }.to_string_lossy(),
-        "load_ms": started.elapsed().as_secs_f64() * 1000.0,
+        "load_ms": load_ms,
     }));
     for file in files {
         let (rate, samples) = recording(&file, &options);
         let mut result =
             if options.continuous { dictate(rate, &samples, &options) } else { transcribe(rate, &samples, &options) };
         result["file"] = json!(std::path::Path::new(&file).file_name().map(|name| name.to_string_lossy()));
+        if options.no_text {
+            result["text"] = json!(null);
+        }
         println!("{result}");
     }
 }

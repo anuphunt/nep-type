@@ -26,6 +26,7 @@ fn main() {
     println!("cargo:rustc-env=VOICE_LANGUAGE={}", text(&model["language"]));
 
     let target = env::var("TARGET").unwrap();
+    println!("cargo:rustc-env=VOICE_TARGET={target}");
     let entry = &manifest["runtime"]["targets"][&target];
     let mut library_hash = "";
     let kind = match entry["link"].as_str() {

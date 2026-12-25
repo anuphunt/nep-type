@@ -13,6 +13,7 @@ import platform
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -77,10 +78,12 @@ def measure(voice, manifest, private, streaming):
     """All scores, and what was heard. private: {set: clips, or None when they are out of reach}."""
     fleurs = manifest["fleurs"]["clips"]
     paths = recordings.fetch_fleurs(manifest["fleurs"])
-    scores = {"fleurs": scoring.total(heard(voice, fleurs, paths))}
-    scores["rates"] = {str(rate): scoring.total(heard(voice, fleurs, paths, "--rate", str(rate)))["wer"] for rate in RATES}
+    ways = [()] + [("--rate", str(rate)) for rate in RATES] + ([("--streaming",)] if streaming else [])
+    with ThreadPoolExecutor() as pool:
+        plain, *others = pool.map(lambda way: scoring.total(heard(voice, fleurs, paths, *way)), ways)
+    scores = {"fleurs": plain, "rates": {str(rate): other["wer"] for rate, other in zip(RATES, others)}}
     if streaming:
-        scores["streaming_wer"] = scoring.total(heard(voice, fleurs, paths, "--streaming"))["wer"]
+        scores["streaming_wer"] = others[-1]["wer"]
     texts = {}
     with tempfile.TemporaryDirectory() as folder:
         for name, clips in private.items():

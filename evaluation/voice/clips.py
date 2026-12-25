@@ -171,3 +171,9 @@ def make_fixtures(folder=None):
         paths[name] = folder / (name + ".wav")
         write_wav(paths[name], samples)
     return paths
+
+
+if __name__ == "__main__":
+    import json
+    print(len(fetch_fleurs(json.loads((HERE / "manifest.json").read_text(encoding="utf8"))["fleurs"])), "FLEURS clips verified,",
+          len(make_fixtures()), "silent and noisy recordings made")

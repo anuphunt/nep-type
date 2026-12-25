@@ -204,6 +204,15 @@ pub fn start_streaming_session(sample_rate: u32) -> *mut c_void {
     start(sample_rate, Way::Streaming)
 }
 
+/// Sets the runtime's threads for a measurement; the next load sets them back. Not in the C header.
+pub fn set_threads_for_measurement(threads: i32) {
+    let _calls = runtime_calls();
+    let api = library().api;
+    if let Some(api) = api {
+        unsafe { (api.set_threads)(threads) }
+    }
+}
+
 /// Ends the session and gives the 16 kHz audio the runtime would have been given, for
 /// comparing platforms. Not in the C header.
 ///
