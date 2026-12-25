@@ -25,18 +25,15 @@ function setState(next, status = '') {
   $('speak').className = {record:'', stop:'recording', next:'recorded'}[next];
   $('main').querySelector('path').setAttribute('d', icons[next]);
   $('main').setAttribute('aria-label', names[next]);
-  $('said').hidden = next !== 'next' || lines[index].kind !== 'own';
   $('status').textContent = status;
 }
 function showLine() {
-  const {kind, text} = lines[index];
-  $('hint').textContent = kind === 'own' ? 'आफ्नै एक वाक्यमा भन्नुस्, English मिसाएर। नाम, number नभन्नुस् है।' : 'यो पढ्नुस्';
+  const {text} = lines[index];
   // English words are blue, as on the invitation.
   $('line').replaceChildren(...text.split(/([A-Za-z]+)/).map((part, i) => {
     if (i % 2 === 0) return part;
     const word = document.createElement('b'); word.lang = 'en'; word.textContent = part; return word;
   }));
-  $('said').value = '';
   $('progress').hidden = false;
   $('progress').setAttribute('aria-valuemax', lines.length); $('progress').setAttribute('aria-valuenow', index);
   $('progress').firstElementChild.style.width = `${index / lines.length * 100}%`;
@@ -116,7 +113,7 @@ function stopPlaying() { if (player) { player.pause(); URL.revokeObjectURL(playe
 async function send(id) {
   if (sending.has(id)) return;
   sending.add(id);
-  const {audio, said} = waiting.get(id), url = `/api/recording/${session.id}/${id}`;
+  const audio = waiting.get(id), url = `/api/recording/${session.id}/${id}`;
   const post = async (type, body) => {
     const response = await fetch(url, {method:'POST', headers:{'content-type':type, 'x-agreement':agreement}, body});
     if (!response.ok) throw Error(response.status);
@@ -124,7 +121,6 @@ async function send(id) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       await post('audio/wav', audio);
-      if (said) await post('application/json', JSON.stringify({said}));
       waiting.delete(id); session.sent.push(id); remember(); break;
     } catch { await new Promise(done => setTimeout(done, 1500 * (attempt + 1))); }
   }
@@ -171,7 +167,7 @@ $('main').addEventListener('click', () => {
   else {
     stopPlaying();
     const {id} = lines[index];
-    waiting.set(id, {audio:clip, said:$('said').value.trim()}); send(id); advance();
+    waiting.set(id, clip); send(id); advance();
   }
 });
 $('play').addEventListener('click', play);

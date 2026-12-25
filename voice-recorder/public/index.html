@@ -15,20 +15,19 @@
 
 <main id="start">
   <h1>एकछिन बोलिदिनुस् न!</h1>
-  <p>NepType को voice typing test गर्न तपाईंको आवाज चाहियो। एक पटकमा एउटा वाक्य आउँछ, जम्मा २५ वटा।</p>
+  <p>NepType को voice typing test गर्न तपाईंको आवाज चाहियो। एक पटकमा एउटा वाक्य आउँछ, जम्मा ३५ वटा।</p>
   <form id="person" novalidate>
     <input id="name" name="name" autocomplete="name" maxlength="80" aria-label="नाम" placeholder="नाम">
     <input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" aria-label="Email" placeholder="Email">
     <p class="small" id="person-status" role="status"></p>
     <button class="wide" id="begin">सुरु गरौँ</button>
   </form>
-  <p class="small">Audio, नाम र email हाम्रो private storage मा बस्छ, कतै public गर्दैनौँ। Audio test गर्न मात्र चलाउँछौँ। तपाईंले आफैँ बनाएर बोलेको वाक्य चाहिँ लेखेर public project मा राख्न सक्छौँ। सुरु गर्नुभयो भने यसमा मन्जुर हुनुहुन्छ भन्ने बुझ्छौँ।</p>
+  <p class="small">Audio, नाम र email हाम्रो private storage मा बस्छ, कतै public गर्दैनौँ। Audio test गर्न मात्र चलाउँछौँ। सुरु गर्नुभयो भने यसमा मन्जुर हुनुहुन्छ भन्ने बुझ्छौँ।</p>
 </main>
 
 <main id="speak" hidden>
-  <p class="hint" id="hint"></p>
+  <p class="hint">यो पढ्नुस्</p>
   <h1 id="line" tabindex="-1"></h1>
-  <input id="said" maxlength="300" autocomplete="off" aria-label="के भन्नुभयो?" placeholder="के भन्नुभयो? (मन लागे लेख्नुस्)" hidden>
   <div class="controls">
     <div class="wave" id="wave" aria-hidden="true"></div>
     <p class="status" id="status" role="status"></p>

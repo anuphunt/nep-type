@@ -1,10 +1,10 @@
 // Receives what people send from the recorder page: who they are, then each clip. Only the fields
 // below are stored, always privately; the sender's IP address and browser details are never kept.
-import {agreement, lines} from './public/lines.js';
+import {agreement, lines, retired} from './public/lines.js';
 
 export const maxAudioBytes = 4_000_000; // 30 s at 48 kHz is 2.9 MB; the function limit is about 4.5 MB.
 const session = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const kinds = new Map(lines.map(line => [line.id, line.kind]));
+const kinds = new Map([...lines, ...retired].map(line => [line.id, line.kind]));
 const tidy = (value, limit) => typeof value === 'string' ? [...value.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, ' ').trim()].slice(0, limit).join('') : '';
 const answer = (status, body) => Response.json(body, {status, headers:{'Cache-Control':'no-store'}});
 const isWav = bytes => bytes.length > 44 && Buffer.from(bytes.subarray(0, 4)).toString('latin1') === 'RIFF' && Buffer.from(bytes.subarray(8, 12)).toString('latin1') === 'WAVE';
@@ -25,7 +25,7 @@ export async function handleRecording(request, {save, now = () => new Date()}) {
     if (body.length > maxAudioBytes) return answer(413, {error:'size'});
     if (!isWav(body)) return answer(400, {error:'audio'});
     key = `${id}/${clip}.wav`;
-  } else if (type === 'application/json' && kinds.get(clip) !== 'read') {
+  } else if (type === 'application/json' && (clip === 'person' || kinds.get(clip) === 'own')) {
     let input;
     try { input = await request.json(); } catch { return answer(400, {error:'json'}); }
     if (clip === 'person') {

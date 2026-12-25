@@ -17,9 +17,9 @@ async function send({path = `${id}/read-01`, type = 'audio/wav', body = audio, m
   return {status:response.status, saved};
 }
 
-test('there are 20 sentences to read and 5 to make up, each with its own id', () => {
-  assert.deepEqual(['read', 'own'].map(kind => lines.filter(line => line.kind === kind).length), [20, 5]);
-  assert.equal(new Set(lines.map(line => line.id)).size, 25);
+test('there are 35 different sentences, each with its own id, and no questions', () => {
+  assert.deepEqual(['read', 'extra', 'own'].map(kind => lines.filter(line => line.kind === kind).length), [20, 15, 0]);
+  for (const field of ['id', 'text']) assert.equal(new Set(lines.map(line => line[field])).size, 35);
 });
 test('a clip is stored with only the agreement and the time', async () => {
   const {status, saved} = await send();
@@ -36,11 +36,12 @@ test('unknown clips, other files and oversized audio are refused', async () => {
   assert.equal((await send({type:'text/plain'})).status, 415);
   assert.equal((await send({method:'GET'})).status, 405);
 });
-test('what someone said is kept only for their own sentences', async () => {
+test('a page opened before the questions were removed can still send its answers', async () => {
   const body = JSON.stringify({said:' आज gym गएँ\n'}), type = 'application/json';
   const {saved} = await send({path:`${id}/own-01`, type, body});
   assert.equal(saved[0][0], `${id}/own-01.txt`); assert.equal(new TextDecoder().decode(saved[0][1]), 'आज gym गएँ');
-  assert.equal((await send({type, body})).status, 415);
+  assert.equal((await send({path:`${id}/own-01`})).status, 200);
+  for (const path of [`${id}/read-01`, `${id}/extra-01`]) assert.equal((await send({path, type, body})).status, 415);
   for (const bad of ['{', '{}', '{"said":" "}', 'null']) assert.equal((await send({path:`${id}/own-01`, type, body:bad})).status, 400);
 });
 test('a name and email are stored once, apart from the clips', async () => {

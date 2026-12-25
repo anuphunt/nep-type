@@ -27,7 +27,6 @@ input::placeholder{color:var(--muted);opacity:1}
 #speak{justify-content:flex-start;gap:12px}
 #line{margin:auto 0}
 .hint{color:var(--muted);min-height:1.65em;text-wrap:balance}
-#said{width:100%;font-size:17px;text-align:center;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0}
 .controls{width:100%}
 .wave{height:56px;display:flex;align-items:center;justify-content:center;gap:5px;visibility:hidden}
 .recording .wave{visibility:visible}
@@ -42,7 +41,7 @@ input::placeholder{color:var(--muted);opacity:1}
 .recording .round{background:var(--ink)}
 .recording .round svg{fill:var(--bg)}
 
-@media(min-width:700px) and (min-height:521px){main{max-width:720px;padding-top:56px;padding-bottom:48px}h1{font-size:56px}.wide{width:auto;min-width:260px}#start p{max-width:520px}form{max-width:380px}form .wide{width:100%}#said{max-width:480px}.controls{max-width:420px}}
+@media(min-width:700px) and (min-height:521px){main{max-width:720px;padding-top:56px;padding-bottom:48px}h1{font-size:56px}.wide{width:auto;min-width:260px}#start p{max-width:520px}form{max-width:380px}form .wide{width:100%}.controls{max-width:420px}}
 /* A phone held sideways. */
 @media(max-height:520px){main{max-width:640px;gap:8px;padding-top:16px;padding-bottom:12px}h1{font-size:30px}.wave,.wave i{height:28px}.status{min-height:1.65em}.round{width:72px;height:72px}}
 @media(prefers-reduced-motion:reduce){.progress i{transition:none}}

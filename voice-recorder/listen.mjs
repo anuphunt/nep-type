@@ -3,7 +3,7 @@
 import {readdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {lines} from './public/lines.js';
+import {lines, retired} from './public/lines.js';
 
 const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 export async function listenPage(folder) {
@@ -13,8 +13,8 @@ export async function listenPage(folder) {
     if (!entry.isDirectory()) continue;
     const id = entry.name, files = new Set(await readdir(path.join(folder, id)));
     const {name = 'No name', email = ''} = JSON.parse(await read(id, 'person.json') || '{}'), clips = [];
-    for (const line of lines) if (files.has(`${line.id}.wav`)) clips.push(`<li><p>${escape(line.text)}</p>${files.has(`${line.id}.txt`) ? `<p class="said">${escape(await read(id, `${line.id}.txt`))}</p>` : ''}<audio controls preload="none" src="${escape(id)}/${line.id}.wav"></audio></li>`);
-    people.push(`<section><h2>${escape(name)}</h2><p class="about">${escape(email)} · ${clips.length} of ${lines.length} · code ${escape(id.slice(0, 8))}</p><ol>${clips.join('')}</ol></section>`);
+    for (const line of [...lines, ...retired]) if (files.has(`${line.id}.wav`)) clips.push(`<li><p>${escape(line.text)}</p>${files.has(`${line.id}.txt`) ? `<p class="said">${escape(await read(id, `${line.id}.txt`))}</p>` : ''}<audio controls preload="none" src="${escape(id)}/${line.id}.wav"></audio></li>`);
+    people.push(`<section><h2>${escape(name)}</h2><p class="about">${escape(email)} · ${lines.filter(line => files.has(`${line.id}.wav`)).length} of ${lines.length} · code ${escape(id.slice(0, 8))}</p><ol>${clips.join('')}</ol></section>`);
   }
   await writeFile(path.join(folder, 'index.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voice recordings</title>
 <style>:root{color-scheme:dark}body{max-width:760px;margin:auto;padding:32px 20px;background:#1c1c1b;color:#e8e8e8;font:17px/1.6 system-ui,sans-serif}section{margin:40px 0}h1,h2,p{margin:0}.about{color:#a9a9a6}.said{color:#5c9dff}ol{list-style:none;padding:0}li{padding:14px 0;border-top:1px solid #3b3b39}audio{width:100%;height:40px;margin-top:8px}</style>
