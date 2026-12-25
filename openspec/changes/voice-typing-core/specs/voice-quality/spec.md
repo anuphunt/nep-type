@@ -137,6 +137,11 @@ to that set.
 - **WHEN** the check is run with `--update`
 - **THEN** the baseline file is rewritten with the current scores
 
+#### Scenario: Baseline is updated without the private recordings
+
+- **WHEN** the check is run with `--update` and cannot fetch the recordings of a code-switched set that has clips in the manifest
+- **THEN** that set keeps its earlier score in the baseline and the output says so
+
 ### Requirement: Mixed Nepali-English recordings
 
 The read set SHALL be the 20 sentences listed in the design, each read by at least 5 and at
@@ -214,7 +219,8 @@ builds for invited testers are not a public release.
 ### Requirement: Silence and noise fixtures
 
 The accuracy check SHALL include generated fixtures of digital silence, low-level noise, a
-0.8 s near-silent clip and a click, and SHALL fail when any of them produces text.
+0.8 s near-silent clip, a click and digital silence followed by room noise, and SHALL fail
+when any of them produces text.
 
 #### Scenario: A silence fixture produces text
 

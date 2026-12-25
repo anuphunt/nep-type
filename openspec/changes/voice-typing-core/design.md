@@ -675,7 +675,10 @@ chosen, without a change to the ABI.
   48 kHz gets the same samples. A platform that can get 16 kHz from the system for free
   passes it straight through.
 - **Voice gate.** An energy gate over 20 ms frames with a noise floor tracked from the
-  quietest frame of the last 3 s. Until 3 s have been heard, the floor is never taken to be
+  quietest frame of the last 3 s of sound. A frame with 2 ms or more of exact zeros in a
+  row (a microphone that is starting, or a dropout) is not sound and is left out of the
+  floor: one such frame would put it so low that ordinary room noise counts as speech. Until
+  3 s of sound have been heard, the floor is never taken to be
   louder than -40 dBFS, so audio that starts in the middle of a word is still heard. After
   that a louder floor is accepted, so steady loud noise stops counting as speech and is
   reported as state `2`. A frame is speech when its level is at least 10 dB above the
@@ -699,8 +702,11 @@ chosen, without a change to the ABI.
   1, 2 and 4 threads), so the call is kept only as an upper limit.
 
 These thresholds are the final ones of this change. They were checked against the 40 FLEURS
-clips and the nine silence and noise fixtures of the accuracy check (no fixture gives text)
-and needed no change. They are constants in one place, not per platform, and a change to
+clips and the ten silence and noise fixtures of the accuracy check (no fixture gives text)
+and needed no change; only leaving digital silence out of the floor was added, for room noise
+after a microphone's first zeros. It has a price: from a microphone that itself writes zeros
+between words, the floor is the quietest part of the speech, so fewer frames count as
+speech and a very short quiet phrase can be missed. They are constants in one place, not per platform, and a change to
 them is measured with the same check.
 
 Alternative considered: a neural voice activity detector (for example Silero VAD, MIT).
@@ -728,7 +734,8 @@ fails the silence and noise fixtures.
   allowed to finish (there is no interrupt in the API) and its result is thrown away.
 - `neptype_voice_last_error` gives fixed sentences of the library. What Cactus says is not
   passed on, because nobody can promise what third-party text contains.
-- All audio buffers are zeroed when a session is destroyed.
+- All audio buffers are zeroed when a session is cancelled or destroyed, and a buffer that
+  grows or gives samples up zeroes the place they were in.
 
 ### 7. Transcript post-processing in the engine
 
@@ -788,8 +795,12 @@ Order of work inside the function, which both changes rely on:
   gives one, looked up in lower case (`Facebook` as `facebook`). That is narrower than every
   row of `english-nepali.tsv`: it needs more than two letters, and a common word or a
   spelling that Nepali Wikipedia uses. Other Latin words, `ok` among them, stay as they are.
-  Typing may give a different word where the person has a learned choice, or for a word
-  this function has no spelling for; dictation does not follow it there.
+  `iPhone` is looked up too, though typing keeps a word with an inner capital as it is; web
+  and email addresses, code and words with digits are not.
+  Dictation gives the same word as typing only where typing also reads the word as English
+  and the person has no learned choice for it. A word that is also Roman Nepali differs:
+  `time` dictated is टाइम, typed it is टिम. The person said the English word, so
+  dictation does not follow typing there.
 - **Mode 1, English.** The transcript is inserted with spacing only. (NepType's mic key
   is not offered in English mode; the function is still defined for it.)
 - **Candidate 0.** Whenever a word was changed (digits in the other script alone do not
@@ -853,7 +864,8 @@ Two more details the composer needs:
 - **The trailing space.** A full stop typed after a chosen word replaces the space the
   choice added, because `choose_at` records it as `automatic_space`. The `voice` action
   records its trailing space the same way, so typing `.` after a dictated sentence gives
-  `जान्छु।` and not `जान्छु ।`.
+  `जान्छु।` and not `जान्छु ।`. As in `choose_at`, that holds only at the end of the text or
+  of a line. When a word follows, the space is all that separates the two and stays.
 - **Digits in a pad.** The composer renders digits per view, so the action ignores flag bit
   2 and keeps 0–9 in the source, and digits inserted by voice
   follow the pad's mode and Nepali digits setting like any other digits in the
@@ -974,7 +986,7 @@ Accuracy check, `evaluation/voice/`, run by `scripts/verify-voice-accuracy.sh`:
   described under "The mixed recordings" below. Until they exist their scores are reported
   as pending.
 - **Silence and noise**: generated fixtures (digital silence, low-level noise, a 0.8 s
-  near-silent clip, a click) that must all finish as `no_speech`.
+  near-silent clip, a click, digital silence followed by room noise) that must all finish as `no_speech`.
 - **Scores**: word error rate after a fixed normalisation (Unicode NFC, punctuation and
   zero-width characters removed, spaces collapsed), reported with and without clips whose
   reference contains numerals; and for the code-switch set the number of reference
@@ -986,7 +998,13 @@ Accuracy check, `evaluation/voice/`, run by `scripts/verify-voice-accuracy.sh`:
   rate rises by more than 1.0 point, when any silence fixture produces text, and when
   Latin-letter English words fall in either mixed set, once it is recorded. The engine step
   is run with the default flags (loanwords and digits on). `--update` rewrites the baseline for an intended change,
-  with the reason in the pull request, as `verify-accuracy.sh` works today.
+  with the reason in the pull request, as `verify-accuracy.sh` works today. A mixed set whose
+  recordings that run could not fetch keeps its earlier score, and the output says so.
+  Beside the totals the baseline holds, for each mixed set, the number of Latin-letter
+  English words of each clip id. From these the check names the read clips that changed and
+  counts the held-out ones. The held-out numbers per clip are never printed without
+  `--show-held-out`, so a baseline copied from a CI log lacks them, and the check then says
+  that the count is not known.
 - **Where it runs**: macOS arm64 and Linux x86_64, each with its own scores in the baseline,
   because some words differ between processors. Results from other platforms are
   compared with these by the fixture runner in each platform change.

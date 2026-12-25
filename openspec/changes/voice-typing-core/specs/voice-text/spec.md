@@ -172,13 +172,23 @@ digits is not respelled.
 
 #### Scenario: Same spelling as typing
 
-- **WHEN** an English word that `english_spelling` gives a spelling for is dictated in All Nepali mode, and the same word is typed there with no learned choice for it
+- **WHEN** an English word that `english_spelling` gives a spelling for, and that typing also reads as English in All Nepali mode, is dictated there, and the same word is typed there with no learned choice for it
 - **THEN** both give the same Devanagari spelling
+
+#### Scenario: Word that typing reads as Nepali
+
+- **WHEN** `time` is dictated in All Nepali mode, where a typed `time` becomes `टिम`
+- **THEN** the output has `टाइम`
 
 #### Scenario: Capital letter
 
 - **WHEN** the transcript contains `Facebook` in All Nepali mode
 - **THEN** the output has the spelling the rule gives for `facebook`
+
+#### Scenario: Capital letter inside a word
+
+- **WHEN** the transcript contains `iPhone` in All Nepali mode
+- **THEN** the output has the spelling the rule gives for `iphone`
 
 #### Scenario: Two-letter word
 
@@ -401,6 +411,11 @@ mode and Nepali digits setting like other digits in the document.
 
 - **WHEN** a transcript ending in `जान्छु` was inserted with a trailing space and the person types a full stop
 - **THEN** the text ends `जान्छु।` with no space before the mark
+
+#### Scenario: Mark typed before a following word
+
+- **WHEN** `phone` was inserted before the word `घर` and the person types a comma at the returned caret
+- **THEN** the space between the inserted word and `घर` is still there
 
 #### Scenario: Full stop after English only
 

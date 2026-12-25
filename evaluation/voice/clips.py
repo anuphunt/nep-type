@@ -100,11 +100,13 @@ def fetch_private(clips, folder, location=None, token=None):
     for clip in clips:
         name = clip["id"] + ".wav"
         if location.startswith("https://"):
-            headers = {"Accept": "application/vnd.github.raw", "User-Agent": "neptype-voice-check/1.0"}
+            request = urllib.request.Request(location.rstrip("/") + "/" + name, headers={
+                "Accept": "application/vnd.github.raw", "User-Agent": "neptype-voice-check/1.0"})
             if token:
-                headers["Authorization"] = "Bearer " + token
+                # Not sent on to where the address redirects.
+                request.add_unredirected_header("Authorization", "Bearer " + token)
             try:
-                with urllib.request.urlopen(urllib.request.Request(location.rstrip("/") + "/" + name, headers=headers), timeout=60) as response:
+                with urllib.request.urlopen(request, timeout=60) as response:
                     sound = response.read()
             except OSError:
                 # Without the address: it is private too.
@@ -165,6 +167,8 @@ def make_fixtures(folder=None):
         "mains-hum": at_level([sum(math.sin(2 * math.pi * 50 * k * i / RATE) / k for k in (1, 2, 3, 5)) for i in seconds(8)], -30),
         "loud-fan": at_level(room(8), -30),
         "very-loud-hiss": at_level(white(8), -20),
+        # A microphone gives zeros while it starts. New ones go last, so the others keep their samples.
+        "zeros-then-room": [0.0] * (RATE // 5) + at_level(room(6), -45),
     }
     paths = {}
     for name, samples in fixtures.items():

@@ -91,7 +91,12 @@ fn all_nepali_spells_english_as_typing_does() {
         assert_eq!(said(word, "", "", NEPALI, 0).trim(), spelled);
         assert_eq!(render(&key, NEPALI, &Default::default()).text, spelled, "typed {key}");
     }
-    for kept in ["ok", "zzqxv", "covid19", "ma"] {
+    // Typing reads this as Roman Nepali; a dictated Latin word is always English.
+    assert_eq!(render("time", NEPALI, &Default::default()).text, "टिम");
+    for (word, spelled) in [("time", "टाइम"), ("iPhone", "आइफोन")] {
+        assert_eq!(said(word, "", "", NEPALI, 0).trim(), spelled);
+    }
+    for kept in ["ok", "zzqxv", "covid19", "ma", "https://office.com", "phone@office.com", "`phone`", "office.phone", "office/phone"] {
         assert_eq!(voice::text(kept, "", "", NEPALI, 0).unwrap().text, format!("{kept} "));
     }
 }
@@ -317,6 +322,16 @@ fn a_full_stop_takes_the_space_of_dictated_text() {
     pad.voice("good morning", 0, 0);
     pad.type_at(pad.end(), ".");
     assert_eq!(pad.shown(), "good morning.");
+}
+
+#[test]
+fn a_mark_before_a_word_leaves_the_space_between_them() {
+    let mut pad = Pad::new(MIXED);
+    pad.act(json!({"op":"source","text":"घर राम्रो छ"}));
+    let caret = pad.voice("phone", 0, 0)["caret"].as_u64().unwrap() as usize;
+    assert_eq!(pad.source(), "phone घर राम्रो छ");
+    pad.type_at(caret, ",");
+    assert_eq!(pad.source(), "phone ,घर राम्रो छ");
 }
 
 #[test]

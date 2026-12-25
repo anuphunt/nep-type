@@ -85,9 +85,9 @@ def scores(wer=40.0, read=None, held_out=None, **more):
             "rates": {"44100": wer, "48000": wer}, "read": read, "held_out": held_out, **more}
 
 
-def mixed(speakers, words, latin):
+def mixed(speakers, words, latin, **by_clip):
     return {"speakers": speakers, "words": words, "latin": latin, "devanagari": words - latin, "wrong": 0, "false_english": 0, "wer": 20.0,
-            "before_engine": {"latin": latin - 1, "devanagari": words - latin + 1, "wrong": 0}}
+            "before_engine": {"latin": latin - 1, "devanagari": words - latin + 1, "wrong": 0}, "latin_by_clip": by_clip}
 
 
 NOTHING = {"read": [], "held_out": []}
@@ -116,6 +116,32 @@ class Decisions(unittest.TestCase):
             # Not recorded yet, or no access to the audio.
             self.assertEqual(self.judge(scores(), now)[0], [])
             self.assertEqual(self.judge(before, scores())[0], [])
+
+    def test_clips_whose_english_changed(self):
+        before = scores(read=mixed(5, 9, 6, r1=2, r2=2, r3=2), held_out=mixed(5, 9, 6, h1=2, h2=2, h3=2))
+        now = scores(read=mixed(5, 9, 5, r1=1, r2=2, r3=2), held_out=mixed(5, 9, 5, h1=0, h2=3, h3=2))
+        problems, notes = self.judge(before, now)
+        self.assertEqual(len(problems), 2)
+        self.assertIn("  r1: 2 -> 1 English words in Latin letters, worse", notes)
+        self.assertIn("  held-out set: 2 clips changed", notes)
+        # Nothing else is said about a held-out clip, nor in the scores printed for a baseline.
+        for text in ("\n".join(problems + notes), json.dumps(check.printable(now))):
+            self.assertNotRegex(text, "h[123]")
+        self.assertEqual(check.printable(now)["held_out"]["latin"], 5)
+        self.assertEqual(self.judge(now, before)[0], [])
+        self.assertIn("  r1: 1 -> 2 English words in Latin letters, better", self.judge(now, before)[1])
+        # A baseline copied from a printed one.
+        self.assertIn("not known", self.judge(check.printable(before), now)[1][-1])
+
+    def test_an_update_without_the_recordings_keeps_their_scores(self):
+        first = check.updated(None, "m@1", "a", scores(40.0, read=mixed(5, 100, 80), held_out=mixed(5, 50, 40)))
+        after = check.updated(first, "m@1", "a", scores(39.0), ["read"])["platforms"]["a"]
+        self.assertEqual((after["fleurs"]["wer"], after["read"]["latin"]), (39.0, 80))
+        # No longer in the manifest, a new score, and another model.
+        self.assertIsNone(after["held_out"])
+        again = check.updated(first, "m@1", "a", scores(read=mixed(5, 100, 70)), ["read"])
+        self.assertEqual(again["platforms"]["a"]["read"]["latin"], 70)
+        self.assertIsNone(check.updated(first, "n@2", "a", scores(), ["read"])["platforms"]["a"]["read"])
 
     def test_text_from_silence_and_other_rates(self):
         self.assertEqual(len(self.judge(scores(), scores(), noisy=["click"])[0]), 1)

@@ -3,6 +3,7 @@
 //! The C interface and its rules are in shared/include/neptype_voice.h.
 mod ffi;
 mod gate;
+mod memory;
 mod model;
 #[doc(hidden)] // the fixture runner makes other sample rates with it
 pub mod resample;

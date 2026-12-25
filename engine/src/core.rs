@@ -3269,7 +3269,7 @@ pub fn byte_at(text: &str, index: usize) -> usize {
     text.len()
 }
 /// A finished word takes a space only at the end of the text or before a new line.
-fn ends_word(source: &str, index: usize) -> bool {
+pub(crate) fn ends_word(source: &str, index: usize) -> bool {
     matches!(
         source[byte_at(source, index)..].chars().next(),
         None | Some('\n' | '\r')

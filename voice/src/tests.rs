@@ -208,6 +208,26 @@ fn a_loud_steady_room_is_not_speech_for_long() {
 }
 
 #[test]
+fn room_noise_next_to_digital_silence_is_not_speech() {
+    let _turn = turn(TEXT);
+    // About -45 dBFS, so above the quietest speech.
+    let room = noise(16000, 6.0, 0.01);
+    for (at, zeros) in [(0, 320), (0, 3200), (0, 480), (0, 48000), (16000, 16000), (40100, 160)] {
+        let (states, result) = run(&[&room[..at], &vec![0.0; zeros], &room[at..]]);
+        assert!(states.iter().all(|state| *state == 0), "{zeros} zeros at {at}");
+        assert_eq!(result["status"], "no_speech");
+    }
+    assert_eq!(CALLS.load(SeqCst), 0);
+    // A word after them is still heard, also through a microphone that gives zeros between words.
+    let said = speech(16000, 1.0);
+    for parts in [[&vec![0.0; 3200], &room, &said], [&vec![0.0; 48000], &said, &vec![0.0; 16000]]] {
+        let (_, result) = run(&[parts[0], parts[1], parts[2]]);
+        assert_eq!(result["status"], "ok");
+        assert!(result["speech_ms"].as_i64().unwrap() >= 500, "{result}");
+    }
+}
+
+#[test]
 fn audio_past_120_seconds_is_ignored() {
     let _turn = turn(TEXT);
     let session = neptype_voice_session_start(16000);

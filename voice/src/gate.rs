@@ -1,5 +1,6 @@
 //! The voice gate: decides which part of a session's 16 kHz audio is speech.
 //! The speech runtime invents words from near-silence, so it only ever gets what this keeps.
+use crate::memory::{drop_front, erase, shorten};
 
 /// 20 ms at 16 kHz.
 pub const FRAME: usize = 320;
@@ -11,8 +12,11 @@ const QUIETEST_SPEECH: f32 = -50.0;
 /// Until 3 s have been heard the background is not taken to be louder than this, so audio
 /// that starts in the middle of a word is still heard. After that a loud room is known.
 const LOUDEST_FLOOR: f32 = -40.0;
-/// The background is the quietest frame of the last 3 s.
+/// The background is the quietest frame of the last 3 s of sound.
 const FLOOR_FRAMES: usize = 150;
+/// 2 ms of exact zeros in a frame: a microphone that is starting or dropped out. That is no
+/// background, and one such frame would make any room noise after it look like speech.
+const NO_SOUND: usize = 32;
 /// Speech is 5 speech frames in any 8, about 100 ms.
 const WINDOW: usize = 8;
 const NEEDED: usize = 5;
@@ -36,6 +40,7 @@ pub struct Gate {
     partial: Vec<f32>,
     /// Audio from 300 ms before the first speech on, or the last frames while waiting.
     kept: Vec<f32>,
+    /// Levels of the last frames that were sound all through.
     levels: std::collections::VecDeque<f32>,
     /// Speech or not, the newest frame in bit 0.
     window: u32,
@@ -53,30 +58,43 @@ fn level(frame: &[f32]) -> f32 {
     10.0 * power.max(1e-12).log10()
 }
 
+fn has_no_sound(frame: &[f32]) -> bool {
+    let mut zeros = 0;
+    frame.iter().any(|sample| {
+        zeros = if *sample == 0.0 { zeros + 1 } else { 0 };
+        zeros == NO_SOUND
+    })
+}
+
 impl Gate {
     /// Room for this much audio from the start, so that no copy is left behind by growing.
     /// The system gives the memory as it is filled.
     pub fn with_room(seconds: usize) -> Self {
-        Self { kept: Vec::with_capacity((seconds + 1) * 16000), ..Self::default() }
+        Self { partial: Vec::with_capacity(FRAME), kept: Vec::with_capacity((seconds + 1) * 16000), ..Self::default() }
     }
 
-    pub fn push(&mut self, samples: &[f32]) {
-        self.partial.extend_from_slice(samples);
-        let whole = self.partial.len() / FRAME * FRAME;
-        let mut ready = std::mem::take(&mut self.partial);
-        self.partial.extend_from_slice(&ready[whole..]);
-        for frame in ready[..whole].chunks_exact(FRAME) {
-            self.frame(frame);
+    pub fn push(&mut self, mut samples: &[f32]) {
+        while !samples.is_empty() {
+            let (next, rest) = samples.split_at((FRAME - self.partial.len()).min(samples.len()));
+            self.partial.extend_from_slice(next);
+            samples = rest;
+            if self.partial.len() == FRAME {
+                let mut frame = std::mem::take(&mut self.partial);
+                self.frame(&frame);
+                shorten(&mut frame, 0);
+                self.partial = frame;
+            }
         }
-        ready.fill(0.0);
     }
 
     fn frame(&mut self, frame: &[f32]) {
         let loudness = level(frame);
-        if self.levels.len() == FLOOR_FRAMES {
-            self.levels.pop_front();
+        if !has_no_sound(frame) {
+            if self.levels.len() == FLOOR_FRAMES {
+                self.levels.pop_front();
+            }
+            self.levels.push_back(loudness);
         }
-        self.levels.push_back(loudness);
         let most = if self.levels.len() < FLOOR_FRAMES { LOUDEST_FLOOR } else { 0.0 };
         let floor = self.levels.iter().copied().fold(most, f32::min);
         let speech = loudness >= QUIETEST_SPEECH && loudness >= floor + ABOVE_FLOOR;
@@ -92,8 +110,7 @@ impl Gate {
                 // Enough for the 300 ms before the first of the 8 frames that may start speech.
                 let keep = (MARGIN + WINDOW - 1) * FRAME;
                 let extra = self.kept.len().saturating_sub(keep);
-                self.kept[..extra].fill(0.0);
-                self.kept.drain(..extra);
+                drop_front(&mut self.kept, extra);
             }
             return;
         }
@@ -126,18 +143,17 @@ impl Gate {
         }
         let mut kept = std::mem::take(&mut self.kept);
         if self.speech_frames < MINIMUM_SPEECH {
-            kept.fill(0.0);
+            erase(&mut kept);
             return None;
         }
         let end = (self.speech_end + MARGIN * FRAME).min(kept.len());
-        kept[end..].fill(0.0);
-        kept.truncate(end);
+        shorten(&mut kept, end);
         Some(kept)
     }
 
     pub fn erase(&mut self) {
-        self.partial.fill(0.0);
-        self.kept.fill(0.0);
+        erase(&mut self.partial);
+        erase(&mut self.kept);
         *self = Self::default();
     }
 }

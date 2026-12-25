@@ -91,6 +91,9 @@ class Private(unittest.TestCase):
         request = opened.call_args[0][0]
         self.assertEqual(request.full_url, "https://example.com/clips/r1.wav")
         self.assertEqual(request.get_header("Authorization"), "Bearer made-up")
+        redirected = clips.urllib.request.HTTPRedirectHandler().redirect_request(request, None, 302, "Found", {}, "https://example.org/r1.wav")
+        self.assertEqual(redirected.get_header("Accept"), "application/vnd.github.raw")
+        self.assertIsNone(redirected.get_header("Authorization"))
         with mock.patch.object(clips.urllib.request, "urlopen", side_effect=OSError("https://example.com/clips refused")):
             with self.assertRaises(clips.Wrong) as raised:
                 clips.fetch_private(self.clips, self.places[1], "https://example.com/clips", "made-up")
@@ -107,7 +110,7 @@ class Fixtures(unittest.TestCase):
             first = {name: path.read_bytes() for name, path in clips.make_fixtures(Path(folder) / "a").items()}
             second = {name: path.read_bytes() for name, path in clips.make_fixtures(Path(folder) / "b").items()}
         self.assertEqual(first, second)
-        for needed in ("digital-silence", "quiet-room", "near-silent-0.8s", "click"):
+        for needed in ("digital-silence", "quiet-room", "near-silent-0.8s", "click", "zeros-then-room"):
             self.assertIn(needed, first)
 
 

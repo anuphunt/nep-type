@@ -39,7 +39,9 @@ pub fn text(raw: &str, before: &str, after: &str, mode: u8, flags: u32) -> Optio
 /// English words in the Nepali spelling typing gives them in All Nepali mode.
 fn in_nepali_letters(said: &str) -> String {
     let mut out = said.to_owned();
-    for token in tokens(said).into_iter().rev().filter(|token| !token.literal) {
+    // Typing keeps iPhone as it is; said aloud it is a word like any other.
+    let word = |token: &Token| !token.literal || token.text.chars().all(|c| c.is_ascii_alphabetic());
+    for token in tokens(said).into_iter().rev().filter(word) {
         if let Some(word) = english_spelling(&token.text.to_lowercase()) {
             out.replace_range(byte_at(said, token.start)..byte_at(said, token.end), word);
         }
@@ -115,8 +117,9 @@ impl Composer {
         self.current.source = format!("{}{text}{}", &source[..byte_at(source, start)], &source[byte_at(source, end)..]);
         let spoken = tokens(text).into_iter().filter(|token| !token.literal);
         self.current.voice_words.extend(spoken.map(|token| (start + token.start, token.text)));
-        // A mark typed next takes this space's place, as after a chosen word.
-        self.automatic_space = text.ends_with(' ').then(|| new_end - 1);
+        // A mark typed next takes this space's place, as after a chosen word. Before a word it is
+        // the only space between the two and stays.
+        self.automatic_space = (text.ends_with(' ') && ends_word(&self.current.source, new_end)).then(|| new_end - 1);
         new_end
     }
 }

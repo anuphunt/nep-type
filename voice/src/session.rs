@@ -1,6 +1,7 @@
 //! One utterance: audio in, state out, one transcript at the end. Everything is in memory.
 use crate::{
     gate::Gate,
+    memory::{erase, shorten},
     resample::Resampler,
     runtime::{Api, Failed},
 };
@@ -82,12 +83,6 @@ pub struct Session {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Ended;
 
-fn erase(samples: &mut [f32]) {
-    samples.fill(0.0);
-    // The zeros are written even though nothing reads them again.
-    std::hint::black_box(samples);
-}
-
 impl Session {
     /// None for a sample rate the library does not take.
     pub fn new(rate: u32, api: Api, path: Path) -> Option<Self> {
@@ -121,8 +116,7 @@ impl Session {
             Some(resampler) => {
                 resampler.push(&chunk, converted);
                 gate.push(converted);
-                erase(converted);
-                converted.clear();
+                shorten(converted, 0);
             }
             None => gate.push(&chunk),
         }
@@ -214,7 +208,7 @@ impl Inner {
         if let Some(resampler) = &mut self.resampler {
             resampler.finish(&mut self.converted);
             self.gate.push(&self.converted);
-            erase(&mut self.converted);
+            shorten(&mut self.converted, 0);
         }
         let audio = self.gate.finish();
         let speech_ms = self.gate.speech_ms();

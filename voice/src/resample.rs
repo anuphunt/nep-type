@@ -1,6 +1,7 @@
 //! One fixed band-limited resampler, so the text does not depend on who captured the audio.
 //! A polyphase windowed sinc: every output sample is worked out from absolute positions, so
 //! the chunk sizes the audio arrives in make no difference.
+use crate::memory::{drop_front, erase, reserve, shorten};
 
 /// With these the band up to 6.6 kHz passes unchanged and 8.2 kHz and above is gone.
 const ZERO_CROSSINGS: f64 = 24.0;
@@ -70,30 +71,33 @@ impl Resampler {
 
     /// Converts `input`, appending what can be worked out so far to `output`.
     pub fn push(&mut self, input: &[f32], output: &mut Vec<f32>) {
+        reserve(&mut self.history, input.len());
         self.history.extend_from_slice(input);
         self.received += input.len() as i64;
         self.run(self.received, output);
         let position = self.produced * self.down as i64 / self.up as i64;
         let unused = (position - self.half as i64 + 1 - self.first).clamp(0, self.history.len() as i64);
-        self.history[..unused as usize].fill(0.0);
-        self.history.drain(..unused as usize);
+        drop_front(&mut self.history, unused as usize);
         self.first += unused;
     }
 
     /// The last samples, which need audio that never came: silence stands in for it.
     pub fn finish(&mut self, output: &mut Vec<f32>) {
+        reserve(&mut self.history, self.half);
         self.history.resize(self.history.len() + self.half, 0.0);
         let end = self.received;
         let total = (end * self.up as i64 + self.down as i64 - 1) / self.down as i64;
         self.received += self.half as i64;
         self.run(self.received, output);
         let extra = (self.produced - total).max(0) as usize;
-        output.truncate(output.len().saturating_sub(extra));
-        self.history.fill(0.0);
+        shorten(output, output.len().saturating_sub(extra));
+        erase(&mut self.history);
     }
 
     fn run(&mut self, available: i64, output: &mut Vec<f32>) {
         let width = 2 * self.half;
+        let ready = available * self.up as i64 / self.down as i64 + 1 - self.produced;
+        reserve(output, ready.max(0) as usize);
         loop {
             let at = self.produced * self.down as i64;
             let (whole, phase) = (at / self.up as i64, (at % self.up as i64) as usize);
@@ -114,6 +118,12 @@ impl Resampler {
             output.push(sums.iter().sum());
             self.produced += 1;
         }
+    }
+}
+
+impl Drop for Resampler {
+    fn drop(&mut self) {
+        erase(&mut self.history);
     }
 }
 
@@ -197,6 +207,16 @@ mod tests {
                 worst = worst.max((sum / weights - *value as f64).abs());
             }
             assert!(worst < 0.5 / 32768.0, "{rate} Hz: off by {worst}");
+        }
+    }
+
+    /// A vector that grows by itself at least doubles.
+    #[test]
+    fn output_does_not_grow_while_it_is_filled() {
+        for rate in [44100, 48000] {
+            let mut output = vec![];
+            Resampler::new(rate, 16000).push(&tone(rate, 700.0, 1.0), &mut output);
+            assert!(output.capacity() < output.len() + 100, "{} for {}", output.capacity(), output.len());
         }
     }
 

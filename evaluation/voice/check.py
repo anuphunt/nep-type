@@ -92,10 +92,11 @@ def measure(voice, manifest, private, streaming):
                 scores[name] = None
                 continue
             texts[name] = heard(voice, clips, found)
-            final, _ = scoring.total_english(texts[name])
+            final, clip_scores = scoring.total_english(texts[name])
             before, _ = scoring.total_english(texts[name], "raw")
             scores[name] = dict(final, speakers=len({clip["speaker"] for clip in clips}), wer=scoring.total(texts[name])["wer"],
-                                before_engine={key: before[key] for key in ("latin", "devanagari", "wrong")})
+                                before_engine={key: before[key] for key in ("latin", "devanagari", "wrong")},
+                                latin_by_clip={clip: score["latin"] for clip, score in clip_scores.items()})
     fixtures = voice.results(recordings.make_fixtures())
     return scores, texts, [name for name, result in fixtures.items() if result["text"] or result["status"] != "no_speech"]
 
@@ -104,6 +105,27 @@ def changed_clips(before, now):
     """Lines on the FLEURS clips whose number of wrong words changed."""
     return [f"  {clip}: {before[clip]} -> {errors} wrong words, {'better' if errors < before[clip] else 'worse'}"
             for clip, errors in now.items() if clip in before and errors != before[clip]]
+
+
+def changed_english(name, before, now):
+    """Lines on the clips of a mixed set whose number of English words in Latin letters changed.
+    Of the held-out set only how many: which ones would say more than its totals."""
+    if not before or not now:
+        return []
+    old, new = before.get("latin_by_clip"), now["latin_by_clip"]
+    if old is None:
+        return [f"  {SETS[name]}: the baseline does not say which clips it is about, so how many changed is not known"]
+    changed = [clip for clip in new if clip in old and new[clip] != old[clip]]
+    if name == "held_out":
+        return [f"  {SETS[name]}: {len(changed)} clips changed"] if changed else []
+    return [f"  {clip}: {old[clip]} -> {new[clip]} English words in Latin letters, {'better' if new[clip] > old[clip] else 'worse'}"
+            for clip in changed]
+
+
+def printable(scores):
+    """The scores as they may be printed: of the held-out set only the totals."""
+    held_out = scores["held_out"]
+    return dict(scores, held_out=held_out and {key: value for key, value in held_out.items() if key != "latin_by_clip"})
 
 
 def judge(baseline, scores, noisy, model, here):
@@ -118,6 +140,8 @@ def judge(baseline, scores, noisy, model, here):
     notes.append(f"Compared with the baseline of {name}" + ("." if name == here else f"; {here} has none of its own."))
     problems += scoring.compare(before, scores)
     notes += changed_clips(before["fleurs"]["errors"], scores["fleurs"]["errors"])
+    for set_name in SETS:
+        notes += changed_english(set_name, before.get(set_name), scores.get(set_name))
     for rate, wer in scores["rates"].items():
         if abs(wer - scores["fleurs"]["wer"]) > RATE_TOLERANCE:
             problems.append(f"at {rate} Hz the word error rate is {wer}%, more than {RATE_TOLERANCE} points from 16000 Hz")
@@ -150,10 +174,12 @@ def describe(scores, texts, private, show_held_out):
     return lines
 
 
-def updated(baseline, model, here, scores):
-    """The baseline with this platform's scores; another model starts a new one."""
+def updated(baseline, model, here, scores, recorded=()):
+    """The baseline with this platform's scores; another model starts a new one. A set of
+    `recorded`, those with clips in the manifest, keeps its earlier score when it was not run."""
     platforms = dict(baseline["platforms"]) if baseline and baseline["model"] == model else {}
-    platforms[here] = scores
+    earlier = platforms.get(here, {})
+    platforms[here] = dict(scores, **{name: earlier.get(name) for name in recorded if not scores[name]})
     return {"model": model, "transcription": "whole clip", "flags": DEFAULT_FLAGS, "platforms": dict(sorted(platforms.items()))}
 
 
@@ -184,13 +210,15 @@ def main():
     if args.update:
         if noisy:
             raise SystemExit("\n".join(lines) + "\nNo baseline was written: a fixture gave text.")
-        baseline = updated(baseline, voice.model, args.platform, scores)
+        baseline = updated(baseline, voice.model, args.platform, scores, [name for name in SETS if private[name]])
         BASELINE.write_text(json.dumps(baseline, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
         lines.append(f"Baseline of {args.platform} written.")
+        lines += [f"The {SETS[name]} was not run, so its earlier score was kept." for name in SETS
+                  if not scores[name] and baseline["platforms"][args.platform][name]]
     problems, notes = judge(baseline, scores, noisy, voice.model, args.platform)
     lines += notes
     if BASELINE.is_file() and not args.update and args.platform not in baseline["platforms"]:
-        lines.append("Its scores, for a baseline: " + json.dumps({args.platform: scores}))
+        lines.append("Its scores, for a baseline: " + json.dumps({args.platform: scores if args.show_held_out else printable(scores)}))
     met, reasons = scoring.release_mark(scores, not noisy, not problems)
     lines.append(f"Release mark ({scoring.MARK_PERCENT}% in both mixed sets): " + (
         f"MET with {voice.model} on {args.platform}, runner {recordings.sha256(args.runner.read_bytes())[:12]}." if met
