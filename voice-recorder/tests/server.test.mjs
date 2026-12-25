@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {handleRecording, maxAudioBytes} from '../record-server.mjs';
-import {agreement, lines} from '../record/lines.js';
-import {wav} from '../record/wav.js';
+import {handleRecording, maxAudioBytes} from '../server.mjs';
+import {agreement, lines} from '../public/lines.js';
+import {wav} from '../public/wav.js';
 
 const id = '3f1c9a52-7f0e-4c3b-9b1a-2f6f0c8f1d11';
 const audio = new Uint8Array(await wav([new Float32Array(1600).fill(.2)], 16000).arrayBuffer());
 async function send({path = `${id}/read-01`, type = 'audio/wav', body = audio, method = 'POST', agreed = agreement, save} = {}) {
   const saved = [];
-  const request = new Request(`https://neptype.com/api/recording/${path}`, {method, headers:{'content-type':type, 'x-agreement':agreed, 'x-nf-client-connection-ip':'203.0.113.9'}, body:method === 'GET' ? undefined : body});
+  const request = new Request(`https://recorder.example/api/recording/${path}`, {method, headers:{'content-type':type, 'x-agreement':agreed, 'x-nf-client-connection-ip':'203.0.113.9'}, body:method === 'GET' ? undefined : body});
   const response = await handleRecording(request, {save:save || (async (...entry) => { saved.push(entry); }), now:() => new Date('2026-12-25T10:00:00Z')});
   return {status:response.status, saved};
 }

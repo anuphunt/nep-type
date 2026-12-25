@@ -212,8 +212,6 @@ for (const asset of ['neptype-icon.png', 'neptype-mac.png', 'neptype-web-en.png'
 for (const directory of ['fonts', 'articles']) await cp(path.join(root, 'assets', directory), path.join(output, 'assets', directory), {recursive: true});
 // Only production assets are published; design variations and evidence stay in the repo.
 for (const asset of ['site.js', 'platform.mjs', 'final.css', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'report-form.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
-// The voice recorder is a page of its own: not in the sitemap or navigation, and without analytics.
-await cp(path.join(root, 'record'), path.join(output, 'record'), {recursive: true});
 // Build the same Rust engine and embedded dictionary used by native adapters.
 execFileSync('bash', [path.join(root, '../scripts/build-web-engine.sh')], {stdio:'inherit'});
 const wasm = await readFile(path.join(root, 'engine-build/neptype_engine_bg.wasm'));

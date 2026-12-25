@@ -1,4 +1,4 @@
-// Download the private recordings: NETLIFY_SITE_ID=… NETLIFY_AUTH_TOKEN=… node scripts/recordings.mjs <folder> [--preview]
+// Download the private recordings: NETLIFY_SITE_ID=… NETLIFY_AUTH_TOKEN=… node download.mjs <folder> [--preview]
 import {getStore} from '@netlify/blobs';
 import {mkdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';

@@ -59,6 +59,8 @@ jobs:
               - '!openspec/**'
               - '!.github/pull_request_template.md'
               - '!THIRD_PARTY_NOTICES.md'
+              # Tested by voice-recorder.yml.
+              - '!voice-recorder/**'
             native-linux:
               - *unread
               - '!landing-page/**'

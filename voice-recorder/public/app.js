@@ -50,9 +50,7 @@ async function openMicrophone() {
   const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
   const context = new AudioContext();
   try {
-    const code = `registerProcessor('tap',class extends AudioWorkletProcessor{process([input]){if(input[0])this.port.postMessage(input[0].slice());return true}})`;
-    const url = URL.createObjectURL(new Blob([code], {type:'text/javascript'}));
-    await context.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+    await context.audioWorklet.addModule('/tap.js');
     await context.resume();
     const tap = new AudioWorkletNode(context, 'tap', {channelCount:1, channelCountMode:'explicit'});
     tap.port.onmessage = ({data}) => hear(data);

@@ -1,0 +1,16 @@
+name: Voice recorder
+on:
+  pull_request:
+    paths: ['voice-recorder/**', '.github/workflows/voice-recorder.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm --prefix voice-recorder ci
+      - run: npm --prefix voice-recorder test

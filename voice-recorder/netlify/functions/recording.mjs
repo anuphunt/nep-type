@@ -1,5 +1,5 @@
 import {getStore} from '@netlify/blobs';
-import {handleRecording} from '../../record-server.mjs';
+import {handleRecording} from '../../server.mjs';
 
 // Recordings stay in the site's private blob store. Previews keep theirs apart.
 export default (request, context) => {

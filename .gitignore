@@ -23,6 +23,7 @@ local.properties
 .netlify/
 landing-page/dist/
 landing-page/node_modules/
+voice-recorder/node_modules/
 .env.*
 !.env.example
 *.p12

@@ -1,6 +1,6 @@
-// Receives the voice recordings people make on /record/. Each clip is stored with only the fields
+// Receives the voice recordings people make on the recorder page. Each clip is stored with only the fields
 // below; the sender's IP address and browser details are never kept.
-import {agreement, lines} from './record/lines.js';
+import {agreement, lines} from './public/lines.js';
 
 export const maxAudioBytes = 4_000_000; // 30 s at 48 kHz is 2.9 MB; the function limit is about 4.5 MB.
 const session = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
