@@ -250,6 +250,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private var deleteDownX = 0f
     private var deleteSwiping = false
     private var targets: List<KeyDecoder.Target> = emptyList()
+    private var keypadFrames: List<KeypadBounds> = emptyList()
 
     init {
         isHapticFeedbackEnabled = true
@@ -257,14 +258,18 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     fun show(rows: List<List<Key>>) {
+        val next = rows.flatten().toSet()
         closeMenu()
         menuRunnable?.let(handler::removeCallbacks)
         menuRunnable = null
         popupKey = null
+        // Cancel touches on keys leaving the page so Delete repeat, cursor drag and holds stop.
+        for (id in active.keys.toList()) {
+            val key = active[id] ?: continue
+            if (key !in next) release(id, cancelled = true)
+        }
         // A finger on the page key is still down while its page is replaced.
-        val next = rows.flatten().toSet()
         for (key in keys) if (key !in next) { key.pressed = false; if (popupKey === key) popupKey = null }
-        active.entries.removeAll { it.value !in next && it.value.kind != Key.Kind.IMMEDIATE }
         this.rows = rows
         layoutKeys()
         invalidate()
@@ -378,9 +383,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 val frame = frames[index++]
                 key.frame.set(frame.left, frame.top, frame.right, frame.bottom)
             }
-            targets = keys.map { KeyDecoder.Target(RectF(it.frame), null) }
+            keypadFrames = frames
+            targets = emptyList()
             return
         }
+        keypadFrames = emptyList()
         val width = w - 2 * inset
         val keyWidth = max(1f, (width - 9 * gap) / 10)
         val gridHeight = height - bar
@@ -698,7 +705,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun began(id: Int, x: Float, y: Float) {
         if (y < barHeight && barState.visible) { barBegan(id, x); return }
         if (keysHidden || cursorPointer >= 0) return
-        val index = decoder.choose(PointF(x, y), targets, listener?.letterContext(), listener?.letterModel()) ?: return
+        val index = if (keypadMode) KeypadGrid.nearest(x, y, keypadFrames)
+            else decoder.choose(PointF(x, y), targets, listener?.letterContext(), listener?.letterModel())
+        index ?: return
         val key = keys.getOrNull(index) ?: return
         if (!key.enabled) return
         // Fast typing overlaps fingers: finish the earlier key first, in order.
