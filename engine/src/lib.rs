@@ -8,6 +8,7 @@ pub mod learning;
 pub mod resume;
 pub mod translit;
 pub mod verb_forms;
+pub mod voice;
 mod ffi;
 #[cfg(any(feature = "external-pack", feature = "external-model", all(feature = "checkout-pack", unix)))]
 mod mapped;
@@ -212,6 +213,8 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
     let mut caret = requested;
     // Where the caret goes when an edit moved it: the space a choice added, or the mark that took it.
     let mut moved = None;
+    // The words a transcript had, when a voice action changed one.
+    let mut restore = None;
     if let Some(on) = request["nepaliDigits"].as_bool() {
         c.nepali_digits = on;
     }
@@ -224,7 +227,7 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
             "undo" => c.undo(),
             "redo" => c.redo(),
             _ => {
-                if let Some(index) = c.set_source(source.into()) {
+                if let Some(index) = c.set_source_at(source.into(), requested) {
                     moved = requested.map(|caret| caret_after(caret, index));
                 }
                 c.set_mode(mode(request));
@@ -243,7 +246,7 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
                 }
                 match text(action, "op") {
                     "source" => {
-                        if let Some(index) = c.set_source(text(action, "text").into()) {
+                        if let Some(index) = c.set_source_at(text(action, "text").into(), caret) {
                             moved = caret.map(|caret| caret_after(caret, index));
                         }
                     }
@@ -253,6 +256,23 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
                         let token: Token = serde_json::from_value(action["token"].clone())
                             .map_err(|e| e.to_string())?;
                         moved = c.choose_at(&token, text(action, "value").into(), caret).or(moved);
+                    }
+                    "voice" => {
+                        let at = caret.unwrap_or(usize::MAX);
+                        let end = action["selectionEnd"].as_u64().map_or(at, |end| end as usize);
+                        let flags = action["flags"].as_u64().unwrap_or(0) as u32;
+                        if let Some(done) = c.voice(text(action, "raw"), flags, at, end) {
+                            moved = Some(done.caret);
+                            caret = moved;
+                            restore = done.restore;
+                        }
+                    }
+                    "voiceRestore" => {
+                        if let Some(done) = c.voice_restore() {
+                            moved = Some(done.caret);
+                            caret = moved;
+                            restore = None;
+                        }
                     }
                    "clear" => {
                         if !c.current.source.is_empty() {
@@ -309,6 +329,9 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
         value["mode"] = json!(c.current.mode);
         value["active"] = json!(token);
         value["candidates"] = json!(candidates);
+    }
+    if let Some(restore) = restore {
+        value["voiceRestore"] = json!(restore);
     }
     if let Some(moved) = moved {
         value["caret"] = json!(moved.min(units(&c.current.source)));

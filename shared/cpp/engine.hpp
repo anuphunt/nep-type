@@ -134,7 +134,7 @@ public:
             NEPTYPE_BIND(result_candidate)
             NEPTYPE_BIND(result_destroy)
 #undef NEPTYPE_BIND
-            if (engine_abi_version_() != 3) throw std::runtime_error("Unsupported shared engine ABI");
+            if (engine_abi_version_() < 3) throw std::runtime_error("Unsupported shared engine ABI");
 #ifdef _WIN32
             load_engine_pack(library_, library);
 #endif

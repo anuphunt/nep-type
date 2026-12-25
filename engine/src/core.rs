@@ -2875,6 +2875,13 @@ fn nepali_digit_positions(source: &str, tokens: &[Token]) -> HashSet<usize> {
     flush(&mut piece);
     out
 }
+/// `text` with its 0–9 as ०–९ wherever they form a number.
+pub(crate) fn nepali_digits(text: &str) -> String {
+    let at = nepali_digit_positions(text, &tokens(text));
+    let mut out: Vec<u16> = text.encode_utf16().collect();
+    at.into_iter().for_each(|at| out[at] += 0x966 - 0x30);
+    String::from_utf16(&out).unwrap()
+}
 fn render_with_spellings(
     source: &str,
     mode: u8,
@@ -2993,7 +3000,11 @@ pub struct Snapshot {
     pub mode: u8,
     pub overrides: HashMap<usize, String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    applied_spellings: HashMap<usize, String>,
+    pub(crate) applied_spellings: HashMap<usize, String>,
+    /// Latin words that were dictated, by position. They stay as they are in every mode, before
+    /// any choice, until the person edits the word or picks another spelling for it.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub(crate) voice_words: HashMap<usize, String>,
 }
 fn saved_spelling<'a>(spellings: &'a HashMap<String, String>, roman: &'a str) -> Option<&'a str> {
     let key = roman.to_ascii_lowercase();
@@ -3011,6 +3022,9 @@ pub struct Composer {
     /// The UTF-16 index of the space a choice added, until the next edit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automatic_space: Option<usize>,
+    /// The last voice insertion that can be put back in the words said, until the next edit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) voice_insertion: Option<crate::voice::Insertion>,
     /// Write 0–9 as ०–९ in the rendered text. A view setting, so undo leaves it alone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub nepali_digits: bool,
@@ -3047,10 +3061,16 @@ impl Composer {
     }
     /// `rendered`, from the choices `context` gave for the same text and mode.
     pub fn rendered_from(&self, choices: Vec<Choice>) -> Rendered {
+        let mut overrides = std::borrow::Cow::Borrowed(&self.current.overrides);
+        for Choice { token, .. } in &choices {
+            if self.current.voice_words.get(&token.start) == Some(&token.text) {
+                overrides.to_mut().insert(token.start, token.text.clone());
+            }
+        }
         render_with_spellings(
             &self.current.source,
             self.current.mode,
-            &self.current.overrides,
+            &overrides,
             &self.current.applied_spellings,
             choices,
             self.nepali_digits,
@@ -3064,7 +3084,7 @@ impl Composer {
             }
         }
     }
-    fn checkpoint(&mut self) {
+    pub(crate) fn checkpoint(&mut self) {
         self.past.push(self.current.clone());
         self.current.undo_clear_caret = None;
         if self.past.len() > 200 {
@@ -3076,6 +3096,10 @@ impl Composer {
     /// takes that space's place, and a space typed there is the one it already
     /// wrote. Returns the index of the space the key removed.
     pub fn set_source(&mut self, value: String) -> Option<usize> {
+        self.set_source_at(value, None)
+    }
+    /// `set_source` with the caret after the edit, which says where the edit was.
+    pub fn set_source_at(&mut self, value: String, caret: Option<usize>) -> Option<usize> {
         if self.current.source == value {
             return None;
         }
@@ -3083,7 +3107,7 @@ impl Composer {
         if let Some(space) = automatic {
             if let Some(text) = self.mark_after_space(&value, space) {
                 self.checkpoint();
-                self.replace_source(text);
+                self.replace_source(text, caret.map(|caret| caret.saturating_sub(1)));
                 return Some(space);
             }
             if self.space_after_space(&value, space) {
@@ -3091,7 +3115,7 @@ impl Composer {
             }
         }
         self.checkpoint();
-        self.replace_source(value);
+        self.replace_source(value, caret);
         None
     }
     /// The text with the space at `space` replaced by the mark typed after it,
@@ -3123,7 +3147,10 @@ impl Composer {
             .is_some_and(|rest| rest == format!(" {}", &current[after..]))
     }
     /// The text after a change, with choices and spellings moved with their words.
-    fn replace_source(&mut self, value: String) {
+    fn replace_source(&mut self, value: String, caret: Option<usize>) {
+        self.voice_insertion = None;
+        self.current.voice_words =
+            crate::voice::words_after_edit(&self.current.source, &value, &self.current.voice_words, caret);
         self.current.applied_spellings = self.spellings_after_edit(&value);
         self.current.overrides =
             retain_choices(&self.current.source, &value, &self.current.overrides);
@@ -3193,6 +3220,7 @@ impl Composer {
             || !tokens(&self.current.source).contains(token)
             || !candidates(&token.text).contains(&value)
             || self.current.overrides.get(&token.start) == Some(&value)
+            || value == token.text && self.current.voice_words.get(&token.start) == Some(&value)
         {
             return None;
         }
@@ -3204,14 +3232,17 @@ impl Composer {
             let at = byte_at(&self.current.source, at);
             let mut text = self.current.source.clone();
             text.insert(at, ' ');
-            self.replace_source(text);
+            self.replace_source(text, space.map(|at| at + 1));
         }
+        self.voice_insertion = None;
+        self.current.voice_words.remove(&token.start);
         self.current.overrides.insert(token.start, value);
         self.automatic_space = space;
         space.map(|at| at + 1)
     }
     pub fn undo(&mut self) {
         self.automatic_space = None;
+        self.voice_insertion = None;
         if let Some(state) = self.past.pop() {
             self.future.push(self.current.clone());
             self.current = state;
@@ -3219,6 +3250,7 @@ impl Composer {
     }
     pub fn redo(&mut self) {
         self.automatic_space = None;
+        self.voice_insertion = None;
         if let Some(state) = self.future.pop() {
             self.past.push(self.current.clone());
             self.current = state;
