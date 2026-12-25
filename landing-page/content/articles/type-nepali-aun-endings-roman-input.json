@@ -1,0 +1,858 @@
+{
+  "slug": "type-nepali-aun-endings-roman-input",
+  "topicId": "nepali-aun-endings",
+  "status": "published",
+  "published": "2026-12-25",
+  "primaryQuery": "how to type औँ in Nepali (गरौँ, जाऔँ, हौँ, सातौँ)",
+  "searchIntent": "Get the ending औँ right in a Nepali word typed in Roman letters: \"let us\" verbs (गरौँ, जाऔँ), हामी verbs (गर्छौँ, गयौँ, हौँ), ordinals (सातौँ) and words that start with औँ, and repair the word when आउन or आउँ comes out.",
+  "originalValue": "Current-engine results (origin/main 7697526) for the औँ ending in one place: au without n giving गरौँ, खेलौँ and भेटौँ, the verbs where the wanted form has to be picked (बसौँ, पढौँ, लेखौँ, बोलौँ, देखौँ), garaaun for गराउन, हामी and तिमी changing the same Roman spelling (गर्छौँ against गर्छौ), ordinals from fifth to twentieth, and औँला, औँठी, औँसी. Grammar statements are cited. Typed in the built pad in both locales.",
+  "overlapReview": "type-nepali-chandrabindu-roman-input owns the mark ँ and lists whole words such as गाउँ and आँखा; it has no औँ word and says nothing about verb or number endings. The chat spellings page has जाऔँ once in a list of shortcuts. The vowel pages cover आ, इ and उ length, not औ. The practice and mixed-language pages do not explain verb endings. The typing guide explains suggestions in general. No example sentence is reused.",
+  "keywordEvidence": {
+    "measured": false,
+    "researchFile": "research/2026-12-02-keywords.json",
+    "note": "Qualitative. The primary query is our wording of a reader problem and is unmeasured: no Keyword Planner row in the December 2 report and no Search Console row (28 days to Dec 23) names औँ. The basis is one user report, GitHub issue 368 (December 25, 2026). Sparse demand, labelled as such."
+  },
+  "research": [
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/368",
+      "checked": "2026-12-25",
+      "note": "Relayed user report: words with औ and a nasal mark mostly come out with आउँ. The issue tests about 160 verbs and finds that the aun spelling often gives the आउन form. Reader source for this page. The issue is open and proposes engine changes, so the page states the aun results as \"can come out\" with suggestion checks, and uses spellings the issue says must stay (garaaun for गराउन)."
+    },
+    {
+      "url": "https://nepalgo.de/grammar/verb-conjugation-irrealis-mood/",
+      "checked": "2026-12-25",
+      "note": "Nepali grammar page. For हामी the ending is औँ (रोकौँ), and उँ when the root is one syllable (खाउँ, आउँ). Supports the statement about खाउँ and the ending."
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Nepali_grammar",
+      "checked": "2026-12-25",
+      "note": "Conjugation table: गरौँ is glossed \"may we do, let’s do\"; गर्छौँ, हौँ and छौँ are the हामी forms. Secondary source, used to cross-check the grammar page."
+    },
+    {
+      "url": "https://nepalilanguage.org/numbers",
+      "checked": "2026-12-25",
+      "note": "Nepali numerals page: ordinals other than the first few are written by adding ौँ or औँ to the number, with छैटौँ for sixth. Supports the ordinal section."
+    },
+    {
+      "url": "https://neptype.com/",
+      "checked": "2026-12-25",
+      "note": "Shared Rust/Wasm engine built from origin/main 7697526 verifies every displayed pair and suggestion claim. Left out because the result was poor: haun alone, pachaun, basau inside a sentence."
+    }
+  ],
+  "exampleContexts": [
+    "starting a game together",
+    "going home",
+    "meeting tomorrow",
+    "trip to Pokhara",
+    "early morning walk",
+    "friendship",
+    "flat on the fifth floor",
+    "school class",
+    "watch repair",
+    "lost ring",
+    "hurt finger"
+  ],
+  "checks": [
+    {
+      "request": {
+        "op": "render",
+        "source": "aba suru garau.",
+        "mode": 0
+      },
+      "expectedText": "अब सुरु गरौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sabai jana milera khelau.",
+        "mode": 0
+      },
+      "expectedText": "सबै जना मिलेर खेलौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bholi bhetau.",
+        "mode": 0
+      },
+      "expectedText": "भोलि भेटौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aba ghar jaun.",
+        "mode": 0
+      },
+      "expectedText": "अब घर जाऔँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "garaaun",
+        "mode": 0
+      },
+      "expectedText": "गराउन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ghadi marmat garaaun kati laagchha?",
+        "mode": 0
+      },
+      "expectedText": "घडी मर्मत गराउन कति लाग्छ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "khaaun",
+        "mode": 0
+      },
+      "expectedText": "खाउँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "jaun",
+        "mode": 0
+      },
+      "expectedText": "जाऔँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami pokhara gayaun.",
+        "mode": 0
+      },
+      "expectedText": "हामी पोखरा गयौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "timi kaha gayau?",
+        "mode": 0
+      },
+      "expectedText": "तिमी कहाँ गयौ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami bholi bihaana hidchhaun.",
+        "mode": 0
+      },
+      "expectedText": "हामी भोलि बिहान हिँड्छौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami sathi hau.",
+        "mode": 0
+      },
+      "expectedText": "हामी साथी हौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero kotha paanchaun tallaama chha.",
+        "mode": 0
+      },
+      "expectedText": "मेरो कोठा पाँचौँ तल्लामा छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chhori aathaun kakshyama padhchhe.",
+        "mode": 0
+      },
+      "expectedText": "छोरी आठौँ कक्षामा पढ्छे।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aunthi harayo.",
+        "mode": 0
+      },
+      "expectedText": "औँठी हरायो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero aunla dukhyo.",
+        "mode": 0
+      },
+      "expectedText": "मेरो औँला दुख्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aunsi",
+        "mode": 0
+      },
+      "expectedText": "औँसी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "garau",
+        "mode": 0
+      },
+      "expectedText": "गरौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "khelau",
+        "mode": 0
+      },
+      "expectedText": "खेलौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bhetau",
+        "mode": 0
+      },
+      "expectedText": "भेटौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aaun",
+        "mode": 0
+      },
+      "expectedText": "आउन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "garchhaun",
+        "mode": 0
+      },
+      "expectedText": "गर्छौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "gayaun",
+        "mode": 0
+      },
+      "expectedText": "गयौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "garyaun",
+        "mode": 0
+      },
+      "expectedText": "गर्‍यौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "thiyaun",
+        "mode": 0
+      },
+      "expectedText": "थियौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chhaun",
+        "mode": 0
+      },
+      "expectedText": "छौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami garchhau",
+        "mode": 0
+      },
+      "expectedText": "हामी गर्छौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "timi garchhau",
+        "mode": 0
+      },
+      "expectedText": "तिमी गर्छौ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "paanchaun",
+        "mode": 0
+      },
+      "expectedText": "पाँचौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chhaitaun",
+        "mode": 0
+      },
+      "expectedText": "छैटौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sataun",
+        "mode": 0
+      },
+      "expectedText": "सातौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aathaun",
+        "mode": 0
+      },
+      "expectedText": "आठौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "nawaun",
+        "mode": 0
+      },
+      "expectedText": "नवौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dasaun",
+        "mode": 0
+      },
+      "expectedText": "दसौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "egharaun",
+        "mode": 0
+      },
+      "expectedText": "एघारौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bisaun",
+        "mode": 0
+      },
+      "expectedText": "बीसौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aunla",
+        "mode": 0
+      },
+      "expectedText": "औँला"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aunthi",
+        "mode": 0
+      },
+      "expectedText": "औँठी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pahilo",
+        "mode": 0
+      },
+      "expectedText": "पहिलो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dosro",
+        "mode": 0
+      },
+      "expectedText": "दोस्रो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tesro",
+        "mode": 0
+      },
+      "expectedText": "तेस्रो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chautho",
+        "mode": 0
+      },
+      "expectedText": "चौथो"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "garaun"
+      },
+      "includes": [
+        "गराउन",
+        "गरौँ",
+        "गरौं"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "basau"
+      },
+      "includes": [
+        "बसाउ",
+        "बसौँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "padhau"
+      },
+      "includes": [
+        "पढाउ",
+        "पढौँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "lekhau"
+      },
+      "includes": [
+        "लेखाउ",
+        "लेखौँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "bolau"
+      },
+      "includes": [
+        "बोलाउ",
+        "बोलौँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "dekhau"
+      },
+      "includes": [
+        "देखाउ",
+        "देखौँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "jaun"
+      },
+      "includes": [
+        "जाऔँ",
+        "जाउँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "khaaun"
+      },
+      "includes": [
+        "खाउँ",
+        "खाऔँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "aaun"
+      },
+      "includes": [
+        "आउन",
+        "आउँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "pachaun"
+      },
+      "includes": [
+        "पचाउन"
+      ]
+    }
+  ],
+  "en": {
+    "title": "How to type औँ in Nepali: गरौँ, जाऔँ, हौँ and सातौँ | NepType",
+    "heading": "How to type औँ in Nepali: गरौँ, जाऔँ, हौँ and सातौँ with Roman letters",
+    "description": "Type garau for गरौँ, jaun for जाऔँ and sataun for सातौँ. If garaun comes out as गराउन, drop the n or pick गरौँ from the suggestions. Tested Roman spellings for औँ endings.",
+    "sections": [
+      [
+        "Leave out the n: garau gives गरौँ",
+        "To write गरौँ (let us do), type garau. The pad adds the chandrabindu, so the n is not needed. khelau gives खेलौँ and bhetau gives भेटौँ in the same way. For जाऔँ (let us go), type jaun. With an n, garaun can come out as गराउन, which means to have something done.",
+        {
+          "examples": [
+            [
+              "aba suru garau.",
+              "अब सुरु गरौँ।"
+            ],
+            [
+              "sabai jana milera khelau.",
+              "सबै जना मिलेर खेलौँ।"
+            ],
+            [
+              "bholi bhetau.",
+              "भोलि भेटौँ।"
+            ],
+            [
+              "aba ghar jaun.",
+              "अब घर जाऔँ।"
+            ]
+          ],
+          "links": [
+            [
+              "Type it in the pad",
+              "/#try"
+            ],
+            [
+              "Other words with chandrabindu",
+              "/articles/type-nepali-chandrabindu-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "When बसाउ or पढाउ comes out",
+        "For some verbs the au spelling can give another form first. basau can come out as बसाउ, padhau as पढाउ, lekhau as लेखाउ, bolau as बोलाउ and dekhau as देखाउ. Click the word and choose बसौँ, पढौँ, लेखौँ, बोलौँ or देखौँ from the suggestions. If you do want गराउन, type garaaun with a double a.",
+        {
+          "examples": [
+            [
+              "garaaun",
+              "गराउन"
+            ],
+            [
+              "ghadi marmat garaaun kati laagchha?",
+              "घडी मर्मत गराउन कति लाग्छ?"
+            ]
+          ],
+          "links": [
+            [
+              "How to choose a suggestion",
+              "/typing-guide/"
+            ],
+            [
+              "When to type aa for आ",
+              "/articles/nepali-aa-long-vowel-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "खाउँ and आउँ take उँ",
+        "The Nepali grammar linked below gives उँ for verbs with a one-syllable root, such as खानु and आउनु: खाउँ (let us eat) and आउँ (let us come). khaaun gives खाउँ, and खाऔँ is in the suggestions. aaun gives आउन (to come), so pick आउँ from the suggestions. For जानु, jaun gives जाऔँ first and जाउँ is in the suggestions.",
+        {
+          "examples": [
+            [
+              "khaaun",
+              "खाउँ"
+            ],
+            [
+              "jaun",
+              "जाऔँ"
+            ]
+          ],
+          "links": [
+            [
+              "Nepali verb endings for हामी",
+              "https://nepalgo.de/grammar/verb-conjugation-irrealis-mood/"
+            ]
+          ]
+        }
+      ],
+      [
+        "हामी takes the mark, तिमी does not",
+        "What we do ends in औँ, and what तिमी does ends in औ with no mark. Type the हामी form with an n: garchhaun gives गर्छौँ, gayaun gives गयौँ, garyaun gives गर्‍यौँ, thiyaun gives थियौँ and chhaun gives छौँ. With हामी in the sentence the result is the same without the n: hami garchhau gives हामी गर्छौँ, and timi garchhau gives तिमी गर्छौ. For हौँ (we are), type hau after hami.",
+        {
+          "examples": [
+            [
+              "hami pokhara gayaun.",
+              "हामी पोखरा गयौँ।"
+            ],
+            [
+              "timi kaha gayau?",
+              "तिमी कहाँ गयौ?"
+            ],
+            [
+              "hami bholi bihaana hidchhaun.",
+              "हामी भोलि बिहान हिँड्छौँ।"
+            ],
+            [
+              "hami sathi hau.",
+              "हामी साथी हौँ।"
+            ]
+          ],
+          "links": [
+            [
+              "र्‍य in past-tense verbs",
+              "/articles/type-nepali-half-ra-reph-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "पाँचौँ, सातौँ and other ordinals",
+        "The first four are पहिलो, दोस्रो, तेस्रो and चौथो. From fifth on, the number ends in औँ. Type the number and add aun. For fifth, write paanch in full, since pachaun can come out as पचाउन (to digest).",
+        {
+          "steps": [
+            "5th to 7th: paanchaun gives पाँचौँ, chhaitaun gives छैटौँ, sataun gives सातौँ",
+            "8th to 10th: aathaun gives आठौँ, nawaun gives नवौँ, dasaun gives दसौँ",
+            "11th and 20th: egharaun gives एघारौँ, bisaun gives बीसौँ"
+          ],
+          "examples": [
+            [
+              "mero kotha paanchaun tallaama chha.",
+              "मेरो कोठा पाँचौँ तल्लामा छ।"
+            ],
+            [
+              "chhori aathaun kakshyama padhchhe.",
+              "छोरी आठौँ कक्षामा पढ्छे।"
+            ]
+          ],
+          "links": [
+            [
+              "Nepali numbers and ordinals",
+              "https://nepalilanguage.org/numbers"
+            ]
+          ]
+        }
+      ],
+      [
+        "Words that start with औँ",
+        "aunla gives औँला (finger), aunthi gives औँठी (ring) and aunsi gives औँसी (new moon). Start them with a single a.",
+        {
+          "examples": [
+            [
+              "aunthi harayo.",
+              "औँठी हरायो।"
+            ],
+            [
+              "mero aunla dukhyo.",
+              "मेरो औँला दुख्यो।"
+            ],
+            [
+              "aunsi",
+              "औँसी"
+            ]
+          ]
+        }
+      ],
+      [
+        "औँ or औं",
+        "The suggestions for garaun include both गरौँ and गरौं. The first has chandrabindu, the second has the dot, shirbindu. The grammar and number pages linked here write औँ. If your school or office has its own spelling rule, follow that and use one form throughout. These results are from the typing pad on this website, checked on December 25, 2026. The NepType apps can carry an earlier version of the same word engine, so a word may come out differently there. Read each औँ word before you copy the text.",
+        {
+          "links": [
+            [
+              "Practice with everyday Nepali sentences",
+              "/articles/nepali-typing-practice-everyday-sentences/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "ne": {
+    "title": "औँ कसरी लेख्ने? रोमनबाट गरौँ, जाऔँ, हौँ र सातौँ लेख्ने तरिका | NepType",
+    "heading": "औँ कसरी लेख्ने? रोमनबाट गरौँ, जाऔँ, हौँ र सातौँ लेख्ने तरिका",
+    "description": "garau बाट गरौँ, jaun बाट जाऔँ र sataun बाट सातौँ आउँछ। garaun लेख्दा गराउन आए n हटाउनुहोस् वा सुझावबाट गरौँ छान्नुहोस्। औँ हुने शब्दका जाँचिएका रोमन हिज्जे।",
+    "sections": [
+      [
+        "n नलेख्नुहोस्: garau बाट गरौँ आउँछ",
+        "गरौँ लेख्न garau टाइप गर्नुहोस्। चन्द्रबिन्दु प्याडले आफैँ राख्छ, त्यसैले n चाहिँदैन। यसरी नै khelau बाट खेलौँ र bhetau बाट भेटौँ आउँछ। जाऔँ का लागि भने jaun लेख्नुहोस्। n थपेर garaun लेख्दा गराउन आउन सक्छ। गराउनु भनेको अरूलाई गर्न लगाउनु हो।",
+        {
+          "examples": [
+            [
+              "aba suru garau.",
+              "अब सुरु गरौँ।"
+            ],
+            [
+              "sabai jana milera khelau.",
+              "सबै जना मिलेर खेलौँ।"
+            ],
+            [
+              "bholi bhetau.",
+              "भोलि भेटौँ।"
+            ],
+            [
+              "aba ghar jaun.",
+              "अब घर जाऔँ।"
+            ]
+          ],
+          "links": [
+            [
+              "प्याडमा लेखेर हेर्नुहोस्",
+              "/#try"
+            ],
+            [
+              "चन्द्रबिन्दु लाग्ने अरू शब्द",
+              "/articles/type-nepali-chandrabindu-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "बसाउ वा पढाउ आयो भने",
+        "केही क्रियामा au लेख्दा पहिले अर्कै रूप आउन सक्छ। basau बाट बसाउ आउन सक्छ। padhau, lekhau, bolau र dekhau बाट पनि पढाउ, लेखाउ, बोलाउ र देखाउ आउन सक्छन्। शब्दमा थिचेर सुझावबाट बसौँ, पढौँ, लेखौँ, बोलौँ वा देखौँ छान्नुहोस्। गराउन नै चाहिए a दोहोर्‍याएर garaaun लेख्नुहोस्।",
+        {
+          "examples": [
+            [
+              "garaaun",
+              "गराउन"
+            ],
+            [
+              "ghadi marmat garaaun kati laagchha?",
+              "घडी मर्मत गराउन कति लाग्छ?"
+            ]
+          ],
+          "links": [
+            [
+              "सुझाव कसरी छान्ने",
+              "/typing-guide/"
+            ],
+            [
+              "आ का लागि aa कहिले लेख्ने",
+              "/articles/nepali-aa-long-vowel-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "खाउँ र आउँ मा उँ लाग्छ",
+        "तल लिङ्क गरिएको व्याकरणअनुसार खानु र आउनु जस्ता एक अक्षरको धातु भएका क्रियामा उँ लाग्छ: खाउँ, आउँ। khaaun बाट खाउँ आउँछ, खाऔँ सुझावमा हुन्छ। aaun बाट आउन आउँछ, त्यसैले आउँ चाहिए सुझावबाट छान्नुहोस्। जानु को हकमा jaun बाट पहिले जाऔँ आउँछ, जाउँ सुझावमा हुन्छ।",
+        {
+          "examples": [
+            [
+              "khaaun",
+              "खाउँ"
+            ],
+            [
+              "jaun",
+              "जाऔँ"
+            ]
+          ],
+          "links": [
+            [
+              "हामी सँग लाग्ने क्रियाका रूप (अंग्रेजीमा)",
+              "https://nepalgo.de/grammar/verb-conjugation-irrealis-mood/"
+            ]
+          ]
+        }
+      ],
+      [
+        "हामी सँग औँ, तिमी सँग औ",
+        "हामीले गर्ने काममा औँ आउँछ, तिमीले गर्ने काममा चन्द्रबिन्दु नभएको औ। हामी को रूप n सहित लेख्नुहोस्: garchhaun बाट गर्छौँ, gayaun बाट गयौँ, garyaun बाट गर्‍यौँ, thiyaun बाट थियौँ र chhaun बाट छौँ। वाक्यमा हामी भए n छुट्दा पनि मिल्छ: hami garchhau बाट हामी गर्छौँ आउँछ, timi garchhau बाट तिमी गर्छौ। हौँ लेख्न hami पछि hau लेख्नुहोस्।",
+        {
+          "examples": [
+            [
+              "hami pokhara gayaun.",
+              "हामी पोखरा गयौँ।"
+            ],
+            [
+              "timi kaha gayau?",
+              "तिमी कहाँ गयौ?"
+            ],
+            [
+              "hami bholi bihaana hidchhaun.",
+              "हामी भोलि बिहान हिँड्छौँ।"
+            ],
+            [
+              "hami sathi hau.",
+              "हामी साथी हौँ।"
+            ]
+          ],
+          "links": [
+            [
+              "क्रियामा आउने र्‍य",
+              "/articles/type-nepali-half-ra-reph-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "पाँचौँ, सातौँ र अरू क्रम",
+        "पहिलो, दोस्रो, तेस्रो र चौथो मा औँ लाग्दैन। पाँचौँदेखि सङ्ख्याको अन्त्यमा औँ आउँछ, त्यसैले सङ्ख्यापछि aun थप्नुहोस्। पाँचौँ का लागि paanch पूरै लेख्नुहोस्, pachaun बाट पचाउन आउन सक्छ।",
+        {
+          "steps": [
+            "पाँचौँदेखि सातौँ: paanchaun बाट पाँचौँ, chhaitaun बाट छैटौँ, sataun बाट सातौँ",
+            "आठौँदेखि दसौँ: aathaun बाट आठौँ, nawaun बाट नवौँ, dasaun बाट दसौँ",
+            "एघारौँ र बीसौँ: egharaun बाट एघारौँ, bisaun बाट बीसौँ"
+          ],
+          "examples": [
+            [
+              "mero kotha paanchaun tallaama chha.",
+              "मेरो कोठा पाँचौँ तल्लामा छ।"
+            ],
+            [
+              "chhori aathaun kakshyama padhchhe.",
+              "छोरी आठौँ कक्षामा पढ्छे।"
+            ]
+          ],
+          "links": [
+            [
+              "नेपाली सङ्ख्या र क्रम (अंग्रेजीमा)",
+              "https://nepalilanguage.org/numbers"
+            ]
+          ]
+        }
+      ],
+      [
+        "औँ बाट सुरु हुने शब्द",
+        "aunla बाट औँला, aunthi बाट औँठी र aunsi बाट औँसी आउँछ। सुरुमा एउटा मात्र a लेख्नुहोस्।",
+        {
+          "examples": [
+            [
+              "aunthi harayo.",
+              "औँठी हरायो।"
+            ],
+            [
+              "mero aunla dukhyo.",
+              "मेरो औँला दुख्यो।"
+            ],
+            [
+              "aunsi",
+              "औँसी"
+            ]
+          ]
+        }
+      ],
+      [
+        "औँ कि औं?",
+        "garaun का सुझावमा गरौँ र गरौं दुवै हुन्छन्। पहिलोमा चन्द्रबिन्दु छ, दोस्रोमा शिरबिन्दु। यहाँ लिङ्क गरिएका व्याकरण र सङ्ख्याका पृष्ठले औँ लेखेका छन्। विद्यालय वा कार्यालयको आफ्नै हिज्जे नियम भए त्यही मान्नुहोस् र पूरै लेखमा एउटै रूप राख्नुहोस्। यी नतिजा यसै वेबसाइटको टाइपिङ प्याडका हुन्, २०२६ डिसेम्बर २५ मा जाँचिएका। NepType का एपमा यही शब्द इन्जिनको पुरानो संस्करण हुन सक्छ, त्यसैले त्यहाँ कुनै शब्द फरक आउन सक्छ। कपी गर्नुअघि औँ भएका शब्द एक पटक पढ्नुहोस्।",
+        {
+          "links": [
+            [
+              "दैनिक नेपाली वाक्यबाट अभ्यास गर्नुहोस्",
+              "/articles/nepali-typing-practice-everyday-sentences/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "editorialReview": {
+    "skill": "humanizer",
+    "reviewedOn": "2026-12-25",
+    "languages": [
+      "en",
+      "ne"
+    ],
+    "pass": "Humanizer pass on 2026-12-25 over the first draft of both languages. English: cut 'It's important to note that', 'Simply' and 'Remember to'; replaced two guesses about the engine ('Many verbs have two readings, and the pad can write the other one', 'pachaun is read as another word') with the results seen; rewrote the vague 'also helps' as the actual result; rewrote 'take उँ, not औँ' as a plain statement of the cited rule. Nepali: cut 'ध्यान दिनुपर्ने कुरा के छ भने', 'सजिलै' and 'याद राख्नुहोस्'; replaced 'प्याडले अर्कै शब्द ठान्छ' and the 'दुई रूप' guess with results; rewrote 'औँ होइन, उँ लाग्छ'. The aaun and pachaun results were added in this pass and checked. Other examples, outputs, links and dates are unchanged. AI editorial pass, not human or expert review."
+  }
+}
