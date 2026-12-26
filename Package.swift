@@ -22,6 +22,18 @@ package.dependencies += [.package(url: "https://github.com/sparkle-project/Spark
 package.targets += [
     // Sparkle.framework is embedded in NepType.app/Contents/Frameworks by scripts/build.sh.
     .executableTarget(name: "NepaliKeyboard", dependencies: ["NepaliCore", .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS]))], linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
-    .executableTarget(name: "NepTypeInput", dependencies: ["NepaliCore"])
+    .executableTarget(name: "NepTypeInput", dependencies: ["NepaliCore"]),
+    // The dictation logic, without the voice library: always built and tested.
+    .target(name: "VoiceDictation"),
+    .testTarget(name: "VoiceDictationTests", dependencies: ["VoiceDictation"])
 ]
+// Voice typing is a build choice (scripts/build.sh turns it on, scripts/package-mac.sh leaves it out).
+if ProcessInfo.processInfo.environment["NEPTYPE_VOICE"] == "1" {
+    let voiceLibrary = ProcessInfo.processInfo.environment["NEPTYPE_VOICE_LIBRARY"] ?? root + "/build/voice-apple/macosx/libneptype_voice.a"
+    for target in package.targets where ["NepaliKeyboard", "NepTypeInput"].contains(target.name) {
+        target.dependencies.append("VoiceDictation")
+        target.swiftSettings = [.define("NEPTYPE_VOICE")]
+        if target.name == "NepTypeInput" { target.linkerSettings = [.unsafeFlags([voiceLibrary, "-lc++"])] }
+    }
+}
 #endif

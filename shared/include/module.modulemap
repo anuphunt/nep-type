@@ -2,3 +2,7 @@ module CNepTypeEngine {
     header "neptype_engine.h"
     export *
 }
+module CNepTypeVoice {
+    header "neptype_voice.h"
+    export *
+}
