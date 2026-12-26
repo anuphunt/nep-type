@@ -73,11 +73,11 @@ class EnglishWords(unittest.TestCase):
         self.assertEqual(scoring.total_english(sentences, "raw")[0]["devanagari"], 1)
         self.assertEqual(scoring.total_english(sentences)[0]["latin"], 1)
 
-    def test_the_read_sentences_hold_29_english_words(self):
+    def test_the_read_sentences_hold_60_english_words(self):
         sentences = MANIFEST["read"]["sentences"]
         found = [scoring.english(s["reference"], s["reference"], s["accepted"]) for s in sentences]
-        self.assertEqual((len(sentences), sum(f["words"] for f in found), sum(f["latin"] for f in found)), (20, 29, 29))
-        self.assertTrue(all(f["words"] == 0 for f in found[14:]))
+        self.assertEqual((len(sentences), sum(f["words"] for f in found), sum(f["latin"] for f in found)), (35, 60, 60))
+        self.assertEqual([i for i, f in enumerate(found, 1) if f["words"] == 0], [*range(15, 21), *range(31, 36)])
 
 
 def scores(wer=40.0, read=None, held_out=None, **more):

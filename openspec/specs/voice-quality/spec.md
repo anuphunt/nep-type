@@ -143,8 +143,10 @@ to that set.
 
 ### Requirement: Mixed Nepali-English recordings
 
-The read set SHALL be the 20 sentences listed in the design, each read by at least 5 and at
-most 8 adult speakers who differ in accent and phone, some with background noise. The
+The read set SHALL be the 35 sentences listed in the manifest, each read by at least 5 adult
+speakers who differ in accent and phone, some with background noise. A clip SHALL be left out
+only when it does not hold its sentence once and in full, never because it is recognised
+badly. The
 held-out set SHALL be 5 more sentences from each of the same speakers, made up by the
 speaker, mixing Nepali and English and holding no personal details. The held-out set SHALL
 NOT be used to choose loanwords, number spellings, gate constants, the streaming path or
