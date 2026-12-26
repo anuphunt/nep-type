@@ -1,10 +1,9 @@
-# Spec Delta
+# phone-swipe-typing Specification
 
 ## Purpose
-
 Defines how the Android and iPhone/iPad keyboards turn a glide over the letter keys into English text, with ranked alternatives, a visible trail, safe offline behavior and predictable cancellation/error handling.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Glide starts on a letter key in English mode
 In English mode with Swipe typing on, in a non-literal field where the host has not disabled suggestions, with no selection, no open held-key menu and no active composition other than a typed English word awaiting autocorrect, pressing a letter key and moving past the swipe threshold SHALL start a glide instead of typing the key. Drags below the threshold SHALL type the originally pressed key on release; non-English and literal fields keep slide-to-key.
@@ -72,7 +71,7 @@ While a glide is active, the keyboard SHALL draw a smooth curved trail over the 
 - **THEN** the trail and pending swipe are cleared without decoding or inserting text
 
 ### Requirement: Glide inserts the best English word and a space
-On lift, the keyboard SHALL insert the best ranked word from the existing English vocabulary and active key geometry followed by one space in one edit, adding one leading space when text before the caret is non-whitespace. The pressed key and held-key menu SHALL be cancelled at threshold so lifting never types a leading key. Repeated letters, contractions, every spelling sharing a normalized key, proper names and Shift/auto-capitalization SHALL be respected.
+On lift, the keyboard SHALL insert the best ranked word from the existing English vocabulary and active key geometry plus one trailing space in one edit, prepending one leading space only when text before the caret ends in non-whitespace that is not an opening bracket or quote. The pressed key and held-key menu SHALL cancel at threshold so lifting never types a leading key. Repeated letters, contractions, shared-key spellings, proper names and Shift/auto-capitalization SHALL be respected.
 
 #### Scenario: Common word
 - **WHEN** a person swipes a common word such as `world` or `computer` in English mode
@@ -85,6 +84,14 @@ On lift, the keyboard SHALL insert the best ranked word from the existing Englis
 #### Scenario: No leading space at start or after whitespace
 - **WHEN** a word is swiped in an empty field, after a space or newline, or after another swipe result's trailing space
 - **THEN** the insertion is `best + " "` with no extra leading space
+
+#### Scenario: No leading space after an opening bracket or opening quote
+- **WHEN** the text before the caret ends in an opening bracket or curly opening quote, or a straight `"`/`'` that starts the text or follows whitespace or an opening bracket (such as `(`, `[`, `{`, `("`, `say "` or a leading `'`), and the person swipes `world`
+- **THEN** the insertion is `world ` with no leading space, producing `(world ` or `"world ` while the opening character stays unchanged
+
+#### Scenario: Leading space after a closing quote or apostrophe
+- **WHEN** the text before the caret ends in a straight quote or apostrophe closing a word, such as `"hello"` or `dogs'`, and the person swipes `world`
+- **THEN** one leading space is inserted, producing `"hello" world ` or `dogs' world `
 
 #### Scenario: Doubled letter
 - **WHEN** a person swipes `hello`, looping around the doubled `l` key

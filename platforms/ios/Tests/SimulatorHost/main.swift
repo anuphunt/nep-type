@@ -1,4 +1,5 @@
 import UIKit
+import Darwin
 
 final class ViewEditor: NepTypeDocumentEditing {
     let view: UITextView
@@ -106,6 +107,33 @@ final class NilMarkedEditor: NepTypeDocumentEditing {
     func adjustTextPosition(byCharacterOffset offset: Int) { base.adjustTextPosition(byCharacterOffset: offset) }
 }
 
+/// Simulates a host still reporting the pre-edit context once after an insertion.
+final class StaleContextAfterInsertEditor: NepTypeDocumentEditing {
+    let base: ViewEditor
+    var armStale = false
+    private var staleBefore: String?
+    init(_ base: ViewEditor) { self.base = base }
+    var documentIdentifier: UUID? { base.documentIdentifier }
+    var contextBefore: String? {
+        if let stale = staleBefore { staleBefore = nil; return stale }
+        return base.contextBefore
+    }
+    var contextAfter: String? { base.contextAfter }
+    var hasSelection: Bool { base.hasSelection }
+    var markedText: String? { base.markedText }
+    func setMarkedText(_ text: String, selectedRange: NSRange) { base.setMarkedText(text, selectedRange: selectedRange) }
+    func unmarkText() { base.unmarkText() }
+    func insertText(_ text: String) {
+        if armStale, text.hasSuffix(" ") {
+            staleBefore = base.contextBefore
+            armStale = false
+        }
+        base.insertText(text)
+    }
+    func deleteBackward() { base.deleteBackward() }
+    func adjustTextPosition(byCharacterOffset offset: Int) { base.adjustTextPosition(byCharacterOffset: offset) }
+}
+
 /// Delivers an event the moment the controller first asks for its proxy, which
 /// is how a host can reach a keyboard that is still loading.
 nonisolated(unsafe) var duringProxyRead: (() -> Void)?
@@ -130,6 +158,17 @@ final class FakeTouch: UITouch {
     init(_ point: CGPoint, in root: UIView) { self.point = point; self.root = root; time = ProcessInfo.processInfo.systemUptime; super.init() }
     override func location(in view: UIView?) -> CGPoint { root.convert(point, to: view) }
     override var timestamp: TimeInterval { time }
+}
+
+func memoryFootprint() -> (resident: UInt64, footprint: UInt64) {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let status: kern_return_t = withUnsafeMutablePointer(to: &info) { pointer in
+        pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+        }
+    }
+    return status == KERN_SUCCESS ? (info.resident_size, info.phys_footprint) : (0, 0)
 }
 
 @main final class TestApp: UIResponder, UIApplicationDelegate {
@@ -2398,6 +2437,604 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("return_english_mode", find("Typing mode")?.accessibilityValue == "English")
         quick("hd"); tap("Return"); wait(0.1); textIs("return_in_english_immediate", "hd\n"); press("Typing mode")
         keyboard.testEditor = returnEditor; CFRunLoopRemoveObserver(CFRunLoopGetMain(), passes, .commonModes)
+        // English swipe typing: gesture, trail, alternatives, guards, autocorrect integration.
+        do {
+            func setAutoCorrect(_ on: Bool) { UserDefaults.standard.set(on, forKey: KeyboardViewController.autoCorrectEnglishKey) }
+            func currentMarked() -> String { text.markedTextRange.flatMap { text.text(in: $0) } ?? "" }
+            func trail() -> UIView? { descendants(view).first { String(describing: type(of: $0)).contains("SwipeTrailView") } }
+            func trailVisible() -> Bool { trail()?.isHidden == false }
+            func swipeButtons() -> [(value: String, selected: Bool, button: UIButton)] {
+                let row = descendants(view).first { $0.accessibilityIdentifier == "prediction-row" }!
+                return descendants(row).compactMap { $0 as? UIButton }.filter {
+                    guard !$0.isHidden else { return false }
+                    return ($0.accessibilityLabel ?? "").hasPrefix("Choose ")
+                }.map { button in
+                    (String((button.accessibilityLabel ?? "").dropFirst("Choose ".count)),
+                     button.accessibilityTraits.contains(.selected), button)
+                }
+            }
+            func swipeChoices() -> [String] { swipeButtons().map(\.value) }
+            func swipeSelected() -> String? { swipeButtons().first { $0.selected }?.value }
+            func keyButton(_ char: Character) -> UIButton {
+                let lower = String(char).lowercased(), upper = String(char).uppercased()
+                return find(lower) ?? find(upper) ?? find(String(char))!
+            }
+            func swipeWord(_ word: String, capture name: String? = nil, cancel: Bool = false, afterThreshold: (() -> Void)? = nil) {
+                let first = rect(keyButton(word.first!))
+                let touch = down(CGPoint(x: first.midX, y: first.midY))
+                func move(_ to: CGPoint) {
+                    let from = touch.point
+                    for step in 1...5 {
+                        let fraction = CGFloat(step) / 5
+                        touch.point = CGPoint(x: from.x + (to.x - from.x) * fraction, y: from.y + (to.y - from.y) * fraction)
+                        grid.touchesMoved([touch], with: nil)
+                    }
+                }
+                var previous: Character?
+                var fired = false
+                for char in word {
+                    let target = rect(keyButton(char))
+                    let center = CGPoint(x: target.midX, y: target.midY)
+                    if previous == char {
+                        let r: CGFloat = 8
+                        for point in [CGPoint(x: center.x + r, y: center.y), CGPoint(x: center.x + r, y: center.y - r),
+                                      CGPoint(x: center.x - r, y: center.y - r), CGPoint(x: center.x - r, y: center.y + r),
+                                      CGPoint(x: center.x + r, y: center.y + r), center] {
+                            move(point)
+                            if !fired, afterThreshold != nil { fired = true; afterThreshold?() }
+                        }
+                    } else if previous != nil {
+                        move(center)
+                        if !fired, afterThreshold != nil { fired = true; afterThreshold?() }
+                    }
+                    previous = char
+                }
+                if let name { capture(name) }
+                if cancel { grid.touchesCancelled([touch], with: nil) } else { up(touch) }
+            }
+            func swipeSwitch() -> UISwitch? {
+                keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-swipe-typing" } }
+            }
+            func setSwipe(_ on: Bool) {
+                if keyboard.settingsPanel == nil { clear(); press("Keyboard settings") }
+                if let toggle = swipeSwitch(), toggle.isOn != on { toggle.isOn = on; toggle.sendActions(for: .valueChanged) }
+                press("Close settings")
+                clear()
+            }
+            func setEnglishMode() {
+                if find("Letters") != nil { press("Letters") }
+                clear()
+                for _ in 0..<4 where mode()?.accessibilityValue != "English" { press("Typing mode") }
+                clear()
+            }
+            func drag(_ from: Character, to: Character, steps: Int = 5, release: Bool = true) -> FakeTouch {
+                let a = rect(keyButton(from)), b = rect(keyButton(to))
+                let touch = down(CGPoint(x: a.midX, y: a.midY))
+                let start = touch.point, end = CGPoint(x: b.midX, y: b.midY)
+                for step in 1...steps {
+                    let f = CGFloat(step) / CGFloat(steps)
+                    touch.point = CGPoint(x: start.x + (end.x - start.x) * f, y: start.y + (end.y - start.y) * f)
+                    grid.touchesMoved([touch], with: nil)
+                }
+                if release { up(touch) }
+                return touch
+            }
+
+            keyboard.testLiteralField = false
+            keyboard.testAutoCapitalization = UITextAutocapitalizationType.none
+            keyboard.testAutocorrection = .default
+            keyboard.testEditor = ViewEditor(text)
+            UserDefaults.standard.removeObject(forKey: KeyboardViewController.swipeTypingKey)
+            keyboard.testSwipeDelay = 0
+            keyboard.testSwipeOverride = nil
+            keyboard.testSwipeFails = false
+            setAutoCorrect(false)
+            setEnglishMode()
+            size(380)
+            check("swipe_default_on", KeyboardViewController.savedSwipeTyping)
+            check("swipe_warmed_before_first_glide", keyboard.testSwipeWarmCount > 0)
+            wait(0.05)
+
+            // Settings switch: off stops trail/decode/warm and restores English slide-to-key; on warms again.
+            clear(); press("Keyboard settings")
+            check("swipe_setting_present_default_on", swipeSwitch()?.isOn == true && swipeSwitch()?.accessibilityLabel == "Swipe typing")
+            let warmBeforeOff = keyboard.testSwipeWarmCount
+            swipeSwitch()?.isOn = false; swipeSwitch()?.sendActions(for: .valueChanged)
+            check("swipe_setting_off_saved", !KeyboardViewController.savedSwipeTyping)
+            press("Close settings")
+            let decodeBeforeOff = keyboard.testSwipeDecodeCount
+            clear(); let offDrag = drag("w", to: "t", release: false)
+            check("swipe_off_no_trail", !trailVisible())
+            up(offDrag); wait(0.05)
+            textIs("swipe_off_english_slide_to_key", "t")
+            check("swipe_off_no_decode", keyboard.testSwipeDecodeCount == decodeBeforeOff)
+            check("swipe_off_no_warm", keyboard.testSwipeWarmCount == warmBeforeOff)
+            let warmBeforeOn = keyboard.testSwipeWarmCount
+            setSwipe(true)
+            check("swipe_setting_on_saved", KeyboardViewController.savedSwipeTyping)
+            check("swipe_on_warms_again", keyboard.testSwipeWarmCount > warmBeforeOn)
+            wait(0.05)
+
+            // Host suggestions off: no eligibility, trail, decode or warm; enabling in eligible English warms.
+            keyboard.testAutocorrection = .no
+            keyboard.textDidChange(nil)
+            wait(0.05)
+            check("swipe_suggestions_off_ineligible", !keyboard.testSwipeEligible)
+            let warmBeforeSuggestOff = keyboard.testSwipeWarmCount
+            let decodeBeforeSuggestOff = keyboard.testSwipeDecodeCount
+            clear("I")
+            let suggestOffGlide = down(CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY))
+            for char in "orld" {
+                let target = rect(keyButton(char)); suggestOffGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([suggestOffGlide], with: nil)
+            }
+            check("swipe_suggestions_off_no_trail", !trailVisible())
+            up(suggestOffGlide); wait(0.15)
+            check("swipe_suggestions_off_no_decode", keyboard.testSwipeDecodeCount == decodeBeforeSuggestOff)
+            check("swipe_suggestions_off_no_warm", keyboard.testSwipeWarmCount == warmBeforeSuggestOff)
+            setSwipe(false)
+            let warmBeforeSuggestOffOn = keyboard.testSwipeWarmCount
+            setSwipe(true)
+            check("swipe_suggestions_off_turning_on_no_warm", keyboard.testSwipeWarmCount == warmBeforeSuggestOffOn && !keyboard.testSwipeEligible)
+            keyboard.testAutocorrection = .default
+            keyboard.textDidChange(nil)
+            wait(0.05)
+            check("swipe_suggestions_on_warms_eligible_english", keyboard.testSwipeEligible && keyboard.testSwipeWarmCount > warmBeforeSuggestOffOn)
+            wait(0.05)
+
+            // Nepali modes never warm; returning to eligible English warms again.
+            setSwipe(false)
+            press("Typing mode")
+            check("swipe_nepali_mode_selected", mode()?.accessibilityValue == "Nepali + EN")
+            let warmBeforeNepaliOn = keyboard.testSwipeWarmCount
+            setSwipe(true)
+            check("swipe_nepali_mode_ineligible_no_warm", !keyboard.testSwipeEligible && keyboard.testSwipeWarmCount == warmBeforeNepaliOn)
+            setEnglishMode()
+            wait(0.05)
+            check("swipe_returning_to_english_warms", keyboard.testSwipeEligible && keyboard.testSwipeWarmCount > warmBeforeNepaliOn)
+            wait(0.05)
+
+            // Common word, trail while active, popup cancelled at threshold, no leading key.
+            clear()
+            var popupAtThreshold: UIView?
+            var trailAtThreshold = false
+            swipeWord("hello", capture: "neptype-native-keyboard-swipe-trail.png") {
+                popupAtThreshold = popup()
+                trailAtThreshold = trailVisible()
+            }
+            waitUntil { text.text == "hello " }
+            check("swipe_hello_inserted", text.text == "hello ")
+            check("swipe_hello_selected", swipeSelected() == "hello" && swipeChoices().contains("hello"))
+            check("swipe_popup_cancelled_at_threshold", popupAtThreshold == nil)
+            check("swipe_trail_visible_while_gliding", trailAtThreshold)
+            check("swipe_trail_not_accessible", trail()?.isAccessibilityElement == false && trail()?.accessibilityElementsHidden == true)
+            let trailView = trail()
+            size(440); capture("neptype-native-keyboard-swipe.png"); size(380)
+            wait(0.25)
+            check("swipe_trail_fades_after_lift", trailView?.isHidden == true)
+
+            // Leading space only follows non-whitespace text and skips opening brackets/quotes.
+            clear("hello,"); swipeWord("world"); waitUntil { text.text == "hello, world " }
+            textIs("swipe_leading_space_after_punctuation", "hello, world ")
+            clear("I"); swipeWord("am"); waitUntil { text.text == "I am " }
+            textIs("swipe_leading_space_after_letter", "I am ")
+            clear("hi "); swipeWord("world"); waitUntil { text.text == "hi world " }
+            textIs("swipe_no_extra_space_after_space", "hi world ")
+            clear("hi\n"); swipeWord("world"); waitUntil { text.text == "hi\nworld " }
+            textIs("swipe_no_extra_space_after_newline", "hi\nworld ")
+            for (delimiter, name) in [("(", "paren"), ("[", "bracket"), ("{", "brace"), ("\"", "double_quote"), ("'", "single_quote")] {
+                clear(delimiter); swipeWord("world"); waitUntil { text.text == delimiter + "world " }
+                textIs("swipe_no_leading_space_after_" + name, delimiter + "world ")
+            }
+            clear("say \""); swipeWord("world"); waitUntil { text.text == "say \"world " }
+            textIs("swipe_no_leading_space_after_opening_quote_word", "say \"world ")
+            clear("(\""); swipeWord("world"); waitUntil { text.text == "(\"world " }
+            textIs("swipe_no_leading_space_after_quote_after_bracket", "(\"world ")
+            clear("\"hello\""); swipeWord("world"); waitUntil { text.text == "\"hello\" world " }
+            textIs("swipe_leading_space_after_closing_quote", "\"hello\" world ")
+            clear("dogs'"); swipeWord("world"); waitUntil { text.text == "dogs' world " }
+            textIs("swipe_leading_space_after_apostrophe", "dogs' world ")
+            clear("hello,"); swipeWord("world"); waitUntil { text.text == "hello, world " }
+            if let alt = swipeChoices().first(where: { $0 != "world" }) {
+                press("Choose " + alt); waitUntil { text.text == "hello, " + alt + " " }
+                textIs("swipe_replacement_preserves_leading_space", "hello, " + alt + " ")
+                press("Numbers and symbols"); press("."); press("Letters")
+                textIs("swipe_replacement_leading_space_then_stop", "hello, " + alt + ".")
+            } else { check("swipe_replacement_leading_space_available", false) }
+
+            // Short drag below threshold types the pressed key, not the neighbour or a swipe.
+            let decodeBeforeShort = keyboard.testSwipeDecodeCount
+            clear(); _ = drag("w", to: "e")
+            wait(0.1)
+            textIs("swipe_below_threshold_types_original", "w")
+            check("swipe_below_threshold_no_decode", keyboard.testSwipeDecodeCount == decodeBeforeShort)
+            check("swipe_below_threshold_no_trail", !trailVisible())
+
+            // Moving around inside the starting key does not start a glide even past the length threshold.
+            clear()
+            let jitterDecodeBefore = keyboard.testSwipeDecodeCount
+            let wFrame = rect(keyButton("w"))
+            let jitterTouch = down(CGPoint(x: wFrame.midX, y: wFrame.midY))
+            for dx: CGFloat in [8, -8, 8, -8, 8] {
+                jitterTouch.point = CGPoint(x: wFrame.midX + dx, y: wFrame.midY + 4)
+                grid.touchesMoved([jitterTouch], with: nil)
+            }
+            check("swipe_jitter_inside_key_no_trail", !trailVisible())
+            up(jitterTouch); wait(0.05)
+            textIs("swipe_jitter_inside_key_types_letter", "w")
+            check("swipe_jitter_inside_key_no_decode", keyboard.testSwipeDecodeCount == jitterDecodeBefore)
+
+            // Literal fields keep slide-to-key and never show a trail or decode.
+            clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil)
+            let decodeBeforeLiteral = keyboard.testSwipeDecodeCount
+            let literalDrag = drag("w", to: "t", release: false)
+            check("swipe_literal_no_trail", !trailVisible())
+            up(literalDrag); wait(0.05)
+            textIs("swipe_literal_slide_to_key", "t")
+            check("swipe_literal_no_decode", keyboard.testSwipeDecodeCount == decodeBeforeLiteral)
+            keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+
+            // Active glide owns the grid and ignores a second finger; preemption works before threshold.
+            clear()
+            let glide = down(CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY))
+            for char in "orld" {
+                let target = rect(keyButton(char))
+                glide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([glide], with: nil)
+            }
+            check("swipe_glide_active_before_second_finger", trailVisible())
+            let second = down("a")
+            up(second)
+            up(glide)
+            waitUntil { text.text?.hasSuffix(" ") == true }
+            check("swipe_active_ignores_extra_finger", text.text == "world " || text.text == "word " || text.text == "wood ")
+            clear()
+            let firstFinger = down(CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY))
+            firstFinger.point.x += 10; grid.touchesMoved([firstFinger], with: nil)
+            let secondFinger = down("a")
+            up(firstFinger); up(secondFinger); wait(0.05)
+            textIs("swipe_preempt_before_threshold", "wa")
+
+            // Alternatives: tap to replace, re-replace, selected no-op, paging and all suggestions.
+            setAutoCorrect(true); keyboard.testAutocorrection = .default
+            clear(); swipeWord("hello"); waitUntil { text.text == "hello " }
+            let firstAlternatives = swipeChoices().filter { $0 != "hello" }
+            check("swipe_alternatives_shown", firstAlternatives.count >= 1)
+            if let alt = firstAlternatives.first {
+                press("Choose " + alt); waitUntil { text.text == alt + " " }
+                check("swipe_alternative_replaces", text.text == alt + " ")
+                check("swipe_alternative_previous_available", swipeChoices().contains("hello") && swipeSelected() == alt)
+                press("Choose " + alt); wait(0.1)
+                check("swipe_selected_tap_no_duplicate", text.text == alt + " ")
+                if let secondAlt = swipeChoices().first(where: { $0 != alt }) {
+                    press("Choose " + secondAlt); waitUntil { text.text == secondAlt + " " }
+                    check("swipe_alternative_switch_again", text.text == secondAlt + " ")
+                }
+            }
+            clear(); swipeWord("hello"); waitUntil { text.text == "hello " }
+            let firstPageChoices = swipeChoices()
+            keyboard.testChangePage(by: 1); wait(0.05)
+            check("swipe_paging_changes_choices", swipeChoices() != firstPageChoices && swipeSelected() == "hello")
+            if let pagedAlt = swipeChoices().first(where: { $0 != "hello" }) {
+                press("Choose " + pagedAlt); waitUntil { text.text == pagedAlt + " " }
+                check("swipe_paged_alternative_replaces", text.text == pagedAlt + " ")
+            }
+            clear(); swipeWord("hello"); waitUntil { text.text == "hello " }
+            if let more = descendants(view).first(where: { $0.accessibilityIdentifier == "all-suggestions-button" }) as? UIButton, !more.isHidden {
+                more.sendActions(for: .touchUpInside); wait(0.05)
+                check("swipe_all_suggestions_opens", keyboard.candidatePanel != nil)
+                if let allAlt = swipeChoices().first(where: { $0 != "hello" }) {
+                    press("Choose " + allAlt); waitUntil { text.text == allAlt + " " }
+                    check("swipe_all_suggestions_choose", text.text == allAlt + " ")
+                }
+                if keyboard.candidatePanel != nil { press("Hide all suggestions") }
+            } else { check("swipe_all_suggestions_available", false) }
+
+            // Punctuation replaces automatic space after swipe and after replacement.
+            clear(); swipeWord("world"); waitUntil { text.text == "world " }
+            press("Numbers and symbols"); press("."); press("Letters")
+            textIs("swipe_stop_replaces_space", "world.")
+            clear(); swipeWord("world"); waitUntil { text.text == "world " }
+            if let alt = swipeChoices().first(where: { $0 != "world" }) {
+                press("Choose " + alt); waitUntil { text.text == alt + " " }
+                press("Numbers and symbols"); press("."); press("Letters")
+                textIs("swipe_alternative_stop_replaces_space", alt + ".")
+            }
+            clear(); swipeWord("world"); waitUntil { text.text == "world " }
+            press("Delete"); wait(0.05)
+            textIs("swipe_delete_clears_alternatives", "world")
+            check("swipe_delete_clears_bar", keyboard.testSwipedWord == nil)
+            clear(); swipeWord("world"); waitUntil { text.text == "world " }
+            press("a"); wait(0.05)
+            check("swipe_then_type_clears_alternatives", text.text?.hasPrefix("world a") == true)
+            press("Delete"); press("Delete")
+            clear(); swipeWord("world"); waitUntil { text.text == "world " }
+            press("Space"); wait(0.05)
+            textIs("swipe_then_space_no_double", "world ")
+            clear(); swipeWord("world"); waitUntil { text.text == "world " }
+            press("Return"); wait(0.05)
+            textIs("swipe_then_return", "world \n")
+            check("swipe_return_clears_state", keyboard.testSwipedWord == nil)
+
+            // Existing ASCII, number, emoji and Devanagari text before the caret stays intact.
+            clear("123 😀 नमस्ते "); swipeWord("world"); waitUntil { text.text == "123 😀 नमस्ते world " }
+            textIs("swipe_preserves_existing_text", "123 😀 नमस्ते world ")
+
+            // Capitalization, proper names, one-shot Shift and Caps Lock.
+            clear(); press("Shift"); swipeWord("hello"); waitUntil { text.text == "Hello " }
+            textIs("swipe_one_shot_shift_title", "Hello ")
+            check("swipe_one_shot_shift_resets", find("Shift")?.accessibilityValue == "Off")
+            swipeWord("hello"); waitUntil { text.text == "Hello hello " }
+            textIs("swipe_after_shift_lowercase", "Hello hello ")
+            clear(); press("Shift"); press("Shift")
+            check("swipe_caps_lock_on", find("Shift")?.accessibilityValue == "Caps lock")
+            swipeWord("hello"); waitUntil { text.text == "HELLO " }
+            textIs("swipe_caps_lock_upper", "HELLO ")
+            check("swipe_caps_lock_stays", find("Shift")?.accessibilityValue == "Caps lock")
+            press("Shift")
+            clear(); swipeWord("iphone"); waitUntil { text.text?.hasSuffix(" ") == true }
+            textIs("swipe_proper_name_iphone", "iPhone ")
+            clear(); swipeWord("nepal"); waitUntil { text.text?.hasSuffix(" ") == true }
+            textIs("swipe_proper_name_nepal", "Nepal ")
+            clear(); swipeWord("dont"); waitUntil { text.text?.hasSuffix(" ") == true }
+            textIs("swipe_contraction", "don't ")
+            for (typed, pair) in [("its", ["its", "it's"]), ("well", ["well", "we'll"]),
+                                  ("were", ["were", "we're"]), ("hell", ["hell", "he'll"]),
+                                  ("shell", ["shell", "she'll"])] {
+                clear(); swipeWord(typed); waitUntil { text.text?.hasSuffix(" ") == true }
+                let choices = swipeChoices()
+                check("swipe_shared_key_" + typed, pair.allSatisfy { choices.contains($0) })
+            }
+            clear(); keyboard.testAutoCapitalization = .sentences; swipeWord("world"); waitUntil { text.text == "World " }
+            textIs("swipe_sentence_autocapitalization", "World ")
+            keyboard.testAutoCapitalization = UITextAutocapitalizationType.none
+            check("swipe_choices_accessibility", swipeButtons().first(where: { $0.selected })?.button.accessibilityLabel == "Choose World" && swipeButtons().first(where: { $0.selected })?.button.accessibilityValue == "Selected")
+            clear(); swipeWord("hello"); waitUntil { text.text == "hello " }
+            if let alt = swipeButtons().first(where: { !$0.selected }) {
+                check("swipe_alternative_accessible_activate", alt.button.accessibilityActivate())
+                waitUntil { text.text == alt.value + " " }
+                check("swipe_alternative_activated", text.text == alt.value + " ")
+            }
+
+            // Delayed results are dropped after typing, a newer glide, caret move-away-and-back and field change.
+            setAutoCorrect(false)
+            keyboard.testSwipeDelay = 0.25
+            clear(); swipeWord("world"); press("a"); wait(0.5)
+            check("swipe_stale_after_typing", text.text?.hasPrefix("a") == true && !(text.text?.contains("world") ?? true))
+            clear(); swipeWord("world"); swipeWord("hello"); wait(0.8)
+            check("swipe_second_glide_wins", text.text == "hello ")
+            clear("abc"); text.selectedRange = NSRange(location: 3, length: 0); keyboard.textDidChange(text)
+            swipeWord("world")
+            text.selectedRange = NSRange(location: 0, length: 0); keyboard.textDidChange(text)
+            text.selectedRange = NSRange(location: 3, length: 0); keyboard.textDidChange(text)
+            wait(0.5)
+            textIs("swipe_stale_after_caret_away_and_back", "abc")
+            clear(); swipeWord("world")
+            let originalEditor = keyboard.testEditor!
+            keyboard.testEditor = ViewEditor(text, documentIdentifier: UUID())
+            wait(0.5)
+            textIs("swipe_stale_after_field_change", "")
+            keyboard.testEditor = originalEditor
+            keyboard.testSwipeDelay = 0
+            wait(0.05)
+
+            // A new key touch-down (held letter or Delete) invalidates a pending result immediately.
+            keyboard.testSwipeDelay = 0.25
+            clear(); swipeWord("world"); let heldKey = down("a")
+            wait(0.5)
+            textIs("swipe_stale_after_key_down", "")
+            up(heldKey); wait(0.05)
+            clear(); swipeWord("world"); let heldDelete = down("Delete")
+            wait(0.5)
+            textIs("swipe_stale_after_delete_down", "")
+            up(heldDelete); wait(0.05)
+            keyboard.testSwipeDelay = 0
+            wait(0.05)
+
+            // Field, literal and mode changes during an active glide cancel it and clear its trail.
+            clear()
+            let fieldGlide = down(CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY))
+            for char in "orld" {
+                let target = rect(keyButton(char)); fieldGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([fieldGlide], with: nil)
+            }
+            check("swipe_active_field_glide_trail", trailVisible())
+            keyboard.testEditor = ViewEditor(text, documentIdentifier: UUID())
+            keyboard.textDidChange(nil); wait(0.1)
+            check("swipe_field_change_cancels_active_glide", !trailVisible())
+            up(fieldGlide); wait(0.2)
+            textIs("swipe_field_change_active_glide_no_insert", "")
+            keyboard.testEditor = ViewEditor(text)
+            keyboard.textDidChange(nil); wait(0.05)
+            clear()
+            let literalGlide = down(CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY))
+            for char in "orld" {
+                let target = rect(keyButton(char)); literalGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([literalGlide], with: nil)
+            }
+            keyboard.testLiteralField = true
+            keyboard.textDidChange(nil); wait(0.1)
+            check("swipe_literal_change_cancels_active_glide", !trailVisible())
+            up(literalGlide); wait(0.2)
+            textIs("swipe_literal_change_active_glide_no_insert", "")
+            keyboard.testLiteralField = false
+            keyboard.textDidChange(nil); wait(0.05)
+            clear()
+            let modeGlide = down(CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY))
+            for char in "orld" {
+                let target = rect(keyButton(char)); modeGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([modeGlide], with: nil)
+            }
+            check("swipe_active_mode_glide_trail", trailVisible())
+            press("Typing mode"); wait(0.1)
+            check("swipe_mode_change_cancels_active_glide", !trailVisible() && mode()?.accessibilityValue == "Nepali + EN")
+            up(modeGlide); wait(0.2)
+            textIs("swipe_mode_change_active_glide_no_insert", "")
+            setEnglishMode(); wait(0.05)
+
+            // Page switches clear swipe choices and stale results, and the bar hides off letters.
+            clear(); swipeWord("world"); waitUntil { text.text == "world " }
+            check("swipe_before_symbols_visible", swipeSelected() == "world")
+            press("Numbers and symbols"); wait(0.05)
+            check("swipe_symbols_clears_choice", keyboard.testSwipedWord == nil && swipeChoices().isEmpty)
+            press("Letters")
+            clear(); keyboard.testSwipeDelay = 0.25
+            swipeWord("world"); press("Numbers and symbols"); press("Letters"); wait(0.5)
+            textIs("swipe_stale_after_symbols_toggle", "")
+            keyboard.testSwipeDelay = 0
+            wait(0.05)
+
+            // A delayed host echo of our own insert must not drop a second swipe already decoding.
+            keyboard.testOwnEditGrace = 0.4
+            keyboard.testSwipeDelay = 0.25
+            clear(); swipeWord("hello"); waitUntil { text.text == "hello " }
+            swipeWord("world")
+            keyboard.textDidChange(nil)
+            waitUntil { text.text == "hello world " }
+            textIs("swipe_fast_second_survives_own_edit_echo", "hello world ")
+            keyboard.testSwipeDelay = 0
+            keyboard.testOwnEditGrace = 0
+            wait(0.05)
+
+            // Empty and failed decoding change nothing and clear the trail.
+            clear(); keyboard.testSwipeOverride = { _, _, _ in [] }; swipeWord("world"); wait(0.2)
+            textIs("swipe_empty_no_insert", "")
+            check("swipe_empty_no_bar", swipeChoices().isEmpty)
+            wait(0.2); check("swipe_empty_trail_cleared", !trailVisible())
+            clear(); keyboard.testSwipeOverride = nil; keyboard.testSwipeFails = true; swipeWord("world"); wait(0.2)
+            textIs("swipe_failure_no_insert", "")
+            wait(0.2); check("swipe_failure_trail_cleared", !trailVisible())
+            keyboard.testSwipeFails = false
+
+            // Typed English composition + swipe: commit typed word as typed + space, no correction/restore.
+            setAutoCorrect(true); keyboard.testAutocorrection = .default
+            clear(); write("teh")
+            check("swipe_comp_ready", currentMarked() == "teh" && swipeSelected() == "the")
+            swipeWord("world"); waitUntil { text.text == "teh world " }
+            textIs("swipe_comp_commits_typed_as_typed", "teh world ")
+            check("swipe_comp_no_restore", find("Restore teh") == nil && currentMarked() == "")
+            check("swipe_comp_bar_precedence", swipeSelected() == "world" && swipeChoices().contains("world"))
+            clear(); write("i")
+            swipeWord("am"); waitUntil { text.text == "i am " }
+            textIs("swipe_standalone_i_committed_as_typed", "i am ")
+            clear(); write("i"); press("Space"); waitUntil { text.text == "I " }
+            textIs("space_after_standalone_i_still_capitalizes", "I ")
+            let staleBase = ViewEditor(text)
+            let staleEditor = StaleContextAfterInsertEditor(staleBase)
+            keyboard.testEditor = staleEditor
+            clear(); write("teh"); staleEditor.armStale = true
+            swipeWord("world"); waitUntil { text.text == "teh world " }
+            textIs("swipe_composition_commit_ignores_stale_context", "teh world ")
+            keyboard.testEditor = ViewEditor(text); wait(0.05)
+            // Cancelled, empty and failed glides leave the composition and pending correction untouched.
+            for (name, setup) in [("cancel", 0), ("empty", 1), ("failure", 2)] {
+                clear(); write("teh")
+                if setup == 0 {
+                    swipeWord("hello", cancel: true)
+                } else if setup == 1 {
+                    keyboard.testSwipeOverride = { _, _, _ in [] }; swipeWord("hello"); keyboard.testSwipeOverride = nil
+                } else {
+                    keyboard.testSwipeFails = true; swipeWord("hello"); keyboard.testSwipeFails = false
+                }
+                wait(0.2)
+                check("swipe_comp_untouched_\(name)", currentMarked() == "teh" && swipeSelected() == "the" && text.text == "teh")
+            }
+            // Restore chip + swipe: corrected word stays, restore dismissed, swipe bar wins.
+            clear(); write("teh"); press("Space")
+            check("swipe_restore_ready", text.text == "the " && find("Restore teh") != nil)
+            swipeWord("world"); waitUntil { text.text == "the world " }
+            textIs("swipe_restore_dismissed_keeps_corrected", "the world ")
+            check("swipe_restore_removed", find("Restore teh") == nil && swipeSelected() == "world")
+            for (name, setup) in [("cancel", 0), ("empty", 1)] {
+                clear(); write("teh"); press("Space")
+                if setup == 0 {
+                    swipeWord("hello", cancel: true)
+                } else {
+                    keyboard.testSwipeOverride = { _, _, _ in [] }; swipeWord("hello"); keyboard.testSwipeOverride = nil
+                }
+                wait(0.2)
+                check("swipe_restore_untouched_\(name)", text.text == "the " && find("Restore teh") != nil)
+            }
+            // A forced swiped word that typed autocorrect would change is inserted exactly, with no restore chip.
+            clear(); keyboard.testSwipeOverride = { _, _, _ in ["teh", "the"] }
+            swipeWord("hello"); waitUntil { text.text == "teh " }
+            textIs("swipe_word_not_autocorrected", "teh ")
+            check("swipe_word_no_restore", find("Restore teh") == nil && swipeSelected() == "teh" && Set(swipeChoices()) == Set(["teh", "the"]))
+            keyboard.testSwipeOverride = nil
+
+            // Cancellation on panel open and view disappearance discards an active glide without writing.
+            clear(); write("teh")
+            let panelGlide = down(CGPoint(x: rect(keyButton("h")).midX, y: rect(keyButton("h")).midY))
+            for char in "ello" {
+                let target = rect(keyButton(char)); panelGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([panelGlide], with: nil)
+            }
+            check("swipe_panel_glide_active", trailVisible())
+            let decodeBeforePanel = keyboard.testSwipeDecodeCount
+            press("Emoji"); wait(0.2)
+            check("swipe_panel_clears_trail", !trailVisible())
+            up(panelGlide); wait(0.2)
+            check("swipe_panel_discards_glide", currentMarked() == "teh" && keyboard.testSwipeDecodeCount == decodeBeforePanel && text.text == "teh")
+            press("Letters")
+            clear(); write("teh")
+            let hideGlide = down(CGPoint(x: rect(keyButton("h")).midX, y: rect(keyButton("h")).midY))
+            for char in "ello" {
+                let target = rect(keyButton(char)); hideGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([hideGlide], with: nil)
+            }
+            keyboard.viewWillDisappear(false); wait(0.2)
+            check("swipe_hide_discards_glide", currentMarked() == "" || text.text == "teh")
+            up(hideGlide)
+            keyboard.viewWillAppear(false); wait(0.05)
+
+            // Memory footprint with the swipe index loaded and a trail active (simulator host).
+            keyboard.testEditor = ViewEditor(text); setAutoCorrect(false); setEnglishMode()
+            clear(); let memoryIdle = memoryFootprint()
+            let memoryGlide = down(CGPoint(x: rect(keyButton("h")).midX, y: rect(keyButton("h")).midY))
+            for char in "ello" {
+                let target = rect(keyButton(char)); memoryGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([memoryGlide], with: nil)
+            }
+            let memoryTrail = memoryFootprint()
+            check("swipe_memory_measured", memoryIdle.footprint > 0 && memoryTrail.footprint > 0)
+            metrics["swipe_memory_idle_footprint_bytes"] = Double(memoryIdle.footprint)
+            metrics["swipe_memory_trail_footprint_bytes"] = Double(memoryTrail.footprint)
+            metrics["swipe_memory_idle_resident_bytes"] = Double(memoryIdle.resident)
+            metrics["swipe_memory_trail_resident_bytes"] = Double(memoryTrail.resident)
+            metrics["swipe_memory_trail_delta_bytes"] = Double(Int64(memoryTrail.footprint) - Int64(memoryIdle.footprint))
+            grid.touchesCancelled([memoryGlide], with: nil); wait(0.1)
+            // Light appearance trail snapshot.
+            keyboard.overrideUserInterfaceStyle = .light
+            let lightGlide = down(CGPoint(x: rect(keyButton("h")).midX, y: rect(keyButton("h")).midY))
+            for char in "ello" {
+                let target = rect(keyButton(char)); lightGlide.point = CGPoint(x: target.midX, y: target.midY)
+                grid.touchesMoved([lightGlide], with: nil)
+            }
+            check("swipe_light_trail_visible", trailVisible())
+            capture("neptype-native-keyboard-swipe-trail-light.png")
+            grid.touchesCancelled([lightGlide], with: nil)
+            keyboard.overrideUserInterfaceStyle = .unspecified
+            // Repeated swipes must not terminate the host or grow memory without bound.
+            clear(); let repeatBefore = memoryFootprint().footprint
+            for _ in 0..<10 {
+                swipeWord("hello"); waitUntil { text.text == "hello " }
+                clear()
+            }
+            let repeatAfter = memoryFootprint().footprint
+            check("swipe_repeated_no_termination", text.text == "" && keyboard.testSwipedWord == nil)
+            check("swipe_repeated_memory_bounded", Int64(repeatAfter) - Int64(repeatBefore) < 32 * 1024 * 1024)
+            metrics["swipe_memory_after_repeat_footprint_bytes"] = Double(repeatAfter)
+            metrics["swipe_memory_repeat_delta_bytes"] = Double(Int64(repeatAfter) - Int64(repeatBefore))
+            setSwipe(true)
+            keyboard.testAutoCapitalization = UITextAutocapitalizationType.none
+            keyboard.testAutocorrection = nil
+            keyboard.testEditor = ViewEditor(text)
+            setAutoCorrect(false)
+            setEnglishMode()
+            wait(0.1)
+
+        }
+
         // Speed: full cost of each tap, including layout and drawing commit.
         clear(); size(393)
         var times: [Double] = [], letters: [Double] = []

@@ -183,7 +183,7 @@ fn distance(a: &[u8], b: &[u8], most: usize) -> Option<usize> {
 
 /// How the typed word is written, so a suggestion is written the same way.
 #[derive(Clone, Copy, PartialEq)]
-enum Case {
+pub(crate) enum Case {
     Lower,
     Title,
     Upper,
@@ -203,7 +203,7 @@ fn case_of(word: &str) -> Option<Case> {
 
 /// `form` written the way the typed word is: Hello after Hel, HELLO after HEL. Words that
 /// have their own capitals (I, iPhone) keep them unless everything is in capitals.
-fn written(form: &str, case: Case) -> String {
+pub(crate) fn written(form: &str, case: Case) -> String {
     let own = form.chars().any(|c| c.is_ascii_uppercase());
     match case {
         Case::Upper => form.to_uppercase(),

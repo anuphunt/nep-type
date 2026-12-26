@@ -28,7 +28,7 @@ result="$container/tmp/neptype-simulator-host.json"
 test -f "$result" || { echo "Host produced no result" >&2; exit 1; }
 cp "$result" "$project/Tests/SimulatorHost/last-results.json"
 mkdir -p "$project/../../evidence/native-keyboard"
-for variant in dark shift light suggestions all-suggestions report report-thanks typing-mode settings settings-no-access full-access emoji; do
+for variant in dark shift light suggestions all-suggestions report report-thanks typing-mode settings settings-no-access full-access emoji swipe swipe-trail swipe-trail-light; do
   cp "$container/tmp/neptype-native-keyboard-$variant.png" "$project/../../evidence/native-keyboard/$variant.png"
 done
 mkdir -p "$project/../../evidence/nepali-digits"

@@ -96,6 +96,10 @@ evaluation/*
 !evaluation/english-autocorrect/
 !evaluation/english-autocorrect/**
 evaluation/english-autocorrect/__pycache__/
+# The checked-in English swipe evaluation verifier
+!evaluation/english-swipe/
+!evaluation/english-swipe/**
+evaluation/english-swipe/__pycache__/
 # The voice accuracy check; its recordings are fetched, never committed
 !evaluation/voice/
 !evaluation/voice/**

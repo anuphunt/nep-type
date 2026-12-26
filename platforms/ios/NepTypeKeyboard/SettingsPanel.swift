@@ -12,6 +12,7 @@ final class SettingsPanel: UIView {
     var onKeyPreview: (Bool) -> Void = { _ in }
     var onNepaliDigits: (Bool) -> Void = { _ in }
     var onAutoCorrectEnglish: (Bool) -> Void = { _ in }
+    var onSwipeTyping: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
     /// "Open Settings" on the Full Access page. The keyboard answers with `settingsDidNotOpen`
     /// when iOS refuses, and the written steps are then the way.
@@ -29,7 +30,7 @@ final class SettingsPanel: UIView {
     static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
 
     /// `update` is the newer version the app found, if any.
-    init(update: String? = nil, barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, autoCorrectEnglish: Bool = true, nepaliLayout: NepaliKeyLayout = .roman) {
+    init(update: String? = nil, barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, nepaliLayout: NepaliKeyLayout = .roman) {
         self.language = language
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -53,6 +54,8 @@ final class SettingsPanel: UIView {
         content.spacing = 6
         content.setCustomSpacing(12, after: content.arrangedSubviews[1])
         content.addArrangedSubview(autoCorrectRow(autoCorrectEnglish))
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        content.addArrangedSubview(swipeTypingRow(swipeTyping))
         // iPads get neither row: iOS plays no keyboard haptics there, and the popup is phone-only.
         if haptics != .unavailable {
             content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
@@ -275,6 +278,13 @@ final class SettingsPanel: UIView {
     private func autoCorrectRow(_ on: Bool) -> UIView {
         toggleRow("Auto-correct English", isOn: on, identifier: "keyboard-auto-correct-english") { [weak self] on, _ in
             self?.onAutoCorrectEnglish(on)
+        }
+    }
+
+    /// Local English glide-typing switch, on by default.
+    private func swipeTypingRow(_ on: Bool) -> UIView {
+        toggleRow("Swipe typing", isOn: on, identifier: "keyboard-swipe-typing") { [weak self] on, _ in
+            self?.onSwipeTyping(on)
         }
     }
 
