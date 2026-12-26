@@ -4209,6 +4209,7 @@ private final class KeyGridView: UIView {
     private var swipeStarted = false
     private var swipeLength: CGFloat = 0
     private var swipeThreshold: CGFloat = 40
+    private var swipeStartFrame: CGRect = .zero
     private var swipePrevious: CGPoint?
     private var trailFadePoints: [CGPoint] = []
     private var trailFadeTimes: [TimeInterval] = []
@@ -4361,15 +4362,12 @@ private final class KeyGridView: UIView {
         for touch in Array(active.keys) { release(touch) }
     }
 
-    var hasActiveGlide: Bool {
-        swipeTouch != nil || swipeStarted || trailView.isHidden == false || trailFadeStart != nil || trailTimer != nil
-    }
-
     func cancelGlide() {
-        guard hasActiveGlide else { return }
+        let wasStarted = swipeStarted
         let touch = swipeTouch
+        guard swipeTouch != nil || swipeStarted || trailView.isHidden == false || trailFadeStart != nil || trailTimer != nil else { return }
         clearSwipe()
-        if let touch, active[touch] != nil { release(touch) }
+        if wasStarted, let touch, active[touch] != nil { release(touch) }
     }
 
     private func trace(_ point: CGPoint, at time: TimeInterval) {
@@ -4386,7 +4384,7 @@ private final class KeyGridView: UIView {
             swipeDrawPoints.append(drawPoint)
             swipeDrawTimes.append(time)
         }
-        if !swipeStarted, swipeLength >= swipeThreshold {
+        if !swipeStarted, swipeLength >= swipeThreshold, !swipeStartFrame.contains(point) {
             swipeStarted = true
             if let key = swipeTouch.flatMap({ active[$0] }) {
                 key.isHighlighted = false
@@ -4485,6 +4483,7 @@ private final class KeyGridView: UIView {
         swipeStarted = false
         swipeLength = 0
         swipePrevious = nil
+        swipeStartFrame = .zero
     }
 
     private func clearSwipe() {
@@ -4530,6 +4529,7 @@ private final class KeyGridView: UIView {
             swipeLength = 0
             swipePrevious = point
             swipeThreshold = max(40, key.frame.width * 1.4)
+            swipeStartFrame = key.frame
         }
         switch key.kind {
         case .character:

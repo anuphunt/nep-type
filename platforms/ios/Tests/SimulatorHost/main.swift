@@ -2650,6 +2650,20 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("swipe_below_threshold_no_decode", keyboard.testSwipeDecodeCount == decodeBeforeShort)
             check("swipe_below_threshold_no_trail", !trailVisible())
 
+            // Moving around inside the starting key does not start a glide even past the length threshold.
+            clear()
+            let jitterDecodeBefore = keyboard.testSwipeDecodeCount
+            let wFrame = rect(keyButton("w"))
+            let jitterTouch = down(CGPoint(x: wFrame.midX, y: wFrame.midY))
+            for dx: CGFloat in [8, -8, 8, -8, 8] {
+                jitterTouch.point = CGPoint(x: wFrame.midX + dx, y: wFrame.midY + 4)
+                grid.touchesMoved([jitterTouch], with: nil)
+            }
+            check("swipe_jitter_inside_key_no_trail", !trailVisible())
+            up(jitterTouch); wait(0.05)
+            textIs("swipe_jitter_inside_key_types_letter", "w")
+            check("swipe_jitter_inside_key_no_decode", keyboard.testSwipeDecodeCount == jitterDecodeBefore)
+
             // Literal fields keep slide-to-key and never show a trail or decode.
             clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil)
             let decodeBeforeLiteral = keyboard.testSwipeDecodeCount

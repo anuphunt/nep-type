@@ -24,6 +24,17 @@ class SwipeGestureTest {
     }
 
     @Test
+    fun jitterInsideStartingKeyDoesNotStartGlide() {
+        val gesture = SwipeGesture()
+        gesture.begin(1, 50f, 50f, 0L, trace = true, left = 0f, top = 0f, right = 100f, bottom = 100f)
+        assertFalse(gesture.move(1, 95f, 50f, 10L, threshold = 40f))
+        assertFalse(gesture.move(1, 5f, 50f, 20L, threshold = 40f))
+        assertFalse(gesture.isActive)
+        assertTrue(gesture.move(1, 130f, 50f, 30L, threshold = 40f))
+        assertTrue(gesture.isActive)
+    }
+
+    @Test
     fun belowThresholdDragLeavesOriginalGestureAndResetClearsIt() {
         val gesture = SwipeGesture()
         gesture.begin(1, 0f, 0f, 0L, trace = true)

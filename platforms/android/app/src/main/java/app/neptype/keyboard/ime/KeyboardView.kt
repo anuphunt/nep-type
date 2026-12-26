@@ -718,6 +718,18 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         invalidate()
     }
 
+    /** Cancels only a glide, leaving a held Delete/Space/key touch alive. */
+    fun cancelGlide() {
+        val id = swipe.pointerId
+        val wasActive = swipe.isActive
+        val hadSwipe = swipe.isTracking || wasActive || trailFadePoints.isNotEmpty()
+        if (!hadSwipe) return
+        clearTrailFade()
+        swipe.reset()
+        if (wasActive && id >= 0 && active[id] != null) release(id, cancelled = true)
+        invalidate()
+    }
+
     private fun began(id: Int, x: Float, y: Float) {
         // An active glide owns the keyboard until it ends or is cancelled.
         if (swipe.isActive) return
@@ -732,7 +744,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         active[id] = key
         if (key.kind == Key.Kind.CHARACTER && key.letter != null && menuPointer < 0 && listener?.canSwipe() == true) {
             val threshold = max(context.dpf(40f), key.frame.width() * 1.4f)
-            swipe.begin(id, x, y, SystemClock.uptimeMillis(), trace = true)
+            swipe.begin(id, x, y, SystemClock.uptimeMillis(), trace = true,
+                left = key.frame.left, top = key.frame.top, right = key.frame.right, bottom = key.frame.bottom)
             swipeThreshold = threshold
         }
         key.pressed = true

@@ -377,7 +377,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         hostSnapshot = null
-        keyboard?.cancelTouches()
+        keyboard?.cancelGlide()
         swipeRequest++
         swiped = null
         if (!restarting) inputGeneration++
@@ -413,7 +413,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         super.onStartInputView(info, restarting)
         swipeRequest++
         swiped = null
-        keyboard?.cancelTouches()
+        keyboard?.cancelGlide()
         val isDark = KeyboardColors.isDark(this)
         val palette = KeyboardColors(isDark, this)
         // Rebuilt on a light/dark switch and when the system colors change (a new wallpaper).
@@ -449,7 +449,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hostSnapshot = null
         swipeRequest++
         swiped = null
-        keyboard?.cancelTouches()
+        keyboard?.cancelGlide()
         releaseComposition()
         releaseEnglishComposition()
         lineParity.reset()
@@ -921,7 +921,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 swiped = null
                 swipeWarmed = false
                 swipeWarmPending = false
-                keyboard?.cancelTouches()
+                keyboard?.cancelGlide()
                 updateKeyboard()
                 if (on) keyboard?.let { warmSwipeLayout(it) }
             }
@@ -2707,7 +2707,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (literalField) return
         hostSnapshot = null
         clearSwipeChoice()
-        keyboard?.cancelTouches()
+        keyboard?.cancelGlide()
         if (englishComposition.isNotEmpty()) commitEnglishBoundary("")
         commitAccepted(keepContext = false)
         forgetTapped()

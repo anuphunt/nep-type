@@ -19,6 +19,10 @@ class SwipeGesture {
         private set
     private var pathLength = 0f
     private var previousRaw: SwipePoint? = null
+    private var startLeft = Float.NaN
+    private var startTop = Float.NaN
+    private var startRight = Float.NaN
+    private var startBottom = Float.NaN
 
     private val raw = ArrayList<SwipePoint>()
     private val draw = ArrayList<SwipePoint>()
@@ -31,11 +35,27 @@ class SwipeGesture {
     val isActive: Boolean get() = pointerId >= 0 && started
 
     /** Starts tracking a potential glide; [trace] is false on non-letter keys. */
-    fun begin(id: Int, x: Float, y: Float, now: Long, trace: Boolean) {
+    fun begin(
+        id: Int,
+        x: Float,
+        y: Float,
+        now: Long,
+        trace: Boolean,
+        left: Float = Float.NaN,
+        top: Float = Float.NaN,
+        right: Float = Float.NaN,
+        bottom: Float = Float.NaN,
+    ) {
         reset()
         pointerId = id
         tracing = trace
         if (trace) {
+            if (left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite()) {
+                startLeft = left
+                startTop = top
+                startRight = right
+                startBottom = bottom
+            }
             val p = SwipePoint(x, y)
             raw.add(p)
             draw.add(SwipePoint(x, y))
@@ -62,11 +82,17 @@ class SwipeGesture {
             draw.add(smoothed)
             times.add(now)
         }
-        if (!started && pathLength >= threshold) {
+        if (!started && pathLength >= threshold && leftStartingKey(x, y)) {
             started = true
             return true
         }
         return false
+    }
+
+    /** True once the point moves outside the starting key (always true when no frame was given). */
+    private fun leftStartingKey(x: Float, y: Float): Boolean {
+        if (!startLeft.isFinite()) return true
+        return x < startLeft || x > startRight || y < startTop || y > startBottom
     }
 
     /** Drops visual points older than [lifetimeMs] while keeping the recent curve. */
@@ -83,6 +109,10 @@ class SwipeGesture {
         started = false
         pathLength = 0f
         previousRaw = null
+        startLeft = Float.NaN
+        startTop = Float.NaN
+        startRight = Float.NaN
+        startBottom = Float.NaN
         raw.clear()
         draw.clear()
         times.clear()
