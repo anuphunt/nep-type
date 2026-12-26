@@ -1652,6 +1652,10 @@ if CommandLine.arguments.contains("--preference-persistence-check") {
     exit(persisted && erased ? 0 : 1)
 }
 
+#if NEPTYPE_VOICE
+// Before the server exists: an installed input method may already use the connection name.
+if CommandLine.arguments.contains("--voice-check"), CommandLine.arguments.contains("--require-model") { exit(SpeechLibrary.checkModel()) }
+#endif
 let application = NSApplication.shared
 let server = IMKServer(name: "NepTypeInput_Connection", bundleIdentifier: Bundle.main.bundleIdentifier!)
 if CommandLine.arguments.contains("--mode-menu-check") {

@@ -22,6 +22,8 @@ run "Rust core and exhaustive dictionary parity" "$HOME/.cargo/bin/cargo" test -
 run "Rust host build" bash "$root/scripts/build-shared-engine.sh"
 run "English autocorrect evaluation" python3 "$root/evaluation/english-autocorrect/verify.py"
 run "Swift core tests" swift test --disable-sandbox --package-path "$root" --scratch-path "$scratch/swift" --cache-path "$scratch/cache" --config-path "$scratch/config" --security-path "$scratch/security"
+run "Mac app with voice typing" bash "$root/scripts/build.sh"
+run "Mac build scripts and built app" env NEPTYPE_VOICE=1 NEPTYPE_MAC_APP="$root/build/NepType.app" python3 -m unittest discover -s "$root/scripts/tests" -p 'test_mac*.py'
 run "Portable core build" swift build --disable-sandbox --package-path "$root/portable-core" --scratch-path "$scratch/portable" --cache-path "$scratch/portable-cache" --config-path "$scratch/portable-config" --security-path "$scratch/portable-security"
 export NEPTYPE_TEST_CORE="$root/engine/target/release/neptype-conformance"
 run "Portable protocol" python3 "$root/portable-core/tests/conformance.py" "$NEPTYPE_TEST_CORE"
