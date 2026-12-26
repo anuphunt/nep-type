@@ -6,12 +6,15 @@
 #include "windows_support.h"
 #include "field_policy.h"
 #include <textstor.h>
+#include <uiautomation.h>
+#include <oleauto.h>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <sstream>
 #include <algorithm>
 #include <iostream>
+#include <vector>
 
 using namespace neptype::tsf;
 static void require(bool value,const char* expression,int line) {
@@ -213,6 +216,88 @@ struct Store final : ITextStoreACP, ITfInputScope {
     void set_scope(InputScope value) { scope=value; if(sink) sink->OnAttrsChange(0,static_cast<LONG>(text.size()),1,&GUID_PROP_INPUTSCOPE); }
 };
 static void pump() { MSG message; while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) { TranslateMessage(&message); DispatchMessageW(&message); } }
+static std::wstring bstr_text(BSTR value) {
+    if (!value) return {};
+    std::wstring text(value, SysStringLen(value));
+    SysFreeString(value);
+    return text;
+}
+struct UiaCandidates {
+    CONTROLTYPEID control_type = 0;
+    std::wstring name;
+    std::wstring automation_id;
+    std::vector<std::wstring> rows;
+    std::vector<bool> selected_rows;
+    int selected = -1;
+    int selected_count = 0;
+};
+static UiaCandidates read_uia_candidates(IUIAutomation* uia, HWND box) {
+    UiaCandidates state;
+    ComPtr<IUIAutomationElement> root;
+    require_hr("UIA ElementFromHandle", uia->ElementFromHandle(box, root.put()));
+    require_hr("UIA current control type", root->get_CurrentControlType(&state.control_type));
+    BSTR root_name = nullptr;
+    require_hr("UIA current name", root->get_CurrentName(&root_name));
+    state.name = bstr_text(root_name);
+    BSTR automation_id = nullptr;
+    require_hr("UIA automation id", root->get_CurrentAutomationId(&automation_id));
+    state.automation_id = bstr_text(automation_id);
+    ComPtr<IUIAutomationCondition> all;
+    require_hr("UIA CreateTrueCondition", uia->CreateTrueCondition(all.put()));
+    ComPtr<IUIAutomationElementArray> children;
+    require_hr("UIA FindAll children", root->FindAll(TreeScope_Children, all.get(), children.put()));
+    int count = 0;
+    require_hr("UIA child count", children->get_Length(&count));
+    for (int i = 0; i < count; ++i) {
+        ComPtr<IUIAutomationElement> child;
+        require_hr("UIA GetElement", children->GetElement(i, child.put()));
+        CONTROLTYPEID control_type = 0;
+        require_hr("UIA child control type", child->get_CurrentControlType(&control_type));
+        BSTR child_name = nullptr;
+        require_hr("UIA child name", child->get_CurrentName(&child_name));
+        const auto child_text = bstr_text(child_name);
+        if (control_type == UIA_ButtonControlTypeId) {
+            CHECK(child_text == L"Shortcut hints");
+            continue;
+        }
+        CHECK(control_type == UIA_ListItemControlTypeId);
+        state.rows.push_back(child_text);
+        ComPtr<IUIAutomationSelectionItemPattern> item_pattern;
+        require_hr("UIA SelectionItemPattern", child->GetCurrentPatternAs(UIA_SelectionItemPatternId,
+            IID_IUIAutomationSelectionItemPattern, reinterpret_cast<void**>(item_pattern.put())));
+        BOOL selected = FALSE;
+        require_hr("UIA CurrentIsSelected", item_pattern->get_CurrentIsSelected(&selected));
+        state.selected_rows.push_back(selected != FALSE);
+    }
+    ComPtr<IUIAutomationSelectionPattern> selection;
+    require_hr("UIA SelectionPattern", root->GetCurrentPatternAs(UIA_SelectionPatternId,
+        IID_IUIAutomationSelectionPattern, reinterpret_cast<void**>(selection.put())));
+    ComPtr<IUIAutomationElementArray> selected;
+    require_hr("UIA GetCurrentSelection", selection->GetCurrentSelection(selected.put()));
+    require_hr("UIA selection count", selected->get_Length(&state.selected_count));
+    if (state.selected_count == 1) {
+        ComPtr<IUIAutomationElement> chosen;
+        require_hr("UIA selected GetElement", selected->GetElement(0, chosen.put()));
+        BSTR chosen_name = nullptr;
+        require_hr("UIA selected name", chosen->get_CurrentName(&chosen_name));
+        const auto name = bstr_text(chosen_name);
+        for (std::size_t i = 0; i < state.rows.size(); ++i) {
+            if (state.rows[i] == name) { state.selected = static_cast<int>(i); break; }
+        }
+    }
+    return state;
+}
+static UiaCandidates wait_uia_selected(IUIAutomation* uia, HWND box, int expected_row, DWORD timeout_ms = 2000) {
+    UiaCandidates state;
+    const auto until = GetTickCount64() + timeout_ms;
+    do {
+        pump();
+        state = read_uia_candidates(uia, box);
+        if (state.selected == expected_row) return state;
+        Sleep(10);
+    } while (GetTickCount64() < until);
+    return state;
+}
 struct Probe final : ITfEditSession {
     ITfContext* context; ULONG refs=1;
     explicit Probe(ITfContext* value):context(value) {}
@@ -328,6 +413,46 @@ static int run(int argc,wchar_t** argv) {
     std::cerr<<"Choices window: after typing="<<appeared<<" after a key="<<can_show<<std::endl;
     CHECK(appeared==can_show);
     if (can_show) {
+        // Narrator reads the ownerdraw candidate rows through UI Automation as a
+        // list with list items and a single selected suggestion.
+        ComPtr<IUIAutomation> uia;
+        require_hr("Create UIA", CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+            IID_IUIAutomation, reinterpret_cast<void**>(uia.put())));
+        const auto check_candidates = [&](int expected_row) {
+            const auto state = wait_uia_selected(uia.get(), choices_window(), expected_row);
+            CHECK(state.control_type == UIA_ListControlTypeId);
+            CHECK(state.name == L"Suggested words");
+            CHECK(state.automation_id == L"IME_Candidate_Window");
+            CHECK(!state.rows.empty() && state.rows.size() == state.selected_rows.size());
+            CHECK(state.selected == expected_row);
+            CHECK(state.selected_count == 1);
+            int selected_total = 0;
+            for (std::size_t i = 0; i < state.selected_rows.size(); ++i) {
+                if (state.selected_rows[i]) ++selected_total;
+                const auto prefix = std::to_wstring(i + 1) + L" ";
+                CHECK(state.rows[i].rfind(prefix, 0) == 0);
+            }
+            CHECK(selected_total == 1 && state.selected_rows[static_cast<std::size_t>(expected_row)]);
+            return state.rows.size();
+        };
+        // The best converted choice is selected by default (choice 2); VK_DOWN
+        // above already showed the box, moving from choice 2 to choice 3.
+        const auto collapsed_rows = check_candidates(2);
+        CHECK(collapsed_rows == 4);
+        CHECK(key(VK_DOWN));
+        check_candidates(3);
+        CHECK(key(VK_UP));
+        check_candidates(2);
+        CHECK(key(VK_NEXT));
+        const auto expanded_rows = check_candidates(2);
+        CHECK(expanded_rows > collapsed_rows);
+        CHECK(key(VK_DOWN));
+        check_candidates(3);
+        CHECK(key(VK_PRIOR));
+        const auto fewer_rows = check_candidates(3);
+        CHECK(fewer_rows == collapsed_rows);
+        CHECK(key(VK_UP));
+        check_candidates(2);
         // The shortcut panel exposes its key list to Narrator as live-region text.
         HWND info=FindWindowExW(choices_window(),nullptr,L"BUTTON",L"Shortcut hints");
         CHECK(info!=nullptr);

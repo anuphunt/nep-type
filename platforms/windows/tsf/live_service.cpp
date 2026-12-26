@@ -316,7 +316,7 @@ public:
                         auto next = stop;
                         next.written = other ? 1 - stop.written : static_cast<std::size_t>(value.choice());
                         consumed = true;
-                        if (next.written == stop.written || write_stop(*state, cookie, stop.mark(), next.mark())) show_stop(*state, cookie, next);
+                        if (next.written == stop.written || write_stop(*state, cookie, stop.mark(), next.mark())) show_stop(*state, cookie, next, other);
                         return S_OK;
                     }
                     if (!value.shortcut() && key == VK_ESCAPE) { consumed = true; return S_OK; }
@@ -412,11 +412,11 @@ public:
                     if (intent.kind == Kind::Block) return S_OK;
                 } else if (composing && !value.shortcut() && (key == VK_NEXT || key == VK_PRIOR)) {
                     window_.expand(key == VK_NEXT);
-                    window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
+                    window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_, false, true);
                     consumed = true; return S_OK;
                 } else if (composing && !value.shortcut() && (key == VK_UP || key == VK_DOWN)) {
                     state->policy.cycle(key == VK_UP ? -1 : 1);
-                    window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
+                    window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_, false, true);
                     consumed = true; return S_OK;
                 } else if (composing && !value.shortcut() && key == VK_ESCAPE) {
                     intent = state->policy.commit(false, false, true); written = 0;
@@ -757,9 +757,9 @@ private:
         std::u16string before, after;
         return state.host.around(cookie, before, after) && !before.empty() && before.substr(before.size() - 1) == state.stop->mark();
     }
-    void show_stop(State& state, TfEditCookie cookie, const StopChoice& stop) {
+    void show_stop(State& state, TfEditCookie cookie, const StopChoice& stop, bool navigation = false) {
         state.stop = stop;
-        window_.show(state.context.get(), cookie, stop.marks, stop.written, mode_, true);
+        window_.show(state.context.get(), cookie, stop.marks, stop.written, mode_, true, navigation);
     }
     void remember(const std::u16string& roman, std::u16string word) {
         if (!word.empty() && word.back() == u' ') word.pop_back();
