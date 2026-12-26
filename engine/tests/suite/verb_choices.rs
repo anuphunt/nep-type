@@ -129,6 +129,7 @@ fn let_us_typed_with_aun() {
         ("chalaun", "चलाउन", "चलौँ"),
         ("lagaun", "लगाउन", "लागौँ"),
         ("banaun", "बनाउन", "बनौँ"),
+        ("milaun", "मिलाउन", "मिलौँ"),
     ] {
         assert_eq!(core::candidates(typed)[..2], [first, second], "{typed}");
     }

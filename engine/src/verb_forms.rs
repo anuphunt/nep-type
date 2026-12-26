@@ -165,13 +165,73 @@ fn let_us(key: &str, forms: &[String]) -> Option<usize> {
     forms.iter().position(|f| f.ends_with("ौँ"))
 }
 
+/// How many times as common as the verb in -ाउनु the verb of "let us" must be.
+const LET_US_RATIO: u32 = 2;
+/// Verbs of what happens to a thing or an animal, so -aun is the verb in -ाउनु: "hami kharcha ghataun" is
+/// घटाऔँ (let us cut), not घटौँ (let us shrink).
+const OF_THINGS: [&str; 15] =
+    ["मिल", "घट", "डुब", "फुट", "टुट", "खस", "ढल", "दुख", "चर", "उड", "पच", "पाक", "घुल", "चुक", "पर"];
+/// Verbs whose -aun is as often one as the other: "aba aghi badhaun" is बढौँ and "aba talab
+/// badhaun" बढाऔँ. The sentence does not decide these.
+const BOTH_WAYS: [&str; 4] = ["बढ", "चल", "उठ", "पुग"];
+
+fn consonants(word: &str) -> String {
+    word.replace('ा', "")
+}
+
+/// How common the verb is whose "let us" form `written`, typed `key`, is (बसौँ). None for other
+/// words of that shape (सातौँ, काठमाडौँ).
+fn let_us_verb(key: &str, written: &str) -> Option<u32> {
+    let stem = written.strip_suffix("ौँ")?;
+    verbs(key.strip_suffix("aun")?, false).into_iter().find(|v| v.1 == stem && v.2 == Consonant).map(|v| v.0)
+}
+
+/// The "let us" form among `options` for a key in -aun now written `written`: गरौँ for गराउन
+/// when that verb is clearly the more common one, otherwise बनाऔँ for बनाउन. The same
+/// consonants go first: charaun is चराउन, a form of चर्नु or चराउनु before छर्नु.
+pub fn let_us_for(key: &str, written: &str, options: &[String]) -> Option<String> {
+    // आउन, पाउन and a long aa typed out (garaaun) are left alone.
+    if !key.strip_suffix("aun")?.contains(['e', 'i', 'o', 'u', 'a']) || key.ends_with("aaun") {
+        return None;
+    }
+    let verb = consonants(["ाउन", "ाउँ", "ाऊन्"].iter().find_map(|e| written.strip_suffix(e))?);
+    if BOTH_WAYS.contains(&verb.as_str()) {
+        return None;
+    }
+    let same = |stem: &str| consonants(stem) == verb;
+    let long: Vec<_> = verbs(key.strip_suffix("un")?, false).into_iter().filter(|v| v.2 == VowelU).collect();
+    let common = long.iter().find(|v| same(&v.1)).or(long.first()).map_or(0, |v| v.0);
+    let found: Vec<(&str, u32)> = options.iter().filter_map(|w| Some((w.strip_suffix("ौँ")?, let_us_verb(key, w)?))).collect();
+    // Other consonants only where `written` is no verb typed so: sutaun is सुतौँ, not a form of
+    // जुटाउनु, but chapaun is चपाउनु (to chew), not छापौँ.
+    let other = || found.first().filter(|_| !long.iter().any(|v| same(&v.1)));
+    if let Some((stem, count)) = found.iter().find(|f| same(f.0)).or_else(other) {
+        // नपाक (not) is पाक too.
+        if !OF_THINGS.contains(&stem.strip_prefix('न').unwrap_or(stem)) && *count >= common.saturating_mul(LET_US_RATIO) {
+            return Some(format!("{stem}ौँ"));
+        }
+    }
+    let form = format!("{}औँ", written.strip_suffix("उन")?);
+    options.contains(&form).then_some(form)
+}
+
+/// The "to do" form among `options` for a key written as "let us" (काटौँ gives कटाउन).
+pub fn to_do_for(key: &str, written: &str, options: &[String]) -> Option<String> {
+    let short = written.strip_suffix("ौँ").filter(|_| let_us_verb(key, written).is_some())?;
+    // The stem only loses an ा (काट, कटाउन): नमान is not नामनाउन.
+    let shortened = |stem: &str| {
+        let mut rest = short.chars();
+        consonants(stem) == consonants(short) && stem.chars().all(|c| rest.any(|r| r == c))
+    };
+    options.iter().find(|w| w.strip_suffix("ाउन").is_some_and(shortened)).cloned()
+}
+
 /// The "let us" form that goes before `current`, a rare "let me" of a verb in -ाउनु: basaun
 /// is बसौँ before बसाउँ, and kataun is काटौँ before कटाउँ.
 fn let_us_first(key: &str, current: &str, forms: &[String]) -> Option<String> {
     let_us(key, forms).filter(|_| current.ends_with("ाउँ"))?;
     // The same consonants: chunaun is चुनौँ, not छुनौँ.
-    let short = |w: &str| w.replace('ा', "");
-    let form = forms.iter().find(|f| f.strip_suffix("ौँ").is_some_and(|stem| short(current).starts_with(&short(stem))))?;
+    let form = forms.iter().find(|f| f.strip_suffix("ौँ").is_some_and(|stem| consonants(current).starts_with(&consonants(stem))))?;
     // napaun is न + पाउँ, "not" and a common verb, rather than नापौँ.
     let verb = current.strip_prefix('न').and_then(|w| w.strip_suffix('ँ')).filter(|_| form.starts_with("ना"));
     let negative = verb.is_some_and(|w| Dictionaries::shared().frequency(&format!("{w}न")) >= fallback::WEIGHTS.min_count);
