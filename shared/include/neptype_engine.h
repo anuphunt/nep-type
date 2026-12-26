@@ -37,14 +37,19 @@ void *neptype_engine_continued_candidates(const char *word, const char *spelled,
  * of before, else 0. NULL where it stays an ordinary full stop. */
 void *neptype_engine_full_stop(const char *before, int32_t mode);
 /* What a voice transcript is inserted as between before and after (ABI 4). raw: the text
- * neptype_voice_session_finish gave. flags: NEPTYPE_VOICE_NEPALI_DIGITS writes digits as
- * Nepali digits in mode 2; pass the person's setting. Bits 0 and 1 are reserved for rules on
- * loanwords and number words; unknown bits are ignored.
+ * neptype_voice_session_finish gave. flags, one for each setting of the person:
+ * NEPTYPE_VOICE_LOANWORDS writes common English words that came out in Devanagari in English
+ * in mode 0; NEPTYPE_VOICE_DIGITS writes spoken numbers as digits in modes 0 and 2;
+ * NEPTYPE_VOICE_NEPALI_DIGITS writes digits as Nepali digits in mode 2. The first two are on
+ * unless the person turned them off. Unknown bits are ignored.
  * output: the exact text to insert, spaces included; candidate 0: the same with the
- * transcript's own words, only when a word was changed (digits do not count).
+ * transcript's own words, only when a word was changed (0-9 as Nepali digits do
+ * not count).
  * before and after may have any length and be NULL; bytes that are not UTF-8 are tolerated.
  * NULL when raw is NULL, blank, not UTF-8 or longer than 65536 bytes. If raw is not blank and
  * the result is NULL, insert raw itself so that nothing said is lost. */
+#define NEPTYPE_VOICE_LOANWORDS 1u
+#define NEPTYPE_VOICE_DIGITS 2u
 #define NEPTYPE_VOICE_NEPALI_DIGITS 4u
 void *neptype_engine_voice_text(void *engine, const char *raw, const char *before,
                                 const char *after, int32_t mode, uint32_t flags);

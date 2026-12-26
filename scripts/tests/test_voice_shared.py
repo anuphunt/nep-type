@@ -68,7 +68,8 @@ class Texts(unittest.TestCase):
     def test_the_same_texts(self):
         for platform in ("ios", "android", "mac", "windows", "linux"):
             self.assertEqual(shared.text_problems(platform, self.texts(platform), self.VALUES), [], platform)
-        self.assertEqual(shared.text_problems("mac", {"beta": "बिटा"}, {}, language="ne"), [])
+        nepali = {"beta": "बिटा", "settings_loanwords": "अङ्ग्रेजी शब्द अङ्ग्रेजीमै", "settings_digits": "सङ्ख्या अङ्कमा"}
+        self.assertEqual(shared.text_problems("mac", nepali, {}, language="ne"), [])
         self.assertEqual(self.texts()["listening"], "Listening. Click to stop.")
 
     def test_differences(self):

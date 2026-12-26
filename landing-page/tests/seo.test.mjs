@@ -12,8 +12,10 @@ await initRust({module_or_path:await readFile(new URL('../engine-build/neptype_e
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = new URL('../dist/', import.meta.url);
 const read = name => readFile(new URL(name, dist), 'utf8');
+// ENGINE_CDN_BASE stays empty: Netlify runs these tests with the real R2 keys, and a production
+// build with them set deletes old engines from the live bucket.
 function build(context) {
-  const env = {...process.env, SITE_URL: 'https://neptype.com', CONTEXT: context, PUBLIC_POSTHOG_KEY: '', PUBLIC_POSTHOG_HOST: '', APP_DOWNLOAD_URL: ''};
+  const env = {...process.env, ENGINE_CDN_BASE: '', SITE_URL: 'https://neptype.com', CONTEXT: context, PUBLIC_POSTHOG_KEY: '', PUBLIC_POSTHOG_HOST: '', APP_DOWNLOAD_URL: ''};
   execFileSync(process.execPath, ['build.mjs'], {cwd: root, env, stdio: 'pipe'});
 }
 const matches = (html, pattern) => [...html.matchAll(pattern)];
@@ -32,6 +34,7 @@ test('indexing requires explicit production context and a safe canonical origin'
 
 test('production pages expose unique crawlable content, correct locales and valid links', async () => {
   build('production');
+  assert.match(JSON.parse(await read('engine-config.json')).compressed, /^\/engine\//, 'test builds must not use the live engine storage');
   const sitemap = await read('sitemap.xml');
   const urls = matches(sitemap, /<loc>(.*?)<\/loc>/g).map(match => match[1]);
   const articles = await loadArticles();
