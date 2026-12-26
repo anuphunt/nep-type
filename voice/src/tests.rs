@@ -199,6 +199,48 @@ fn a_pause_is_reported_and_speaking_again_goes_on() {
     assert_eq!(run(&[&vec![0.0; 16000], &said, &vec![0.0; 40000], &said]).0, states);
 }
 
+/// Speech whose loudest parts are about -51 dBFS, in a room at about -85 dBFS.
+fn soft_speech(seconds: f64) -> Vec<f32> {
+    speech(16000, seconds).iter().zip(noise(16000, seconds, 0.0001)).map(|(said, room)| said * 0.02 + room).collect()
+}
+
+#[test]
+fn soft_speech_in_a_quiet_room_is_heard() {
+    let _turn = turn(TEXT);
+    let room = noise(16000, 2.5, 0.0001);
+    let said = soft_speech(2.0);
+    let (states, result) = run(&[&room, &said, &room]);
+    assert_eq!((result["status"].as_str(), result["text"].as_str()), (Some("ok"), Some(SAID)));
+    assert!(result["speech_ms"].as_i64().unwrap() >= 500, "{result}");
+    let mut order = states;
+    order.dedup();
+    assert_eq!(order, [0, 1, 2]);
+    // The room around it is trimmed as it is around louder speech.
+    let kept = HEARD.lock().unwrap().len();
+    assert!((32000..=32000 + 2 * 7040).contains(&kept), "{kept} samples kept");
+}
+
+#[test]
+fn a_short_soft_sound_is_not_speech() {
+    let _turn = turn(TEXT);
+    let room = noise(16000, 2.5, 0.0001);
+    let (states, result) = run(&[&room, &soft_speech(0.2), &room]);
+    assert!(states.iter().all(|state| *state == 0), "{states:?}");
+    assert_eq!(result["status"], "no_speech");
+    assert_eq!(CALLS.load(SeqCst), 0);
+}
+
+#[test]
+fn soft_sounds_around_louder_speech_are_left_out() {
+    let _turn = turn(TEXT);
+    let room = noise(16000, 1.0, 0.0001);
+    let (soft, said) = (soft_speech(1.0), speech(16000, 1.0));
+    let (_, result) = run(&[&soft, &room, &said, &room, &soft]);
+    assert_eq!(result["status"], "ok");
+    let kept = HEARD.lock().unwrap().len();
+    assert!((16000..=16000 + 2 * 7040).contains(&kept), "{kept} samples kept");
+}
+
 #[test]
 fn a_loud_steady_room_is_not_speech_for_long() {
     let _turn = turn(r#"{"text":""}"#);
