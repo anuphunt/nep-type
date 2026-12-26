@@ -500,7 +500,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 intArrayOf(rgb or (startAlpha shl 24), rgb or (endAlpha shl 24)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
         } else null
         swipeTrail.color = rgb or (maxOf(startAlpha, endAlpha) shl 24)
-        swipeTrail.strokeWidth = context.dpf(3.2f)
+        swipeTrail.strokeWidth = context.dpf(4.0f)
         canvas.drawPath(path, swipeTrail)
     }
 

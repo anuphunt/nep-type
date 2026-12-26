@@ -4142,7 +4142,7 @@ private final class SwipeTrailView: UIView {
         color.getRed(&red, green: &green, blue: &blue, alpha: &baseAlpha)
         context.saveGState()
         context.addPath(path)
-        context.setLineWidth(3.2)
+        context.setLineWidth(4.0)
         context.setLineCap(.round)
         context.setLineJoin(.round)
         let first = points[0], last = points[points.count - 1]
