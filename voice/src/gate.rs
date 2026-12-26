@@ -9,6 +9,9 @@ pub const FRAME_MS: u32 = 20;
 const ABOVE_FLOOR: f32 = 10.0;
 /// ... and never quieter than this, in dBFS.
 const QUIETEST_SPEECH: f32 = -50.0;
+/// The same for a session that has too little speech above that: a soft voice or a microphone
+/// with little gain. Only for those, because the quiet sounds around louder speech cost words.
+const QUIETEST_SOFT_SPEECH: f32 = -60.0;
 /// Until 3 s have been heard the background is not taken to be louder than this, so audio
 /// that starts in the middle of a word is still heard. After that a loud room is known.
 const LOUDEST_FLOOR: f32 = -40.0;
@@ -37,6 +40,44 @@ pub enum Heard {
     Pause = 2,
 }
 
+/// Where the speech is among the kept audio, for one lowest level of speech.
+#[derive(Default)]
+struct Speech {
+    /// Speech or not, the newest frame in bit 0.
+    window: u32,
+    /// 300 ms before the first speech, once there is any.
+    start: Option<usize>,
+    /// End of the last speech.
+    end: usize,
+    frames: usize,
+    quiet_frames: usize,
+}
+
+impl Speech {
+    /// Takes whether the newest frame, which ends at `kept`, is speech.
+    fn frame(&mut self, speech: bool, kept: usize) {
+        self.window = (self.window << 1 | speech as u32) & ((1 << WINDOW) - 1);
+        let talking = self.window.count_ones() as usize >= NEEDED;
+        if self.start.is_none() {
+            if talking {
+                self.start = Some(kept.saturating_sub((MARGIN + WINDOW) * FRAME));
+                self.frames = self.window.count_ones() as usize;
+                self.end = kept;
+            }
+        } else if talking && speech {
+            self.frames += 1;
+            self.end = kept;
+            self.quiet_frames = 0;
+        } else {
+            self.quiet_frames += 1;
+        }
+    }
+
+    fn is_enough(&self) -> bool {
+        self.frames >= MINIMUM_SPEECH
+    }
+}
+
 #[derive(Default)]
 pub struct Gate {
     /// Samples not yet a whole frame.
@@ -45,13 +86,9 @@ pub struct Gate {
     kept: Vec<f32>,
     /// Levels of the last frames that were sound all through.
     levels: std::collections::VecDeque<f32>,
-    /// Speech or not, the newest frame in bit 0.
-    window: u32,
-    started: bool,
-    speech_frames: usize,
-    quiet_frames: usize,
-    /// End of the last speech in `kept`.
-    speech_end: usize,
+    speech: Speech,
+    /// The same with QUIETEST_SOFT_SPEECH.
+    soft: Speech,
 }
 
 fn level(frame: &[f32]) -> f32 {
@@ -100,42 +137,35 @@ impl Gate {
         }
         let most = if self.levels.len() < FLOOR_FRAMES { LOUDEST_FLOOR } else { 0.0 };
         let floor = self.levels.iter().copied().fold(most, f32::min);
-        let speech = loudness >= QUIETEST_SPEECH && loudness >= floor + ABOVE_FLOOR;
-        self.window = (self.window << 1 | speech as u32) & ((1 << WINDOW) - 1);
+        let clear = loudness >= floor + ABOVE_FLOOR;
         self.kept.extend_from_slice(frame);
-        let talking = self.window.count_ones() as usize >= NEEDED;
-        if !self.started {
-            if talking {
-                self.started = true;
-                self.speech_frames = self.window.count_ones() as usize;
-                self.speech_end = self.kept.len();
-            } else {
-                // Enough for the 300 ms before the first of the 8 frames that may start speech.
-                let keep = (MARGIN + WINDOW - 1) * FRAME;
-                let extra = self.kept.len().saturating_sub(keep);
-                drop_front(&mut self.kept, extra);
-            }
-            return;
-        }
-        if talking && speech {
-            self.speech_frames += 1;
-            self.speech_end = self.kept.len();
-            self.quiet_frames = 0;
-        } else {
-            self.quiet_frames += 1;
+        self.speech.frame(clear && loudness >= QUIETEST_SPEECH, self.kept.len());
+        self.soft.frame(clear && loudness >= QUIETEST_SOFT_SPEECH, self.kept.len());
+        // All speech is soft speech too, so this one starts first.
+        if self.soft.start.is_none() {
+            // Enough for the 300 ms before the first of the 8 frames that may start speech.
+            let keep = (MARGIN + WINDOW - 1) * FRAME;
+            let extra = self.kept.len().saturating_sub(keep);
+            drop_front(&mut self.kept, extra);
         }
     }
 
+    /// The speech that counts: soft speech only when there is enough of it and not of the other.
+    fn found(&self) -> &Speech {
+        if !self.speech.is_enough() && self.soft.is_enough() { &self.soft } else { &self.speech }
+    }
+
     pub fn heard(&self) -> Heard {
-        match (self.started, self.quiet_frames >= PAUSE) {
-            (false, _) => Heard::Waiting,
-            (true, false) => Heard::Speech,
-            (true, true) => Heard::Pause,
+        let found = self.found();
+        match (found.start, found.quiet_frames >= PAUSE) {
+            (None, _) => Heard::Waiting,
+            (_, false) => Heard::Speech,
+            (_, true) => Heard::Pause,
         }
     }
 
     pub fn speech_ms(&self) -> u32 {
-        self.speech_frames as u32 * FRAME_MS
+        self.found().frames as u32 * FRAME_MS
     }
 
     /// The audio to transcribe, or None when there was too little speech.
@@ -145,12 +175,14 @@ impl Gate {
             self.push(&padding);
         }
         let mut kept = std::mem::take(&mut self.kept);
-        if self.speech_frames < MINIMUM_SPEECH {
+        let found = self.found();
+        let Some(start) = found.start.filter(|_| found.is_enough()) else {
             erase(&mut kept);
             return None;
-        }
-        let end = (self.speech_end + MARGIN * FRAME).min(kept.len());
+        };
+        let end = (found.end + MARGIN * FRAME).min(kept.len());
         shorten(&mut kept, end);
+        drop_front(&mut kept, start);
         Some(kept)
     }
 
