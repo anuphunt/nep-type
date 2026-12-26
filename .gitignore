@@ -100,6 +100,9 @@ evaluation/english-autocorrect/__pycache__/
 !evaluation/voice/
 !evaluation/voice/**
 evaluation/voice/audio/
+evaluation/voice/**/*.wav
+# People's voice recordings and who they are: kept privately outside the repository
+*voice-recordings/
 evaluation/voice/__pycache__/
 # Local screenshots; files already tracked there stay tracked
 evidence/
