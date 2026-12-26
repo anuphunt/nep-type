@@ -1,8 +1,10 @@
 # English words that the speech model may write in Devanagari, for voice typing in Nepali + EN mode (project-authored,
 # MIT like the rest of the repository). A spelling is here only if a reviewer agrees that in running Nepali text it is
 # that English word and nothing else: no Nepali word, no second English word, no title or word of institution names.
-# Nepali spellings only. Never add a word because of the held-out voice recordings. Columns: Devanagari, English, note.
+# A spelling that forms another Nepali word or name with an ending (मेनु + का) is left out, or that form goes into
+# NOT_ENGLISH in voice_words.rs. Nepali spellings only. Never add a word because of the held-out voice recordings. Columns: Devanagari, English, note.
 एकाउन्ट	account
+अकाउन्ट	account
 एड्रेस	address
 एयरपोर्ट	airport
 एप	app
@@ -136,6 +138,7 @@
 स्टुडेन्ट	student
 स्टाइल	style
 सबमिट	submit
+सब्मिट	submit
 सिस्टम	system
 टेबल	table
 ट्याक्स	tax
@@ -156,4 +159,5 @@
 विकेन्ड	weekend
 वेलकम	welcome
 वाइफाइ	wifi	seen on the maintainer's recording
+वाइफाई	wifi
 युट्युब	youtube

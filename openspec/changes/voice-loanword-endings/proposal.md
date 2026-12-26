@@ -11,12 +11,14 @@ and the engine left in Devanagari. The set scores 535 of 853 (62.7%); a release 
 ## What Changes
 
 - In Nepali + EN mode, with "English words in English" on, a word that is a listed loanword
-  plus one Nepali ending is written as the English word, a space and the ending:
+  plus a Nepali ending is written as the English word, a space and the ending:
   `फोनको` becomes `phone को`, `फाइलहरूमा` becomes `file हरूमा`.
-- The endings are the ones typing already knows, and अघि, मै and कै.
+- An ending follows the written rule for joining: a plural (हरू, also हरु), a postposition
+  (सँग, देखि, अनुसार, मार्फत, ...), a case ending (को, मा, लाई, ...) and a particle (नै, कि, ...),
+  each optional and in that order. So `बैंकसँगको` becomes `bank सँगको`.
 - Three more spellings join the reviewed loanword list: अकाउन्ट, वाइफाई and सब्मिट. The list
-  already allows several spellings of a word. They are ordinary additions and are not expected to
-  change the score: the model wrote none of them in the 505 recordings.
+  already allows several spellings of a word. In the 505 recordings the model wrote only the first,
+  twice, as अकाउन्टमा.
 - A form that is also a Nepali name or word stays as it is: `मेनुका` is not "menu का".
 - This reverses one rule of `voice-text-normalization`, that a word with an ending is never
   changed. Typed text does not change: `phonema` still gives फोनमा.
@@ -39,8 +41,7 @@ None.
 
 ## Impact
 
-- `engine/src/voice_words.rs` (the rule), `engine/src/fallback.rs` (its ending list is read, not
-  changed), `engine/data/voice-loanwords.tsv` (three rows).
+- `engine/src/voice_words.rs` (the rule and its endings), `engine/data/voice-loanwords.tsv` (three rows).
 - `engine/tests/suite/voice_words.rs`, `evaluation/voice/normalization/` (cases, ordinary
   sentences, baseline) and `evaluation/voice/baseline.json`.
 - No change to the C ABI, the flags, the settings, the dictionary pack, the speech model or any

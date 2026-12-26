@@ -6,14 +6,21 @@
 
 With bit 0 set in Nepali + EN mode, the engine SHALL replace a Devanagari word with its
 English spelling when, and only when, the whole word is in the reviewed loanword list, or the
-word is not in it but is a listed spelling directly followed by exactly one Nepali ending. In
-the second case it SHALL write the English word, one space and the ending unchanged.
+word is not in it but is a listed spelling directly followed by one Nepali ending. In the
+second case it SHALL write the English word, one space and the ending unchanged.
 
-The endings are लाई, को, का, की, ले, मा, बाट, सँग, सँगै, सित, देखि, सम्म, द्वारा, मध्ये, माथि,
-मुनि, बीच, भित्र, बाहिर, तिर, पछि, बारे, जस्तो, भन्दा, अघि, मै and कै; हरू; and हरू directly
-followed by one of the others, which counts as one ending. A word with anything else after the
-listed spelling SHALL stay as written, and so SHALL a combined form that is also another Nepali
-word or name and is held as an exception. मेनुका is one.
+An ending is one or more of these parts, each at most once and in this order:
+
+1. a plural: हरू, हरु;
+2. a postposition: सँग, संग, सँगै, सित, देखि, सम्म, द्वारा, मध्ये, माथि, मुनि, बीच, बिच, भित्र, भित्रै,
+   बाहिर, तिर, तिरै, पछि, पछी, अघि, बारे, भन्दा, जस्तो, जस्ता, जस्ती, जस्तै, अनुसार, प्रति, सम्बन्धी,
+   तर्फ, सहित, भरि, भरी, भर, समेत, मार्फत, विरुद्ध, अन्तर्गत, लगायत, बाहेक, बिना, झैँ;
+3. a case ending: को, का, की, ले, लाई, लाइ, मा, बाट, बाटै, मै, कै;
+4. a particle: नै, पनि, मात्र, चाहिँ, कि.
+
+A word with anything else after the listed spelling SHALL stay as written, and so SHALL a
+combined form that is also another Nepali word or name and is held as an exception, alone or with
+an ending after it. मेनुका is one.
 
 The engine SHALL NOT use the pronunciation-derived English-in-Nepali data for this and SHALL NOT
 apply the rule in All Nepali or English mode.
@@ -48,7 +55,17 @@ apply the rule in All Nepali or English mode.
 - **WHEN** the transcript contains `एयरपोर्टमै`
 - **THEN** the output contains `airport मै`
 
-#### Scenario: Two endings in a row
+#### Scenario: Parts of an ending in their order
+
+- **WHEN** the transcript contains `बैंकसँगको`, `टिमहरूबीचको` or `फिल्महरुमा`
+- **THEN** the output contains `bank सँगको`, `team हरूबीचको` or `film हरुमा`
+
+#### Scenario: Joined particle
+
+- **WHEN** the transcript contains `फोननै` or `फोनकि`
+- **THEN** the output contains `phone नै` or `phone कि`
+
+#### Scenario: Two case endings in a row
 
 - **WHEN** the transcript contains `फोनकोमा`
 - **THEN** it stays `फोनकोमा`
@@ -60,8 +77,13 @@ apply the rule in All Nepali or English mode.
 
 #### Scenario: Name that looks like a listed word with an ending
 
-- **WHEN** the transcript contains `मेनुका दिदी आउनुभयो`, and again `मेनुको`
-- **THEN** the first is unchanged and the second gives `menu को`
+- **WHEN** the transcript contains `मेनुका दिदी आउनुभयो`, `मेनुकानै`, and again `मेनुको`
+- **THEN** the first two are unchanged and the last gives `menu को`
+
+#### Scenario: City that starts with a listed word
+
+- **WHEN** the transcript contains `बैङ्कक` or `बैंकक`
+- **THEN** it is unchanged
 
 #### Scenario: Unlisted word with an ending
 
@@ -123,7 +145,7 @@ held-out set.
 #### Scenario: Spelling that forms a name with an ending
 
 - **WHEN** the engine's tests join every listed spelling with every ending
-- **THEN** each exception stays as written and every other form gives the English word, a space and the ending
+- **THEN** each exception stays as written, alone and with an ending, every other form gives the English word, a space and the ending, and no form is itself a listed spelling or a word of the number table
 
 ### Requirement: Compound numbers are written as digits
 

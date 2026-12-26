@@ -84,6 +84,43 @@ fn table() -> &'static Table {
     })
 }
 
+/// The parts of a Nepali ending in their order, each at most once: a plural, a postposition, a
+/// case ending, a particle. Common misspellings are in too. क is not: बैङ्कक is Bangkok.
+const ENDING: [&[&str]; 4] = [
+    &["हरू", "हरु"],
+    &[
+        "सँग", "संग", "सँगै", "सित", "देखि", "सम्म", "द्वारा", "मध्ये", "माथि", "मुनि", "बीच", "बिच", "भित्र", "भित्रै", "बाहिर",
+        "तिर", "तिरै", "पछि", "पछी", "अघि", "बारे", "भन्दा", "जस्तो", "जस्ता", "जस्ती", "जस्तै", "अनुसार", "प्रति", "सम्बन्धी", "तर्फ",
+        "सहित", "भरि", "भरी", "भर", "समेत", "मार्फत", "विरुद्ध", "अन्तर्गत", "लगायत", "बाहेक", "बिना", "झैँ",
+    ],
+    &["को", "का", "की", "ले", "लाई", "लाइ", "मा", "बाट", "बाटै", "मै", "कै"],
+    &["नै", "पनि", "मात्र", "चाहिँ", "कि"],
+];
+
+/// Nepali words and names that look like a listed word with an ending (मेनु + का).
+const NOT_ENGLISH: [&str; 1] = ["मेनुका"];
+
+/// Whether `text` is empty or made of `parts` in their order.
+fn is_ending(text: &str, parts: &[&[&str]]) -> bool {
+    let fits = |at: usize| parts[at].iter().any(|part| text.strip_prefix(part).is_some_and(|rest| is_ending(rest, &parts[at + 1..])));
+    text.is_empty() || (0..parts.len()).any(fits)
+}
+
+/// The word in English when it is listed, whole or before an ending: फोनको is phone को.
+fn in_english(word: &str) -> Option<String> {
+    if let Some(whole) = english(word) {
+        return Some(whole.to_owned());
+    }
+    if NOT_ENGLISH.iter().any(|name| word.strip_prefix(name).is_some_and(|rest| is_ending(rest, &ENDING))) {
+        return None;
+    }
+    word.char_indices().skip(1).find_map(|(at, _)| {
+        let (stem, ending) = word.split_at(at);
+        // The ending first: it fails at once, and a stem of a very long word is slow to look up.
+        is_ending(ending, &ENDING).then(|| english(stem)).flatten().map(|stem| format!("{stem} {ending}"))
+    })
+}
+
 fn english(word: &str) -> Option<&'static str> {
     static WORDS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     WORDS.get_or_init(|| rows(ENGLISH_WORDS).map(|row| (row[0], row[1])).collect()).get(word).copied()
@@ -103,8 +140,8 @@ pub(crate) fn rewrite(said: &str, mode: u8, flags: u32) -> String {
             at = range.end;
             continue;
         }
-        let word = if mode == 0 && flags & LOANWORDS != 0 { english(words[at]) } else { None };
-        out.push(word.unwrap_or(words[at]).to_owned());
+        let word = if mode == 0 && flags & LOANWORDS != 0 { in_english(words[at]) } else { None };
+        out.push(word.unwrap_or_else(|| words[at].to_owned()));
         at += 1;
     }
     out.join(" ")
