@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cdnSettings, engineConfig, signS3Request, uploadEngine, pruneEngine, immutableCache} from '../engine-cdn.mjs';
+import {cdnSettings, engineConfig, signS3Request, uploadEngine, pruneEngine, pruneExceptLive, immutableCache} from '../engine-cdn.mjs';
 
 const facts = {assetPath: '/engine/abc', wasmSha256: 'abc', wasmBytes: 10, compressedSha256: 'def', compressedBytes: 4, dictionaryId: 'dict-1'};
 const env = {ENGINE_CDN_BASE: 'https://engine.neptype.com/', R2_ACCOUNT_ID: 'acct', R2_ACCESS_KEY_ID: 'key', R2_SECRET_ACCESS_KEY: 'secret', R2_BUCKET: 'neptype-engine'};
@@ -100,4 +100,42 @@ test('pruning also keeps the engine pinned by runtime-source.json', async () => 
     : new Response(null, {status: 204});
   const deleted = await pruneEngine({settings: cdnSettings(env), currentAssetPath: `/engine/${live}`, keepAssetPaths: [`/engine/${pinned}`], now, fetchImpl, log: () => {}});
   assert.deepEqual(deleted, []);
+});
+
+// A bucket holding only engines older than the cutoff, plus a live site answering engine-config.json.
+function siteAndBucket(shas, liveConfig) {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    const method = init.method ?? 'GET';
+    calls.push({url, method});
+    if (url === 'https://neptype.com/engine-config.json') return liveConfig();
+    if (method === 'DELETE') return new Response(null, {status: 204});
+    return new Response(`<ListBucketResult><IsTruncated>false</IsTruncated>${shas.map(sha => `<Contents><Key>engine/${sha}/neptype_engine_bg.wasm.bin</Key><LastModified>2026-11-01T00:00:00Z</LastModified></Contents>`).join('')}</ListBucketResult>`);
+  };
+  return {calls, fetchImpl};
+}
+const [liveSha, nextSha, pinnedSha, oldSha] = ['1', '2', '3', '4'].map(digit => digit.repeat(64));
+const pruneOptions = {origin: 'https://neptype.com', settings: cdnSettings(env), currentAssetPath: `/engine/${nextSha}`, keepAssetPaths: [`/engine/${pinnedSha}`], now: new Date('2026-12-20T00:00:00Z'), log: () => {}};
+
+test('a production build keeps the engine the live site still uses, however old it is', async () => {
+  const config = engineConfig({...facts, assetPath: `/engine/${liveSha}`, cdnBase: 'https://engine.neptype.com'});
+  const {fetchImpl} = siteAndBucket([liveSha, nextSha, pinnedSha, oldSha], () => Response.json(config));
+  assert.deepEqual(await pruneExceptLive({...pruneOptions, fetchImpl}), [`engine/${oldSha}/neptype_engine_bg.wasm.bin`]);
+});
+
+test('nothing is deleted when the live engine version cannot be read', async () => {
+  const mixed = {wasm: `https://engine.neptype.com/engine/${liveSha}/a`, compressed: `https://engine.neptype.com/engine/${oldSha}/b`};
+  const answers = {
+    'network error': () => { throw Error('offline'); },
+    'HTTP error': () => new Response('down', {status: 503}),
+    'not JSON': () => new Response('<html></html>'),
+    'null config': () => Response.json(null),
+    'no engine version': () => Response.json({}),
+    'two different versions': () => Response.json(mixed),
+  };
+  for (const [name, answer] of Object.entries(answers)) {
+    const {calls, fetchImpl} = siteAndBucket([liveSha, oldSha], answer);
+    assert.deepEqual(await pruneExceptLive({...pruneOptions, fetchImpl}), [], name);
+    assert.ok(!calls.some(call => call.method === 'DELETE'), name);
+  }
 });

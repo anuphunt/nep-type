@@ -110,6 +110,34 @@ export async function listEngineObjects({settings, fetchImpl = fetch}) {
   return objects;
 }
 
+// Asks the live site which engine it uses. Returns null when that can't be read for certain.
+export async function liveEnginePath({origin, fetchImpl = fetch, log = console.log}) {
+  try {
+    const response = await fetchImpl(`${origin}/engine-config.json`, {headers: {'cache-control': 'no-cache'}, signal: AbortSignal.timeout(15000)});
+    if (!response.ok) throw Error(`HTTP ${response.status}`);
+    const config = await response.json();
+    const paths = new Set([config.wasm, config.compressed].map(url => String(url).match(/\/engine\/[0-9a-f]{64}(?=\/)/)?.[0]));
+    const [livePath] = paths;
+    if (paths.size !== 1 || !livePath) throw Error('no engine version in engine-config.json');
+    return livePath;
+  } catch (error) {
+    log(`engine CDN: could not read the live engine version (${error.message})`);
+    return null;
+  }
+}
+
+// Pruning runs before the new deploy is published, so visitors still depend on the engine the live
+// site uses now, and keep depending on it if this build fails or is cancelled. Skip the cleanup when
+// that version is unknown: extra files cost little, a missing engine takes the typing pad down.
+export async function pruneExceptLive({origin, keepAssetPaths = [], fetchImpl = fetch, log = console.log, ...options}) {
+  const livePath = await liveEnginePath({origin, fetchImpl, log});
+  if (!livePath) {
+    log('engine CDN: skipped deleting old engines');
+    return [];
+  }
+  return pruneEngine({...options, keepAssetPaths: [...keepAssetPaths, livePath], fetchImpl, log});
+}
+
 // Deletes engine versions last uploaded more than keepDays ago, never the version being deployed
 // or any in keepAssetPaths (the version engine/data/runtime-source.json pins for clean checkouts).
 // Age-based R2 lifecycle rules can't do this safely: they would also delete a live engine that
