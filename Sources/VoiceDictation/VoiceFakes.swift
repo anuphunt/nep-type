@@ -73,6 +73,7 @@ import Foundation
     public func hear(_ level: Float, seconds: Double = 0.1) {
         for _ in 0..<max(1, Int((seconds * 10).rounded())) { receive?(VoiceChunk(samples: [Float](repeating: level, count: Int(rate / 10)), rate: rate)) }
     }
+    public func hear(_ chunk: VoiceChunk) { receive?(chunk) }
     public func change() { changed?() }
 }
 

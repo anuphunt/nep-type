@@ -12,10 +12,12 @@ final class SpeechLibrary: VoiceLibrary {
         let model = bundle.bundlePath + "/Contents/Resources/voice-model.bin"
         var installation = VoiceInstallation()
         #if arch(arm64)
-        let architecture = "arm64", runtime: Int32 = 0
+        let architecture = "arm64"
         #else
-        let architecture = "x86_64", runtime = neptype_voice_set_runtime_library(bundle.bundlePath + "/Contents/Frameworks/libcactus.dylib")
+        let architecture = "x86_64"
         #endif
+        // Checks that the file is there; on Apple silicon it does nothing.
+        let runtime = neptype_voice_set_runtime_library(bundle.bundlePath + "/Contents/Frameworks/libcactus.dylib")
         let architectures = bundle.object(forInfoDictionaryKey: "NepTypeVoiceArchitectures") as? [String] ?? []
         installation.supported = neptype_voice_supported() == 1 && architectures.contains(architecture)
         installation.minimumSystem = bundle.object(forInfoDictionaryKey: "NepTypeVoiceMinimumSystem") as? String ?? "13.0"
