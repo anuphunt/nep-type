@@ -196,6 +196,28 @@ fn a_stray_pick_does_not_erase_a_learned_word() {
 }
 
 #[test]
+fn seconds_between_picks_take_no_points() {
+    let mut table = Table::default();
+    pick(&mut table, OTHER, 1, START);
+    pick(&mut table, OTHER, 1, START + 3);
+    assert_eq!(points(&table, OTHER), 200);
+    pick(&mut table, OWN, 1, START + 7);
+    assert_eq!((points(&table, OTHER), points(&table, OWN)), (150, 100));
+    assert_eq!(first(&table).as_deref(), Some(OTHER), "one stray pick a few seconds later");
+}
+
+#[test]
+fn fading_starts_a_day_after_the_last_pick() {
+    for (seconds, expected) in [(1, 200), (DAY - 1, 200), (DAY, 199)] {
+        let mut table = Table::default();
+        pick(&mut table, OTHER, 1, START);
+        pick(&mut table, OTHER, 1, START + seconds);
+        assert_eq!(points(&table, OTHER), expected, "{seconds} seconds apart");
+        assert_eq!(stored(&table)["spellings"]["pani"]["t"], START + seconds, "the time of the last pick");
+    }
+}
+
+#[test]
 fn three_picks_of_another_word_replace_the_strongest_one() {
     let mut table = Table::default();
     pick(&mut table, OTHER, 7, START);
