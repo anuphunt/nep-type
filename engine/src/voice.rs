@@ -3,8 +3,7 @@
 use crate::core::*;
 use std::collections::HashMap;
 
-/// Flag: write 0–9 as ०–९ in All Nepali mode. Bits 0 and 1 are kept for the word rules
-/// (loanwords in English, number words as digits); no rule uses them yet.
+/// Flag: write 0–9 as ०–९ in All Nepali mode. Bits 0 and 1 are those of `voice_words`.
 pub const NEPALI_DIGITS: u32 = 4;
 const LONGEST: usize = 65_536;
 
@@ -25,7 +24,10 @@ pub fn text(raw: &str, before: &str, after: &str, mode: u8, flags: u32) -> Optio
     if said.is_empty() {
         return None;
     }
-    let mut words = if mode == 2 { in_nepali_letters(&said) } else { said.clone() };
+    let mut words = crate::voice_words::rewrite(&said, mode, flags);
+    if mode == 2 {
+        words = in_nepali_letters(&words);
+    }
     let changed = words != said;
     if mode == 2 && flags & NEPALI_DIGITS != 0 {
         words = nepali_digits(&words);
