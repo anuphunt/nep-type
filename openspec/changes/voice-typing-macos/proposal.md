@@ -51,4 +51,4 @@ None. No main spec covers the Mac input method today, and typing behavior is unc
 - **Behavior change:** in the Nepali modes, where voice typing is offered and switched on, Option-V no longer types `√` (U.S. layout) while NepType is the selected input source.
 - No change to the Rust engine, the voice library, the dictionary pack, accuracy baselines or other platforms from this change.
 - Privacy policy: the Mac is the first platform to ship voice typing, so this change adds the voice typing section to `landing-page/legal-pages.mjs`, in English and Nepali. The section stays hidden on merge and is published as part of the first Mac release with voice typing turned on, just before its download is public. It adds no analytics sentence and rewords no existing one; Android carries that part (task 8.5).
-- Beta wording and the practice screen's texts are read from the core's `shared/voice/strings.json`, and so are the labels of the two voice settings once `voice-text-normalization` has added them there.
+- Beta wording and the practice screen's texts are read from the core's `shared/voice/strings.json`, and so are the labels of the two voice settings.
