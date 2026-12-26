@@ -30,6 +30,7 @@ mod vehicle_spelling;
 mod verb_agreement;
 mod verb_choices;
 mod verb_or_english;
+mod voice_text;
 mod vowel_glides;
 mod we_you_verbs;
 mod went_and_earnings;

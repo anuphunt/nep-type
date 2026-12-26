@@ -45,7 +45,7 @@ fn result(
 }
 #[no_mangle]
 pub extern "C" fn neptype_engine_abi_version() -> u32 {
-    3
+    4
 }
 #[no_mangle]
 pub unsafe extern "C" fn neptype_engine_create(directory: *const c_char) -> *mut c_void {
@@ -209,6 +209,36 @@ pub unsafe extern "C" fn neptype_engine_document(
         token.map(|t| (t.end - t.start) as i32).unwrap_or(0),
         values,
     )
+}
+/// The text next to the caret: at most 16 bytes of it decide the spacing. Any length is fine,
+/// and bytes that are not UTF-8 count as letters.
+unsafe fn beside<'a>(raw: *const c_char, end: bool) -> std::borrow::Cow<'a, str> {
+    if raw.is_null() {
+        return "".into();
+    }
+    let bytes = std::ffi::CStr::from_ptr(raw).to_bytes();
+    let near = bytes.len().min(16);
+    String::from_utf8_lossy(if end { &bytes[bytes.len() - near..] } else { &bytes[..near] })
+}
+#[no_mangle]
+pub unsafe extern "C" fn neptype_engine_voice_text(
+    engine: *mut c_void,
+    raw: *const c_char,
+    before: *const c_char,
+    after: *const c_char,
+    mode: i32,
+    flags: u32,
+) -> *mut c_void {
+    if engine.is_null() || !(0..=2).contains(&mode) {
+        return std::ptr::null_mut();
+    }
+    let Some(said) = input(raw, 65_536) else {
+        return std::ptr::null_mut();
+    };
+    match crate::voice::text(said, &beside(before, true), &beside(after, false), mode as u8, flags) {
+        Some(voiced) => result(voiced.text, String::new(), -1, 0, voiced.original.into_iter().collect()),
+        None => std::ptr::null_mut(),
+    }
 }
 /// Write 0–9 as ०–९ in later documents (`on` is 0 or 1). See `Composer::nepali_digits`.
 #[no_mangle]

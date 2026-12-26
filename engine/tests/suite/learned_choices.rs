@@ -455,7 +455,7 @@ unsafe fn take(raw: *mut c_char) -> Option<String> {
 fn the_c_functions_match_the_rust_ones() {
     let c = |text: &str| CString::new(text).unwrap();
     unsafe {
-        assert_eq!(neptype_engine_abi_version(), 3);
+        assert_eq!(neptype_engine_abi_version(), 4);
         let saved = c(&json!({"ghar":"घर"}).to_string());
         let table = take(neptype_learned_import(std::ptr::null(), saved.as_ptr(), std::ptr::null(), START)).unwrap();
         assert_eq!(table, learning::import("", &map(&[("ghar", "घर")]), &BTreeMap::new(), START).unwrap());

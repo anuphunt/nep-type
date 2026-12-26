@@ -13,7 +13,7 @@ static bool bytes(JNIEnv* env, jbyteArray value, std::vector<char>& out, size_t 
 }
 extern "C" JNIEXPORT jlong JNICALL Java_app_neptype_keyboard_core_SharedEngine_create(JNIEnv* env, jclass, jbyteArray directory) {
     std::vector<char> path;
-    if (neptype_engine_abi_version() != 3 || !bytes(env, directory, path, 32768)) return 0;
+    if (neptype_engine_abi_version() < 3 || !bytes(env, directory, path, 32768)) return 0;
     return static_cast<jlong>(reinterpret_cast<intptr_t>(neptype_engine_create(path.data())));
 }
 extern "C" JNIEXPORT jobjectArray JNICALL Java_app_neptype_keyboard_core_SharedEngine_candidates(JNIEnv* env, jclass, jlong engine, jbyteArray roman, jint mode) {
