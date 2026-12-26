@@ -1,0 +1,123 @@
+# Nepali number words for voice typing (project-authored, MIT like the rest of the repository). One row for each
+# value or kind: kind, value, words. The spellings are Nepali ones: the dictionary form, the short-vowel form the
+# speech model writes, and forms it was seen to write for exactly one number. No Hindi forms. The rules that use
+# this table are in engine/src/voice_words.rs and openspec/specs/voice-text-normalization.
+number	0	शून्य सुन्य सून्य शुन्य
+number	1	एक
+number	2	दुई दुइ
+number	3	तीन तिन
+number	4	चार
+number	5	पाँच पांच पाच
+number	6	छ
+number	7	सात
+number	8	आठ
+number	9	नौ
+number	10	दस दश
+number	11	एघार एघाह्र
+number	12	बाह्र
+number	13	तेह्र
+number	14	चौध
+number	15	पन्ध्र पन्द्र
+number	16	सोह्र
+number	17	सत्र
+number	18	अठार अठाह्र
+number	19	उन्नाइस उन्नाईस
+number	20	बीस बिस
+number	21	एक्काइस एक्काईस
+number	22	बाइस बाईस
+number	23	तेइस तेईस
+number	24	चौबीस चौबिस चौविस
+number	25	पच्चीस पच्चिस
+number	26	छब्बीस छब्बिस
+number	27	सत्ताइस सत्ताईस
+number	28	अट्ठाइस अट्ठाईस अठ्ठाइस अठ्ठाईस
+number	29	उनन्तीस उनन्तिस उनान्तीस उनान्तिस
+number	30	तीस तिस
+number	31	एकतीस एकतिस
+number	32	बत्तीस बत्तिस
+number	33	तेत्तीस तेत्तिस
+number	34	चौँतीस चौँतिस चौंतीस चौंतिस
+number	35	पैँतीस पैँतिस पैंतीस पैंतिस
+number	36	छत्तीस छत्तिस
+number	37	सैँतीस सैँतिस सैंतीस सैंतिस सर्तिस
+number	38	अठतीस अठतिस अड्तीस अड्तिस
+number	39	उनन्चालीस उनन्चालिस उनान्चालीस उनान्चालिस
+number	40	चालीस चालिस
+number	41	एकचालीस एकचालिस
+number	42	बयालीस बयालिस
+number	43	त्रिचालीस त्रिचालिस
+number	44	चवालीस चवालिस चौवालीस चौवालिस
+number	45	पैँतालीस पैँतालिस पैंतालीस पैंतालिस
+number	46	छयालीस छयालिस
+number	47	सतचालीस सतचालिस
+number	48	अठचालीस अठचालिस
+number	49	उनन्चास उनान्चास उनन्पचास
+number	50	पचास
+number	51	एकाउन्न
+number	52	बाउन्न
+number	53	त्रिपन्न
+number	54	चउन्न चौवन्न
+number	55	पचपन्न
+number	56	छपन्न
+number	57	सन्ताउन्न
+number	58	अन्ठाउन्न
+number	59	उनन्साठी उनान्साठी
+number	60	साठी
+number	61	एकसट्ठी एकसठ्ठी
+number	62	बयसट्ठी बयसठ्ठी बासट्ठी बासठ्ठी
+number	63	त्रिसट्ठी त्रिसठ्ठी
+number	64	चौसट्ठी चौसठ्ठी
+number	65	पैँसट्ठी पैँसठ्ठी पैंसट्ठी पैंसठ्ठी
+number	66	छयसट्ठी छयसठ्ठी छैसट्ठी छैसठ्ठी
+number	67	सतसट्ठी सतसठ्ठी सरसट्ठी
+number	68	अठसट्ठी अठसठ्ठी
+number	69	उनन्सत्तरी उनान्सत्तरी
+number	70	सत्तरी
+number	71	एकहत्तर
+number	72	बहत्तर
+number	73	त्रिहत्तर
+number	74	चौहत्तर
+number	75	पचहत्तर
+number	76	छयहत्तर
+number	77	सतहत्तर
+number	78	अठहत्तर
+number	79	उनासी
+number	80	असी असि
+number	81	एकासी
+number	82	बयासी
+number	83	त्रियासी
+number	84	चौरासी
+number	85	पचासी
+number	86	छयासी
+number	87	सतासी
+number	88	अठासी
+number	89	उनान्नब्बे उनानब्बे
+number	90	नब्बे
+number	91	एकानब्बे
+number	92	बयानब्बे
+number	93	त्रियानब्बे
+number	94	चौरानब्बे
+number	95	पन्चानब्बे पञ्चानब्बे
+number	96	छयानब्बे
+number	97	सन्तानब्बे
+number	98	अन्ठानब्बे
+number	99	उनान्सय
+multiplier	100	सय
+multiplier	1000	हजार
+multiplier	100000	लाख
+multiplier	10000000	करोड
+multiplier	1000000000	अर्ब
+multiplier	100000000000	खर्ब
+decimal	-	दशमलव पोइन्ट point
+blocking	-	साढे डेढ अढाई सवा पौने डबल ट्रिपल हन्ड्रेड थाउजेन्ड double triple zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand lakh crore
+amount	-	रुपैयाँ रुपियाँ डलर प्रतिशत पर्सेन्ट dollar dollars percent
+clock	-	बजे गते
+unit	-	डिग्री किलो ग्राम लिटर मिलिमिटर सेन्टिमिटर मिटर किलोमिटर माइल degree degrees kilo kilos gram grams liter liters litre litres millimeter millimeters centimeter centimeters meter meters metre metres kilometer kilometers kilometre kilometres mile miles
+moment	-	मिनेट सेकेन्ड minute minutes second seconds
+label	-	नम्बर number
+counter	-	जना वटा ओटा पटक चोटि
+span	-	दिन हप्ता महिना वर्ष बर्ष साल घण्टा
+joining	-	र वा कि या अथवा देखि to or and
+after-verb	-	तर अनि भने रे नि है
+ending	-	मा को का की ले लाई बाट सम्म तिर देखि पछि अघि भन्दा
+lookalike	-	नौका तिनको तिनका तिनकी तिनले तिनलाई तिनबाट

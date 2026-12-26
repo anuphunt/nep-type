@@ -253,6 +253,11 @@ jobs:
           NEPTYPE_DICTIONARY_DIR: '${{ github.workspace }}/engine/data'
       - if: always() && runner.os == 'Linux'
         run: test -f "$RUNNER_TEMP/accuracy-check.md" && cat "$RUNNER_TEMP/accuracy-check.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Dictated text (numbers and English words)
+        if: runner.os == 'Linux'
+        run: |
+          bash scripts/verify-dictated-text.sh
+          python -m unittest discover -s evaluation/voice/normalization/tests
       - run: python portable-core/tests/conformance.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python portable-core/tests/safety_corpus.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python portable-core/tests/corrupt-index-check.py engine/target/release/neptype-conformance${{ runner.os == 'Windows' && '.exe' || '' }}
