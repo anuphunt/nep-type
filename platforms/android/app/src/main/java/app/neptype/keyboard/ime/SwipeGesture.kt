@@ -91,15 +91,24 @@ class SwipeGesture {
 
 /** Pure swipe eligibility, case and result rules shared by the keyboard and JVM tests. */
 object SwipeRules {
-    private const val OPENING = "([{<\"'“‘«「『（《〈"
+    private const val OPENING = "([{<“‘«「『（《〈"
 
     fun canStart(settingOn: Boolean, literal: Boolean, lettersPage: Boolean, english: Boolean,
                  composing: Boolean, selection: Boolean, suggestions: Boolean): Boolean =
         settingOn && !literal && lettersPage && english && !composing && !selection && suggestions
 
-    /** One leading space is needed before a swiped word after non-whitespace text, except opening brackets/quotes. */
-    fun needsLeadingSpace(previous: Char?): Boolean =
-        previous != null && !previous.isWhitespace() && previous !in OPENING
+    /**
+     * One leading space is needed before a swiped word after non-whitespace text, except after
+     * an opening bracket, curly opening quote, or a straight quote that opens at the start or
+     * after whitespace/opening bracket. A straight quote closing a word still needs the space.
+     */
+    fun needsLeadingSpace(before: String): Boolean {
+        val last = before.lastOrNull() ?: return false
+        if (last.isWhitespace() || last in OPENING) return false
+        if (last != '"' && last != '\'') return true
+        val previous = before.dropLast(1).lastOrNull() ?: return false
+        return !previous.isWhitespace() && previous !in OPENING
+    }
 
     fun letterCase(shiftLocked: Boolean, shiftOn: Boolean, hasTypedComposition: Boolean, uppercase: Boolean): String = when {
         shiftLocked -> "upper"
@@ -125,6 +134,9 @@ object SwipeRules {
         compositionOwnerInvalid -> "composition-owner"
         else -> null
     }
+
+    /** A caret/selection report invalidates a pending swipe only when it is not our own edit echo. */
+    fun selectionEchoInvalidates(moved: Boolean, ownEcho: Boolean): Boolean = moved && !ownEcho
 
     /** The previous swiped word joins the alternatives after a replacement. */
     fun alternativesAfterReplace(previousWord: String, alternatives: List<String>, value: String): List<String> =

@@ -2232,18 +2232,18 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private static let swipeOpeningDelimiters: Set<Character> = [
-        "(", "[", "{", "<", "\"", "'", "“", "‘", "«", "「", "『", "（", "《", "〈",
+        "(", "[", "{", "<", "“", "‘", "«", "「", "『", "（", "《", "〈",
     ]
 
     /// One leading space is needed before a swiped word after non-whitespace text,
-    /// except after opening brackets and opening quotes.
+    /// except after an opening bracket/quote. Straight quotes open only at the start or
+    /// after whitespace/opening bracket; a closing straight quote still needs the space.
     private func swipeNeedsLeadingSpace(before context: String?) -> Bool {
-        swipeNeedsLeadingSpace(previous: context?.last)
-    }
-
-    private func swipeNeedsLeadingSpace(previous: Character?) -> Bool {
-        guard let last = previous else { return false }
-        return !last.isWhitespace && !Self.swipeOpeningDelimiters.contains(last)
+        guard let context, let last = context.last else { return false }
+        if last.isWhitespace || Self.swipeOpeningDelimiters.contains(last) { return false }
+        guard last == "\"" || last == "'" else { return true }
+        guard let previous = context.dropLast().last else { return false }
+        return !previous.isWhitespace && !Self.swipeOpeningDelimiters.contains(previous)
     }
 
     /// Build the shared swipe index once in the background when eligible English is ready.
@@ -2359,7 +2359,7 @@ final class KeyboardViewController: UIInputViewController {
         guard editor === targetEditor, editor.documentIdentifier == document,
               !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
         // Hosts can report context from before our edit for one turn; use the boundary we know.
-        let restoreBoundary = expectedRestore ? correctionRestore?.boundary : nil
+        let restoreContext = expectedRestore ? correctionRestore.map { $0.corrected + $0.boundary } : nil
         if !expectedComposition.isEmpty {
             guard !englishComposition.isEmpty, englishComposition == expectedComposition,
                   englishCompositionEditor === targetEditor, englishCompositionDocument == document,
@@ -2379,8 +2379,8 @@ final class KeyboardViewController: UIInputViewController {
         if !expectedComposition.isEmpty {
             // The typed word and its trailing space were just committed in one edit.
             needsSpace = false
-        } else if expectedRestore, let boundary = restoreBoundary {
-            needsSpace = swipeNeedsLeadingSpace(previous: boundary.last)
+        } else if expectedRestore, let restoreContext {
+            needsSpace = swipeNeedsLeadingSpace(before: restoreContext)
         } else {
             needsSpace = swipeNeedsLeadingSpace(before: editor.contextBefore)
         }
@@ -3034,8 +3034,8 @@ final class KeyboardViewController: UIInputViewController {
             && (observedFieldEditor !== editor || observedFieldDocument != fieldDocument)
         observedFieldEditor = editor
         observedFieldDocument = fieldDocument
-        swipeRequest += 1
         let cancelGlide = fieldChanged || editor.hasSelection || literalField || !englishSuggestionsEnabled
+        if !withinOwnEditGrace || cancelGlide { swipeRequest += 1 }
         if cancelGlide || !withinOwnEditGrace { swiped = nil }
         if cancelGlide { grid.cancelGlide() }
         guard !replacingWord else { return }

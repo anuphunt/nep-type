@@ -98,20 +98,35 @@ class SwipeGestureTest {
     }
 
     @Test
-    fun leadingSpaceSkipsWhitespaceAndOpeningDelimiters() {
-        assertTrue(SwipeRules.needsLeadingSpace('.'))
-        assertTrue(SwipeRules.needsLeadingSpace('I'))
-        assertTrue(SwipeRules.needsLeadingSpace('9'))
-        assertFalse(SwipeRules.needsLeadingSpace(null))
-        assertFalse(SwipeRules.needsLeadingSpace(' '))
-        assertFalse(SwipeRules.needsLeadingSpace('\n'))
-        for (ch in "([{<\"'“‘«") assertFalse(SwipeRules.needsLeadingSpace(ch))
+    fun leadingSpaceSkipsWhitespaceOpeningDelimitersAndOpeningStraightQuotes() {
+        assertTrue(SwipeRules.needsLeadingSpace("."))
+        assertTrue(SwipeRules.needsLeadingSpace("I"))
+        assertTrue(SwipeRules.needsLeadingSpace("9"))
+        assertTrue(SwipeRules.needsLeadingSpace("\"hello\""))
+        assertTrue(SwipeRules.needsLeadingSpace("dogs'"))
+        assertFalse(SwipeRules.needsLeadingSpace(""))
+        assertFalse(SwipeRules.needsLeadingSpace(" "))
+        assertFalse(SwipeRules.needsLeadingSpace("\n"))
+        for (ch in "([{<“‘«") assertFalse(SwipeRules.needsLeadingSpace(ch.toString()))
+        assertFalse(SwipeRules.needsLeadingSpace("\""))
+        assertFalse(SwipeRules.needsLeadingSpace("'"))
+        assertFalse(SwipeRules.needsLeadingSpace("say \""))
+        assertFalse(SwipeRules.needsLeadingSpace("say '"))
+        assertFalse(SwipeRules.needsLeadingSpace("(\""))
+        assertFalse(SwipeRules.needsLeadingSpace("[\""))
     }
 
     @Test
     fun replacementKeepsPreviousWordAsAlternative() {
         assertEquals(listOf("world", "wield"), SwipeRules.alternativesAfterReplace("world", listOf("works", "wield"), "works"))
         assertEquals(listOf("world", "works"), SwipeRules.alternativesAfterReplace("world", listOf("works"), "wield"))
+    }
+
+    @Test
+    fun ownEditEchoDoesNotInvalidatePendingSwipe() {
+        assertFalse(SwipeRules.selectionEchoInvalidates(moved = true, ownEcho = true))
+        assertTrue(SwipeRules.selectionEchoInvalidates(moved = true, ownEcho = false))
+        assertFalse(SwipeRules.selectionEchoInvalidates(moved = false, ownEcho = false))
     }
 
     @Test

@@ -23,6 +23,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import app.neptype.keyboard.BuildConfig
 import app.neptype.keyboard.app.MainActivity
 import app.neptype.keyboard.core.EnglishWord
 import app.neptype.keyboard.core.LineState
@@ -254,8 +255,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         background.execute {
             val start = SystemClock.elapsedRealtimeNanos()
             val ready = runCatching { engine.swipeWarm(keys) }.getOrDefault(false)
-            val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000.0
-            android.util.Log.d("NepTypeSwipe", "warm %.2f ms ready=%s".format(ms, ready))
+            if (BuildConfig.DEBUG) {
+                val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000.0
+                android.util.Log.d("NepTypeSwipe", "warm %.2f ms ready=%s".format(ms, ready))
+            }
             handler.post {
                 swipeWarmPending = false
                 if (ready) swipeWarmed = true
@@ -469,7 +472,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!ownEcho) hostSnapshot = null
         hostSnapshotEchoed = ownEcho
         var changed = false
-        if (moved) {
+        if (SwipeRules.selectionEchoInvalidates(moved, ownEcho)) {
             swipeRequest++
             if (!grace) swiped = null
         }
@@ -1673,9 +1676,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         background.execute {
             val start = SystemClock.elapsedRealtimeNanos()
             val result = runCatching { engine.swipe(points, keys, letterCase) }
-            val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000.0
             val candidates = result.getOrNull()
-            android.util.Log.d("NepTypeSwipe", "decode %.2f ms ok=%s".format(ms, result.isSuccess))
+            if (BuildConfig.DEBUG) {
+                val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000.0
+                android.util.Log.d("NepTypeSwipe", "decode %.2f ms ok=%s".format(ms, result.isSuccess))
+            }
             if (candidates.isNullOrEmpty()) return@execute
             handler.post {
                 val drop = SwipeRules.dropReason(
@@ -1699,7 +1704,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 englishWord = null
                 pendingCorrection = null
                 nepaliLookup = null
-                val prefix = if (expectedComposition.isEmpty() && SwipeRules.needsLeadingSpace(before(1).lastOrNull())) " " else ""
+                val prefix = if (expectedComposition.isEmpty() && SwipeRules.needsLeadingSpace(before(2))) " " else ""
                 if (!edit { connection ->
                     connection.beginBatchEdit()
                     connection.commitText("$prefix$best ", 1)

@@ -2626,6 +2626,14 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
                 clear(delimiter); swipeWord("world"); waitUntil { text.text == delimiter + "world " }
                 textIs("swipe_no_leading_space_after_" + name, delimiter + "world ")
             }
+            clear("say \""); swipeWord("world"); waitUntil { text.text == "say \"world " }
+            textIs("swipe_no_leading_space_after_opening_quote_word", "say \"world ")
+            clear("(\""); swipeWord("world"); waitUntil { text.text == "(\"world " }
+            textIs("swipe_no_leading_space_after_quote_after_bracket", "(\"world ")
+            clear("\"hello\""); swipeWord("world"); waitUntil { text.text == "\"hello\" world " }
+            textIs("swipe_leading_space_after_closing_quote", "\"hello\" world ")
+            clear("dogs'"); swipeWord("world"); waitUntil { text.text == "dogs' world " }
+            textIs("swipe_leading_space_after_apostrophe", "dogs' world ")
             clear("hello,"); swipeWord("world"); waitUntil { text.text == "hello, world " }
             if let alt = swipeChoices().first(where: { $0 != "world" }) {
                 press("Choose " + alt); waitUntil { text.text == "hello, " + alt + " " }
@@ -2860,6 +2868,18 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             swipeWord("world"); press("Numbers and symbols"); press("Letters"); wait(0.5)
             textIs("swipe_stale_after_symbols_toggle", "")
             keyboard.testSwipeDelay = 0
+            wait(0.05)
+
+            // A delayed host echo of our own insert must not drop a second swipe already decoding.
+            keyboard.testOwnEditGrace = 0.4
+            keyboard.testSwipeDelay = 0.25
+            clear(); swipeWord("hello"); waitUntil { text.text == "hello " }
+            swipeWord("world")
+            keyboard.textDidChange(nil)
+            waitUntil { text.text == "hello world " }
+            textIs("swipe_fast_second_survives_own_edit_echo", "hello world ")
+            keyboard.testSwipeDelay = 0
+            keyboard.testOwnEditGrace = 0
             wait(0.05)
 
             // Empty and failed decoding change nothing and clear the trail.

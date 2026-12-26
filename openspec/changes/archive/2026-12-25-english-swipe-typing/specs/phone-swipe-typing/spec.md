@@ -87,8 +87,12 @@ On lift, the keyboard SHALL insert the best ranked word from the existing Englis
 - **THEN** the insertion is `best + " "` with no extra leading space
 
 #### Scenario: No leading space after an opening bracket or opening quote
-- **WHEN** the text before the caret ends in an opening bracket or opening quote such as `(`, `[`, `{`, `"` or `'`, and the person swipes `world`
+- **WHEN** the text before the caret ends in an opening bracket or curly opening quote, or a straight `"`/`'` that starts the text or follows whitespace or an opening bracket (such as `(`, `[`, `{`, `("`, `say "` or a leading `'`), and the person swipes `world`
 - **THEN** the insertion is `world ` with no leading space, producing `(world ` or `"world ` while the opening character stays unchanged
+
+#### Scenario: Leading space after a closing quote or apostrophe
+- **WHEN** the text before the caret ends in a straight quote or apostrophe closing a word, such as `"hello"` or `dogs'`, and the person swipes `world`
+- **THEN** one leading space is inserted, producing `"hello" world ` or `dogs' world `
 
 #### Scenario: Doubled letter
 - **WHEN** a person swipes `hello`, looping around the doubled `l` key
