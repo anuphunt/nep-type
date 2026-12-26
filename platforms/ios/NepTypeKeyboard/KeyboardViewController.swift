@@ -767,7 +767,6 @@ final class KeyboardViewController: UIInputViewController {
         view.backgroundColor = UIColor(white: 0, alpha: 0.01)
         preferredHeight.isActive = true
         inputView?.allowsSelfSizing = true
-        refreshAppearance()
         updateKeyboard()
     }
 
@@ -775,15 +774,8 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         refreshKeyTaps()
         refreshUpdateNotice()
-        appliedHostAppearance = nil
-        refreshAppearance()
         refreshPasteOffer()
         updateKeyboard()
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        watchWindowAppearance()
     }
 
     override func viewDidLayoutSubviews() {
@@ -828,36 +820,6 @@ final class KeyboardViewController: UIInputViewController {
     }
     /// For buttons outside the key grid, which reports its own presses.
     @objc private func tapFeedback() { keyTaps.tap() }
-
-    /// The host's appearance is read when the keyboard opens and pins this
-    /// controller's style, so a later system light/dark switch never reaches
-    /// it. The window is not pinned: follow its style when that changes.
-    private weak var watchedWindow: UIWindow?
-    private func watchWindowAppearance() {
-        guard let window = view.window, window !== watchedWindow else { return }
-        watchedWindow = window
-        window.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (window: UIWindow, _: UITraitCollection) in
-            guard let self, window === self.watchedWindow else { return }
-            let style = window.traitCollection.userInterfaceStyle
-            if self.overrideUserInterfaceStyle != style { self.overrideUserInterfaceStyle = style }
-        }
-    }
-
-    /// The host's value can stay stale after a system switch, so it is applied
-    /// only when it changes, not on every host callback.
-    private var appliedHostAppearance: UIKeyboardAppearance?
-    private func refreshAppearance() {
-        let appearance = textDocumentProxy.keyboardAppearance
-        guard appearance != appliedHostAppearance else { return }
-        appliedHostAppearance = appearance
-        let style: UIUserInterfaceStyle
-        switch appearance {
-        case .dark: style = .dark
-        case .light: style = .light
-        default: style = .unspecified
-        }
-        if overrideUserInterfaceStyle != style { overrideUserInterfaceStyle = style }
-    }
 
     /// Sensitive or structured host fields use literal input. Host traits can
     /// be absent or misdeclared, so this is a guard, not a security guarantee.
@@ -2699,7 +2661,6 @@ final class KeyboardViewController: UIInputViewController {
     /// a change that moved away from our word ends it; typing always continues.
     private func hostDidChange() {
         guard !replacingWord else { return }
-        refreshAppearance()
         if isComposing {
             let sameField = compositionEditor === editor && compositionDocumentID == editor.documentIdentifier
             let showsWord = hostShowsWord
@@ -3542,6 +3503,8 @@ final class KeyboardViewController: UIInputViewController {
 }
 
 
+/// Light or dark comes from the keyboard's window, which iOS keeps matched to the panel it draws
+/// behind the keys. The host's `keyboardAppearance` can be out of date after a switch, so it is not used.
 enum KeyboardColors {
     static let background = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 22/255, green: 22/255, blue: 24/255, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.85, alpha: 1) }
     static let key = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 59/255, alpha: 1) : .white }
