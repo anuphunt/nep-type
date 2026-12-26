@@ -4096,8 +4096,8 @@ private final class SwipeTrailView: UIView {
     var times: [TimeInterval] = []
     var now: TimeInterval = 0
     var fadeExtra: CGFloat = 1
-    private let lifetime: TimeInterval = 0.65
-    private let maxAlpha: CGFloat = 0.92
+    private let lifetime: TimeInterval = 0.50
+    private let maxAlpha: CGFloat = 0.45
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -4142,7 +4142,7 @@ private final class SwipeTrailView: UIView {
         color.getRed(&red, green: &green, blue: &blue, alpha: &baseAlpha)
         context.saveGState()
         context.addPath(path)
-        context.setLineWidth(5.5)
+        context.setLineWidth(3.2)
         context.setLineCap(.round)
         context.setLineJoin(.round)
         let first = points[0], last = points[points.count - 1]
@@ -4379,7 +4379,7 @@ private final class KeyGridView: UIView {
         swipeLength += distance
         swipePrevious = point
         let drawLast = swipeDrawPoints.last
-        let drawPoint = drawLast.map { CGPoint(x: $0.x + (point.x - $0.x) * 0.55, y: $0.y + (point.y - $0.y) * 0.55) } ?? point
+        let drawPoint = drawLast.map { CGPoint(x: $0.x + (point.x - $0.x) * 0.42, y: $0.y + (point.y - $0.y) * 0.42) } ?? point
         if drawLast == nil || hypot(drawPoint.x - drawLast!.x, drawPoint.y - drawLast!.y) >= 1.5 {
             swipeDrawPoints.append(drawPoint)
             swipeDrawTimes.append(time)
@@ -4419,7 +4419,7 @@ private final class KeyGridView: UIView {
     }
 
     private func pruneTrail(_ points: inout [CGPoint], _ times: inout [TimeInterval], now: TimeInterval) {
-        while points.count > 2, now - times[0] > 0.65 {
+        while points.count > 2, now - times[0] > 0.50 {
             points.removeFirst()
             times.removeFirst()
         }
@@ -4429,7 +4429,7 @@ private final class KeyGridView: UIView {
         let now = ProcessInfo.processInfo.systemUptime
         if swipeStarted {
             pruneTrail(&swipeDrawPoints, &swipeDrawTimes, now: now)
-            if swipeDrawPoints.count >= 2, let lastTime = swipeDrawTimes.last, now - lastTime <= 0.65 {
+            if swipeDrawPoints.count >= 2, let lastTime = swipeDrawTimes.last, now - lastTime <= 0.50 {
                 trailView.points = swipeDrawPoints
                 trailView.times = swipeDrawTimes
                 trailView.now = now
@@ -4441,7 +4441,7 @@ private final class KeyGridView: UIView {
                 trailView.isHidden = true
             }
         } else if let start = trailFadeStart {
-            let progress = (now - start) / 0.16
+            let progress = (now - start) / 0.14
             if progress >= 1 || trailFadePoints.count < 2 {
                 trailFadePoints = []
                 trailFadeTimes = []

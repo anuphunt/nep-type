@@ -77,7 +77,7 @@ class SwipeGesture {
 
         val drawLast = draw.lastOrNull()
         val smoothed = if (drawLast == null) SwipePoint(x, y)
-        else SwipePoint(drawLast.x + (x - drawLast.x) * 0.55f, drawLast.y + (y - drawLast.y) * 0.55f)
+        else SwipePoint(drawLast.x + (x - drawLast.x) * 0.42f, drawLast.y + (y - drawLast.y) * 0.42f)
         if (drawLast == null || hypot(smoothed.x - drawLast.x, smoothed.y - drawLast.y) >= 1.5f) {
             draw.add(smoothed)
             times.add(now)

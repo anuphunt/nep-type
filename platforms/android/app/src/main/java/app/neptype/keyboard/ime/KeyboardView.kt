@@ -500,7 +500,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 intArrayOf(rgb or (startAlpha shl 24), rgb or (endAlpha shl 24)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
         } else null
         swipeTrail.color = rgb or (maxOf(startAlpha, endAlpha) shl 24)
-        swipeTrail.strokeWidth = context.dpf(5.5f)
+        swipeTrail.strokeWidth = context.dpf(3.2f)
         canvas.drawPath(path, swipeTrail)
     }
 
@@ -1252,9 +1252,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         const val MENU_DELAY_MS = 300L
         const val DELETE_SWIPE_START = 16f
         const val DELETE_SWIPE_WORD = 28f
-        const val TRAIL_LIFETIME_MS = 650L
-        const val TRAIL_FADE_MS = 160L
-        const val TRAIL_MAX_ALPHA = 0xEB
+        const val TRAIL_LIFETIME_MS = 500L
+        const val TRAIL_FADE_MS = 140L
+        const val TRAIL_MAX_ALPHA = 0x73
 
         fun predictionSlot(index: Int, count: Int) = if (count == 1) 1 else index
         fun predictionIndex(cell: Int, count: Int) = if (count == 1) { if (cell == 1) 0 else -1 } else cell
