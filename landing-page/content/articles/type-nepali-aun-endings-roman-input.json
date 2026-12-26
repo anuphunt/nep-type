@@ -5,18 +5,18 @@
   "published": "2026-12-25",
   "primaryQuery": "how to type औँ in Nepali (गरौँ, जाऔँ, हौँ, सातौँ)",
   "searchIntent": "Get the ending औँ right in a Nepali word typed in Roman letters: \"let us\" verbs (गरौँ, जाऔँ), हामी verbs (गर्छौँ, गयौँ, हौँ), ordinals (सातौँ) and words that start with औँ, and repair the word when आउन or आउँ comes out.",
-  "originalValue": "Current-engine results (origin/main 7697526) for the औँ ending in one place: au without n giving गरौँ, खेलौँ and भेटौँ, the verbs where the wanted form has to be picked (बसौँ, पढौँ, लेखौँ, बोलौँ, देखौँ), garaaun for गराउन, हामी and तिमी changing the same Roman spelling (गर्छौँ against गर्छौ), ordinals from fifth to twentieth, and औँला, औँठी, औँसी. Grammar statements are cited. Typed in the built pad in both locales.",
+  "originalValue": "Current-engine results (origin/main 63e8410) for the औँ ending in one place: garaun giving गरौँ in a finished अब or हामी sentence and गराउन alone or before पर्छ, basaun, khelaun, lekhaun and kinaun giving औँ alone, verbs that take आऔँ (बनाऔँ, मनाऔँ), the forms that still have to be picked (देखौँ), haun after hami, हामी against तिमी endings, ordinals from fifth to twentieth, and औँला, औँठी, औँसी. Grammar statements are cited. Typed in the built pad.",
   "overlapReview": "type-nepali-chandrabindu-roman-input owns the mark ँ and lists whole words such as गाउँ and आँखा; it has no औँ word and says nothing about verb or number endings. The chat spellings page has जाऔँ once in a list of shortcuts. The vowel pages cover आ, इ and उ length, not औ. The practice and mixed-language pages do not explain verb endings. The typing guide explains suggestions in general. No example sentence is reused.",
   "keywordEvidence": {
     "measured": false,
     "researchFile": "research/2026-12-02-keywords.json",
-    "note": "Qualitative. The primary query is our wording of a reader problem and is unmeasured: no Keyword Planner row in the December 2 report and no Search Console row (28 days to Dec 23) names औँ. The basis is one user report, GitHub issue 368 (December 25, 2026). Sparse demand, labelled as such."
+    "note": "Qualitative. The primary query is our wording of a reader problem and is unmeasured: no Keyword Planner row in the December 2 report and no Search Console row (28 days to Dec 23) names औँ. The basis is one user report, GitHub issue 368 (December 25, 2026). Sparse demand, labelled as such. Revision of December 26, 2026: made because the engine changed, not because of new demand data. The page has no Search Console row yet."
   },
   "research": [
     {
       "url": "https://github.com/anuphunt/nep-type/issues/368",
-      "checked": "2026-12-25",
-      "note": "Relayed user report: words with औ and a nasal mark mostly come out with आउँ. The issue tests about 160 verbs and finds that the aun spelling often gives the आउन form. Reader source for this page. The issue is open and proposes engine changes, so the page states the aun results as \"can come out\" with suggestion checks, and uses spellings the issue says must stay (garaaun for गराउन)."
+      "checked": "2026-12-26",
+      "note": "Relayed user report: words with औ and a nasal mark mostly come out with आउँ. The issue tests about 160 verbs and finds that the aun spelling often gives the आउन form. Reader source for this page. Two engine changes for it merged on December 25 Pacific; the issue itself is still open."
     },
     {
       "url": "https://nepalgo.de/grammar/verb-conjugation-irrealis-mood/",
@@ -35,20 +35,36 @@
     },
     {
       "url": "https://neptype.com/",
-      "checked": "2026-12-25",
-      "note": "Shared Rust/Wasm engine built from origin/main 7697526 verifies every displayed pair and suggestion claim. Left out because the result was poor: haun alone, pachaun, basau inside a sentence."
+      "checked": "2026-12-26",
+      "note": "Shared Rust/Wasm engine built from origin/main 63e8410 verifies every displayed pair and suggestion claim."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/pull/371",
+      "checked": "2026-12-26",
+      "note": "Merged engine change: basaun and khelaun give the let-us form first, and it is offered higher for padhaun, sunaun and similar verbs. Makes the page's earlier advice to drop the n out of date."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/pull/375",
+      "checked": "2026-12-26",
+      "note": "Merged engine change: a finished हामी or अब sentence takes the let-us form, the आउन form stays before पर्नु, सक्नु and similar, and haun after हामी is हौँ. States that keyboards do not all apply the sentence rule, so the page limits its results to the website pad."
     }
   ],
   "exampleContexts": [
-    "starting a game together",
+    "cleaning a room",
+    "listening to a story",
+    "window seat",
     "going home",
+    "reading a lesson",
     "meeting tomorrow",
+    "watch repair",
+    "helping a sister study",
+    "sel roti",
+    "Tihar",
+    "neighbours",
     "trip to Pokhara",
     "early morning walk",
-    "friendship",
     "flat on the fifth floor",
     "school class",
-    "watch repair",
     "lost ring",
     "hurt finger"
   ],
@@ -56,18 +72,234 @@
     {
       "request": {
         "op": "render",
-        "source": "aba suru garau.",
+        "source": "aba garaun",
         "mode": 0
       },
-      "expectedText": "अब सुरु गरौँ।"
+      "expectedText": "अब गरौँ"
     },
     {
       "request": {
         "op": "render",
-        "source": "sabai jana milera khelau.",
+        "source": "aba garaaun.",
         "mode": 0
       },
-      "expectedText": "सबै जना मिलेर खेलौँ।"
+      "expectedText": "अब गराउन।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami garaun.",
+        "mode": 0
+      },
+      "expectedText": "हामी गरौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami garau.",
+        "mode": 0
+      },
+      "expectedText": "हामी गरौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami padhaun.",
+        "mode": 0
+      },
+      "expectedText": "हामी पढौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami sunaun.",
+        "mode": 0
+      },
+      "expectedText": "हामी सुनौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami bolaun.",
+        "mode": 0
+      },
+      "expectedText": "हामी बोलौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aba kotha saphaa garaun.",
+        "mode": 0
+      },
+      "expectedText": "अब कोठा सफा गरौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aba euta kathaa sunaun.",
+        "mode": 0
+      },
+      "expectedText": "अब एउटा कथा सुनौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami jhyaal chheu basaun.",
+        "mode": 0
+      },
+      "expectedText": "हामी झ्याल छेउ बसौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "garaun",
+        "mode": 0
+      },
+      "expectedText": "गराउन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "basaun",
+        "mode": 0
+      },
+      "expectedText": "बसौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "khelaun",
+        "mode": 0
+      },
+      "expectedText": "खेलौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "lekhaun",
+        "mode": 0
+      },
+      "expectedText": "लेखौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kinaun",
+        "mode": 0
+      },
+      "expectedText": "किनौँ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "padhaun",
+        "mode": 0
+      },
+      "expectedText": "पढाउन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sunaun",
+        "mode": 0
+      },
+      "expectedText": "सुनाउन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bolaun",
+        "mode": 0
+      },
+      "expectedText": "बोलाउन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aba paath padhaun.",
+        "mode": 0
+      },
+      "expectedText": "अब पाठ पढौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aba bistaarai bolaun.",
+        "mode": 0
+      },
+      "expectedText": "अब बिस्तारै बोलौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aba dekhaun.",
+        "mode": 0
+      },
+      "expectedText": "अब देखाऔँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bholi bhetaun.",
+        "mode": 0
+      },
+      "expectedText": "भोलि भेटाउन।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ghadi marmat garaun parchha.",
+        "mode": 0
+      },
+      "expectedText": "घडी मर्मत गराउन पर्छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bahinilai padhaun sakchhu.",
+        "mode": 0
+      },
+      "expectedText": "बहिनीलाई पढाउन सक्छु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aba sel roti banaun.",
+        "mode": 0
+      },
+      "expectedText": "अब सेल रोटी बनाऔँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aba tihar manaun.",
+        "mode": 0
+      },
+      "expectedText": "अब तिहार मनाऔँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hami sabai chhimeki haun.",
+        "mode": 0
+      },
+      "expectedText": "हामी सबै छिमेकी हौँ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "haun",
+        "mode": 0
+      },
+      "expectedText": "हान"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aba suru garau.",
+        "mode": 0
+      },
+      "expectedText": "अब सुरु गरौँ।"
     },
     {
       "request": {
@@ -196,14 +428,6 @@
         "mode": 0
       },
       "expectedText": "गरौँ"
-    },
-    {
-      "request": {
-        "op": "render",
-        "source": "khelau",
-        "mode": 0
-      },
-      "expectedText": "खेलौँ"
     },
     {
       "request": {
@@ -413,46 +637,6 @@
     {
       "request": {
         "op": "candidates",
-        "source": "padhau"
-      },
-      "includes": [
-        "पढाउ",
-        "पढौँ"
-      ]
-    },
-    {
-      "request": {
-        "op": "candidates",
-        "source": "lekhau"
-      },
-      "includes": [
-        "लेखाउ",
-        "लेखौँ"
-      ]
-    },
-    {
-      "request": {
-        "op": "candidates",
-        "source": "bolau"
-      },
-      "includes": [
-        "बोलाउ",
-        "बोलौँ"
-      ]
-    },
-    {
-      "request": {
-        "op": "candidates",
-        "source": "dekhau"
-      },
-      "includes": [
-        "देखाउ",
-        "देखौँ"
-      ]
-    },
-    {
-      "request": {
-        "op": "candidates",
         "source": "jaun"
       },
       "includes": [
@@ -488,29 +672,78 @@
       "includes": [
         "पचाउन"
       ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "padhaun"
+      },
+      "includes": [
+        "पढाउन",
+        "पढौँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "sunaun"
+      },
+      "includes": [
+        "सुनाउन",
+        "सुनौँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "bolaun"
+      },
+      "includes": [
+        "बोलाउन",
+        "बोलौँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "dekhaun"
+      },
+      "includes": [
+        "देखाउन",
+        "देखौँ"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "haun"
+      },
+      "includes": [
+        "हौँ"
+      ]
     }
   ],
   "en": {
     "title": "How to type औँ in Nepali: गरौँ, जाऔँ, हौँ and सातौँ | NepType",
     "heading": "How to type औँ in Nepali: गरौँ, जाऔँ, हौँ and सातौँ with Roman letters",
-    "description": "Type garau for गरौँ, jaun for जाऔँ and sataun for सातौँ. If garaun comes out as गराउन, drop the n or pick गरौँ from the suggestions. Tested Roman spellings for औँ endings.",
+    "description": "Type aba garaun for अब गरौँ, basaun for बसौँ, jaun for जाऔँ and sataun for सातौँ. If garaun alone comes out as गराउन, pick गरौँ from the suggestions. Tested Roman spellings.",
     "sections": [
       [
-        "Leave out the n: garau gives गरौँ",
-        "To write गरौँ (let us do), type garau. The pad adds the chandrabindu, so the n is not needed. khelau gives खेलौँ and bhetau gives भेटौँ in the same way. For जाऔँ (let us go), type jaun. With an n, garaun can come out as गराउन, which means to have something done.",
+        "Type garaun with aba or hami for गरौँ",
+        "To write गरौँ (let us do), type garaun at the end of a sentence that has aba (now) or hami (we): aba kotha saphaa garaun. gives अब कोठा सफा गरौँ। Typed alone, garaun gives गराउन, which means to have something done. garau, without the n, gives गरौँ either way. For जाऔँ (let us go), type jaun.",
         {
           "examples": [
             [
-              "aba suru garau.",
-              "अब सुरु गरौँ।"
+              "aba kotha saphaa garaun.",
+              "अब कोठा सफा गरौँ।"
             ],
             [
-              "sabai jana milera khelau.",
-              "सबै जना मिलेर खेलौँ।"
+              "aba euta kathaa sunaun.",
+              "अब एउटा कथा सुनौँ।"
             ],
             [
-              "bholi bhetau.",
-              "भोलि भेटौँ।"
+              "hami jhyaal chheu basaun.",
+              "हामी झ्याल छेउ बसौँ।"
             ],
             [
               "aba ghar jaun.",
@@ -530,24 +763,54 @@
         }
       ],
       [
-        "When बसाउ or पढाउ comes out",
-        "For some verbs the au spelling can give another form first. basau can come out as बसाउ, padhau as पढाउ, lekhau as लेखाउ, bolau as बोलाउ and dekhau as देखाउ. Click the word and choose बसौँ, पढौँ, लेखौँ, बोलौँ or देखौँ from the suggestions. If you do want गराउन, type garaaun with a double a.",
+        "बसौँ, पढौँ and other let-us verbs",
+        "basaun gives बसौँ, khelaun gives खेलौँ, lekhaun gives लेखौँ and kinaun gives किनौँ, even as single words. padhaun, sunaun and bolaun give पढाउन, सुनाउन and बोलाउन when typed alone, and पढौँ, सुनौँ and बोलौँ at the end of a sentence with aba or hami. All three औँ forms are also in the suggestions: click the word and choose one. Pick देखौँ (let us see) the same way, since aba dekhaun. gives देखाऔँ (let us show). Keep the n in basaun, because basau can come out as बसाउ. For भेटौँ (let us meet), type bhetau: bholi bhetaun. gives भोलि भेटाउन।",
         {
           "examples": [
             [
-              "garaaun",
-              "गराउन"
+              "aba paath padhaun.",
+              "अब पाठ पढौँ।"
             ],
             [
-              "ghadi marmat garaaun kati laagchha?",
-              "घडी मर्मत गराउन कति लाग्छ?"
+              "aba bistaarai bolaun.",
+              "अब बिस्तारै बोलौँ।"
+            ],
+            [
+              "bholi bhetau.",
+              "भोलि भेटौँ।"
             ]
           ],
           "links": [
             [
               "How to choose a suggestion",
               "/typing-guide/"
+            ]
+          ]
+        }
+      ],
+      [
+        "गराउन before पर्छ, and बनाऔँ",
+        "If you do want गराउन, type garaun before parchha, or garaaun with a double a anywhere. padhaun before sakchhu gives पढाउन. Verbs such as बनाउनु (to make) and मनाउनु (to celebrate) keep their आ, so let us make is बनाऔँ. Type banaun or manaun at the end of a sentence with aba.",
+        {
+          "examples": [
+            [
+              "ghadi marmat garaun parchha.",
+              "घडी मर्मत गराउन पर्छ।"
             ],
+            [
+              "bahinilai padhaun sakchhu.",
+              "बहिनीलाई पढाउन सक्छु।"
+            ],
+            [
+              "aba sel roti banaun.",
+              "अब सेल रोटी बनाऔँ।"
+            ],
+            [
+              "aba tihar manaun.",
+              "अब तिहार मनाऔँ।"
+            ]
+          ],
+          "links": [
             [
               "When to type aa for आ",
               "/articles/nepali-aa-long-vowel-roman-input/"
@@ -579,7 +842,7 @@
       ],
       [
         "हामी takes the mark, तिमी does not",
-        "What we do ends in औँ, and what तिमी does ends in औ with no mark. Type the हामी form with an n: garchhaun gives गर्छौँ, gayaun gives गयौँ, garyaun gives गर्‍यौँ, thiyaun gives थियौँ and chhaun gives छौँ. With हामी in the sentence the result is the same without the n: hami garchhau gives हामी गर्छौँ, and timi garchhau gives तिमी गर्छौ. For हौँ (we are), type hau after hami.",
+        "What we do ends in औँ, and what तिमी does ends in औ with no mark. Type the हामी form with an n: garchhaun gives गर्छौँ, gayaun gives गयौँ, garyaun gives गर्‍यौँ, thiyaun gives थियौँ and chhaun gives छौँ. With हामी in the sentence the result is the same without the n: hami garchhau gives हामी गर्छौँ, and timi garchhau gives तिमी गर्छौ. For हौँ (we are), type haun or hau in a sentence with hami. haun alone gives हान, and हौँ is in its suggestions.",
         {
           "examples": [
             [
@@ -595,8 +858,8 @@
               "हामी भोलि बिहान हिँड्छौँ।"
             ],
             [
-              "hami sathi hau.",
-              "हामी साथी हौँ।"
+              "hami sabai chhimeki haun.",
+              "हामी सबै छिमेकी हौँ।"
             ]
           ],
           "links": [
@@ -656,7 +919,7 @@
       ],
       [
         "औँ or औं",
-        "The suggestions for garaun include both गरौँ and गरौं. The first has chandrabindu, the second has the dot, shirbindu. The grammar and number pages linked here write औँ. If your school or office has its own spelling rule, follow that and use one form throughout. These results are from the typing pad on this website, checked on December 25, 2026. The NepType apps can carry an earlier version of the same word engine, so a word may come out differently there. Read each औँ word before you copy the text.",
+        "The suggestions for garaun include both गरौँ and गरौं. The first has chandrabindu, the second has the dot, shirbindu. The grammar and number pages linked here write औँ. If your school or office has its own spelling rule, follow that and use one form throughout. These results are from the typing pad on this website, checked on December 26, 2026. The NepType apps can carry an earlier version of the same word engine, so garaun can stay गराउन there even with aba or hami. Read each औँ word before you copy the text.",
         {
           "links": [
             [
@@ -671,24 +934,24 @@
   "ne": {
     "title": "औँ कसरी लेख्ने? रोमनबाट गरौँ, जाऔँ, हौँ र सातौँ लेख्ने तरिका | NepType",
     "heading": "औँ कसरी लेख्ने? रोमनबाट गरौँ, जाऔँ, हौँ र सातौँ लेख्ने तरिका",
-    "description": "garau बाट गरौँ, jaun बाट जाऔँ र sataun बाट सातौँ आउँछ। garaun लेख्दा गराउन आए n हटाउनुहोस् वा सुझावबाट गरौँ छान्नुहोस्। औँ हुने शब्दका जाँचिएका रोमन हिज्जे।",
+    "description": "aba garaun बाट अब गरौँ, basaun बाट बसौँ, jaun बाट जाऔँ र sataun बाट सातौँ आउँछ। garaun मात्र लेख्दा गराउन आए सुझावबाट गरौँ छान्नुहोस्। जाँचिएका रोमन हिज्जे।",
     "sections": [
       [
-        "n नलेख्नुहोस्: garau बाट गरौँ आउँछ",
-        "गरौँ लेख्न garau टाइप गर्नुहोस्। चन्द्रबिन्दु प्याडले आफैँ राख्छ, त्यसैले n चाहिँदैन। यसरी नै khelau बाट खेलौँ र bhetau बाट भेटौँ आउँछ। जाऔँ का लागि भने jaun लेख्नुहोस्। n थपेर garaun लेख्दा गराउन आउन सक्छ। गराउनु भनेको अरूलाई गर्न लगाउनु हो।",
+        "aba वा hami सँग garaun लेख्दा गरौँ आउँछ",
+        "गरौँ लेख्न aba वा hami भएको वाक्यको अन्त्यमा garaun लेख्नुहोस्। aba kotha saphaa garaun. बाट अब कोठा सफा गरौँ। आउँछ। garaun एक्लै लेख्दा भने गराउन आउँछ। गराउनु भनेको अरूलाई गर्न लगाउनु हो। n नराखी garau लेख्दा दुवै ठाउँमा गरौँ नै आउँछ। जाऔँ का लागि jaun लेख्नुहोस्।",
         {
           "examples": [
             [
-              "aba suru garau.",
-              "अब सुरु गरौँ।"
+              "aba kotha saphaa garaun.",
+              "अब कोठा सफा गरौँ।"
             ],
             [
-              "sabai jana milera khelau.",
-              "सबै जना मिलेर खेलौँ।"
+              "aba euta kathaa sunaun.",
+              "अब एउटा कथा सुनौँ।"
             ],
             [
-              "bholi bhetau.",
-              "भोलि भेटौँ।"
+              "hami jhyaal chheu basaun.",
+              "हामी झ्याल छेउ बसौँ।"
             ],
             [
               "aba ghar jaun.",
@@ -708,24 +971,54 @@
         }
       ],
       [
-        "बसाउ वा पढाउ आयो भने",
-        "केही क्रियामा au लेख्दा पहिले अर्कै रूप आउन सक्छ। basau बाट बसाउ आउन सक्छ। padhau, lekhau, bolau र dekhau बाट पनि पढाउ, लेखाउ, बोलाउ र देखाउ आउन सक्छन्। शब्दमा थिचेर सुझावबाट बसौँ, पढौँ, लेखौँ, बोलौँ वा देखौँ छान्नुहोस्। गराउन नै चाहिए a दोहोर्‍याएर garaaun लेख्नुहोस्।",
+        "बसौँ, पढौँ र यस्तै अरू क्रिया",
+        "basaun बाट बसौँ, khelaun बाट खेलौँ, lekhaun बाट लेखौँ र kinaun बाट किनौँ एक्लै लेख्दा पनि आउँछ। padhaun, sunaun र bolaun एक्लै लेख्दा भने पढाउन, सुनाउन र बोलाउन आउँछ। aba वा hami भएको वाक्यको अन्त्यमा यिनै हिज्जेबाट पढौँ, सुनौँ र बोलौँ आउँछ। शब्दमा थिचेर सुझावबाट छान्न पनि सकिन्छ। देखौँ चाहिँ सुझावबाटै छान्नुपर्छ, aba dekhaun. लेख्दा देखाऔँ आउँछ। basau लेख्दा बसाउ आउन सक्छ, त्यसैले n नछुटाउनुहोस्। भेटौँ का लागि भने bhetau लेख्नुहोस्, bholi bhetaun. बाट भोलि भेटाउन। आउँछ।",
         {
           "examples": [
             [
-              "garaaun",
-              "गराउन"
+              "aba paath padhaun.",
+              "अब पाठ पढौँ।"
             ],
             [
-              "ghadi marmat garaaun kati laagchha?",
-              "घडी मर्मत गराउन कति लाग्छ?"
+              "aba bistaarai bolaun.",
+              "अब बिस्तारै बोलौँ।"
+            ],
+            [
+              "bholi bhetau.",
+              "भोलि भेटौँ।"
             ]
           ],
           "links": [
             [
               "सुझाव कसरी छान्ने",
               "/typing-guide/"
+            ]
+          ]
+        }
+      ],
+      [
+        "पर्छ अघि गराउन, र बनाऔँ",
+        "गराउन नै चाहिए parchha अघि garaun लेख्नुहोस्, वा जहाँ पनि a दोहोर्‍याएर garaaun लेख्नुहोस्। sakchhu अघि padhaun लेख्दा पढाउन आउँछ। बनाउनु र मनाउनु जस्ता क्रियामा आ हट्दैन, त्यसैले बनाऔँ र मनाऔँ लेखिन्छ। aba भएको वाक्यको अन्त्यमा banaun वा manaun लेख्नुहोस्।",
+        {
+          "examples": [
+            [
+              "ghadi marmat garaun parchha.",
+              "घडी मर्मत गराउन पर्छ।"
             ],
+            [
+              "bahinilai padhaun sakchhu.",
+              "बहिनीलाई पढाउन सक्छु।"
+            ],
+            [
+              "aba sel roti banaun.",
+              "अब सेल रोटी बनाऔँ।"
+            ],
+            [
+              "aba tihar manaun.",
+              "अब तिहार मनाऔँ।"
+            ]
+          ],
+          "links": [
             [
               "आ का लागि aa कहिले लेख्ने",
               "/articles/nepali-aa-long-vowel-roman-input/"
@@ -757,7 +1050,7 @@
       ],
       [
         "हामी सँग औँ, तिमी सँग औ",
-        "हामीले गर्ने काममा औँ आउँछ, तिमीले गर्ने काममा चन्द्रबिन्दु नभएको औ। हामी को रूप n सहित लेख्नुहोस्: garchhaun बाट गर्छौँ, gayaun बाट गयौँ, garyaun बाट गर्‍यौँ, thiyaun बाट थियौँ र chhaun बाट छौँ। वाक्यमा हामी भए n छुट्दा पनि मिल्छ: hami garchhau बाट हामी गर्छौँ आउँछ, timi garchhau बाट तिमी गर्छौ। हौँ लेख्न hami पछि hau लेख्नुहोस्।",
+        "हामीले गर्ने काममा औँ आउँछ, तिमीले गर्ने काममा चन्द्रबिन्दु नभएको औ। हामी को रूप n सहित लेख्नुहोस्: garchhaun बाट गर्छौँ, gayaun बाट गयौँ, garyaun बाट गर्‍यौँ, thiyaun बाट थियौँ र chhaun बाट छौँ। वाक्यमा हामी भए n छुट्दा पनि मिल्छ: hami garchhau बाट हामी गर्छौँ आउँछ, timi garchhau बाट तिमी गर्छौ। हौँ लेख्न hami भएको वाक्यमा haun वा hau लेख्नुहोस्। haun एक्लै लेख्दा हान आउँछ, हौँ सुझावमा हुन्छ।",
         {
           "examples": [
             [
@@ -773,8 +1066,8 @@
               "हामी भोलि बिहान हिँड्छौँ।"
             ],
             [
-              "hami sathi hau.",
-              "हामी साथी हौँ।"
+              "hami sabai chhimeki haun.",
+              "हामी सबै छिमेकी हौँ।"
             ]
           ],
           "links": [
@@ -834,7 +1127,7 @@
       ],
       [
         "औँ कि औं?",
-        "garaun का सुझावमा गरौँ र गरौं दुवै हुन्छन्। पहिलोमा चन्द्रबिन्दु छ, दोस्रोमा शिरबिन्दु। यहाँ लिङ्क गरिएका व्याकरण र सङ्ख्याका पृष्ठले औँ लेखेका छन्। विद्यालय वा कार्यालयको आफ्नै हिज्जे नियम भए त्यही मान्नुहोस् र पूरै लेखमा एउटै रूप राख्नुहोस्। यी नतिजा यसै वेबसाइटको टाइपिङ प्याडका हुन्, २०२६ डिसेम्बर २५ मा जाँचिएका। NepType का एपमा यही शब्द इन्जिनको पुरानो संस्करण हुन सक्छ, त्यसैले त्यहाँ कुनै शब्द फरक आउन सक्छ। कपी गर्नुअघि औँ भएका शब्द एक पटक पढ्नुहोस्।",
+        "garaun का सुझावमा गरौँ र गरौं दुवै हुन्छन्। पहिलोमा चन्द्रबिन्दु छ, दोस्रोमा शिरबिन्दु। यहाँ लिङ्क गरिएका व्याकरण र सङ्ख्याका पृष्ठले औँ लेखेका छन्। विद्यालय वा कार्यालयको आफ्नै हिज्जे नियम भए त्यही मान्नुहोस् र पूरै लेखमा एउटै रूप राख्नुहोस्। यी नतिजा यसै वेबसाइटको टाइपिङ प्याडका हुन्, २०२६ डिसेम्बर २६ मा जाँचिएका। NepType का एपमा यही शब्द इन्जिनको पुरानो संस्करण हुन सक्छ, त्यसैले त्यहाँ aba वा hami भए पनि garaun बाट गराउन नै आउन सक्छ। कपी गर्नुअघि औँ भएका शब्द एक पटक पढ्नुहोस्।",
         {
           "links": [
             [
@@ -848,11 +1141,12 @@
   },
   "editorialReview": {
     "skill": "humanizer",
-    "reviewedOn": "2026-12-25",
+    "reviewedOn": "2026-12-26",
     "languages": [
       "en",
       "ne"
     ],
-    "pass": "Humanizer pass on 2026-12-25 over the first draft of both languages. English: cut 'It's important to note that', 'Simply' and 'Remember to'; replaced two guesses about the engine ('Many verbs have two readings, and the pad can write the other one', 'pachaun is read as another word') with the results seen; rewrote the vague 'also helps' as the actual result; rewrote 'take उँ, not औँ' as a plain statement of the cited rule. Nepali: cut 'ध्यान दिनुपर्ने कुरा के छ भने', 'सजिलै' and 'याद राख्नुहोस्'; replaced 'प्याडले अर्कै शब्द ठान्छ' and the 'दुई रूप' guess with results; rewrote 'औँ होइन, उँ लाग्छ'. The aaun and pachaun results were added in this pass and checked. Other examples, outputs, links and dates are unchanged. AI editorial pass, not human or expert review."
-  }
+    "pass": "Humanizer pass on 2026-12-25 over the first draft of both languages. English: cut 'It's important to note that', 'Simply' and 'Remember to'; replaced two guesses about the engine ('Many verbs have two readings, and the pad can write the other one', 'pachaun is read as another word') with the results seen; rewrote the vague 'also helps' as the actual result; rewrote 'take उँ, not औँ' as a plain statement of the cited rule. Nepali: cut 'ध्यान दिनुपर्ने कुरा के छ भने', 'सजिलै' and 'याद राख्नुहोस्'; replaced 'प्याडले अर्कै शब्द ठान्छ' and the 'दुई रूप' guess with results; rewrote 'औँ होइन, उँ लाग्छ'. The aaun and pachaun results were added in this pass and checked. Other examples, outputs, links and dates are unchanged. AI editorial pass, not human or expert review. Revision pass on 2026-12-26 over the new first three sections and the edited lines. English: cut 'It's important to note that', 'simply' and 'still'; rewrote 'is not बनौँ but बनाऔँ' as a plain statement; merged two sentences that repeated the suggestion step. Nepali: cut 'सजिलै' and 'याद राख्नुहोस्'; rewrote 'बनौँ होइन, बनाऔँ', the first heading and the opening of the गराउन section, which followed English word order. Examples, outputs, links and dates match the draft. AI editorial pass, not human or expert review."
+  },
+  "modified": "2026-12-26"
 }
