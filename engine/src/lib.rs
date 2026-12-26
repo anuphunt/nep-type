@@ -10,6 +10,7 @@ pub mod swipe;
 pub mod translit;
 pub mod verb_forms;
 pub mod voice;
+pub mod voice_words;
 mod ffi;
 #[cfg(any(feature = "external-pack", feature = "external-model", all(feature = "checkout-pack", unix)))]
 mod mapped;
