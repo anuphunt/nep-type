@@ -3,6 +3,7 @@
 //! Add a new test file here and list it below. Only tests that need a process to themselves stay
 //! directly under tests/: the ones that load the dictionary, and fallback.rs, which has a time limit.
 mod accept_completion;
+mod aun_sentences;
 mod common_words;
 mod completions;
 mod composer_space;
