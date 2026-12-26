@@ -1,0 +1,86 @@
+{
+ "about": "The texts of the voice typing practice screen and settings entry, by language. A platform uses them as they are, with the placeholders filled in. No app has a Nepali interface yet, so Nepali has only the Beta label, which is shown in both languages. shared/voice/check.py compares a platform's texts with these.",
+ "placeholders": {
+  "device": "phone, tablet, iPad, Mac, PC or computer",
+  "press": "Tap, Click or Press",
+  "trigger": "how voice typing is started on that platform",
+  "settings": "the name of the system's settings",
+  "mic_app": "the name the system lists for the microphone",
+  "mic_path": "where the microphone switch is",
+  "keyboard": "the name of NepType's keyboard in the system's list"
+ },
+ "only": {
+  "use_title_pad": [
+   "linux"
+  ],
+  "quiet_tip_phone": [
+   "ios",
+   "android"
+  ],
+  "quiet_tip_computer": [
+   "mac",
+   "windows",
+   "linux"
+  ],
+  "mic_off_text_windows": [
+   "windows"
+  ]
+ },
+ "texts": {
+  "en": {
+   "title": "Try voice typing",
+   "beta": "Beta",
+   "instruction": "{press} the microphone and speak.",
+   "say_this": "Say this",
+   "sentence": "म आज office जान्छु",
+   "start": "{press} to speak",
+   "start_label": "Start voice typing",
+   "stop_label": "Stop voice typing",
+   "text_box": "Your words appear here",
+   "getting_ready": "Getting ready…",
+   "listening": "Listening. {press} to stop.",
+   "writing": "Writing your words…",
+   "privacy": "Your voice never leaves your {device}",
+   "not_now": "Not now",
+   "next": "Next",
+   "done": "Done",
+   "success_title": "It works",
+   "success_text": "You just typed with your voice.",
+   "try_again": "Try again",
+   "use_title": "Use it in any app",
+   "use_title_pad": "Use it in the typing pad",
+   "use_text": "{trigger}",
+   "quiet_title": "We didn’t hear anything",
+   "quiet_tip_phone": "Hold the {device} a little closer and speak normally.",
+   "quiet_tip_computer": "Move a little closer to the microphone and speak normally.",
+   "quiet_again": "{press} to try again",
+   "mic_off_title": "Microphone is off",
+   "mic_off_text": "To use voice typing, turn on Microphone for {mic_app} in {mic_path}.",
+   "mic_off_text_windows": "To use voice typing, turn on “Let desktop apps access your microphone” in {settings}.",
+   "open_settings": "Open {settings}",
+   "unavailable_title": "Voice typing isn’t available right now",
+   "unavailable_text": "You can go on. Typing works as usual.",
+   "failed_title": "That didn’t work",
+   "no_mic_title": "No microphone found",
+   "no_mic_tip": "Connect a microphone, then try again.",
+   "mic_lost_title": "The microphone was disconnected",
+   "mic_lost_tip": "Connect it again, then try again.",
+   "mic_busy_title": "Another app is using the microphone",
+   "mic_busy_tip": "Close that app, then try again.",
+   "no_sound_title": "The sound system can’t be reached",
+   "no_sound_tip": "Check your {device}’s sound settings, then try again.",
+   "low_memory_title": "Not enough free memory",
+   "low_memory_tip": "Close some apps, then try again.",
+   "secure_title": "Another app is keeping the keyboard private",
+   "secure_tip": "Leave the password field or close that app, then try again.",
+   "keyboard_title": "Your {device} didn’t switch to {keyboard}",
+   "keyboard_tip": "Choose it in the input menu, then try again.",
+   "settings_title": "Voice typing",
+   "settings_text": "{trigger}",
+   "settings_practice": "Practice voice typing"
+  },
+  "ne": {
+   "beta": "बिटा"
+  }
+ }
+}

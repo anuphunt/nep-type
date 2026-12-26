@@ -68,6 +68,7 @@ class KeyboardLogicTest {
         assertTrue(NepTypeInputMethodService.requiresLiteralInput(InputType.TYPE_NULL))
         assertTrue(NepTypeInputMethodService.requiresLiteralInput(InputType.TYPE_CLASS_NUMBER))
         assertTrue(NepTypeInputMethodService.requiresLiteralInput(InputType.TYPE_CLASS_PHONE))
+        assertTrue(NepTypeInputMethodService.requiresLiteralInput(InputType.TYPE_CLASS_DATETIME))
     }
 
     @Test

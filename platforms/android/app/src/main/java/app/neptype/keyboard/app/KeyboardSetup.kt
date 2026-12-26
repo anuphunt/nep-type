@@ -23,12 +23,6 @@ class KeyboardSetup(private val context: Context, private val now: () -> Long = 
     fun markOn() { if (state == State.NOT_ON) prefs.edit().putString(STATE, State.ON.raw).apply() }
     fun markDone() { prefs.edit().putString(STATE, State.DONE.raw).apply() }
 
-    /**
-     * Closing the guide unfinished means not now: the guide does not reopen by itself,
-     * but the pad keeps its setup button until setup is done.
-     */
-    val wasClosed: Boolean get() = prefs.getBoolean(CLOSED, false)
-    fun markClosed() { prefs.edit().putBoolean(CLOSED, true).apply() }
     val showsBanner: Boolean get() = state != State.DONE
 
     /** NepType is turned on in the system keyboard list. */
@@ -79,7 +73,6 @@ class KeyboardSetup(private val context: Context, private val now: () -> Long = 
     companion object {
         const val MAXIMUM_PROMPTS = 3
         private const val STATE = "neptype.keyboardSetup.state"
-        private const val CLOSED = "neptype.keyboardSetup.closed"
         private const val COPIES = "neptype.keyboardSetup.copies"
         private const val PROMPTS = "neptype.keyboardSetup.copyPrompts"
         private const val PROMPT_DAY = "neptype.keyboardSetup.copyPromptDay"

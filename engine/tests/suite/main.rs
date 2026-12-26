@@ -3,6 +3,7 @@
 //! Add a new test file here and list it below. Only tests that need a process to themselves stay
 //! directly under tests/: the ones that load the dictionary, and fallback.rs, which has a time limit.
 mod accept_completion;
+mod aun_sentences;
 mod common_words;
 mod completions;
 mod composer_space;
@@ -14,6 +15,7 @@ mod full_stop;
 mod future_verbs;
 mod gayera;
 mod inner_capitals;
+mod learned_choices;
 mod mixed_choice;
 mod mixed_english;
 mod mixed_names;
@@ -29,6 +31,7 @@ mod vehicle_spelling;
 mod verb_agreement;
 mod verb_choices;
 mod verb_or_english;
+mod voice_text;
 mod vowel_glides;
 mod we_you_verbs;
 mod went_and_earnings;

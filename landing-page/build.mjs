@@ -8,7 +8,7 @@ import {gzipSync} from 'node:zlib';
 import {build as bundle} from 'esbuild';
 import {homeTitle, homeDescriptions, labels, nepaliCopy, pages, repository} from './page-content.mjs';
 import {siteConfig} from './site-config.mjs';
-import {cdnSettings, engineConfig, engineFiles, pruneEngine, uploadEngine} from './engine-cdn.mjs';
+import {cdnSettings, engineConfig, engineFiles, pruneExceptLive, uploadEngine} from './engine-cdn.mjs';
 import {windowsDownload, windowsPage} from './windows-release.mjs';
 import {windowsAppcast, windowsAppcastPath} from './windows-appcast.mjs';
 import {downloadPage, releaseFacts, renderDownloadPage, renderHomeDownloads} from './download-page.mjs';
@@ -229,7 +229,7 @@ if (cdn) {
   // Also keep the engine that engine/data/runtime-source.json pins: clean checkouts and Windows CI
   // download it to recover the native dictionary pack.
   const pinned = JSON.parse(await readFile(path.join(root, '../engine/data/runtime-source.json'), 'utf8')).url.match(/\/engine\/[0-9a-f]{64}(?=\/)/)?.[0];
-  if (production) await pruneEngine({settings:cdn, currentAssetPath:assetPath, keepAssetPaths:pinned ? [pinned] : []});
+  if (production) await pruneExceptLive({origin, settings:cdn, currentAssetPath:assetPath, keepAssetPaths:pinned ? [pinned] : []});
 }
 else {
   await writeFile(path.join(output, assetPath, engineFiles.wasm.name), wasm);

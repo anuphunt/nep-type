@@ -3,6 +3,7 @@
 #include "engine_pack.hpp"
 #include <cstdio>
 #include <filesystem>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -29,7 +30,7 @@ class Engine {
     void* handle_ = nullptr;
     static void validate(const std::string& value) {
         if (value.find('\0') != std::string::npos)
-            throw std::runtime_error("Embedded NUL is not supported by ABI 2");
+            throw std::runtime_error("Embedded NUL is not supported by the engine ABI");
     }
 #define NEPTYPE_FUNCTION(name) decltype(&neptype_##name) name##_ = nullptr;
     NEPTYPE_FUNCTION(dictionary_id)
@@ -45,6 +46,9 @@ class Engine {
     NEPTYPE_FUNCTION(engine_set_nepali_digits)
     NEPTYPE_FUNCTION(engine_query)
     NEPTYPE_FUNCTION(string_destroy)
+    NEPTYPE_FUNCTION(learned_pick)
+    NEPTYPE_FUNCTION(learned_import)
+    NEPTYPE_FUNCTION(learned_preferences)
     NEPTYPE_FUNCTION(result_output)
     NEPTYPE_FUNCTION(result_token)
     NEPTYPE_FUNCTION(result_token_start)
@@ -71,6 +75,12 @@ class Engine {
         if (library_) dlclose(library_);
 #endif
         library_ = nullptr;
+    }
+    std::optional<std::string> taken(char* text) {
+        if (!text) return std::nullopt;
+        std::string value(text);
+        string_destroy_(text);
+        return value;
     }
     Document read(void* result) {
         if (!result) throw std::runtime_error("Shared engine rejected request");
@@ -113,6 +123,9 @@ public:
             NEPTYPE_BIND(engine_set_nepali_digits)
             NEPTYPE_BIND(engine_query)
             NEPTYPE_BIND(string_destroy)
+            NEPTYPE_BIND(learned_pick)
+            NEPTYPE_BIND(learned_import)
+            NEPTYPE_BIND(learned_preferences)
             NEPTYPE_BIND(result_output)
             NEPTYPE_BIND(result_token)
             NEPTYPE_BIND(result_token_start)
@@ -121,7 +134,7 @@ public:
             NEPTYPE_BIND(result_candidate)
             NEPTYPE_BIND(result_destroy)
 #undef NEPTYPE_BIND
-            if (engine_abi_version_() != 2) throw std::runtime_error("Unsupported shared engine ABI");
+            if (engine_abi_version_() < 3) throw std::runtime_error("Unsupported shared engine ABI");
 #ifdef _WIN32
             load_engine_pack(library_, library);
 #endif
@@ -155,6 +168,26 @@ public:
         validate(json);
         if (!engine_set_preferences_(handle_, json.c_str()) && !engine_set_preferences_(handle_, "{}"))
             throw std::runtime_error("Spelling preferences are unavailable");
+    }
+    /* Learned word choices: the engine's rule on the table text a frontend stores. Each
+       returns the text to store, or nothing for a table saved by a newer NepType, which
+       must then be left as it is. mode is the typing mode the word was offered in; now is
+       Unix seconds. */
+    std::optional<std::string> learned_pick(const std::string& table, const std::string& roman,
+                                            const std::string& value, int32_t mode, bool picked, int64_t now) {
+        validate(table); validate(roman); validate(value);
+        return taken(learned_pick_(table.c_str(), roman.c_str(), value.c_str(), mode, picked ? 1 : 0, now));
+    }
+    /* saved and pending are JSON objects of Roman spelling to word from an earlier version. */
+    std::optional<std::string> learned_import(const std::string& table, const std::string& saved,
+                                              const std::string& pending, int64_t now) {
+        validate(table); validate(saved); validate(pending);
+        return taken(learned_import_(table.c_str(), saved.c_str(), pending.c_str(), now));
+    }
+    /* The word that comes first for each spelling, as set_preferences takes it. */
+    std::optional<std::string> learned_preferences(const std::string& table) {
+        validate(table);
+        return taken(learned_preferences_(table.c_str()));
     }
     ~Engine() { unload(); }
     Engine(const Engine&) = delete;

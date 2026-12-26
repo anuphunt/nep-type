@@ -327,7 +327,7 @@
         "source": "ta kaha xas?",
         "mode": 0
       },
-      "expectedText": "त कहाँ छस्?"
+      "expectedText": "तँ कहाँ छस्?"
     },
     {
       "request": {
@@ -496,7 +496,7 @@
       ],
       [
         "xa, xaina and the other forms of छ",
-        "xa in Nepali script is छ, the word for \"is\". The form changes with the subject, and chat spelling keeps the x in each one: xu gives छु (म), xau gives छौ (तिमी), xa gives छ (ऊ, यो), xan gives छन् (उनीहरू), xin gives छिन् (उनी, for a woman) and xas gives छस् (त). For \"is not\", type xaina for छैन, xainau for छैनौ and xainan for छैनन्. ma ghar ma xu. gives म घर मा छु। and uniharu bajar ma xan. gives उनीहरू बजार मा छन्।. After हामी the pad writes छौँ with the chandrabindu: hami school ma xau. gives हामी school मा छौँ। in Nepali + EN and हामी स्कुल मा छौँ। in All Nepali. Typed on its own, xau gives छौ, the form used with तिमी. If you need छौँ somewhere else, pick it from the suggestions for xau.",
+        "xa in Nepali script is छ, the word for \"is\". The form changes with the subject, and chat spelling keeps the x in each one: xu gives छु (म), xau gives छौ (तिमी), xa gives छ (ऊ, यो), xan gives छन् (उनीहरू), xin gives छिन् (उनी, for a woman) and xas gives छस् (तँ). For \"is not\", type xaina for छैन, xainau for छैनौ and xainan for छैनन्. ma ghar ma xu. gives म घर मा छु। and uniharu bajar ma xan. gives उनीहरू बजार मा छन्।. After हामी the pad writes छौँ with the chandrabindu: hami school ma xau. gives हामी school मा छौँ। in Nepali + EN and हामी स्कुल मा छौँ। in All Nepali. Typed on its own, xau gives छौ, the form used with तिमी. If you need छौँ somewhere else, pick it from the suggestions for xau.",
         {
           "examples": [
             [
@@ -513,7 +513,7 @@
             ],
             [
               "ta kaha xas?",
-              "त कहाँ छस्?"
+              "तँ कहाँ छस्?"
             ],
             [
               "hami school ma xau.",
@@ -705,7 +705,7 @@
       ],
       [
         "xa, xaina र छ का अरू रूप",
-        "नेपाली लिपिमा xa भनेको छ हो। वाक्यको कर्ताअनुसार छ को रूप फेरिन्छ, र च्याट हिज्जेमा हरेक रूपमा x नै रहन्छ: xu ले छु (म), xau ले छौ (तिमी), xa ले छ (ऊ, यो), xan ले छन् (उनीहरू), xin ले छिन् (उनी, महिलाका लागि) र xas ले छस् (त) दिन्छ। नभएको जनाउन xaina ले छैन, xainau ले छैनौ र xainan ले छैनन् दिन्छ। ma ghar ma xu. ले म घर मा छु। र uniharu bajar ma xan. ले उनीहरू बजार मा छन्। दिन्छ। हामीपछि प्याडले चन्द्रबिन्दुसहितको छौँ लेख्छ: hami school ma xau. ले Nepali + EN मा हामी school मा छौँ। र All Nepali मा हामी स्कुल मा छौँ। दिन्छ। xau मात्र लेख्दा तिमीसँग मिल्ने छौ आउँछ। अरू ठाउँमा छौँ चाहियो भने xau का सुझावबाट छान्नुहोस्।",
+        "नेपाली लिपिमा xa भनेको छ हो। वाक्यको कर्ताअनुसार छ को रूप फेरिन्छ, र च्याट हिज्जेमा हरेक रूपमा x नै रहन्छ: xu ले छु (म), xau ले छौ (तिमी), xa ले छ (ऊ, यो), xan ले छन् (उनीहरू), xin ले छिन् (उनी, महिलाका लागि) र xas ले छस् (तँ) दिन्छ। नभएको जनाउन xaina ले छैन, xainau ले छैनौ र xainan ले छैनन् दिन्छ। ma ghar ma xu. ले म घर मा छु। र uniharu bajar ma xan. ले उनीहरू बजार मा छन्। दिन्छ। हामीपछि प्याडले चन्द्रबिन्दुसहितको छौँ लेख्छ: hami school ma xau. ले Nepali + EN मा हामी school मा छौँ। र All Nepali मा हामी स्कुल मा छौँ। दिन्छ। xau मात्र लेख्दा तिमीसँग मिल्ने छौ आउँछ। अरू ठाउँमा छौँ चाहियो भने xau का सुझावबाट छान्नुहोस्।",
         {
           "examples": [
             [
@@ -722,7 +722,7 @@
             ],
             [
               "ta kaha xas?",
-              "त कहाँ छस्?"
+              "तँ कहाँ छस्?"
             ],
             [
               "hami school ma xau.",

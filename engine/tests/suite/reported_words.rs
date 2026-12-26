@@ -503,3 +503,149 @@ fn a_nasal_left_out_is_restored_from_the_stem() {
     // After -इ, दिन is the verb दिनु and takes no nasal.
     first(&[("pathaidina", "पठाइदिन"), ("dekhaidina", "देखाइदिन"), ("lyaidina", "ल्याइदिन"), ("bandina", "बन्दिन")]);
 }
+
+#[test]
+fn dya_typed_with_an_h() {
+    // The pattern behind issue 328: द्य is often typed dhy, in far more words than उद्योग.
+    first(&[
+        ("vidhyalay", "विद्यालय"),
+        ("bidhyalay", "विद्यालय"),
+        ("mahavidhyalay", "महाविद्यालय"),
+        ("vishwavidhyalay", "विश्वविद्यालय"),
+        ("vidhyarthi", "विद्यार्थी"),
+        ("bidhyarthi", "विद्यार्थी"),
+        ("vidhyarthiharu", "विद्यार्थीहरू"),
+        ("vidhya", "विद्या"),
+        ("khadhya", "खाद्य"),
+        ("yadhyapi", "यद्यपि"),
+        ("udhyam", "उद्यम"),
+        ("udhyami", "उद्यमी"),
+        ("udhyan", "उद्यान"),
+        ("audhyogik", "औद्योगिक"),
+        ("gadhya", "गद्य"),
+        // Words that really have ध्य keep it.
+        ("madhya", "मध्य"),
+        ("dhyan", "ध्यान"),
+        ("adhyaksha", "अध्यक्ष"),
+        ("adhyayan", "अध्ययन"),
+        ("sandhya", "सन्ध्या"),
+        ("badhya", "बाध्य"),
+        ("sadhya", "साध्य"),
+        ("andhyaro", "अँध्यारो"),
+    ]);
+}
+
+#[test]
+fn a_known_word_goes_before_a_spelling_nepali_never_uses() {
+    // Issue 344: bidambana gave बिदम्बना, which is no word. A word the trusted list has goes
+    // first when it differs only in letters Roman typing cannot tell apart (ब/व, द/ड, स/ष).
+    first(&[
+        ("bidambana", "विडम्बना"),
+        ("vidambana", "विडम्बना"),
+        ("abasarbat", "अवसरबाट"),
+        ("adhikaridwara", "अधिकारीद्वारा"),
+        ("apabah", "अपवाह"),
+        ("atiyatharthabad", "अतियथार्थवाद"),
+        ("anustup", "अनुष्टुप"),
+        // Vowel length alone does not overrule a reading.
+        ("aimaiko", "आइमाईको"),
+        // A word that differs in more than that still needs to be far more common.
+        ("hasideu", "हसिदेऊ"),
+        ("slakka", "स्लक्क"),
+    ]);
+}
+
+#[test]
+fn everyday_exclamations() {
+    // Issues 342 and 345, with other exclamations Nepali Wikipedia rarely writes.
+    first(&[
+        ("hait", "हैट"),
+        ("chya", "छ्या"),
+        ("chhya", "छ्या"),
+        ("xya", "छ्या"),
+        ("dhat", "धत्"),
+        ("abui", "आबुई"),
+        ("aabui", "आबुई"),
+        ("ammai", "आम्मै"),
+        ("aiya", "ऐया"),
+        ("achha", "अच्छा"),
+        ("acha", "अच्छा"),
+        ("chhi", "छि"),
+        ("wah", "वाह"),
+        ("syabas", "स्याबास"),
+        ("shyabash", "स्याबास"),
+        ("hya", "ह्या"),
+    ]);
+    // हाइट (height) stays a choice.
+    assert!(core::candidates("hait").iter().any(|c| c == "हाइट"));
+    // Typed with a capital T for ट, in both modes (issue 345 came from All Nepali).
+    for mode in [0, 2] {
+        let session = core::Session { roman: "HaiT".into(), mode, ..Default::default() };
+        let candidates = session.candidates();
+        assert_eq!(candidates[0], "हैट", "{mode}: {candidates:?}");
+        assert!(candidates.iter().any(|c| c == "HaiT"));
+    }
+    // launa is first the verb form (लुगा लाउन); लौन comes right after it.
+    let launa = core::candidates("launa");
+    assert_eq!(&launa[..2], ["लाउन", "लौन"], "{launa:?}");
+}
+
+#[test]
+fn sthiti_typed_with_its_h_moved() {
+    // Issue 352: stithi is a common way to type sthiti. स्तिथि is not a word; स्थिति is.
+    let words = [("stithi", "स्थिति"), ("paristithi", "परिस्थिति"), ("stithima", "स्थितिमा"), ("paristithima", "परिस्थितिमा"), ("stithiko", "स्थितिको"), ("paristithile", "परिस्थितिले")];
+    first(&words);
+    // The spelling as typed stays a choice.
+    assert_eq!(core::candidates("stithi")[1], "स्तिथि");
+    assert_eq!(core::candidates("paristithi")[1], "परिस्तिथि");
+    for mode in [0, 2] {
+        for (typed, wanted) in words {
+            let session = core::Session { roman: typed.into(), mode, ..Default::default() };
+            let candidates = session.candidates();
+            assert_eq!(candidates[0], wanted, "{mode} {typed}: {candidates:?}");
+            assert!(candidates.iter().any(|c| c == typed), "{mode} {typed}: {candidates:?}");
+        }
+        assert_eq!(core::render("deshko stithi kasto cha", mode, &Default::default()).text, "देशको स्थिति कस्तो छ");
+        assert_eq!(core::render("ahileko paristithi kasto cha", mode, &Default::default()).text, "अहिलेको परिस्थिति कस्तो छ");
+    }
+    // The usual spelling is as before.
+    first(&[("sthiti", "स्थिति"), ("paristhiti", "परिस्थिति"), ("sthitima", "स्थितिमा"), ("paristhitima", "परिस्थितिमा"), ("sthitiko", "स्थितिको")]);
+    // तिथि and थिति are words of their own, one moved h apart.
+    first(&[("tithi", "तिथि"), ("thiti", "थिति")]);
+}
+
+#[test]
+fn aushadhi_typed_without_the_h() {
+    // Both औषधि and औषधी occur in Nepali text. Do not confuse either with औषदी.
+    let words = [
+        ("aushadi", "औषधि"), ("ausadi", "औषधि"),
+        ("aushadiko", "औषधिको"), ("ausadiko", "औषधिको"),
+        ("aushadile", "औषधिले"), ("ausadile", "औषधिले"),
+        ("aushadima", "औषधिमा"), ("aushadilai", "औषधिलाई"),
+        ("aushadiharu", "औषधिहरू"),
+    ];
+    first(&words);
+    for mode in [0, 2] {
+        for (typed, wanted) in words {
+            let session = core::Session { roman: typed.into(), mode, ..Default::default() };
+            let candidates = session.candidates();
+            assert_eq!(candidates[0], wanted, "{mode} {typed}: {candidates:?}");
+            assert!(candidates.iter().any(|c| c == typed), "{mode} {typed}: {candidates:?}");
+        }
+        for typed in ["aushadi", "ausadi"] {
+            let candidates = core::Session { roman: typed.into(), mode, ..Default::default() }.candidates();
+            assert!(candidates.iter().any(|c| c == "औषधी"), "{mode} {typed}: {candidates:?}");
+        }
+        assert_eq!(core::render("aushadi khaye", mode, &Default::default()).text, "औषधि खाएँ");
+        assert_eq!(core::render("aushadiko naam ke ho", mode, &Default::default()).text, "औषधिको नाम के हो");
+        assert_eq!(core::render("aushadile kam garyo", mode, &Default::default()).text, "औषधिले काम गर्\u{200d}यो");
+    }
+    // Keep the usual aspirated spellings and the explicitly long vowel unchanged.
+    first(&[
+        ("aushadhi", "औषधि"), ("ausadhi", "औषधि"),
+        ("aushadhiko", "औषधिको"), ("aushadhima", "औषधिमा"),
+        ("aushadhiharu", "औषधिहरू"), ("aushadhee", "औषधी"),
+        ("ausadhee", "औषधी"), ("aushadhiile", "औषधीले"),
+        ("vidya", "विद्या"), ("madya", "मद्य"), ("jodnu", "जोड्नु"),
+    ]);
+}

@@ -5,7 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* ABI 2. All strings are NUL-terminated UTF-8. Inputs must stay valid for
+/* ABI 4: ABI 3 and neptype_engine_voice_text. All strings are NUL-terminated UTF-8. Inputs must stay valid for
  * the duration of the call. Results own their strings until result_destroy.
  * A handle serializes calls; never destroy a handle/result during another call.
  * Dictionaries are embedded in the Rust library, or mapped from files given to
@@ -13,7 +13,7 @@ extern "C" {
  * a supplied legacy path must exist. No adapter may substitute its own data.
  * NULL results indicate invalid input or unsupported mode.
  * Modes: 0 mixed Nepali/English, 1 literal English, 2 All Nepali.
- * No function reads/writes the host editor, clipboard, network, or preferences.
+ * No function reads/writes the host editor, clipboard, network, clock, or preferences.
  */
 uint32_t neptype_engine_abi_version(void);
 bool neptype_engine_set_preferences(void *engine, const char *json);
@@ -36,6 +36,18 @@ void *neptype_engine_continued_candidates(const char *word, const char *spelled,
  * both marks, that one first; token_length: 1 when the mark replaces the space at the end
  * of before, else 0. NULL where it stays an ordinary full stop. */
 void *neptype_engine_full_stop(const char *before, int32_t mode);
+/* What a voice transcript is inserted as between before and after (ABI 4). raw: the text
+ * neptype_voice_session_finish gave. flags: NEPTYPE_VOICE_NEPALI_DIGITS writes digits as
+ * Nepali digits in mode 2; pass the person's setting. Bits 0 and 1 are reserved for rules on
+ * loanwords and number words; unknown bits are ignored.
+ * output: the exact text to insert, spaces included; candidate 0: the same with the
+ * transcript's own words, only when a word was changed (digits do not count).
+ * before and after may have any length and be NULL; bytes that are not UTF-8 are tolerated.
+ * NULL when raw is NULL, blank, not UTF-8 or longer than 65536 bytes. If raw is not blank and
+ * the result is NULL, insert raw itself so that nothing said is lost. */
+#define NEPTYPE_VOICE_NEPALI_DIGITS 4u
+void *neptype_engine_voice_text(void *engine, const char *raw, const char *before,
+                                const char *after, int32_t mode, uint32_t flags);
 /* caret and token ranges use UTF-16, matching UIKit/Win32/Java string offsets.
  * choice may be NULL. UI adapters must reject stale source/generation actions.
  */
@@ -65,6 +77,23 @@ int32_t neptype_engine_load_pack(int32_t fd, int64_t offset, int64_t length);
 char *neptype_engine_load_data(const char *pack_path, const char *model_path);
 /* A composer owns private undo history. Clone before mutating a shared value;
  * destroy with neptype_engine_destroy. Responses contain only the current view. */
+/* Learned word choices (ABI 3). The frontend stores table, UTF-8 text it never reads, on
+ * the device and passes it back; NULL or "" is an empty table. now is Unix seconds from
+ * the caller. Each call returns new text the caller frees with neptype_string_destroy, or
+ * NULL for invalid input or a table saved by a newer version, which must be left as stored.
+ * pick: counts value for the Roman spelling roman and returns the table to store. mode is
+ * the typing mode the word was offered in (0 or 2). picked is 1 when the person chose the
+ * word from the suggestions, 0 when it was the first suggestion and was written without a
+ * pick. Never call it from a secure or literal field.
+ * import: adds spellings saved by earlier versions. saved came first and pending waited
+ * for a second pick; each is a JSON object of Roman spelling to word, or NULL.
+ * preferences: the word that comes first for each spelling, as the JSON object
+ * neptype_engine_set_preferences takes. */
+char *neptype_learned_pick(const char *table, const char *roman, const char *value,
+                           int32_t mode, int32_t picked, int64_t now);
+char *neptype_learned_import(const char *table, const char *saved, const char *pending,
+                             int64_t now);
+char *neptype_learned_preferences(const char *table);
 void *neptype_composer_create(void);
 void *neptype_composer_clone(void *composer);
 char *neptype_composer_query(void *composer, const char *request);

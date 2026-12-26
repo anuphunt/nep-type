@@ -45,7 +45,7 @@ fn result(
 }
 #[no_mangle]
 pub extern "C" fn neptype_engine_abi_version() -> u32 {
-    2
+    4
 }
 #[no_mangle]
 pub unsafe extern "C" fn neptype_engine_create(directory: *const c_char) -> *mut c_void {
@@ -210,6 +210,36 @@ pub unsafe extern "C" fn neptype_engine_document(
         values,
     )
 }
+/// The text next to the caret: at most 16 bytes of it decide the spacing. Any length is fine,
+/// and bytes that are not UTF-8 count as letters.
+unsafe fn beside<'a>(raw: *const c_char, end: bool) -> std::borrow::Cow<'a, str> {
+    if raw.is_null() {
+        return "".into();
+    }
+    let bytes = std::ffi::CStr::from_ptr(raw).to_bytes();
+    let near = bytes.len().min(16);
+    String::from_utf8_lossy(if end { &bytes[bytes.len() - near..] } else { &bytes[..near] })
+}
+#[no_mangle]
+pub unsafe extern "C" fn neptype_engine_voice_text(
+    engine: *mut c_void,
+    raw: *const c_char,
+    before: *const c_char,
+    after: *const c_char,
+    mode: i32,
+    flags: u32,
+) -> *mut c_void {
+    if engine.is_null() || !(0..=2).contains(&mode) {
+        return std::ptr::null_mut();
+    }
+    let Some(said) = input(raw, 65_536) else {
+        return std::ptr::null_mut();
+    };
+    match crate::voice::text(said, &beside(before, true), &beside(after, false), mode as u8, flags) {
+        Some(voiced) => result(voiced.text, String::new(), -1, 0, voiced.original.into_iter().collect()),
+        None => std::ptr::null_mut(),
+    }
+}
 /// Write 0–9 as ०–९ in later documents (`on` is 0 or 1). See `Composer::nepali_digits`.
 #[no_mangle]
 pub unsafe extern "C" fn neptype_engine_set_nepali_digits(raw: *mut c_void, on: i32) -> bool {
@@ -242,6 +272,64 @@ pub unsafe extern "C" fn neptype_engine_set_preferences(
     };
     composer.set_preferences(values);
     true
+}
+/// The stored table of learned word choices; NULL is an empty one.
+unsafe fn learned_table<'a>(raw: *const c_char) -> Option<&'a str> {
+    if raw.is_null() {
+        Some("")
+    } else {
+        input(raw, crate::learning::MAX_TEXT)
+    }
+}
+fn learned_text(value: Result<String, crate::learning::Newer>) -> *mut c_char {
+    value.map(|text| cstring(text).into_raw()).unwrap_or(std::ptr::null_mut())
+}
+/// Counts a word for a Roman spelling and returns the table to store. `mode` is the typing
+/// mode the word was offered in. `picked` is 1 when the
+/// person chose the word and 0 when it was the first suggestion and was written without a pick.
+/// `now` is Unix seconds. NULL for invalid input or a table from a newer version.
+#[no_mangle]
+pub unsafe extern "C" fn neptype_learned_pick(
+    table: *const c_char,
+    roman: *const c_char,
+    value: *const c_char,
+    mode: i32,
+    picked: i32,
+    now: i64,
+) -> *mut c_char {
+    let (Some(table), Some(roman), Some(value), true) = (learned_table(table), input(roman, 256), input(value, 4096), (0..=2).contains(&mode) && (0..=1).contains(&picked)) else {
+        return std::ptr::null_mut();
+    };
+    learned_text(crate::learning::pick(table, roman, value, mode as u8, picked == 1, now))
+}
+/// Adds spellings saved by an earlier version: `saved` came first, `pending` waited for a
+/// second pick. Each is a JSON object of Roman spelling to word, or NULL for none.
+#[no_mangle]
+pub unsafe extern "C" fn neptype_learned_import(
+    table: *const c_char,
+    saved: *const c_char,
+    pending: *const c_char,
+    now: i64,
+) -> *mut c_char {
+    unsafe fn map(raw: *const c_char) -> Option<std::collections::BTreeMap<String, String>> {
+        if raw.is_null() {
+            return Some(Default::default());
+        }
+        serde_json::from_str(input(raw, 524_288)?).ok()
+    }
+    let (Some(table), Some(saved), Some(pending)) = (learned_table(table), map(saved), map(pending)) else {
+        return std::ptr::null_mut();
+    };
+    learned_text(crate::learning::import(table, &saved, &pending, now))
+}
+/// The word that comes first for each spelling, as the JSON object
+/// `neptype_engine_set_preferences` takes.
+#[no_mangle]
+pub unsafe extern "C" fn neptype_learned_preferences(table: *const c_char) -> *mut c_char {
+    let Some(table) = learned_table(table) else {
+        return std::ptr::null_mut();
+    };
+    learned_text(crate::learning::preferences(table).map(|values| serde_json::to_string(&values).unwrap_or_default()))
 }
 #[no_mangle]
 pub unsafe extern "C" fn neptype_result_output(raw: *mut c_void) -> *const c_char {

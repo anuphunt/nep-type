@@ -101,6 +101,58 @@ fn to_do_and_let_them_do() {
     }
 }
 
+/// -aun after a consonant is "let us" of one verb and -ाउन of another (issue 368).
+#[test]
+fn let_us_typed_with_aun() {
+    // A rare "let me" gives way, and stays the second choice.
+    for (typed, first, second) in [
+        ("basaun", "बसौँ", "बसाउँ"),
+        ("khelaun", "खेलौँ", "खेलाउँ"),
+        ("samjhaun", "सम्झौँ", "सम्झाउँ"),
+        ("kataun", "काटौँ", "कटाउँ"),
+        ("chunaun", "चुनौँ", "चुनाउँ"),
+        ("falaun", "फालौँ", "फलाउँ"),
+    ] {
+        assert_eq!(core::candidates(typed)[..2], [first, second], "{typed}");
+        for mode in [0, 2] {
+            assert_eq!(render(typed, mode), first, "{typed} mode {mode}");
+        }
+    }
+    // A common -ाउन word stays first, with "let us" right after it.
+    for (typed, first, second) in [
+        ("garaun", "गराउन", "गरौँ"),
+        ("sunaun", "सुनाउन", "सुनौँ"),
+        ("padhaun", "पढाउन", "पढौँ"),
+        ("uthaun", "उठाउन", "उठौँ"),
+        ("dekhaun", "देखाउन", "देखौँ"),
+        ("bolaun", "बोलाउन", "बोलौँ"),
+        ("chalaun", "चलाउन", "चलौँ"),
+        ("lagaun", "लगाउन", "लागौँ"),
+        ("banaun", "बनाउन", "बनौँ"),
+        ("milaun", "मिलाउन", "मिलौँ"),
+    ] {
+        assert_eq!(core::candidates(typed)[..2], [first, second], "{typed}");
+    }
+    // The forms that made room are still offered.
+    for (typed, form) in [("sunaun", "सुनाउँ"), ("sunaun", "सुनाऔँ"), ("lagaun", "लगाउँ"), ("basaun", "बसाउन"), ("basaun", "बसाऔँ")] {
+        assert!(core::candidates(typed).iter().any(|c| c == form), "{typed} should offer {form}");
+    }
+    // Other words in -aun, and a long aa typed out, are as before.
+    for (typed, first) in [
+        ("gaun", "गाउँ"),
+        ("thaun", "ठाउँ"),
+        ("paun", "पाउन"),
+        ("napaun", "नपाउँ"),
+        ("kaun", "काउँ"),
+        ("garaaun", "गराउन"),
+        ("basaaun", "बसाउँ"),
+        ("sataun", "सातौँ"),
+        ("hajaraun", "हजारौँ"),
+    ] {
+        assert_eq!(core::candidates(typed)[0], first, "{typed}");
+    }
+}
+
 #[test]
 fn the_subject_still_decides() {
     for (typed, expected) in [

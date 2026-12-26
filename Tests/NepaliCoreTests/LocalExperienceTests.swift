@@ -10,12 +10,15 @@ final class LocalExperienceTests: XCTestCase {
         let store = LocalExperience(defaults: defaults, directory: directory)
         var composer = Composer()
         composer.setSource("pani office janchu")
-        store.remember("pani", value: "पानी", candidates: ["पानी"])
-        XCTAssertTrue(store.spellings.isEmpty)
         let offered = composer.engine.candidates(for: "pani")
+        store.remember("pani", value: offered.first!, candidates: offered)
+        XCTAssertTrue(store.spellings.isEmpty)
         let alternative = offered.first { $0 != offered.first && $0 != "pani" }!
         store.remember("pani", value: alternative, candidates: offered)
+        XCTAssertTrue(store.spellings.isEmpty, "one pick is not enough")
+        store.remember("pani", value: alternative, candidates: offered)
         store.remember("email@example.com", value: "private", candidates: ["private"])
+        store.remember("ghar", value: "not offered", candidates: offered)
         XCTAssertEqual(store.spellings, ["pani": alternative])
         composer.setPreferredSpellings(store.spellings)
         XCTAssertEqual(composer.orderedCandidates(composer.engine.candidates(for: "pani"), for: "pani").first, alternative)
@@ -27,10 +30,25 @@ final class LocalExperienceTests: XCTestCase {
         XCTAssertTrue(composer.output.hasPrefix("पनि"))
         XCTAssertTrue(restored.output.hasPrefix(alternative))
         XCTAssertEqual(restored.state.source, composer.state.source)
+        // One stray pick of the engine's word lowers the learned word without erasing it.
         store.remember("pani", value: offered.first!, candidates: offered)
-        XCTAssertTrue(store.spellings.isEmpty)
+        XCTAssertEqual(store.spellings, ["pani": alternative])
+        store.remember("pani", value: offered.first!, candidates: offered)
+        XCTAssertNotEqual(store.spellings["pani"], alternative)
+        store.resetSpellings()
+        XCTAssertTrue(LocalExperience(defaults: defaults, directory: directory).spellings.isEmpty)
         XCTAssertTrue(store.clearDraft())
         XCTAssertNil(store.loadDraft())
+    }
+    func testSpellingsSavedByAnEarlierVersionKeepTheirPlace() {
+        let suite = "neptype.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["pani": "पानी"], forKey: "neptype.experience.v1.spellings")
+        let store = LocalExperience(defaults: defaults, persistent: false)
+        XCTAssertEqual(store.spellings, ["pani": "पानी"])
+        XCTAssertNil(defaults.object(forKey: "neptype.experience.v1.spellings"))
+        XCTAssertEqual(LocalExperience(defaults: defaults, persistent: false).spellings, ["pani": "पानी"])
     }
     func testPreferencesNeverRewriteLiteralOrExplicitChoices() {
         var composer = Composer()

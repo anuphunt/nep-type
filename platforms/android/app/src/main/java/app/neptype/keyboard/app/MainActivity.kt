@@ -641,7 +641,7 @@ class MainActivity : Activity() {
                     choice = if (original) Analytics.Choice.ORIGINAL else Analytics.Choice.SUGGESTION,
                     rank = Analytics.Rank.of(if (original) null else index), changed = !isSelected)
                 composer.choose(value, token)
-                experience.remember(token.text, value, baseChoices + token.text)
+                experience.remember(token.text, value, baseChoices + token.text, composer.state.language)
                 composer.setPreferredSpellings(experience.spellings)
                 scheduleDraftSave()
                 refresh()
