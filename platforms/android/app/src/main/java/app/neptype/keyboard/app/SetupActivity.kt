@@ -187,8 +187,7 @@ class SetupActivity : Activity() {
     }
 
     override fun finish() {
-        // Closing unfinished means not now; the pad stops asking.
-        setup.markClosed()
+        // Closing unfinished means not now; the pad keeps its setup button until setup is done.
         setResult(RESULT_OK)
         super.finish()
     }

@@ -18,6 +18,9 @@ const LEAD_SCORE: u32 = 150;
 const LEAD_MARGIN: u32 = 50;
 /// A score halves in this many seconds (90 days).
 const HALF_LIFE: f64 = 90.0 * 86_400.0;
+/// A pick sooner than this after the last one fades nothing. Scores are whole points, so
+/// rounding down would take a full point for one second.
+const FADE_AFTER: i64 = 86_400;
 /// 1 January 2026. An earlier time is an unset clock (a flat battery, no time sync yet):
 /// nothing fades by it and it is never stored as the time of a pick.
 const CLOCK_FLOOR: i64 = 1_767_225_600;
@@ -50,13 +53,14 @@ impl Spelling {
         (*top >= LEAD_SCORE && *top >= second + LEAD_MARGIN).then_some(word.as_str())
     }
     /// Fades every score to `now` and makes it the time of the last counted pick. Scores
-    /// round down, so a pick 91 days old counts as 49. An unset clock on either side fades nothing.
+    /// round down, so a pick 91 days old counts as 49. Less than a day, or an unset clock on
+    /// either side, fades nothing.
     fn fade(&mut self, now: i64) {
         if now < CLOCK_FLOOR {
             return;
         }
         let elapsed = now.saturating_sub(self.t);
-        if elapsed > 0 && self.t >= CLOCK_FLOOR {
+        if elapsed >= FADE_AFTER && self.t >= CLOCK_FLOOR {
             let factor = 0.5f64.powf(elapsed as f64 / HALF_LIFE);
             for score in self.words.values_mut() {
                 *score = (f64::from(*score) * factor).floor() as u32;

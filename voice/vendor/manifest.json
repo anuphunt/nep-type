@@ -1,0 +1,208 @@
+{
+  "schema": 1,
+  "runtime": {
+    "name": "cactus",
+    "version": "4.2.2",
+    "revision": "d5ad8824d2f5305114f9b2eceb1e7c682b4edfc1",
+    "base_urls": [
+      "https://huggingface.co/Cactus-Compute/cactus/resolve/{revision}/"
+    ],
+    "licence": {
+      "path": "releases/4.2.2/LICENSE",
+      "size": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    "targets": {
+      "aarch64-apple-darwin": {
+        "link": "static",
+        "archive": {
+          "path": "releases/4.2.2/macos-arm64/libcactus.a",
+          "size": 2369552,
+          "sha256": "752bbc33ebe4ddf0028d0aaec20f006800c79f90e96248aa888017823f4870d5"
+        },
+        "header": {
+          "path": "releases/4.2.2/macos-arm64/cactus.h",
+          "size": 1878,
+          "sha256": "79d1afac0ae2945590b55253de71a69c4e8ac79bd4e7d5d53bafd4ece36bab1b"
+        }
+      },
+      "aarch64-apple-ios": {
+        "link": "static",
+        "archive": {
+          "path": "releases/4.2.2/ios-arm64/libcactus.a",
+          "size": 2309184,
+          "sha256": "af29815a0518dfe1ec792dfc99fcadc8dc64eb2ba7d2648648f58b8d5d6324a4"
+        },
+        "header": {
+          "path": "releases/4.2.2/ios-arm64/cactus.h",
+          "size": 1878,
+          "sha256": "79d1afac0ae2945590b55253de71a69c4e8ac79bd4e7d5d53bafd4ece36bab1b"
+        }
+      },
+      "aarch64-apple-ios-sim": {
+        "link": "static",
+        "archive": {
+          "path": "releases/4.2.2/ios-sim-arm64/libcactus.a",
+          "size": 2367840,
+          "sha256": "4c1603c6a692ff7de41a3e62ba28ea0b8ba67f04f79132b53c891f4971606259"
+        },
+        "header": {
+          "path": "releases/4.2.2/ios-sim-arm64/cactus.h",
+          "size": 1878,
+          "sha256": "79d1afac0ae2945590b55253de71a69c4e8ac79bd4e7d5d53bafd4ece36bab1b"
+        }
+      },
+      "aarch64-linux-android": {
+        "link": "static",
+        "archive": {
+          "path": "releases/4.2.2/android-arm64/libcactus.a",
+          "size": 3455054,
+          "sha256": "c46f6455475f7af2c03490ad4f2723f5fe928c90096e1b23aaec4b00493b59ea"
+        },
+        "header": {
+          "path": "releases/4.2.2/android-arm64/cactus.h",
+          "size": 1878,
+          "sha256": "79d1afac0ae2945590b55253de71a69c4e8ac79bd4e7d5d53bafd4ece36bab1b"
+        }
+      },
+      "armv7-linux-androideabi": {
+        "link": "static",
+        "archive": {
+          "path": "releases/4.2.2/android-armv7/libcactus.a",
+          "size": 2839422,
+          "sha256": "6b7b8f83accc93ddf8ab9ae13871259f325bdaf131a01dd1369d540083434be5"
+        },
+        "header": {
+          "path": "releases/4.2.2/android-armv7/cactus.h",
+          "size": 1878,
+          "sha256": "79d1afac0ae2945590b55253de71a69c4e8ac79bd4e7d5d53bafd4ece36bab1b"
+        }
+      },
+      "x86_64-apple-darwin": {
+        "link": "shared",
+        "wheel": {
+          "path": "releases/4.2.2/python/cactus_runtime-4.2.2-py3-none-macosx_11_0_x86_64.whl",
+          "size": 873420,
+          "sha256": "add603876b4ece34ec82ddc03c08d6f3514f927345f7b29347548e2215b7e2ad"
+        },
+        "library": {
+          "member": "cactus/libcactus.dylib",
+          "file": "libcactus.dylib",
+          "size": 1772400,
+          "sha256": "5a32b7d086615397dadbc5b4356282dab2f496431eece2a66db372df892607af"
+        }
+      },
+      "x86_64-pc-windows-msvc": {
+        "link": "shared",
+        "wheel": {
+          "path": "releases/4.2.2/python/cactus_runtime-4.2.2-py3-none-win_amd64.whl",
+          "size": 980129,
+          "sha256": "cedadc582783275ca081971b3d83881bb4636d6e22e6c6311d4f37172f5ff4e2"
+        },
+        "library": {
+          "member": "cactus/libcactus.dll",
+          "file": "libcactus.dll",
+          "size": 2068480,
+          "sha256": "b0e7cdb1258a7463c450376f642ca235fc630e2472ba1b6bf5585a31f86c5841"
+        }
+      },
+      "aarch64-pc-windows-msvc": {
+        "link": "shared",
+        "wheel": {
+          "path": "releases/4.2.2/python/cactus_runtime-4.2.2-py3-none-win_arm64.whl",
+          "size": 890974,
+          "sha256": "5d5dbb545690ca4860c9c682ceb5c13b91172f0d004a9455db483d79a22f8e92"
+        },
+        "library": {
+          "member": "cactus/libcactus.dll",
+          "file": "libcactus.dll",
+          "size": 1789952,
+          "sha256": "9c59ded7267eeb8252cbe8cfcbaac5c431b99faaefb9308c82bf8e1c1bda3666"
+        }
+      },
+      "x86_64-unknown-linux-gnu": {
+        "link": "shared",
+        "wheel": {
+          "path": "releases/4.2.2/python/cactus_runtime-4.2.2-py3-none-manylinux2014_x86_64.whl",
+          "size": 977019,
+          "sha256": "b4dd0d35c755825046cb35590f340d55acdae2b1521dccc571349049446a5944"
+        },
+        "library": {
+          "member": "cactus/libcactus.so",
+          "file": "libcactus.so",
+          "size": 2158144,
+          "sha256": "239f2e5d2b7b58c82a6b2a6b2d226847db05b526394b5abe2fa732f798f7f1c9"
+        }
+      },
+      "aarch64-unknown-linux-gnu": {
+        "link": "shared",
+        "wheel": {
+          "path": "releases/4.2.2/python/cactus_runtime-4.2.2-py3-none-manylinux2014_aarch64.whl",
+          "size": 937998,
+          "sha256": "835f97473f618e9c78d0453c71bada103aa67cdae5f7b12b425414cf8e8bed7d"
+        },
+        "library": {
+          "member": "cactus/libcactus.so",
+          "file": "libcactus.so",
+          "size": 2001392,
+          "sha256": "ab80d4be971aaded776330ce9a5541c57c99406199ee5c68d48dd7e42e8d2b12"
+        }
+      },
+      "x86_64-unknown-linux-musl": {
+        "link": "shared",
+        "wheel": {
+          "path": "releases/4.2.2/python/cactus_runtime-4.2.2-py3-none-musllinux_1_2_x86_64.whl",
+          "size": 978198,
+          "sha256": "6c4081d150936f34001eac66697b73fa6d281dcb132a077031995424e4527c71"
+        },
+        "library": {
+          "member": "cactus/libcactus.so",
+          "file": "libcactus.so",
+          "size": 2163144,
+          "sha256": "ae638a57c40588bfbcd112ea18f0a3a4a94e21585073793c8688c9a45450bf05"
+        }
+      },
+      "aarch64-unknown-linux-musl": {
+        "link": "shared",
+        "wheel": {
+          "path": "releases/4.2.2/python/cactus_runtime-4.2.2-py3-none-musllinux_1_2_aarch64.whl",
+          "size": 937660,
+          "sha256": "f36703126b7220f546512294cc70b0ca54957570fb0a75cc3a7eec93f3cc8187"
+        },
+        "library": {
+          "member": "cactus/libcactus.so",
+          "file": "libcactus.so",
+          "size": 2004904,
+          "sha256": "692d7ebd587ec4b01aa1d6e9b88c40f2e89b15e6ddb0df460309f18d6dd61d78"
+        }
+      }
+    }
+  },
+  "model": {
+    "id": "shruti-nepali",
+    "revision": "4866313819c08dc58cceacde4696649c9a12c8b8",
+    "source": "https://huggingface.co/udgamlabs/shruti-nepali",
+    "base_urls": [
+      "https://huggingface.co/udgamlabs/shruti-nepali/resolve/{revision}/"
+    ],
+    "runtime": "cactus",
+    "language": "ne",
+    "sample_rate": 16000,
+    "streaming": false,
+    "file": {
+      "path": "shruti-nepali.cact",
+      "size": 29659439,
+      "sha256": "af3bf553a1448a468a376e491eedfaf5f53ee16ed9c6855173baa3d6c21aa7a0"
+    },
+    "licence": {
+      "path": "LICENSE",
+      "size": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    "notice": {
+      "path": "NOTICE",
+      "size": 1197,
+      "sha256": "bf42d6b5803a5439a44cc1e4637020a83ddf9043bf65068ab582352b089a7e89"
+    }
+  }
+}

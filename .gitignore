@@ -36,6 +36,12 @@ engine/target/
 engine/data/neptype.pack
 landing-page/engine-build/
 
+# Speech runtime and model: fetched by scripts/fetch-voice-runtime.py, never committed.
+voice/target/
+*.cact
+voice-model.bin
+libcactus.*
+
 # Generated article browser verification artifacts.
 landing-page/reports/
 
@@ -94,6 +100,11 @@ evaluation/english-autocorrect/__pycache__/
 !evaluation/english-swipe/
 !evaluation/english-swipe/**
 evaluation/english-swipe/__pycache__/
+# The voice accuracy check; its recordings are fetched, never committed
+!evaluation/voice/
+!evaluation/voice/**
+evaluation/voice/audio/
+evaluation/voice/__pycache__/
 # Local screenshots; files already tracked there stay tracked
 evidence/
 launch-video/

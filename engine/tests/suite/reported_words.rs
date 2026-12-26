@@ -613,3 +613,39 @@ fn sthiti_typed_with_its_h_moved() {
     // तिथि and थिति are words of their own, one moved h apart.
     first(&[("tithi", "तिथि"), ("thiti", "थिति")]);
 }
+
+#[test]
+fn aushadhi_typed_without_the_h() {
+    // Both औषधि and औषधी occur in Nepali text. Do not confuse either with औषदी.
+    let words = [
+        ("aushadi", "औषधि"), ("ausadi", "औषधि"),
+        ("aushadiko", "औषधिको"), ("ausadiko", "औषधिको"),
+        ("aushadile", "औषधिले"), ("ausadile", "औषधिले"),
+        ("aushadima", "औषधिमा"), ("aushadilai", "औषधिलाई"),
+        ("aushadiharu", "औषधिहरू"),
+    ];
+    first(&words);
+    for mode in [0, 2] {
+        for (typed, wanted) in words {
+            let session = core::Session { roman: typed.into(), mode, ..Default::default() };
+            let candidates = session.candidates();
+            assert_eq!(candidates[0], wanted, "{mode} {typed}: {candidates:?}");
+            assert!(candidates.iter().any(|c| c == typed), "{mode} {typed}: {candidates:?}");
+        }
+        for typed in ["aushadi", "ausadi"] {
+            let candidates = core::Session { roman: typed.into(), mode, ..Default::default() }.candidates();
+            assert!(candidates.iter().any(|c| c == "औषधी"), "{mode} {typed}: {candidates:?}");
+        }
+        assert_eq!(core::render("aushadi khaye", mode, &Default::default()).text, "औषधि खाएँ");
+        assert_eq!(core::render("aushadiko naam ke ho", mode, &Default::default()).text, "औषधिको नाम के हो");
+        assert_eq!(core::render("aushadile kam garyo", mode, &Default::default()).text, "औषधिले काम गर्\u{200d}यो");
+    }
+    // Keep the usual aspirated spellings and the explicitly long vowel unchanged.
+    first(&[
+        ("aushadhi", "औषधि"), ("ausadhi", "औषधि"),
+        ("aushadhiko", "औषधिको"), ("aushadhima", "औषधिमा"),
+        ("aushadhiharu", "औषधिहरू"), ("aushadhee", "औषधी"),
+        ("ausadhee", "औषधी"), ("aushadhiile", "औषधीले"),
+        ("vidya", "विद्या"), ("madya", "मद्य"), ("jodnu", "जोड्नु"),
+    ]);
+}

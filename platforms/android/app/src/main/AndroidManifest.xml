@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets that job wait for a connection. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Samsung's own input method code vibrates from the keyboard's process. Without this
+         permission that call throws and the keyboard crashes. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <application
         android:name=".NepTypeApplication"
         android:label="@string/app_name"

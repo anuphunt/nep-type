@@ -5,7 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* ABI 3. All strings are NUL-terminated UTF-8. Inputs must stay valid for
+/* ABI 4: ABI 3 and neptype_engine_voice_text. All strings are NUL-terminated UTF-8. Inputs must stay valid for
  * the duration of the call. Results own their strings until result_destroy.
  * A handle serializes calls; never destroy a handle/result during another call.
  * Dictionaries are embedded in the Rust library, or mapped from files given to
@@ -36,6 +36,18 @@ void *neptype_engine_continued_candidates(const char *word, const char *spelled,
  * both marks, that one first; token_length: 1 when the mark replaces the space at the end
  * of before, else 0. NULL where it stays an ordinary full stop. */
 void *neptype_engine_full_stop(const char *before, int32_t mode);
+/* What a voice transcript is inserted as between before and after (ABI 4). raw: the text
+ * neptype_voice_session_finish gave. flags: NEPTYPE_VOICE_NEPALI_DIGITS writes digits as
+ * Nepali digits in mode 2; pass the person's setting. Bits 0 and 1 are reserved for rules on
+ * loanwords and number words; unknown bits are ignored.
+ * output: the exact text to insert, spaces included; candidate 0: the same with the
+ * transcript's own words, only when a word was changed (digits do not count).
+ * before and after may have any length and be NULL; bytes that are not UTF-8 are tolerated.
+ * NULL when raw is NULL, blank, not UTF-8 or longer than 65536 bytes. If raw is not blank and
+ * the result is NULL, insert raw itself so that nothing said is lost. */
+#define NEPTYPE_VOICE_NEPALI_DIGITS 4u
+void *neptype_engine_voice_text(void *engine, const char *raw, const char *before,
+                                const char *after, int32_t mode, uint32_t flags);
 /* caret and token ranges use UTF-16, matching UIKit/Win32/Java string offsets.
  * choice may be NULL. UI adapters must reject stale source/generation actions.
  */

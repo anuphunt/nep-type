@@ -2051,6 +2051,11 @@ const ENGLISH_GRAMMAR: [&str; 29] = [
     "this", "to", "was", "we", "with", "you", "your",
 ];
 pub fn context(source: &str, mode: u8) -> Vec<Choice> {
+    context_until(source, mode, true)
+}
+/// `finished`: whether the end of `source` ends its sentence. A keyboard hands over each word
+/// before the next one is typed, so for it the end is only where typing has got to.
+fn context_until(source: &str, mode: u8, finished: bool) -> Vec<Choice> {
     struct Evidence {
         e: i32,
         n: i32,
@@ -2474,7 +2479,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             Other,
         }
         let gap = |i: usize| if i + 1 < words.len() { &text[words[i].end..words[i + 1].start] } else { &text[words[i].end..] };
-        let ends_sentence = |i: usize| gap(i).iter().any(|u| [46, 63, 33, 10, 0x964].contains(u));
+        let ends_sentence = |i: usize| gap(i).iter().any(|u| SENTENCE_MARKS.contains(u));
         let ends_clause =
             |i: usize| i + 1 >= words.len() || gap(i).iter().any(|u| *u != 32 && *u != 9) || CLAUSE_JOINERS.contains(&lower[i + 1].as_str());
         // A form is known when a list has it, with its chandrabindu or the older anusvara.
@@ -2482,6 +2487,10 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             let older = w.strip_suffix('ँ').map(|stem| format!("{stem}ं"));
             d.spelled(w) || d.frequency(w) > 0 || older.is_some_and(|o| d.spelled(&o) || d.frequency(&o) > 0)
         };
+        // Whether the word ends its sentence, alone or with a closing particle (garaun na).
+        let at_end = |i: usize| sentence_mark(gap(i)).unwrap_or(finished && i + 1 == words.len());
+        let closes = |i: usize| at_end(i) || (after(i).is_some_and(|w| CLOSING_PARTICLES.contains(&w)) && at_end(i + 1));
+        let mut start = 0;
         let mut subject = Subject::Unknown;
         // Whether a verb has ended a clause since the subject was named: a noun with ले that
         // opens the next clause is a new subject ("ma ghar aaye ani aama le khana pakaye" is
@@ -2491,6 +2500,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             if i > 0 && ends_sentence(i - 1) {
                 subject = Subject::Unknown;
                 verb_seen = false;
+                start = i;
             }
             if words[i].literal || !native(&choices[i].preferred) {
                 continue;
@@ -2517,7 +2527,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 }
                 continue;
             }
-            if ["hami", "haami", "hamile", "haamile", "hamiharu", "hamiharule"].contains(&roman) {
+            if WE.contains(&roman) {
                 if !marked {
                     subject = Subject::We;
                     verb_seen = false;
@@ -2558,6 +2568,55 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     verb_seen = false;
                 }
                 continue;
+            }
+            // haun is हौँ after हामी, also in "hami ko haun" (who are we), where ko looks like
+            // the postposition.
+            if roman == "haun" {
+                let who = before(i) == Some("ko") && before(i - 1).is_some_and(|w| WE.contains(&w));
+                if subject == Subject::We || who {
+                    set(&mut choices[i], "हौँ");
+                }
+            } else if roman.ends_with("aun") {
+                let next = |j: usize| after(j).map(|_| choices[j + 1].preferred.as_str());
+                let mut form = None;
+                if next(i).is_some_and(|w| takes_to_do(w, next(i + 1))) {
+                    // "basaun parchha" is बसाउन पर्छ; "basaun basaun lagyo" (felt like sitting) is बसौँ.
+                    if before(i) != Some(roman) {
+                        form = crate::verb_forms::to_do_for(roman, &written, &candidates(roman));
+                    }
+                } else if closes(i) && (subject == Subject::We || (subject == Subject::Unknown && lower[start..i].iter().any(|w| w == "aba"))) {
+                    // "hami garaun" is गरौँ and "hami ghar banaun" बनाऔँ, unless the sentence has its verb
+                    // already (hami aayau kaam garaun is गराउन) or an earlier -aun verb stayed
+                    // -आउन (hami padhaun ra sikaun).
+                    let has_verb = |j: usize| finished_verb(&choices[j].preferred, after(j), next(j));
+                    // A joiner opens a clause only after a verb, not in "gayau kapal ra daari milaun".
+                    let opens = |j: usize| {
+                        let word = lower[j].as_str();
+                        WE.contains(&word) || word == "aba" || (j > start && CLAUSE_JOINERS.contains(&word) && has_verb(j - 1))
+                    };
+                    let from = (start..i).rev().find(|&j| opens(j)).map_or(start, |j| j + 1);
+                    let kept = |j: usize| has_verb(j) || (lower[j].ends_with("aun") && choices[j].preferred.ends_with("ाउन"));
+                    // Devanagari already in the text is not among the words, so what it says is unknown.
+                    let begin = if start > 0 { words[start - 1].end } else { 0 };
+                    let sentence = text[begin..words[i].start].rsplit(|u| SENTENCE_MARKS.contains(u)).next().unwrap_or_default();
+                    let unread = sentence.iter().any(|u| matches!(u, 0x900..=0x963 | 0x971..=0x97f));
+                    if !unread && !(from..i).any(kept) {
+                        // With someone as the object only गर्नु and भेट्नु are "let us", and not
+                        // when that is us (malai kaam garaun).
+                        let object = |j: usize| choices[j].preferred.ends_with("लाई");
+                        let us = |j: usize| {
+                            let word = if lower[j] == "lai" && j > start { &lower[j - 1] } else { &lower[j] };
+                            ["ma", "malai"].contains(&word.as_str()) || word.starts_with("hami") || word.starts_with("haami")
+                        };
+                        let takes = |f: &String| {
+                            !(start..i).any(object) || (["गरौँ", "भेटौँ"].contains(&f.as_str()) && !(start..i).any(|j| object(j) && us(j)))
+                        };
+                        form = crate::verb_forms::let_us_for(roman, &written, &candidates(roman)).filter(takes);
+                    }
+                }
+                if let Some(form) = form {
+                    set(&mut choices[i], &form);
+                }
             }
             let ends_verb = ends_like_verb(&written) || written.ends_with("दा");
             if roman.len() < 3 || written.chars().count() < 2 {
@@ -2647,6 +2706,62 @@ fn ends_like_verb(written: &str) -> bool {
             || (written.chars().count() >= 3 && written.ends_with('े') && !written.ends_with("ले") && !written.ends_with("ने"))
             || (written.chars().count() >= 4 && written.ends_with("ेन")))
 }
+/// . ? ! a new line and ।
+const SENTENCE_MARKS: [u16; 5] = [46, 63, 33, 10, 0x964];
+/// Whether what follows a word ends its sentence; None when nothing but spaces, closing
+/// quotes and emoji follows. Two or more dots are a pause.
+fn sentence_mark(after: &[u16]) -> Option<bool> {
+    // Emoji are surrogate pairs or symbols, with their joiner and variation selector.
+    let emoji = |u: u16| matches!(u, 0xd800..=0xdfff | 0x2300..=0x23ff | 0x2600..=0x27bf | 0x2b00..=0x2bff | 0x200d | 0xfe0f);
+    let at = after.iter().position(|u| ![32, 9, 34, 39, 41, 93, 0x2019, 0x201d].contains(u) && !emoji(*u))?;
+    // 13 starts the line break of Windows text.
+    Some(after[at] == 13 || (SENTENCE_MARKS.contains(&after[at]) && (after[at] != 46 || after.get(at + 1) != Some(&46))))
+}
+/// Whether `written` is a verb that finishes a clause with हामी or अब, given the word after it as
+/// typed and as written. Narrower than `ends_like_verb`, which also takes यो, त्यो and भरे.
+fn finished_verb(written: &str, typed_after: Option<&str>, after: Option<&str>) -> bool {
+    const ENDINGS: [&str; 17] =
+        ["छ", "छु", "छौ", "छन्", "छैन", "दैन", "थ्यो", "यौ", "एनौ", "ेनौ", "ैनौ", "उँला", "ुँला", "औँला", "ौँला", "नुभयो", "नुभएन"];
+    const VERBS: [&str; 25] = [
+        "हो", "हौ", "हुन्", "थिए", "आए", "गए", "पर्यो", "लाग्यो", "सकियो", "सिद्धियो", "मिल्यो", "रह्यो", "चल्यो", "पाइयो", "चाहियो", "होला",
+        "होइन", "भएन", "थिएन", "परेन", "लागेन", "मिलेन", "पुगेन", "सकिएन", "रहेन",
+    ];
+    // What छ counts when it is the number six, and the endings such a word takes.
+    const COUNTED: [&str; 13] = ["बजे", "जना", "वटा", "ओटा", "घण्टा", "मिनेट", "दिन", "हप्ता", "महिना", "वर्ष", "गते", "पटक", "चोटि"];
+    const COUNTED_ENDINGS: [&str; 10] = ["", "मा", "को", "का", "ले", "लाई", "देखि", "सम्म", "पछि", "भित्र"];
+    let word = written.replace('\u{200d}', "");
+    let word = word.trim_end_matches(['ँ', 'ं']);
+    if typed_after.is_some_and(|w| AFTER_PARTICIPLE.contains(&w)) || ["सयौ", "कयौ", "कैयौ", "औँला"].contains(&word) || word.ends_with("च्छ") {
+        return false;
+    }
+    if word == "छ" && after.is_some_and(|w| COUNTED.iter().any(|c| w.strip_prefix(c).is_some_and(|e| COUNTED_ENDINGS.contains(&e)))) {
+        return false;
+    }
+    VERBS.contains(&word) || NO_OBJECT.contains(&word) || ENDINGS.iter().any(|e| word.ends_with(e))
+}
+/// Whether `next` is a verb that needs "to do" before it (गराउन पर्छ), or मन with one (गराउन मन
+/// लाग्यो).
+fn takes_to_do(next: &str, after: Option<&str>) -> bool {
+    // Whole endings, then the first letters of longer ones (पर्नेछन्, सक्नुहुन्छ, लागिरहेको).
+    // पर्याप्त and पर्यटन are why -्यो is a whole one.
+    const WHOLE: [&str; 16] = ["्यो", "्यौ", "्ला", "्लान्", "्न", "्दा", "े", "ेन", "ेनन्", "ेनौ", "ेर", "ेपछि", "ियो", "िन्", "िन्न", "न्न"];
+    const STARTS: [&str; 20] = [
+        "्छ", "्थ", "्दै", "्दिन", "्दछ", "्ने", "्नु", "ेक", "ेछ", "िन्छ", "िन्थ", "िने", "िए", "िँद", "िरह", "न्छ", "न्थ", "ँद", "ने", "नु",
+    ];
+    let form = |word: &str, stems: &[&str]| {
+        let word = word.replace('\u{200d}', "");
+        let word = word.trim_end_matches(['ँ', 'ं']);
+        stems.iter().any(|s| word.strip_prefix(s).is_some_and(|e| WHOLE.contains(&e) || STARTS.iter().any(|start| e.starts_with(start))))
+    };
+    // पर्दा with a postposition is the curtain.
+    let curtain = next == "पर्दा" && after.is_some_and(|w| ["मा", "को", "का", "की"].contains(&w));
+    (form(next, &["पर", "सक", "लाग", "थाल", "खोज", "चाह"]) && !curtain)
+        || (next == "मन" && after.is_some_and(|w| ["छ", "छैन", "थियो", "थिएन"].contains(&w) || form(w, &["लाग", "पर"])))
+}
+/// हामी as the subject.
+const WE: [&str; 6] = ["hami", "haami", "hamile", "haamile", "hamiharu", "hamiharule"];
+/// Particles that can close a sentence after its verb.
+const CLOSING_PARTICLES: [&str; 3] = ["na", "hai", "la"];
 /// Words that join two clauses: a verb before one ends its clause.
 const CLAUSE_JOINERS: [&str; 10] = ["ra", "ani", "tara", "ki", "ta", "tyasaile", "kinaki", "kinabhane", "tesaile", "tyaspachhi"];
 /// Words "ta" can follow and still open a clause as तँ: calls and joiners.
@@ -2875,6 +2990,13 @@ fn nepali_digit_positions(source: &str, tokens: &[Token]) -> HashSet<usize> {
     flush(&mut piece);
     out
 }
+/// `text` with its 0–9 as ०–९ wherever they form a number.
+pub(crate) fn nepali_digits(text: &str) -> String {
+    let at = nepali_digit_positions(text, &tokens(text));
+    let mut out: Vec<u16> = text.encode_utf16().collect();
+    at.into_iter().for_each(|at| out[at] += 0x966 - 0x30);
+    String::from_utf16(&out).unwrap()
+}
 fn render_with_spellings(
     source: &str,
     mode: u8,
@@ -2993,7 +3115,11 @@ pub struct Snapshot {
     pub mode: u8,
     pub overrides: HashMap<usize, String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    applied_spellings: HashMap<usize, String>,
+    pub(crate) applied_spellings: HashMap<usize, String>,
+    /// Latin words that were dictated, by position. They stay as they are in every mode, before
+    /// any choice, until the person edits the word or picks another spelling for it.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub(crate) voice_words: HashMap<usize, String>,
 }
 fn saved_spelling<'a>(spellings: &'a HashMap<String, String>, roman: &'a str) -> Option<&'a str> {
     let key = roman.to_ascii_lowercase();
@@ -3011,6 +3137,9 @@ pub struct Composer {
     /// The UTF-16 index of the space a choice added, until the next edit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automatic_space: Option<usize>,
+    /// The last voice insertion that can be put back in the words said, until the next edit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) voice_insertion: Option<crate::voice::Insertion>,
     /// Write 0–9 as ०–९ in the rendered text. A view setting, so undo leaves it alone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub nepali_digits: bool,
@@ -3047,10 +3176,16 @@ impl Composer {
     }
     /// `rendered`, from the choices `context` gave for the same text and mode.
     pub fn rendered_from(&self, choices: Vec<Choice>) -> Rendered {
+        let mut overrides = std::borrow::Cow::Borrowed(&self.current.overrides);
+        for Choice { token, .. } in &choices {
+            if self.current.voice_words.get(&token.start) == Some(&token.text) {
+                overrides.to_mut().insert(token.start, token.text.clone());
+            }
+        }
         render_with_spellings(
             &self.current.source,
             self.current.mode,
-            &self.current.overrides,
+            &overrides,
             &self.current.applied_spellings,
             choices,
             self.nepali_digits,
@@ -3064,7 +3199,7 @@ impl Composer {
             }
         }
     }
-    fn checkpoint(&mut self) {
+    pub(crate) fn checkpoint(&mut self) {
         self.past.push(self.current.clone());
         self.current.undo_clear_caret = None;
         if self.past.len() > 200 {
@@ -3076,6 +3211,10 @@ impl Composer {
     /// takes that space's place, and a space typed there is the one it already
     /// wrote. Returns the index of the space the key removed.
     pub fn set_source(&mut self, value: String) -> Option<usize> {
+        self.set_source_at(value, None)
+    }
+    /// `set_source` with the caret after the edit, which says where the edit was.
+    pub fn set_source_at(&mut self, value: String, caret: Option<usize>) -> Option<usize> {
         if self.current.source == value {
             return None;
         }
@@ -3083,7 +3222,7 @@ impl Composer {
         if let Some(space) = automatic {
             if let Some(text) = self.mark_after_space(&value, space) {
                 self.checkpoint();
-                self.replace_source(text);
+                self.replace_source(text, caret.map(|caret| caret.saturating_sub(1)));
                 return Some(space);
             }
             if self.space_after_space(&value, space) {
@@ -3091,7 +3230,7 @@ impl Composer {
             }
         }
         self.checkpoint();
-        self.replace_source(value);
+        self.replace_source(value, caret);
         None
     }
     /// The text with the space at `space` replaced by the mark typed after it,
@@ -3123,7 +3262,10 @@ impl Composer {
             .is_some_and(|rest| rest == format!(" {}", &current[after..]))
     }
     /// The text after a change, with choices and spellings moved with their words.
-    fn replace_source(&mut self, value: String) {
+    fn replace_source(&mut self, value: String, caret: Option<usize>) {
+        self.voice_insertion = None;
+        self.current.voice_words =
+            crate::voice::words_after_edit(&self.current.source, &value, &self.current.voice_words, caret);
         self.current.applied_spellings = self.spellings_after_edit(&value);
         self.current.overrides =
             retain_choices(&self.current.source, &value, &self.current.overrides);
@@ -3193,6 +3335,7 @@ impl Composer {
             || !tokens(&self.current.source).contains(token)
             || !candidates(&token.text).contains(&value)
             || self.current.overrides.get(&token.start) == Some(&value)
+            || value == token.text && self.current.voice_words.get(&token.start) == Some(&value)
         {
             return None;
         }
@@ -3204,14 +3347,17 @@ impl Composer {
             let at = byte_at(&self.current.source, at);
             let mut text = self.current.source.clone();
             text.insert(at, ' ');
-            self.replace_source(text);
+            self.replace_source(text, space.map(|at| at + 1));
         }
+        self.voice_insertion = None;
+        self.current.voice_words.remove(&token.start);
         self.current.overrides.insert(token.start, value);
         self.automatic_space = space;
         space.map(|at| at + 1)
     }
     pub fn undo(&mut self) {
         self.automatic_space = None;
+        self.voice_insertion = None;
         if let Some(state) = self.past.pop() {
             self.future.push(self.current.clone());
             self.current = state;
@@ -3219,6 +3365,7 @@ impl Composer {
     }
     pub fn redo(&mut self) {
         self.automatic_space = None;
+        self.voice_insertion = None;
         if let Some(state) = self.future.pop() {
             self.past.push(self.current.clone());
             self.current = state;
@@ -3237,7 +3384,7 @@ pub fn byte_at(text: &str, index: usize) -> usize {
     text.len()
 }
 /// A finished word takes a space only at the end of the text or before a new line.
-fn ends_word(source: &str, index: usize) -> bool {
+pub(crate) fn ends_word(source: &str, index: usize) -> bool {
     matches!(
         source[byte_at(source, index)..].chars().next(),
         None | Some('\n' | '\r')
@@ -3583,7 +3730,8 @@ impl Session {
             vec![]
         };
         preceding.push(word.clone());
-        let Some(choice) = context(&preceding.join(" "), self.mode).pop() else {
+        let finished = sentence_mark(&suffix.encode_utf16().collect::<Vec<_>>()) == Some(true);
+        let Some(choice) = context_until(&preceding.join(" "), self.mode, finished).pop() else {
             return vec![self.roman.clone()];
         };
         let mut alternatives = contextual_candidates(&choice, self.mode);
