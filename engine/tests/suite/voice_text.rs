@@ -136,6 +136,7 @@ fn the_conformance_tool_gives_the_same_as_the_c_function() {
     let cases = [
         ("म office जान्छु", "घर", "।", 2, 4), ("ma office जान्छु", "", "", 0, 0), ("5 जना", "\"", "\"", 2, 4),
         (" ", "", "", 0, 0), ("good morning", "a", "b", 1, 3),
+        ("मेरो प्रोजेक्ट पाँच सय रुपैयाँ", "घर", "।", 0, 3),
     ];
     let mut input = json!({"id":"a","op":"create"}).to_string() + "\n";
     for (raw, before, after, mode, flags) in cases {

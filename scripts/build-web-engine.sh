@@ -17,5 +17,11 @@ python3 "$root/scripts/engine-data.py" check
 # exceeding small hosted builders' memory limits.
 CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
   cargo rustc --lib --crate-type cdylib --locked --release --jobs 1 --target wasm32-unknown-unknown
-mkdir -p "$root/landing-page/engine-build"
-wasm-bindgen --target web --out-dir "$root/landing-page/engine-build" --out-name neptype_engine target/wasm32-unknown-unknown/release/neptype_engine.wasm
+# Website tests run in parallel and one of them rebuilds the engine while others read it.
+# Generate into a separate folder, then rename, so a reader never sees a half-written file.
+out="$root/landing-page/engine-build"
+mkdir -p "$out"
+staged=$(mktemp -d "$out/.new.XXXXXX")
+trap 'rm -rf "$staged"' EXIT
+wasm-bindgen --target web --out-dir "$staged" --out-name neptype_engine target/wasm32-unknown-unknown/release/neptype_engine.wasm
+for file in "$staged"/*; do mv -f "$file" "$out/"; done

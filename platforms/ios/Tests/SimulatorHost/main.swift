@@ -248,6 +248,12 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("bottom_row_aligned" + n, abs(rect(space).midY - rect(numbers).midY) < 0.5 && abs(rect(space).midY - rect(enter).midY) < 0.5)
         }
         size(440); capture("neptype-native-keyboard-dark.png")
+        // iOS draws the panel in the window's style, so the keys must follow it and never pin their own.
+        let keyText = { find("q")?.titleColor(for: .normal)?.resolvedColor(with: keyboard.traitCollection) }
+        check("appearance_not_pinned", keyboard.overrideUserInterfaceStyle == .unspecified && keyText() == .white)
+        keyboard.parent?.overrideUserInterfaceStyle = .light; keyboard.parent?.updateTraitsIfNeeded(); keyboard.updateTraitsIfNeeded()
+        check("appearance_follows_parent", keyboard.overrideUserInterfaceStyle == .unspecified && keyText() == .black)
+        keyboard.parent?.overrideUserInterfaceStyle = .dark; keyboard.parent?.updateTraitsIfNeeded(); keyboard.updateTraitsIfNeeded()
         press("Shift"); capture("neptype-native-keyboard-shift.png"); clear()
         keyboard.overrideUserInterfaceStyle = .light; capture("neptype-native-keyboard-light.png")
         check("light_appearance", find("q")?.titleColor(for: .normal)?.resolvedColor(with: keyboard.traitCollection) == .black)

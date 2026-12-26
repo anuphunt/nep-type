@@ -1,5 +1,5 @@
 {
- "about": "The texts of the voice typing practice screen and settings entry, by language. A platform uses them as they are, with the placeholders filled in. No app has a Nepali interface yet, so Nepali has only the Beta label, which is shown in both languages. shared/voice/check.py compares a platform's texts with these.",
+ "about": "The texts of the voice typing practice screen and settings entry, by language. A platform uses them as they are, with the placeholders filled in. No app has a Nepali interface yet, so Nepali has only the Beta label and the names of two settings, which are shown in both languages. shared/voice/check.py compares a platform's texts with these.",
  "placeholders": {
   "device": "phone, tablet, iPad, Mac, PC or computer",
   "press": "Tap, Click or Press",
@@ -77,10 +77,14 @@
    "keyboard_tip": "Choose it in the input menu, then try again.",
    "settings_title": "Voice typing",
    "settings_text": "{trigger}",
-   "settings_practice": "Practice voice typing"
+   "settings_practice": "Practice voice typing",
+   "settings_loanwords": "English words in English",
+   "settings_digits": "Numbers as digits"
   },
   "ne": {
-   "beta": "बिटा"
+   "beta": "बिटा",
+   "settings_loanwords": "अङ्ग्रेजी शब्द अङ्ग्रेजीमै",
+   "settings_digits": "सङ्ख्या अङ्कमा"
   }
  }
 }
