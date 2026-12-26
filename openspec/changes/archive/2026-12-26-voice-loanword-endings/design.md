@@ -10,14 +10,16 @@ typing", and named that as a limit to look at again. The read recordings now sho
 Measured on 2026-12-26 with the current model on the maintainer's Mac: 505 clips, 18 speakers,
 853 English words. The recordings are read sentences, which `voice-quality` allows for choosing
 loanwords. The held-out set has no recordings and was not used. The model's saved transcripts
-were scored again: rows two and three with a script, the last with the built engine.
+were scored again: rows two and three with a script, row four with the built engine. The last row is
+`scripts/verify-voice-accuracy.sh` on the recordings.
 
 | Rule | English words in Latin letters | WER, read set | WER, FLEURS |
 | --- | --- | --- | --- |
 | Today | 535 (62.7%) | 32.78% | 39.89% |
 | Endings of the number rule (मा, को, ले, ...) | 602 (70.6%) | 28.68% | 40.32% |
 | Typing's endings, हरू, मै, कै and अघि | 610 (71.5%) | 28.24% | 40.60% |
-| This change as built, with the endings of Decision 2 and the new spellings | 612 (71.7%) | 28.11% | 40.60% |
+| Endings of Decision 2, with अकाउन्ट, वाइफाई and सब्मिट | 612 (71.7%) | 28.11% | 40.60% |
+| The same with the 19 spellings of Decision 5 | 642 (75.3%) | 26.72% | 40.60% |
 
 - The two words between 610 and 612 are अकाउन्टमा, from a new spelling. The endings that Decision 2
   adds to typing's do not occur in the recordings; they are there for speech outside the 35 sentences.
@@ -26,7 +28,7 @@ were scored again: rows two and three with a script, the last with the built eng
   up. It changed no word of the 505 recordings or the 40 FLEURS clips.
 - When the model itself writes an English word in Latin letters, the ending is a separate word
   21 times and joined 3 times.
-- The engine's Nepali Wikipedia counts (`engine/data/trusted-words.tsv`, 109,676 words) hold 412
+- The engine's Nepali Wikipedia counts (`engine/data/trusted-words.tsv`, 109,676 words) hold 416
   words that are a listed loanword plus one of these endings. One of them is something else:
   मेनुका, a woman's name (16 times), which is also मेनु and का. The others were read as the English
   word with its ending (टिमको, वेबसाइटमा, लिङ्कहरू).
@@ -41,7 +43,7 @@ were scored again: rows two and three with a script, the last with the built eng
 
 **Non-Goals:**
 
-- Recognition errors, new English words, and spellings that are not in the list.
+- Recognition errors, and spellings that are not in the list.
 - Typing: a joined ending that somebody types is their own choice of writing.
 - All Nepali and English mode, which stay as they are.
 
@@ -113,6 +115,11 @@ rule makes the reviewed list less exact. अकाउन्ट, वाइफा�
 people do write them; the model wrote the first of them twice (अकाउन्टमा). Further spellings are ordinary list additions that the maintainer
 reviews, with no spec.
 
+19 more rows are English words of the read sentences that the list did not have, in their usual
+Nepali spelling, never as a recording was misheard. Left out: कल, पार्टी and डेट, which the first review of the list left out already;
+QR; डिले, because डिलेमा is "dilemma"; सेभ, also "shave"; and लास्ट, also "lost". None of the 19 forms
+another Nepali word, name or number word with any ending of Decision 2.
+
 ### 6. Restore and settings stay as they are
 
 A changed ending word counts as a changed word, so the unchanged transcript is offered back as
@@ -133,8 +140,10 @@ today. The same flag bit and the same setting switch it off.
 - [The gain is fitted to 35 sentences that were known when the endings were chosen] → The set
   comes from general word counts and a grammar rule; only मै was looked up in the recordings. Only the held-out set can
   show the gain for other sentences, and it does not exist yet.
-- [The read set passes 70% by a small margin, 14 words] → The release mark still needs the
-  held-out set. This change does not claim that the mark is met.
+- [The 19 spellings were chosen from the sentences that the read set scores] → `voice-quality` allows
+  it, but their 30 words of gain say little about other sentences. Without them the read set is at 71.7%,
+  14 words over the mark. The release mark still needs the held-out set; this change does not claim
+  that it is met.
 - [A name holds a loanword with an ending (`नेपाल बैङ्कको`)] → The same happens today without the
   ending (`नेपाल बैङ्क`). Restore and the setting cover it.
 - [A listed word and an ending form another Nepali word or name, as in मेनुका] → The list's
@@ -145,10 +154,9 @@ today. The same flag bit and the same setting switch it off.
 ## Migration Plan
 
 No stored data, setting or interface changes. Rollback is removing the ending lookup from
-`rewrite`. The final measurement of the read set needs the recordings' manifest, which is in
-pull request 381; the engine work does not depend on it.
+`rewrite`. The read set is measured on the maintainer's Mac only, where the recordings are.
 
 ## Open Questions
 
-None that block the work. For the maintainer to look at in the pull request: the three new
+None that block the work. For the maintainer to look at in the pull request: the 22 new
 spellings, and whether the space before the ending is wanted.

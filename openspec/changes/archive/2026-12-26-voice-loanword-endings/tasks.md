@@ -3,7 +3,7 @@
 ## 1. The rule
 
 - [x] 1.1 In `engine/src/voice_words.rs`, look a word up whole and then without an ending built from the spec's four parts in order (constants), and write the English word, a space and the ending as it was said; leave the exceptions, held in a constant (मेनुका), as they are, alone or with an ending
-- [x] 1.2 Add अकाउन्ट, वाइफाई and सब्मिट to `engine/data/voice-loanwords.tsv`, and say in its header that a spelling which forms another Nepali word or name with an ending is left out, or that form is made an exception
+- [x] 1.2 Add अकाउन्ट, वाइफाई, सब्मिट and the 19 spellings of design.md Decision 5 to `engine/data/voice-loanwords.tsv`, and say in its header that a spelling which forms another Nepali word or name with an ending is left out, or that form is made an exception
 
 ## 2. Tests on text
 
@@ -18,6 +18,10 @@
 
 - [x] 3.1 Run the engine tests, `bash scripts/verify-dictated-text.sh`, `bash scripts/verify-accuracy.sh` (typing unchanged) and `python3 scripts/engine-data.py check`
 
-## 4. Manual: needs the private recordings on the maintainer's Mac, after pull request 381 is merged
+## 4. The private recordings, on the maintainer's Mac
 
-- [ ] 4.1 Run `bash scripts/verify-voice-accuracy.sh`, compare with the figures in design.md, then run it with `--update` and give the before and after figures, the FLEURS rise included, in the pull request
+- [x] 4.1 Run `bash scripts/verify-voice-accuracy.sh`, compare with the figures in design.md, then run it with `--update` for the intended gain
+
+## 5. Manual
+
+- [ ] 5.1 The maintainer looks over the 22 new spellings

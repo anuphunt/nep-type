@@ -16,14 +16,16 @@ and the engine left in Devanagari. The set scores 535 of 853 (62.7%); a release 
 - An ending follows the written rule for joining: a plural (हरू, also हरु), a postposition
   (सँग, देखि, अनुसार, मार्फत, ...), a case ending (को, मा, लाई, ...) and a particle (नै, कि, ...),
   each optional and in that order. So `बैंकसँगको` becomes `bank सँगको`.
-- Three more spellings join the reviewed loanword list: अकाउन्ट, वाइफाई and सब्मिट. The list
-  already allows several spellings of a word. In the 505 recordings the model wrote only the first,
-  twice, as अकाउन्टमा.
+- 22 more spellings join the reviewed loanword list. Three are other spellings of listed words:
+  अकाउन्ट, वाइफाई and सब्मिट. 19 come from the read sentences, which the list's rules allow:
+  ब्याङ्क, चेन्ज, क्लिक, क्लाइन्ट, एरर, फिडब्याक, फ्लाइट, ज्याम, ज्वाइन, लोकेसन,
+  प्रिजेन्टेसन, प्रेजेन्टेसन, रेकर्डिङ, रिसेट, स्यान्डविच, स्लाइड, स्लो, स्पिड and ट्रान्सफर. They add 17 English words and one more
+  spelling of "bank". The maintainer looks over them.
 - A form that is also a Nepali name or word stays as it is: `मेनुका` is not "menu का".
 - This reverses one rule of `voice-text-normalization`, that a word with an ending is never
   changed. Typed text does not change: `phonema` still gives फोनमा.
 
-Out of scope: guessing at spellings that are not in the list, new English words, words the
+Out of scope: guessing at spellings that are not in the list, words the
 model misheard (`के` for "cake"), कल and other spellings that are also Nepali words, and any
 change of the speech model.
 
@@ -41,7 +43,7 @@ None.
 
 ## Impact
 
-- `engine/src/voice_words.rs` (the rule and its endings), `engine/data/voice-loanwords.tsv` (three rows).
+- `engine/src/voice_words.rs` (the rule and its endings), `engine/data/voice-loanwords.tsv` (22 rows).
 - `engine/tests/suite/voice_words.rs`, `evaluation/voice/normalization/` (cases, ordinary
   sentences, baseline) and `evaluation/voice/baseline.json`.
 - No change to the C ABI, the flags, the settings, the dictionary pack, the speech model or any
