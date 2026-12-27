@@ -62,6 +62,8 @@ data class EnglishWord(
     val correction: String? = null,
     val nepaliEnglish: List<String> = emptyList(),
 )
+/** One letter key's frame in the same coordinate space as a swipe path. */
+data class SwipeKey(val letter: String, val x: Float, val y: Float, val width: Float, val height: Float)
 
 /**
  * Pure JSON request/response codec for `englishSuggestions` and `lineState`.
@@ -131,6 +133,31 @@ object EnglishSuggestionsJson {
         }
 }
 
+
+/** Pure JSON payload/response adapter for swipe decoding, safe on malformed responses. */
+object SwipeJson {
+    fun keysPayload(keys: List<SwipeKey>): List<Map<String, Any?>> = keys.map {
+        mapOf("letter" to it.letter, "x" to it.x.toDouble(), "y" to it.y.toDouble(), "width" to it.width.toDouble(), "height" to it.height.toDouble())
+    }
+    fun request(points: List<Pair<Float, Float>>, keys: List<SwipeKey>, letterCase: String): Map<String, Any?> = mapOf(
+        "op" to "swipe",
+        "points" to points.map { listOf(it.first.toDouble(), it.second.toDouble()) },
+        "keys" to keysPayload(keys),
+        "case" to letterCase,
+    )
+    fun warmRequest(keys: List<SwipeKey>): Map<String, Any?> = mapOf("op" to "swipeWarm", "keys" to keysPayload(keys))
+    fun parse(value: Any?): List<String> = runCatching {
+        val map = value as Map<*, *>
+        val list = map["candidates"] as? List<*> ?: return emptyList()
+        if (list.any { it !is String }) return emptyList()
+        list.map { it as String }
+    }.getOrDefault(emptyList())
+    fun parseWarm(value: Any?): Boolean = runCatching {
+        (value as? Map<*, *>)?.get("ready") as? Boolean ?: false
+    }.getOrDefault(false)
+    fun decode(json: String): List<String> = runCatching { parse(RustEngine.decode(json)) }.getOrDefault(emptyList())
+    fun decodeWarm(json: String): Boolean = runCatching { parseWarm(RustEngine.decode(json)) }.getOrDefault(false)
+}
 
 /**
  * JSON transport to the shared Rust engine. Every language decision is made in
@@ -247,6 +274,14 @@ class Transliterator {
         val result = RustEngine.query(EnglishSuggestionsJson.lineStateRequest("reset"))
         return EnglishSuggestionsJson.parseLineState(result) ?: LineState()
     }
+    /** Ranked English words for a swipe path over the given letter-key geometry. */
+    fun swipe(points: List<Pair<Float, Float>>, keys: List<SwipeKey>, letterCase: String): List<String> =
+        runCatching { SwipeJson.parse(RustEngine.query(SwipeJson.request(points, keys, letterCase))) }.getOrDefault(emptyList())
+
+    /** Build the swipe layout index while idle so the first glide does not pay for it. */
+    fun swipeWarm(keys: List<SwipeKey>): Boolean =
+        runCatching { SwipeJson.parseWarm(RustEngine.query(SwipeJson.warmRequest(keys))) }.getOrDefault(false)
+
     fun contextChoices(source: String, language: TypingLanguage): List<ContextChoice> =
         RustEngine.list(call("context", source, mapOf("mode" to language.mode))).map {
             val map = RustEngine.obj(it)
