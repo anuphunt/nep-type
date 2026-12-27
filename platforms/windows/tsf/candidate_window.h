@@ -43,7 +43,9 @@ public:
             if (!window_ || notice_ || !GetWindowRect(window_, &shown)) { hide(); return; }
             keep = true; keep_x = shown.left; keep_y = shown.top; caret = shown;
         }
-        hide_windows();
+        // Replacing the popup for a new key keeps the accessible list open so
+        // typing does not emit MenuClosed/MenuOpened for every letter.
+        hide_windows(false);
         if (!ensure_box_class()) { hide(); return; }
         if (!accessible_) *accessible_.put() = new (std::nothrow) CandidateAccessibleRoot();
         mode_ = mode;
@@ -89,6 +91,7 @@ public:
             owner = GetForegroundWindow();
             if (!current_thread_window(owner)) owner = nullptr;
         }
+        provider_handed_out_ = false;
         window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
             L"NepTypeCandidateBox", L"NepType keyboard choices", WS_POPUP,
             x, y, width, height, owner, nullptr, module, nullptr);
@@ -579,15 +582,22 @@ private:
         return layout;
     }
 
-    void hide_windows() {
+    void hide_windows(bool close = true) {
         hide_hint();
         // MenuClosed must be raised while the popup HWND is still alive.
-        if (accessible_) accessible_->clear();
+        if (close && accessible_) accessible_->clear();
         if (panel_) { DestroyWindow(panel_); panel_ = nullptr; }
         if (window_) {
-            uia_return_raw_element_provider(window_, 0, 0, nullptr);
-            DestroyWindow(window_);
+            const HWND closing = window_;
             window_ = nullptr;
+            // UIA only needs the window returned when it actually got the provider
+            // (WM_GETOBJECT) or holds providers in its raised-event map.
+            const bool registered = accessible_ && accessible_->take_uia_registration();
+            if (provider_handed_out_ || registered) {
+                uia_return_raw_element_provider(closing, 0, 0, nullptr);
+                provider_handed_out_ = false;
+            }
+            DestroyWindow(closing);
         }
         button_ = nullptr; button_original_ = nullptr;
         button_pressed_ = false; button_hover_ = false;
@@ -1012,9 +1022,13 @@ private:
     static LRESULT CALLBACK candidate_proc(HWND hwnd, UINT message, WPARAM first, LPARAM second) {
         auto* self = reinterpret_cast<CandidateWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         if (!self) return DefWindowProcW(hwnd, message, first, second);
-        if (message == WM_GETOBJECT && self->accessible_ &&
-            static_cast<LONG_PTR>(second) == static_cast<LONG_PTR>(UiaRootObjectId)) {
-            return uia_return_raw_element_provider(hwnd, first, second, self->accessible_.get());
+        if (message == WM_GETOBJECT &&
+            static_cast<long>(second) == static_cast<long>(UiaRootObjectId)) {
+            if (self->accessible_) {
+                self->provider_handed_out_ = true;
+                return uia_return_raw_element_provider(hwnd, first, second, self->accessible_.get());
+            }
+            return 0;
         }
         if (message == WM_PAINT) { self->paint_box(hwnd); return 0; }
         if (message == WM_ERASEBKGND) return 1;
@@ -1027,7 +1041,22 @@ private:
             self->draw_info_button(*reinterpret_cast<const DRAWITEMSTRUCT*>(second));
             return TRUE;
         }
-        if (message == WM_NCDESTROY) SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        if (message == WM_NCDESTROY) {
+            // The owning app can destroy the popup directly; forget its handles
+            // and close the accessible list while the provider is still valid.
+            if (self->window_ == hwnd) {
+                if (self->accessible_) self->accessible_->clear();
+                const bool registered = self->accessible_ && self->accessible_->take_uia_registration();
+                if (self->provider_handed_out_ || registered) {
+                    uia_return_raw_element_provider(hwnd, 0, 0, nullptr);
+                    self->provider_handed_out_ = false;
+                }
+                self->window_ = nullptr;
+            }
+            self->button_ = nullptr;
+            self->button_original_ = nullptr;
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        }
         return DefWindowProcW(hwnd, message, first, second);
     }
 
@@ -1039,6 +1068,7 @@ private:
     // Keep one provider per row alive for this text service: Narrator reads UIA
     // notification providers asynchronously after the popup may have hidden.
     std::vector<ComPtr<CandidateAccessibleItem>> accessible_items_;
+    bool provider_handed_out_ = false;
     bool notice_ = false;
     bool hint_visible_ = false;
     bool button_hover_ = false;

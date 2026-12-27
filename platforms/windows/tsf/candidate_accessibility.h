@@ -45,39 +45,42 @@ inline LRESULT uia_return_raw_element_provider(HWND hwnd, WPARAM wparam, LPARAM 
     }();
     return call && hwnd ? call(hwnd, wparam, lparam, provider) : 0;
 }
-inline void uia_raise_event(IRawElementProviderSimple* provider, EVENTID event_id) {
+inline bool uia_raise_event(IRawElementProviderSimple* provider, EVENTID event_id) {
     using Fn = HRESULT(WINAPI*)(IRawElementProviderSimple*, EVENTID);
     static const Fn call = [] {
         HMODULE library = uia_library();
         return library ? reinterpret_cast<Fn>(GetProcAddress(library, "UiaRaiseAutomationEvent")) : nullptr;
     }();
-    if (call && provider && uia_clients_are_listening()) call(provider, event_id);
+    if (!call || !provider || !uia_clients_are_listening()) return false;
+    call(provider, event_id);
+    return true;
 }
 // Narrator announces UIA notifications without moving focus; the candidate list
 // and selection events below also follow Microsoft's IME accessibility convention.
-inline HRESULT uia_raise_notification(IRawElementProviderSimple* provider, const std::wstring& text) {
+inline bool uia_raise_notification(IRawElementProviderSimple* provider, const std::wstring& text) {
     using Fn = HRESULT(WINAPI*)(IRawElementProviderSimple*, NotificationKind, NotificationProcessing, BSTR, BSTR);
     static const Fn call = [] {
         HMODULE library = uia_library();
         return library ? reinterpret_cast<Fn>(GetProcAddress(library, "UiaRaiseNotificationEvent")) : nullptr;
     }();
-    if (!call || !provider || text.empty()) return E_FAIL;
-    if (!uia_clients_are_listening()) return S_OK;
+    if (!call || !provider || text.empty() || !uia_clients_are_listening()) return false;
     BSTR display = SysAllocString(text.c_str());
     BSTR activity = SysAllocString(L"NepTypeCandidateSelection");
-    const auto hr = call(provider, NotificationKind_ActionCompleted,
+    call(provider, NotificationKind_ActionCompleted,
         NotificationProcessing_ImportantMostRecent, display, activity);
     SysFreeString(display);
     SysFreeString(activity);
-    return hr;
+    return true;
 }
-inline void uia_raise_structure_changed(IRawElementProviderSimple* provider, StructureChangeType type) {
+inline bool uia_raise_structure_changed(IRawElementProviderSimple* provider, StructureChangeType type) {
     using Fn = HRESULT(WINAPI*)(IRawElementProviderSimple*, StructureChangeType, int*, int);
     static const Fn call = [] {
         HMODULE library = uia_library();
         return library ? reinterpret_cast<Fn>(GetProcAddress(library, "UiaRaiseStructureChangedEvent")) : nullptr;
     }();
-    if (call && provider && uia_clients_are_listening()) call(provider, type, nullptr, 0);
+    if (!call || !provider || !uia_clients_are_listening()) return false;
+    call(provider, type, nullptr, 0);
+    return true;
 }
 inline HRESULT uia_host_provider_from_hwnd(HWND hwnd, IRawElementProviderSimple** provider) {
     using Fn = HRESULT(WINAPI*)(HWND, IRawElementProviderSimple**);
@@ -417,8 +420,9 @@ public:
             announce = visible_ && selected_ >= 0 &&
                 (navigation || !was_visible || !same_shape || !same_names);
         }
-        if (rows_changed) uia_raise_structure_changed(this, StructureChangeType_ChildrenInvalidated);
-        if (opened) uia_raise_event(this, UIA_MenuOpenedEventId);
+        bool raised = false;
+        if (rows_changed) raised |= uia_raise_structure_changed(this, StructureChangeType_ChildrenInvalidated);
+        if (opened) raised |= uia_raise_event(this, UIA_MenuOpenedEventId);
         if (announce) {
             std::wstring text;
             {
@@ -427,13 +431,17 @@ public:
                     text = rows_[static_cast<std::size_t>(selected)].name;
             }
             if (selected_provider) {
-                uia_raise_event(selected_provider, UIA_SelectionItem_ElementSelectedEventId);
+                raised |= uia_raise_event(selected_provider, UIA_SelectionItem_ElementSelectedEventId);
                 // Typing already makes Narrator echo the composed letters from the
                 // host edit; notify only on explicit navigation (Up/Down, PgDn/PgUp)
                 // so a typed key does not produce two overlapping announcements.
-                if (navigation) uia_raise_notification(selected_provider, text);
+                if (navigation) raised |= uia_raise_notification(selected_provider, text);
             }
-            uia_raise_event(this, UIA_Selection_InvalidatedEventId);
+            raised |= uia_raise_event(this, UIA_Selection_InvalidatedEventId);
+        }
+        if (raised) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            events_raised_ = true;
         }
     }
     void clear() {
@@ -441,13 +449,24 @@ public:
         {
             std::lock_guard<std::mutex> lock(mutex_);
             was_visible = visible_;
-            hwnd_ = nullptr;
-            rows_.clear();
-            selected_ = -1;
-            window_rect_ = {};
-            visible_ = false;
         }
-        if (was_visible) uia_raise_event(this, UIA_MenuClosedEventId);
+        // Raise MenuClosed while the provider still knows the popup HWND.
+        const bool closed = was_visible && uia_raise_event(this, UIA_MenuClosedEventId);
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (closed) events_raised_ = true;
+        hwnd_ = nullptr;
+        rows_.clear();
+        selected_ = -1;
+        window_rect_ = {};
+        visible_ = false;
+    }
+    // UIA keeps providers alive in its raised-event map for a window that raised
+    // events; the window must be returned to UIA on close to release them.
+    bool take_uia_registration() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const bool raised = events_raised_;
+        events_raised_ = false;
+        return raised;
     }
 
 private:
@@ -495,6 +514,7 @@ private:
     std::wstring name_;
     std::vector<CandidateAccessibleRow> rows_;
     std::vector<std::wstring> last_row_names_;
+    bool events_raised_ = false;
     int selected_ = -1;
     RECT window_rect_{};
     bool visible_ = false;
