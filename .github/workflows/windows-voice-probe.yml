@@ -56,12 +56,23 @@ jobs:
         run: build/windows/Release/NepTypeVoicePipeTests.exe
       - name: Practice
         if: '!cancelled()'
-        run: build/windows/Release/NepTypePracticeTests.exe build/windows/Release/voice-helper/NepTypeVoice.exe --shots build/shots; if ($LASTEXITCODE) { exit 1 }
+        run: build/windows/Release/NepTypePracticeTests.exe build/windows/Release/voice-helper/NepTypeVoice.exe; if ($LASTEXITCODE) { exit 1 }
+      - name: Pictures
+        if: '!cancelled()'
+        shell: pwsh
+        run: |
+          $pictures = 'build/windows/Release/NepTypeVoicePictures.exe'; $practice = 'build/windows/Release/NepTypePracticeTests.exe'; $helper = 'build/windows/Release/voice-helper/NepTypeVoice.exe'
+          foreach ($screen in @(1366, 768, 100, 96), @(1920, 1080, 150, 144)) {
+            & $pictures display $screen[0] $screen[1] 100
+            & $practice $helper --shots build/voice-pictures $screen[3]; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $pictures display $screen[0] $screen[1] $screen[2]
+            & $pictures build/voice-pictures "indicator-$($screen[0])-$($screen[2])"; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - uses: actions/upload-artifact@v4
         if: '!cancelled()'
         with:
           name: shots
-          path: build/shots
+          path: build/voice-pictures
           if-no-files-found: ignore
       - name: Library
         if: '!cancelled()'

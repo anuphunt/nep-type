@@ -99,7 +99,7 @@ void Indicator::arrange() {
         int right = width - px(7);
         if (words_.cancel) { const int w = button_width(cancel); right -= w; puts.push_back({cancel, right, px(7), w, px(30)}); right -= px(9); }
         if (words_.stop) { const int w = button_width(stop); right -= w; puts.push_back({stop, right, px(7), w, px(30)}); right -= px(9); }
-        puts.push_back({status, pad, 0, right - pad, px(44)});
+        puts.push_back({status, pad, px(2), right - pad, px(40)}); // inside the border
         y = px(44);
         if (!words_.hint.empty()) { puts.push_back({hint, pad, y - px(6), inner, px(18)}); y += px(18); }
         if (!partial_.empty()) {

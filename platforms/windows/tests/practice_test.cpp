@@ -1,11 +1,13 @@
 // The practice screen in the real pad: when it opens, what the menus hold, and one phrase through
-// the real pipe, the test helper and the shared engine.   <test helper> [--shots <folder>]
+// the real pipe, the test helper and the shared engine.   <test helper> [--shots <folder> [dpi]]
+// With --shots it only takes pictures of each state.
 // The helper refuses an administrator's program, which is what GitHub starts, so this program runs
 // itself again as an ordinary one. It answers the setup guide's messages by itself.
 #define NEPTYPE_PAD_SHORTCUT_TEST
 #include "../main.cpp"
 #include "../include/voice_indicator.h"
 #include "medium_process.h"
+#include "voice_picture.h"
 #include "voice_wav.h"
 #include <cassert>
 #include <cstdlib>
@@ -86,20 +88,12 @@ std::vector<std::pair<std::wstring,UINT>> menuItems() {
 }
 void clearChoices() { for(const auto* name:{voice::kSwitchValue,voice::kEnglishWordsValue,voice::kDigitsValue}) RegDeleteKeyValueW(HKEY_CURRENT_USER,voice::kSettingsKey,name); }
 
-// Pictures for the pull request: a window as it is on the screen, with what is over it.
+// A window as it is on the screen, with what is over it.
 void picture(const fs::path& folder, const wchar_t* name, HWND window, bool desktop=false) {
     if(folder.empty()) return;
     RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW|RDW_ALLCHILDREN); rest(300);
     RECT area{}; if(desktop) area={0,0,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN)}; else GetWindowRect(window,&area);
-    const HDC from=GetDC(nullptr), to=CreateCompatibleDC(from); const int width=area.right-area.left,height=area.bottom-area.top;
-    const HBITMAP bitmap=CreateCompatibleBitmap(from,width,height); const auto old=SelectObject(to,bitmap);
-    BitBlt(to,0,0,width,height,from,area.left,area.top,SRCCOPY|CAPTUREBLT); SelectObject(to,old);
-    {
-        neptype::voice::draw::Canvas starts(to); // GDI+ is ready
-        Gdiplus::Bitmap image(bitmap,nullptr); CLSID png{}; CHECK(SUCCEEDED(CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}",&png)));
-        CHECK(image.Save((folder/(std::wstring(name)+L".png")).c_str(),&png,nullptr)==Gdiplus::Ok);
-    }
-    DeleteObject(bitmap); DeleteDC(to); ReleaseDC(nullptr,from);
+    neptype::test::save_screen(folder/(std::wstring(name)+L".png"),area);
 }
 
 int app(const fs::path& folder, const fs::path& shots) {
@@ -114,6 +108,26 @@ int app(const fs::path& folder, const fs::path& shots) {
     Answers answers; clearChoices();
     const std::string phrase="म अफिस जान्छु\n"; const std::wstring written=L"म office जान्छु ";
 
+    if(!shots.empty()) { // only the pictures
+        const std::wstring prefix=L"practice-"+std::to_wstring(GetSystemMetrics(SM_CXSCREEN))+L"-"+std::to_wstring(testPracticeScale?testPracticeScale*100/96:100);
+        const auto take=[&](const wchar_t* name, HWND window){ picture(shots,(prefix+L"-"+name).c_str(),window); };
+        const HWND desk=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,L"STATIC",L"",WS_POPUP|WS_VISIBLE|SS_GRAYRECT,0,0,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN),nullptr,nullptr,nullptr,nullptr);
+        const auto front=[]{ SetWindowPos(practice->window(),HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE); };
+        const auto done=[]{ if(practising()) press(VK_ESCAPE); };
+        Pad pad(true); SetWindowPos(padWindow,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE); CHECK(until([]{return candidateView.ready;},10000));
+        {
+            static std::function<void()> shoot; shoot=[&]{ picture(shots,(prefix+L"-menu").c_str(),nullptr,true); EndMenu(); };
+            HMENU menu=CreatePopupMenu(); appendVoiceItems(menu); SetForegroundWindow(padWindow);
+            SetTimer(padWindow,99,600,[](HWND window,UINT,UINT_PTR id,DWORD){ KillTimer(window,id); shoot(); });
+            TrackPopupMenu(menu,TPM_RETURNCMD,120,120,0,padWindow,nullptr); DestroyMenu(menu);
+        }
+        { Helper helper(phrase,L" --slow-load 900 --slow-finish 900"); openPractice(padWindow,false); front(); take(L"start",practice->window());
+          click(PracticeWindow::microphone); take(L"getting-ready",practice->window()); CHECK(comes(Practice::listening)); CHECK(until([]{return indicator()!=nullptr;},2000)); picture(shots,(prefix+L"-listening").c_str(),practice->window(),true);
+          CHECK(comes(Practice::success)); take(L"success",practice->window()); done(); }
+        { Helper helper(""); openPractice(padWindow,false); front(); click(PracticeWindow::microphone); CHECK(comes(Practice::nothing_heard,14000)); take(L"nothing-heard",practice->window()); done(); }
+        fs::rename(folder/voice::kHelperProgram,folder/L"aside"); openPractice(padWindow,false); front(); click(PracticeWindow::microphone); CHECK(comes(Practice::unavailable)); take(L"unavailable",practice->window()); done();
+        DestroyWindow(desk); return 0;
+    }
     step("menus: what they hold, and nothing without the voice files");
     {
         Pad pad(true); CHECK(voiceOffered());
@@ -154,7 +168,7 @@ int app(const fs::path& folder, const fs::path& shots) {
     {
         Pad pad(true); CHECK(until([]{return candidateView.ready;},10000)); saveDraft(); const auto files=pad.files(); const auto clipboard=GetClipboardSequenceNumber(); const auto shownBefore=editorText(result);
         Helper helper(phrase+"म घर जान्छु\n",L" --slow-load 1200");
-        SendMessageW(padWindow,WM_COMMAND,practiceID,0); CHECK(until(practising,3000)); picture(shots,L"practice-start",practice->window());
+        SendMessageW(padWindow,WM_COMMAND,practiceID,0); CHECK(until(practising,3000));
         press(VK_RETURN); // on the microphone
         CHECK(practice->screen()==Practice::getting_ready && reads(PracticeWindow::caption)==voice::text::getting_ready); rest(500);
         CHECK(practice->screen()==Practice::getting_ready && !indicator());
@@ -170,7 +184,7 @@ int app(const fs::path& folder, const fs::path& shots) {
             std::cout<<"  indicator "<<width<<" x "<<height<<std::endl; CHECK(window.bottom<=464 && place.top>=window.bottom && place.bottom<=464);
         }
         CHECK(comes(Practice::success)); CHECK(reads(PracticeWindow::box)==written && reads(PracticeWindow::title)==voice::text::success_title && reads(PracticeWindow::use_text)==voice::text::use_text);
-        CHECK(reads(PracticeWindow::leave)==voice::text::done && GetFocus()==practice->control(PracticeWindow::leave)); CHECK(until([]{return !indicator();},3000)); picture(shots,L"practice-success",practice->window());
+        CHECK(reads(PracticeWindow::leave)==voice::text::done && GetFocus()==practice->control(PracticeWindow::leave)); CHECK(until([]{return !indicator();},3000));
         click(PracticeWindow::microphone); CHECK(reads(PracticeWindow::box)!=written); CHECK(comes(Practice::success)); CHECK(reads(PracticeWindow::box)==L"म घर जान्छु ");
         press(VK_RETURN); CHECK(!practising() && GetFocus()==source);
         saveDraft(); CHECK(pad.files()==files && outputMode==2 && editorText(source)==L"mero ghar" && editorText(result)==shownBefore); CHECK(GetClipboardSequenceNumber()==clipboard);
@@ -181,22 +195,22 @@ int app(const fs::path& folder, const fs::path& shots) {
     step("turned away while listening: the microphone goes off, and nothing is shown");
     {
         Helper helper(phrase); Pad pad(true); openPractice(padWindow,false);
-        click(PracticeWindow::microphone); CHECK(comes(Practice::listening)); CHECK(until([]{return indicator()!=nullptr;},2000)); picture(shots,L"practice-listening",practice->window(),true);
+        click(PracticeWindow::microphone); CHECK(comes(Practice::listening)); CHECK(until([]{return indicator()!=nullptr;},2000));
         SendMessageW(practice->window(),WM_ACTIVATE,WA_INACTIVE,0); CHECK(practice->screen()==Practice::start); CHECK(until([]{return !indicator();},3000)); rest(1200); CHECK(practice->screen()==Practice::start);
         click(PracticeWindow::microphone); CHECK(comes(Practice::listening)); click(PracticeWindow::leave); CHECK(!practising()); CHECK(until([]{return !indicator();},3000));
     }
     step("nothing said");
-    { Helper helper(""); Pad pad(true); openPractice(padWindow,false); click(PracticeWindow::microphone); CHECK(comes(Practice::nothing_heard,14000)); CHECK(reads(PracticeWindow::instruction)==voice::text::quiet_tip_computer && reads(PracticeWindow::caption)==voice::text::quiet_again); picture(shots,L"practice-nothing-heard",practice->window()); }
+    { Helper helper(""); Pad pad(true); openPractice(padWindow,false); click(PracticeWindow::microphone); CHECK(comes(Practice::nothing_heard,14000)); CHECK(reads(PracticeWindow::instruction)==voice::text::quiet_tip_computer && reads(PracticeWindow::caption)==voice::text::quiet_again); }
     step("the helper ends while it listens, and another try starts it again");
     {
         Helper helper(phrase); Pad pad(true); openPractice(padWindow,false); click(PracticeWindow::microphone); CHECK(comes(Practice::listening)); helper.end();
-        CHECK(comes(Practice::failed)); CHECK(reads(PracticeWindow::title)==voice::text::failed_title && IsWindowEnabled(practice->control(PracticeWindow::microphone))); picture(shots,L"practice-failed",practice->window());
+        CHECK(comes(Practice::failed)); CHECK(reads(PracticeWindow::title)==voice::text::failed_title && IsWindowEnabled(practice->control(PracticeWindow::microphone)));
     }
     step("no helper to be had: not available, until the pad is started again");
     {
         Pad pad(true); openPractice(padWindow,false); const auto real=folder/voice::kHelperProgram; fs::rename(real,folder/L"aside");
         click(PracticeWindow::microphone); CHECK(comes(Practice::unavailable)); fs::rename(folder/L"aside",real);
-        CHECK(!IsWindowEnabled(practice->control(PracticeWindow::microphone)) && GetFocus()==practice->control(PracticeWindow::leave)); picture(shots,L"practice-unavailable",practice->window());
+        CHECK(!IsWindowEnabled(practice->control(PracticeWindow::microphone)) && GetFocus()==practice->control(PracticeWindow::leave));
         press(VK_ESCAPE); CHECK(!practising()); openPractice(padWindow,false); CHECK(practice->screen()==Practice::unavailable && !IsWindowEnabled(practice->control(PracticeWindow::microphone)));
     }
     step("the pad ends while it listens");
@@ -230,7 +244,7 @@ int installed(const fs::path& program, const fs::path& shots, bool withVoice, bo
 }
 int run(int argc, wchar_t** argv) {
     SetConsoleOutputCP(CP_UTF8); SetProcessDPIAware();
-    if(argc>2 && std::wstring(argv[1])==L"app") return app(argv[2],argc>3?argv[3]:L"");
+    if(argc>2 && std::wstring(argv[1])==L"app") { if(argc>4) testPracticeScale=static_cast<UINT>(_wtoi(argv[4])); return app(argv[2],argc>3?argv[3]:L""); }
     const auto actions=std::getenv("GITHUB_ACTIONS");
     if(!actions || std::strcmp(actions,"true")!=0) { std::cout<<"SKIPPED: changes this account's voice typing choices; only on GitHub's own machines"<<std::endl; return 77; }
     CHECK(argc>1);
@@ -243,7 +257,7 @@ int run(int argc, wchar_t** argv) {
     testVoiceFolder=folder;
     if(neptype::test::own_integrity()>=SECURITY_MANDATORY_HIGH_RID) CHECK(!voiceOffered()); // a pad run as administrator
     auto command=inQuotes(self())+L" app "+inQuotes(folder);
-    if(argc>3) { fs::create_directories(argv[3]); command+=L" "+inQuotes(fs::absolute(argv[3])); }
+    if(argc>3) { fs::create_directories(argv[3]); command+=L" "+inQuotes(fs::absolute(argv[3])); if(argc>4) command+=std::wstring(L" ")+argv[4]; }
     const auto result=static_cast<int>(neptype::test::start_as(L"S-1-16-8192",command).wait(200000));
     std::error_code error; fs::remove_all(folder,error);
     if(result) std::cerr<<"The pad ended with "<<result<<std::endl;

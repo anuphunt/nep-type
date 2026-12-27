@@ -126,6 +126,7 @@ bool keyboardRegistered() { return !registeredKeyboard().empty(); }
 std::unique_ptr<neptype::voice::PracticeWindow> practice;
 #ifdef NEPTYPE_PAD_SHORTCUT_TEST
 std::filesystem::path testVoiceFolder; // stands for a registered keyboard's folder
+UINT testPracticeScale{};                // the practice window as on a screen with this DPI
 #endif
 std::filesystem::path voiceFolder() {
 #ifdef NEPTYPE_PAD_SHORTCUT_TEST
@@ -158,6 +159,9 @@ void openPractice(HWND window, bool firstRun) {
     if(!practice) {
         neptype::voice::PracticeWindow::Parts parts;
         parts.owner=window; parts.folder=voiceFolder();
+#ifdef NEPTYPE_PAD_SHORTCUT_TEST
+        parts.dpi=testPracticeScale;
+#endif
         parts.write=[](std::string raw,std::uint32_t flags,std::function<void(std::string)> done){
             if(worker) worker->voice(std::move(raw),flags,std::move(done)); else done(std::move(raw));
         };

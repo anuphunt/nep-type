@@ -128,6 +128,21 @@ jobs:
           ./build/windows-x86/Release/NepTypeVoiceTsfTests.exe build/windows-x86/Release/NepTypeTsf32.dll $helper --clip build/voice-clip.wav build/voice-clip.txt build/voice-windows
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Remove-Item build/windows-x86/Release/neptype.pack
+      # Nobody on the project has a Windows PC: this is how a change of the screens can be seen.
+      - name: Pictures of the voice typing screens
+        shell: pwsh
+        run: |
+          $pictures = 'build/windows/Release/NepTypeVoicePictures.exe'; $practice = 'build/windows/Release/NepTypePracticeTests.exe'; $helper = 'build/windows/Release/voice-helper/NepTypeVoice.exe'
+          foreach ($screen in @(1366, 768, 100, 96), @(1920, 1080, 150, 144)) {
+            & $pictures display $screen[0] $screen[1] 100
+            & $practice $helper --shots build/voice-pictures $screen[3]; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $pictures display $screen[0] $screen[1] $screen[2]
+            & $pictures build/voice-pictures "indicator-$($screen[0])-$($screen[2])"; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-voice-pictures
+          path: build/voice-pictures
       - uses: actions/upload-artifact@v4
         with:
           name: windows-voice-build
