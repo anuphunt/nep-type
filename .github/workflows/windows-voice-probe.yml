@@ -50,10 +50,19 @@ jobs:
           cmake --build build/windows --config Release -- /m /v:m /nologo; if ($LASTEXITCODE) { exit 1 }
       - name: All tests of the build
         shell: pwsh
-        run: ctest --test-dir build/windows -C Release --output-on-failure -E Voice; if ($LASTEXITCODE) { exit 1 }
+        run: ctest --test-dir build/windows -C Release --output-on-failure -E 'Voice|Practice'; if ($LASTEXITCODE) { exit 1 }
       - name: Pipe
         if: '!cancelled()'
         run: build/windows/Release/NepTypeVoicePipeTests.exe
+      - name: Practice
+        if: '!cancelled()'
+        run: build/windows/Release/NepTypePracticeTests.exe build/windows/Release/voice-helper/NepTypeVoice.exe --shots build/shots; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with:
+          name: shots
+          path: build/shots
+          if-no-files-found: ignore
       - name: Library
         if: '!cancelled()'
         run: build/windows/Release/NepTypeVoiceLibraryTests.exe "$pwd/build/voice-windows" build/clip.wav build/words.txt; if ($LASTEXITCODE) { exit 1 }

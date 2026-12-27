@@ -29,7 +29,7 @@ namespace {
 constexpr GUID kTestProfile{0xb6a68f96,0x5819,0x4b7f,{0x85,0x69,0xa1,0x15,0x90,0xd1,0x20,0x04}};
 constexpr wchar_t kModes[] = L"Software\\NepType\\Keyboard";
 fs::path self() { wchar_t path[32768]{}; GetModuleFileNameW(nullptr, path, 32768); return path; }
-std::wstring quoted(const fs::path& path) { return L"\"" + path.wstring() + L"\""; }
+std::wstring in_quotes(const fs::path& path) { return L"\"" + path.wstring() + L"\""; }
 bool until(const std::function<bool()>& done, DWORD limit) {
     for (const auto end = GetTickCount64() + limit;; Sleep(10)) { pump(); if (done()) return true; if (GetTickCount64() >= end) return false; }
 }
@@ -40,7 +40,7 @@ void write_file(const fs::path& path, const std::string& text) { std::ofstream(p
 struct Helper {
     PROCESS_INFORMATION process{};
     Helper(const fs::path& program, const std::wstring& arguments) {
-        auto command = quoted(program) + L" " + arguments;
+        auto command = in_quotes(program) + L" " + arguments;
         STARTUPINFOW startup{}; startup.cb = sizeof(startup);
         CHECK(CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process));
         const auto name = voice::pipe_name(*voice::own_identity());
@@ -134,7 +134,7 @@ HWND indicator() { HWND window = FindWindowW(L"NepTypeVoiceIndicator", nullptr);
 int app(const fs::path& helper) {
     CHECK(voice::may_use_voice(*voice::own_identity()));
     const auto folder = helper.parent_path(), lines = self().parent_path() / L"voice-tsf-phrases.txt";
-    const auto said = [&](const std::string& text, const std::wstring& more = {}) { write_file(lines, text); return std::make_unique<Helper>(helper, L"--phrases " + quoted(lines) + more); };
+    const auto said = [&](const std::string& text, const std::wstring& more = {}) { write_file(lines, text); return std::make_unique<Helper>(helper, L"--phrases " + in_quotes(lines) + more); };
     const auto put = [](const wchar_t* name, DWORD value) { RegSetKeyValueW(HKEY_CURRENT_USER, kModes, name, REG_DWORD, &value, sizeof(value)); };
     put(L"NepaliMode", 0); put(voice::kSwitchValue, 1); put(voice::kEnglishWordsValue, 1); put(voice::kDigitsValue, 1);
     App a;
@@ -256,7 +256,7 @@ int app(const fs::path& helper) {
 // The real speech library, with a public recording as the microphone.
 int clip(const fs::path& helper, const std::wstring& wav, const std::wstring& words, const std::wstring& library) {
     App a; const DWORD on = 1; RegSetKeyValueW(HKEY_CURRENT_USER, kModes, voice::kSwitchValue, REG_DWORD, &on, sizeof(on));
-    Helper h(helper, L"--library " + quoted(library) + L" --clip " + quoted(wav));
+    Helper h(helper, L"--library " + in_quotes(library) + L" --clip " + in_quotes(wav));
     CHECK(a.speak()); CHECK(until([&] { return !a.text().empty(); }, 60000)); until([] { return !indicator(); }, 15000);
     std::istringstream list(neptype::test::read_file(words)); int all = 0, found = 0;
     const auto text = utf8(std::u16string(a.text().begin(), a.text().end()));
@@ -324,10 +324,10 @@ int run(int argc, wchar_t** argv) {
     ComRuntime runtime; int result = 0;
     {
         Installed installed(dll, existing);
-        std::wstring command = quoted(self());
+        std::wstring command = in_quotes(self());
         command += existing ? L" shipped" : argc == 7 ? L" clip" : L" app";
-        command += L" " + quoted(dll.parent_path() / voice::kHelperProgram);
-        for (int i = 4; i < argc; ++i) command += L" " + quoted(fs::absolute(argv[i]));
+        command += L" " + in_quotes(dll.parent_path() / voice::kHelperProgram);
+        for (int i = 4; i < argc; ++i) command += L" " + in_quotes(fs::absolute(argv[i]));
         result = static_cast<int>(neptype::test::start_as(L"S-1-16-8192", command).wait(200000));
     }
     if (!existing) { std::error_code error; fs::remove_all(root, error); }
