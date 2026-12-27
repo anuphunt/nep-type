@@ -131,6 +131,14 @@ HWND choices() { HWND window = FindWindowW(L"NepTypeCandidateBox", nullptr); ret
 HWND indicator() { HWND window = FindWindowW(L"NepTypeVoiceIndicator", nullptr); return window && IsWindowVisible(window) ? window : nullptr; }
 
 // ---- in an ordinary process ----
+// From here on a failed check is counted and the rest still runs: a run on GitHub's machine is long.
+int failures = 0;
+void soft(bool value, const char* expression, int line) {
+    if (value) return;
+    ++failures; std::cout << "  FAIL at line " << line << ": " << expression << std::endl;
+}
+#undef CHECK
+#define CHECK(expression) soft(!!(expression), #expression, __LINE__)
 int app(const fs::path& helper) {
     CHECK(voice::may_use_voice(*voice::own_identity()));
     const auto folder = helper.parent_path(), lines = self().parent_path() / L"voice-tsf-phrases.txt";
@@ -193,7 +201,7 @@ int app(const fs::path& helper) {
     step("not in a password or number field");
     for (const auto scope : {IS_PASSWORD, IS_NUMBER, IS_NUMERIC_PASSWORD}) { a.open(L""); a.field->store.set_scope(scope); pump(); a.speak(); rest(100); CHECK(!helper_runs()); CHECK(a.text().empty()); }
     step("the caret goes elsewhere");
-    { auto h = said(both); a.open(L"abc "); CHECK(a.speak()); rest(150); a.field->store.select(1, 1); rest(1500); CHECK(a.text() == L"abc "); a.type("ma "); CHECK(a.text() == L"aम bc " || a.text().find(L"म") != std::wstring::npos); }
+    { auto h = said(both); a.open(L"घर  घर"); CHECK(a.speak()); rest(150); a.field->store.select(3, 3); rest(1500); CHECK(a.text() == L"घर  घर"); a.type("ma "); CHECK(a.shows(L"घर म  घर", 500) || a.shows(L"घर म घर", 500)); }
     step("another field gets the focus: the letters stay where they were typed");
     {
         auto h = said(both); auto& first = a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
@@ -250,6 +258,7 @@ int app(const fs::path& helper) {
         CloseHandle(list); CHECK(seen > 5);
     }
     DeleteFileW(lines.c_str());
+    if (failures) return 1;
     std::cout << "PASS: voice typing through native TSF, " << sizeof(void*) * 8 << "-bit app" << std::endl;
     return 0;
 }
@@ -263,6 +272,7 @@ int clip(const fs::path& helper, const std::wstring& wav, const std::wstring& wo
     for (std::string word; list >> word; ++all) found += text.find(word) != std::string::npos;
     std::cout << "The field holds " << found << " of the clip's " << all << " words" << std::endl;
     CHECK(all && found * 10 >= all * 5);
+    if (failures) return 1;
     std::cout << "PASS: speech to text field, " << sizeof(void*) * 8 << "-bit app" << std::endl;
     return 0;
 }
@@ -274,10 +284,13 @@ int shipped() {
     const bool found = until([&] { wchar_t text[600]{}; if (const HWND window = indicator()) GetWindowTextW(window, text, 600); said = text; return said.find(voice::text::no_mic_title) != std::wstring::npos; }, 20000);
     std::wcout << L"The helper says [" << said << L"]" << std::endl; CHECK(found);
     a.type("ma "); CHECK(a.text() == L"म ");
+    if (failures) return 1;
     std::cout << "PASS: the installed helper answers the installed keyboard, " << sizeof(void*) * 8 << "-bit app" << std::endl;
     return 0;
 }
 
+#undef CHECK
+#define CHECK(expression) require(!!(expression),#expression,__LINE__)
 // ---- as administrator ----
 struct Installed {
     HMODULE dll = nullptr; bool own = false; ComPtr<ITfInputProcessorProfiles> profiles; LANGID language_id = 0;

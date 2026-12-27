@@ -58,7 +58,7 @@ bool PracticeWindow::open(bool first_run) {
     first_run_ = first_run; words_.clear(); written_ = false; said_.clear(); levels_.clear();
     const auto module = GetModuleHandleW(nullptr);
     WNDCLASSW type{}; type.lpfnWndProc = procedure; type.hInstance = module; type.lpszClassName = kClass;
-    type.hCursor = LoadCursorW(nullptr, IDC_ARROW); type.hIcon = LoadIconW(module, MAKEINTRESOURCEW(101));
+    type.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512) /* IDC_ARROW */); type.hIcon = LoadIconW(module, MAKEINTRESOURCEW(101));
     if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
     const HDC screen_dc = GetDC(nullptr); dpi_ = parts_.dpi ? parts_.dpi : static_cast<UINT>(GetDeviceCaps(screen_dc, LOGPIXELSX)); ReleaseDC(nullptr, screen_dc);
     fonts_.scale(dpi_);

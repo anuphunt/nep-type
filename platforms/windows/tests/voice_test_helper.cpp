@@ -71,7 +71,7 @@ int wmain(int argc, wchar_t** argv) try {
         std::vector<int16_t> sound(16000, 12345);
         printf("crashing with %zu bytes and %d\n", text.size(), sound[1]); fflush(stdout);
         if (has(L"--fast")) __fastfail(FAST_FAIL_FATAL_APP_EXIT);
-        *reinterpret_cast<volatile int*>(sound[0] - 12345) = static_cast<int>(text.size());
+        *reinterpret_cast<volatile int*>(static_cast<intptr_t>(sound[0] - 12345)) = static_cast<int>(text.size());
     }
     const auto own = own_identity();
     if (!own) return 1;

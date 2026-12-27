@@ -38,7 +38,9 @@ struct Window { // for the link's reports
 std::vector<VoiceLink::Report> wait_for(VoiceLink& link, const std::function<bool(const VoiceLink::Report&)>& done, DWORD limit) {
     std::vector<VoiceLink::Report> all;
     for (const auto until = GetTickCount64() + limit; GetTickCount64() < until; Sleep(20)) for (auto& r : link.take()) { all.push_back(r); if (done(r)) return all; }
-    throw std::runtime_error("The expected message did not come");
+    std::string came;
+    for (const auto& r : all) came += " [event " + std::to_string(static_cast<int>(r.event)) + ", type " + std::to_string(static_cast<int>(r.message.type)) + ", state " + std::to_string(static_cast<int>(r.message.state)) + "]";
+    throw std::runtime_error("The expected message did not come, only" + came);
 }
 
 // ---- in an ordinary process ----
@@ -89,7 +91,11 @@ int client(const std::wstring& name, const std::filesystem::path& helper_folder)
         require(all.back().arrived > 0, "No time of arrival");
         auto result = plain(Type::result); result.phrase = all.back().message.phrase; result.yes = true;
         link.send({result, plain(Type::stop)});
-        all = wait_for(link, [](const auto& r) { return r.event == VoiceLink::Event::message && r.message.state == State::ended && r.message.type == Type::state; }, 8000);
+        // What was said up to the stop still comes, and the end waits for its answer.
+        all = wait_for(link, [&](const auto& r) {
+            if (r.event == VoiceLink::Event::message && r.message.type == Type::phrase) { result.phrase = r.message.phrase; link.send({result}); }
+            return r.event == VoiceLink::Event::message && r.message.state == State::ended && r.message.type == Type::state;
+        }, 8000);
         require(all.back().message.reason == Reason::stopped, "It ended for another reason");
     }
     { // Leaving never takes long, also in the middle of one.
