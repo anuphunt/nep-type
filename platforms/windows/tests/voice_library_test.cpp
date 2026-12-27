@@ -1,6 +1,8 @@
 // The helper's own loader with the real voice library, speech runtime and model:
 //   <folder> <clip.wav> <words.txt>     the clip gives its words, twice, and a cancel ends finish
 //   <folder> refused                    the runtime is missing or another file: -8, no second try
+//   <folder> other-version              its voice library has another interface: nothing else is called
+// Copies of either library in the current folder or on PATH are never used.
 #include "../voice/voice_library.h"
 #include "voice_wav.h"
 #include <psapi.h>
@@ -33,10 +35,22 @@ int run(int argc, wchar_t** argv) {
     require(argc == 3 || argc == 4, "Wrong arguments");
     require(restrict_dll_search(), "The DLL search could not be restricted");
     VoiceLibrary voice(argv[1]);
+    const auto own = [&] {
+        wchar_t loaded[32768]{}; const auto library = GetModuleHandleW(kVoiceLibrary);
+        require(library && GetModuleFileNameW(library, loaded, 32768), "No voice library was loaded");
+        require(std::filesystem::equivalent(loaded, std::filesystem::path(argv[1]) / kVoiceLibrary), "A voice library from another folder was loaded");
+    };
+    if (argc == 3 && std::wstring(argv[2]) == L"other-version") {
+        require(voice.ready() == kWrongLibrary && voice.load() == kWrongLibrary, "Another interface was accepted"); own();
+        const auto called = reinterpret_cast<int (*)()>(GetProcAddress(GetModuleHandleW(kVoiceLibrary), "calls"));
+        require(called && called() == 0 && voice.model().empty(), "Something else of it was called");
+        std::cout << "PASS: another interface version is refused\n";
+        return 0;
+    }
     if (argc == 3) {
         const auto ready = voice.ready(), code = voice.load();
         std::cout << "ready " << ready << ", load " << code << "\n";
-        require(code == NEPTYPE_VOICE_RUNTIME_LIBRARY, "Expected -8");
+        require(code == NEPTYPE_VOICE_RUNTIME_LIBRARY, "Expected -8"); own();
         require(!GetModuleHandleW(kVoiceRuntime), "A runtime was loaded");
         const auto again = Clock::now();
         require(voice.load() == code && since(again) < 50, "A failed load was tried again");
@@ -45,6 +59,7 @@ int run(int argc, wchar_t** argv) {
     }
     const auto audio = neptype::test::read_wav(argv[2]); const auto reference = neptype::test::read_file(argv[3]);
     require(voice.ready() == 0, "Not ready: " + std::to_string(voice.ready()));
+    own();
     std::cout << "model " << voice.model() << "\n";
     auto start = Clock::now();
     const auto code = voice.load();

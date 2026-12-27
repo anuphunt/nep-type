@@ -6,7 +6,7 @@ constexpr DWORD kStartLimit = 5000, kWriteLimit = 300;
 }
 VoiceLink::VoiceLink(HWND window, UINT ready, std::filesystem::path folder, std::wstring pipe)
     : window_(window), ready_(ready), folder_(std::move(folder)), pipe_(std::move(pipe)) { thread_ = std::thread([this] { run(); }); }
-VoiceLink::~VoiceLink() { SetEvent(quit_.get()); thread_.join(); }
+VoiceLink::~VoiceLink() { close(); thread_.join(); }
 
 void VoiceLink::send(std::vector<Message> messages) {
     if (messages.empty()) return;

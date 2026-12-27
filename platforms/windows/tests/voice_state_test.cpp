@@ -62,7 +62,15 @@ static void client_keys() {
     // The question: Enter turns it on, Escape does not.
     c.begin(token(1), {}, 0, 0); c.take_messages(); c.received(state(1, State::asking), 1);
     CHECK(c.key(Press::enter, false, false).consumed); out = c.take_messages(); CHECK(out.size() == 1 && out[0].type == Type::answer && out[0].yes);
+    CHECK(c.key(Press::enter, true, false).consumed && c.take_messages().empty()); // still held down
     CHECK(c.key(Press::escape, false, false).consumed && !c.active());
+    // Enter still held down when it already listens.
+    c.begin(token(1), {}, 0, 0); c.received(state(1, State::asking), 1); c.key(Press::enter, false, false); c.received(state(1, State::listening), 2);
+    CHECK(c.swallowing() && c.key(Press::enter, true, false).consumed && c.stage() == ClientState::Stage::listening); c.cancel(); c.take_messages();
+
+    // Where the app gets the shortcut, as in a password field, it gets the repeats too.
+    c = ClientState(); CHECK(c.key(Press::shortcut, false, false).start); c.passed_on();
+    r = c.key(Press::shortcut, true, false); CHECK(!r.consumed && !r.start && !c.swallowing());
 
     // Pressing again stops; the key held down does nothing more.
     c = listening();

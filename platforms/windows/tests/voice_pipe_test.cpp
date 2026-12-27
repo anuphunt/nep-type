@@ -5,6 +5,7 @@
 #include "../include/voice_settings.h"
 #include "medium_process.h"
 #include <aclapi.h>
+#include <userenv.h>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -21,7 +22,10 @@ constexpr UINT kReady = WM_APP + 9;
 
 // Raw access to the pipe, as a program that is not NepType would have it.
 Owned raw(const std::wstring& name, DWORD access = GENERIC_READ | GENERIC_WRITE) {
-    Owned pipe(CreateFileW(name.c_str(), access, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr));
+    const auto open = [&] { return CreateFileW(name.c_str(), access, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr); };
+    Owned pipe(open());
+    // The helper takes a moment to put up the pipe for the next one.
+    for (int i = 0; !pipe && GetLastError() == ERROR_PIPE_BUSY && i < 50; ++i) { Sleep(20); pipe = Owned(open()); }
     if (pipe) { DWORD mode = PIPE_READMODE_MESSAGE; SetNamedPipeHandleState(pipe.get(), &mode, nullptr, nullptr); }
     return pipe;
 }
@@ -98,6 +102,17 @@ int client(const std::wstring& name, const std::filesystem::path& helper_folder)
         }, 8000);
         require(all.back().message.reason == Reason::stopped, "It ended for another reason");
     }
+    { // Cancelled, and gone at once: the helper reads that before it sees that nobody is there, and
+      // has nothing to show as not typed.
+        PipeEnd pipe(raw(name)); require(pipe.write(encode(plain(Type::hello)), 500) && next(pipe, 1000).has_value(), "No answer");
+        require(pipe.write(encode(plain(Type::start)), 500), "No start");
+        std::optional<Message> m;
+        for (int i = 0; i < 50 && !(m && m->type == Type::phrase); ++i) if (const auto bytes = next(pipe, 3000)) m = decode(*bytes); else break;
+        require(m && m->type == Type::phrase, "No phrase");
+        pipe.write(encode(plain(Type::cancel)), 500); pipe.close(); Sleep(700);
+        const HWND shown = FindWindowW(L"NepTypeVoiceIndicator", nullptr);
+        require(!shown || !IsWindowVisible(shown), "A cancelled phrase is shown as not typed");
+    }
     { // Leaving never takes long, also in the middle of one.
         auto link = std::make_unique<VoiceLink>(window.window, kReady, helper_folder, name);
         link->send({plain(Type::start)}); Sleep(400);
@@ -140,6 +155,39 @@ int refused(const std::wstring& name) {
     return 0;
 }
 
+// An app from the Store runs in a container. It may not reach the helper, and voice typing says so.
+int contained(const std::wstring& name) {
+    const auto own = own_identity();
+    require(own && own->container && !may_use_voice(*own), "This is not a container, or it may use voice typing");
+    return refused(name);
+}
+void run_contained(const std::wstring& name) {
+    constexpr wchar_t kName[] = L"NepType.VoicePipeTest";
+    PSID sid = nullptr;
+    DeleteAppContainerProfile(kName);
+    require(SUCCEEDED(CreateAppContainerProfile(kName, kName, kName, nullptr, 0, &sid)), "No container");
+    // A copy of this program that a container may read.
+    const auto folder = std::filesystem::temp_directory_path() / kName; std::filesystem::create_directories(folder);
+    const auto program = folder / L"pipe-client.exe";
+    std::filesystem::copy_file(self(), program, std::filesystem::copy_options::overwrite_existing);
+    PSECURITY_DESCRIPTOR rights = nullptr; PACL list = nullptr; BOOL there = FALSE, usual = FALSE;
+    require(ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;FA;;;OW)(A;;FA;;;BA)(A;;FA;;;SY)(A;;FRFX;;;AC)", SDDL_REVISION_1, &rights, nullptr) && GetSecurityDescriptorDacl(rights, &there, &list, &usual), "No access list");
+    auto path = program.wstring();
+    require(SetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, list, nullptr) == ERROR_SUCCESS, "The copy could not be shared");
+    SECURITY_CAPABILITIES capabilities{}; capabilities.AppContainerSid = sid;
+    SIZE_T size = 0; InitializeProcThreadAttributeList(nullptr, 1, 0, &size); std::vector<char> room(size);
+    STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup); startup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(room.data());
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES; startup.StartupInfo.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE); startup.StartupInfo.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    require(InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &size) && UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr), "No attributes");
+    auto command = quoted(program) + L" contained " + name;
+    neptype::test::Started started;
+    require(CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, EXTENDED_STARTUPINFO_PRESENT, nullptr, folder.c_str(), &startup.StartupInfo, &started.process) != FALSE, "The container did not start");
+    const auto code = started.wait(30000);
+    DeleteProcThreadAttributeList(startup.lpAttributeList); LocalFree(rights); FreeSid(sid); DeleteAppContainerProfile(kName);
+    std::error_code error; std::filesystem::remove_all(folder, error);
+    require(code == 0, "A client in a container failed with " + std::to_string(code));
+}
+
 int all() {
     const auto folder = self().parent_path(), helper = folder / L"voice-helper" / kHelperProgram, phrases = folder / L"voice-phrases.txt";
     { std::ofstream out(phrases, std::ios::binary); out << "म अफिस जान्छु\nम घर जान्छु\nम अफिस जान्छु\n"; }
@@ -169,6 +217,7 @@ int all() {
         require(serve(L"").wait(5000) == 2, "A second helper served too");
         child(kMedium, L"client " + name + L" " + quoted(helper.parent_path()));
         child(kLow, L"refused " + name);
+        run_contained(name);
         // This process is an administrator's, on GitHub's machine.
         if (neptype::test::own_integrity() >= SECURITY_MANDATORY_HIGH_RID) require(refused(name) == 0, "An administrator's program was served");
         else std::cout << "SKIPPED: not started as administrator" << std::endl;
@@ -199,6 +248,7 @@ int wmain(int argc, wchar_t** argv) try {
     const std::wstring mode = argc > 1 ? argv[1] : L"";
     if (mode == L"client") return client(argv[2], argv[3]);
     if (mode == L"refused") return refused(argv[2]);
+    if (mode == L"contained") return contained(argv[2]);
     if (mode == L"impostor") return impostor();
     if (mode == L"leave") return leave(argv[2], argv[3]);
     return all();

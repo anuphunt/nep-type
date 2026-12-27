@@ -332,6 +332,7 @@ public:
                 if (held_back && !held) {
                     // Esc closes the choice, and nothing else happens to the text.
                     if (press == voice::Press::escape && state->voice_choice) { state->voice_choice.reset(); window_.hide(); }
+                    show_held();
                     *eaten = TRUE; if (key < eaten_.size()) eaten_[key] = true;
                     return S_OK;
                 }
@@ -343,7 +344,7 @@ public:
                 const auto refused = held ? release_held(state, cookie) : std::u16string();
                 if (choose) choose_transcript(*state, cookie, value, consumed);
                 const auto done = choose || held_back ? S_OK : type_key(state, cookie, value, begin, consumed);
-                if (!refused.empty()) window_.show_note(voice::text::not_entered + wide(refused), voice_place());
+                if (!refused.empty()) show_note(voice::text::not_entered + wide(refused));
                 return done;
             });
             HRESULT result = E_FAIL;
@@ -351,6 +352,7 @@ public:
             const auto request = context->RequestEditSession(client_, edit, TF_ES_SYNC | TF_ES_READWRITE, &result);
             const bool called = edit->called(); edit->close(); edit->Release();
             state->editing = false;
+            if (begin && !consumed) voice_.passed_on();
             // Denied/unrun synchronous requests pass through; no replay, no
             // deferred typing and no later callback can write using stack data.
             if (!called || FAILED(request)) {
@@ -638,7 +640,21 @@ private:
     bool voice_keys(ITfContext* context, const Key& value) const {
         return (voice_here(context) && (voice_.active() || voice_.holding())) || (value.repeat && voice_.swallowing());
     }
-    const RECT* voice_place() const { return voice_rect_ ? &*voice_rect_ : nullptr; }
+    void show_note(const std::wstring& text) { held_shown_ = false; window_.show_note(text, voice_rect_ ? &*voice_rect_ : nullptr); }
+    // The characters typed meanwhile, until they go in. Typing them closed the two forms of a phrase.
+    void show_held() {
+        if (!voice_.holding()) { if (held_shown_) window_.hide(); held_shown_ = false; return; }
+        if (voice_state_) voice_state_->voice_choice.reset();
+        std::wstring text = voice::text::waiting;
+        for (const auto& entry : voice_.held()) text += wide(entry.text);
+        window_.show_note(text, voice_rect_ ? &*voice_rect_ : nullptr, true);
+        held_shown_ = true;
+    }
+    // Closing can wait for Windows to start the helper, so a key never waits for it.
+    void drop_link() {
+        if (voice_link_) { voice_link_->close(); old_links_.push_back(std::move(voice_link_)); }
+    }
+    void sweep_links() { old_links_.erase(std::remove_if(old_links_.begin(), old_links_.end(), [](auto& link) { return link->over(); }), old_links_.end()); }
     void wake_voice() { if (notify_) PostMessageW(notify_, kVoiceReady, 0, 0); }
     void send_voice() { auto messages = voice_.take_messages(); if (voice_link_) voice_link_->send(std::move(messages)); }
 
@@ -719,17 +735,17 @@ private:
     void start_voice(const std::shared_ptr<State>& state, TfEditCookie cookie) {
         ITfContext* const context = state->context.get();
         voice_rect_ = CandidateWindow::caret_of(context, cookie);
-        if (mode_ == kEnglish) { window_.show_note(voice::text::english_mode, voice_place()); return; }
+        if (mode_ == kEnglish) { show_note(voice::text::english_mode); return; }
         const auto own = voice::own_identity();
-        if (!own || !voice::may_use_voice(*own)) { window_.show_note(voice::text::not_in_this_app, voice_place()); return; }
+        if (!own || !voice::may_use_voice(*own)) { show_note(voice::text::not_in_this_app); return; }
         GUID id{}; voice::Token token{};
         voice_caret_ = selection_range(context, cookie);
-        if (!notify_ || !voice_caret_ || FAILED(CoCreateGuid(&id))) { window_.show_note(voice::text::not_available, voice_place()); return; }
+        if (!notify_ || !voice_caret_ || FAILED(CoCreateGuid(&id))) { show_note(voice::text::not_available); return; }
         static_assert(sizeof(id) == sizeof(token), "A token is a GUID");
         std::memcpy(token.data(), &id, sizeof(id));
         // Nothing of an earlier dictation may still be written into this one.
         if (voice_phrase_) end_insertion(false);
-        voice_link_.reset();
+        drop_link();
         voice_state_ = state;
         voice_.begin(token, physical(context, voice_rect_), mode_, voice_now());
         voice_link_ = std::make_unique<voice::VoiceLink>(notify_, kVoiceReady, folder_);
@@ -754,14 +770,15 @@ private:
         send_voice();
         switch (voice_.take_note()) {
         case voice::Note::none: break;
-        case voice::Note::unavailable: window_.show_note(voice::text::not_available, voice_place()); break;
-        case voice::Note::restart: window_.show_note(voice::text::restart, voice_place()); break;
-        case voice::Note::stopped: window_.show_note(voice::text::stopped, voice_place()); break;
+        case voice::Note::unavailable: show_note(voice::text::not_available); break;
+        case voice::Note::restart: show_note(voice::text::restart); break;
+        case voice::Note::stopped: show_note(voice::text::stopped); break;
         }
-        if (voice_.take_closed()) voice_link_.reset();
+        sweep_links();
+        if (voice_.take_closed()) drop_link();
         if (voice_.release_due()) request_release(now);
         if (!voice_.active() && !voice_.holding()) {
-            if (notify_) KillTimer(notify_, kVoiceTimer);
+            if (notify_ && old_links_.empty()) KillTimer(notify_, kVoiceTimer);
             voice_state_.reset(); voice_caret_.reset(); release_since_ = 0;
         }
     }
@@ -792,6 +809,7 @@ private:
                 }
             } catch (...) {}
             end_insertion(ok, caret, choice);
+            if (voice_.holding()) show_held();
             return S_OK;
         });
         if (!edit) { end_insertion(false); return; }
@@ -862,7 +880,7 @@ private:
     std::u16string release_held(const std::shared_ptr<State>& state, TfEditCookie cookie) {
         const bool moved = voice_.moved();
         auto held = voice_.take_held();
-        release_since_ = 0;
+        release_since_ = 0; show_held();
         std::u16string all;
         for (const auto& entry : held) all += entry.text;
         if (moved || state->retired) return write_at(voice_caret_.get(), cookie, all) ? std::u16string() : all;
@@ -890,7 +908,7 @@ private:
         const auto refuse = [this] {
             std::u16string rest;
             for (const auto& entry : voice_.take_held()) rest += entry.text;
-            if (!rest.empty()) window_.show_note(voice::text::not_entered + wide(rest), voice_place());
+            if (!rest.empty()) show_note(voice::text::not_entered + wide(rest));
         };
         if (!voice_state_) { refuse(); return; }
         if (release_since_) { if (now - release_since_ > voice::ClientState::kInsertLimit) refuse(); return; }
@@ -901,7 +919,7 @@ private:
             // A key may have taken them in already.
             if (!active_ || state != voice_state_ || !voice_.release_due()) return S_OK;
             const auto rest = release_held(state, cookie);
-            if (!rest.empty()) window_.show_note(voice::text::not_entered + wide(rest), voice_place());
+            if (!rest.empty()) show_note(voice::text::not_entered + wide(rest));
             wake_voice();
             return S_OK;
         });
@@ -926,7 +944,9 @@ private:
                 edit->Release();
             }
         }
-        voice_link_.reset(); voice_state_.reset(); voice_caret_.reset(); release_since_ = 0;
+        // Here nothing of this keyboard may go on running.
+        drop_link(); old_links_.clear(); show_held();
+        voice_state_.reset(); voice_caret_.reset(); release_since_ = 0;
         if (notify_) KillTimer(notify_, kVoiceTimer);
     }
     // "Nepali digits (१२३)": in All Nepali the saved choice, else the engine's default; 0-9 elsewhere.
@@ -1228,6 +1248,8 @@ private:
     std::filesystem::path folder_;
     voice::ClientState voice_;
     std::unique_ptr<voice::VoiceLink> voice_link_;
+    std::vector<std::unique_ptr<voice::VoiceLink>> old_links_; // closed, their threads about to end
+    bool held_shown_ = false;
     std::shared_ptr<State> voice_state_;
     ComPtr<ITfRange> voice_caret_; // where the next phrase goes; it moves with the text around it
     std::optional<RECT> voice_rect_;

@@ -18,6 +18,9 @@ public:
     ~VoiceLink();
     VoiceLink(const VoiceLink&) = delete;
     VoiceLink& operator=(const VoiceLink&) = delete;
+    // Ends it without waiting. Once over() the thread is done and removing this takes no time.
+    void close() { SetEvent(quit_.get()); }
+    bool over() { return WaitForSingleObject(static_cast<HANDLE>(thread_.native_handle()), 0) == WAIT_OBJECT_0; }
     void send(std::vector<Message> messages);
     std::vector<Report> take();
 private:

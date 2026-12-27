@@ -23,7 +23,7 @@ bool VoiceApp::open() {
     WTSRegisterSessionNotification(window_, NOTIFY_FOR_THIS_SESSION);
     indicator_ = std::make_unique<Indicator>(module_, Indicator::Actions{
         [this](bool yes) { desk_->answer(yes); schedule(); }, [this] { desk_->stop(); schedule(); },
-        [this] { desk_->cancel(); schedule(); }, [this] { desk_->dismiss(); schedule(); }}, [this] { return parts_.engine.model(); });
+        [this] { desk_->cancel(); schedule(); }, [this] { desk_->dismiss(); schedule(); }, [this] { desk_->hide_notice(); schedule(); }}, [this] { return parts_.engine.model(); });
     if (!indicator_->create()) return false;
     desk_ = std::make_unique<VoiceDesk>(parts_.engine, parts_.capture, *indicator_, switch_, [this](std::function<void()> f) { post(std::move(f)); },
         [] { return static_cast<std::int64_t>(GetTickCount64()); }, parts_.limits);
@@ -85,8 +85,6 @@ LRESULT VoiceApp::handle(UINT message, WPARAM first, LPARAM second) {
     case kWork: work(); return 0;
     case WM_TIMER:
         if (active_) {
-            // Turned off in a menu, in this program's sight at once.
-            if (desk_->microphone_on() && switched_off()) desk_->switched_off();
             desk_->tick(); schedule();
         } else if (GetTickCount64() - quiet_since_ >= static_cast<ULONGLONG>(parts_.idle)) PostQuitMessage(0);
         return 0;

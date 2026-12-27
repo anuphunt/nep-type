@@ -62,7 +62,9 @@ inline constexpr wchar_t decline[] = L"Not now (Esc)";
 inline constexpr wchar_t now_listening[] = L"Listening";
 inline constexpr wchar_t now_writing[] = L"Writing…";
 inline constexpr wchar_t stop[] = L"Stop";
-inline constexpr wchar_t cancel[] = L"Cancel";
+inline constexpr wchar_t cancel[] = L"Cancel (Esc)";
+inline constexpr wchar_t how_to_finish[] = L"Type, or press Ctrl+Shift+Alt+M, to finish";
+inline constexpr wchar_t how_to_cancel[] = L"Press Escape to cancel";
 inline constexpr wchar_t copy[] = L"Copy";
 inline constexpr wchar_t close[] = L"Close";
 inline constexpr wchar_t stopped[] = L"Voice typing stopped";
@@ -77,5 +79,6 @@ inline constexpr wchar_t still_stopping[] = L"Voice typing is still stopping. Tr
 inline constexpr wchar_t not_in_this_app[] = L"Voice typing is not available in this app";
 inline constexpr wchar_t restart[] = L"Restart voice typing: sign out and in, or wait a few minutes";
 inline constexpr wchar_t english_mode[] = L"NepType voice typing (Beta) works in Nepali modes. For English, Windows has its own voice typing: Win+H. It is a Windows feature and may use the internet.";
+inline constexpr wchar_t waiting[] = L"Typed after your words: ";
 inline constexpr wchar_t not_entered[] = L"These letters were not typed: ";
 }

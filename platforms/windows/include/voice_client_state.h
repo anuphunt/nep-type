@@ -54,7 +54,10 @@ public:
         const auto swallow = [&] { swallowed_ = press; r.consumed = true; };
         switch (stage_) {
         case Stage::idle:
-            if (press == Press::shortcut) { swallow(); r.start = !repeat; }
+            if (press == Press::shortcut) {
+                if (repeat) return r; // held down where the app has it
+                swallow(); r.start = true;
+            }
             else if (choice && press == Press::choice) r.consumed = r.choose = true;
             else if (choice && press == Press::escape) swallow();
             return r;
@@ -62,7 +65,7 @@ public:
             if (press == Press::shortcut) { swallow(); return r; }
             if (stage_ == Stage::asking && press == Press::enter) {
                 auto m = message(Type::answer); m.yes = true; out_.push_back(m);
-                r.consumed = true; return r;
+                swallow(); return r;
             }
             if (press == Press::escape) swallow();
             cancel(); return r;
@@ -146,6 +149,8 @@ public:
         if (!ok) end(); else settle();
     }
 
+    // The app got the key after all, as in a password field, and so it gets its repeats.
+    void passed_on() { swallowed_.reset(); }
     // The key that was last taken is still held down.
     bool swallowing() const { return swallowed_.has_value(); }
     bool holding() const { return !held_.empty(); }

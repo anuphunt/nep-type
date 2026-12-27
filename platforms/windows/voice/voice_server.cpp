@@ -44,15 +44,16 @@ void Connection::run(PipeServer& server, const std::shared_ptr<Connection>& self
     if (greeting->type != Type::hello) return;
     ready.code = server.handler_.code();
     if (!pipe_.write(encode(ready), kWriteLimit)) return;
-    const HANDLE waits[] = {quit_.get(), queued_.get(), pipe_.arrived()};
+    // What the app said comes first, also when it has closed its end and nothing can be sent to it.
+    const HANDLE waits[] = {quit_.get(), pipe_.arrived(), queued_.get()};
+    bool writes = true;
     while (pipe_.ask()) {
-        const auto wait = WaitForMultipleObjects(3, waits, FALSE, INFINITE);
-        if (wait == WAIT_OBJECT_0 + 1) {
+        const auto wait = WaitForMultipleObjects(writes ? 3 : 2, waits, FALSE, writes ? INFINITE : kWriteLimit);
+        if (wait == WAIT_OBJECT_0 + 2) {
             std::vector<Message> out;
             { std::lock_guard<std::mutex> lock(gate_); out.swap(out_); ResetEvent(queued_.get()); }
-            for (const auto& m : out) if (!pipe_.write(encode(m), kWriteLimit)) break;
-            if (pipe_.broken()) break;
-        } else if (wait == WAIT_OBJECT_0 + 2) {
+            for (const auto& m : out) if (!(writes = pipe_.write(encode(m), kWriteLimit))) break;
+        } else if (wait == WAIT_OBJECT_0 + 1) {
             const auto bytes = pipe_.take();
             const auto message = bytes ? decode(*bytes) : std::nullopt;
             // Only what an app may say.

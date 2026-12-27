@@ -172,7 +172,31 @@ int main() {
         b.desk->start(b.app, b.request(3, Kind::practice)); CHECK(b.until([&] { return b.mic.on; })); b.stop(); CHECK(b.until([&] { return b.app->reason() == Reason::stopped; }) && b.app->phrases().size() == 1);
     }
     { // Switched off while it records.
-        Bench b; b.start(); b.say(1); b.desk->switched_off(); CHECK(!b.mic.on && b.app->reason() == Reason::switched_off); CHECK(b.until([&] { return b.desk->idle(); })); CHECK(b.app->phrases().empty());
+        Bench b; b.start(); b.say(1); b.choice.on = false; b.desk->tick(); CHECK(!b.mic.on && b.app->reason() == Reason::switched_off); CHECK(b.until([&] { return b.desk->idle(); })); CHECK(b.app->phrases().empty());
+    }
+    { // Switched off while the last phrase is being written: it is not typed any more.
+        Bench b; b.start(); b.engine.hold_finish = true; b.say(1); b.stop(); CHECK(b.until([&] { return b.engine.finishes == 1; }));
+        b.choice.on = false; b.desk->tick(); CHECK(b.app->reason() == Reason::switched_off && !b.screen.view.visible());
+        b.engine.hold_finish = false; CHECK(b.until([&] { return b.desk->idle(); })); CHECK(b.app->phrases().empty() && b.desk->missed().empty());
+    }
+    { // Switched off while a practice gets ready, with and without a tick in between.
+        for (const bool ticks : {true, false}) {
+            Bench b; b.engine.hold_load = true; b.desk->start(b.app, b.request(1, Kind::practice)); b.choice.on = false; if (ticks) b.desk->tick();
+            b.engine.hold_load = false; CHECK(b.until([&] { return b.desk->idle(); })); CHECK(b.mic.starts == 0 && b.app->reason() == Reason::switched_off);
+        }
+    }
+    { // Switched off while the question is on screen: a yes that comes late does not turn it on again.
+        for (const bool ticks : {true, false}) {
+            Bench b; b.choice.on.reset(); b.start(); CHECK(b.screen.view.face == View::Face::asking); b.choice.on = false; if (ticks) b.desk->tick();
+            b.desk->answer(true); CHECK(b.mic.starts == 0 && b.choice.on == false && b.app->reason() == Reason::switched_off && !b.screen.view.visible());
+        }
+    }
+    { // The way to the settings hides the message, not the words that were not typed.
+        Bench b; b.start(); b.say(1); b.say(2); CHECK(b.until([&] { return b.app->phrases().size() == 1; })); b.took(1, false); CHECK(b.until([&] { return b.desk->missed().size() == 1; }));
+        CHECK(b.until([&] { return b.app->count(State::ended) == 1; }));
+        b.mic.problem = Reason::access_off; b.start(2); CHECK(b.screen.view.face == View::Face::notice && b.screen.view.missed.size() == 1);
+        b.desk->hide_notice(); CHECK(b.screen.view.face == View::Face::hidden && b.screen.view.missed.size() == 1);
+        b.desk->dismiss(); CHECK(!b.screen.view.visible());
     }
     std::puts("voice desk tests passed");
 }

@@ -775,8 +775,9 @@ as not inserted, never dropped silently.
 ### Requirement: Windows microphone privacy setting
 
 When Windows denies desktop apps access to the microphone, the helper SHALL record
-nothing, SHALL show "Windows has turned off the microphone for desktop apps" with a
-control that opens the Windows microphone privacy page, and SHALL NOT retry by itself.
+nothing, SHALL show the shared texts "Microphone is off" and "To use voice typing, turn on
+“Let desktop apps access your microphone” in Windows Settings." with a control that opens
+the Windows microphone privacy page, and SHALL NOT retry by itself.
 NepType SHALL NOT change the setting. Typing SHALL be unaffected.
 
 #### Scenario: Access turned off
@@ -1400,7 +1401,7 @@ staged file at build time, and get the model's identity only from
 #### Scenario: Changed engine library is refused
 
 - **WHEN** one byte of `libcactus.dll` in the payload is changed and setup is run
-- **THEN** setup stops with "Keyboard payload does not match the installer" and the previous installation is unchanged
+- **THEN** setup stops with "Voice typing files do not match the installer" and the previous installation is unchanged
 
 #### Scenario: Engine library is the pinned one
 
@@ -1415,7 +1416,7 @@ staged file at build time, and get the model's identity only from
 #### Scenario: Changed model is refused
 
 - **WHEN** one byte of the model file in the payload is changed and setup is run
-- **THEN** setup stops with "Keyboard payload does not match the installer" and the previous installation is unchanged
+- **THEN** setup stops with "Voice typing files do not match the installer" and the previous installation is unchanged
 
 #### Scenario: Removal with the helper running
 

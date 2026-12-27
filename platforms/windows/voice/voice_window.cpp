@@ -13,7 +13,7 @@ namespace neptype::voice {
 namespace {
 constexpr wchar_t kClass[] = L"NepTypeVoiceIndicator";
 constexpr int kMissedLines = 5;
-bool is_text(int id) { return id == 1 || id == 2 || id == 3; }
+bool is_text(int id) { return id >= 1 && id <= 4; } // status, words, missed and hint
 }
 std::wstring wide(const std::string& utf8) {
     const auto length = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
@@ -101,6 +101,7 @@ void Indicator::arrange() {
         if (words_.stop) { const int w = button_width(stop); right -= w; puts.push_back({stop, right, px(7), w, px(30)}); right -= px(9); }
         puts.push_back({status, pad, 0, right - pad, px(44)});
         y = px(44);
+        if (!words_.hint.empty()) { puts.push_back({hint, pad, y - px(6), inner, px(18)}); y += px(18); }
         if (!partial_.empty()) {
             // The last words, on at most two lines.
             const auto font = fonts_.get(17, FW_NORMAL, true);
@@ -176,7 +177,8 @@ void Indicator::draw(const DRAWITEMSTRUCT& item) {
     if (!buffer) dc = item.hDC;
     const auto px = [this](int size) { return draw::px(size, dpi_); };
     draw::fill(dc, area, colours_.surface);
-    if (id == words) draw::text(dc, fonts_.get(17, FW_NORMAL, true), colours_.text, area, partial_, DT_WORDBREAK);
+    if (id == hint) draw::text(dc, fonts_.get(11), colours_.secondary, area, words_.hint, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    else if (id == words) draw::text(dc, fonts_.get(17, FW_NORMAL, true), colours_.text, area, partial_, DT_WORDBREAK);
     else if (id == missed || view_.face == View::Face::hidden) {
         RECT row = area; row.bottom = row.top + px(24);
         draw::text(dc, fonts_.get(13, FW_SEMIBOLD), colours_.text, row, text::missed_title, DT_SINGLELINE | DT_VCENTER);
@@ -287,7 +289,7 @@ LRESULT Indicator::handle(UINT message, WPARAM first, LPARAM second) {
         case decline: actions_.answer(false); break;
         case stop: actions_.stop(); break;
         case cancel: actions_.cancel(); break;
-        case settings: ShellExecuteW(nullptr, L"open", L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL); actions_.dismiss(); break;
+        case settings: ShellExecuteW(nullptr, L"open", L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL); actions_.hide_notice(); break;
         case close: case dismiss: actions_.dismiss(); break;
         case copy: copy_missed(); break;
         }

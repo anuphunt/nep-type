@@ -119,6 +119,7 @@ jobs:
           $helper = 'build/windows/Release/voice-helper/NepTypeVoice.exe'
           ./build/windows/Release/NepTypeVoiceLibraryTests.exe "$pwd/build/voice-windows" build/voice-clip.wav build/voice-clip.txt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./platforms/windows/tests/voice_refused.ps1 -Tests build/windows/Release -Voice build/voice-windows
           Copy-Item engine/data/neptype.pack build/windows-x86/Release
           ./build/windows-x86/Release/NepTypeVoiceTsfTests.exe build/windows-x86/Release/NepTypeTsf32.dll $helper
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

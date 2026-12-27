@@ -97,6 +97,10 @@ try {
     Check (Get-Process NepTypeVoice -ErrorAction SilentlyContinue) 'The helper stays for a while'
     Run (Join-Path $tests32 'NepTypeVoiceTsfTests.exe') @((Join-Path $folder 'NepTypeTsf32.dll'), '--existing') 'The installed helper answers the 32-bit keyboard'
     Run (Join-Path $tests 'NepTypePracticeTests.exe') @('installed', (Join-Path $installed 'NepType.exe'), $output) 'The installed pad practises with the installed helper'
+    $copy = Join-Path $output 'copied-pad'
+    Copy-Item $installed $copy -Recurse
+    Run (Join-Path $tests 'NepTypePracticeTests.exe') @('copied', (Join-Path $copy 'NepType.exe'), $output) 'A copy of the pad in another folder gets no microphone'
+    Remove-Item $copy -Recurse -Force
 
     # Speech to text with no network for the program that does it.
     $rule = 'NepType voice test: no network'

@@ -168,7 +168,7 @@ public:
     }
     // A longer note of voice typing: until the next key, at most 10 seconds. It needs no edit
     // session; without a caret it is at the lower left of the app's window.
-    void show_note(const std::wstring& text, const RECT* at) {
+    void show_note(const std::wstring& text, const RECT* at, bool stays = false) {
         hide();
         RECT caret{};
         if (at) caret = *at;
@@ -193,7 +193,7 @@ public:
         SendMessageW(window_, WM_SETFONT, reinterpret_cast<WPARAM>(note_font_), FALSE);
         ShowWindow(window_, SW_SHOWNOACTIVATE);
         NotifyWinEvent(EVENT_OBJECT_LIVEREGIONCHANGED, window_, OBJID_CLIENT, CHILDID_SELF);
-        SetTimer(window_, 1, 10000, hide_note);
+        if (!stays) SetTimer(window_, 1, 10000, hide_note);
         notice_ = true;
     }
     // Where the caret and this window are, as the app sees the screen.

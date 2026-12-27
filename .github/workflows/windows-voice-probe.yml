@@ -66,6 +66,12 @@ jobs:
       - name: Library
         if: '!cancelled()'
         run: build/windows/Release/NepTypeVoiceLibraryTests.exe "$pwd/build/voice-windows" build/clip.wav build/words.txt; if ($LASTEXITCODE) { exit 1 }
+      - name: Library, refused
+        if: '!cancelled()'
+        run: ./platforms/windows/tests/voice_refused.ps1 -Tests build/windows/Release -Voice build/voice-windows
+      - name: Library, another version
+        if: '!cancelled()'
+        run: ctest --test-dir build/windows -C Release --output-on-failure -R OtherVersion; if ($LASTEXITCODE) { exit 1 }
       - name: Text service, 64-bit
         if: '!cancelled()'
         run: build/windows/Release/NepTypeVoiceTsfTests.exe build/windows/Release/NepTypeTsf.dll build/windows/Release/voice-helper/NepTypeVoice.exe; if ($LASTEXITCODE) { exit 1 }

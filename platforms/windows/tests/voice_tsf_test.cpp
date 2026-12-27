@@ -69,11 +69,17 @@ struct App {
         require_hr("Profiles", CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfiles, reinterpret_cast<void**>(all.put())));
         require_hr("Profile manager", all->QueryInterface(IID_ITfInputProcessorProfileMgr, reinterpret_cast<void**>(profiles.put())));
         require_hr("Language", all->GetCurrentLanguage(&language_id));
-        require_hr("Enable", all->EnableLanguageProfile(service_id, language_id, kTestProfile, TRUE));
         switch_on();
     }
     void switch_on() {
-        require_hr("Switch to NepType", profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, TF_IPPMF_FORPROCESS | TF_IPPMF_ENABLEPROFILE));
+        HRESULT done = E_FAIL;
+        const auto since = GetTickCount64();
+        until([&] { return SUCCEEDED(done = profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, TF_IPPMF_FORPROCESS | TF_IPPMF_ENABLEPROFILE)); }, 10000);
+        if (const auto took = GetTickCount64() - since; took > 200 || FAILED(done)) {
+            TF_INPUTPROCESSORPROFILE profile{}; const auto got = profiles->GetProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, &profile);
+            std::cout << "  switching took " << took << " ms; language " << std::hex << language_id << ", profile " << got << ", flags " << profile.dwFlags << std::dec << std::endl;
+        }
+        require_hr("Switch to NepType", done);
         focus(*field);
         CHECK(until([&] { CLSID front{}; keys->GetForeground(&front); return front == service_id; }, 5000));
     }
@@ -96,11 +102,12 @@ struct App {
         keys.reset(); profiles.reset(); thread->Deactivate(); thread.reset(); pump(); DestroyWindow(window);
         for (auto& f : fields) f->store.sink.reset();
     }
-    bool key(UINT vk, const char* with = "") {
+    bool key(UINT vk, const char* with = "", bool repeat = false) {
         BYTE saved[256]{}, state[256]{}; GetKeyboardState(saved);
         for (; *with; ++with) state[*with == 'c' ? VK_CONTROL : *with == 's' ? VK_SHIFT : VK_MENU] = 0x80;
         SetKeyboardState(state);
         LPARAM flags = static_cast<LPARAM>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)) << 16;
+        if (repeat) flags |= LPARAM(1) << 30;
         BOOL eaten = FALSE, tested = FALSE, up = FALSE;
         CHECK(SUCCEEDED(keys->TestKeyDown(vk, flags, &tested)));
         if (tested) CHECK(SUCCEEDED(keys->KeyDown(vk, flags, &eaten)));
@@ -181,7 +188,9 @@ int app(const fs::path& helper) {
     {
         auto h = said(both); a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
         a.type("ghar, ma"); CHECK(a.text() == ghar); // held
-        CHECK(a.shows(ghar + bazaar + L"घर, ma"));
+        CHECK(note(a) == voice::text::waiting + std::wstring(L"ghar, ma"));
+        CHECK(a.key(VK_BACK)); CHECK(note(a) == voice::text::waiting + std::wstring(L"ghar, m")); a.type("a");
+        CHECK(a.shows(ghar + bazaar + L"घर, ma")); CHECK(note(a).empty());
         a.key(VK_SPACE); CHECK(a.text() == ghar + bazaar + L"घर, म ");
     }
     step("Backspace takes back a held letter, and Enter writes the others first");
@@ -199,7 +208,36 @@ int app(const fs::path& helper) {
     step("English while it listens: the phrase follows the mode it was started in");
     { auto h = said("म घर जान्छु\n"); a.open(L""); CHECK(a.speak()); rest(150); a.key(VK_SPACE, "cs"); CHECK(a.shows(ghar)); if (!a.key('X')) CHECK(a.key(VK_SPACE, "cs")); else a.key(VK_ESCAPE); }
     step("not in a password or number field");
-    for (const auto scope : {IS_PASSWORD, IS_NUMBER, IS_NUMERIC_PASSWORD}) { a.open(L""); a.field->store.set_scope(scope); pump(); a.speak(); rest(100); CHECK(!helper_runs()); CHECK(a.text().empty()); }
+    for (const auto scope : {IS_PASSWORD, IS_NUMBER, IS_NUMERIC_PASSWORD}) { a.open(L""); a.field->store.set_scope(scope); pump(); CHECK(!a.speak()); CHECK(!a.key('M', "csa", true)); rest(100); CHECK(!helper_runs()); CHECK(a.text().empty()); }
+    step("letters inside a link stay as they are");
+    {
+        const std::wstring link = L"https://neptype.com/";
+        auto h = said(""); a.open(link); CHECK(a.speak()); CHECK(until([] { return indicator() != nullptr; }, 3000)); rest(150);
+        a.type("ghar"); CHECK(a.shows(link + L"ghar", 5000)); rest(300);
+    }
+    step("the helper is still being started when the shortcut is pressed again");
+    {
+        a.open(L"");
+        for (int i = 0; i < 3; ++i) {
+            auto since = GetTickCount64(); CHECK(a.speak()); a.key(VK_ESCAPE);
+            const auto took = GetTickCount64() - since; std::cout << "  " << took << " ms" << std::endl; CHECK(took < 100);
+        }
+        rest(2000); CHECK(a.text().empty());
+        if (const HWND window = FindWindowW(L"NepTypeVoiceHelper", nullptr)) PostMessageW(window, WM_CLOSE, 0, 0);
+        CHECK(until([] { return !helper_runs(); }, 5000));
+    }
+    step("AltGr and a dead key");
+    {
+        auto h = said(both); a.open(L"");
+        const auto before = GetKeyboardLayout(0), german = LoadKeyboardLayoutW(L"00000407", KLF_NOTELLSHELL);
+        ActivateKeyboardLayout(german, 0); pump(); a.focus(*a.field);
+        CLSID front{}; a.keys->GetForeground(&front); CHECK(front == service_id && LOWORD(GetKeyboardLayout(0)) == 0x407);
+        CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
+        CHECK(a.key('Q', "ca")); CHECK(a.key(VK_OEM_6)); CHECK(a.key('E')); // @, then ´ and e
+        CHECK(note(a) == voice::text::waiting + std::wstring(L"@é"));
+        CHECK(a.shows(ghar + bazaar + L"@é"));
+        ActivateKeyboardLayout(before, 0); pump(); a.focus(*a.field);
+    }
     step("the caret goes elsewhere");
     { auto h = said(both); a.open(L"घर  घर"); CHECK(a.speak()); rest(150); a.field->store.select(3, 3); rest(1500); CHECK(a.text() == L"घर  घर"); a.type("ma "); CHECK(a.shows(L"घर म  घर", 500) || a.shows(L"घर म घर", 500)); }
     step("another field gets the focus: the letters stay where they were typed");
@@ -305,7 +343,9 @@ struct Installed {
         require_hr("Profiles", CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfiles, reinterpret_cast<void**>(profiles.put())));
         require_hr("Language", profiles->GetCurrentLanguage(&language_id));
         constexpr wchar_t name[] = L"NepType CI voice typing test"; const auto file = path.wstring();
+        // Ordinary programs see a list of the keyboards that are on, which only this one can bring up to date.
         require_hr("Test profile", profiles->AddLanguageProfile(service_id, language_id, kTestProfile, name, static_cast<ULONG>(std::size(name) - 1), file.c_str(), static_cast<ULONG>(file.size()), 0));
+        require_hr("Enable", profiles->EnableLanguageProfile(service_id, language_id, kTestProfile, TRUE));
     }
     ~Installed() {
         if (profiles) profiles->RemoveLanguageProfile(service_id, language_id, kTestProfile);

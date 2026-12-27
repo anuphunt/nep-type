@@ -205,7 +205,8 @@ int app(const fs::path& folder, const fs::path& shots) {
     return 0;
 }
 // The installed pad as an ordinary program, on a machine with no microphone.
-int installed(const fs::path& program, const fs::path& shots, bool withVoice) {
+// `copied`: a copy of it in another folder, which the helper refuses.
+int installed(const fs::path& program, const fs::path& shots, bool withVoice, bool copied=false) {
     const auto state=self().parent_path()/L"installed-pad-state"; fs::remove_all(state); fs::create_directories(state);
     SetEnvironmentVariableW(L"LOCALAPPDATA",state.c_str());
     Answers answers; const auto pad=neptype::test::start_as(L"S-1-16-8192",inQuotes(program)); installedPad=pad.process.dwProcessId;
@@ -216,8 +217,11 @@ int installed(const fs::path& program, const fs::path& shots, bool withVoice) {
         CHECK(read(PracticeWindow::title)==voice::text::title && read(PracticeWindow::caption)==voice::text::start);
         SetForegroundWindow(screen); CHECK(until([&]{return GetForegroundWindow()==screen;},3000));
         PostMessageW(GetDlgItem(screen,PracticeWindow::microphone),BM_CLICK,0,0);
-        const bool answered=until([&]{return read(PracticeWindow::title)==voice::text::no_mic_title;},20000);
-        std::wcout<<L"The practice screen says ["<<read(PracticeWindow::title)<<L"]"<<std::endl; picture(shots,L"practice-no-microphone",screen); CHECK(answered);
+        const auto answer=[&]{ const auto title=read(PracticeWindow::title); return title==voice::text::no_mic_title || title==voice::text::unavailable_title || title==voice::text::failed_title; };
+        CHECK(until(answer,20000)); const auto title=read(PracticeWindow::title);
+        std::wcout<<L"The practice screen says ["<<title<<L"]"<<std::endl; if(!copied) picture(shots,L"practice-no-microphone",screen);
+        // "No microphone" would mean that the helper tried to open one.
+        CHECK((title==voice::text::no_mic_title)==!copied);
         PostMessageW(screen,WM_COMMAND,PracticeWindow::leave,0); CHECK(until([&]{return !IsWindow(screen);},5000));
     }
     PostMessageW(main,WM_CLOSE,0,0); CHECK(pad.wait(15000)==0);
@@ -230,8 +234,10 @@ int run(int argc, wchar_t** argv) {
     const auto actions=std::getenv("GITHUB_ACTIONS");
     if(!actions || std::strcmp(actions,"true")!=0) { std::cout<<"SKIPPED: changes this account's voice typing choices; only on GitHub's own machines"<<std::endl; return 77; }
     CHECK(argc>1);
-    if(argc>3 && (std::wstring(argv[1])==L"installed" || std::wstring(argv[1])==L"ordinary")) return installed(argv[2],argv[3],std::wstring(argv[1])==L"installed");
-    const auto folder=self().parent_path()/L"practice-keyboard"; fs::remove_all(folder); fs::create_directories(folder);
+    const std::wstring kind=argv[1];
+    if(argc>3 && (kind==L"installed" || kind==L"copied" || kind==L"ordinary")) return installed(argv[2],argv[3],kind!=L"ordinary",kind==L"copied");
+    // Where an ordinary program may rename and remove files.
+    const auto folder=fs::temp_directory_path()/L"NepType-practice-keyboard"; fs::remove_all(folder); fs::create_directories(folder);
     fs::copy_file(argv[1],folder/voice::kHelperProgram);
     for(const auto* name:{L"neptype_voice.dll",L"libcactus.dll",L"voice-model.bin"}) { std::ofstream out(folder/name); out<<"not used by the test helper"; }
     testVoiceFolder=folder;

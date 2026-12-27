@@ -111,15 +111,15 @@ public:
         if (!ok) { broken_ = true; return std::nullopt; }
         return std::string(buffer_.data(), size);
     }
+    // False: nothing more can be sent. What the other end sent before is still there to take().
     bool write(const std::string& bytes, DWORD limit) {
         if (broken_) return false;
         OVERLAPPED writing{}; writing.hEvent = write_event_.get();
         ResetEvent(write_event_.get());
         DWORD size = 0;
-        if (!WriteFile(pipe_.get(), bytes.data(), static_cast<DWORD>(bytes.size()), nullptr, &writing) && GetLastError() != ERROR_IO_PENDING) { broken_ = true; return false; }
-        if (WaitForSingleObject(write_event_.get(), limit) != WAIT_OBJECT_0) { settle(writing); broken_ = true; return false; }
-        if (!GetOverlappedResult(pipe_.get(), &writing, &size, FALSE) || size != bytes.size()) { broken_ = true; return false; }
-        return true;
+        if (!WriteFile(pipe_.get(), bytes.data(), static_cast<DWORD>(bytes.size()), nullptr, &writing) && GetLastError() != ERROR_IO_PENDING) return false;
+        if (WaitForSingleObject(write_event_.get(), limit) != WAIT_OBJECT_0) { settle(writing); return false; }
+        return GetOverlappedResult(pipe_.get(), &writing, &size, FALSE) && size == bytes.size();
     }
 };
 }

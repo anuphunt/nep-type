@@ -107,7 +107,7 @@ public:
     void answer(bool yes) {
         if (!asking()) return;
         const auto d = current_;
-        if (yes) { switch_.save(true); open(d); return; }
+        if (yes) { if (turned_off()) { switched_off(); return; } switch_.save(true); open(d); return; }
         say(*d, State::declined); drop();
     }
     void stop(const Client* client, const Token& token) { if (mine(client, token)) stop(); }
@@ -141,19 +141,20 @@ public:
         if (asking()) { cancel(); return; }
         orphan(*current_); close(Reason::session_locked);
     }
-    void switched_off() { if (current_) give_up(Reason::switched_off, false); }
-
     // The indicator's Close, and what Copy puts on the clipboard.
-    void dismiss() { view_.missed.clear(); if (view_.face == View::Face::notice) view_.face = View::Face::hidden; display(); }
+    void dismiss() { view_.missed.clear(); hide_notice(); }
+    // Only the message. Text that was not inserted stays on screen.
+    void hide_notice() { if (view_.face == View::Face::notice) view_.face = View::Face::hidden; display(); }
     const std::vector<std::string>& missed() const { return view_.missed; }
 
     // Nothing is running and nothing is shown.
     bool idle() const { return !current_ && draining_.empty() && !busy_ && !view_.visible(); }
-    bool microphone_on() const { return current_ && current_->microphone; }
 
     // Several times a second while idle() is false.
     void tick() {
         const auto now = now_();
+        // Turned off in a menu: whatever the dictation is doing, it ends.
+        if (current_ && turned_off()) switched_off();
         if (view_.face == View::Face::notice && now >= notice_until_) { view_.face = View::Face::hidden; display(); }
         for (const auto& d : all()) {
             if (!d->unanswered.empty() && now - d->unanswered.front().sent >= limits_.answer) {
@@ -198,6 +199,8 @@ private:
     };
     using Ref = std::shared_ptr<Dictation>;
 
+    bool turned_off() { return !switch_.read().value_or(true); }
+    void switched_off() { give_up(Reason::switched_off, false); }
     bool asking() const { return view_.face == View::Face::asking; }
     bool mine(const Client* client, const Token& token) const { return current_ && current_->client.get() == client && current_->token == token; }
     std::vector<Ref> all() const { auto list = draining_; if (current_) list.push_back(current_); return list; }
@@ -217,8 +220,9 @@ private:
             reason == Reason::not_inserted || reason == Reason::session_locked || reason == Reason::switched_off || reason == Reason::replaced;
         if (!quiet) {
             view_.face = View::Face::notice; view_.reason = reason; view_.code = code; view_.stopping = stopping;
-            // A message with a button or a code to read stays longer.
-            notice_until_ = now_() + limits_.notice * (reason == Reason::access_off || code ? 3 : 1);
+            // A message with something to press or to read out stays longer.
+            const bool longer = code || reason == Reason::access_off || reason == Reason::load_failed || reason == Reason::failed;
+            notice_until_ = now_() + limits_.notice * (longer ? 3 : 1);
         }
         display();
     }
@@ -325,7 +329,8 @@ private:
         if (d->ended) return;
         if (code) { d->code = code; if (d == current_) give_up(Reason::load_failed, true); return; }
         d->begun = true;
-        if (d->practice && d == current_ && !d->microphone && !d->closed) open(d);
+        if (!d->practice || d != current_ || d->microphone || d->closed) return;
+        if (turned_off()) switched_off(); else open(d);
     }
     void heard(const Ref& d, std::string partial) {
         if (d != current_ || !d->microphone || d->practice || view_.partial == partial) return;
