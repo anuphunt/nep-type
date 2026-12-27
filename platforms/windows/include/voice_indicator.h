@@ -5,7 +5,7 @@
 
 namespace neptype::voice {
 struct Words {
-    std::wstring title, detail, small; // small: the model and the error code, for a bug report
+    std::wstring title, detail, footnote; // footnote: the model and the error code, for a bug report
     std::wstring spoken;               // for a screen reader, when it says more than the title
     bool ask = false, stop = false, cancel = false, settings = false, close = false;
 };
@@ -14,7 +14,7 @@ inline Words indicator_words(const View& view, const std::wstring& model) {
     switch (view.face) {
     case View::Face::hidden: break;
     case View::Face::asking:
-        w.title = text::ask_title; w.detail = text::ask_text; w.small = model; w.ask = true;
+        w.title = text::ask_title; w.detail = text::ask_text; w.footnote = model; w.ask = true;
         w.spoken = w.title + L" " + w.detail + L" " + text::turn_on + L", " + text::decline;
         break;
     case View::Face::listening: w.title = text::now_listening; w.spoken = L"NepType is listening"; w.stop = w.cancel = true; break;
@@ -34,7 +34,7 @@ inline Words indicator_words(const View& view, const std::wstring& model) {
         case Reason::access_off: w.title = text::mic_off_title; w.detail = text::mic_off_text_windows; w.settings = w.close = true; break;
         default:
             if (view.code == kNoProcessor || view.code == NEPTYPE_VOICE_UNSUPPORTED) w.title = text::not_supported;
-            if (view.code) { w.small = L"Error " + std::to_wstring(view.code) + (model.empty() ? L"" : L" · " + model); w.close = true; }
+            if (view.code) { w.footnote = L"Error " + std::to_wstring(view.code) + (model.empty() ? L"" : L" · " + model); w.close = true; }
         }
     }
     if (w.spoken.empty()) w.spoken = w.detail.empty() ? w.title : w.title + L". " + w.detail;

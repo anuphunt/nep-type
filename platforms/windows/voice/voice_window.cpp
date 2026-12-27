@@ -118,7 +118,7 @@ void Indicator::arrange() {
         const int title = asking ? 15 : 13;
         int height = draw::measure(fonts_.get(title, FW_SEMIBOLD), words_.title, inner - px(29)).cy + px(2);
         if (!words_.detail.empty()) height += px(asking ? 12 : 6) + draw::measure(fonts_.get(13), words_.detail, inner).cy;
-        if (!words_.small.empty()) height += px(6) + draw::measure(fonts_.get(11), words_.small, inner).cy;
+        if (!words_.footnote.empty()) height += px(6) + draw::measure(fonts_.get(11), words_.footnote, inner).cy;
         puts.push_back({status, pad, pad, inner, height});
         y = pad + height + pad;
         if (words_.ask || words_.settings || words_.close) {
@@ -218,7 +218,7 @@ void Indicator::draw(const DRAWITEMSTRUCT& item) {
                 draw::text(dc, fonts_.get(13), colours_.secondary, rest, words_.detail, DT_WORDBREAK);
                 rest.top += draw::measure(fonts_.get(13), words_.detail, area.right - area.left).cy;
             }
-            if (!words_.small.empty()) { rest.top += px(6); draw::text(dc, fonts_.get(11), colours_.secondary, rest, words_.small, DT_WORDBREAK); }
+            if (!words_.footnote.empty()) { rest.top += px(6); draw::text(dc, fonts_.get(11), colours_.secondary, rest, words_.footnote, DT_WORDBREAK); }
         }
     }
     if (buffer) EndBufferedPaint(buffer, TRUE);
