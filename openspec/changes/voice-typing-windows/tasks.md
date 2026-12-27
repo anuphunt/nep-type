@@ -9,8 +9,8 @@ No Windows PC is available to the project now. Each check says where it runs:
   unverified until that person records a result; reading the code does not close it.
 
 Groups 2 to 8 start once the runner tasks of group 1 are done and `design.md` matches
-`voice-typing-core`. The PC tester tasks do not hold up the implementation. Task 9.1
-holds up a public release; the rest of group 9 does not.
+`voice-typing-core`. The PC tester tasks do not hold up the implementation. Tasks 8.5
+and 9.1 hold up a public release; the rest of group 9 does not.
 
 ## 1. Settle the open points before any code
 
@@ -58,8 +58,8 @@ holds up a public release; the rest of group 9 does not.
 - [ ] 2.1 Add the Windows x64 voice library files (`neptype_voice.dll`, `libcactus.dll`)
   and `voice-model.bin` to the CMake
   build as inputs (`NEPTYPE_VOICE_DIR`, like `NEPTYPE_ENGINE_BINARY_DIR`), with a clear
-  configure error when a release build lacks them and a build without them still
-  possible for developers. No build file holds the model's name, size or hash.
+  configure error when only some of them are there. A build without them always configures:
+  it is the one that can be released. No build file holds the model's name, size or hash.
 - [ ] 2.2 Add a thin loader in the helper, as `design.md` D11: restrict the process's
   DLL search at start; load `neptype_voice.dll` by full path from the helper's own
   folder; check `neptype_voice_abi_version` and `neptype_voice_supported`; read
@@ -133,7 +133,7 @@ holds up a public release; the rest of group 9 does not.
 - [ ] 4.3 WASAPI capture: default capture device, shared mode, event driven, automatic
   conversion to mono 16-bit 16000 Hz, no audio effect turned on or off, 100 ms chunks
   into a queue, up to 30 s held while the model loads, device removal and change
-  handled, no device, device in use, audio service not running and too little memory
+  handled, a microphone that gives nothing for 3 s counted as lost, no device, device in use, audio service not running and too little memory
   reported as the reasons of D4, capture stopped on session lock or disconnect, a
   phrase's audio cleared once its text is produced; the microphone is opened only after
   the checks in `design.md` D7 pass, and the queue is dropped at once when the model
@@ -148,7 +148,9 @@ holds up a public release; the rest of group 9 does not.
   ended on state 2 the next session is started at once and fed the queued audio first,
   also when the microphone is already off and audio is still queued; `ended` is sent only
   when the queue is empty, except on cancel, `no_speech`, `limit` and `error`; a failed
-  `session_start` or `feed` counts as `error`; a
+  `session_start` or `feed`, a `finish` past its limit and a first session that has not begun
+  after 30 s count as `error`; after a `finish` past its limit a new `start` is refused until
+  it has returned; a
   `limit` phrase is sent and the dictation ends; `no_speech` and `error` end the
   dictation; microphone off on Stop and cancel, after 8 s of fed audio with feed state 0
   throughout, on a client's focus change, on a phrase not inserted, on lock, disconnect
@@ -182,7 +184,8 @@ holds up a public release; the rest of group 9 does not.
   with pauses; audio captured during `finish` reaches the next session, also when
   Stop, a character key, a focus change or the 5-minute limit turns the microphone off
   while that `finish` still runs (both phrases are sent, then `ended`); a cancel then
-  drops it; `session_start` and `feed` that fail; a `finish` that takes longer than 15 s; a
+  drops it; `session_start` and `feed` that fail; a `finish` past its limit and a
+  press before it has returned; a dictation that waits too long for the session before it; a
   microphone that gives no audio for 3 s; switched off while listening after one
   phrase; a second client starting while the first listens (the first's phrases are
   listed, the second's early words are kept); a client that hangs without closing the pipe
@@ -366,14 +369,14 @@ holds up a public release; the rest of group 9 does not.
   `neptype_voice.dll` plus `libcactus.dll` exceed 6 MB, record the helper's size on its
   own in `package.json`, fail a voice build that lacks one or whose `libcactus.dll` hash differs from the core manifest's (a
   signed or otherwise changed copy included; no step may alter that file), record the
-  hashes in `package.json`; `preview.txt`: say that voice typing (Beta) uses one helper
-  process and no network.
+  hashes in `package.json`; a second preview text for the voice installer only: voice typing
+  (Beta) uses one helper process and no network.
 - [ ] 7.8 Keep voice typing out of ordinary builds (`design.md` D13): without `-WithVoice`
   no voice file is packaged and one in the payload is an error; the voice installer is
   named `-voice-test-setup.exe` and uploaded as its own artifact; `package.json` records
   `voiceTyping`; `scripts/sign-windows-update.sh` refuses the name. Tests: an ordinary build
-  on the runner with the voice files staged holds none and installs with voice typing
-  absent; the signing script refuses the name before it looks for a key.
+  on the runner with the voice files staged holds none, does not mention voice typing in
+  its preview text and installs with voice typing absent; the signing script refuses the name before it looks for a key.
 - [ ] 7.5 `verify.ps1`: installed voice files equal the package hashes; a changed
   model is refused; the installed licence and notice files have the hashes of the staged
   ones; no networking imports; no Run key, scheduled task or service names
@@ -409,6 +412,10 @@ holds up a public release; the rest of group 9 does not.
 - [ ] 8.3 Release notes for the first Windows release with voice typing call it Beta. They say that speed and memory were not measured on real hardware
   until task 9.8 is done, and name the areas of group 9 that nobody has checked.
 
+- [ ] 8.5 **(maintainer)** Before a public release: the core's pass mark, 70% of English words
+  on both recording sets, is met.
+- [ ] 8.6 **(maintainer)** `THIRD_PARTY_NOTICES.md`: name the MinGW-w64 runtime inside
+  `libcactus.dll` and its licence file. Needs approval by file name.
 - [ ] 8.4 Before the Windows release, confirm that the published privacy policy (English
   and Nepali) already has the voice typing section the Mac change carries. Windows edits
   no policy page.
@@ -467,7 +474,8 @@ apps, the real microphone, shortcut clashes, the indicator and undo in each app.
   the one the tray menu and a helper started from Word read.
 - [ ] 9.8 Budgets on a real PC, best one of the kind named in `design.md` D18: helper
   memory before the model loads and while a session runs (at most 100 MB more), model
-  load (at most 4 s), time from `finish` to text for 15 s of speech (at most 1.5 s);
+  load (at most 4 s), time from `finish` to text for 15 s of speech (at most 1.5 s) and for a
+  phrase of 120 s (the limit is 30 s, `design.md` D7);
   also time from shortcut to listening, and whether a five-minute dictation keeps up
   without the audio queue growing until the 5-minute stop. Confirm that words spoken
   during model load are in the text. If a PC without AVX2 is at hand, run the loader test

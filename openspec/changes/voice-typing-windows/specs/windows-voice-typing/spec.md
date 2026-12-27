@@ -386,7 +386,8 @@ SHALL NOT open the microphone or load the voice library, the engine library or t
 model. Practice SHALL work whether or not the NepType keyboard is added to the account
 or selected. The pad SHALL give the transcript to its own typing engine with empty
 surrounding text, Nepali + EN mode and the saved voice settings, whatever mode the pad
-or the keyboard is in, and SHALL show the output unchanged. The helper SHALL accept a
+or the keyboard is in, and SHALL show the output unchanged, or the transcript itself when
+the engine gives nothing. The helper SHALL accept a
 practice only from a process whose program file is the installed `NepType.exe` and whose
 window is in the foreground, and SHALL close the connection of any other program that
 asks for one. For practice the helper SHALL open the microphone only after the model has
@@ -541,7 +542,7 @@ menu, "Done" SHALL stand in place of "Next".
 NepType on Windows SHALL call voice typing "Beta" in every place where it introduces,
 describes or switches it on: the question that turns it on, the practice screen, the
 tray menu item, the line that names the shortcut, the note shown in English mode, the
-installer's preview text, the Windows README section and the release notes. Any such
+preview text of an installer with voice typing, the Windows README section and the release notes. Any such
 text written in Nepali SHALL use "बिटा". The label strings SHALL be the ones in the
 core's shared file `shared/voice/strings.json`; a build check SHALL fail when the
 Windows strings differ from it. The label SHALL stay until a later change removes it.
@@ -709,15 +710,16 @@ queued, and close the listening state of the indicator in each of these cases: t
 person presses the shortcut again or the indicator's Stop, or cancels; a session has
 been fed 8 seconds of audio and the library's feed state stayed "waiting for speech"
 throughout (the helper counts this); a session finishes as `no_speech`, `limit` or
-`error`; a session's text has not come 15 seconds after it was asked for, which counts as
-`error`; the opened microphone gives no audio for 3 seconds, which counts as a lost
+`error`; a session's text has not come 15 seconds, or a quarter of the phrase's length if that is
+longer, after it was asked for, which counts as `error`; a dictation's first session has
+not begun 30 seconds after its capture began, which counts as `error`; the opened microphone gives no audio for 3 seconds, which counts as a lost
 device; focus leaves the field or app; the selection changes other than by NepType's
 own edits; a key that types a character is pressed; a phrase could not be inserted; the
 Windows session is locked or disconnected; the capture device is lost; a session cannot
 be started or fed; voice typing is switched off; and in any case 5 minutes after capture
 began. The text of a session that finished as `limit` SHALL be inserted before the
 dictation ends. Text already asked for, and the text of audio still queued, when the
-microphone turns off for any reason other than a cancel SHALL still be inserted or shown
+microphone turns off for any reason other than a cancel or an `error` SHALL still be inserted or shown
 as not inserted, never dropped silently.
 
 #### Scenario: Silence turns the microphone off
@@ -748,7 +750,7 @@ as not inserted, never dropped silently.
 #### Scenario: Text that never comes
 
 - **WHEN** phrase 1 was inserted and the voice library has not returned phrase 2 after 15 seconds
-- **THEN** the microphone is closed, phrase 1 stays, the indicator shows "Voice typing is not available", and no new session starts before the library has returned
+- **THEN** the microphone is closed, phrase 1 stays, the indicator shows "Voice typing is not available", and until the library has returned a new press opens no microphone and shows "Voice typing is still stopping. Try again in a moment."
 
 #### Scenario: Microphone gives nothing
 
@@ -1402,12 +1404,12 @@ staged file at build time, and get the model's identity only from
 
 #### Scenario: Engine library is the pinned one
 
-- **WHEN** a release package is built
+- **WHEN** a package with voice typing is built
 - **THEN** the SHA-256 of its `libcactus.dll` equals the value the core's manifest pins for x64 Windows, and the build fails otherwise
 
 #### Scenario: Engine library signed by mistake
 
-- **WHEN** a signing step has added a signature to `libcactus.dll` before the release package is built
+- **WHEN** a signing step has added a signature to `libcactus.dll` before a package with voice typing is built
 - **THEN** `package.ps1` fails because the file is no longer the pinned one
 
 #### Scenario: Changed model is refused
@@ -1439,7 +1441,7 @@ bar and the first check on a real PC, that voice typing becomes public on Window
 #### Scenario: Ordinary build on a machine that has the voice files
 
 - **WHEN** the voice files are staged and `package.ps1` is run without the voice switch
-- **THEN** the installer holds no voice file, `package.json` says `voiceTyping` is false, and after installing it the shortcut passes to the app and no voice item is in the menus
+- **THEN** the installer holds no voice file, its preview text does not mention voice typing, `package.json` says `voiceTyping` is false, and after installing it the shortcut passes to the app and no voice item is in the menus
 
 #### Scenario: Test installer offered for signing
 
@@ -1542,7 +1544,7 @@ until they have been measured on a real Windows PC. Numbers from the project's G
 Windows runner, a virtual machine, SHALL be recorded but SHALL NOT be reported as
 meeting a budget. Voice typing MAY be released as Beta without that measurement, and
 the release notes SHALL then say that speed and memory were not measured on real
-hardware. The core's size budget SHALL hold in every release: `neptype_voice.dll` and
+hardware. The core's size budget SHALL hold in every package with voice typing: `neptype_voice.dll` and
 `libcactus.dll` together are at most 6 MB, which `package.ps1` SHALL check.
 `NepTypeVoice.exe` does not count in it; `package.ps1` SHALL record its size separately
 in `package.json`.
@@ -1559,8 +1561,8 @@ in `package.json`.
 
 #### Scenario: Size budget
 
-- **WHEN** a release package is built with voice library files larger than 6 MB together
-- **THEN** `package.ps1` fails, and in any other release package `package.json` holds the helper's size on its own
+- **WHEN** a package is built with voice library files larger than 6 MB together
+- **THEN** `package.ps1` fails, and in any other package with voice typing `package.json` holds the helper's size on its own
 
 ### Requirement: Untested behaviour is not claimed
 
@@ -1570,7 +1572,8 @@ whether it ran on the GitHub Windows runner or on a PC. Reading the code SHALL N
 as running a check. Dictation into real apps, the real microphone, shortcut clashes, the
 indicator on a real desktop and undo in each app cannot be checked on the runner and
 SHALL be listed as unverified until a person has checked them on a PC. A Windows
-version with voice typing SHALL NOT be released to the public before a person has
+version with voice typing SHALL NOT be released to the public before the core's release
+pass mark for English words is met and a person has
 completed the short first check of `tasks.md` 9.1 on a real PC; the remaining desktop
 checks MAY follow the release while voice typing is Beta and the shortcut
 records nothing until the person has answered the question.

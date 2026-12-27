@@ -8,6 +8,7 @@
 #include <windows.h>
 #include "../include/voice_cpu.h"
 #include "../include/voice_engine.h"
+#include <atomic>
 #include <filesystem>
 #include <mutex>
 
@@ -22,9 +23,10 @@ inline bool restrict_dll_search() { return SetDefaultDllDirectories(LOAD_LIBRARY
 class VoiceLibrary final : public VoiceEngine {
     const std::filesystem::path folder_;
     HMODULE library_ = nullptr;
-    std::mutex loading_;
+    std::mutex opening_, loading_;
     bool opened_ = false, loaded_ = false;
     int32_t problem_ = 0;
+    std::atomic<int32_t> failed_{0}; // the load
 #define NEPTYPE_VOICE_FUNCTIONS(use) \
     use(abi_version) use(model_id) use(supported) use(set_runtime_library) use(load_path) \
     use(session_start) use(session_feed_i16) use(session_partial) use(session_finish) \
@@ -60,18 +62,20 @@ public:
     VoiceLibrary& operator=(const VoiceLibrary&) = delete;
     // The library stays in the process: it has no verified way to be unloaded.
 
+    // Never waits for a load that runs on another thread.
     int32_t ready() override {
-        std::lock_guard<std::mutex> lock(loading_);
+        if (const auto failed = failed_.load()) return failed;
+        std::lock_guard<std::mutex> lock(opening_);
         if (!opened_) { opened_ = true; problem_ = open(); }
         return problem_;
     }
     int32_t load() override {
         if (const auto problem = ready()) return problem;
         std::lock_guard<std::mutex> lock(loading_);
-        if (loaded_ || problem_) return problem_;
-        problem_ = load_path_((folder_ / kVoiceModel).u8string().c_str());
-        loaded_ = problem_ == 0;
-        return problem_;
+        if (loaded_ || failed_) return failed_;
+        failed_ = load_path_((folder_ / kVoiceModel).u8string().c_str());
+        loaded_ = failed_ == 0;
+        return failed_;
     }
     std::string model() override { return model_id_ ? model_id_() : ""; }
     void* start(uint32_t rate) override { return session_start_(rate); }

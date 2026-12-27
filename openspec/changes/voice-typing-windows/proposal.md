@@ -62,8 +62,8 @@ live inside those processes.
   DLL uses Cactus's own `libcactus.dll`. The installer ships it beside the voice DLL,
   bound by hash; the helper gives the voice library its full path and never loads or
   links it; the voice library opens it after its own hash check. No LLVM MinGW
-  toolchain is needed. The route is inspected but not yet run; that is a verification
-  task that blocks the implementation tasks after it.
+  toolchain is needed. The route ran on GitHub's Windows machine on 2026-12-27
+  (`design.md` D11).
 - Reconcile the Windows README's statement that the keyboard uses no "network service
   or subprocess per key": typing still uses neither; voice typing adds one helper
   process per signed-in session, started only when voice typing is used.
@@ -121,8 +121,9 @@ None. No requirement in `openspec/specs/` changes. Typing behaviour is untouched
   `installer/package.ps1`, `installer/verify.ps1`, `installer/preview.txt`, and
   `.github/workflows/windows-installer.yml` (voice files, runner tests).
 - Documents that change, approved by name by the maintainer:
-  `platforms/windows/README.md` and `docs/WINDOWS_KEYBOARD_ACCEPTANCE.md`.
-- The installer grows by about the size of the model file plus a few MB for the helper
+  `platforms/windows/README.md` and `docs/WINDOWS_KEYBOARD_ACCEPTANCE.md`. A line on the
+  MinGW-w64 runtime in `THIRD_PARTY_NOTICES.md` still needs that approval.
+- The installer with voice typing grows by about the size of the model file plus a few MB for the helper
   and voice library, and the model is on disk twice after installation (unverified
   until the package is built; the pull request records both sizes). Setup removes the
   voice files of older version folders after an upgrade so the copies do not add up.

@@ -332,6 +332,7 @@ or `size_t`, so a 32-bit client and a 64-bit server agree by construction.
 | client → helper | `start` | token (random 128 bits), kind (dictation or practice), rectangle in physical screen pixels to stay clear of: the caret, or for practice the pad's practice window |
 | client → helper | `stop` | token |
 | client → helper | `cancel` | token |
+| client → helper | `answer` | token, turn on (Enter in the asking state) |
 | client → helper | `result` | token, phrase number, inserted or not inserted, new caret rectangle, rectangle of the transcript choice window when it is showing |
 | helper → client | `hello` | protocol version, voice available or the reason it is not |
 | helper → client | `state` | token, one of: asking, declined, getting ready (practice only), listening, finishing, ended (with a reason: stopped, silence, nothing heard, length limit, time limit, focus or caret changed, not inserted, device lost, no microphone, microphone in use, sound system not reachable, not enough memory, microphone access off, session locked, replaced by another dictation, switched off, cancelled, failed with the library's error code) |
@@ -358,7 +359,8 @@ another (contract: continuous dictation):
    character key (D20) and for a focus or caret change, or on a broken pipe; on a
    `result` of "not inserted"; on session lock, disconnect or a lost device; when
    `session_start` or `feed` fails, which is treated as `error`; and 5 minutes after
-   capture began, measured by the helper's own timer, whatever the library reports. Time
+   capture began, measured by the helper's own timer, whatever the library reports; and at
+   the two limits of D7, no audio for 3 s and a `finish` that does not return. Time
    spent on the question or on opening the device does not count.
 5. For every one of these reasons except `cancel`, `no_speech`, `limit` and `error`, the
    queue is run to its end as in step 3, so speech begun while the phrase before it was
@@ -400,6 +402,11 @@ above the caret near a screen edge) are what the indicator keeps clear of.
 
 The client inserts phrases strictly in order: it requests the edit for phrase n+1 only
 after the edit for phrase n has run or been given up.
+
+Each dictation has a connection of its own, opened at the press and closed by the client when
+the dictation is over for it: also when focus or the caret left, a phrase could not be
+inserted or the held characters had to go in first. A connection that closes without `cancel`
+is the broken pipe above, so the helper needs no other message to keep and show the rest.
 
 One dictation at a time per helper. A `start` from another client while one is active
 ends the first as a focus change would: its capture stops and its text not yet inserted
@@ -516,8 +523,16 @@ is failed with its code.
 
 Two limits of the Mac version apply here as well. A microphone that was opened but gives no
 audio for 3 s counts as lost (Windows gives silence, not nothing, when nobody speaks). A
-`finish` that has not returned after 15 s is given up as an error: the session is cancelled
-from the window thread, and no new session starts until it has returned.
+`finish` that does not return is given up as an error and its session cancelled from the
+window thread. The Mac waits 15 s. Windows waits 15 s or a quarter of the phrase's length,
+whichever is longer (30 s for the longest phrase), because nobody has measured a slow PC and
+a phrase given up is lost.
+
+The library cannot be used again before that `finish` returns. After such a timeout a new
+`start` opens no microphone and shows "Voice typing is still stopping. Try again in a
+moment.", as on the Mac. After a cancel, and behind another app's phrases, a new dictation
+captures at once, and its first session has to begin within the 30 s that the wait for the
+model has; otherwise it ends as an error.
 
 `AUDCLNT_E_DEVICE_INVALIDATED` and endpoint-change notifications end capture and
 transcribe what is there. The helper registers for session notifications
@@ -670,7 +685,7 @@ matrix for typing, so this matches what is promised today.
 
 ### D11. Toolchain: the engine stays behind a DLL built for it
 
-Established from the release files (no Windows machine used; nothing was executed):
+Established from the release files, and on GitHub's Windows machine where that is said:
 
 - VERIFIED: `releases/4.2.2/windows-x86_64/libcactus.a` (3,728,808 bytes) holds one COFF
   object, `cactus.cpp.obj`, built by clang with libc++ for mingw-w64 and the UCRT: its
@@ -728,8 +743,7 @@ How the two files are produced is the core's decision (its Decisions 1 and 3):
    checking its SHA-256 against the manifest, and looks the `cactus_` functions up by
    name. No LLVM MinGW toolchain and no `gnullvm` Rust target are needed. The core's
    manifest pins the `win_amd64` wheel and the DLL extracted from it, and the fetch
-   script extracts only that file. UNVERIFIED until core task 9.3 runs it; task 1.2
-   here repeats it from the real helper. Costs for Windows: one more bound payload
+   script extracts only that file. It works (task 1.2, above). Costs for Windows: one more bound payload
    file, and a third-party binary that is not signed.
 2. **Core's fallback if that fails: the static archive with an LLVM MinGW build of the
    voice DLL.** Then there is no `libcactus.dll`; the payload list in D13 loses that
@@ -983,8 +997,9 @@ processes run at high integrity, so tests start the helper and its clients at me
 integrity (`tests/medium_process.h`). All of this was confirmed on 2026-12-27; processes
 started at medium and at low integrity run there.
 
-Release. One short check by a person on a PC (task 9.1) comes before a public release
-with voice typing. The runner cannot show that the microphone ever records, that it
+Release. Two things come before a public release with voice typing: the core's pass mark of
+70% of English words on both recording sets (`voice-quality`, "Release pass mark"; the
+second set has no recordings yet), and one short check by a person on a PC (task 9.1). The runner cannot show that the microphone ever records, that it
 turns off, or that the indicator is visible while it is on; those are the promises that
 matter most for a microphone feature, and a mistake there is not made acceptable by a
 Beta label. The remaining checks may follow the release, because voice typing is off
@@ -1090,8 +1105,8 @@ practice window has no way to put its text into the pad's document.
 | getting ready | the pad's own press, then `state` getting ready |
 | listening | `state` listening, sent after capture has begun; `level` moves the bars |
 | writing | `state` finishing |
-| success | `phrase`, then the pad's engine call returns text |
-| nothing heard | `ended` as nothing heard or silence; or the engine returns nothing |
+| success | `phrase`; the text is the engine's, or the transcript itself when the engine gives nothing (D8) |
+| nothing heard | `ended` as nothing heard or silence |
 | microphone off | `ended` as microphone access off (either form of denial, D7) |
 | unavailable | `hello` says voice is not available; `ended` as failed during the load; the helper cannot be started, is not the installed one or speaks another version; no answer in 5 s; not loaded in 30 s |
 | failed | `ended` as failed after the load, also when a session cannot be started or fed; a broken pipe. With its own text and tip: no microphone, device lost without text, microphone in use (another app holds it exclusively), sound system not reachable (the Windows audio service is not running), not enough memory |
@@ -1126,7 +1141,7 @@ nothing and does not touch the document.
 Hidden or shown is decided without loading the voice library: a registered keyboard, the
 four voice files in its folder, the processor check shared with the helper and the text
 service in one header, and the pad not elevated (the helper refuses an elevated client,
-D3). A release package always carries the real library and not the stub, which stands
+D3). A package with voice typing always carries the real library and not the stub, which stands
 for `neptype_voice_supported()`; if the helper still reports it unsupported, the screen
 shows unavailable. An ordinary build has no voice files and so hides it too.
 
@@ -1215,7 +1230,8 @@ no message to the helper.
   per app in task 9.2 (D8).
 - [A slow PC produces a phrase's text more slowly than the person speaks] → Audio
   queues in memory and phrases arrive late but in order; the 120 s session limit bounds
-  each one. Whether the queue needs its own cap is decided from task 9.8.
+  each one. A phrase slower than the limit in D7 is lost, with a message; task 9.8 times the
+  longest phrase, and the limit is looked at again from that. Whether the queue needs its own cap is decided from task 9.8.
 
 ## Migration Plan
 
@@ -1256,6 +1272,6 @@ files and no helper.
 
 1. May a public Windows release with voice typing come out before anyone has tried it on
    a real PC? This change says no, and asks for one short check by a tester (task 9.1);
-   the maintainer can decide otherwise. The approval of the shortcut also depends on a
+   the maintainer can decide otherwise. The accuracy pass mark applies in any case. The approval of the shortcut also depends on a
    clash test that only a PC can give.
 2. Who can be the tester with a Windows PC?
