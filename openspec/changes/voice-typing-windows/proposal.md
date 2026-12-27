@@ -118,7 +118,7 @@ None. No requirement in `openspec/specs/` changes. Typing behaviour is untouched
   outside `platforms/windows` the shared C++ engine wrapper `shared/cpp/engine.hpp`
   (bind the voice call),
   `installer/neptype.iss`, `installer/keyboard_setup.cpp`, `installer/bind_payload.py`,
-  `installer/package.ps1`, `installer/verify.ps1`, `installer/preview.txt`, and
+  `installer/package.ps1`, `installer/verify.ps1`, `installer/preview-voice.txt`, and
   `.github/workflows/windows-installer.yml` (voice files, runner tests).
 - Documents that change, approved by name by the maintainer:
   `platforms/windows/README.md` and `docs/WINDOWS_KEYBOARD_ACCEPTANCE.md`. A line on the

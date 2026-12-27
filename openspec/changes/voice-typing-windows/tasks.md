@@ -182,8 +182,9 @@ and 9.1 hold up a public release; the rest of group 9 does not.
 - [ ] 4.9 Build the helper's logic into a test program with a fake capture source and a
   fake voice library (no switch in the shipped program) and test: two and three phrases
   with pauses; audio captured during `finish` reaches the next session, also when
-  Stop, a character key, a focus change or the 5-minute limit turns the microphone off
-  while that `finish` still runs (both phrases are sent, then `ended`); a cancel then
+  Stop, a character key or the 5-minute limit turns the microphone off
+  while that `finish` still runs (both phrases are sent, then `ended`); a focus change then,
+  which closes the connection (both phrases are listed as not inserted); a cancel then
   drops it; `session_start` and `feed` that fail; a `finish` past its limit and a
   press before it has returned; a dictation that waits too long for the session before it; a
   microphone that gives no audio for 3 s; switched off while listening after one

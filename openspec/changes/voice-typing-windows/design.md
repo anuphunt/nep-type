@@ -295,7 +295,10 @@ Client side (text service):
   folders are worked out from the DLL's own path, never from `FOLDERID_ProgramFiles`,
   which is `Program Files (x86)` inside a 32-bit process. Accepting sibling version
   folders lets an app that still holds an older text-service DLL use the helper a newer
-  one started, and the reverse; the protocol version decides whether they can talk.
+  one started, and the reverse; the protocol version decides whether they can talk. The limit:
+  after an upgrade setup removes the voice files of the older folder (D13). An app that still
+  holds the older DLL can then use a helper that is already running but cannot start one, and
+  if its text service is activated only then, it has no voice typing until the app restarts.
 
 Trust boundary, stated plainly: any program running as the same user at medium
 integrity can connect and ask the helper to listen. That is the Windows desktop
@@ -356,7 +359,8 @@ another (contract: continuous dictation):
 4. The microphone turns off, and the queue stops growing, on `stop` or `cancel`; when a
    session has been fed 8 s with feed state `0` throughout; when `finish` returns
    `no_speech`, `limit` or `error`; on `stop`, which the client also sends for a
-   character key (D20) and for a focus or caret change, or on a broken pipe; on a
+   character key (D20), or on a broken pipe, which is also how a focus or caret change
+   arrives; on a
    `result` of "not inserted"; on session lock, disconnect or a lost device; when
    `session_start` or `feed` fails, which is treated as `error`; and 5 minutes after
    capture began, measured by the helper's own timer, whatever the library reports; and at
@@ -914,7 +918,7 @@ process at all. Proposed wording, for the maintainer's approval:
 turn-on question, the practice screen, the tray and More menu items (`main.cpp`), under
 which a dimmed line gives the shared settings text with the shortcut (not part of
 `shortcuts_hint()`, because one line with all three shortcuts would make the tray menu
-about 700 px wide), the English-mode note, `installer/preview.txt`, the README section
+about 700 px wide), the English-mode note, `installer/preview-voice.txt`, the README section
 and release notes. Windows UI strings are English today; a string written in Nepali uses
 "बिटा". The label strings come from the core's `shared/voice/strings.json`. The Windows
 build has no JSON reader in its C++ targets, so the strings live in one Windows header
@@ -1197,7 +1201,7 @@ no message to the helper.
   path only, and only by the helper.
 - [Unsigned DLLs and program blocked by Smart App Control or flagged by antivirus; a
   new background program that opens the microphone looks suspicious] → Same standing as
-  today's unsigned preview; recorded in `preview.txt`; resolved only by signing, which
+  today's unsigned preview; recorded in `preview-voice.txt`; resolved only by signing, which
   is outside this change.
 - [A host's job object stops the helper from starting or ends it early] → Breakaway
   flag, clear message, task 9.7 measures how common it is; the Explorer-launch
@@ -1237,7 +1241,7 @@ no message to the helper.
 
 Nothing to migrate. The shortcut records nothing for any account until the person has
 answered the question (D22). An upgrade stages a new version folder that includes the voice files; apps that
-still hold the old text service simply have no voice typing until they restart.
+still hold the old text service may have no voice typing until they restart (D3).
 Rollback is the existing installer rollback: the previous version folder has no voice
 files and no helper.
 
