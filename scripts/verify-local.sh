@@ -21,6 +21,7 @@ export NEPTYPE_AKSHARANTAR_INDEX="$root/data/compiled/aksharantar-indiccorp-v1.t
 run "Rust core and exhaustive dictionary parity" "$HOME/.cargo/bin/cargo" test --release --locked --manifest-path "$root/engine/Cargo.toml"
 run "Rust host build" bash "$root/scripts/build-shared-engine.sh"
 run "English autocorrect evaluation" python3 "$root/evaluation/english-autocorrect/verify.py"
+run "English swipe evaluation" python3 "$root/evaluation/english-swipe/verify.py"
 run "Swift core tests" swift test --disable-sandbox --package-path "$root" --scratch-path "$scratch/swift" --cache-path "$scratch/cache" --config-path "$scratch/config" --security-path "$scratch/security"
 run "Portable core build" swift build --disable-sandbox --package-path "$root/portable-core" --scratch-path "$scratch/portable" --cache-path "$scratch/portable-cache" --config-path "$scratch/portable-config" --security-path "$scratch/portable-security"
 export NEPTYPE_TEST_CORE="$root/engine/target/release/neptype-conformance"
