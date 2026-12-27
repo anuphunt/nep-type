@@ -148,6 +148,14 @@ int main(int argc, char** argv) {
         stop = keyboard_full_stop(engine, u"डा", 2); assert(stop && stop->mark() == u"." && stop->marks[1] == u"।" && stop->typed() == u".");
         for (const auto& before : {u"ok", u"३", u"घर।", u""}) assert(!keyboard_full_stop(engine, before, 0));
         assert(!keyboard_full_stop(engine, u"घर", 1));
+        // A dictated phrase, after a word was typed on the same engine.
+        assert(engine.has_voice_text());
+        auto spoken = keyboard_voice(engine, "म अफिस जान्छु", u"", u"", 0, 3);
+        // At the end of the text it leaves the space the next word needs.
+        assert(spoken.output == u"म office जान्छु " && spoken.heard == std::u16string(u"म अफिस जान्छु "));
+        spoken = keyboard_voice(engine, "म अफिस जान्छु", u"", u"", 0, 0); assert(spoken.output == u"म अफिस जान्छु " && !spoken.heard);
+        spoken = keyboard_voice(engine, "अफिस", u"\xdc00म ", u" जान्छु\xd83d", 0, 0); assert(spoken.output == u"अफिस");
+        assert(keyboard_voice(engine, "घर", u"म", u"", 0, 3).output == u" घर ");
         // m before aile: a new word first, then both read as one.
         auto next = keyboard_touched(engine, u"", u"aile gare", typed); assert(next && next->before.empty());
         editing.join(*next); type(real, u"m"); assert(editing.refresh(0));

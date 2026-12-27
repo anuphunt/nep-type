@@ -69,6 +69,20 @@ inline std::optional<StopChoice> keyboard_full_stop(Engine& engine, const std::u
     if (found.length == 1 && !before.empty()) stop.space = before.substr(before.size() - 1);
     return stop;
 }
+// A dictated phrase as it is written between before and after; heard: the transcript's own words,
+// when the engine changed one.
+struct VoiceText { std::u16string output; std::optional<std::u16string> heard; };
+inline VoiceText keyboard_voice(Engine& engine, const std::string& raw, std::u16string before, std::u16string after, int mode, std::uint32_t flags) {
+    // A read of the document can cut a character in two.
+    if (!before.empty() && before.front() >= 0xdc00 && before.front() <= 0xdfff) before.erase(0, 1);
+    if (!after.empty() && after.back() >= 0xd800 && after.back() <= 0xdbff) after.pop_back();
+    const auto readable = [](const std::u16string& text) { try { auto value = keyboard_utf8(text); return value.find('\0') == std::string::npos ? value : std::string(); } catch (const std::exception&) { return std::string(); } };
+    const auto found = engine.voice_text(raw, readable(before), readable(after), mode, flags);
+    VoiceText text;
+    text.output = keyboard_utf16(found.output);
+    if (!found.candidates.empty() && found.candidates.front() != found.output) text.heard = keyboard_utf16(found.candidates.front());
+    return text;
+}
 inline std::vector<std::u16string> keyboard_continued(Engine& engine, const TouchedWord& word, const std::u16string& roman, int mode) {
     std::vector<std::u16string> values;
     for (const auto& value : engine.continued_candidates(keyboard_utf8(word.before + word.after), keyboard_utf8(word.roman), keyboard_utf8(roman), mode)) {

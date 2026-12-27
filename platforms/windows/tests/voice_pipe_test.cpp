@@ -1,0 +1,195 @@
+// The helper's pipe on a real Windows, with the test helper beside this program in voice-helper\.
+// Started without arguments it runs as administrator on GitHub's machine: it starts the helper and
+// the clients as an ordinary app runs, and one with less.
+#include "../voice/voice_link.h"
+#include "../include/voice_settings.h"
+#include "medium_process.h"
+#include <aclapi.h>
+#include <fstream>
+#include <functional>
+#include <iostream>
+
+using namespace neptype::voice;
+using neptype::test::start_as;
+namespace {
+void require(bool ok, const std::string& what) { if (!ok) throw std::runtime_error(what + " (error " + std::to_string(GetLastError()) + ")"); }
+const wchar_t* kMedium = L"S-1-16-8192";
+const wchar_t* kLow = L"S-1-16-4096";
+std::filesystem::path self() { wchar_t path[MAX_PATH]{}; GetModuleFileNameW(nullptr, path, MAX_PATH); return path; }
+std::wstring quoted(const std::filesystem::path& path) { return L"\"" + path.wstring() + L"\""; }
+constexpr UINT kReady = WM_APP + 9;
+
+// Raw access to the pipe, as a program that is not NepType would have it.
+Owned raw(const std::wstring& name, DWORD access = GENERIC_READ | GENERIC_WRITE) {
+    Owned pipe(CreateFileW(name.c_str(), access, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr));
+    if (pipe) { DWORD mode = PIPE_READMODE_MESSAGE; SetNamedPipeHandleState(pipe.get(), &mode, nullptr, nullptr); }
+    return pipe;
+}
+std::optional<std::string> next(PipeEnd& pipe, DWORD limit) {
+    if (!pipe.ask() || WaitForSingleObject(pipe.arrived(), limit) != WAIT_OBJECT_0) return std::nullopt;
+    return pipe.take();
+}
+Message plain(Type type) { Message m; m.type = type; m.token[0] = 7; return m; }
+
+struct Window { // for the link's reports
+    HWND window = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    ~Window() { DestroyWindow(window); }
+};
+std::vector<VoiceLink::Report> wait_for(VoiceLink& link, const std::function<bool(const VoiceLink::Report&)>& done, DWORD limit) {
+    std::vector<VoiceLink::Report> all;
+    for (const auto until = GetTickCount64() + limit; GetTickCount64() < until; Sleep(20)) for (auto& r : link.take()) { all.push_back(r); if (done(r)) return all; }
+    throw std::runtime_error("The expected message did not come");
+}
+
+// ---- in an ordinary process ----
+int client(const std::wstring& name, const std::filesystem::path& helper_folder) {
+    { // Who may use it, read back from the pipe itself.
+        Owned pipe(CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE | READ_CONTROL, 0, nullptr, OPEN_EXISTING, 0, nullptr));
+        require(static_cast<bool>(pipe), "The pipe could not be opened");
+        PACL list = nullptr; PSECURITY_DESCRIPTOR text = nullptr; LPWSTR sddl = nullptr;
+        require(GetSecurityInfo(pipe.get(), SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION, nullptr, nullptr, &list, nullptr, &text) == ERROR_SUCCESS, "Its access list could not be read");
+        require(list && list->AceCount == 1, "Somebody else is on the access list");
+        require(ConvertSecurityDescriptorToStringSecurityDescriptorW(text, SDDL_REVISION_1, DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION, &sddl, nullptr) != FALSE, "No description");
+        const std::wstring found = sddl; std::wcout << L"access: " << found << std::endl;
+        require(found.find(own_identity()->user) != std::wstring::npos, "The person is not on the access list");
+        require(found.find(L"NWNR") != std::wstring::npos || found.find(L"NRNW") != std::wstring::npos, "The label is wrong");
+        LocalFree(sddl); LocalFree(text);
+    }
+    { // One that says nothing is closed after two seconds and holds up nobody.
+        const auto since = GetTickCount64();
+        PipeEnd silent(raw(name)); require(silent.handle() != nullptr, "No second connection");
+        PipeEnd other(raw(name)); require(other.write(encode(plain(Type::hello)), 500), "No hello");
+        const auto answer = next(other, 1000); require(answer && decode(*answer) && decode(*answer)->type == Type::ready, "No answer beside an idle connection");
+        require(!next(silent, 4000) && silent.broken(), "An idle connection stayed open");
+        const auto took = GetTickCount64() - since; require(took >= 1500 && took < 3500, "Closed after " + std::to_string(took) + " ms");
+    }
+    for (const std::string& bad : {std::string("nonsense"), encode(plain(Type::start)), encode(plain(Type::ready))}) {
+        PipeEnd pipe(raw(name)); pipe.write(bad, 500);
+        require(!next(pipe, 1000) && pipe.broken(), "Something other than hello was answered");
+    }
+    { // A message only the helper may send.
+        PipeEnd pipe(raw(name)); pipe.write(encode(plain(Type::hello)), 500); require(next(pipe, 1000).has_value(), "No answer");
+        pipe.write(encode(plain(Type::phrase)), 500); require(!next(pipe, 1000) && pipe.broken(), "A phrase from an app was taken");
+    }
+    { // Another version is told so.
+        PipeEnd pipe(raw(name)); pipe.write(encode(plain(Type::hello), kProtocol + 1), 500);
+        const auto answer = next(pipe, 1000); require(answer && version_of(*answer) == kProtocol, "Another version got no answer");
+    }
+    Window window;
+    { // A dictation from the first message to the last.
+        VoiceLink link(window.window, kReady, helper_folder, name);
+        auto start = plain(Type::start); start.avoid = {100, 100, 102, 120};
+        link.send({start});
+        auto all = wait_for(link, [](const auto& r) { return r.event == VoiceLink::Event::message && r.message.type == Type::phrase; }, 8000);
+        require(all.back().message.text == "म अफिस जान्छु" && all.back().message.token == start.token, "The phrase is another one");
+        require(all.back().arrived > 0, "No time of arrival");
+        auto result = plain(Type::result); result.phrase = all.back().message.phrase; result.yes = true;
+        link.send({result, plain(Type::stop)});
+        all = wait_for(link, [](const auto& r) { return r.event == VoiceLink::Event::message && r.message.state == State::ended && r.message.type == Type::state; }, 8000);
+        require(all.back().message.reason == Reason::stopped, "It ended for another reason");
+    }
+    { // Leaving never takes long, also in the middle of one.
+        auto link = std::make_unique<VoiceLink>(window.window, kReady, helper_folder, name);
+        link->send({plain(Type::start)}); Sleep(400);
+        const auto since = GetTickCount64(); link.reset();
+        require(GetTickCount64() - since < 500, "Closing the connection took too long");
+    }
+    { // A practice from a program that is not the pad.
+        VoiceLink link(window.window, kReady, helper_folder, name);
+        auto start = plain(Type::start); start.kind = Kind::practice; link.send({start});
+        const auto all = wait_for(link, [](const auto& r) { return r.event == VoiceLink::Event::closed; }, 3000);
+        for (const auto& r : all) require(r.event == VoiceLink::Event::closed || r.message.type == Type::ready, "A practice was begun for another program");
+    }
+    std::cout << "PASS: ordinary client" << std::endl;
+    return 0;
+}
+// A server that is not the helper gets nothing, not even hello.
+int impostor() {
+    const auto name = L"\\\\.\\pipe\\NepType.Voice.Test.False." + std::to_wstring(GetCurrentProcessId());
+    PipeEnd server(Owned(CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE, 1, 4096, 4096, 0, nullptr)));
+    require(server.handle() != nullptr, "No false server");
+    Window window; VoiceLink link(window.window, kReady, self().parent_path(), name);
+    link.send({plain(Type::start)});
+    const auto all = wait_for(link, [](const auto& r) { return r.event != VoiceLink::Event::message; }, 6000);
+    require(all.size() == 1 && all[0].event == VoiceLink::Event::unavailable, "A false server was accepted");
+    require(!next(server, 200), "Something was sent to a false server");
+    std::cout << "PASS: false server refused, with this program's folder " << (sizeof(void*) == 4 ? "in a 32-bit process" : "in a 64-bit process") << std::endl;
+    return 0;
+}
+// With fewer rights than an ordinary program: refused, or closed before anything is answered.
+int refused(const std::wstring& name) {
+    for (const DWORD access : {static_cast<DWORD>(GENERIC_READ), static_cast<DWORD>(GENERIC_WRITE), static_cast<DWORD>(GENERIC_READ | GENERIC_WRITE)}) {
+        auto pipe = raw(name, access);
+        std::cout << "access " << std::hex << access << std::dec << ": " << (pipe ? "opened" : "refused, error " + std::to_string(GetLastError())) << std::endl;
+        if (!pipe) continue;
+        PipeEnd end(std::move(pipe));
+        if (access & GENERIC_WRITE) end.write(encode(plain(Type::hello)), 500);
+        require(!(access & GENERIC_READ) || !next(end, 3000), "It was answered");
+    }
+    std::cout << "PASS: refused at integrity " << std::hex << neptype::test::own_integrity() << std::dec << std::endl;
+    return 0;
+}
+
+int all() {
+    const auto folder = self().parent_path(), helper = folder / L"voice-helper" / kHelperProgram, phrases = folder / L"voice-phrases.txt";
+    { std::ofstream out(phrases, std::ios::binary); out << "म अफिस जान्छु\nम घर जान्छु\nम अफिस जान्छु\n"; }
+    const auto name = L"\\\\.\\pipe\\NepType.Voice.Test." + std::to_wstring(GetCurrentProcessId());
+    // The person's answer, put back afterwards.
+    const auto before = read_choice(kSwitchValue);
+    require(save_choice(kSwitchValue, true), "The choice could not be saved");
+    struct Back { std::optional<bool> before; ~Back() { if (before) save_choice(kSwitchValue, *before); else RegDeleteKeyValueW(HKEY_CURRENT_USER, kSettingsKey, kSwitchValue); } } back{before};
+
+    const auto serve = [&](const std::wstring& more) { return start_as(kMedium, quoted(helper) + L" --pipe " + name + L" --phrases " + quoted(phrases) + more); };
+    const auto up = [&](const neptype::test::Started& helper_process) {
+        for (int i = 0; i < 250; ++i) {
+            if (WaitNamedPipeW(name.c_str(), 1)) return;
+            DWORD code = 0; GetExitCodeProcess(helper_process.process.hProcess, &code);
+            require(code == STILL_ACTIVE, "The helper ended with " + std::to_string(code));
+            Sleep(20);
+        }
+        throw std::runtime_error("The helper did not open its pipe");
+    };
+    const auto child = [&](const wchar_t* level, const std::wstring& arguments) {
+        const auto code = start_as(level, quoted(self()) + L" " + arguments).wait(60000);
+        require(code == 0, "A client at " + neptype::test::narrow(level) + " failed with " + std::to_string(code));
+    };
+    {
+        auto process = serve(L" --idle 3000"); up(process);
+        // A second helper finds the name taken and ends.
+        require(serve(L"").wait(5000) == 2, "A second helper served too");
+        child(kMedium, L"client " + name + L" " + quoted(helper.parent_path()));
+        child(kLow, L"refused " + name);
+        // This process is an administrator's, on GitHub's machine.
+        if (neptype::test::own_integrity() >= SECURITY_MANDATORY_HIGH_RID) require(refused(name) == 0, "An administrator's program was served");
+        else std::cout << "SKIPPED: not started as administrator" << std::endl;
+        require(WaitForSingleObject(process.process.hProcess, 15000) == WAIT_OBJECT_0, "The helper did not end after its quiet time");
+        std::cout << "PASS: one helper, and it ends when nothing happens" << std::endl;
+    }
+    child(kMedium, L"impostor");
+    {
+        // A finish that never returns does not hold up an app that leaves.
+        auto process = serve(L" --hang"); up(process);
+        child(kMedium, L"leave " + name + L" " + quoted(helper.parent_path()));
+        TerminateProcess(process.process.hProcess, 0);
+    }
+    std::cout << "PASS: voice pipe" << std::endl;
+    return 0;
+}
+int leave(const std::wstring& name, const std::filesystem::path& helper_folder) {
+    Window window; auto link = std::make_unique<VoiceLink>(window.window, kReady, helper_folder, name);
+    link->send({plain(Type::start)}); Sleep(1500);
+    const auto since = GetTickCount64(); link.reset();
+    const auto took = GetTickCount64() - since; std::cout << "left in " << took << " ms" << std::endl;
+    require(took < 500, "Leaving took too long");
+    return 0;
+}
+}
+int wmain(int argc, wchar_t** argv) try {
+    SetConsoleOutputCP(CP_UTF8);
+    const std::wstring mode = argc > 1 ? argv[1] : L"";
+    if (mode == L"client") return client(argv[2], argv[3]);
+    if (mode == L"refused") return refused(argv[2]);
+    if (mode == L"impostor") return impostor();
+    if (mode == L"leave") return leave(argv[2], argv[3]);
+    return all();
+} catch (const std::exception& error) { std::cerr << "FAIL: " << error.what() << std::endl; return 1; }

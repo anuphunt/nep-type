@@ -23,6 +23,7 @@ inline DWORD own_integrity() {
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return 0;
     const auto level = integrity_of(token); CloseHandle(token); return level;
 }
+inline std::string narrow(const wchar_t* text) { std::string out; for (; *text; ++text) out.push_back(static_cast<char>(*text)); return out; }
 struct Started {
     PROCESS_INFORMATION process{};
     Started() = default;

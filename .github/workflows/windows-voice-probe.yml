@@ -1,16 +1,38 @@
-# Temporary: the first run of voice typing's Windows files. Removed before the pull request is ready.
+# Temporary: compiles and runs voice typing's Windows files on their own. Removed before the pull request is ready.
 name: Windows voice probe
 on:
   push:
     branches: [claude/voice-typing-windows-6e6e84]
-    paths: ['.github/workflows/windows-voice-probe.yml', 'platforms/windows/voice/**', 'platforms/windows/tests/voice_*']
+    paths: ['.github/workflows/windows-voice-probe.yml', 'platforms/windows/voice/**', 'platforms/windows/include/voice_*', 'platforms/windows/tests/voice_*']
 permissions:
   contents: read
 env:
   PYTHONUTF8: '1'
   RUSTFLAGS: '-C target-feature=+crt-static'
+  FLAGS: /nologo /std:c++17 /EHsc /MT /O2 /W4 /MP /utf-8 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00
+  LIBS: user32.lib gdi32.lib gdiplus.lib advapi32.lib ole32.lib oleaut32.lib uuid.lib shell32.lib comctl32.lib dwmapi.lib shcore.lib uxtheme.lib oleacc.lib wtsapi32.lib wer.lib
 jobs:
-  probe:
+  pipe:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          mkdir out\ship out\test out\pipe out\voice-helper
+          set V=platforms\windows\voice
+          set FAILED=
+          rc /nologo /fo out\ship\voice.res %V%\voice.rc || set FAILED=1
+          cl %FLAGS% /Fo:out\ship\ /Fe:out\ship\NepTypeVoice.exe %V%\main.cpp %V%\voice_app.cpp %V%\voice_server.cpp %V%\voice_window.cpp %V%\voice_capture.cpp out\ship\voice.res %LIBS% /link /SUBSYSTEM:WINDOWS || set FAILED=1
+          cl %FLAGS% /Fo:out\test\ /Fe:out\voice-helper\NepTypeVoice.exe platforms\windows\tests\voice_test_helper.cpp %V%\voice_app.cpp %V%\voice_server.cpp %V%\voice_window.cpp %LIBS% || set FAILED=1
+          cl %FLAGS% /Fo:out\pipe\ /Fe:out\pipe_test.exe platforms\windows\tests\voice_pipe_test.cpp %V%\voice_link.cpp %LIBS% || set FAILED=1
+          if defined FAILED exit /b 1
+          dumpbin /dependents out\ship\NepTypeVoice.exe
+      - name: Pipe
+        run: out/pipe_test.exe
+  library:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -30,44 +52,12 @@ jobs:
         shell: cmd
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
-          mkdir build\probe
-          cl /nologo /std:c++17 /EHsc /MT /O2 /W4 /utf-8 /DUNICODE /D_UNICODE /Fe:build\probe\library.exe /Fo:build\probe\ platforms\windows\tests\voice_library_test.cpp || exit /b 1
-          cl /nologo /std:c++17 /EHsc /MT /O2 /W4 /utf-8 /DUNICODE /D_UNICODE /Fe:build\probe\probe.exe /Fo:build\probe\ platforms\windows\tests\voice_probe.cpp ole32.lib advapi32.lib || exit /b 1
-          dumpbin /dependents voice\target\x86_64-pc-windows-msvc\release\neptype_voice.dll
-      - name: The machine
-        run: |
-          (Get-CimInstance Win32_Processor).Name; (Get-CimInstance Win32_OperatingSystem).Caption
-          Get-Service Audiosrv, AudioEndpointBuilder | Format-Table Name, Status, StartType
-          build/probe/probe.exe
+          mkdir out
+          cl %FLAGS% /Fo:out\ /Fe:out\library.exe platforms\windows\tests\voice_library_test.cpp || exit /b 1
       - name: The library through the helper's loader
         run: |
-          $good = New-Item -ItemType Directory build/probe/good, build/probe/missing, build/probe/other, build/probe/planted
-          foreach ($folder in 'good','missing','other') {
-            Copy-Item voice/target/x86_64-pc-windows-msvc/release/neptype_voice.dll, build/voice-runtime/voice-model.bin "build/probe/$folder"
-          }
-          $runtime = 'build/voice-runtime/x86_64-pc-windows-msvc/libcactus.dll'
-          Copy-Item $runtime build/probe/good; Copy-Item $runtime build/probe/planted
-          Copy-Item "$env:WINDIR/System32/version.dll" build/probe/other/libcactus.dll
-          python -c "import json; c=[c for c in json.load(open('evaluation/voice/manifest.json',encoding='utf-8'))['fleurs']['clips'] if c['id']=='10159955177531491607'][0]; open('build/probe/words.txt','w',encoding='utf-8').write(' '.join(w.strip('।,') for w in c['reference'].split()))"
+          $null = New-Item -ItemType Directory out/good
+          Copy-Item voice/target/x86_64-pc-windows-msvc/release/neptype_voice.dll, build/voice-runtime/voice-model.bin, build/voice-runtime/x86_64-pc-windows-msvc/libcactus.dll out/good
+          python -c "import json; c=[c for c in json.load(open('evaluation/voice/manifest.json',encoding='utf-8'))['fleurs']['clips'] if c['id']=='10159955177531491607'][0]; open('out/words.txt','w',encoding='utf-8').write(' '.join(w.strip('।,') for w in c['reference'].split()))"
           $clip = (Get-ChildItem evaluation/voice/audio -Recurse -Filter 10159955177531491607.wav).FullName
-          Get-ChildItem build/probe/good | Format-Table Name, Length
-          build/probe/library.exe "$PWD/build/probe/good" $clip build/probe/words.txt; if ($LASTEXITCODE) { exit 1 }
-          $env:PATH = "$PWD/build/probe/planted;$env:PATH"
-          build/probe/library.exe "$PWD/build/probe/missing" refused; if ($LASTEXITCODE) { exit 1 }
-          build/probe/library.exe "$PWD/build/probe/other" refused; if ($LASTEXITCODE) { exit 1 }
-      - name: Files touched while it transcribes
-        run: |
-          $clip = (Get-ChildItem evaluation/voice/audio -Recurse -Filter 10159955177531491607.wav).FullName
-          logman start neptype-files -p Microsoft-Windows-Kernel-File 0xffffffffffffffff 0xff -o build/probe/files.etl -ets -nb 64 256 -bs 512
-          $run = Start-Process build/probe/library.exe -ArgumentList "`"$PWD/build/probe/good`"", $clip, 'build/probe/words.txt' -NoNewWindow -PassThru; $null = $run.Handle; $run.WaitForExit()
-          $control = Start-Process cmd -ArgumentList '/c echo control > build\probe\control.txt' -NoNewWindow -PassThru; $null = $control.Handle; $control.WaitForExit()
-          logman stop neptype-files -ets
-          "run $($run.Id) exit $($run.ExitCode); control $($control.Id)"
-          $events = Get-WinEvent -Path build/probe/files.etl -Oldest | Where-Object { $_.ProcessId -in $run.Id, $control.Id }
-          foreach ($id in $run.Id, $control.Id) {
-            "--- process $id"
-            $mine = $events | Where-Object ProcessId -eq $id
-            $mine | Group-Object Id | Format-Table Name, Count, @{n='Task';e={$_.Group[0].TaskDisplayName}}
-            $mine | Where-Object Id -in 11, 16, 17, 19, 26, 27, 30 | Select-Object -First 30 | ForEach-Object { "$($_.Id) $($_.TaskDisplayName) " + (($_.Properties | ForEach-Object Value) -join ' | ') }
-            "opened:"; $mine | Where-Object Id -eq 12 | ForEach-Object { ($_.Properties | Where-Object { $_.Value -is [string] }).Value } | Sort-Object -Unique
-          }
+          out/library.exe "$PWD/out/good" $clip out/words.txt; if ($LASTEXITCODE) { exit 1 }
