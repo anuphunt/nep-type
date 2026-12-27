@@ -21,6 +21,13 @@ public:
     // the host does not share its text. Up to `reach` UTF-16 units before the caret;
     // `clipped`, when given, says whether text before that was left out.
     bool around(TfEditCookie cookie, std::u16string& before, std::u16string& after, LONG reach = 64, bool* clipped = nullptr) const;
+    // As around, from the two ends of the selection, which dictated text replaces. Empty text
+    // where the host does not share it. `selected`: how many units are selected, at most kLongest + 1.
+    // False without a selection that can be read.
+    static constexpr std::size_t kLongest = 4096;
+    bool beside(TfEditCookie cookie, std::u16string& before, std::u16string& after, std::size_t& selected) const;
+    // Whether the caret sits right after this text.
+    bool follows(TfEditCookie cookie, const std::u16string& text) const;
     // Starts a composition over a word already in the text, caret inside it.
     // False leaves the text and this object as they were.
     bool begin(TfEditCookie cookie, const std::u16string& before, const std::u16string& after);

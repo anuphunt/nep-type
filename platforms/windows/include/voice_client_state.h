@@ -12,6 +12,7 @@ using Milliseconds = std::int64_t;
 struct HeldKey {
     unsigned key = 0;        // the virtual key
     std::u16string text;     // the characters it gave when it was pressed
+    bool direct = false;     // with AltGr or a dead key: written as it is, never part of a Roman word
 };
 enum class Note { none, unavailable, restart, stopped };
 enum class Press { shortcut, escape, character, enter, backspace, choice, other };
@@ -145,6 +146,8 @@ public:
         if (!ok) end(); else settle();
     }
 
+    // The key that was last taken is still held down.
+    bool swallowing() const { return swallowed_.has_value(); }
     bool holding() const { return !held_.empty(); }
     const std::deque<HeldKey>& held() const { return held_; }
     // True once the held characters are to be entered now.

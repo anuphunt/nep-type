@@ -51,7 +51,10 @@ int client(const std::wstring& name, const std::filesystem::path& helper_folder)
         require(list && list->AceCount == 1, "Somebody else is on the access list");
         require(ConvertSecurityDescriptorToStringSecurityDescriptorW(text, SDDL_REVISION_1, DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION, &sddl, nullptr) != FALSE, "No description");
         const std::wstring found = sddl; std::wcout << L"access: " << found << std::endl;
-        require(found.find(own_identity()->user) != std::wstring::npos, "The person is not on the access list");
+        void* entry = nullptr; LPWSTR person = nullptr; // written out, some accounts are shown by a short name
+        require(GetAce(list, 0, &entry) != FALSE && static_cast<ACE_HEADER*>(entry)->AceType == ACCESS_ALLOWED_ACE_TYPE, "The entry is another kind");
+        require(ConvertSidToStringSidW(&static_cast<ACCESS_ALLOWED_ACE*>(entry)->SidStart, &person) != FALSE && own_identity()->user == person, "The person is not on the access list");
+        LocalFree(person);
         require(found.find(L"NWNR") != std::wstring::npos || found.find(L"NRNW") != std::wstring::npos, "The label is wrong");
         LocalFree(sddl); LocalFree(text);
     }

@@ -3,7 +3,7 @@ name: Windows voice probe
 on:
   push:
     branches: [claude/voice-typing-windows-6e6e84]
-    paths: ['.github/workflows/windows-voice-probe.yml', 'platforms/windows/voice/**', 'platforms/windows/include/voice_*', 'platforms/windows/tests/voice_*']
+    paths: ['.github/workflows/windows-voice-probe.yml', 'platforms/windows/voice/**', 'platforms/windows/include/voice_*', 'platforms/windows/tests/**', 'platforms/windows/tsf/**']
 permissions:
   contents: read
 env:
@@ -32,6 +32,23 @@ jobs:
           dumpbin /dependents out\ship\NepTypeVoice.exe
       - name: Pipe
         run: out/pipe_test.exe
+  keyboard:
+    strategy:
+      fail-fast: false
+      matrix:
+        bits: [64, 32]
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the text service
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars${{ matrix.bits }}.bat"
+          mkdir out
+          set W=platforms\windows
+          cl %FLAGS% /DNOMINMAX /LD /I%W%\include /I%W%\tsf /Fo:out\ /Fe:out\NepTypeTsf.dll %W%\tsf\live_service.cpp %W%\tsf\registration.cpp %W%\tsf\owned_range.cpp %W%\tsf\input_scope_guids.cpp %W%\voice\voice_link.cpp %W%\composition.cpp %W%\candidate_adapter.cpp %LIBS% /link /DEF:%W%\tsf\exports.def || exit /b 1
+          dumpbin /dependents out\NepTypeTsf.dll
   library:
     runs-on: windows-2022
     timeout-minutes: 30

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -164,6 +165,45 @@ public:
         // Only hides; hide() still owns destroying it, so the handle is never reused.
         SetTimer(window_, 1, 2000, hide_note);
         notice_ = true;
+    }
+    // A longer note of voice typing: until the next key, at most 10 seconds. It needs no edit
+    // session; without a caret it is at the lower left of the app's window.
+    void show_note(const std::wstring& text, const RECT* at) {
+        hide();
+        RECT caret{};
+        if (at) caret = *at;
+        else if (GetWindowRect(GetForegroundWindow(), &caret)) { caret.right = caret.left; caret.top = caret.bottom; }
+        const auto monitor = MonitorFromRect(&caret, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO info{}; info.cbSize = sizeof(info); GetMonitorInfoW(monitor, &info);
+        const UINT dpi = dpi_for_window(GetForegroundWindow());
+        note_font_ = make_font(uses_devanagari(text) ? dev_family() : ui_family(), 13, FW_NORMAL, dpi);
+        RECT area{0, 0, px(360, dpi), 0};
+        if (HDC dc = GetDC(nullptr)) {
+            const auto old = SelectObject(dc, note_font_);
+            DrawTextW(dc, text.c_str(), static_cast<int>(text.size()), &area, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+            SelectObject(dc, old); ReleaseDC(nullptr, dc);
+        }
+        const int width = area.right + px(12, dpi), height = area.bottom + px(6, dpi);
+        const int x = std::max<int>(info.rcWork.left, std::min<int>(caret.left, info.rcWork.right - width));
+        const int y = caret.bottom + 3 + height < info.rcWork.bottom ? caret.bottom + 3 : std::max<int>(info.rcWork.top, caret.top - height);
+        window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+            L"STATIC", text.c_str(), WS_POPUP | WS_BORDER | SS_LEFT | SS_NOPREFIX,
+            x, y, width, height, nullptr, nullptr, module, nullptr);
+        if (!window_) return;
+        SendMessageW(window_, WM_SETFONT, reinterpret_cast<WPARAM>(note_font_), FALSE);
+        ShowWindow(window_, SW_SHOWNOACTIVATE);
+        NotifyWinEvent(EVENT_OBJECT_LIVEREGIONCHANGED, window_, OBJID_CLIENT, CHILDID_SELF);
+        SetTimer(window_, 1, 10000, hide_note);
+        notice_ = true;
+    }
+    // Where the caret and this window are, as the app sees the screen.
+    static std::optional<RECT> caret_of(ITfContext* context, TfEditCookie cookie) {
+        RECT caret{};
+        return caret_rect(context, cookie, caret) == CaretResult::Ok ? std::optional<RECT>(caret) : std::nullopt;
+    }
+    std::optional<RECT> bounds() const {
+        RECT area{};
+        return window_ && GetWindowRect(window_, &area) ? std::optional<RECT>(area) : std::nullopt;
     }
     bool showing_mode() const { return window_ && notice_; }
     // Lays out the rows for these choices without drawing them, so Ctrl+N picks what the
@@ -599,6 +639,7 @@ private:
             }
             DestroyWindow(closing);
         }
+        if (note_font_) { DeleteObject(note_font_); note_font_ = nullptr; }
         button_ = nullptr; button_original_ = nullptr;
         button_pressed_ = false; button_hover_ = false;
         notice_ = false; hint_visible_ = false;
@@ -1063,6 +1104,7 @@ private:
     HWND window_ = nullptr;
     HWND button_ = nullptr;
     HWND panel_ = nullptr;
+    HFONT note_font_ = nullptr;
     WNDPROC button_original_ = nullptr;
     ComPtr<CandidateAccessibleRoot> accessible_;
     // Keep one provider per row alive for this text service: Narrator reads UIA
