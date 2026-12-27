@@ -4,9 +4,7 @@
 
 Defines how the typing engine rewrites words in a voice transcript: Nepali number words
 into digits, and reviewed Devanagari-written English loanwords into English.
-
 ## Requirements
-
 ### Requirement: Word rules are switched by flag bits
 
 The engine's transcript processing SHALL apply the loanword rule only when flag bit 0
@@ -70,11 +68,26 @@ of the number table (number words, multipliers, decimal words, blocking words, u
 
 ### Requirement: Reviewed loanwords are written in English in Nepali + EN mode
 
-With bit 0 set in Nepali + EN mode, the engine SHALL replace a whole Devanagari word with
-its English spelling when, and only when, the word is in the reviewed loanword list. It
-SHALL NOT use the pronunciation-derived English-in-Nepali data for this, SHALL NOT change
-a word carrying a Nepali ending, and SHALL NOT apply the rule in All Nepali or English
-mode.
+With bit 0 set in Nepali + EN mode, the engine SHALL replace a Devanagari word with its
+English spelling when, and only when, the whole word is in the reviewed loanword list, or the
+word is not in it but is a listed spelling directly followed by one Nepali ending. In the
+second case it SHALL write the English word, one space and the ending unchanged.
+
+An ending is one or more of these parts, each at most once and in this order:
+
+1. a plural: हरू, हरु;
+2. a postposition: सँग, संग, सँगै, सित, देखि, सम्म, द्वारा, मध्ये, माथि, मुनि, बीच, बिच, भित्र, भित्रै,
+   बाहिर, तिर, तिरै, पछि, पछी, अघि, बारे, भन्दा, जस्तो, जस्ता, जस्ती, जस्तै, अनुसार, प्रति, सम्बन्धी,
+   तर्फ, सहित, भरि, भरी, भर, समेत, मार्फत, विरुद्ध, अन्तर्गत, लगायत, बाहेक, बिना, झैँ;
+3. a case ending: को, का, की, ले, लाई, लाइ, मा, बाट, बाटै, मै, कै;
+4. a particle: नै, पनि, मात्र, चाहिँ, कि.
+
+A word with anything else after the listed spelling SHALL stay as written, and so SHALL a
+combined form that is also another Nepali word or name and is held as an exception, alone or with
+an ending after it. मेनुका is one.
+
+The engine SHALL NOT use the pronunciation-derived English-in-Nepali data for this and SHALL NOT
+apply the rule in All Nepali or English mode.
 
 #### Scenario: Listed word
 
@@ -93,12 +106,67 @@ mode.
 
 #### Scenario: Word with a Nepali ending
 
-- **WHEN** the transcript contains `फोनमा`
-- **THEN** it stays `फोनमा`
+- **WHEN** the transcript is `मेरो फोनको ब्याट्री सकियो` in Nepali + EN mode with bit 0 set
+- **THEN** the output contains `मेरो phone को battery सकियो`
+
+#### Scenario: Plural, alone and with an ending
+
+- **WHEN** the transcript contains `फाइलहरू`, and again `फाइलहरूमा`
+- **THEN** the output contains `file हरू`, and `file हरूमा`
+
+#### Scenario: Ending with emphasis
+
+- **WHEN** the transcript contains `एयरपोर्टमै`
+- **THEN** the output contains `airport मै`
+
+#### Scenario: Parts of an ending in their order
+
+- **WHEN** the transcript contains `बैंकसँगको`, `टिमहरूबीचको` or `फिल्महरुमा`
+- **THEN** the output contains `bank सँगको`, `team हरूबीचको` or `film हरुमा`
+
+#### Scenario: Joined particle
+
+- **WHEN** the transcript contains `फोननै` or `फोनकि`
+- **THEN** the output contains `phone नै` or `phone कि`
+
+#### Scenario: Two case endings in a row
+
+- **WHEN** the transcript contains `फोनकोमा`
+- **THEN** it stays `फोनकोमा`
+
+#### Scenario: Another word that starts with a listed spelling
+
+- **WHEN** the transcript contains `अफिसर`
+- **THEN** it stays `अफिसर`
+
+#### Scenario: Name that looks like a listed word with an ending
+
+- **WHEN** the transcript contains `मेनुका दिदी आउनुभयो`, `मेनुकानै`, and again `मेनुको`
+- **THEN** the first two are unchanged and the last gives `menu को`
+
+#### Scenario: City that starts with a listed word
+
+- **WHEN** the transcript contains `बैङ्कक` or `बैंकक`
+- **THEN** it is unchanged
+
+#### Scenario: Unlisted word with an ending
+
+- **WHEN** the transcript contains `कलको` or `स्कुलमा`
+- **THEN** it is unchanged
+
+#### Scenario: Rule switched off
+
+- **WHEN** the transcript contains `फोनको` and bit 0 is not set
+- **THEN** it stays `फोनको`
+
+#### Scenario: Same as typing the ending as a word
+
+- **WHEN** `फोनको` is dictated and `phone ko` is typed, both in Nepali + EN mode with bit 0 set for the dictation
+- **THEN** both give `phone को`
 
 #### Scenario: All Nepali mode
 
-- **WHEN** the mode is All Nepali and bit 0 is set
+- **WHEN** the transcript contains `फोन` and `फोनको`, the mode is All Nepali and bit 0 is set
 - **THEN** no Devanagari word is replaced with English
 
 ### Requirement: The loanword list is reviewed, unambiguous and Nepali
@@ -111,6 +179,9 @@ reviewer judges to be also an ordinary Nepali word, a part that Nepali compounds
 into (पत्र कार), two different English words, a title before a name or a word of Nepali
 institution names SHALL be left out, and the list SHALL contain Nepali spellings only, no
 Hindi spellings. The dictionary pack and its manifest SHALL NOT change.
+
+A spelling that forms another Nepali word or name together with one ending of the loanword rule
+SHALL be left out too, unless that combined form is held as an exception.
 
 Entries MAY come from the read set of the mixed recordings and SHALL NOT be chosen from the
 held-out set.
@@ -134,6 +205,11 @@ held-out set.
 
 - **WHEN** `python3 scripts/engine-data.py check` runs after this change
 - **THEN** it passes with `engine/data/manifest.json` unchanged
+
+#### Scenario: Spelling that forms a name with an ending
+
+- **WHEN** the engine's tests join every listed spelling with every ending
+- **THEN** each exception stays as written, alone and with an ending, every other form gives the English word, a space and the ending, and no form is itself a listed spelling or a word of the number table
 
 ### Requirement: The number rule judges whole runs
 
@@ -228,8 +304,13 @@ price (`पाँच सय एक किलोको`: 500 for one kilo).
 
 #### Scenario: A price for one
 
-- **WHEN** the transcript contains `पाँच सय एक किलोको`, `पाँच सय एक प्लेटको`, `बीस हजार एक महिनाको` or `पाँच सय एक पटक`
+- **WHEN** the transcript contains `पाँच सय एक किलोको`, `पाँच सय एक प्लेटको`, `बीस हजार एक महिनाको` or `पाँच सय एक पटक`, with only bit 1 set
 - **THEN** it is unchanged
+
+#### Scenario: A price for one of an English word
+
+- **WHEN** the transcript contains `पाँच सय एक प्लेटको` in Nepali + EN mode with flags 3
+- **THEN** its number words stay and the output contains `पाँच सय एक plate को`
 
 #### Scenario: One with an ending after an amount
 
@@ -695,3 +776,4 @@ that touch the engine or the check's own files.
 
 - **WHEN** the check runs on a machine with no model file and no Cactus file
 - **THEN** it completes
+

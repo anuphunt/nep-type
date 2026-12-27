@@ -1,6 +1,6 @@
 //! The voice rules for spoken numbers and English words written in Devanagari. The transcripts
 //! are shared with scripts/verify-dictated-text.sh.
-use neptype_engine::{core::*, dispatch, voice};
+use neptype_engine::{core::*, dispatch, fallback, voice};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashSet};
 
@@ -83,6 +83,45 @@ fn the_english_words_are_unambiguous_and_stay_english_when_typed() {
             assert_eq!(said(spelling, mode, flags), (spelling.into(), None));
         }
     }
+}
+
+#[test]
+fn every_english_word_takes_every_ending() {
+    let list = rows(ENGLISH_WORDS);
+    let numbers: HashSet<&str> = rows(NUMBER_WORDS).iter().flat_map(|row| row[2].split(' ')).collect();
+    let listed: HashSet<&str> = list.iter().map(|row| row[0]).collect();
+    // The parts of an ending as the spec lists them, in every combination.
+    let parts = [
+        "हरू हरु",
+        "सँग संग सँगै सित देखि सम्म द्वारा मध्ये माथि मुनि बीच बिच भित्र भित्रै बाहिर तिर तिरै पछि पछी अघि बारे भन्दा जस्तो जस्ता जस्ती \
+         जस्तै अनुसार प्रति सम्बन्धी तर्फ सहित भरि भरी भर समेत मार्फत विरुद्ध अन्तर्गत लगायत बाहेक बिना झैँ",
+        "को का की ले लाई लाइ मा बाट बाटै मै कै",
+        "नै पनि मात्र चाहिँ कि",
+    ];
+    let mut endings = vec![String::new()];
+    for part in parts {
+        let longer: Vec<String> = endings.iter().flat_map(|start| part.split(' ').map(move |word| format!("{start}{word}"))).collect();
+        endings.extend(longer);
+    }
+    endings.remove(0);
+    assert_eq!(fallback::ending_forms().filter(|ending| !endings.iter().any(|known| known == ending)).collect::<Vec<_>>(), Vec::<&str>::new());
+    for row in &list {
+        for ending in &endings {
+            let form = format!("{}{ending}", row[0]);
+            assert!(!listed.contains(form.as_str()) && !numbers.contains(form.as_str()), "{form}");
+            let expected = if form.starts_with("मेनुका") { form.clone() } else { format!("{} {ending}", row[1]) };
+            assert_eq!(said(&form, 0, 1).0, expected);
+        }
+    }
+    for name in ["मेनुकाले", "मेनुकानै"] {
+        assert_eq!(said(name, 0, 1), (name.into(), None));
+    }
+}
+
+#[test]
+fn a_dictated_ending_reads_like_one_typed_as_a_word() {
+    assert_eq!(said("फोनको", 0, 1).0, "phone को");
+    assert_eq!(render("phone ko", 0, &Default::default()).text, "phone को");
 }
 
 #[test]

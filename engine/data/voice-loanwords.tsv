@@ -1,8 +1,10 @@
 # English words that the speech model may write in Devanagari, for voice typing in Nepali + EN mode (project-authored,
 # MIT like the rest of the repository). A spelling is here only if a reviewer agrees that in running Nepali text it is
 # that English word and nothing else: no Nepali word, no second English word, no title or word of institution names.
-# Nepali spellings only. Never add a word because of the held-out voice recordings. Columns: Devanagari, English, note.
+# A spelling that forms another Nepali word or name with an ending (मेनु + का) is left out, or that form goes into
+# NOT_ENGLISH in voice_words.rs. Nepali spellings only. Never add a word because of the held-out voice recordings. Columns: Devanagari, English, note.
 एकाउन्ट	account
+अकाउन्ट	account
 एड्रेस	address
 एयरपोर्ट	airport
 एप	app
@@ -12,6 +14,7 @@
 ब्याग	bag
 बैंक	bank
 बैङ्क	bank	seen on FLEURS
+ब्याङ्क	bank
 ब्याट्री	battery
 बाइक	bike
 बर्थडे	birthday
@@ -26,11 +29,14 @@
 कार्ड	card
 क्यास	cash
 सर्टिफिकेट	certificate
+चेन्ज	change
 चार्ज	charge
 चार्जर	charger
 च्याट	chat
 चकलेट	chocolate
 क्लास	class
+क्लिक	click
+क्लाइन्ट	client
 कोड	code
 कफी	coffee
 कमेन्ट	comment
@@ -46,16 +52,19 @@
 डाउनलोड	download
 ड्राइभर	driver
 इमेल	email
+एरर	error
 एक्जाम	exam
 फेसबुक	facebook
 फेल	fail
 फेमिली	family
 फ्यान	fan
 फेसन	fashion
+फिडब्याक	feedback
 फाइल	file
 फिल्म	film
 फिटनेस	fitness
 फ्ल्याट	flat
+फ्लाइट	flight
 फोल्डर	folder
 फुटबल	football
 फ्री	free
@@ -78,12 +87,15 @@
 इन्टरनेट	internet
 इन्टरभ्यु	interview
 ज्याकेट	jacket
+ज्याम	jam
+ज्वाइन	join
 जुस	juice
 ल्यापटप	laptop
 लाइब्रेरी	library
 लाइसेन्स	license
 लाइट	light
 लिङ्क	link
+लोकेसन	location
 लभ	love
 म्यानेजर	manager
 मार्केट	market
@@ -115,27 +127,36 @@
 प्लेयर	player
 प्लिज	please
 पोस्ट	post
+प्रिजेन्टेसन	presentation
+प्रेजेन्टेसन	presentation
 प्राइस	price
 प्रोफाइल	profile
 प्रोग्राम	program
 प्रोजेक्ट	project
 रेडी	ready
 रेकर्ड	record
+रेकर्डिङ	recording
 रिपोर्ट	report
+रिसेट	reset
 रिस्टार्ट	restart
 रेस्टुरेन्ट	restaurant
 रिजल्ट	result
 रुम	room
+स्यान्डविच	sandwich
 सर्भिस	service
 सेयर	share
 सपिङ	shopping
 सिग्नल	signal
 साइज	size
+स्लाइड	slide
+स्लो	slow
 सफ्टवेयर	software
+स्पिड	speed
 स्टाफ	staff
 स्टुडेन्ट	student
 स्टाइल	style
 सबमिट	submit
+सब्मिट	submit
 सिस्टम	system
 टेबल	table
 ट्याक्स	tax
@@ -147,6 +168,7 @@
 ट्राफिक	traffic
 ट्रेन	train
 ट्रेनिङ	training
+ट्रान्सफर	transfer
 टिभी	tv
 अपडेट	update
 अपलोड	upload
@@ -156,4 +178,5 @@
 विकेन्ड	weekend
 वेलकम	welcome
 वाइफाइ	wifi	seen on the maintainer's recording
+वाइफाई	wifi
 युट्युब	youtube

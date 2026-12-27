@@ -29,8 +29,8 @@
 मेरो फोन र ल्यापटप कहाँ छ	mixed	3	मेरो phone र laptop कहाँ छ
 वाइफाइ चलेन	mixed	3	wifi चलेन
 कल	mixed	3	कल
-फोनमा	mixed	3	फोनमा
-प्रोजेक्टको	mixed	3	प्रोजेक्टको
+फोनमा	mixed	3	phone मा
+प्रोजेक्टको	mixed	3	project को
 कार	mixed	3	कार
 जुन	mixed	3	जुन
 अफिसर	mixed	3	अफिसर
@@ -138,7 +138,7 @@ twenty five percent	mixed	3	twenty five percent
 तीन दशमलव पाँच दुए	mixed	3	तीन दशमलव पाँच दुए
 # The price of one, and an amount that ends in one
 पाँच सय एक किलोको	mixed	3	पाँच सय एक किलोको
-पाँच सय एक प्लेटको	mixed	3	पाँच सय एक प्लेटको
+पाँच सय एक प्लेटको	mixed	3	पाँच सय एक plate को
 एक सय एक कपको	mixed	3	एक सय एक कपको
 बीस हजार एक महिनाको	mixed	3	बीस हजार एक महिनाको
 पाँच सय एक पटक	mixed	3	पाँच सय एक पटक
@@ -217,3 +217,35 @@ twenty five percent	mixed	3	twenty five percent
 एक लाख पाँच हज्जार पाँच सय रुपैयाँ	mixed	3	एक लाख पाँच हज्जार पाँच सय रुपैयाँ
 दुई हजार पाँच हन्ड्रेड रुपैयाँ	mixed	3	दुई हजार पाँच हन्ड्रेड रुपैयाँ
 दुई लाख पचास थाउजेन्ड रुपैयाँ	mixed	3	दुई लाख पचास थाउजेन्ड रुपैयाँ
+# English words with an ending
+मेरो फोनको ब्याट्री सकियो	mixed	3	मेरो phone को battery सकियो
+फोनको	mixed	1	phone को
+फोनको	mixed	0	फोनको
+फोनको	mixed	2	फोनको
+फोन र फोनको	nepali	1	फोन र फोनको
+फोनको	english	3	फोनको
+फाइलहरू	mixed	3	file हरू
+फाइलहरूमा	mixed	3	file हरूमा
+फिल्महरुमा	mixed	3	film हरुमा
+एयरपोर्टमै	mixed	3	airport मै
+क्रिकेटकै	mixed	3	cricket कै
+मिटिङअघि	mixed	3	meeting अघि
+युट्युबमार्फत	mixed	3	youtube मार्फत
+बैंकसँगको	mixed	3	bank सँगको
+टिमहरूबीचको	mixed	3	team हरूबीचको
+फोननै	mixed	3	phone नै
+फोनकि	mixed	3	phone कि
+फोन कि ल्यापटप	mixed	3	phone कि laptop
+फोनकोमा	mixed	3	फोनकोमा
+बैङ्कक	mixed	3	बैङ्कक
+बैंकक	mixed	3	बैंकक
+कलको	mixed	3	कलको
+स्कुलमा	mixed	3	स्कुलमा
+मेनुको	mixed	3	menu को
+मेनुका दिदी आउनुभयो	mixed	3	मेनुका दिदी आउनुभयो
+मेनुकानै	mixed	3	मेनुकानै
+पाँच सय प्रोजेक्टको	mixed	3	500 project को
+पाँच सय एक प्लेटको	mixed	2	पाँच सय एक प्लेटको
+ट्रान्सफर भयो भने क्लाइन्टले हेर्छ	mixed	3	transfer भयो भने client ले हेर्छ
+नेट स्लो छ	mixed	3	नेट slow छ
+डिलेमा	mixed	3	डिलेमा
