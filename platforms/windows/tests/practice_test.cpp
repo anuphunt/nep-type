@@ -140,7 +140,7 @@ int app(const fs::path& folder, const fs::path& shots) {
         CHECK(until(practising,8000)); CHECK(answers.count>before && local->guide_seen);
         CHECK(practice->screen()==Practice::start && !helperRuns()); CHECK(reads(PracticeWindow::title)==voice::text::title && reads(PracticeWindow::caption)==voice::text::start);
         CHECK(GetFocus()==practice->control(PracticeWindow::microphone)); press(VK_TAB); CHECK(GetFocus()==practice->control(PracticeWindow::leave)); press(VK_TAB); CHECK(GetFocus()==practice->control(PracticeWindow::microphone));
-        press(VK_ESCAPE); CHECK(!practising() && GetFocus()==source && !helperRuns()); rest(300); CHECK(!practising());
+        press(VK_ESCAPE); CHECK(!practising()); CHECK(GetFocus()==source); CHECK(!helperRuns()); rest(300); CHECK(!practising());
         SendMessageW(padWindow,WM_COMMAND,helpID,reinterpret_cast<LPARAM>(helpButton)); rest(300); CHECK(!practising()); // the guide by hand
     }
     step("first run in the notification area: when the pad is first opened");

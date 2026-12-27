@@ -3,7 +3,7 @@
 //   --phrases <file>     UTF-8, one phrase a line; each is "heard" after a third of a second
 //   --library <folder> --clip <wav>   the real library, with the clip as the microphone
 //   --crash <marker> [--fast]   ends as a crash with the marker in its memory
-//   --pipe <name>  --idle <ms>  --pad <program>  --hang (finish never returns)  --slow-load <ms>
+//   --pipe <name>  --idle <ms>  --pad <program>  --hang (finish never returns)  --slow-load <ms>  --slow-finish <ms>
 #include "../voice/voice_app.h"
 #include "../voice/voice_library.h"
 #include "voice_wav.h"
@@ -17,7 +17,7 @@ class Script final : public VoiceEngine {
     std::vector<std::string> phrases_; std::size_t next_ = 0; int fed_ = 0; bool loaded_ = false;
     std::atomic<bool> cancelled_{false};
 public:
-    int slow = 0; bool hang = false;
+    int slow = 0, slow_finish = 0; bool hang = false;
     explicit Script(const std::string& text) { std::istringstream in(text); for (std::string line; std::getline(in, line);) { if (!line.empty() && line.back() == '\r') line.pop_back(); if (!line.empty()) phrases_.push_back(line); } }
     int32_t ready() override { return 0; }
     int32_t load() override { if (!loaded_) Sleep(static_cast<DWORD>(slow)); loaded_ = true; return 0; }
@@ -30,6 +30,7 @@ public:
     std::string partial(void*) override { return next_ < phrases_.size() ? phrases_[next_] : ""; }
     Finished finish(void*) override {
         while (hang) Sleep(100);
+        Sleep(static_cast<DWORD>(slow_finish));
         if (cancelled_) return {Finished::Status::cancelled, 0, ""};
         if (next_ == phrases_.size() || !fed_) return {Finished::Status::no_speech, 0, ""};
         return {Finished::Status::ok, 0, phrases_[next_++]};
@@ -82,6 +83,7 @@ int wmain(int argc, wchar_t** argv) try {
     else {
         auto script = std::make_unique<Script>(has(L"--phrases") ? neptype::test::read_file(option[L"--phrases"]) : "");
         script->hang = has(L"--hang"); if (has(L"--slow-load")) script->slow = std::stoi(option[L"--slow-load"]);
+        if (has(L"--slow-finish")) script->slow_finish = std::stoi(option[L"--slow-finish"]);
         engine = std::move(script);
     }
     Tape tape(has(L"--clip") ? neptype::test::read_wav(option[L"--clip"]) : std::vector<int16_t>());

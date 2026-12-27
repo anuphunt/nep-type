@@ -11,7 +11,8 @@
 namespace neptype::voice {
 class PracticeWindow {
 public:
-    enum Control { title = 1, instruction, caption, label, sentence, box, use_title, use_text, privacy, microphone, settings, leave, controls };
+    // From 3: Esc and Enter arrive with the control numbered 2 and 1, when there is one.
+    enum Control { title = 3, instruction, caption, label, sentence, box, use_title, use_text, privacy, microphone, settings, leave, controls };
     struct Parts {
         HWND owner = nullptr;
         std::filesystem::path folder;                           // the registered keyboard's

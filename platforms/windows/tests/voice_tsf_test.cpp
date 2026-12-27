@@ -155,6 +155,7 @@ int app(const fs::path& helper) {
     App a;
     const auto step = [](const char* name) { std::cout << "- " << name << std::endl; };
     const std::wstring ghar = L"म घर जान्छु ", bazaar = L"म बजार जान्छु ";
+    const std::wstring slow = L" --slow-finish 900"; // time to type while a phrase is being written
     const std::string both = "म घर जान्छु\nम बजार जान्छु\n";
 
     step("no pipe while typing, and none for the shortcut when voice typing is off");
@@ -186,7 +187,7 @@ int app(const fs::path& helper) {
     }
     step("what is typed meanwhile comes after the phrase");
     {
-        auto h = said(both); a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
+        auto h = said(both, slow); a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
         a.type("ghar, ma"); CHECK(a.text() == ghar); // held
         CHECK(note(a) == voice::text::waiting + std::wstring(L"ghar, ma"));
         CHECK(a.key(VK_BACK)); CHECK(note(a) == voice::text::waiting + std::wstring(L"ghar, m")); a.type("a");
@@ -195,8 +196,8 @@ int app(const fs::path& helper) {
     }
     step("Backspace takes back a held letter, and Enter writes the others first");
     {
-        auto h = said("म घर जान्छु\n"); a.open(L""); CHECK(a.speak()); rest(200);
-        a.type("mai"); CHECK(a.key(VK_BACK)); a.key(VK_RETURN); CHECK(a.text().rfind(L"म", 0) == 0 || a.text() == L"ma"); rest(1500);
+        auto h = said("म घर जान्छु\n", slow); a.open(L""); CHECK(a.speak()); rest(200);
+        a.type("mai"); CHECK(a.key(VK_BACK)); CHECK(note(a) == voice::text::waiting + std::wstring(L"ma")); a.key(VK_RETURN); CHECK(a.text().rfind(L"म", 0) == 0 || a.text() == L"ma"); rest(1500);
     }
     step("Esc and nothing is written");
     { auto h = said(both); a.open(L""); CHECK(a.speak()); rest(150); CHECK(a.key(VK_ESCAPE)); rest(1500); CHECK(a.text().empty()); }
@@ -206,7 +207,7 @@ int app(const fs::path& helper) {
         a.key('X'); CHECK(note(a).empty()); CHECK(a.key(VK_SPACE, "cs"));
     }
     step("English while it listens: the phrase follows the mode it was started in");
-    { auto h = said("म घर जान्छु\n"); a.open(L""); CHECK(a.speak()); rest(150); a.key(VK_SPACE, "cs"); CHECK(a.shows(ghar)); if (!a.key('X')) CHECK(a.key(VK_SPACE, "cs")); else a.key(VK_ESCAPE); }
+    { auto h = said("म घर जान्छु\n"); a.open(L""); CHECK(a.speak()); rest(150); a.key(VK_SPACE, "cs"); CHECK(a.shows(ghar)); CHECK(a.speak()); CHECK(until([] { return !indicator(); }, 4000)); CHECK(!a.key('X')); CHECK(a.key(VK_SPACE, "cs")); }
     step("not in a password or number field");
     for (const auto scope : {IS_PASSWORD, IS_NUMBER, IS_NUMERIC_PASSWORD}) { a.open(L""); a.field->store.set_scope(scope); pump(); CHECK(!a.speak()); CHECK(!a.key('M', "csa", true)); rest(100); CHECK(!helper_runs()); CHECK(a.text().empty()); }
     step("letters inside a link stay as they are");
@@ -226,23 +227,11 @@ int app(const fs::path& helper) {
         if (const HWND window = FindWindowW(L"NepTypeVoiceHelper", nullptr)) PostMessageW(window, WM_CLOSE, 0, 0);
         CHECK(until([] { return !helper_runs(); }, 5000));
     }
-    step("AltGr and a dead key");
-    {
-        auto h = said(both); a.open(L"");
-        const auto before = GetKeyboardLayout(0), german = LoadKeyboardLayoutW(L"00000407", KLF_NOTELLSHELL);
-        ActivateKeyboardLayout(german, 0); pump(); a.focus(*a.field);
-        CLSID front{}; a.keys->GetForeground(&front); CHECK(front == service_id && LOWORD(GetKeyboardLayout(0)) == 0x407);
-        CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
-        CHECK(a.key('Q', "ca")); CHECK(a.key(VK_OEM_6)); CHECK(a.key('E')); // @, then ´ and e
-        CHECK(note(a) == voice::text::waiting + std::wstring(L"@é"));
-        CHECK(a.shows(ghar + bazaar + L"@é"));
-        ActivateKeyboardLayout(before, 0); pump(); a.focus(*a.field);
-    }
     step("the caret goes elsewhere");
     { auto h = said(both); a.open(L"घर  घर"); CHECK(a.speak()); rest(150); a.field->store.select(3, 3); rest(1500); CHECK(a.text() == L"घर  घर"); a.type("ma "); CHECK(a.shows(L"घर म  घर", 500) || a.shows(L"घर म घर", 500)); }
     step("another field gets the focus: the letters stay where they were typed");
     {
-        auto h = said(both); auto& first = a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
+        auto h = said(both, slow); auto& first = a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
         a.type("ma"); a.open(L""); rest(1500);
         CHECK(first.store.text == ghar + L"ma"); CHECK(a.text().empty());
     }
@@ -298,6 +287,27 @@ int app(const fs::path& helper) {
     DeleteFileW(lines.c_str());
     if (failures) return 1;
     std::cout << "PASS: voice typing through native TSF, " << sizeof(void*) * 8 << "-bit app" << std::endl;
+    return 0;
+}
+// On a German keyboard, which this process has as its layout under NepType.
+int layout(const fs::path& helper) {
+    const auto lines = self().parent_path() / L"voice-tsf-phrases.txt"; write_file(lines, "म घर जान्छु\nम बजार जान्छु\n");
+    App a; a.open(L"");
+    const auto german = [] { return LOWORD(GetKeyboardLayout(0)) == 0x407 || HIWORD(GetKeyboardLayout(0)) == 0x407; };
+    std::cout << "- AltGr and a dead key, layout " << std::hex << reinterpret_cast<uintptr_t>(GetKeyboardLayout(0));
+    if (!german()) { ActivateKeyboardLayout(LoadKeyboardLayoutW(L"00000407", KLF_NOTELLSHELL), 0); pump(); }
+    CLSID front{}; a.keys->GetForeground(&front);
+    std::cout << ", then " << reinterpret_cast<uintptr_t>(GetKeyboardLayout(0)) << std::dec << ", NepType " << (front == service_id ? "on" : "off") << std::endl;
+    if (front != service_id) a.switch_on();
+    CHECK(german());
+    Helper h(helper, L"--phrases " + in_quotes(lines) + L" --slow-finish 900");
+    CHECK(a.speak()); CHECK(a.shows(L"म घर जान्छु ")); rest(250);
+    CHECK(a.key('Q', "ca")); CHECK(a.key(VK_OEM_6)); CHECK(a.key('E')); // @, then ´ and e
+    CHECK(note(a) == voice::text::waiting + std::wstring(L"@é"));
+    CHECK(a.shows(L"म घर जान्छु म बजार जान्छु @é"));
+    DeleteFileW(lines.c_str());
+    if (failures) return 1;
+    std::cout << "PASS: AltGr and dead keys, " << sizeof(void*) * 8 << "-bit app" << std::endl;
     return 0;
 }
 // The real speech library, with a public recording as the microphone.
@@ -358,6 +368,7 @@ int run(int argc, wchar_t** argv) {
     SetConsoleOutputCP(CP_UTF8);
     const std::wstring first = argc > 1 ? argv[1] : L"";
     if (first == L"app") return app(argv[2]);
+    if (first == L"layout") return layout(argv[2]);
     if (first == L"shipped") return shipped();
     if (first == L"clip") return clip(argv[2], argv[3], argv[4], argv[5]);
     const auto actions = std::getenv("GITHUB_ACTIONS"), environment = std::getenv("RUNNER_ENVIRONMENT");
@@ -382,6 +393,11 @@ int run(int argc, wchar_t** argv) {
         command += L" " + in_quotes(dll.parent_path() / voice::kHelperProgram);
         for (int i = 4; i < argc; ++i) command += L" " + in_quotes(fs::absolute(argv[i]));
         result = static_cast<int>(neptype::test::start_as(L"S-1-16-8192", command).wait(200000));
+        if (!existing && argc == 3) {
+            require_hr("German layout", installed.profiles->SubstituteKeyboardLayout(service_id, installed.language_id, kTestProfile, LoadKeyboardLayoutW(L"00000407", KLF_NOTELLSHELL)));
+            const auto more = static_cast<int>(neptype::test::start_as(L"S-1-16-8192", in_quotes(self()) + L" layout " + in_quotes(dll.parent_path() / voice::kHelperProgram)).wait(60000));
+            if (!result) result = more;
+        }
     }
     if (!existing) { std::error_code error; fs::remove_all(root, error); }
     if (result) std::cerr << "The app ended with " << result << std::endl;

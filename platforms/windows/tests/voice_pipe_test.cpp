@@ -3,6 +3,7 @@
 // the clients as an ordinary app runs, and one with less.
 #include "../voice/voice_link.h"
 #include "../include/voice_settings.h"
+#include "../include/voice_strings.h"
 #include "medium_process.h"
 #include <aclapi.h>
 #include <userenv.h>
@@ -221,6 +222,12 @@ int all() {
         // This process is an administrator's, on GitHub's machine.
         if (neptype::test::own_integrity() >= SECURITY_MANDATORY_HIGH_RID) require(refused(name) == 0, "An administrator's program was served");
         else std::cout << "SKIPPED: not started as administrator" << std::endl;
+        // Words of the client that left are on screen until they are closed, and so is the helper.
+        for (int i = 0; i < 20; ++i, Sleep(100)) {
+            const HWND shown = FindWindowW(L"NepTypeVoiceIndicator", nullptr);
+            if (!shown || !IsWindowVisible(shown)) continue;
+            for (HWND button = nullptr; (button = FindWindowExW(shown, button, L"Button", text::close)) != nullptr;) if (IsWindowVisible(button)) PostMessageW(button, BM_CLICK, 0, 0);
+        }
         require(WaitForSingleObject(process.process.hProcess, 15000) == WAIT_OBJECT_0, "The helper did not end after its quiet time");
         std::cout << "PASS: one helper, and it ends when nothing happens" << std::endl;
     }
