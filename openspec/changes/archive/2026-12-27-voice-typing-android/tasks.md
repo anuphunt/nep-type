@@ -216,14 +216,14 @@ header and can be built against a fake voice link.
   for 15 s of speech, the voice process's peak memory and the keyboard process's memory
   before and after against the parent's budgets of 4 s, 1.5 s and 100 MB. Otherwise
   report the budgets as unverified and put the required sentence in the release notes.
-- [ ] 11.2 Take the screenshots listed in the design, and every state of the practice screen and
+- [x] 11.2 Take the screenshots listed in the design, and every state of the practice screen and
   the Help card, on a small and a large phone, light
   and dark, commit them to the `pr-screenshots` branch under `pr<number>/` and link them
   by commit hash.
 - [x] 11.3 State the measured arm64 download size before and after in the pull request.
 - [ ] 11.4 Update `platforms/android/README.md` (Build, Tests and Size sections); the
   maintainer has approved editing this file.
-- [ ] 11.5 Draft the Play Console data safety answers, the English and Nepali listing
+- [x] 11.5 Draft the Play Console data safety answers, the English and Nepali listing
   sentence and the release notes in the pull request description, for the maintainer to
   enter. Record that the Play Console data safety form and the
   store listing and release notes (with "Beta" / "बिटा") match the spec.
