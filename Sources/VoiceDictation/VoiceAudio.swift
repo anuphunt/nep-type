@@ -152,6 +152,8 @@ final class VoiceFeed: @unchecked Sendable {
 
     /// Stops feeding, so that later buffers are held for the next session.
     func pause() { lock.withLock { accepting = false; state = 0 } }
+    /// Reports `firstAudio` once more, for a microphone that was opened again.
+    func awaitAudio() { lock.withLock { heardAudio = false } }
     /// The microphone is off: a buffer still on its way is not kept.
     func close() { lock.withLock { closed = true } }
     func dropHeld() { lock.withLock { held = [] } }

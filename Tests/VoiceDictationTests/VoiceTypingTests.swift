@@ -220,6 +220,24 @@ import XCTest
         XCTAssertFalse(desk.voice.isActive, "capture that cannot go on counts as a lost device")
     }
 
+    func testAMicrophoneThatGivesNothingAfterAChange() {
+        desk.press(.optionV)
+        desk.library.script(text: "आधा")
+        desk.hear(1)
+        desk.capture.change()
+        desk.hear(1)
+        desk.schedule.advance(3)
+        XCTAssertTrue(desk.capture.isOn, "sound came again")
+        desk.capture.change()
+        desk.schedule.advance(3)
+        XCTAssertFalse(desk.capture.isOn)
+        XCTAssertEqual(desk.field.text, "[आधा]", "a lost device: what was heard is written")
+        desk.press(.optionV)
+        desk.capture.change()
+        desk.schedule.advance(3)
+        XCTAssertEqual(desk.notice, VoiceWording.microphoneFailed, "no sound since the start")
+    }
+
     func testEscDropsThePhraseInProgressOnly() {
         desk.press(.optionV)
         desk.say("एक")
@@ -453,6 +471,19 @@ import XCTest
         desk.schedule.advance(5)
         XCTAssertFalse(desk.display.asHeard)
         XCTAssertFalse(desk.press(.tab))
+    }
+
+    func testAnOfferEndsUnderANotice() {
+        desk.field.asHeard = true
+        desk.press(.optionV)
+        desk.say("एक")
+        desk.schedule.advance(2)
+        desk.press(.optionV)
+        XCTAssertEqual(desk.notice, VoiceWording.off)
+        XCTAssertTrue(desk.display.asHeard)
+        desk.schedule.advance(3)
+        XCTAssertEqual(desk.notice, VoiceWording.off)
+        XCTAssertFalse(desk.display.asHeard)
     }
 
     // MARK: Permission and devices

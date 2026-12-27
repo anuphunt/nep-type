@@ -99,6 +99,8 @@ import VoiceDictation
 /// The default microphone, open only during a dictation. Nothing of the sound is stored.
 @MainActor final class Microphone: VoiceCapture {
     private var engine: AVAudioEngine?, observer: NSObjectProtocol?
+    /// Counts the engines that were closed.
+    private var closed = 0
     private var receive: (@Sendable (VoiceChunk) -> Void)?, changed: (@MainActor @Sendable () -> Void)?
 
     var hasDevice: Bool { AVCaptureDevice.default(for: .audio) != nil }
@@ -128,8 +130,13 @@ import VoiceDictation
         guard format.sampleRate > 0, format.channelCount > 0 else { throw hasDevice ? VoiceCaptureError.noSound : .noDevice }
         // Both run on other threads, so neither may belong to the main one.
         let tap: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in receive(VoiceSamples.mono(buffer)) }
-        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { @Sendable _ in
-            MainActor.assumeIsolated { changed() }
+        // The engine waits for the observer, so taking it apart in here can lock up. By the time
+        // the main thread gets to it, this engine may be closed.
+        let turn = closed
+        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { @Sendable [weak self] _ in
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { if self?.closed == turn { changed() } }
+            }
         }
         input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 10), format: format, block: tap)
         do {
@@ -151,6 +158,7 @@ import VoiceDictation
     }
 
     private func close() {
+        closed += 1
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
         if let engine {

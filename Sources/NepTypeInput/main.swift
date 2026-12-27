@@ -914,10 +914,12 @@ class NepTypeInputController: IMKInputController {
     }
 
     private func changeLanguage(_ language: TypingLanguage, command: Any?) {
-        guard !activationBlocked, convertedSession.language != language else { return }
+        // A mode picked before this one may still wait for the phrase in progress.
+        guard !activationBlocked, convertedSession.language != language || voiceHoldsMode else { return }
         let info = command as? [AnyHashable: Any]
         let currentClient = info?[kIMKCommandClientName] as? IMKTextInput
         afterDictation { [self] in
+            guard convertedSession.language != language else { return }
             if isComposing {
                 // IMK passes the current client in the command dictionary. If it
                 // is absent, do not discard or rewrite an uncommitted word.
@@ -1683,6 +1685,8 @@ class NepTypeInputController: IMKInputController {
         }
     }
 
+    private var voiceHoldsMode: Bool { MainActor.assumeIsolated { VoiceInput.typing?.holdsMode == true } }
+
     private func voiceActivated(_ sender: Any?) {
         nonisolated(unsafe) let (host, sender) = (self, sender)
         MainActor.assumeIsolated {
@@ -1698,8 +1702,9 @@ class NepTypeInputController: IMKInputController {
     private func voiceDeactivated(_ sender: Any?) {
         nonisolated(unsafe) let (host, sender) = (self, sender)
         MainActor.assumeIsolated {
-            if let voice = VoiceInput.typing, voice.belongs(to: host) {
-                voice.clientLost(canWrite: !host.activationBlocked && host.isVoiceClient(sender))
+            if let voice = VoiceInput.typing {
+                if voice.belongs(to: host) { voice.clientLost(canWrite: !host.activationBlocked && host.isVoiceClient(sender)) }
+                else { voice.endOffer(of: host) }
             }
             if sender != nil {
                 host.heard = nil
@@ -1750,6 +1755,7 @@ class NepTypeInputController: IMKInputController {
     #else
     private func voiceKey(_ event: NSEvent, from client: AnyObject) -> Bool { false }
     private func afterDictation(_ change: () -> Void) { change() }
+    private var voiceHoldsMode: Bool { false }
     private func voiceActivated(_ sender: Any?) {}
     private func voiceDeactivated(_ sender: Any?) {}
     private func addVoiceItems(to menu: NSMenu, english: Bool) {}
@@ -1779,8 +1785,8 @@ extension NepTypeInputController: VoiceHost {
 
     func voiceFinishWord() {
         stop = nil
-        newWordAfterReturn = nil
         guard isComposing, let voiceClient else { return }
+        newWordAfterReturn = nil
         commit(voiceClient, keepContext: false, keepLiteralState: true)
         if !isComposing { startNewWord(voiceClient) }
     }
@@ -1814,7 +1820,8 @@ extension NepTypeInputController: VoiceHost {
         // Some apps take the text a moment later, so this counts instead of asking.
         let end = caret.location + text.utf16.count
         newWordAfterReturn = ReturnBoundary(client: voiceClient, caret: end, length: length - caret.length + text.utf16.count)
-        if let asHeard, asHeard != text { heard = ([text, asHeard], 0, end) }
+        // Only an app that said it is empty is asked, as above: Tab could not swap there.
+        if let asHeard, asHeard != text, !before.isEmpty || field.selectedRange() == NSRange(location: end, length: 0) { heard = ([text, asHeard], 0, end) }
         return .inserted(text: text, asHeard: heard != nil)
     }
 

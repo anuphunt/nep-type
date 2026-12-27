@@ -275,12 +275,15 @@ import VoiceDictation
         }
         check("an app that says it is empty is treated the same") {
             let desk = Desk(), probe = ShortcutProbe()
+            desk.result = { .insert(text: $0.raw + " ", asHeard: "अरू ") }
             let controller = NepTypeInputController(server: Self.server, delegate: nil, client: nil)!
             controller.clientForCheck = probe
             controller.activateServer(probe)
             _ = controller.handle(Desk.event("v", code: 9, option: true, characters: "√"), client: probe)
-            desk.schedule.settle(); desk.say("एक"); desk.say("दुई")
-            return desk.calls.map(\.before) == ["", "एक "] && probe.inserted == ["एक ", "दुई "]
+            desk.schedule.settle(); desk.say("एक")
+            let offer = desk.display.asHeard
+            desk.say("दुई")
+            return !offer && !desk.display.asHeard && desk.calls.map(\.before) == ["", "एक "] && probe.inserted == ["एक ", "दुई "]
         }
         check("a letter after dictated text starts a new word") {
             let desk = Desk("।", caret: 0)
@@ -288,6 +291,14 @@ import VoiceDictation
             desk.optionV(); desk.begin("घर"); desk.optionV()
             desk.type("ma ")
             return desk.text == "घरम ।"
+        }
+        check("also after voice typing was turned on again and dropped") {
+            let desk = Desk()
+            desk.result = { _ in .insert(text: "घर", asHeard: nil) }
+            desk.optionV(); desk.begin("घर"); desk.optionV()
+            desk.optionV(); desk.escape()
+            desk.type("ma ")
+            return desk.text == "घरम "
         }
         check("dictated text is not offered as a wrong word") {
             let desk = Desk()
@@ -583,6 +594,13 @@ import VoiceDictation
             desk.document.caret.location = 0
             return !desk.tab() && desk.text == "आज phone "
         }
+        check("an offer in an empty field") { let desk = offered(""); return desk.display.asHeard && desk.tab() && desk.text == " फोन " }
+        check("leaving the field after the microphone is off ends it") {
+            let desk = offered()
+            desk.optionV()
+            desk.controller.deactivateServer(desk.document)
+            return !desk.display.asHeard && desk.notice == VoiceWording.off
+        }
         check("no offer when nothing changed") { let desk = Desk(); desk.optionV(); desk.say("घर"); return !desk.display.asHeard }
     }
 
@@ -649,6 +667,15 @@ import VoiceDictation
             desk.schedule.runsBackground = true
             desk.schedule.settle()
             return waits && desk.text == "म भोलि " && desk.calls[0].mode == .nepali && desk.item("English")?.state == .on
+        }
+        check("the last of two modes chosen meanwhile counts") {
+            let desk = during { $0.choose("English"); $0.choose("Nepali + EN") }
+            return desk.text == "म भोलि " && desk.item("Nepali + EN")?.state == .on
+        }
+        check("choosing the mode that is on does not end it") {
+            let desk = Desk()
+            desk.optionV(); desk.choose("Nepali + EN")
+            return desk.isOn
         }
         check("Option-Z while listening") {
             let desk = Desk()

@@ -66,7 +66,7 @@ public enum VoicePanelState: Equatable, Sendable {
         var finishNow = false
         /// Nothing more is transcribed after the phrase in progress.
         var lastPhrase = false
-        var lostDevice = false
+        var heardAudio = false, lostDevice = false
         var phrases = 0, previous: String?, notice: String?, held = HeldKeys()
         var timers: [String: VoiceTimer] = [:], said: VoicePracticeWord?
 
@@ -83,7 +83,7 @@ public enum VoicePanelState: Equatable, Sendable {
     /// The voice queue has work of a dictation, which may already have been given up.
     private var working = false
     private var loaded = false, typingHeld = false
-    private var offerTimer: VoiceTimer?, noticeTimer: VoiceTimer?
+    private var offerTimer: VoiceTimer?, noticeTimer: VoiceTimer?, notice: String?
     private weak var offerHost: VoiceHost?
     /// Code of the load that failed. Voice typing is not offered again until the process restarts.
     public private(set) var loadFailure: Int32?
@@ -153,6 +153,11 @@ public enum VoicePanelState: Equatable, Sendable {
         guard current != nil else { return }
         discard(notice: VoiceWording.stopped, word: .cancelled, canWrite: canWrite)
     }
+
+    /// `host` left its field, where Tab could still have swapped the last phrase.
+    public func endOffer(of host: VoiceHost) { if offerHost === host { endOffer() } }
+    /// A mode change waits for the phrase in progress.
+    public var holdsMode: Bool { current?.held.hasMode == true }
 
     // MARK: Practice
 
@@ -224,7 +229,7 @@ public enum VoicePanelState: Equatable, Sendable {
         dictation.tell(.starting)
         if practice == nil { display.announce(VoiceWording.announceOn) }
         timer("cap", Self.cap, dictation) { $0.stop(notice: VoiceWording.offAfterFiveMinutes) }
-        timer("audio", Self.firstAudioLimit, dictation) { $0.discard(notice: VoiceWording.microphoneFailed, word: .noSound) }
+        awaitAudio(dictation)
         watch(dictation)
         poll(dictation)
         openSession(dictation, last: false)
@@ -235,6 +240,14 @@ public enum VoicePanelState: Equatable, Sendable {
         dictation.timers[name]?.cancel()
         dictation.timers[name] = schedule.after(seconds) { [weak self, weak dictation] in
             if let self, let dictation, self.current === dictation { work(self) }
+        }
+    }
+
+    /// A microphone can be open and give nothing, also after it was opened again.
+    private func awaitAudio(_ dictation: Dictation) {
+        timer("audio", Self.firstAudioLimit, dictation) { voice in
+            if voice.current?.heardAudio == true { voice.loseDevice() }
+            else { voice.discard(notice: VoiceWording.microphoneFailed, word: .noSound) }
         }
     }
 
@@ -261,7 +274,8 @@ public enum VoicePanelState: Equatable, Sendable {
         switch event {
         case .firstAudio:
             dictation.timers.removeValue(forKey: "audio")?.cancel()
-            if dictation.microphoneOn { dictation.tell(.listening) }
+            if dictation.microphoneOn, !dictation.heardAudio { dictation.tell(.listening) }
+            dictation.heardAudio = true
         case .endOfSpeech:
             dictation.finishNow = true
             // A practice is one phrase.
@@ -282,8 +296,12 @@ public enum VoicePanelState: Equatable, Sendable {
 
     private func configurationChanged(_ dictation: Dictation) {
         guard current === dictation, dictation.microphoneOn else { return }
-        if capture.hasDevice, (try? capture.restart()) != nil { return }
-        dictation.lostDevice = true
+        guard capture.hasDevice, (try? capture.restart()) != nil else { loseDevice(); return }
+        dictation.feed.awaitAudio()
+        awaitAudio(dictation)
+    }
+    private func loseDevice() {
+        current?.lostDevice = true
         stop()
     }
 
@@ -471,18 +489,19 @@ public enum VoicePanelState: Equatable, Sendable {
     private func show(notice: String, host: VoiceHost?) {
         noticeTimer?.cancel()
         noticeTimer = schedule.after(Self.noticeTime) { [weak self] in self?.clearNotice() }
+        self.notice = notice
         display.show(.notice(notice), asHeard: offerTimer != nil, host: host)
     }
     private func clearNotice() {
         guard noticeTimer != nil else { return }
         noticeTimer?.cancel()
-        noticeTimer = nil
+        (noticeTimer, notice) = (nil, nil)
         refresh()
     }
 
     private func refresh() {
         guard let dictation = current else {
-            if noticeTimer == nil { display.show(.hidden, asHeard: offerTimer != nil, host: offerHost) }
+            display.show(notice.map { .notice($0) } ?? .hidden, asHeard: offerTimer != nil, host: offerHost)
             return
         }
         if dictation.practice != nil {

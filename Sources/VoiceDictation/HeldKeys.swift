@@ -40,6 +40,7 @@ struct HeldKeys {
     private(set) var skipped = false
 
     var isEmpty: Bool { entries.isEmpty }
+    var hasMode: Bool { entries.contains { if case .item(.mode) = $0 { true } else { false } } }
 
     mutating func add(_ key: VoiceKey) {
         switch key.kind {
