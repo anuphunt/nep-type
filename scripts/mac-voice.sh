@@ -3,8 +3,9 @@
 # Oldest macOS that voice typing is offered on. Raise it above 13.0 only after the built input
 # method was seen to start and type on macOS 13.
 neptype_voice_minimum=13.0
-# Remove x86_64 to turn voice typing off on Intel Macs.
-neptype_voice_architectures="arm64 x86_64"
+# Off on Intel Macs until a real one has been tested (openspec, mac-voice-typing). Adding x86_64
+# turns it on there and puts its runtime library in the bundle.
+neptype_voice_architectures="arm64"
 
 # NEPTYPE_VOICE is 1 or 0; $1 is what it means when it is not set.
 neptype_voice_choose() {
@@ -25,7 +26,7 @@ neptype_voice_library() {
 
 neptype_voice_host_architecture() { [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] && echo arm64 || echo x86_64; }
 neptype_voice_runs_intel() { arch -x86_64 /usr/bin/true 2>/dev/null; }
-# A release with voice typing loads the model in both slices before it is notarized.
+# A release with voice typing runs the model check in both slices before it is notarized.
 neptype_voice_check_host() {
     [ "$NEPTYPE_VOICE" = 1 ] || return 0
     [ "$(neptype_voice_host_architecture)" = arm64 ] && neptype_voice_runs_intel && return 0

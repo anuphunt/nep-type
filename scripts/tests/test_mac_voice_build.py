@@ -6,6 +6,7 @@ A built app is checked when NEPTYPE_MAC_APP names it and NEPTYPE_VOICE says its 
 import json
 import os
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -198,6 +199,18 @@ printf '#!/bin/bash\\necho signature\\n' > "$sparkle/sign_update"; chmod +x "$sp
         self.assertRegex(text, r"libcactus\.dylib needs macOS 14\.0, but voice typing is offered from macOS 13\.0")
         self.assertNotIn("swift", self.log.read_text())
 
+    def test_each_slice_of_a_release_is_run(self):
+        self.tool("codesign", """printf 'TeamIdentifier=A\\nflags=0x10000(runtime)\\n' >&2""")
+        for names, arm, intel, passes in ((["arm64"], "echo m", "exit 3", True), (["arm64"], "echo m", "echo m", False), (["arm64"], "echo m", "exit 1", False),
+                                          (["arm64"], "exit 1", "exit 3", False), (["arm64", "x86_64"], "echo m", "echo m", True),
+                                          (["arm64", "x86_64"], "echo m", "echo n", False), (["arm64", "x86_64"], "echo m", "exit 3", False)):
+            with self.subTest(names=names, arm=arm, intel=intel):
+                self.tool("arch", f'case "$1" in -arm64) {arm};; -x86_64) {intel};; esac')
+                done = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(CHECK.parent)!r}); import importlib, pathlib; "
+                                       f"importlib.import_module('check-mac-bundle').released(pathlib.Path('NepType Input.app'), [], {names!r})"],
+                                      capture_output=True, text=True, env=os.environ | {"PATH": f"{self.root}/bin:{os.environ['PATH']}"})
+                self.assertEqual((done.returncode == 0, done.stdout), (passes, "m\n" if passes else ""), done.stderr)
+
     def test_size_budget(self):
         for size, passes in ((5_999_000, True), (6_100_000, False)):
             for name, length in (("without", 1000), ("with", 1000 + size - 500_000), ("runtime", 500_000)):
@@ -218,6 +231,9 @@ class BuiltApp(unittest.TestCase):
         passed, why = self.check(APP, voice)
         self.assertTrue(passed, why)
         self.assertFalse(self.check(APP, "0" if voice == "1" else "1")[0], "and not the other form")
+        if voice == "1":  # until a real Intel Mac has been tested
+            info = plistlib.loads((Path(APP) / INPUT / "Contents/Info.plist").read_bytes())
+            self.assertEqual(info["NepTypeVoiceArchitectures"], ["arm64"])
 
     @unittest.skipUnless(os.environ.get("NEPTYPE_VOICE") == "1", "changes a build with voice typing")
     def test_each_missing_or_doubled_part_is_found(self):
@@ -226,12 +242,22 @@ class BuiltApp(unittest.TestCase):
         def edit(command, key, *value, app=False):
             return lambda copy: subprocess.run(["plutil", command, key, *value, copy / ("Contents/Info.plist" if app else f"{inside}/Info.plist")], check=True)
 
+        def architectures(*names):
+            return edit("-replace", "NepTypeVoiceArchitectures", "-json", json.dumps(names))
+
+        def add_runtime(copy, folder):
+            (copy / folder).mkdir(exist_ok=True)
+            shutil.copy(ROOT / "build/voice-runtime/x86_64-apple-darwin/libcactus.dylib", copy / folder)
+
         changes = {
             "0 copies of voice-model.bin": lambda copy: (copy / inside / "Resources/voice-model.bin").unlink(),
             "2 copies of voice-model.bin": lambda copy: shutil.copy(copy / inside / "Resources/voice-model.bin", copy / "Contents/Resources"),
             "not the pinned model": lambda copy: (copy / inside / "Resources/voice-model.bin").write_bytes(b"other"),
-            "0 copies of libcactus.dylib": lambda copy: (copy / inside / "Frameworks/libcactus.dylib").unlink(),
-            "2 copies of libcactus.dylib": lambda copy: shutil.copy(copy / inside / "Frameworks/libcactus.dylib", copy / "Contents/Frameworks"),
+            "not turned on for Apple silicon": architectures("x86_64"),
+            "turns voice typing off on Intel": lambda copy: add_runtime(copy, "Contents/Frameworks"),
+            # A build with voice typing on Intel.
+            "0 copies of libcactus.dylib": architectures("arm64", "x86_64"),
+            "2 copies of libcactus.dylib": lambda copy: (architectures("arm64", "x86_64")(copy), add_runtime(copy, "Contents/Frameworks"), add_runtime(copy, f"{inside}/Frameworks")),
             **{f"licence file {name}": lambda copy, name=name: (copy / inside / "Resources/Licenses" / name).unlink()
                for name in ("RUNTIME-LICENSE", "MODEL-LICENSE", "MODEL-NOTICE")},
             "no microphone usage description": edit("-remove", "NSMicrophoneUsageDescription"),

@@ -4,6 +4,7 @@ Needs a build with voice typing: NEPTYPE_MAC_APP names it and NEPTYPE_VOICE is 1
 recordings go through the input method in the app and through the core's own runner."""
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import unittest
@@ -35,6 +36,8 @@ class BuiltVoiceTyping(unittest.TestCase):
         cls.slices = [arch for arch in call("lipo", "-archs", cls.binary).stdout.split() if runs(arch)]
         if not cls.slices:
             raise AssertionError("no slice of the app runs on this Mac")
+        info = plistlib.loads((cls.binary.parents[1] / "Info.plist").read_bytes())
+        cls.offered = [arch for arch in cls.slices if arch in info["NepTypeVoiceArchitectures"]]
 
     def test_every_check_of_the_input_method_passes(self):
         for arch in self.slices:
@@ -42,18 +45,18 @@ class BuiltVoiceTyping(unittest.TestCase):
                 done = call("arch", f"-{arch}", self.binary, "--voice-check")
                 self.assertEqual(done.returncode, 0, done.stdout[-3000:] + done.stderr[-500:])
 
-    def test_the_bundled_model_loads(self):
+    def test_the_bundled_model_loads_where_voice_typing_is_on(self):
         for arch in self.slices:
             with self.subTest(arch=arch):
                 done = call("arch", f"-{arch}", self.binary, "--voice-check", "--require-model")
-                self.assertEqual(done.returncode, 0, done.stdout + done.stderr[-500:])
+                self.assertEqual(done.returncode, 0 if arch in self.offered else 3, done.stdout + done.stderr[-500:])
 
     def test_the_app_hears_what_the_core_hears(self):
         sys.path.insert(0, str(ROOT / "evaluation/voice"))
         import clips
         pinned = json.loads((ROOT / "evaluation/voice/manifest.json").read_text(encoding="utf8"))["fleurs"]
         paths = list(clips.fetch_fleurs(pinned).values())[:3]
-        for arch in self.slices:
+        for arch in self.offered:
             with self.subTest(arch=arch):
                 target = SLICES[arch]
                 built = call("cargo", "build", "--locked", "--release", "--manifest-path", ROOT / "voice/Cargo.toml", "--target", target, "--bin", "neptype-voice-runner")

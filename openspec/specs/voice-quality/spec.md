@@ -4,7 +4,6 @@
 
 Defines the size, memory, load-time and speed budgets of voice typing and the accuracy
 check that measures regressions.
-
 ## Requirements
 ### Requirement: Reference devices are named
 
@@ -83,9 +82,10 @@ keyboard or app starts.
 ### Requirement: Speed budget
 
 After `neptype_voice_session_finish` is called for 15 s of speech, the final text SHALL be
-returned within 1.5 s on each platform's reference device. On Intel Macs, missing this
-budget SHALL be stated in the release notes, and voice typing SHALL be turned off there
-only when the time is over 3 s.
+returned within 1.5 s on each platform's reference device. While voice
+typing is turned on for Intel Macs, missing this budget there SHALL be stated in the release
+notes, and over 3 s voice typing SHALL be turned off there. `mac-voice-typing` says when it
+is turned on.
 
 #### Scenario: Final text arrives in time
 

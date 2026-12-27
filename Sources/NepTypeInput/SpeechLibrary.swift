@@ -46,10 +46,12 @@ final class SpeechLibrary: VoiceLibrary {
     }
 
     /// `--voice-check --require-model`: this slice loads the bundled model through the real
-    /// library. Prints the model's identifier last. Needs no input method connection.
+    /// library. Prints the model's identifier last. Needs no input method connection. Status 3:
+    /// this build turns voice typing off for this slice.
     static func checkModel() -> Int32 {
         let (library, installation) = open()
-        guard installation.supported, installation.filesPresent else { print("Voice typing is not complete in this bundle"); return 1 }
+        guard installation.supported else { print("Voice typing is turned off in this slice"); return 3 }
+        guard installation.filesPresent else { print("Voice typing is not complete in this bundle"); return 1 }
         let code = library.load()
         guard code == 0 else { print("The voice model did not load: \(code)"); return 1 }
         guard let session = library.start(rate: 48000) else { print("No voice session: \(neptype_voice_last_error_code())"); return 1 }
