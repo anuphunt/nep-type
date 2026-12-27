@@ -24,4 +24,4 @@
 
 ## 5. Manual
 
-- [ ] 5.1 The maintainer looks over the 22 new spellings
+- [x] 5.1 The maintainer looks over the 22 new spellings
