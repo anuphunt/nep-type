@@ -14,10 +14,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import app.neptype.keyboard.ui.BetaRow
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.MaxWidthFrame
 import app.neptype.keyboard.ui.SetupStyle
-import app.neptype.keyboard.ui.betaTag
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import app.neptype.keyboard.ui.label
@@ -161,12 +161,9 @@ class VoicePanel(context: Context, private val colors: KeyboardColors, private v
                 context.dpf(36f), if (colors.dark) SetupStyle.ring else SetupStyle.blue)
         }
         addView(picture, LinearLayout.LayoutParams(context.dp(36), context.dp(36)))
-        addView(LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(context.label(VoiceWords.PERMISSION_TITLE, 18f, colors.text).apply { typeface = semibold() })
-            addView(context.betaTag(VoiceWords.BETA, colors.dark),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = context.dp(8) })
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(8) })
+        val title = context.label(VoiceWords.PERMISSION_TITLE, 18f, colors.text).apply { typeface = semibold() }
+        addView(BetaRow(context, title, VoiceWords.BETA, colors.dark, centered = true),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(8) })
         addView(context.label(VoiceWords.PERMISSION_TEXT, 15f, colors.secondaryText).apply {
             gravity = Gravity.CENTER
             maxWidth = context.dp(340)

@@ -290,7 +290,11 @@ An input method service has no activity to host Android's permission dialog. Flo
    `ACTION_APPLICATION_DETAILS_SETTINGS` for the package. Android starts its permission
    screen either way and does not say whether it asked, so the activity takes it from
    `shouldShowRequestPermissionRationale` being false before and after the request, with
-   either a refusal seen earlier in this process or an answer within a second.
+   either a "denied" of any kind seen earlier in this process or an answer within a second.
+   A dialog closed with Back looks the same as a slow phone that did not ask, so the first
+   such answer counts as closed and the next one as not asked. The cost is that a person who
+   closes the dialog twice is sent to Settings, where the permission can be given too. The
+   memory needs no clearing: after a real refusal Android's own flag is true.
 
 Nothing about denials is stored: the next tap checks the permission again.
 That also covers "Only this time", a later revocation, and the permission auto-reset

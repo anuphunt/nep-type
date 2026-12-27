@@ -44,9 +44,9 @@ class VoiceWordingTest {
         assertEquals(beta, VoiceWords.BETA)
         for (text in listOf(VoiceWords.MIC_KEY, VoiceWords.NOT_AVAILABLE, VoicePracticeTexts.offline(true))) assertTrue(text, text.contains(beta))
         val main = File("src/main/java/app/neptype/keyboard")
-        for ((file, tag) in listOf("ime/SettingsPanel.kt" to "betaTag(VoiceWords.BETA", "ime/VoicePanel.kt" to "betaTag(VoiceWords.BETA",
-            "app/VoicePracticePage.kt" to "betaTag(texts[\"beta\"])", "app/HelpActivity.kt" to "betaTag(texts[\"beta\"])")) {
-            assertTrue(file, File(main, file).readText().contains(tag))
+        for ((file, tag) in listOf("ime/SettingsPanel.kt" to "VoiceWords.BETA", "ime/VoicePanel.kt" to "VoiceWords.BETA",
+            "app/VoicePracticePage.kt" to "texts[\"beta\"]", "app/HelpActivity.kt" to "texts[\"beta\"]")) {
+            assertTrue(file, File(main, file).readLines().any { "BetaRow(" in it && tag in it })
         }
     }
 

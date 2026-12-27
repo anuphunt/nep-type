@@ -305,7 +305,14 @@ the user taps "Allow microphone" and Android answers "denied" without showing it
 dialog, the activity SHALL show "Microphone is off for NepType" with the text "Open
 Settings, then Permissions, then Microphone, and choose Allow.", and the buttons "Open
 Settings" and "Not now". "Open Settings" SHALL open Android's app details page for
-NepType.
+NepType. Android does not say whether it showed its dialog. When an answer could be either a
+dialog closed without an answer or no dialog at all, the app SHALL take the first one as
+closed and SHALL take the next one in the same process as "without showing its dialog".
+
+#### Scenario: Android no longer asks, on a slow phone
+
+- **WHEN** Android does not show its dialog, its "denied" takes longer than a second, and the app's process has seen no earlier denial
+- **THEN** the first try closes silently and the second shows "Microphone is off for NepType"
 
 #### Scenario: First denial
 
@@ -1284,7 +1291,8 @@ SHALL start without a second tap. When the answer is a denial, with or without A
 shown its dialog, the screen SHALL show Microphone off. "Open Settings" SHALL open
 Android's app details page for NepType. Coming back with the permission granted SHALL
 show Start and SHALL NOT start listening. A dialog closed without an answer SHALL show
-Start.
+Start, except where "Denial and "don't ask again"" takes it as Android no longer asking: then the
+screen SHALL show Microphone off.
 
 A practice dictation SHALL be one phrase: it ends at Stop, at the 2.0-second pause after
 speech, at the phrase length limit or after 8 seconds without speech. Losing audio focus
@@ -1406,6 +1414,11 @@ Announcements and problem messages shown during a dictation need no label.
 
 - **WHEN** the settings switch, the permission explanation, the mic key's spoken name, the practice screen, the setup row, the Help card and the Help line are read
 - **THEN** each shows or speaks "Beta", spelled as in `shared/voice/strings.json`
+
+#### Scenario: Beta label with large text
+
+- **WHEN** the font size is the largest and a text no longer fits on one line beside its "Beta" label
+- **THEN** the label is shown whole under the text
 
 #### Scenario: Help on a supported device
 

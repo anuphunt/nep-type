@@ -1,5 +1,6 @@
 package app.neptype.keyboard.ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
@@ -49,6 +50,40 @@ fun Context.betaTag(text: String, dark: Boolean = true): TextView =
         background = rounded(if (dark) SetupStyle.tint else Color.rgb(217, 230, 255), dpf(6f))
         setPadding(dp(7), dp(2), dp(7), dp(2))
     }
+
+/** [text] with its Beta label beside it, or under it when large text leaves no room, so that the label is always seen. */
+@SuppressLint("ViewConstructor")
+class BetaRow(context: Context, private val text: TextView, beta: String, dark: Boolean = true, centered: Boolean = false) : LinearLayout(context) {
+    private val tag = context.betaTag(beta, dark)
+
+    init {
+        gravity = if (centered) Gravity.CENTER else Gravity.CENTER_VERTICAL or Gravity.START
+        if (centered) text.gravity = Gravity.CENTER_HORIZONTAL
+        for (view in listOf(text, tag)) addView(view, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** A hidden text leaves its place empty, so that nothing under the row moves. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val hidden = text.visibility == GONE
+        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        val room = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
+            else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        text.measure(any, any)
+        tag.measure(any, any)
+        val beside = text.measuredWidth + context.dp(8) + tag.measuredWidth <= room
+        if (hidden && !beside) text.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), any)
+        val textHeight = text.measuredHeight
+        orientation = if (beside) HORIZONTAL else VERTICAL
+        (tag.layoutParams as LayoutParams).apply {
+            marginStart = if (beside && !hidden) context.dp(8) else 0
+            topMargin = if (beside) 0 else context.dp(4) + if (hidden) textHeight else 0
+            // Android has already turned the start margin into a left or right one, and does not look again by itself.
+            resolveLayoutDirection(this@BetaRow.layoutDirection)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (hidden && beside) setMeasuredDimension(measuredWidth, maxOf(measuredHeight, textHeight + paddingTop + paddingBottom))
+    }
+}
 
 /** SetupStyle.primary: blue, white 17 semibold, 13 radius, at least 50 tall. */
 fun Context.primaryButton(text: String, onClick: () -> Unit): Button = Button(this).apply {

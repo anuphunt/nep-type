@@ -29,9 +29,9 @@ import app.neptype.keyboard.ime.IconPainter
 import app.neptype.keyboard.ime.LevelBars
 import app.neptype.keyboard.ime.VoiceSupport
 import app.neptype.keyboard.ime.VoiceText
+import app.neptype.keyboard.ui.BetaRow
 import app.neptype.keyboard.ui.Graphite
 import app.neptype.keyboard.ui.SetupStyle
-import app.neptype.keyboard.ui.betaTag
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import app.neptype.keyboard.ui.label
@@ -165,14 +165,7 @@ class VoicePracticePage(
         content.removeAllViews()
         title("title")
         instruction = activity.label(texts["instruction"], 17f)
-        add(LinearLayout(activity).apply {
-            gravity = Gravity.CENTER
-            minimumHeight = activity.dp(24)
-            addView(instruction, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = activity.dp(8)
-            })
-            addView(activity.betaTag(texts["beta"]))
-        }, 8)
+        add(BetaRow(activity, instruction, texts["beta"], centered = true).apply { minimumHeight = activity.dp(24) }, 8)
         add(centered(texts["say_this"], 15f, Graphite.muted), 26)
         add(centered(texts["sentence"], 26f, Color.WHITE, bold = true), 2)
         val mic = MicButton(activity).apply { setOnClickListener { practice.tap() } }

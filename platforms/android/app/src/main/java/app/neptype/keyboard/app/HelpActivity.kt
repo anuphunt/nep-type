@@ -25,10 +25,10 @@ import app.neptype.keyboard.ime.IconPainter
 import app.neptype.keyboard.ime.KeyTaps
 import app.neptype.keyboard.ime.VoiceSupport
 import app.neptype.keyboard.ime.VoiceWords
+import app.neptype.keyboard.ui.BetaRow
 import app.neptype.keyboard.ui.Graphite
 import app.neptype.keyboard.ui.MaxWidthFrame
 import app.neptype.keyboard.ui.SetupStyle
-import app.neptype.keyboard.ui.betaTag
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import app.neptype.keyboard.ui.edgeToEdge
@@ -155,7 +155,7 @@ class HelpActivity : Activity() {
             KeyboardSettings.setVoice(prefs, KeyboardSettings.VOICE_TYPING, it)
             showPractice(it)
         }
-        val name = horizontal(dp(8), label(texts["settings_title"], 15f, Graphite.ink).apply { typeface = semibold() }, betaTag(texts["beta"]))
+        val name = BetaRow(this, label(texts["settings_title"], 15f, Graphite.ink).apply { typeface = semibold() }, texts["beta"])
         val words = vertical(dp(3), name, label(texts["settings_text"], 12f)).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }

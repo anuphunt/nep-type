@@ -21,10 +21,10 @@ import android.widget.Switch
 import android.widget.TextView
 import app.neptype.keyboard.core.KeyboardSettings
 import app.neptype.keyboard.core.TypingLanguage
+import app.neptype.keyboard.ui.BetaRow
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.MaxWidthFrame
 import app.neptype.keyboard.ui.SetupStyle
-import app.neptype.keyboard.ui.betaTag
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import app.neptype.keyboard.ui.label
@@ -210,18 +210,19 @@ class SettingsPanel(
             addView(divider())
             visibility = if (voice.on) View.VISIBLE else View.GONE
         }
-        val row = switch(VoiceWords.NAME, voice.on) {
+        val row = switch("", voice.on) {
             listener.onVoice(KeyboardSettings.VOICE_TYPING, it)
             rules.visibility = if (it) View.VISIBLE else View.GONE
         }
         row.contentDescription = VoiceWords.MIC_KEY
         addView(FrameLayout(context).apply {
-            addView(row)
-            // Beside the title, over the switch's own row, so the whole row still switches.
-            addView(context.betaTag(VoiceWords.BETA, colors.dark).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO },
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL).apply {
-                    marginStart = context.dp(14 + 8) + row.paint.measureText(VoiceWords.NAME).toInt()
-                })
+            addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            // Over the switch's own row and clear of the switch, so the whole row still switches.
+            addView(BetaRow(context, context.label(VoiceWords.NAME, 16f, colors.text), VoiceWords.BETA, colors.dark).apply {
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL).apply {
+                setMargins(context.dp(14), context.dp(4), context.dp(14 + 46 + 8), context.dp(4))
+            })
         }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(divider())
         addView(rules)

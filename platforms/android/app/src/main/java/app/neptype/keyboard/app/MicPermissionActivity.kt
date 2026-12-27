@@ -92,30 +92,34 @@ class MicPermissionActivity : Activity() {
         private const val ASKED_AT = "askedAt"
         /** Nobody reads and answers a question in less. */
         private const val QUICK = 1_000L
-        /** A refusal seen since the keyboard's process started. Not stored anywhere. */
-        private var refused = false
+        /**
+         * A "denied" of any kind was seen since the keyboard's process started. Not stored anywhere, and
+         * never cleared: a real refusal shows in Android's own "can be asked again", which goes first.
+         */
+        private var denied = false
         private const val OFF = "off"
 
         /**
          * Whether a "denied" came without a question. Android starts its permission screen either
          * way and does not say, but it asks at most twice: [before] and [after] are its "can be asked
-         * again" around the request, and [refused] is that this app has seen a refusal.
+         * again" around the request, and [denied] is that this app has seen one before. A slow phone
+         * can look like a question closed with Back, but only once.
          */
-        internal fun noLongerAsks(before: Boolean, after: Boolean, refused: Boolean, tookMs: Long) =
-            !before && !after && (refused || tookMs < QUICK)
+        internal fun noLongerAsks(before: Boolean, after: Boolean, denied: Boolean, tookMs: Long) =
+            !before && !after && (denied || tookMs < QUICK)
 
         internal enum class Answer { REFUSED, CLOSED, NOT_ASKED }
 
         /** What a "denied" was. A question that is closed changes nothing about how Android asks next. */
-        internal fun answerOf(before: Boolean, after: Boolean, refused: Boolean, tookMs: Long) = when {
-            noLongerAsks(before, after, refused, tookMs) -> Answer.NOT_ASKED
+        internal fun answerOf(before: Boolean, after: Boolean, denied: Boolean, tookMs: Long) = when {
+            noLongerAsks(before, after, denied, tookMs) -> Answer.NOT_ASKED
             before == after -> Answer.CLOSED
             else -> Answer.REFUSED
         }
 
-        /** The same, remembering a refusal for the next time. */
+        /** The same, remembered for the next time. */
         internal fun answer(before: Boolean, after: Boolean, tookMs: Long): Answer =
-            answerOf(before, after, refused, tookMs).also { if (it != Answer.CLOSED) refused = true }
+            answerOf(before, after, denied, tookMs).also { denied = true }
 
         /** NepType's page in Android's settings, the closest an app can open to the microphone switch. */
         fun openSettings(activity: Activity) {
