@@ -1,6 +1,9 @@
 import AppKit
 import ServiceManagement
 import NepaliCore
+#if NEPTYPE_VOICE
+import VoiceDictation
+#endif
 
 let appMainStarted = DispatchTime.now().uptimeNanoseconds
 
@@ -150,6 +153,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var statusItem: NSStatusItem?
     var statusLanguageItem: NSMenuItem?
     var updater: AppUpdater?
+    #if NEPTYPE_VOICE
+    var voicePractice: VoicePracticeWindow?
+    /// Whether the input method in this app can do voice typing on this Mac.
+    var voiceCanRun = false
+    /// Nil in test runs until a test suite is set.
+    var voiceSwitch = VoiceSwitch.shared(), voiceOffer: VoicePracticeOffer? = VoicePracticeOffer(.standard)
+    var voiceEntry: VoiceSettingsEntry?
+    /// Replaced in the smoke test.
+    var makePracticeLink: () -> VoicePracticeLink = { SystemPracticeLink() }
+    var keyboardIsReady: () -> Bool = { InputMethodInstaller.isEnabled }
+    #endif
     /// Last known Open at Login state. Menu validation runs on every keyboard
     /// shortcut, and asking ServiceManagement there can stall key handling.
     var openAtLoginShown = false
@@ -225,6 +239,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         updater = AppUpdater(enabled: !testRun)
         readsLoginItemState = !testRun
         refreshOpenAtLoginShown()
+        #if NEPTYPE_VOICE
+        voiceCanRun = voiceCanRun(in: Self.carriedInputMethod)
+        if testRun { voiceSwitch = nil; voiceOffer = nil }
+        #endif
         makeMenu()
         makeWindow()
         makeStatusMenu()
@@ -266,6 +284,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             UserDefaults.standard.set(true, forKey: "neptypePadGuideSeen")
             DispatchQueue.main.async { self.guideAction(nil) }
         }
+        #if NEPTYPE_VOICE
+        if !quietStart { DispatchQueue.main.async { self.openWaitingPractice() } }
+        #endif
     }
 
     /// After an in-app update, bring an installed system keyboard up to the
@@ -299,6 +320,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { showPad(nil) }
+        #if NEPTYPE_VOICE
+        openWaitingPractice()
+        #endif
         return true
     }
 
@@ -676,7 +700,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
         item.button?.setAccessibilityLabel("NepType typing pad")
         let menu = NSMenu()
-        let open = menu.addItem(withTitle: "Open typing pad", action: #selector(showPad(_:)), keyEquivalent: "")
+        let open = menu.addItem(withTitle: "Open typing pad", action: #selector(openPad(_:)), keyEquivalent: "")
         open.target = self
         let current = menu.addItem(withTitle: "Pad language: Nepali", action: #selector(toggleLanguageFromMenu(_:)), keyEquivalent: "")
         current.target = self
@@ -763,6 +787,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         status.stringValue = composer.state.language == .allNepali ? "All Nepali" : "Nepali + EN"
     }
 
+    @objc func openPad(_ sender: Any?) {
+        showPad(sender)
+        #if NEPTYPE_VOICE
+        openWaitingPractice()
+        #endif
+    }
+
     @objc func showPad(_ sender: Any?) {
         // After a quiet start at login the app has no Dock icon until the pad opens.
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
@@ -822,12 +853,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             guide.controlSize = .small
             let contents = stack([label("Typing settings", size: 14, weight: .medium), text,
                                   settingsDigits!, label("Text size", size: 11, color: muted), settingsTextSize!, settingsReset!, guide], spacing: 12)
+            #if NEPTYPE_VOICE
+            if voiceCanRun {
+                let entry = VoiceSettingsEntry(isOn: voiceSwitch?.isOn ?? true, width: 268, target: self, action: #selector(practiceVoiceTyping(_:))) { [weak self] on in
+                    self?.voiceSwitch?.isOn = on
+                    self?.fitModeInfo()
+                }
+                contents.insertArrangedSubview(entry, at: 3)
+                voiceEntry = entry
+            }
+            #endif
             pin(contents, inside: content.view, inset: 18)
             for view in [text, settingsTextSize!] { view.widthAnchor.constraint(equalTo: contents.widthAnchor).isActive = true }
             let popover = NSPopover()
             popover.contentViewController = content
             popover.behavior = .transient
             modeInfoPopover = popover
+            #if NEPTYPE_VOICE
+            fitModeInfo()
+            #endif
         }
         modeInfoPopover?.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
     }
@@ -900,7 +944,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         return guide
     }
 
+    enum KeyboardSetupEnd { case ready, later, notAdded }
+
     @objc func keyboardSetupAction(_ sender: Any?) {
+        let end = runKeyboardSetup()
+        #if NEPTYPE_VOICE
+        finishSetup(end, asked: false)
+        #endif
+    }
+
+    @discardableResult func runKeyboardSetup() -> KeyboardSetupEnd {
         let guide = keyboardSetupAlert()
         switch guide.runModal() {
         case .alertFirstButtonReturn:
@@ -916,11 +969,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                     let response = installed.runModal()
                     applyOpenAtLoginChoice(from: installed)
                     if response == .alertFirstButtonReturn { openKeyboardSettings() }
+                    return .later
                 } else {
                     let ready = keyboardReadyAlert(selected: activation == .selected)
                     offerOpenAtLogin(on: ready)
                     ready.runModal()
                     applyOpenAtLoginChoice(from: ready)
+                    return .ready
                 }
             } catch {
                 let failure = NSAlert()
@@ -929,10 +984,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 failure.addButton(withTitle: "OK")
                 failure.runModal()
             }
-        case .alertSecondButtonReturn: openKeyboardSettings()
+        case .alertSecondButtonReturn: openKeyboardSettings(); return .later
         default: break
         }
+        return .notAdded
     }
+
+    static var carriedInputMethod: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Input Methods/NepType Input.app") }
+
+    #if NEPTYPE_VOICE
+    func voiceCanRun(in inputMethod: URL) -> Bool {
+        #if arch(arm64)
+        let architecture = "arm64"
+        #else
+        let architecture = "x86_64"
+        #endif
+        return VoiceInstallation(inputMethod: inputMethod, architecture: architecture).availability(loadFailed: false, switchedOn: true, english: false) == .offered
+    }
+    var voiceIsOffered: Bool { voiceCanRun && voiceSwitch?.isOn != false }
+
+    /// Practising is the last step of Keyboard setup, once. `asked`: Practice voice typing led there.
+    func finishSetup(_ end: KeyboardSetupEnd, asked: Bool) {
+        let setup: VoicePracticeOffer.Setup = switch end { case .ready: .ready; case .later: .later; case .notAdded: .notAdded }
+        if voiceIsOffered, voiceOffer?.opens(after: setup, asked: asked) == true { openPractice(inSetup: !asked) }
+    }
+    /// macOS could not use the keyboard when setup ended. Now it can.
+    func openWaitingPractice() {
+        if voiceIsOffered, voicePractice == nil, let voiceOffer, voiceOffer.opensNow(keyboardReady: keyboardIsReady()) { openPractice(inSetup: true) }
+    }
+    @objc func practiceVoiceTyping(_ sender: Any?) {
+        modeInfoPopover?.performClose(nil)
+        if keyboardIsReady() { openPractice(inSetup: false) } else { finishSetup(runKeyboardSetup(), asked: true) }
+    }
+    func openPractice(inSetup: Bool) {
+        if let voicePractice { voicePractice.open(); return }
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+        voiceOffer?.shown()
+        let practice = VoicePracticeWindow(link: makePracticeLink(), schedule: PracticeSchedule(), inSetup: inSetup, openSettings: {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") { NSWorkspace.shared.open(url) }
+        }, closed: { [weak self] in self?.voicePractice = nil })
+        voicePractice = practice
+        practice.open()
+    }
+    /// The popover is as high as what it shows.
+    func fitModeInfo() {
+        guard let content = modeInfoPopover?.contentViewController?.view, let contents = content.subviews.first else { return }
+        contents.layoutSubtreeIfNeeded()
+        modeInfoPopover?.contentSize = NSSize(width: 304, height: contents.fittingSize.height + 36)
+    }
+    #endif
+
     func keyboardReadyAlert(selected: Bool) -> NSAlert {
         let ready = NSAlert()
         ready.window.appearance = NSAppearance(named: .darkAqua)
@@ -957,6 +1058,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         NSSharingServicePicker(items: [composer.output]).show(relativeTo: copyButton.bounds, of: copyButton, preferredEdge: .minY)
     }
     func applicationWillTerminate(_ notification: Notification) {
+        #if NEPTYPE_VOICE
+        voicePractice?.window.close()
+        #endif
         draftSave?.cancel()
         if modePersistence != nil { _ = experience.saveDraft(composer.state) }
     }
@@ -1399,8 +1503,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let alert = NSAlert()
         alert.messageText = "NepType"
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
-        alert.informativeText = "A local Nepali typing pad. Version \(version).\n\nUses local word indexes, simple context rules and phonetic fallback. No network requests, accounts, analytics, or global keyboard monitoring.\n\nCompose here and copy into other apps. System-wide input-method integration is not included."
+        var voice = false
+        #if NEPTYPE_VOICE
+        voice = voiceCanRun
+        #endif
+        alert.informativeText = Self.aboutText(version: version, voice: voice)
         alert.runModal()
+    }
+    static func aboutText(version: String, voice: Bool) -> String {
+        "A Nepali typing pad and keyboard for the Mac. Version \(version)\n\n"
+            + (voice ? "Typing and voice typing (Beta) work on this Mac. NepType never sends what you type or say." : "Typing works on this Mac. NepType never sends what you type.")
+            + " If you report a wrong word, you see the report and send it yourself. The app uses the internet only to check for and download updates. No accounts, analytics or global keyboard monitoring.\n\nKeyboard setup adds NepType to the input menu, so you can type in other apps."
     }
 
     func smokeTest(destination: String) {
@@ -1945,6 +2058,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                     }
                 }
             }
+            voiceSmokeChecks(destination: destination, check: check, capture: capture)
             for (installed, needsSignIn) in [(false, false), (true, false), (true, true)] {
                 let guide = keyboardSetupAlert(installed: installed, needsSignIn: needsSignIn)
                 guide.layout()

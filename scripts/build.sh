@@ -1,14 +1,19 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/mac-voice.sh
+neptype_voice_choose 1
 SCRATCH="${NEPTYPE_BUILD_SCRATCH_PATH:-${TMPDIR:-/tmp}/neptype-build-${UID}}"
 export CLANG_MODULE_CACHE_PATH="$SCRATCH/ModuleCache"
 export SWIFTPM_MODULECACHE_OVERRIDE="$SCRATCH/ModuleCache"
 bash scripts/build-apple-engine.sh macosx
 export NEPTYPE_RUST_LIBRARY="$PWD/build/rust-apple/macosx/libneptype_engine.a"
+neptype_voice_library
 swift build -c release --scratch-path "$SCRATCH" --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" "$@"
 NEPTYPE_BIN_PATH=$(swift build -c release --scratch-path "$SCRATCH" --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" "$@" --show-bin-path)
 APP="$SCRATCH/NepType.app"
+# Nothing may stay from an earlier build with the other form.
+rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 mkdir -p "$APP/Contents/Resources/Licenses"
 cp branding/assets/NepType.icns "$APP/Contents/Resources/NepType.icns"
@@ -60,5 +65,6 @@ PY
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 mkdir -p build
+rm -rf build/NepType.app
 ditto --noextattr --norsrc "$APP" build/NepType.app
 printf '\nBuilt %s\n' "$(pwd)/build/NepType.app"

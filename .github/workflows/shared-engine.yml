@@ -181,11 +181,20 @@ jobs:
             voice-mac:
               - 'voice/**'
               - 'scripts/*voice*'
+            # What the Mac app's voice typing is built from, which native-mac leaves out.
+            mac-voice:
+              - 'voice/**'
+              - 'scripts/*voice*'
+              - 'scripts/check-mac-bundle.py'
+              - 'scripts/tests/*mac*'
+              - 'shared/voice/**'
+              - 'shared/include/**'
+              - 'platforms/mac/**'
       - name: Choose the engine test machines
         id: native
         env:
           LINUX: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-linux == 'true' }}
-          MAC: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-mac == 'true' }}
+          MAC: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-mac == 'true' || steps.installer.outputs.mac-voice == 'true' }}
           WINDOWS: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-windows == 'true' }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'PY'
@@ -228,7 +237,9 @@ jobs:
           java-version: '17'
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: engine
+          workspaces: |
+            engine
+            ${{ runner.os == 'macOS' && 'voice' || '' }}
       - run: python scripts/engine-data.py check
       # The ci-test profile skips link-time optimization, which the tests do not need
       # (see engine/Cargo.toml). The next step builds the engine exactly as it ships,
@@ -270,9 +281,19 @@ jobs:
         run: |
           JDK_BIN="$JAVA_HOME/bin" bash shared/tests/run.sh
           swift test --disable-sandbox
-          bash scripts/build.sh
+          # Without voice typing, which a release can still choose.
+          export NEPTYPE_MAC_APP="$GITHUB_WORKSPACE/build/NepType.app"
+          NEPTYPE_VOICE=0 bash scripts/build.sh
+          NEPTYPE_VOICE=0 python3 -m unittest discover -s scripts/tests -p 'test_mac*.py' -v
+          "$NEPTYPE_MAC_APP/Contents/MacOS/NepType" --smoke-test "$RUNNER_TEMP/neptype-mac-smoke-plain"
+          python3 -c 'import json,os; p=json.load(open(os.environ["RUNNER_TEMP"]+"/neptype-mac-smoke-plain/ui-smoke-test.json")); assert p["passed"],p'
+          "build/NepType Input.app/Contents/MacOS/NepTypeInput" --mode-menu-check
+          # With voice typing, over the build without it. Both slices, as in a release: Intel runs under Rosetta.
+          bash scripts/build.sh --arch arm64 --arch x86_64
+          NEPTYPE_VOICE=1 python3 -m unittest discover -s scripts/tests -p 'test_mac*.py' -v
           build/NepType.app/Contents/MacOS/NepType --smoke-test "$RUNNER_TEMP/neptype-mac-smoke"
           python3 -c 'import json,os; p=json.load(open(os.environ["RUNNER_TEMP"]+"/neptype-mac-smoke/ui-smoke-test.json")); assert p["passed"],p'
+          python3 shared/voice/check.py texts --platform mac "$RUNNER_TEMP/neptype-mac-smoke/voice-texts.json"
           bash scripts/test-mac-shortcuts.sh "$GITHUB_WORKSPACE/build/NepType.app/Contents/MacOS/NepType" "$RUNNER_TEMP/neptype-mac-shortcuts.json"
           swiftc Sources/NepaliKeyboard/InputMethodInstaller.swift tools/keyboard-setup-tests/main.swift -o "$RUNNER_TEMP/neptype-installer-test"
           "$RUNNER_TEMP/neptype-installer-test" "$GITHUB_WORKSPACE/build/NepType.app/Contents/Resources/Input Methods/NepType Input.app"

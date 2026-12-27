@@ -2,6 +2,9 @@ import AppKit
 import InputMethodKit
 import CryptoKit
 import NepaliCore
+#if NEPTYPE_VOICE
+import VoiceDictation
+#endif
 
 enum SharedPanel {
     nonisolated(unsafe) static var instance: IMKCandidates?
@@ -10,13 +13,15 @@ enum SharedPanel {
     nonisolated(unsafe) private static var expanded = false
     /// Counts every show and hide, so a timed list never closes a newer one.
     nonisolated(unsafe) private static var generation = 0
+    /// The voice panel is where this one would be. The word list waits until it is gone.
+    nonisolated(unsafe) static var covered = false
     /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in a grid.
     /// `letters` are the letters typed. They lead the row and are not a choice, so the highlight starts after them.
     /// `hint` replaces the key names under the list, and `seconds` closes the list by itself.
     static func show(_ choices: [String], letters: String? = nil, selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "", hint: String? = nil, caret: NSRect = .zero, for seconds: Double? = nil) {
         DispatchQueue.main.async {
             generation &+= 1
-            guard let panel = instance else { return }
+            guard let panel = instance, !covered else { return }
             if expanded != SharedPanel.expanded {
                 SharedPanel.expanded = expanded
                 panel.setPanelType(expanded ? kIMKScrollingGridCandidatePanel : kIMKSingleRowSteppingCandidatePanel)
@@ -325,6 +330,9 @@ final class DocumentProbe: NSObject, IMKTextInput {
     var staleMarkedRange = false
     var lengthExcludesMarkedText = false
     var hidesText = false
+    var application = "local.neptype.document-probe", identifier = "document-probe", caretLine = NSRect.zero
+    /// Every insert as the app got it.
+    var inserted: [String] = []
     private var staleMarked = NSRange(location: NSNotFound, length: 0)
     init(_ value: String, caret: Int) { text = NSMutableString(string: value); self.caret = NSRange(location: caret, length: 0) }
     private func put(_ string: Any!, _ range: NSRange) -> NSRange {
@@ -334,6 +342,7 @@ final class DocumentProbe: NSObject, IMKTextInput {
         return NSRange(location: target.location, length: (value as NSString).length)
     }
     func insertText(_ string: Any!, replacementRange: NSRange) {
+        inserted.append((string as? NSAttributedString)?.string ?? string as? String ?? "")
         let placed = put(string, replacementRange)
         marked.location = NSNotFound
         staleMarked = NSRange(location: NSNotFound, length: 0)
@@ -357,15 +366,15 @@ final class DocumentProbe: NSObject, IMKTextInput {
         lengthExcludesMarkedText && marked.location != NSNotFound ? text.length - marked.length : text.length
     }
     func characterIndex(for point: NSPoint, tracking mappingMode: IMKLocationToOffsetMappingMode, inMarkedRange: UnsafeMutablePointer<ObjCBool>!) -> Int { 0 }
-    func attributes(forCharacterIndex index: Int, lineHeightRectangle lineRect: UnsafeMutablePointer<NSRect>!) -> [AnyHashable: Any]! { [:] }
+    func attributes(forCharacterIndex index: Int, lineHeightRectangle lineRect: UnsafeMutablePointer<NSRect>!) -> [AnyHashable: Any]! { lineRect?.pointee = caretLine; return [:] }
     func validAttributesForMarkedText() -> [Any]! { [] }
     func overrideKeyboard(withKeyboardNamed keyboardUniqueName: String!) {}
     func selectMode(_ modeIdentifier: String!) {}
     func supportsUnicode() -> Bool { true }
-    func bundleIdentifier() -> String! { "local.neptype.document-probe" }
+    func bundleIdentifier() -> String! { application }
     func windowLevel() -> CGWindowLevel { 0 }
     func supportsProperty(_ property: TSMDocumentPropertyTag) -> Bool { false }
-    func uniqueClientIdentifierString() -> String! { "document-probe" }
+    func uniqueClientIdentifierString() -> String! { identifier }
     func string(from range: NSRange, actualRange: NSRangePointer!) -> String! { text.substring(with: range) }
     func firstRect(forCharacterRange aRange: NSRange, actualRange: NSRangePointer!) -> NSRect { .zero }
 }
@@ -437,6 +446,14 @@ class NepTypeInputController: IMKInputController {
     }
     private var stop: Stop?
     private static let stopSeconds = 5.0
+    #if NEPTYPE_VOICE
+    /// The field a dictation writes to, as the last key or menu command gave it.
+    private var voiceClient: AnyObject?
+    /// Set only by --voice-check: InputMethodKit takes no client of our own.
+    var clientForCheck: IMKTextInput?
+    /// The latest dictated phrase and its form as heard. Tab swaps them. Memory only.
+    private var heard: (texts: [String], written: Int, caret: Int)?
+    #endif
 
     private func clientID(_ sender: Any?) -> String? {
         guard let client = sender as? IMKTextInput,
@@ -461,6 +478,7 @@ class NepTypeInputController: IMKInputController {
 
     override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
+        voiceActivated(sender)
         newWordAfterReturn = nil
         guard prepareActivation() else { return }
         lastEventClient = nil
@@ -758,6 +776,7 @@ class NepTypeInputController: IMKInputController {
         menu.addItem(english)
         menu.addItem(allNepali)
         menu.addItem(.separator())
+        addVoiceItems(to: menu, english: state.language == .english)
         let report = NSMenuItem(title: "Report a wrong word…", action: #selector(reportWrongWord(_:)), keyEquivalent: "")
         report.image = NSImage(systemSymbolName: "flag", accessibilityDescription: nil)
         report.target = self
@@ -895,23 +914,27 @@ class NepTypeInputController: IMKInputController {
     }
 
     private func changeLanguage(_ language: TypingLanguage, command: Any?) {
-        guard !activationBlocked, convertedSession.language != language else { return }
+        // A mode picked before this one may still wait for the phrase in progress.
+        guard !activationBlocked, convertedSession.language != language || voiceHoldsMode else { return }
         let info = command as? [AnyHashable: Any]
         let currentClient = info?[kIMKCommandClientName] as? IMKTextInput
-        if isComposing {
-            // IMK passes the current client in the command dictionary. If it
-            // is absent, do not discard or rewrite an uncommitted word.
-            guard let currentClient else { return }
-            commitOriginal(currentClient)
-            guard !isComposing else { return }
+        afterDictation { [self] in
+            guard convertedSession.language != language else { return }
+            if isComposing {
+                // IMK passes the current client in the command dictionary. If it
+                // is absent, do not discard or rewrite an uncommitted word.
+                guard let currentClient else { return }
+                commitOriginal(currentClient)
+                guard !isComposing else { return }
+            }
+            session.setLanguage(language)
+            stop = nil
+            newWordAfterReturn = nil
+            NepaliModePreference.shared.mode = language
+            rememberMode(for: currentClient)
+            SharedPanel.hide()
+            announce(language, client: currentClient)
         }
-        session.setLanguage(language)
-        stop = nil
-        newWordAfterReturn = nil
-        NepaliModePreference.shared.mode = language
-        rememberMode(for: currentClient)
-        SharedPanel.hide()
-        announce(language, client: currentClient)
     }
 
     /// Names the new mode and how to switch back under the caret for a moment, and the mode to VoiceOver.
@@ -1300,6 +1323,7 @@ class NepTypeInputController: IMKInputController {
     }
 
     override func deactivateServer(_ sender: Any!) {
+        voiceDeactivated(sender)
         prepareDeactivation(sender)
         SharedPanel.hide()
         super.deactivateServer(sender)
@@ -1335,6 +1359,7 @@ class NepTypeInputController: IMKInputController {
             // An event without a text client may signal a focus transition.
             // Retain the token, but do not resume it in an unproven field.
             if session.isComposing { activationBlocked = true; SharedPanel.hide() }
+            voiceDeactivated(nil)
             return false
         }
         return true
@@ -1464,6 +1489,20 @@ class NepTypeInputController: IMKInputController {
         return passed && nextWordSafe && literalSafe && navigationSafe
     }
 
+    /// The next letter starts a new word, also right after the one just written.
+    private func startNewWord(_ client: AnyObject) {
+        guard let field = client as? IMKTextInput else { return }
+        let caret = field.selectedRange()
+        if caret.location != NSNotFound, caret.length == 0 {
+            newWordAfterReturn = ReturnBoundary(client: client, caret: caret.location, length: field.length())
+        }
+    }
+
+    /// Option-Z and Option-Shift-Z.
+    private func isModeKey(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection([.command, .control, .option]) == .option && event.charactersIgnoringModifiers?.lowercased() == "z"
+    }
+
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard !activationBlocked, let event, event.type == .keyDown, acceptEventSender(sender) else { return false }
         DispatchQueue.main.async { MainActor.assumeIsolated { ShortcutHints.hideHintIfNeeded() } }
@@ -1475,6 +1514,7 @@ class NepTypeInputController: IMKInputController {
         }
         let eventClient = sender as AnyObject
         prepareEventClient(eventClient)
+        if voiceKey(event, from: eventClient) { return true }
         let isModifierKey = [54, 55, 56, 57, 58, 59, 60, 61, 62, 63].contains(event.keyCode)
         let afterReturn = isModifierKey ? nil : newWordAfterReturn
         if !isModifierKey { newWordAfterReturn = nil }
@@ -1488,19 +1528,22 @@ class NepTypeInputController: IMKInputController {
         // An explicit language toggle is handled before passing shortcuts to the host.
         // Commit first: changing language must never silently discard marked text.
         // Option-Z: English on/off. Option-Shift-Z: Nepali + EN / All Nepali (kept for every app).
-        if mods == .option && event.charactersIgnoringModifiers?.lowercased() == "z" {
-            commitOriginal(sender)
-            let saved = NepaliModePreference.shared.mode
-            if event.modifierFlags.contains(.shift) {
-                let next = ModeSwitch.swapNepali(session.language, saved: saved)
-                NepaliModePreference.shared.mode = next
-                session.setLanguage(next)
-            } else {
-                session.setLanguage(ModeSwitch.toggleEnglish(session.language, saved: saved))
+        if isModeKey(event) {
+            let swap = event.modifierFlags.contains(.shift)
+            afterDictation { [self] in
+                commitOriginal(sender)
+                let saved = NepaliModePreference.shared.mode
+                if swap {
+                    let next = ModeSwitch.swapNepali(session.language, saved: saved)
+                    NepaliModePreference.shared.mode = next
+                    session.setLanguage(next)
+                } else {
+                    session.setLanguage(ModeSwitch.toggleEnglish(session.language, saved: saved))
+                }
+                rememberMode(for: sender)
+                SharedPanel.hide()
+                announce(session.language, client: sender)
             }
-            rememberMode(for: sender)
-            SharedPanel.hide()
-            announce(session.language, client: sender)
             return true
         }
         // Return (including keypad Enter and modified sends) finishes the
@@ -1508,12 +1551,7 @@ class NepTypeInputController: IMKInputController {
         if event.keyCode == 36 || event.keyCode == 76 {
             let composing = isComposing
             commit(sender, keepContext: false, keepLiteralState: true)
-            if composing, !isComposing, let client = sender as? IMKTextInput {
-                let caret = client.selectedRange()
-                if caret.location != NSNotFound, caret.length == 0 {
-                    newWordAfterReturn = ReturnBoundary(client: eventClient, caret: caret.location, length: client.length())
-                }
-            }
+            if composing, !isComposing { startNewWord(eventClient) }
             return false
         }
         if !mods.isEmpty {
@@ -1611,7 +1649,209 @@ class NepTypeInputController: IMKInputController {
         }
         return false
     }
+
+    // MARK: Voice typing
+
+    #if NEPTYPE_VOICE
+    /// Whether `client` is the field the dictation is in. IMK can hand over a new object for the same one.
+    private func isVoiceClient(_ client: Any?) -> Bool {
+        guard let voiceClient, let client else { return false }
+        if voiceClient === client as AnyObject { return true }
+        guard let one = (voiceClient as? IMKTextInput)?.uniqueClientIdentifierString(), !one.isEmpty else { return false }
+        return one == (client as? IMKTextInput)?.uniqueClientIdentifierString()
+    }
+
+    /// Voice typing gets every key first. True: it was used, and the app must not get it.
+    private func voiceKey(_ event: NSEvent, from client: AnyObject) -> Bool {
+        nonisolated(unsafe) let (host, event, client) = (self, event, client)
+        return MainActor.assumeIsolated {
+            guard let voice = VoiceInput.typing else { return false }
+            if !host.isVoiceClient(client) {
+                if voice.belongs(to: host) { voice.clientLost(canWrite: false) }
+                host.heard = nil
+            }
+            host.voiceClient = client
+            // A mode key keeps its place among the characters typed meanwhile (see afterDictation).
+            if voice.belongs(to: host), host.isModeKey(event) { return false }
+            return voice.key(VoiceKey(event), host: host, english: host.convertedSession.language == .english)
+        }
+    }
+
+    /// A mode change waits for what is being said: that is written in the mode it was said in.
+    private func afterDictation(_ change: @escaping () -> Void) {
+        nonisolated(unsafe) let change = change
+        MainActor.assumeIsolated {
+            if let voice = VoiceInput.typing { voice.changeMode { change() } } else { change() }
+        }
+    }
+
+    private var voiceHoldsMode: Bool { MainActor.assumeIsolated { VoiceInput.typing?.holdsMode == true } }
+
+    private func voiceActivated(_ sender: Any?) {
+        nonisolated(unsafe) let (host, sender) = (self, sender)
+        MainActor.assumeIsolated {
+            VoiceInput.active = host
+            guard let voice = VoiceInput.typing, voice.isActive else { return }
+            // Another field of another app: its own controller still has the one that was dictated into.
+            if !voice.belongs(to: host) { voice.clientLost(canWrite: true) }
+            else if !host.isVoiceClient(sender) { voice.clientLost(canWrite: false) }
+        }
+    }
+
+    /// Before the word being typed is finished, so that characters typed meanwhile are part of it.
+    private func voiceDeactivated(_ sender: Any?) {
+        nonisolated(unsafe) let (host, sender) = (self, sender)
+        MainActor.assumeIsolated {
+            if let voice = VoiceInput.typing {
+                if voice.belongs(to: host) { voice.clientLost(canWrite: !host.activationBlocked && host.isVoiceClient(sender)) }
+                else { voice.endOffer(of: host) }
+            }
+            if sender != nil {
+                host.heard = nil
+                if VoiceInput.active === host { VoiceInput.active = nil }
+            }
+        }
+    }
+
+    private func addVoiceItems(to menu: NSMenu, english: Bool) {
+        nonisolated(unsafe) let (host, menu) = (self, menu)
+        MainActor.assumeIsolated {
+            guard let voice = VoiceInput.typing else { return }
+            @MainActor func add(_ title: String, _ action: Selector?, on: Bool = false, tip: String? = nil) {
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                item.target = host
+                item.state = on ? .on : .off
+                item.isEnabled = action != nil && !host.activationBlocked
+                item.toolTip = tip
+                menu.addItem(item)
+            }
+            let availability = voice.availability(english: english)
+            if let line = availability.menuLine {
+                add(line, nil, tip: VoiceInput.toolTip)
+            } else {
+                add(voice.isDenied ? VoiceWording.menuDenied : VoiceWording.menuItem, #selector(host.toggleVoice(_:)), tip: VoiceInput.toolTip)
+                add(VoiceWording.menuEnglishWords, #selector(host.toggleVoiceEnglishWords(_:)), on: VoiceInput.settings.englishWords)
+                add(VoiceWording.menuNumbers, #selector(host.toggleVoiceNumbers(_:)), on: VoiceInput.settings.numbersAsDigits)
+            }
+            menu.addItem(.separator())
+        }
+    }
+    @objc func toggleVoice(_ command: Any?) {
+        guard !activationBlocked else { return }
+        nonisolated(unsafe) let (host, client) = (self, ((command as? [AnyHashable: Any])?[kIMKCommandClientName] as? IMKTextInput) ?? clientForCheck ?? client())
+        MainActor.assumeIsolated {
+            guard let voice = VoiceInput.typing else { return }
+            if !voice.isActive {
+                if voice.isDenied { VoiceInput.openMicrophoneSettings(); return }
+                // As with a mode change: never rewrite a word of a field that is not proven to be this one.
+                guard let client, !host.isComposing || host.compositionOwner.matches(client as AnyObject) else { return }
+                host.voiceClient = client as AnyObject
+            }
+            voice.toggle(host: host, english: host.convertedSession.language == .english)
+        }
+    }
+    @objc func toggleVoiceEnglishWords(_ command: Any?) { MainActor.assumeIsolated { VoiceInput.settings.englishWords.toggle() } }
+    @objc func toggleVoiceNumbers(_ command: Any?) { MainActor.assumeIsolated { VoiceInput.settings.numbersAsDigits.toggle() } }
+    #else
+    private func voiceKey(_ event: NSEvent, from client: AnyObject) -> Bool { false }
+    private func afterDictation(_ change: () -> Void) { change() }
+    private var voiceHoldsMode: Bool { false }
+    private func voiceActivated(_ sender: Any?) {}
+    private func voiceDeactivated(_ sender: Any?) {}
+    private func addVoiceItems(to menu: NSMenu, english: Bool) {}
+    #endif
 }
+
+#if NEPTYPE_VOICE
+extension NepTypeInputController: VoiceHost {
+    /// The app as it is now, for text that arrives outside any call from it.
+    private var voiceField: IMKTextInput? { activationBlocked ? nil : clientForCheck ?? client() }
+
+    /// Exercised only by --voice-check.
+    var reportForCheck: WordReport { wordToReport() }
+
+    var voiceCaret: NSRect { voiceField.map { caretRect(for: $0) } ?? .zero }
+    /// The word list was hidden under the voice panel.
+    func voicePanelClosed() { if !activationBlocked, isComposing { showPanel() } }
+
+    /// For the practice screen: which app this is, and all of its text when that is short.
+    func voicePracticeField() -> (application: String?, text: String?) {
+        guard let field = voiceField else { return (nil, nil) }
+        voiceClient = field as AnyObject
+        let length = field.length()
+        let text = length > 0 && length < 200 ? field.attributedSubstring(from: NSRange(location: 0, length: length))?.string : nil
+        return (field.bundleIdentifier(), text)
+    }
+
+    func voiceFinishWord() {
+        stop = nil
+        guard isComposing, let voiceClient else { return }
+        newWordAfterReturn = nil
+        commit(voiceClient, keepContext: false, keepLiteralState: true)
+        if !isComposing { startNewWord(voiceClient) }
+    }
+
+    func voiceInsert(_ phrase: VoicePhrase) -> VoiceInsertion {
+        guard let field = voiceField, let voiceClient, !isComposing else { return .refused }
+        let language: TypingLanguage = phrase.practice ? .nepali : session.language
+        let caret = field.selectedRange(), length = field.length()
+        var before = phrase.previous ?? "", after = "", readable = false
+        if !phrase.practice, caret.location != NSNotFound, NSMaxRange(caret) <= length {
+            let start = max(0, caret.location - 64), end = NSMaxRange(caret)
+            // An app that shares nothing may also say that it is empty.
+            let text = caret.location > 0 ? field.attributedSubstring(from: NSRange(location: start, length: caret.location - start))?.string
+                : length > 0 || phrase.previous == nil ? "" : nil
+            if let text, text.utf16.count == caret.location - start {
+                (before, readable) = (text, true)
+                if end < length { after = field.attributedSubstring(from: NSRange(location: end, length: min(64, length - end)))?.string ?? "" }
+            }
+        }
+        let flags = VoiceInput.settings.flags(nepaliDigits: NepaliDigitsPreference.shared.enabled(in: language))
+        var text = phrase.transcript, asHeard: String?
+        // Without a result the words go in as they were heard, so that nothing said is lost.
+        if case .insert(let output, let other) = VoiceInput.convert(phrase.transcript, before, after, language, flags) { (text, asHeard) = (output, other) }
+        field.insertText(text, replacementRange: replacement)
+
+        // The next letter is a new word, and nothing dictated is remembered as typed.
+        session.reset()
+        (stop, joined, heard) = (nil, nil, nil)
+        newWordAfterReturn = nil
+        guard readable else { return .inserted(text: text, asHeard: false) }
+        // Some apps take the text a moment later, so this counts instead of asking.
+        let end = caret.location + text.utf16.count
+        newWordAfterReturn = ReturnBoundary(client: voiceClient, caret: end, length: length - caret.length + text.utf16.count)
+        // Only an app that said it is empty is asked, as above: Tab could not swap there.
+        if let asHeard, asHeard != text, !before.isEmpty || field.selectedRange() == NSRange(location: end, length: 0) { heard = ([text, asHeard], 0, end) }
+        return .inserted(text: text, asHeard: heard != nil)
+    }
+
+    func voiceSwapAsHeard() -> Bool {
+        guard let last = heard, let field = voiceField, let voiceClient, !isComposing,
+              field.selectedRange() == NSRange(location: last.caret, length: 0) else { return false }
+        let old = last.texts[last.written], new = last.texts[1 - last.written], start = last.caret - old.utf16.count
+        guard replace(old, at: start, with: new, in: field) else { return false }
+        heard = (last.texts, 1 - last.written, start + new.utf16.count)
+        newWordAfterReturn = ReturnBoundary(client: voiceClient, caret: start + new.utf16.count, length: field.length())
+        return true
+    }
+
+    func voiceType(_ item: HeldItem) {
+        guard !activationBlocked, let voiceClient, let field = voiceClient as? IMKTextInput else { return }
+        let event: NSEvent?, text: String
+        switch item {
+        case .key(let key):
+            guard case .text(let value) = key.kind else { return }
+            (event, text) = (key.event, value)
+        case .text(let value):
+            text = value
+            event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                     characters: value, charactersIgnoringModifiers: value, isARepeat: false, keyCode: 49)
+        }
+        // A key the controller leaves to the app is written here, as the app would have done.
+        if event.map({ handle($0, client: voiceClient) }) != true { field.insertText(text, replacementRange: replacement) }
+    }
+}
+#endif
 
 // A randomly named UserDefaults suite exercises real cross-process storage.
 // No input source or personal preference is changed, and the suite is removed.
@@ -1652,8 +1892,23 @@ if CommandLine.arguments.contains("--preference-persistence-check") {
     exit(persisted && erased ? 0 : 1)
 }
 
+#if NEPTYPE_VOICE
+// Before the server exists: an installed input method may already use the connection name.
+if CommandLine.arguments.contains("--voice-check") {
+    if CommandLine.arguments.contains("--require-model") { exit(SpeechLibrary.checkModel()) }
+    func value(_ name: String) -> String? { CommandLine.arguments.firstIndex(of: name).flatMap { CommandLine.arguments.dropFirst($0 + 1).first } }
+    if let path = value("--transcribe") { exit(VoiceCheck.transcribe(path)) }
+    if let folder = value("--pictures") { _ = NSApplication.shared; exit(VoiceCheck.pictures(folder)) }
+}
+#endif
 let application = NSApplication.shared
 let server = IMKServer(name: "NepTypeInput_Connection", bundleIdentifier: Bundle.main.bundleIdentifier!)
+#if NEPTYPE_VOICE
+if CommandLine.arguments.contains("--voice-check") {
+    guard let server else { fputs("IMKServer unavailable\n", stderr); exit(1) }
+    exit(VoiceCheck.run(server: server))
+}
+#endif
 if CommandLine.arguments.contains("--mode-menu-check") {
     guard let server else { fputs("IMKServer unavailable\n", stderr); exit(1) }
     ShortcutHints.animationsEnabled = false
@@ -1840,6 +2095,9 @@ if CommandLine.arguments.contains("--server-check") {
     exit(server == nil ? 1 : 0)
 }
 if let server {
+    #if NEPTYPE_VOICE
+    VoiceInput.start()
+    #endif
     InputLearning.load()
     let panel = IMKCandidates(server: server, panelType: kIMKSingleRowSteppingCandidatePanel)
     // Candidate actions have no generation token. The controller must receive
