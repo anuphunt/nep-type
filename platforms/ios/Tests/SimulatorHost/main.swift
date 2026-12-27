@@ -2670,6 +2670,22 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("swipe_jitter_inside_key_types_letter", "w")
             check("swipe_jitter_inside_key_no_decode", keyboard.testSwipeDecodeCount == jitterDecodeBefore)
 
+            // A memory warning cancels a glide but leaves held keys alone.
+            clear(); let warnedLetter = down("a"); keyboard.didReceiveMemoryWarning(); up(warnedLetter); wait(0.05)
+            textIs("memory_warning_keeps_held_letter", "a")
+            clear(String(repeating: "a", count: 200)); let warnedDelete = down("Delete"); wait(0.1)
+            keyboard.didReceiveMemoryWarning()
+            let lengthAtWarning = text.text.count
+            waitUntil { text.text.count < lengthAtWarning }
+            check("memory_warning_keeps_delete_repeating", text.text.count < lengthAtWarning)
+            up(warnedDelete); wait(0.05)
+            clear(); let warnedGlide = drag("w", to: "t", release: false)
+            check("memory_warning_glide_trail", trailVisible())
+            keyboard.didReceiveMemoryWarning()
+            check("memory_warning_cancels_glide", !trailVisible())
+            up(warnedGlide); wait(0.05)
+            textIs("memory_warning_glide_types_nothing", "")
+
             // Literal fields keep slide-to-key and never show a trail or decode.
             clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil)
             let decodeBeforeLiteral = keyboard.testSwipeDecodeCount

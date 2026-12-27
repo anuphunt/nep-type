@@ -1726,7 +1726,7 @@ final class KeyboardViewController: UIInputViewController {
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         swipeRequest += 1
-        grid.cancelTouches()
+        grid.cancelGlide()
         hideEmoji()
     }
 
