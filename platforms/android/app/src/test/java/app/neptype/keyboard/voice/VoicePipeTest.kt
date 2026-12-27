@@ -15,10 +15,11 @@ class VoicePipeTest {
     /** A reader that takes nothing until [open]. */
     private class Slow : OutputStream() {
         val open = CountDownLatch(1)
+        val asked = CountDownLatch(1)
         val taken = ByteArrayOutputStream()
         var closed = false
         override fun write(b: Int) = error("whole pieces only")
-        override fun write(b: ByteArray, off: Int, len: Int) { open.await(5, TimeUnit.SECONDS); taken.write(b, off, len) }
+        override fun write(b: ByteArray, off: Int, len: Int) { asked.countDown(); open.await(5, TimeUnit.SECONDS); taken.write(b, off, len) }
         override fun close() { closed = true }
     }
 
@@ -37,8 +38,9 @@ class VoicePipeTest {
     @Test fun tooMuchWaitingIsRefused() {
         val slow = Slow()
         val pipe = VoicePipe(slow, limit = 10)
-        val taken = (1..20).count { pipe.offer(ByteArray(2), 2) }
-        assertTrue("$taken", taken in 5..6) // One piece may already be with the writer.
+        assertTrue(pipe.offer(ByteArray(2), 2))
+        assertTrue(slow.asked.await(5, TimeUnit.SECONDS)) // The first piece is with the writer.
+        repeat(5) { assertTrue(pipe.offer(ByteArray(2), 2)) }
         assertFalse(pipe.offer(ByteArray(2), 2))
         pipe.abort()
         slow.open.countDown()
