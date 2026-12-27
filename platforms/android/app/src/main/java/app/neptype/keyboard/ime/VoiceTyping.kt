@@ -23,6 +23,23 @@ object VoiceText {
     const val CONTEXT = 48
 }
 
+/** Keeps one tick waiting. What is shown changes more often than the ticks come, and must not put them off. */
+class VoiceTimer(private val clock: () -> Long, private val post: (Long) -> Unit, private val remove: () -> Unit) {
+    private var due: Long? = null
+
+    /** The next tick is wanted in [delay] milliseconds, or not at all. */
+    fun want(delay: Long?) {
+        val at = delay?.let { clock() + it }
+        val waiting = due
+        if (at != null && waiting != null && waiting <= at) return
+        if (waiting != null) remove()
+        due = at
+        if (delay != null) post(delay)
+    }
+
+    fun ran() { due = null }
+}
+
 /** Voice typing in the keyboard: where a phrase goes, how it is taken back, and what is noted about it. */
 class VoiceTyping(
     private val host: Host,
@@ -35,7 +52,10 @@ class VoiceTyping(
     interface Host {
         /** Changes when another field gets the caret. */
         val field: Int
-        val connected: Boolean
+        /** What the app says about the field. Two fields can say the same. */
+        val identity: Any?
+        /** There is a field, and it is one for voice typing. */
+        val writable: Boolean
         fun before(count: Int): String
         fun after(count: Int): String
         fun hasSelection(): Boolean
@@ -62,6 +82,15 @@ class VoiceTyping(
 
     val controller = VoiceController(clock, capture, link, this, this)
     private var field = 0
+    private var identity: Any? = null
+    /** The text around the caret as this dictation left it. Null while the app may still be taking in an earlier edit. */
+    private var known: String? = null
+    /** The app has shown its text, so an empty answer means an empty field. */
+    private var shows = false
+    /** The input restarted, and it is not checked yet that this is still the same field. */
+    private var doubtful = false
+    /** The restart came right after an edit of the keyboard, as some apps do each time. */
+    private var ownRestart = false
     private var restore: Restore? = null
     private var outcome = VoiceOutcome(false)
     private var ended: VoiceSummary? = null
@@ -74,6 +103,7 @@ class VoiceTyping(
     fun tap(permission: Boolean, lowMemory: Boolean) {
         host.settleWord()
         restore = null
+        identity = host.identity
         controller.tap(permission, lowMemory)
     }
 
@@ -97,15 +127,55 @@ class VoiceTyping(
         else ended?.let { (it.micOffAt + WINDOW - clock()).coerceAtLeast(0) }
 
     fun tick() {
+        if (controller.active && !host.editPending) checkField()
         controller.tick()
         ended?.let { if (clock() - it.micOffAt >= WINDOW) closeNote() }
     }
+
+    // MARK: The field
+
+    /** The app started the input again without saying that it is another field. */
+    fun restarted() {
+        if (host.identity != identity) { field = GONE; return leave() }
+        if (!controller.active) return
+        ownRestart = host.editPending && (!doubtful || ownRestart)
+        doubtful = true
+        // Right after an edit the text may not be there yet, so the next tick or phrase looks.
+        if (!host.editPending) checkField()
+    }
+
+    private fun checkField() {
+        if (!sure()) return leave()
+        doubtful = false
+        if (known == null) known = around().also { shows = it.isNotEmpty() }
+    }
+
+    private fun sure(): Boolean {
+        if (!doubtful || sameField()) return true
+        // What is there now says nothing about the text of this dictation.
+        field = GONE
+        return false
+    }
+
+    private fun sameField(): Boolean {
+        val now = around()
+        // Without text to compare, only the keyboard's own edit explains the restart.
+        return if (known == null || (now.isEmpty() && !shows)) ownRestart else now == known
+    }
+
+    private fun around() = solid(host.before(AROUND) + host.after(AROUND))
+    /** Web editors change the kind of a space. */
+    private fun solid(text: String) = text.filterNot(Char::isWhitespace)
 
     // MARK: Phrases
 
     override fun begin() {
         closeNote()
         field = host.field
+        doubtful = false
+        shows = false
+        known = null
+        if (!host.editPending) checkField()
         restore = null
         restored = false
         outcome = VoiceOutcome(host.privateField)
@@ -114,14 +184,17 @@ class VoiceTyping(
     }
 
     override fun insert(transcript: String): VoiceEditor.Result {
-        if (!host.connected || host.field != field) return VoiceEditor.Result.NoField
+        if (!host.writable || host.field != field || !sure()) return VoiceEditor.Result.NoField
         val result = host.convert(transcript, host.before(VoiceText.CONTEXT), host.after(VoiceText.CONTEXT), mode,
             VoiceText.flags(host.loanwords, host.digits, host.nepaliDigits))
         // Without an answer the words are written as they were heard, so that nothing said is lost.
         val text = result?.firstOrNull() ?: transcript.trim()
         if (text.isEmpty()) return VoiceEditor.Result.Nothing
         outcome.inserting(text, host.before(outcome.reach), host.after(outcome.reach))
+        known = solid((host.before(AROUND) + text).takeLast(AROUND) + host.after(AROUND))
+        doubtful = false
         host.replace(0, text)
+        if (!shows) shows = host.before(text.length) == text
         restore = result?.getOrNull(1)?.let { Restore(field, text, it) }
         return VoiceEditor.Result.Inserted(text)
     }
@@ -155,7 +228,7 @@ class VoiceTyping(
 
     override fun finished(summary: VoiceSummary) {
         ended = summary
-        if (summary.phrases > 0 && host.connected && host.field == field) readField()
+        if (summary.phrases > 0 && host.writable && host.field == field) readField()
     }
 
     private fun closeNote() {
@@ -187,6 +260,7 @@ class VoiceTyping(
     override fun changed(state: VoiceState) {
         val before = shown
         shown = state
+        if (!controller.active) known = null
         if (state != before && (state == VoiceState.Listening || before == VoiceState.Listening)) host.tick()
         host.show(state)
         // Nothing is said while the microphone is on: it would be heard.
@@ -197,6 +271,10 @@ class VoiceTyping(
 
     private companion object {
         const val TICK = 200L
+        /** No field has this number. */
+        const val GONE = -1
+        /** How much text on each side of the caret tells one field from another. */
+        const val AROUND = 1_000
         /** What becomes of the text is followed this long after the microphone turned off. */
         const val WINDOW = 60_000L
     }

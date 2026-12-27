@@ -493,7 +493,7 @@ every transition is a JVM test.
 | Listening, Getting ready, Writing | keyboard hidden, field or app changed, screen off, service destroyed | Idle; current session discarded |
 | Writing | result ok / limit not marked last | insert, stay Writing |
 | Writing | last result ok / limit, engine output non-empty | insert, Idle (restore offered if candidate 0) |
-| Writing | last result no speech or empty, or engine returns nothing | Idle if a phrase was inserted earlier, else Problem ("Didn't hear anything") |
+| Writing | last result no speech, or engine output empty | Idle if a phrase was inserted earlier, else Problem ("Didn't hear anything") |
 | any | result error, voice process died or could not be bound, 60 s without a result | Problem ("Couldn't write that. Try again."), earlier phrases stay |
 | any | voice process reports unsupported or a load error | Problem ("Voice typing isn't available right now"), mic key hidden until the keyboard process restarts |
 | Problem | Close, or 4 s with no screen reader | Idle |
@@ -506,6 +506,19 @@ Sessions carry the service's `inputGeneration`; a result whose generation is not
 current one is dropped, the same guard compositions use today. Rotation ends the input
 view and therefore cancels; restoring a live session across a configuration change is
 not worth the risk of inserting into the wrong place.
+
+`inputGeneration` does not change when an app restarts the input, and browsers report a move
+between two fields of a page as a restart. Ending on every restart would lose words in apps
+that restart after each commit. So a restart ends the dictation when the field's
+description (package, id, name, input type, private options, hint) differs from the one at
+the tap, or when the text around the caret (up to 1,000 characters each side, spaces
+ignored, in memory only while the dictation runs) is not what the dictation left there.
+Within the 400 ms after an own edit the app may not show the edit yet, so the text is
+compared at the next tick, or at the next phrase if that is sooner. With no text to compare
+(an empty field, or an app that shows none) only a restart inside those 400 ms is accepted.
+Two limits remain: two fields with the same description and the same text cannot be told
+apart, and a message sent from the app while the microphone is on ends the dictation if the
+app restarts the emptied field. A literal field is refused again at the insertion.
 
 The 8 s no-speech wait is the parent's number; this change counts it per session in
 audio the voice library has been fed (the parent's `audio_ms`), not wall time, so a slow
@@ -548,7 +561,9 @@ typing mode (0 or 2; the key does not exist in English mode) and the flags built
 the two switches (1 for "English words in English", 2 for "Numbers as digits") plus 4
 when the service's existing `nepaliDigits(session.language)` is true (the saved "Nepali
 digits" choice or the mode's default, and only ever in `ने` mode), then
-`beginBatchEdit` / `commitText(output, 1)` / `endBatchEdit`.
+`beginBatchEdit` / `commitText(output, 1)` / `endBatchEdit`. If the engine gives no result at
+all for a transcript that is not blank, the transcript itself is written and no restore is
+offered, so nothing said is lost (`openspec/specs/voice-text/spec.md`).
 With a selection, `commitText` replaces it. Always re-reading the text around the caret
 at this moment meets the parent's stale-result rule without tracking what changed.
 
@@ -749,7 +764,9 @@ On Android "extra memory" is the voice process's total, since the keyboard proce
   the microphone turns off and again on each selection update and each of its own edits
   inside the window, and works the outcome out from the last reading it got. A tap on
   the restore chip swaps the run for the transcript and is not counted as a removal. If
-  the run was not wholly inside the last reading, or the field asks for no personalised learning, the outcome
+  the run was not wholly inside the last reading (typing after it pushes the text before it out
+of the reading, so a part of that text of at least 8 characters, counting the run itself when it is
+unchanged, is enough to find the place), or the field asks for no personalised learning, the outcome
   is `unknown`. `none` wins over `unknown`: when nothing was inserted there is nothing to read. `edited_share` is the share of inserted characters missing from the run
   in the last reading. A host undo cannot be told from a deletion on Android, so
   `undone` is never reported; it shows up as `deleted`.

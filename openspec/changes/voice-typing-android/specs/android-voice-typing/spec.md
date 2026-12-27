@@ -630,6 +630,23 @@ the current session SHALL be cancelled: capture stops, its audio and any text ar
 discarded, and nothing more is inserted. Phrases already inserted SHALL stay. Text SHALL
 never be inserted into a field other than the one the dictation started in.
 
+An app can report a move to another field as a restart of the same input, as browsers do
+between two fields of a page. After a restart the dictation SHALL go on only when the
+app describes the field as it did at the start and the text around the caret is what the
+dictation left there. When there is no text to compare, it SHALL go on only when the
+restart came right after the keyboard's own edit. Otherwise it SHALL end as for a field
+change.
+
+#### Scenario: Another field of the same web page
+
+- **WHEN** focus moves from a text field to a password field, or to a text field with other text, on one web page while the panel shows Listening, and the app reports a restart
+- **THEN** the microphone turns off and neither field receives the phrase in progress
+
+#### Scenario: App restarts the input after every edit
+
+- **WHEN** an app restarts the input each time a phrase is inserted and the text is unchanged
+- **THEN** the dictation goes on and every phrase is inserted
+
 #### Scenario: Keyboard hidden while listening
 
 - **WHEN** the user presses Back or switches apps while the panel shows Listening
@@ -655,12 +672,14 @@ selection if there is one. The flags SHALL be 1 when "English words in English" 
 plus 2 when "Numbers as digits" is on, plus 4 when the keyboard's "Nepali digits"
 setting is in effect for the current typing mode, which can only be in `ने` mode.
 Nothing SHALL be written to the field, as text or
-as composing text, before that edit. When the finish status is no speech, or the engine
-returns no result, nothing SHALL be inserted for that phrase. After a result with status
+as composing text, before that edit. When the finish status is no speech, or the engine's
+output is empty, nothing SHALL be inserted for that phrase. When the engine returns no
+result for a transcript that is not blank, the keyboard SHALL insert the transcript itself,
+without the spaces around it, and SHALL offer no restore for it. After a result with status
 no speech or limit the dictation SHALL end as "Continuous dictation" says. When the
 finish status is error, the dictation SHALL end with the problem "Couldn't write that.
 Try again.". When
-the field has no input connection at that moment, the result SHALL be discarded and the
+the field has no input connection or is a literal field at that moment, the result SHALL be discarded and the
 dictation ended. The keyboard SHALL NOT change the text itself. Voice text SHALL NOT be
 written to saved spellings, pending spellings or any other learning store, in any field.
 
@@ -693,6 +712,11 @@ written to saved spellings, pending spellings or any other learning store, in an
 
 - **WHEN** a session's finish status is no speech after Done
 - **THEN** nothing is inserted for it
+
+#### Scenario: Nothing said is lost
+
+- **WHEN** the engine returns no result for the transcript "घर"
+- **THEN** "घर" is inserted and no restore is offered
 
 #### Scenario: Nothing is learned
 

@@ -24,7 +24,8 @@ class VoiceTypingTest {
         var selected = ""
         var readable = true
         override var field = 1
-        override var connected = true
+        override var identity: Any? = "message"
+        override var writable = true
         override fun before(count: Int) = if (readable) left.takeLast(count) else ""
         override fun after(count: Int) = if (readable) right.take(count) else ""
         override fun hasSelection() = selected.isNotEmpty()
@@ -51,7 +52,8 @@ class VoiceTypingTest {
             return if (silent) null else listOfNotNull(transcript.ifEmpty { "" }, original).toTypedArray()
         }
         val order = ArrayList<String>()
-        override fun show(state: VoiceState) { if (order.lastOrNull() != state.toString()) order += state.toString() }
+        var onShow = {}
+        override fun show(state: VoiceState) { onShow(); if (order.lastOrNull() != state.toString()) order += state.toString() }
         val spoken = ArrayList<String>()
         override fun say(text: String) { spoken += text }
         var ticks = 0
@@ -132,6 +134,115 @@ class VoiceTypingTest {
         voice.result("एक")
         assertTrue(host.edits.isEmpty())
         assertEquals("field_change", note()["ended_by"])
+    }
+
+    // MARK: The input restarts
+
+    @Test fun aRestartWithOtherFactsEndsTheDictation() {
+        host.left = "अघि "
+        tap()
+        voice.listen()
+        voice.result("एक ")
+        host.identity = "password"
+        host.left = "अर्को"
+        typing.restarted()
+        assertFalse(voice.on)
+        voice.result("दुई ")
+        assertEquals(listOf("एक "), host.edits)
+        val note = note()
+        assertEquals("field_change", note["ended_by"])
+        assertEquals("the other field is not read for it", "unknown", note["outcome"])
+    }
+
+    @Test fun aFieldThatIsNotForVoiceGetsNothing() {
+        tap()
+        voice.listen()
+        host.writable = false
+        voice.result("एक")
+        assertTrue(host.edits.isEmpty())
+        assertEquals(VoiceState.Idle, typing.controller.state)
+    }
+
+    @Test fun aRestartInAFieldWithOtherTextEndsTheDictation() {
+        for ((here, there) in listOf("अघि " to "", "अघि " to "अर्को", "" to "अर्को", "" to "")) {
+            host.left = here
+            tap()
+            voice.listen()
+            host.left = there
+            typing.restarted()
+            assertFalse("$here to $there", voice.on)
+            assertEquals(VoiceState.Idle, typing.controller.state)
+        }
+    }
+
+    @Test fun anAppThatRestartsAfterEveryEditLosesNothing() {
+        for (readable in listOf(true, false)) {
+            host.readable = readable
+            host.left = "अघि "
+            host.right = " पछि"
+            tap()
+            voice.listen()
+            for (text in listOf("एक ", "दुई ")) {
+                voice.result(text)
+                host.editPending = true
+                typing.restarted()
+                host.editPending = false
+                typing.tick()
+            }
+            voice.result("तीन", last = true)
+            assertEquals("अघि एक दुई तीन", host.left)
+        }
+    }
+
+    @Test fun aRestartWithTheSameTextGoesOn() {
+        host.left = "अघि "
+        tap()
+        voice.listen()
+        host.right = host.left
+        host.left = ""
+        typing.restarted()
+        voice.result("एक ", last = true)
+        assertEquals("the caret moved in the field", "एक ", host.left)
+    }
+
+    @Test fun anotherFieldRightAfterAPhraseIsFoundOut() {
+        for (phraseComesFirst in listOf(true, false)) {
+            host.left = ""
+            host.edits.clear()
+            tap()
+            voice.listen()
+            voice.result("एक ")
+            host.left = ""
+            host.editPending = true
+            typing.restarted()
+            assertTrue("not known yet", voice.on)
+            if (!phraseComesFirst) { host.editPending = false; typing.tick() }
+            else voice.result("दुई ")
+            assertFalse(voice.on)
+            host.editPending = false
+            assertEquals(listOf("एक "), host.edits)
+        }
+    }
+
+    // MARK: The clock
+
+    @Test fun levelsDoNotPutOffTheTimeCap() {
+        var due: Long? = null
+        val timer = VoiceTimer(voice.clock, { due = voice.now + it }, { due = null })
+        host.onShow = { timer.want(typing.nextTick) }
+        tap()
+        voice.listen()
+        while (voice.now < VoiceController.TIME_CAP + 2_000) {
+            voice.now += 100
+            if (due.let { it != null && it <= voice.now }) { due = null; timer.ran(); typing.tick(); timer.want(typing.nextTick) }
+            if (voice.on) voice.mic.level(0.5f)
+        }
+        assertEquals(VoiceState.Writing, typing.controller.state)
+        timer.want(null)
+        assertEquals(null, due)
+        timer.want(60_000)
+        timer.want(200)
+        assertEquals("an earlier one replaces it", voice.now + 200, due)
     }
 
     @Test fun onlyTheLastPhraseIsTakenBackAndOnlyThere() {

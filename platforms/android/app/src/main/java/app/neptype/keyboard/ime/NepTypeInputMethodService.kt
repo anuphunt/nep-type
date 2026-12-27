@@ -455,6 +455,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         literalField = requiresLiteralInput(type) || romanPad
         emojiAllowed = allowsEmoji(type, romanPad = romanPad)
         updateKeypadForInput(type, restarting)
+        // A browser calls the move between two fields of a page a restart too.
+        if (restarting) voiceTyping?.let { it.restarted(); scheduleVoice(it) }
         if (!restarting) {
             swiped = null
             forgetComposition()
@@ -1105,7 +1107,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Made at the first tap on the microphone, so a keyboard that only types holds nothing of it. */
     private var voiceTyping: VoiceTyping? = null
     private var voiceEngine: SharedEngine? = null
-    private val voiceTick = Runnable { voiceTyping?.let { it.tick(); scheduleVoice(it) } }
+    private val voiceTick = Runnable { voiceTimer.ran(); voiceTyping?.let { it.tick(); scheduleVoice(it) } }
+    private val voiceTimer: VoiceTimer = VoiceTimer(SystemClock::elapsedRealtime, { handler.postDelayed(voiceTick, it) }, { handler.removeCallbacks(voiceTick) })
 
     /** Why there is no microphone key now, or null when there is one. */
     private val voiceUnavailable: VoiceAvailability.Reason? get() {
@@ -1148,7 +1151,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private val voiceHost = object : VoiceTyping.Host {
         override val field get() = inputGeneration
-        override val connected get() = ic != null
+        override val identity get() = editorInfo?.let {
+            listOf(it.packageName, it.fieldId, it.fieldName, it.inputType, it.privateImeOptions, it.hintText?.toString())
+        }
+        override val writable get() = ic != null && !literalField && !VoiceAvailability.hostOptsOut(editorInfo?.privateImeOptions)
         // Another app's text can have changed at any moment, so each phrase reads it again.
         override fun before(count: Int): String { hostSnapshot = null; return this@NepTypeInputMethodService.before(count) }
         override fun after(count: Int): String { hostSnapshot = null; return this@NepTypeInputMethodService.after(count) }
@@ -1231,10 +1237,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         uncoverBar()
     }
 
-    private fun scheduleVoice(voice: VoiceTyping) {
-        handler.removeCallbacks(voiceTick)
-        voice.nextTick?.let { handler.postDelayed(voiceTick, it) }
-    }
+    private fun scheduleVoice(voice: VoiceTyping) = voiceTimer.want(voice.nextTick)
 
     /** Ends a dictation when its field, the keyboard or the screen goes away. */
     private fun leaveVoice() {

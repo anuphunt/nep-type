@@ -25,6 +25,25 @@ class VoiceOutcomeTest {
         assertEquals("edited" to 1, after("a b", "", " ", "a  "))
     }
 
+    @Test fun typingAfterwardsMovesTheReadingAlong() {
+        val left = ('a'..'z').joinToString("") { "$it$it$it " }
+        fun after(left: String, run: String, now: String, right: String = ""): Pair<String, Int?> {
+            val outcome = VoiceOutcome(false)
+            outcome.inserting(run, left, right)
+            outcome.read(now.takeLast(outcome.reach), right.take(outcome.reach))
+            return outcome.outcome()
+        }
+        assertEquals("kept" to 0, after(left, "एक दुई", left + "एक दुई।"))
+        assertEquals("kept" to 0, after(left, "एक दुई", left + "एक दुई।", left))
+        assertEquals("kept" to 0, after(left, "एक दुई", left + "एक दुई" + "x".repeat(60)))
+        assertEquals("edited" to 1, after(left, "एक दुई", left + "एकदुई" + "x".repeat(20)))
+        assertEquals("deleted" to 6, after(left, "एक दुई", left + "x".repeat(20)))
+        assertEquals("not wholly in the reading", "unknown" to null, after(left, "एक दुई", left + "एक दुई" + "x".repeat(65)))
+        assertEquals("nothing before it", "unknown" to null, after("", "एक दुई", "एक दुई" + "x".repeat(65)))
+        assertEquals("a short one found by chance", "unknown" to null, after("$left ", "छ", left + " छ" + "x".repeat(70) + " छ" + "x".repeat(63)))
+        assertEquals("a text that repeats", "kept" to 0, after("घर ".repeat(40), "घर ", "घर ".repeat(41) + "x"))
+    }
+
     @Test fun nothingInserted() = assertEquals("none" to null, VoiceOutcome(false).outcome())
 
     @Test fun aRewrittenTextIsCountedQuickly() {

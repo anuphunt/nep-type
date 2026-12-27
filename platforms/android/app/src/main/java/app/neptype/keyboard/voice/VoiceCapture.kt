@@ -88,6 +88,7 @@ class MicCapture(context: Context) : VoiceCapture {
         @SuppressLint("MissingPermission") // Checked at the tap. Without it the recorder does not start.
         override fun run() {
             var recorder: AudioRecord? = null
+            var watcher: AudioManager.AudioRecordingCallback? = null
             try {
                 recorder = try {
                     AudioRecord(SOURCE, RATE, CHANNEL, ENCODING,
@@ -101,10 +102,12 @@ class MicCapture(context: Context) : VoiceCapture {
                     tell { it.ended(if (taken) VoiceCapture.End.BUSY else VoiceCapture.End.FAILED) }
                     return
                 }
-                watch(recorder)
+                watcher = watch(recorder)
                 tell { it.recording() }
                 read(recorder)
             } finally {
+                // Android keeps a thread and this object for a callback that is not taken back.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) watcher?.let { recorder?.unregisterAudioRecordingCallback(it) }
                 runCatching { recorder?.stop() }
                 recorder?.release()
                 audio.finish()
@@ -122,13 +125,15 @@ class MicCapture(context: Context) : VoiceCapture {
             }
         }
 
-        private fun watch(recorder: AudioRecord) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-            recorder.registerAudioRecordingCallback(main::post, object : AudioManager.AudioRecordingCallback() {
+        private fun watch(recorder: AudioRecord): AudioManager.AudioRecordingCallback? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+            val watcher = object : AudioManager.AudioRecordingCallback() {
                 override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
                     if (run === this@Run && configs.any { it.isClientSilenced }) events.ended(VoiceCapture.End.SILENCED)
                 }
-            })
+            }
+            recorder.registerAudioRecordingCallback(main::post, watcher)
+            return watcher
         }
     }
 
