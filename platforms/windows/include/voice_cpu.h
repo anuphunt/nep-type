@@ -1,7 +1,7 @@
 #pragma once
 // Whether this PC can run voice typing. The speech runtime chooses its AVX-512 code by asking
-// the processor, but takes FMA and half floats for granted wherever it finds AVX2, and nobody has tried it on a
-// processor without AVX2. So voice typing needs both.
+// the processor, but takes FMA and half floats for granted wherever it finds AVX2, and nobody has
+// tried it on a processor without AVX2. So voice typing needs both.
 #ifdef _MSC_VER
 #include <intrin.h>
 #endif

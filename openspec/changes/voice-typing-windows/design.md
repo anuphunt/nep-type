@@ -836,7 +836,7 @@ without it:
   the update feed.
 
 The programs are the same in both: text service, pad and menus show voice typing only when
-`payload.ini` holds `VoiceSHA256`. Only the setup helper differs, because it is bound to the
+the four voice files are in the keyboard's folder. Only the setup helper differs, because it is bound to the
 payload, so a build with voice files makes two (`NepTypeKeyboardSetup.exe` and
 `NepTypeKeyboardSetupVoice.exe`, packaged under the first name). Making voice typing public
 later is a deliberate edit of `package.ps1` and the signing script, not a forgotten switch.
@@ -1176,7 +1176,7 @@ This changes one detail of the earlier draft: a press while voice typing is off 
 ask again, and now the key goes to the app, as the core asks.
 
 The text service reads the value at each press and keeps no copy, so open apps follow a
-change at once. The helper watches the key (`RegNotifyChangeKeyValue`) while a dictation or
+change at once. The helper reads the value five times a second while a dictation or
 practice runs and ends it as Cancel when the value becomes 0. The pad's switch thus needs
 no message to the helper.
 

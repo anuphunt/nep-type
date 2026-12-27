@@ -26,12 +26,13 @@ HWND shown(const wchar_t* type) { const HWND window=FindWindowW(type,nullptr); r
 HWND indicator() { return shown(L"NepTypeVoiceIndicator"); }
 bool helperRuns() { return WaitNamedPipeW(voice::pipe_name(*voice::own_identity()).c_str(),1) || GetLastError()==ERROR_SEM_TIMEOUT; }
 
-// Closes every message box of this program, as Esc does.
+std::atomic<DWORD> installedPad{0};
+// Closes every message box of this program, or of the installed pad, without agreeing to anything.
 struct Answers {
     std::atomic<bool> stop{false}; std::atomic<int> count{0}; std::thread thread;
     Answers() : thread([this]{ while(!stop) { Sleep(40); EnumWindows([](HWND window,LPARAM data)->BOOL {
         DWORD process=0; GetWindowThreadProcessId(window,&process); wchar_t type[32]{}; GetClassNameW(window,type,32);
-        if(process==GetCurrentProcessId() && IsWindowVisible(window) && !wcscmp(type,L"#32770")) { ++*reinterpret_cast<std::atomic<int>*>(data); SendMessageW(window,WM_COMMAND,IDCANCEL,0); }
+        if((process==GetCurrentProcessId() || process==installedPad) && IsWindowVisible(window) && !wcscmp(type,L"#32770")) { ++*reinterpret_cast<std::atomic<int>*>(data); SendMessageW(window,WM_COMMAND,GetDlgItem(window,IDNO)?IDNO:IDCANCEL,0); }
         return TRUE; },reinterpret_cast<LPARAM>(&count)); } }) {}
     ~Answers() { stop=true; thread.join(); }
 };
@@ -203,12 +204,33 @@ int app(const fs::path& folder, const fs::path& shots) {
     std::cout<<"PASS: the practice screen in the pad"<<std::endl;
     return 0;
 }
+// The installed pad as an ordinary program, on a machine with no microphone.
+int installed(const fs::path& program, const fs::path& shots, bool withVoice) {
+    const auto state=self().parent_path()/L"installed-pad-state"; fs::remove_all(state); fs::create_directories(state);
+    SetEnvironmentVariableW(L"LOCALAPPDATA",state.c_str());
+    Answers answers; const auto pad=neptype::test::start_as(L"S-1-16-8192",inQuotes(program)); installedPad=pad.process.dwProcessId;
+    HWND main=nullptr,screen=nullptr; const auto read=[&](int id){ wchar_t text[600]{}; DWORD_PTR size=0; SendMessageTimeoutW(GetDlgItem(screen,id),WM_GETTEXT,600,reinterpret_cast<LPARAM>(text),SMTO_ABORTIFHUNG,1000,&size); return std::wstring(text); };
+    CHECK(until([&]{return answers.count>0;},30000)); main=shown(L"NepTypePrototypeWindow"); CHECK(main);
+    const bool appeared=until([&]{return (screen=shown(L"NepTypePracticeWindow"))!=nullptr;},withVoice?8000:3000); CHECK(appeared==withVoice);
+    if(withVoice) {
+        CHECK(read(PracticeWindow::title)==voice::text::title && read(PracticeWindow::caption)==voice::text::start);
+        SetForegroundWindow(screen); CHECK(until([&]{return GetForegroundWindow()==screen;},3000));
+        PostMessageW(GetDlgItem(screen,PracticeWindow::microphone),BM_CLICK,0,0);
+        const bool answered=until([&]{return read(PracticeWindow::title)==voice::text::no_mic_title;},20000);
+        std::wcout<<L"The practice screen says ["<<read(PracticeWindow::title)<<L"]"<<std::endl; picture(shots,L"practice-no-microphone",screen); CHECK(answered);
+        PostMessageW(screen,WM_COMMAND,PracticeWindow::leave,0); CHECK(until([&]{return !IsWindow(screen);},5000));
+    }
+    PostMessageW(main,WM_CLOSE,0,0); CHECK(pad.wait(15000)==0);
+    std::error_code error; fs::remove_all(state,error);
+    std::cout<<"PASS: the installed pad"<<std::endl; return 0;
+}
 int run(int argc, wchar_t** argv) {
     SetConsoleOutputCP(CP_UTF8); SetProcessDPIAware();
     if(argc>2 && std::wstring(argv[1])==L"app") return app(argv[2],argc>3?argv[3]:L"");
     const auto actions=std::getenv("GITHUB_ACTIONS");
     if(!actions || std::strcmp(actions,"true")!=0) { std::cout<<"SKIPPED: changes this account's voice typing choices; only on GitHub's own machines"<<std::endl; return 77; }
     CHECK(argc>1);
+    if(argc>3 && (std::wstring(argv[1])==L"installed" || std::wstring(argv[1])==L"ordinary")) return installed(argv[2],argv[3],std::wstring(argv[1])==L"installed");
     const auto folder=self().parent_path()/L"practice-keyboard"; fs::remove_all(folder); fs::create_directories(folder);
     fs::copy_file(argv[1],folder/voice::kHelperProgram);
     for(const auto* name:{L"neptype_voice.dll",L"libcactus.dll",L"voice-model.bin"}) { std::ofstream out(folder/name); out<<"not used by the test helper"; }

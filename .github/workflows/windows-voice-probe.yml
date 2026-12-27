@@ -45,9 +45,9 @@ jobs:
         shell: pwsh
         run: |
           cmake -S platforms/windows -B build/windows-x86 -A Win32 -DNEPTYPE_KEYBOARD_ONLY=ON "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/e32"; if ($LASTEXITCODE) { exit 1 }
-          cmake --build build/windows-x86 --config Release -- /m /v:m /nologo; if ($LASTEXITCODE) { exit 1 }
+          cmake --build build/windows-x86 --config Release -- /m /v:m /nologo; $bad = $LASTEXITCODE
           cmake -S platforms/windows -B build/windows -A x64 "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/e64" "-DNEPTYPE_X86_KEYBOARD_DIR=$pwd/build/windows-x86/Release" "-DNEPTYPE_VOICE_DIR=$pwd/build/voice-windows"; if ($LASTEXITCODE) { exit 1 }
-          cmake --build build/windows --config Release -- /m /v:m /nologo; if ($LASTEXITCODE) { exit 1 }
+          cmake --build build/windows --config Release -- /m /v:m /nologo; if ($LASTEXITCODE -or $bad) { exit 1 }
       - name: All tests of the build
         shell: pwsh
         run: ctest --test-dir build/windows -C Release --output-on-failure -E 'Voice|Practice'; if ($LASTEXITCODE) { exit 1 }

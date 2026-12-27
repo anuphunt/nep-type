@@ -8,7 +8,10 @@ on:
       - 'platforms/windows/**'
       - 'engine/**'
       - 'shared/**'
+      - 'voice/**'
+      - 'evaluation/voice/**'
       - 'scripts/engine-data.py'
+      - 'scripts/*voice*'
   # Pull requests that touch Windows or installer files run this through the
   # CI workflow (shared-engine.yml).
   workflow_call:
@@ -23,7 +26,7 @@ jobs:
   package:
     runs-on: windows-2022
     # Two more engine builds (shipped 64-bit and 32-bit) and the 32-bit keyboard.
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -31,7 +34,9 @@ jobs:
           python-version: '3.12'
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: engine
+          workspaces: |
+            engine
+            voice
       - run: python scripts/fetch-runtime-dictionary.py
       - run: python scripts/engine-data.py check
       - run: cargo test --locked --profile ci-test --manifest-path engine/Cargo.toml
@@ -79,18 +84,62 @@ jobs:
           ./build/windows-x86/Release/NepTypeNativeTsfTests.exe "$pwd/build/windows-x86/Release/NepTypeTsf32.dll"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Remove-Item build/windows-x86/Release/neptype.pack
+      # At hand for every build, so that packaging proves it leaves them out unless asked.
+      - name: Build the voice typing library with its pinned speech engine and model
+        shell: pwsh
+        run: |
+          cargo build --locked --release --lib --manifest-path voice/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/fetch-voice-runtime.py --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python evaluation/voice/clips.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory build/voice-windows -Force | Out-Null
+          Copy-Item voice/target/x86_64-pc-windows-msvc/release/neptype_voice.dll, build/voice-runtime/voice-model.bin, build/voice-runtime/x86_64-pc-windows-msvc/libcactus.dll build/voice-windows
+          # One public recording and its words, for the tests that need speech.
+          $id = '10159955177531491607'
+          Copy-Item (Get-ChildItem evaluation/voice/audio -Recurse -Filter "$id.wav").FullName build/voice-clip.wav
+          python -c "import json,re,sys; c=next(c for c in json.load(open('evaluation/voice/manifest.json',encoding='utf-8'))['fleurs']['clips'] if c['id']==sys.argv[1]); open('build/voice-clip.txt','w',encoding='utf-8').write(re.sub('[।,]','',c['reference']))" $id
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build pad (with in-app updates), system keyboard, native setup helper and test fixtures
         shell: pwsh
         run: |
           New-Item -ItemType Directory build/rust-windows -Force | Out-Null
           Copy-Item engine/target/shipped/x86_64-pc-windows-msvc/release/neptype_engine.dll build/rust-windows/NepTypeEngine.dll
           Copy-Item engine/data/neptype.pack build/rust-windows/neptype.pack
-          cmake -S platforms/windows -B build/windows -A x64 "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/rust-windows" "-DNEPTYPE_X86_KEYBOARD_DIR=$pwd/build/windows-x86/Release" -DNEPTYPE_ENABLE_UPDATES=ON "-DNEPTYPE_WINSPARKLE_DLL=$pwd/build/winsparkle/WinSparkle.dll"
+          cmake -S platforms/windows -B build/windows -A x64 "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/rust-windows" "-DNEPTYPE_X86_KEYBOARD_DIR=$pwd/build/windows-x86/Release" -DNEPTYPE_ENABLE_UPDATES=ON "-DNEPTYPE_WINSPARKLE_DLL=$pwd/build/winsparkle/WinSparkle.dll" "-DNEPTYPE_VOICE_DIR=$pwd/build/voice-windows"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build/windows --config Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ctest --test-dir build/windows -C Release --output-on-failure
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Speech becomes text in 64-bit and 32-bit apps
+        shell: pwsh
+        run: |
+          $helper = 'build/windows/Release/voice-helper/NepTypeVoice.exe'
+          ./build/windows/Release/NepTypeVoiceLibraryTests.exe "$pwd/build/voice-windows" build/voice-clip.wav build/voice-clip.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item engine/data/neptype.pack build/windows-x86/Release
+          ./build/windows-x86/Release/NepTypeVoiceTsfTests.exe build/windows-x86/Release/NepTypeTsf32.dll $helper
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./build/windows/Release/NepTypeVoiceTsfTests.exe build/windows/Release/NepTypeTsf.dll $helper --clip build/voice-clip.wav build/voice-clip.txt build/voice-windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./build/windows-x86/Release/NepTypeVoiceTsfTests.exe build/windows-x86/Release/NepTypeTsf32.dll $helper --clip build/voice-clip.wav build/voice-clip.txt build/voice-windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item build/windows-x86/Release/neptype.pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-voice-build
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            build/windows/CMakeCache.txt
+            build/windows/Release/
+            build/windows-x86/Release/
+            build/voice-clip.*
+            !build/**/*.lib
+            !build/**/*.exp
       - name: Package unsigned keyboard preview and older upgrade fixture
         shell: pwsh
         run: |
@@ -105,4 +154,43 @@ jobs:
         with:
           name: neptype-windows-x64
           path: build/windows-installer/
+          if-no-files-found: error
+  # The installer for people who test voice typing. It is an artifact of its own and never a release.
+  voice:
+    needs: package
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-voice-build
+          path: build
+      - uses: actions/download-artifact@v4
+        with:
+          name: neptype-windows-x64
+          path: build/windows-installer
+      - run: python scripts/fetch-voice-runtime.py --target x86_64-pc-windows-msvc
+      - name: Package it, and an older version to upgrade from
+        shell: pwsh
+        run: |
+          $output = "$pwd/build/windows-voice-installer"
+          $made = @(
+            @{ OutputDirectory = $output }
+            @{ OutputDirectory = "$output/upgrade-fixture"; Version = '0.1.8-preview.0'; TestFixture = $true }
+          ) | ForEach-Object -Parallel { $options = $_; Set-Location $using:pwd; ./platforms/windows/installer/package.ps1 -WithVoice @options | Out-Host } -ThrottleLimit 2 -AsJob
+          $made | Receive-Job -Wait -ErrorAction Stop
+      - name: Install, upgrade, practise, replace and remove it
+        shell: pwsh
+        run: ./platforms/windows/installer/verify-voice.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neptype-windows-x64-voice-test
+          path: |
+            build/windows-voice-installer/
+            !build/windows-voice-installer/upgrade-fixture/
           if-no-files-found: error

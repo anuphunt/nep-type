@@ -3,6 +3,7 @@
 // the keyboard.
 #include "windows_support.h"
 #include <textstor.h>
+#include <inputscope.h>
 #include <algorithm>
 #include <cwchar>
 #include <iostream>
