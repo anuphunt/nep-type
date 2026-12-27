@@ -212,7 +212,7 @@ the order of the spec's list. The service gathers the facts:
 | Fact | Source |
 | --- | --- |
 | setting | device-protected preference `voice_typing`, default true |
-| turned on in this build | the build constant `VOICE_TYPING_ENABLED` (reason 2) |
+| turned on in this build | the build constant `VOICE_TYPING_ENABLED` (reason 2): true in debug builds, and in a release only when it is built with `-PneptypeVoice` |
 | real library for this ABI | a build constant generated from the ABIs the parent's manifest covers, checked against the running ABI |
 | model asset present | `assets.openFd("voice-model.bin")` succeeded once in this process |
 | microphone | `PackageManager.FEATURE_MICROPHONE` |
@@ -592,7 +592,7 @@ calls.
 
 - **Voice library.** A new `scripts/build-android-voice.py` (the counterpart of
   `build-android-engine.py`) builds the parent's `voice/` crate for each ABI into
-  `app/build/generated/shared-jni/<abi>/libneptype_voice.so`: real for the two arm ABIs,
+  `app/build/generated/voice-jni/<abi>/libneptype_voice.so`: real for the two arm ABIs,
   the stub for `x86_64`. CMake builds `libneptype_voice_jni.so` from a new
   `shared/cpp/neptype_voice_jni.cpp` and fails with a message naming the script when the
   library is missing, as it does for the engine today. NDK 28 aligns shared libraries
@@ -778,10 +778,10 @@ JVM unit tests (`gradle testDebugUnitTest`):
 | `BarStateTest` additions (it holds the `BarLayout` tests too) | mic flag for every content state, composing included; identical mic bounds in all of them; gear, arrow or empty space directly left of it; all other bounds equal to today's when the mic is off; the emoji left out at 320 and 360dp and kept at 411dp; paste chip shortening; no overlapping slots; hit-testing; TalkBack label; literal and covered bars |
 | `VoiceControllerTest` | every row of the state machine with a fake clock, capture, link and editor: permission paths, queued audio fed first, Done before ready, several phrases in one dictation, audio during a finish reaching the next session, 8 s wait with and without earlier phrases, microphone off after a limit result and after a no-speech result, the 5-minute cap, 60 s wait, cancel in each state keeping earlier phrases, stale generation dropped, process death, load failure hiding the key, focus refused and lost, low memory |
 | `VoiceControllerTest` (continued) | Done while a pause-ended phrase is finishing, with and without speech in between; a new dictation right after a silence end; a result with an old dictation number dropped |
-| `MicTapSettlesWordTest` | a composed word, a pending correction, an Auto-correct English owned word, a paged choice and a word the app has changed are finished before the controller sees the tap; no space added; also when the permission is missing |
-| `VoiceInsertTest` | mode numbers, flags 0 to 3 from the two switches plus value 4 (bit 2) from the Nepali digits setting in `ने` mode only, re-read of before/after, one batch edit per phrase, selection, empty result, restore for the last phrase only and only with a candidate, restore tap, no learning store touched |
+| `VoiceTypingTest`, order of a mic tap | a composed word, a pending correction, an Auto-correct English owned word, a paged choice and a word the app has changed are finished before the controller sees the tap; no space added; also when the permission is missing |
+| `VoiceTypingTest`, insertion | mode numbers, flags 0 to 3 from the two switches plus value 4 (bit 2) from the Nepali digits setting in `ने` mode only, re-read of before/after, one batch edit per phrase, selection, empty result, restore for the last phrase only and only with a candidate, restore tap, no learning store touched |
 | `VoiceDictationNotesTest` | one record per dictation, none when the microphone never turned on, `ended_by` for every row of the spec's table, every value accepted by the parent's schema check, bucket edges, 200-record cap, switch off deletes and stops, no text in a record, outcome none / kept / edited / deleted / unknown and `edited_share` buckets |
-| `BetaLabelTest` | the settings switch, permission explanation, mic key name, setup row and Help line carry "Beta", spelled as in `shared/voice/strings.json`; no Android source, resource or build file contains the model's name or hash (read from the parent's manifest at test time) |
+| `VoiceWordingTest` | the settings switch, permission explanation, mic key name, setup row and Help line carry "Beta", spelled as in `shared/voice/strings.json`; no Android source, resource or build file contains the model's name or hash (read from the parent's manifest at test time) |
 | `VoiceCaptureConfigTest` | sample rate, channel, encoding, source and chunk size constants |
 | `AnalyticsTest` additions | voice sources scanned; deny lists |
 | `ManifestTest` | permissions, optional microphone feature, service isolated and not exported, permission activity not exported and out of recents |
@@ -812,7 +812,7 @@ Device checks (by hand, recorded in the pull request). Three emulators, all
 | --- | --- | --- |
 | new, 720x1280 | 3 GB | voice typing itself: every check below unless it says otherwise |
 | `neptype_small_phone` (exists), 720x1280 | 1 GB | check 5: voice typing hidden; small screenshots of that state |
-| `neptype_pixel_7_pro` (exists), 1440x3120 | 1.5 GB | check 5: voice typing hidden. A copy with 3 GB gives the large-screen screenshots |
+| `neptype_pixel_7_pro` (exists), 1440x3120 | 1.5 GB set, but it reports 4 GB | voice typing offered, as it should be with that memory. A copy with 3 GB gives the large-screen screenshots |
 
 First confirm that the 3 GB emulator reports at least 2.5 GiB as `totalMem`; Android
 reports less than the configured size, and voice typing would otherwise be hidden there
@@ -828,7 +828,7 @@ too. Sound comes from the Mac's microphone or from fixture audio played into it.
    emulator's shell on the parent's recorded clips and compare its transcripts and word
    error rate with the macOS arm64 results. A rate more than 1.0 point away is explained
    before release. This checks function and accuracy, not speed.
-5. Low memory: on the 1 GB and 1.5 GB emulators there is no mic key and no voice switch,
+5. Low memory: on the emulator that reports less than 2.5 GiB (`neptype_small_phone`) there is no mic key and no voice switch,
    Help shows the "not available" line, and typing works. On the 3 GB one, ten sessions
    in a row; the voice process goes away after each idle minute.
 6. Budgets: not run on an emulator. Needs a real phone: model load time, time from Done
@@ -917,7 +917,7 @@ voice process gets a one-phrase mark, and the first result is always the last.
 **Place in the flow.** Today's guide is six pages: turn on, practice, modes, choices,
 report, privacy. The new stage `VOICE` goes between report and privacy, as page 6 of 7 in
 the approved design. Privacy stays last because it ends the guide and its words then
-cover what was just tried. `PAGES` becomes a value worked out when the guide opens. The
+cover what was just tried. `PAGES` becomes the class `Pages`, worked out when the guide opens. The
 guide decides that once, so the count cannot change under the person. The start at page 3
 for people who left early still works, and shows them the screen too.
 
@@ -1098,7 +1098,10 @@ Readings: the contract is met, in Android's own way.
 2. Add the voice process, JNI and packaging once the parent's library and fetch script
    exist, and in the same pull request make the Android CI job fetch the voice runtime
    and build the voice library before Gradle runs; run the device checks.
-3. Turn the mic key on by setting `VOICE_TYPING_ENABLED` to true. The constant also
+3. Turn the mic key on in debug builds, and in a release only when it is built with
+   `-PneptypeVoice`: voice typing may not be public before the accuracy mark is met, and
+   merging must not decide that. A release without the flag has no model, voice library or
+   microphone permission either. The constant also
    hides the settings switches, the practice screen, the Help card and the new privacy
    wording while it is false. Existing users see the key after the update; nothing asks for the
    microphone until they tap it.
