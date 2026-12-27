@@ -113,8 +113,8 @@ printf '#!/bin/bash\\necho signature\\n' > "$sparkle/sign_update"; chmod +x "$sp
         self.tool("swift", f'case "$*" in *--show-bin-path*) echo "{self.root}/plain";; esac')
         write(self.root / "plain/NepTypeInput", "input")
 
-    def test_a_release_leaves_voice_typing_out_unless_asked(self):
-        code, text, manifest = self.release()
+    def test_a_release_without_voice_typing(self):
+        code, text, manifest = self.release("0")
         self.assertEqual(code, 0, text)
         self.assertIn("left out of this build", text)
         self.assertIs(manifest["voiceTyping"], False)
@@ -122,9 +122,15 @@ printf '#!/bin/bash\\necho signature\\n' > "$sparkle/sign_update"; chmod +x "$sp
         self.assertEqual(self.log.read_text().count("build.sh NEPTYPE_VOICE=0"), 2)
         self.assertNotIn("--entitlements platforms", self.log.read_text())
 
-    def test_a_release_with_voice_typing_records_the_model(self):
+    def test_a_release_has_voice_typing_unless_turned_off(self):
+        for voice in (None, "", "1"):
+            with self.subTest(voice):
+                self.setUp()
+                self.release_with_voice_typing(voice)
+
+    def release_with_voice_typing(self, voice):
         self.fake_check("if '--release' in sys.argv: print('model@revision')")
-        code, text, manifest = self.release("1")
+        code, text, manifest = self.release(voice)
         self.assertEqual(code, 0, text)
         self.assertIs(manifest["voiceTyping"], True)
         self.assertEqual(manifest["voiceModel"], "model@revision")
@@ -137,7 +143,7 @@ printf '#!/bin/bash\\necho signature\\n' > "$sparkle/sign_update"; chmod +x "$sp
         for name, options in {"voice-model.bin": {"model": "x"}, "NSMicrophoneUsageDescription": {"keys": "<key>NSMicrophoneUsageDescription</key><string>x</string>"}}.items():
             with self.subTest(name):
                 self.setUp()
-                code, text, manifest = self.release(**options)
+                code, text, manifest = self.release("0", **options)
                 self.assertNotEqual(code, 0)
                 self.assertIn(name, text)
                 self.assertIsNone(manifest)
@@ -226,7 +232,8 @@ class BuiltApp(unittest.TestCase):
             "not the pinned model": lambda copy: (copy / inside / "Resources/voice-model.bin").write_bytes(b"other"),
             "0 copies of libcactus.dylib": lambda copy: (copy / inside / "Frameworks/libcactus.dylib").unlink(),
             "2 copies of libcactus.dylib": lambda copy: shutil.copy(copy / inside / "Frameworks/libcactus.dylib", copy / "Contents/Frameworks"),
-            "licence file MODEL-NOTICE": lambda copy: (copy / inside / "Resources/Licenses/MODEL-NOTICE").unlink(),
+            **{f"licence file {name}": lambda copy, name=name: (copy / inside / "Resources/Licenses" / name).unlink()
+               for name in ("RUNTIME-LICENSE", "MODEL-LICENSE", "MODEL-NOTICE")},
             "no microphone usage description": edit("-remove", "NSMicrophoneUsageDescription"),
             "names another app": edit("-replace", "NepTypeAppIdentifier", "-string", "org.example.other"),
             "the app itself asks for the microphone": edit("-insert", "NSMicrophoneUsageDescription", "-string", "x", app=True),

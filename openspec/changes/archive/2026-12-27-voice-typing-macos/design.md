@@ -529,21 +529,22 @@ The approved settings have a **Voice typing** entry with the Beta label, a switc
 - Switching it off during a dictation ends it the way Option-V does, so what was being said is still written.
 - The two voice settings of Decision 12 stay in the input menu.
 
-### 18. Voice typing is a build choice, and releases leave it out by default
+### 18. Voice typing is a build choice, and releases have it by default
 
-The core forbids a public release of voice typing before its pass mark is met (`openspec/specs/voice-quality`), and whether the runtime may be redistributed is not confirmed yet. Merging this change must not put voice typing into the next ordinary Mac release. So one value decides: `NEPTYPE_VOICE`, `1` for on and `0` for off.
+The maintainer decided that public Mac releases have voice typing, as Beta, and that they test each build before it is public. For the Mac the 70% mark is therefore a goal (`openspec/specs/voice-quality`); what a public Mac release needs instead is in that spec. A release can still leave voice typing out, for example if a fault is found late. So one value decides: `NEPTYPE_VOICE`, `1` for on and `0` for off.
 
-- **Defaults.** `Package.swift` reads only `1` as on, so plain SwiftPM commands leave it out. `scripts/build.sh` and `scripts/build-input-source.sh` turn it on when the value is unset (local builds and CI). `scripts/package-mac.sh` sets `0` when it is unset and passes the value on to them. The scripts stop on any other value, and `package-mac.sh` prints which form it builds.
+- **Defaults.** `Package.swift` reads only `1` as on, so plain SwiftPM commands leave it out. `scripts/build.sh`, `scripts/build-input-source.sh` (local builds and CI) and `scripts/package-mac.sh` (releases) turn it on when the value is unset; `package-mac.sh` passes the value on to the other two. The scripts stop on any other value, and `package-mac.sh` prints which form it builds.
 - **What is compiled.** The dictation logic, the practice messages and the on/off value are in a Swift target, `VoiceDictation`, with no C dependency. SwiftPM always builds and tests it on a Mac. Only with voice typing on do the two apps depend on it, get the Swift condition `NEPTYPE_VOICE`, and does `NepTypeInput` link the voice library. The adapter to the C library, the capture and the hook-up in both apps are inside `#if NEPTYPE_VOICE`. No stub library is needed.
 - **A build without it** has no model, runtime library, linked voice code, voice licence files, microphone entitlement or usage text, no voice keys in `Info.plist`, no menu line (not even a disabled one), no practice screen, no Typing Settings entry and no mention in the About text. Option-V types its usual character.
 - **Release checks** follow the value. On: the checks of Decision 9. Off: the script stops if the bundle holds any of the above files, keys or entitlements. `release.json` always records `voiceTyping`, as true or false.
-- **Turning it on in a release** is the maintainer's step (task 8.7): the core's pass mark, the redistribution check, the Developer ID checks (task 1.5 and group 7) and the approved release notes and policy text come first.
+- **Before a release is public** (task 8.7, the maintainer's step): their go-ahead after testing that exact signed build, the accuracy check no worse than the baseline with nothing written from silence or noise, the Developer ID checks (task 1.5 and group 7), and the approved release notes and policy text. The pinned runtime comes with its own Apache-2.0 licence, which the input method carries beside the model's licence and notice; the release script stops if one is missing.
 
 ## Risks / Trade-offs
 
 - [The permission prompt is attributed to the client app, or does not appear for an `LSUIElement` input method] → The prompt appeared on a throwaway ad hoc signed build (task 1.3); the name is manual check 7.2 and a Developer ID signature task 1.5. If it fails, stop and return to the spec.
 - [The voice library needs a macOS newer than 13.0] → Caught by the core's import check (Decision 9) and tried on macOS 13 in manual check 7.11. The minimum is then raised for voice typing only, after showing that the input method still starts on macOS 13 (Decision 9).
-- [Voice typing reaches the public before it may] → A release leaves it out unless `NEPTYPE_VOICE=1` is given, and script tests cover the default (Decision 18).
+- [An untested build with voice typing reaches the public] → Merging and building publish nothing. The maintainer tests the signed build first, a rebuild needs a new test (`openspec/specs/voice-quality`), and the website cannot list the release while the privacy section is hidden (Decision 15).
+- [English words are often wrong on the Mac] → It is labelled Beta, the words as heard are one key away, and the measured score is reported even below the goal.
 - [The hardened runtime treats the microphone or the dylib differently from an ad hoc build] → Ad hoc results are not counted for it; task 1.5 and the Developer ID checks of group 7 come before a release has voice typing on.
 - [Model load or transcription makes typing stutter] → All voice work is off the main thread and nothing loads until first use. A manual check types right after a dictation and during the first load.
 - [Memory: up to 100 MB stays in a process that lives all day once voice typing has been used] → Stated; measured on the reference Mac.
@@ -572,11 +573,11 @@ The core forbids a public release of voice typing before its pass mark is met (`
 
 ## Migration Plan
 
-- Merging changes no release: `package-mac.sh` leaves voice typing out until it is run with `NEPTYPE_VOICE=1` (Decision 18). It then ships in a normal Mac release, labelled Beta. Existing users get it through Sparkle; `InputMethodInstaller` refreshes the installed input method because its version changes.
+- Merging publishes nothing. The next release made with `package-mac.sh` has voice typing, labelled Beta, unless it is run with `NEPTYPE_VOICE=0` (Decision 18). Existing users get it through Sparkle; `InputMethodInstaller` refreshes the installed input method because its version changes.
 - Nothing is migrated. Three new preferences (the switch and the two voice settings) are read as on when absent.
 - An update does not open the practice screen by itself.
 - The first time a person presses Option-V in a Nepali mode they see the microphone prompt.
-- Rollback: make the next release without `NEPTYPE_VOICE=1`. Option-V then types `√` again and nothing in the app or the input menu mentions voice typing. A granted microphone permission stays in System Settings and is harmless.
+- Rollback: make the next release with `NEPTYPE_VOICE=0`. Option-V then types `√` again and nothing in the app or the input menu mentions voice typing. A granted microphone permission stays in System Settings and is harmless.
 
 ## Decided by the maintainer (2026-12-24)
 

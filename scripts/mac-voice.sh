@@ -29,6 +29,6 @@ neptype_voice_runs_intel() { arch -x86_64 /usr/bin/true 2>/dev/null; }
 neptype_voice_check_host() {
     [ "$NEPTYPE_VOICE" = 1 ] || return 0
     [ "$(neptype_voice_host_architecture)" = arm64 ] && neptype_voice_runs_intel && return 0
-    echo 'Mac releases with voice typing need an Apple silicon Mac with Rosetta installed.' >&2
+    echo 'Mac releases with voice typing need an Apple silicon Mac with Rosetta installed. NEPTYPE_VOICE=0 leaves it out.' >&2
     return 1
 }

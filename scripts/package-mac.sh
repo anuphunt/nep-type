@@ -1,9 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# A public release leaves voice typing out unless it is asked for (openspec, voice-quality).
+# A release has voice typing (Beta) unless NEPTYPE_VOICE=0. Test the signed build before it is
+# public (openspec, voice-quality).
 . scripts/mac-voice.sh
-neptype_voice_choose 0
+neptype_voice_choose 1
 neptype_voice_check_host
 
 : "${NEPTYPE_MAC_SIGNING_IDENTITY:?Set an existing Developer ID Application signing identity}"

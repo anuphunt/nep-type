@@ -14,19 +14,19 @@ In this spec:
 
 ## ADDED Requirements
 
-### Requirement: A Mac release has voice typing only when it is turned on for that release
+### Requirement: A Mac release has voice typing unless it is turned off for that release
 
-One build value, `NEPTYPE_VOICE`, SHALL decide whether a Mac build has voice typing: `1` for yes, `0` for no. `scripts/package-mac.sh` SHALL build without it when the value is unset. `scripts/build.sh`, for local builds and CI, SHALL build with it when the value is unset. Each script SHALL stop with a message on any other value. A build without voice typing MUST NOT contain the model, the runtime library, code of the voice library, the voice licence files, the microphone entitlement, a microphone usage description, a voice item or disabled voice line in the input menu, the voice settings, the practice screen, a voice typing entry in Typing Settings or a mention in the About text. In it Option-V SHALL reach the app as it did before this change, and typing SHALL be unchanged. The release script SHALL check the contents that fit the value and stop before notarization when they do not, and SHALL always record in the release manifest whether the build has voice typing, as true or false.
+One build value, `NEPTYPE_VOICE`, SHALL decide whether a Mac build has voice typing: `1` for yes, `0` for no. `scripts/package-mac.sh`, for releases, and `scripts/build.sh`, for local builds and CI, SHALL build with it when the value is unset. Each script SHALL stop with a message on any other value. A build without voice typing MUST NOT contain the model, the runtime library, code of the voice library, the voice licence files, the microphone entitlement, a microphone usage description, a voice item or disabled voice line in the input menu, the voice settings, the practice screen, a voice typing entry in Typing Settings or a mention in the About text. In it Option-V SHALL reach the app as it did before this change, and typing SHALL be unchanged. The release script SHALL check the contents that fit the value and stop before notarization when they do not, and SHALL always record in the release manifest whether the build has voice typing, as true or false.
 
 #### Scenario: Ordinary release
 
-- **WHEN** `scripts/package-mac.sh` is run with `NEPTYPE_VOICE` unset
-- **THEN** it builds without voice typing, and the bundle has no `voice-model.bin`, no `libcactus.dylib`, no `NSMicrophoneUsageDescription` and no `audio-input` entitlement
-
-#### Scenario: Release with voice typing
-
-- **WHEN** `scripts/package-mac.sh` is run with `NEPTYPE_VOICE=1`
+- **WHEN** `scripts/package-mac.sh` is run with `NEPTYPE_VOICE` unset, or with `NEPTYPE_VOICE=1`
 - **THEN** the build has voice typing, all release checks of this spec run, and the release manifest says that it has voice typing
+
+#### Scenario: Release without voice typing
+
+- **WHEN** `scripts/package-mac.sh` is run with `NEPTYPE_VOICE=0`
+- **THEN** it builds without voice typing, the release manifest says so, and the bundle has no `voice-model.bin`, no `libcactus.dylib`, no `NSMicrophoneUsageDescription` and no `audio-input` entitlement
 
 #### Scenario: Local build
 
@@ -763,7 +763,7 @@ The Mac release SHALL remain one universal download whose app and input method b
 
 #### Scenario: Release on a Mac that cannot run both slices
 
-- **WHEN** the release script is run with `NEPTYPE_VOICE=1` on an Intel Mac, or on an Apple silicon Mac without Rosetta
+- **WHEN** the release script is run without `NEPTYPE_VOICE=0` on an Intel Mac, or on an Apple silicon Mac without Rosetta
 - **THEN** it exits at once with a message that Mac releases with voice typing need Apple silicon with Rosetta
 
 #### Scenario: Both slices load the model before release

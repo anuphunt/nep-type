@@ -17,7 +17,8 @@ People who use NepType as their Mac keyboard can only type. The maintainer has d
 - **Not in English mode.** There Option-V is left alone and the menu points to macOS Dictation as a macOS feature. The input method cannot start macOS Dictation itself (no public API known; unverified).
 - **No analytics.** The Mac apps have none today and this change adds none, so the core's `voice_dictation` event is not sent from the Mac.
 - Voice typing does nothing while macOS secure input is on (password fields and apps that turn secure keyboard entry on).
-- **Off in releases until it is turned on.** One build value, `NEPTYPE_VOICE=1`, decides whether a build has voice typing. `scripts/package-mac.sh` leaves it out unless the value is given, so an ordinary Mac release does not ship it before the core's release pass mark, the redistribution check and the signed-build checks are done. Local builds (`scripts/build.sh`) and CI have it on. A build without it has no trace of voice typing and Option-V types its usual character.
+- **In Mac releases by default, as Beta.** One build value, `NEPTYPE_VOICE`, decides whether a build has voice typing. Releases (`scripts/package-mac.sh`), local builds (`scripts/build.sh`) and CI have it on; `NEPTYPE_VOICE=0` leaves it out. A build without it has no trace of voice typing and Option-V types its usual character. Merging publishes nothing: the maintainer tests the signed build before it is public.
+- **The 70% mark is a goal on the Mac.** The maintainer decided this for the Mac only. A public Mac release needs their go-ahead for that exact signed build, scores no worse than the baseline and no text from silence or noise. Other platforms keep the mark.
 - **Both Mac architectures.** The release stays one universal download. The arm64 slice uses the runtime's static library. The x86_64 slice (Intel Macs) uses the runtime's shared library `libcactus.dylib`, which `voice-typing-core` pins by SHA-256 in its manifest: it is bundled inside the input method and signed with the app. The input method gives its path to the voice library at start (`neptype_voice_set_runtime_library`) and never links or loads it itself; the voice library opens it on first use. If it is missing or cannot be loaded, voice typing is not offered and typing is unaffected. The dylib needs macOS 11.0, which is below NepType's minimum of 13.0. The Intel route works in a signed bundle under Rosetta (core task 9.4).
 - The staged model ships once, as `voice-model.bin`, inside the nested input method bundle, next to the dictionary pack. Nothing is downloaded separately. No Mac file names the model, its size or its hash. The Mac download and each Sparkle update grow by the model's size.
 - Release signing passes an entitlements file for the input method only, and the release script checks the entitlements, the usage description and the model file before notarizing.
@@ -34,7 +35,9 @@ People who use NepType as their Mac keyboard can only type. The maintainer has d
 
 ### Modified Capabilities
 
-None. No main spec covers the Mac input method today, and typing behavior is unchanged except that Option-V is taken in the Nepali modes where voice typing is offered.
+- `voice-quality`: the release pass mark is a goal on the Mac and stays a requirement elsewhere.
+
+No main spec covers the Mac input method today, and typing behavior is unchanged except that Option-V is taken in the Nepali modes where voice typing is offered.
 
 ## Impact
 
