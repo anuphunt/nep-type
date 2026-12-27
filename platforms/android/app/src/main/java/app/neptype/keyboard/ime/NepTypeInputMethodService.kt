@@ -288,6 +288,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun onEvaluateFullscreenMode() = false
 
     override fun onCreateInputView(): View {
+        // Turning the phone makes a new view and does not end the input: nothing would show that the microphone is on.
+        leaveVoice()
         val isDark = KeyboardColors.isDark(this)
         val palette = KeyboardColors(isDark, this)
         colors = palette

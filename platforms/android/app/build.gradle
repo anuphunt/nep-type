@@ -91,7 +91,16 @@ android {
     packaging { jniLibs { pickFirsts += ['**/libNepTypeEngine.so', '**/libneptype_voice.so'] } }
 }
 
+// For scripts/check-android-voice.py: the tool that makes from a bundle what Google Play sends a phone.
+configurations { bundletool }
+tasks.register('bundletoolJars', Sync) {
+    from configurations.bundletool
+    into layout.buildDirectory.dir('bundletool')
+}
+
 dependencies {
+    // Only run on the computer that builds; the version the Android plugin uses.
+    bundletool 'com.android.tools.build:bundletool:1.17.2'
     // Google Play's rating card. See THIRD_PARTY_NOTICES.md.
     implementation 'com.google.android.play:review:2.0.2'
     // Google Play's in-app updates. See THIRD_PARTY_NOTICES.md.

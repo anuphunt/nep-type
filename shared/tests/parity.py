@@ -36,6 +36,13 @@ for mode in (0,1,2):
         command=[args.java,"-Djava.library.path="+args.jni_dir,"-cp",args.classes,"SharedEngineProbe",args.dictionaries,str(mode)]+tokens
         assert lines(command)==expected,("JNI/Swift",mode)
         comparisons+=len(tokens)
+if args.java:
+    # Dictated text: what to insert, then the unchanged words when they differ, or nothing.
+    command=[args.java,"-Djava.library.path="+args.jni_dir,"-cp",args.classes,"SharedEngineProbe",args.dictionaries,"--voice","0","3","",""]
+    dictated=[[bytes.fromhex(value).decode() for value in line.split("\t")] if line!="null" else None
+              for line in lines(command+["मेरो प्रोजेक्ट सकियो","घर 😀"," "])]
+    assert dictated==[["मेरो project सकियो ","मेरो प्रोजेक्ट सकियो "],["घर 😀 "],None],("JNI voice text",dictated)
+    comparisons+=len(dictated)
 assert engine.document("namaste! ma office janchu.",caret=3)["output"]=="नमस्ते! म office जान्छु।"
 assert engine.document("ma pani",caret=6,choice="पानी")["output"]=="म पानी"
 assert engine.document("ma pani!",caret=6)["output"]=="म पानी!"
