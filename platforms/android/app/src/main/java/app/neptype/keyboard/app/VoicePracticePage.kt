@@ -132,9 +132,12 @@ class VoicePracticePage(
         if (screen == VoicePractice.Screen.SUCCESS) content.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
+    /** A small phone gets less air, so that the page fits without scrolling. */
+    private val short = activity.resources.configuration.screenHeightDp < 700
+
     private fun add(view: View, space: Int, width: Int = ViewGroup.LayoutParams.MATCH_PARENT) =
         content.addView(view, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = if (content.childCount == 0) 0 else activity.dp(space)
+            topMargin = if (content.childCount == 0) 0 else activity.dp(if (short) space * 6 / 10 else space)
             gravity = Gravity.CENTER_HORIZONTAL
         })
 
@@ -218,7 +221,7 @@ class VoicePracticePage(
         add(centered(texts["success_text"], 17f, Graphite.muted), 8)
         add(centered(practice.text, 24f, Color.WHITE, bold = true).apply {
             gravity = Gravity.CENTER
-            minHeight = activity.dp(88)
+            minHeight = activity.dp(if (short) 72 else 88)
             background = rounded(Graphite.surface, activity.dpf(14f), activity.dpf(1.5f).toInt(), SetupStyle.success)
             setPadding(activity.dp(16), activity.dp(12), activity.dp(16), activity.dp(12))
         }, 28)

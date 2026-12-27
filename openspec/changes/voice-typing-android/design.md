@@ -286,12 +286,13 @@ An input method service has no activity to host Android's permission dialog. Flo
 3. Back in the host app the field regains focus and the keyboard returns with the bar.
    Listening does not start by itself: the app in front may not be the one the user
    expects after a system dialog, and a fresh tap is unambiguous.
-4. If Android answers "denied" without having shown its dialog (the activity was never
-   paused by it, and `shouldShowRequestPermissionRationale` is false), the activity
-   shows its own two-button message and "Open Settings" starts
-   `ACTION_APPLICATION_DETAILS_SETTINGS` for the package.
+4. If Android answers "denied" without having shown its dialog, the activity shows its own two-button message and "Open Settings" starts
+   `ACTION_APPLICATION_DETAILS_SETTINGS` for the package. Android starts its permission
+   screen either way and does not say whether it asked, so the activity takes it from
+   `shouldShowRequestPermissionRationale` being false before and after the request, with
+   either a refusal seen earlier in this process or an answer within a second.
 
-The keyboard stores nothing about denials: the next tap checks the permission again.
+Nothing about denials is stored: the next tap checks the permission again.
 That also covers "Only this time", a later revocation, and the permission auto-reset
 Android applies to unused apps.
 

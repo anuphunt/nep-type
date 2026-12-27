@@ -31,14 +31,19 @@ def main():
         raise SystemExit("Android NDK toolchain not found")
     environment = dict(os.environ, PATH=str(Path.home() / ".cargo/bin") + os.pathsep + os.environ.get("PATH", ""))
     environment[f"CARGO_TARGET_{target.upper().replace('-', '_')}_LINKER"] = str(bins[0] / linker)
-    subprocess.run(["rustup", "target", "add", target], cwd=ROOT / "voice", env=environment, check=True)
+    # In place of the engine's flags in .cargo/config.toml, which would give this library the engine's name.
     # The name is what the JNI library asks for at run time. Play needs 16 KB pages for 64-bit phones.
-    subprocess.run(["cargo", "rustc", "--lib", "--crate-type", "cdylib", "--locked", "--release", "--target", target, "--",
-                    "-C", "link-arg=-Wl,-soname,libneptype_voice.so", "-C", "link-arg=-Wl,-z,max-page-size=16384"],
+    environment["RUSTFLAGS"] = "-C link-arg=-Wl,-soname,libneptype_voice.so -C link-arg=-Wl,-z,max-page-size=16384"
+    subprocess.run(["rustup", "target", "add", target], cwd=ROOT / "voice", env=environment, check=True)
+    subprocess.run(["cargo", "rustc", "--lib", "--crate-type", "cdylib", "--locked", "--release", "--target", target],
                    cwd=ROOT / "voice", env=environment, check=True)
+    built = ROOT / "voice/target" / target / "release/libneptype_voice.so"
+    header = subprocess.run([str(bins[0] / "llvm-readelf"), "-d", str(built)], capture_output=True, text=True, check=True).stdout
+    if "soname: [libneptype_voice.so]" not in header:
+        raise SystemExit("The voice library has the wrong name, so Android could not load it")
     folder = ROOT / "platforms/android/app/build/generated/voice-jni" / args.abi
     folder.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(ROOT / "voice/target" / target / "release/libneptype_voice.so", folder / "libneptype_voice.so")
+    shutil.copyfile(built, folder / "libneptype_voice.so")
     print("Staged the voice library:", folder)
 
 

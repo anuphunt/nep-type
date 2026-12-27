@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
@@ -28,34 +29,35 @@ import app.neptype.keyboard.ui.semibold
  * and leaves at once. It says something itself only when Android no longer asks.
  */
 class MicPermissionActivity : Activity() {
-    /** Android's question covered this activity, so the person has seen it. */
-    private var asked = false
+    /** Before the request: Android says that it was refused once and can be asked again. */
+    private var rationale = false
+    private var askedAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        asked = savedInstanceState?.getBoolean(ASKED) ?: false
+        rationale = savedInstanceState?.getBoolean(RATIONALE) ?: shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+        askedAt = savedInstanceState?.getLong(ASKED_AT) ?: SystemClock.elapsedRealtime()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) finish()
         else if (savedInstanceState == null) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST)
         else if (savedInstanceState.getBoolean(OFF)) showOff()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        if (!off) asked = true
     }
 
     private var off = false
 
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
-        state.putBoolean(ASKED, asked)
+        state.putBoolean(RATIONALE, rationale)
+        state.putLong(ASKED_AT, askedAt)
         state.putBoolean(OFF, off)
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         val denied = results.isNotEmpty() && results[0] != PackageManager.PERMISSION_GRANTED
-        if (denied && !asked && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) showOff() else finish()
+        val after = shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+        val off = denied && noLongerAsks(rationale, after, refused, SystemClock.elapsedRealtime() - askedAt)
+        refused = denied && (after || rationale || off)
+        if (off) showOff() else finish()
     }
 
     /** The answer was "denied" and Android never asked: only its settings can change that now. */
@@ -87,8 +89,21 @@ class MicPermissionActivity : Activity() {
 
     companion object {
         private const val REQUEST = 1
-        private const val ASKED = "asked"
+        private const val RATIONALE = "rationale"
+        private const val ASKED_AT = "askedAt"
+        /** Nobody reads and answers a question in less. */
+        private const val QUICK = 1_000L
+        /** A refusal seen since the keyboard's process started. Not stored anywhere. */
+        private var refused = false
         private const val OFF = "off"
+
+        /**
+         * Whether a "denied" came without a question. Android starts its permission screen either
+         * way and does not say, but it asks at most twice: [before] and [after] are its "can be asked
+         * again" around the request, and [refused] is that this app has seen a refusal.
+         */
+        internal fun noLongerAsks(before: Boolean, after: Boolean, refused: Boolean, tookMs: Long) =
+            !before && !after && (refused || tookMs < QUICK)
 
         /** NepType's page in Android's settings, the closest an app can open to the microphone switch. */
         fun openSettings(activity: Activity) {
