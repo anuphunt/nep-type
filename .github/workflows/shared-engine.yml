@@ -288,11 +288,12 @@ jobs:
           "$NEPTYPE_MAC_APP/Contents/MacOS/NepType" --smoke-test "$RUNNER_TEMP/neptype-mac-smoke-plain"
           python3 -c 'import json,os; p=json.load(open(os.environ["RUNNER_TEMP"]+"/neptype-mac-smoke-plain/ui-smoke-test.json")); assert p["passed"],p'
           "build/NepType Input.app/Contents/MacOS/NepTypeInput" --mode-menu-check
-          # With voice typing, over the build without it.
-          bash scripts/build.sh
+          # With voice typing, over the build without it. Both slices, as in a release: Intel runs under Rosetta.
+          bash scripts/build.sh --arch arm64 --arch x86_64
           NEPTYPE_VOICE=1 python3 -m unittest discover -s scripts/tests -p 'test_mac*.py' -v
           build/NepType.app/Contents/MacOS/NepType --smoke-test "$RUNNER_TEMP/neptype-mac-smoke"
           python3 -c 'import json,os; p=json.load(open(os.environ["RUNNER_TEMP"]+"/neptype-mac-smoke/ui-smoke-test.json")); assert p["passed"],p'
+          python3 shared/voice/check.py texts --platform mac "$RUNNER_TEMP/neptype-mac-smoke/voice-texts.json"
           bash scripts/test-mac-shortcuts.sh "$GITHUB_WORKSPACE/build/NepType.app/Contents/MacOS/NepType" "$RUNNER_TEMP/neptype-mac-shortcuts.json"
           swiftc Sources/NepaliKeyboard/InputMethodInstaller.swift tools/keyboard-setup-tests/main.swift -o "$RUNNER_TEMP/neptype-installer-test"
           "$RUNNER_TEMP/neptype-installer-test" "$GITHUB_WORKSPACE/build/NepType.app/Contents/Resources/Input Methods/NepType Input.app"

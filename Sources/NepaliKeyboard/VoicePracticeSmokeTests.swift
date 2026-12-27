@@ -122,7 +122,7 @@ import VoiceDictation
         screen("success", .success(sentence), success + ["done"], button: nil)
         check("practice_one_insert", practice.box.string == sentence && !practice.box.isEditable && !practice.box.isSelectable)
         check("practice_text_goes_nowhere_else", input.string == padText && output.string == padOutput && NSPasteboard.general.changeCount == board
-              && !"\(defaults.dictionaryRepresentation())".contains(sentence))
+              && !"\(defaults.dictionaryRepresentation())\(UserDefaults.standard.dictionaryRepresentation())".contains(sentence))
         check("practice_announces_the_result", practice.announced.last == "It works. " + sentence && practice.announced.contains(VoicePracticeText["listening"]))
 
         // The same with three lines, also in the narrowest window.
