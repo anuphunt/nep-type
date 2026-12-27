@@ -13,9 +13,10 @@ as not measured, and the mark as not met. The Beta label SHALL NOT excuse a rele
 mark.
 
 On the Mac, 70% on each set is a goal. A public Mac release with voice typing SHALL need
-instead: the maintainer's go-ahead after testing that exact signed build; scores no worse
-than the baseline allows; no text from any silence or noise fixture; and the Beta label. The
-check SHALL still report on the Mac whether the mark is met, the score of each set, and each
+instead: the maintainer's go-ahead after testing that exact signed build; with the voice
+library, model and engine of that release and the default flags, scores no worse than the
+baseline allows and no text from any silence or noise fixture; and the Beta label. The check
+SHALL still report on the Mac whether the mark is met, the score of each set, and each
 set that was not measured.
 
 Private test builds for invited testers are not a public release.
@@ -49,3 +50,8 @@ Private test builds for invited testers are not a public release.
 
 - **WHEN** the voice accuracy check fails on the Mac against the baseline, or a silence or noise fixture gives text
 - **THEN** voice typing is not released to the public on the Mac
+
+#### Scenario: Engine changed after the check ran
+
+- **WHEN** the voice library, model or engine changed after the last voice accuracy check on the Mac
+- **THEN** the check is run again on the release's code before that release is public

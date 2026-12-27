@@ -281,7 +281,7 @@ jobs:
         run: |
           JDK_BIN="$JAVA_HOME/bin" bash shared/tests/run.sh
           swift test --disable-sandbox
-          # As a public release is built: without voice typing.
+          # Without voice typing, which a release can still choose.
           export NEPTYPE_MAC_APP="$GITHUB_WORKSPACE/build/NepType.app"
           NEPTYPE_VOICE=0 bash scripts/build.sh
           NEPTYPE_VOICE=0 python3 -m unittest discover -s scripts/tests -p 'test_mac*.py' -v

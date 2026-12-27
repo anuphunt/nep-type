@@ -27,7 +27,7 @@ package.targets += [
     .target(name: "VoiceDictation"),
     .testTarget(name: "VoiceDictationTests", dependencies: ["VoiceDictation"])
 ]
-// Voice typing is a build choice (scripts/build.sh turns it on, scripts/package-mac.sh leaves it out).
+// Voice typing is a build choice (scripts/build.sh and scripts/package-mac.sh turn it on; NEPTYPE_VOICE=0 leaves it out).
 if ProcessInfo.processInfo.environment["NEPTYPE_VOICE"] == "1" {
     let voiceLibrary = ProcessInfo.processInfo.environment["NEPTYPE_VOICE_LIBRARY"] ?? root + "/build/voice-apple/macosx/libneptype_voice.a"
     for target in package.targets where ["NepaliKeyboard", "NepTypeInput"].contains(target.name) {
