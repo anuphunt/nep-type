@@ -104,8 +104,11 @@ None. No requirement in `openspec/specs/` changes. Typing behaviour is untouched
   has tried it on a real PC, and who that tester is.
 - The privacy policy is not edited here: the Mac change carries its voice section and
   Android the analytics sentences.
-- The two voice settings take effect only once `voice-text-normalization` lands in the
-  engine; until then the engine ignores them.
+- The two voice settings are rules of the engine (`voice-text-normalization`, landed on
+  2026-12-25); Windows only passes them.
+- An ordinary Windows build holds no voice files. Only a build that asks for them with
+  `-WithVoice` does, its installer is named as a voice test, and the update-signing script
+  refuses it, so voice typing cannot become public by accident.
 - New code under `platforms/windows/`: a `voice/` folder for the helper, a voice client
   and protocol header shared by both text-service builds, and tests.
 - Changed code: `tsf/live_service.cpp` (shortcut, client, insertion),
@@ -113,7 +116,7 @@ None. No requirement in `openspec/specs/` changes. Typing behaviour is untouched
   (transcript choice, note duration),  `main.cpp`
   (practice window, first-run step, tray and More menu items), `CMakeLists.txt`, and
   outside `platforms/windows` the shared C++ engine wrapper `shared/cpp/engine.hpp`
-  (bind the voice call; the core change makes it accept engine ABI 3),
+  (bind the voice call),
   `installer/neptype.iss`, `installer/keyboard_setup.cpp`, `installer/bind_payload.py`,
   `installer/package.ps1`, `installer/verify.ps1`, `installer/preview.txt`, and
   `.github/workflows/windows-installer.yml` (voice files, runner tests).

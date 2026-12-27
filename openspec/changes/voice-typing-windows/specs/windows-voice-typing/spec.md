@@ -211,7 +211,7 @@ Starting dictation SHALL first end an open Roman word exactly as typed, as a mod
 does. Unless voice typing is switched off, the tray menu and the pad's More menu SHALL
 show how to start it in a dimmed line under the switch, with the shared settings text.
 NepType SHALL NOT register or handle Win+H; Windows' own voice typing keeps working with
-NepType selected. In a package built without voice files, which has no `VoiceSHA256` in
+NepType selected. In an ordinary package, which has no voice files and no `VoiceSHA256` in
 its `payload.ini`, and on a processor that lacks an instruction set the helper requires,
 the shortcut SHALL pass to the app. Dictation SHALL run only when the voice library
 reports that voice typing is supported and the model file is present; otherwise the
@@ -513,7 +513,7 @@ the keyboard and has no practice screen.
 
 #### Scenario: Package without voice files
 
-- **WHEN** NepType was built without voice files
+- **WHEN** NepType was installed from an ordinary package, which has no voice files
 - **THEN** no practice screen and no voice item is shown, and the shortcut passes to the app
 
 ### Requirement: Practice wording comes from the shared list
@@ -709,7 +709,9 @@ queued, and close the listening state of the indicator in each of these cases: t
 person presses the shortcut again or the indicator's Stop, or cancels; a session has
 been fed 8 seconds of audio and the library's feed state stayed "waiting for speech"
 throughout (the helper counts this); a session finishes as `no_speech`, `limit` or
-`error`; focus leaves the field or app; the selection changes other than by NepType's
+`error`; a session's text has not come 15 seconds after it was asked for, which counts as
+`error`; the opened microphone gives no audio for 3 seconds, which counts as a lost
+device; focus leaves the field or app; the selection changes other than by NepType's
 own edits; a key that types a character is pressed; a phrase could not be inserted; the
 Windows session is locked or disconnected; the capture device is lost; a session cannot
 be started or fed; voice typing is switched off; and in any case 5 minutes after capture
@@ -742,6 +744,16 @@ as not inserted, never dropped silently.
 
 - **WHEN** phrase 1 was inserted and the session for phrase 2 finishes as `error`
 - **THEN** the microphone is closed, phrase 1 stays, and the indicator shows "Voice typing is not available" with the error code
+
+#### Scenario: Text that never comes
+
+- **WHEN** phrase 1 was inserted and the voice library has not returned phrase 2 after 15 seconds
+- **THEN** the microphone is closed, phrase 1 stays, the indicator shows "Voice typing is not available", and no new session starts before the library has returned
+
+#### Scenario: Microphone gives nothing
+
+- **WHEN** the microphone was opened and delivers no audio at all for 3 seconds
+- **THEN** it is closed and the indicator shows that the microphone was disconnected
 
 #### Scenario: A session cannot start
 
@@ -831,7 +843,8 @@ place when nothing is selected), or use empty surrounding text when the app does
 share its text, and SHALL insert exactly the output of the
 core's engine call for the phrase's transcript, that text, the mode the dictation was
 started in and the saved voice settings; this change adds no text rule of its own,
-including for the space between phrases. The text service SHALL NOT use the clipboard,
+including for the space between phrases. When that call gives nothing for a transcript that
+is not blank, the text service SHALL insert the transcript itself. The text service SHALL NOT use the clipboard,
 simulated key presses or window messages to insert text. Each phrase SHALL be one step
 for the host's undo wherever a picked word is one step.
 
@@ -839,6 +852,11 @@ for the host's undo wherever a picked word is one step.
 
 - **WHEN** the document is `आज ` with the caret at the end and the engine's output for the transcript is `म अफिस जान्छु`
 - **THEN** the document becomes `आज म अफिस जान्छु` with the caret at the end, and no composition is open
+
+#### Scenario: Engine gives no result
+
+- **WHEN** the engine's voice call returns nothing for the transcript `म भोलि आउँछु`
+- **THEN** `म भोलि आउँछु` is inserted and no transcript choice is shown
 
 #### Scenario: Replace a selection
 
@@ -1331,7 +1349,7 @@ supported on this PC.
 
 ### Requirement: Voice files are part of the bound keyboard payload
 
-The installer SHALL carry `NepTypeVoice.exe`, the two Windows voice library files
+An installer built with voice typing SHALL carry `NepTypeVoice.exe`, the two Windows voice library files
 (`neptype_voice.dll` and the Cactus engine library `libcactus.dll`, the x64 file the
 core's manifest pins by SHA-256) and the model file the core stages, under the name
 `voice-model.bin`, in the keyboard payload, and the setup helper SHALL be bound at build
@@ -1339,18 +1357,19 @@ time to the SHA-256 of each, as it is to the keyboard, engine and dictionary pac
 Staging SHALL copy them into the same protected version folder as the text service,
 record their hashes in `payload.ini`, and refuse a payload in which any of them differs.
 Removal SHALL delete them with the other payload files, deferring locked files to the
-next restart. `package.ps1` SHALL fail when a voice file is missing from a release
-build, unless it was told explicitly to build a release without voice typing, and SHALL
+next restart. `package.ps1` SHALL fail when a voice file is missing from a
+build with voice typing, and SHALL
 record their hashes and the installer size in `package.json`. `libcactus.dll` SHALL be
 shipped exactly as the core stages it: no build, packaging or signing step SHALL change
 it, because the voice library refuses a file whose hash differs from the pinned one. A
-payload without voice files (a developer build) SHALL install and type as before, with
+payload without voice files (an ordinary or a developer build) SHALL install and type as before, with
 voice typing unavailable. After an upgrade has been committed, setup SHALL remove the
 voice files of version folders that are no longer active, deferring locked files to the
 next restart, so upgrades do not add a copy of the model each time. The installer SHALL
 also install the Cactus licence and the model's licence and notice files that the core
 stages, byte for byte, under `licenses\voice\` in the NepType program folder with the
-names the core stages them under; `verify.ps1` SHALL compare their hashes with the
+names the core stages them under, and beside them the licence text of the MinGW-w64
+runtime that `libcactus.dll` contains; `verify.ps1` SHALL compare their hashes with the
 staged files. No Windows source, installer script or packaging script SHALL contain the
 model's name, size or hash: they refer to `voice-model.bin`, take its hash from the
 staged file at build time, and get the model's identity only from
@@ -1364,7 +1383,7 @@ staged file at build time, and get the model's identity only from
 #### Scenario: Licence files installed
 
 - **WHEN** the installer has finished
-- **THEN** `licenses\voice\` in the NepType program folder holds the Cactus licence and the model's licence and notice, each with the SHA-256 of the file the core staged
+- **THEN** `licenses\voice\` in the NepType program folder holds the Cactus licence and the model's licence and notice, each with the SHA-256 of the file the core staged, and the MinGW-w64 runtime's licence text
 
 #### Scenario: Upgrades do not pile up models
 
@@ -1405,6 +1424,27 @@ staged file at build time, and get the model's identity only from
 
 - **WHEN** a keyboard payload built without voice files is installed and the shortcut is pressed
 - **THEN** typing works as before and the app receives the key
+
+### Requirement: An ordinary build cannot contain voice typing
+
+`package.ps1` SHALL build an installer without voice typing unless it is told explicitly
+to include it, also when the voice files are present on the build machine, and SHALL fail
+when such a payload holds a voice file. An installer with voice typing SHALL carry
+`voice-test` in its file name, `package.json` SHALL state for every installer whether it
+holds voice typing, and the project's workflow SHALL upload the two kinds as separate
+artifacts. The script that signs an installer for the update feed SHALL refuse one whose
+name contains `voice-test`. This SHALL stay until the maintainer decides, after the accuracy
+bar and the first check on a real PC, that voice typing becomes public on Windows.
+
+#### Scenario: Ordinary build on a machine that has the voice files
+
+- **WHEN** the voice files are staged and `package.ps1` is run without the voice switch
+- **THEN** the installer holds no voice file, `package.json` says `voiceTyping` is false, and after installing it the shortcut passes to the app and no voice item is in the menus
+
+#### Scenario: Test installer offered for signing
+
+- **WHEN** `scripts/sign-windows-update.sh` is given an installer whose name contains `voice-test`
+- **THEN** it stops before signing and says why
 
 ### Requirement: The engine is reached only through the voice library
 

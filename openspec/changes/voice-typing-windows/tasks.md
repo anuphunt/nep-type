@@ -14,16 +14,17 @@ holds up a public release; the rest of group 9 does not.
 
 ## 1. Settle the open points before any code
 
-- [ ] 1.1 Compare `design.md` "Assumptions about voice-typing-core" (the table and C1 to
+- [x] 1.1 Compare `design.md` "Assumptions about voice-typing-core" (the table and C1 to
   C12) with the core's final "Platform contract", Decisions 11 to 13, its
   `voice-practice` spec and "Decided by the maintainer"; update this change's design,
   spec and tasks where they differ.
-- [ ] 1.2 **(runner)** After core task 9.3 has produced the MSVC-built
-  `neptype_voice.dll` and staged the pinned x64 `libcactus.dll`: from a small Visual C++
+- [x] 1.2 **(runner)** The core's `voice-windows` job already runs the voice library with
+  the real runtime, both `-8` cases and the accuracy check. What it does not cover is the
+  helper's side, built with the static runtime: from a small Visual C++
   program built with the static runtime, follow `design.md` D11 (load the voice DLL by
   full path, check the interface version, `neptype_voice_set_runtime_library` with the
   full path of `libcactus.dll`, load `voice-model.bin`), run a session over one of the
-  core's Nepali fixture clips and compare with its expected text; then run two sessions
+  core's Nepali fixture clips and find most of its words; then run two sessions
   one after the other, and call `neptype_voice_session_cancel` from a second thread
   while `finish` waits. Repeat with `libcactus.dll` removed and with it replaced by
   another file: both must give error `-8` and a running process. Record the results,
@@ -35,14 +36,14 @@ holds up a public release; the rest of group 9 does not.
   task 9.3 or 1.2 here fails, **(runner)**: repeat 1.2 with the core's fallback (the
   static archive with an LLVM MinGW build of the voice DLL, no `libcactus.dll`) and
   update D11 and D13. Report the outcome to the core change.
-- [ ] 1.4 **(runner)** Set the processor check behind "Voice typing is not supported on
+- [x] 1.4 **(runner)** Set the processor check behind "Voice typing is not supported on
   this PC": until older processors have been tried, the helper refuses a PC that lacks
   AVX2, or any other set the runner had and `libcactus.dll` is seen to use without
-  checking for it. **(PC tester)** Run 1.2 on a PC without AVX-512 and one without AVX2
-  and record whether it runs, fails cleanly or crashes; then relax or tighten the check.
-- [ ] 1.5 **(runner)** Trace file activity while the engine loads the model and
+  checking for it. Done: AVX2, FMA and half-float conversion are required; the runner has no
+  AVX-512, so that is not needed. Trying a PC without AVX2 is part of 9.8.
+- [x] 1.5 **(runner)** Trace file activity while the engine loads the model and
   transcribes, and confirm it writes no file; report the result to the core change.
-- [ ] 1.6 Hand the runner results of 1.2 to 1.5 to the core change so it can fix the Windows
+- [x] 1.6 Hand the runner results of 1.2 to 1.5 to the core change so it can fix the Windows
   vendoring (files, hashes, notices); update the payload file list in `design.md` D13 if
   a file is added.
 - [ ] 1.7 Extend `.github/workflows/windows-installer.yml`: add `voice/**` to its
@@ -75,9 +76,9 @@ holds up a public release; the rest of group 9 does not.
   by another file; a library reporting another interface version is not called further;
   the text service's process holds neither file; no installed NepType binary's import
   table names `libcactus.dll`.
-- [ ] 2.4 CTest smoke test on the x64 Windows runner, using the core's fixture runner
-  and one of its clips: load the library and model through the helper's loader and get
-  the clip's expected text.
+- [ ] 2.4 CTest smoke test on the x64 Windows runner with one of the core's clips: load the
+  library and model through the helper's loader and find most of the clip's words, as the
+  core's own library test does.
 - [ ] 2.5 A check in `verify-local` style (script or CTest) that no file under
   `platforms/windows` contains the model's name, size or hash as the core's manifest
   gives them.
@@ -181,7 +182,8 @@ holds up a public release; the rest of group 9 does not.
   with pauses; audio captured during `finish` reaches the next session, also when
   Stop, a character key, a focus change or the 5-minute limit turns the microphone off
   while that `finish` still runs (both phrases are sent, then `ended`); a cancel then
-  drops it; `session_start` and `feed` that fail; switched off while listening after one
+  drops it; `session_start` and `feed` that fail; a `finish` that takes longer than 15 s; a
+  microphone that gives no audio for 3 s; switched off while listening after one
   phrase; a second client starting while the first listens (the first's phrases are
   listed, the second's early words are kept); a client that hangs without closing the pipe
   (the indicator stays until the microphone is closed); 8 s of silence
@@ -269,13 +271,11 @@ holds up a public release; the rest of group 9 does not.
   changes; and on a selection change reported by `OnEndEdit` that NepType did not make.
   Give voice notes their own duration (next key press, at most 10 s) and a caret
   position that needs no edit session.
-- [ ] 6.5 Bind `neptype_engine_voice_text` with its `flags` argument (typing engine
-  ABI 3, from the core) as an optional function in the C++ engine wrapper the text
+- [ ] 6.5 Bind `neptype_engine_voice_text` with its `flags` argument as an optional function in the C++ engine wrapper the text
   service and pad use, `shared/cpp/engine.hpp`, and expose it through
   `include/keyboard_engine.h`; a wrapper without it reports voice typing unavailable.
-  The core's task 7.3 makes that wrapper accept ABI 2 or newer and must have landed
-  first. Test: the real-engine CTest opens an ABI 3 engine, types a word, and makes the
-  voice call.
+  When the call gives nothing for a transcript that is not blank, the transcript is
+  inserted. Test: the real-engine CTest types a word and makes the voice call.
 - [ ] 6.6 Insertion, one phrase at a time and in order: stamp each `phrase` when the
   worker thread receives it; check that the dictation's context is the top context of
   the focused document; request one asynchronous read-write edit session; inside it,
@@ -361,14 +361,19 @@ holds up a public release; the rest of group 9 does not.
   survives an upgrade and a rollback, and that uninstall removes both.
 - [ ] 7.4 `package.ps1`: copy the files, allow them in the keyboard payload list and the
   Cactus and model licence and notice files under `licenses\voice\` with the names the
-  core stages (the notice for the C++ runtime inside `libcactus.dll` is text in
-  `THIRD_PARTY_NOTICES.md`, which the core writes), fail a release build whose
+  core stages, beside the MinGW-w64 runtime's licence text, all only with `-WithVoice`; fail
+  a voice build whose
   `neptype_voice.dll` plus `libcactus.dll` exceed 6 MB, record the helper's size on its
-  own in `package.json`, fail a release build that lacks one, unless `-WithoutVoice` was
-  given (test both), or whose `libcactus.dll` hash differs from the core manifest's (a
+  own in `package.json`, fail a voice build that lacks one or whose `libcactus.dll` hash differs from the core manifest's (a
   signed or otherwise changed copy included; no step may alter that file), record the
   hashes in `package.json`; `preview.txt`: say that voice typing (Beta) uses one helper
   process and no network.
+- [ ] 7.8 Keep voice typing out of ordinary builds (`design.md` D13): without `-WithVoice`
+  no voice file is packaged and one in the payload is an error; the voice installer is
+  named `-voice-test-setup.exe` and uploaded as its own artifact; `package.json` records
+  `voiceTyping`; `scripts/sign-windows-update.sh` refuses the name. Tests: an ordinary build
+  on the runner with the voice files staged holds none and installs with voice typing
+  absent; the signing script refuses the name before it looks for a key.
 - [ ] 7.5 `verify.ps1`: installed voice files equal the package hashes; a changed
   model is refused; the installed licence and notice files have the hashes of the staged
   ones; no networking imports; no Run key, scheduled task or service names
@@ -376,8 +381,8 @@ holds up a public release; the rest of group 9 does not.
   the installed size, the installed size after one upgrade and a restart, and the sizes
   before this change in the pull request.
 
-- [ ] 7.6 The practice window in the pad (`design.md` D21), after the Windows mockup
-  once the maintainer has approved it, and the core's shared texts, with the named
+- [ ] 7.6 The practice window in the pad (`design.md` D21), after the approved Windows
+  mockup and the core's shared texts, with the named
   causes and "Done" when opened from a menu: opened when the first-run keyboard setup
   guide ends and from both menus; the shared voice client; the engine call on the pad's
   engine thread in Nepali + EN; keyboard use, accessible names, state announcements,
@@ -401,9 +406,7 @@ holds up a public release; the rest of group 9 does not.
 - [ ] 8.2 `docs/WINDOWS_KEYBOARD_ACCEPTANCE.md`: add voice rows matching group 9, all
   NOT RUN, with runner results recorded separately, and limit "no deferred replay" to
   ordinary typing (D20).
-- [ ] 8.3 Release notes for the first Windows release with voice typing call it Beta
-  and, if `voice-text-normalization` has not landed, say that the two voice settings
-  have no effect yet. They say that speed and memory were not measured on real hardware
+- [ ] 8.3 Release notes for the first Windows release with voice typing call it Beta. They say that speed and memory were not measured on real hardware
   until task 9.8 is done, and name the areas of group 9 that nobody has checked.
 
 - [ ] 8.4 Before the Windows release, confirm that the published privacy policy (English
@@ -467,7 +470,8 @@ apps, the real microphone, shortcut clashes, the indicator and undo in each app.
   load (at most 4 s), time from `finish` to text for 15 s of speech (at most 1.5 s);
   also time from shortcut to listening, and whether a five-minute dictation keeps up
   without the audio queue growing until the 5-minute stop. Confirm that words spoken
-  during model load are in the text.
+  during model load are in the text. If a PC without AVX2 is at hand, run the loader test
+  of 1.2 on it and record whether it runs, fails cleanly or crashes.
 - [ ] 9.9 Privacy: Process Monitor shows no file written by dictation other than the
   saved voice settings; a network capture shows no traffic from `NepTypeVoice.exe`;
   Task Manager shows no helper before first use and none 10 minutes after the last.

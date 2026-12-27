@@ -68,9 +68,11 @@ maintainer's approval by name.
 ## Assumptions about voice-typing-core
 
 This change follows the "Platform contract", Decisions 11 to 13 and "Decided by the
-maintainer" in `openspec/changes/voice-typing-core/design.md`, the core's spec files and
-`openspec/changes/voice-text-normalization/` as they stood after the core's second
-spec review on 2026-12-24. Task 1.1 repeats the comparison before implementation.
+maintainer" in `openspec/changes/archive/2026-12-25-voice-typing-core/design.md`, the synced
+specs under `openspec/specs/voice-*` and
+`openspec/changes/archive/2026-12-25-voice-text-normalization/`. Both changes are merged;
+task 1.1 compared this design with `main` on 2026-12-27. The Mac version (merged) is the
+model for what a dictation does where this design leaves a detail open.
 
 What this change takes from the core, unchanged:
 
@@ -86,7 +88,7 @@ What this change takes from the core, unchanged:
 | `finish` JSON with status `ok`, `no_speech`, `limit`, `cancelled`, `error` and `code`; `neptype_voice_last_error_code()` | Mapped to the protocol's `phrase` and `state` messages (D4); the code is shown beside "not available" for bug reports (D17). |
 | `cancel` may be called from another thread while `finish` waits; cancel restores the document to the start of the current session only, earlier phrases stay | Escape and Cancel take effect at once, also while a phrase's text is being produced (D4). |
 | No verified unload; about 100 MB while a session runs | The helper's idle exit is what gives the memory back. |
-| Engine call `neptype_engine_voice_text(engine, raw, before, after, mode, flags)` (typing engine ABI 3; the core fixes the ABI checks, a platform only adds the binding): `output` is the exact text to insert, candidate 0 the unchanged transcript when it differs; flags bit 0 "English words in English" and bit 1 "Numbers as digits" (rules and Nepali labels in `voice-text-normalization`, both on by default, ignored by the engine until it lands), bit 2 the platform's effective Nepali digits setting | Called by the text service in the host app with its own engine, so document text never goes to the helper (D8). The settings are stored and passed by Windows (D16). |
+| Engine call `neptype_engine_voice_text(engine, raw, before, after, mode, flags)` (typing engine ABI 4 on `main`; a platform only adds the binding): `output` is the exact text to insert, candidate 0 the unchanged transcript when it differs; flags bit 0 "English words in English" and bit 1 "Numbers as digits" (rules and Nepali labels in `voice-text-normalization`, both on by default), bit 2 the platform's effective Nepali digits setting. When the call gives nothing for a transcript that is not blank, the transcript itself is inserted, as on the Mac | Called by the text service in the host app with its own engine, so document text never goes to the helper (D8). The settings are stored and passed by Windows (D16). |
 | NepType's mic key is not offered in English mode; the system's own dictation may be offered, labelled as the system's | D5. |
 | One skippable practice screen in the first run and from the settings, nine states, one phrase, shared wording; a settings entry with an on/off switch (Decision 13, `voice-practice` spec) | The pad shows it and the helper listens (D21); the switch and the first-press question share one value (D22). |
 | Beta label ("Beta", Nepali "बिटा") wherever voice typing is introduced, described or switched on; the strings are in `shared/voice/strings.json` | D15. |
@@ -104,8 +106,9 @@ C6 were confirmed by the core session on 2026-12-24, and C7, C8, C9 and C11 were
 settled by the maintainer's answers of the same day (relayed by the core session):
 
 - **C1. Toolchain.** The core's route is an MSVC-built `neptype_voice.dll` plus Cactus's
-  own `libcactus.dll`, opened at run time by path. It is inspected, not yet loaded or
-  run (core task 9.3; task 1.2 here repeats it from the real helper). No LLVM MinGW
+  own `libcactus.dll`, opened at run time by path. The core's `voice-windows` job runs it
+  on GitHub's Windows machine; task 1.2 here repeats it from the helper's own loader, built
+  with the static runtime. No LLVM MinGW
   toolchain or `gnullvm` Rust target is needed on the main route. If it fails, the
   core falls back to the static archive with an LLVM MinGW build of the voice DLL;
   Windows then ships one file fewer and nothing else here changes (D11).
@@ -376,8 +379,11 @@ audio meanwhile.
 `cancel` (Escape, the indicator's Cancel, voice typing switched off, a lock during a
 practice; a newer `start` is not a cancel): the window thread calls
 `neptype_voice_session_cancel` on the current session, which the contract allows from
-another thread while `finish` waits; `finish` then returns `cancelled`, the queue is
-cleared and `ended: cancelled` is sent. Nothing waits for the text.
+another thread while `finish` waits, clears the queue and sends `ended: cancelled` at once.
+The engine still runs the transcription to its end (D11), so `finish` returns `cancelled`
+later, on the session thread, and nothing waits for it. A dictation started meanwhile
+captures at once; its audio waits in the queue, as it does while the model loads, until the
+old session has been destroyed.
 
 Partial text is not sent to the client: it is shown only in the helper's indicator, so
 unfinished text never enters the host app. The helper keeps each phrase text in memory
@@ -508,6 +514,11 @@ exclusive mode; `AUDCLNT_E_SERVICE_NOT_RUNNING` is sound system not reachable;
 `E_OUTOFMEMORY`, or a failed allocation in the helper, is not enough memory. Anything else
 is failed with its code.
 
+Two limits of the Mac version apply here as well. A microphone that was opened but gives no
+audio for 3 s counts as lost (Windows gives silence, not nothing, when nobody speaks). A
+`finish` that has not returned after 15 s is given up as an error: the session is cancelled
+from the window thread, and no new session starts until it has returned.
+
 `AUDCLNT_E_DEVICE_INVALIDATED` and endpoint-change notifications end capture and
 transcribe what is there. The helper registers for session notifications
 (`WTSRegisterSessionNotification`) and stops capture on lock or disconnect.
@@ -568,12 +579,9 @@ the host's undo grouping are the ones already accepted for typing. One edit sess
 phrase is what makes each phrase its own undo step. A failure at any step writes nothing
 more and answers `result: not inserted`, which also turns the microphone off.
 
-The engine call needs typing engine ABI 3, which the core adds. The Windows text
-service and pad reach the engine through `shared/cpp/engine.hpp`, whose constructor
-throws today unless the engine reports ABI exactly 2. The core's task 7.3 fixes that
-check; this change only adds the optional binding for `engine_voice_text` there (task
-6.5). Until 7.3 has landed, an ABI 3 engine would stop all Windows typing, so this
-change is built after it. A text service whose engine
+The Windows text service and pad reach the engine through `shared/cpp/engine.hpp`, which
+accepts interface version 3 or newer (`main` has 4). This change only adds an optional
+binding for `engine_voice_text` there (task 6.5). A text service whose engine
 has no `engine_voice_text` treats voice typing as unavailable and types as before.
 
 Transcript choice. When the engine returns candidate 0 (the transcript as heard differs
@@ -683,10 +691,25 @@ Established from the release files (no Windows machine used; nothing was execute
   in. It has no Authenticode signature.
 - VERIFIED: neither the archive nor the DLL imports a networking library or contains
   `http`, `socket` or `telemetry` strings.
-- UNVERIFIED: whether that DLL loads and transcribes correctly when called from an
-  MSVC program with the static runtime; its thread-safety; whether its AVX and AVX-512
-  code is chosen at run time by processor checks (the object contains `cpuid`); memory
-  use; how Smart App Control treats the unsigned DLL.
+- VERIFIED by reading its code: at start the DLL asks the processor for AVX with AVX2 and
+  for AVX-512, and keeps separate code for both beside plain SSE code. It does not ask for
+  FMA or half-float conversion although its AVX code uses them. Whether every AVX2 routine
+  is behind the check is not shown, so a processor without AVX2 stays refused (task 1.4).
+- VERIFIED on GitHub's Windows machine on 2026-12-27 (Windows Server 2022 in a virtual
+  machine, AMD EPYC 7763, AVX2 and no AVX-512; a static-runtime Visual C++ program with the
+  helper's loader): the DLL loads and transcribes; two sessions in a row give the same text;
+  a missing DLL and a replaced one both give `-8`, a copy on `PATH` is not used, a second
+  load is not tried and the process goes on; the engine opened only its own three files and
+  wrote, created or deleted none (a control write showed in the same trace); `neptype_voice.dll`
+  built with the static runtime imports only system files. Load 66 ms with warm files, text
+  of 5.8 s of speech in about 0.45 s, peak memory of the test program 65 MB. These are
+  runner numbers, not budget results.
+- VERIFIED there as well: a cancel does not interrupt the engine. `cancel` returns at once,
+  but a waiting `finish` returns only when the transcription has run to its end (about
+  0.4 s for 5.8 s of speech, so several seconds for a long phrase). The helper therefore
+  never waits for it: see D4.
+- UNVERIFIED: its thread-safety beyond task 1.2; how Smart App Control treats the unsigned
+  DLL.
 - UNVERIFIED: whether `libcactus.a` links cleanly into a private DLL with llvm-mingw
   (only the fallback needs it).
 
@@ -755,9 +778,11 @@ this file out. The installer around it and the other programs can be signed. If 
 turns out to block the unsigned file (task 1.3), signing it needs a core change to what
 the voice library compares, not a Windows one.
 
-Notices: `libcactus.dll` carries a statically linked libc++ (and whatever runtime Cactus
-built it with). The core adds that notice (its task 11.1); the Windows package ships
-it with the other notices (D13).
+Notices: `libcactus.dll` carries LLVM's libc++, libc++abi and libunwind (Apache-2.0 with
+LLVM Exceptions, already in `THIRD_PARTY_NOTICES.md`) and the MinGW-w64 C runtime. That
+runtime's terms ask for its copyright and licence texts to go with a binary, so the package
+ships the project's own `COPYING.MinGW-w64-runtime.txt` (D13). No libgcc or winpthreads was
+found in it.
 
 ### D12. ARM64 and 32-bit Windows
 
@@ -776,12 +801,31 @@ menus show no voice item there, so a captured shortcut could never be released.
 New payload files, all in the versioned keyboard folder beside the text service:
 `NepTypeVoice.exe`, `neptype_voice.dll`, `libcactus.dll` (absent only under the D11
 fallback) and `voice-model.bin`, taken from the core's `build/voice-runtime/` staging
-and its Windows library build. The Cactus licence and the model's licence and notice
-files go to `{app}\licenses\voice\` under the names the core stages them with (two of
-them are called `LICENSE`, so they cannot share `{app}` with `LICENSE.txt` under one
-name); they are not executable and are not bound, and `verify.ps1` compares their hashes
-with the staged files. The notice for the C++ runtime inside `libcactus.dll` is text in
-`THIRD_PARTY_NOTICES.md`, which the core writes and the installer already ships.
+and its Windows library build. The licence and notice files the core stages
+(`RUNTIME-LICENSE`, `MODEL-LICENSE`, `MODEL-NOTICE`) go to `{app}\licenses\voice\` under
+those names, beside `MINGW-W64-RUNTIME.txt`, the runtime notice of D11, which is kept in
+`installer/licenses/`. They are not executable and are not bound, and `verify.ps1` compares
+their hashes with the staged files. The LLVM notice is in `THIRD_PARTY_NOTICES.md`, which
+the installer already ships.
+
+Two kinds of build. Voice typing may not be public on Windows before the accuracy bar is
+met on both recording sets and a person has done task 9.1. So the ordinary build is the one
+without it:
+
+- `package.ps1` without a switch makes the installer that can be released. It copies no
+  voice file and refuses a payload that holds one, also when the voice files are staged on
+  the machine. `package.json` says `voiceTyping: false`.
+- `package.ps1 -WithVoice` makes the installer for testers. It fails when a voice file is
+  missing. Its name ends in `-voice-test-setup.exe`, `package.json` says
+  `voiceTyping: true`, and the workflow uploads it as an artifact of its own.
+- `scripts/sign-windows-update.sh` refuses an installer with that name, so it cannot enter
+  the update feed.
+
+The programs are the same in both: text service, pad and menus show voice typing only when
+`payload.ini` holds `VoiceSHA256`. Only the setup helper differs, because it is bound to the
+payload, so a build with voice files makes two (`NepTypeKeyboardSetup.exe` and
+`NepTypeKeyboardSetupVoice.exe`, packaged under the first name). Making voice typing public
+later is a deliberate edit of `package.ps1` and the signing script, not a forgotten switch.
 
 Model neutrality (Decision 11): every Windows script and source refers to
 `voice-model.bin` and computes its hash from the staged file at build time. None holds
@@ -800,12 +844,13 @@ change.
 - `neptype.iss`: `[Files]` entries to `{app}\keyboard-payload` and
   `ExtractTemporaryFile` calls in `BeginKeyboard`.
 - `package.ps1`: copy the files, add them to the allowed keyboard payload list and the
-  licence files to the allowed top-level list, fail a release build when one is missing
-  unless `-WithoutVoice` was given, fail when the hash of `libcactus.dll` differs from
+  licence files to the allowed top-level list, only with `-WithVoice`, and then fail when
+  one is missing, fail when the hash of `libcactus.dll` differs from
   the one the core's manifest pins, add their hashes under `keyboardPayload` in
   `package.json` (which already records `bytes`).
 - `verify.ps1`: installed bytes equal the package; a changed model is refused; the
-  import tables contain no networking library; no Run key, scheduled task or service
+  import tables contain no networking or Visual C++ runtime library (`neptype_voice.dll` is
+  built with the static runtime like the other programs); no Run key, scheduled task or service
   names the helper; removal with a helper running defers files; the 32-bit native test
   reaches the 64-bit helper.
 - `neptype.iss` passes the pad's installed path to `keyboard_setup.cpp`, which writes it to
@@ -880,8 +925,7 @@ the engine's default for the mode; off in other modes. So dictated and typed dig
 agree, also for someone who never touched the setting. No new setting is added.
 
 The helper never sees any of the three. What bits 0 and 1 do is the engine's
-(`voice-text-normalization`); until that change lands the engine ignores them and the
-two items have no visible effect, which the release notes must say if this ships first.
+(`voice-text-normalization`).
 
 ### D17. No analytics on Windows; model identity and error codes
 
@@ -930,13 +974,14 @@ person:
 | Helper, pipe and access tests (groups 4, 5) | Helper start from Word, browsers and packaged apps (9.7) |
 | Fixture audio through the pipe into the TSF test store, x64 and 32-bit (5.6) | Dictation, spacing and undo in Word, Notepad and browsers; shared contexts (9.1, 9.2) |
 | Import tables, no network, no files written by the engine (1.5, 5.5, 5.7) | The indicator on a real desktop, scaling, Narrator (9.4) |
-| Install, upgrade, removal, hashes, size (7.5) | Shortcut clashes (9.6); clean-up after a restart (9.11) |
-| Runner speed and memory, recorded for information only | The budgets (9.8); processors without AVX2 or AVX-512 (1.4) |
+| Install, upgrade, removal, hashes, size, both kinds of build (7.5) | Shortcut clashes (9.6); clean-up after a restart (9.11) |
+| Runner speed and memory, recorded for information only | The budgets (9.8); processors without AVX2 (9.8) |
 
 Limits of the runner: it is Windows Server 2022 and not Windows 10 or 11, it is a
-virtual machine, it is not expected to have a capture device, and its processes are
-expected to run at high integrity, so tests must start the helper and its clients at
-medium integrity (task 1.7). All four are UNVERIFIED until the first run.
+virtual machine, it has no capture device and its audio service is stopped, and its
+processes run at high integrity, so tests start the helper and its clients at medium
+integrity (`tests/medium_process.h`). All of this was confirmed on 2026-12-27; processes
+started at medium and at low integrity run there.
 
 Release. One short check by a person on a PC (task 9.1) comes before a public release
 with voice typing. The runner cannot show that the microphone ever records, that it
@@ -944,9 +989,8 @@ turns off, or that the indicator is visible while it is on; those are the promis
 matter most for a microphone feature, and a mistake there is not made acceptable by a
 Beta label. The remaining checks may follow the release, because voice typing is off
 until the person turns it on. Until then the installer from the runner can be given to
-a tester as an artifact. A release of the typing keyboard without voice files is not
-held up: `package.ps1` gets an explicit `-WithoutVoice` switch for it, and without the
-switch still fails when a voice file is missing (D13).
+a tester as an artifact. A release of the typing keyboard is not held up: the ordinary
+build has no voice files (D13).
 
 ### D19. Privacy policy
 
@@ -1015,7 +1059,7 @@ value counts as on. There is no page count to
 change. `guide_seen` is already set for everyone who used an earlier version, so they do
 not see it. A message box cannot show these states, so the window is new. Its
 states and words follow the approved mockup; the Windows layout is drawn in the canvas
-"NepType voice typing: Windows", which waits for the maintainer's approval. If the
+"NepType voice typing: Windows", which the maintainer has approved. If the
 guide's last step opened Windows Settings or the installer, the practice screen waits
 behind it in the pad.
 
@@ -1084,8 +1128,7 @@ four voice files in its folder, the processor check shared with the helper and t
 service in one header, and the pad not elevated (the helper refuses an elevated client,
 D3). A release package always carries the real library and not the stub, which stands
 for `neptype_voice_supported()`; if the helper still reports it unsupported, the screen
-shows unavailable. A release that holds voice typing back is built with `-WithoutVoice`
-and so hides it too.
+shows unavailable. An ordinary build has no voice files and so hides it too.
 
 The Windows app has no Nepali interface today: its menus, guide and messages are English.
 So only the English shared texts are used, and the Nepali drafts wait for a Nepali
@@ -1202,6 +1245,9 @@ files and no helper.
 - No retry after a failed load until the helper restarts.
 - Release order Mac, Android, Windows, iPhone, Linux; the policy edit is not Windows'.
 - Any selection change NepType did not make ends the dictation (D8).
+- The Windows drawings are approved, with those of the other platforms (relayed 2026-12-27).
+- An ordinary public build must not be able to include voice typing by accident (relayed
+  2026-12-27; D13).
 - The helper's size is reported on its own, outside the 6 MB.
 - The core fixes the ABI check in `shared/cpp/engine.hpp`.
 - 5 minutes per dictation.
@@ -1213,6 +1259,3 @@ files and no helper.
    the maintainer can decide otherwise. The approval of the shortcut also depends on a
    clash test that only a PC can give.
 2. Who can be the tester with a Windows PC?
-
-3. Is the Windows mockup right: its layout, and the keyboard window's blue for the
-   microphone and main buttons (the pad has no accent colour today)?
