@@ -22,6 +22,7 @@ MODEL, RUNTIME = "voice-model.bin", "libcactus.dylib"
 LICENCES = ("RUNTIME-LICENSE", "MODEL-LICENSE", "MODEL-NOTICE")
 VOICE_KEYS = ("NepTypeVoiceMinimumSystem", "NepTypeVoiceArchitectures", "NepTypeAppIdentifier")
 MICROPHONE = "com.apple.security.device.audio-input"
+OFF = 3  # what the input method's model check ends with where the build turns voice typing off
 BUDGET = 6_000_000  # bytes that voice typing may add to each architecture, without the model
 
 
@@ -101,6 +102,8 @@ def bundle(app, voice, release):
         copy = inside / "Contents/Resources/Licenses" / staged.name
         if not copy.is_file() or copy.read_bytes() != staged.read_bytes():
             raise Bad(f"the licence file {staged.name} is missing or different")
+    if "arm64" not in info.get("NepTypeVoiceArchitectures", []):
+        raise Bad("voice typing is not turned on for Apple silicon")
     libraries = list(app.rglob(RUNTIME))
     if "x86_64" in info["NepTypeVoiceArchitectures"]:
         if libraries != [inside / "Contents/Frameworks" / RUNTIME]:
@@ -128,6 +131,10 @@ def released(inside, libraries, architectures):
               for arch in architectures}
     if len(models) != 1:
         raise Bad(f"the slices report different models: {sorted(models)}")
+    for arch in {"arm64", "x86_64"} - set(architectures):
+        done = subprocess.run(["arch", f"-{arch}", str(inside / "Contents/MacOS/NepTypeInput"), "--voice-check", "--require-model"], capture_output=True)
+        if done.returncode != OFF:
+            raise Bad(f"{arch}: the input method does not say that voice typing is turned off (status {done.returncode})")
     print(models.pop())
 
 

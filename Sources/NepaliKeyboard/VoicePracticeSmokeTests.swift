@@ -34,8 +34,25 @@ import VoiceDictation
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences/\(suite).plist"))
         }
-        check("voice_can_run_here", voiceCanRun)
         check("voice_not_with_missing_files", !voiceCanRun(in: URL(fileURLWithPath: destination)))
+        func notOfferedChecks() {
+            let could = voiceCanRun
+            voiceCanRun = false
+            defer { voiceCanRun = could }
+            modeInfoPopover?.performClose(nil); modeInfoPopover = nil
+            settingsAction(nil)
+            check("not_offered_no_voice_in_settings", settingsHaveNoVoice)
+            defaults.removeObject(forKey: VoicePracticeOffer.seenKey); defaults.set(true, forKey: VoicePracticeOffer.pendingKey)
+            finishSetup(.ready, asked: false); openWaitingPractice()
+            check("not_offered_no_practice", voicePractice == nil)
+            check("not_offered_about_text", !Self.aboutText(version: "1", voice: voiceCanRun).lowercased().contains("voice"))
+            modeInfoPopover?.performClose(nil)
+        }
+        #if !arch(arm64)
+        // The build turns voice typing off on Intel Macs.
+        if !voiceCanRun { notOfferedChecks(); return }
+        #endif
+        check("voice_can_run_here", voiceCanRun)
 
         // When it opens.
         openWaitingPractice()
@@ -215,13 +232,18 @@ import VoiceDictation
         catch { check("voice_texts_written", false) }
         let about = Self.aboutText(version: "1", voice: true)
         check("about_text", about.contains("voice typing (Beta)") && about.contains("check for and download updates") && about.contains("Keyboard setup adds NepType") && !about.contains("No network requests"))
+        notOfferedChecks()
         #else
         settingsAction(nil)
-        func words(_ view: NSView) -> [String] { ((view as? NSTextField).map { [$0.stringValue] } ?? (view as? NSButton).map { [$0.title] } ?? []) + view.subviews.flatMap(words) }
-        check("no_voice_in_settings", modeInfoPopover?.contentViewController.map { !words($0.view).contains { $0.lowercased().contains("voice") } } == true)
+        check("no_voice_in_settings", settingsHaveNoVoice)
         let about = Self.aboutText(version: "1", voice: false)
         check("about_text", !about.lowercased().contains("voice") && about.contains("check for and download updates") && !about.contains("No network requests"))
         #endif
         modeInfoPopover?.performClose(nil)
+    }
+
+    private var settingsHaveNoVoice: Bool {
+        func words(_ view: NSView) -> [String] { ((view as? NSTextField).map { [$0.stringValue] } ?? (view as? NSButton).map { [$0.title] } ?? []) + view.subviews.flatMap(words) }
+        return modeInfoPopover?.contentViewController.map { !words($0.view).contains { $0.lowercased().contains("voice") } } == true
     }
 }

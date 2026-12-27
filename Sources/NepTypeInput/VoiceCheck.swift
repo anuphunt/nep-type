@@ -768,7 +768,13 @@ import VoiceDictation
         check("a macOS older than the voice minimum") { refused({ $0.minimumSystem = "14.0"; $0.system = [13, 6, 1] }, "Voice typing (Beta) needs macOS 14.0 or later") }
         check("a missing model or runtime library") { refused({ $0.filesPresent = false }, "Voice typing (Beta) isn't available. Reinstall NepType.") }
         let (_, installation) = SpeechLibrary.open()
+        #if arch(arm64)
         check("this bundle is complete") { installation.supported && installation.filesPresent }
+        #else
+        check("this bundle is complete, or has voice typing off on Intel") {
+            installation.supported ? installation.filesPresent : refused({ $0 = installation }, "Voice typing (Beta) isn't available on this Mac")
+        }
+        #endif
         check("a bundle without its files is not") {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("neptype-voice-check-\(UUID().uuidString).bundle")
             defer { try? FileManager.default.removeItem(at: folder) }
