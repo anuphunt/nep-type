@@ -53,7 +53,7 @@ constexpr UINT trayMessage = WM_APP + 19;
 // Sent by a second copy of the pad: show this one instead.
 constexpr UINT showMessage = WM_APP + 20;
 // The setup guide this pad opened by itself, on the account's first run.
-constexpr UINT firstRunMessage = WM_APP + 21;
+constexpr UINT firstRunMessage = WM_APP + 22; // WM_APP + 21 is the updater's and setup's quit message
 constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, rememberAppsID = 314, trayRetryTimer = 3;
 constexpr int reportID = 305, wrongWordID = 111;
 constexpr int voiceSwitchID = 315, practiceID = 316, voiceWordsID = 317, voiceNumbersID = 318;

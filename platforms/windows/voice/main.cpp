@@ -3,15 +3,12 @@
 #include "voice_app.h"
 #include "voice_capture.h"
 #include "voice_library.h"
-#include <werapi.h>
 
 using namespace neptype::voice;
 
 int WINAPI wWinMain(HINSTANCE module, HINSTANCE, PWSTR, int) {
     if (!restrict_dll_search()) return 1;
-    // What was said is in this program's memory: no crash report may hold it.
-    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
-    WerSetFlags(WER_FAULT_REPORTING_FLAG_NOHEAP);
+    no_crash_reports();
     const auto own = own_identity();
     if (!own || !may_use_voice(*own)) return 1;
     Owned one(CreateMutexW(nullptr, FALSE, L"Local\\NepType.Voice"));

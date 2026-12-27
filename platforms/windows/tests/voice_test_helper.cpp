@@ -2,6 +2,7 @@
 // It is built as NepTypeVoice.exe in a folder of its own and is never packaged.
 //   --phrases <file>     UTF-8, one phrase a line; each is "heard" after a third of a second
 //   --library <folder> --clip <wav>   the real library, with the clip as the microphone
+//   --crash <marker> [--fast]   ends as a crash with the marker in its memory
 //   --pipe <name>  --idle <ms>  --pad <program>  --hang (finish never returns)  --slow-load <ms>
 #include "../voice/voice_app.h"
 #include "../voice/voice_library.h"
@@ -60,9 +61,18 @@ public:
 }
 int wmain(int argc, wchar_t** argv) try {
     std::map<std::wstring, std::wstring> option;
-    for (int i = 1; i < argc; ++i) { const std::wstring name = argv[i]; option[name] = name == L"--hang" || i + 1 == argc ? L"" : argv[++i]; }
+    for (int i = 1; i < argc; ++i) { const std::wstring name = argv[i]; option[name] = name == L"--hang" || name == L"--fast" || i + 1 == argc ? L"" : argv[++i]; }
     const auto has = [&](const wchar_t* name) { return option.count(name) != 0; };
     if (!restrict_dll_search()) return 1;
+    no_crash_reports();
+    if (has(L"--crash")) { // with what was said in memory, as text and as sound
+        std::string marker; for (const auto ch : option[L"--crash"]) marker.push_back(static_cast<char>(ch));
+        std::string text; for (int i = 0; i < 64; ++i) text += marker + "-SPOKEN ";
+        std::vector<int16_t> sound(16000, 12345);
+        printf("crashing with %zu bytes and %d\n", text.size(), sound[1]); fflush(stdout);
+        if (has(L"--fast")) __fastfail(FAST_FAIL_FATAL_APP_EXIT);
+        *reinterpret_cast<volatile int*>(sound[0] - 12345) = static_cast<int>(text.size());
+    }
     const auto own = own_identity();
     if (!own) return 1;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

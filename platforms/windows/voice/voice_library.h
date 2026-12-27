@@ -11,6 +11,7 @@
 #include <atomic>
 #include <filesystem>
 #include <mutex>
+#include <werapi.h>
 
 namespace neptype::voice {
 inline constexpr wchar_t kVoiceLibrary[] = L"neptype_voice.dll";
@@ -19,6 +20,11 @@ inline constexpr wchar_t kVoiceModel[] = L"voice-model.bin";
 
 // Before anything else in the process: no DLL is ever found through the current folder or PATH.
 inline bool restrict_dll_search() { return SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) != FALSE; }
+// What was said is in the helper's memory: no crash report may hold it.
+inline void no_crash_reports() {
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    WerSetFlags(WER_FAULT_REPORTING_FLAG_NOHEAP);
+}
 
 class VoiceLibrary final : public VoiceEngine {
     const std::filesystem::path folder_;
