@@ -1029,11 +1029,19 @@ import VoiceDictation
             func voiceSwapAsHeard() -> Bool { false }
             func voiceType(_ item: HeldItem) {}
         }
+        // This compares words, not speed: the Intel slice under Rosetta can need longer than the
+        // time after which voice typing gives up, which has checks of its own.
+        final class Patient: VoiceSchedule {
+            let real = SystemSchedule()
+            @MainActor func after(_ seconds: Double, _ work: @escaping @MainActor @Sendable () -> Void) -> VoiceTimer { real.after(seconds * 10, work) }
+            func background(_ work: @escaping @Sendable () -> Void) { real.background(work) }
+            func main(_ work: @escaping @MainActor @Sendable () -> Void) { real.main(work) }
+        }
         guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else { print("Cannot read the recording"); return 2 }
         let (library, installation) = SpeechLibrary.open(), capture = FakeCapture(), writer = Writer()
         capture.rate = file.processingFormat.sampleRate
         let voice = VoiceTyping(library: library, capture: capture, permission: FakePermission(), secureInput: FakeSecureInput(),
-                                schedule: SystemSchedule(), display: FakeDisplay(), installation: installation, switchedOn: { true })
+                                schedule: Patient(), display: FakeDisplay(), installation: installation, switchedOn: { true })
         let press = { voice.key(VoiceKey(.optionV), host: writer, english: false) }
         guard press() else { print("Voice typing is not complete in this bundle"); return 1 }
         let size = AVAudioFrameCount(capture.rate / 10)
@@ -1043,7 +1051,7 @@ import VoiceDictation
         }
         let end = ProcessInfo.processInfo.systemUptime
         if voice.isActive { _ = press() }
-        while voice.isActive, ProcessInfo.processInfo.systemUptime - end < 30 { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while voice.isActive, ProcessInfo.processInfo.systemUptime - end < 150 { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         fputs(String(format: "%.2f s after the last sound\n", ProcessInfo.processInfo.systemUptime - end), stderr)
         writer.phrases.forEach { print($0) }
         return voice.loadFailure == nil && !voice.isActive ? 0 : 1
