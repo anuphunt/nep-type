@@ -74,6 +74,27 @@ class BarStateTest {
     }
 
     @Test
+    fun swipeOwnsTheBarWhileActive() {
+        val swipe = SuggestionInput(
+            listOf(BarSuggestion("world", true, false), BarSuggestion("works", false, false)),
+            totalCount = 2,
+        )
+        val state = BarStateComposer.compose(base().copy(
+            swipe = swipe,
+            fullStop = suggestion("।", selected = true),
+            caretWord = suggestion("घर", selected = true),
+            english = suggestion("the", selected = true),
+            manualRestore = suggestion("goi", selected = true),
+            autoCorrectRestore = "teh",
+        ))
+        val content = state.content as BarContent.Suggestions
+        assertEquals(SuggestionSource.Swipe, content.source)
+        assertEquals(listOf("world", "works"), content.items.map { it.value })
+        assertTrue(content.overflow)
+        assertTrue(state.settingsEnabled)
+    }
+
+    @Test
     fun literalAndHiddenStatesAndSettingsAreDerivedByComposer() {
         val literal = BarStateComposer.compose(base().copy(literal = true))
         assertEquals(BarMode.Static("English"), literal.mode)

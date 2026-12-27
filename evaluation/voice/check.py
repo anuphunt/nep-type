@@ -97,6 +97,9 @@ def measure(voice, manifest, private, streaming):
             scores[name] = dict(final, speakers=len({clip["speaker"] for clip in clips}), wer=scoring.total(texts[name])["wer"],
                                 before_engine={key: before[key] for key in ("latin", "devanagari", "wrong")},
                                 latin_by_clip={clip: score["latin"] for clip, score in clip_scores.items()})
+            if streaming and name == "read":
+                # Whether the library may stream depends on this count too (openspec, voice-quality).
+                scores[name]["streaming_latin"] = scoring.total_english(heard(voice, clips, found, "--streaming"))[0]["latin"]
     fixtures = voice.results(recordings.make_fixtures())
     return scores, texts, [name for name, result in fixtures.items() if result["text"] or result["status"] != "no_speech"]
 
@@ -165,6 +168,8 @@ def describe(scores, texts, private, show_held_out):
             lines.append(f"Mixed Nepali-English, {title} ({score['speakers']} speakers): {score['latin']} of {score['words']} English words in Latin "
                          f"letters ({100 * score['latin'] / score['words']:.1f}%), {score['devanagari']} in Devanagari, {score['wrong']} wrong; before the engine "
                          f"step {score['before_engine']['latin']}. {score['false_english']} false English words. Word error rate {score['wer']}%.")
+            if "streaming_latin" in score:
+                lines.append(f"  Streamed in 1 s pieces: {score['streaming_latin']} of {score['words']} in Latin letters.")
             if name == "read" or show_held_out:
                 for clip in texts[name]:
                     detail = scoring.english(clip["reference"], clip["output"], clip["accepted"])

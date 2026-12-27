@@ -21,6 +21,7 @@ export NEPTYPE_AKSHARANTAR_INDEX="$root/data/compiled/aksharantar-indiccorp-v1.t
 run "Rust core and exhaustive dictionary parity" "$HOME/.cargo/bin/cargo" test --release --locked --manifest-path "$root/engine/Cargo.toml"
 run "Rust host build" bash "$root/scripts/build-shared-engine.sh"
 run "English autocorrect evaluation" python3 "$root/evaluation/english-autocorrect/verify.py"
+run "English swipe evaluation" python3 "$root/evaluation/english-swipe/verify.py"
 run "Swift core tests" swift test --disable-sandbox --package-path "$root" --scratch-path "$scratch/swift" --cache-path "$scratch/cache" --config-path "$scratch/config" --security-path "$scratch/security"
 run "Mac app with voice typing" bash "$root/scripts/build.sh"
 run "Mac build scripts and built app" env NEPTYPE_VOICE=1 NEPTYPE_MAC_APP="$root/build/NepType.app" python3 -m unittest discover -s "$root/scripts/tests" -p 'test_mac*.py'
