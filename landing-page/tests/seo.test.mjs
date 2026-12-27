@@ -162,8 +162,13 @@ test('production pages expose unique crawlable content, correct locales and vali
   const article = graph(documents.get('/articles/type-nepali-and-english-together/')).find(entity => entity['@type'] === 'Article');
   assert.equal(article.datePublished, '2026-11-01');
   assert.equal(graph(documents.get('/articles/type-nepali-and-english-together/')).find(entity => entity['@type'] === 'BreadcrumbList').itemListElement.length, 3);
-  assert.match(await read('articles/feed.xml'), /type-nepali-and-english-together/);
-  assert.match(await read('ne/articles/feed.xml'), /https:\/\/neptype.com\/ne\/articles\/type-nepali-and-english-together\//);
+  // Each feed lists its locale's 20 newest articles, newest first.
+  for (const [locale, prefix] of [['en',''],['ne','ne/']]) {
+    const items = matches(await read(prefix + 'articles/feed.xml'), /<item>.*?<link>(.*?)<\/link>/gs).map(match => match[1]);
+    const newest = articles.filter(article => articleLocales(article).includes(locale)).slice(0, 20);
+    assert.ok(newest.length, `no ${locale} articles`);
+    assert.deepEqual(items, newest.map(({slug}) => `https://neptype.com/${prefix}articles/${slug}/`));
+  }
   assert.ok(!urls.some(url => url.endsWith('.xml')));
   assert.ok(!(await read('styles.css')).includes('fonts.gstatic.com'));
   for (const file of ['dmsans-OFL.txt','notosansdevanagari-OFL.txt','NOTICE.txt']) assert.ok((await read('assets/fonts/' + file)).length > 100);
