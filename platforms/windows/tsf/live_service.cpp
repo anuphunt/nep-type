@@ -6,6 +6,7 @@
 #include "keyboard_engine.h"
 #include "candidate_lookups.h"
 #include "input_mode.h"
+#include "us_keyboard_layout.h"
 #include "nepali_digits.h"
 #include "learned_store.h"
 #include <array>
@@ -150,10 +151,12 @@ Key translate(WPARAM key, LPARAM flags) {
     value.alt = (state[VK_MENU] & 0x80) != 0;
     value.windows = (state[VK_LWIN] & 0x80) || (state[VK_RWIN] & 0x80);
     if (!value.shortcut()) {
-        wchar_t out[8]{};
-        // Flag 4 leaves the dead-key state untouched (Windows 10 1607+).
-        int n = ToUnicodeEx(static_cast<UINT>(key), static_cast<UINT>((flags >> 16) & 0xff), state, out, 8, 4, GetKeyboardLayout(0));
-        if (n == 1 && out[0] >= 33 && out[0] <= 126) value.text = static_cast<char16_t>(out[0]);
+        // Read the physical US key; the loaded Windows layout may be the
+        // built-in Nepali layout, which would otherwise give Devanagari.
+        const auto text = us_keyboard_character(
+            static_cast<std::uint32_t>(key), static_cast<std::uint32_t>((flags >> 16) & 0xff),
+            value.shift, (state[VK_CAPITAL] & 1) != 0, (state[VK_NUMLOCK] & 1) != 0);
+        if (text >= 33 && text <= 126) value.text = text;
     }
     return value;
 }
