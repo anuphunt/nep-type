@@ -5,6 +5,7 @@
 #include "../voice/voice_window.h"
 #include "../include/voice_strings.h"
 #include "voice_picture.h"
+#include <shellscalingapi.h>
 #include <cstdlib>
 #include <iostream>
 
