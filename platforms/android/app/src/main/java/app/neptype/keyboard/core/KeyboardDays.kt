@@ -13,7 +13,7 @@ import android.content.SharedPreferences
 class KeyboardDays(context: Context) {
     // Device storage, like the keyboard's settings: the keyboard can run before the first unlock.
     private val prefs: SharedPreferences =
-        context.createDeviceProtectedStorageContext().getSharedPreferences("neptype.keyboarddays", Context.MODE_PRIVATE)
+        context.createDeviceProtectedStorageContext().getSharedPreferences(FILE, Context.MODE_PRIVATE)
     private var noted = Long.MIN_VALUE
 
     /** Called on every typed key, so all but the first each day cost one comparison. */
@@ -39,7 +39,8 @@ class KeyboardDays(context: Context) {
     }
 
     companion object {
-        private const val ENABLED = "enabled"
+        internal const val FILE = "neptype.keyboarddays"
+        internal const val ENABLED = "enabled"
         private const val WAITING = "waiting"
         private const val LAST = "last"
         /** Days kept while the phone is offline. */

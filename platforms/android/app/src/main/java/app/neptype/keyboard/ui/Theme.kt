@@ -36,7 +36,7 @@ object SetupStyle {
  * Material You colours where Android has them (12 and later), the same tones Gboard uses, so
  * someone coming from Gboard sees the keyboard they know. Older phones get Gboard's default blue.
  */
-class KeyboardColors(dark: Boolean, private val context: Context? = null) {
+class KeyboardColors(val dark: Boolean, private val context: Context? = null) {
     private val system = context != null && Build.VERSION.SDK_INT >= 31
     private fun tone(id: Int, fallback: Int) = if (system) context!!.getColor(id) else fallback
 

@@ -42,6 +42,14 @@ fun Context.label(text: String, sizeSp: Float, color: Int = Graphite.muted, weig
 /** Semibold, as iOS headline and title weights. */
 fun semibold(): Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
+/** The small label beside every mention of voice typing. */
+fun Context.betaTag(text: String, dark: Boolean = true): TextView =
+    label(text, 12f, if (dark) Color.rgb(165, 198, 255) else Color.rgb(8, 70, 180)).apply {
+        typeface = semibold()
+        background = rounded(if (dark) SetupStyle.tint else Color.rgb(217, 230, 255), dpf(6f))
+        setPadding(dp(7), dp(2), dp(7), dp(2))
+    }
+
 /** SetupStyle.primary: blue, white 17 semibold, 13 radius, at least 50 tall. */
 fun Context.primaryButton(text: String, onClick: () -> Unit): Button = Button(this).apply {
     this.text = text

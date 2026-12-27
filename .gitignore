@@ -53,6 +53,7 @@ platforms/ios/Analytics.local.xcconfig
 platforms/android/analytics.local.properties
 platforms/android/keystore.local.properties
 platforms/android/dictionary/src/main/assets/
+platforms/android/voicemodel/src/main/assets/
 
 # Nepalipi benchmark download; fetched again by evaluation/nepalipi/run.py.
 evaluation/nepalipi/large-comparison-*.json

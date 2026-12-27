@@ -167,6 +167,7 @@ class BarStateTest {
         sideInset = 6.5f, rightSlotWidth = 44f, modePadding = 10f, modeArrowGap = 4f, modeArrowSize = 14f,
         emojiSlotWidth = 44f, pasteVerticalInset = 6f, pastePadding = 10f, pasteIconSize = 18f, pasteIconGap = 6f,
         restoreSideMargin = 6f, restoreEdgePadding = 10f, restoreIconSize = 18f, restoreIconGap = 8f,
+        minWordCell = 56f,
     )
     private val measure: (String, BarTextStyle) -> Float = { value, style ->
         val scale = when (style) {
@@ -425,5 +426,44 @@ class BarStateTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun micFlag_followsAvailabilityInNormalFieldsOnly() {
+        val typing = base().copy(composingActive = true, composing = suggestion("क", selected = true))
+        assertTrue(BarStateComposer.compose(typing.copy(micAvailable = true)).mic)
+        assertTrue(BarStateComposer.compose(base().copy(micAvailable = true)).mic)
+        assertFalse(BarStateComposer.compose(base()).mic)
+        assertFalse(BarStateComposer.compose(base().copy(literal = true, micAvailable = true)).mic)
+        assertFalse(BarStateComposer.compose(base(covered = true).copy(micAvailable = true)).mic)
+        assertFalse(BarStateComposer.compose(base().copy(micAvailable = true)).hidden().mic)
+    }
+
+    @Test
+    fun voiceRestore_ranksWhereTheRestoreChipDoes() {
+        val offer = base().copy(voiceRestore = true, manualRestore = suggestion("goi"), pastePreview = "x")
+        assertEquals(BarContent.VoiceRestore, BarStateComposer.compose(offer).content)
+        val stop = BarStateComposer.compose(offer.copy(fullStop = suggestion("।"))).content as BarContent.Suggestions
+        assertEquals(SuggestionSource.FullStop, stop.source)
+    }
+
+    @Test
+    fun voiceRestore_shortensToOneWordBesideTheMicKey() {
+        fun chip(width: Float) = layout(BarStateComposer.compose(base().copy(voiceRestore = true, micAvailable = true)), width)
+            .slots.filterIsInstance<BarSlot.VoiceRestore>().single()
+        assertEquals("Restore", chip(360f).display)
+        assertEquals("Restore what you said", chip(800f).display)
+        assertEquals("Restore what you said", chip(360f).label)
+        assertEquals(BarAction.VoiceRestore, chip(360f).action)
+    }
+
+    @Test
+    fun micKey_keepsThePasteChipClearOfTheGear() {
+        val slots = layout(BarStateComposer.compose(base().copy(micAvailable = true, pastePreview = "x".repeat(200))), 360f).slots
+        val chip = slots.filterIsInstance<BarSlot.Paste>().single().bounds
+        val gear = slots.filterIsInstance<BarSlot.Settings>().single().bounds
+        val mode = slots.filterIsInstance<BarSlot.Mode>().single().bounds
+        assertTrue(chip.right <= gear.left)
+        assertEquals((mode.right + gear.left) / 2f, chip.centerX, 0.5f)
     }
 }

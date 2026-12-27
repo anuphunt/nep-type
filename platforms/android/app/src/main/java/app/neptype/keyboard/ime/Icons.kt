@@ -13,7 +13,7 @@ import kotlin.math.sin
  */
 enum class Icon {
     SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, SEARCH, SEND, ARROW_RIGHT, ARROW_LEFT, CHECK, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP, GEAR, CLOSE, CHEVRON_RIGHT,
-    CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG, CLIPBOARD, UNDO;
+    CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG, CLIPBOARD, UNDO, MIC, MIC_OFF, LOCK, STOP;
 
     companion object {
         fun forEmojiGroup(symbol: String) = when (symbol) {
@@ -191,6 +191,23 @@ object IconPainter {
                 canvas.drawRoundRect(RectF(9f, 2.5f, 15f, 6.5f), 1.5f, 1.5f, paint)
                 canvas.drawLine(8.5f, 11f, 15.5f, 11f, paint)
                 canvas.drawLine(8.5f, 15f, 13.5f, 15f, paint)
+            }
+            Icon.MIC, Icon.MIC_OFF -> {
+                canvas.drawRoundRect(RectF(9f, 2.5f, 15f, 14f), 3f, 3f, paint)
+                path.addArc(RectF(5.5f, 5f, 18.5f, 18f), 0f, 180f)
+                path.moveTo(12f, 18f); path.lineTo(12f, 21.5f)
+                if (icon == Icon.MIC_OFF) { path.moveTo(4f, 3.5f); path.lineTo(20f, 20.5f) }
+                canvas.drawPath(path, paint)
+            }
+            Icon.LOCK -> {
+                canvas.drawRoundRect(RectF(5f, 11f, 19f, 20f), 2f, 2f, paint)
+                path.moveTo(8f, 11f); path.lineTo(8f, 8f); path.arcTo(RectF(8f, 4f, 16f, 12f), 180f, 180f)
+                path.lineTo(16f, 11f)
+                canvas.drawPath(path, paint)
+            }
+            Icon.STOP -> {
+                paint.style = Paint.Style.FILL
+                canvas.drawRoundRect(RectF(7f, 7f, 17f, 17f), 2f, 2f, paint)
             }
             Icon.FLAG -> {
                 canvas.drawLine(5f, 3f, 5f, 21.5f, paint)

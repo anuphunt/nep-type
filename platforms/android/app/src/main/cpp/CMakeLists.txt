@@ -10,3 +10,17 @@ set_target_properties(NepTypeEngine PROPERTIES IMPORTED_LOCATION "${ENGINE_DIR}/
 add_library(neptype_jni SHARED "${REPO_ROOT}/shared/cpp/neptype_jni.cpp")
 target_compile_features(neptype_jni PRIVATE cxx_std_17)
 target_link_libraries(neptype_jni PRIVATE NepTypeEngine)
+
+# Voice typing. Only the builds that have it ask for this (see app/build.gradle).
+if(NEPTYPE_VOICE)
+    set(VOICE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../build/generated/voice-jni/${ANDROID_ABI}")
+    if(NOT EXISTS "${VOICE_DIR}/libneptype_voice.so")
+        message(FATAL_ERROR "Stage the voice library for ${ANDROID_ABI} using scripts/build-android-voice.py before assembling Android with voice typing")
+    endif()
+    add_library(neptype_voice SHARED IMPORTED)
+    set_target_properties(neptype_voice PROPERTIES IMPORTED_LOCATION "${VOICE_DIR}/libneptype_voice.so")
+    add_library(neptype_voice_jni SHARED "${REPO_ROOT}/shared/cpp/neptype_voice_jni.cpp")
+    target_compile_features(neptype_voice_jni PRIVATE cxx_std_17)
+    target_link_libraries(neptype_voice_jni PRIVATE neptype_voice)
+    target_link_options(neptype_voice_jni PRIVATE "-Wl,-z,max-page-size=16384")
+endif()

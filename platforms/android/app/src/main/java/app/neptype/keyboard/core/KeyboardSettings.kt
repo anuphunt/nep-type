@@ -1,5 +1,6 @@
 package app.neptype.keyboard.core
 
+import android.content.Context
 import android.content.SharedPreferences
 
 /** Local keyboard preferences shared by the service and the settings panel. */
@@ -22,4 +23,22 @@ object KeyboardSettings {
     fun setSwipeTyping(prefs: SharedPreferences, on: Boolean) {
         prefs.edit().putBoolean(SWIPE_TYPING, on).apply()
     }
+
+    /** The keyboard's preferences, readable before the first unlock. The app's Help shares [VOICE_TYPING]. */
+    const val FILE = "neptype.keyboard"
+    fun preferences(context: Context): SharedPreferences =
+        context.createDeviceProtectedStorageContext().getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    /** Voice typing and its two word rules, all on until the person turns them off. */
+    const val VOICE_TYPING = "neptype.keyboard.voiceTyping"
+    const val VOICE_LOANWORDS = "neptype.keyboard.voiceLoanwords"
+    const val VOICE_DIGITS = "neptype.keyboard.voiceDigits"
+
+    fun voiceTyping(prefs: SharedPreferences) = prefs.getBoolean(VOICE_TYPING, true)
+    fun voiceLoanwords(prefs: SharedPreferences) = prefs.getBoolean(VOICE_LOANWORDS, true)
+    fun voiceDigits(prefs: SharedPreferences) = prefs.getBoolean(VOICE_DIGITS, true)
+    fun setVoice(prefs: SharedPreferences, key: String, on: Boolean) = prefs.edit().putBoolean(key, on).apply()
+
+    /** The saved Nepali digits choice. All Nepali only: Nepali + EN always types 0-9. */
+    const val DEVANAGARI_DIGITS = "neptype.keyboard.devanagariDigits"
 }

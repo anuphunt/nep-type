@@ -60,12 +60,14 @@ class BarCatalogueTest {
         Fixture("undo a correction", english.copy(autoCorrectRestore = "teh", emojiOnly = "x", pastePreview = "x"), "mode", "restore", "settings"),
         Fixture("undo a tap", idle.copy(manualRestore = words("राम", "ram")), "mode", "word", "word", "settings"),
         Fixture("emoji only", english.copy(emojiOnly = "😊", pastePreview = "x"), "mode", "emoji", "settings"),
+        Fixture("undo a dictated phrase", idle.copy(voiceRestore = true, pastePreview = "x"), "mode", "voiceRestore", "settings"),
     )
 
     private val metrics = BarMetrics(
         sideInset = 6.5f, rightSlotWidth = 44f, modePadding = 10f, modeArrowGap = 4f, modeArrowSize = 14f,
         emojiSlotWidth = 44f, pasteVerticalInset = 6f, pastePadding = 10f, pasteIconSize = 18f, pasteIconGap = 6f,
         restoreSideMargin = 6f, restoreEdgePadding = 10f, restoreIconSize = 18f, restoreIconGap = 8f,
+        minWordCell = 56f,
     )
 
     private fun layout(state: BarState, width: Float, height: Float) =
@@ -79,6 +81,8 @@ class BarCatalogueTest {
         is BarSlot.Overflow -> "overflow"
         is BarSlot.Settings -> "settings"
         is BarSlot.Restore -> "restore"
+        is BarSlot.VoiceRestore -> "voiceRestore"
+        is BarSlot.Mic -> "mic"
         is BarSlot.Paste -> "paste"
     }
 
@@ -121,6 +125,11 @@ class BarCatalogueTest {
             // Never the copied text, however it is shown.
             is BarSlot.Paste -> assertEquals(where, "Paste copied text", slot.label)
             is BarSlot.Restore -> assertEquals(where, "Restore teh", slot.label)
+            is BarSlot.VoiceRestore -> {
+                assertEquals(where, "Restore what you said", slot.label)
+                assertTrue(where, slot.display == slot.label || slot.display == "Restore")
+            }
+            is BarSlot.Mic -> error("The mic key shows without voice typing: $where")
             is BarSlot.Emoji -> assertEquals(where, "Replace with emoji ${slot.emoji}", slot.label)
             is BarSlot.Settings -> {
                 assertEquals(where, fixture.inputs.updateAvailable, slot.updateAvailable)
@@ -141,5 +150,34 @@ class BarCatalogueTest {
             val slots = layout(fixtures.single { it.name == name }.state, 411f, 44f).slots
             assertFalse(name, slots.any { it is BarSlot.Emoji || it is BarSlot.Paste })
         }
+    }
+
+    // MARK: With the mic key
+
+    private fun micLayout(fixture: Fixture, width: Float, height: Float) =
+        layout(BarStateComposer.compose(fixture.inputs.copy(micAvailable = true)), width, height)
+
+    @Test
+    fun micKey_staysAtTheFarRightInEveryState() = everywhere { fixture, without, width, where ->
+        val layout = micLayout(fixture, width, without.slots.firstOrNull()?.bounds?.bottom ?: 44f)
+        val mic = layout.slots.filterIsInstance<BarSlot.Mic>()
+        if (fixture.inputs.literal || fixture.inputs.barCovered) {
+            assertEquals(where, without.slots, layout.slots)
+            return@everywhere
+        }
+        assertEquals(where, BarBounds(width - 50.5f, 0f, width - 6.5f, without.slots[0].bounds.bottom), mic.single().bounds)
+        assertEquals(where, "Voice typing, Beta", mic.single().label)
+        assertEquals(where, BarAction.MicTap, mic.single().action)
+        layout.slots.zipWithNext { a, b -> assertTrue(where, a.bounds.right <= b.bounds.left + 0.01f) }
+        for (slot in layout.slots) assertEquals(where, slot, layout.slotAt(slot.bounds.centerX, slot.bounds.centerY))
+        // The gear or arrow is right beside it, and its place is kept when neither shows.
+        layout.slots.singleOrNull { it is BarSlot.Settings || it is BarSlot.Overflow }?.let {
+            assertEquals(where, mic.single().bounds.left, it.bounds.right, 0.01f)
+            assertEquals(where, 44f, it.bounds.width, 0.01f)
+        }
+        // Everything else is still there. Only the emoji beside three words may be left out.
+        val expected = without.slots.map(::kind) + "mic"
+        val narrow = width < 387f && layout.slots.count { it is BarSlot.Suggestion } == 3
+        assertEquals(where, if (narrow) expected - "emoji" else expected, layout.slots.map(::kind))
     }
 }

@@ -1,6 +1,7 @@
 package app.neptype.keyboard.app
 
 import app.neptype.keyboard.core.KeyboardDays
+import app.neptype.keyboard.core.VoiceDictationNotes
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -13,7 +14,7 @@ class AnalyticsTest {
     fun keyboardCodeNeverUsesTheNetworkOrAnalytics() {
         val forbidden = listOf("Analytics", "java.net", "HttpURLConnection", "Socket", "okhttp", "posthog",
             "com.google.android.play", "AppUpdate", "PlayUpdates", "UpdateCheck")
-        val sources = listOf("ime", "core").flatMap { folder ->
+        val sources = listOf("ime", "core", "voice").flatMap { folder ->
             File("src/main/java/app/neptype/keyboard/$folder").walk().filter { it.isFile }.toList()
         }
         assertTrue(sources.size >= 5)
@@ -23,7 +24,40 @@ class AnalyticsTest {
         }
     }
 
-    /** The keyboard's only usage note is a list of day numbers. */
+    /** Sound and what was said stay in memory: the code that handles them has no way to keep or show them. */
+    @Test
+    fun voiceCodeKeepsNothing() {
+        val forbidden = listOf("FileOutputStream", "openFileOutput", "writeText", "MediaRecorder", "MediaMuxer", "android.util.Log", "Log.d(",
+            "println", "ClipboardManager", "SharedPreferences", "getExternalFilesDir")
+        val main = File("src/main/java/app/neptype/keyboard")
+        val voice = File(main, "voice").listFiles()!!.toList() + listOf("ime/VoiceTyping.kt", "ime/VoiceOutcome.kt", "ime/VoicePanel.kt",
+            "app/VoicePractice.kt", "app/VoicePracticePage.kt").map { File(main, it) }
+        assertTrue(voice.size >= 11)
+        for (file in voice) {
+            // The name of the microphone's sound source is the one use of the recorder's class.
+            val text = file.readText().replace("MediaRecorder.AudioSource", "").replace("import android.media.MediaRecorder\n", "")
+            for (word in forbidden) assertTrue("${file.name} mentions $word", !text.contains(word))
+        }
+        for (name in listOf("VoicePractice.kt", "VoicePracticePage.kt")) {
+            val text = File(main, "app/$name").readText()
+            for (word in listOf("Analytics", "VoiceDictationNotes", "onSaveInstanceState")) assertTrue("$name mentions $word", !text.contains(word))
+        }
+        val jni = File("../../../shared/cpp/neptype_voice_jni.cpp").readText()
+        for (word in listOf("__android_log", "printf", "fopen", "ofstream")) assertTrue("the binding uses $word", !jni.contains(word))
+    }
+
+    /** The app adds only what every event has to a note about a dictation. */
+    @Test
+    fun aDictationIsSentAsItWasNoted() {
+        val source = File("src/main/java/app/neptype/keyboard/app/Analytics.kt").readText()
+        assertTrue(source.contains("for ((field, value) in note) properties.put(field, value)"))
+        assertTrue(source.contains("if (!value) voiceNotes.clear()"))
+        assertEquals("voice_dictation", Analytics.Event.VOICE_DICTATION.raw)
+        val schema = org.json.JSONObject(File("../../../shared/voice/analytics-schema.json").readText()).getJSONObject("fields")
+        assertEquals(schema.keys().asSequence().toSet() - setOf("platform", "app_version"), VoiceDictationNotes.FIELDS.toSet())
+    }
+
+    /** The keyboard's only note about typing is a list of day numbers. */
     @Test
     fun keyboardNotesOnlyDays() {
         assertEquals("20801", KeyboardDays.adding(20801, ""))

@@ -1,7 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Only the app uses the network, for anonymous usage counts (Help can turn them off). The
-         keyboard never does: it only notes which days it was used, and KeyboardDaysJob sends
-         those dates. What people type never leaves the device. -->
+         keyboard never does: it only notes which days it was used and, for voice typing, ranges
+         such as "4-10 words", and KeyboardDaysJob sends those. What people type or say never
+         leaves the device. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets that job wait for a connection. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -16,11 +18,17 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import app.neptype.keyboard.R
+import app.neptype.keyboard.core.KeyboardSettings
 import app.neptype.keyboard.core.WordReport
+import app.neptype.keyboard.ime.Icon
+import app.neptype.keyboard.ime.IconPainter
 import app.neptype.keyboard.ime.KeyTaps
+import app.neptype.keyboard.ime.VoiceSupport
+import app.neptype.keyboard.ime.VoiceWords
 import app.neptype.keyboard.ui.Graphite
 import app.neptype.keyboard.ui.MaxWidthFrame
 import app.neptype.keyboard.ui.SetupStyle
+import app.neptype.keyboard.ui.betaTag
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import app.neptype.keyboard.ui.edgeToEdge
@@ -32,11 +40,13 @@ import app.neptype.keyboard.ui.pressable
 import app.neptype.keyboard.ui.primaryButton
 import app.neptype.keyboard.ui.rounded
 import app.neptype.keyboard.ui.semibold
+import app.neptype.keyboard.ui.spacer
 import app.neptype.keyboard.ui.vertical
 
 /** Settings: keyboard status, haptics, feedback and usage analytics. */
 class HelpActivity : Activity() {
     private val statusCard by lazy { FrameLayout(this) }
+    private val voiceCard by lazy { FrameLayout(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,15 +60,7 @@ class HelpActivity : Activity() {
             })
         }
         fun addSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-            val toggle = Switch(this).apply {
-                isChecked = checked
-                contentDescription = title
-                thumbTintList = ColorStateList.valueOf(Graphite.ink)
-                trackTintList = ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(SetupStyle.blue, Graphite.line))
-                setOnCheckedChangeListener { _, on -> onChange(on) }
-            }
+            val toggle = switch(title, checked, onChange)
             add(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -71,6 +73,8 @@ class HelpActivity : Activity() {
         add(statusCard)
         KeyTaps.load(this)
         addSwitch("Haptic feedback on key presses", KeyTaps.enabled) { KeyTaps.set(this, it) }
+        val voice = VoiceSupport.device(this)
+        if (voice.offered) add(voiceCard)
         val review = ReviewRequest(prefs)
         val rate = feedbackRow(R.drawable.ic_star, "Rate NepType", "A rating helps other Nepali speakers find it.") {
             if (ReviewRequest.openStore(this)) review.recordStoreOpened()
@@ -90,8 +94,10 @@ class HelpActivity : Activity() {
             addView(report)
         })
         addSwitch("Share anonymous usage analytics", analytics.isEnabled) { analytics.isEnabled = it }
-        add(label("What you type never leaves your phone, even with this on.", 12f).apply { setPadding(0, 0, 0, 0) })
+        add(label(VoicePracticeTexts.analytics(voice.offered), 12f))
         (content.getChildAt(content.childCount - 1).layoutParams as LinearLayout.LayoutParams).topMargin = dp(6)
+        // A build without voice typing says nothing about it.
+        if (voice.turnedOn && !voice.offered) add(label(VoiceWords.NOT_AVAILABLE, 12f))
 
         val root = FrameLayout(this).apply { setBackgroundColor(Graphite.background) }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -117,6 +123,70 @@ class HelpActivity : Activity() {
         super.onResume()
         // The keyboard can be turned on or chosen while this page is open.
         showStatus()
+        if (VoiceSupport.device(this).offered) showVoice()
+    }
+
+    /** Voice typing on or off, the same setting as in the keyboard, and a way back to its practice page. */
+    private fun showVoice() {
+        val texts = VoicePracticeTexts.of(this)
+        val prefs = KeyboardSettings.preferences(this)
+        val on = KeyboardSettings.voiceTyping(prefs)
+        fun icon(icon: Icon, size: Int, color: Int) = object : View(this) {
+            override fun onDraw(canvas: Canvas) =
+                IconPainter.draw(canvas, icon, RectF(0f, 0f, width.toFloat(), height.toFloat()), context.dpf(size.toFloat()), color)
+        }.apply { layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)) }
+        val practice = horizontal(dp(13), spacer(0f).apply { layoutParams = LinearLayout.LayoutParams(dp(22), 1) },
+            label(texts["settings_practice"], 15f, Graphite.ink).apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) },
+            icon(Icon.CHEVRON_RIGHT, 18, Graphite.muted)).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            minimumHeight = dp(52)
+            setPadding(dp(15), dp(8), dp(14), dp(8))
+            background = pressable(null, 0f)
+            contentDescription = "${texts["settings_practice"]}, ${texts["beta"]}"
+            accessibilityDelegate = buttonRole
+            setOnClickListener {
+                startActivity(Intent(context, SetupActivity::class.java).putExtra(SetupActivity.START_PAGE, SetupActivity.VOICE_ONLY))
+            }
+        }
+        val line = hairline()
+        fun showPractice(visible: Boolean) { for (view in listOf(line, practice)) view.visibility = if (visible) View.VISIBLE else View.GONE }
+        showPractice(on)
+        val toggle = switch("${texts["settings_title"]}, ${texts["beta"]}", on) {
+            KeyboardSettings.setVoice(prefs, KeyboardSettings.VOICE_TYPING, it)
+            showPractice(it)
+        }
+        val name = horizontal(dp(8), label(texts["settings_title"], 15f, Graphite.ink).apply { typeface = semibold() }, betaTag(texts["beta"]))
+        val words = vertical(dp(3), name, label(texts["settings_text"], 12f)).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        voiceCard.removeAllViews()
+        voiceCard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Graphite.surface, dpf(9f), dp(1), Graphite.line)
+            clipToOutline = true
+            addView(horizontal(dp(13), icon(Icon.MIC, 22, Graphite.accent), words, toggle).apply {
+                minimumHeight = dp(60)
+                setPadding(dp(15), dp(10), dp(14), dp(10))
+            })
+            addView(line)
+            addView(practice)
+        })
+    }
+
+    private fun switch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(this).apply {
+        isChecked = checked
+        contentDescription = title
+        minimumHeight = dp(48)
+        thumbTintList = ColorStateList.valueOf(Graphite.ink)
+        trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(SetupStyle.blue, Graphite.line))
+        setOnCheckedChangeListener { _, on -> onChange(on) }
+    }
+
+    private val buttonRole = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = "android.widget.Button"
+        }
     }
 
     /** Says whether the keyboard is ready, with a button only while there is a step left. */
@@ -166,12 +236,7 @@ class HelpActivity : Activity() {
             setPadding(dp(15), dp(10), dp(14), dp(10))
             background = pressable(null, 0f)
             contentDescription = "$title. $detail"
-            accessibilityDelegate = object : View.AccessibilityDelegate() {
-                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.className = "android.widget.Button"
-                }
-            }
+            accessibilityDelegate = buttonRole
             setOnClickListener { onClick() }
         }
     }
