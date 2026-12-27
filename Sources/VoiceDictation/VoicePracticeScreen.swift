@@ -85,10 +85,11 @@ import Foundation
         guard let stage else { return }
         endCheck()
         (mark, inserted, heardText, asking) = (VoicePracticeMark(), nil, false, false)
+        // First: the box keeps the keyboard focus only during a try.
+        step = .switching
         stage.openBox()
         show(.preparing)
         if stage.keyboardIsSelected { ask(); return }
-        step = .switching
         changedKeyboard = true
         stage.selectKeyboard()
         limit = schedule.after(Self.keyboardLimit) { [weak self] in self?.fail(.keyboard) }

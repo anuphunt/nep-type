@@ -151,6 +151,17 @@ enum InputMethodInstaller {
     /// Whether NepType is already in the user's input menu.
     static var isEnabled: Bool { findSource().map { boolProperty($0, kTISPropertyInputSourceIsEnabled) } ?? false }
 
+    struct Source { fileprivate let source: TISInputSource }
+    /// Whether NepType is the current input source.
+    static var isSelected: Bool { findSource().map { boolProperty($0, kTISPropertyInputSourceIsSelected) } ?? false }
+    /// Only switches to NepType, which must be in the input menu already. Returns the source in use before.
+    static func select() -> Source? {
+        let previous = TISCopyCurrentKeyboardInputSource().map { Source(source: $0.takeRetainedValue()) }
+        if let source = findSource() { TISSelectInputSource(source) }
+        return previous
+    }
+    static func select(_ source: Source) { TISSelectInputSource(source.source) }
+
     private static func findSource() -> TISInputSource? {
         let filter = [kTISPropertyBundleID as String: bundleIdentifier] as CFDictionary
         guard let list = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource] else { return nil }
