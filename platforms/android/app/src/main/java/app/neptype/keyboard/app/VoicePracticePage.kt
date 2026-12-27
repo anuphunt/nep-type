@@ -62,6 +62,8 @@ class VoicePracticePage(
     private val texts = VoicePracticeTexts.of(activity)
     private val main = Handler(Looper.getMainLooper())
     private var askedAt = 0L
+    /** When asking, Android said that it was refused once and can be asked again. */
+    private var askedBefore = false
     private val practice = VoicePractice(SystemClock::elapsedRealtime, capture, link, this)
     private var shown: VoicePractice.Screen? = null
     private var button: MicButton? = null
@@ -95,10 +97,18 @@ class VoicePracticePage(
         // A second tap while Android's question is on its way would answer it with nothing.
         if (SystemClock.elapsedRealtime() - askedAt < 1_000) return
         askedAt = SystemClock.elapsedRealtime()
+        askedBefore = activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
         activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST)
     }
 
-    fun answered(results: IntArray) = practice.answered(results.firstOrNull()?.let { it == PackageManager.PERMISSION_GRANTED })
+    /** Android reports a question closed with Back as a refusal. */
+    fun answered(results: IntArray) {
+        val granted = results.firstOrNull()?.let { it == PackageManager.PERMISSION_GRANTED }
+        val closed = granted == false && MicPermissionActivity.answer(askedBefore,
+            activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO),
+            SystemClock.elapsedRealtime() - askedAt) == MicPermissionActivity.Companion.Answer.CLOSED
+        practice.answered(if (closed) null else granted)
+    }
 
     override fun convert(transcript: String): String? {
         val prefs = KeyboardSettings.preferences(activity)
@@ -190,6 +200,11 @@ class VoicePracticePage(
             VoicePractice.Screen.MIC_OFF, VoicePractice.Screen.UNAVAILABLE, VoicePractice.Screen.SUCCESS -> ""
             else -> texts["quiet_again"]
         }
+        // Without a caption, a message on a small phone starts right under the button and is read whole.
+        val close = short && caption.text.isEmpty()
+        caption.visibility = if (close) View.GONE else View.VISIBLE
+        (place.layoutParams as ViewGroup.MarginLayoutParams).topMargin = activity.dp(if (close) -6 else if (short) 19 else 32)
+        place.requestLayout()
         place.removeAllViews()
         bars = null
         val height = activity.dp(88)
@@ -199,7 +214,7 @@ class VoicePracticePage(
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 background = rounded(Graphite.surface, activity.dpf(14f), activity.dp(1), Graphite.line)
-                setPadding(activity.dp(16), activity.dp(14), activity.dp(16), activity.dp(14))
+                setPadding(activity.dp(16), activity.dp(if (short) 10 else 14), activity.dp(16), activity.dp(if (short) 10 else 14))
                 addView(centered(texts[screen.title], 17f, Graphite.ink, bold = true))
                 screen.tip?.let { addView(centered(texts[it], 15f, Graphite.muted).apply { setPadding(0, activity.dp(5), 0, 0) }) }
             }

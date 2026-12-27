@@ -55,8 +55,7 @@ class MicPermissionActivity : Activity() {
         super.onRequestPermissionsResult(code, permissions, results)
         val denied = results.isNotEmpty() && results[0] != PackageManager.PERMISSION_GRANTED
         val after = shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
-        val off = denied && noLongerAsks(rationale, after, refused, SystemClock.elapsedRealtime() - askedAt)
-        refused = denied && (after || rationale || off)
+        val off = denied && answer(rationale, after, SystemClock.elapsedRealtime() - askedAt) == Answer.NOT_ASKED
         if (off) showOff() else finish()
     }
 
@@ -104,6 +103,19 @@ class MicPermissionActivity : Activity() {
          */
         internal fun noLongerAsks(before: Boolean, after: Boolean, refused: Boolean, tookMs: Long) =
             !before && !after && (refused || tookMs < QUICK)
+
+        internal enum class Answer { REFUSED, CLOSED, NOT_ASKED }
+
+        /** What a "denied" was. A question that is closed changes nothing about how Android asks next. */
+        internal fun answerOf(before: Boolean, after: Boolean, refused: Boolean, tookMs: Long) = when {
+            noLongerAsks(before, after, refused, tookMs) -> Answer.NOT_ASKED
+            before == after -> Answer.CLOSED
+            else -> Answer.REFUSED
+        }
+
+        /** The same, remembering a refusal for the next time. */
+        internal fun answer(before: Boolean, after: Boolean, tookMs: Long): Answer =
+            answerOf(before, after, refused, tookMs).also { if (it != Answer.CLOSED) refused = true }
 
         /** NepType's page in Android's settings, the closest an app can open to the microphone switch. */
         fun openSettings(activity: Activity) {
