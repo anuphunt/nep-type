@@ -142,6 +142,22 @@ std::wstring this_app_digest() {
     return digest;
 }
 
+// Whether the active layout maps a plain Latin letter to an ASCII character.
+// Latin layouts keep their own key map (UK punctuation, AZERTY, Dvorak, ...);
+// non-Latin layouts such as the built-in Nepali layout (A -> ब) fall back to
+// physical US input so NepType still reads Roman letters.
+bool latin_layout(HKL layout) {
+    thread_local HKL cached = nullptr;
+    thread_local bool latin = true;
+    if (layout == cached) return latin;
+    BYTE empty[256]{};
+    wchar_t mapped[8]{};
+    const int n = ToUnicodeEx('A', 0x1e, empty, mapped, 8, 4, layout);
+    latin = n == 1 && mapped[0] >= 33 && mapped[0] <= 126;
+    cached = layout;
+    return latin;
+}
+
 Key translate(WPARAM key, LPARAM flags) {
     Key value; value.virtual_key = key; value.repeat = (flags & (1LL << 30)) != 0;
     BYTE state[256]{};
@@ -151,12 +167,20 @@ Key translate(WPARAM key, LPARAM flags) {
     value.alt = (state[VK_MENU] & 0x80) != 0;
     value.windows = (state[VK_LWIN] & 0x80) || (state[VK_RWIN] & 0x80);
     if (!value.shortcut()) {
-        // Read the physical US key; the loaded Windows layout may be the
-        // built-in Nepali layout, which would otherwise give Devanagari.
-        const auto text = us_keyboard_character(
-            static_cast<std::uint32_t>(key), static_cast<std::uint32_t>((flags >> 16) & 0xff),
-            value.shift, (state[VK_CAPITAL] & 1) != 0, (state[VK_NUMLOCK] & 1) != 0);
-        if (text >= 33 && text <= 126) value.text = text;
+        const auto layout = GetKeyboardLayout(0);
+        if (!latin_layout(layout)) {
+            // The loaded Windows layout may be the built-in Nepali layout,
+            // which would otherwise give Devanagari. Read physical US keys.
+            const auto text = us_keyboard_character(
+                static_cast<std::uint32_t>(key), static_cast<std::uint32_t>((flags >> 16) & 0xff),
+                value.shift, (state[VK_CAPITAL] & 1) != 0, (state[VK_NUMLOCK] & 1) != 0);
+            if (text >= 33 && text <= 126) value.text = text;
+        } else {
+            wchar_t out[8]{};
+            // Flag 4 leaves the dead-key state untouched (Windows 10 1607+).
+            const int n = ToUnicodeEx(static_cast<UINT>(key), static_cast<UINT>((flags >> 16) & 0xff), state, out, 8, 4, layout);
+            if (n == 1 && out[0] >= 33 && out[0] <= 126) value.text = static_cast<char16_t>(out[0]);
+        }
     }
     return value;
 }

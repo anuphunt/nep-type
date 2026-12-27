@@ -2,11 +2,12 @@
 #include <cstdint>
 
 namespace neptype {
-// A fixed US QWERTY layout for Roman Nepali typing. The active Windows
-// keyboard layout may be the built-in Nepali layout (00000461), which turns
-// the same virtual keys into Devanagari letters and signs. NepType reads
-// physical US keys instead, so its Roman input does not depend on which
-// Nepali layout Windows has loaded.
+// A fixed US QWERTY layout for Roman Nepali typing when the active Windows
+// keyboard layout is non-Latin (for example the built-in Nepali layout
+// 00000461, which turns the same virtual keys into Devanagari letters and
+// signs). NepType reads physical US keys instead, so its Roman input does not
+// depend on which Nepali layout Windows has loaded. Latin layouts keep their
+// own key map in live_service.cpp.
 //
 // `scan_code` is the PC scan code from the key message (bits 16-23 of lParam).
 // It maps a physical key back to its US virtual key when another layout has
