@@ -27,6 +27,7 @@ namespace voice = neptype::voice;
 namespace fs = std::filesystem;
 namespace {
 constexpr GUID kTestProfile{0xb6a68f96,0x5819,0x4b7f,{0x85,0x69,0xa1,0x15,0x90,0xd1,0x20,0x04}};
+constexpr LANGID kGerman = 0x407;
 constexpr wchar_t kModes[] = L"Software\\NepType\\Keyboard";
 fs::path self() { wchar_t path[32768]{}; GetModuleFileNameW(nullptr, path, 32768); return path; }
 std::wstring in_quotes(const fs::path& path) { return L"\"" + path.wstring() + L"\""; }
@@ -57,7 +58,7 @@ struct App {
     ComRuntime runtime; ComPtr<ITfThreadMgr> thread; TfClientId client = TF_CLIENTID_NULL; LANGID language_id = 0;
     ComPtr<ITfInputProcessorProfileMgr> profiles; ComPtr<ITfKeystrokeMgr> keys;
     HWND window = nullptr; std::vector<std::unique_ptr<Field>> fields; Field* field = nullptr;
-    App() {
+    explicit App(LANGID language = 0) {
         window = CreateWindowExW(0, L"STATIC", L"NepType voice typing test", WS_OVERLAPPEDWINDOW, 0, 0, 800, 600, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
         CHECK(window);
         require_hr("Thread manager", CoCreateInstance(CLSID_TF_ThreadMgr, nullptr, CLSCTX_INPROC_SERVER, IID_ITfThreadMgr, reinterpret_cast<void**>(thread.put())));
@@ -68,7 +69,7 @@ struct App {
         ComPtr<ITfInputProcessorProfiles> all;
         require_hr("Profiles", CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfiles, reinterpret_cast<void**>(all.put())));
         require_hr("Profile manager", all->QueryInterface(IID_ITfInputProcessorProfileMgr, reinterpret_cast<void**>(profiles.put())));
-        require_hr("Language", all->GetCurrentLanguage(&language_id));
+        if (language) language_id = language; else require_hr("Language", all->GetCurrentLanguage(&language_id));
         switch_on();
     }
     void switch_on() {
@@ -289,17 +290,13 @@ int app(const fs::path& helper) {
     std::cout << "PASS: voice typing through native TSF, " << sizeof(void*) * 8 << "-bit app" << std::endl;
     return 0;
 }
-// On a German keyboard, which this process has as its layout under NepType.
+// With NepType added to German, Windows gives this process the German layout under it.
 int layout(const fs::path& helper) {
     const auto lines = self().parent_path() / L"voice-tsf-phrases.txt"; write_file(lines, "म घर जान्छु\nम बजार जान्छु\n");
-    App a; a.open(L"");
-    const auto german = [] { return LOWORD(GetKeyboardLayout(0)) == 0x407 || HIWORD(GetKeyboardLayout(0)) == 0x407; };
-    std::cout << "- AltGr and a dead key, layout " << std::hex << reinterpret_cast<uintptr_t>(GetKeyboardLayout(0));
-    if (!german()) { ActivateKeyboardLayout(LoadKeyboardLayoutW(L"00000407", KLF_NOTELLSHELL), 0); pump(); }
-    CLSID front{}; a.keys->GetForeground(&front);
-    std::cout << ", then " << reinterpret_cast<uintptr_t>(GetKeyboardLayout(0)) << std::dec << ", NepType " << (front == service_id ? "on" : "off") << std::endl;
-    if (front != service_id) a.switch_on();
-    CHECK(german());
+    LoadKeyboardLayoutW(L"00000407", KLF_NOTELLSHELL);
+    App a(kGerman); a.open(L"");
+    std::cout << "- AltGr and a dead key, layout " << std::hex << reinterpret_cast<uintptr_t>(GetKeyboardLayout(0)) << std::dec << std::endl;
+    CHECK(HIWORD(GetKeyboardLayout(0)) == kGerman);
     Helper h(helper, L"--phrases " + in_quotes(lines) + L" --slow-finish 900");
     CHECK(a.speak()); CHECK(a.shows(L"म घर जान्छु ")); rest(250);
     CHECK(a.key('Q', "ca")); CHECK(a.key(VK_OEM_6)); CHECK(a.key('E')); // @, then ´ and e
@@ -352,13 +349,16 @@ struct Installed {
         if (!existing) { require_hr("Register", reinterpret_cast<Entry>(GetProcAddress(dll, "DllRegisterServer"))()); own = true; }
         require_hr("Profiles", CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfiles, reinterpret_cast<void**>(profiles.put())));
         require_hr("Language", profiles->GetCurrentLanguage(&language_id));
+        add(language_id, path);
+    }
+    void add(LANGID language, const fs::path& path) {
         constexpr wchar_t name[] = L"NepType CI voice typing test"; const auto file = path.wstring();
         // Ordinary programs see a list of the keyboards that are on, which only this one can bring up to date.
-        require_hr("Test profile", profiles->AddLanguageProfile(service_id, language_id, kTestProfile, name, static_cast<ULONG>(std::size(name) - 1), file.c_str(), static_cast<ULONG>(file.size()), 0));
-        require_hr("Enable", profiles->EnableLanguageProfile(service_id, language_id, kTestProfile, TRUE));
+        require_hr("Test profile", profiles->AddLanguageProfile(service_id, language, kTestProfile, name, static_cast<ULONG>(std::size(name) - 1), file.c_str(), static_cast<ULONG>(file.size()), 0));
+        require_hr("Enable", profiles->EnableLanguageProfile(service_id, language, kTestProfile, TRUE));
     }
     ~Installed() {
-        if (profiles) profiles->RemoveLanguageProfile(service_id, language_id, kTestProfile);
+        if (profiles) for (const auto language : {language_id, kGerman}) profiles->RemoveLanguageProfile(service_id, language, kTestProfile);
         profiles.reset();
         if (own) reinterpret_cast<Entry>(GetProcAddress(dll, "DllUnregisterServer"))();
         if (dll) FreeLibrary(dll);
@@ -394,7 +394,7 @@ int run(int argc, wchar_t** argv) {
         for (int i = 4; i < argc; ++i) command += L" " + in_quotes(fs::absolute(argv[i]));
         result = static_cast<int>(neptype::test::start_as(L"S-1-16-8192", command).wait(200000));
         if (!existing && argc == 3) {
-            require_hr("German layout", installed.profiles->SubstituteKeyboardLayout(service_id, installed.language_id, kTestProfile, LoadKeyboardLayoutW(L"00000407", KLF_NOTELLSHELL)));
+            installed.add(kGerman, dll);
             const auto more = static_cast<int>(neptype::test::start_as(L"S-1-16-8192", in_quotes(self()) + L" layout " + in_quotes(dll.parent_path() / voice::kHelperProgram)).wait(60000));
             if (!result) result = more;
         }
