@@ -10,6 +10,12 @@
 #ifndef AppNumericVersion
   #error AppNumericVersion is required
 #endif
+; WithVoice: the installer for people who test voice typing (package.ps1 -WithVoice).
+#ifdef WithVoice
+  #define SetupName "voice-test-setup"
+#else
+  #define SetupName "setup"
+#endif
 
 [Setup]
 ; New machine-wide identity; the older per-user pad keeps its own uninstaller.
@@ -30,11 +36,11 @@ ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 MinVersion=10.0
 OutputDir={#OutputDir}
-OutputBaseFilename=NepType-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=NepType-{#AppVersion}-windows-x64-{#SetupName}
 SetupIconFile=..\neptype.ico
 UninstallDisplayIcon={app}\NepType.exe
 LicenseFile={#PayloadDir}\LICENSE.txt
-InfoBeforeFile=preview.txt
+InfoBeforeFile={#PayloadDir}\README.txt
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -55,6 +61,13 @@ Source: "{#PayloadDir}\neptype.pack"; DestDir: "{app}\keyboard-payload"; Flags: 
 ; The 32-bit keyboard and its engine, for 32-bit apps such as 32-bit Word.
 Source: "{#PayloadDir}\keyboard\NepTypeTsf32.dll"; DestDir: "{app}\keyboard-payload"; Flags: ignoreversion
 Source: "{#PayloadDir}\keyboard\NepTypeEngine32.dll"; DestDir: "{app}\keyboard-payload"; Flags: ignoreversion
+#ifdef WithVoice
+Source: "{#PayloadDir}\keyboard\NepTypeVoice.exe"; DestDir: "{app}\keyboard-payload"; Flags: ignoreversion
+Source: "{#PayloadDir}\keyboard\neptype_voice.dll"; DestDir: "{app}\keyboard-payload"; Flags: ignoreversion
+Source: "{#PayloadDir}\keyboard\libcactus.dll"; DestDir: "{app}\keyboard-payload"; Flags: ignoreversion
+Source: "{#PayloadDir}\keyboard\voice-model.bin"; DestDir: "{app}\keyboard-payload"; Flags: ignoreversion
+Source: "{#PayloadDir}\licenses\voice\*"; DestDir: "{app}\licenses\voice"; Flags: ignoreversion
+#endif
 Source: "{#PayloadDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -63,6 +76,20 @@ Source: "{#PayloadDir}\NepTypeKeyboardSetup.exe"; DestDir: "{app}"; Flags: ignor
 #if FileExists(AddBackslash(PayloadDir) + "WinSparkle.dll")
 ; In-app updates for the pad only; the keyboard payload never loads it.
 Source: "{#PayloadDir}\WinSparkle.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+#endif
+
+#ifdef WithVoice
+[Registry]
+; A crash report of the voice helper could hold speech or text, so Windows makes none.
+Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\ExcludedApplications"; ValueType: dword; ValueName: "NepTypeVoice.exe"; ValueData: 1; Flags: uninsdeletevalue
+#else
+[InstallDelete]
+; This version has no voice typing, and an earlier test version may have.
+Type: files; Name: "{app}\keyboard-payload\NepTypeVoice.exe"
+Type: files; Name: "{app}\keyboard-payload\neptype_voice.dll"
+Type: files; Name: "{app}\keyboard-payload\libcactus.dll"
+Type: files; Name: "{app}\keyboard-payload\voice-model.bin"
+Type: filesandordirs; Name: "{app}\licenses\voice"
 #endif
 
 [Icons]
@@ -156,10 +183,16 @@ begin
   ExtractTemporaryFile('neptype.pack');
   ExtractTemporaryFile('NepTypeTsf32.dll');
   ExtractTemporaryFile('NepTypeEngine32.dll');
+#ifdef WithVoice
+  ExtractTemporaryFile('NepTypeVoice.exe');
+  ExtractTemporaryFile('neptype_voice.dll');
+  ExtractTemporaryFile('libcactus.dll');
+  ExtractTemporaryFile('voice-model.bin');
+#endif
   KeyboardToken := GetSHA256OfUnicodeString(ExpandConstant('{tmp}') + GetDateTimeString('yyyymmddhhnnsszzz', '-', ':'));
   KeyboardPending := True;
   if not RunHelper(TemporaryHelper,
-    'begin ' + AddQuotes(ExpandConstant('{tmp}')) + ' "{#AppVersion}" ' + KeyboardToken, Code) or (Code <> 0) then
+    'begin ' + AddQuotes(ExpandConstant('{tmp}')) + ' "{#AppVersion}" ' + KeyboardToken + ' ' + AddQuotes(ExpandConstant('{app}\NepType.exe')), Code) or (Code <> 0) then
     RaiseException('Keyboard setup failed. The previous registration will be restored where possible; existing keyboard DLL folders are retained.');
   Target := GetIniString('setup', 'Target', '', ExpandConstant('{autopf}\NepType Keyboard\setup.ini'));
   RollbackHelper := AddBackslash(ExtractFileDir(Target)) + 'NepTypeKeyboardSetup.exe';

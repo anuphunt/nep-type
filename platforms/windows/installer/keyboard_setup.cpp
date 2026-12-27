@@ -25,7 +25,14 @@ constexpr wchar_t class_key[]=L"SOFTWARE\\Classes\\CLSID";
 constexpr wchar_t class_name[]=L"{B6A68F96-5819-4B7F-8569-A11590D12001}";
 // One payload holds the 64-bit keyboard, the 32-bit one for 32-bit apps such as 32-bit
 // Word, an engine for each and the one dictionary pack both engines map.
-constexpr const wchar_t* payload_files[]={L"NepTypeTsf.dll",L"NepTypeEngine.dll",L"NepTypeTsf32.dll",L"NepTypeEngine32.dll",L"neptype.pack"};
+constexpr const wchar_t* payload_files[]={L"NepTypeTsf.dll",L"NepTypeEngine.dll",L"NepTypeTsf32.dll",L"NepTypeEngine32.dll",L"neptype.pack",
+    L"NepTypeVoice.exe",L"neptype_voice.dll",L"libcactus.dll",L"voice-model.bin"};
+// Voice typing: in a payload together or not at all. An ordinary installer has none of them.
+struct VoiceFile { const wchar_t* name; const wchar_t* key; const wchar_t* expected; };
+constexpr VoiceFile voice_files[]={
+    {L"NepTypeVoice.exe",L"VoiceSHA256",expected_voice},{L"neptype_voice.dll",L"VoiceLibrarySHA256",expected_voice_library},
+    {L"libcactus.dll",L"VoiceEngineSHA256",expected_voice_engine},{L"voice-model.bin",L"VoiceModelSHA256",expected_voice_model}};
+bool with_voice() { return expected_voice[0]!=0; }
 // The 32-bit keyboard is part of a payload whose setup helper was built with it.
 bool with_32_bit() { return expected_tsf32[0]!=0; }
 void require(bool value,const char* message) { if(!value) throw std::runtime_error(message); }
@@ -207,6 +214,23 @@ struct Module {
     using Entry=HRESULT (__stdcall*)();
     Entry entry(const char* name) { auto value=GetProcAddress(this->value,name); require(value!=nullptr,"The keyboard DLL has no registration entry point"); return reinterpret_cast<Entry>(value); }
 };
+// Asks the voice helper of the person at this screen to end, so that its files are free. It does
+// not in the middle of a dictation; its files then go at the next restart. Nothing is ended by force.
+void ask_voice_helper_to_end() {
+    for(int tries=0;tries<30;++tries) {
+        const HWND window=FindWindowW(L"NepTypeVoiceHelper",nullptr);
+        if(!window) return;
+        if(tries==0) PostMessageW(window,WM_CLOSE,0,0);
+        Sleep(100);
+    }
+}
+// Deletes a file, or has Windows delete it at the next start when it is in use. True for the latter.
+bool remove_or_defer(const fs::path& file) {
+    if(!fs::exists(file) || DeleteFileW(file.c_str())) return false;
+    const auto error=GetLastError(); require(error==ERROR_SHARING_VIOLATION || error==ERROR_ACCESS_DENIED,"Keyboard file could not be removed");
+    require(MoveFileExW(file.c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT)!=FALSE,"Locked keyboard file could not be scheduled for removal");
+    return true;
+}
 class WindowsHost final:public Host {
 public:
     const fs::path root=program_files()/L"NepType Keyboard";
@@ -219,13 +243,14 @@ public:
         require(ini(state_file,L"setup",L"Product")==L"NepTypeKeyboard","Unknown keyboard setup state");
         state.active=ini(state_file,L"setup",L"Active"); state.transaction=ini(state_file,L"setup",L"Transaction");
         state.previous_active=ini(state_file,L"setup",L"PreviousActive"); state.previous_registration=ini(state_file,L"setup",L"PreviousRegistration"); state.target=ini(state_file,L"setup",L"Target");
+        state.pad=ini(state_file,L"setup",L"Pad"); state.previous_pad=ini(state_file,L"setup",L"PreviousPad");
         require(owned(state.active)&&owned(state.previous_active)&&owned(state.previous_registration)&&owned(state.target),"Keyboard setup state references an unknown location");
         return state;
     }
     void write(const State& state) override {
         if(state.active.empty() && state.transaction.empty()) { if(fs::exists(state_file)) require(DeleteFileW(state_file.c_str())!=FALSE,"Keyboard state could not be removed"); return; }
         protected_directory(root); fs::create_directories(root); protected_directory(root);
-        atomic_ini(state_file,{{L"Product",L"NepTypeKeyboard"},{L"Active",state.active},{L"Transaction",state.transaction},{L"PreviousActive",state.previous_active},{L"PreviousRegistration",state.previous_registration},{L"Target",state.target}});
+        atomic_ini(state_file,{{L"Product",L"NepTypeKeyboard"},{L"Active",state.active},{L"Transaction",state.transaction},{L"PreviousActive",state.previous_active},{L"PreviousRegistration",state.previous_registration},{L"Target",state.target},{L"Pad",state.pad},{L"PreviousPad",state.previous_pad}});
     }
     std::wstring registration() override { return registered_path(); }
     bool owned(const std::wstring& path) override {
@@ -255,6 +280,15 @@ public:
             for(const auto* name:{L"NepTypeTsf32.dll",L"NepTypeEngine32.dll"}) protected_directory(folder/name);
             require(tsf32.size()==64 && engine32.size()==64 && digest(folder/L"NepTypeTsf32.dll")==tsf32 && digest(folder/L"NepTypeEngine32.dll")==engine32,"Installed 32-bit keyboard is damaged");
         }
+        // Voice typing. A changed model or engine is as bad as a changed keyboard.
+        bool any=false,all=true;
+        for(const auto& file:voice_files) (ini(folder/L"payload.ini",L"payload",file.key).empty()?all=false:any=true);
+        require(any==all,"Installed voice typing files are incomplete");
+        for(const auto& file:voice_files) {
+            const auto recorded=ini(folder/L"payload.ini",L"payload",file.key);
+            if(any) { protected_directory(folder/file.name); require(recorded.size()==64 && digest(folder/file.name)==recorded,"Installed voice typing files are damaged"); }
+            if(bound) require(recorded==file.expected,"Keyboard payload does not match this installer");
+        }
         if(bound) require(pack==expected_pack && tsf32==expected_tsf32 && engine32==expected_engine32,"Keyboard payload does not match this installer");
     }
     std::wstring stage(const std::wstring& source,const std::wstring& version,const State& state) override {
@@ -265,11 +299,13 @@ public:
         require(digest(input/L"NepTypeTsf.dll")==expected_tsf && digest(input/L"NepTypeEngine.dll")==expected_engine,"Keyboard payload does not match the installer");
         if(expected_pack[0]) require(digest(input/L"neptype.pack")==expected_pack,"Dictionary pack does not match the installer");
         if(with_32_bit()) require(digest(input/L"NepTypeTsf32.dll")==expected_tsf32 && digest(input/L"NepTypeEngine32.dll")==expected_engine32,"32-bit keyboard does not match the installer");
+        if(with_voice()) for(const auto& file:voice_files) require(digest(input/file.name)==file.expected,"Voice typing files do not match the installer");
         protected_directory(root); fs::create_directories(versions); protected_directory(root); protected_directory(versions);
         if(!state.active.empty() && below(state.active,setup_path(versions))) {
             const auto active=fs::path(state.active).parent_path();
             if(ini(active/L"payload.ini",L"payload",L"Version")==version && ini(active/L"payload.ini",L"payload",L"TsfSHA256")==expected_tsf && ini(active/L"payload.ini",L"payload",L"EngineSHA256")==expected_engine &&
-               ini(active/L"payload.ini",L"payload",L"PackSHA256")==expected_pack && ini(active/L"payload.ini",L"payload",L"Tsf32SHA256")==expected_tsf32 && ini(active/L"payload.ini",L"payload",L"Engine32SHA256")==expected_engine32) {
+               ini(active/L"payload.ini",L"payload",L"PackSHA256")==expected_pack && ini(active/L"payload.ini",L"payload",L"Tsf32SHA256")==expected_tsf32 && ini(active/L"payload.ini",L"payload",L"Engine32SHA256")==expected_engine32 &&
+               std::all_of(std::begin(voice_files),std::end(voice_files),[&](const VoiceFile& file){return ini(active/L"payload.ini",L"payload",file.key)==file.expected;})) {
                 try { validate(active,true); return setup_path(active/L"NepTypeTsf.dll"); }
                 catch(const std::exception&) { /* Repair a damaged generation by staging a new one. */ }
             }
@@ -282,6 +318,7 @@ public:
             fs::copy_file(input/L"NepTypeEngine.dll",folder/L"NepTypeEngine.dll");
             if(expected_pack[0]) fs::copy_file(input/L"neptype.pack",folder/L"neptype.pack");
             if(with_32_bit()) { fs::copy_file(input/L"NepTypeTsf32.dll",folder/L"NepTypeTsf32.dll"); fs::copy_file(input/L"NepTypeEngine32.dll",folder/L"NepTypeEngine32.dll"); }
+            if(with_voice()) for(const auto& file:voice_files) fs::copy_file(input/file.name,folder/file.name);
             wchar_t executable[32768]{}; require(GetModuleFileNameW(nullptr,executable,32768)>0,"Setup helper path is unavailable");
             fs::copy_file(executable,folder/L"NepTypeKeyboardSetup.exe");
             const auto manifest=folder/L"payload.ini";
@@ -289,6 +326,7 @@ public:
             set_ini(manifest,L"payload",L"TsfSHA256",expected_tsf); set_ini(manifest,L"payload",L"EngineSHA256",expected_engine);
             if(expected_pack[0]) set_ini(manifest,L"payload",L"PackSHA256",expected_pack);
             if(with_32_bit()) { set_ini(manifest,L"payload",L"Tsf32SHA256",expected_tsf32); set_ini(manifest,L"payload",L"Engine32SHA256",expected_engine32); }
+            if(with_voice()) for(const auto& file:voice_files) set_ini(manifest,L"payload",file.key,file.expected);
             set_ini(manifest,L"payload",L"HelperSHA256",digest(folder/L"NepTypeKeyboardSetup.exe"));
             WritePrivateProfileStringW(nullptr,nullptr,nullptr,manifest.c_str()); // successful cache flush also returns zero
             for(const auto* name:{L"NepTypeTsf.dll",L"NepTypeEngine.dll",L"NepTypeKeyboardSetup.exe",L"payload.ini"}) flush_file(folder/name);
@@ -352,11 +390,8 @@ public:
             const auto folder=item.path(); protected_directory(folder);
             if(ini(folder/L"payload.ini",L"payload",L"Product")!=L"NepTypeKeyboard") continue;
             bool delayed=false;
-            for(const auto* name:{L"NepTypeTsf.dll",L"NepTypeEngine.dll",L"NepTypeTsf32.dll",L"NepTypeEngine32.dll",L"neptype.pack",L"NepTypeKeyboardSetup.exe"}) {
-                const auto file=folder/name;
-                if(!fs::exists(file)) continue;
-                if(!DeleteFileW(file.c_str())) { const auto error=GetLastError(); require(error==ERROR_SHARING_VIOLATION || error==ERROR_ACCESS_DENIED,"Keyboard file could not be removed"); require(MoveFileExW(file.c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT)!=FALSE,"Locked keyboard file could not be scheduled for removal"); delayed=true; }
-            }
+            for(const auto* name:payload_files) if(remove_or_defer(folder/name)) delayed=true;
+            if(remove_or_defer(folder/L"NepTypeKeyboardSetup.exe")) delayed=true;
             const auto marker=folder/L"payload.ini";
             if(delayed) { require(MoveFileExW(marker.c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT)!=FALSE,"Keyboard cleanup metadata could not be scheduled"); require(MoveFileExW(folder.c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT)!=FALSE,"Keyboard folder cleanup could not be scheduled"); restart=true; }
             else { DeleteFileW(marker.c_str()); RemoveDirectoryW(folder.c_str()); }
@@ -364,6 +399,18 @@ public:
         if(restart) { MoveFileExW(versions.c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT); MoveFileExW(root.c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT); }
         else { RemoveDirectoryW(versions.c_str()); RemoveDirectoryW(root.c_str()); }
         return restart;
+    }
+    // The model is large, and every upgrade brings another one. Apps that still hold an older
+    // keyboard use the new helper.
+    void retire(const std::wstring& active) override {
+        protected_directory(root); protected_directory(versions);
+        const auto keep=setup_path(fs::path(active).parent_path());
+        for(const auto& item:fs::directory_iterator(versions)) {
+            if(!item.is_directory() || fs::is_symlink(item.symlink_status()) || setup_path(item.path())==keep) continue;
+            protected_directory(item.path());
+            if(ini(item.path()/L"payload.ini",L"payload",L"Product")!=L"NepTypeKeyboard") continue;
+            for(const auto& file:voice_files) remove_or_defer(item.path()/file.name);
+        }
     }
 };
 std::wstring guid_text(const GUID& id) { wchar_t text[40]{}; require(StringFromGUID2(id,text,40)>0,"Keyboard ID could not be formatted"); return text; }
@@ -411,11 +458,13 @@ int run(int argc,wchar_t** argv) {
         return 0;
     }
     administrator(); Mutex mutex; Transaction transaction(host);
-    if(command==L"begin") { require(argc==5,"begin requires payload, version and transaction ID"); require(safe_name(argv[4]),"Invalid setup transaction ID"); transaction.begin(argv[2],argv[3],argv[4]); std::wcout<<L"Staged DLL: "<<host.read().target<<L"\n"; }
+    if(command==L"begin") { require(argc==5 || argc==6,"begin requires payload, version and transaction ID"); require(safe_name(argv[4]),"Invalid setup transaction ID");
+        std::wstring pad; if(argc==6) { protected_directory(fs::path(argv[5]).parent_path()); pad=setup_path(argv[5]); }
+        ask_voice_helper_to_end(); transaction.begin(argv[2],argv[3],argv[4],pad); std::wcout<<L"Staged DLL: "<<host.read().target<<L"\n"; }
     else if(command==L"commit") { require(argc==3,"commit requires a transaction ID"); transaction.commit(argv[2]); }
     else if(command==L"rollback") { require(argc==3,"rollback requires a transaction ID"); transaction.rollback(argv[2]); }
     else if(command==L"recover") transaction.recover();
-    else if(command==L"uninstall") return transaction.uninstall()?ERROR_SUCCESS_REBOOT_REQUIRED:0;
+    else if(command==L"uninstall") { ask_voice_helper_to_end(); return transaction.uninstall()?ERROR_SUCCESS_REBOOT_REQUIRED:0; }
     else if(command==L"cleanup") return host.cleanup()?ERROR_SUCCESS_REBOOT_REQUIRED:0;
     else throw std::runtime_error("Unknown keyboard setup command");
     return 0;

@@ -1,57 +1,19 @@
-# Temporary: compiles and runs voice typing's Windows files on their own. Removed before the pull request is ready.
+# Temporary: builds Windows with voice typing and runs its tests. Removed before the pull request is ready.
 name: Windows voice probe
 on:
   push:
     branches: [claude/voice-typing-windows-6e6e84]
-    paths: ['.github/workflows/windows-voice-probe.yml', 'platforms/windows/voice/**', 'platforms/windows/include/voice_*', 'platforms/windows/tests/**', 'platforms/windows/tsf/**']
+    paths: ['.github/workflows/windows-voice-probe.yml', 'platforms/windows/**']
 permissions:
   contents: read
 env:
   PYTHONUTF8: '1'
+  NEPTYPE_PACK_ONLY: '1'
   RUSTFLAGS: '-C target-feature=+crt-static'
-  FLAGS: /nologo /std:c++17 /EHsc /MT /O2 /W4 /MP /utf-8 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00
-  LIBS: user32.lib gdi32.lib gdiplus.lib advapi32.lib ole32.lib oleaut32.lib uuid.lib shell32.lib comctl32.lib dwmapi.lib shcore.lib uxtheme.lib oleacc.lib wtsapi32.lib wer.lib
 jobs:
-  pipe:
+  build:
     runs-on: windows-2022
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - name: Build
-        shell: cmd
-        run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
-          mkdir out\ship out\test out\pipe out\voice-helper
-          set V=platforms\windows\voice
-          set FAILED=
-          rc /nologo /fo out\ship\voice.res %V%\voice.rc || set FAILED=1
-          cl %FLAGS% /Fo:out\ship\ /Fe:out\ship\NepTypeVoice.exe %V%\main.cpp %V%\voice_app.cpp %V%\voice_server.cpp %V%\voice_window.cpp %V%\voice_capture.cpp out\ship\voice.res %LIBS% /link /SUBSYSTEM:WINDOWS || set FAILED=1
-          cl %FLAGS% /Fo:out\test\ /Fe:out\voice-helper\NepTypeVoice.exe platforms\windows\tests\voice_test_helper.cpp %V%\voice_app.cpp %V%\voice_server.cpp %V%\voice_window.cpp %LIBS% || set FAILED=1
-          cl %FLAGS% /Fo:out\pipe\ /Fe:out\pipe_test.exe platforms\windows\tests\voice_pipe_test.cpp %V%\voice_link.cpp %LIBS% || set FAILED=1
-          if defined FAILED exit /b 1
-          dumpbin /dependents out\ship\NepTypeVoice.exe
-      - name: Pipe
-        run: out/pipe_test.exe
-  keyboard:
-    strategy:
-      fail-fast: false
-      matrix:
-        bits: [64, 32]
-    runs-on: windows-2022
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - name: Build the text service
-        shell: cmd
-        run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars${{ matrix.bits }}.bat"
-          mkdir out
-          set W=platforms\windows
-          cl %FLAGS% /DNOMINMAX /LD /I%W%\include /I%W%\tsf /Fo:out\ /Fe:out\NepTypeTsf.dll %W%\tsf\live_service.cpp %W%\tsf\registration.cpp %W%\tsf\owned_range.cpp %W%\tsf\input_scope_guids.cpp %W%\voice\voice_link.cpp %W%\composition.cpp %W%\candidate_adapter.cpp %LIBS% /link /DEF:%W%\tsf\exports.def || exit /b 1
-          dumpbin /dependents out\NepTypeTsf.dll
-  library:
-    runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -59,22 +21,52 @@ jobs:
           python-version: '3.12'
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: voice
-      - name: Voice files
+          workspaces: |
+            engine
+            voice
+      - run: python scripts/fetch-runtime-dictionary.py
+      - run: python scripts/engine-data.py check
+      - name: Engines, voice library, clips
+        shell: pwsh
         run: |
-          python scripts/fetch-voice-runtime.py --target x86_64-pc-windows-msvc
-          python evaluation/voice/clips.py
-          cargo build --locked --release --lib --target x86_64-pc-windows-msvc --manifest-path voice/Cargo.toml
+          rustup target add i686-pc-windows-msvc
+          foreach ($t in 'x86_64-pc-windows-msvc','i686-pc-windows-msvc') { cargo build --locked --release --lib --features external-pack --target $t --manifest-path engine/Cargo.toml; if ($LASTEXITCODE) { exit 1 } }
+          cargo build --locked --release --lib --target x86_64-pc-windows-msvc --manifest-path voice/Cargo.toml; if ($LASTEXITCODE) { exit 1 }
+          python scripts/fetch-voice-runtime.py --target x86_64-pc-windows-msvc; if ($LASTEXITCODE) { exit 1 }
+          python evaluation/voice/clips.py; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory build/e64, build/e32, build/voice-windows -Force | Out-Null
+          Copy-Item engine/target/x86_64-pc-windows-msvc/release/neptype_engine.dll build/e64/NepTypeEngine.dll
+          Copy-Item engine/target/i686-pc-windows-msvc/release/neptype_engine.dll build/e32/NepTypeEngine32.dll
+          Copy-Item engine/data/neptype.pack build/e64
+          Copy-Item voice/target/x86_64-pc-windows-msvc/release/neptype_voice.dll, build/voice-runtime/voice-model.bin, build/voice-runtime/x86_64-pc-windows-msvc/libcactus.dll build/voice-windows
+          python -c "import json; c=[c for c in json.load(open('evaluation/voice/manifest.json',encoding='utf-8'))['fleurs']['clips'] if c['id']=='10159955177531491607'][0]; open('build/words.txt','w',encoding='utf-8').write(' '.join(w.strip('।,') for w in c['reference'].split()))"
+          Copy-Item (Get-ChildItem evaluation/voice/audio -Recurse -Filter 10159955177531491607.wav).FullName build/clip.wav
       - name: Build
-        shell: cmd
+        shell: pwsh
         run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
-          mkdir out
-          cl %FLAGS% /Fo:out\ /Fe:out\library.exe platforms\windows\tests\voice_library_test.cpp || exit /b 1
-      - name: The library through the helper's loader
+          cmake -S platforms/windows -B build/windows-x86 -A Win32 -DNEPTYPE_KEYBOARD_ONLY=ON "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/e32"; if ($LASTEXITCODE) { exit 1 }
+          cmake --build build/windows-x86 --config Release -- /m /v:m /nologo; if ($LASTEXITCODE) { exit 1 }
+          cmake -S platforms/windows -B build/windows -A x64 "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/e64" "-DNEPTYPE_X86_KEYBOARD_DIR=$pwd/build/windows-x86/Release" "-DNEPTYPE_VOICE_DIR=$pwd/build/voice-windows"; if ($LASTEXITCODE) { exit 1 }
+          cmake --build build/windows --config Release -- /m /v:m /nologo; if ($LASTEXITCODE) { exit 1 }
+      - name: All tests of the build
+        shell: pwsh
+        run: ctest --test-dir build/windows -C Release --output-on-failure -E Voice; if ($LASTEXITCODE) { exit 1 }
+      - name: Pipe
+        if: '!cancelled()'
+        run: build/windows/Release/NepTypeVoicePipeTests.exe
+      - name: Library
+        if: '!cancelled()'
+        run: build/windows/Release/NepTypeVoiceLibraryTests.exe "$pwd/build/voice-windows" build/clip.wav build/words.txt; if ($LASTEXITCODE) { exit 1 }
+      - name: Text service, 64-bit
+        if: '!cancelled()'
+        run: build/windows/Release/NepTypeVoiceTsfTests.exe build/windows/Release/NepTypeTsf.dll build/windows/Release/voice-helper/NepTypeVoice.exe; if ($LASTEXITCODE) { exit 1 }
+      - name: Text service, 32-bit
+        if: '!cancelled()'
         run: |
-          $null = New-Item -ItemType Directory out/good
-          Copy-Item voice/target/x86_64-pc-windows-msvc/release/neptype_voice.dll, build/voice-runtime/voice-model.bin, build/voice-runtime/x86_64-pc-windows-msvc/libcactus.dll out/good
-          python -c "import json; c=[c for c in json.load(open('evaluation/voice/manifest.json',encoding='utf-8'))['fleurs']['clips'] if c['id']=='10159955177531491607'][0]; open('out/words.txt','w',encoding='utf-8').write(' '.join(w.strip('।,') for w in c['reference'].split()))"
-          $clip = (Get-ChildItem evaluation/voice/audio -Recurse -Filter 10159955177531491607.wav).FullName
-          out/library.exe "$PWD/out/good" $clip out/words.txt; if ($LASTEXITCODE) { exit 1 }
+          Copy-Item engine/data/neptype.pack build/windows-x86/Release
+          build/windows-x86/Release/NepTypeVoiceTsfTests.exe build/windows-x86/Release/NepTypeTsf32.dll build/windows/Release/voice-helper/NepTypeVoice.exe; if ($LASTEXITCODE) { exit 1 }
+      - name: Speech to text field
+        if: '!cancelled()'
+        run: |
+          build/windows/Release/NepTypeVoiceTsfTests.exe build/windows/Release/NepTypeTsf.dll build/windows/Release/voice-helper/NepTypeVoice.exe --clip build/clip.wav build/words.txt build/voice-windows; if ($LASTEXITCODE) { exit 1 }
+          build/windows-x86/Release/NepTypeVoiceTsfTests.exe build/windows-x86/Release/NepTypeTsf32.dll build/windows/Release/voice-helper/NepTypeVoice.exe --clip build/clip.wav build/words.txt build/voice-windows; if ($LASTEXITCODE) { exit 1 }

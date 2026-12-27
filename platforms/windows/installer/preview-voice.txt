@@ -1,0 +1,8 @@
+
+Voice typing (Beta) — this installer is for testing it and is not a public release
+
+Press Ctrl+Shift+Alt+M in any app while NepType Nepali Keyboard is on, say something in Nepali and press the shortcut again, or stop speaking. The first time, NepType asks before it uses the microphone. A small window shows whenever the microphone is on. NepType is not listening at any other time. Voice typing is in the pad's More menu and the notification-area icon's menu; turn it off there.
+
+Speech is turned into text on this PC by one more NepType program, NepTypeVoice.exe. It starts when you use voice typing, uses no network, and ends after ten quiet minutes. Your voice and the text are not saved or sent.
+
+Voice typing needs a processor with AVX2 (most PCs since about 2015) and a microphone, and does not work in apps that run as administrator. Its files take about 35 MB more, twice. Check what it writes: it makes mistakes, above all with English words.

@@ -66,7 +66,8 @@ int client(const std::wstring& name, const std::filesystem::path& helper_folder)
         require(!next(silent, 4000) && silent.broken(), "An idle connection stayed open");
         const auto took = GetTickCount64() - since; require(took >= 1500 && took < 3500, "Closed after " + std::to_string(took) + " ms");
     }
-    for (const std::string& bad : {std::string("nonsense"), encode(plain(Type::start)), encode(plain(Type::ready))}) {
+    // Too short, too long, and messages that do not come first.
+    for (const std::string& bad : {std::string("n"), encode(plain(Type::hello)) + "n", encode(plain(Type::start)), encode(plain(Type::ready))}) {
         PipeEnd pipe(raw(name)); pipe.write(bad, 500);
         require(!next(pipe, 1000) && pipe.broken(), "Something other than hello was answered");
     }
