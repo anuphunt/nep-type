@@ -1,0 +1,861 @@
+{
+  "slug": "type-nepali-visarga-roman-input",
+  "topicId": "nepali-visarga",
+  "status": "published",
+  "published": "2026-12-28",
+  "primaryQuery": "how to type visarga (ः) in Nepali (दुःख, मःमः, प्रायः, पुनः)",
+  "searchIntent": "Get the mark ः right in a Nepali word typed in Roman letters, at the end (प्रायः, पुनः) or in the middle (दुःख, निःशुल्क), type the food मःमः, and repair a word that lost the mark or has a colon in its place.",
+  "originalValue": "Current-engine results (origin/main f1aac11): a small h in the place of the mark gives ः in sixteen words that end in it or carry it inside; the spellings that lose it (dukha, praya, puna) with the position of the right suggestion; momoko giving मामाको and the two repairs; capital H shown to work in punaH but not in duHkha; the colon shown not to become visarga; the code points of visarga and colon compared.",
+  "overlapReview": "No article mentions visarga. The chat spellings page has one momo sentence as an example of v for भ and says nothing about ः; that sentence is not reused. The single letters page says अः cannot be typed and sends the reader elsewhere; this page gives अः to copy. The chandrabindu page owns ँ and ं. The Romanized layout comparison owns fixed layouts and is linked for capital H. The typing guide explains suggestions in general.",
+  "keywordEvidence": {
+    "measured": false,
+    "researchFile": "research/2026-12-02-keywords.json",
+    "note": "Qualitative. The primary query is our wording of a reader problem and is unmeasured. No visarga query appears in the Search Console rows read on 2026-12-28. The basis is two GitHub issues: 177 (momo should give मःमः, reported from an iPhone and again from a Mac) and 54 (praya and puna without the mark, found by the project's own accuracy run, not by a reader)."
+  },
+  "research": [
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/177",
+      "checked": "2026-12-28",
+      "note": "momo gave मोमो and never offered मःमः; reported from the iPhone keyboard and again from the Mac. The engine at f1aac11 gives मःमः first."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/54",
+      "checked": "2026-12-28",
+      "note": "Project accuracy run: words ending in ः were never offered (praya, puna, mukhyata, mulata). At f1aac11 the h spellings give the mark, and praya and puna offer it second."
+    },
+    {
+      "url": "https://dsal.uchicago.edu/dictionaries/schmidt/",
+      "checked": "2026-12-28",
+      "note": "Headword searches in the online edition: दुःख is listed with visarga (p. 318) and the number six as छ (p. 202). A search for the headword छः returned nothing. मःमः, पुनः and प्रायः returned nothing as headwords (the entry is under प्राय), so the page does not cite the dictionary for them."
+    },
+    {
+      "url": "https://www.lexilogos.com/keyboard/nepali.htm",
+      "checked": "2026-12-28",
+      "note": "A fixed Romanized on-screen keyboard that puts visarga on capital H. Supports the sentence about capital H; no other layout is described."
+    },
+    {
+      "url": "https://www.unicode.org/charts/PDF/U0900.pdf",
+      "checked": "2026-12-28",
+      "note": "U+0903 DEVANAGARI SIGN VISARGA. Names of U+0903 and U+003A COLON also read from Python unicodedata on 2026-12-28."
+    },
+    {
+      "url": "https://neptype.com/",
+      "checked": "2026-12-28",
+      "note": "Shared Rust/Wasm engine built from origin/main f1aac11 verifies every displayed pair and the four suggestion claims. Capital H is uneven: punaH gives पुनः, while duHkha and prayaH stay in Roman letters. Left out because the result was poor: antahkaran gives अंतःकरण, duhsahas gives दुःशाहस, vishesatah gives विशेसतः."
+    }
+  ],
+  "exampleContexts": [
+    "going out for momo",
+    "father waking early",
+    "asking someone to try again",
+    "sad news",
+    "free exhibition",
+    "spicy momo pickle",
+    "six guests"
+  ],
+  "checks": [
+    {
+      "request": {
+        "op": "render",
+        "source": "sanjha momo khana jaane?",
+        "mode": 0
+      },
+      "expectedText": "साँझ मःमः खाना जाने?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "duhkha",
+        "mode": 0
+      },
+      "expectedText": "दुःख"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "prayah",
+        "mode": 0
+      },
+      "expectedText": "प्रायः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "buwa prayah saberai uthnuhunchha.",
+        "mode": 0
+      },
+      "expectedText": "बुवा प्रायः सबेरै उठ्नुहुन्छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kripaya punah prayas garnuhos.",
+        "mode": 0
+      },
+      "expectedText": "कृपया पुनः प्रयास गर्नुहोस्।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tyo khabar sunda duhkha lagyo.",
+        "mode": 0
+      },
+      "expectedText": "त्यो खबर सुन्दा दुःख लाग्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pradarshani nihshulka chha.",
+        "mode": 0
+      },
+      "expectedText": "प्रदर्शनी निःशुल्क छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dukha",
+        "mode": 0
+      },
+      "expectedText": "दुख"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "praya",
+        "mode": 0
+      },
+      "expectedText": "प्राय"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "puna",
+        "mode": 0
+      },
+      "expectedText": "पुन"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "duHkha",
+        "mode": 0
+      },
+      "expectedText": "duHkha"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "punaH",
+        "mode": 0
+      },
+      "expectedText": "पुनः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "momoko achar piro chha.",
+        "mode": 0
+      },
+      "expectedText": "मामाको अचार पिरो छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "momo ko achar piro chha.",
+        "mode": 0
+      },
+      "expectedText": "मःमः को अचार पिरो छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chha jana pahuna aaye.",
+        "mode": 0
+      },
+      "expectedText": "छ जना पाहुना आए।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chhah jana pahuna aaye.",
+        "mode": 0
+      },
+      "expectedText": "छः जना पाहुना आए।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "du:kha",
+        "mode": 0
+      },
+      "expectedText": "du:ख"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "दु:ख",
+        "mode": 0
+      },
+      "expectedText": "दु:ख"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero दुःख",
+        "mode": 0
+      },
+      "expectedText": "मेरो दुःख"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "momo",
+        "mode": 0
+      },
+      "expectedText": "मःमः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "punah",
+        "mode": 0
+      },
+      "expectedText": "पुनः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "atah",
+        "mode": 0
+      },
+      "expectedText": "अतः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "swatah",
+        "mode": 0
+      },
+      "expectedText": "स्वतः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "antatah",
+        "mode": 0
+      },
+      "expectedText": "अन्ततः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kramashah",
+        "mode": 0
+      },
+      "expectedText": "क्रमशः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kramasha",
+        "mode": 0
+      },
+      "expectedText": "क्रमशः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sambhavata",
+        "mode": 0
+      },
+      "expectedText": "सम्भवतः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mukhyatah",
+        "mode": 0
+      },
+      "expectedText": "मुख्यतः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sambhavatah",
+        "mode": 0
+      },
+      "expectedText": "सम्भवतः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "visheshatah",
+        "mode": 0
+      },
+      "expectedText": "विशेषतः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chhih",
+        "mode": 0
+      },
+      "expectedText": "छिः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "duhkhi",
+        "mode": 0
+      },
+      "expectedText": "दुःखी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "duhkhad",
+        "mode": 0
+      },
+      "expectedText": "दुःखद"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "nihshulka",
+        "mode": 0
+      },
+      "expectedText": "निःशुल्क"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "nihswartha",
+        "mode": 0
+      },
+      "expectedText": "निःस्वार्थ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "nihshabda",
+        "mode": 0
+      },
+      "expectedText": "निःशब्द"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "nihsulka",
+        "mode": 0
+      },
+      "expectedText": "निःशुल्का"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "duhkhako",
+        "mode": 0
+      },
+      "expectedText": "दुःखको"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "duhkhama",
+        "mode": 0
+      },
+      "expectedText": "दुःखमा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "momoko",
+        "mode": 0
+      },
+      "expectedText": "मामाको"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "momole",
+        "mode": 0
+      },
+      "expectedText": "मःमःले"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "momoma",
+        "mode": 0
+      },
+      "expectedText": "मःमःमा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "momoharu",
+        "mode": 0
+      },
+      "expectedText": "मःमःहरू"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chha",
+        "mode": 0
+      },
+      "expectedText": "छ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chhah",
+        "mode": 0
+      },
+      "expectedText": "छः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ः",
+        "mode": 0
+      },
+      "expectedText": "ः"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "अः",
+        "mode": 0
+      },
+      "expectedText": "अः"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "dukha"
+      },
+      "includes": [
+        "दुख",
+        "दुःख"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "praya"
+      },
+      "includes": [
+        "प्राय",
+        "प्रायः"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "puna"
+      },
+      "includes": [
+        "पुन",
+        "पुनः"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "momoko"
+      },
+      "includes": [
+        "मामाको",
+        "मःमःको"
+      ]
+    }
+  ],
+  "en": {
+    "title": "How to type visarga (ः) in Nepali: दुःख, मःमः, प्रायः and पुनः | NepType",
+    "heading": "How to type visarga (ः) in Nepali: दुःख, मःमः, प्रायः and पुनः",
+    "description": "Type h where the two dots go: duhkha gives दुःख, prayah gives प्रायः and punah gives पुनः. momo gives मःमः with no h. A colon is a different character, and momoko gives मामाको.",
+    "sections": [
+      [
+        "Type h where the two dots go",
+        "Visarga is the mark ः in words such as दुःख and प्रायः. In NepType, type the whole word in Roman letters and put a small h where the mark belongs: duhkha gives दुःख and prayah gives प्रायः. The food मःमः needs no h, because momo gives मःमः.",
+        {
+          "examples": [
+            [
+              "sanjha momo khana jaane?",
+              "साँझ मःमः खाना जाने?"
+            ],
+            [
+              "duhkha",
+              "दुःख"
+            ],
+            [
+              "prayah",
+              "प्रायः"
+            ]
+          ],
+          "links": [
+            [
+              "Open the typing pad",
+              "/#try"
+            ]
+          ]
+        }
+      ],
+      [
+        "Words that end in ः",
+        "Add h after the last vowel. Each word below came out right on the first try in our check. A few also get the mark without the h: kramasha gives क्रमशः and sambhavata gives सम्भवतः.",
+        {
+          "steps": [
+            "punah gives पुनः (again), prayah gives प्रायः (usually), atah gives अतः (therefore)",
+            "swatah gives स्वतः (by itself), antatah gives अन्ततः (finally), kramashah gives क्रमशः (one after another)",
+            "mukhyatah gives मुख्यतः (mainly), sambhavatah gives सम्भवतः (possibly), visheshatah gives विशेषतः (especially)",
+            "chhih gives छिः (yuck)"
+          ],
+          "examples": [
+            [
+              "buwa prayah saberai uthnuhunchha.",
+              "बुवा प्रायः सबेरै उठ्नुहुन्छ।"
+            ],
+            [
+              "kripaya punah prayas garnuhos.",
+              "कृपया पुनः प्रयास गर्नुहोस्।"
+            ]
+          ]
+        }
+      ],
+      [
+        "Words with ः in the middle",
+        "Inside a word, the h also sits where the mark belongs. duhkhi gives दुःखी (sad) and duhkhad gives दुःखद (tragic). With nih at the start, nihshulka gives निःशुल्क (free of charge), nihswartha gives निःस्वार्थ (selfless) and nihshabda gives निःशब्द (silent). Keep the sh in nihshulka: nihsulka gave निःशुल्का, with an extra ा. Endings can be joined on, so duhkhako gives दुःखको and duhkhama gives दुःखमा.",
+        {
+          "examples": [
+            [
+              "tyo khabar sunda duhkha lagyo.",
+              "त्यो खबर सुन्दा दुःख लाग्यो।"
+            ],
+            [
+              "pradarshani nihshulka chha.",
+              "प्रदर्शनी निःशुल्क छ।"
+            ]
+          ]
+        }
+      ],
+      [
+        "If the mark is missing, pick it from the suggestions",
+        "Without the h, dukha gives दुख, praya gives प्राय and puna gives पुन. In all three, the spelling with ः is the second suggestion. Click the word and choose it, or go back and add the h. Use a small h. Some fixed Romanized layouts put visarga on capital H. In this pad a capital H gave the mark in punaH (पुनः), but duHkha stayed in Roman letters.",
+        {
+          "examples": [
+            [
+              "dukha",
+              "दुख"
+            ],
+            [
+              "praya",
+              "प्राय"
+            ],
+            [
+              "puna",
+              "पुन"
+            ],
+            [
+              "duHkha",
+              "duHkha"
+            ]
+          ],
+          "links": [
+            [
+              "How to choose a suggestion",
+              "/typing-guide/"
+            ],
+            [
+              "Fixed Romanized layouts and word typing compared",
+              "/articles/nepali-romanized-keyboard-vs-phonetic-typing/"
+            ],
+            [
+              "Lexilogos Nepali keyboard, with H for visarga",
+              "https://www.lexilogos.com/keyboard/nepali.htm"
+            ]
+          ]
+        }
+      ],
+      [
+        "Check मःमः when को is joined to it",
+        "momoko gives मामाको, which means maternal uncle's. So a comment on the momo pickle becomes one about your uncle's pickle. Choose मःमःको, the second suggestion for momoko, or type ko as a separate word. momole, momoma and momoharu came out as मःमःले, मःमःमा and मःमःहरू.",
+        {
+          "examples": [
+            [
+              "momoko achar piro chha.",
+              "मामाको अचार पिरो छ।"
+            ],
+            [
+              "momo ko achar piro chha.",
+              "मःमः को अचार पिरो छ।"
+            ]
+          ]
+        }
+      ],
+      [
+        "छ or छः for the number six",
+        "chha gives छ and chhah gives छः. Schmidt's A Practical Dictionary of Modern Nepali lists the number six as छ, and lists दुःख with the mark. You will also see six written छः. If your school or office follows one spelling, use that one through the whole document.",
+        {
+          "examples": [
+            [
+              "chha jana pahuna aaye.",
+              "छ जना पाहुना आए।"
+            ],
+            [
+              "chhah jana pahuna aaye.",
+              "छः जना पाहुना आए।"
+            ]
+          ],
+          "links": [
+            [
+              "Schmidt's A Practical Dictionary of Modern Nepali",
+              "https://dsal.uchicago.edu/dictionaries/schmidt/"
+            ]
+          ]
+        }
+      ],
+      [
+        "A colon is a different character",
+        "With a colon, the word becomes दु:ख, which can look almost the same as दुःख on screen. Visarga is U+0903 and the colon is U+003A, so an exact search for दुःख will not match दु:ख. The pad does not turn a colon into visarga: du:kha gives du:ख, and a pasted दु:ख keeps its colon. To replace one, delete the word and type duhkha. If you need the mark alone, or अः for an alphabet chart, copy ः or अः from this paragraph and paste it into the Roman box. The pad leaves pasted Devanagari as it is.",
+        {
+          "examples": [
+            [
+              "du:kha",
+              "du:ख"
+            ],
+            [
+              "दु:ख",
+              "दु:ख"
+            ],
+            [
+              "mero दुःख",
+              "मेरो दुःख"
+            ]
+          ],
+          "links": [
+            [
+              "Unicode Devanagari chart",
+              "https://www.unicode.org/charts/PDF/U0900.pdf"
+            ],
+            [
+              "Type the rest of the Nepali alphabet",
+              "/articles/type-single-nepali-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Where these results come from",
+        "These results are from the typing pad on this website, checked on December 28, 2026. The NepType apps can carry an earlier version of the same word engine, so a word may come out differently there.",
+        {
+          "links": [
+            [
+              "Type words with chandrabindu ँ",
+              "/articles/type-nepali-chandrabindu-roman-input/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "ne": {
+    "title": "विसर्ग (ः) कसरी लेख्ने? रोमनबाट दुःख, मःमः, प्रायः र पुनः | NepType",
+    "heading": "विसर्ग (ः) कसरी लेख्ने? रोमनबाट दुःख, मःमः, प्रायः र पुनः",
+    "description": "विसर्ग आउने ठाउँमा h लेख्नुहोस्: duhkha बाट दुःख, prayah बाट प्रायः र punah बाट पुनः आउँछ। momo लेख्दा h बिनै मःमः आउँछ। कोलन (:) विसर्गभन्दा अर्कै चिह्न हो, र momoko लेख्दा मामाको आउँछ।",
+    "sections": [
+      [
+        "विसर्ग आउने ठाउँमा h लेख्नुहोस्",
+        "दुःख र प्रायः मा देखिने दुई थोप्ला (ः) लाई विसर्ग भनिन्छ। NepType मा पूरा शब्द रोमनमा लेख्नुहोस् र विसर्ग आउने ठाउँमा सानो h राख्नुहोस्: duhkha बाट दुःख र prayah बाट प्रायः आउँछ। खाने मःमः का लागि h चाहिँदैन, momo लेखे पुग्छ।",
+        {
+          "examples": [
+            [
+              "sanjha momo khana jaane?",
+              "साँझ मःमः खाना जाने?"
+            ],
+            [
+              "duhkha",
+              "दुःख"
+            ],
+            [
+              "prayah",
+              "प्रायः"
+            ]
+          ],
+          "links": [
+            [
+              "टाइपिङ प्याड खोल्नुहोस्",
+              "/#try"
+            ]
+          ]
+        }
+      ],
+      [
+        "अन्त्यमा विसर्ग आउने शब्द",
+        "अन्तिम स्वरपछि h थप्नुहोस्। तलका सबै शब्द हाम्रो जाँचमा पहिलो पटकमै ठीक आए। केही शब्दमा h नलेख्दा पनि विसर्ग आउँछ: kramasha बाट क्रमशः र sambhavata बाट सम्भवतः।",
+        {
+          "steps": [
+            "punah लेख्दा पुनः, prayah लेख्दा प्रायः, atah लेख्दा अतः",
+            "swatah लेख्दा स्वतः, antatah लेख्दा अन्ततः, kramashah लेख्दा क्रमशः",
+            "mukhyatah लेख्दा मुख्यतः, sambhavatah लेख्दा सम्भवतः, visheshatah लेख्दा विशेषतः",
+            "chhih लेख्दा छिः"
+          ],
+          "examples": [
+            [
+              "buwa prayah saberai uthnuhunchha.",
+              "बुवा प्रायः सबेरै उठ्नुहुन्छ।"
+            ],
+            [
+              "kripaya punah prayas garnuhos.",
+              "कृपया पुनः प्रयास गर्नुहोस्।"
+            ]
+          ]
+        }
+      ],
+      [
+        "बीचमा विसर्ग आउने शब्द",
+        "शब्दको बीचमा विसर्ग आउँदा h पनि त्यहीँ लेख्नुहोस्। duhkhi बाट दुःखी र duhkhad बाट दुःखद आउँछ। सुरुमा nih लेख्दा nihshulka बाट निःशुल्क, nihswartha बाट निःस्वार्थ र nihshabda बाट निःशब्द आउँछ। nihshulka मा sh नछुटाउनुहोस्, nihsulka लेख्दा अन्त्यमा ा थपिएर निःशुल्का आयो। विभक्ति जोडेर लेख्न पनि मिल्छ: duhkhako बाट दुःखको र duhkhama बाट दुःखमा।",
+        {
+          "examples": [
+            [
+              "tyo khabar sunda duhkha lagyo.",
+              "त्यो खबर सुन्दा दुःख लाग्यो।"
+            ],
+            [
+              "pradarshani nihshulka chha.",
+              "प्रदर्शनी निःशुल्क छ।"
+            ]
+          ]
+        }
+      ],
+      [
+        "विसर्ग छुट्यो भने सुझावबाट छान्नुहोस्",
+        "h नलेख्दा dukha बाट दुख, praya बाट प्राय र puna बाट पुन आउँछ। तीनै शब्दमा विसर्ग भएको रूप दोस्रो सुझावमा हुन्छ। शब्दमा थिचेर त्यो छान्नुहोस्, वा रोमनमा h थप्नुहोस्। h सानै अक्षरमा लेख्नुहोस्। केही रोमनाइज्ड किबोर्डमा ठूलो H थिच्दा विसर्ग आउँछ। यो प्याडमा ठूलो H राखेर punaH लेख्दा पुनः आयो, तर duHkha रोमनमै रह्यो।",
+        {
+          "examples": [
+            [
+              "dukha",
+              "दुख"
+            ],
+            [
+              "praya",
+              "प्राय"
+            ],
+            [
+              "puna",
+              "पुन"
+            ],
+            [
+              "duHkha",
+              "duHkha"
+            ]
+          ],
+          "links": [
+            [
+              "सुझाव कसरी छान्ने",
+              "/typing-guide/"
+            ],
+            [
+              "रोमनाइज्ड किबोर्ड र शब्द टाइपिङको फरक",
+              "/articles/nepali-romanized-keyboard-vs-phonetic-typing/"
+            ],
+            [
+              "Lexilogos को नेपाली किबोर्ड, जहाँ विसर्ग H मा छ",
+              "https://www.lexilogos.com/keyboard/nepali.htm"
+            ]
+          ]
+        }
+      ],
+      [
+        "मःमः मा को जोड्दा जाँच्नुहोस्",
+        "momoko लेख्दा मामाको आउँछ। मःमःको अचार पिरो भन्न खोज्दा मामाको अचार पिरो भनिन्छ। momoko को दोस्रो सुझाव मःमःको छान्नुहोस्, वा ko छुट्टै लेख्नुहोस्। momole, momoma र momoharu बाट भने मःमःले, मःमःमा र मःमःहरू नै आए।",
+        {
+          "examples": [
+            [
+              "momoko achar piro chha.",
+              "मामाको अचार पिरो छ।"
+            ],
+            [
+              "momo ko achar piro chha.",
+              "मःमः को अचार पिरो छ।"
+            ]
+          ]
+        }
+      ],
+      [
+        "६ लाई छ लेख्ने कि छः?",
+        "chha बाट छ र chhah बाट छः आउँछ। श्मिटको A Practical Dictionary of Modern Nepali मा ६ का लागि छ दिइएको छ, र दुःख विसर्गसहित छ। ६ लाई छः लेखेको पनि भेटिन्छ। तपाईंको विद्यालय वा कार्यालयले एउटा हिज्जे तोकेको छ भने पूरै लेखमा त्यही प्रयोग गर्नुहोस्।",
+        {
+          "examples": [
+            [
+              "chha jana pahuna aaye.",
+              "छ जना पाहुना आए।"
+            ],
+            [
+              "chhah jana pahuna aaye.",
+              "छः जना पाहुना आए।"
+            ]
+          ],
+          "links": [
+            [
+              "श्मिटको A Practical Dictionary of Modern Nepali",
+              "https://dsal.uchicago.edu/dictionaries/schmidt/"
+            ]
+          ]
+        }
+      ],
+      [
+        "कोलन (:) विसर्ग होइन",
+        "कोलन राखेर लेखेको दु:ख र विसर्ग भएको दुःख स्क्रिनमा उस्तै देखिन सक्छन्। विसर्गको कोड U+0903 हो, कोलनको U+003A। त्यसैले दुःख नै हुबहु खोज्दा कोलन भएको दु:ख भेटिँदैन। प्याडले कोलनलाई विसर्ग बनाउँदैन: du:kha बाट du:ख आउँछ, र पेस्ट गरेको दु:ख मा कोलन नै रहन्छ। सच्याउन त्यो शब्द मेटेर duhkha लेख्नुहोस्। विसर्ग मात्रै वा वर्णमालाको चार्टका लागि अः चाहिए यहीँबाट ः वा अः कपी गरेर रोमन बक्समा पेस्ट गर्नुहोस्। पेस्ट गरेको देवनागरी प्याडले फेर्दैन।",
+        {
+          "examples": [
+            [
+              "du:kha",
+              "du:ख"
+            ],
+            [
+              "दु:ख",
+              "दु:ख"
+            ],
+            [
+              "mero दुःख",
+              "मेरो दुःख"
+            ]
+          ],
+          "links": [
+            [
+              "देवनागरी अक्षरको युनिकोड सूची",
+              "https://www.unicode.org/charts/PDF/U0900.pdf"
+            ],
+            [
+              "वर्णमालाका अरू अक्षर लेख्ने तरिका",
+              "/articles/type-single-nepali-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "यी नतिजा कहाँका हुन्",
+        "यी नतिजा यसै वेबसाइटको टाइपिङ प्याडका हुन्, २०२६ डिसेम्बर २८ मा जाँचिएका। NepType का एपमा यही शब्द इन्जिनको पुरानो संस्करण हुन सक्छ, त्यसैले त्यहाँ कुनै शब्द फरक आउन सक्छ।",
+        {
+          "links": [
+            [
+              "चन्द्रबिन्दु (ँ) भएका शब्द लेख्ने तरिका",
+              "/articles/type-nepali-chandrabindu-roman-input/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "editorialReview": {
+    "skill": "humanizer",
+    "reviewedOn": "2026-12-27",
+    "languages": [
+      "en",
+      "ne"
+    ],
+    "pass": "Humanizer pass on 2026-12-27 over the first draft of both languages (draft kept in the run's scratch folder). English: the description's 'Why a colon is the wrong character, and how to fix' list was rewritten as results; the vague 'The h goes in the same place' and the heavy sentence about the uncle's pickle were rewritten; the colon section's first sentence was reordered; the last heading promised advice the section did not give and was renamed. Nepali: the description's 'के हुन्छ … कसरी सच्याउने, उदाहरणसहित' was rewritten as results; the sentences on the pickle and on h inside a word were rewritten in natural word order; the search claim was limited to an exact search; the last heading was renamed. Examples, outputs, links, dates and code points were compared with the draft and are unchanged. On 2026-12-28 the capital H sentence in both languages was rewritten after a new check, and the check dates were updated. AI editorial pass, not human or expert review."
+  }
+}
