@@ -32,7 +32,7 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         let block: @convention(block) (AnyObject) -> Bool = { [unowned self] _ in MainActor.assumeIsolated { self.globe } }
         method_setImplementation(getter, imp_implementationWithBlock(block))
         rows(); keyboard(); fields()
-        practice(); guide(); voiceScreen(); card(); large()
+        practice(); guide(); overTheGuide(); voiceScreen(); card(); large()
     }
 
     // MARK: The keyboard
@@ -296,6 +296,18 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         trip.startVoiceTrip(.settingsMicrophone); time += 601; check("trip_too_old", trip.claimVoiceTrip() == nil)
         trip.startVoiceTrip(.settingsAccess); check("trip_settings_access", trip.claimVoiceTrip() == nil)
         trip.startVoiceTrip(.guideAccess); trip.endVoiceTrip(); check("trip_normal_return", trip.claimVoiceTrip() == nil)
+    }
+
+    /// The keyboard opened the app for the first time: the voice screen takes the place of the guide.
+    private func overTheGuide() {
+        let r = Rig(), welcome = WelcomeViewController(setupDefaults: r.appOwn, keyboardSetup: KeyboardSetup(defaults: r.appOwn, activeModes: { 2 }), openPrompts: false)
+        window.rootViewController = welcome; pass(1)
+        check("first_launch_guide", welcome.presentedViewController is KeyboardSetupViewController)
+        welcome.showVoiceScreen(); pass(1)
+        check("voice_screen_over_the_guide", welcome.presentedViewController is VoiceScreen && welcome.presentedViewController?.isBeingDismissed == false)
+        welcome.showVoiceScreen(); pass(0.2); check("voice_screen_once", welcome.presentedViewController is VoiceScreen && welcome.presentedViewController?.presentedViewController == nil)
+        tap("voice-close"); pass(1.2); check("voice_screen_closes_to_the_app", welcome.presentedViewController == nil)
+        welcome.dismiss(animated: false); pass(0.1)
     }
 
     private func voiceScreen() {

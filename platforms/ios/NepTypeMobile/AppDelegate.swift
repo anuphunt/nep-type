@@ -1024,7 +1024,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
 
     /// Over whatever is open. A practice that is open stops: the microphone is wanted elsewhere.
     func showVoiceScreen() {
-        guard view.window != nil else { voiceWaits = true; return }
+        // A full-screen page over this view takes it out of the window.
+        guard view.window != nil || presentedViewController != nil else { voiceWaits = true; return }
         voiceWaits = false
         view.endEditing(true)
         blockReviewThisVisit()
