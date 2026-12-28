@@ -43,14 +43,14 @@ struct Answers {
 struct Helper {
     PROCESS_INFORMATION process{};
     explicit Helper(const std::string& phrases, const std::wstring& more={}) {
-        const auto file=self().parent_path()/L"practice-phrases.txt"; neptype::test::write_file(file,phrases);
+        const auto file=neptype::test::phrase_file(); neptype::test::write_file(file,phrases);
         auto command=inQuotes(testVoiceFolder/voice::kHelperProgram)+L" --phrases "+inQuotes(file)+L" --pad "+inQuotes(self())+more;
         STARTUPINFOW startup{}; startup.cb=sizeof(startup);
         CHECK(CreateProcessW(nullptr,command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&process));
         CHECK(until(helperRuns,8000));
     }
     void end() { if(!process.hProcess) return; TerminateProcess(process.hProcess,0); WaitForSingleObject(process.hProcess,5000); CloseHandle(process.hThread); CloseHandle(process.hProcess); process={}; }
-    ~Helper() { end(); }
+    ~Helper() { end(); std::error_code error; fs::remove(neptype::test::phrase_file(),error); }
 };
 // The pad with an account's files of its own.
 struct Pad {

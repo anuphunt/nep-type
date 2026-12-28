@@ -163,7 +163,7 @@ void soft(bool value, const char* expression, int line) {
 #define CHECK(expression) soft(!!(expression), #expression, __LINE__)
 int app(const fs::path& helper) {
     CHECK(voice::may_use_voice(*voice::own_identity()));
-    const auto folder = helper.parent_path(), lines = self().parent_path() / L"voice-tsf-phrases.txt";
+    const auto folder = helper.parent_path(), lines = neptype::test::phrase_file();
     const auto said = [&](const std::string& text, const std::wstring& more = {}) { write_file(lines, text); return std::make_unique<Helper>(helper, L"--phrases " + in_quotes(lines) + more); };
     const auto put = [](const wchar_t* name, DWORD value) { RegSetKeyValueW(HKEY_CURRENT_USER, kModes, name, REG_DWORD, &value, sizeof(value)); };
     put(L"NepaliMode", 0); put(voice::kSwitchValue, 1); put(voice::kEnglishWordsValue, 1); put(voice::kDigitsValue, 1);
@@ -357,7 +357,7 @@ int app(const fs::path& helper) {
 }
 // With NepType added to German, Windows gives this process the German layout under it.
 int layout(const fs::path& helper) {
-    const auto lines = self().parent_path() / L"voice-tsf-phrases.txt"; write_file(lines, "म घर जान्छु\nम बजार जान्छु\n");
+    const auto lines = neptype::test::phrase_file(); write_file(lines, "म घर जान्छु\nम बजार जान्छु\n");
     LoadKeyboardLayoutW(L"00000407", KLF_NOTELLSHELL);
     App a(kGerman); a.open(L"");
     std::cout << "- AltGr and a dead key, layout " << std::hex << reinterpret_cast<uintptr_t>(GetKeyboardLayout(0)) << std::dec << std::endl;
@@ -376,7 +376,7 @@ int layout(const fs::path& helper) {
 // the screen at 150%.
 int scaled(const fs::path& helper) {
     App a; const DWORD on = 1; RegSetKeyValueW(HKEY_CURRENT_USER, kModes, voice::kSwitchValue, REG_DWORD, &on, sizeof(on));
-    const auto lines = self().parent_path() / L"voice-tsf-phrases.txt"; write_file(lines, "");
+    const auto lines = neptype::test::phrase_file(); write_file(lines, "");
     a.open(L""); a.field->store.area = {300, 200, 302, 220};
     Helper h(helper, L"--phrases " + in_quotes(lines));
     CHECK(a.speak()); CHECK(until([] { return indicator() != nullptr; }, 5000)); rest(300);

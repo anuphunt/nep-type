@@ -1,7 +1,6 @@
 #pragma once
 // The samples of a 16 kHz mono WAV file, 16-bit or floating point.
 #include <algorithm>
-#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -9,7 +8,6 @@
 #include <iterator>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace neptype::test {
@@ -19,14 +17,9 @@ inline std::string read_file(const std::filesystem::path& path) {
     return {std::istreambuf_iterator<char>(in), {}};
 }
 // All of it or an error: with an older file left in place, a test's helper would hear the older words.
-// Another program, such as a virus scanner, may have the file open for a moment.
 inline void write_file(const std::filesystem::path& path, const std::string& text) {
-    for (int tries = 0; tries < 100; ++tries) {
-        std::ofstream out(path, std::ios::binary); out << text; out.close();
-        if (out.good()) return;
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
-    throw std::runtime_error("A test file could not be written: " + path.filename().string());
+    std::ofstream out(path, std::ios::binary); out << text; out.close();
+    if (!out.good()) throw std::runtime_error("A test file could not be written: " + path.filename().string());
 }
 inline std::vector<int16_t> read_wav(const std::filesystem::path& path) {
     const auto wav = read_file(path);

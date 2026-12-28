@@ -7,6 +7,7 @@
 #endif
 #include <windows.h>
 #include <sddl.h>
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -24,6 +25,11 @@ inline DWORD own_integrity() {
     const auto level = integrity_of(token); CloseHandle(token); return level;
 }
 inline std::string narrow(const wchar_t* text) { std::string out; for (; *text; ++text) out.push_back(static_cast<char>(*text)); return out; }
+// What the tests' helper hears. Not beside the program: a file that an administrator's run or an
+// unpacked build left there cannot be replaced from an ordinary one.
+inline std::filesystem::path phrase_file() {
+    return std::filesystem::temp_directory_path() / (L"NepType-phrases-" + std::to_wstring(GetCurrentProcessId()) + L".txt");
+}
 struct Started {
     PROCESS_INFORMATION process{};
     bool ends = false; // it does not outlive the test, also when that fails
