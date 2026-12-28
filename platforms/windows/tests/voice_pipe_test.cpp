@@ -139,11 +139,11 @@ int client(const std::wstring& name, const std::filesystem::path& helper_folder)
     { // An app that stops answering, with its connection open: the words stay on screen.
         PipeEnd pipe(raw(name)); require(pipe.write(encode(plain(Type::hello)), 500) && next(pipe, 1000).has_value(), "No answer");
         require(pipe.write(encode(plain(Type::start)), 500), "No start");
-        const auto words = [] {
+        const auto missed = [] {
             const HWND shown = FindWindowW(L"NepTypeVoiceIndicator", nullptr);
             for (HWND part = nullptr; shown && IsWindowVisible(shown) && (part = FindWindowExW(shown, part, nullptr, nullptr)) != nullptr;) {
-                wchar_t text[600]{}; DWORD_PTR size = 0; SendMessageTimeoutW(part, WM_GETTEXT, 600, reinterpret_cast<LPARAM>(text), SMTO_ABORTIFHUNG, 1000, &size);
-                if (IsWindowVisible(part) && std::wstring(text).find(L"जान्छु") != std::wstring::npos) return true;
+                wchar_t shows[600]{}; DWORD_PTR size = 0; SendMessageTimeoutW(part, WM_GETTEXT, 600, reinterpret_cast<LPARAM>(shows), SMTO_ABORTIFHUNG, 1000, &size);
+                if (IsWindowVisible(part) && std::wstring(shows) == text::missed_title) return true;
             }
             return false;
         };
@@ -151,10 +151,10 @@ int client(const std::wstring& name, const std::filesystem::path& helper_folder)
         for (int i = 0; i < 50 && !(m && m->type == Type::phrase); ++i) if (const auto bytes = next(pipe, 3000)) m = decode(*bytes); else break;
         require(m && m->type == Type::phrase, "No phrase");
         const auto since = GetTickCount64(); bool there = false;
-        while (!(there = words()) && GetTickCount64() - since < 14000) next(pipe, 200);
+        while (!(there = missed()) && GetTickCount64() - since < 14000) next(pipe, 200);
         const auto took = GetTickCount64() - since; std::cout << "shown after " << took << " ms without an answer" << std::endl;
         require(there && took > 8000 && !pipe.broken(), "The words are not shown for an app that stopped answering");
-        pipe.close(); Sleep(700); require(words(), "They went away with the app");
+        pipe.close(); Sleep(700); require(missed(), "They went away with the app");
     }
     std::cout << "PASS: ordinary client" << std::endl;
     return 0;
