@@ -1,15 +1,15 @@
-# The installer for people who test voice typing: what it installs, what it never does, and that an
-# ordinary installer takes voice typing away again. Runs on a machine of its own after package.ps1.
+# What voice typing adds to the installer that people get, what it never does, and that a version built
+# without it takes it away again. Runs on a machine of its own, on the package that verify.ps1 checked.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'This changes machine registration and must run on a disposable GitHub-hosted Windows runner.'
 }
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
-$output = Join-Path $root 'build/windows-voice-installer'
+$output = Join-Path $root 'build/windows-installer-without-voice' # and the logs of this check
 $read = { param($path) $made = Get-Content (Join-Path $root $path) -Raw | ConvertFrom-Json; $made | Add-Member path (Join-Path (Split-Path (Join-Path $root $path)) $made.filename); $made }
-$package = & $read 'build/windows-voice-installer/package.json'
-$older = & $read 'build/windows-voice-installer/upgrade-fixture/package.json'
-$ordinary = & $read 'build/windows-installer/package.json'
+$package = & $read 'build/windows-installer/package.json'
+$older = & $read 'build/windows-installer/upgrade-fixture/package.json'
+$without = & $read 'build/windows-installer-without-voice/package.json'
 $tests = Join-Path $root 'build/windows/Release'
 $tests32 = Join-Path $root 'build/windows-x86/Release'
 $testHelper = Join-Path $tests 'voice-helper/NepTypeVoice.exe'
@@ -30,6 +30,11 @@ function Install($made, [string]$label) {
     $process = Start-Process $made.path -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=`"$output/$label.log`"") -Wait -PassThru
     Check ($process.ExitCode -eq 0) "$label succeeds"
     Check ((Get-Content "$output/$label.log" -Raw) -notmatch '(?i)(raised an exception|Runtime error)') "$label has no ignored exceptions"
+}
+function Check-VoiceFiles {
+    foreach ($name in $voiceFiles) { Check ((Hash (Join-Path (Folder) $name)) -eq $package.voicePayload.$name.sha256) "Installed as packaged: $name" }
+    foreach ($name in 'RUNTIME-LICENSE', 'MODEL-LICENSE', 'MODEL-NOTICE') { Check ((Hash (Join-Path $installed "licenses/voice/$name")) -eq (Hash (Join-Path $root "build/voice-runtime/licenses/$name"))) "Notice installed: $name" }
+    Check ((Hash (Join-Path $installed 'licenses/voice/MINGW-W64-RUNTIME.txt')) -eq (Hash "$PSScriptRoot/licenses/MINGW-W64-RUNTIME.txt")) 'Notice installed: MINGW-W64-RUNTIME.txt'
 }
 function Run([string]$program, [string[]]$arguments, [string]$name) {
     & $program @arguments 2>&1 | Tee-Object -FilePath "$output/tests.log" -Append | Write-Host
@@ -55,10 +60,10 @@ try {
         Run (Join-Path $tests32 'NepTypeVoiceTsfTests.exe') (@((Join-Path $tests32 'NepTypeTsf32.dll'), $testHelper, '--clip') + $clip + "$tests/voice") 'Speech reaches a 32-bit app with the network blocked'
     }
 
-    # The ordinary installer, built with the voice files at hand.
-    Check (!$ordinary.voiceTyping -and !$ordinary.voicePayload -and $ordinary.filename -notmatch 'voice') 'The ordinary package says it has no voice typing'
-    Check ($package.voiceTyping -and $package.filename -match '-voice-test-setup\.exe$') 'The package for testers says so in its name'
-    Check ((Get-Content (Join-Path $package.payloadDirectory 'README.txt') -Raw) -match 'NepTypeVoice\.exe') 'Its text names the helper program'
+    Check ($package.tested -and (Hash $package.path) -eq $package.sha256) 'This is the installer that passed the full check'
+    Check ($package.voiceTyping -and $older.voiceTyping) 'An ordinary package has voice typing'
+    # Built with the voice files at hand.
+    Check (!$without.voiceTyping -and !$without.voicePayload) 'The package without voice typing says so'
 
     Install $older 'voice-install'
     $first = Folder
@@ -66,14 +71,11 @@ try {
     Install $package 'voice-upgrade'
     $folder = Folder
     Check ($folder -ne $first) 'The upgrade is in a folder of its own'
-    foreach ($name in $voiceFiles) {
-        Check ((Hash (Join-Path $folder $name)) -eq $package.voicePayload.$name.sha256) "Installed as packaged: $name"
-        Check (!(Test-Path (Join-Path $first $name))) "Not kept in the older version's folder: $name"
-    }
+    Check-VoiceFiles
+    foreach ($name in $voiceFiles) { Check (!(Test-Path (Join-Path $first $name))) "Not kept in the older version's folder: $name" }
+    Check ((Get-Content (Join-Path $installed 'README.txt') -Raw) -match 'NepTypeVoice\.exe') 'The text shown by setup names the helper program'
     Check (@(Get-ChildItem $keyboardRoot -Recurse -Filter voice-model.bin).Count -eq 1) 'One model in the keyboard folders after an upgrade'
     $sizes.installedAfterUpgradeMB = Megabytes @($installed, $keyboardRoot)
-    foreach ($file in Get-ChildItem (Join-Path $package.payloadDirectory 'licenses/voice') -File) { Check ((Hash $file.FullName) -eq (Hash (Join-Path $installed "licenses/voice/$($file.Name)"))) "Notice installed: $($file.Name)" }
-    foreach ($name in 'RUNTIME-LICENSE', 'MODEL-LICENSE', 'MODEL-NOTICE', 'MINGW-W64-RUNTIME.txt') { Check (Test-Path (Join-Path $installed "licenses/voice/$name")) "There is a $name" }
     Check ((Get-Content (Join-Path $keyboardRoot 'setup.ini') -Raw) -match [Regex]::Escape("Pad=$installed\NepType.exe")) 'Setup recorded which pad may practise'
     Check ((Get-ItemProperty $reports).'NepTypeVoice.exe' -eq 1) 'Windows makes no crash report of the helper'
 
@@ -82,7 +84,7 @@ try {
     $changed = Join-Path $output 'changed-payload'
     foreach ($name in 'voice-model.bin', 'libcactus.dll') {
         foreach ($missing in $false, $true) {
-            Copy-Item (Join-Path $package.payloadDirectory 'keyboard') $changed -Recurse
+            Copy-Item (Join-Path $installed 'keyboard-payload') $changed -Recurse
             $path = Join-Path $changed $name
             if ($missing) { Remove-Item $path } else { $data = [IO.File]::ReadAllBytes($path); $data[1000] = $data[1000] -bxor 1; [IO.File]::WriteAllBytes($path, $data) }
             $said = & $setup begin $changed $package.version ([Guid]::NewGuid().ToString('N')) 2>&1 | Out-String
@@ -143,26 +145,29 @@ try {
     Write-Host "RECORDED: with LocalDumps turned on by an administrator, Windows kept $(@(Get-ChildItem $places -Recurse -File -Filter 'NepTypeVoice*' -ErrorAction SilentlyContinue).Count) dumps of 2 crashes"
     Remove-Item $dumps -Recurse -Force
 
-    # The ordinary installer over it, with a helper running: no voice typing is left.
+    # A version without voice typing over it, with a helper running: none of it is left.
     function Start-Helper {
         Run (Join-Path $tests 'NepTypeVoiceTsfTests.exe') @((Join-Path (Folder) 'NepTypeTsf.dll'), '--existing') 'The keyboard started the helper'
         Start-Sleep 13 # what it says goes away; over that it would not end
         Check (Get-Process NepTypeVoice -ErrorAction SilentlyContinue) 'The helper runs'
     }
     Start-Helper
-    Install $ordinary 'ordinary-over-voice'
-    Check ((Folder) -ne $folder) 'The ordinary keyboard is registered'
+    Install $without 'without-voice-over-voice'
+    Check ((Folder) -ne $folder) 'The keyboard of that version is registered'
     Check (!(Get-Process NepTypeVoice -ErrorAction SilentlyContinue)) 'Setup asked the helper to end'
     $left = @(Voice-Files); $pending = Pending
     Check (@($left | Where-Object { $pending.IndexOf($_.FullName, [StringComparison]::OrdinalIgnoreCase) -lt 0 }).Count -eq 0) 'No voice file stays'
     Check (@(Get-ChildItem (Folder) | Where-Object { $_.Name -in $voiceFiles }).Count -eq 0) 'None is beside the keyboard'
     Check (!(Test-Path (Join-Path $installed 'licenses/voice'))) 'Nor are their notices'
-    Run (Join-Path $tests 'NepTypePracticeTests.exe') @('ordinary', (Join-Path $installed 'NepType.exe'), $output) 'The ordinary pad shows nothing about voice typing'
+    Run (Join-Path $tests 'NepTypePracticeTests.exe') @('without-voice', (Join-Path $installed 'NepType.exe'), $output) 'Its pad shows nothing about voice typing'
+    Check ((Get-Content (Join-Path $installed 'README.txt') -Raw) -notmatch '(?i)voice') 'Nor does the text shown by setup'
 
-    # Removal with a helper running, which is asked to end, and a file in use, which goes at the next restart.
-    Install $package 'voice-again'
+    # The ordinary version over one without voice typing, as for people who update.
+    Install $package 'voice-over-without-voice'
+    Check-VoiceFiles
     Check (@(Get-ChildItem $keyboardRoot -Recurse -Filter voice-model.bin).Count -eq 1) 'Still one model after more upgrades'
     Start-Helper
+    # Removal with that helper running, which is asked to end, and a file in use, which goes at the next restart.
     $folder = Folder; $model = Join-Path $folder 'voice-model.bin'
     $held = [IO.File]::Open($model, 'Open', 'Read', 'Read')
     $process = Start-Process "$installed/unins000.exe" -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$output/voice-uninstall.log`"") -Wait -PassThru
@@ -176,7 +181,7 @@ try {
     if ($held) { $held.Dispose() }
     [ordered]@{
         success = [bool]$success; sourceCommit = $package.sourceCommit; installerSha256 = $package.sha256
-        installerBytes = $package.bytes; ordinaryInstallerBytes = $ordinary.bytes; voicePayload = $package.voicePayload; sizes = $sizes; checks = $checks
+        installerBytes = $package.bytes; installerBytesWithoutVoice = $without.bytes; voicePayload = $package.voicePayload; sizes = $sizes; checks = $checks
         limitations = @('Windows Server 2022 on a hosted machine, with no microphone.', 'No person has tried it on a real PC.')
     } | ConvertTo-Json -Depth 5 | Set-Content "$output/verification.json" -Encoding utf8
     Get-Content "$output/verification.json" | Select-Object -First 30 | Write-Host

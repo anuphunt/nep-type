@@ -29,7 +29,7 @@ inline bool switched_off() { return !voice_switch().value_or(true); }
 inline bool english_words() { return read_choice(kEnglishWordsValue).value_or(true); }
 inline bool digits() { return read_choice(kDigitsValue).value_or(true); }
 
-// The four voice files are beside this keyboard. An ordinary NepType build has none of them.
+// The four voice files are beside this keyboard. A build without voice typing has none of them.
 inline bool package_has_voice(const std::filesystem::path& folder) {
     for (const auto* name : {L"NepTypeVoice.exe", L"neptype_voice.dll", L"libcactus.dll", L"voice-model.bin"}) {
         const auto found = GetFileAttributesW((folder / name).c_str());

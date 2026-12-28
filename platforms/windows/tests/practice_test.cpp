@@ -254,7 +254,7 @@ int run(int argc, wchar_t** argv) {
     if(!actions || std::strcmp(actions,"true")!=0) { std::cout<<"SKIPPED: changes this account's voice typing choices; only on GitHub's own machines"<<std::endl; return 77; }
     CHECK(argc>1);
     const std::wstring kind=argv[1];
-    if(argc>3 && (kind==L"installed" || kind==L"copied" || kind==L"behind" || kind==L"ordinary")) return installed(argv[2],argv[3],kind!=L"ordinary",kind==L"copied",kind==L"behind");
+    if(argc>3 && (kind==L"installed" || kind==L"copied" || kind==L"behind" || kind==L"without-voice")) return installed(argv[2],argv[3],kind!=L"without-voice",kind==L"copied",kind==L"behind");
     // Where an ordinary program may rename and remove files.
     const auto folder=fs::temp_directory_path()/L"NepType-practice-keyboard"; fs::remove_all(folder); fs::create_directories(folder);
     fs::copy_file(argv[1],folder/voice::kHelperProgram);

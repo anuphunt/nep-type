@@ -134,7 +134,7 @@ std::filesystem::path voiceFolder() {
 #endif
     return registeredKeyboard().parent_path();
 }
-// Whether anything about voice typing is shown. Never in an ordinary build, which has no voice files.
+// Whether anything about voice typing is shown. Never in a build without voice typing, which has no voice files.
 bool voiceOffered() {
     const auto folder=voiceFolder();
     if(folder.empty() || !neptype::voice::voice_possible(folder)) return false;

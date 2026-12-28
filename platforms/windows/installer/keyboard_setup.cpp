@@ -27,7 +27,7 @@ constexpr wchar_t class_name[]=L"{B6A68F96-5819-4B7F-8569-A11590D12001}";
 // Word, an engine for each and the one dictionary pack both engines map.
 constexpr const wchar_t* payload_files[]={L"NepTypeTsf.dll",L"NepTypeEngine.dll",L"NepTypeTsf32.dll",L"NepTypeEngine32.dll",L"neptype.pack",
     L"NepTypeVoice.exe",L"neptype_voice.dll",L"libcactus.dll",L"voice-model.bin"};
-// Voice typing: in a payload together or not at all. An ordinary installer has none of them.
+// Voice typing: in a payload together or not at all. A build without voice typing has none of them.
 struct VoiceFile { const wchar_t* name; const wchar_t* key; const wchar_t* expected; };
 constexpr VoiceFile voice_files[]={
     {L"NepTypeVoice.exe",L"VoiceSHA256",expected_voice},{L"neptype_voice.dll",L"VoiceLibrarySHA256",expected_voice_library},

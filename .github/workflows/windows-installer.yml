@@ -1,6 +1,12 @@
 name: Windows installer
 on:
   workflow_dispatch:
+    inputs:
+      voice:
+        description: 'Voice typing in the installer: 1 with it, 0 without'
+        type: choice
+        options: ['1', '0']
+        default: '1'
   push:
     branches: [main, codex/windows-installer]
     paths:
@@ -84,7 +90,6 @@ jobs:
           ./build/windows-x86/Release/NepTypeNativeTsfTests.exe "$pwd/build/windows-x86/Release/NepTypeTsf32.dll"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Remove-Item build/windows-x86/Release/neptype.pack
-      # At hand for every build, so that packaging proves it leaves them out unless asked.
       - name: Build the voice typing library with its pinned speech engine and model
         shell: pwsh
         run: |
@@ -144,12 +149,16 @@ jobs:
             !build/**/*.exp
       - name: Package unsigned keyboard preview and older upgrade fixture
         shell: pwsh
+        env: # Empty, except when started by hand: then package.ps1 puts voice typing in.
+          NEPTYPE_VOICE: ${{ inputs.voice }}
         run: |
           ./platforms/windows/installer/package.ps1
           ./platforms/windows/installer/package.ps1 -Version '0.1.8-preview.0' -OutputDirectory "$pwd/build/windows-installer/upgrade-fixture" -TestFixture
           ./platforms/windows/installer/package.ps1 -Version '0.1.8-preview.2' -OutputDirectory "$pwd/build/windows-installer/rollback-fixture" -TestFixture -TestRollback
       - name: Verify keyboard registration, rollback, locked upgrade, pad and removal
         shell: pwsh
+        env:
+          NEPTYPE_VOICE: ${{ inputs.voice }}
         run: ./platforms/windows/installer/verify.ps1
       - uses: actions/upload-artifact@v4
         if: always()
@@ -157,9 +166,10 @@ jobs:
           name: neptype-windows-x64
           path: build/windows-installer/
           if-no-files-found: error
-  # The installer for people who test voice typing. It is an artifact of its own and never a release.
+  # What voice typing adds to that installer, and that a version built without it takes it away.
   voice:
     needs: package
+    if: inputs.voice != '0'
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -176,25 +186,21 @@ jobs:
           name: neptype-windows-x64
           path: build/windows-installer
       - run: python scripts/fetch-voice-runtime.py --target x86_64-pc-windows-msvc
-      - name: Package it, and an older version to upgrade from
+      - name: Package a version without voice typing, with the voice files at hand
         shell: pwsh
-        run: |
-          $output = "$pwd/build/windows-voice-installer"
-          $made = @(
-            @{ OutputDirectory = $output }
-            @{ OutputDirectory = "$output/upgrade-fixture"; Version = '0.1.8-preview.0'; TestFixture = $true }
-          ) | ForEach-Object -Parallel { $options = $_; Set-Location $using:pwd; ./platforms/windows/installer/package.ps1 -WithVoice @options | Out-Host } -ThrottleLimit 2 -AsJob
-          $made | Receive-Job -Wait -ErrorAction Stop
+        env:
+          NEPTYPE_VOICE: '0'
+        run: ./platforms/windows/installer/package.ps1 -OutputDirectory "$pwd/build/windows-installer-without-voice"
       - name: Install, upgrade, practise, replace and remove it
         shell: pwsh
         run: ./platforms/windows/installer/verify-voice.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: neptype-windows-x64-voice-test
+          name: neptype-windows-x64-voice-checks
           path: |
-            build/windows-voice-installer/
-            !build/windows-voice-installer/upgrade-fixture/
+            build/windows-installer-without-voice/
+            !build/windows-installer-without-voice/*.exe
           if-no-files-found: error
       # Nobody on the project has a Windows PC: this is how a change of the screens can be seen.
       - name: Pictures of the voice typing screens

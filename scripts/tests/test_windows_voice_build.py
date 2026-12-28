@@ -1,7 +1,8 @@
-"""Voice typing stays out of the Windows keyboard people download, and out of its source the model stays unnamed."""
+"""Voice typing in the Windows installer: which kind is built, and that no Windows file names the model."""
 import json
+import os
+import shutil
 import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,18 +21,16 @@ class WindowsVoiceBuild(unittest.TestCase):
             for value in told:
                 self.assertNotIn(value.encode(), data, name)
 
-    def test_the_signing_script_refuses_the_installer_for_testers(self):
-        """Before it looks for a file or a key, so it cannot enter the update feed."""
-        with tempfile.TemporaryDirectory() as folder:
-            for name in ("NepType-1.0.0-preview.1-windows-x64-voice-test-setup.exe", "missing-voice-test-setup.exe"):
-                path = Path(folder) / name
-                if name.startswith("NepType"):
-                    path.write_bytes(b"x")
-                done = subprocess.run(["bash", str(ROOT / "scripts/sign-windows-update.sh"), str(path)], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "SPARKLE_BIN": folder})
-                self.assertEqual(done.returncode, 1)
-                self.assertIn("not public", done.stderr)
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell is not on this machine")
+    def test_an_unknown_choice_stops_the_build(self):
+        """A misspelt value must not quietly choose one kind."""
+        for value in ("yes", "2", "true"):
+            done = subprocess.run(["pwsh", "-NoProfile", "-File", str(WINDOWS / "installer/package.ps1")], capture_output=True, text=True, env={**os.environ, "NEPTYPE_VOICE": value})
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("NEPTYPE_VOICE is 1", done.stdout + done.stderr)
 
-    def test_the_text_for_everyone_does_not_mention_voice_typing(self):
+    def test_only_the_text_for_voice_typing_mentions_it(self):
+        """package.ps1 adds the second text to the first in a build with voice typing."""
         self.assertNotIn("voice", (WINDOWS / "installer/preview.txt").read_text(encoding="utf8").lower())
         self.assertIn("Beta", (WINDOWS / "installer/preview-voice.txt").read_text(encoding="utf8"))
 

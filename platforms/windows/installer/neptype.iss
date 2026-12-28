@@ -10,12 +10,7 @@
 #ifndef AppNumericVersion
   #error AppNumericVersion is required
 #endif
-; WithVoice: the installer for people who test voice typing (package.ps1 -WithVoice).
-#ifdef WithVoice
-  #define SetupName "voice-test-setup"
-#else
-  #define SetupName "setup"
-#endif
+; WithVoice: this installer has voice typing (package.ps1, NEPTYPE_VOICE).
 
 [Setup]
 ; New machine-wide identity; the older per-user pad keeps its own uninstaller.
@@ -36,7 +31,7 @@ ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 MinVersion=10.0
 OutputDir={#OutputDir}
-OutputBaseFilename=NepType-{#AppVersion}-windows-x64-{#SetupName}
+OutputBaseFilename=NepType-{#AppVersion}-windows-x64-setup
 SetupIconFile=..\neptype.ico
 UninstallDisplayIcon={app}\NepType.exe
 LicenseFile={#PayloadDir}\LICENSE.txt
@@ -84,7 +79,7 @@ Source: "{#PayloadDir}\WinSparkle.dll"; DestDir: "{app}"; Flags: ignoreversion r
 Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\ExcludedApplications"; ValueType: dword; ValueName: "NepTypeVoice.exe"; ValueData: 1; Flags: uninsdeletevalue
 #else
 [InstallDelete]
-; This version has no voice typing, and an earlier test version may have.
+; This version has no voice typing, and an earlier one may have.
 Type: files; Name: "{app}\keyboard-payload\NepTypeVoice.exe"
 Type: files; Name: "{app}\keyboard-payload\neptype_voice.dll"
 Type: files; Name: "{app}\keyboard-payload\libcactus.dll"

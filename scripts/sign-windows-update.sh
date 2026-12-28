@@ -12,9 +12,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 installer="${1:?Usage: scripts/sign-windows-update.sh NepType-<version>-windows-x64-setup.exe}"
-case "$(basename "$installer")" in *voice-test*)
-  echo 'This is the installer for people who test voice typing. It is not public yet and never goes into the update feed.' >&2; exit 1 ;;
-esac
 [ -f "$installer" ] || { echo "No such installer: $installer" >&2; exit 1; }
 # Sparkle's tools come with the Mac build (swift build); override with SPARKLE_BIN.
 sparkle_bin="${SPARKLE_BIN:-.build/artifacts/sparkle/Sparkle/bin}"

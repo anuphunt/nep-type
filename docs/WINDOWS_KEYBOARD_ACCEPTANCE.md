@@ -30,6 +30,6 @@ Record build SHA, Windows version/architecture, app version, input layout and ex
 | Voice: setup | Install, upgrade and uninstall with the helper running: nothing is ended by force, and files and installed size are right after a restart | NOT RUN |
 | Voice: speed and memory | Time from the end of a phrase to its text, first start, memory and battery on an ordinary PC | NOT RUN |
 
-Voice typing (Beta) is only in the installer for testers. GitHub's Windows machine runs its checks without a microphone or a person; those results are in the workflow's `verification.json` and do not fill the voice rows.
+The installer has voice typing (Beta). No person has tried it on a real Windows PC. GitHub's Windows machine runs its checks without a microphone or a person; those results are in the workflow's `verification.json` and do not fill the voice rows.
 
 The Mac keyboard is outside this Windows acceptance matrix. The product owner has confirmed it works; stale Mac prototype notes do not override that testing.
