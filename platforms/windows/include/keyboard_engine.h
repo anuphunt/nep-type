@@ -82,6 +82,12 @@ inline std::vector<std::u16string> keyboard_candidates(Engine& engine, const std
     std::string source;
     source.reserve(token.size());
     for (auto ch : token) source.push_back(static_cast<char>(ch)); // validated ASCII above
+    // A document has no choices for a full stop on its own; the engine's keyboard choices do.
+    if (token == u".") {
+        std::vector<std::u16string> marks;
+        for (const auto& mark : engine.candidates(source, mode)) marks.push_back(keyboard_utf16(mark));
+        return marks;
+    }
     // The ABI's document handle intentionally remembers pad choices. Keyboard
     // candidate enumeration must not make the last enumerated choice become
     // the next word's default, even for identical consecutive words.

@@ -145,3 +145,34 @@ fn the_written_mark_comes_first() {
     assert_eq!(core::full_stop("घर ", 0).unwrap().choices(), ["।", "."]);
     assert_eq!(core::full_stop("डा", 0).unwrap().choices(), [".", "।"]);
 }
+
+#[test]
+fn a_full_stop_on_its_own_offers_the_purnabiram_first() {
+    for mode in [0, 2] {
+        let mut s = Session { mode, ..Default::default() };
+        assert!(s.append("."));
+        assert_eq!(s.candidates(), ["।", "."]);
+        assert_eq!(s.marked(), "।");
+        assert!(s.select("."));
+        assert_eq!(s.commit(true, false).as_deref(), Some("."));
+        s.append(".");
+        assert_eq!(s.commit(true, false).as_deref(), Some("।"));
+        // More typed after it puts the full stop back.
+        for rest in ["..", "5", "com", "/a"] {
+            let mut s = Session { mode, ..Default::default() };
+            s.append(".");
+            s.append(rest);
+            assert_eq!(s.marked(), format!(".{rest}"));
+        }
+        // Backspace to the full stop alone offers both again.
+        let mut s = Session { mode, roman: "..".into(), ..Default::default() };
+        s.backspace();
+        assert_eq!(s.candidates(), ["।", "."]);
+    }
+    // English mode does not compose, and inline code keeps what was typed.
+    assert!(!Session { mode: 1, ..Default::default() }.append("."));
+    let mut code = Session::default();
+    code.reseed_line("`a ", false);
+    code.append(".");
+    assert_eq!(code.candidates(), ["."]);
+}

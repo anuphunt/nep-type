@@ -382,6 +382,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("comma_after_paged_choice_keeps_the_sentence", picked + ", office। ")
             clear("३"); dot(); textIs("full_stop_after_nepali_digit", "३.")
             clear("ok "); dot(); textIs("full_stop_after_english_space", "ok .")
+            clear(); dot(); check("lone_full_stop_offers_purnabiram_first", find("Choose ।")?.accessibilityTraits.contains(.selected) == true && find("Choose .") != nil)
+            press("Space"); textIs("lone_full_stop_becomes_purnabiram", "। ")
+            clear(); dot(); press("Choose ."); check("lone_full_stop_can_stay", (text.text ?? "").hasPrefix("."))
+            clear(); dot(); dot(); press("Space"); textIs("lone_ellipsis_stays", ".. ")
             var afnai = InputSession(); _ = afnai.append("afnai")
             let top = afnai.candidates[0], other = afnai.candidates.first { $0 != top && $0 != "afnai" }!
             clear(); write("afnai"); press("Choose " + top); clear()

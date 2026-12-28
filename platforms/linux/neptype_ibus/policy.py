@@ -203,6 +203,9 @@ class CompositionPolicy:
             # A number with Nepali digits is written as shown unless another choice is made.
             self.composing = composing
             self.selection = self.default = self.options.index(composing)
+        if raw == "." and values and values[0] == "।":
+            # A full stop on its own is written as the purnabiram unless the full stop is chosen.
+            self.options = ["।", "."]
         if pick: self.selection = self.options.index(pick)
         elif keep_typed: self.selection, self.keep_typed = 0, True
         self._show()
