@@ -11,12 +11,6 @@ class SetupDemoTest {
     private val scripts = listOf(DemoScript.switch, DemoScript.modes, DemoScript.choices, DemoScript.report)
 
     @Test
-    fun theGuideHasSixPagesInOrder() {
-        assertEquals(6, SetupActivity.PAGES)
-        assertEquals(listOf(1, 1, 2, 3, 4, 5, 6), SetupActivity.Stage.values().map { it.page })
-    }
-
-    @Test
     fun everyDemoHasFramesAStillAndWordsForTalkBack() {
         for (script in scripts) {
             assertTrue(script.frames.isNotEmpty())

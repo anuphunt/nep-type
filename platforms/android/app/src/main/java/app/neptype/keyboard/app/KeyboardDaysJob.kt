@@ -9,12 +9,13 @@ import android.content.Context
 import java.util.concurrent.TimeUnit
 
 /**
- * Sends the days the keyboard was used, about twice a day while there is a connection.
+ * Sends the days the keyboard was used and the ranges about dictations, about twice a day
+ * while there is a connection.
  * It counts people who type in other apps and never open NepType. See [app.neptype.keyboard.core.KeyboardDays].
  */
 class KeyboardDaysJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        Analytics.get(this).sendKeyboardDays { jobFinished(params, false) }
+        Analytics.get(this).sendKeyboardNotes { jobFinished(params, false) }
         return true
     }
 

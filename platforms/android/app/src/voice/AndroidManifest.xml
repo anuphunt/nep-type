@@ -1,0 +1,25 @@
+<!-- Voice typing. Only builds that have it use this file; see app/build.gradle. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Used only after a tap on the microphone. The sound is turned into text on the phone, and
+         is never saved or sent. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Optional: without it Play would hide NepType from devices that can only type. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <application>
+        <!-- Android's permission question needs an activity, and a keyboard has none. -->
+        <activity
+            android:name="app.neptype.keyboard.app.MicPermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="app.neptype.keyboard.microphone"
+            android:theme="@style/Theme.NepType.Dialog" />
+        <!-- Turns sound into text in a process of its own, which Android gives no permissions, no
+             network and none of the app's files. It ends soon after a dictation, and its memory
+             with it. -->
+        <service
+            android:name="app.neptype.keyboard.voice.VoiceService"
+            android:process=":voice"
+            android:isolatedProcess="true"
+            android:exported="false" />
+    </application>
+</manifest>

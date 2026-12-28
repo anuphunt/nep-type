@@ -48,9 +48,9 @@ chip.
 
 ### Requirement: Literal field label
 
-In literal fields where typing mode switching is disabled (password, email, URL,
-number and other literal fields), the bar SHALL show a non-interactive `English` label
-centred in the bar as today, and SHALL NOT show mode swap, settings, paste, suggestions,
+The bar SHALL show a non-interactive `English` label centred in the bar, as today, in
+literal fields where typing mode switching is disabled (password, email, URL, number and
+other literal fields). There it SHALL NOT show mode swap, settings, paste, suggestions,
 emoji or overflow controls.
 
 #### Scenario: Password field shows only static label

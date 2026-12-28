@@ -78,3 +78,28 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_app_neptype_keyboard_core_SharedEng
 extern "C" JNIEXPORT void JNICALL Java_app_neptype_keyboard_core_SharedEngine_composerDestroy(JNIEnv*, jclass, jlong composer) {
     if (composer) neptype_engine_destroy(reinterpret_cast<void*>(static_cast<intptr_t>(composer)));
 }
+
+// Voice typing: the exact text to insert for one phrase, then the transcript to offer back if
+// there is one. Null when the engine gives nothing; the caller then inserts the transcript.
+static jbyteArray utf8(JNIEnv* env, const char* value) {
+    const jsize length = value ? static_cast<jsize>(std::strlen(value)) : 0;
+    jbyteArray out = env->NewByteArray(length);
+    if (out && length) env->SetByteArrayRegion(out, 0, length, reinterpret_cast<const jbyte*>(value));
+    return out;
+}
+extern "C" JNIEXPORT jobjectArray JNICALL Java_app_neptype_keyboard_core_SharedEngine_voiceText(
+    JNIEnv* env, jclass, jlong engine, jbyteArray raw, jbyteArray before, jbyteArray after, jint mode, jint flags) {
+    std::vector<char> text, left, right;
+    if (neptype_engine_abi_version() < 4 || !engine || !bytes(env, raw, text, 65536) ||
+        !bytes(env, before, left, 65536) || !bytes(env, after, right, 65536)) return nullptr;
+    void* result = neptype_engine_voice_text(reinterpret_cast<void*>(static_cast<intptr_t>(engine)), text.data(),
+                                             left.data(), right.data(), mode, static_cast<uint32_t>(flags));
+    if (!result) return nullptr;
+    const bool restores = neptype_result_candidate_count(result) > 0;
+    jclass byteArray = env->FindClass("[B");
+    jobjectArray values = byteArray ? env->NewObjectArray(restores ? 2 : 1, byteArray, nullptr) : nullptr;
+    if (values) env->SetObjectArrayElement(values, 0, utf8(env, neptype_result_output(result)));
+    if (values && restores && !env->ExceptionCheck()) env->SetObjectArrayElement(values, 1, utf8(env, neptype_result_candidate(result, 0)));
+    neptype_result_destroy(result);
+    return env->ExceptionCheck() ? nullptr : values;
+}

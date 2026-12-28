@@ -19,7 +19,9 @@ import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import app.neptype.keyboard.core.KeyboardSettings
 import app.neptype.keyboard.core.TypingLanguage
+import app.neptype.keyboard.ui.BetaRow
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.MaxWidthFrame
 import app.neptype.keyboard.ui.SetupStyle
@@ -46,6 +48,8 @@ class SettingsPanel(
     private val swipeTypingOn: Boolean,
     /** Nepali digits for a typing mode: the saved choice, or that mode's default. */
     private val nepaliDigitsOn: (TypingLanguage) -> Boolean,
+    /** The three voice typing choices, or null where voice typing cannot run. */
+    private val voice: VoiceChoices?,
     private val listener: Listener
 ) : LinearLayout(context) {
     interface Listener {
@@ -54,10 +58,14 @@ class SettingsPanel(
         fun onAutoCorrectEnglish(on: Boolean)
         fun onSwipeTyping(on: Boolean)
         fun onDevanagariDigits(on: Boolean)
+        /** [key] is one of the voice settings of [KeyboardSettings]. */
+        fun onVoice(key: String, on: Boolean)
         fun onSwitchKeyboard()
         fun onOpenApp()
         fun onClose()
     }
+
+    class VoiceChoices(val on: Boolean, val loanwords: Boolean, val digits: Boolean)
 
     private val modes = ArrayList<Pair<TypingLanguage, TextView>>()
     private var digits: Switch? = null
@@ -186,9 +194,38 @@ class SettingsPanel(
         addView(divider())
         addView(switch("Nepali digits (१२३)", nepaliDigitsOn(language)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it; showDigits() })
         addView(divider())
+        voice?.let { addVoice(it) }
         addView(link("Switch keyboard") { listener.onSwitchKeyboard() })
         addView(divider())
         addView(link("Open NepType") { listener.onOpenApp() })
+    }
+
+    /** Voice typing, and under it, only while it is on, its two word rules. */
+    private fun LinearLayout.addVoice(voice: VoiceChoices) {
+        val rules = LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(switch(VoiceWords.LOANWORDS, voice.loanwords) { listener.onVoice(KeyboardSettings.VOICE_LOANWORDS, it) })
+            addView(divider())
+            addView(switch(VoiceWords.DIGITS, voice.digits) { listener.onVoice(KeyboardSettings.VOICE_DIGITS, it) })
+            addView(divider())
+            visibility = if (voice.on) View.VISIBLE else View.GONE
+        }
+        val row = switch("", voice.on) {
+            listener.onVoice(KeyboardSettings.VOICE_TYPING, it)
+            rules.visibility = if (it) View.VISIBLE else View.GONE
+        }
+        row.contentDescription = VoiceWords.MIC_KEY
+        addView(FrameLayout(context).apply {
+            addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            // Over the switch's own row and clear of the switch, so the whole row still switches.
+            addView(BetaRow(context, context.label(VoiceWords.NAME, 16f, colors.text), VoiceWords.BETA, colors.dark).apply {
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL).apply {
+                setMargins(context.dp(14), context.dp(4), context.dp(14 + 46 + 8), context.dp(4))
+            })
+        }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(divider())
+        addView(rules)
     }
 
     private fun switch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(context).apply {
