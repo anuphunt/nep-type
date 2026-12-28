@@ -201,7 +201,7 @@ Guide: [platforms/android/README.md](../../../platforms/android/README.md), "Bui
 set, then in `platforms/android`:
 
 ```sh
-gradle testDebugUnitTest bundleRelease assembleDebug
+gradle testDebugUnitTest bundleRelease assembleDebug bundletoolJars
 ```
 
 - **Release file:** `app/build/outputs/bundle/release/app-release.aab`. It is signed only if
@@ -209,16 +209,13 @@ gradle testDebugUnitTest bundleRelease assembleDebug
   maintainer puts it there, you never open or copy it.
 - **For testing on a phone:** `app/build/outputs/apk/debug/app-debug.apk`. It is not a release file.
 
-Voice typing must not be in the release bundle:
+The release has voice typing (Beta) unless it is built with `NEPTYPE_VOICE=0`. From the
+repository root, check what is in it and the download size (add `--without` for a release
+without voice typing):
 
 ```sh
-aab=platforms/android/app/build/outputs/bundle/release/app-release.aab
-unzip -tq "$aab" && ! unzip -l "$aab" | grep -iE 'voice.?model|neptype_voice|cactus' &&
-  ! unzip -p "$aab" base/manifest/AndroidManifest.xml | grep -a RECORD_AUDIO && echo 'No voice typing in the bundle'
+python3 scripts/check-android-voice.py
 ```
-
-If the README of this commit names a package check for voice typing, run that too, for a
-release without it.
 
 ### iPhone
 
@@ -259,8 +256,69 @@ Run the tests again when the computer is idle; if they pass then, report both re
 
 ### Voice typing on Android, iPhone and Linux
 
-`openspec/specs/voice-quality/spec.md`, "Release pass mark", keeps it out of public builds
-until, on that platform and with that release's own code, at least 70% of English words are
+The rules are in `openspec/specs/voice-quality/spec.md`, "Release pass mark".
+
+**Android:** 70% is a goal, and no test on a real phone is needed. Before a public release with
+voice typing:
+- the voice check above passes on the Mac from this commit;
+- the Nepali set and the silence and noise clips pass with the arm64 Android library of this
+  commit, on an emulator or a phone;
+- the maintainer tested the exact signed bundle and gave the go-ahead;
+- the privacy policy names voice typing on Android (`androidVoicePublished`), the speech
+  runtime's redistribution terms are settled, and the Play Console texts are entered.
+
+If any of these is not met, or you cannot tell, no public release may have voice typing: build
+the bundle with `NEPTYPE_VOICE=0`, check it with
+`python3 scripts/check-android-voice.py --without`, and name the missing condition in the
+summary. Nothing automatic stops a bundle with voice typing before the privacy policy covers it.
+
+For the second condition, start one arm64 emulator or connect one arm64 phone, set
+`ANDROID_HOME` and `NDK` (the NDK folder used for the build), and run this in bash from the
+repository root. It runs the voice check with the Android build of the voice code on that
+device, and leaves the private recordings on the Mac:
+
+```bash
+set -e
+export PATH="$HOME/.cargo/bin:$PATH" ADB="$ANDROID_HOME/platform-tools/adb"
+out="$PWD/build/releases/android-voice"; mkdir -p "$out/cxx"
+tools=$(echo "$NDK"/toolchains/llvm/prebuilt/*)
+python3 scripts/fetch-voice-runtime.py --target aarch64-linux-android
+rustup target add aarch64-linux-android
+# Only these two libraries: with the whole NDK folder on the search path the program crashes.
+cp "$tools"/sysroot/usr/lib/aarch64-linux-android/libc++{_static,abi}.a "$out/cxx/"
+(cd voice && CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$tools/bin/aarch64-linux-android28-clang" \
+  RUSTFLAGS="-L native=$out/cxx" CARGO_TARGET_DIR="$out/target" \
+  cargo build --locked --release --target aarch64-linux-android --bin neptype-voice-runner)
+cargo build --locked --release --manifest-path engine/Cargo.toml
+"$ADB" shell mkdir -p /data/local/tmp/neptype-voice
+"$ADB" push "$out/target/aarch64-linux-android/release/neptype-voice-runner" \
+  build/voice-runtime/voice-model.bin /data/local/tmp/neptype-voice/
+# Stands in for the runner: copies each recording to the device and runs it there.
+cat > "$out/runner.sh" <<'RUNNER'
+#!/bin/bash
+there=/data/local/tmp/neptype-voice; args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --model) args+=(--model "$there/voice-model.bin"); shift ;;
+    *.wav) name=$(shasum "$1" | cut -c1-12).wav
+      "$ADB" push "$1" "$there/$name" >/dev/null </dev/null || exit 1; args+=("$there/$name") ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+exec "$ADB" shell -n "$there/neptype-voice-runner" "${args[@]}"
+RUNNER
+chmod +x "$out/runner.sh"
+env -u NEPTYPE_VOICE_CLIPS python3 evaluation/voice/check.py --runner "$out/runner.sh" \
+  --platform android-arm64 --report build/releases/android-voice-accuracy.md
+"$ADB" shell rm -r /data/local/tmp/neptype-voice
+```
+
+It must end with `PASSED` and say `no text from any fixture`. "NOT RUN" for the mixed sets and
+"Release mark: NOT MET" are expected here: those recordings are scored on the Mac.
+
+**iPhone and Linux:** the rule keeps it out of public builds until, on that platform and with
+that release's own code, at least 70% of English words are
 right in the read set and in the held-out set, each on its own. Leave it out by default. If
 the maintainer asks to put it in, run the voice check on that platform first and go on only if
 it prints `Release mark: MET`. A private test build for invited testers is not a public
@@ -295,7 +353,8 @@ limits from the summary. For the first Mac release with voice typing the notes a
 speed was measured on Apple silicon only and that voice typing is off on Intel Macs. For
 Windows with voice typing they say that no person has tried it on a real Windows PC, until such
 a check is recorded in `docs/WINDOWS_KEYBOARD_ACCEPTANCE.md`, and that speed and memory were not
-measured on real hardware.
+measured on real hardware. For Android they say that speed and
+memory were not measured on a real phone, until one was.
 
 ## 6. Stop
 

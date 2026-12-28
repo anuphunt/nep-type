@@ -419,10 +419,10 @@ jobs:
           cargo test --locked --release --features external-pack,external-model --test external_data --manifest-path engine/Cargo.toml
           cd platforms/android
           gradle testDebugUnitTest assembleDebug bundleRelease bundletoolJars
-          # A release has no voice typing unless it is asked for.
-          python ../../scripts/check-android-voice.py --without
-          gradle bundleRelease -PneptypeVoice
           python ../../scripts/check-android-voice.py
+          # Without voice typing, which a release can still choose.
+          NEPTYPE_VOICE=0 gradle bundleRelease
+          python ../../scripts/check-android-voice.py --without
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'
