@@ -325,8 +325,16 @@ int clip(const fs::path& helper, const std::wstring& wav, const std::wstring& wo
 // What was installed, as it was installed. GitHub's machine has no microphone.
 int shipped() {
     App a; const DWORD on = 1; RegSetKeyValueW(HKEY_CURRENT_USER, kModes, voice::kSwitchValue, REG_DWORD, &on, sizeof(on));
-    CHECK(a.speak()); std::wstring said;
-    const bool found = until([&] { wchar_t text[600]{}; if (const HWND window = indicator()) GetWindowTextW(window, text, 600); said = text; return said.find(voice::text::no_mic_title) != std::wstring::npos; }, 20000);
+    CHECK(a.speak()); std::wstring said; // all it said, in the order in which it said it
+    const bool found = until([&] {
+        const HWND window = indicator();
+        for (HWND part = nullptr; window && (part = FindWindowExW(window, part, L"Static", nullptr)) != nullptr;) {
+            wchar_t text[600]{}; DWORD_PTR length = 0;
+            if (IsWindowVisible(part)) SendMessageTimeoutW(part, WM_GETTEXT, 600, reinterpret_cast<LPARAM>(text), SMTO_ABORTIFHUNG, 1000, &length);
+            if (text[0] && said.find(text) == std::wstring::npos) said += (said.empty() ? L"" : L" | ") + std::wstring(text);
+        }
+        return said.find(voice::text::no_mic_title) != std::wstring::npos;
+    }, 20000);
     std::wcout << L"The helper says [" << said << L"]" << std::endl; CHECK(found);
     a.type("ma "); CHECK(a.text() == L"म ");
     if (failures) return 1;
