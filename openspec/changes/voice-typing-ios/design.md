@@ -612,7 +612,7 @@ Part 2 has not been run. Part 1 is not complete.
 
 | | |
 | --- | --- |
-| Simulator dry run | 2026-12-27, iPhone SE (2nd generation), iOS 27.3, recorded public Nepali speech in place of the microphone, not complete. See below |
+| Simulator dry run | 2026-12-27, iPhone SE (2nd generation), iOS 27.3, recorded public Nepali speech in place of the microphone. Three checks not run, skipped by the maintainer. See below |
 | iPhone model | to fill in |
 | iOS version (17 or newer) | to fill in |
 | Date | to fill in |
@@ -623,13 +623,15 @@ Part 2 has not been run. Part 1 is not complete.
 
 **Simulator dry run, 2026-12-27.** A dry run only: it shows mistakes in the trial build and passes no step of part 2. The real microphone was not used, because opening it in the simulator crashed the app, for a reason not found; the phone is the first test of that path. All of it was tried in Safari only.
 
+**Skipped by the maintainer, 2026-12-27.** Simulators on the Mac stopped getting past the Apple logo, also a wiped one without the trial app, and restarting the simulator service did not help; the cause is not known. The maintainer decided to go on to part 2 without the three checks that were left: the 120 s phrase, the Results screen, and Port check on the final build. This is an exception to the rule that part 2 starts only when all of part 1 works. None of the three counts as working. The phone is their first test: step 11 for the phrase, steps 3 and 14 for the Results screen, step 3 for Port check.
+
 | Part 1 | Result |
 | --- | --- |
 | 1. The whole flow with the real keyboard extension | Worked, on the final trial build |
 | 2. Three phrases, Undo of each, Cancel while speaking and while recognising, a sentence straight after a pause | Worked, on the final trial build. For Cancel while recognising, the result was held back 4 s |
 | 3. Noise and a 5-minute dictation | Worked: steady noise stopped after 4 s as no speech, repeated speech stopped at 300 s, and that ended the session |
-| 3. A phrase of 120 s | **Not shown.** The first recording had pauses and was split into phrases of 49 s and 51 s, both inserted. The simulator stopped starting before a recording without pauses could be tried |
-| 4. The Results screen fills in | **Not checked** |
+| 3. A phrase of 120 s | **Not shown.** The first recording had pauses and was split into phrases of 49 s and 51 s, both inserted. A recording without pauses was not tried: skipped |
+| 4. The Results screen fills in | **Not checked:** skipped |
 | 4. No sound or text in the files | No dictated word and no sound in any file of the app, the keyboard or the App Group, by a search of the files on disk; the list on the Results screen itself was not checked |
 
 Also tried: Done in the middle of a phrase and 8 s of silence worked. Port check reached the trial app on an earlier build. The simulator does not separate apps as a phone does, so this says nothing about step 3.
