@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Checks the voice typing parts of an Android release bundle and what a phone downloads.
 
-    (cd platforms/android && gradle bundleRelease bundletoolJars -PneptypeVoice)
+    (cd platforms/android && gradle bundleRelease bundletoolJars)
     python3 scripts/check-android-voice.py
-    python3 scripts/check-android-voice.py --without   # a release built without -PneptypeVoice has none of it"""
+    python3 scripts/check-android-voice.py --without   # a release built with NEPTYPE_VOICE=0 has none of it"""
 import argparse
 import csv
 import io
