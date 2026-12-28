@@ -56,6 +56,7 @@ jobs:
             build/windows/**/*.exe
             build/windows/**/*.dll
             build/windows/**/*.pack
+            build/windows/Release/dictionaries/**
             build/windows/**/CTestTestfile.cmake
           retention-days: 1
   run:
@@ -63,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [all-1, all-2, all-3, all-4, all-5, all-6, voice-1, voice-2]
+        what: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: windows-latest
     timeout-minutes: 15
     defaults:
@@ -78,12 +79,26 @@ jobs:
         with:
           name: windows-key-probe
           path: build/windows
-      - name: Tests
+      - name: The tests before the keyboard tests
         run: |
-          only=; case '${{ matrix.what }}' in voice-*) only='-R VoiceTsf|NativeTsf';; esac
-          code=0; ctest --test-dir build/windows -C Release -V ${only:+-R} ${only#-R } > all.txt 2>&1 || code=1
+          code=0; ctest --test-dir build/windows -C Release -V -E 'VoiceTsf|RealEngine|NativeTsf' > before.txt 2>&1 || code=1
+          grep -E 'Passed|Failed|FAIL' before.txt || true; exit $code
+      - name: What they left
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object { $_.ProcessName -like 'NepType*' -or $_.MainWindowTitle } | Format-Table Id, ProcessName, StartTime, MainWindowTitle -AutoSize
+          Get-ChildItem HKCU:\Software\NepType -Recurse -ErrorAction SilentlyContinue | Out-String
+          Get-ChildItem 'HKLM:\SOFTWARE\Classes\CLSID\{B6A68F96-5819-4B7F-8569-A11590D12001}' -ErrorAction SilentlyContinue | Out-String
+          Add-Type -Name W -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr w, System.Text.StringBuilder s, int n); [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);'
+          $b = New-Object Text.StringBuilder 200; [void][P.W]::GetClassNameW([P.W]::GetForegroundWindow(), $b, 200); "in front: $b"
+          "keys down: " + ((1..254 | Where-Object { [P.W]::GetAsyncKeyState($_) -lt 0 }) -join ',')
+      - name: The keyboard tests
+        if: always()
+        run: |
+          code=0; ctest --test-dir build/windows -C Release -V -R 'VoiceTsf|RealEngine|NativeTsf' > all.txt 2>&1 || code=1
           echo "exit $code"; grep -v TRACE all.txt | grep -E 'Passed|Failed|FAIL|PASS|^[0-9]+: - |holds|switching|check at|ended| ms' || true
           exit $code
       - name: Everything the keyboard tests said
         if: always()
-        run: grep -n -A100000 'Start 25' all.txt | cut -c1-260
+        run: cut -c1-260 all.txt
