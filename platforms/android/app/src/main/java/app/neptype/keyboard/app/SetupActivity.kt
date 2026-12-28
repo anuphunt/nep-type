@@ -28,6 +28,9 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import app.neptype.keyboard.R
+import app.neptype.keyboard.core.KeyboardSettings
+import app.neptype.keyboard.ime.VoiceAvailability
+import app.neptype.keyboard.ime.VoiceSupport
 import app.neptype.keyboard.ui.BalancedColumn
 import app.neptype.keyboard.ui.Graphite
 import app.neptype.keyboard.ui.MaxWidthFrame
@@ -45,13 +48,30 @@ import app.neptype.keyboard.ui.semibold
 import app.neptype.keyboard.ui.spacer
 
 /**
- * The first-run guide, six pages: turn the keyboard on, switch to it, then four
- * short pages on how to use it. Android owns keyboard installation and
+ * The first-run guide: turn the keyboard on, switch to it, then short pages on how to
+ * use it, with one to try voice typing on phones that have it. Android owns keyboard installation and
  * selection; this only opens its settings and picker, and never on its own.
  */
 class SetupActivity : Activity() {
     /** NOT_SEEN is page 1 again, after Settings did not turn the keyboard on. */
-    enum class Stage(val page: Int) { INVITE(1), NOT_SEEN(1), PRACTICE(2), MODES(3), CHOICES(4), REPORT(5), PRIVACY(6) }
+    enum class Stage { INVITE, NOT_SEEN, PRACTICE, MODES, CHOICES, REPORT, VOICE, PRIVACY }
+
+    /** The order of the pages, decided once when the guide opens. */
+    class Pages(private val voice: Boolean) {
+        private val order = Stage.entries.filter { it != Stage.NOT_SEEN && (voice || it != Stage.VOICE) }
+        val count get() = order.size
+        fun number(stage: Stage) = if (stage == Stage.NOT_SEEN) 1 else order.indexOf(stage) + 1
+        /** Null at either end. */
+        fun after(stage: Stage) = order.getOrNull(number(stage))
+        fun before(stage: Stage) = order.getOrNull(number(stage) - 2)
+    }
+
+    private lateinit var pages: Pages
+    /** Whether anything in the guide speaks of voice typing. */
+    private var voiceOffered = false
+    /** Opened from Help for the voice page only. This is not setup, so setup remembers nothing of it. */
+    private var voiceAlone = false
+    private var voicePage: VoicePracticePage? = null
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var setup: KeyboardSetup
@@ -80,7 +100,10 @@ class SetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setup = KeyboardSetup(this)
-        setup.refresh()
+        voiceOffered = VoiceSupport.device(this).offered
+        voiceAlone = voiceOffered && intent.getIntExtra(START_PAGE, 0) == VOICE_ONLY
+        pages = Pages(voice = voiceOffered && KeyboardSettings.voiceTyping(KeyboardSettings.preferences(this)))
+        if (!voiceAlone) setup.refresh()
         analytics = Analytics.get(this)
         val root = FrameLayout(this).apply { setBackgroundColor(Graphite.background) }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -91,7 +114,7 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            for (part in 0 until PAGES) {
+            for (part in 0 until pages.count) {
                 addView(View(context), LinearLayout.LayoutParams(0, dp(6), 1f).apply { marginStart = if (part == 0) 0 else dp(6) })
             }
         }
@@ -131,6 +154,7 @@ class SetupActivity : Activity() {
         setContentView(root)
         // Starts on the page asked for, or where this person's setup stands.
         show(when (intent.getIntExtra(START_PAGE, 0)) {
+            VOICE_ONLY -> if (voiceAlone) Stage.VOICE else Stage.INVITE
             1 -> Stage.INVITE
             3 -> Stage.MODES
             else -> if (setup.state == KeyboardSetup.State.NOT_ON) Stage.INVITE else Stage.PRACTICE
@@ -138,13 +162,26 @@ class SetupActivity : Activity() {
         contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, keyboardObserver)
     }
 
+    /** Switching apps, turning the screen off and closing the guide all turn the microphone off. */
+    override fun onPause() {
+        voicePage?.interrupted()
+        super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == VoicePracticePage.REQUEST) voicePage?.answered(results)
+    }
+
     override fun onDestroy() {
+        voicePage?.close()
         contentResolver.unregisterContentObserver(keyboardObserver)
         super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
+        voicePage?.returned()
         // Turned off again in Settings while this guide was open.
         if (stage == Stage.PRACTICE && !setup.isEnabled) { show(Stage.NOT_SEEN); return }
         if (!awaitingReturn) return
@@ -165,7 +202,7 @@ class SetupActivity : Activity() {
     /** The system back gesture or button does what the back arrow does; on page 1 it closes the guide. */
     @Deprecated("Platform Activity back")
     override fun onBackPressed() {
-        if (stage.page > 1) goBack() else finish()
+        if (pages.number(stage) > 1 && !voiceAlone) goBack() else finish()
     }
 
     private fun openPracticeKeyboard() {
@@ -193,7 +230,7 @@ class SetupActivity : Activity() {
     }
 
     private fun checkReturn() {
-        if (stage.page != 1) return
+        if (pages.number(stage) != 1) return
         val found = setup.isEnabled
         analytics.capture(if (found) Analytics.Event.SETUP_KEYBOARD_SEEN else Analytics.Event.SETUP_KEYBOARD_NOT_SEEN)
         if (found) setup.markOn()
@@ -212,43 +249,30 @@ class SetupActivity : Activity() {
 
     /**
      * Next is open once the page's job is done: the keyboard is on, or NepType was
-     * used. The last four pages ask for nothing.
+     * used. The pages after that ask for nothing.
      */
-    private val canGoForward: Boolean get() = when (stage.page) {
+    private val canGoForward: Boolean get() = when (pages.number(stage)) {
         1 -> setup.state != KeyboardSetup.State.NOT_ON
         2 -> setup.state == KeyboardSetup.State.DONE
         else -> true
     }
 
     private fun goBack() {
-        when (stage) {
-            Stage.PRACTICE -> { hideKeyboard(); show(Stage.INVITE) }
-            Stage.MODES -> show(Stage.PRACTICE)
-            Stage.CHOICES -> show(Stage.MODES)
-            Stage.REPORT -> show(Stage.CHOICES)
-            Stage.PRIVACY -> show(Stage.REPORT)
-            else -> {}
-        }
+        pages.before(stage)?.let(::show)
     }
 
     private fun goForward() {
         if (!canGoForward) return
-        when (stage) {
-            Stage.INVITE, Stage.NOT_SEEN -> show(Stage.PRACTICE)
-            Stage.PRACTICE -> show(Stage.MODES)
-            Stage.MODES -> show(Stage.CHOICES)
-            Stage.CHOICES -> show(Stage.REPORT)
-            Stage.REPORT -> show(Stage.PRIVACY)
-            Stage.PRIVACY -> finish()
-        }
+        pages.after(stage)?.let(::show) ?: finish()
     }
 
     private fun updateHeader() {
-        val page = stage.page
+        if (voiceAlone) { back.visibility = View.INVISIBLE; forward.visibility = View.INVISIBLE; progress.visibility = View.INVISIBLE; return }
+        val page = pages.number(stage)
         for (part in 0 until progress.childCount) {
             progress.getChildAt(part).background = rounded(if (part < page) SetupStyle.blue else Graphite.line, dpf(3f))
         }
-        progress.contentDescription = "Page $page of $PAGES"
+        progress.contentDescription = "Page $page of ${pages.count}"
         // The arrows keep their places when hidden, so the bar does not jump between pages.
         back.visibility = if (page > 1) View.VISIBLE else View.INVISIBLE
         forward.isEnabled = canGoForward
@@ -258,6 +282,8 @@ class SetupActivity : Activity() {
     private fun show(next: Stage) {
         if (next != Stage.PRACTICE) hideKeyboard()
         stage = next
+        voicePage?.close()
+        voicePage = null
         content.body = null
         content.removeAllViews()
         footer.removeAllViews()
@@ -270,10 +296,12 @@ class SetupActivity : Activity() {
             Stage.MODES -> showModes()
             Stage.CHOICES -> showTip("See more choices", "Tap the down arrow to see every suggestion, then tap the one you want.", DemoScript.choices)
             Stage.REPORT -> showTip("Wrong word? Tell us", null, DemoScript.report)
+            Stage.VOICE -> voicePage = VoicePracticePage(this, content, footer, voiceAlone) { if (voiceAlone) finish() else goForward() }.also { it.open() }
             Stage.PRIVACY -> showPrivacy()
         }
-        // Page 2 shares the screen with the keyboard, so it stays at the top.
-        if (next != Stage.PRACTICE) content.body = content.getChildAt(headingViews)
+        // Page 2 shares the screen with the keyboard, and the voice page changes while it is
+        // used, so these two stay at the top.
+        if (next != Stage.PRACTICE && next != Stage.VOICE) content.body = content.getChildAt(headingViews)
         updateHeader()
         scroll.scrollTo(0, 0)
         (0 until content.childCount).map(content::getChildAt).firstOrNull { it.isAccessibilityHeading }
@@ -399,6 +427,8 @@ class SetupActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             contentDescription = "Practice field"
+            // This page teaches typing. Voice typing has a page of its own.
+            privateImeOptions = VoiceAvailability.NO_MIC
             isEnabled = selected
             setOnEditorActionListener { _, _, _ -> true }
             addTextChangedListener(object : TextWatcher {
@@ -472,10 +502,10 @@ class SetupActivity : Activity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         content.addView(shield, LinearLayout.LayoutParams(dp(116), dp(132)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        add(label("Words you type never leave your device.", 22f, Graphite.ink).apply { typeface = semibold(); gravity = Gravity.CENTER }, 20)
+        add(label(VoicePracticeTexts.privacy(voiceOffered), 22f, Graphite.ink).apply { typeface = semibold(); gravity = Gravity.CENTER }, 20)
         listOf(Triple(R.drawable.ic_gift, "Free", "No account, no sign-up"),
             Triple(R.drawable.ic_code, "Open source", "Anyone can read the code on GitHub"),
-            Triple(R.drawable.ic_wifi_off, "Works offline", "Typing never uses the internet")).forEachIndexed { index, (icon, name, detail) ->
+            Triple(R.drawable.ic_wifi_off, "Works offline", VoicePracticeTexts.offline(voiceOffered))).forEachIndexed { index, (icon, name, detail) ->
             val picture = ImageView(this).apply {
                 setImageResource(icon)
                 imageTintList = ColorStateList.valueOf(SetupStyle.ring)
@@ -550,9 +580,10 @@ class SetupActivity : Activity() {
     }
 
     companion object {
-        const val PAGES = 6
         /** Intent extra: 1 for the whole guide from its first page, 3 for the pages on using the keyboard. */
         const val START_PAGE = "startPage"
+        /** The start page for voice practice alone, as Help opens it. */
+        const val VOICE_ONLY = -1
     }
 }
 

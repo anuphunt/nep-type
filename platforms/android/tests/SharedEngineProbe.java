@@ -9,6 +9,15 @@ public final class SharedEngineProbe {
     public static void main(String[] args) {
         try (SharedEngine engine = new SharedEngine(args[0])) {
             if (args[1].equals("--dictionary-id")) { System.out.println(SharedEngine.dictionaryId()); return; }
+            if (args[1].equals("--voice")) { // mode, flags, before, after, then transcripts
+                for (int i=6;i<args.length;i++) {
+                    String[] values = engine.voiceText(args[i],args[4],args[5],Integer.parseInt(args[2]),Integer.parseInt(args[3]));
+                    StringBuilder line = new StringBuilder(values == null ? "null" : "");
+                    for (int j=0;values != null && j<values.length;j++) line.append(j==0 ? "" : "\t").append(hex(values[j]));
+                    System.out.println(line);
+                }
+                return;
+            }
             for (int i=2;i<args.length;i++) {
                 StringBuilder line = new StringBuilder();
                 for (String value : engine.candidates(args[i],Integer.parseInt(args[1]))) {

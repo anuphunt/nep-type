@@ -14,6 +14,13 @@ if (analyticsFile.exists()) analyticsFile.withInputStream { analytics.load(it) }
 def signing = new Properties()
 def signingFile = rootProject.file('keystore.local.properties')
 if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+// Voice typing is not public yet. Debug builds have it. A release has none of it, neither the
+// model nor the microphone permission, unless it is built with -PneptypeVoice.
+def voiceInRelease = project.hasProperty('neptypeVoice') && project.property('neptypeVoice') != 'false'
+// What the voice library is built from says which phones it supports and which model it needs.
+def voiceManifest = new groovy.json.JsonSlurper().parse(rootProject.file('../../voice/vendor/manifest.json'))
+def voiceAbis = ['aarch64-linux-android': 'arm64-v8a', 'armv7-linux-androideabi': 'armeabi-v7a', 'x86_64-linux-android': 'x86_64']
+    .findAll { voiceManifest.runtime.targets.containsKey(it.key) }.values().join(',')
 def quoted = { String value -> '"' + (value ?: '').replace('\\', '\\\\').replace('"', '\\"') + '"' }
 
 android {
@@ -30,8 +37,10 @@ android {
         externalNativeBuild { cmake { cppFlags '-std=c++17' } }
         buildConfigField 'String', 'POSTHOG_KEY', quoted(analytics.getProperty('posthog.key'))
         buildConfigField 'String', 'POSTHOG_HOST', quoted(analytics.getProperty('posthog.host'))
+        buildConfigField 'String', 'VOICE_ABIS', quoted(voiceAbis)
+        buildConfigField 'String', 'VOICE_MODEL_ID', quoted("${voiceManifest.model.id}@${voiceManifest.model.revision}".toString())
     }
-    buildFeatures { buildConfig true }
+    buildFeatures { buildConfig true; aidl true }
     signingConfigs {
         if (signingFile.exists()) {
             upload {
@@ -44,10 +53,16 @@ android {
     }
     // The dictionary (about 287 MB) ships in an install-time asset pack, outside the base
     // download. It stays uncompressed in the APK so the engine can map it in place.
-    assetPacks = [':dictionary']
-    androidResources { noCompress += 'pack' }
+    assetPacks = voiceInRelease ? [':dictionary', ':voicemodel'] : [':dictionary']
+    androidResources { noCompress += ['pack', 'voice-model.bin'] }
     buildTypes {
+        debug {
+            buildConfigField 'boolean', 'VOICE_TYPING_ENABLED', 'true'
+            externalNativeBuild { cmake { arguments '-DNEPTYPE_VOICE=ON' } }
+        }
         release {
+            buildConfigField 'boolean', 'VOICE_TYPING_ENABLED', voiceInRelease.toString()
+            externalNativeBuild { cmake { arguments "-DNEPTYPE_VOICE=${voiceInRelease ? 'ON' : 'OFF'}" } }
             if (signingFile.exists()) signingConfig signingConfigs.upload
             minifyEnabled true
             shrinkResources true
@@ -62,13 +77,30 @@ android {
     testOptions { unitTests.returnDefaultValues = true }
     sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('generated/shared-assets').get().asFile]
     // Debug APKs built without bundletool also carry the pack, so `gradle installDebug` works.
-    sourceSets.debug.assets.srcDirs += [project(':dictionary').file('src/main/assets')]
+    sourceSets.debug.assets.srcDirs += [project(':dictionary').file('src/main/assets'), project(':voicemodel').file('src/main/assets')]
     sourceSets.main.jniLibs.srcDirs = [layout.buildDirectory.dir('generated/shared-jni').get().asFile]
+    // The voice library and the manifest entries for the microphone and the voice process.
+    def voiceJni = layout.buildDirectory.dir('generated/voice-jni').get().asFile
+    sourceSets.debug.jniLibs.srcDirs += [voiceJni]
+    sourceSets.debug.manifest.srcFile 'src/voice/AndroidManifest.xml'
+    if (voiceInRelease) {
+        sourceSets.release.jniLibs.srcDirs += [voiceJni]
+        sourceSets.release.manifest.srcFile 'src/voice/AndroidManifest.xml'
+    }
     externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' } }
-    packaging { jniLibs { pickFirsts += ['**/libNepTypeEngine.so'] } }
+    packaging { jniLibs { pickFirsts += ['**/libNepTypeEngine.so', '**/libneptype_voice.so'] } }
+}
+
+// For scripts/check-android-voice.py: the tool that makes from a bundle what Google Play sends a phone.
+configurations { bundletool }
+tasks.register('bundletoolJars', Sync) {
+    from configurations.bundletool
+    into layout.buildDirectory.dir('bundletool')
 }
 
 dependencies {
+    // Only run on the computer that builds; the version the Android plugin uses.
+    bundletool 'com.android.tools.build:bundletool:1.17.2'
     // Google Play's rating card. See THIRD_PARTY_NOTICES.md.
     implementation 'com.google.android.play:review:2.0.2'
     // Google Play's in-app updates. See THIRD_PARTY_NOTICES.md.
@@ -88,3 +120,5 @@ tasks.register('stageSharedDictionaries', Exec) {
 }
 preBuild.dependsOn tasks.named('stageSharedDictionaries')
 preBuild.dependsOn ':dictionary:stageDictionaryPack'
+// Debug APKs carry the model in their own assets, and a release with voice typing in its pack.
+tasks.configureEach { if (it.name == 'preDebugBuild' || (voiceInRelease && it.name == 'preReleaseBuild')) it.dependsOn ':voicemodel:stageVoiceModel' }

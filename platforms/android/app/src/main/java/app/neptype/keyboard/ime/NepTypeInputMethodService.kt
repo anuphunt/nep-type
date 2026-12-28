@@ -1,23 +1,29 @@
 package app.neptype.keyboard.ime
 
+import android.Manifest
+import android.app.KeyguardManager
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
+import android.os.UserManager
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
@@ -25,6 +31,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import app.neptype.keyboard.BuildConfig
 import app.neptype.keyboard.app.MainActivity
+import app.neptype.keyboard.app.MicPermissionActivity
 import app.neptype.keyboard.core.EnglishWord
 import app.neptype.keyboard.core.LineState
 import app.neptype.keyboard.core.InputSession
@@ -32,14 +39,19 @@ import app.neptype.keyboard.core.SwipeKey
 import app.neptype.keyboard.core.KeyboardDays
 import app.neptype.keyboard.core.KeyboardSettings
 import app.neptype.keyboard.core.LearnedChoices
+import app.neptype.keyboard.core.SharedEngine
 import app.neptype.keyboard.core.UpdateNotice
 import app.neptype.keyboard.core.TouchedWord
 import app.neptype.keyboard.core.Transliterator
 import app.neptype.keyboard.core.TypingLanguage
+import app.neptype.keyboard.core.VoiceDictationNotes
 import app.neptype.keyboard.core.WordReport
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
+import app.neptype.keyboard.voice.MicCapture
+import app.neptype.keyboard.voice.VoiceProcess
+import app.neptype.keyboard.voice.VoiceState
 import java.util.concurrent.Executors
 import kotlin.math.sign
 
@@ -198,6 +210,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var candidatePanel: CandidatePanel? = null
     private var emojiPanel: EmojiPanel? = null
     private var settingsPanel: SettingsPanel? = null
+    private var voicePanel: VoicePanel? = null
+    private val panelOpen get() = emojiPanel != null || settingsPanel != null || voicePanel != null
     private var deleting = false
     private var deletedWhileHeld = false
     // A slide left from Delete: where the caret was, the text before it, and the words selected
@@ -274,6 +288,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun onEvaluateFullscreenMode() = false
 
     override fun onCreateInputView(): View {
+        // Turning the phone makes a new view and does not end the input: nothing would show that the microphone is on.
+        leaveVoice()
         val isDark = KeyboardColors.isDark(this)
         val palette = KeyboardColors(isDark, this)
         colors = palette
@@ -428,7 +444,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         keyboard?.cancelGlide()
         swipeRequest++
         swiped = null
-        if (!restarting) inputGeneration++
+        if (!restarting) {
+            leaveVoice()
+            inputGeneration++
+        }
         editorInfo = attribute
         val type = attribute?.inputType ?: InputType.TYPE_NULL
         val romanPad = attribute?.packageName == packageName && attribute.privateImeOptions == ROMAN_INPUT_OPTION
@@ -436,6 +455,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         literalField = requiresLiteralInput(type) || romanPad
         emojiAllowed = allowsEmoji(type, romanPad = romanPad)
         updateKeypadForInput(type, restarting)
+        // A browser calls the move between two fields of a page a restart too.
+        if (restarting) voiceTyping?.let { it.restarted(); scheduleVoice(it) }
         if (!restarting) {
             swiped = null
             forgetComposition()
@@ -472,8 +493,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             keyboard?.colors = palette
             root?.setBackgroundColor(palette.background)
             matchNavigationButtons(isDark)
-            hideAllSuggestions(); hideEmoji(); hideSettings()
+            hideAllSuggestions(); hideEmoji(); hideSettings(); leaveVoice()
         }
+        voiceLocked = voiceDevice.offered && getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        voiceUnlocked = voiceDevice.offered && getSystemService(UserManager::class.java).isUserUnlocked
         page = Page.LETTERS
         updateKeypadForInput(info?.inputType ?: editorInfo?.inputType ?: InputType.TYPE_NULL, restarting)
         if (!restarting) session.setLanguage(savedLanguage)
@@ -496,6 +519,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         stopDeleting()
         hideEmoji()
         hideSettings()
+        leaveVoice()
         keyboard?.cancelTouches()
         swiped = null
         swipeRequest++
@@ -506,6 +530,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onFinishInput() {
+        leaveVoice()
         hostSnapshot = null
         swipeRequest++
         swiped = null
@@ -562,6 +587,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 changed = true
             }
         }
+        voiceTyping?.let { it.fieldChanged(); scheduleVoice(it) }
         // Our own composing edit already refreshed the bar; skip the duplicate callback pass.
         if (!HostEcho.skipsBarUpdate(ownEcho, changed)) updateKeyboard()
     }
@@ -772,7 +798,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         candidatePanel?.let { panel ->
             if (all == null || allCount <= 1) hideAllSuggestions() else panel.show(all.first, all.second, all.third, completionParts())
         }
-        val panelOpen = candidatePanel != null
+        val suggestionsOpen = candidatePanel != null
 
         // The composer picks one source by precedence; prepare its inputs from the same facts.
         val composingAccepted = if (composingPage.isNotEmpty()) acceptedText else ""
@@ -797,6 +823,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val swipeInput = if (swipeActive) suggestionInput(
             swipePage, swipeChoice?.word ?: "", "", SuggestionSource.Swipe, null, allCount,
         ) else null
+        // A dictated phrase that can be put back takes the place of everything about its last word.
+        val voiceRestore = !literal && !session.isComposing && voiceTyping?.offersRestore() == true
         val inputs = BarInputs(
             literal = literal,
             modeShort = modeShortLabel(literal, session.language),
@@ -810,11 +838,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             fullStop = if (restoreTyped == null && fullStopChoices.isNotEmpty() && !session.isComposing) suggestionInput(
                 fullStopChoices, fullStopAccepted, original, SuggestionSource.FullStop, null, 0,
             ) else null,
-            caretWord = if (restoreTyped == null && !session.isComposing) {
+            caretWord = if (restoreTyped == null && !voiceRestore && !session.isComposing) {
                 val caret = caretPage()
                 suggestionInput(caret, caretAccepted, original, SuggestionSource.CaretWord, null, allCount)
             } else null,
-            english = if (restoreTyped == null) suggestionInput(
+            english = if (restoreTyped == null && !voiceRestore) suggestionInput(
                 english, englishAccepted, original, englishSource,
                 if (englishSource != SuggestionSource.PendingCorrection) suggestedEmoji else null, allCount,
             ) else null,
@@ -822,12 +850,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 manualRestorePage, manualRestoreAccepted, original, SuggestionSource.Restore, null, 0,
             ),
             autoCorrectRestore = restoreTyped,
-            emojiOnly = if (restoreTyped == null && pending == null && !swipeActive) suggestedEmoji else null,
+            voiceRestore = voiceRestore,
+            emojiOnly = if (restoreTyped == null && !voiceRestore && pending == null && !swipeActive) suggestedEmoji else null,
             pastePreview = pastePreview,
             pasteSensitive = pasteOffer.sensitive,
             updateAvailable = updateNotice.isActive,
-            barCovered = emojiPanel != null || settingsPanel != null,
-            allSuggestionsPanelOpen = panelOpen,
+            barCovered = panelOpen,
+            allSuggestionsPanelOpen = suggestionsOpen,
+            micAvailable = voiceUnavailable == null,
         )
         view.setBarState(BarStateComposer.compose(inputs))
     }
@@ -985,7 +1015,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         swipeRequest++
         swiped = null
         val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow,
-            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), ::nepaliDigits, object : SettingsPanel.Listener {
+            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), ::nepaliDigits,
+            if (voiceDevice.offered) SettingsPanel.VoiceChoices(KeyboardSettings.voiceTyping(prefs), KeyboardSettings.voiceLoanwords(prefs),
+                KeyboardSettings.voiceDigits(prefs)) else null, object : SettingsPanel.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
             override fun onLanguage(language: TypingLanguage) { setLanguage(language); hideSettings() }
             override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
@@ -1005,6 +1037,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 if (on) keyboard?.let { warmSwipeLayout(it) }
             }
             override fun onDevanagariDigits(on: Boolean) { prefs.edit().putBoolean(DEVANAGARI_DIGITS, on).apply() }
+            override fun onVoice(key: String, on: Boolean) { KeyboardSettings.setVoice(prefs, key, on); updateKeyboard() }
             override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
             override fun onOpenApp() = openApp()
             override fun onClose() = hideSettings()
@@ -1063,6 +1096,167 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hideSettings()
         // Before the phone is first unlocked the app cannot open, and the keyboard carries on.
         runCatching { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    // MARK: - Voice typing (the microphone in the bar)
+
+    private val voiceDevice get() = VoiceSupport.device(this)
+    /** Read when the keyboard opens. Unlocking the phone opens it again. */
+    private var voiceLocked = false
+    private var voiceUnlocked = false
+    /** Made at the first tap on the microphone, so a keyboard that only types holds nothing of it. */
+    private var voiceTyping: VoiceTyping? = null
+    private var voiceEngine: SharedEngine? = null
+    private val voiceTick = Runnable { voiceTimer.ran(); voiceTyping?.let { it.tick(); scheduleVoice(it) } }
+    private val voiceTimer: VoiceTimer = VoiceTimer(SystemClock::elapsedRealtime, { handler.postDelayed(voiceTick, it) }, { handler.removeCallbacks(voiceTick) })
+
+    /** Why there is no microphone key now, or null when there is one. */
+    private val voiceUnavailable: VoiceAvailability.Reason? get() {
+        val device = voiceDevice
+        // Asked for every key typed, and this answers it for phones without voice typing.
+        if (!device.offered) return VoiceAvailability.Reason.NOT_BUILT
+        return VoiceAvailability.reason(VoiceFacts(
+            switchedOn = KeyboardSettings.voiceTyping(prefs), device = device, unlocked = voiceUnlocked, screenLocked = voiceLocked,
+            literalField = literalField, imeOptions = editorInfo?.privateImeOptions, language = session.language,
+            loadFailed = VoiceProcess.get(this).loadFailed,
+        ))
+    }
+
+    override fun onMicTap() {
+        if (voiceUnavailable != null || panelOpen) return
+        val voice = voiceTyping ?: makeVoiceTyping().also { voiceTyping = it }
+        voice.tap(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED, VoiceSupport.shortOfMemory(this))
+    }
+
+    override fun onVoiceRestore() {
+        voiceTyping?.restore()
+        updateKeyboard()
+    }
+
+    private fun makeVoiceTyping(): VoiceTyping {
+        val process = VoiceProcess.get(this)
+        val notes = VoiceDictationNotes(this)
+        prefs.registerOnSharedPreferenceChangeListener(voiceSwitch)
+        return VoiceTyping(voiceHost, SystemClock::elapsedRealtime, MicCapture(this), process,
+            modelId = { process.modelId ?: BuildConfig.VOICE_MODEL_ID }, note = notes::note)
+    }
+
+    /** The switch is also in the app's Help, which can be open beside the keyboard. */
+    private val voiceSwitch = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == KeyboardSettings.VOICE_TYPING) {
+            if (!KeyboardSettings.voiceTyping(prefs)) voiceTyping?.cancel()
+            updateKeyboard()
+        }
+    }
+
+    private val voiceHost = object : VoiceTyping.Host {
+        override val field get() = inputGeneration
+        override val identity get() = editorInfo?.let {
+            listOf(it.packageName, it.fieldId, it.fieldName, it.inputType, it.privateImeOptions, it.hintText?.toString())
+        }
+        override val writable get() = ic != null && !literalField && !VoiceAvailability.hostOptsOut(editorInfo?.privateImeOptions)
+        // Another app's text can have changed at any moment, so each phrase reads it again.
+        override fun before(count: Int): String { hostSnapshot = null; return this@NepTypeInputMethodService.before(count) }
+        override fun after(count: Int): String { hostSnapshot = null; return this@NepTypeInputMethodService.after(count) }
+        override fun hasSelection() = this@NepTypeInputMethodService.hasSelection()
+        override val editPending get() = withinOwnEditGrace
+        override fun replace(delete: Int, text: String) {
+            edit { connection ->
+                connection.beginBatchEdit()
+                if (delete > 0) connection.deleteSurroundingText(delete, 0)
+                connection.commitText(text, 1)
+                connection.endBatchEdit()
+            }
+            if (session.context.isNotEmpty()) session.reset()
+            forgetTapped()
+            lineParity.reset()
+        }
+        override fun settleWord() = settleWordForVoice()
+        override val language get() = session.language
+        override val loanwords get() = KeyboardSettings.voiceLoanwords(prefs)
+        override val digits get() = KeyboardSettings.voiceDigits(prefs)
+        override val nepaliDigits get() = nepaliDigits(session.language)
+        override val privateField get() = ((editorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        override fun convert(transcript: String, before: String, after: String, mode: Int, flags: Int): Array<String>? {
+            val engine = voiceEngine ?: SharedEngine("").also { voiceEngine = it }
+            return engine.voiceText(transcript, before, after, mode, flags)
+        }
+        override fun show(state: VoiceState) = showVoice(state)
+        override fun say(text: String) = announce(text)
+        override fun tick() { keyboard?.tapFeedback() }
+        override val screenReader get() = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+    }
+
+    /** As before an emoji: the word being typed is written as it stands, without a space. */
+    private fun settleWordForVoice() {
+        hostSnapshot = null
+        hideAllSuggestions()
+        clearSwipeChoice()
+        automaticSpace = false
+        lastSpaceTap = 0
+        commitOwnedEnglishForInsertion()
+        commitAccepted(keepContext = false)
+        forgetTapped()
+        lineParity.reset()
+    }
+
+    private fun showVoice(state: VoiceState) {
+        val voice = voiceTyping ?: return
+        if (state == VoiceState.Idle) return hideVoice()
+        var panel = voicePanel
+        if (panel == null) {
+            val frame = root ?: return
+            val view = keyboard ?: return
+            val palette = colors ?: return
+            view.cancelTouches()
+            panel = VoicePanel(this, palette, object : VoicePanel.Listener {
+                override fun onAllow() { voice.controller.notNow(); askForMicrophone() }
+                override fun onNotNow() = voice.controller.notNow()
+                override fun onCancel() = voice.cancel()
+                override fun onDone() = voice.controller.done()
+                override fun onClose() = voice.controller.closeProblem()
+            })
+            frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
+            view.keysHidden = true
+            voicePanel = panel
+            page = Page.LETTERS
+            coverBar(view)
+            updateKeyboard()
+        }
+        if (state == VoiceState.Listening) panel.level(voice.controller.level)
+        panel.show(voice.controller)
+        scheduleVoice(voice)
+    }
+
+    private fun hideVoice() {
+        val panel = voicePanel ?: return
+        root?.removeView(panel)
+        voicePanel = null
+        keyboard?.keysHidden = false
+        voiceTyping?.let(::scheduleVoice)
+        uncoverBar()
+    }
+
+    private fun scheduleVoice(voice: VoiceTyping) = voiceTimer.want(voice.nextTick)
+
+    /** Ends a dictation when its field, the keyboard or the screen goes away. */
+    private fun leaveVoice() {
+        val voice = voiceTyping ?: return
+        val screenOff = voice.controller.active && (!getSystemService(PowerManager::class.java).isInteractive ||
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked)
+        voice.leave(interrupted = screenOff)
+        scheduleVoice(voice)
+    }
+
+    /** Android's own question needs an activity. The person taps the microphone again afterwards. */
+    private fun askForMicrophone() {
+        runCatching { startActivity(Intent(this, MicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Only hiding the keyboard is no reason to load the model again for the next phrase.
+        if (level != TRIM_MEMORY_UI_HIDDEN && voiceTyping != null) VoiceProcess.get(this).release()
     }
 
     // MARK: - Emoji
@@ -1586,7 +1780,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val panel = candidatePanel ?: return
         root?.removeView(panel)
         candidatePanel = null
-        keyboard?.keysHidden = emojiPanel != null
+        keyboard?.keysHidden = panelOpen
     }
 
     // MARK: - Changing a finished word
@@ -2923,6 +3117,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onDestroy() {
+        leaveVoice()
+        if (voiceTyping != null) {
+            VoiceProcess.get(this).release()
+            prefs.unregisterOnSharedPreferenceChangeListener(voiceSwitch)
+        }
+        voiceEngine?.close()
         clipboard?.removePrimaryClipChangedListener(clipChanged)
         handler.removeCallbacksAndMessages(null)
         pending.clear()
@@ -2930,7 +3130,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     companion object {
-        private const val PREFS = "neptype.keyboard"
+        private const val PREFS = KeyboardSettings.FILE
         private const val CURSOR_SETTLE_MS = 60L
         private const val LEARNED = "neptype.keyboard.learned.v1"
         private const val SPELLINGS = "neptype.keyboard.spellings.v2"
@@ -2943,7 +3143,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val DELETE_REPEAT_INTERVAL = 50L
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
-        private const val DEVANAGARI_DIGITS = "neptype.keyboard.devanagariDigits"
+        private const val DEVANAGARI_DIGITS = KeyboardSettings.DEVANAGARI_DIGITS
         private const val SWIPE_REACH = 1000
         private const val NUMBER_ROW = "neptype.keyboard.numberRow"
         /** Loads the dictionary, then looks up completions. */
