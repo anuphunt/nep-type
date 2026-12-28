@@ -8,11 +8,15 @@ The shared engine SHALL decide which pairs are learned, how they are ranked and 
 - **THEN** both suggest the same words in the same order
 
 ### Requirement: Off until turned on
-Next words SHALL be off by default. While off, the keyboard SHALL learn nothing, suggest nothing and not touch the stored file. Turning the switch off SHALL keep what was learned.
+Next words SHALL be off by default. While off, the keyboard SHALL learn nothing, suggest nothing and not touch the stored file. Turning the switch off SHALL drop the waiting pair and keep what was already stored.
 
 #### Scenario: Never turned on
 - **WHEN** a person types नेपाल जाने three times with the switch never turned on
 - **THEN** no next word is shown and no file exists
+
+#### Scenario: Turned off with a pair waiting
+- **WHEN** a person types नेपाल जाने and turns the switch off before the pair is stored
+- **THEN** the pair is not stored, then or after the switch is turned on again
 
 ### Requirement: What a pair is
 A pair SHALL be two Nepali words the keyboard wrote one after the other in the same field, with exactly one space between them. Marks after the second word SHALL be left out of it.
@@ -46,15 +50,33 @@ The newest pair SHALL be dropped when the person deletes any part of its second 
 - **WHEN** a person types नेपाल जाने, deletes जाने, types it again and sends the message
 - **THEN** the pair counts once
 
-### Requirement: Where nothing is learned or suggested
-A keyboard SHALL neither learn nor suggest next words in password, email, web address, number, phone or one-time code fields, or in a field that turns suggestions or autocorrection off. The Android keyboard SHALL also learn nothing in a field that sets `IME_FLAG_NO_PERSONALIZED_LEARNING`.
+#### Scenario: Several words typed again
+- **WHEN** a person types three words, deletes the last two and types the second again
+- **THEN** the first pair may count twice, which is a known limit
 
-#### Scenario: Protected fields
+### Requirement: Fields left out on Android
+The Android keyboard SHALL neither learn nor suggest next words where `requiresLiteralInput` is true (password, email, web address, number, phone and other non-text fields) or `TYPE_TEXT_FLAG_NO_SUGGESTIONS` is set. It SHALL learn nothing where `IME_FLAG_NO_PERSONALIZED_LEARNING` is set. A missing `TYPE_TEXT_FLAG_AUTO_CORRECT` SHALL NOT count as turning suggestions off.
+
+#### Scenario: Excluded fields on Android
 - **WHEN** the same two words are typed in each of these fields with the switch on
 - **THEN** the stored file does not change
 
+### Requirement: Fields left out on iPhone
+The iPhone keyboard SHALL neither learn nor suggest next words where `requiresLiteralInput` is true (secure, password, one-time code, web address, email, number and phone fields) or `autocorrectionType` is `.no`.
+
+#### Scenario: Excluded fields on iPhone
+- **WHEN** the same two words are typed in each of these fields with the switch on
+- **THEN** the stored file does not change
+
+### Requirement: Unmarked code fields
+A code field that an app declares as ordinary text cannot be detected on either phone. The word rule SHALL still keep its digits and Latin letters from being stored.
+
+#### Scenario: Code in an ordinary text field
+- **WHEN** a person types a Nepali word and then `482913` in an ordinary text field
+- **THEN** nothing is learned from the code
+
 ### Requirement: Suggested from the second time
-A pair SHALL be suggested once it has been typed twice, however far apart. At most two words SHALL be suggested: those with the most faded points, then the one typed most recently, then by code point.
+A pair SHALL be suggested once it has been typed twice while still in the table. At most two words SHALL be suggested: those with the most faded points, then the one typed most recently, then by code point.
 
 #### Scenario: Typed twice
 - **WHEN** नेपाल जाने has been typed twice and the person types नेपाल and a space
@@ -78,6 +100,10 @@ Next words SHALL be shown in both Nepali modes when nothing is selected, the tex
 - **WHEN** full-stop choices, a correction, the undo after a tapped word or a paste offer is showing
 - **THEN** no next word is shown
 
+#### Scenario: Settings on iPhone
+- **WHEN** the iPhone bar shows one or two next words
+- **THEN** the settings gear is visible and opens Keyboard settings
+
 ### Requirement: Only a tap writes a next word
 Space, Return, marks and letters SHALL behave as if no next word were shown. A tap SHALL write the word and a space and count as typing it. A tap SHALL write nothing when the text before the caret has changed since the word was offered.
 
@@ -90,11 +116,15 @@ Space, Return, marks and letters SHALL behave as if no next word were shown. A t
 - **THEN** the text is `नेपाल जाने ` with one space at the end
 
 ### Requirement: The stored table
-The table SHALL hold only pairs, their points and the day each was last typed, up to 2,000 pairs. When it is full, a new pair SHALL replace the one with the fewest faded points, and of equals the one typed longest ago.
+The table SHALL hold only pairs, their points and the day each was last typed, up to 2,000 pairs. It SHALL reserve 1,000 places for pairs typed only once. When a new pair makes the table too large, one other pair SHALL be dropped: the once-typed pair typed longest ago if there are more than 1,000 of them, counting the new one, and otherwise the repeated pair with the fewest faded points. Of equals, the one typed longest ago goes, then the first by code point.
 
 #### Scenario: Full table
 - **WHEN** the table holds 2,000 pairs and a new pair is typed
-- **THEN** the new pair is stored and the weakest old one is gone
+- **THEN** the new pair is stored and one old pair is gone
+
+#### Scenario: A new pair survives in a full table
+- **WHEN** a full table gets a new pair, then one other new pair on each of the next 500 days, and the first is typed again
+- **THEN** its second word is suggested
 
 ### Requirement: Damaged, newer and unreadable tables
 Missing or damaged text SHALL be read as an empty table, and entries outside the limits SHALL be dropped. A table from a newer version, or a file that cannot be read, SHALL be left unchanged, with nothing learned or suggested.
@@ -116,3 +146,10 @@ Keyboard settings SHALL offer **Clear learned next words** whenever a table is s
 #### Scenario: Clear
 - **WHEN** a person clears learned next words while a pair is still being written
 - **THEN** no file is left and no next word is shown
+
+### Requirement: Speed and memory
+With a full table of the longest allowed words, storing a learned pair SHALL take at most 100 ms at the 95th percentile and SHALL NOT run on the typing path. Having next words on SHALL add at most 5 MB to the keyboard process at its peak. Both SHALL be measured with release builds on a physical iPhone, its model recorded with the results, and a Samsung Galaxy F62.
+
+#### Scenario: Full table on the test phones
+- **WHEN** 100 pairs are learned with a full table on each test phone
+- **THEN** both limits are met and the measured values are recorded in the pull request

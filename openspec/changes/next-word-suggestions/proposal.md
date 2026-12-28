@@ -13,11 +13,13 @@ After a finished word and a space, the phone keyboards' bar is empty. Issue #123
 
 Not in this change: English next words (#104), the reviewed phrase list (#124), desktop keyboards, typing pads and the website, more than one previous word, removing a single pair, sync, import and export.
 
-### For the maintainer to decide
+### Decided by the maintainer
 
-1. **Off by default?** Proposed: yes. Fewer people will find it, but NepType would be storing which words a person writes together for the first time.
-2. **Which modes?** Proposed: both Nepali modes. In Nepali + EN an English word ends the pair.
-3. **What does Clear remove?** Proposed: only the pairs. If it should also remove spellings learned from picks (#273), the row becomes "Clear learned words" and `learned-word-choices` gets a matching requirement.
+1. **Off by default.** NepType would be storing which words a person writes together for the first time, so people should choose it.
+2. **Both Nepali modes.** In Nepali + EN an English word ends the pair.
+3. **Clear removes only the pairs.** The row is "Clear learned next words"; spellings learned from picks (#273) stay.
+4. **The limit stays at 2,000 pairs,** with part of the table reserved for pairs typed only once.
+5. **Rewriting several words can count a pair twice.** This is a known limit.
 
 ## Capabilities
 
@@ -27,7 +29,7 @@ Not in this change: English next words (#104), the reviewed phrase list (#124), 
 
 ### Modified Capabilities
 
-None.
+- `android-keyboard-top-bar`: next words come between the paste offer and the empty bar.
 
 ## Impact
 
