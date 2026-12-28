@@ -590,11 +590,11 @@ Also note, with no pass or fail: what happens with Full Access off, and whether 
 
 ### Experiment results
 
-Not run yet.
+Part 2 has not been run. Part 1 is not complete.
 
 | | |
 | --- | --- |
-| Simulator dry run | to fill in |
+| Simulator dry run | 2026-12-27, iPhone SE (2nd generation), iOS 27.3, recorded public Nepali speech in place of the microphone, not complete. See below |
 | iPhone model | to fill in |
 | iOS version (17 or newer) | to fill in |
 | Date | to fill in |
@@ -602,6 +602,27 @@ Not run yet.
 | Measured speed, memory and battery, for this model only | to fill in |
 | Notes | to fill in |
 | Approved by the maintainer | no |
+
+**Simulator dry run, 2026-12-27.** A dry run only: it shows mistakes in the trial build and passes no step of part 2. The real microphone was not used, because opening it in the simulator crashed the app, for a reason not found; the phone is the first test of that path. All of it was tried in Safari only.
+
+| Part 1 | Result |
+| --- | --- |
+| 1. The whole flow with the real keyboard extension | Worked, on the final trial build |
+| 2. Three phrases, Undo of each, Cancel while speaking and while recognising, a sentence straight after a pause | Worked, on the final trial build. For Cancel while recognising, the result was held back 4 s |
+| 3. Noise and a 5-minute dictation | Worked: steady noise stopped after 4 s as no speech, repeated speech stopped at 300 s, and that ended the session |
+| 3. A phrase of 120 s | **Not shown.** The first recording had pauses and was split into phrases of 49 s and 51 s, both inserted. The simulator stopped starting before a recording without pauses could be tried |
+| 4. The Results screen fills in | **Not checked** |
+| 4. No sound or text in the files | No dictated word and no sound in any file of the app, the keyboard or the App Group, by a search of the files on disk; the list on the Results screen itself was not checked |
+
+Also tried: Done in the middle of a phrase and 8 s of silence worked. Port check reached the trial app on an earlier build. The simulator does not separate apps as a phone does, so this says nothing about step 3.
+
+What the dry run found, for the design:
+
+- **Another box on the same web page (step 7) fails in Safari on the simulator.** When the person taps the second box, iOS tells the keyboard nothing: no callback, the same document, the same traits, and the first box's text is still reported. The next phrase lands in the second box, whether the first box is empty or not. Two ways to make iOS report the field again did not help. The scenario "Another field in the same document" cannot be met this way; the maintainer decides if the phone shows the same.
+- **The document identifier does not survive the trip to the app and back** in Safari on the simulator. The trial also accepts a field with the same traits and the same text around the cursor, compared in the keyboard's memory only. The rule under "The microphone key and the keyboard's states" has to change if the phone shows the same.
+- **iOS can have no document identifier** as the keyboard appears, for up to 0.8 s here. Reading the property from Swift then crashes the keyboard, and starting to listen in that gap looks like a change of field. The product must read it safely and wait for it.
+- Setting `hasDictationKey` makes iOS call `textDidChange`; doing so from there every time loops without end.
+- Core's `partial` always returns empty text today, so no live words can arrive. Step 3 asks for them in its pass condition; the maintainer decides whether to drop those two words from it.
 
 ## Risks / Trade-offs
 

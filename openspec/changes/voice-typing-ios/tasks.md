@@ -2,7 +2,7 @@
 
 ## 1. Gate: device experiment (nothing below starts before 1.5)
 
-- [ ] 1.1 On a throwaway branch that is never merged, build the smallest app and keyboard that do the hand-off with core's voice library and the real model: open the app from the keyboard, background microphone, the message port with start, status, stop, cancel, take and ack, the hand-off stamp, the engine call and one `insertText`; the Results screen described in `design.md`, which shows no dictated text; a "Voice typing" switch and the session lengths; plus the second app "Port check", outside the App Group, that tries to reach the port
+- [x] 1.1 On a throwaway branch that is never merged, build the smallest app and keyboard that do the hand-off with core's voice library and the real model: open the app from the keyboard, background microphone, the message port with start, status, stop, cancel, take and ack, the hand-off stamp, the engine call and one `insertText`; the Results screen described in `design.md`, which shows no dictated text; a "Voice typing" switch and the session lengths; plus the second app "Port check", outside the App Group, that tries to reach the port
 - [ ] 1.2 Dry run on the iPhone SE (2nd generation) simulator with iOS 27.3: work through part 1 in `design.md`, fix the experiment build until all of it works, and record it as a dry run, not as a passed step
 - [ ] 1.3 Manual: install both apps as release builds on the maintainer's iPhone by cable from Xcode, and fill in its model and iOS version (17 or newer) under "Experiment results" in `design.md`
 - [ ] 1.4 Manual: the maintainer runs steps 1 to 14 of part 2 in `design.md` with the cable unplugged, marks each pass or fail, and writes down the extra observations
