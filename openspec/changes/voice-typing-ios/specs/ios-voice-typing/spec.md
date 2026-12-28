@@ -1,28 +1,28 @@
 ## ADDED Requirements
 
-### Requirement: Device experiment before any product work
+### Requirement: Real iPhone test before a public release
 
-No task of this change other than the experiment SHALL start until the device experiment described in `design.md` has been run on at least one real iPhone of any model with iOS 17 or newer, its results are written into `design.md` under "Experiment results", and the maintainer has approved them. The experiment code SHALL NOT be merged. A dry run on the iPhone SE (2nd generation) simulator SHALL come first and SHALL NOT count as passing any step. The experiment passes only if every numbered step of part 2 in `design.md` passes on the real iPhone, with the build running on its own and not attached to Xcode. The maintainer runs it, with the build installed by cable. The results SHALL name the iPhone model and iOS version, give pass or fail for each step, and hold no sound or dictated text.
+The test on a real iPhone described in `design.md` under "The device experiment" SHALL be run on at least one iPhone of any model with iOS 17 or newer before voice typing is in a public iPhone release. It MAY be run with the finished app, in the shared test of all platforms, and SHALL NOT hold back the product code. Until it has been run, "Experiment results" in `design.md` SHALL say that it is postponed and not passed, and no step, limit or iOS behavior it covers SHALL be described as working on an iPhone. A dry run or any other check on a simulator SHALL NOT count as passing a step. The test passes only if every numbered step of part 2 passes, with the build running on its own and not attached to Xcode. The results SHALL name the iPhone model and iOS version, give pass or fail for each step, and hold no sound or dictated text. The code of the trial apps SHALL NOT be merged. The product code that opens the app from the keyboard, keeps the microphone in the background and decides whether the field is the same after the trip SHALL each be in one place, so that a failed step can be answered by changing that place.
 
-#### Scenario: Experiment not yet approved
+#### Scenario: Pull request before the test
 
-- **WHEN** a pull request adds voice typing code to the app or the keyboard and `design.md` has no approved "Experiment results"
-- **THEN** the pull request is not accepted
+- **WHEN** a pull request adds voice typing to the app or the keyboard and the test has not been run
+- **THEN** the pull request says that it was not tested on a real iPhone, and lists what only a phone can show
 
 #### Scenario: A step fails
 
 - **WHEN** a step fails on the real iPhone
-- **THEN** the result is recorded as failed, no product task starts, and the maintainer decides whether to change a limit that only iOS has, change the design or stop; a failure of step 1 or step 3 ends the experiment at once
+- **THEN** the result is recorded as failed, and voice typing is not in a public iPhone release until the maintainer has decided whether to change a limit that only iOS has, change the design or stop
 
 #### Scenario: Only the simulator was used
 
-- **WHEN** every check of the dry run works on the simulator and no real iPhone has been used
-- **THEN** the experiment has not passed and no product task starts
+- **WHEN** every check works on the simulator and no real iPhone has been used
+- **THEN** the test has not passed, and the release does not go out with voice typing
 
-#### Scenario: Experiment passes
+#### Scenario: Test passes
 
 - **WHEN** every step passes on the real iPhone and the maintainer has approved the recorded results
-- **THEN** the remaining tasks may start; only the limits that iOS alone sets (listening screen, keyboard memory, battery and start confirmation) may be replaced by approved measured values, and `voice-typing-core`'s limits for memory, load time and final text stay as they are
+- **THEN** this condition for a public release is met
 
 ### Requirement: Microphone key
 

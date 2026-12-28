@@ -22,7 +22,7 @@ People who use the NepType keyboard on iPhone and iPad can only type. The mainta
 - One content-free `voice_dictation` analytics event per dictation, sent by the app under its existing analytics switch.
 - Privacy policy text, `PrivacyInfo.xcprivacy` and the App Store privacy answers are updated to say what voice typing does with sound. The shared voice typing and analytics text comes with the Mac and Android changes, merged before this one; this change adds the iOS statements and rewords what iOS makes untrue.
 - **Public releases have voice typing in them, on by default,** and it ships on all platforms together. 70% of the English words right is a goal on the iPhone, as on the Mac; that part is a reading of the maintainer's answer, see decision 21 in `design.md`.
-- **A device experiment is a gate.** Nothing in this change is built into the product until the experiment in `design.md` has passed on at least one real iPhone, after a dry run on the simulator, and the maintainer has approved the result.
+- **A test on a real iPhone comes before a public release.** It was planned as a gate before any product code. The maintainer decided on 2026-12-28 to build now and test all platforms together, so it is postponed, not passed.
 
 Not in this change: anything `voice-typing-core` owns (the model, the voice library and its C ABI, silence gating, post-processing of recognised text, the insertion and privacy rules shared by all platforms), voice typing inside the app's own typing pad, the word rules behind the two settings (`voice-text-normalization`), punctuation commands, other languages, the system's dictation, and the Mac, Android, Windows and Linux keyboards.
 
@@ -30,7 +30,7 @@ Not in this change: anything `voice-typing-core` owns (the model, the voice libr
 
 ### New Capabilities
 
-- `ios-voice-typing`: voice typing in the NepType iPhone and iPad keyboard: the microphone key, the voice session and hand-off to the app, permissions, recording states, how text returns and is inserted, limits, privacy and the device experiment that gates the work.
+- `ios-voice-typing`: voice typing in the NepType iPhone and iPad keyboard: the microphone key, the voice session and hand-off to the app, permissions, recording states, how text returns and is inserted, limits, privacy and the test on a real iPhone that a public release needs.
 
 ### Modified Capabilities
 

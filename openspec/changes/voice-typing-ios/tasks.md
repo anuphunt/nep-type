@@ -1,12 +1,12 @@
 # Tasks
 
-## 1. Gate: device experiment (nothing below starts before 1.5)
+## 1. Device experiment (1.3 to 1.5 postponed to the shared test of all platforms, not passed; the groups below do not wait for them)
 
 - [x] 1.1 On a throwaway branch that is never merged, build the smallest app and keyboard that do the hand-off with core's voice library and the real model: open the app from the keyboard, background microphone, the message port with start, status, stop, cancel, take and ack, the hand-off stamp, the engine call and one `insertText`; the Results screen described in `design.md`, which shows no dictated text; a "Voice typing" switch and the session lengths; plus the second app "Port check", outside the App Group, that tries to reach the port
 - [x] 1.2 Dry run on the iPhone SE (2nd generation) simulator with iOS 27.3: work through part 1 in `design.md`, fix the experiment build until all of it works, and record it as a dry run, not as a passed step. Done on 2026-12-27; two rows of the Results screen can only fill on a phone, see "Experiment results"
 - [ ] 1.3 Manual: install both apps as release builds on the maintainer's iPhone by cable from Xcode, and fill in its model and iOS version (17 or newer) under "Experiment results" in `design.md`
 - [ ] 1.4 Manual: the maintainer runs steps 1 to 14 of part 2 in `design.md` with the cable unplugged, marks each pass or fail, and writes down the extra observations
-- [ ] 1.5 Fill in "Experiment results" in `design.md`, replace only the limits that iOS alone sets (listening screen, keyboard memory, battery, start confirmation) where the maintainer approves the measured value, never core's 100 MB, 4 s and 1.5 s, and get the maintainer's approval in the pull request; if any step failed, start nothing below until the maintainer has decided, and if step 1 or 3 failed, end the experiment at once and report
+- [ ] 1.5 Fill in "Experiment results" in `design.md`, replace only the limits that iOS alone sets (listening screen, keyboard memory, battery, start confirmation) where the maintainer approves the measured value, never core's 100 MB, 4 s and 1.5 s, and get the maintainer's approval before a public release; if any step failed, voice typing stays out of the public iPhone release until the maintainer has decided, and if step 1 or 3 failed, stop the test and report at once
 
 ## 2. Build and packaging
 

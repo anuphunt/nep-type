@@ -93,7 +93,7 @@ Where iOS differs from the contract as written, it is listed under "Where iOS de
 - Speech is recognised on the device, in the app. No sound is stored or sent.
 - Typing works exactly as today for people who never use voice, with or without Full Access.
 - The keyboard never inserts text the person cannot see coming, and never loses what they dictated or typed.
-- The risky platform behavior is proved on a real iPhone before any product code is written.
+- The risky platform behavior is proved on a real iPhone before a public release, and the code that depends on it is easy to change.
 
 **Non-Goals:**
 
@@ -562,9 +562,11 @@ Voice typing is called "Beta" ("बिटा" in Nepali text) everywhere it is i
 
 Not departures, stated so nobody looks for them: the device's microphone staying open inside a voice session, and restore for the latest phrase only, are both allowed by core's rules, and so is holding text for 5 minutes behind "Insert dictation"; the runtime-library call and error `-8` do not apply to iOS; the composer `voice` and `voiceRestore` actions are not used because the app's typing pad has no voice typing; the rules about typing during a dictation and about unknown fields are for desktops; cancel follows core (inserted phrases stay; nothing is inserted after the tap); no system dictation is started in English mode, which core allows.
 
-### The device experiment (gate)
+### The device experiment (postponed)
 
-Before any task after group 1 starts, a throwaway branch builds the smallest app and keyboard that can do the hand-off with the real model, and a small second app called "Port check". The maintainer runs it on their own iPhone, after a dry run on the simulator. The branch is never merged. It has no practice page.
+**Changed on 2026-12-28.** This was a gate: no product code before it passed. The maintainer decided to build now and test every platform together (decision 22). Part 2 below is therefore run with the finished app, or with the trial apps if the maintainer prefers, before a public release. The steps and their pass conditions stay. The risk is accepted: if step 1 or 3 fails, the keyboard part of this change cannot work as built, and what is left is voice typing inside the app.
+
+In the plan before that, before any task after group 1 started, a throwaway branch builds the smallest app and keyboard that can do the hand-off with the real model, and a small second app called "Port check". The maintainer runs it on their own iPhone, after a dry run on the simulator. The branch is never merged. It has no practice page.
 
 The build has a **Results screen** that shows the phone model and iOS version, the memory of the app and of the keyboard, load time, time to the listening screen, start time, time to final text, how often the keyboard was restarted, how long iOS let the app finish after its audio stopped, and the files in the app's and the App Group's folders. It shows no dictated text.
 
@@ -602,13 +604,13 @@ Before starting:
 | 13 | Charge to at least 80%, unplug, and set Auto-Lock to Never. Note the battery percentage, start a session and use another app for a full hour without dictating. Note the percentage after 15 minutes and just before the hour is over. Then use the same app for an hour with no session and note it again. Put Auto-Lock back | With the session it fell by 2 points or less in 15 minutes and 8 or less in the hour, and the session ended and the orange dot went off by itself at 1 hour | It fell by more, the session ended early, or the dot stayed on |
 | 14 | Last, look at the file list on the Results screen | No sound and no dictated text | Any such file |
 
-Every step must pass. If step 1 or 3 fails, stop at once and report. If another step fails, note what happened and finish the others. In both cases no product task starts until the maintainer has decided whether to change a limit that only iOS has, change the design or stop. Core's limits for memory, load and final text are never replaced by what was measured here.
+Every step must pass. If step 1 or 3 fails, stop at once and report. If another step fails, note what happened and finish the others. In both cases voice typing stays out of the public iPhone release until the maintainer has decided whether to change a limit that only iOS has, change the design or stop. Core's limits for memory, load and final text are never replaced by what was measured here.
 
 Also note, with no pass or fail: what happens with Full Access off, and whether the keyboard can then still read a value the app left in the App Group; whether iOS shows a link back to the first app; whether recording could go on after the call; whether the music got into the text; memory after the session ended; how long iOS let the app finish.
 
 ### Experiment results
 
-Part 2 has not been run. Part 1 is done, except two rows of the Results screen that only a phone can fill, and it passes no step of part 2.
+**Postponed, not passed** (2026-12-28). Part 2 has not been run. Part 1 is done, except two rows of the Results screen that only a phone can fill, and it passes no step of part 2.
 
 | | |
 | --- | --- |
@@ -649,7 +651,7 @@ What the dry run found, for the design:
 
 ## Risks / Trade-offs
 
-- [App Review rejects opening the app from the keyboard (4.4.1) or the background microphone (2.5.4)] → The experiment is installed by cable, so it shows whether iOS allows both, not whether Apple's reviewers do. The first answer from Apple comes with the first TestFlight build for outside testers, after the product code is written; review notes and a demo video; several shipping apps do the same. The maintainer accepts the 4.4.1 risk for the experiment and decides again before the App Store submission. If it is not accepted then, or Apple rejects it, the fallback is voice typing only inside the app, which is a different change.
+- [App Review rejects opening the app from the keyboard (4.4.1) or the background microphone (2.5.4)] → The experiment is installed by cable, so it shows whether iOS allows both, not whether Apple's reviewers do. The first answer from Apple comes with the first TestFlight build for outside testers; review notes and a demo video; several shipping apps do the same. The maintainer accepts the 4.4.1 risk for the experiment and decides again before the App Store submission. If it is not accepted then, or Apple rejects it, the fallback is voice typing only inside the app, which is a different change.
 - [Apple closes the responder-chain `open` in a later iOS] → The keyboard already tells the person to open NepType by hand when the open fails; the session works the same once the app is in front.
 - [The device's microphone stays on between dictations] → Allowed by core's rule and accepted by the maintainer. The session ends after 1 hour without dictation (5 or 15 minutes can be chosen), on lock, after an error and at the 5-minute cap, the Live Activity and the keyboard both show it and can end it, buffers are dropped outside a dictation, and the policy says so plainly.
 - [Speaker sound or near-silence produces invented words] → Core's silence gating; the Undo pill; Cancel.
@@ -668,7 +670,7 @@ What the dry run found, for the design:
 
 ## Migration Plan
 
-1. Do the simulator dry run, then the maintainer runs the experiment on their iPhone; record results here; the maintainer approves.
+1. Do the simulator dry run, build the product, then the maintainer runs the experiment on their iPhone in the shared test of all platforms; record results here; the maintainer approves before the public release.
 2. Build with the switch off by default. The first TestFlight build has it off and no voice page in setup; testers turn it on in the app's settings. Whether that stays so is an open question. The public release has it on by default.
 3. Before the App Store submission, the maintainer decides again on the guideline 4.4.1 risk.
 4. Release together with the other platforms, with voice typing in the app and on by default, and with the updated privacy policy and App Store answers in the same version. The release notes name the iPhone model that speed and memory were measured on, or say that they were not measured on real hardware.
@@ -693,7 +695,7 @@ Passed on by the core session and recorded in core's design where shared.
 12. Restore for the latest phrase only is enough.
 13. Release order: Mac, Android, Windows, iPhone, Linux. Replaced by decision 20: all platforms together. iOS adds only its own policy statements and corrections.
 14. A voice event may show about when someone dictated, and the policy says so.
-15. Testing is on a simulator of a low-end phone (iPhone SE, 2nd generation). The experiment on a real iPhone stays the gate for product code, on at least one iPhone of any model with iOS 17 or newer.
+15. Testing is on a simulator of a low-end phone (iPhone SE, 2nd generation). The experiment on a real iPhone stays the gate for product code (replaced by decision 22), on at least one iPhone of any model with iOS 17 or newer.
 16. The maintainer runs that experiment on their own iPhone, with the build installed by cable from Xcode. Speed and memory measured there count for that model only.
 17. The model is bundled with the app, with no separate download and no screen for one. An optional download was considered and dropped.
 18. Setup has one voice page where the person can practise, which can be skipped. Its design is approved, as is the card with the switch and "Practice voice typing" in the app's settings.
@@ -704,7 +706,9 @@ Decided on 2026-12-27 or later, passed on by the session that leads the voice ty
 20. Public iPhone releases have voice typing in them, on by default, and voice typing ships on all platforms together. The maintainer's words: "yes, include voice typing in Android public releases by default too and iphone and mac too", and before that "voice typing will ship together on all platforms". This drops the earlier condition that testers confirm it before the default is on.
 21. **A reading, not the maintainer's own words:** 70% of the English words right is a goal on the iPhone, as on the Mac, and no longer holds back a public release. The question they answered named Android only; their "and iphone and mac too" is read as covering this as well. What a public iPhone release needs instead is copied from the Mac's rule, in this change's `voice-quality` delta. The Windows change edits the same requirement: whichever is archived second keeps the other's text.
 
-Decision 20 does not touch the device experiment: it stays the gate for product code. If it fails, the maintainer decides what happens to the iPhone version and whether the other platforms wait for it.
+22. Build the product now and do the real-phone test together with the other platforms. The maintainer's words, passed on by the same session on 2026-12-28, after it had told them that the feature was not built and the trial came first: "build for iphone also and we will make final builds for all platforms together and test it altogether." This replaces the gate in decision 15. It is no yes to Apple signing items, an install on their phone, TestFlight or a submission.
+
+If the real-phone test fails, the maintainer decides what happens to the iPhone version and whether the other platforms wait for it.
 
 ## Open Questions
 
