@@ -183,7 +183,9 @@ void PracticeWindow::update() {
     RECT client{}; GetClientRect(window_, &client);
     const int width = MulDiv(client.right, 96, static_cast<int>(dpi_)), height = MulDiv(client.bottom, 96, static_cast<int>(dpi_));
     const int right = 234, column = width - right - 24;
-    place(title, 24, 16, width - 110, 29); place(instruction, 24, 48, width - 48, 22);
+    // Only as wide as its words: the pill is painted beside it.
+    const int heading = MulDiv(draw::measure(font_of(title), words.title).cx, 96, static_cast<int>(dpi_)) + 6;
+    place(title, 24, 16, std::min(heading, width - 24 - 78), 29); place(instruction, 24, 48, width - 48, 22);
     place(microphone, 65, 108, 108, 108); place(caption, 34, 226, 170, 40);
     place(label, right, 88, column, 20, !success && !none && !off);
     place(sentence, right, 110, column, 44, !success && !none && !off);
