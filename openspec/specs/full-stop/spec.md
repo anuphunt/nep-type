@@ -77,6 +77,21 @@ For the English word rules, a sentence SHALL start after a purnabiram, `?`, `!`,
 - **WHEN** the text before the caret is `वि.सं. office ` and the person types `.`
 - **THEN** the text becomes `वि.सं. office।`
 
+### Requirement: Full stop on its own
+In Nepali + EN and All Nepali, a full stop that starts a new token, with no word being composed and no earlier rule writing a mark, SHALL offer `।` first and `.` second. Space SHALL write the one selected. In the requirements here, "stays as typed" means the full stop is not written as a mark at once and does not replace a space; it still offers both. Characters typed after it SHALL put the typed full stop back. Inside inline code only `.` SHALL be offered.
+
+#### Scenario: Nothing before it
+- **WHEN** the field is empty and the person types `.`, then Space
+- **THEN** `।` and `.` are offered in that order, and the text is `। `
+
+#### Scenario: Full stop picked
+- **WHEN** the person types `.` on its own, picks `.`, then Space
+- **THEN** the text is `. `
+
+#### Scenario: More typed after it
+- **WHEN** the person types `...` or `.5`, then Space
+- **THEN** the text is written as typed
+
 ### Requirement: Either mark can be chosen
 After a purnabiram or full stop right after a Nepali word, or right after an English word that the rule above would end with a purnabiram, the keyboard SHALL offer both marks, the written one first.
 
