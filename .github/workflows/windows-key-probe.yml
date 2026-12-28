@@ -9,11 +9,7 @@ permissions:
 env:
   PYTHONUTF8: '1'
 jobs:
-  keys:
-    strategy:
-      fail-fast: false
-      matrix:
-        order: [older-test-first, same-order-as-ci]
+  build:
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -42,7 +38,7 @@ jobs:
               '            voice_possible_ = engine_->has_voice_text() && voice::voice_possible(folder_);\n            std::fprintf(stderr,"TRACE activated: mode=%d english=%d voice=%d\\n",(int)mode_,(int)app_english,(int)voice_possible_); std::fflush(stderr);\n            return S_OK;\n        } catch (const std::exception& e) { std::fprintf(stderr,"TRACE activation threw: %s\\n",e.what()); std::fflush(stderr); learned_.reset(); engine_.reset(); return E_FAIL;\n        } catch (...) {')
           put('    HRESULT STDMETHODCALLTYPE Deactivate() override {\n', '    HRESULT STDMETHODCALLTYPE Deactivate() override {\n        std::fprintf(stderr,"TRACE deactivate\\n"); std::fflush(stderr);\n')
           put('        if (!active_ || !context || modifier_key(key)) return S_OK;\n        const auto value = translate(key, flags);\n        const auto found',
-              '        std::fprintf(stderr,"TRACE test key: active=%d context=%d modifier=%d\\n",(int)active_,(int)(context!=nullptr),(int)modifier_key(key)); std::fflush(stderr);\n        if (!active_ || !context || modifier_key(key)) return S_OK;\n        const auto value = translate(key, flags);\n        std::fprintf(stderr,"TRACE key: text=%d ctrl=%d shift=%d alt=%d win=%d mode=%d layout=%p\\n",(int)(value.text!=0),(int)value.control,(int)value.shift,(int)value.alt,(int)value.windows,(int)mode_,(void*)GetKeyboardLayout(0)); std::fflush(stderr);\n        const auto found')
+              '        std::fprintf(stderr,"TRACE test key: active=%d context=%d modifier=%d\\n",(int)active_,(int)(context!=nullptr),(int)modifier_key(key)); std::fflush(stderr);\n        if (!active_ || !context || modifier_key(key)) return S_OK;\n        const auto value = translate(key, flags);\n        BYTE now[256]{}; SetLastError(0); const BOOL got = GetKeyboardState(now); const DWORD error = GetLastError();\n        std::fprintf(stderr,"TRACE key: vk=%d state=%d error=%lu text=%d ctrl=%d shift=%d alt=%d win=%d mode=%d layout=%p\\n",(int)key,(int)got,error,(int)(value.text!=0),(int)value.control,(int)value.shift,(int)value.alt,(int)value.windows,(int)mode_,(void*)GetKeyboardLayout(0)); std::fflush(stderr);\n        const auto found')
           s = '#include <cstdio>\n#include <exception>\n' + s
           open(p, 'w', encoding='utf-8').write(s)
           P
@@ -53,26 +49,41 @@ jobs:
           cp engine/data/neptype.pack build/rust-windows/neptype.pack
           cmake -S platforms/windows -B build/windows -DNEPTYPE_ENGINE_BINARY_DIR="$GITHUB_WORKSPACE/build/rust-windows" -DNEPTYPE_TSF_DIAGNOSTICS=ON
           cmake --build build/windows --config Release -- -m -v:m -nologo
-      - name: Older keyboard test, three times, before anything else
-        if: matrix.order == 'older-test-first'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-key-probe
+          path: |
+            build/windows/**/*.exe
+            build/windows/**/*.dll
+            build/windows/**/*.pack
+            build/windows/**/CTestTestfile.cmake
+          retention-days: 1
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [all-1, all-2, all-3, all-4, all-5, all-6, voice-1, voice-2]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-key-probe
+          path: build/windows
+      - name: Tests
         run: |
-          code=0
-          for i in 1 2 3; do echo "== $i"; ./build/windows/Release/NepTypeNativeTsfTests.exe "$PWD/build/windows/Release/NepTypeTsf.dll" 2>&1 | head -60; [ "${PIPESTATUS[0]}" = 0 ] || code=1; done
+          only=; case '${{ matrix.what }}' in voice-*) only='-R VoiceTsf|NativeTsf';; esac
+          code=0; ctest --test-dir build/windows -C Release -V ${only:+-R} ${only#-R } > all.txt 2>&1 || code=1
+          echo "exit $code"; grep -v TRACE all.txt | grep -E 'Passed|Failed|FAIL|PASS|^[0-9]+: - |holds|switching|check at|ended| ms' || true
           exit $code
-      - name: Voice typing test, then the older one
-        if: always() && matrix.order == 'older-test-first'
-        run: |
-          code=0
-          ./build/windows/Release/NepTypeVoiceTsfTests.exe build/windows/Release/NepTypeTsf.dll build/windows/Release/voice-helper/NepTypeVoice.exe > voice.txt 2>&1 || code=1
-          head -80 voice.txt; echo ...; grep -v TRACE voice.txt | tail -40
-          ./build/windows/Release/NepTypeNativeTsfTests.exe "$PWD/build/windows/Release/NepTypeTsf.dll" 2>&1 | head -60; [ "${PIPESTATUS[0]}" = 0 ] || code=1
-          exit $code
-      - name: The older test after each group of tests that opens windows
-        if: matrix.order == 'same-order-as-ci'
-        run: |
-          code=0
-          for t in PadShortcut VoicePipe Practice VoiceTsf; do
-            echo "== $t"; ctest --test-dir build/windows -C Release -R "$t" --output-on-failure > one.txt 2>&1 || code=1; grep -v TRACE one.txt | tail -8
-            echo "-- older test"; ./build/windows/Release/NepTypeNativeTsfTests.exe "$PWD/build/windows/Release/NepTypeTsf.dll" 2>&1 | head -40; [ "${PIPESTATUS[0]}" = 0 ] || { echo "older test failed after $t"; code=1; }
-          done
-          exit $code
+      - name: Everything the keyboard tests said
+        if: always()
+        run: grep -n -A100000 'Start 25' all.txt | cut -c1-260
