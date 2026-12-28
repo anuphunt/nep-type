@@ -16,7 +16,8 @@ $keyboardRoot = Join-Path $env:ProgramFiles 'NepType Keyboard'
 $keyboardRegistry = 'HKLM:/Software/Classes/CLSID/{B6A68F96-5819-4B7F-8569-A11590D12001}/InprocServer32'
 # What 32-bit apps (such as 32-bit Word) read: the 32-bit keyboard.
 $keyboardRegistry32 = 'HKLM:/Software/Classes/WOW6432Node/CLSID/{B6A68F96-5819-4B7F-8569-A11590D12001}/InprocServer32'
-$buildHelper = Join-Path $root 'build/windows/Release/NepTypeKeyboardSetup.exe'
+# The one in this package: a setup helper installs only the exact files it was built with.
+$buildHelper = Join-Path $package.payloadDirectory 'NepTypeKeyboardSetup.exe'
 $fixture = Get-Content (Join-Path $output 'upgrade-fixture/package.json') -Raw | ConvertFrom-Json
 $fixtureInstaller = Join-Path $output "upgrade-fixture/$($fixture.filename)"
 $rollbackFixture = Get-Content (Join-Path $output 'rollback-fixture/package.json') -Raw | ConvertFrom-Json
@@ -209,6 +210,8 @@ try {
     Check (!(Test-Path $legacyKey)) 'No previous per-user pad entry'
     Check (!(Test-Path $shortcut)) 'No previous common Start shortcut'
     Check ($package.systemKeyboard -and $package.installationScope -eq 'machine') 'Package declares the system keyboard and machine scope'
+    $voiceAsked = $env:NEPTYPE_VOICE -ne '0'
+    Check ($package.voiceTyping -eq $voiceAsked -and (Test-Path (Join-Path $package.payloadDirectory 'keyboard/voice-model.bin')) -eq $voiceAsked) "The package is $(if ($voiceAsked) { 'with' } else { 'without' }) voice typing, as asked"
     Check ($fixture.testFixture -and !$package.testFixture) 'Upgrade fixture is separate from the distributable package'
     Check (((Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()) -eq $package.sha256) 'Installer SHA-256 matches manifest'
     Check ((Get-AuthenticodeSignature $installer).Status -eq 'NotSigned') 'Unsigned status recorded accurately'
@@ -454,7 +457,7 @@ try {
     } else { Check $true 'All managed keyboard folders removed without restart' }
     Check (!(Test-Path $uninstallKey) -and !(Test-Path $installed) -and !(Test-Path $shortcut)) 'Final removal clears app files, shortcut and machine entry'
     $package.tested = $true
-    $package | ConvertTo-Json | Set-Content $packagePath -Encoding utf8
+    $package | ConvertTo-Json -Depth 5 | Set-Content $packagePath -Encoding utf8
 } finally {
     $observations | ConvertTo-Json -Depth 5 -AsArray | Set-Content "$output/observations.json" -Encoding utf8
     if ($legacyCreated) { Remove-Item $legacyKey -Force -ErrorAction SilentlyContinue }
@@ -462,7 +465,7 @@ try {
     if ($hold -and !$hold.HasExited) { New-Item -ItemType File $holdStop -Force | Out-Null; if (!$hold.WaitForExit(10000)) { $hold.Kill(); $hold.WaitForExit() } }
     if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit() }
     if ($background -and !$background.HasExited) { $background.Kill(); $background.WaitForExit() }
-    $package | ConvertTo-Json | Set-Content $packagePath -Encoding utf8
+    $package | ConvertTo-Json -Depth 5 | Set-Content $packagePath -Encoding utf8
     [ordered]@{
         sourceCommit = $package.sourceCommit
         installerSha256 = $package.sha256

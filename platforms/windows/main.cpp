@@ -29,6 +29,9 @@
 #include "include/pad_updater.hpp"
 #include "include/report_link.hpp"
 #include "include/start_with_windows.hpp"
+#include "include/voice_settings.h"
+#include "include/voice_strings.h"
+#include "voice/practice_window.h"
 
 // Standalone Graphite UI. The separate TSF keyboard is installed explicitly.
 namespace {
@@ -49,8 +52,11 @@ constexpr UINT engineMessage = WM_APP + 18;
 constexpr UINT trayMessage = WM_APP + 19;
 // Sent by a second copy of the pad: show this one instead.
 constexpr UINT showMessage = WM_APP + 20;
-constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, rememberAppsID = 314, purnabiramSpaceID = 315, trayRetryTimer = 3;
+// The setup guide this pad opened by itself, on the account's first run.
+constexpr UINT firstRunMessage = WM_APP + 22; // WM_APP + 21 is the updater's and setup's quit message
+constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, rememberAppsID = 314, purnabiramSpaceID = 319, trayRetryTimer = 3;
 constexpr int reportID = 305, wrongWordID = 111;
+constexpr int voiceSwitchID = 315, practiceID = 316, voiceWordsID = 317, voiceNumbersID = 318;
 bool backgroundStart = false, trayShown = false, trayExplain = false, guidePending = false;
 int trayAttempts = 0;
 UINT taskbarCreated = 0;
@@ -107,12 +113,62 @@ std::string setting(const wchar_t* name, const std::filesystem::path& fallback) 
     DWORD n=GetEnvironmentVariableW(name,buffer,32768);
     return utf8(n>0 && n<32768 ? std::wstring(buffer,n) : fallback.wstring());
 }
-bool keyboardRegistered() {
+// The registered keyboard's DLL; empty when there is none.
+std::filesystem::path registeredKeyboard() {
     HKEY key=nullptr;
-    if(RegOpenKeyExW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\Classes\\CLSID\\{B6A68F96-5819-4B7F-8569-A11590D12001}\\InprocServer32",0,KEY_QUERY_VALUE|KEY_WOW64_64KEY,&key)!=ERROR_SUCCESS) return false;
+    if(RegOpenKeyExW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\Classes\\CLSID\\{B6A68F96-5819-4B7F-8569-A11590D12001}\\InprocServer32",0,KEY_QUERY_VALUE|KEY_WOW64_64KEY,&key)!=ERROR_SUCCESS) return {};
     wchar_t path[32768]{}; DWORD type=0,size=sizeof(path);
     const auto error=RegQueryValueExW(key,nullptr,nullptr,&type,reinterpret_cast<BYTE*>(path),&size); RegCloseKey(key);
-    return error==ERROR_SUCCESS && type==REG_SZ && size>=sizeof(wchar_t) && size<=sizeof(path) && path[std::size(path)-1]==0 && path[0] && GetFileAttributesW(path)!=INVALID_FILE_ATTRIBUTES;
+    if(error==ERROR_SUCCESS && type==REG_SZ && size>=sizeof(wchar_t) && size<=sizeof(path) && path[std::size(path)-1]==0 && path[0] && GetFileAttributesW(path)!=INVALID_FILE_ATTRIBUTES) return path;
+    return {};
+}
+bool keyboardRegistered() { return !registeredKeyboard().empty(); }
+std::unique_ptr<neptype::voice::PracticeWindow> practice;
+#ifdef NEPTYPE_PAD_SHORTCUT_TEST
+std::filesystem::path testVoiceFolder; // stands for a registered keyboard's folder
+UINT testPracticeScale{};                // the practice window as on a screen with this DPI
+#endif
+std::filesystem::path voiceFolder() {
+#ifdef NEPTYPE_PAD_SHORTCUT_TEST
+    if(!testVoiceFolder.empty()) return testVoiceFolder;
+#endif
+    return registeredKeyboard().parent_path();
+}
+// Whether anything about voice typing is shown. Never in a build without voice typing, which has no voice files.
+bool voiceOffered() {
+    const auto folder=voiceFolder();
+    if(folder.empty() || !neptype::voice::voice_possible(folder)) return false;
+    const auto own=neptype::voice::own_identity();
+    return own && neptype::voice::may_use_voice(*own);
+}
+void appendVoiceItems(HMENU menu) {
+    namespace voice=neptype::voice;
+    if(!voiceOffered()) return;
+    const bool on=!voice::switched_off();
+    AppendMenuW(menu,MF_STRING|(on?MF_CHECKED:MF_UNCHECKED),voiceSwitchID,voice::text::menu_switch);
+    if(on) {
+        AppendMenuW(menu,MF_STRING|MF_GRAYED,0,voice::text::settings_text);
+        AppendMenuW(menu,MF_STRING,practiceID,voice::text::settings_practice);
+        AppendMenuW(menu,MF_STRING|(voice::english_words()?MF_CHECKED:MF_UNCHECKED),voiceWordsID,voice::text::settings_loanwords);
+        AppendMenuW(menu,MF_STRING|(voice::digits()?MF_CHECKED:MF_UNCHECKED),voiceNumbersID,voice::text::settings_digits);
+    }
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+}
+void openPractice(HWND window, bool firstRun) {
+    if(!voiceOffered() || neptype::voice::switched_off()) return;
+    if(!practice) {
+        neptype::voice::PracticeWindow::Parts parts;
+        parts.owner=window; parts.folder=voiceFolder();
+#ifdef NEPTYPE_PAD_SHORTCUT_TEST
+        parts.dpi=testPracticeScale;
+#endif
+        parts.write=[](std::string raw,std::uint32_t flags,std::function<void(std::string)> done){
+            if(worker) worker->voice(std::move(raw),flags,std::move(done)); else done(std::move(raw));
+        };
+        parts.closed=[window]{ if(IsWindowVisible(window)){SetForegroundWindow(window);SetFocus(source);} };
+        practice=std::make_unique<neptype::voice::PracticeWindow>(std::move(parts));
+    }
+    practice->open(firstRun);
 }
 // Runs the installed helper as this user (no administrator rights needed) to
 // put NepType in the account's keyboard list. True when Windows confirms it.
@@ -179,7 +235,23 @@ void showPad(HWND window) {
     if(!worker) { startEngine(window); updateDocument(nullptr); }
     ShowWindow(window,IsIconic(window)?SW_RESTORE:SW_SHOW);
     SetForegroundWindow(window); SetFocus(source);
-    if(guidePending) { guidePending=false; PostMessageW(window,WM_COMMAND,301,0); }
+    if(guidePending) { guidePending=false; PostMessageW(window,firstRunMessage,0,0); }
+}
+// The voice items of both menus. True when it was one of them.
+bool voiceCommand(HWND window, int id) {
+    namespace voice=neptype::voice;
+    switch(id) {
+    case voiceSwitchID: voice::save_choice(voice::kSwitchValue,voice::switched_off()); return true;
+    case voiceWordsID: voice::save_choice(voice::kEnglishWordsValue,!voice::english_words()); return true;
+    case voiceNumbersID: voice::save_choice(voice::kDigitsValue,!voice::digits()); return true;
+    case practiceID: {
+        // On the first run the practice screen follows the setup guide by itself.
+        const bool guide=guidePending; showPad(window);
+        if(!guide) openPractice(window,false);
+        return true;
+    }
+    default: return false;
+    }
 }
 // The word whose suggestions are shown, ready for the form; just the form when there is none.
 std::string reportLink() {
@@ -227,6 +299,7 @@ void showTrayMenu(HWND window) {
     AppendMenuW(menu,MF_STRING,reportID,L"⚑ Report a wrong word…");
     if(neptype::updater::available()) AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    appendVoiceItems(menu);
     // The tray stands for the keyboard, so its saved mode decides the default.
     // Only All Nepali offers the choice; elsewhere the item is off and dimmed.
     const int keyboardMode=neptype::load_keyboard_mode();
@@ -300,6 +373,7 @@ bool consumeCandidateShortcut(const MSG& message) {
     return true;
 }
 void dispatchPadMessage(HWND window, MSG& message) {
+    if(practice && practice->handles(message)) return;
     if(!consumeCandidateShortcut(message) && !IsDialogMessageW(window,&message)) {
         TranslateMessage(&message); DispatchMessageW(&message);
     }
@@ -474,7 +548,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
 
         layout(window); SetFocus(source); updateDocument();
         // A background start shows the setup guide when the pad is first opened.
-        if(!local->guide_seen){ if(backgroundStart) guidePending=true; else PostMessageW(window,WM_COMMAND,301,0); }
+        if(!local->guide_seen){ if(backgroundStart) guidePending=true; else PostMessageW(window,firstRunMessage,0,0); }
         return 0;
     }
     case WM_SIZE: layout(window); return 0;
@@ -588,6 +662,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
                 AppendMenuW(menu,MF_STRING|(neptype::updater::automaticChecks()?MF_CHECKED:MF_UNCHECKED),309,L"Check for updates automatically");
             }
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+            appendVoiceItems(menu);
             AppendMenuW(menu,MF_STRING|(nepaliDigits(outputMode)?MF_CHECKED:MF_UNCHECKED)|(outputMode==neptype::kAllNepali?0:MF_GRAYED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
             const bool purnabiramSpace=neptype::load_purnabiram_space();
             AppendMenuW(menu,MF_STRING|(purnabiramSpace?MF_CHECKED:MF_UNCHECKED),purnabiramSpaceID,neptype::kPurnabiramSpaceLabel);
@@ -597,10 +672,11 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             DestroyMenu(menu);
             if(choice==nepaliDigitsID&&outputMode==neptype::kAllNepali){neptype::save_nepali_digits(!nepaliDigits(outputMode));updateDocument();}
             else if(choice==purnabiramSpaceID){neptype::save_purnabiram_space(!purnabiramSpace);updateDocument();}
-            else if(choice==reportID||choice==306||choice==309||choice==startWithWindowsID)PostMessageW(window,WM_COMMAND,choice,0);
+            else if(choice==reportID||choice==306||choice==309||choice==startWithWindowsID||(choice>=voiceSwitchID&&choice<=voiceNumbersID))PostMessageW(window,WM_COMMAND,choice,0);
         }
         if(LOWORD(wParam)==startWithWindowsID && !neptype::startup::set(!neptype::startup::enabled()))
             MessageBoxW(window,L"Start with Windows could not be changed. You can turn NepType on or off in Task Manager > Startup apps.",L"NepType",MB_OK|MB_ICONINFORMATION);
+        if(voiceCommand(window,LOWORD(wParam))) return 0;
         if(LOWORD(wParam)==openPadID) showPad(window);
         if(LOWORD(wParam)==quitID) { DestroyWindow(window); return 0; }
         if(LOWORD(wParam)==306)neptype::updater::checkNow();
@@ -617,10 +693,14 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         else if(lParam==WM_RBUTTONUP || lParam==WM_CONTEXTMENU) showTrayMenu(window);
         return 0;
     case showMessage: showPad(window); return 0;
+    case firstRunMessage:
+        SendMessageW(window,WM_COMMAND,301,0); // returns when the guide's last message is answered
+        if(IsWindow(window)) openPractice(window,true);
+        return 0;
     case neptype::updater::quitMessage: DestroyWindow(window); return 0;
     case WM_CLOSE:
         // Started at sign-in: keep running in the notification area for update checks.
-        if(backgroundStart) { saveDraft(); ShowWindow(window,SW_HIDE); return 0; }
+        if(backgroundStart) { saveDraft(); ShowWindow(window,SW_HIDE); if(practice) practice->close(); return 0; }
         DestroyWindow(window); return 0;
     case WM_TIMER:
         if(wParam==trayRetryTimer){KillTimer(window,trayRetryTimer);if(!trayShown)addTrayIcon(window);return 0;}
@@ -628,6 +708,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         copied=false; KillTimer(window,1); InvalidateRect(copyButton,nullptr,TRUE); return 0;
     case WM_DESTROY: {
         saveDraft();
+        practice.reset();
         if(trayShown) { Shell_NotifyIconW(NIM_DELETE,&trayIcon); trayShown=false; }
         if(windowAlive) windowAlive->store(false);
         worker.reset();

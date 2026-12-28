@@ -8,8 +8,13 @@
 #include "input_mode.h"
 #include "nepali_digits.h"
 #include "learned_store.h"
+#include "voice_client_state.h"
+#include "voice_settings.h"
+#include "voice_strings.h"
+#include "../voice/voice_link.h"
 #include <array>
 #include <atomic>
+#include <cstring>
 #include <functional>
 #include <map>
 #include <memory>
@@ -89,6 +94,13 @@ struct State {
     DWORD edit_sink_cookie = TF_INVALID_COOKIE;
     bool terminated = false, disabled = false, editing = false, retired = false, literal_tail = false;
     std::optional<AutomaticSpace> automatic_space; // the space a pick wrote, until the next key or a caret move
+    // A dictated phrase the engine changed: what it wrote and what was heard. The first is in the text
+    // unless `heard` is set.
+    struct VoiceChoice {
+        std::u16string written, transcript; bool heard = false;
+        const std::u16string& current() const { return heard ? transcript : written; }
+    };
+    std::optional<VoiceChoice> voice_choice;
     std::optional<StopChoice> stop; // । and . are on screen for the full stop just written
     bool text_follows = false; // more text on the line after the word being typed or joined
     // The number being typed stays 0-9: it follows letters (covid|19) or sits inside `code`.
@@ -101,7 +113,7 @@ struct State {
     void reset() {
         lookup.reset(); answered = 0;
         adapter = CandidateAdapter(next_session.fetch_add(1));
-        policy.reset(); text_follows = false; stop.reset(); automatic_space.reset(); literal_number = false;
+        policy.reset(); text_follows = false; stop.reset(); voice_choice.reset(); automatic_space.reset(); literal_number = false;
         terminated = false;
     }
 };
@@ -117,6 +129,8 @@ struct Key {
     // Ctrl+Shift+Space: English on/off. Ctrl+Shift+Alt+Space: Nepali + EN / All Nepali.
     bool english_switch() const { return control && shift && !alt && !windows && virtual_key == VK_SPACE; }
     bool nepali_switch() const { return control && shift && alt && !windows && virtual_key == VK_SPACE; }
+    // Ctrl+Shift+Alt+M: voice typing.
+    bool voice() const { return control && shift && alt && !windows && virtual_key == 'M'; }
     bool mode() const { return english_switch() || nepali_switch(); }
     int choice() const { return control && !shift && !alt && !windows && virtual_key >= '1' && virtual_key <= '9' ? static_cast<int>(virtual_key - '1') : -1; }
     bool shortcut() const { return control || alt || windows; }
@@ -210,11 +224,14 @@ public:
             load_digits();
             load_learned();
             open_notify();
+            folder_ = path.parent_path();
+            voice_possible_ = engine_->has_voice_text() && voice::voice_possible(folder_);
             return S_OK;
         } catch (...) { activation_trace("exception",E_FAIL,client); learned_.reset(); engine_.reset(); return E_FAIL; }
     }
     HRESULT STDMETHODCALLTYPE Deactivate() override {
         active_ = false; window_.hide();
+        end_voice();
         leave();
         // The worker thread ends here, before the engine it reads and before this DLL can unload.
         close_lookups();
@@ -233,11 +250,13 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnSetFocus(BOOL focused) override {
-        if (!focused) leave(); return S_OK;
+        if (!focused) { leave_voice(); leave(); }
+        return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnInitDocumentMgr(ITfDocumentMgr*) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnUninitDocumentMgr(ITfDocumentMgr*) override { leave(); return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) override {
+    HRESULT STDMETHODCALLTYPE OnUninitDocumentMgr(ITfDocumentMgr*) override { follow_voice_focus(); leave(); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnSetFocus(ITfDocumentMgr* focused, ITfDocumentMgr*) override {
+        if (!voice_context_in(focused)) leave_voice();
         leave();
         // English may have been turned on or off in another window of this app, and
         // Nepali + EN or All Nepali changed in another app: pick both up here.
@@ -245,14 +264,18 @@ public:
         if (active_) { mode_ = app_english ? kEnglish : load_mode(); load_digits(); load_learned(); }
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE OnPushContext(ITfContext*) override { leave(); return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnPopContext(ITfContext*) override { leave(); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnPushContext(ITfContext*) override { follow_voice_focus(); leave(); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnPopContext(ITfContext*) override { follow_voice_focus(); leave(); return S_OK; }
     HRESULT STDMETHODCALLTYPE OnEndEdit(ITfContext* context, TfEditCookie cookie, ITfEditRecord*) override {
         auto found = states_.find(context);
         if (found == states_.end() || found->second->editing) return S_OK;
         auto state = found->second;
         // The caret or the text may have moved away from the full stop just written.
         if (state->stop && !at_stop(*state, cookie)) { state->stop.reset(); window_.hide(); }
+        if (state->voice_choice && !state->host.follows(cookie, state->voice_choice->current())) { state->voice_choice.reset(); window_.hide(); }
+        // The caret went elsewhere, perhaps to another field that shares this context: nothing
+        // more may be inserted.
+        if (voice_.active() && voice_here(context) && !at_voice_caret(cookie)) leave_voice();
         // A click or an edit elsewhere: a space before the caret is now the user's own.
         if (state->automatic_space && !at_automatic_space(*state, cookie)) state->automatic_space.reset();
         if (state->host.active() && (!state->host.can_edit(cookie) || !allows_conversion(context, cookie))) {
@@ -276,7 +299,13 @@ public:
         // A space key after a pick is the space the pick already wrote.
         const bool automatic = found != states_.end() &&
             space_already_written(found->second->automatic_space.has_value(), key == VK_SPACE, value.shortcut());
-        *eaten = value.mode() || (mode_ != 1 && value.text) || composing || tail || stop || automatic;
+        // A dictation takes every key; most go on to the app from OnKeyDown.
+        const bool spoken = voice_keys(context, value) || (found != states_.end() && found->second->voice_choice) || (value.voice() && voice_offered());
+        // A note of voice typing goes away with the next key, also one that is not taken.
+        if (!value.repeat && window_.showing_mode() && !spoken && !value.mode()) window_.hide();
+        // The first key after a word the app refused lets go of it, a Space too; the app still gets it.
+        const bool resumes = found != states_.end() && found->second->disabled && resumes_after_failure(value.text);
+        *eaten = spoken || value.mode() || (mode_ != 1 && value.text) || composing || tail || stop || automatic || resumes;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnKeyDown(ITfContext* context, WPARAM key, LPARAM flags, BOOL* eaten) override {
@@ -284,232 +313,48 @@ public:
         if (!active_ || !context || modifier_key(key)) return S_OK;
         bool consumed = false;
         try {
+            // An app that moved on without saying so.
+            if (voice_.active() && !voice_here(context)) leave_voice();
             auto state = get(context);
             if (state->retired) return S_OK;
             auto value = translate(key, flags);
-            // After an edit the app did not accept, the rest of that word goes in as typed.
-            if (state->disabled && !resumes_after_failure(value.text)) return S_OK;
-            auto* edit = new Edit([&, state](TfEditCookie cookie) {
-                if (state->disabled) {
-                    // A new word: let go of the failed one, its text exactly as it is, then carry
-                    // on with this key. While the app keeps that word, keys pass through.
-                    if (!state->host.recover(cookie)) return S_OK;
-                    state->disabled = false; state->reset(); window_.hide();
-                }
-                if (state->terminated) { state->reset(); window_.hide(); }
-                if (!allows_conversion(context, cookie)) {
-                    state->host.finish(cookie); state->reset(); window_.hide(); return S_OK;
-                }
-                if (state->host.active() && !state->host.can_edit(cookie)) {
-                    // Selection/cursor/undo changed outside this composition.
-                    // Preserve the text in place; never follow a moved range.
-                    if (!state->host.finish(cookie)) { state->disabled = true; return E_FAIL; }
-                    state->reset(); window_.hide();
-                }
-                if (state->stop && !at_stop(*state, cookie)) { state->stop.reset(); window_.hide(); }
-                if (state->stop) {
-                    // Any key but the ones that choose closes । and . and does what it always does.
-                    const auto stop = *state->stop;
-                    state->stop.reset(); window_.hide();
-                    const bool other = !value.shortcut() && (key == VK_UP || key == VK_DOWN);
-                    if (other || (value.choice() >= 0 && value.choice() < static_cast<int>(stop.marks.size()))) {
-                        auto next = stop;
-                        next.written = other ? 1 - stop.written : static_cast<std::size_t>(value.choice());
-                        consumed = true;
-                        if (next.written == stop.written || write_stop(*state, cookie, stop.mark(), next.mark())) show_stop(*state, cookie, next, other);
-                        return S_OK;
-                    }
-                    if (!value.shortcut() && key == VK_ESCAPE) { consumed = true; return S_OK; }
-                    // More than one full stop is an ellipsis. Put back what was typed.
-                    if (value.text == u'.' && stop.mark() != u".") write_stop(*state, cookie, stop.mark(), stop.typed());
-                    if (state->disabled) return E_FAIL;
-                }
-                auto& composition = state->adapter.composition();
-                const bool composing = !composition.original().empty();
-                if (value.mode()) {
-                    if (!state->host.finish(cookie)) { state->disabled = true; return E_FAIL; }
-                    state->reset(); window_.hide();
-                    if (!value.repeat) {
-                        const int saved = load_mode();
-                        mode_ = value.nepali_switch() ? swap_nepali(mode_, static_cast<unsigned long>(saved))
-                                                      : toggle_english(mode_, static_cast<unsigned long>(saved));
-                        if (saves_mode(mode_) && value.nepali_switch()) save_mode(mode_);
-                        remember_english(mode_ == kEnglish);
-                        load_digits();
-                        window_.show_mode(context, cookie, mode_);
-                    }
-                    state->literal_tail = false;
-                    consumed = true; return S_OK;
-                }
-                // The mode note goes away with the next key.
-                if (window_.showing_mode()) window_.hide();
-                if (mode_ == 1) return S_OK;
-                if (state->literal_tail) {
-                    if (key == VK_SPACE || key == VK_RETURN || key == VK_TAB || value.shortcut() || !value.text)
-                        state->literal_tail = false;
+            const bool begin_asked = value.voice() && voice_offered();
+            // held: characters typed during a dictation are to go in now. held_back: this key does
+            // nothing more. choose: it acts on the two forms of a dictated phrase.
+            bool begin = begin_asked, choose = false, held = false, held_back = false;
+            if (begin_asked || state->voice_choice || voice_keys(context, value)) {
+                voice::HeldKey typed;
+                const auto press = voice_press(value, flags, begin_asked, typed);
+                const auto did = voice_.key(press, value.repeat, state->voice_choice.has_value(), std::move(typed), voice_now());
+                held = did.enter_held || (voice_.release_due() && voice_here(context));
+                choose = did.choose; begin = did.start;
+                held_back = did.consumed && !did.start && !did.choose;
+                send_voice(); wake_voice();
+                if (held_back) consumed = true;
+                if (held_back && !held) {
+                    // Esc closes the choice, and nothing else happens to the text.
+                    if (press == voice::Press::escape && state->voice_choice) { state->voice_choice.reset(); window_.hide(); }
+                    show_held();
+                    *eaten = TRUE; if (key < eaten_.size()) eaten_[key] = true;
                     return S_OK;
                 }
-                Intent intent;
-                bool forward = false;
-                const bool letter = (value.text >= u'a' && value.text <= u'z') || (value.text >= u'A' && value.text <= u'Z');
-                const auto tail = composition.tail();
-                const auto roman = composition.original();
-                if (composing && state->lookup) {
-                    // A key that acts on the suggestions first gets them for every letter typed.
-                    // Letters and Backspace only change the word, and Esc keeps it as typed.
-                    const bool plain = !value.shortcut();
-                    if (plain && key == VK_ESCAPE) {
-                        const auto asked = state->lookup->asked;
-                        state->lookup.reset(); state->policy.accept_roman(asked);
-                    } else if (value.choice() >= 0 || (value.text && tail > 0 && !letter) ||
-                               (plain && (key == VK_NEXT || key == VK_PRIOR || key == VK_UP || key == VK_DOWN ||
-                                          key == VK_SPACE || key == VK_RETURN || key == VK_TAB))) {
-                        finish_lookup(*state);
-                    }
-                }
-                std::optional<std::u16string> joined;
-                // Space is not added again when a corrected word already has text after it.
-                bool spaced = false, picked = false;
-                bool ends_pick = false; // a full stop follows the picked word
-                // For learning: the choice written, the one Space writes by default, and
-                // whether this is a word from the text taken up again, which teaches nothing.
-                std::optional<std::size_t> written;
-                const auto usual = state->policy.usual();
-                const bool continued = tail > 0 || state->policy.correcting();
-                const auto choose = [&](std::size_t index, bool space, bool passes) {
-                    written = index;
-                    joined = state->policy.joins(index);
-                    const bool add = space && !((tail > 0 || joined) && state->text_follows);
-                    spaced = add;
-                    return state->policy.choose(index, add, passes);
-                };
-                // The space a pick wrote is here until this key; a mark takes its place.
-                const bool automatic = state->automatic_space && at_automatic_space(*state, cookie);
-                state->automatic_space.reset();
-                if (automatic && !value.shortcut() && value.text != u'.') {
-                    if (const auto mark = mark_after_space(automatic, value.text)) {
-                        if (write_stop(*state, cookie, u" ", *mark)) { consumed = true; return S_OK; }
-                        if (state->disabled) { consumed = true; return E_FAIL; }
-                    }
-                }
-                if (!composing && value.text == u'.') {
-                    if (const auto stop = full_stop(*state, cookie)) {
-                        if (write_stop(*state, cookie, stop->space, stop->mark())) {
-                            consumed = true; show_stop(*state, cookie, *stop); return S_OK;
-                        }
-                        if (state->disabled) { consumed = true; return E_FAIL; }
-                    }
-                    // The space a pick wrote becomes the full stop typed after it.
-                    if (automatic && write_stop(*state, cookie, u" ", u".")) { consumed = true; return S_OK; }
-                    if (state->disabled) { consumed = true; return E_FAIL; }
-                }
-                if (composing && value.choice() >= 0) {
-                    const auto total = state->adapter.candidates().size();
-                    const auto index = window_.choice_for_row(total, static_cast<std::size_t>(value.choice()));
-                    if (index >= total) { consumed = true; return S_OK; }
-                    // Mid-line the space after the word is already there.
-                    intent = choose(index, pick_writes_space(state->text_follows), false); picked = true;
-                    if (intent.kind == Kind::Block) return S_OK;
-                } else if (composing && !value.shortcut() && (key == VK_NEXT || key == VK_PRIOR)) {
-                    window_.expand(key == VK_NEXT);
-                    window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_, false, true);
-                    consumed = true; return S_OK;
-                } else if (composing && !value.shortcut() && (key == VK_UP || key == VK_DOWN)) {
-                    state->policy.cycle(key == VK_UP ? -1 : 1);
-                    window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_, false, true);
-                    consumed = true; return S_OK;
-                } else if (composing && !value.shortcut() && key == VK_ESCAPE) {
-                    intent = state->policy.commit(false, false, true); written = 0;
-                } else if (composing && !value.shortcut() && key == VK_BACK && roman.size() > tail) {
-                    state->policy.before_key(0);
-                    intent = composition.backspace();
-                } else if (composing && !value.shortcut() && key == VK_SPACE) {
-                    intent = choose(state->policy.selected(), true, false);
-                } else if (composing && !value.shortcut() && (key == VK_RETURN || key == VK_TAB)) {
-                    intent = choose(state->policy.selected(), false, true); forward = true;
-                } else if (!composing && space_already_written(automatic, key == VK_SPACE, value.shortcut())) {
-                    // The pick already wrote this space.
-                    consumed = true; return S_OK;
-                } else if (value.text && tail > 0 && !letter) {
-                    // Punctuation inside a corrected word finishes it, then goes in after it.
-                    intent = choose(state->policy.selected(), false, true); forward = true;
-                } else if (composing && !value.shortcut() && finishes_pick(value.text) && state->policy.picked()) {
-                    // Punctuation after a picked word finishes it, then goes in after it.
-                    ends_pick = value.text == u'.';
-                    forward = !ends_pick;
-                    intent = choose(state->policy.selected(), false, forward);
-                } else if (letter && !composing) {
-                    const auto word = touched(*state, cookie);
-                    if (word && !word->editable) return S_OK; // the letter goes into an email, a link or code as typed
-                    if (word && !word->before.empty() && word->roman.size() < 128 && state->host.begin(cookie, word->before, word->after))
-                        intent = state->policy.correct(*word, value.text);
-                    else {
-                        if (word && word->before.empty()) state->policy.join(*word);
-                        intent = composition.character(value.text);
-                    }
-                } else if (value.text && composition.original().size() < 128) {
-                    if (!composing && value.text >= u'0' && value.text <= u'9') state->literal_number = literal_number(*state, cookie);
-                    state->policy.before_key(value.text);
-                    intent = composition.character(value.text);
-                } else if (composing) {
-                    // Navigation, shortcuts, dead keys and long tokens retain
-                    // exactly what was typed before letting Windows handle it.
-                    if (!state->host.finish(cookie)) state->disabled = true;
-                    if (value.text && composition.original().size() >= 128) state->literal_tail = true;
-                    state->reset(); window_.hide(); return S_OK;
-                } else return S_OK;
-                if (state->retired || !active_) return S_OK;
-                bool applied = false;
-                if (joined) {
-                    // Take the following word into the composition, then replace both.
-                    if (!state->host.finish(cookie)) { state->disabled = true; window_.hide(); consumed = true; return E_FAIL; }
-                    if (!state->host.begin(cookie, roman, *joined)) { state->reset(); window_.hide(); consumed = !forward; return S_OK; }
-                }
-                const auto chosen = intent.text;
-                try { applied = state->host.apply(cookie, intent); }
-                catch (...) {
-                    consumed = state->host.mutation_attempted(); state->disabled = true;
-                    window_.hide(); return E_FAIL;
-                }
-                state->adapter.composition().acknowledge(intent.generation, applied);
-                if (!applied) {
-                    consumed = state->host.mutation_attempted();
-                    state->disabled = true; state->host.finish(cookie); window_.hide(); return E_FAIL;
-                }
-                consumed = !forward;
-                if (intent.kind == Kind::Commit && !joined) {
-                    remember(roman, chosen);
-                    if (written && !continued) learn(roman, chosen, *written != usual);
-                }
-                if (intent.kind == Kind::Commit || state->adapter.composition().original().empty()) {
-                    state->host.finish(cookie); state->reset(); window_.hide();
-                    if (ends_pick) {
-                        const auto stop = stop_after_pick(*state, cookie, chosen);
-                        if (write_stop(*state, cookie, u"", stop ? stop->mark() : u".")) {
-                            if (stop) show_stop(*state, cookie, *stop);
-                        } else if (state->disabled) return E_FAIL;
-                        else consumed = false; // the app types the full stop itself
-                        return S_OK;
-                    }
-                    // The next mark takes the place of the space this pick wrote.
-                    if (spaced && picked && !joined && !forward) {
-                        AutomaticSpace written;
-                        if (state->host.around(cookie, written.before, written.after) && written.at(written.before, written.after))
-                            state->automatic_space = std::move(written);
-                    }
-                } else {
-                    // A new word reads the setting again, so a change in the tray or pad applies at once.
-                    if (!composing) load_digits();
-                    // The letter is in the text. Its suggestions follow, off this thread.
-                    start_lookup(*state, cookie);
-                }
-                return S_OK;
+            }
+            // After an edit the app did not accept, the rest of that word goes in as typed.
+            if (state->disabled && !resumes_after_failure(value.text)) return S_OK;
+            auto* edit = new Edit([&, state](TfEditCookie cookie) -> HRESULT {
+                // What was typed during a dictation goes in before this key does anything.
+                const auto refused = held ? release_held(state, cookie) : std::u16string();
+                if (choose) choose_transcript(*state, cookie, value, consumed);
+                const auto done = choose || held_back ? S_OK : type_key(state, cookie, value, begin, consumed);
+                if (!refused.empty()) show_note(voice::text::not_entered + wide(refused));
+                return done;
             });
             HRESULT result = E_FAIL;
             state->editing = true;
             const auto request = context->RequestEditSession(client_, edit, TF_ES_SYNC | TF_ES_READWRITE, &result);
             const bool called = edit->called(); edit->close(); edit->Release();
             state->editing = false;
+            if (begin && !consumed) voice_.passed_on();
             // Denied/unrun synchronous requests pass through; no replay, no
             // deferred typing and no later callback can write using stack data.
             if (!called || FAILED(request)) {
@@ -535,6 +380,236 @@ public:
         if (!eaten) return E_POINTER; *eaten = FALSE; return S_OK;
     }
 private:
+    // What a key does, inside an edit the app granted. `voice`: it is the shortcut that starts a
+    // dictation. `consumed`: the app does not get the key.
+    HRESULT type_key(const std::shared_ptr<State>& state, TfEditCookie cookie, const Key& value, bool voice, bool& consumed) {
+        ITfContext* const context = state->context.get();
+        const auto key = value.virtual_key;
+        if (state->disabled) {
+            // A new word: let go of the failed one, its text exactly as it is, then carry
+            // on with this key. While the app keeps that word, keys pass through.
+            if (!state->host.recover(cookie)) return S_OK;
+            state->disabled = false; state->reset(); window_.hide();
+        }
+        if (state->voice_choice) { state->voice_choice.reset(); window_.hide(); }
+        if (state->terminated) { state->reset(); window_.hide(); }
+        if (!allows_conversion(context, cookie)) {
+            state->host.finish(cookie); state->reset(); window_.hide(); return S_OK;
+        }
+        if (state->host.active() && !state->host.can_edit(cookie)) {
+            // Selection/cursor/undo changed outside this composition.
+            // Preserve the text in place; never follow a moved range.
+            if (!state->host.finish(cookie)) { state->disabled = true; return E_FAIL; }
+            state->reset(); window_.hide();
+        }
+        if (state->stop && !at_stop(*state, cookie)) { state->stop.reset(); window_.hide(); }
+        if (state->stop) {
+            // Any key but the ones that choose closes । and . and does what it always does.
+            const auto stop = *state->stop;
+            state->stop.reset(); window_.hide();
+            const bool other = !value.shortcut() && (key == VK_UP || key == VK_DOWN);
+            if (other || (value.choice() >= 0 && value.choice() < static_cast<int>(stop.marks.size()))) {
+                auto next = stop;
+                next.written = other ? 1 - stop.written : static_cast<std::size_t>(value.choice());
+                consumed = true;
+                if (next.written == stop.written || write_stop(*state, cookie, stop.mark(), next.mark())) show_stop(*state, cookie, next, other);
+                return S_OK;
+            }
+            if (!value.shortcut() && key == VK_ESCAPE) { consumed = true; return S_OK; }
+            // More than one full stop is an ellipsis. Put back what was typed.
+            if (value.text == u'.' && stop.mark() != u".") write_stop(*state, cookie, stop.mark(), stop.typed());
+            if (state->disabled) return E_FAIL;
+        }
+        auto& composition = state->adapter.composition();
+        const bool composing = !composition.original().empty();
+        if (voice) {
+            // An open word stays as it was typed.
+            if (!state->host.finish(cookie)) { state->disabled = true; return E_FAIL; }
+            state->reset(); window_.hide();
+            state->literal_tail = false;
+            consumed = true;
+            start_voice(state, cookie);
+            return S_OK;
+        }
+        if (value.mode()) {
+            if (!state->host.finish(cookie)) { state->disabled = true; return E_FAIL; }
+            state->reset(); window_.hide();
+            if (!value.repeat) {
+                const int saved = load_mode();
+                mode_ = value.nepali_switch() ? swap_nepali(mode_, static_cast<unsigned long>(saved))
+                                              : toggle_english(mode_, static_cast<unsigned long>(saved));
+                if (saves_mode(mode_) && value.nepali_switch()) save_mode(mode_);
+                remember_english(mode_ == kEnglish);
+                load_digits();
+                window_.show_mode(context, cookie, mode_);
+            }
+            state->literal_tail = false;
+            consumed = true; return S_OK;
+        }
+        // The mode note goes away with the next key.
+        if (window_.showing_mode()) window_.hide();
+        if (mode_ == 1) return S_OK;
+        if (state->literal_tail) {
+            if (key == VK_SPACE || key == VK_RETURN || key == VK_TAB || value.shortcut() || !value.text)
+                state->literal_tail = false;
+            return S_OK;
+        }
+        Intent intent;
+        bool forward = false;
+        const bool letter = (value.text >= u'a' && value.text <= u'z') || (value.text >= u'A' && value.text <= u'Z');
+        const auto tail = composition.tail();
+        const auto roman = composition.original();
+        if (composing && state->lookup) {
+            // A key that acts on the suggestions first gets them for every letter typed.
+            // Letters and Backspace only change the word, and Esc keeps it as typed.
+            const bool plain = !value.shortcut();
+            if (plain && key == VK_ESCAPE) {
+                const auto asked = state->lookup->asked;
+                state->lookup.reset(); state->policy.accept_roman(asked);
+            } else if (value.choice() >= 0 || (value.text && tail > 0 && !letter) ||
+                       (plain && (key == VK_NEXT || key == VK_PRIOR || key == VK_UP || key == VK_DOWN ||
+                                  key == VK_SPACE || key == VK_RETURN || key == VK_TAB))) {
+                finish_lookup(*state);
+            }
+        }
+        std::optional<std::u16string> joined;
+        // Space is not added again when a corrected word already has text after it.
+        bool spaced = false, picked = false;
+        bool ends_pick = false; // a full stop follows the picked word
+        // For learning: the choice written, the one Space writes by default, and
+        // whether this is a word from the text taken up again, which teaches nothing.
+        std::optional<std::size_t> written;
+        const auto usual = state->policy.usual();
+        const bool continued = tail > 0 || state->policy.correcting();
+        const auto choose = [&](std::size_t index, bool space, bool passes) {
+            written = index;
+            joined = state->policy.joins(index);
+            const bool add = space && !((tail > 0 || joined) && state->text_follows);
+            spaced = add;
+            return state->policy.choose(index, add, passes);
+        };
+        // The space a pick wrote is here until this key; a mark takes its place.
+        const bool automatic = state->automatic_space && at_automatic_space(*state, cookie);
+        state->automatic_space.reset();
+        if (automatic && !value.shortcut() && value.text != u'.') {
+            if (const auto mark = mark_after_space(automatic, value.text)) {
+                if (write_stop(*state, cookie, u" ", *mark)) { consumed = true; return S_OK; }
+                if (state->disabled) { consumed = true; return E_FAIL; }
+            }
+        }
+        if (!composing && value.text == u'.') {
+            if (const auto stop = full_stop(*state, cookie)) {
+                if (write_stop(*state, cookie, stop->space, stop->mark())) {
+                    consumed = true; show_stop(*state, cookie, *stop); return S_OK;
+                }
+                if (state->disabled) { consumed = true; return E_FAIL; }
+            }
+            // The space a pick wrote becomes the full stop typed after it.
+            if (automatic && write_stop(*state, cookie, u" ", u".")) { consumed = true; return S_OK; }
+            if (state->disabled) { consumed = true; return E_FAIL; }
+        }
+        if (composing && value.choice() >= 0) {
+            const auto total = state->adapter.candidates().size();
+            const auto index = window_.choice_for_row(total, static_cast<std::size_t>(value.choice()));
+            if (index >= total) { consumed = true; return S_OK; }
+            // Mid-line the space after the word is already there.
+            intent = choose(index, pick_writes_space(state->text_follows), false); picked = true;
+            if (intent.kind == Kind::Block) return S_OK;
+        } else if (composing && !value.shortcut() && (key == VK_NEXT || key == VK_PRIOR)) {
+            window_.expand(key == VK_NEXT);
+            window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_, false, true);
+            consumed = true; return S_OK;
+        } else if (composing && !value.shortcut() && (key == VK_UP || key == VK_DOWN)) {
+            state->policy.cycle(key == VK_UP ? -1 : 1);
+            window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_, false, true);
+            consumed = true; return S_OK;
+        } else if (composing && !value.shortcut() && key == VK_ESCAPE) {
+            intent = state->policy.commit(false, false, true); written = 0;
+        } else if (composing && !value.shortcut() && key == VK_BACK && roman.size() > tail) {
+            state->policy.before_key(0);
+            intent = composition.backspace();
+        } else if (composing && !value.shortcut() && key == VK_SPACE) {
+            intent = choose(state->policy.selected(), true, false);
+        } else if (composing && !value.shortcut() && (key == VK_RETURN || key == VK_TAB)) {
+            intent = choose(state->policy.selected(), false, true); forward = true;
+        } else if (!composing && space_already_written(automatic, key == VK_SPACE, value.shortcut())) {
+            // The pick already wrote this space.
+            consumed = true; return S_OK;
+        } else if (value.text && tail > 0 && !letter) {
+            // Punctuation inside a corrected word finishes it, then goes in after it.
+            intent = choose(state->policy.selected(), false, true); forward = true;
+        } else if (composing && !value.shortcut() && finishes_pick(value.text) && state->policy.picked()) {
+            // Punctuation after a picked word finishes it, then goes in after it.
+            ends_pick = value.text == u'.';
+            forward = !ends_pick;
+            intent = choose(state->policy.selected(), false, forward);
+        } else if (letter && !composing) {
+            const auto word = touched(*state, cookie);
+            if (word && !word->editable) return S_OK; // the letter goes into an email, a link or code as typed
+            if (word && !word->before.empty() && word->roman.size() < 128 && state->host.begin(cookie, word->before, word->after))
+                intent = state->policy.correct(*word, value.text);
+            else {
+                if (word && word->before.empty()) state->policy.join(*word);
+                intent = composition.character(value.text);
+            }
+        } else if (value.text && composition.original().size() < 128) {
+            if (!composing && value.text >= u'0' && value.text <= u'9') state->literal_number = literal_number(*state, cookie);
+            state->policy.before_key(value.text);
+            intent = composition.character(value.text);
+        } else if (composing) {
+            // Navigation, shortcuts, dead keys and long tokens retain
+            // exactly what was typed before letting Windows handle it.
+            if (!state->host.finish(cookie)) state->disabled = true;
+            if (value.text && composition.original().size() >= 128) state->literal_tail = true;
+            state->reset(); window_.hide(); return S_OK;
+        } else return S_OK;
+        if (state->retired || !active_) return S_OK;
+        bool applied = false;
+        if (joined) {
+            // Take the following word into the composition, then replace both.
+            if (!state->host.finish(cookie)) { state->disabled = true; window_.hide(); consumed = true; return E_FAIL; }
+            if (!state->host.begin(cookie, roman, *joined)) { state->reset(); window_.hide(); consumed = !forward; return S_OK; }
+        }
+        const auto chosen = intent.text;
+        try { applied = state->host.apply(cookie, intent); }
+        catch (...) {
+            consumed = state->host.mutation_attempted(); state->disabled = true;
+            window_.hide(); return E_FAIL;
+        }
+        state->adapter.composition().acknowledge(intent.generation, applied);
+        if (!applied) {
+            consumed = state->host.mutation_attempted();
+            state->disabled = true; state->host.finish(cookie); window_.hide(); return E_FAIL;
+        }
+        consumed = !forward;
+        if (intent.kind == Kind::Commit && !joined) {
+            remember(roman, chosen);
+            if (written && !continued) learn(roman, chosen, *written != usual);
+        }
+        if (intent.kind == Kind::Commit || state->adapter.composition().original().empty()) {
+            state->host.finish(cookie); state->reset(); window_.hide();
+            if (ends_pick) {
+                const auto stop = stop_after_pick(*state, cookie, chosen);
+                if (write_stop(*state, cookie, u"", stop ? stop->mark() : u".")) {
+                    if (stop) show_stop(*state, cookie, *stop);
+                } else if (state->disabled) return E_FAIL;
+                else consumed = false; // the app types the full stop itself
+                return S_OK;
+            }
+            // The next mark takes the place of the space this pick wrote.
+            if (spaced && picked && !joined && !forward) {
+                AutomaticSpace written;
+                if (state->host.around(cookie, written.before, written.after) && written.at(written.before, written.after))
+                    state->automatic_space = std::move(written);
+            }
+        } else {
+            // A new word reads the setting again, so a change in the tray or pad applies at once.
+            if (!composing) load_digits();
+            // The letter is in the text. Its suggestions follow, off this thread.
+            start_lookup(*state, cookie);
+        }
+        return S_OK;
+    }
     // Nepali + EN or All Nepali, kept per Windows user. Only this one number is stored.
     static constexpr const wchar_t* kModeKey = L"Software\\NepType\\Keyboard";
     // How far back to look for the start of the line before a number (UTF-16 units).
@@ -555,6 +630,326 @@ private:
     static void save_mode(int mode) {
         const DWORD value = static_cast<DWORD>(mode);
         RegSetKeyValueW(HKEY_CURRENT_USER, kModeKey, L"NepaliMode", REG_DWORD, &value, sizeof(value));
+    }
+    // ---- Voice typing. The rules are in voice_client_state.h; this carries them out. ----
+    static constexpr UINT kVoiceReady = WM_APP + 0x4f;
+    static constexpr UINT_PTR kVoiceTimer = 0x56;
+    static std::int64_t voice_now() { return static_cast<std::int64_t>(GetTickCount64()); }
+    static std::wstring wide(const std::u16string& text) { return std::wstring(text.begin(), text.end()); }
+    // Off, or not in this package: the shortcut is the app's.
+    bool voice_offered() const { return voice_possible_ && !voice::switched_off(); }
+    bool voice_here(ITfContext* context) const { return voice_state_ && voice_state_->context.get() == context; }
+    bool voice_keys(ITfContext* context, const Key& value) const {
+        return (voice_here(context) && (voice_.active() || voice_.holding())) || (value.repeat && voice_.swallowing());
+    }
+    void show_note(const std::wstring& text) { held_shown_ = false; window_.show_note(text, voice_rect_ ? &*voice_rect_ : nullptr); }
+    // The characters typed meanwhile, until they go in. Typing them closed the two forms of a phrase.
+    void show_held() {
+        if (!voice_.holding()) { if (held_shown_) window_.hide(); held_shown_ = false; return; }
+        if (voice_state_) voice_state_->voice_choice.reset();
+        std::wstring text = voice::text::waiting;
+        for (const auto& entry : voice_.held()) text += wide(entry.text);
+        window_.show_note(text, voice_rect_ ? &*voice_rect_ : nullptr, true);
+        held_shown_ = true;
+    }
+    // Closing can wait for Windows to start the helper, so a key never waits for it.
+    void drop_link() {
+        if (voice_link_) { voice_link_->close(); old_links_.push_back(std::move(voice_link_)); }
+    }
+    void sweep_links() { old_links_.erase(std::remove_if(old_links_.begin(), old_links_.end(), [](auto& link) { return link->over(); }), old_links_.end()); }
+    void wake_voice() { if (notify_) PostMessageW(notify_, kVoiceReady, 0, 0); }
+    void send_voice() { auto messages = voice_.take_messages(); if (voice_link_) voice_link_->send(std::move(messages)); }
+
+    // The characters of a key as it is pressed, also with AltGr and after a dead key. `take`: this
+    // is the key itself and not a question about it, so a dead key counts for the next one.
+    static std::pair<bool, std::u16string> typed_text(const Key& value, LPARAM flags, bool take) {
+        if (value.windows || value.control != value.alt) return {false, {}};
+        BYTE state[256]{}; wchar_t out[8]{};
+        if (!GetKeyboardState(state)) return {false, {}};
+        const int n = ToUnicodeEx(static_cast<UINT>(value.virtual_key), static_cast<UINT>((flags >> 16) & 0xff), state, out, 8, take ? 0 : 4, GetKeyboardLayout(0));
+        if (n < 0) return {true, {}};
+        std::u16string text(out, out + n);
+        for (const auto ch : text) if (ch < 0x20 || ch == 0x7f) return {false, {}};
+        return {n > 0, std::move(text)};
+    }
+    voice::Press voice_press(const Key& value, LPARAM flags, bool shortcut, voice::HeldKey& held) const {
+        using voice::Press;
+        const auto key = value.virtual_key;
+        if (shortcut) return Press::shortcut;
+        if (value.mode()) return Press::other;
+        if (value.choice() == 0 || value.choice() == 1) return Press::choice;
+        if (!value.shortcut()) switch (key) {
+            case VK_ESCAPE: return Press::escape;
+            case VK_RETURN: return Press::enter;
+            case VK_BACK: return Press::backspace;
+            case VK_UP: case VK_DOWN: return Press::choice;
+            default: break;
+        }
+        const auto stage = voice_.stage();
+        const bool holds = stage == voice::ClientState::Stage::listening || stage == voice::ClientState::Stage::finishing;
+        auto [character, text] = typed_text(value, flags, holds);
+        if (!character) return Press::other;
+        held.key = static_cast<unsigned>(key);
+        held.direct = value.shortcut() || (key == VK_SPACE ? text != u" " : text.size() != 1 || text[0] < 33 || text[0] > 126);
+        held.text = std::move(text);
+        return Press::character;
+    }
+
+    ComPtr<ITfRange> selection_range(ITfContext* context, TfEditCookie cookie) const {
+        ComPtr<ITfRange> range; TF_SELECTION selected{}; ULONG count = 0;
+        if (SUCCEEDED(context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selected, &count)) && count == 1 && selected.range) {
+            selected.range->Clone(range.put());
+            selected.range->Release();
+        }
+        return range;
+    }
+    bool at_voice_caret(TfEditCookie cookie) const {
+        if (!voice_state_ || !voice_caret_) return false;
+        const auto now = selection_range(voice_state_->context.get(), cookie);
+        LONG first = 1, last = 1;
+        return now && SUCCEEDED(now->CompareStart(cookie, voice_caret_.get(), TF_ANCHOR_START, &first)) && !first &&
+            SUCCEEDED(now->CompareEnd(cookie, voice_caret_.get(), TF_ANCHOR_END, &last)) && !last;
+    }
+    static bool voice_top(ITfDocumentMgr* document, ITfContext* wanted) {
+        ComPtr<ITfContext> top;
+        return document && SUCCEEDED(document->GetTop(top.put())) && top.get() == wanted;
+    }
+    bool voice_context_in(ITfDocumentMgr* document) const { return voice_state_ && voice_top(document, voice_state_->context.get()); }
+    bool voice_focused() const {
+        ComPtr<ITfDocumentMgr> focused;
+        return thread_ && thread_->GetFocus(focused.put()) == S_OK && voice_context_in(focused.get());
+    }
+    void follow_voice_focus() { if (voice_.active() && !voice_focused()) leave_voice(); }
+    // The microphone goes off, and what is still to come is shown by the helper.
+    void leave_voice() { if (!voice_.active()) return; voice_.leave(true); send_voice(); wake_voice(); }
+
+    // An app that is not aware of the screen's scale reports other pixels than the helper sees.
+    voice::Rect physical(ITfContext* context, const std::optional<RECT>& area) const {
+        if (!area) return {};
+        HWND window = nullptr; ComPtr<ITfContextView> view;
+        if (SUCCEEDED(context->GetActiveView(view.put())) && view) view->GetWnd(&window);
+        if (!window) window = GetForegroundWindow();
+        POINT a{area->left, area->top}, b{area->right, area->bottom};
+        if (window) { LogicalToPhysicalPointForPerMonitorDPI(window, &a); LogicalToPhysicalPointForPerMonitorDPI(window, &b); }
+        return {a.x, a.y, b.x, b.y};
+    }
+
+    void start_voice(const std::shared_ptr<State>& state, TfEditCookie cookie) {
+        ITfContext* const context = state->context.get();
+        voice_rect_ = CandidateWindow::caret_of(context, cookie);
+        if (mode_ == kEnglish) { show_note(voice::text::english_mode); return; }
+        const auto own = voice::own_identity();
+        if (!own || !voice::may_use_voice(*own)) { show_note(voice::text::not_in_this_app); return; }
+        GUID id{}; voice::Token token{};
+        voice_caret_ = selection_range(context, cookie);
+        if (!notify_ || !voice_caret_ || FAILED(CoCreateGuid(&id))) { show_note(voice::text::not_available); return; }
+        static_assert(sizeof(id) == sizeof(token), "A token is a GUID");
+        std::memcpy(token.data(), &id, sizeof(id));
+        // Nothing of an earlier dictation may still be written into this one.
+        if (voice_phrase_) end_insertion(false);
+        drop_link();
+        voice_state_ = state;
+        voice_.begin(token, physical(context, voice_rect_), mode_, voice_now());
+        voice_link_ = std::make_unique<voice::VoiceLink>(notify_, kVoiceReady, folder_);
+        send_voice();
+        SetTimer(notify_, kVoiceTimer, 250, nullptr);
+    }
+
+    // What the helper said, and everything that is due.
+    void voice_ready() {
+        if (!active_) return;
+        if (voice_link_) for (const auto& report : voice_link_->take()) switch (report.event) {
+            case voice::VoiceLink::Event::message: voice_.received(report.message, report.arrived); break;
+            case voice::VoiceLink::Event::closed: voice_.disconnected(voice::Note::stopped); break;
+            case voice::VoiceLink::Event::unavailable: voice_.disconnected(voice::Note::unavailable); break;
+            case voice::VoiceLink::Event::restart: voice_.disconnected(voice::Note::restart); break;
+        }
+        const auto now = voice_now();
+        voice_.tick(now);
+        // The app let too much time pass: its edit does nothing any more.
+        if (voice_phrase_ && (!voice_.active() || voice::ClientState::too_late(*voice_phrase_, now))) end_insertion(false);
+        if (const auto phrase = voice_.next_phrase()) insert_phrase(*phrase);
+        send_voice();
+        switch (voice_.take_note()) {
+        case voice::Note::none: break;
+        case voice::Note::unavailable: show_note(voice::text::not_available); break;
+        case voice::Note::restart: show_note(voice::text::restart); break;
+        case voice::Note::stopped: show_note(voice::text::stopped); break;
+        }
+        sweep_links();
+        if (voice_.take_closed()) drop_link();
+        if (voice_.release_due()) request_release(now);
+        if (!voice_.active() && !voice_.holding()) {
+            if (notify_ && old_links_.empty()) KillTimer(notify_, kVoiceTimer);
+            voice_state_.reset(); voice_caret_.reset(); release_since_ = 0;
+        }
+    }
+    void end_insertion(bool ok, const voice::Rect& caret = {}, const voice::Rect& choice = {}) {
+        if (!voice_phrase_) return;
+        const auto number = voice_phrase_->number;
+        voice_phrase_.reset();
+        if (voice_edit_) { if (!voice_edit_->called()) voice_edit_->close(); voice_edit_.reset(); }
+        voice_.inserted(number, ok, caret, choice);
+        wake_voice();
+    }
+    // One edit for a phrase, so that it is one step of the app's undo.
+    void insert_phrase(const voice::ClientState::Phrase& phrase) {
+        const auto state = voice_state_;
+        voice_phrase_ = phrase;
+        if (!state) { end_insertion(false); return; }
+        ComPtr<ITfTextInputProcessorEx> self(static_cast<ITfTextInputProcessorEx*>(this));
+        auto* edit = new(std::nothrow) Edit([this, self, state, phrase](TfEditCookie cookie) -> HRESULT {
+            if (!active_ || state != voice_state_ || !voice_.expects(phrase.number)) return S_OK;
+            bool ok = false; voice::Rect caret{}, choice{};
+            try {
+                ok = write_phrase(state, cookie, phrase);
+                if (ok) {
+                    voice_caret_ = selection_range(state->context.get(), cookie);
+                    if (const auto place = CandidateWindow::caret_of(state->context.get(), cookie)) voice_rect_ = place;
+                    caret = physical(state->context.get(), voice_rect_);
+                    if (state->voice_choice) choice = physical(state->context.get(), window_.bounds());
+                }
+            } catch (...) {}
+            end_insertion(ok, caret, choice);
+            if (voice_.holding()) show_held();
+            return S_OK;
+        });
+        if (!edit) { end_insertion(false); return; }
+        voice_edit_ = ComPtr<Edit>(edit);
+        HRESULT result = E_FAIL;
+        const auto request = state->context->RequestEditSession(client_, edit, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &result);
+        const bool refused = !edit->called() && (FAILED(request) || FAILED(result));
+        edit->Release();
+        if (refused) end_insertion(false);
+    }
+    // Every check comes before the text is touched.
+    bool write_phrase(const std::shared_ptr<State>& state, TfEditCookie cookie, const voice::ClientState::Phrase& phrase) {
+        if (voice::ClientState::too_late(phrase, voice_now()) || state->retired || state->disabled || state->host.active() ||
+            !voice_focused() || !allows_conversion(state->context.get(), cookie) || !at_voice_caret(cookie)) return false;
+        std::u16string before, after; std::size_t selected = 0;
+        if (!state->host.beside(cookie, before, after, selected) || selected > OwnedRange::kLongest) return false;
+        const int mode = voice_.mode();
+        const bool digits = nepali_digits_for(mode, load_nepali_digits(), [this](int which) {
+            if (!digit_defaults_) throw std::runtime_error("Nepali digits default unavailable");
+            return (*digit_defaults_)(which);
+        });
+        VoiceText text;
+        {
+            std::lock_guard<std::mutex> lock(*engine_gate_);
+            text = keyboard_voice(*engine_, phrase.text, before, after, mode, voice::voice_flags(voice::english_words(), voice::digits(), digits, load_purnabiram_space()));
+        }
+        if (text.output.empty() || text.output.size() > OwnedRange::kLongest) return false;
+        state->stop.reset(); state->voice_choice.reset(); state->automatic_space.reset(); window_.hide();
+        if (!write_stop(*state, cookie, u"", text.output)) return false;
+        if (text.heard && text.heard->size() <= OwnedRange::kLongest) {
+            State::VoiceChoice choice; choice.written = text.output; choice.transcript = *text.heard;
+            state->voice_choice = std::move(choice);
+            show_transcript(*state, cookie, false);
+        }
+        return true;
+    }
+    // One line of the choice. The whole text is written, whatever is shown.
+    static std::u16string shortened(const std::u16string& text) {
+        constexpr std::size_t limit = 48;
+        if (text.size() <= limit) return text;
+        const auto space = text.rfind(u' ', limit);
+        auto end = space == std::u16string::npos || space < limit / 2 ? limit : space;
+        if (text[end - 1] >= 0xd800 && text[end - 1] <= 0xdbff) --end;
+        return text.substr(0, end) + u"…";
+    }
+    void show_transcript(State& state, TfEditCookie cookie, bool navigation) {
+        window_.show(state.context.get(), cookie, {shortened(state.voice_choice->written), shortened(state.voice_choice->transcript)},
+            state.voice_choice->heard ? 1 : 0, mode_, true, navigation);
+    }
+    // Up, Down, Ctrl+1 and Ctrl+2. The choice stays open, so the person can go back.
+    void choose_transcript(State& state, TfEditCookie cookie, const Key& value, bool& consumed) {
+        consumed = true;
+        if (!state.voice_choice || state.disabled) return;
+        auto next = *state.voice_choice;
+        const bool arrow = value.choice() < 0;
+        next.heard = arrow ? !next.heard : value.choice() == 1;
+        if (!allows_conversion(state.context.get(), cookie) || !state.host.follows(cookie, state.voice_choice->current())) { state.voice_choice.reset(); window_.hide(); return; }
+        if (next.heard != state.voice_choice->heard && !write_stop(state, cookie, state.voice_choice->current(), next.current())) {
+            state.voice_choice.reset(); window_.hide(); return;
+        }
+        state.voice_choice = std::move(next);
+        if (voice_here(state.context.get())) voice_caret_ = selection_range(state.context.get(), cookie);
+        show_transcript(state, cookie, arrow);
+    }
+
+    // Enters what was typed during the dictation as if it were typed now. A key that leaves its
+    // character to the app is written here: the app never had it. Gives what the app refused.
+    std::u16string release_held(const std::shared_ptr<State>& state, TfEditCookie cookie) {
+        const bool moved = voice_.moved();
+        auto held = voice_.take_held();
+        release_since_ = 0; show_held();
+        std::u16string all;
+        for (const auto& entry : held) all += entry.text;
+        if (moved || state->retired) return write_at(voice_caret_.get(), cookie, all) ? std::u16string() : all;
+        while (!held.empty()) {
+            const auto& entry = held.front();
+            Key value; value.virtual_key = entry.key;
+            if (entry.direct) value.control = value.alt = true;
+            else if (entry.key != VK_SPACE) value.text = entry.text[0];
+            bool consumed = false;
+            HRESULT done = E_FAIL;
+            try { done = type_key(state, cookie, value, false, consumed); } catch (...) {}
+            if (FAILED(done) || (!consumed && !write_stop(*state, cookie, u"", entry.text))) break;
+            held.pop_front();
+        }
+        std::u16string rest;
+        for (const auto& entry : held) rest += entry.text;
+        return rest;
+    }
+    static bool write_at(ITfRange* range, TfEditCookie cookie, const std::u16string& text) {
+        ComPtr<ITfRange> place;
+        return range && SUCCEEDED(range->Clone(place.put())) && place && SUCCEEDED(place->Collapse(cookie, TF_ANCHOR_END)) &&
+            SUCCEEDED(place->SetText(cookie, 0, reinterpret_cast<const WCHAR*>(text.data()), static_cast<LONG>(text.size())));
+    }
+    void request_release(std::int64_t now) {
+        const auto refuse = [this] {
+            std::u16string rest;
+            for (const auto& entry : voice_.take_held()) rest += entry.text;
+            if (!rest.empty()) show_note(voice::text::not_entered + wide(rest));
+        };
+        if (!voice_state_) { refuse(); return; }
+        if (release_since_) { if (now - release_since_ > voice::ClientState::kInsertLimit) refuse(); return; }
+        release_since_ = now;
+        const auto state = voice_state_;
+        ComPtr<ITfTextInputProcessorEx> self(static_cast<ITfTextInputProcessorEx*>(this));
+        auto* edit = new(std::nothrow) Edit([this, self, state](TfEditCookie cookie) -> HRESULT {
+            // A key may have taken them in already.
+            if (!active_ || state != voice_state_ || !voice_.release_due()) return S_OK;
+            const auto rest = release_held(state, cookie);
+            if (!rest.empty()) show_note(voice::text::not_entered + wide(rest));
+            wake_voice();
+            return S_OK;
+        });
+        if (!edit) { refuse(); return; }
+        HRESULT result = E_FAIL;
+        const auto request = state->context->RequestEditSession(client_, edit, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &result);
+        const bool refused = !edit->called() && (FAILED(request) || FAILED(result));
+        edit->Release();
+        if (refused) refuse();
+    }
+    // The keyboard is being switched off. What was typed meanwhile still goes in, without this object.
+    void end_voice() {
+        if (voice_phrase_) end_insertion(false);
+        voice_.leave(true); send_voice();
+        if (voice_.holding() && voice_state_) {
+            std::u16string text;
+            for (const auto& entry : voice_.take_held()) text += entry.text;
+            const auto place = voice_caret_;
+            if (auto* edit = new(std::nothrow) Edit([place, text](TfEditCookie cookie) -> HRESULT { return write_at(place.get(), cookie, text) ? S_OK : E_FAIL; })) {
+                HRESULT result = E_FAIL;
+                voice_state_->context->RequestEditSession(client_, edit, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &result);
+                edit->Release();
+            }
+        }
+        // Here nothing of this keyboard may go on running.
+        drop_link(); old_links_.clear(); show_held();
+        voice_state_.reset(); voice_caret_.reset(); release_since_ = 0;
+        if (notify_) KillTimer(notify_, kVoiceTimer);
     }
     // "Nepali digits (१२३)": in All Nepali the saved choice, else the engine's default; 0-9 elsewhere.
     static constexpr UINT kLookupReady = WM_APP + 0x4e;
@@ -649,11 +1044,16 @@ private:
             if (self) { try { self->lookup_ready(); } catch (...) {} }
             return 0;
         }
+        if (message == kVoiceReady || (message == WM_TIMER && first == kVoiceTimer)) {
+            if (self) { try { self->voice_ready(); } catch (...) {} }
+            return 0;
+        }
         if (self && self->notify_default_) return CallWindowProcW(self->notify_default_, window, message, first, second);
         return DefWindowProcW(window, message, first, second);
     }
     // Waits for a lookup that is running, so no thread of this DLL outlives the service.
     void close_lookups() {
+        voice_link_.reset();
         lookups_.reset();
         if (!notify_) return;
         const HWND window = notify_; const WNDPROC original = notify_default_;
@@ -815,7 +1215,11 @@ private:
         // An answer for a word that was left is not kept.
         if (lookups_) lookups_->drop();
         for (auto item = states_.begin(); item != states_.end();) {
-            auto state = item->second; state->retired = true; state->lookup.reset(); state->answered = 0; cleanup(state);
+            auto state = item->second;
+            // Another document of the app went away; the dictation goes on in this one.
+            if (state == voice_state_ && voice_.active()) { ++item; continue; }
+            state->voice_choice.reset();
+            state->retired = true; state->lookup.reset(); state->answered = 0; cleanup(state);
             if (unadvise(state)) item = states_.erase(item); else ++item;
         }
         eaten_.fill(false);
@@ -849,6 +1253,19 @@ private:
     // Roman typed for words in this app. Memory only, never stored.
     std::map<std::u16string, std::u16string> typed_roman_;
     CandidateWindow window_;
+    // Voice typing: one dictation at a time in this thread of the app.
+    bool voice_possible_ = false; // this keyboard's folder has the voice files and the processor will do
+    std::filesystem::path folder_;
+    voice::ClientState voice_;
+    std::unique_ptr<voice::VoiceLink> voice_link_;
+    std::vector<std::unique_ptr<voice::VoiceLink>> old_links_; // closed, their threads about to end
+    bool held_shown_ = false;
+    std::shared_ptr<State> voice_state_;
+    ComPtr<ITfRange> voice_caret_; // where the next phrase goes; it moves with the text around it
+    std::optional<RECT> voice_rect_;
+    ComPtr<Edit> voice_edit_;      // asked for, not run yet
+    std::optional<voice::ClientState::Phrase> voice_phrase_;
+    std::int64_t release_since_ = 0;
 };
 
 class Factory final : public IClassFactory, private Lifetime {

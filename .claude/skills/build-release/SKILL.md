@@ -174,10 +174,22 @@ From the download, only the installer named in `package.json` is the release fil
 `upgrade-fixture/` and `rollback-fixture/` are test installers that must never be given out.
 Check that:
 - `package.json`: `tested` is true, `testFixture` and `rollbackInjection` are false, and
-  `sourceCommit` and `version` are right;
+  `sourceCommit` and `version` are right, and `voiceTyping` is true, or false if the maintainer
+  asked for a build without it;
 - `verification.json`: `success` is true;
 - the SHA-256 of the file is the one in both of them and in the `.sha256` file;
-- `installed-pad.png` shows Devanagari correctly (look at it).
+- `installed-pad.png` shows Devanagari correctly (look at it);
+- the run's `voice` job succeeded and was not skipped, for a build with voice typing.
+
+The installer includes voice typing (Beta) by default. `NEPTYPE_VOICE=0` leaves it out: add
+`-f voice=0` to the `gh workflow run` command, only if the maintainer asks. With voice typing,
+these must be true before it is public ("Release pass mark" in the voice quality spec):
+- the voice check under "Mac" passed on this commit's own code. The recordings stay on the
+  maintainer's Mac, so it runs there; 70% is a goal. On Windows, GitHub's `voice-windows` job
+  passed, which includes the silence and noise clips;
+- the privacy policy on the website names voice typing on Windows;
+- the notes call it Beta and say what section 5 lists;
+- the maintainer tested the build where they can and gave the go-ahead for this release.
 
 It is unsigned, and Windows warns about that. `scripts/sign-windows-update.sh` changes the
 website's release file, so it belongs to publishing.
@@ -245,7 +257,7 @@ It never overwrites a file, so an earlier copy stops it.
 One test here waits only a few seconds for the engine and can time out while other builds run.
 Run the tests again when the computer is idle; if they pass then, report both results.
 
-### Voice typing outside the Mac
+### Voice typing on Android, iPhone and Linux
 
 `openspec/specs/voice-quality/spec.md`, "Release pass mark", keeps it out of public builds
 until, on that platform and with that release's own code, at least 70% of English words are
@@ -280,7 +292,10 @@ For each platform with a version newer than the public one, write
 `landing-page/<platform>-release.json`, and the last notes are `gh release view <tag>`. For
 Android and iPhone use the commit that set the last public version number. Name only what people will notice, call voice typing "Beta" (`बिटा` in Nepali), and copy the test
 limits from the summary. For the first Mac release with voice typing the notes also say that
-speed was measured on Apple silicon only and that voice typing is off on Intel Macs.
+speed was measured on Apple silicon only and that voice typing is off on Intel Macs. For
+Windows with voice typing they say that no person has tried it on a real Windows PC, until such
+a check is recorded in `docs/WINDOWS_KEYBOARD_ACCEPTANCE.md`, and that speed and memory were not
+measured on real hardware.
 
 ## 6. Stop
 

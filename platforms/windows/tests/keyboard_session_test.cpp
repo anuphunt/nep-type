@@ -176,6 +176,15 @@ int main(int argc, char** argv) {
         const auto spaced = choices(); assert(spaced[0] == u"घर\u00a0।" && spaced.size() == usual.size());
         for (std::size_t i = 1; i < usual.size(); ++i) assert(spaced[i] == usual[i]);
         engine.set_purnabiram_space(false); assert(choices() == usual);
+        // A dictated phrase, after a word was typed on the same engine.
+        assert(engine.has_voice_text());
+        auto spoken = keyboard_voice(engine, "म अफिस जान्छु", u"", u"", 0, 3);
+        // At the end of the text it leaves the space the next word needs.
+        assert(spoken.output == u"म office जान्छु " && spoken.heard == std::u16string(u"म अफिस जान्छु "));
+        spoken = keyboard_voice(engine, "म अफिस जान्छु", u"", u"", 0, 0); assert(spoken.output == u"म अफिस जान्छु " && !spoken.heard);
+        spoken = keyboard_voice(engine, "अफिस", u"\xdc00म ", u" जान्छु\xd83d", 0, 0); assert(spoken.output == u"अफिस");
+        assert(keyboard_voice(engine, "घर", u"म", u"", 0, 3).output == u" घर ");
+        assert(keyboard_voice(engine, "म घर जान्छु।", u"", u"", 0, 11).output == u"म घर जान्छु\u00a0। ");
         // m before aile: a new word first, then both read as one.
         auto next = keyboard_touched(engine, u"", u"aile gare", typed); assert(next && next->before.empty());
         editing.join(*next); type(real, u"m"); assert(editing.refresh(0));

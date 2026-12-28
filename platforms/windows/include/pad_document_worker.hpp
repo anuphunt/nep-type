@@ -30,6 +30,8 @@ public:
 private:
     struct Pick { std::string roman, value; int32_t mode; };
     std::vector<Pick> picks_;
+    struct Voice { std::string raw; uint32_t flags; std::function<void(std::string)> done; };
+    std::vector<Voice> voice_;
     bool forget_ = false;
     struct Request { uint64_t generation; std::string source, choice; int32_t mode, caret; bool selecting; std::string preferences; std::optional<bool> savedDigits; bool purnabiramSpace; };
     std::mutex mutex_;
@@ -68,17 +70,30 @@ public:
             } catch (...) {}
             for (;;) {
                 Request request;
+                std::vector<Voice> voice;
+                bool document = false;
                 std::vector<Pick> picks;
                 bool forget = false;
                 {
                     std::unique_lock<std::mutex> lock(mutex_);
-                    ready_.wait(lock, [this] { return stopping_ || pending_.has_value(); });
+                    ready_.wait(lock, [this] { return stopping_ || pending_.has_value() || !voice_.empty(); });
                     if (stopping_) return;
-                    request = std::move(*pending_);
-                    pending_.reset();
-                    picks.swap(picks_);
-                    forget = forget_; forget_ = false;
+                    voice.swap(voice_);
+                    document = pending_.has_value();
+                    if (document) {
+                        request = std::move(*pending_);
+                        pending_.reset();
+                        picks.swap(picks_);
+                        forget = forget_; forget_ = false;
+                    }
                 }
+                for (auto& said : voice) {
+                    // What was said is never lost: without an engine it stays as it was heard.
+                    std::string text = said.raw;
+                    try { if (engine) text = engine->voice_text(said.raw, "", "", 0, said.flags).output; } catch (...) {}
+                    said.done(std::move(text));
+                }
+                if (!document) continue;
                 Document result; bool success = false;
                 try {
                     if (engine) {
@@ -142,6 +157,16 @@ public:
     void forget_learned() {
         std::lock_guard<std::mutex> lock(mutex_);
         picks_.clear(); forget_ = true;
+    }
+    /* What a practice transcript is written as, in Nepali + EN. It learns nothing and leaves the
+       document alone. `done` is called on this worker's thread. */
+    void voice(std::string raw, uint32_t flags, std::function<void(std::string)> done) {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (stopping_) return;
+            voice_.push_back({std::move(raw), flags, std::move(done)});
+        }
+        ready_.notify_one();
     }
     // The engine's Nepali digits default for mode; nothing until it has loaded.
     std::optional<bool> digits_default(int mode) {

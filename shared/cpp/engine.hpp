@@ -42,6 +42,7 @@ class Engine {
     NEPTYPE_FUNCTION(engine_touched_word)
     NEPTYPE_FUNCTION(engine_continued_candidates_for)
     NEPTYPE_FUNCTION(engine_full_stop_for)
+    NEPTYPE_FUNCTION(engine_voice_text)
     NEPTYPE_FUNCTION(engine_set_preferences)
     NEPTYPE_FUNCTION(engine_set_nepali_digits)
     NEPTYPE_FUNCTION(engine_set_purnabiram_space)
@@ -121,6 +122,7 @@ public:
             NEPTYPE_BIND(engine_touched_word)
             NEPTYPE_BIND(engine_continued_candidates_for)
             NEPTYPE_BIND(engine_full_stop_for)
+            NEPTYPE_BIND(engine_voice_text)
             NEPTYPE_BIND(engine_set_preferences)
             NEPTYPE_BIND(engine_set_nepali_digits)
             NEPTYPE_BIND(engine_set_purnabiram_space)
@@ -218,6 +220,15 @@ public:
         validate(before);
         auto* found = engine_full_stop_for_(handle_, before.c_str(), mode);
         return found ? read(found) : Document{};
+    }
+    bool has_voice_text() const { return engine_voice_text_ != nullptr; }
+    /* What a transcript is written as between before and after. The transcript itself when the
+       engine gives nothing for it, so that nothing said is lost. */
+    Document voice_text(const std::string& raw, const std::string& before, const std::string& after, int32_t mode, uint32_t flags) {
+        validate(raw); validate(before); validate(after);
+        if (!engine_voice_text_) throw std::runtime_error("This shared engine has no voice typing");
+        if (auto* found = engine_voice_text_(handle_, raw.c_str(), before.c_str(), after.c_str(), mode, flags)) return read(found);
+        Document same; same.output = raw; return same;
     }
     Document document(const std::string& source, int32_t mode, int32_t caret, const char* choice=nullptr) {
         validate(source);

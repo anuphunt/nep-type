@@ -1,6 +1,6 @@
 # NepType Windows keyboard and typing pad
 
-The source includes a live, in-process Microsoft Text Services Framework (TSF) keyboard alongside the existing Win32 typing pad. It uses the shared offline Rust engine and embedded dictionary; it does not use a global keyboard hook, clipboard injection, network service or subprocess per key. It ships in the unsigned Windows preview installers (from 0.1.6-preview.1 setup also adds it to Win+Space). Typing in Notepad, Office and browsers on consumer Windows 10/11 has not yet been checked by hand.
+The source includes a live, in-process Microsoft Text Services Framework (TSF) keyboard alongside the existing Win32 typing pad. It uses the shared offline Rust engine and embedded dictionary; typing uses no global keyboard hook, clipboard injection, network service or subprocess. Voice typing (Beta), when you turn it on, uses one helper process per signed-in session (`NepTypeVoice.exe`), started the first time you dictate. It records and transcribes on this PC, has no network code and stores no audio. It ships in the unsigned Windows preview installers (from 0.1.6-preview.1 setup also adds it to Win+Space). Typing in Notepad, Office and browsers on consumer Windows 10/11 has not yet been checked by hand.
 
 ## Typing
 
@@ -9,6 +9,31 @@ Choose **NepType Nepali Keyboard** using Win+Space. Type a Roman word and press 
 Mode shortcuts match the Mac keyboard (Option-Z, Option-Shift-Z). **Ctrl+Shift+Space** turns English on, and back off to the saved Nepali mode. **Ctrl+Shift+Alt+Space** swaps **Nepali + EN** and **All Nepali**; that choice is saved and holds in every app, and from English it also leaves English. Nepali + EN preserves English according to the shared engine. English passes ordinary keys directly to Windows and stays on only in the app where it was turned on, while that app runs. With **Remember my language for each app** checked in the tray menu, English is also kept across app restarts; only hashed program names are saved, and unchecking it erases them. Navigation and shortcuts end the current composition with the exact Roman text before Windows handles the key; Ctrl+Z is delegated to the host's undo system. Focus changes retain the Roman spelling and end only the owned composition, without moving selection or rewriting text. Each context has its own transaction generation; stale choices cannot be applied to another word.
 
 Password/disabled/read-only contexts and non-prose input scopes (URL, email, numeric, PIN, telephone and private fields) pass through before text reaches the engine. Hosts must correctly expose their field semantics to TSF. Windows secure desktop activation is rejected. Terminals, elevated apps, Store apps, remote sessions and apps without a usable TSF text store are outside the validated support matrix until tested.
+
+## Voice typing (Beta)
+
+The installer includes voice typing (see [Combined installer](#combined-installer)). No person has tried it on a real PC.
+
+With NepType selected in Nepali + EN or All Nepali, press **Ctrl+Shift+Alt+M**, say something in Nepali, and press it again or stop speaking. The first time, NepType asks before it uses the microphone. Each phrase is inserted when you pause. A small window shows for as long as the microphone is on. Escape cancels. Letters typed while it listens are kept and entered after the phrase.
+
+The tray menu and the pad's More menu hold the switch (**Voice typing (Beta)**), **Practice voice typing**, **English words in English** and **Numbers as digits**. The pad offers the practice screen once, after its first-run keyboard setup guide. With the switch off, the shortcut goes to the app.
+
+`NepTypeVoice.exe` owns the microphone, the speech model and the window. It is started by the first dictation or practice, serves only programs of the same person in the same session, and ends after ten quiet minutes. The keyboard itself never loads the speech engine. What was said is not saved, logged or sent, and there are no analytics.
+
+It needs a microphone and a processor with AVX2 and FMA. It does not start in English mode, in password, number and similar fields, in apps run as administrator, or in Store apps that run in an AppContainer. ARM64 is not supported.
+
+To build it, stage the pinned files and pass their folder to the x64 tree:
+
+```powershell
+python scripts/fetch-voice-runtime.py --target x86_64-pc-windows-msvc
+$env:RUSTFLAGS = '-C target-feature=+crt-static'
+cargo build --locked --release --lib --target x86_64-pc-windows-msvc --manifest-path voice/Cargo.toml
+New-Item -ItemType Directory -Force build/voice-windows
+Copy-Item voice/target/x86_64-pc-windows-msvc/release/neptype_voice.dll, build/voice-runtime/voice-model.bin, build/voice-runtime/x86_64-pc-windows-msvc/libcactus.dll build/voice-windows
+# Then add this to the x64 cmake command below: -DNEPTYPE_VOICE_DIR="$PWD/build/voice-windows"
+```
+
+A build without `NEPTYPE_VOICE_DIR` has no voice typing and shows nothing about it.
 
 ## Build
 
@@ -38,6 +63,8 @@ The package contains the pad, `NepTypeTsf.dll` and `NepTypeEngine.dll` for 64-bi
 
 `installer/package.ps1` builds the unsigned Inno installer, versioned from `installer/version.txt`, with both the system keyboard and pad. It requires administrator rights and a protected Program Files destination. It stages the exact build-bound DLL pair in a new `Program Files/NepType Keyboard/versions/<version>-<generation>` directory before registration. A durable journal supports rollback and next-process recovery. Upgrades preserve user enablement and the default keyboard, and retain old loaded DLLs. Removal unregisters first; locked files are deferred until restart without closing host apps. Reinstallation uses a new generation so pending removal cannot delete the new active DLL.
 
+The installer has voice typing (Beta), as Mac releases do. Set `NEPTYPE_VOICE=0` before `installer/package.ps1` to build one without it, or choose `0` when starting the `Windows installer` workflow by hand; `package.json` says which kind a file is. Packaging stops when a voice typing file is missing. Installing a version without voice typing over one with it removes it.
+
 The earlier per-user pad must be removed through Windows Settings first; the elevated installer never launches its user-writable uninstaller. User drafts and spelling preferences remain in LocalAppData. Fresh installation offers account enablement, run as the original user, without selecting a new default input method. Other accounts can add the keyboard using Windows language settings.
 
 ## Install and remove a developer build on a Windows test desktop
@@ -66,7 +93,7 @@ On Windows, CTest also builds `NepTypeNativeTsfTests` using a real Microsoft TSF
 
 On a local Windows machine this registration test is skipped unless explicitly opted in. To run it, use a **clean, elevated test desktop** and execute `build/windows/Release/NepTypeNativeTsfTests.exe build/windows/Release/NepTypeTsf.dll --register-profile`. It refuses to overwrite an existing NepType registration. Self-hosted CI must opt in separately; unapproved CI does not silently count the test as passed. Exception-based checks run profile cleanup on failure.
 
-The old `tsf/service.cpp` is retained only as a fake-interface lifecycle fixture. The production target builds `tsf/live_service.cpp` and `registration.cpp`. Key edits are synchronous: denied/unrun requests pass through and are never queued/replayed; late callbacks cannot use a previous stack. Focus cleanup uses separate asynchronous sessions that only end composition. A failure after a mutation attempt disables conversion for that context and avoids replaying an uncertain key; a hostile/partially failing host can still leave an incomplete edit. Switch to another keyboard and inspect text if that happens. Registration rollback and installer failure paths also require real-desktop verification.
+The old `tsf/service.cpp` is retained only as a fake-interface lifecycle fixture. The production target builds `tsf/live_service.cpp` and `registration.cpp`. Key edits are synchronous: denied/unrun requests pass through and are never queued/replayed, except characters typed during a dictation, which are held and entered after the phrase; late callbacks cannot use a previous stack. Focus cleanup uses separate asynchronous sessions that only end composition. A failure after a mutation attempt disables conversion for that context and avoids replaying an uncertain key; a hostile/partially failing host can still leave an incomplete edit. Switch to another keyboard and inspect text if that happens. Registration rollback and installer failure paths also require real-desktop verification.
 
 Before release, execute and record every row in [WINDOWS_KEYBOARD_ACCEPTANCE.md](../../docs/WINDOWS_KEYBOARD_ACCEPTANCE.md). No desktop acceptance row is assumed to pass from unit tests or CI.
 
