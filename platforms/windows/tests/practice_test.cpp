@@ -78,7 +78,8 @@ bool on(int id) { return IsWindowVisible(practice->control(id))!=FALSE; }
 void click(int id) { SendMessageW(practice->control(id),BM_CLICK,0,0); }
 bool comes(Practice screen, DWORD limit=8000) {
     if(until([&]{return practice->screen()==screen;},limit)) return true;
-    std::cout<<"  the screen is "<<static_cast<int>(practice->screen())<<", not "<<static_cast<int>(screen)<<std::endl; return false;
+    std::cout<<"  the screen is "<<static_cast<int>(practice->screen())<<", not "<<static_cast<int>(screen);
+    wchar_t front[64]{}; GetClassNameW(GetForegroundWindow(),front,64); std::wcout<<L"; in front is "<<front<<std::endl; return false;
 }
 void press(UINT key) { const HWND to=GetFocus(); MSG message{}; message.hwnd=to; message.message=WM_KEYDOWN; message.wParam=key; message.lParam=1; dispatchPadMessage(padWindow,message); pump(); }
 std::vector<std::pair<std::wstring,UINT>> menuItems() {
@@ -113,8 +114,8 @@ int app(const fs::path& folder, const fs::path& shots) {
         const std::wstring prefix=L"practice-"+std::to_wstring(GetSystemMetrics(SM_CXSCREEN))+L"-"+std::to_wstring(testPracticeScale?testPracticeScale*100/96:100);
         const auto take=[&](const wchar_t* name, HWND window){ picture(shots,(prefix+L"-"+name).c_str(),window); };
         const HWND desk=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,L"STATIC",L"",WS_POPUP|WS_VISIBLE|SS_GRAYRECT,0,0,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN),nullptr,nullptr,nullptr,nullptr);
-        const auto front=[]{ SetWindowPos(practice->window(),HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE); };
-        const auto done=[]{ if(practising()) press(VK_ESCAPE); };
+        const auto front=[]{ SetWindowPos(practice->window(),HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE); SetActiveWindow(practice->window()); }; // a button of a window that is not active may ignore BM_CLICK
+        const auto done=[]{ if(practising()) SendMessageW(practice->window(),WM_CLOSE,0,0); CHECK(!practising()); };
         Pad pad(true); SetWindowPos(padWindow,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE); CHECK(until([]{return candidateView.ready;},10000));
         {
             static std::function<void()> shoot; shoot=[&]{ picture(shots,(prefix+L"-menu").c_str(),nullptr,true); EndMenu(); };
