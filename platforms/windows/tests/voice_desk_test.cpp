@@ -11,11 +11,12 @@ struct Engine final : VoiceEngine {
     struct Session { int spoken = 0; bool ended = false, limit = false; };
     std::atomic<int> sessions{0}, open{0}, most{0}, loads{0}, finishes{0};
     std::atomic<bool> hold_finish{false}, hold_load{false}, silent_text{false};
-    std::atomic<int32_t> missing{0}, bad_load{0};
+    std::atomic<bool> no_session{false};
+    std::atomic<int32_t> missing{0}, bad_load{0}, bad_finish{0};
     int32_t ready() override { return missing; }
-    int32_t load() override { ++loads; while (hold_load) std::this_thread::sleep_for(std::chrono::milliseconds(1)); return bad_load; }
+    int32_t load() override { ++loads; while (hold_load) std::this_thread::sleep_for(std::chrono::milliseconds(1)); if (bad_load) missing = bad_load.load(); return bad_load; }
     std::string model() override { return "test"; }
-    void* start(uint32_t) override { ++sessions; most = std::max<int>(most, ++open); return new Session; }
+    void* start(uint32_t) override { if (no_session) return nullptr; ++sessions; most = std::max<int>(most, ++open); return new Session; }
     int32_t feed(void* s, const int16_t* a, int32_t n) override {
         auto& x = *static_cast<Session*>(s);
         for (int32_t i = 0; i < n; ++i) {
@@ -30,12 +31,13 @@ struct Engine final : VoiceEngine {
     Finished finish(void* s) override {
         ++finishes; while (hold_finish) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         auto& x = *static_cast<Session*>(s); Finished f;
+        if (bad_finish) { f.code = bad_finish; return f; }
         if (!x.spoken || silent_text) { f.status = Finished::Status::no_speech; return f; }
         f.status = x.limit ? Finished::Status::limit : Finished::Status::ok; f.text = "text" + std::to_string(x.spoken / 100); return f;
     }
     void cancel(void*) override {}
     void destroy(void* s) override { delete static_cast<Session*>(s); --open; }
-    int32_t last_error() override { return 0; }
+    int32_t last_error() override { return no_session ? NEPTYPE_VOICE_RUNTIME : 0; }
 };
 struct Mic final : Capture {
     Audio audio; std::function<void()> lost; Reason problem = Reason::none; int starts = 0; bool on = false;
@@ -43,7 +45,7 @@ struct Mic final : Capture {
     void stop() override { on = false; }
 };
 struct Screen final : Display { View view; bool face_before_microphone = true; Mic* mic = nullptr; void show(const View& v) override { view = v; if (mic && mic->on && v.face != View::Face::listening) face_before_microphone = false; } };
-struct Choice final : Switch { std::optional<bool> on = true; std::optional<bool> read() override { return on; } void save(bool v) override { on = v; } };
+struct Choice final : Switch { std::optional<bool> on = true; std::optional<bool> read() override { return on; } int saves = 0; void save(bool v) override { ++saves; on = v; } };
 struct App final : Client {
     std::vector<Message> got; void send(const Message& m) override { got.push_back(m); }
     int count(State s) const { int n = 0; for (const auto& m : got) n += m.type == Type::state && m.state == s; return n; }
@@ -131,7 +133,8 @@ int main() {
     }
     { // An app that never answers.
         Bench b; b.start(); b.say(1); b.say(2); CHECK(b.until([&] { return b.app->phrases().size() == 1; }));
-        b.now += 10000; b.desk->tick(); CHECK(!b.mic.on && b.desk->missed().size() == 1);
+        b.now += 9999; b.desk->tick(); CHECK(b.mic.on && b.screen.view.face == View::Face::listening); // shown for as long as it records
+        b.now += 1; b.desk->tick(); CHECK(!b.mic.on && b.desk->missed().size() == 1);
     }
     { // Locked: nothing more is sent to the app.
         Bench b; b.start(); b.say(1); b.desk->lock(); CHECK(!b.mic.on && b.until([&] { return b.desk->missed().size() == 1; })); CHECK(b.app->phrases().empty());
@@ -198,5 +201,68 @@ int main() {
         b.desk->hide_notice(); CHECK(b.screen.view.face == View::Face::hidden && b.screen.view.missed.size() == 1);
         b.desk->dismiss(); CHECK(!b.screen.view.visible());
     }
+    // Two phrases on their way when the microphone goes off: one being written, one just heard.
+    const auto two = [](Bench& b) {
+        b.start(); b.say(1); CHECK(b.until([&] { return b.engine.sessions == 1; })); b.pump(); b.now += 295000; b.desk->tick(); CHECK(b.mic.on);
+        b.engine.hold_finish = true; b.say(2); CHECK(b.until([&] { return b.engine.finishes == 1; })); b.say(1); b.say(1);
+    };
+    for (const bool time : {false, true}) { // Stop or a typed character, and the 5 minutes
+        Bench b; two(b); if (time) { b.now += 5000; b.desk->tick(); } else b.stop();
+        CHECK(!b.mic.on && b.app->count(State::ended) == 0); b.engine.hold_finish = false;
+        CHECK(b.until([&] { return b.app->phrases().size() == 2; })); b.took(1); CHECK(b.app->count(State::ended) == 0); b.took(2);
+        CHECK(b.until([&] { return b.app->count(State::ended) == 1; }) && b.app->reason() == (time ? Reason::time_limit : Reason::stopped));
+        CHECK((b.app->phrases() == std::vector<std::string>{"text16", "text32"}) && b.desk->missed().empty());
+    }
+    { // The focus went elsewhere then: both are shown, none is sent.
+        Bench b; two(b); b.desk->gone(b.app.get()); CHECK(!b.mic.on); b.engine.hold_finish = false;
+        CHECK(b.until([&] { return b.desk->missed().size() == 2; })); CHECK((b.desk->missed() == std::vector<std::string>{"text16", "text32"}) && b.app->phrases().empty());
+    }
+    { // The library starts no session.
+        Bench b; b.engine.no_session = true; b.start(); b.say(1); CHECK(b.until([&] { return b.app->count(State::ended) == 1; }));
+        CHECK(!b.mic.on && b.app->reason() == Reason::failed && b.screen.view.code == NEPTYPE_VOICE_RUNTIME && b.app->phrases().empty());
+    }
+    { // Noise that turned out not to be speech, first and after a phrase.
+        Bench b; b.engine.silent_text = true; b.start(); b.say(1); b.say(2); CHECK(b.until([&] { return b.app->count(State::ended) == 1; }));
+        CHECK(!b.mic.on && b.app->reason() == Reason::nothing_heard && b.app->phrases().empty());
+        b.engine.silent_text = false; b.start(2); b.say(1); b.say(2); CHECK(b.until([&] { return b.app->phrases().size() == 1; })); b.took(1, true, 2);
+        b.engine.silent_text = true; b.say(1); b.say(2); CHECK(b.until([&] { return b.app->count(State::ended) == 2; })); CHECK(!b.mic.on && b.app->reason() == Reason::silence && b.app->phrases().size() == 1);
+    }
+    { // A transcription that ends with an error.
+        Bench b; b.engine.bad_finish = -4; b.start(); b.say(1); b.say(2); CHECK(b.until([&] { return b.app->count(State::ended) == 1; }));
+        CHECK(!b.mic.on && b.app->reason() == Reason::failed && b.screen.view.code == -4 && b.app->phrases().empty());
+    }
+    { // Switched off after one phrase: that one stays, nothing follows it.
+        Bench b; b.start(); b.say(1); b.say(2); CHECK(b.until([&] { return b.app->phrases().size() == 1; })); b.took(1);
+        b.say(1); b.choice.on = false; b.desk->tick(); CHECK(!b.mic.on && b.app->reason() == Reason::switched_off); CHECK(b.until([&] { return b.desk->idle(); }));
+        CHECK(b.app->phrases().size() == 1 && b.desk->missed().empty());
+    }
+    { // What is said while the model loads is kept.
+        Bench b; b.engine.hold_load = true; b.start(); CHECK(b.mic.on); b.say(1); b.say(1); b.say(1); b.now += 29999; b.desk->tick(); CHECK(b.mic.on && b.engine.sessions == 0);
+        b.engine.hold_load = false; b.stop(); CHECK(b.until([&] { return b.app->phrases().size() == 1; })); CHECK(b.app->phrases()[0] == "text48"); b.took(1);
+    }
+    { // A load that takes 30 seconds: the audio is dropped.
+        Bench b; b.engine.hold_load = true; b.start(); b.say(1); b.now += 30000; b.desk->tick(); CHECK(!b.mic.on && b.app->reason() == Reason::load_failed);
+        b.engine.hold_load = false; CHECK(b.until([&] { b.now += 20000; b.desk->tick(); return b.desk->idle(); })); CHECK(b.engine.sessions == 0 && b.app->phrases().empty() && b.desk->missed().empty());
+    }
+    { // After a failed load the next press opens no microphone and loads nothing.
+        Bench b; b.engine.bad_load = -2; b.start(); b.say(1); CHECK(b.until([&] { return b.app->count(State::ended) == 1; })); CHECK(b.mic.starts == 1 && b.app->phrases().empty());
+        b.start(2); CHECK(b.mic.starts == 1 && b.engine.loads == 1 && b.app->reason() == Reason::load_failed && b.screen.view.code == -2);
+    }
+    // Practice never asks and never changes the switch, however it ends.
+    const auto practise = [](Bench& b, bool listen = true) { b.choice.on.reset(); b.desk->start(b.app, b.request(1, Kind::practice)); if (listen) CHECK(b.until([&] { return b.mic.on; })); };
+    const auto over = [](Bench& b, Reason reason, std::size_t phrases = 0) {
+        CHECK(b.until([&] { return b.app->count(State::ended) == 1; })); b.engine.hold_load = b.engine.hold_finish = false; CHECK(b.until([&] { b.now += 1000; b.desk->tick(); return b.desk->idle(); }));
+        CHECK(!b.mic.on && b.app->count(State::ended) == 1 && b.app->reason() == reason); CHECK(b.app->phrases().size() == phrases && b.desk->missed().empty());
+        CHECK(!b.choice.on && !b.choice.saves && b.app->count(State::asking) == 0); CHECK(b.screen.face_before_microphone);
+    };
+    { Bench b; practise(b); b.say(1); b.say(3); over(b, Reason::length_limit, 1); } // the longest phrase, 120 seconds
+    { Bench b; practise(b); for (int i = 0; i < 80; ++i) b.say(0); over(b, Reason::nothing_heard); }
+    for (const auto reason : {Reason::access_off, Reason::no_microphone}) { Bench b; b.mic.problem = reason; practise(b, false); over(b, reason); }
+    { Bench b; b.engine.bad_load = -2; practise(b, false); over(b, Reason::load_failed); CHECK(b.mic.starts == 0); }
+    { Bench b; b.engine.missing = -8; practise(b, false); over(b, Reason::load_failed); CHECK(b.mic.starts == 0 && b.engine.loads == 0); }
+    { Bench b; practise(b); b.say(1); b.desk->lock(); CHECK(!b.mic.on); over(b, Reason::session_locked); }
+    { Bench b; b.engine.hold_load = true; practise(b, false); b.desk->cancel(); over(b, Reason::cancelled); CHECK(b.mic.starts == 0); }
+    { Bench b; practise(b); b.say(1); b.desk->cancel(); CHECK(!b.mic.on); over(b, Reason::cancelled); }
+    { Bench b; b.engine.hold_finish = true; practise(b); b.say(1); b.stop(); CHECK(b.until([&] { return b.engine.finishes == 1; })); CHECK(b.app->count(State::finishing) == 1); b.desk->cancel(); over(b, Reason::cancelled); }
     std::puts("voice desk tests passed");
 }

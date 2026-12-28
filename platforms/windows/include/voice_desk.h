@@ -245,7 +245,7 @@ private:
         if (reason != Reason::none) {
             { std::lock_guard<std::mutex> lock(d->gate); d->cancelled = d->closed = true; }
             d->wake.notify_all();
-            current_.reset(); refuse(*d, reason, code); return;
+            current_.reset(); d->ended = true; refuse(*d, reason, code); return;
         }
         d->microphone = true; d->opened = now_();
         if (!d->practice) d->since = d->opened;

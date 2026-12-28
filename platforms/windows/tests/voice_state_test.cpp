@@ -34,8 +34,19 @@ static void messages() {
     m.type = Type::level; m.level = 101; CHECK(!decode(encode(m)));
     CHECK(!decode(std::string(kMessageLimit + 1, 'x')));
 
-    CHECK(valid_phrase("म आज office") && valid_phrase("😀") && valid_phrase(std::string(kPhraseLimit, 'a')));
-    for (const char* bad : {"", "a\nb", "a\x7f", "\xc2\x85", "\xff", "\xe0\xa4", "\xc0\xaf", "\xed\xa0\x80"}) CHECK(!valid_phrase(bad));
+    // The bytes themselves. 32-bit apps talk to the 64-bit helper, and both builds run this test.
+    Message g; g.token = token(0xAB); g.avoid = {-1, 2, 300, 4}; g.choice = {5, 6, 7, 8}; g.phrase = 0x01020304; g.yes = true; g.state = State::ended; g.reason = Reason::load_failed; g.code = -8; g.level = 100; g.text = "म";
+    const std::string who = "ab" + std::string(30, '0'), avoid = "ffffffff020000002c01000004000000", choice = "05000000060000000700000008000000";
+    const char* const expected[] = {"0100010008000000", "0100020029000000", "0100030018000000", "0100040018000000", "0100050019000000", "010006003d000000", "010007000c000000", "010008001e000000", "0100090019000000", "01000a0020000000"};
+    const std::string bodies[] = {"", who + "00" + avoid, who, who, who + "01", who + "0403020101" + avoid + choice, "f8ffffff", who + "0512f8ffffff", who + "64", who + "0403020101e0a4ae"};
+    for (int type = 1; type <= static_cast<int>(Type::phrase); ++type) {
+        g.type = static_cast<Type>(type); std::string hex;
+        for (const unsigned char byte : encode(g)) { hex += "0123456789abcdef"[byte >> 4]; hex += "0123456789abcdef"[byte & 15]; }
+        CHECK(hex == expected[type - 1] + bodies[type - 1]);
+    }
+
+    CHECK(valid_phrase("म अफिस जान्छु") && valid_phrase("म आज office") && valid_phrase("😀") && valid_phrase(std::string(kPhraseLimit, 'a')));
+    for (const char* bad : {"", "a\nb", "a\x1b[",  "a\x7f", "\xc2\x85", "\xff", "\xe0\xa4", "\xc0\xaf", "\xed\xa0\x80"}) CHECK(!valid_phrase(bad));
     CHECK(!valid_phrase(std::string(kPhraseLimit + 1, 'a')) && !valid_phrase(std::string("a\0b", 3)));
 }
 
@@ -46,11 +57,16 @@ static ClientState listening() {
     CHECK(c.stage() == ClientState::Stage::listening);
     return c;
 }
+// With a transcript choice on screen and no dictation, Escape is for the choice.
+static void r_escape(ClientState& c) {
+    const auto r = c.key(Press::escape, false, true); CHECK(r.consumed && !r.choose && !c.active() && c.take_messages().empty());
+}
 static void client_keys() {
     ClientState c;
     // Idle: only the shortcut, and a choice on screen.
     CHECK(!c.key(Press::character, false, false).consumed && !c.key(Press::escape, false, false).consumed);
     CHECK(c.key(Press::choice, false, true).choose && !c.key(Press::choice, false, false).consumed);
+    r_escape(c);
     auto r = c.key(Press::shortcut, false, false); CHECK(r.consumed && r.start);
     r = c.key(Press::shortcut, true, false); CHECK(r.consumed && !r.start);
 
@@ -76,6 +92,9 @@ static void client_keys() {
     c = listening();
     CHECK(c.key(Press::shortcut, false, false).consumed); out = c.take_messages(); CHECK(out.size() == 1 && out[0].type == Type::stop);
     CHECK(c.stage() == ClientState::Stage::finishing && c.key(Press::shortcut, true, false).consumed && c.take_messages().empty());
+
+    // The other form of the last phrase is chosen while it listens, and it goes on listening.
+    c = listening(); r = c.key(Press::choice, false, true); CHECK(r.consumed && r.choose && c.stage() == ClientState::Stage::listening && c.take_messages().empty());
 
     // A key that is not a character stops it and reaches the app.
     c = listening(); CHECK(!c.key(Press::other, false, false).consumed && c.take_messages()[0].type == Type::stop);
@@ -112,6 +131,28 @@ static void client_held() {
     c.tick(100 + ClientState::kHeldLimit - 1); CHECK(c.active()); c.tick(100 + ClientState::kHeldLimit); CHECK(!c.active() && c.release_due());
     c = listening(); for (std::size_t i = 0; i < ClientState::kHeldCount; ++i) c.key(Press::character, true, false, character(u'a'), 0);
     CHECK(!c.active() && c.take_held().size() == ClientState::kHeldCount);
+}
+static void client_held_release() {
+    // Nothing was heard, or the phrase could not go in: what was typed goes in all the same.
+    auto c = listening(); c.key(Press::character, false, false, character(u'k'), 20);
+    c.received(state(1, State::ended, Reason::nothing_heard), 30); CHECK(!c.active() && c.release_due() && !c.moved() && c.take_held()[0].text == u"k");
+    c = listening(); c.key(Press::character, false, false, character(u'm'), 20); c.key(Press::character, false, false, character(u'a'), 21);
+    c.received(phrase(1, 1, "म"), 30); CHECK(c.next_phrase() && !c.release_due());
+    c.inserted(1, false); CHECK(!c.active() && c.release_due() && c.take_held().size() == 2);
+
+    // Space, comma, AltGr and a dead key keep their places. No message tells the helper any of it.
+    c = listening(); std::vector<Message> sent;
+    const auto type = [&](char16_t text, bool direct = false) { auto k = character(text); k.direct = direct; CHECK(c.key(Press::character, false, false, k, 20).consumed); };
+    type(u'o'); type(u'k'); type(u','); type(u' '); type(u'@', true);
+    CHECK(c.key(Press::character, false, false, {0xDD, u"", true}, 20).consumed); // the dead key itself
+    type(u'é', true); type(u'q');
+    c.received(phrase(1, 1, "म"), 30); c.next_phrase(); c.inserted(1, true); c.received(state(1, State::ended, Reason::stopped), 40);
+    for (auto& m : c.take_messages()) sent.push_back(std::move(m));
+    std::u16string all; std::string direct;
+    for (const auto& k : c.take_held()) { all += k.text; direct += k.direct ? '1' : '0'; }
+    CHECK(all == u"ok, @éq" && direct == "0000110");
+    CHECK(sent.size() == 2 && sent[0].type == Type::stop && sent[1].type == Type::result);
+    for (const auto& m : sent) CHECK(m.text.empty() && encode(m).size() == (m.type == Type::stop ? 24u : 61u) && decode(encode(m))->code == 0);
 }
 static void client_phrases() {
     auto c = listening();
@@ -158,6 +199,17 @@ static void practice() {
     p = {}; p.press(token(1), {}, 0); p.disconnected(false); CHECK(p.screen() == Practice::unavailable);
     p = {}; p.press(token(1), {}, 0); p.received(ready); p.received(state(1, State::listening)); p.disconnected(false); CHECK(p.screen() == Practice::failed);
     p = {}; p.press(token(1), {}, 0); p.take_messages(); p.leave(); CHECK(p.take_messages()[0].type == Type::cancel && p.take_closed());
+    // Leaving while it listens or writes, and what still comes from that try afterwards.
+    for (const bool writing : {false, true}) {
+        p = {}; p.press(token(1), {}, 0); p.received(ready); p.received(state(1, State::listening)); if (writing) p.received(state(1, State::finishing));
+        CHECK(p.screen() == (writing ? Practice::writing : Practice::listening)); p.take_messages(); p.leave();
+        const auto last = p.take_messages(); CHECK(last.size() == 1 && last[0].type == Type::cancel && last[0].token == token(1) && p.take_closed() && p.screen() == Practice::start);
+        p.received(phrase(1, 1, "म")); CHECK(p.screen() == Practice::start && p.heard().empty());
+        p.press(token(2), {}, 0); p.received(ready); p.received(state(2, State::listening));
+        p.received(phrase(1, 1, "म")); p.received(state(1, State::ended, Reason::nothing_heard)); level.token = token(1); level.level = 90; p.received(level);
+        CHECK(p.screen() == Practice::listening && p.heard().empty() && p.level() == 0);
+    }
+    for (const auto reason : {Reason::cancelled, Reason::switched_off, Reason::replaced}) CHECK(ended(reason) == Practice::start && p.take_closed());
     ready.code = -8; p = {}; p.press(token(1), {}, 0); p.received(ready); CHECK(p.screen() == Practice::unavailable);
 }
-int main() { messages(); client_keys(); client_held(); client_phrases(); practice(); std::puts("voice state tests passed"); }
+int main() { messages(); client_keys(); client_held(); client_held_release(); client_phrases(); practice(); std::puts("voice state tests passed"); }
