@@ -25,7 +25,17 @@ python3 "$root/scripts/engine-data.py" stage "$app/"
 cp "$root/engine/data/neptype.pack" "$root/engine/data/translit.model" "$project/NepTypeMobile/HapticsDemo.gif" "$app/"
 cp "$root/build/voice-runtime/voice-model.bin" "$app/"
 for notice in RUNTIME-LICENSE MODEL-LICENSE MODEL-NOTICE; do cp "$root/build/voice-runtime/licenses/$notice" "$app/VOICE-$notice.txt"; done
+# Made and fetched by evaluation/voice/clips.py: recordings without speech, and two public ones with it.
 cp -R "$root/evaluation/voice/audio/fixtures" "$app/fixtures"
+python3 - "$root/evaluation/voice" "$app/fixtures" <<'PY'
+import json, shutil, sys
+from pathlib import Path
+voice, target = map(Path, sys.argv[1:])
+clips = json.loads((voice / "manifest.json").read_text(encoding="utf8"))["fleurs"]["clips"][:2]
+for clip in clips:
+    shutil.copy(voice / "audio/fleurs" / (clip["id"] + ".wav"), target)
+(target / "speech.json").write_text(json.dumps({clip["id"]: clip["reference"] for clip in clips}), encoding="utf8")
+PY
 cat > "$app/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.neptype.voicehost</string><key>CFBundleName</key><string>NepType Voice Test</string><key>CFBundleExecutable</key><string>VoiceHost</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1.0</string><key>MinimumOSVersion</key><string>17.0</string><key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict><key>UILaunchScreen</key><dict/></dict></plist>
 PLIST

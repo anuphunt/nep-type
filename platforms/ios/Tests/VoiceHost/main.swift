@@ -26,6 +26,7 @@ final class VoiceScene: UIResponder, UIWindowSceneDelegate {
     private func run() {
         LogicChecks(check: check).run()
         ScreenChecks(window!, check).run()
+        ModelChecks(check).run()
         let folder = URL(fileURLWithPath: NSTemporaryDirectory())
         let failed = results.filter { !$0.value }.map(\.key).sorted()
         let texts = VoiceTexts()
