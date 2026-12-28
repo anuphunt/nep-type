@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 from neptype_ibus.bridge import BridgeError, CoreBridge, core_environment
-from neptype_ibus.worker import CandidateWorker
+from neptype_ibus.worker import CandidateWorker, valid_stop
 from neptype_ibus.policy import CompositionPolicy, TAB
 
 class Host:
@@ -15,6 +15,11 @@ class Host:
     def preedit(self, text, visible): self.marked = text if visible else ''
 
 class BridgeTests(unittest.TestCase):
+    def test_full_stop_reply_has_its_space_only_with_the_setting_on(self):
+        for marks in (['\u00a0।', '.'], ['.', '\u00a0।']):
+            reply = {'choices': marks, 'replacesSpace': True}
+            self.assertFalse(valid_stop(reply)); self.assertTrue(valid_stop(reply, True))
+        self.assertTrue(valid_stop({'choices': ['।', '.'], 'replacesSpace': True}))
     def test_child_environment_excludes_unrelated_credentials(self):
         env = {'NEPTYPE_ALIAS_INDEX': '/local/index', 'LANG': 'en_US.UTF-8',
                'UNRELATED_SECRET': 'must-not-be-forwarded', 'HOME': '/private/home'}
@@ -268,6 +273,13 @@ class BridgeTests(unittest.TestCase):
             p.look('ma ',''); deliver(); self.assertIsNone(p.touched); self.assertIsNone(p.stop)
             p.look('घर ',''); deliver(); self.assertEqual(p.stop,{'choices':['।','.'],'replacesSpace':True})
             p.look('डा',''); deliver(); self.assertEqual(p.stop,{'choices':['.','।'],'replacesSpace':False})
+            p.look('घर ',''); deliver(); p.set_purnabiram_space(True); self.assertIsNone(p.stop); deliver()
+            self.assertEqual(p.stop,{'choices':['\u00a0।','.'],'replacesSpace':True})
+            for c in 'ghar.': self.assertTrue(p.process(ord(c),0))
+            while 'घर\u00a0।' not in p.options: deliver()
+            p.set_purnabiram_space(False)
+            while 'घर।' not in p.options: deliver()
+            self.assertNotIn('घर\u00a0।',p.options)
         finally: p.close()
     @unittest.skipUnless(os.environ.get('NEPTYPE_TEST_CORE'), 'No core binary provided')
     def test_live_core_explicit_candidate(self):

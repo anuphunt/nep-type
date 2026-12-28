@@ -47,6 +47,19 @@ class KeyboardSettingsTest {
     }
 
     @Test
+    fun spaceBeforePurnabiramAbsentKeyReadsOffAndPersists() {
+        val stored = mutableMapOf<String, Any?>()
+        val prefs = memoryPreferences(stored)
+        assertFalse(KeyboardSettings.purnabiramSpace(prefs))
+        assertTrue(stored.isEmpty())
+        KeyboardSettings.setPurnabiramSpace(prefs, true)
+        assertTrue(KeyboardSettings.purnabiramSpace(prefs))
+        assertEquals(true, stored["neptype.keyboard.purnabiramSpace"])
+        KeyboardSettings.setPurnabiramSpace(prefs, false)
+        assertFalse(KeyboardSettings.purnabiramSpace(prefs))
+    }
+
+    @Test
     fun settingPersistsOnAndOffUnderTheExistingPreferences() {
         val stored = mutableMapOf<String, Any?>()
         val prefs = memoryPreferences(stored)

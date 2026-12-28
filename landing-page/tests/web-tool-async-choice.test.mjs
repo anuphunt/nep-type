@@ -17,7 +17,7 @@ async function setup({deferLoad=false,storage}={}){
     get classList(){return {add(){},remove(){}};}
     replaceChildren(){} append(){} prepend(){} setAttribute(){}
   }
-  const ids=['web-pad','web-input','web-output','web-status','web-suggestions','web-copy','web-share','web-mode','web-shortcut-help','web-example','web-clear','web-report','web-report-form','web-digits'];
+  const ids=['web-pad','web-input','web-output','web-status','web-suggestions','web-copy','web-share','web-mode','web-shortcut-help','web-example','web-clear','web-report','web-report-form','web-digits','web-purnabiram'];
   const elements=Object.fromEntries(ids.map(id=>[id,new Element()]));
   elements['web-pad'].querySelector=selector=>elements[selector.slice(1)];
   elements['web-mode'].value='mixed';
@@ -150,4 +150,31 @@ test('turning Nepali digits off right after the engine loads in All Nepali re-re
   const first=h.pending.shift();assert.equal(first.request.nepaliDigits,true);await h.resolve(first);
   digits.checked=false;digits.fire('change');await flush();
   assert.equal(h.pending.shift()?.request.nepaliDigits,false);
+});
+
+test('"Space before ।" is off until flipped, applies in both modes and re-renders at once',async()=>{
+  const storage=memoryStorage(),h=await setup({storage}),space=h.elements['web-purnabiram'];
+  assert.equal(space.checked,false);
+  assert.equal((await switchMode(h,'all')).purnabiramSpace,false);assert.deepEqual(storage.values,{});
+  space.checked=true;space.fire('change');await flush();
+  const on=h.pending.shift();assert.equal(on.request.purnabiramSpace,true);assert.equal(on.request.source,'pani','the Roman text stays');await h.resolve(on);
+  assert.deepEqual(storage.values,{'neptype-purnabiram-space-v1':'on'});
+  assert.equal((await switchMode(h,'mixed')).purnabiramSpace,true);
+  space.checked=false;space.fire('change');await flush();
+  assert.equal(h.pending.shift().request.purnabiramSpace,false);assert.equal(storage.values['neptype-purnabiram-space-v1'],'off');
+});
+test('a saved "Space before ।" applies on the next visit, and blocked storage means off',async()=>{
+  const saved=await setup({storage:memoryStorage({'neptype-purnabiram-space-v1':'on'})});
+  assert.equal(saved.elements['web-purnabiram'].checked,true);assert.equal((await switchMode(saved,'all')).purnabiramSpace,true);
+  const blocked=await setup({storage:{getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}}}),space=blocked.elements['web-purnabiram'];
+  assert.equal(space.checked,false);space.checked=true;space.fire('change');await flush();
+  assert.equal(blocked.pending.shift().request.purnabiramSpace,true,'the choice still holds for this visit');
+});
+test('moving the caret key after undo asks the engine nothing new',async()=>{
+  const h=await setup();
+  h.input.fire('keydown',{key:'z',code:'KeyZ',metaKey:true,ctrlKey:true,getModifierState:()=>false,preventDefault(){}});await flush();
+  const undo=h.pending.shift();assert.equal(undo.request.operation,'undo');
+  undo.resolve({source:'pan',mode:1,active:null,candidates:[],rendered:{text:'पन',words:[]}});await flush();
+  assert.equal(h.input.value,'pan');h.input.setSelectionRange(3,3);h.input.fire('keyup');await flush();
+  assert.equal(h.pending.length,0);
 });

@@ -148,6 +148,21 @@ int main(int argc, char** argv) {
         stop = keyboard_full_stop(engine, u"डा", 2); assert(stop && stop->mark() == u"." && stop->marks[1] == u"।" && stop->typed() == u".");
         for (const auto& before : {u"ok", u"३", u"घर।", u""}) assert(!keyboard_full_stop(engine, before, 0));
         assert(!keyboard_full_stop(engine, u"घर", 1));
+        // "Space before ।": the mark brings its no-break space, is shown without it, and is found whole at the caret.
+        const auto choices = [&] { return keyboard_candidates(engine, u"ghar.", 0); };
+        const auto usual = choices(); assert(usual[0] == u"घर।");
+        engine.set_purnabiram_space(true);
+        for (const auto& before : {u"घर", u"घर ", u"घर\u00a0"}) {
+            stop = keyboard_full_stop(engine, before, 0);
+            assert(stop && stop->mark() == u"\u00a0।" && stop->marks[1] == u"." && (stop->labels() == std::vector<std::u16string>{u"।", u"."}));
+            assert(stop->ends(u"घर\u00a0।") && !stop->ends(u"घर।") && !stop->ends(u"।") && !stop->ends(u""));
+        }
+        stop = keyboard_full_stop(engine, u"घर ", 0); assert(stop->typed() == u" ."); // two full stops put back what was typed
+        stop = keyboard_full_stop(engine, u"डा", 2); assert(stop && stop->mark() == u"." && stop->marks[1] == u"\u00a0।");
+        assert(!keyboard_full_stop(engine, u"घर", 1));
+        const auto spaced = choices(); assert(spaced[0] == u"घर\u00a0।" && spaced.size() == usual.size());
+        for (std::size_t i = 1; i < usual.size(); ++i) assert(spaced[i] == usual[i]);
+        engine.set_purnabiram_space(false); assert(choices() == usual);
         // m before aile: a new word first, then both read as one.
         auto next = keyboard_touched(engine, u"", u"aile gare", typed); assert(next && next->before.empty());
         editing.join(*next); type(real, u"m"); assert(editing.refresh(0));

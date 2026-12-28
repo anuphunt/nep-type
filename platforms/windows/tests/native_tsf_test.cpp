@@ -545,6 +545,15 @@ static int run(int argc,wchar_t** argv) {
     store.replace(L"घर ",3); for(int i=0;i<3;++i) CHECK(key(VK_OEM_PERIOD)); CHECK(store.text==L"घर ..."); CHECK(key(VK_ESCAPE));
     // A click away closes the choice.
     store.replace(L"घर",2); CHECK(key(VK_OEM_PERIOD)); store.select(0,0); CHECK(!key(VK_DOWN)); CHECK(store.text==L"घर।");
+    // "Space before ।", turned on in the tray (another process) and off again: read at each full stop.
+    const auto purnabiram_space=[](DWORD on){ return RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\NepType\\Keyboard",L"PurnabiramSpace",REG_DWORD,&on,sizeof(on))==ERROR_SUCCESS; };
+    CHECK(purnabiram_space(1));
+    store.replace(L"घर ",3); CHECK(key(VK_OEM_PERIOD)); CHECK(store.text==L"घर\u00a0।" && store.start==4);
+    CHECK(key(VK_DOWN)); CHECK(store.text==L"घर." && store.start==3);
+    CHECK(key(VK_DOWN)); CHECK(store.text==L"घर\u00a0।"); CHECK(key(VK_ESCAPE));
+    store.replace(L"घर ",3); for(int i=0;i<3;++i) CHECK(key(VK_OEM_PERIOD)); CHECK(store.text==L"घर ..."); CHECK(key(VK_ESCAPE));
+    CHECK(purnabiram_space(0));
+    store.replace(L"घर ",3); CHECK(key(VK_OEM_PERIOD)); CHECK(store.text==L"घर।"); CHECK(key(VK_ESCAPE));
     store.replace(L"an mm",1);
     CHECK(key('M')); const auto unchanged=store.text;
     CHECK(!key(VK_LEFT)); CHECK(store.text==unchanged);

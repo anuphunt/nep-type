@@ -14,7 +14,7 @@
 
 namespace neptype {
 /* The pad's serial, coalescing document worker: shared/cpp/pad_worker.hpp plus
-   the Nepali digits setting. The engine, and its default for each mode, load on
+   the Nepali digits and "Space before ।" settings. The engine, and its default for each mode, load on
    this thread, never the UI's. Callbacks must dispatch onto the native UI.
 
    With `learning`, the worker also keeps the pad's learned word choices: the engine owns
@@ -31,7 +31,7 @@ private:
     struct Pick { std::string roman, value; int32_t mode; };
     std::vector<Pick> picks_;
     bool forget_ = false;
-    struct Request { uint64_t generation; std::string source, choice; int32_t mode, caret; bool selecting; std::string preferences; std::optional<bool> savedDigits; };
+    struct Request { uint64_t generation; std::string source, choice; int32_t mode, caret; bool selecting; std::string preferences; std::optional<bool> savedDigits; bool purnabiramSpace; };
     std::mutex mutex_;
     std::condition_variable ready_;
     std::optional<Request> pending_;
@@ -47,6 +47,7 @@ public:
             std::unique_ptr<LearnedStore<Engine>> learned;
             std::string previousPreferences;
             std::optional<bool> previousDigits;
+            bool previousSpace = false;
             std::unique_ptr<NepaliDigitsDefaults> defaults;
             try { engine = std::make_unique<Engine>(library, dictionaries); } catch (...) {}
             if (engine && learning.read && learning.write) {
@@ -100,6 +101,10 @@ public:
                             engine->set_nepali_digits(digits);
                             previousDigits = digits;
                         }
+                        if (previousSpace != request.purnabiramSpace) {
+                            engine->set_purnabiram_space(request.purnabiramSpace);
+                            previousSpace = request.purnabiramSpace;
+                        }
                         result = engine->document(request.source, request.mode, request.caret,
                                                   request.selecting ? request.choice.c_str() : nullptr);
                         success = true;
@@ -117,12 +122,12 @@ public:
     PadDocumentWorker(const PadDocumentWorker&) = delete;
     PadDocumentWorker& operator=(const PadDocumentWorker&) = delete;
     void submit(uint64_t generation, std::string source, int32_t mode, int32_t caret, const char* choice=nullptr,
-                std::string preferences="{}", std::optional<bool> savedDigits=std::nullopt) {
+                std::string preferences="{}", std::optional<bool> savedDigits=std::nullopt, bool purnabiramSpace=false) {
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (stopping_) return;
             pending_ = Request{generation, std::move(source), choice ? choice : "", mode, caret, choice != nullptr,
-                               std::move(preferences), savedDigits};
+                               std::move(preferences), savedDigits, purnabiramSpace};
         }
         ready_.notify_one();
     }

@@ -579,7 +579,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         text.textSize = context.dpf(17f)
         text.typeface = if (item.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
         text.color = colors.text
-        val label = if (item.original) "“${item.value}”" else item.value
+        val label = if (item.original) "“${item.shown}”" else item.shown
         val available = rect.width() - context.dpf(12f)
         val fitted = TextUtils.ellipsize(label, text, available, TextUtils.TruncateAt.END).toString()
         if (item.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)

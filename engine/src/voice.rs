@@ -5,6 +5,8 @@ use std::collections::HashMap;
 
 /// Flag: write 0–9 as ०–९ in All Nepali mode. Bits 0 and 1 are those of `voice_words`.
 pub const NEPALI_DIGITS: u32 = 4;
+/// Flag: "Space before ।", in both Nepali modes.
+pub const PURNABIRAM_SPACE: u32 = 8;
 const LONGEST: usize = 65_536;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -34,7 +36,8 @@ pub fn text(raw: &str, before: &str, after: &str, mode: u8, flags: u32) -> Optio
     }
     let left = if space_before(before) { " " } else { "" };
     let right = if space_after(after) { " " } else { "" };
-    let spaced = |words: &str| format!("{left}{words}{right}");
+    let marked = |words: &str| if mode != 1 && flags & PURNABIRAM_SPACE != 0 { space_purnabirams(words) } else { words.into() };
+    let spaced = |words: &str| format!("{left}{}{right}", marked(words));
     Some(Voiced { text: spaced(&words), original: changed.then(|| spaced(&said)) })
 }
 
@@ -85,7 +88,8 @@ impl Composer {
         let (from, to) = (byte_at(source, caret), byte_at(source, selection_end.max(caret)));
         let (start, end) = (units(&source[..from]), units(&source[..to]));
         // The document keeps 0-9; the pad shows its digits by its own setting.
-        let voiced = text(raw, &source[..from], &source[to..], self.current.mode, flags & !NEPALI_DIGITS)?;
+        let flags = flags & !(NEPALI_DIGITS | PURNABIRAM_SPACE) | if self.purnabiram_space { PURNABIRAM_SPACE } else { 0 };
+        let voiced = text(raw, &source[..from], &source[to..], self.current.mode, flags)?;
         let caret = self.insert_voice(start, end, &voiced.text);
         self.voice_insertion = voiced.original.clone().map(|restore| Insertion { start, end: caret, restore });
         Some(Inserted { caret, restore: voiced.original })

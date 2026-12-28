@@ -6,6 +6,7 @@ from .worker import CandidateWorker
 from . import settings
 
 DIGITS_PROPERTY = "neptype-nepali-digits"
+PURNABIRAM_PROPERTY = "neptype-purnabiram-space"
 
 class NepTypeEngine(IBus.Engine):
     __gtype_name__ = "NepTypeExperimentalEngine"
@@ -28,6 +29,7 @@ class NepTypeEngine(IBus.Engine):
         # switch), and each mode's default as the engine reports it.
         self.saved_digits = settings.load_nepali_digits()
         self.digit_defaults = {}
+        self.purnabiram_space = settings.load_purnabiram_space()
         self.took_word = False
         # Connecting keeps IBus's own handler, which stores the text for the host.
         if hasattr(self, "connect"):
@@ -92,10 +94,19 @@ class NepTypeEngine(IBus.Engine):
             self.language == "allNepali", True, state, None,
         )
 
+    def _purnabiram_property(self):
+        return IBus.Property.new(
+            PURNABIRAM_PROPERTY, IBus.PropType.TOGGLE,
+            IBus.Text.new_from_string("Space before ।"), "",
+            IBus.Text.new_from_string("Put a space before every purnabiram NepType writes."),
+            True, True, IBus.PropState.CHECKED if self.purnabiram_space else IBus.PropState.UNCHECKED, None,
+        )
+
     def _register_mode(self):
         props = IBus.PropList.new()
         props.append(self._mode_property())
         props.append(self._digits_property())
+        props.append(self._purnabiram_property())
         self.register_properties(props)
 
     def _defaults_ready(self, defaults):
@@ -115,9 +126,17 @@ class NepTypeEngine(IBus.Engine):
         if self.policy: self.policy.set_nepali_digits(self.saved_digits)
         self.update_property(self._digits_property())
 
-    def _reload_digits(self):
-        """Read the saved choice again, so a change made in the typing pad applies here."""
+    def set_purnabiram_space(self, on):
+        """The person flipped "Space before ।": save it. Text already written stays as it is."""
+        self.purnabiram_space = bool(on)
+        settings.save_purnabiram_space(self.purnabiram_space)
+        if self.policy: self.policy.set_purnabiram_space(self.purnabiram_space)
+        self.update_property(self._purnabiram_property())
+
+    def _reload_settings(self):
+        """Read the saved choices again, so a change made in the typing pad applies here."""
         self.saved_digits = settings.load_nepali_digits()
+        self.purnabiram_space = settings.load_purnabiram_space()
 
     def do_enable(self):
         # Asking once tells the host that this engine uses the text at the caret.
@@ -138,7 +157,7 @@ class NepTypeEngine(IBus.Engine):
         # verified context IDs we cannot send the old token to this client.
         self.active_context_id = None
         self._forget_policy()
-        self._reload_digits()
+        self._reload_settings()
         self._register_mode()
 
     def do_focus_in_id(self, object_path, client):
@@ -146,7 +165,7 @@ class NepTypeEngine(IBus.Engine):
         # and is not needed to associate an out-of-order focus-out event.
         self._forget_policy()
         self.active_context_id = object_path if isinstance(object_path, str) and object_path.startswith("/") else None
-        self._reload_digits()
+        self._reload_settings()
         self._register_mode()
 
     def do_focus_out_id(self, object_path):
@@ -162,6 +181,9 @@ class NepTypeEngine(IBus.Engine):
             # IBus sends the toggle's new state. Only the lookup of a token being
             # typed changes; nothing is committed to the host here.
             self.set_nepali_digits(state == IBus.PropState.CHECKED)
+            return
+        if name == PURNABIRAM_PROPERTY:
+            self.set_purnabiram_space(state == IBus.PropState.CHECKED)
             return
         if name != "neptype-language":
             return
@@ -204,9 +226,10 @@ class NepTypeEngine(IBus.Engine):
         options = options[:9]
         table = IBus.LookupTable.new(9, min(selection, len(options) - 1), True, True)
         for index, value in enumerate(options):
-            table.append_candidate(IBus.Text.new_from_string(value))
+            # A purnabiram that brings its space is shown without it.
+            table.append_candidate(IBus.Text.new_from_string(value.strip()))
             # These are descriptive labels, not numeric key shortcuts.
-            label = "Original" if index == 0 and options[0] not in ("।", ".") else "Choice"
+            label = "Original" if index == 0 and options[0].strip() not in ("।", ".") else "Choice"
             table.append_label(IBus.Text.new_from_string(label))
         self.update_lookup_table(table, True)
 
@@ -227,6 +250,7 @@ class NepTypeEngine(IBus.Engine):
                 policy.worker, policy.disabled = worker, False
                 if not self.digit_defaults: worker.request_defaults()
             policy.nepali_digits = self.saved_digits
+            policy.purnabiram_space = self.purnabiram_space
             policy.secure = self.secure
             self.policy = policy
         return self.policy

@@ -2852,19 +2852,28 @@ pub fn nepali_abbreviation(roman: &str) -> Option<&'static str> {
     let key = roman.to_lowercase();
     NEPALI_ABBREVIATIONS.iter().find(|(r, _)| *r == key).map(|(_, n)| *n)
 }
+/// The purnabiram as it is written with "Space before ।" on. The no-break space keeps the
+/// mark on the line of its word.
+pub const SPACED_PURNABIRAM: &str = "\u{a0}।";
+fn purnabiram_mark(space: bool) -> &'static str {
+    if space { SPACED_PURNABIRAM } else { "।" }
+}
 /// What a typed full stop becomes after text a keyboard has already written.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct FullStop {
-    /// The purnabiram, or a full stop after a Nepali short form.
+    /// The purnabiram, with its space when the person wants one, or a full stop after a Nepali short form.
     pub mark: &'static str,
     /// The text ends with the space a keyboard adds after a word; the mark replaces it.
     #[serde(rename = "replacesSpace")]
     pub replaces_space: bool,
+    /// Whether "Space before ।" is on.
+    #[serde(skip)]
+    space: bool,
 }
 impl FullStop {
     /// Both marks, the written one first.
     pub fn choices(&self) -> [&'static str; 2] {
-        if self.mark == "।" { ["।", "."] } else { [".", "।"] }
+        if self.mark == "." { [".", purnabiram_mark(self.space)] } else { [self.mark, "."] }
     }
 }
 /// A Devanagari letter or sign. A digit does not count (३.५ is a number), nor do । and ॥.
@@ -2911,7 +2920,8 @@ fn ends_nepali_sentence_in_english(text: &str) -> bool {
 }
 /// What a full stop typed after `before` is written as; None when it stays an ordinary full
 /// stop. An English word needs its space: without one, म google may become google.com.
-pub fn full_stop(before: &str, mode: u8) -> Option<FullStop> {
+/// `space` is the person's "Space before ।" setting.
+pub fn full_stop(before: &str, mode: u8, space: bool) -> Option<FullStop> {
     // Web editors write the space after a word as a no-break space.
     let word = before.strip_suffix([' ', '\u{a0}']).unwrap_or(before);
     let replaces_space = word.len() < before.len();
@@ -2919,22 +2929,50 @@ pub fn full_stop(before: &str, mode: u8) -> Option<FullStop> {
         return None;
     }
     if !ends_nepali_word(word) {
-        return (replaces_space && ends_nepali_sentence_in_english(word)).then_some(FullStop { mark: "।", replaces_space });
+        return (replaces_space && ends_nepali_sentence_in_english(word)).then_some(FullStop { mark: purnabiram_mark(space), replaces_space, space });
     }
     // The last word with the full stops inside it: वि.सं, or वि on the way to it.
     let start = word.char_indices().rev().take_while(|(_, c)| *c == '.' || nepali_letter(*c)).last().map_or(word.len(), |(i, _)| i);
     let last = word[start..].trim_start_matches('.');
     let short = NEPALI_ABBREVIATIONS.iter().any(|(_, n)| *n == last || n.strip_prefix(last).is_some_and(|rest| rest.starts_with('.')));
-    Some(FullStop { mark: if short { "." } else { "।" }, replaces_space })
+    Some(FullStop { mark: if short { "." } else { purnabiram_mark(space) }, replaces_space, space })
 }
 /// The marks to offer when `before` ends with a purnabiram or full stop right after a Nepali
-/// word or an English word closing a Nepali sentence: the one written, then the other.
-pub fn full_stop_choices(before: &str, mode: u8) -> Vec<&'static str> {
-    let marks = if before.ends_with('।') { ["।", "."] } else { [".", "।"] };
+/// word or an English word closing a Nepali sentence: the one written, then the other. With
+/// `space` on, the space before a written purnabiram is part of it.
+pub fn full_stop_choices(before: &str, mode: u8, space: bool) -> Vec<&'static str> {
+    let marks = if !before.ends_with('।') {
+        [".", purnabiram_mark(space)]
+    } else {
+        [[SPACED_PURNABIRAM, " ।"].into_iter().find(|mark| space && before.ends_with(mark)).unwrap_or("।"), "."]
+    };
     match before.strip_suffix(marks[0]) {
         Some(word) if mode != 1 && (ends_nepali_word(word) || ends_nepali_sentence_in_english(word)) => marks.to_vec(),
         _ => vec![],
     }
+}
+/// What a `।` key, or a double Space, writes after `before` with "Space before ।" on. None when
+/// only `।` goes in, as with the setting off.
+pub fn purnabiram(before: &str, mode: u8, space: bool) -> Option<FullStop> {
+    let word = before.strip_suffix([' ', '\u{a0}']).unwrap_or(before);
+    let follows = word.chars().next_back().is_some_and(|c| !c.is_whitespace() && c != '।' && c != '॥');
+    (space && mode != 1 && follows).then_some(FullStop { mark: SPACED_PURNABIRAM, replaces_space: word.len() < before.len(), space })
+}
+/// `text` with one no-break space before each `।` that follows a word directly or after one space.
+pub(crate) fn space_purnabirams(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match purnabiram(&out, 0, c == '।') {
+            Some(stop) => {
+                if stop.replaces_space {
+                    out.pop();
+                }
+                out.push_str(stop.mark);
+            }
+            None => out.push(c),
+        }
+    }
+    out
 }
 /// The short form `token` is written as in `text`: its full stop must follow, and what comes
 /// after must fit. nam. is नं. only before a number (nam. 5) and da. is डा. only before a
@@ -2956,11 +2994,11 @@ fn short_form_at(text: &[u16], token: &Token) -> Option<&'static str> {
     fits.then_some(short)
 }
 pub fn render(source: &str, mode: u8, overrides: &HashMap<usize, String>) -> Rendered {
-    render_with_spellings(source, mode, overrides, &HashMap::new(), context(source, mode), false)
+    render_with_spellings(source, mode, overrides, &HashMap::new(), context(source, mode), false, false)
 }
-/// `render` with Nepali digits on or off: the whole-text form of the 0–9 keys setting.
-pub fn render_digits(source: &str, mode: u8, overrides: &HashMap<usize, String>, digits: bool) -> Rendered {
-    render_with_spellings(source, mode, overrides, &HashMap::new(), context(source, mode), digits)
+/// `render` with the person's settings: Nepali digits, and a space before the purnabiram.
+pub fn render_with_settings(source: &str, mode: u8, overrides: &HashMap<usize, String>, digits: bool, space: bool) -> Rendered {
+    render_with_spellings(source, mode, overrides, &HashMap::new(), context(source, mode), digits, space)
 }
 /// UTF-16 positions of the 0–9 to write as ०–९ when Nepali digits are on. The same rule as
 /// `Session::composing_text`: a space-separated piece without letters, `@`, `_` or backtick,
@@ -3004,6 +3042,7 @@ fn render_with_spellings(
     spellings: &HashMap<usize, String>,
     mut choices: Vec<Choice>,
     digits: bool,
+    space: bool,
 ) -> Rendered {
     // Nepali digits belong to All Nepali only: Nepali + EN always keeps 0-9.
     let digit_positions = if digits && mode == 2 {
@@ -3070,18 +3109,37 @@ fn render_with_spellings(
             index += 1;
         }
     }
-    for at in stops {
+    for &at in &stops {
         text[at] = 0x964;
     }
     for &at in &digit_positions {
         text[at] = 0x966 + (text[at] - 0x30);
     }
+    // Copies text between words. With the setting on, each full stop that became a purnabiram
+    // brings its space, in place of one typed there.
+    let copy = |out: &mut Vec<u16>, from: usize, to: usize| {
+        for at in from..to {
+            if space && stops.contains(&at) {
+                let word = text[..at].strip_suffix(&[0x20]).or(text[..at].strip_suffix(&[0xa0])).unwrap_or(&text[..at]);
+                let follows = word.last().is_some_and(|unit| {
+                    ![0x964, 0x965].contains(unit) && !char::from_u32(*unit as u32).is_some_and(char::is_whitespace)
+                });
+                if follows {
+                    if word.len() < at {
+                        out.pop();
+                    }
+                    out.push(0xa0);
+                }
+            }
+            out.push(text[at]);
+        }
+    };
     let mut out = Vec::new();
     let mut words = Vec::new();
     let mut at = 0;
     for c in choices {
         let w = c.token;
-        out.extend_from_slice(&text[at..w.start]);
+        copy(&mut out, at, w.start);
         let value = if mode == 1 || w.literal {
             // A number written as a path (2083/08/29) is one literal token; it takes the digits too.
             String::from_utf16(&text[w.start..w.end]).unwrap()
@@ -3100,7 +3158,7 @@ fn render_with_spellings(
         }
         at = w.end;
     }
-    out.extend_from_slice(&text[at..]);
+    copy(&mut out, at, text.len());
     Rendered {
         text: String::from_utf16(&out).unwrap(),
         words,
@@ -3143,6 +3201,9 @@ pub struct Composer {
     /// Write 0–9 as ०–९ in the rendered text. A view setting, so undo leaves it alone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub nepali_digits: bool,
+    /// Write a no-break space before the purnabiram. A view setting too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub purnabiram_space: bool,
 }
 impl Composer {
     pub fn set_preferences(&mut self, values: HashMap<String, String>) {
@@ -3189,6 +3250,7 @@ impl Composer {
             &self.current.applied_spellings,
             choices,
             self.nepali_digits,
+            self.purnabiram_space,
         )
     }
     pub fn order_preferences(&self, roman: &str, values: &mut Vec<String>) {
@@ -3571,6 +3633,10 @@ pub struct Session {
     /// of an older session never brings older words back.
     #[serde(skip)]
     pub learned: HashMap<String, String>,
+    /// "Space before ।": a no-break space before the purnabiram. It comes with every call, like
+    /// `learned`.
+    #[serde(skip)]
+    pub purnabiram_space: bool,
 }
 /// Whether 0–9 keys type Nepali digits before the person picks a setting:
 /// on in All Nepali. Nepali + EN and English always type 0–9, whatever the setting.
@@ -3650,8 +3716,8 @@ impl Session {
     }
     /// The choices for `roman`, typed into `word` whose Roman spelling was `spelled`.
     /// For keyboards that keep their own composition instead of a session.
-    pub fn continued(word: &str, spelled: &str, roman: &str, mode: u8) -> Vec<String> {
-        let mut session = Self { mode, ..Self::default() };
+    pub fn continued(word: &str, spelled: &str, roman: &str, mode: u8, purnabiram_space: bool) -> Vec<String> {
+        let mut session = Self { mode, purnabiram_space, ..Self::default() };
         if !session.append(roman) {
             return vec![roman.into()];
         }
@@ -3752,7 +3818,7 @@ impl Session {
             let mut ending = suffix.clone();
             if !(value == &word && i != 0) && (self.sentence_has_nepali || native(value)) {
                 if let Some(at) = Self::terminal(&ending, &word) {
-                    ending.replace_range(at..at + 1, "।");
+                    ending.replace_range(at..at + 1, purnabiram_mark(self.purnabiram_space));
                     if i == 0 {
                         full_stop = Some(prefix.clone() + value + &suffix);
                     }

@@ -22,6 +22,10 @@ namespace neptype {
 constexpr const wchar_t* kNepaliDigitsLabel = L"Nepali digits (१२३)";
 constexpr const wchar_t* kKeyboardSettingsKey = L"Software\\NepType\\Keyboard";
 constexpr const wchar_t* kNepaliDigitsValue = L"NepaliDigits";
+// "Space before ।": whether each purnabiram NepType writes has a space before it. Kept in
+// the same place for the keyboard and the pad, and off until the person turns it on.
+constexpr const wchar_t* kPurnabiramSpaceLabel = L"Space before ।";
+constexpr const wchar_t* kPurnabiramSpaceValue = L"PurnabiramSpace";
 
 // The saved choice from a stored DWORD; nothing when no value is stored.
 inline std::optional<bool> saved_nepali_digits(bool stored, unsigned long value) {
@@ -109,6 +113,16 @@ inline std::optional<bool> load_nepali_digits() {
 inline bool save_nepali_digits(bool on) {
     const DWORD value = on ? 1 : 0;
     return RegSetKeyValueW(HKEY_CURRENT_USER, kKeyboardSettingsKey, kNepaliDigitsValue, REG_DWORD,
+                           &value, sizeof(value)) == ERROR_SUCCESS;
+}
+inline bool load_purnabiram_space() {
+    DWORD value = 0, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, kKeyboardSettingsKey, kPurnabiramSpaceValue,
+                        RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS && value != 0;
+}
+inline bool save_purnabiram_space(bool on) {
+    const DWORD value = on ? 1 : 0;
+    return RegSetKeyValueW(HKEY_CURRENT_USER, kKeyboardSettingsKey, kPurnabiramSpaceValue, REG_DWORD,
                            &value, sizeof(value)) == ERROR_SUCCESS;
 }
 // The keyboard's saved mode (Nepali + EN or All Nepali).

@@ -47,6 +47,7 @@ int main(int argc, char** argv) {
     assert(!nepali_digits_for(kEnglish, true, byMode) && !nepali_digits_for(kEnglish, std::nullopt, [](int) { return true; }));
     assert(!nepali_digits_for(kAllNepali, std::nullopt, [](int) -> bool { throw 1; })); // no answer: 0-9
     assert(std::wstring(kNepaliDigitsLabel) == L"Nepali digits (१२३)");
+    assert(std::wstring(kPurnabiramSpaceLabel) == L"Space before ।");
     if (argc > 1) {
         NepaliDigitsDefaults defaults(argv[1]);
         assert(defaults(kAllNepali) && !defaults(kNepaliEn) && !defaults(kEnglish) && !defaults(7));
@@ -100,6 +101,15 @@ int main(int argc, char** argv) {
         assert(pad(worker, ++generation, "3 baje", kNepaliEn, true, mutex, ready, reply).rfind("3 ", 0) == 0);
         assert(pad(worker, ++generation, "3 baje", kAllNepali, false, mutex, ready, reply) == "3 बजे");
         assert(pad(worker, ++generation, "5kg 2083/08/29", kAllNepali, std::nullopt, mutex, ready, reply) == "5kg २०८३/०८/२९");
+        // "Space before ।" follows each request, and only the purnabiram changes.
+        const auto spaced = [&](bool on) {
+            { std::lock_guard<std::mutex> lock(mutex); reply.reset(); }
+            worker.submit(++generation, "ma ghar janchu.", kNepaliEn, 15, nullptr, "{}", std::nullopt, on);
+            std::unique_lock<std::mutex> lock(mutex);
+            assert(ready.wait_for(lock, std::chrono::seconds(60), [&] { return reply && reply->first == generation; }));
+            return reply->second;
+        };
+        assert(spaced(false) == "म घर जान्छु।" && spaced(true) == "म घर जान्छु\u00a0।" && spaced(false) == "म घर जान्छु।");
         std::cout << "Real shared engine: Nepali digits defaults, Space after numbers and the pad\n";
     }
     std::cout << "PASS: Nepali digits setting\n";

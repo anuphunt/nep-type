@@ -217,7 +217,7 @@ While a phrase is being spoken or written, the input method MUST NOT insert text
 
 ### Requirement: Each phrase arrives as one insert at the caret
 
-When a session finishes with a non-empty transcript, the input method SHALL read the text around the caret from the client at that moment, pass the transcript, that text, the current typing mode and the three flag values (the two voice settings and the effective Nepali digits setting) to the typing engine's voice text call, and insert the engine's output with exactly one InputMethodKit insert at the current selection in the client that started the dictation. Where the app returns no text around the caret, the first phrase of a dictation SHALL be processed with empty context and each later phrase with the previous phrase's inserted text as the text before the caret. The insert SHALL replace a selection as typing does, the caret SHALL end immediately after the inserted text, and the input method MUST NOT alter the engine's output. When the voice text call returns NULL for a transcript that is not blank, the transcript itself SHALL be inserted unchanged in that one insert, with no as-heard offer. After a dictation ends, the next typed letter SHALL start a new word. Dictated text MUST NOT be offered by `Report a wrong word…`.
+When a session finishes with a non-empty transcript, the input method SHALL read the text around the caret from the client at that moment, pass the transcript, that text, the current typing mode and the four flag values (the two voice settings, the effective Nepali digits setting and the "Space before ।" setting) to the typing engine's voice text call, and insert the engine's output with exactly one InputMethodKit insert at the current selection in the client that started the dictation. Where the app returns no text around the caret, the first phrase of a dictation SHALL be processed with empty context and each later phrase with the previous phrase's inserted text as the text before the caret. The insert SHALL replace a selection as typing does, the caret SHALL end immediately after the inserted text, and the input method MUST NOT alter the engine's output. When the voice text call returns NULL for a transcript that is not blank, the transcript itself SHALL be inserted unchanged in that one insert, with no as-heard offer. After a dictation ends, the next typed letter SHALL start a new word. Dictated text MUST NOT be offered by `Report a wrong word…`.
 
 #### Scenario: A letter typed after dictated text starts a new word
 
@@ -589,7 +589,7 @@ Voice typing SHALL be offered on Apple silicon Macs when the conditions of "offe
 
 ### Requirement: Two voice settings are kept by the input method and are on by default
 
-The input method SHALL store two settings, `English words in English` and `Numbers as digits`, both on when never changed, show them in the input menu as checkable items `Voice: English words in English` and `Voice: numbers as digits` wherever the voice item is shown, and pass them to the engine's voice text call on every phrase as flag bit 0 (value 1) and flag bit 1 (value 2). It SHALL also pass, as flag bit 2 (value 4), the effective value of its existing Nepali digits setting for the current mode, which is off outside All Nepali mode; no new menu item is added for it. The stored values SHALL persist across restarts of the input method. The input method MUST NOT itself change words, numbers or digits. Once `shared/voice/strings.json` holds the labels of these settings, the items SHALL take them from there, after `Voice: `. Where Mac text about these settings is written in Nepali, it SHALL use the labels `अङ्ग्रेजी शब्द अङ्ग्रेजीमै` and `सङ्ख्या अङ्कमा`.
+The input method SHALL store two settings, `English words in English` and `Numbers as digits`, both on when never changed, show them in the input menu as checkable items `Voice: English words in English` and `Voice: numbers as digits` wherever the voice item is shown, and pass them to the engine's voice text call on every phrase as flag bit 0 (value 1) and flag bit 1 (value 2). It SHALL also pass, as flag bit 2 (value 4), the effective value of its existing Nepali digits setting for the current mode, which is off outside All Nepali mode, and, as flag bit 3 (value 8), its "Space before ।" setting; voice typing adds no menu item for either. The stored values SHALL persist across restarts of the input method. The input method MUST NOT itself change words, numbers or digits. Once `shared/voice/strings.json` holds the labels of these settings, the items SHALL take them from there, after `Voice: `. Where Mac text about these settings is written in Nepali, it SHALL use the labels `अङ्ग्रेजी शब्द अङ्ग्रेजीमै` and `सङ्ख्या अङ्कमा`.
 
 #### Scenario: Defaults in Nepali + EN
 
@@ -615,6 +615,11 @@ The input method SHALL store two settings, `English words in English` and `Numbe
 
 - **WHEN** the person unchecks `Voice: English words in English` and the input method restarts
 - **THEN** the item is still unchecked
+
+#### Scenario: Space before the purnabiram
+
+- **WHEN** the voice settings are unchanged, the mode is Nepali + EN, "Space before ।" is on and a phrase finishes
+- **THEN** the engine's voice text call receives flags value 11
 
 ### Requirement: The Mac input method sends no voice analytics
 

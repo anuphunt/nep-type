@@ -288,14 +288,20 @@ class Transliterator {
             ContextChoice(RustEngine.token(map["token"]), map["preferred"] as String, map["uncertain"] as Boolean)
         }
     /** What a full stop typed after [text] becomes; null when it does not follow a Nepali word. */
-    fun fullStop(text: String, language: TypingLanguage): FullStop? =
-        call("fullStop", text, mapOf("mode" to language.mode))?.let {
+    fun fullStop(text: String, language: TypingLanguage): FullStop? = stop("fullStop", text, language)
+    /** What a double Space writes after [text] as the purnabiram; null when । goes in alone. */
+    fun purnabiram(text: String, language: TypingLanguage): FullStop? = stop("purnabiram", text, language)
+    private fun stop(op: String, text: String, language: TypingLanguage): FullStop? =
+        call(op, text, mapOf("mode" to language.mode, "purnabiramSpace" to InputSession.purnabiramSpace))?.let {
             val map = RustEngine.obj(it)
             FullStop(map["mark"] as String, map["replacesSpace"] as Boolean)
         }
-    /** The purnabiram and the full stop, the written one first, when [text] ends with either after a Nepali word. */
+    /**
+     * The purnabiram and the full stop, the written one first, when [text] ends with either after a Nepali word.
+     * The purnabiram includes the space before it when "Space before ।" is on.
+     */
     fun fullStopChoices(text: String, language: TypingLanguage): List<String> =
-        RustEngine.strings(call("fullStopChoices", text, mapOf("mode" to language.mode)))
+        RustEngine.strings(call("fullStopChoices", text, mapOf("mode" to language.mode, "purnabiramSpace" to InputSession.purnabiramSpace)))
     fun contextualCandidates(choice: ContextChoice): List<String> = RustEngine.strings(RustEngine.query(mapOf(
         "op" to "contextualCandidates",
         "choice" to mapOf("token" to RustEngine.token(choice.token), "preferred" to choice.preferred, "uncertain" to choice.uncertain)
@@ -385,7 +391,7 @@ class InputSession {
     val isComposing get() = roman.isNotEmpty()
 
     private fun change(action: Map<String, Any?>): Map<String, Any?> {
-        val r = RustEngine.obj(RustEngine.query(mapOf("op" to "session", "state" to payload, "learned" to learned, "actions" to listOf(action))))
+        val r = RustEngine.obj(RustEngine.query(mapOf("op" to "session", "state" to payload, "learned" to learned, "purnabiramSpace" to purnabiramSpace, "actions" to listOf(action))))
         val state = RustEngine.obj(r["state"])
         payload = state
         roman = state["roman"] as String
@@ -419,6 +425,8 @@ class InputSession {
          * learned since. Read on conversion threads, set on the main one.
          */
         @Volatile var learned: Map<String, String> = emptyMap()
+        /** "Space before ।" ([KeyboardSettings.purnabiramSpace]), sent with each change like [learned]. */
+        @Volatile var purnabiramSpace = false
         /** Whether 0–9 types Nepali digits in [language] before a choice is saved. */
         fun nepaliDigitsDefault(language: TypingLanguage) =
             RustEngine.query(mapOf("op" to "nepaliDigitsDefault", "mode" to language.mode)) as Boolean

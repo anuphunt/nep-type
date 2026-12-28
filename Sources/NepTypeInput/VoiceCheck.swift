@@ -109,6 +109,7 @@ import VoiceDictation
         guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
         NepaliModePreference.shared = NepaliModePreference(defaults)
         NepaliDigitsPreference.shared = NepaliDigitsPreference(defaults)
+        PurnabiramSpacePreference.shared = MacPurnabiramSpace(defaults)
         VoiceInput.settings = VoiceSettings(defaults)
         InputLearning.load(defaults)
         let checks = VoiceCheck()
@@ -721,6 +722,9 @@ import VoiceDictation
         NepaliDigitsPreference.shared.saved = false
         check("3 in All Nepali without Nepali digits") { flags(.allNepali) == 3 }
         NepaliDigitsPreference.shared.saved = nil
+        PurnabiramSpacePreference.shared.isOn = true
+        check("11 in Nepali + EN with a space before the purnabiram") { flags(.nepali) == 11 && Desk().item("Space before ।")?.state == .on }
+        PurnabiramSpacePreference.shared.isOn = false
         check("one setting off is passed, and kept after a restart") {
             Desk().choose(VoiceWording.menuNumbers)
             let one = flags(.nepali) == 1 && !VoiceSettings(defaults).numbersAsDigits && Desk().item(VoiceWording.menuNumbers)?.state == .off

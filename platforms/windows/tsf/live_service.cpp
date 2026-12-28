@@ -568,10 +568,11 @@ private:
         const auto gate = engine_gate_;
         const auto job = *asked;
         const bool digits = nepali_digits_ && !state.literal_number;
+        const bool space = load_purnabiram_space();
         // One lookup at a time uses the engine's document, on whichever thread runs it.
-        CandidateLookups::Work work = [engine, gate, job, digits] {
+        CandidateLookups::Work work = [engine, gate, job, digits, space] {
             std::lock_guard<std::mutex> lock(*gate);
-            try { engine->set_nepali_digits(digits); } catch (...) {}
+            try { engine->set_nepali_digits(digits); engine->set_purnabiram_space(space); } catch (...) {}
             return KeyboardSession::rank(job,
                 [&engine](const std::u16string& token, int mode) { return keyboard_candidates(*engine, token, mode); },
                 [&engine](const TouchedWord& word, const std::u16string& roman, int mode) { return keyboard_continued(*engine, word, roman, mode); });
@@ -719,12 +720,19 @@ private:
             return !engine_->nepali_digits_at(keyboard_utf8(before), mode_);
         } catch (...) { return false; }
     }
+    // The setting may have changed in the tray, another process, since the last key: read it now.
+    std::optional<StopChoice> stop_after(const std::u16string& before) {
+        const bool space = load_purnabiram_space();
+        std::lock_guard<std::mutex> lock(*engine_gate_);
+        engine_->set_purnabiram_space(space);
+        return keyboard_full_stop(*engine_, before, mode_);
+    }
     // The mark for a full stop typed at the caret, when it follows a finished Nepali word.
     std::optional<StopChoice> full_stop(State& state, TfEditCookie cookie) {
         try {
             std::u16string before, after;
             if (!state.host.around(cookie, before, after)) return std::nullopt;
-            return keyboard_full_stop(*engine_, before, mode_);
+            return stop_after(before);
         } catch (...) { return std::nullopt; } // then it stays a full stop
     }
     // The mark for a full stop typed right after the picked word just written. The added space
@@ -733,7 +741,7 @@ private:
         try {
             std::u16string before, after;
             if (!state.host.around(cookie, before, after) || before.empty()) before = word;
-            auto stop = keyboard_full_stop(*engine_, before + u" ", mode_);
+            auto stop = stop_after(before + u" ");
             if (stop) stop->space.clear();
             return stop;
         } catch (...) { return std::nullopt; }
@@ -755,11 +763,11 @@ private:
     }
     static bool at_stop(const State& state, TfEditCookie cookie) {
         std::u16string before, after;
-        return state.host.around(cookie, before, after) && !before.empty() && before.substr(before.size() - 1) == state.stop->mark();
+        return state.host.around(cookie, before, after) && state.stop->ends(before);
     }
     void show_stop(State& state, TfEditCookie cookie, const StopChoice& stop, bool navigation = false) {
         state.stop = stop;
-        window_.show(state.context.get(), cookie, stop.marks, stop.written, mode_, true, navigation);
+        window_.show(state.context.get(), cookie, stop.labels(), stop.written, mode_, true, navigation);
     }
     void remember(const std::u16string& roman, std::u16string word) {
         if (!word.empty() && word.back() == u' ') word.pop_back();

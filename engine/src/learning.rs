@@ -263,7 +263,7 @@ fn word_parts<'a>(roman: &'a str, word: &'a str) -> (&'a str, &'a str) {
     if inner.len() == roman.len() || inner.is_empty() {
         return (roman, word);
     }
-    let written = word.trim_start_matches(BEFORE).trim_end_matches(AFTER).trim_end_matches('।');
+    let written = word.trim_start_matches(BEFORE).trim_end_matches(AFTER).trim_end_matches('।').trim_end_matches('\u{a0}');
     (inner, written.trim_end_matches(AFTER))
 }
 /// `Table::pick_in` on stored text.

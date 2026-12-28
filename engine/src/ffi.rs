@@ -27,6 +27,10 @@ unsafe fn input<'a>(raw: *const c_char, limit: usize) -> Option<&'a str> {
     }
     std::str::from_utf8(std::slice::from_raw_parts(raw.cast(), len)).ok()
 }
+/// The engine's "Space before ।" setting.
+unsafe fn purnabiram_space(engine: *mut c_void) -> bool {
+    (&*engine.cast::<Handle>()).composer.lock().is_ok_and(|composer| composer.purnabiram_space)
+}
 fn result(
     output: String,
     token: String,
@@ -45,7 +49,7 @@ fn result(
 }
 #[no_mangle]
 pub extern "C" fn neptype_engine_abi_version() -> u32 {
-    4
+    5
 }
 #[no_mangle]
 pub unsafe extern "C" fn neptype_engine_create(directory: *const c_char) -> *mut c_void {
@@ -85,6 +89,7 @@ pub unsafe extern "C" fn neptype_engine_candidates(
     };
     let mut session = Session {
         mode: mode as u8,
+        purnabiram_space: purnabiram_space(raw),
         ..Default::default()
     };
     let mut values = if text.is_empty() {
@@ -131,21 +136,49 @@ pub unsafe extern "C" fn neptype_engine_continued_candidates(
     roman: *const c_char,
     mode: i32,
 ) -> *mut c_void {
+    continued(word, spelled, roman, mode, false)
+}
+/// `neptype_engine_continued_candidates` by the engine's own settings (ABI 5).
+#[no_mangle]
+pub unsafe extern "C" fn neptype_engine_continued_candidates_for(
+    engine: *mut c_void,
+    word: *const c_char,
+    spelled: *const c_char,
+    roman: *const c_char,
+    mode: i32,
+) -> *mut c_void {
+    if engine.is_null() {
+        return std::ptr::null_mut();
+    }
+    continued(word, spelled, roman, mode, purnabiram_space(engine))
+}
+unsafe fn continued(word: *const c_char, spelled: *const c_char, roman: *const c_char, mode: i32, space: bool) -> *mut c_void {
     if !(0..=2).contains(&mode) {
         return std::ptr::null_mut();
     }
     let (Some(word), Some(spelled), Some(roman)) = (input(word, 4096), input(spelled, 256), input(roman, 256)) else {
         return std::ptr::null_mut();
     };
-    let values = Session::continued(word, spelled, roman, mode as u8);
+    let values = Session::continued(word, spelled, roman, mode as u8, space);
     result(String::new(), roman.into(), -1, 0, values)
 }
 #[no_mangle]
 pub unsafe extern "C" fn neptype_engine_full_stop(before: *const c_char, mode: i32) -> *mut c_void {
+    stop_after(before, mode, false)
+}
+/// `neptype_engine_full_stop` by the engine's own settings (ABI 5).
+#[no_mangle]
+pub unsafe extern "C" fn neptype_engine_full_stop_for(engine: *mut c_void, before: *const c_char, mode: i32) -> *mut c_void {
+    if engine.is_null() {
+        return std::ptr::null_mut();
+    }
+    stop_after(before, mode, purnabiram_space(engine))
+}
+unsafe fn stop_after(before: *const c_char, mode: i32, space: bool) -> *mut c_void {
     let (Some(before), true) = (input(before, 4096), (0..=2).contains(&mode)) else {
         return std::ptr::null_mut();
     };
-    let Some(stop) = full_stop(before, mode as u8) else {
+    let Some(stop) = full_stop(before, mode as u8, space) else {
         return std::ptr::null_mut();
     };
     result(stop.mark.into(), String::new(), -1, stop.replaces_space as i32, stop.choices().map(String::from).to_vec())
@@ -250,6 +283,18 @@ pub unsafe extern "C" fn neptype_engine_set_nepali_digits(raw: *mut c_void, on: 
         return false;
     };
     composer.nepali_digits = on == 1;
+    true
+}
+/// Write a no-break space before the purnabiram from now on (`on` is 0 or 1). ABI 5.
+#[no_mangle]
+pub unsafe extern "C" fn neptype_engine_set_purnabiram_space(raw: *mut c_void, on: i32) -> bool {
+    if raw.is_null() || !(0..=1).contains(&on) {
+        return false;
+    }
+    let Ok(mut composer) = (&*raw.cast::<Handle>()).composer.lock() else {
+        return false;
+    };
+    composer.purnabiram_space = on == 1;
     true
 }
 /// Replaces a handle's local pad preferences. No globals, disk access or networking.

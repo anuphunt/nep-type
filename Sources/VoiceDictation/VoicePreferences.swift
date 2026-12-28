@@ -24,8 +24,9 @@ public struct VoiceSettings: @unchecked Sendable {
         get { defaults.object(forKey: "voiceNumbersAsDigits") as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: "voiceNumbersAsDigits") }
     }
-    /// The engine's flag bits; `nepaliDigits` is the typing setting as it applies in the mode.
-    public func flags(nepaliDigits: Bool) -> UInt32 {
-        (englishWords ? 1 : 0) | (numbersAsDigits ? 2 : 0) | (nepaliDigits ? 4 : 0)
+    /// The engine's flag bits; `nepaliDigits` is the typing setting as it applies in the mode,
+    /// `purnabiramSpace` the "Space before ।" setting.
+    public func flags(nepaliDigits: Bool, purnabiramSpace: Bool) -> UInt32 {
+        (englishWords ? 1 : 0) | (numbersAsDigits ? 2 : 0) | (nepaliDigits ? 4 : 0) | (purnabiramSpace ? 8 : 0)
     }
 }

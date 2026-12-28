@@ -49,7 +49,7 @@ constexpr UINT engineMessage = WM_APP + 18;
 constexpr UINT trayMessage = WM_APP + 19;
 // Sent by a second copy of the pad: show this one instead.
 constexpr UINT showMessage = WM_APP + 20;
-constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, rememberAppsID = 314, trayRetryTimer = 3;
+constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, rememberAppsID = 314, purnabiramSpaceID = 315, trayRetryTimer = 3;
 constexpr int reportID = 305, wrongWordID = 111;
 bool backgroundStart = false, trayShown = false, trayExplain = false, guidePending = false;
 int trayAttempts = 0;
@@ -231,6 +231,8 @@ void showTrayMenu(HWND window) {
     // Only All Nepali offers the choice; elsewhere the item is off and dimmed.
     const int keyboardMode=neptype::load_keyboard_mode();
     AppendMenuW(menu,MF_STRING|(nepaliDigits(keyboardMode)?MF_CHECKED:MF_UNCHECKED)|(keyboardMode==neptype::kAllNepali?0:MF_GRAYED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
+    const bool purnabiramSpace=neptype::load_purnabiram_space();
+    AppendMenuW(menu,MF_STRING|(purnabiramSpace?MF_CHECKED:MF_UNCHECKED),purnabiramSpaceID,neptype::kPurnabiramSpaceLabel);
     // As in the Mac input menu: English is per app, and keeping it across restarts is opt-in.
     const bool rememberApps=neptype::remember_apps();
     AppendMenuW(menu,MF_STRING|(rememberApps?MF_CHECKED:MF_UNCHECKED),rememberAppsID,neptype::kRememberAppsLabel);
@@ -248,6 +250,7 @@ void showTrayMenu(HWND window) {
     PostMessageW(window,WM_NULL,0,0);
     DestroyMenu(menu);
     if(choice==nepaliDigitsID&&keyboardMode==neptype::kAllNepali) { neptype::save_nepali_digits(!nepaliDigits(keyboardMode)); updateDocument(nullptr); }
+    else if(choice==purnabiramSpaceID) { neptype::save_purnabiram_space(!purnabiramSpace); updateDocument(nullptr); }
     else if(choice==rememberAppsID) neptype::set_remember_apps(!rememberApps);
     else if(choice) PostMessageW(window,WM_COMMAND,choice,0);
 }
@@ -261,7 +264,7 @@ void updateDocument(const char* choice=nullptr) {
         requestedSource=text; requestedStart=start; requestedEnd=end;
         for(auto button:suggestions) EnableWindow(button,FALSE);
         EnableWindow(copyButton,FALSE);
-        worker->submit(generation,utf8(text),outputMode,static_cast<int32_t>(end),choice,"{}",neptype::load_nepali_digits());
+        worker->submit(generation,utf8(text),outputMode,static_cast<int32_t>(end),choice,"{}",neptype::load_nepali_digits(),neptype::load_purnabiram_space());
         SetTimer(GetParent(source),2,400,nullptr);
     } catch(...) { SetWindowTextW(statusLabel,L"Shared engine rejected text"); }
 }
@@ -586,11 +589,14 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             }
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
             AppendMenuW(menu,MF_STRING|(nepaliDigits(outputMode)?MF_CHECKED:MF_UNCHECKED)|(outputMode==neptype::kAllNepali?0:MF_GRAYED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
+            const bool purnabiramSpace=neptype::load_purnabiram_space();
+            AppendMenuW(menu,MF_STRING|(purnabiramSpace?MF_CHECKED:MF_UNCHECKED),purnabiramSpaceID,neptype::kPurnabiramSpaceLabel);
             AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
             RECT rect{};GetWindowRect(tools[3],&rect);
             const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,rect.right,rect.bottom,0,window,nullptr);
             DestroyMenu(menu);
             if(choice==nepaliDigitsID&&outputMode==neptype::kAllNepali){neptype::save_nepali_digits(!nepaliDigits(outputMode));updateDocument();}
+            else if(choice==purnabiramSpaceID){neptype::save_purnabiram_space(!purnabiramSpace);updateDocument();}
             else if(choice==reportID||choice==306||choice==309||choice==startWithWindowsID)PostMessageW(window,WM_COMMAND,choice,0);
         }
         if(LOWORD(wParam)==startWithWindowsID && !neptype::startup::set(!neptype::startup::enabled()))

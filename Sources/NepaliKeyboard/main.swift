@@ -150,6 +150,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var digitsPreferences: MacNepaliDigits? = MacNepaliDigits.shared(legacyKey: nepaliDigitsKey)
     /// The person's choice; nil until they pick it, while the mode decides.
     var savedNepaliDigits: Bool?
+    /// "Space before ।" in the same three places, saved and shared the same way. Off until picked.
+    var settingsPurnabiram: NSButton?
+    var purnabiramMenuItems: [NSMenuItem] = []
+    var purnabiramPreferences = MacPurnabiramSpace.shared()
+    var purnabiramSpace = false
     var statusItem: NSStatusItem?
     var statusLanguageItem: NSMenuItem?
     var updater: AppUpdater?
@@ -248,8 +253,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         makeStatusMenu()
         // Preview/test runs stay deterministic and do not alter preferences.
         if CommandLine.arguments.contains("--smoke-test") || CommandLine.arguments.contains("--shortcut-test") || CommandLine.arguments.contains("--benchmark-startup") { modePersistence = nil }
-        if modePersistence == nil { experience = LocalExperience(persistent: false); digitsPreferences = nil }
+        if modePersistence == nil { experience = LocalExperience(persistent: false); digitsPreferences = nil; purnabiramPreferences = nil }
         savedNepaliDigits = digitsPreferences?.saved
+        purnabiramSpace = purnabiramPreferences?.isOn ?? false
         let startupMode = modePersistence.map { preferredStartupLanguage($0) } ?? .nepali
         composer.setLanguage(startupMode)
         composer.setSource("")
@@ -549,6 +555,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         digits.setAccessibilityIdentifier("nepali-digits")
         digits.setAccessibilityHelp("Writes numbers with Nepali digits, such as ३ बजे. 5kg, emails and links stay as typed.")
         settingsDigits = digits
+        let purnabiram = NSButton(checkboxWithTitle: "Space before ।", target: self, action: #selector(purnabiramSpaceChanged(_:)))
+        purnabiram.setAccessibilityIdentifier("purnabiram-space")
+        purnabiram.setAccessibilityHelp("Writes a space between the last word and the purnabiram, such as घर ।")
+        settingsPurnabiram = purnabiram
 
         let clear = button("Clear", action: #selector(clearAction(_:)), id: "clear")
         clear.isBordered = false
@@ -675,6 +685,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let typingDigits = typing.addItem(withTitle: "Nepali digits (१२३)", action: #selector(nepaliDigitsChanged(_:)), keyEquivalent: "")
         typingDigits.target = self
         digitsMenuItems.append(typingDigits)
+        addPurnabiramItem(to: typing)
         let keepOriginal = typing.addItem(withTitle: "Keep Original Word", action: #selector(keepOriginalWord(_:)), keyEquivalent: "o")
         keepOriginal.target = self; keepOriginal.keyEquivalentModifierMask = [.command, .shift]
         let previousPage = typing.addItem(withTitle: "Previous Suggestions", action: #selector(previousCandidates(_:)), keyEquivalent: "[")
@@ -708,6 +719,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let digits = menu.addItem(withTitle: "Nepali digits (१२३)", action: #selector(nepaliDigitsChanged(_:)), keyEquivalent: "")
         digits.target = self
         digitsMenuItems.append(digits)
+        addPurnabiramItem(to: menu)
         let settings = menu.addItem(withTitle: "Typing settings…", action: #selector(settingsAction(_:)), keyEquivalent: "")
         settings.target = self
         let report = menu.addItem(withTitle: "Report a wrong word…", action: #selector(reportWrongWord(_:)), keyEquivalent: "")
@@ -735,9 +747,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     // Catch changes made in System Settings › Login Items while NepType was in the background.
     func applicationDidBecomeActive(_ notification: Notification) {
         refreshOpenAtLoginShown()
-        // A Nepali digits choice made in the input method's menu applies here too.
-        if let digitsPreferences, digitsPreferences.saved != savedNepaliDigits {
-            savedNepaliDigits = digitsPreferences.saved
+        // Choices made in the input method's menu apply here too.
+        let digits = digitsPreferences.map(\.saved) ?? savedNepaliDigits, space = purnabiramPreferences?.isOn ?? purnabiramSpace
+        if digits != savedNepaliDigits || space != purnabiramSpace {
+            (savedNepaliDigits, purnabiramSpace) = (digits, space)
             refresh(syncInput: false)
         }
     }
@@ -818,6 +831,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         status.stringValue = on ? "Nepali digits on · ३ बजे" : "Nepali digits off · 3 बजे"
     }
 
+    private func addPurnabiramItem(to menu: NSMenu) {
+        let item = menu.addItem(withTitle: "Space before ।", action: #selector(purnabiramSpaceChanged(_:)), keyEquivalent: "")
+        item.target = self
+        purnabiramMenuItems.append(item)
+    }
+    @objc func purnabiramSpaceChanged(_ sender: Any?) {
+        purnabiramSpace = (sender as? NSButton).map { $0.state == .on } ?? !purnabiramSpace
+        purnabiramPreferences?.isOn = purnabiramSpace
+        refresh(syncInput: false)
+        status.stringValue = purnabiramSpace ? "Space before the purnabiram on · घर\u{a0}।" : "Space before the purnabiram off · घर।"
+    }
+
     @objc func textSizeChanged(_ sender: NSSlider) {
         padTextSize = sender.doubleValue
         applyPadFonts()
@@ -844,7 +869,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             let text = label("Nepali + EN keeps recognized English words.\nAll Nepali writes every word in Nepali letters.", size: 12, color: muted)
             text.preferredMaxLayoutWidth = 268
             let content = NSViewController()
-            content.view = NSView(frame: NSRect(x: 0, y: 0, width: 304, height: 274))
+            content.view = NSView(frame: NSRect(x: 0, y: 0, width: 304, height: 300))
             content.view.appearance = NSAppearance(named: .darkAqua)
             content.view.wantsLayer = true
             content.view.layer?.backgroundColor = surface.cgColor
@@ -852,14 +877,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             let guide = button("Quick guide", action: #selector(guideAction(_:)), id: "quick-guide")
             guide.controlSize = .small
             let contents = stack([label("Typing settings", size: 14, weight: .medium), text,
-                                  settingsDigits!, label("Text size", size: 11, color: muted), settingsTextSize!, settingsReset!, guide], spacing: 12)
+                                  settingsDigits!, settingsPurnabiram!, label("Text size", size: 11, color: muted), settingsTextSize!, settingsReset!, guide], spacing: 12)
             #if NEPTYPE_VOICE
             if voiceCanRun {
                 let entry = VoiceSettingsEntry(isOn: voiceSwitch?.isOn ?? true, width: 268, target: self, action: #selector(practiceVoiceTyping(_:))) { [weak self] on in
                     self?.voiceSwitch?.isOn = on
                     self?.fitModeInfo()
                 }
-                contents.insertArrangedSubview(entry, at: 3)
+                contents.insertArrangedSubview(entry, at: 4) // after the two typing switches
                 voiceEntry = entry
             }
             #endif
@@ -1106,6 +1131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         guard !padRunning else { return }
         padRunning = true
         if composer.nepaliDigits != nepaliDigits { composer.setNepaliDigits(nepaliDigits) }
+        if composer.purnabiramSpace != purnabiramSpace { composer.setPurnabiramSpace(purnabiramSpace) }
         let request = padRequest, snapshot = composer.detached(), source = input.string, caret = input.selectedRange().location
         Self.padQueue.async { [weak self] in
             let view = PadView(snapshot, source: source, caret: caret)
@@ -1217,6 +1243,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
         // The mode can change with undo too, so the default is worked out on every refresh.
         if composer.nepaliDigits != nepaliDigits { composer.setNepaliDigits(nepaliDigits) }
+        if composer.purnabiramSpace != purnabiramSpace { composer.setPurnabiramSpace(purnabiramSpace) }
+        settingsPurnabiram?.state = purnabiramSpace ? .on : .off
+        for item in purnabiramMenuItems { item.state = purnabiramSpace ? .on : .off }
         settingsDigits?.state = nepaliDigits ? .on : .off
         settingsDigits?.isEnabled = composer.state.language == .allNepali
         for item in digitsMenuItems { item.state = nepaliDigits ? .on : .off }
@@ -1617,6 +1646,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             typeDigits("3")
             check("digits_copy_output_nepali", composer.output == "३" && composer.state.source == "3")
             savedNepaliDigits = nil; digitsPreferences = nil
+
+            // Space before ।: off until it is picked, one saved value with the input method.
+            let shared = MacPurnabiramSpace(testDefaults)
+            purnabiramPreferences = shared
+            setMode(0); typeDigits("ma ghar janchu.")
+            check("purnabiram_space_default_off", output.string == "म घर जान्छु।" && settingsPurnabiram?.state == .off && purnabiramMenuItems.count == 2 && purnabiramMenuItems.allSatisfy { $0.state == .off && validateMenuItem($0) })
+            purnabiramSpaceChanged(purnabiramMenuItems.first)
+            check("purnabiram_space_menu_saved", output.string == "म घर जान्छु\u{a0}।" && composer.output == output.string && shared.isOn && settingsPurnabiram?.state == .on && purnabiramMenuItems.allSatisfy { $0.state == .on })
+            setMode(1)
+            check("purnabiram_space_in_all_nepali", output.string == "म घर जान्छु\u{a0}।" && settingsPurnabiram?.isEnabled == true)
+            check("purnabiram_space_leaves_roman", input.string == "ma ghar janchu." && composer.state.source == "ma ghar janchu.")
+            settingsAction(nil)
+            check("purnabiram_space_setting_in_popover", settingsPurnabiram?.title == "Space before ।" && settingsPurnabiram?.window != nil && settingsPurnabiram?.window === settingsDigits?.window)
+            captureDigits(window.contentView, "purnabiram-space.png")
+            captureDigits(modeInfoPopover?.contentViewController?.view, "purnabiram-space-settings.png")
+            modeInfoPopover?.performClose(nil)
+            settingsPurnabiram?.state = .off
+            if let settingsPurnabiram { purnabiramSpaceChanged(settingsPurnabiram) }
+            check("purnabiram_space_checkbox_saved", output.string == "म घर जान्छु।" && !shared.isOn)
+            // The input method's menu writes the same value; the pad reads it when it becomes active.
+            shared.isOn = true
+            applicationDidBecomeActive(Notification(name: NSApplication.didBecomeActiveNotification))
+            check("purnabiram_space_picked_up", output.string == "म घर जान्छु\u{a0}।" && purnabiramSpace)
+            shared.isOn = false; purnabiramSpace = false; purnabiramPreferences = nil
             setMode(0); typeDigits(digitsText)
             testDefaults.set(27.0, forKey: "neptypePadTextSize")
             check("settings_saved_size", preferredPadTextSize(testDefaults) == 27)

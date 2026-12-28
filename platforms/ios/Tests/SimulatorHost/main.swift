@@ -427,6 +427,38 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("comma_after_paged_choice_keeps_the_sentence", picked + ", office। ")
             clear("३"); dot(); textIs("full_stop_after_nepali_digit", "३.")
             clear("ok "); dot(); textIs("full_stop_after_english_space", "ok .")
+            // "Space before ।": off at first, then one no-break space before each purnabiram.
+            UserDefaults.standard.removeObject(forKey: KeyboardViewController.purnabiramSpaceKey)
+            func spaceSwitch() -> UISwitch? { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-purnabiram-space" } } }
+            func flipSpace(_ on: Bool) { press("Keyboard settings"); spaceSwitch()?.isOn = on; spaceSwitch()?.sendActions(for: .valueChanged); press("Close settings") }
+            let spaced = "\u{a0}।"
+            clear(); press("Keyboard settings")
+            check("purnabiram_space_starts_off", spaceSwitch()?.isOn == false && spaceSwitch()?.isEnabled == true && spaceSwitch()?.accessibilityLabel == "Space before ।" && !KeyboardViewController.savedPurnabiramSpace)
+            press("Close settings"); flipSpace(true); check("purnabiram_space_saved", KeyboardViewController.savedPurnabiramSpace)
+            InputSession.purnabiramSpace = false
+            KeyboardViewController().loadViewIfNeeded(); check("purnabiram_space_loaded_again", InputSession.purnabiramSpace)
+            clear(); write("ghar"); dot(); press("Space"); textIs("purnabiram_space_typed_in_word", ghar + spaced + " ")
+            clear(); write("ghar"); press("Choose " + ghar); dot(); textIs("purnabiram_space_after_chosen_suggestion", ghar + spaced)
+            clear(ghar); dot(); textIs("purnabiram_space_after_word", ghar + spaced)
+            check("purnabiram_space_choices_shown_without_it", find("Choose ।")?.accessibilityTraits.contains(.selected) == true && find("Choose .") != nil)
+            press("Choose ."); textIs("purnabiram_space_goes_with_the_mark", ghar + ".")
+            press("Choose ।"); textIs("purnabiram_space_comes_back", ghar + spaced)
+            clear(); pick(); dot(); textIs("purnabiram_space_after_paged_choice", picked + spaced)
+            press("Space"); write("office"); dot(); press("Space"); textIs("purnabiram_space_ends_the_sentence", picked + spaced + " office. ")
+            clear(); write("ma"); press("Space"); press("Space"); textIs("purnabiram_space_double_space", first("ma") + spaced + " ")
+            clear("ok "); dot(); textIs("purnabiram_space_not_after_english", "ok .")
+            // The Roman word typed for a word is still offered when the mark was written with it.
+            clear(); write("gharr"); let remembered = first("gharr"); press("Numbers and symbols"); press("."); press("Letters"); press("Space")
+            text.selectedRange = NSRange(location: (remembered as NSString).length, length: 0); keyboard.textDidChange(text)
+            check("purnabiram_space_keeps_the_typed_roman", find("Choose gharr") != nil)
+            // Flipped in another app's copy of the keyboard: read again when this one shows.
+            clear(); UserDefaults.standard.set(false, forKey: KeyboardViewController.purnabiramSpaceKey)
+            keyboard.viewWillAppear(false); check("purnabiram_space_read_again_on_appear", !InputSession.purnabiramSpace)
+            UserDefaults.standard.set(true, forKey: KeyboardViewController.purnabiramSpaceKey)
+            keyboard.viewWillAppear(false); check("purnabiram_space_read_again_on_appear_on", InputSession.purnabiramSpace)
+            clear(); flipSpace(false); check("purnabiram_space_turned_off", !KeyboardViewController.savedPurnabiramSpace)
+            clear(); write("ghar"); dot(); press("Space"); textIs("purnabiram_space_off_again", ghar + "। ")
+            UserDefaults.standard.removeObject(forKey: KeyboardViewController.purnabiramSpaceKey)
             keyboard.testReloadLearned(forget: true)
             func learnedTable() -> String? { UserDefaults.standard.string(forKey: KeyboardViewController.learnedKey) }
             clear(); write("ghar"); press("Choose ghar"); check("roman_tap_with_nothing_learned_stores_nothing", learnedTable() == nil)
@@ -1456,6 +1488,13 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         // NepType also keeps extra punctuation and missing letters on a separate page.
         press("More symbols"); press("Punctuation"); write(".,?!:;।॥")
         exactScalars("traditional_supplemental_punctuation_shared_page_is_literal", "०१२३४५६७८९.,?!:;।॥")
+        // "Space before ।" for the । key: one no-break space after text, only the mark anywhere else.
+        InputSession.purnabiramSpace = true
+        for (name, before, after) in [("word", "घर", "घर\u{a0}।"), ("space", "घर ", "घर\u{a0}।"), ("two_spaces", "घर  ", "घर  ।"), ("start", "", "।"), ("purnabiram", "घर।", "घर।।")] {
+            clear(before); press("।"); textIs("purnabiram_space_key_after_\(name)", after)
+        }
+        InputSession.purnabiramSpace = false
+        clear("घर "); press("।"); textIs("purnabiram_key_as_is_when_off", "घर ।")
         press("Letters")
         check("traditional_symbols_returns_to_nepali_letters", find("क") != nil)
         clear(); press("Typing mode"); press("Numbers and symbols"); write("0123456789")

@@ -1,4 +1,4 @@
-"""Thin ctypes binding to ABI 3 and newer, which only add functions. All language decisions stay in Rust."""
+"""Thin ctypes binding to ABI 5 and newer, which only add functions. All language decisions stay in Rust."""
 import ctypes as C
 import os
 import sys
@@ -19,13 +19,16 @@ class Engine:
         self._handle = None
         try:
             self._lib = C.CDLL(str(Path(library).resolve()))
+            version = self._lib.neptype_engine_abi_version
+            version.restype, version.argtypes = C.c_uint32, []
+            if version() < 5: raise EngineError("Unsupported shared engine ABI")
             api = {
-                "abi_version": (C.c_uint32, []),
                 "create": (C.c_void_p, [C.c_char_p]), "destroy": (None, [C.c_void_p]),
                 "candidates": (C.c_void_p, [C.c_void_p, C.c_char_p, C.c_int32]),
                 "document": (C.c_void_p, [C.c_void_p, C.c_char_p, C.c_int32, C.c_int32, C.c_char_p]),
                 "set_preferences": (C.c_bool, [C.c_void_p, C.c_char_p]),
                 "set_nepali_digits": (C.c_bool, [C.c_void_p, C.c_int32]),
+                "set_purnabiram_space": (C.c_bool, [C.c_void_p, C.c_int32]),
             }
             for name, (returns, args) in api.items():
                 function = getattr(self._lib, "neptype_engine_" + name)
@@ -53,8 +56,6 @@ class Engine:
                 raise EngineError(message)
             self._lib.neptype_dictionary_id.restype, self._lib.neptype_dictionary_id.argtypes = C.c_char_p, []
             self.dictionary_id = self._lib.neptype_dictionary_id().decode("ascii")
-            if self._lib.neptype_engine_abi_version() < 3:
-                raise EngineError("Unsupported shared engine ABI")
             self._handle = self._lib.neptype_engine_create(self._bytes(str(Path(dictionaries).resolve())))
             if not self._handle:
                 raise EngineError("Shared dictionaries could not be loaded")
@@ -100,6 +101,13 @@ class Engine:
             if not self._handle: raise EngineError("Engine is closed")
             if not self._lib.neptype_engine_set_nepali_digits(self._handle, 1 if on else 0):
                 raise EngineError("Nepali digits setting is unavailable")
+
+    def set_purnabiram_space(self, on):
+        """Later purnabirams come with a no-break space before them (True) or without (False)."""
+        with self._lock:
+            if not self._handle: raise EngineError("Engine is closed")
+            if not self._lib.neptype_engine_set_purnabiram_space(self._handle, 1 if on else 0):
+                raise EngineError("Purnabiram setting is unavailable")
 
     def document(self, source, mode=0, caret=None, choice=None):
         if caret is None: caret = len(source.encode("utf-16-le")) // 2

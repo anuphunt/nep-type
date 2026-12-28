@@ -29,8 +29,19 @@ class PickedWordTest {
     }
 
     @Test
+    fun aSwapTakesTheWholeMark() {
+        assertEquals(1, PickedWord.swapped("घर।", "।"))
+        assertEquals(2, PickedWord.swapped("\u00a0।", "\u00a0।"))
+        assertEquals(2, PickedWord.swapped("घर ।", " ।"))
+        assertEquals(1, PickedWord.swapped(".", "."))
+        // The text changed since the marks were offered.
+        assertEquals(0, PickedWord.swapped("र।", "\u00a0।"))
+        assertEquals(0, PickedWord.swapped("", "।"))
+    }
+
+    @Test
     fun onlyMarksThatEndASentenceStartANewOne() {
-        for (mark in listOf("।", "?", "!")) assertTrue(mark, PickedWord.endsSentence(mark))
+        for (mark in listOf("।", "\u00a0।", "?", "!")) assertTrue(mark, PickedWord.endsSentence(mark))
         for (mark in listOf(".", ",", ";", ":", ")", "")) assertFalse(mark, PickedWord.endsSentence(mark))
     }
 }

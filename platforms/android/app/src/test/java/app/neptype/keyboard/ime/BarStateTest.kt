@@ -426,4 +426,13 @@ class BarStateTest {
             }
         }
     }
+
+    @Test
+    fun aPurnabiramWithItsSpaceIsShownWithoutIt() {
+        val mark = BarSuggestion("\u00a0।", selected = true, original = false)
+        assertEquals("।", mark.shown)
+        assertEquals("Choose ।, selected", suggestionLabel(mark))
+        // A word keeps the space inside it.
+        assertEquals("घर\u00a0।", BarSuggestion("घर\u00a0।", selected = false, original = false).shown)
+    }
 }
