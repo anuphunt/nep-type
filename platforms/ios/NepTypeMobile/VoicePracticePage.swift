@@ -213,6 +213,9 @@ import UIKit
     static func beta() -> UIView {
         let label = SetupStyle.label(VoiceTexts.beta, .caption1, SetupStyle.ring, weight: .semibold)
         label.numberOfLines = 1
+        // The line beside it wraps instead, also at the largest text sizes.
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        label.setContentHuggingPriority(.required, for: .horizontal)
         let pill = SetupStyle.stack([label])
         pill.isLayoutMarginsRelativeArrangement = true
         pill.layoutMargins = UIEdgeInsets(top: 3, left: 8, bottom: 3, right: 8)

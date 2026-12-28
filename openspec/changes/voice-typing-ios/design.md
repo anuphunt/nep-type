@@ -494,7 +494,7 @@ The row about the voice session is needed because core's "the microphone is used
 
 ### Privacy declarations
 
-- `PrivacyInfo.xcprivacy` (both targets): no new collected data type for sound or text, which never leave the device, and no new required-reason API beyond the defaults reason already declared. The app's manifest already declares product interaction and performance data for analytics, which covers the new event.
+- `PrivacyInfo.xcprivacy` (both targets): no new collected data type for sound or text, which never leave the device, and two reasons next to the defaults reason already declared: elapsed time (`35F9.1`), which the voice session and the hand-off measure with the system's running clock, and file information (`C617.1`), which the voice library and the typing engine read for the files they open. A check compares each built program with its privacy file. The app's manifest already declares product interaction and performance data for analytics, which covers the new event.
 - The Beta strings are copied from core's `shared/voice/strings.json` and the event is checked against core's `shared/voice/analytics-schema.json`; this change defines neither.
 - App Store privacy answers: "Audio Data" stays not collected. The review notes explain the background audio mode, the hand-off and that recognition is on-device, with a demo video.
 - No sound or text is logged, including in debug builds.

@@ -18,7 +18,12 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
     private func shot(_ name: String, _ view: UIView? = nil) {
         let view = view ?? window
         view.layoutIfNeeded()
-        let image = UIGraphicsImageRenderer(size: view.bounds.size).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
+        let image = UIGraphicsImageRenderer(size: view.bounds.size).image { context in
+            // iOS draws what is behind a keyboard.
+            (window.traitCollection.userInterfaceStyle == .dark ? UIColor(white: 0.17, alpha: 1) : UIColor(white: 0.83, alpha: 1)).setFill()
+            context.fill(view.bounds)
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+        }
         try? image.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("voice-\(name).png"))
     }
 
@@ -201,6 +206,7 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         if !scrolls { check(name + "_no_scrolling", scroll.contentSize.height <= scroll.bounds.height + 0.5); if scroll.contentSize.height > scroll.bounds.height { print("INFO", name, scroll.contentSize.height, scroll.bounds.height) } }
         let buttons = shown(root).compactMap { $0 as? UIButton }.filter { $0.accessibilityIdentifier?.hasPrefix("voice") == true }
         check(name + "_buttons", !buttons.isEmpty && buttons.allSatisfy { $0.bounds.height >= 40 && $0.bounds.width >= 40 && $0.accessibilityLabel ?? $0.configuration?.title ?? $0.title(for: .normal) != nil })
+        check(name + "_badge_whole", shown(root).compactMap { $0 as? UILabel }.filter { $0.text == "Beta" }.allSatisfy { $0.bounds.width >= $0.intrinsicContentSize.width - 0.5 })
         check(name + "_labels", shown(root).compactMap { $0 as? UILabel }.allSatisfy { label in
             let frame = label.convert(label.bounds, to: root)
             return frame.minX >= -1 && frame.maxX <= root.bounds.width + 1
