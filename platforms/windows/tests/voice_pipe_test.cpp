@@ -221,7 +221,7 @@ void run_contained(const std::wstring& name) {
 
 int all() {
     const auto folder = self().parent_path(), helper = folder / L"voice-helper" / kHelperProgram, phrases = folder / L"voice-phrases.txt";
-    { std::ofstream out(phrases, std::ios::binary); out << "म अफिस जान्छु\nम घर जान्छु\nम अफिस जान्छु\n"; }
+    { std::ofstream out(phrases, std::ios::binary); for (int i = 0; i < 8; ++i) out << "म अफिस जान्छु\nम घर जान्छु\n"; }
     if (!std::filesystem::exists(helper)) { // the 32-bit build, which has no helper of its own
         require(start_as(kMedium, quoted(self()) + L" impostor").wait(60000) == 0, "A false server");
         return 0;

@@ -51,10 +51,8 @@ struct Helper {
     }
     // Stops it where it is, as a program that no longer answers.
     void freeze() {
-        const HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0); THREADENTRY32 entry{}; entry.dwSize = sizeof(entry); int stopped = 0;
-        for (BOOL more = Thread32First(list, &entry); more; more = Thread32Next(list, &entry)) if (entry.th32OwnerProcessID == process.dwProcessId)
-            if (const HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME, FALSE, entry.th32ThreadID)) { stopped += SuspendThread(thread) != static_cast<DWORD>(-1); CloseHandle(thread); }
-        CloseHandle(list); CHECK(stopped);
+        const auto stop = reinterpret_cast<LONG (NTAPI*)(HANDLE)>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSuspendProcess")));
+        CHECK(stop && stop(process.hProcess) >= 0);
     }
     ~Helper() { TerminateProcess(process.hProcess, 0); WaitForSingleObject(process.hProcess, 5000); CloseHandle(process.hThread); CloseHandle(process.hProcess); }
 };
@@ -136,7 +134,8 @@ struct App {
     }
     bool shows(const std::wstring& wanted, DWORD limit = 8000) {
         if (until([&] { return text() == wanted; }, limit)) return true;
-        std::wcout << L"  the field holds [" << text() << L"], not [" << wanted << L"]" << std::endl; return false;
+        const auto plain = [](const std::wstring& t) { return utf8(std::u16string(t.begin(), t.end())); };
+        std::cout << "  the field holds [" << plain(text()) << "], not [" << plain(wanted) << "]" << std::endl; return false;
     }
 };
 // A note of the keyboard, the way it is drawn: a STATIC of this thread that is on screen.
@@ -231,7 +230,8 @@ int app(const fs::path& helper) {
         auto h = said(both, slow); a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
         a.type("ghar, ma"); a.field->store.refuse = L'm'; CHECK(a.key(VK_ESCAPE)); CHECK(a.shows(ghar + L"घर, ", 1000));
         CHECK(note(a) == voice::text::not_entered + std::wstring(L"ma"));
-        a.field->store.refuse = 0; a.type("ma "); CHECK(a.shows(ghar + L"घर, म ", 500));
+        a.field->store.refuse = 0; a.key(VK_SPACE); a.type("ma "); // the word that failed is over with Space
+        CHECK(a.shows(ghar + L"घर, म ", 500));
     }
     step("the app refuses the phrase: the held letters go in all the same");
     {
@@ -243,7 +243,7 @@ int app(const fs::path& helper) {
     {
         auto h = said(""); a.open(L""); CHECK(a.speak()); CHECK(until([] { return indicator() != nullptr; }, 3000)); rest(150);
         a.type("k"); CHECK(a.shows(L"k", 5000)); CHECK(a.composing()); CHECK(!indicator());
-        a.type("a "); CHECK(a.text().size() >= 2 && a.text()[0] == L'क');
+        a.type("itab "); CHECK(a.shows(L"किताब ", 500));
     }
     step("English typed while a phrase is being written");
     {
