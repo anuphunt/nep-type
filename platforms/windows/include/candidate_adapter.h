@@ -22,6 +22,7 @@ public:
     // No edit occurs until the host applies and acknowledges the returned intent.
     Intent choose(std::size_t index, std::u16string suffix = {}, bool forward = false);
     std::vector<std::u16string> candidates() const;
+    std::size_t typed() const; // where the letters as typed are among the candidates
 private:
     bool current() const;
     std::uint64_t session_;

@@ -45,6 +45,16 @@ class PolicyTests(unittest.TestCase):
         self.report(); self.assertTrue(self.p.process(ISO_LEFT_TAB, SHIFT_MASK)); self.assertEqual(self.host.committed, 'घर।')
         self.report(); self.assertFalse(self.p.process(ord(' '), 0)); self.assertEqual(self.host.candidates, ([], 0))
         self.assertFalse(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर।')
+    def test_a_full_stop_on_its_own_offers_the_purnabiram_first(self):
+        def stop(): self.setUp(); self.type('.'); self.deliver(['।', '.']); self.assertEqual(self.host.candidates, (['।', '.'], 0))
+        stop(); self.assertEqual(self.space(), '।')
+        stop(); self.p.process(TAB, 0); self.assertEqual(self.space(), '.')
+        stop(); self.assertTrue(self.p.process(0xff1b, 0)); self.assertEqual(self.host.committed, '.')
+        stop(); self.p.process(0xff51, 0); self.assertEqual(self.host.committed, '.')  # moving away keeps what was typed
+        for rest in ('..', '5', 'com'):
+            stop(); self.type(rest); self.deliver(['.' + rest]); self.assertEqual(self.space(), '.' + rest)
+        stop(); self.p.process(TAB, 0); self.type('.'); self.deliver(['..']); self.assertEqual(self.space(), '..')
+        self.setUp(); self.type('.'); self.assertEqual(self.space(), '.')  # before the choices arrive
     def test_short_form_ellipsis_and_escape(self):
         self.stop('डा', ('.', '।')); self.p.process(ord('.'), 0); self.assertEqual(self.host.committed, 'डा.')
         self.setUp(); self.stop('घर ', space=True); self.p.process(ord('.'), 0); self.report()

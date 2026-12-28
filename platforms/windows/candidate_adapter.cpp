@@ -36,7 +36,10 @@ bool CandidateAdapter::accept(const CandidateQuery& q, const std::vector<std::u1
     }
     accepted_ = q;
     candidates_.clear();
-    candidates_.push_back(q.original);  // always preserve the typed spelling
+    // The typed spelling is always there, and first, except that the purnabiram comes before
+    // a full stop typed on its own.
+    if (q.original == u"." && !values.empty()) candidates_.push_back(values.front());
+    if (candidates_.empty() || candidates_.front() != q.original) candidates_.push_back(q.original);
     for (const auto& value : values) {
         if (std::find(candidates_.begin(), candidates_.end(), value) == candidates_.end()) candidates_.push_back(value);
     }
@@ -44,6 +47,10 @@ bool CandidateAdapter::accept(const CandidateQuery& q, const std::vector<std::u1
 }
 std::vector<std::u16string> CandidateAdapter::candidates() const {
     return current() ? candidates_ : std::vector<std::u16string>{};
+}
+std::size_t CandidateAdapter::typed() const {
+    const auto found = std::find(candidates_.begin(), candidates_.end(), composition_.original());
+    return found == candidates_.end() ? 0 : static_cast<std::size_t>(found - candidates_.begin());
 }
 Intent CandidateAdapter::choose(std::size_t index, std::u16string suffix, bool forward) {
     if (!current() || index >= candidates_.size()) return {Kind::Block, 0, {}, false};

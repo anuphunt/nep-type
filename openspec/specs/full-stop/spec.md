@@ -77,6 +77,21 @@ For the English word rules, a sentence SHALL start after a purnabiram, `?`, `!`,
 - **WHEN** the text before the caret is `वि.सं. office ` and the person types `.`
 - **THEN** the text becomes `वि.सं. office।`
 
+### Requirement: Full stop on its own
+In Nepali + EN and All Nepali, a full stop that starts a new token, with no word being composed and no earlier rule writing a mark, SHALL offer `।` first and `.` second. Space SHALL write the one selected. In the requirements here, "stays as typed" means the full stop is not written as a mark at once and does not replace a space; it still offers both. Characters typed after it SHALL put the typed full stop back. Inside inline code only `.` SHALL be offered.
+
+#### Scenario: Nothing before it
+- **WHEN** the field is empty and the person types `.`, then Space
+- **THEN** `।` and `.` are offered in that order, and the text is `। `
+
+#### Scenario: Full stop picked
+- **WHEN** the person types `.` on its own, picks `.`, then Space
+- **THEN** the text is `. `
+
+#### Scenario: More typed after it
+- **WHEN** the person types `...` or `.5`, then Space
+- **THEN** the text is written as typed
+
 ### Requirement: Either mark can be chosen
 After a purnabiram or full stop right after a Nepali word, or right after an English word that the rule above would end with a purnabiram, the keyboard SHALL offer both marks, the written one first.
 
@@ -164,7 +179,7 @@ Every NepType keyboard, and the typing pads on Mac, Windows, Linux and the websi
 - **THEN** the setting is off and typing works
 
 ### Requirement: What the setting writes
-With "Space before ।" on, in Nepali + EN and All Nepali, a purnabiram NepType writes from a full stop, a double Space or a keyboard's `।` key, including in suggestions, SHALL have exactly one no-break space (U+00A0) before it when it follows text on its line directly or after one space. After two or more spaces, at the start of a line, or after another purnabiram, only the mark SHALL be written. This SHALL replace "no space" wherever another requirement in this spec has the purnabiram take the place of a space. Whether a full stop becomes a purnabiram SHALL NOT depend on the setting. `,`, `?`, `!`, `॥` and a short form's full stop SHALL get no added space. English mode SHALL be unaffected.
+With "Space before ।" on, in Nepali + EN and All Nepali, a purnabiram NepType writes from a full stop, a double Space or a keyboard's `।` key, including in suggestions, SHALL have exactly one no-break space (U+00A0) before it when it follows text on its line directly or after one space. After two or more spaces, at the start of a line, or after another purnabiram, only the mark SHALL be written. A full stop typed on its own ("Full stop on its own") SHALL also write only the mark, since the text before it is not known then. This SHALL replace "no space" wherever another requirement in this spec has the purnabiram take the place of a space. Whether a full stop becomes a purnabiram SHALL NOT depend on the setting. `,`, `?`, `!`, `॥` and a short form's full stop SHALL get no added space. English mode SHALL be unaffected.
 
 In the scenarios below the setting is on and the space shown before `।` in a result is a no-break space.
 

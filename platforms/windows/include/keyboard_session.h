@@ -166,7 +166,7 @@ public:
         return accept(*asked, rank(*asked, convert_, continue_));
     }
     Intent commit(bool space = false, bool forward = false, bool literal = false) {
-        return adapter_.choose(literal ? 0 : selected_, space ? u" " : u"", forward);
+        return adapter_.choose(literal ? adapter_.typed() : selected_, space ? u" " : u"", forward);
     }
     Intent choose(std::size_t index, bool space = false, bool forward = false) {
         return adapter_.choose(index, space ? u" " : u"", forward);

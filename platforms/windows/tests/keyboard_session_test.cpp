@@ -122,6 +122,19 @@ int main(int argc, char** argv) {
             assert(commit.text == std::u16string(word)+u" ");
             assert(real.composition().acknowledge(commit.generation,true));
         }
+        // A full stop on its own: the purnabiram first, the full stop next, Esc as typed.
+        for (int mode : {0, 2}) {
+            const auto stop = [&] { type(real, u"."); assert(live.refresh(mode)); assert((real.candidates() == std::vector<std::u16string>{u"।", u"."}) && live.selected() == 0); };
+            const auto writes = [&](const Intent& intent, const std::u16string& want) {
+                assert(intent.text == want && real.composition().acknowledge(intent.generation, true)); live.reset();
+            };
+            stop(); writes(live.commit(true), u"। ");
+            stop(); live.cycle(1); writes(live.commit(true), u". ");
+            stop(); writes(live.commit(false, false, true), u".");
+            for (const auto& word : {u"..", u".5"}) {
+                type(real, word); assert(live.refresh(mode)); writes(live.commit(), word);
+            }
+        }
         // Letters typed against words already in the text.
         assert(keyboard_utf16(keyboard_utf8(u"म😀a")) == u"म😀a");
         std::map<std::u16string, std::u16string> typed{{u"मेले", u"maile"}};

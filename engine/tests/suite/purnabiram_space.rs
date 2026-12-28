@@ -280,3 +280,14 @@ fn a_mark_typed_after_a_picked_word_keeps_one_space() {
     session.append(")");
     assert_eq!(session.candidates()[0], format!("{picked})"));
 }
+
+/// The text before it is not known then, so only the mark is written.
+#[test]
+fn a_full_stop_on_its_own_gets_no_space() {
+    for mode in [0, 2] {
+        let mut s = Session { mode, purnabiram_space: true, ..Default::default() };
+        s.append(".");
+        assert_eq!(s.candidates(), ["।", "."]);
+        assert_eq!(s.commit(true, false).as_deref(), Some("।"));
+    }
+}
