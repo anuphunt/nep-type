@@ -20,7 +20,8 @@ People who use the NepType keyboard on iPhone and iPad can only type. The mainta
 - iOS's own microphone below the keyboard is turned off while NepType's microphone key is shown.
 - Two keyboard settings, on by default: "English words in English" and "Numbers as digits", passed to the engine as flags, together with the keyboard's existing Nepali digits choice.
 - One content-free `voice_dictation` analytics event per dictation, sent by the app under its existing analytics switch.
-- Privacy policy text, `PrivacyInfo.xcprivacy` and the App Store privacy answers are updated to say what voice typing does with sound. iPhone ships after the Mac, Android and Windows, so the shared voice typing and analytics text is already published; this change adds the iOS statements and rewords what iOS makes untrue.
+- Privacy policy text, `PrivacyInfo.xcprivacy` and the App Store privacy answers are updated to say what voice typing does with sound. The shared voice typing and analytics text comes with the Mac and Android changes, merged before this one; this change adds the iOS statements and rewords what iOS makes untrue.
+- **Public releases have voice typing in them, on by default,** and it ships on all platforms together. 70% of the English words right is a goal on the iPhone, as on the Mac; that part is a reading of the maintainer's answer, see decision 21 in `design.md`.
 - **A device experiment is a gate.** Nothing in this change is built into the product until the experiment in `design.md` has passed on at least one real iPhone, after a dry run on the simulator, and the maintainer has approved the result.
 
 Not in this change: anything `voice-typing-core` owns (the model, the voice library and its C ABI, silence gating, post-processing of recognised text, the insertion and privacy rules shared by all platforms), voice typing inside the app's own typing pad, the word rules behind the two settings (`voice-text-normalization`), punctuation commands, other languages, the system's dictation, and the Mac, Android, Windows and Linux keyboards.
@@ -34,6 +35,7 @@ Not in this change: anything `voice-typing-core` owns (the model, the voice libr
 ### Modified Capabilities
 
 - `ios-keyboard-setup`: a trip to Settings from the voice page is remembered, and after a restart the guide opens on the page the person needs next instead of the first page on how to use the keyboard. Such a trip counts no "keyboard seen" event.
+- `voice-quality`: the 70% mark is a goal on the iPhone, with the conditions a public Mac release has in its place.
 
 `iphone-haptics-setup` is unchanged: the haptic feedback page stays last, and its rule that Full Access is not asked for twice covers the trip from the voice page.
 

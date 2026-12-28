@@ -79,7 +79,7 @@ This change builds on the "Platform contract" in `openspec/changes/archive/2026-
 - **The mic key rule** is a core requirement: shown only when the library is supported, the model file is present and voice typing is switched on; never in a secure or literal field or a field the platform cannot classify as ordinary text; hidden until the app restarts after a load failure; not in English mode, where the system's own dictation may be offered if the platform can hand over to it.
 - **Beta**: wherever voice typing is introduced, described or switched on it is called "Beta" ("बिटा"). The strings are in `shared/voice/strings.json`.
 - **Analytics**: at most one content-free `voice_dictation` event per dictation (one microphone-on period), with only the fields and values of Decision 12, which core publishes as `shared/voice/analytics-schema.json`, under the consent the platform already has.
-- **Privacy policy**: the release order is Mac, Android, Windows, iPhone, Linux. The Mac change carries the voice typing section and the Android change the analytics sentences (core's Decision 9 has the draft). This change adds the iOS statements and rewords the sentences that iOS makes untrue.
+- **Privacy policy**: voice typing ships on all platforms together. The Mac change carries the voice typing section and the Android change the analytics sentences (core's Decision 9 has the draft). This change adds the iOS statements and rewords the sentences that iOS makes untrue.
 - Other rules: nothing reaches the document before `finish`; one edit that replaces a selection; a composed word is settled before the dictation starts; a stale result is re-read, or kept in memory for a few minutes behind a control the person presses, or dropped; **audio and transcripts are never written to a file, log, crash report, clipboard or analytics**, except that a result which could not be inserted may stay visible in the platform's own UI until the person closes it, with a Copy control they press; no network permission is added.
 - Budgets: 100 MB of extra memory during a session, 4 s to load, final text within 1.5 s for 15 s of speech, each measured on a real reference device. A simulator run shows that a feature works and never counts as a speed or memory measurement. A platform with no measured device may ship as Beta if its release notes say so.
 
@@ -209,7 +209,7 @@ Open Settings here records the trip with the existing `askedForAccess`. The guid
 | Microphone, from "Practice voice typing", within 10 minutes | The practice page on its own |
 | Full Access, from "Practice voice typing" | Nothing opens by itself |
 
-This holds whether or not the keyboard can be found on. The saved trip is used once and is deleted when the app comes back still running. It holds a reason and a time, no text. It counts no "keyboard seen" event, because the keyboard was on before. This changes `ios-keyboard-setup`, which has a delta in this change. The page's place in the layout rules of `setup-guide` is edited by the Android change for both apps, because Android ships first; if iOS lands first, it takes that edit over.
+This holds whether or not the keyboard can be found on. The saved trip is used once and is deleted when the app comes back still running. It holds a reason and a time, no text. It counts no "keyboard seen" event, because the keyboard was on before. This changes `ios-keyboard-setup`, which has a delta in this change. The page's place in the layout rules of `setup-guide` is edited by the Android change for both apps, because the Android change is merged first; if iOS lands first, it takes that edit over.
 
 **From the settings.** "Practice voice typing" opens the same page alone, over the settings sheet, without page marks. "Done" takes the place of "Next". Leaving it goes back to the settings and does not touch the guide.
 
@@ -237,7 +237,7 @@ iOS writes its own session controller on top of the shared feed and session type
 
 The app's "Settings and help" sheet gets a card under the keyboard's status, from the approved mockup: "Voice typing" with Beta and the on/off switch, "Tap the microphone on the NepType keyboard and speak.", and "Practice voice typing". The card is absent where voice typing cannot run.
 
-This is the only switch. An earlier version of this design had it in the keyboard's settings; two switches could disagree. The app writes the choice to App Group defaults, which the keyboard can read without Full Access. If nothing was chosen, a build setting that is the same in both targets decides: off in the first TestFlight build, on at release (maintainer's answer 7). In the first TestFlight build testers therefore see the card with the switch off, and no voice page in setup. Off hides the microphone key, "Practice voice typing", "Start voice typing" and the voice group in the keyboard's settings, and ends a voice session. `neptype://voice` then opens the app and nothing else, and a hand-off stamp is deleted unused. If a dictation is running at that moment, which needs an iPad with NepType beside another app, it ends like End: the phrase being spoken is finished and inserted if the keyboard is still shown, and `ended_by` is `person`.
+This is the only switch. An earlier version of this design had it in the keyboard's settings; two switches could disagree. The app writes the choice to App Group defaults, which the keyboard can read without Full Access. If nothing was chosen, a build setting that is the same in both targets decides: off in the first TestFlight build (still open, see Open Questions), on in every public release (maintainer's decision 20). In the first TestFlight build testers therefore see the card with the switch off, and no voice page in setup. Off hides the microphone key, "Practice voice typing", "Start voice typing" and the voice group in the keyboard's settings, and ends a voice session. `neptype://voice` then opens the app and nothing else, and a hand-off stamp is deleted unused. If a dictation is running at that moment, which needs an iPad with NepType beside another app, it ends like End: the phrase being spoken is finished and inserted if the keyboard is still shown, and `ended_by` is `person`.
 
 **One row was added after the first mockup: "Start voice typing"**, under the practice row while the switch is on. When iOS refuses to open the app from the keyboard, the keyboard tells the person to tap it, and it is the only way to reach the session length without the microphone key. The maintainer approved the row on 2026-12-24, and the mockup now shows it.
 
@@ -450,10 +450,10 @@ Today: optional, for haptics, usage days and the paste chip. After this change: 
 
 ### Privacy policy edit
 
-The Mac ships first and carries core's voice typing section; Android ships next and carries the analytics sentences. When iOS ships, both are already published. This change:
+The Mac change carries core's voice typing section and the Android change the analytics sentences. Both are merged before this change; all of it is public with the shared release. This change:
 
 - **adds** the iOS statements: Full Access, practice in the app, the voice session and the device's microphone staying open during it, and held text;
-- **rewords** the published sentences that iOS makes untrue: "does not require Full Access", "the microphone is used only while voice typing is active", and that the keyboard "notes" the ranges;
+- **rewords** the sentences of those changes that iOS makes untrue: "does not require Full Access", "the microphone is used only while voice typing is active", and that the keyboard "notes" the ranges;
 - **checks** that the published analytics sentence lists everything the event holds and says that it shows about when someone dictated, and completes it if it does not.
 
 **Core's draft checked against this design:**
@@ -669,9 +669,9 @@ What the dry run found, for the design:
 ## Migration Plan
 
 1. Do the simulator dry run, then the maintainer runs the experiment on their iPhone; record results here; the maintainer approves.
-2. Build with the switch off by default. The first TestFlight build has it off and no voice page in setup; testers turn it on in the app's settings. The default becomes on once testers confirm.
+2. Build with the switch off by default. The first TestFlight build has it off and no voice page in setup; testers turn it on in the app's settings. Whether that stays so is an open question. The public release has it on by default.
 3. Before the App Store submission, the maintainer decides again on the guideline 4.4.1 risk.
-4. Release, after the Mac, Android and Windows, with the updated privacy policy and App Store answers in the same version. The release notes name the iPhone model that speed and memory were measured on, or say that they were not measured on real hardware.
+4. Release together with the other platforms, with voice typing in the app and on by default, and with the updated privacy policy and App Store answers in the same version. The release notes name the iPhone model that speed and memory were measured on, or say that they were not measured on real hardware.
 
 Rollback: turn the default off in a point release, or remove the key and the page; typing is untouched. The `audio` background mode and the model leave with the feature.
 
@@ -685,13 +685,13 @@ Passed on by the core session and recorded in core's design where shared.
 4. Locking the phone ends the session.
 5. Session lengths: 1 hour (default), 5 minutes, 15 minutes. No "Never". The default was 5 minutes until the maintainer changed it later the same day.
 6. The Live Activity is in the first version.
-7. "Voice typing" is off in the first TestFlight build and on by default at release.
+7. "Voice typing" is off in the first TestFlight build and on by default at release. Decision 20 confirms the release; the TestFlight build is open again.
 8. Transcripts are never saved to a file. If the experiment finds no in-memory channel, stop and report.
 9. A phrase whose field is gone is held in memory for 5 minutes behind "Insert dictation".
 10. English mode shows a one-time hint about Apple's dictation.
 11. `ended_by` has the value `interrupted`.
 12. Restore for the latest phrase only is enough.
-13. Release order: Mac, Android, Windows, iPhone, Linux. iOS adds only its own policy statements and corrections.
+13. Release order: Mac, Android, Windows, iPhone, Linux. Replaced by decision 20: all platforms together. iOS adds only its own policy statements and corrections.
 14. A voice event may show about when someone dictated, and the policy says so.
 15. Testing is on a simulator of a low-end phone (iPhone SE, 2nd generation). The experiment on a real iPhone stays the gate for product code, on at least one iPhone of any model with iOS 17 or newer.
 16. The maintainer runs that experiment on their own iPhone, with the build installed by cable from Xcode. Speed and memory measured there count for that model only.
@@ -699,9 +699,19 @@ Passed on by the core session and recorded in core's design where shared.
 18. Setup has one voice page where the person can practise, which can be skipped. Its design is approved, as is the card with the switch and "Practice voice typing" in the app's settings.
 19. The settings card also has the row "Start voice typing".
 
+Decided on 2026-12-27 or later, passed on by the session that leads the voice typing work:
+
+20. Public iPhone releases have voice typing in them, on by default, and voice typing ships on all platforms together. The maintainer's words: "yes, include voice typing in Android public releases by default too and iphone and mac too", and before that "voice typing will ship together on all platforms". This drops the earlier condition that testers confirm it before the default is on.
+21. **A reading, not the maintainer's own words:** 70% of the English words right is a goal on the iPhone, as on the Mac, and no longer holds back a public release. The question they answered named Android only; their "and iphone and mac too" is read as covering this as well. What a public iPhone release needs instead is copied from the Mac's rule, in this change's `voice-quality` delta. The Windows change edits the same requirement: whichever is archived second keeps the other's text.
+
+Decision 20 does not touch the device experiment: it stays the gate for product code. If it fails, the maintainer decides what happens to the iPhone version and whether the other platforms wait for it.
+
 ## Open Questions
 
 1. **Two microphones.** Should iOS's own microphone below the keyboard be turned off while NepType's microphone key is shown? The spec says yes, so there is one microphone at a time. The cost: Apple's dictation is then reached only in English mode or from Apple's keyboard.
 2. **Place of the key on iPhones without a home button.** A, far right with Return moved one place left, or B, between emoji and Space? The spec says B, which is recommended. If A is chosen, the key's place, the listening row, the success page's picture and task 6.1 change with it. iPhones with a home button use Apple's place in either case.
+
+3. **First TestFlight build.** Does it still start with "Voice typing" off, now that the public release has it on? Not decided. The spec keeps it off until then.
+4. **Guideline 4.4.1.** The maintainer's second decision on opening the app from the keyboard is still to come, before the App Store submission. Decision 20 does not answer it.
 
 The iPhone's model and iOS version are filled in under "Experiment results" when it is run.
