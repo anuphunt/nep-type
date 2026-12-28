@@ -1,4 +1,4 @@
-# Temporary: why the keyboard takes no keys in the plain Windows job. Removed once that is known.
+# Temporary: why the keyboard takes no keys when the plain Windows job builds it. Removed once that is known.
 name: Windows key probe
 on:
   push:
@@ -9,9 +9,9 @@ permissions:
 env:
   PYTHONUTF8: '1'
 jobs:
-  build:
+  compiler:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -25,80 +25,60 @@ jobs:
           workspaces: engine
       - run: python scripts/engine-data.py check
       - run: cargo build --locked --release --manifest-path engine/Cargo.toml
-      - name: Trace lines, only in this checkout
-        run: |
-          python - <<'P'
-          p = 'platforms/windows/tsf/live_service.cpp'
-          s = open(p, encoding='utf-8').read()
-          def put(old, new):
-              global s
-              assert s.count(old) == 1, (s.count(old), old)
-              s = s.replace(old, new)
-          put('            voice_possible_ = engine_->has_voice_text() && voice::voice_possible(folder_);\n            return S_OK;\n        } catch (...) {',
-              '            voice_possible_ = engine_->has_voice_text() && voice::voice_possible(folder_);\n            std::fprintf(stderr,"TRACE activated: mode=%d english=%d voice=%d\\n",(int)mode_,(int)app_english,(int)voice_possible_); std::fflush(stderr);\n            return S_OK;\n        } catch (const std::exception& e) { std::fprintf(stderr,"TRACE activation threw: %s\\n",e.what()); std::fflush(stderr); learned_.reset(); engine_.reset(); return E_FAIL;\n        } catch (...) {')
-          put('    HRESULT STDMETHODCALLTYPE Deactivate() override {\n', '    HRESULT STDMETHODCALLTYPE Deactivate() override {\n        std::fprintf(stderr,"TRACE deactivate\\n"); std::fflush(stderr);\n')
-          put('        if (!active_ || !context || modifier_key(key)) return S_OK;\n        const auto value = translate(key, flags);\n        const auto found',
-              '        std::fprintf(stderr,"TRACE test key: active=%d context=%d modifier=%d\\n",(int)active_,(int)(context!=nullptr),(int)modifier_key(key)); std::fflush(stderr);\n        if (!active_ || !context || modifier_key(key)) return S_OK;\n        const auto value = translate(key, flags);\n        BYTE now[256]{}; SetLastError(0); const BOOL got = GetKeyboardState(now); const DWORD error = GetLastError();\n        std::fprintf(stderr,"TRACE key: vk=%d state=%d error=%lu text=%d ctrl=%d shift=%d alt=%d win=%d mode=%d layout=%p\\n",(int)key,(int)got,error,(int)(value.text!=0),(int)value.control,(int)value.shift,(int)value.alt,(int)value.windows,(int)mode_,(void*)GetKeyboardLayout(0)); std::fflush(stderr);\n        const auto found')
-          s = '#include <cstdio>\n#include <exception>\n' + s
-          open(p, 'w', encoding='utf-8').write(s)
-          P
-      - name: Build
+      - name: Build as the CI job does
         run: |
           mkdir -p build/rust-windows
           cp engine/target/release/neptype_engine.dll build/rust-windows/NepTypeEngine.dll
           cp engine/data/neptype.pack build/rust-windows/neptype.pack
-          cmake -S platforms/windows -B build/windows -DNEPTYPE_ENGINE_BINARY_DIR="$GITHUB_WORKSPACE/build/rust-windows" -DNEPTYPE_TSF_DIAGNOSTICS=ON
-          cmake --build build/windows --config Release -- -m -v:m -nologo
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-key-probe
-          path: |
-            build/windows/**/*.exe
-            build/windows/**/*.dll
-            build/windows/**/*.pack
-            build/windows/Release/dictionaries/**
-            build/windows/**/CTestTestfile.cmake
-          retention-days: 1
-  run:
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    runs-on: windows-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-key-probe
-          path: build/windows
-      - name: The tests before the keyboard tests
+          cmake -S platforms/windows -B build/windows -DNEPTYPE_ENGINE_BINARY_DIR="$GITHUB_WORKSPACE/build/rust-windows"
+          cmake --build build/windows --config Release --target NepTypeNativeTsfTests -- -m -v:m -nologo
+      - name: Variants of the key handler
         run: |
-          code=0; ctest --test-dir build/windows -C Release -V -E 'VoiceTsf|RealEngine|NativeTsf' > before.txt 2>&1 || code=1
-          grep -E 'Passed|Failed|FAIL' before.txt || true; exit $code
-      - name: What they left
+          cat > variants.py <<'P'
+          import glob, os, re, subprocess
+          path = 'platforms/windows/tsf/live_service.cpp'
+          plain = open(path, encoding='utf-8').read()
+          def swap(old, new):
+              assert plain.count(old) == 1, (plain.count(old), old)
+              return plain.replace(old, new)
+          handler = '        const auto value = translate(key, flags);\n        const auto found'
+          voice = "    bool voice() const { return control && shift && alt && !windows && virtual_key == 'M'; }"
+          variants = [
+              ('as it is', plain),
+              ('optimizer off for this file', swap('namespace neptype::tsf {\nnamespace {', '#pragma optimize("", off)\nnamespace neptype::tsf {\nnamespace {')),
+              ('translate not inlined', swap('Key translate(WPARAM key', '__declspec(noinline) Key translate(WPARAM key')),
+              ('voice() not inlined', swap(voice, voice.replace('bool voice()', '__declspec(noinline) bool voice()'))),
+              ('voice() asks for the key first', swap(voice, "    bool voice() const { return virtual_key == 'M' && control && shift && alt && !windows; }")),
+              ('voice() never true', swap(voice, '    bool voice() const { return false; }')),
+              ('one trace line', swap(handler, handler.replace('\n', '\n        std::fprintf(stderr, "vk=%d text=%d ctrl=%d shift=%d alt=%d win=%d mode=%d\\n", (int)key, (int)value.text, value.control, value.shift, value.alt, value.windows, mode_);\n', 1))),
+              ('as it is, again', plain),
+          ]
+          tool = sorted(glob.glob('C:/Program Files/Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe'))[-1]
+          def code(name):
+              found = glob.glob('build/windows/**/live_service.obj', recursive=True)
+              text = subprocess.run([tool, '/disasm', '/nologo', found[0]], capture_output=True, text=True, errors='replace').stdout
+              keep, on = [], False
+              for line in text.splitlines():
+                  if line and not line.startswith(' '): on = 'OnTestKeyDown@TextService' in line or '?translate@' in line
+                  if on: keep.append(line)
+              open(name, 'w', encoding='utf-8').write('\n'.join(keep))
+          results = []
+          for number, (name, text) in enumerate(variants):
+              open(path, 'w', encoding='utf-8', newline='\n').write(text)
+              built = subprocess.run(['cmake', '--build', 'build/windows', '--config', 'Release', '--target', 'NepTypeTsf', '--', '-m', '-v:m', '-nologo'], capture_output=True, text=True, errors='replace')
+              if built.returncode: print(built.stdout[-3000:])
+              folder = os.path.abspath('build/windows/Release')
+              for turn in range(2):
+                  ran = subprocess.run([folder + '/NepTypeNativeTsfTests.exe', folder + '/NepTypeTsf.dll'], capture_output=True, text=True, errors='replace')
+                  results.append(f'{name}, run {turn + 1}: build {built.returncode}, test {ran.returncode} {(ran.stderr or ran.stdout).strip().splitlines()[-1:]}')
+              code(f'code-{number}.txt')
+              if number == 6: print((ran.stderr or '')[:1500])
+          print('RESULTS'); print('\n'.join(results))
+          P
+          python variants.py
+      - name: Machine code as it is
         if: always()
-        shell: pwsh
-        run: |
-          Get-Process | Where-Object { $_.ProcessName -like 'NepType*' -or $_.MainWindowTitle } | Format-Table Id, ProcessName, StartTime, MainWindowTitle -AutoSize
-          Get-ChildItem HKCU:\Software\NepType -Recurse -ErrorAction SilentlyContinue | Out-String
-          Get-ChildItem 'HKLM:\SOFTWARE\Classes\CLSID\{B6A68F96-5819-4B7F-8569-A11590D12001}' -ErrorAction SilentlyContinue | Out-String
-          Add-Type -Name W -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr w, System.Text.StringBuilder s, int n); [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);'
-          $b = New-Object Text.StringBuilder 200; [void][P.W]::GetClassNameW([P.W]::GetForegroundWindow(), $b, 200); "in front: $b"
-          "keys down: " + ((1..254 | Where-Object { [P.W]::GetAsyncKeyState($_) -lt 0 }) -join ',')
-      - name: The keyboard tests
+        run: cat code-0.txt
+      - name: Machine code with voice() never true
         if: always()
-        run: |
-          code=0; ctest --test-dir build/windows -C Release -V -R 'VoiceTsf|RealEngine|NativeTsf' > all.txt 2>&1 || code=1
-          echo "exit $code"; grep -v TRACE all.txt | grep -E 'Passed|Failed|FAIL|PASS|^[0-9]+: - |holds|switching|check at|ended| ms' || true
-          exit $code
-      - name: Everything the keyboard tests said
-        if: always()
-        run: cut -c1-260 all.txt
+        run: cat code-5.txt
