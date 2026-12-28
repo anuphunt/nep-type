@@ -48,6 +48,13 @@ std::vector<VoiceLink::Report> wait_for(VoiceLink& link, const std::function<boo
     throw std::runtime_error("The expected message did not come, only" + came);
 }
 
+// Closes what the indicator shows, as a person would.
+void close_shown() {
+    const HWND shown = FindWindowW(L"NepTypeVoiceIndicator", nullptr);
+    if (!shown || !IsWindowVisible(shown)) return;
+    for (HWND button = nullptr; (button = FindWindowExW(shown, button, L"Button", text::close)) != nullptr;) if (IsWindowVisible(button)) PostMessageW(button, BM_CLICK, 0, 0);
+}
+
 // ---- in an ordinary process ----
 int client(const std::wstring& name, const std::filesystem::path& helper_folder) {
     { // Who may use it, read back from the pipe itself.
@@ -137,8 +144,8 @@ int client(const std::wstring& name, const std::filesystem::path& helper_folder)
         link.send({plain(Type::cancel)}); wait_for(link, state(State::ended), 5000);
     }
     { // An app that stops answering, with its connection open: the words stay on screen.
+        for (int i = 0; i < 20; ++i, Sleep(100)) close_shown(); // words of the clients before
         PipeEnd pipe(raw(name)); require(pipe.write(encode(plain(Type::hello)), 500) && next(pipe, 1000).has_value(), "No answer");
-        require(pipe.write(encode(plain(Type::start)), 500), "No start");
         const auto missed = [] {
             const HWND shown = FindWindowW(L"NepTypeVoiceIndicator", nullptr);
             for (HWND part = nullptr; shown && IsWindowVisible(shown) && (part = FindWindowExW(shown, part, nullptr, nullptr)) != nullptr;) {
@@ -147,6 +154,7 @@ int client(const std::wstring& name, const std::filesystem::path& helper_folder)
             }
             return false;
         };
+        require(!missed() && pipe.write(encode(plain(Type::start)), 500), "No start");
         std::optional<Message> m;
         for (int i = 0; i < 50 && !(m && m->type == Type::phrase); ++i) if (const auto bytes = next(pipe, 3000)) m = decode(*bytes); else break;
         require(m && m->type == Type::phrase, "No phrase");
@@ -257,11 +265,7 @@ int all() {
         if (neptype::test::own_integrity() >= SECURITY_MANDATORY_HIGH_RID) require(refused(name) == 0, "An administrator's program was served");
         else std::cout << "SKIPPED: not started as administrator" << std::endl;
         // Words of the client that left are on screen until they are closed, and so is the helper.
-        for (int i = 0; i < 20; ++i, Sleep(100)) {
-            const HWND shown = FindWindowW(L"NepTypeVoiceIndicator", nullptr);
-            if (!shown || !IsWindowVisible(shown)) continue;
-            for (HWND button = nullptr; (button = FindWindowExW(shown, button, L"Button", text::close)) != nullptr;) if (IsWindowVisible(button)) PostMessageW(button, BM_CLICK, 0, 0);
-        }
+        for (int i = 0; i < 20; ++i, Sleep(100)) close_shown();
         require(WaitForSingleObject(process.process.hProcess, 15000) == WAIT_OBJECT_0, "The helper did not end after its quiet time");
         std::cout << "PASS: one helper, and it ends when nothing happens" << std::endl;
     }
