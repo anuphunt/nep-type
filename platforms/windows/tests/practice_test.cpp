@@ -106,6 +106,7 @@ int app(const fs::path& folder, const fs::path& shots) {
     bodyFont=font(13,L"Segoe UI"); smallFont=font(11,L"Segoe UI"); inputFont=font(18,L"Consolas"); outputFont=font(24,L"Nirmala UI"); brandFont=font(25,L"Nirmala UI");
     WNDCLASSW type{}; type.lpfnWndProc=WindowProc; type.hInstance=GetModuleHandleW(nullptr); type.lpszClassName=L"NepTypePracticeTest"; type.hbrBackground=backgroundBrush; CHECK(RegisterClassW(&type));
     Answers answers; clearChoices();
+    CHECK(PRIMARYLANGID(LOWORD(GetKeyboardLayout(0)))==LANG_ENGLISH); // the practice needs no NepType keyboard
     const std::string phrase="म अफिस जान्छु\n"; const std::wstring written=L"म office जान्छु ";
 
     if(!shots.empty()) { // only the pictures
@@ -219,8 +220,8 @@ int app(const fs::path& folder, const fs::path& shots) {
     return 0;
 }
 // The installed pad as an ordinary program, on a machine with no microphone.
-// `copied`: a copy of it in another folder, which the helper refuses.
-int installed(const fs::path& program, const fs::path& shots, bool withVoice, bool copied=false) {
+// `copied`: a copy of it in another folder. `behind`: it is not the window in front. The helper refuses both.
+int installed(const fs::path& program, const fs::path& shots, bool withVoice, bool copied=false, bool behind=false) {
     const auto state=self().parent_path()/L"installed-pad-state"; fs::remove_all(state); fs::create_directories(state);
     SetEnvironmentVariableW(L"LOCALAPPDATA",state.c_str());
     Answers answers; const auto pad=neptype::test::start_as(L"S-1-16-8192",inQuotes(program)); installedPad=pad.process.dwProcessId;
@@ -229,13 +230,14 @@ int installed(const fs::path& program, const fs::path& shots, bool withVoice, bo
     const bool appeared=until([&]{return (screen=shown(L"NepTypePracticeWindow"))!=nullptr;},withVoice?8000:3000); CHECK(appeared==withVoice);
     if(withVoice) {
         CHECK(read(PracticeWindow::title)==voice::text::title && read(PracticeWindow::caption)==voice::text::start);
-        SetForegroundWindow(screen); CHECK(until([&]{return GetForegroundWindow()==screen;},3000));
-        PostMessageW(GetDlgItem(screen,PracticeWindow::microphone),BM_CLICK,0,0);
+        const HWND other=behind?CreateWindowExW(WS_EX_TOPMOST,L"STATIC",L"Another app",WS_POPUP|WS_VISIBLE,0,0,200,100,nullptr,nullptr,nullptr,nullptr):nullptr;
+        const HWND front=behind?other:screen; SetForegroundWindow(front); CHECK(until([&]{return GetForegroundWindow()==front;},3000));
+        if(behind) PostMessageW(screen,WM_COMMAND,PracticeWindow::microphone,0); else PostMessageW(GetDlgItem(screen,PracticeWindow::microphone),BM_CLICK,0,0);
         const auto answer=[&]{ const auto title=read(PracticeWindow::title); return title==voice::text::no_mic_title || title==voice::text::unavailable_title || title==voice::text::failed_title; };
         CHECK(until(answer,20000)); const auto title=read(PracticeWindow::title);
-        std::wcout<<L"The practice screen says ["<<title<<L"]"<<std::endl; if(!copied) picture(shots,L"practice-no-microphone",screen);
+        std::wcout<<L"The practice screen says ["<<title<<L"]"<<std::endl; if(!copied && !behind) picture(shots,L"practice-no-microphone",screen);
         // "No microphone" would mean that the helper tried to open one.
-        CHECK((title==voice::text::no_mic_title)==!copied);
+        CHECK((title==voice::text::no_mic_title)==(!copied && !behind)); if(behind) { CHECK(GetForegroundWindow()==other); DestroyWindow(other); }
         PostMessageW(screen,WM_COMMAND,PracticeWindow::leave,0); CHECK(until([&]{return !IsWindow(screen);},5000));
     }
     PostMessageW(main,WM_CLOSE,0,0); CHECK(pad.wait(15000)==0);
@@ -249,7 +251,7 @@ int run(int argc, wchar_t** argv) {
     if(!actions || std::strcmp(actions,"true")!=0) { std::cout<<"SKIPPED: changes this account's voice typing choices; only on GitHub's own machines"<<std::endl; return 77; }
     CHECK(argc>1);
     const std::wstring kind=argv[1];
-    if(argc>3 && (kind==L"installed" || kind==L"copied" || kind==L"ordinary")) return installed(argv[2],argv[3],kind!=L"ordinary",kind==L"copied");
+    if(argc>3 && (kind==L"installed" || kind==L"copied" || kind==L"behind" || kind==L"ordinary")) return installed(argv[2],argv[3],kind!=L"ordinary",kind==L"copied",kind==L"behind");
     // Where an ordinary program may rename and remove files.
     const auto folder=fs::temp_directory_path()/L"NepType-practice-keyboard"; fs::remove_all(folder); fs::create_directories(folder);
     fs::copy_file(argv[1],folder/voice::kHelperProgram);

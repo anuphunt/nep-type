@@ -39,6 +39,10 @@ struct Store final : ITextStoreACP, ITfInputScope {
     bool locked = false, deny = false, readonly = false;
     // late: a lock that need not come at once is given only by grant(). edits: locks that changed text.
     bool late = false, changed = false; DWORD waiting = 0; int edits = 0;
+    // deny_next: how many locks for writing, asked for without a hurry, are refused. refuse: a letter
+    // the field takes in no text.
+    int deny_next = 0; wchar_t refuse = 0;
+    RECT area{10,10,20,30}; // where any text is, on the screen as this app sees it
     bool scope_requested = false;
     InputScope scope = IS_DEFAULT;
     HWND window = nullptr;
@@ -58,6 +62,7 @@ struct Store final : ITextStoreACP, ITfInputScope {
     HRESULT STDMETHODCALLTYPE UnadviseSink(IUnknown*) override { sink.reset(); return S_OK; }
     HRESULT STDMETHODCALLTYPE RequestLock(DWORD flags, HRESULT* result) override {
         if (deny || locked || !sink) { *result = TS_E_SYNCHRONOUS; return S_OK; }
+        if (deny_next && !(flags & TS_LF_SYNC) && (flags & TS_LF_READWRITE) == TS_LF_READWRITE) { --deny_next; *result = E_FAIL; return S_OK; }
         if (late && !(flags & TS_LF_SYNC)) { waiting |= flags; *result = TS_S_ASYNC; return S_OK; }
         locked = true; changed = false; *result = sink->OnLockGranted(flags); locked = false; edits += changed; return S_OK;
     }
@@ -90,6 +95,7 @@ struct Store final : ITextStoreACP, ITfInputScope {
     }
     HRESULT STDMETHODCALLTYPE SetText(DWORD, LONG a, LONG b, const WCHAR* value, ULONG size, TS_TEXTCHANGE* change) override {
         if (readonly) return TS_E_READONLY;
+        if (refuse && std::find(value,value+size,refuse) != value+size) return E_FAIL;
         if (a < 0 || b < a || b > static_cast<LONG>(text.size())) return TS_E_INVALIDPOS;
         *change = {a,b,a+static_cast<LONG>(size)};
         text.replace(static_cast<std::size_t>(a),static_cast<std::size_t>(b-a),value,size);
@@ -138,7 +144,7 @@ struct Store final : ITextStoreACP, ITfInputScope {
     bool fail_ext = false;
     HRESULT STDMETHODCALLTYPE GetTextExt(TsViewCookie,LONG,LONG,RECT* rect,BOOL* clipped) override {
         if (fail_ext) { *rect={0,0,0,0}; *clipped=FALSE; return TF_E_NOLAYOUT; }
-        *rect={10,10,20,30}; *clipped=FALSE; return S_OK;
+        *rect=area; *clipped=FALSE; return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetScreenExt(TsViewCookie,RECT* rect) override { *rect={0,0,800,600}; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetWnd(TsViewCookie,HWND* out) override { *out=window; return S_OK; }

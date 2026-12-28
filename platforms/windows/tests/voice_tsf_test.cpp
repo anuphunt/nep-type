@@ -2,10 +2,12 @@
 // pipe and the test helper, in a text store of the tests' own.
 //   <NepTypeTsf.dll> <test helper> [--clip <wav> <words> <library folder>]
 //       makes an installation of its own, registers it and removes it again
+//   <NepTypeTsf.dll> <test helper> --scaled   where the indicator is, for an app that Windows enlarges
 //   <installed NepTypeTsf.dll> --existing      the shipped helper, on a machine with no microphone
 // Voice typing refuses an administrator's program, and GitHub's machine starts everything as one. So
 // this program registers the keyboard and then runs itself again as an ordinary app.
 #include "native_store.h"
+#include "../include/voice_indicator.h"
 #include "../include/voice_settings.h"
 #include "../include/voice_strings.h"
 #include "../voice/voice_windows.h"
@@ -46,6 +48,13 @@ struct Helper {
         CHECK(CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process));
         const auto name = voice::pipe_name(*voice::own_identity());
         CHECK(until([&] { return WaitNamedPipeW(name.c_str(), 1) != FALSE; }, 8000));
+    }
+    // Stops it where it is, as a program that no longer answers.
+    void freeze() {
+        const HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0); THREADENTRY32 entry{}; entry.dwSize = sizeof(entry); int stopped = 0;
+        for (BOOL more = Thread32First(list, &entry); more; more = Thread32Next(list, &entry)) if (entry.th32OwnerProcessID == process.dwProcessId)
+            if (const HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME, FALSE, entry.th32ThreadID)) { stopped += SuspendThread(thread) != static_cast<DWORD>(-1); CloseHandle(thread); }
+        CloseHandle(list); CHECK(stopped);
     }
     ~Helper() { TerminateProcess(process.hProcess, 0); WaitForSingleObject(process.hProcess, 5000); CloseHandle(process.hThread); CloseHandle(process.hProcess); }
 };
@@ -119,6 +128,12 @@ struct App {
     bool speak() { return key('M', "csa"); }
     void type(const char* text) { for (; *text; ++text) key(*text == ' ' ? VK_SPACE : *text == ',' ? VK_OEM_COMMA : *text == '.' ? VK_OEM_PERIOD : static_cast<UINT>(*text - 'a' + 'A')); }
     std::wstring& text() { return field->store.text; }
+    bool composing() { // whether a word is still open in the field
+        ComPtr<ITfContextComposition> all; ComPtr<IEnumITfCompositionView> list; ComPtr<ITfCompositionView> one; ULONG count = 0;
+        require_hr("Compositions", field->context->QueryInterface(IID_ITfContextComposition, reinterpret_cast<void**>(all.put())));
+        require_hr("List of them", all->EnumCompositions(list.put()));
+        return list->Next(1, one.put(), &count) == S_OK && count == 1;
+    }
     bool shows(const std::wstring& wanted, DWORD limit = 8000) {
         if (until([&] { return text() == wanted; }, limit)) return true;
         std::wcout << L"  the field holds [" << text() << L"], not [" << wanted << L"]" << std::endl; return false;
@@ -160,27 +175,32 @@ int app(const fs::path& helper) {
     const std::string both = "म घर जान्छु\nम बजार जान्छु\n";
 
     step("no pipe while typing, and none for the shortcut when voice typing is off");
-    a.type("ma"); CHECK(a.text() == L"ma"); a.key(VK_ESCAPE);
+    a.type("ma"); CHECK(a.text() == L"ma"); CHECK(a.composing()); a.key(VK_ESCAPE); CHECK(!a.composing());
     put(voice::kSwitchValue, 0); a.open(L""); CHECK(!a.speak()); CHECK(!helper_runs());
     put(voice::kSwitchValue, 1);
 
     step("two phrases, each in one edit");
     {
-        auto h = said(both); a.open(L""); const auto edits = a.field->store.edits;
+        auto h = said(both); a.open(L""); const auto edits = a.field->store.edits; const auto clipboard = GetClipboardSequenceNumber();
         CHECK(a.speak()); CHECK(until([] { return indicator() != nullptr; }, 3000));
         CHECK(a.shows(ghar)); CHECK(a.field->store.edits == edits + 1);
         CHECK(a.shows(ghar + bazaar)); CHECK(a.field->store.edits == edits + 2);
         CHECK(a.field->store.start == static_cast<LONG>(a.text().size()) && a.field->store.end == a.field->store.start);
         CHECK(a.speak()); // stops it
         CHECK(until([] { return !indicator(); }, 4000)); // the microphone and its window go together
+        CHECK(!a.composing()); CHECK(GetClipboardSequenceNumber() == clipboard);
         a.type("ma "); CHECK(a.text() == ghar + bazaar + L"म ");
     }
     step("an open word stays as it was typed");
     { auto h = said("म घर जान्छु\n"); a.open(L""); a.type("ghar"); CHECK(a.speak()); CHECK(until([&] { return a.text().size() > 6; }, 8000)); CHECK(a.text().rfind(L"ghar", 0) == 0); CHECK(a.speak()); }
     step("over a selection");
-    { auto h = said("बजार\n"); a.open(L"म घर जान्छु"); a.field->store.select(2, 4); CHECK(a.speak()); CHECK(a.shows(L"म बजार जान्छु")); CHECK(a.speak()); }
+    {
+        put(voice::kEnglishWordsValue, 0); auto h = said("अफिस\n"); a.open(L"म घर जान्छु"); a.field->store.select(2, 4); const auto edits = a.field->store.edits;
+        CHECK(a.speak()); CHECK(a.shows(L"म अफिस जान्छु")); CHECK(a.field->store.edits == edits + 1); CHECK(!a.composing()); CHECK(a.speak());
+        put(voice::kEnglishWordsValue, 1);
+    }
     step("a selection that is too long is left alone");
-    { auto h = said("बजार\n"); a.open(std::wstring(5000, L'x')); a.field->store.select(0, 5000); CHECK(a.speak()); rest(1500); CHECK(a.text() == std::wstring(5000, L'x')); a.key(VK_ESCAPE); }
+    { auto h = said("बजार\n"); a.open(std::wstring(5000, L'x')); a.field->store.select(0, 5000); CHECK(a.speak()); rest(1500); CHECK(a.text() == std::wstring(5000, L'x')); CHECK(!a.composing()); a.key(VK_ESCAPE); }
     step("a long phrase");
     {
         std::string text; std::wstring expected; for (int i = 0; i < 75; ++i) { text += i ? " बजार घर" : "बजार घर"; expected += L"बजार घर "; }
@@ -197,8 +217,46 @@ int app(const fs::path& helper) {
     }
     step("Backspace takes back a held letter, and Enter writes the others first");
     {
+        a.open(L""); a.type("ma"); const bool taken = a.key(VK_RETURN); const auto usual = a.text(); // with no dictation
         auto h = said("म घर जान्छु\n", slow); a.open(L""); CHECK(a.speak()); rest(200);
-        a.type("mai"); CHECK(a.key(VK_BACK)); CHECK(note(a) == voice::text::waiting + std::wstring(L"ma")); a.key(VK_RETURN); CHECK(a.text().rfind(L"म", 0) == 0 || a.text() == L"ma"); rest(1500);
+        a.type("mai"); CHECK(a.key(VK_BACK)); CHECK(note(a) == voice::text::waiting + std::wstring(L"ma")); CHECK(a.key(VK_RETURN) == taken); CHECK(a.text() == usual); rest(1500); CHECK(a.text() == usual);
+    }
+    step("Esc with letters held: they go in, the phrase does not");
+    {
+        auto h = said(both, slow); a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
+        a.type("ma"); CHECK(a.text() == ghar); CHECK(a.key(VK_ESCAPE)); CHECK(a.shows(ghar + L"ma", 1000)); rest(1500); CHECK(a.text() == ghar + L"ma");
+    }
+    step("the field takes only some of the held letters: the others are shown");
+    {
+        auto h = said(both, slow); a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
+        a.type("ghar, ma"); a.field->store.refuse = L'm'; CHECK(a.key(VK_ESCAPE)); CHECK(a.shows(ghar + L"घर, ", 1000));
+        CHECK(note(a) == voice::text::not_entered + std::wstring(L"ma"));
+        a.field->store.refuse = 0; a.type("ma "); CHECK(a.shows(ghar + L"घर, म ", 500));
+    }
+    step("the app refuses the phrase: the held letters go in all the same");
+    {
+        auto h = said(both, slow); a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
+        a.type("ma"); a.field->store.deny_next = 1; CHECK(a.shows(ghar + L"ma")); CHECK(a.field->store.deny_next == 0);
+        CHECK(indicator()); rest(1000); CHECK(a.text() == ghar + L"ma"); // the phrase is there, to be copied
+    }
+    step("nothing was heard: a letter typed meanwhile begins a word");
+    {
+        auto h = said(""); a.open(L""); CHECK(a.speak()); CHECK(until([] { return indicator() != nullptr; }, 3000)); rest(150);
+        a.type("k"); CHECK(a.shows(L"k", 5000)); CHECK(a.composing()); CHECK(!indicator());
+        a.type("a "); CHECK(a.text().size() >= 2 && a.text()[0] == L'क');
+    }
+    step("English typed while a phrase is being written");
+    {
+        auto h = said(both, slow); a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
+        CHECK(a.key(VK_SPACE, "cs")); a.type("ok then"); CHECK(a.text() == ghar); CHECK(a.shows(ghar + bazaar + L"ok then")); CHECK(!a.composing());
+        CHECK(a.key(VK_SPACE, "cs"));
+    }
+    step("the helper no longer answers: held letters go in after 30 seconds");
+    {
+        auto h = said(both, slow); a.open(L""); CHECK(a.speak()); CHECK(until([] { return indicator() != nullptr; }, 3000)); rest(150); h->freeze();
+        const auto since = GetTickCount64(); a.type("ma"); CHECK(a.text().empty()); CHECK(a.shows(L"ma", 35000));
+        const auto took = GetTickCount64() - since; std::cout << "  " << took << " ms" << std::endl; CHECK(took > 25000);
+        a.key(VK_SPACE); CHECK(a.text() == L"म ");
     }
     step("Esc and nothing is written");
     { auto h = said(both); a.open(L""); CHECK(a.speak()); rest(150); CHECK(a.key(VK_ESCAPE)); rest(1500); CHECK(a.text().empty()); }
@@ -245,7 +303,7 @@ int app(const fs::path& helper) {
     }
     step("an app that answers too late");
     {
-        auto h = said(both); a.open(L""); CHECK(a.speak()); a.field->store.late = true; rest(7000);
+        auto h = said(both); a.open(L""); CHECK(a.speak()); a.field->store.late = true; rest(11000);
         a.field->store.grant(); rest(300); CHECK(a.text().empty());
         a.type("ma "); CHECK(a.text() == L"म ");
     }
@@ -263,6 +321,13 @@ int app(const fs::path& helper) {
         auto h = said("म अफिस जान्छु\n"); a.open(L""); CHECK(a.speak()); CHECK(a.shows(L"म office जान्छु ")); CHECK(a.speak()); rest(500);
         CHECK(choices()); CHECK(a.key(VK_ESCAPE)); CHECK(!choices()); CHECK(a.text() == L"म office जान्छु "); CHECK(!a.key(VK_ESCAPE));
         CHECK(a.key(VK_OEM_PERIOD)); CHECK(a.text().find(L"।") != std::wstring::npos);
+    }
+    step("the two forms of a long phrase");
+    {
+        std::string text = "म अफिस जान्छु"; std::wstring more; for (int i = 0; i < 75; ++i) { text += " बजार घर"; more += L"बजार घर "; }
+        const auto written = L"म office जान्छु " + more, heard = L"म अफिस जान्छु " + more; CHECK(written.size() > 600);
+        auto h = said(text + "\n"); a.open(L""); CHECK(a.speak()); CHECK(a.shows(written)); CHECK(choices());
+        CHECK(a.key('2', "c")); CHECK(a.text() == heard); CHECK(a.key('1', "c")); CHECK(a.text() == written); CHECK(!a.composing()); CHECK(a.speak()); rest(300);
     }
     step("switching to another keyboard while a helper hangs");
     {
@@ -305,6 +370,28 @@ int layout(const fs::path& helper) {
     DeleteFileW(lines.c_str());
     if (failures) return 1;
     std::cout << "PASS: AltGr and dead keys, " << sizeof(void*) * 8 << "-bit app" << std::endl;
+    return 0;
+}
+// An app that knows nothing of the screen's scale gives places in pixels of its own. This runs with
+// the screen at 150%.
+int scaled(const fs::path& helper) {
+    App a; const DWORD on = 1; RegSetKeyValueW(HKEY_CURRENT_USER, kModes, voice::kSwitchValue, REG_DWORD, &on, sizeof(on));
+    const auto lines = self().parent_path() / L"voice-tsf-phrases.txt"; write_file(lines, "");
+    a.open(L""); a.field->store.area = {300, 200, 302, 220};
+    Helper h(helper, L"--phrases " + in_quotes(lines));
+    CHECK(a.speak()); CHECK(until([] { return indicator() != nullptr; }, 5000)); rest(300);
+    const auto before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    RECT box{}; GetWindowRect(indicator(), &box); const auto scale = GetDpiForWindow(indicator());
+    MONITORINFO screen{}; screen.cbSize = sizeof(screen); GetMonitorInfoW(MonitorFromWindow(indicator(), MONITOR_DEFAULTTOPRIMARY), &screen);
+    SetThreadDpiAwarenessContext(before);
+    std::cout << "- an enlarged app: scale " << scale * 100 / 96 << "%, indicator " << box.left << "," << box.top << " to " << box.right << "," << box.bottom << std::endl;
+    CHECK(scale == 144);
+    const auto& work = screen.rcWork;
+    const auto place = voice::place_indicator(box.right - box.left, box.bottom - box.top, {450, 300, 453, 330}, {}, {work.left, work.top, work.right, work.bottom}, false, 9);
+    CHECK(std::abs(place.left - box.left) <= 2 && std::abs(place.top - box.top) <= 2);
+    DeleteFileW(lines.c_str());
+    if (failures) return 1;
+    std::cout << "PASS: beside the caret of an enlarged app, " << sizeof(void*) * 8 << "-bit app" << std::endl;
     return 0;
 }
 // The real speech library, with a public recording as the microphone.
@@ -377,6 +464,7 @@ int run(int argc, wchar_t** argv) {
     const std::wstring first = argc > 1 ? argv[1] : L"";
     if (first == L"app") return app(argv[2]);
     if (first == L"layout") return layout(argv[2]);
+    if (first == L"scaled") return scaled(argv[2]);
     if (first == L"shipped") return shipped();
     if (first == L"clip") return clip(argv[2], argv[3], argv[4], argv[5]);
     const auto actions = std::getenv("GITHUB_ACTIONS"), environment = std::getenv("RUNNER_ENVIRONMENT");
@@ -397,10 +485,10 @@ int run(int argc, wchar_t** argv) {
     {
         Installed installed(dll, existing);
         std::wstring command = in_quotes(self());
-        command += existing ? L" shipped" : argc == 7 ? L" clip" : L" app";
+        command += existing ? L" shipped" : argc == 7 ? L" clip" : argc == 4 ? L" scaled" : L" app";
         command += L" " + in_quotes(dll.parent_path() / voice::kHelperProgram);
-        for (int i = 4; i < argc; ++i) command += L" " + in_quotes(fs::absolute(argv[i]));
-        result = static_cast<int>(neptype::test::start_as(L"S-1-16-8192", command).wait(200000));
+        if (argc == 7) for (int i = 4; i < argc; ++i) command += L" " + in_quotes(fs::absolute(argv[i]));
+        result = static_cast<int>(neptype::test::start_as(L"S-1-16-8192", command).wait(300000));
         if (!existing && argc == 3) {
             installed.add(kGerman, dll);
             const auto more = static_cast<int>(neptype::test::start_as(L"S-1-16-8192", in_quotes(self()) + L" layout " + in_quotes(dll.parent_path() / voice::kHelperProgram)).wait(60000));

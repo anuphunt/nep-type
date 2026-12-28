@@ -50,10 +50,10 @@ jobs:
           cmake --build build/windows --config Release -- /m /v:m /nologo; if ($LASTEXITCODE -or $bad) { exit 1 }
       - name: All tests of the build
         shell: pwsh
-        run: ctest --test-dir build/windows -C Release --output-on-failure -E 'Voice|Practice'; if ($LASTEXITCODE) { exit 1 }
+        run: ctest --test-dir build/windows -C Release --output-on-failure -E 'VoicePipe|VoiceTsf|VoiceOther|Practice'; if ($LASTEXITCODE) { exit 1 }
       - name: Pipe
         if: '!cancelled()'
-        run: build/windows/Release/NepTypeVoicePipeTests.exe
+        run: foreach ($p in 'windows/Release/NepTypeVoicePipeTests', 'windows-x86/Release/NepTypeVoicePipeTests', 'windows-x86/Release/NepTypeVoiceStateTests') { & "build/$p.exe"; if ($LASTEXITCODE) { exit 1 } }
       - name: Practice
         if: '!cancelled()'
         run: build/windows/Release/NepTypePracticeTests.exe build/windows/Release/voice-helper/NepTypeVoice.exe; if ($LASTEXITCODE) { exit 1 }
@@ -68,6 +68,12 @@ jobs:
             & $pictures display $screen[0] $screen[1] $screen[2]
             & $pictures build/voice-pictures "indicator-$($screen[0])-$($screen[2])"; if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+      - name: Enlarged app
+        if: '!cancelled()'
+        run: build/windows/Release/NepTypeVoiceTsfTests.exe build/windows/Release/NepTypeTsf.dll build/windows/Release/voice-helper/NepTypeVoice.exe --scaled; if ($LASTEXITCODE) { exit 1 }
+      - name: Screen back
+        if: '!cancelled()'
+        run: build/windows/Release/NepTypeVoicePictures.exe display 1024 768 100
       - uses: actions/upload-artifact@v4
         if: '!cancelled()'
         with:

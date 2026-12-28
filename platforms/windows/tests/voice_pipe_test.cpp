@@ -126,6 +126,36 @@ int client(const std::wstring& name, const std::filesystem::path& helper_folder)
         const auto all = wait_for(link, [](const auto& r) { return r.event == VoiceLink::Event::closed; }, 3000);
         for (const auto& r : all) require(r.event == VoiceLink::Event::closed || r.message.type == Type::ready, "A practice was begun for another program");
     }
+    { // Not asked yet: the question comes, and a yes from the app (Enter there) turns it on for good.
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, kSettingsKey, kSwitchValue);
+        VoiceLink link(window.window, kReady, helper_folder, name);
+        const auto start = plain(Type::start); link.send({start});
+        const auto state = [](State wanted) { return [wanted](const auto& r) { return r.event == VoiceLink::Event::message && r.message.type == Type::state && r.message.state == wanted; }; };
+        wait_for(link, state(State::asking), 5000); require(!read_choice(kSwitchValue), "It was turned on before the answer");
+        auto yes = plain(Type::answer); yes.yes = true; link.send({yes});
+        wait_for(link, state(State::listening), 5000); require(read_choice(kSwitchValue) == true, "The answer was not saved");
+        link.send({plain(Type::cancel)}); wait_for(link, state(State::ended), 5000);
+    }
+    { // An app that stops answering, with its connection open: the words stay on screen.
+        PipeEnd pipe(raw(name)); require(pipe.write(encode(plain(Type::hello)), 500) && next(pipe, 1000).has_value(), "No answer");
+        require(pipe.write(encode(plain(Type::start)), 500), "No start");
+        const auto words = [] {
+            const HWND shown = FindWindowW(L"NepTypeVoiceIndicator", nullptr);
+            for (HWND part = nullptr; shown && IsWindowVisible(shown) && (part = FindWindowExW(shown, part, nullptr, nullptr)) != nullptr;) {
+                wchar_t text[600]{}; DWORD_PTR size = 0; SendMessageTimeoutW(part, WM_GETTEXT, 600, reinterpret_cast<LPARAM>(text), SMTO_ABORTIFHUNG, 1000, &size);
+                if (IsWindowVisible(part) && std::wstring(text).find(L"जान्छु") != std::wstring::npos) return true;
+            }
+            return false;
+        };
+        std::optional<Message> m;
+        for (int i = 0; i < 50 && !(m && m->type == Type::phrase); ++i) if (const auto bytes = next(pipe, 3000)) m = decode(*bytes); else break;
+        require(m && m->type == Type::phrase, "No phrase");
+        const auto since = GetTickCount64(); bool there = false;
+        while (!(there = words()) && GetTickCount64() - since < 14000) next(pipe, 200);
+        const auto took = GetTickCount64() - since; std::cout << "shown after " << took << " ms without an answer" << std::endl;
+        require(there && took > 8000 && !pipe.broken(), "The words are not shown for an app that stopped answering");
+        pipe.close(); Sleep(700); require(words(), "They went away with the app");
+    }
     std::cout << "PASS: ordinary client" << std::endl;
     return 0;
 }
@@ -192,6 +222,10 @@ void run_contained(const std::wstring& name) {
 int all() {
     const auto folder = self().parent_path(), helper = folder / L"voice-helper" / kHelperProgram, phrases = folder / L"voice-phrases.txt";
     { std::ofstream out(phrases, std::ios::binary); out << "म अफिस जान्छु\nम घर जान्छु\nम अफिस जान्छु\n"; }
+    if (!std::filesystem::exists(helper)) { // the 32-bit build, which has no helper of its own
+        require(start_as(kMedium, quoted(self()) + L" impostor").wait(60000) == 0, "A false server");
+        return 0;
+    }
     const auto name = L"\\\\.\\pipe\\NepType.Voice.Test." + std::to_wstring(GetCurrentProcessId());
     // The person's answer, put back afterwards.
     const auto before = read_choice(kSwitchValue);

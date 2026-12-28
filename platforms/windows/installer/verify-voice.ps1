@@ -35,8 +35,26 @@ function Run([string]$program, [string[]]$arguments, [string]$name) {
     & $program @arguments 2>&1 | Tee-Object -FilePath "$output/tests.log" -Append | Write-Host
     Check ($LASTEXITCODE -eq 0) $name
 }
+# Runs the block with no network for any program.
+$rule = 'NepType voice test: no network'
+function Without-Network([scriptblock]$block) {
+    foreach ($direction in 'Outbound', 'Inbound') { New-NetFirewallRule -DisplayName $rule -Direction $direction -Action Block -Profile Any | Out-Null }
+    try {
+        $reached = try { Invoke-WebRequest 'https://neptype.com' -TimeoutSec 5 | Out-Null; $true } catch { $false }
+        Check (!$reached) 'The network is blocked'
+        & $block
+    } finally { Get-NetFirewallRule -DisplayName $rule | Remove-NetFirewallRule }
+}
 $held = $null
 try {
+    # Speech to a text field, before anything is installed: these tests register a keyboard themselves.
+    $clip = @("$root/build/voice-clip.wav", "$root/build/voice-clip.txt")
+    Copy-Item (Join-Path $tests 'neptype.pack') $tests32
+    Without-Network {
+        Run (Join-Path $tests 'NepTypeVoiceTsfTests.exe') (@((Join-Path $tests 'NepTypeTsf.dll'), $testHelper, '--clip') + $clip + "$tests/voice") 'Speech reaches a 64-bit app with the network blocked'
+        Run (Join-Path $tests32 'NepTypeVoiceTsfTests.exe') (@((Join-Path $tests32 'NepTypeTsf32.dll'), $testHelper, '--clip') + $clip + "$tests/voice") 'Speech reaches a 32-bit app with the network blocked'
+    }
+
     # The ordinary installer, built with the voice files at hand.
     Check (!$ordinary.voiceTyping -and !$ordinary.voicePayload -and $ordinary.filename -notmatch 'voice') 'The ordinary package says it has no voice typing'
     Check ($package.voiceTyping -and $package.filename -match '-voice-test-setup\.exe$') 'The package for testers says so in its name'
@@ -78,14 +96,16 @@ try {
     # What the programs load, and what starts them.
     $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
     $dumpbin = (& $vswhere -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | Select-Object -First 1)
-    foreach ($name in 'NepTypeVoice.exe', 'neptype_voice.dll', 'libcactus.dll', 'NepTypeTsf.dll', 'NepTypeTsf32.dll', 'NepTypeEngine.dll') {
-        $needs = & $dumpbin /DEPENDENTS (Join-Path $folder $name) | Out-String
+    foreach ($path in @(@('NepTypeVoice.exe', 'neptype_voice.dll', 'libcactus.dll', 'NepTypeTsf.dll', 'NepTypeTsf32.dll', 'NepTypeEngine.dll', 'NepTypeEngine32.dll') | ForEach-Object { Join-Path $folder $_ }) + $setup + (Join-Path $installed 'NepType.exe')) {
+        $name = Split-Path $path -Leaf
+        $needs = & $dumpbin /DEPENDENTS $path | Out-String
         if ($LASTEXITCODE) { throw 'dumpbin failed' }
         $needs | Set-Content "$output/$name.dependencies.txt"
-        Check ($needs -notmatch '(?i)(winhttp|wininet|ws2_32|wsock32|urlmon|webio|websocket|dnsapi|iphlpapi|winsparkle)\.dll') "$name links no network library"
+        # The pad looks for updates, so it alone may use the network.
+        if ($name -ne 'NepType.exe') { Check ($needs -notmatch '(?i)(winhttp|wininet|ws2_32|wsock32|urlmon|webio|websocket|dnsapi|iphlpapi|winsparkle)\.dll') "$name links no network library" }
         Check ($needs -notmatch '(?i)(VCRUNTIME|MSVCP|CONCRT)\d+.*\.dll') "$name needs no separate Visual C++ runtime"
         if ($name -ne 'libcactus.dll') { Check ($needs -notmatch '(?im)^\s+libcactus\.dll') "$name does not link the speech engine" }
-        if ($name -match 'Tsf|Engine') { Check ($needs -notmatch '(?im)^\s+neptype_voice\.dll') "$name does not link the voice library" }
+        if ($name -ne 'NepTypeVoice.exe') { Check ($needs -notmatch '(?im)^\s+neptype_voice\.dll') "$name does not link the voice library" }
     }
     $starts = @('HKLM:/Software/Microsoft/Windows/CurrentVersion/Run', 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run', 'HKLM:/Software/WOW6432Node/Microsoft/Windows/CurrentVersion/Run') | Where-Object { Test-Path $_ } | ForEach-Object { Get-ItemProperty $_ | Out-String }
     Check (($starts -join '') -notmatch 'NepTypeVoice') 'Nothing starts the helper at sign-in'
@@ -97,19 +117,14 @@ try {
     Check (Get-Process NepTypeVoice -ErrorAction SilentlyContinue) 'The helper stays for a while'
     Run (Join-Path $tests32 'NepTypeVoiceTsfTests.exe') @((Join-Path $folder 'NepTypeTsf32.dll'), '--existing') 'The installed helper answers the 32-bit keyboard'
     Run (Join-Path $tests 'NepTypePracticeTests.exe') @('installed', (Join-Path $installed 'NepType.exe'), $output) 'The installed pad practises with the installed helper'
+    Run (Join-Path $tests 'NepTypePracticeTests.exe') @('behind', (Join-Path $installed 'NepType.exe'), $output) 'The installed pad gets no microphone behind another window'
     $copy = Join-Path $output 'copied-pad'
     Copy-Item $installed $copy -Recurse
     Run (Join-Path $tests 'NepTypePracticeTests.exe') @('copied', (Join-Path $copy 'NepType.exe'), $output) 'A copy of the pad in another folder gets no microphone'
     Remove-Item $copy -Recurse -Force
 
     # Speech to text with no network for the program that does it.
-    $rule = 'NepType voice test: no network'
-    foreach ($direction in 'Outbound', 'Inbound') { New-NetFirewallRule -DisplayName $rule -Direction $direction -Action Block -Profile Any | Out-Null }
-    try {
-        $reached = try { Invoke-WebRequest 'https://neptype.com' -TimeoutSec 5 | Out-Null; $true } catch { $false }
-        Check (!$reached) 'The network is blocked'
-        Run (Join-Path $tests 'NepTypeVoiceLibraryTests.exe') @($folder, "$root/build/voice-clip.wav", "$root/build/voice-clip.txt") 'Speech becomes text with the network blocked'
-    } finally { Get-NetFirewallRule -DisplayName $rule | Remove-NetFirewallRule }
+    Without-Network { Run (Join-Path $tests 'NepTypeVoiceLibraryTests.exe') (@($folder) + $clip) 'The installed library turns speech into text with the network blocked' }
 
     # A crash leaves no report with what was said in it.
     $places = @("$env:LOCALAPPDATA/CrashDumps", "$env:LOCALAPPDATA/Microsoft/Windows/WER", "$env:ProgramData/Microsoft/Windows/WER", "$env:SystemRoot/System32/config/systemprofile/AppData/Local/CrashDumps")
