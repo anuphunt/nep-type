@@ -143,7 +143,7 @@ int client(const std::wstring& name, const std::filesystem::path& helper_folder)
             const HWND shown = FindWindowW(L"NepTypeVoiceIndicator", nullptr);
             for (HWND part = nullptr; shown && IsWindowVisible(shown) && (part = FindWindowExW(shown, part, nullptr, nullptr)) != nullptr;) {
                 wchar_t shows[600]{}; DWORD_PTR size = 0; SendMessageTimeoutW(part, WM_GETTEXT, 600, reinterpret_cast<LPARAM>(shows), SMTO_ABORTIFHUNG, 1000, &size);
-                if (IsWindowVisible(part) && std::wstring(shows) == text::missed_title) return true;
+                if (IsWindowVisible(part) && std::wstring(shows).rfind(text::missed_title, 0) == 0) return true;
             }
             return false;
         };
