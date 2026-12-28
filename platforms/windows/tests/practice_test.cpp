@@ -30,11 +30,13 @@ bool helperRuns() { return WaitNamedPipeW(voice::pipe_name(*voice::own_identity(
 
 std::atomic<DWORD> installedPad{0};
 // Closes every message box of this program, or of the installed pad, without agreeing to anything.
+// Where a box has Cancel, No can do something too: in the guide it opens Windows Settings, which
+// then stays in front of the tests that follow.
 struct Answers {
     std::atomic<bool> stop{false}; std::atomic<int> count{0}; std::thread thread;
     Answers() : thread([this]{ while(!stop) { Sleep(40); EnumWindows([](HWND window,LPARAM data)->BOOL {
         DWORD process=0; GetWindowThreadProcessId(window,&process); wchar_t type[32]{}; GetClassNameW(window,type,32);
-        if((process==GetCurrentProcessId() || process==installedPad) && IsWindowVisible(window) && !wcscmp(type,L"#32770")) { ++*reinterpret_cast<std::atomic<int>*>(data); SendMessageW(window,WM_COMMAND,GetDlgItem(window,IDNO)?IDNO:IDCANCEL,0); }
+        if((process==GetCurrentProcessId() || process==installedPad) && IsWindowVisible(window) && !wcscmp(type,L"#32770")) { ++*reinterpret_cast<std::atomic<int>*>(data); SendMessageW(window,WM_COMMAND,GetDlgItem(window,IDNO) && !GetDlgItem(window,IDCANCEL)?IDNO:IDCANCEL,0); }
         return TRUE; },reinterpret_cast<LPARAM>(&count)); } }) {}
     ~Answers() { stop=true; thread.join(); }
 };

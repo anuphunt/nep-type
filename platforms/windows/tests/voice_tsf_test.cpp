@@ -71,7 +71,7 @@ struct App {
         require_hr("Thread manager", CoCreateInstance(CLSID_TF_ThreadMgr, nullptr, CLSCTX_INPROC_SERVER, IID_ITfThreadMgr, reinterpret_cast<void**>(thread.put())));
         require_hr("Activate", thread->Activate(&client));
         require_hr("Keys", thread->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(keys.put())));
-        ShowWindow(window, SW_SHOW); SetForegroundWindow(window); SetFocus(window);
+        bring_to_front(window);
         open(L"");
         ComPtr<ITfInputProcessorProfiles> all;
         require_hr("Profiles", CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfiles, reinterpret_cast<void**>(all.put())));

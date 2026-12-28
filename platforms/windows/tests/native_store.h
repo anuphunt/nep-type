@@ -158,3 +158,16 @@ struct Store final : ITextStoreACP, ITfInputScope {
     void set_scope(InputScope value) { scope=value; if(sink) sink->OnAttrsChange(0,static_cast<LONG>(text.size()),1,&GUID_PROP_INPUTSCOPE); }
 };
 static void pump() { MSG message; while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) { TranslateMessage(&message); DispatchMessageW(&message); } }
+// Windows gives a keyboard only the keys of the window in front, and may refuse to bring one there.
+static void bring_to_front(HWND window) {
+    ShowWindow(window, SW_SHOW);
+    for (const auto end = GetTickCount64() + 5000;; Sleep(50)) {
+        SetForegroundWindow(window); SetFocus(window); pump();
+        const HWND front = GetForegroundWindow();
+        if (front == window) return;
+        if (GetTickCount64() < end) continue;
+        wchar_t type[128]{}; GetClassNameW(front, type, 128); std::string name;
+        for (const wchar_t* c = type; *c; ++c) name.push_back(static_cast<char>(*c));
+        throw std::runtime_error("The test's window is not in front, so it gets no keys. In front is: " + name);
+    }
+}

@@ -222,7 +222,7 @@ static int run(int argc,wchar_t** argv) {
     CHECK(SUCCEEDED(document->Push(context.get()))); CHECK(SUCCEEDED(thread->SetFocus(document.get())));
     ComPtr<ITfDocumentMgr> previous_document;
     require_hr("Associate host window",thread->AssociateFocus(store.window,document.get(),previous_document.put()));
-    ShowWindow(store.window,SW_SHOW); SetForegroundWindow(store.window); SetFocus(store.window); pump();
+    bring_to_front(store.window);
     Library library(argv[1]);
     RegisteredProfile profile;
     profile.begin(library.value,use_existing); pump();
@@ -482,7 +482,7 @@ static int run(int argc,wchar_t** argv) {
     CHECK(SUCCEEDED(reloaded_thread->SetFocus(reloaded_document.get())));
     ComPtr<ITfDocumentMgr> reloaded_previous_document;
     require_hr("Associate reloaded host window",reloaded_thread->AssociateFocus(reloaded_store.window,reloaded_document.get(),reloaded_previous_document.put()));
-    ShowWindow(reloaded_store.window,SW_SHOW); SetForegroundWindow(reloaded_store.window); SetFocus(reloaded_store.window); pump();
+    bring_to_front(reloaded_store.window);
     profile.begin(library.value,use_existing); pump();
     require_hr("Focus reloaded test document",reloaded_thread->SetFocus(reloaded_document.get()));
     ComPtr<ITfKeystrokeMgr> reloaded_keys;
