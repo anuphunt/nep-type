@@ -30,6 +30,16 @@ class EnglishSuggestionsJsonTest {
     }
 
     @Test
+    fun decodesNepaliEnglishSuggestionsWhenGiven() {
+        val its = EnglishSuggestionsJson.decode(
+            """{"word":"its","suggestions":["it's","itself"],"nepaliEnglish":["it's"]}"""
+        )!!
+        assertEquals(listOf("it's"), its.nepaliEnglish)
+        assertEquals(emptyList<String>(), EnglishSuggestionsJson.decode("""{"word":"pani","suggestions":["panic"]}""")!!.nepaliEnglish)
+        assertEquals(emptyList<String>(), EnglishSuggestionsJson.decode("""{"word":"its","suggestions":[],"nepaliEnglish":null}""")!!.nepaliEnglish)
+    }
+
+    @Test
     fun legacyEnglishWordConstructionStillWorks() {
         val word = EnglishWord("teh", listOf("the"))
         assertEquals("teh", word.word)
@@ -46,6 +56,8 @@ class EnglishSuggestionsJsonTest {
         assertEquals(1, default["mode"])
         assertEquals(false, default["clippedBefore"])
         assertFalse(default.containsKey("lineState"))
+        assertFalse(default.containsKey("written"))
+        assertEquals("its", EnglishSuggestionsJson.request("its", "", 0, written = "its")["written"])
 
         val explicit = EnglishSuggestionsJson.request(
             "b", "a", mode = TypingLanguage.NEPALI.mode, clippedBefore = true,

@@ -12,6 +12,7 @@ final class SettingsPanel: UIView {
     var onKeyPreview: (Bool) -> Void = { _ in }
     var onNepaliDigits: (Bool) -> Void = { _ in }
     var onAutoCorrectEnglish: (Bool) -> Void = { _ in }
+    var onSwipeTyping: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
     /// "Open Settings" on the Full Access page. The keyboard answers with `settingsDidNotOpen`
     /// when iOS refuses, and the written steps are then the way.
@@ -29,7 +30,7 @@ final class SettingsPanel: UIView {
     static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
 
     /// `update` is the newer version the app found, if any.
-    init(update: String? = nil, barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, autoCorrectEnglish: Bool = true, nepaliLayout: NepaliKeyLayout = .roman) {
+    init(update: String? = nil, barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, nepaliLayout: NepaliKeyLayout = .roman) {
         self.language = language
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -53,6 +54,8 @@ final class SettingsPanel: UIView {
         content.spacing = 6
         content.setCustomSpacing(12, after: content.arrangedSubviews[1])
         content.addArrangedSubview(autoCorrectRow(autoCorrectEnglish))
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        content.addArrangedSubview(swipeTypingRow(swipeTyping))
         // iPads get neither row: iOS plays no keyboard haptics there, and the popup is phone-only.
         if haptics != .unavailable {
             content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
@@ -278,20 +281,27 @@ final class SettingsPanel: UIView {
         }
     }
 
-    /// Can be set in any typing mode, though only All Nepali types ०–९.
+    /// Local English glide-typing switch, on by default.
+    private func swipeTypingRow(_ on: Bool) -> UIView {
+        toggleRow("Swipe typing", isOn: on, identifier: "keyboard-swipe-typing") { [weak self] on, _ in
+            self?.onSwipeTyping(on)
+        }
+    }
+
+    /// Only All Nepali types ०–९ on a tap. In the other modes the switch is off and cannot be
+    /// flipped, and the saved choice stays. Choosing a mode closes the panel, so this is set once.
     private func digitsRow(_ nepaliDigits: Bool) -> UIView {
-        toggleRow("Nepali digits (१२३)", isOn: nepaliDigits, identifier: "keyboard-nepali-digits") { [weak self] on, _ in
+        let applies = language == .allNepali
+        return toggleRow("Nepali digits (१२३)", isOn: applies && nepaliDigits, identifier: "keyboard-nepali-digits", inactive: !applies) { [weak self] on, _ in
             self?.onNepaliDigits(on)
         }
     }
 
     /// A settings card with a name and a switch.
-    private func toggleRow(_ title: String, isOn: Bool, identifier: String, change: @escaping (Bool, UISwitch) -> Void) -> UIView {
+    /// An `inactive` switch does nothing here: it is dimmed and disabled.
+    private func toggleRow(_ title: String, isOn: Bool, identifier: String, inactive: Bool = false, change: @escaping (Bool, UISwitch) -> Void) -> UIView {
         let name = label(title, size: 16, color: KeyboardColors.text)
-        let words = UIStackView(arrangedSubviews: [name])
-        words.axis = .vertical
-        words.spacing = 2
-        let row = UIStackView(arrangedSubviews: [words])
+        let row = UIStackView(arrangedSubviews: [name])
         row.alignment = .center
         row.spacing = 12
         row.backgroundColor = KeyboardColors.key
@@ -304,8 +314,12 @@ final class SettingsPanel: UIView {
         toggle.isOn = isOn
         toggle.accessibilityLabel = title
         toggle.accessibilityIdentifier = identifier
-        toggle.addAction(UIAction { [weak toggle] _ in if let toggle { change(toggle.isOn, toggle) } }, for: .valueChanged)
+        toggle.addAction(UIAction { [weak toggle] _ in if let toggle, toggle.isEnabled { change(toggle.isOn, toggle) } }, for: .valueChanged)
         row.addArrangedSubview(toggle)
+        if inactive {
+            name.alpha = 0.4
+            toggle.isEnabled = false
+        }
         return row
     }
 

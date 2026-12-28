@@ -23,12 +23,15 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import app.neptype.keyboard.BuildConfig
 import app.neptype.keyboard.app.MainActivity
 import app.neptype.keyboard.core.EnglishWord
 import app.neptype.keyboard.core.LineState
 import app.neptype.keyboard.core.InputSession
+import app.neptype.keyboard.core.SwipeKey
 import app.neptype.keyboard.core.KeyboardDays
 import app.neptype.keyboard.core.KeyboardSettings
+import app.neptype.keyboard.core.LearnedChoices
 import app.neptype.keyboard.core.UpdateNotice
 import app.neptype.keyboard.core.TouchedWord
 import app.neptype.keyboard.core.Transliterator
@@ -37,7 +40,6 @@ import app.neptype.keyboard.core.WordReport
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
-import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.sign
 
@@ -53,6 +55,9 @@ const val ROMAN_INPUT_OPTION = "app.neptype.romanInput"
 
 /** Replacing the English word before the caret with its emoji, and the space to write after it. */
 data class EnglishEmojiReplacement(val typed: String, val space: String)
+
+/** A word inserted by a swipe, with alternatives while the caret stays right after it. */
+private data class SwipeChoice(val word: String, val alternatives: List<String>, var page: Int = 0, var seen: Boolean = false, val generation: Int = 0)
 
 class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private enum class Shift { AUTOMATIC, ON, OFF, LOCKED }
@@ -113,6 +118,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var joinedValue: String? = null
     /** English mode: the word right before the caret and words to replace it with. */
     private var englishWord: EnglishWord? = null
+    private var swiped: SwipeChoice? = null
+    @Volatile private var swipeRequest = 0
+    private var swipeWarmed = false
+    private var swipeWarmPending = false
+    private var swipeStartInputGeneration = 0
+    private var swipeEligible = false
+    private var selectionActive = false
     /** Nepali + EN: the optional English correction lookup for the Roman word being typed. */
     private var nepaliLookup: EnglishWord? = null
     /** The safe correction the next boundary will apply, when Auto-correct English is on. */
@@ -136,10 +148,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var lastCursorStep = 0L
     /** Roman typed for words committed this session. Memory only, never stored. */
     private val typedRoman = HashMap<String, String>()
-    /** Spellings chosen twice over the engine's first choice; they then come first. */
-    private val savedSpellings = HashMap<String, String>()
-    /** Spellings chosen once, waiting for a second choice. */
-    private val pendingSpellings = HashMap<String, String>()
+    /**
+     * Learned word choices. The engine owns the rule and the order; this only stores its
+     * table on the phone. The two older maps are imported once, then removed.
+     */
+    private lateinit var learned: LearnedChoices
 
     // Ownership of the composing word
     private var inputGeneration = 0
@@ -176,6 +189,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var systemSwitcher = false
     private var bottomRow: List<Key> = emptyList()
     private var shownPage: Page? = null
+    private var keypadKind: KeypadKind? = null
+    private var keypadPage = KeypadPage.NUMBER
+    private var numberPasswordField = false
+    private var shownKeypad: Triple<KeypadKind, KeypadPage, Boolean>? = null
+    private val keypadPages = HashMap<Triple<KeypadKind, KeypadPage, Boolean>, List<List<Key>>>()
     private var shownUppercase: Boolean? = null
     private var candidatePanel: CandidatePanel? = null
     private var emojiPanel: EmojiPanel? = null
@@ -212,8 +230,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         KeyPreview.load(this)
         keyboardDays = KeyboardDays(this)
         updateNotice = UpdateNotice(this)
-        savedSpellings += readMap(SPELLINGS)
-        pendingSpellings += readMap(PENDING_SPELLINGS)
+        learned = LearnedChoices(prefs, LEARNED, savedKey = SPELLINGS, pendingKey = PENDING_SPELLINGS)
+        InputSession.learned = learned.preferences
         session.setLanguage(savedLanguage)
         clipboard = getSystemService(ClipboardManager::class.java)?.also { it.addPrimaryClipChangedListener(clipChanged) }
         // Load dictionary data before the first key rather than during it.
@@ -232,12 +250,26 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         prefs.edit().putBoolean(ENGLISH, language == TypingLanguage.ENGLISH).apply()
     }
 
-    private fun readMap(key: String): Map<String, String> = runCatching {
-        val json = JSONObject(prefs.getString(key, "{}") ?: "{}")
-        json.keys().asSequence().associateWith { json.getString(it) }
-    }.getOrDefault(emptyMap())
-
     // MARK: - Views
+
+    private fun warmSwipeLayout(view: KeyboardView) {
+        if (!swipeEligible || swipeWarmed || swipeWarmPending) return
+        val keys = view.letterKeys()
+        if (keys.isEmpty()) return
+        swipeWarmPending = true
+        background.execute {
+            val start = SystemClock.elapsedRealtimeNanos()
+            val ready = runCatching { engine.swipeWarm(keys) }.getOrDefault(false)
+            if (BuildConfig.DEBUG) {
+                val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000.0
+                android.util.Log.d("NepTypeSwipe", "warm %.2f ms ready=%s".format(ms, ready))
+            }
+            handler.post {
+                swipeWarmPending = false
+                if (ready) swipeWarmed = true
+            }
+        }
+    }
 
     override fun onEvaluateFullscreenMode() = false
 
@@ -247,7 +279,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         colors = palette
         dark = isDark
         buildKeys()
-        val view = KeyboardView(this, KeyDecoder(dpf(3f)))
+        val view = KeyboardView(this, KeyDecoder(dpf(3f))).also {
+            it.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+                if (right - left > 0 && bottom - top > 0) warmSwipeLayout(it)
+            }
+        }
         view.listener = this
         view.colors = palette
         keyboard = view
@@ -278,6 +314,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         root = frame
         globeShown = null
         shownPage = null
+        shownKeypad = null
+        keypadPages.clear()
         shownUppercase = null
         matchNavigationButtons(isDark)
         updateKeyboard()
@@ -341,11 +379,55 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         bottomRow = row
     }
 
+    /** Whether the keyboard shows its own globe key because Android draws no switcher. */
+    private fun showsOwnGlobe() = !systemSwitcher && Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod()
+
+    private fun keypadRows(kind: KeypadKind, page: KeypadPage, globe: Boolean): List<List<Key>> =
+        keypadPages.getOrPut(Triple(kind, page, globe)) {
+            Keypad.rows(kind, page, showGlobe = globe).map { row -> row.map(::keypadKey) }
+        }
+
+    private fun keypadKey(spec: KeypadKey): Key {
+        if (spec.id == "return") return actionKey
+        val kind = when (spec.kind) {
+            KeypadKeyKind.CHARACTER -> Key.Kind.CHARACTER
+            KeypadKeyKind.ACTION -> Key.Kind.COMMAND
+            KeypadKeyKind.DELETE -> Key.Kind.DELETE
+            KeypadKeyKind.SPACE -> Key.Kind.SPACE
+            KeypadKeyKind.GLOBE -> Key.Kind.SYSTEM
+            KeypadKeyKind.TOGGLE -> Key.Kind.IMMEDIATE
+        }
+        val key = Key(spec.label, kind, spec.description, spec.id)
+        key.output = spec.output
+        key.subLabel = spec.subLabel
+        key.held = spec.held
+        key.style = when (spec.style) {
+            KeypadKeyStyle.LETTER -> Key.Style.LETTER
+            KeypadKeyStyle.FUNCTION -> Key.Style.FUNCTION
+            KeypadKeyStyle.ACTION -> Key.Style.ACTION
+        }
+        key.letterFree = true
+        key.textSize = when {
+            spec.label == "Pause" || spec.label == "Wait" -> 19f
+            spec.label == "* #" || spec.label == "123" -> 18f
+            else -> 24f
+        }
+        when (spec.kind) {
+            KeypadKeyKind.DELETE -> { key.icon = Icon.DELETE; key.iconSize = 28f }
+            KeypadKeyKind.GLOBE -> { key.icon = Icon.GLOBE; key.iconSize = 24f }
+            else -> Unit
+        }
+        return key
+    }
+
     // MARK: - Input lifecycle
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         hostSnapshot = null
+        keyboard?.cancelGlide()
+        swipeRequest++
+        swiped = null
         if (!restarting) inputGeneration++
         editorInfo = attribute
         val type = attribute?.inputType ?: InputType.TYPE_NULL
@@ -353,7 +435,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         rawKeyField = type == InputType.TYPE_NULL
         literalField = requiresLiteralInput(type) || romanPad
         emojiAllowed = allowsEmoji(type, romanPad = romanPad)
+        updateKeypadForInput(type, restarting)
         if (!restarting) {
+            swiped = null
             forgetComposition()
             forgetTapped()
             shift = Shift.AUTOMATIC
@@ -376,6 +460,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        swipeRequest++
+        swiped = null
+        keyboard?.cancelGlide()
         val isDark = KeyboardColors.isDark(this)
         val palette = KeyboardColors(isDark, this)
         // Rebuilt on a light/dark switch and when the system colors change (a new wallpaper).
@@ -388,9 +475,20 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             hideAllSuggestions(); hideEmoji(); hideSettings()
         }
         page = Page.LETTERS
+        updateKeypadForInput(info?.inputType ?: editorInfo?.inputType ?: InputType.TYPE_NULL, restarting)
         if (!restarting) session.setLanguage(savedLanguage)
         refreshPasteOffer()
         updateKeyboard()
+    }
+
+    /** Select the keypad and page for [type]; a same-field phone restart keeps its page. */
+    private fun updateKeypadForInput(type: Int, restarting: Boolean) {
+        val nextKind = Keypad.forInputType(type)
+        val previousKind = keypadKind
+        val previousPage = keypadPage
+        keypadKind = nextKind
+        numberPasswordField = Keypad.isNumberPassword(type)
+        keypadPage = Keypad.pageForInput(previousKind, previousPage, nextKind, restarting) ?: keypadPage
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -399,6 +497,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hideEmoji()
         hideSettings()
         keyboard?.cancelTouches()
+        swiped = null
+        swipeRequest++
         stopCursor()
         releaseComposition()
         releaseEnglishComposition()
@@ -407,8 +507,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onFinishInput() {
         hostSnapshot = null
+        swipeRequest++
+        swiped = null
+        keyboard?.cancelGlide()
         releaseComposition()
         releaseEnglishComposition()
+        keypadKind?.let { keypadPage = Keypad.defaultPage(it) }
         lineParity.reset()
         super.onFinishInput()
     }
@@ -429,6 +533,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!ownEcho) hostSnapshot = null
         hostSnapshotEchoed = ownEcho
         var changed = false
+        if (SwipeRules.selectionEchoInvalidates(moved, ownEcho)) {
+            swipeRequest++
+            if (!grace) swiped = null
+        }
         if (isComposing) {
             val showsWord = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd - convertedSession.tail &&
                 candidatesEnd - candidatesStart == convertedSession.roman.length + pending.letters.length
@@ -532,12 +640,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         return !ic?.getSelectedText(0).isNullOrEmpty()
     }
 
-    private inline fun edit(operation: (InputConnection) -> Unit) {
+    private inline fun edit(operation: (InputConnection) -> Unit): Boolean {
         hostSnapshot = null
-        val connection = ic ?: return
+        val connection = ic ?: return false
         operation(connection)
         hostSnapshot = null
         lastOwnEdit = SystemClock.uptimeMillis()
+        return true
     }
 
     private val withinOwnEditGrace get() = SystemClock.uptimeMillis() - lastOwnEdit < 400
@@ -563,6 +672,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun updateKeyboard() {
         val view = keyboard ?: return
         val literal = literalField
+        val keypad = keypadKind != null
+        view.keypadMode = keypad
+        view.previewSuppressed = keypad && numberPasswordField
         if (!emojiAllowed) hideEmoji()
         if (literal) hideSettings()
         if (emojiKey.enabled != emojiAllowed) {
@@ -570,9 +682,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             view.notifyAccessibilityChanged()
         }
         val language = convertedSession.language // a letter never changes it
-        view.spaceIndicator = modeShortLabel(literal, language)
+        view.spaceIndicator = if (keypad) "" else modeShortLabel(literal, language)
         // While letters are being converted the bar waits; showConversion brings it up to date.
         if (pending.isEmpty || literal) updateBar(view, literal)
+        swipeEligible = SwipeRules.canStart(
+            settingOn = KeyboardSettings.swipeTyping(prefs), literal = literal, lettersPage = page == Page.LETTERS,
+            english = language == TypingLanguage.ENGLISH, composing = isComposing, selection = selectionActive,
+            suggestions = suggestionsAllowed(inputType),
+        )
         // On Gboard's =\< page the bottom row's comma and full stop become < and >.
         if (page == Page.MORE_SYMBOLS) {
             commaKey.label = "<"
@@ -588,6 +705,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             stopKey.description = if (nepaliStop) "Purnabiram" else "Full stop"
         }
         val digitRow = when {
+            keypad -> emptyList()
             page == Page.SYMBOLS -> pages.getValue(Page.SYMBOLS).first()
             page == Page.LETTERS && showsNumberRow -> numberRow
             else -> emptyList()
@@ -599,13 +717,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 val digit = digitKeys[index].toString()
                 key.label = digit
                 key.description = digit
+                // The corner shows what a hold types: the same digit in the other script.
+                key.hint = HeldKeys.digit(digit, nepaliTyping = !literal && language != TypingLanguage.ENGLISH)?.choices?.first()
             }
         }
         updatePage(view)
         updateCase()
-        updateHints(digitKeys)
+        if (!keypad) updateHints(digitKeys)
         updateActionKey()
         view.refreshKeys()
+        warmSwipeLayout(view)
     }
 
     private fun modeShortLabel(literal: Boolean, language: TypingLanguage): String = when {
@@ -639,9 +760,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!EnglishAutocorrect.restoreOffered(autoCorrectEnglish, tapped?.autoCorrected == true) && tapped?.autoCorrected == true) forgetTapped()
         val pending = pendingCorrection
         val undo = tappedAtCaret(literal)
-        val english = if (!literal) englishPage() else emptyList()
+        val swipeChoice = if (literal) null else swipeAtCaret(literal)
+        val swipePage = if (swipeChoice == null) emptyList() else Completions.page(swipeChoice.word, swipeChoice.alternatives, emptyList(), swipeChoice.page)
+        val swipeActive = swipePage.isNotEmpty()
+        val english = if (!literal && !swipeActive) englishPage() else emptyList()
         val composingPage = if (!literal && session.isComposing) displayedCandidates() else emptyList()
-        val restore = undo?.takeIf { it.autoCorrected && !literal && !session.isComposing }
+        val restore = if (swipeActive) null else undo?.takeIf { it.autoCorrected && !literal && !session.isComposing }
         val restoreTyped = restore?.typed?.takeIf { it.isNotEmpty() }
         val all = allSuggestions(literal)
         val allCount = all?.first?.size ?: 0
@@ -660,16 +784,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val fullStopAccepted = fullStopChoices.firstOrNull() ?: ""
         val caretAccepted = caretWord?.text ?: ""
         val manualRestoreAccepted = undo?.value ?: ""
-        val original: String? = if (restore != null) null else if (session.isComposing) session.roman
+        val original: String? = if (swipeActive || restore != null) null else if (session.isComposing) session.roman
             else englishWord?.takeIf { english.isNotEmpty() }?.word ?: undo?.typed ?: caretRoman
-        val wordForEmoji = if (restoreTyped != null || pending != null) null
+        val wordForEmoji = if (restoreTyped != null || pending != null || swipeActive) null
             else emojiWord(session.language, session.isComposing, acceptedText, englishWord, literal)
         suggestedEmoji = if (wordForEmoji == null) null else emojiFor(wordForEmoji)
         val pendingSource = pending != null && !pendingCancelled
         val composingSource = if (pendingSource) SuggestionSource.PendingCorrection else SuggestionSource.Composing
         val englishSource = if (session.language == TypingLanguage.ENGLISH && pendingSource) SuggestionSource.PendingCorrection else SuggestionSource.English
-        val manualRestorePage = if (!literal && !session.isComposing && restoreTyped == null && undo != null) listOf(undo.value, undo.typed) else emptyList()
+        val manualRestorePage = if (!literal && !session.isComposing && restoreTyped == null && !swipeActive && undo != null) listOf(undo.value, undo.typed) else emptyList()
         val pastePreview = if (!literal) pasteOffer.displayPreview() else null
+        val swipeInput = if (swipeActive) suggestionInput(
+            swipePage, swipeChoice?.word ?: "", "", SuggestionSource.Swipe, null, allCount,
+        ) else null
         val inputs = BarInputs(
             literal = literal,
             modeShort = modeShortLabel(literal, session.language),
@@ -679,6 +806,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 composingPage, composingAccepted, original, composingSource,
                 if (composingSource != SuggestionSource.PendingCorrection) suggestedEmoji else null, allCount,
             ) else null,
+            swipe = swipeInput,
             fullStop = if (restoreTyped == null && fullStopChoices.isNotEmpty() && !session.isComposing) suggestionInput(
                 fullStopChoices, fullStopAccepted, original, SuggestionSource.FullStop, null, 0,
             ) else null,
@@ -694,7 +822,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 manualRestorePage, manualRestoreAccepted, original, SuggestionSource.Restore, null, 0,
             ),
             autoCorrectRestore = restoreTyped,
-            emojiOnly = if (restoreTyped == null && pending == null) suggestedEmoji else null,
+            emojiOnly = if (restoreTyped == null && pending == null && !swipeActive) suggestedEmoji else null,
             pastePreview = pastePreview,
             pasteSensitive = pasteOffer.sensitive,
             updateAvailable = updateNotice.isActive,
@@ -744,6 +872,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onPasteTap() {
         hostSnapshot = null
+        clearSwipeChoice()
         if (!pasteOffer.offered || literalField || session.isComposing) return
         val description = runCatching { clipboard?.primaryClipDescription }.getOrNull()
         // The clip changed since the chip was drawn: offer the new one instead of pasting.
@@ -762,8 +891,22 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun updatePage(view: KeyboardView) {
+        val kind = keypadKind
+        if (kind != null) {
+            val page = if (kind == KeypadKind.PHONE) keypadPage else KeypadPage.NUMBER
+            val shown = Triple(kind, page, showsOwnGlobe())
+            if (shownKeypad == shown) return
+            shownKeypad = shown
+            shownPage = null
+            view.show(keypadRows(kind, page, shown.third))
+            return
+        }
+        if (shownKeypad != null) {
+            shownKeypad = null
+            shownPage = null
+        }
         // A second globe would take room from Space, so ours shows only when Android draws none.
-        val globe = !systemSwitcher && Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod()
+        val globe = showsOwnGlobe()
         if (globeShown != globe) { buildBottomRow(globe); shownPage = null }
         if (shownPage == page) return
         val pageRows = pages[page] ?: return
@@ -773,10 +916,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         numbersKey.description = if (letters) "Numbers and symbols" else "Letters"
         shownUppercase = null
         view.show((if (letters && showsNumberRow) listOf(numberRow) else emptyList()) + pageRows + listOf(bottomRow))
+        warmSwipeLayout(view)
     }
 
     private fun updateCase() {
-        if (page != Page.LETTERS) return
+        if (keypadKind != null || page != Page.LETTERS) return
         val upper = uppercase
         shiftKey.icon = if (shift == Shift.LOCKED) Icon.CAPS_LOCK else if (upper) Icon.SHIFT_FILL else Icon.SHIFT
         shiftKey.description = "Shift, " + if (shift == Shift.LOCKED) "caps lock" else if (upper) "on" else "off"
@@ -838,14 +982,27 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hideAllSuggestions()
         view.cancelTouches()
         val updateAvailable = view.currentBarState.updateAvailable
+        swipeRequest++
+        swiped = null
         val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow,
-            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), ::nepaliDigits, object : SettingsPanel.Listener {
+            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), ::nepaliDigits, object : SettingsPanel.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
             override fun onLanguage(language: TypingLanguage) { setLanguage(language); hideSettings() }
             override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
             override fun onAutoCorrectEnglish(on: Boolean) {
                 KeyboardSettings.setAutoCorrectEnglish(prefs, on)
+                swipeRequest++
                 updateKeyboard()
+            }
+            override fun onSwipeTyping(on: Boolean) {
+                KeyboardSettings.setSwipeTyping(prefs, on)
+                swipeRequest++
+                swiped = null
+                swipeWarmed = false
+                swipeWarmPending = false
+                keyboard?.cancelGlide()
+                updateKeyboard()
+                if (on) keyboard?.let { warmSwipeLayout(it) }
             }
             override fun onDevanagariDigits(on: Boolean) { prefs.edit().putBoolean(DEVANAGARI_DIGITS, on).apply() }
             override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
@@ -915,6 +1072,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val view = keyboard ?: return
         val palette = colors ?: return
         if (emojiPanel != null || !emojiAllowed) return
+        swipeRequest++
         hideAllSuggestions()
         view.cancelTouches()
         val panel = EmojiPanel(this, palette, EmojiMemory(prefs), { insertEmoji(it) }, { hideEmoji() }, ::onDeleteDown, ::onDeleteUp)
@@ -938,6 +1096,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun insertEmoji(emoji: String) {
         hostSnapshot = null
+        clearSwipeChoice()
         if (!emojiAllowed) { hideEmoji(); return }
         consumePasteOffer(PasteOffer.Use.EMOJI_PICK)
         automaticSpace = false
@@ -964,7 +1123,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             }
         }
         if (candidatePage == 0) return orderedCandidates.firstOrNull() ?: session.roman
-        return pagedChoice ?: Completions.page(session.roman, alternatives, completions, candidatePage).getOrNull(1) ?: session.roman
+        return pagedChoice ?: displayedCandidates().getOrNull(1) ?: session.roman
     }
 
     private fun refreshCandidates() {
@@ -976,13 +1135,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         completions = emptyList()
         completionRequest++
         if (!session.isComposing) { orderedCandidates = emptyList(); joinedAfter = null; joinedValue = null; return }
+        // The engine already puts a learned word first.
         val values = session.candidates.take(30).toMutableList()
-        // A Nepali word taken up again keeps its own spelling first.
-        val saved = if (session.continuesNepali || session.composingText != session.roman) null else savedSpellings[session.roman.lowercase()]
-        if (saved != null && saved in session.candidates) {
-            values.remove(saved)
-            values.add(0, saved)
-        }
         addJoinedWord(values)
         orderedCandidates = values
         requestCompletions()
@@ -1031,6 +1185,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun chooseEmoji(value: String) {
         hostSnapshot = null
         consumePasteOffer(PasteOffer.Use.EMOJI_PICK)
+        clearSwipeChoice()
         hideAllSuggestions()
         confirmOwnership()
         if (literalField || value != suggestedEmoji) { updateKeyboard(); return }
@@ -1120,6 +1275,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             .distinct()
     }
 
+    /** English suggestions for a word Nepali + EN keeps in English, when no correction is pending or paged. */
+    private fun englishOffers(): List<String> {
+        if (session.language != TypingLanguage.NEPALI || !session.isComposing || pendingPaged || pendingCorrection != null) return emptyList()
+        return EnglishAutocorrect.nepaliEnglishOffers(nepaliLookup, session.roman, alternatives)
+    }
+
     private fun displayedCandidates(): List<String> {
         if (session.language == TypingLanguage.NEPALI && session.isComposing) {
             val pending = pendingCorrection
@@ -1131,10 +1292,21 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                     session.roman, alternatives, completions, pendingExtras(), pendingPagedCorrection, candidatePage - 1)
             }
         }
+        val offers = englishOffers()
+        if (offers.isNotEmpty()) {
+            return EnglishAutocorrect.nepaliEnglishPage(session.roman, alternatives, completions, offers, candidatePage)
+        }
         return Completions.page(session.roman, alternatives, completions, candidatePage)
     }
 
     private fun changeCandidatePage(offset: Int) {
+        val swipeChoice = swipeAtCaret(literalField)
+        if (!session.isComposing && !literalField && swipeChoice != null) {
+            val count = Completions.pageCount(swipeChoice.alternatives.size, 0)
+            swipeChoice.page = (swipeChoice.page + offset + count) % count
+            updateKeyboard()
+            return
+        }
         if (!session.isComposing && caretWord != null && !literalField) {
             val pages = maxOf(1, (caretOthers().size + 1) / 2)
             candidatePage = (candidatePage + offset + pages) % pages
@@ -1159,10 +1331,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             updateKeyboard()
             return
         }
-        val count = Completions.pageCount(alternatives.size, completions.size)
+        val offers = englishOffers()
+        val count = if (offers.isNotEmpty()) EnglishAutocorrect.nepaliEnglishPageCount(alternatives, completions)
+            else Completions.pageCount(alternatives.size, completions.size)
         candidatePage = (candidatePage + offset + count) % count
         // The accepted word must always be one the user can see.
-        val page = Completions.page(session.roman, alternatives, completions, candidatePage)
+        val page = displayedCandidates()
         pagedChoice = if (candidatePage == 0) null else page.getOrNull(1)
         updateKeyboard()
     }
@@ -1171,6 +1345,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hostSnapshot = null
         consumePasteOffer(PasteOffer.Use.SUGGESTION_TAP)
         hideAllSuggestions()
+        val swipeChoice = swipeAtCaret(literalField)
+        if (!session.isComposing && swipeChoice != null && (value == swipeChoice.word || value in swipeChoice.alternatives)) {
+            chooseSwipe(value)
+            return
+        }
+        swipeRequest++
+        swiped = null
         val pending = pendingCorrection
         if (session.isComposing && session.language == TypingLanguage.NEPALI) {
             if (pending != null) {
@@ -1210,9 +1391,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (literalField || !session.isComposing || value !in listOf(session.roman) + alternatives) { updateKeyboard(); return }
         val after = joinedAfter
         if (after != null && value == joinedValue) { joinWords(after, value); return }
-        if (value != session.roman && value != session.composingText && !session.continuesNepali) remember(session.roman, value)
+        // Reported after the word is written: the order of the suggestions must not change under it.
+        val roman = session.roman
+        val learns = !session.continuesNepali
+        // A tap on the suggestion already shown first chose nothing new: it counts as a use.
+        val shownFirst = orderedCandidates.firstOrNull()
         val space = if (textFollowsWord) "" else " "
         commit(value, space, keepContext = true)
+        if (learns) remember(roman, value, picked = value != shownFirst)
         automaticSpace = space.isNotEmpty()
         lastSpaceTap = 0
         shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
@@ -1346,11 +1532,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 roman = session.roman,
                 alternatives = alternatives,
                 completions = completions,
-                lookupSuggestions = if (includeLookup) nepaliLookup?.suggestions.orEmpty() else emptyList(),
+                lookupSuggestions = if (includeLookup) nepaliLookup?.suggestions.orEmpty() else englishOffers(),
                 correction = pending?.correction,
             )
             return Triple(values, acceptedText, session.roman)
         }
+        swipeAtCaret(literal)?.let { return Triple(listOf(it.word) + it.alternatives, it.word, "") }
         if (englishSuggestionsEnabled) englishWord?.let {
             val pending = pendingCorrection
             val selected = if (session.language == TypingLanguage.ENGLISH && pending != null) pending.correction else it.word
@@ -1367,6 +1554,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun toggleAllSuggestions() {
         if (candidatePanel != null) { hideAllSuggestions(); updateKeyboard(); return }
+        swipeRequest++
         val all = allSuggestions(literalField) ?: return
         val frame = root ?: return
         val view = keyboard ?: return
@@ -1516,6 +1704,133 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private val inputType get() = editorInfo?.inputType ?: InputType.TYPE_NULL
     private val autoCorrectEnglish get() = KeyboardSettings.autoCorrectEnglish(prefs)
 
+    // MARK: - Swipe typing
+
+    private fun clearSwipeChoice() {
+        swipeRequest++
+        swiped = null
+    }
+
+    /** The swiped word while the caret is still right after the word and space we inserted. */
+    private fun swipeAtCaret(literal: Boolean): SwipeChoice? {
+        val choice = swiped ?: return null
+        if (literal || page != Page.LETTERS || isComposing || hasSelection() || !suggestionsAllowed(inputType) || inputGeneration != choice.generation) {
+            swiped = null
+            return null
+        }
+        val tail = choice.word + " "
+        val there = before(tail.length).endsWith(tail)
+        if (there) choice.seen = true
+        if (!there && (choice.seen || !withinOwnEditGrace)) { swiped = null; return null }
+        return swiped
+    }
+
+    private fun swipePage(): List<String> {
+        val choice = swipeAtCaret(literalField) ?: return emptyList()
+        return Completions.page(choice.word, choice.alternatives, emptyList(), choice.page)
+    }
+
+    private fun swipeLetterCase(hasTypedComposition: Boolean): String =
+        SwipeRules.letterCase(shift == Shift.LOCKED, shift == Shift.ON, hasTypedComposition, uppercase)
+
+    override fun canSwipe(): Boolean = swipeEligible
+
+    override fun onKeyTouchStart() {
+        clearSwipeChoice()
+    }
+
+    override fun onSwipeStart() {
+        swipeRequest++
+        swipeStartInputGeneration = inputGeneration
+    }
+
+    override fun onSwipe(points: List<Pair<Float, Float>>, keys: List<SwipeKey>) {
+        if (!KeyboardSettings.swipeTyping(prefs) || literalField || isComposing || hasSelection() ||
+            !suggestionsAllowed(inputType) || page != Page.LETTERS || convertedSession.language != TypingLanguage.ENGLISH ||
+            inputGeneration != swipeStartInputGeneration) return
+        val request = ++swipeRequest
+        val generation = inputGeneration
+        val expectedComposition = englishComposition
+        val letterCase = swipeLetterCase(expectedComposition.isNotEmpty())
+        background.execute {
+            val start = SystemClock.elapsedRealtimeNanos()
+            val result = runCatching { engine.swipe(points, keys, letterCase) }
+            val candidates = result.getOrNull()
+            if (BuildConfig.DEBUG) {
+                val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000.0
+                android.util.Log.d("NepTypeSwipe", "decode %.2f ms ok=%s".format(ms, result.isSuccess))
+            }
+            if (candidates.isNullOrEmpty()) return@execute
+            handler.post {
+                val drop = SwipeRules.dropReason(
+                    requestStale = request != swipeRequest,
+                    literal = literalField,
+                    composing = isComposing,
+                    selection = hasSelection(),
+                    lettersPage = page == Page.LETTERS,
+                    english = session.language == TypingLanguage.ENGLISH,
+                    settingOn = KeyboardSettings.swipeTyping(prefs),
+                    suggestions = suggestionsAllowed(inputType),
+                    generationChanged = inputGeneration != generation,
+                    compositionChanged = englishComposition != expectedComposition,
+                    compositionOwnerInvalid = expectedComposition.isNotEmpty() && !englishOwnershipValid(),
+                )
+                if (drop != null) return@post
+                if (expectedComposition.isNotEmpty() && !commitEnglishBoundary(" ")) return@post
+                forgetTapped()
+                val best = candidates.first()
+                confirmOwnership()
+                englishWord = null
+                pendingCorrection = null
+                nepaliLookup = null
+                val prefix = if (expectedComposition.isEmpty() && SwipeRules.needsLeadingSpace(before(2))) " " else ""
+                if (!edit { connection ->
+                    connection.beginBatchEdit()
+                    connection.commitText("$prefix$best ", 1)
+                    connection.endBatchEdit()
+                }) return@post
+                swiped = SwipeChoice(best, candidates.drop(1), 0, false, inputGeneration)
+                automaticSpace = true
+                lastSpaceTap = 0
+                shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
+                lineParity.typed("$prefix$best ")
+                updateKeyboard()
+            }
+        }
+    }
+
+    /** Tapping an alternative replaces the swiped word and its space. */
+    private fun chooseSwipe(value: String) {
+        val choice = swipeAtCaret(literalField) ?: return
+        if (literalField || isComposing || !suggestionsAllowed(inputType) || value == choice.word || value !in choice.alternatives) {
+            updateKeyboard(); return
+        }
+        val generation = inputGeneration
+        if (generation != choice.generation || hasSelection() ||
+            !before(choice.word.length + 1).endsWith(choice.word + " ") ||
+            after(1).firstOrNull()?.isLetterOrDigit() == true) { updateKeyboard(); return }
+        val rest = SwipeRules.alternativesAfterReplace(choice.word, choice.alternatives, value)
+        swipeRequest++
+        swiped = null
+        confirmOwnership()
+        forgetTapped()
+        englishWord = null
+        pendingCorrection = null
+        nepaliLookup = null
+        if (!edit { connection ->
+            connection.beginBatchEdit()
+            connection.deleteSurroundingText(choice.word.length + 1, 0)
+            connection.commitText("$value ", 1)
+            connection.endBatchEdit()
+        }) { updateKeyboard(); return }
+        swiped = SwipeChoice(value, rest, 0, false, generation)
+        automaticSpace = true
+        lastSpaceTap = 0
+        shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
+        lineParity.typed("$value ")
+        updateKeyboard()
+    }
+
     /**
      * Looks up English suggestions for the active word, in English and (when Auto-correct
      * English is on) Nepali + EN, using the full line and the keyboard's owned word once.
@@ -1556,6 +1871,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             snapshot = hostSnapshotFor(OwnedWordContext.LINE_CAP, limits.after)
         }
         val selection = snapshot.hasSelection
+        selectionActive = selection
         val allowEnglish = EnglishField.englishSuggestionsAllowed(language, literal, type) && !selection
         val allowNepali = autoOn && language == TypingLanguage.NEPALI && !literal && !selection && suggestionsOn
         // Main's English emoji suggestion still needs the word when suggestions are off or a
@@ -1585,7 +1901,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val engineClipped = if (romanBefore != null) false else context.clippedBefore
         val engineState = EnglishAutocorrect.engineStateForRomanContext(state, substituted = romanBefore != null)
         val result = runCatching {
-            engine.englishSuggestions(engineBefore, context.after, mode, engineClipped, engineState)
+            // What this session writes for the word: the engine offers English beside it only when that is the word itself.
+            engine.englishSuggestions(engineBefore, context.after, mode, engineClipped, engineState,
+                written = activeNepali?.candidates?.firstOrNull())
         }.getOrNull()
         if (language == TypingLanguage.ENGLISH) {
             englishWord = if (allowEnglish || allowEmojiWord) result else null
@@ -1726,31 +2044,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateKeyboard()
     }
 
-    private fun remember(roman: String, value: String) {
-        if (!Regex("^[A-Za-z]{1,64}$").matches(roman)) return
-        val first = session.candidates.firstOrNull() ?: return
-        // Incognito fields ask keyboards not to learn from them.
-        if ((editorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) return
-        val key = roman.lowercase()
-        if (value == first) {
-            val saved = savedSpellings.remove(key)
-            val pending = pendingSpellings.remove(key)
-            if (saved == null && pending == null) return
-        } else if (savedSpellings[key] == value) {
-            pendingSpellings.remove(key)
-        } else if (pendingSpellings[key] == value) {
-            // Chosen a second time: now it comes first.
-            pendingSpellings.remove(key)
-            if (savedSpellings.size >= 256 && key !in savedSpellings) savedSpellings.keys.minOrNull()?.let(savedSpellings::remove)
-            savedSpellings[key] = value
-        } else {
-            if (pendingSpellings.size >= 256) pendingSpellings.keys.minOrNull()?.let(pendingSpellings::remove)
-            pendingSpellings[key] = value
-        }
-        prefs.edit()
-            .putString(SPELLINGS, JSONObject(savedSpellings as Map<*, *>).toString())
-            .putString(PENDING_SPELLINGS, JSONObject(pendingSpellings as Map<*, *>).toString())
-            .apply()
+    /**
+     * Reports a tap on a suggestion to the engine's learning; [picked] is false when the
+     * first suggestion was written without a tap. Literal fields never learn, nor do fields
+     * that ask keyboards not to, as incognito ones do.
+     */
+    private fun remember(roman: String, value: String, picked: Boolean = true) {
+        if (!LearnedChoices.mayLearn(literalField, editorInfo?.imeOptions ?: 0)) return
+        if (picked) learned.pick(roman, value, session.language, keyboard = true)
+        else learned.use(roman, value, session.language)
+        InputSession.learned = learned.preferences
     }
 
     // MARK: - Composition
@@ -1782,8 +2085,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         confirmOwnership()
         // A word typed elsewhere must never be written into a protected field.
         if (literalField) forgetComposition()
-        if (session.isComposing) commit(acceptedText, boundary, keepContext)
-        else if (boundary.isNotEmpty()) insert(boundary)
+        if (session.isComposing) {
+            val roman = session.roman
+            val written = acceptedText
+            val first = candidatePage == 0 && !session.continuesNepali && written == orderedCandidates.firstOrNull()
+            commit(written, boundary, keepContext)
+            if (first) remember(roman, written, picked = false)
+        } else if (boundary.isNotEmpty()) insert(boundary)
     }
 
     private fun endComposition() {
@@ -1880,7 +2188,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             lineParity.reset()
             return false
         }
-        edit { it.commitText(word + boundary, 1) }
+        if (!edit { it.commitText(word + boundary, 1) }) return false
         englishComposition = ""
         englishBaseBefore = ""
         englishWord = null
@@ -2004,9 +2312,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun pressed(key: Key) {
         when (key.id) {
             "shift" -> toggleShift()
-            "numbers" -> { page = if (page == Page.LETTERS) Page.SYMBOLS else Page.LETTERS; shift = Shift.AUTOMATIC; updateKeyboard() }
-            "more-symbols" -> { page = Page.MORE_SYMBOLS; updateKeyboard() }
-            "basic-symbols" -> { page = Page.SYMBOLS; updateKeyboard() }
+            "numbers" -> { clearSwipeChoice(); page = if (page == Page.LETTERS) Page.SYMBOLS else Page.LETTERS; shift = Shift.AUTOMATIC; updateKeyboard() }
+            "more-symbols" -> { clearSwipeChoice(); page = Page.MORE_SYMBOLS; updateKeyboard() }
+            "basic-symbols" -> { clearSwipeChoice(); page = Page.SYMBOLS; updateKeyboard() }
             "emoji" -> showEmoji()
             "space" -> spaceKey()
             "return" -> returnKey()
@@ -2015,7 +2323,17 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             // and types > in the =< page's bottom row.
             "stop" -> typeKey(if (page == Page.MORE_SYMBOLS) ">" else ".")
             "globe" -> if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false)
-            else -> if (key.kind == Key.Kind.CHARACTER) typeKey(key.label, digitIndex(key.id))
+            Keypad.TOGGLE_SYMBOLS_ID, Keypad.TOGGLE_PHONE_ID -> {
+                if (keypadKind == KeypadKind.PHONE) {
+                    val next = Keypad.pageAfterToggle(keypadPage, key.id)
+                    if (next != null) keypadPage = next
+                }
+                updateKeyboard()
+            }
+            else -> if (key.kind == Key.Kind.CHARACTER) {
+                if (keypadKind != null) typeKey(key.output ?: key.label, digitIndex(key.id))
+                else typeKey(key.label, digitIndex(key.id))
+            }
         }
     }
 
@@ -2026,6 +2344,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!hostSnapshotEchoed) hostSnapshot = null
         consumePasteOffer(PasteOffer.Use.TYPED_CHARACTER)
         confirmOwnership()
+        clearSwipeChoice()
         ensureLineState()
         if (tapped?.autoCorrected == true) forgetTapped()
         // Keep the ASCII key in the owned composition, even while it shows Nepali digits.
@@ -2122,6 +2441,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun spaceKey() {
         hostSnapshot = null
+        clearSwipeChoice()
         val now = SystemClock.uptimeMillis()
         if (automaticSpace) {
             // The suggestion already added this space.
@@ -2134,14 +2454,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         refreshEnglishForBoundary()
         if (pendingCorrection != null && applyPendingBoundary(" ")) {
             lastSpaceTap = now
-            if (page != Page.LETTERS) page = Page.LETTERS
+            if (keypadKind == null && page != Page.LETTERS) page = Page.LETTERS
             updateKeyboard()
             return
         }
         if (convertedSession.language == TypingLanguage.ENGLISH && !literalField && englishComposition.isNotEmpty()) {
             commitEnglishBoundary(" ")
             lastSpaceTap = now
-            if (page != Page.LETTERS) page = Page.LETTERS
+            if (keypadKind == null && page != Page.LETTERS) page = Page.LETTERS
             updateKeyboard()
             return
         }
@@ -2159,12 +2479,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             commitAccepted(if (session.tail > 0 && textFollowsWord) "" else " ", keepContext = true)
             lastSpaceTap = now
         }
-        if (page != Page.LETTERS) page = Page.LETTERS
+        if (keypadKind == null && page != Page.LETTERS) page = Page.LETTERS
         updateKeyboard()
     }
 
     private fun returnKey() {
         hostSnapshot = null
+        clearSwipeChoice()
         automaticSpace = false
         ensureLineState()
         if (tapped?.autoCorrected == true) forgetTapped()
@@ -2210,6 +2531,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun deleteKey() {
         hostSnapshot = null
+        clearSwipeChoice()
         automaticSpace = false
         confirmOwnership()
         ensureLineState()
@@ -2349,6 +2671,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onDeleteSwipeEnd(cancelled: Boolean) {
+        clearSwipeChoice()
         stopDeleting() // whatever happened during the slide, nothing repeats after the lift
         if (!sliding) return
         sliding = false
@@ -2388,9 +2711,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Held keys
 
     override fun heldMenu(key: Key): HeldMenu? {
+        if (keypadKind != null) return key.held
         if (page == Page.MORE_SYMBOLS) return null
-        if (page != Page.LETTERS && key.id != "stop" && key.id != "comma") return null
+        if (page != Page.LETTERS && key.id != "stop" && key.id != "comma" && digitIndex(key.id) == null) return null
         val english = literalField || session.language == TypingLanguage.ENGLISH
+        // The digit keys, on the symbols page and in the number row.
+        if (digitIndex(key.id) != null) return HeldKeys.digit(key.label, nepaliTyping = !english)
         return when {
             key.id == "stop" -> HeldKeys.stop(nepali = !english)
             key.id == "comma" -> HeldKeys.comma
@@ -2400,22 +2726,32 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onHeldChoice(key: Key, choice: String) = afterCursorSteps {
+        clearSwipeChoice()
         when {
             choice == HeldKeys.SETTINGS -> showSettings()
             choice.length == 1 && choice[0].isDigit() -> {
-                // A Nepali digit is typed through its key, so the engine can still keep a code literal.
+                // The digit its key types goes through the key, so the engine can still keep a code literal.
+                // The other script is written as chosen: the engine keeps one script per word.
                 val digit = Character.digit(choice[0], 10)
-                typeKey(('0' + digit).toString(), digit)
+                if (HeldKeys.typedByKey(choice, activeDigitKeys())) typeKey(('0' + digit).toString(), digit)
+                else {
+                    // The word is finished as typed: a digit is no place to apply an English correction
+                    // that Backspace could not then undo. Converting the last letters clears the flag, so that comes first.
+                    finishConversion()
+                    pendingCancelled = true
+                    typeMark(choice)
+                }
             }
             choice.any { it.isLetter() } -> typeKey(choice)
             else -> typeMark(choice)
         }
     }
 
-    /** Punctuation from a held key, typed as shown: a full stop stays a full stop. */
+    /** Punctuation or an other-script digit from a held key, typed as shown: a full stop stays a full stop. */
     private fun typeMark(value: String) {
         hostSnapshot = null
         consumePasteOffer(PasteOffer.Use.TYPED_CHARACTER)
+        clearSwipeChoice()
         confirmOwnership()
         ensureLineState()
         if (tapped?.autoCorrected == true) forgetTapped()
@@ -2435,6 +2771,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun toggleShift() {
+        clearSwipeChoice()
         val now = SystemClock.uptimeMillis()
         shift = when {
             shift == Shift.LOCKED -> { lastShiftTap = 0; Shift.OFF }
@@ -2459,6 +2796,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun setLanguage(mode: TypingLanguage) {
         if (literalField) return
         hostSnapshot = null
+        clearSwipeChoice()
+        keyboard?.cancelGlide()
         if (englishComposition.isNotEmpty()) commitEnglishBoundary("")
         commitAccepted(keepContext = false)
         forgetTapped()
@@ -2482,7 +2821,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** The word typed so far, for settling taps between two letter keys. */
     override fun letterContext(): CharSequence? {
-        if (shownPage != Page.LETTERS || literalField) return null
+        if (keypadKind != null || shownPage != Page.LETTERS || literalField) return null
         if (!pending.isEmpty) return shownText
         if (session.isComposing) return session.romanBeforeCaret
         return before(24).takeLastWhile { it.code < 128 && it.isLetter() }
@@ -2494,6 +2833,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Cursor (hold Space and slide)
 
     override fun onCursorStart() {
+        clearSwipeChoice()
         // The caret cannot leave a composing word, so finish it first.
         commitAccepted(keepContext = false)
         updateKeyboard()
@@ -2501,6 +2841,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** One step per frame: some apps read the caret once a frame and lose arrow keys sent faster. */
     override fun onCursorMove(letters: Int, lines: Int) {
+        clearSwipeChoice()
         pendingCursor += letters
         pendingLines += lines
         if (cursorStepping) return
@@ -2591,6 +2932,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     companion object {
         private const val PREFS = "neptype.keyboard"
         private const val CURSOR_SETTLE_MS = 60L
+        private const val LEARNED = "neptype.keyboard.learned.v1"
         private const val SPELLINGS = "neptype.keyboard.spellings.v2"
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"
         /** The timestamp of the last clip pasted or set aside: never its text. */

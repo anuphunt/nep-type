@@ -42,4 +42,8 @@ let older = plist.mutableCopy() as! NSMutableDictionary
 older["CFBundleVersion"] = "0"
 try PropertyListSerialization.data(fromPropertyList: older, format: .xml, options: 0).write(to: installedInfo)
 assert(InputMethodInstaller.needsRefresh(source: source, directory: installDirectory), "An older installed keyboard must refresh")
-print("Installer passed: signed bundle copied, same-version install kept, foreign bundle preserved, missing bundle rejected, refresh only for an older existing install. No system input sources changed.")
+let otherForm = plist.mutableCopy() as! NSMutableDictionary
+if plist["NepTypeVoiceArchitectures"] == nil { otherForm["NepTypeVoiceArchitectures"] = ["arm64"] } else { otherForm.removeObject(forKey: "NepTypeVoiceArchitectures") }
+try PropertyListSerialization.data(fromPropertyList: otherForm, format: .xml, options: 0).write(to: installedInfo)
+assert(InputMethodInstaller.needsRefresh(source: source, directory: installDirectory), "The same version with voice typing on one side only must refresh")
+print("Installer passed: signed bundle copied, same-version install kept, foreign bundle preserved, missing bundle rejected, refresh only for an older existing install or one that differs in voice typing. No system input sources changed.")

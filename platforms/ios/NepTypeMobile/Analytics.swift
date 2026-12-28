@@ -71,17 +71,20 @@ final class AppAnalytics {
     private let now: () -> Date
     private let keyboardDays: KeyboardDays
     private var send: ((String, [String: Any], Date?) -> Void)?
+    private var flush: (() -> Void)?
     private var sdkStarted = false
     private var activityDay: Int?
     private var padDay: Int?
     private var conversionCount = 0
 
     init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
-         keyboardDays: KeyboardDays = KeyboardDays(), send: ((String, [String: Any], Date?) -> Void)? = nil) {
+         keyboardDays: KeyboardDays = KeyboardDays(), send: ((String, [String: Any], Date?) -> Void)? = nil,
+         flush: (() -> Void)? = nil) {
         self.defaults = defaults
         self.now = now
         self.keyboardDays = keyboardDays
         self.send = send
+        self.flush = flush
     }
 
     var isEnabled: Bool { defaults.object(forKey: Self.preferenceKey) as? Bool ?? true }
@@ -117,6 +120,7 @@ final class AppAnalytics {
         PostHogSDK.shared.optIn()
         sdkStarted = true
         send = { PostHogSDK.shared.capture($0, properties: $1, timestamp: $2) }
+        flush = { PostHogSDK.shared.flush() }
         AppHealthMonitor.shared.start()
         #endif
     }
@@ -137,6 +141,7 @@ final class AppAnalytics {
                 PostHogSDK.shared.close()
                 sdkStarted = false
                 send = nil
+                flush = nil
                 AppHealthMonitor.shared.stop()
             }
             #endif
@@ -149,6 +154,14 @@ final class AppAnalytics {
         capture(.appOpened)
         flushWords()
         sendKeyboardDays()
+        deliver()
+    }
+
+    /// Sends what is queued now. The SDK otherwise waits for 20 events or 30 seconds, and most
+    /// first visits are shorter than both, so an open was only reported if the app was opened again.
+    private func deliver() {
+        guard isEnabled else { return }
+        flush?()
     }
 
     /// Sends one event for each day the keyboard noted, dated midnight: the day and not the time.
@@ -177,9 +190,7 @@ final class AppAnalytics {
 
     func backgrounded() {
         flushWords()
-        #if !NEPTYPE_CONTAINER_TEST
-        if isEnabled, sdkStarted { PostHogSDK.shared.flush() }
-        #endif
+        deliver()
     }
 
     /// At most one editing event per foreground/day, regardless of keystroke count.

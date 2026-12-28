@@ -11,6 +11,7 @@
   "sourceCommit": "237714ad9d36a81ce9512d4d421511e10ab14071",
   "checksumUrl": "https://github.com/anuphunt/nep-type/releases/download/mac-v0.1.11/NepType-0.1.11-macos-universal.dmg.sha256",
   "build": "12",
+  "voiceTyping": false,
   "published": "2026-12-18T07:31:23Z",
   "edSignature": "6QTVD9nujmZD1ReqNTuYMEIP+pe55XBFrZ+dfakWbGqjYhMn7siOXyXTcpQAyLiCNCYhlxCWgoDLTqcNcYqKDw==",
   "notes": [

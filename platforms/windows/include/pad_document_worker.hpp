@@ -1,6 +1,7 @@
 #pragma once
 #include "../../../shared/cpp/engine.hpp"
 #include "nepali_digits.h"
+#include "learned_store.h"
 #include <array>
 #include <condition_variable>
 #include <cstdint>
@@ -9,12 +10,27 @@
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <vector>
 
 namespace neptype {
 /* The pad's serial, coalescing document worker: shared/cpp/pad_worker.hpp plus
    the Nepali digits setting. The engine, and its default for each mode, load on
-   this thread, never the UI's. Callbacks must dispatch onto the native UI. */
+   this thread, never the UI's. Callbacks must dispatch onto the native UI.
+
+   With `learning`, the worker also keeps the pad's learned word choices: the engine owns
+   the rule, the callbacks only read and store its table text, and they run on this thread. */
 class PadDocumentWorker {
+public:
+    struct Learning {
+        std::function<std::string()> read;                 // the stored table text
+        std::function<bool(const std::string&)> write;     // stores it
+        std::function<std::string()> earlier;              // spellings an earlier version saved, as JSON; empty if none
+        std::function<void()> forget_earlier;              // called once the table holds them
+    };
+private:
+    struct Pick { std::string roman, value; int32_t mode; };
+    std::vector<Pick> picks_;
+    bool forget_ = false;
     struct Request { uint64_t generation; std::string source, choice; int32_t mode, caret; bool selecting; std::string preferences; std::optional<bool> savedDigits; };
     std::mutex mutex_;
     std::condition_variable ready_;
@@ -24,13 +40,23 @@ class PadDocumentWorker {
     std::thread thread_;
 public:
     using Deliver = std::function<void(uint64_t, Document, bool)>;
-    PadDocumentWorker(std::string library, std::string dictionaries, Deliver deliver) {
-        thread_ = std::thread([this, library=std::move(library), dictionaries=std::move(dictionaries), deliver=std::move(deliver)] {
+    PadDocumentWorker(std::string library, std::string dictionaries, Deliver deliver, Learning learning = {}) {
+        thread_ = std::thread([this, library=std::move(library), dictionaries=std::move(dictionaries), deliver=std::move(deliver),
+                               learning=std::move(learning)] {
             std::unique_ptr<Engine> engine;
+            std::unique_ptr<LearnedStore<Engine>> learned;
             std::string previousPreferences;
             std::optional<bool> previousDigits;
             std::unique_ptr<NepaliDigitsDefaults> defaults;
             try { engine = std::make_unique<Engine>(library, dictionaries); } catch (...) {}
+            if (engine && learning.read && learning.write) {
+                try {
+                    learned = std::make_unique<LearnedStore<Engine>>(*engine, learning.read, learning.write);
+                    const auto saved = learning.earlier ? learning.earlier() : std::string();
+                    if (!saved.empty() && learned->import(saved) && learning.forget_earlier) learning.forget_earlier();
+                    learned->reload();
+                } catch (...) { learned.reset(); }
+            }
             try {
                 defaults = std::make_unique<NepaliDigitsDefaults>(library);
                 for (int mode = 0; mode < 3; ++mode) {
@@ -41,16 +67,27 @@ public:
             } catch (...) {}
             for (;;) {
                 Request request;
+                std::vector<Pick> picks;
+                bool forget = false;
                 {
                     std::unique_lock<std::mutex> lock(mutex_);
                     ready_.wait(lock, [this] { return stopping_ || pending_.has_value(); });
                     if (stopping_) return;
                     request = std::move(*pending_);
                     pending_.reset();
+                    picks.swap(picks_);
+                    forget = forget_; forget_ = false;
                 }
                 Document result; bool success = false;
                 try {
                     if (engine) {
+                        if (learned) {
+                            // Picks are kept apart from the document asked for, so one is never
+                            // lost when a newer request replaces an older one.
+                            if (forget) learned->reset();
+                            for (const auto& pick : picks) learned->pick(pick.roman, pick.value, pick.mode);
+                            request.preferences = learned->preferences();
+                        }
                         if (request.preferences != previousPreferences) {
                             engine->set_preferences(request.preferences);
                             previousPreferences = request.preferences;
@@ -88,6 +125,18 @@ public:
                                std::move(preferences), savedDigits};
         }
         ready_.notify_one();
+    }
+    /* The person chose `value` from the suggestions for `roman`. Counted before the next
+       document, which this does not ask for: call submit after it. English never learns. */
+    void picked(std::string roman, std::string value, int32_t mode) {
+        if (mode == kEnglish) return;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!stopping_ && picks_.size() < 64) picks_.push_back({std::move(roman), std::move(value), mode});
+    }
+    /* Forgets every learned word before the next document. */
+    void forget_learned() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        picks_.clear(); forget_ = true;
     }
     // The engine's Nepali digits default for mode; nothing until it has loaded.
     std::optional<bool> digits_default(int mode) {

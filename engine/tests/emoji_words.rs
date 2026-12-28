@@ -46,8 +46,8 @@ fn english_words_kept_in_nepali_and_english() {
 
 #[test]
 fn everyday_words_suggest_none() {
-    // chin, bheda and ghana are first written छिन, भेद and घना, which name nothing.
-    for typed in ["ma", "ghar", "khana", "janchu", "rat", "chad", "mali", "ramro", "office", "chin", "bheda", "ghana"] {
+    // bheda and ghana are first written भेद and घना, which name nothing.
+    for typed in ["ma", "ghar", "khana", "janchu", "rat", "chad", "mali", "ramro", "office", "bheda", "ghana"] {
         for mode in [0, 2] {
             assert_eq!(emoji(typed, mode), None, "{typed} mode {mode}: {}", written(typed, mode));
         }

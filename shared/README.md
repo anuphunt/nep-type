@@ -112,7 +112,7 @@ explicit `NEPTYPE_IBUS_CORE_EXECUTABLE`. It requires no Swift runtime.
 
 ## Interfaces and verification
 
-`shared/include/neptype_engine.h` defines ABI 2. Strings cross the ABI as UTF-8;
+`shared/include/neptype_engine.h` defines ABI 4. Strings cross the ABI as UTF-8;
 caret and mapping ranges use UTF-16. Modes are 0 mixed, 1 literal English and 2
 All Nepali. A handle owns one document composer behind a mutex. Immutable results
 own their strings until `neptype_result_destroy`. Never destroy a handle while

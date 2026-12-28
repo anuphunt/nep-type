@@ -33,6 +33,20 @@ class KeyboardSettingsTest {
     }
 
     @Test
+    fun swipeTypingAbsentKeyReadsOnAndPersists() {
+        val stored = mutableMapOf<String, Any?>()
+        val prefs = memoryPreferences(stored)
+        assertTrue(KeyboardSettings.swipeTyping(prefs))
+        assertTrue(stored.isEmpty())
+        KeyboardSettings.setSwipeTyping(prefs, false)
+        assertFalse(KeyboardSettings.swipeTyping(prefs))
+        assertEquals(false, stored[KeyboardSettings.SWIPE_TYPING])
+        KeyboardSettings.setSwipeTyping(prefs, true)
+        assertTrue(KeyboardSettings.swipeTyping(prefs))
+        assertEquals(true, stored[KeyboardSettings.SWIPE_TYPING])
+    }
+
+    @Test
     fun settingPersistsOnAndOffUnderTheExistingPreferences() {
         val stored = mutableMapOf<String, Any?>()
         val prefs = memoryPreferences(stored)

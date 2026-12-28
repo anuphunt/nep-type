@@ -150,6 +150,65 @@ is not in this repository, and is distributed under the same
 [Play Core Software Development Kit Terms of Service](https://developer.android.com/guide/playcore/license)
 as the rating card above. It is not covered by NepType's MIT license.
 
+## Cactus (speech runtime for voice typing)
+
+The voice library in `voice/` runs its speech model with prebuilt binaries of
+[Cactus](https://huggingface.co/Cactus-Compute/cactus) 4.2.2 by Cactus Compute,
+revision `d5ad8824d2f5305114f9b2eceb1e7c682b4edfc1`, distributed under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and used
+unmodified. They are not in this repository: `scripts/fetch-voice-runtime.py`
+downloads them, pinned by SHA-256 in `voice/vendor/manifest.json`, with the
+release's license file. No released NepType app includes them yet. An app that does
+must ship that file, staged as `RUNTIME-LICENSE`.
+
+These binaries, and the voice library built around them, contain compiled parts of
+the LLVM C++ runtime (libc++, libc++abi and libunwind). It is distributed under the
+[Apache License 2.0 with LLVM Exceptions](https://llvm.org/LICENSE.txt), which
+allow such compiled parts to be redistributed without its notices.
+
+## Shruti Nepali (speech model for voice typing)
+
+[Shruti Nepali](https://huggingface.co/udgamlabs/shruti-nepali) by Udgam Labs,
+revision `4866313819c08dc58cceacde4696649c9a12c8b8`, is distributed under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and used
+unmodified. Like Cactus it is downloaded by hash, is not in this repository, and is
+not in a released app yet. An app that includes it must ship its license and notice,
+staged as `MODEL-LICENSE` and `MODEL-NOTICE`. Its notice:
+
+```text
+Shruti Nepali
+Copyright 2026 Udgam Labs
+
+This product is a modified version of Shruti Hindi (https://huggingface.co/udgamlabs/Shruti, Udgam Labs, Apache-2.0),
+which is itself a modified version of Cactus Whistle (https://huggingface.co/Cactus-Compute/whistle), copyright Cactus
+Compute, licensed under the Apache License, Version 2.0.
+
+Changes made by Udgam Labs: added 400 Nepali vocabulary pieces to Shruti Hindi's vocabulary and used its Hindi
+language tag for Nepali; retrained all model weights on Nepali and English speech with quantisation-aware training;
+exported as shruti-nepali.cact.
+
+The model runs in the Cactus needle engine (https://huggingface.co/Cactus-Compute/needle3), Apache-2.0, which is not
+included in this repository.
+
+Training data (credit appreciated). The Apache-2.0 licence of this model does not set or change the terms of any dataset:
+- AI4Bharat IndicVoices, Nepali (CC-BY-4.0)
+- ARTPARK-IISc Vaani, Nepali (transcribed part) (CC-BY-4.0)
+- English reused from Shruti Hindi's training data: LibriSpeech (CC-BY-4.0), Mozilla Common Voice 17 English (CC0-1.0),
+  AI4Bharat NPTEL (CC-BY-4.0)
+Shruti Hindi's own training data (Hindi and English) is listed in its NOTICE.
+```
+
+## FLEURS (test recordings for voice typing)
+
+[FLEURS](https://huggingface.co/datasets/google/fleurs) by Google (Conneau et al.,
+[2022](https://arxiv.org/abs/2205.12446)), revision
+`70bb2e84b976b7e960aa89f1c648e09c59f894dd`, licensed under
+[Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
+
+`evaluation/voice/manifest.json` holds the unmodified reference texts of 40 clips
+from the Nepali test split. The recordings are downloaded for the accuracy check
+only and are never in an app. Google does not endorse NepType.
+
 ## OpenSpec (development skills)
 
 The `openspec-*` skills in `.claude/skills/` and the starter configuration in

@@ -81,6 +81,41 @@ object EnglishAutocorrect {
         .filter { it.isNotEmpty() }
         .distinct()
 
+    /**
+     * English suggestions the Nepali + EN bar offers for the word being typed: the ones the
+     * engine names for exactly this word, never beside a correction, and never a choice the
+     * bar lists already.
+     */
+    fun nepaliEnglishOffers(lookup: EnglishWord?, roman: String, listed: Collection<String>): List<String> {
+        if (lookup == null || lookup.correction != null || lookup.word != roman) return emptyList()
+        return lookup.nepaliEnglish.filter { it.isNotEmpty() && it != roman && it !in listed }.distinct()
+    }
+
+    /**
+     * Nepali choices after the first Nepali + EN page with an English suggestion: the completion
+     * that suggestion took the place of, then the other spellings. Never an English suggestion.
+     */
+    fun nepaliEnglishRemainder(alternatives: List<String>, completions: List<String>): List<String> =
+        (completions.take(1) + alternatives.drop(1)).filter { it.isNotEmpty() }.distinct()
+
+    /**
+     * Nepali + EN page with an English suggestion, before centring: typed Roman | first Nepali
+     * spelling | best English suggestion; later pages are the typed word and two Nepali choices.
+     */
+    fun nepaliEnglishPage(
+        roman: String,
+        alternatives: List<String>,
+        completions: List<String>,
+        offers: List<String>,
+        page: Int,
+    ): List<String> {
+        if (page <= 0) return listOf(roman) + alternatives.take(1) + offers.take(1)
+        return listOf(roman) + nepaliEnglishRemainder(alternatives, completions).drop((page - 1) * 2).take(2)
+    }
+
+    fun nepaliEnglishPageCount(alternatives: List<String>, completions: List<String>): Int =
+        1 + (nepaliEnglishRemainder(alternatives, completions).size + 1) / 2
+
     fun matchesOwnedWord(active: String, word: String): Boolean {
         if (active == word) return true
         if (!active.endsWith(word)) return false

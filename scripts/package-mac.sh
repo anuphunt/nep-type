@@ -1,6 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# A release has voice typing (Beta) unless NEPTYPE_VOICE=0. Test the signed build before it is
+# public (openspec, voice-quality).
+. scripts/mac-voice.sh
+neptype_voice_choose 1
+neptype_voice_check_host
 
 : "${NEPTYPE_MAC_SIGNING_IDENTITY:?Set an existing Developer ID Application signing identity}"
 : "${NEPTYPE_MAC_NOTARY_PROFILE:?Set an existing notarytool Keychain profile}"
@@ -10,8 +15,8 @@ neptype_sparkle_key_file="platforms/mac/sparkle-public-key.txt"
 neptype_sparkle_public_key="${NEPTYPE_SPARKLE_PUBLIC_KEY:-$(tr -d '[:space:]' < "$neptype_sparkle_key_file" 2>/dev/null || true)}"
 [ -n "$neptype_sparkle_public_key" ] || { echo "Add the Sparkle public key to $neptype_sparkle_key_file (see docs/MAC_UPDATES.md)." >&2; exit 1; }
 neptype_feed_url="${NEPTYPE_SPARKLE_FEED_URL:-https://neptype.com/updates/mac/appcast.xml}"
-neptype_version="${NEPTYPE_MAC_VERSION:-0.1.11}"
-neptype_build="${NEPTYPE_MAC_BUILD:-12}"
+neptype_version="${NEPTYPE_MAC_VERSION:-0.1.12}"
+neptype_build="${NEPTYPE_MAC_BUILD:-13}"
 [[ "$neptype_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a numeric major.minor.patch version.' >&2; exit 1; }
 [[ "$neptype_build" =~ ^[0-9]+$ ]] || { echo 'Use a numeric build number.' >&2; exit 1; }
 neptype_root="$PWD"
@@ -28,6 +33,22 @@ for neptype_arch in arm64 x86_64; do
     cp "$neptype_root/build/NepType.app/Contents/MacOS/NepType" "$neptype_release/NepType-$neptype_arch"
     cp "$neptype_root/build/NepType Input.app/Contents/MacOS/NepTypeInput" "$neptype_release/NepTypeInput-$neptype_arch"
 done
+if [ "$NEPTYPE_VOICE" = 1 ]; then
+    python3 scripts/check-voice-library.py apple macosx
+    # What voice typing adds, against the same input method without it.
+    for neptype_arch in arm64 x86_64; do
+        neptype_plain=(-c release --product NepTypeInput --triple "$neptype_arch-apple-macosx13.0" --disable-sandbox --scratch-path "$neptype_temp/plain-$neptype_arch")
+        export NEPTYPE_RUST_LIBRARY="$neptype_root/build/rust-apple/macosx/libneptype_engine.a"
+        NEPTYPE_VOICE=0 swift build "${neptype_plain[@]}"
+        cp "$(NEPTYPE_VOICE=0 swift build "${neptype_plain[@]}" --show-bin-path)/NepTypeInput" "$neptype_temp/plain-input-$neptype_arch"
+        cp "$neptype_release/NepTypeInput-$neptype_arch" "$neptype_temp/voice-input-$neptype_arch"
+        xcrun strip -x "$neptype_temp/plain-input-$neptype_arch" "$neptype_temp/voice-input-$neptype_arch"
+        neptype_runtime=()
+        [ "$neptype_arch" = arm64 ] || neptype_runtime=(--runtime build/voice-runtime/x86_64-apple-darwin/libcactus.dylib)
+        python3 scripts/check-mac-bundle.py size --arch "$neptype_arch" --with "$neptype_temp/voice-input-$neptype_arch" \
+            --without "$neptype_temp/plain-input-$neptype_arch" ${neptype_runtime[@]+"${neptype_runtime[@]}"}
+    done
+fi
 # Fail before notarizing if this Mac cannot sign updates for the shipped key.
 neptype_sparkle_bin="$neptype_temp/swift-arm64/artifacts/sparkle/Sparkle/bin"
 neptype_keychain_key="$("$neptype_sparkle_bin/generate_keys" -p 2>/dev/null || true)"
@@ -63,11 +84,20 @@ plutil -replace SUEnableAutomaticChecks -bool YES "$neptype_app/Contents/Info.pl
 plutil -replace SUScheduledCheckInterval -integer 86400 "$neptype_app/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$neptype_version" "$neptype_input/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$neptype_build" "$neptype_input/Contents/Info.plist"
+neptype_input_signing=()
+if [ "$NEPTYPE_VOICE" = 1 ]; then
+    plutil -replace NepTypeAppIdentifier -string com.neptype.mac "$neptype_input/Contents/Info.plist"
+    neptype_input_signing=(--entitlements platforms/mac/NepTypeInput.entitlements)
+fi
 for attribute in com.apple.FinderInfo com.apple.ResourceFork; do
     xattr -dr "$attribute" "$neptype_app" 2>/dev/null || true
 done
-codesign --force --options runtime --timestamp --sign "$NEPTYPE_MAC_SIGNING_IDENTITY" "$neptype_input"
+# Nested code first. The entitlement is for the input method only.
+neptype_input_runtime="$neptype_input/Contents/Frameworks/libcactus.dylib"
+[ ! -f "$neptype_input_runtime" ] || codesign --force --options runtime --timestamp --sign "$NEPTYPE_MAC_SIGNING_IDENTITY" "$neptype_input_runtime"
+codesign --force --options runtime --timestamp ${neptype_input_signing[@]+"${neptype_input_signing[@]}"} --sign "$NEPTYPE_MAC_SIGNING_IDENTITY" "$neptype_input"
 codesign --verify --deep --strict "$neptype_input"
+neptype_voice_model=$(python3 scripts/check-mac-bundle.py bundle "$neptype_app" --voice "$NEPTYPE_VOICE" $([ "$NEPTYPE_VOICE" = 0 ] || echo --release))
 # The input source can be copied out independently, so it carries its own ticket.
 ditto -c -k --keepParent "$neptype_input" "$neptype_release/notarize-input.zip"
 xcrun notarytool submit "$neptype_release/notarize-input.zip" --keychain-profile "$NEPTYPE_MAC_NOTARY_PROFILE" --wait --output-format json > "$neptype_release/notarization-input.json"
@@ -130,10 +160,11 @@ hdiutil verify "$neptype_dmg"
 # Sign the final DMG bytes for Sparkle; the feed carries this signature.
 neptype_ed_signature="$("$neptype_sparkle_bin/sign_update" -p "$neptype_dmg")"
 "$neptype_sparkle_bin/sign_update" --verify "$neptype_dmg" "$neptype_ed_signature"
-python3 - "$neptype_dmg" "$neptype_version" "$neptype_build" "$neptype_ed_signature" <<'PY'
+python3 - "$neptype_dmg" "$neptype_version" "$neptype_build" "$neptype_ed_signature" "$NEPTYPE_VOICE" "$neptype_voice_model" <<'PY'
 import datetime,hashlib,json,pathlib,subprocess,sys
 p=pathlib.Path(sys.argv[1])
-manifest={'version':sys.argv[2],'build':sys.argv[3],'edSignature':sys.argv[4],'bundleId':'com.neptype.mac','file':p.name,'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'architectures':['arm64','x86_64'],'minimumMacOS':'13.0','sourceCommit':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),'verifiedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'inputSourceNotarization':json.loads((p.parent/'notarization-input.json').read_text()),'appNotarization':json.loads((p.parent/'notarization-app.json').read_text()),'dmgNotarization':json.loads((p.parent/'notarization-dmg.json').read_text())}
+manifest={'version':sys.argv[2],'build':sys.argv[3],'edSignature':sys.argv[4],'bundleId':'com.neptype.mac','file':p.name,'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'architectures':['arm64','x86_64'],'minimumMacOS':'13.0','voiceTyping':sys.argv[5]=='1','sourceCommit':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),'verifiedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'inputSourceNotarization':json.loads((p.parent/'notarization-input.json').read_text()),'appNotarization':json.loads((p.parent/'notarization-app.json').read_text()),'dmgNotarization':json.loads((p.parent/'notarization-dmg.json').read_text())}
+if manifest['voiceTyping']: manifest['voiceModel']=sys.argv[6]
 (p.parent/'release.json').write_text(json.dumps(manifest,indent=2)+'\n')
 (p.parent/(p.name+'.sha256')).write_text(manifest['sha256']+'  '+p.name+'\n')
 print('Verified release:',p)

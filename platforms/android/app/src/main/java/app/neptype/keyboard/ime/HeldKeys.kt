@@ -16,6 +16,37 @@ object HeldKeys {
     const val SETTINGS = "settings"
 
     private const val TOP_ROW = "qwertyuiop"
+    private const val ASCII_DIGITS = "0123456789"
+    private const val NEPALI_DIGITS = "०१२३४५६७८९"
+
+    /** The same digit in the other script: ३ for 3, and 3 for ३. Null for anything else. */
+    fun otherScript(digit: String): String? {
+        if (digit.length != 1) return null
+        val ascii = ASCII_DIGITS.indexOf(digit[0])
+        val nepali = NEPALI_DIGITS.indexOf(digit[0])
+        return when {
+            ascii >= 0 -> NEPALI_DIGITS[ascii].toString()
+            nepali >= 0 -> ASCII_DIGITS[nepali].toString()
+            else -> null
+        }
+    }
+
+    /**
+     * A held digit key offers the digit it [shows] in the other script, so ०–९ can be typed
+     * in Nepali + EN and 0–9 in All Nepali without changing the mode. English typing, and
+     * fields that must stay 0–9, offer nothing.
+     */
+    fun digit(shows: String, nepaliTyping: Boolean): HeldMenu? =
+        if (nepaliTyping) otherScript(shows)?.let { HeldMenu(listOf(it), 0) } else null
+
+    /**
+     * Whether a digit chosen from a held key is the one its key types now. That one goes through
+     * the key, so the engine can still keep a code literal; the other script is written as chosen.
+     */
+    fun typedByKey(choice: String, digitKeys: String): Boolean {
+        val digit = choice.singleOrNull()?.let { Character.digit(it, 10) } ?: return false
+        return digit in digitKeys.indices && digitKeys[digit].toString() == choice
+    }
 
     // Gboard's English choices. The digit, when there is one, sits under the finger.
     private val accents = mapOf(
@@ -39,7 +70,9 @@ object HeldKeys {
      * the digits are one tap away, so the letters keep only their accents.
      *
      * Accents come only with English typing. In the Nepali modes an accented Roman letter
-     * has no Nepali spelling, so a held letter offers just its digit.
+     * has no Nepali spelling, so a held letter offers its digit in both scripts. The digit a
+     * tap of that digit key types stays under the finger: the other one sits on the side with
+     * room, right of q to t and left of y to p, so the box is never pushed along under the finger.
      */
     fun letter(letter: Char, upper: Boolean, numberRowShown: Boolean, english: Boolean, digits: String): HeldMenu? {
         val lower = letter.lowercaseChar()
@@ -47,7 +80,9 @@ object HeldKeys {
         val digit = if (column < 0 || numberRowShown) null else digits[(column + 1) % 10].toString()
         // ß has no one-letter capital in common use ("ß".uppercase() is "SS"), so it stays as it is.
         val marks = if (english) accents[lower].orEmpty().map { if (upper && it != "#" && it != "ß") it.uppercase() else it } else emptyList()
+        val other = if (english) null else digit?.let(::otherScript)
         val choices = when {
+            digit != null && other != null -> if (column < TOP_ROW.length / 2) listOf(digit, other) else listOf(other, digit)
             marks.isEmpty() -> listOfNotNull(digit)
             digit == null -> marks.filter { it != "#" }
             "#" in marks -> marks.map { if (it == "#") digit else it }

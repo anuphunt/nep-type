@@ -58,8 +58,8 @@ enum InputMethodInstaller {
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent("NepType Input.app", isDirectory: true)
         if fm.fileExists(atPath: destination.path) {
-            guard let existing = Bundle(url: destination), existing.bundleIdentifier == bundleIdentifier else { throw Failure.alreadyInstalled }
-            if version(of: existing) == version(of: bundle) { return destination }
+            guard isInstalled(in: directory) else { throw Failure.alreadyInstalled }
+            if !needsRefresh(source: source, directory: directory) { return destination }
             try fm.trashItem(at: destination, resultingItemURL: nil)
         }
         try fm.moveItem(at: staging, to: destination)
@@ -67,7 +67,7 @@ enum InputMethodInstaller {
     }
 
     /// True when the user already installed our keyboard and the copy bundled
-    /// in this app is a different version (for example after an app update).
+    /// in this app is a different one (for example after an app update).
     /// Never true for a fresh Mac or a foreign bundle at our path.
     static func needsRefresh(source: URL, directory: URL) -> Bool {
         guard let bundled = info(source), let installed = info(installedURL(in: directory)) else { return false }
@@ -105,9 +105,10 @@ enum InputMethodInstaller {
         return true
     }
 
-    private static func version(of bundle: Bundle) -> String { version(bundle.infoDictionary ?? [:]) }
+    /// One version can be built with voice typing and without it.
     private static func version(_ info: [String: Any]) -> String {
-        "\(info["CFBundleShortVersionString"] ?? "")-\(info["CFBundleVersion"] ?? "")"
+        let voice = (info["NepTypeVoiceArchitectures"] as? [String] ?? []).joined(separator: " ")
+        return "\(info["CFBundleShortVersionString"] ?? "")-\(info["CFBundleVersion"] ?? "")-\(voice)"
     }
 
     /// Registers the installed bundle with macOS, adds it to the input menu and
@@ -150,6 +151,17 @@ enum InputMethodInstaller {
 
     /// Whether NepType is already in the user's input menu.
     static var isEnabled: Bool { findSource().map { boolProperty($0, kTISPropertyInputSourceIsEnabled) } ?? false }
+
+    struct Source { fileprivate let source: TISInputSource }
+    /// Whether NepType is the current input source.
+    static var isSelected: Bool { findSource().map { boolProperty($0, kTISPropertyInputSourceIsSelected) } ?? false }
+    /// Only switches to NepType, which must be in the input menu already. Returns the source in use before.
+    static func select() -> Source? {
+        let previous = TISCopyCurrentKeyboardInputSource().map { Source(source: $0.takeRetainedValue()) }
+        if let source = findSource() { TISSelectInputSource(source) }
+        return previous
+    }
+    static func select(_ source: Source) { TISSelectInputSource(source.source) }
 
     private static func findSource() -> TISInputSource? {
         let filter = [kTISPropertyBundleID as String: bundleIdentifier] as CFDictionary

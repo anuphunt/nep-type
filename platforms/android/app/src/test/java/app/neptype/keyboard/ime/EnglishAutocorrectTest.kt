@@ -197,6 +197,50 @@ class EnglishAutocorrectTest {
     }
 
     @Test
+    fun nepaliEnglishSuggestionSlotAndPages() {
+        val its = EnglishWord("its", listOf("it's", "itself"), nepaliEnglish = listOf("it's"))
+        val nepali = listOf("इट्स", "ईट्स", "इत्स")
+        val offers = EnglishAutocorrect.nepaliEnglishOffers(its, "its", nepali)
+        assertEquals(listOf("it's"), offers)
+        // Typed | first Nepali spelling | best English; centring keeps the word Space writes in the middle.
+        val first = EnglishAutocorrect.nepaliEnglishPage("its", nepali, listOf("इट्सको"), offers, 0)
+        assertEquals(listOf("its", "इट्स", "it's"), first)
+        assertEquals(listOf("इट्स", "its", "it's"), Completions.centered(first, "its"))
+        // A Nepali spelling picked before is the word Space writes: it keeps the middle.
+        assertEquals(listOf("its", "इट्स", "it's"), Completions.centered(first, "इट्स"))
+        // Next pages are Nepali only: the completion the English suggestion displaced, then the spellings.
+        assertEquals(listOf("इट्सको", "ईट्स", "इत्स"), EnglishAutocorrect.nepaliEnglishRemainder(nepali, listOf("इट्सको", "इट्सले")))
+        assertEquals(listOf("its", "इट्सको", "ईट्स"), EnglishAutocorrect.nepaliEnglishPage("its", nepali, listOf("इट्सको"), offers, 1))
+        assertEquals(listOf("its", "इत्स"), EnglishAutocorrect.nepaliEnglishPage("its", nepali, listOf("इट्सको"), offers, 2))
+        assertEquals(3, EnglishAutocorrect.nepaliEnglishPageCount(nepali, listOf("इट्सको")))
+        assertEquals(1, EnglishAutocorrect.nepaliEnglishPageCount(listOf("इट्स"), emptyList()))
+        // No Nepali spelling: the typed word and the English suggestion.
+        assertEquals(listOf("its", "it's"), EnglishAutocorrect.nepaliEnglishPage("its", emptyList(), emptyList(), offers, 0))
+        // All suggestions: typed, English, Nepali, completions.
+        assertEquals(listOf("its", "it's", "इट्स", "ईट्स", "इत्स", "इट्सको"),
+            EnglishAutocorrect.nepaliAllSlots("its", nepali, listOf("इट्सको"), offers, null))
+        assertTrue(EnglishAutocorrect.isNepaliEnglishChoice(its, "it's", "its"))
+    }
+
+    @Test
+    fun nepaliEnglishSuggestionsAreOnlyTheOnesTheEngineNamesForThisWord() {
+        // The engine has English guesses for Roman Nepali and common words too; they are never offered.
+        assertEquals(emptyList<String>(), EnglishAutocorrect.nepaliEnglishOffers(EnglishWord("pani", listOf("panic", "pain")), "pani", listOf("पनि")))
+        assertEquals(emptyList<String>(), EnglishAutocorrect.nepaliEnglishOffers(EnglishWord("the", listOf("they", "their")), "the", listOf("थे")))
+        // A correction has its own bar; a lookup for other letters, or without the bracket typed, is not this word.
+        assertEquals(emptyList<String>(), EnglishAutocorrect.nepaliEnglishOffers(
+            EnglishWord("im", listOf("I'm"), correction = "I'm", nepaliEnglish = listOf("I'm")), "im", emptyList()))
+        assertEquals(emptyList<String>(), EnglishAutocorrect.nepaliEnglishOffers(
+            EnglishWord("it", listOf("its"), nepaliEnglish = listOf("IT")), "its", emptyList()))
+        assertEquals(emptyList<String>(), EnglishAutocorrect.nepaliEnglishOffers(
+            EnglishWord("its", listOf("it's"), nepaliEnglish = listOf("it's")), "(its", emptyList()))
+        assertEquals(emptyList<String>(), EnglishAutocorrect.nepaliEnglishOffers(null, "its", emptyList()))
+        // Choices the bar lists already, the typed word and repeats are left out.
+        assertEquals(listOf("it's"), EnglishAutocorrect.nepaliEnglishOffers(
+            EnglishWord("its", listOf("it's"), nepaliEnglish = listOf("its", "it's", "it's", "इट्स", "")), "its", listOf("इट्स")))
+    }
+
+    @Test
     fun boundariesIncludeSpaceReturnClosingPunctuationAndParenthesis() {
         for (boundary in listOf(" ", "\n", ",", ".", "!", "?", ";", ":", ")")) {
             assertTrue(boundary, EnglishAutocorrect.isBoundary(boundary))

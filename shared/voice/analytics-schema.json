@@ -1,0 +1,127 @@
+{
+ "about": "The only event about voice typing: one per dictation, under the analytics consent the platform already has. Every value is a text from the list or one that matches the whole pattern. A number on the edge of two ranges is in the higher one. Never a word, audio, an exact time or count, or the app or field.",
+ "event": "voice_dictation",
+ "fields": {
+  "platform": {
+   "values": [
+    "ios",
+    "android"
+   ]
+  },
+  "app_version": {
+   "pattern": "unknown|[0-9]{1,5}(\\.[0-9]{1,5}){1,3}"
+  },
+  "model_id": {
+   "pattern": "[a-z0-9][a-z0-9.-]{0,39}@[0-9a-f]{40}"
+  },
+  "ended_by": {
+   "values": [
+    "person",
+    "silence",
+    "no_speech",
+    "limit",
+    "time_cap",
+    "field_change",
+    "interrupted",
+    "error"
+   ]
+  },
+  "error_code": {
+   "values": [
+    "none",
+    "-1",
+    "-2",
+    "-3",
+    "-4",
+    "-5",
+    "-6",
+    "-7",
+    "-8"
+   ]
+  },
+  "mode": {
+   "values": [
+    "nepali_en",
+    "all_nepali"
+   ]
+  },
+  "phrases": {
+   "values": [
+    "0",
+    "1",
+    "2-5",
+    "6-20",
+    "21+"
+   ]
+  },
+  "speech_seconds": {
+   "values": [
+    "0-2",
+    "2-5",
+    "5-15",
+    "15-60",
+    "60+"
+   ]
+  },
+  "words": {
+   "values": [
+    "0",
+    "1-3",
+    "4-10",
+    "11-30",
+    "31+"
+   ]
+  },
+  "wait": {
+   "values": [
+    "none",
+    "under 0.5 s",
+    "0.5-1.5 s",
+    "over 1.5 s"
+   ]
+  },
+  "first_use_load": {
+   "values": [
+    "not a first use",
+    "under 2 s",
+    "2-4 s",
+    "over 4 s"
+   ]
+  },
+  "outcome": {
+   "values": [
+    "none",
+    "kept",
+    "edited",
+    "undone",
+    "deleted",
+    "unknown"
+   ]
+  },
+  "edited_share": {
+   "values": [
+    "none",
+    "0",
+    "1-10%",
+    "11-30%",
+    "31-60%",
+    "over 60%",
+    "unknown"
+   ]
+  },
+  "transcript_restored": {
+   "values": [
+    "yes",
+    "no"
+   ]
+  },
+  "rules_enabled": {
+   "values": [
+    "none",
+    "loanwords",
+    "digits",
+    "both"
+   ]
+  }
+ }
+}

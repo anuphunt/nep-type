@@ -15,6 +15,14 @@ if [ -n "${NEPTYPE_TEST_ENGINE:-}" ]; then
 else
   "${TMPDIR:-/tmp}/neptype-windows-nepali-digits-test"
 fi
+clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/learned_store_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-learned-store-test" ${NEPTYPE_TEST_DL_FLAGS:-}
+if [ -n "${NEPTYPE_TEST_ENGINE:-}" ]; then
+  "${TMPDIR:-/tmp}/neptype-windows-learned-store-test" "$NEPTYPE_TEST_ENGINE"
+else
+  "${TMPDIR:-/tmp}/neptype-windows-learned-store-test"
+fi
+clang++ -std=c++17 -Wall -Wextra -Werror "$root/../../shared/tests/local_experience_test.cpp" -o "${TMPDIR:-/tmp}/neptype-local-state-test"
+"${TMPDIR:-/tmp}/neptype-local-state-test"
 output="${TMPDIR:-/tmp}/neptype-windows-composition-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/input_mode_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-input-mode-test"
 "${TMPDIR:-/tmp}/neptype-windows-input-mode-test"

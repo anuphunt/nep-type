@@ -76,14 +76,14 @@ fn replay(input: &str, enabled: bool, mode: u8, literal_field: bool) -> String {
 fn digit_taps_keep_literal_text_and_localize_numeric_sequences() {
     for mode in [0, 2] {
         for text in ["ram123@example.com", "covid19", "`ram1 ghar`", "`3.5 and 42`",
-                     "123ram@example.com", "5kg", "4G", "2nd", "3baje", "123@example.com"] {
+                     "123ram@example.com", "5kg", "4G", "2nd", "123@example.com"] {
             assert_eq!(replay(text, true, mode, false), text);
             assert_eq!(replay(text, false, mode, false), text);
         }
         for (typed, localized) in [
             ("3.5", "३.५"), ("10:30", "१०:३०"),
             ("+1 (717) 555-0100", "+१ (७१७) ५५५-०१००"),
-            ("3 baje", "३ बजे"), ("`42` 7", "`42` ७"),
+            ("3 baje", "३ बजे"), ("3baje", "३बजे"), ("`42` 7", "`42` ७"),
             ("`unfinished 3\n5", "`unfinished 3\n५"),
         ] {
             let expected = if mode == 2 { localized.to_string() } else { ascii_digits(localized) };

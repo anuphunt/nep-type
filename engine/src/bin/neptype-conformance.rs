@@ -1,5 +1,5 @@
 //! JSON-lines host adapter. The Linux IBus transport uses this same Rust core.
-use neptype_engine::{core::{full_stop, nepali_digits_default, Session}, resume};
+use neptype_engine::{core::{full_stop, nepali_digits_default, Session}, resume, voice};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -9,6 +9,13 @@ fn state(s: &Session) -> Value {
     json!({"roman":s.roman,"candidates":s.candidates(),"markedText":s.marked(),"composingText":s.composing_text(),"composing":!s.roman.is_empty(),"language":(["nepali","english","allNepali"][s.mode as usize])})
 }
 const LANGUAGES: [&str; 3] = ["nepali", "english", "allNepali"];
+/// The mode a request names, or the session's.
+fn requested_mode(request: &Value, s: &Session) -> Option<u8> {
+    match request["language"].as_str() {
+        Some(language) => LANGUAGES.iter().position(|l| *l == language).map(|m| m as u8),
+        None => Some(s.mode),
+    }
+}
 /// Append a whole typed token. With Nepali digits on, each digit is typed as
 /// a digit key would be, so a number shows ०-९ while `roman` keeps 0-9.
 /// `before` is the host's text before the token: a number after letters stays 0-9.
@@ -86,12 +93,18 @@ fn main() {
                             error = Some("text required")
                         }
                     }
+                    "voice_text" => {
+                        if let Some(mode) = requested_mode(&r, s) {
+                            let text = |key: &str| r[key].as_str().unwrap_or("");
+                            let flags = r["flags"].as_u64().unwrap_or(0) as u32;
+                            response["result"] = voice::text(text("raw"), text("before"), text("after"), mode, flags)
+                                .map_or(Value::Null, |v| json!({"output":v.text,"candidates":Vec::from_iter(v.original)}));
+                        } else {
+                            error = Some("invalid language")
+                        }
+                    }
                     "nepaliDigitsDefault" => {
-                        let mode = match r["language"].as_str() {
-                            Some(language) => LANGUAGES.iter().position(|l| *l == language).map(|m| m as u8),
-                            None => Some(s.mode),
-                        };
-                        if let Some(mode) = mode {
+                        if let Some(mode) = requested_mode(&r, s) {
                             response["result"] = json!(nepali_digits_default(mode))
                         } else {
                             error = Some("invalid language")

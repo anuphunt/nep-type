@@ -130,6 +130,21 @@ bool addKeyboardForAccount() {
 }
 void saveDraft();
 void updateDocument(const char* choice);
+// Where the pad keeps its draft and learned word choices; empty when Windows gives no folder.
+std::filesystem::path stateFolder() {
+    wchar_t appData[32768]{};
+    const DWORD length=GetEnvironmentVariableW(L"LOCALAPPDATA",appData,32768);
+    return length>0&&length<32768?std::filesystem::path(appData)/L"NepType":std::filesystem::path{};
+}
+// The learned word choices file, read and written on the worker's thread only. It has its
+// own copy of the store, which touches no file the window's copy writes.
+neptype::PadDocumentWorker::Learning learnedFiles() {
+    const auto files=std::make_shared<neptype::LocalExperience>(stateFolder());
+    return {[files]{return files->learned();},
+            [files](const std::string& table){return files->store_learned(table);},
+            [files]{return files->earlier_spellings();},
+            [files]{files->forget_earlier_spellings();}};
+}
 void startEngine(HWND window) {
     if(worker) return;
     wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
@@ -142,7 +157,8 @@ void startEngine(HWND window) {
             if(!alive->load()) return;
             auto message=new PadMessage{id,std::move(doc),success};
             if(!PostMessageW(window,engineMessage,0,reinterpret_cast<LPARAM>(message))) delete message;
-        });
+        },
+        learnedFiles());
 }
 void addTrayIcon(HWND window) {
     trayIcon={}; trayIcon.cbSize=sizeof(trayIcon); trayIcon.hWnd=window; trayIcon.uID=1;
@@ -245,7 +261,7 @@ void updateDocument(const char* choice=nullptr) {
         requestedSource=text; requestedStart=start; requestedEnd=end;
         for(auto button:suggestions) EnableWindow(button,FALSE);
         EnableWindow(copyButton,FALSE);
-        worker->submit(generation,utf8(text),outputMode,static_cast<int32_t>(end),choice,local?local->preferences():"{}",neptype::load_nepali_digits());
+        worker->submit(generation,utf8(text),outputMode,static_cast<int32_t>(end),choice,"{}",neptype::load_nepali_digits());
         SetTimer(GetParent(source),2,400,nullptr);
     } catch(...) { SetWindowTextW(statusLabel,L"Shared engine rejected text"); }
 }
@@ -256,7 +272,7 @@ void chooseCandidate(size_t index) {
         || !IsWindowEnabled(suggestions[index])
         || !candidateView.matches(generation,editorText(source),start,end)) return;
     const auto choice=shownCandidates[index]; // updateDocument invalidates the displayed row.
-    if(local) local->save_word(shownToken,choice,shownCandidates);
+    if(local && worker) worker->picked(shownToken,choice,outputMode);
     updateDocument(choice.c_str());
 }
 LRESULT CALLBACK EditorProc(HWND editor, UINT message, WPARAM wParam, LPARAM lParam,
@@ -449,9 +465,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         // A sign-in start stays light: the engine and dictionary load when the pad is first opened.
         if(!backgroundStart) startEngine(window);
         addTip(window,copyButton,L"Copy text"); addTip(window,wrongWordButton,L"Opens a form in your browser with this word filled in"); addTip(window,helpButton,L"About this typing pad"); addTip(window,tools[2],L"Save output to share");
-        wchar_t appData[32768]{};
-        DWORD length=GetEnvironmentVariableW(L"LOCALAPPDATA",appData,32768);
-        local=std::make_unique<neptype::LocalExperience>(length>0&&length<32768?std::filesystem::path(appData)/L"NepType":std::filesystem::path{});
+        local=std::make_unique<neptype::LocalExperience>(stateFolder());
         outputMode=local->mode;try{SetWindowTextW(source,wide(local->source).c_str());}catch(...){local->source.clear();SetWindowTextW(source,L"");}
         SendMessageW(source,EM_SETSEL,static_cast<WPARAM>(-1),static_cast<LPARAM>(-1));
 

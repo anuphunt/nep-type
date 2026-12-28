@@ -39,6 +39,31 @@ enum Completions {
 
     static func pageCount(spellings: Int, completions: Int) -> Int { max(1, (spellings + min(completions, 1) + 1) / 2) }
 
+    /// English suggestions the Nepali + EN bar offers for the typed word: never the word itself,
+    /// a choice the bar lists already, or a repeat.
+    static func englishOffers(_ suggestions: [String], roman: String, listed: [String]) -> [String] {
+        var seen = Set(listed + [roman, ""])
+        return suggestions.filter { seen.insert($0).inserted }
+    }
+
+    /// Nepali choices after the first Nepali + EN page with an English suggestion: the completion
+    /// that suggestion took the place of, then the other spellings. Never an English suggestion.
+    static func englishRemainder(spellings: [String], completions: [String]) -> [String] {
+        var seen = Set<String>()
+        return (completions.prefix(1) + spellings.dropFirst()).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// Nepali + EN page with an English suggestion, before centring: the typed word, the first Nepali
+    /// spelling and the best English suggestion; later pages are the typed word and two Nepali choices.
+    static func englishPage(_ roman: String, spellings: [String], completions: [String], offers: [String], page: Int) -> [String] {
+        guard page > 0 else { return [roman] + spellings.prefix(1) + offers.prefix(1) }
+        return [roman] + englishRemainder(spellings: spellings, completions: completions).dropFirst((page - 1) * 2).prefix(2)
+    }
+
+    static func englishPageCount(spellings: [String], completions: [String]) -> Int {
+        1 + (englishRemainder(spellings: spellings, completions: completions).count + 1) / 2
+    }
+
     /// Keeps `selected` in the centre slot and drops duplicate choices.
     static func centered(_ values: [String], selected: String) -> [String] {
         var seen = Set<String>()

@@ -12,8 +12,10 @@ await initRust({module_or_path:await readFile(new URL('../engine-build/neptype_e
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = new URL('../dist/', import.meta.url);
 const read = name => readFile(new URL(name, dist), 'utf8');
+// ENGINE_CDN_BASE stays empty: Netlify runs these tests with the real R2 keys, and a production
+// build with them set deletes old engines from the live bucket.
 function build(context) {
-  const env = {...process.env, SITE_URL: 'https://neptype.com', CONTEXT: context, PUBLIC_POSTHOG_KEY: '', PUBLIC_POSTHOG_HOST: '', APP_DOWNLOAD_URL: ''};
+  const env = {...process.env, ENGINE_CDN_BASE: '', SITE_URL: 'https://neptype.com', CONTEXT: context, PUBLIC_POSTHOG_KEY: '', PUBLIC_POSTHOG_HOST: '', APP_DOWNLOAD_URL: ''};
   execFileSync(process.execPath, ['build.mjs'], {cwd: root, env, stdio: 'pipe'});
 }
 const matches = (html, pattern) => [...html.matchAll(pattern)];
@@ -32,6 +34,7 @@ test('indexing requires explicit production context and a safe canonical origin'
 
 test('production pages expose unique crawlable content, correct locales and valid links', async () => {
   build('production');
+  assert.match(JSON.parse(await read('engine-config.json')).compressed, /^\/engine\//, 'test builds must not use the live engine storage');
   const sitemap = await read('sitemap.xml');
   const urls = matches(sitemap, /<loc>(.*?)<\/loc>/g).map(match => match[1]);
   const articles = await loadArticles();
@@ -159,8 +162,13 @@ test('production pages expose unique crawlable content, correct locales and vali
   const article = graph(documents.get('/articles/type-nepali-and-english-together/')).find(entity => entity['@type'] === 'Article');
   assert.equal(article.datePublished, '2026-11-01');
   assert.equal(graph(documents.get('/articles/type-nepali-and-english-together/')).find(entity => entity['@type'] === 'BreadcrumbList').itemListElement.length, 3);
-  assert.match(await read('articles/feed.xml'), /type-nepali-and-english-together/);
-  assert.match(await read('ne/articles/feed.xml'), /https:\/\/neptype.com\/ne\/articles\/type-nepali-and-english-together\//);
+  // Each feed lists its locale's 20 newest articles, newest first.
+  for (const [locale, prefix] of [['en',''],['ne','ne/']]) {
+    const items = matches(await read(prefix + 'articles/feed.xml'), /<item>.*?<link>(.*?)<\/link>/gs).map(match => match[1]);
+    const newest = articles.filter(article => articleLocales(article).includes(locale)).slice(0, 20);
+    assert.ok(newest.length, `no ${locale} articles`);
+    assert.deepEqual(items, newest.map(({slug}) => `https://neptype.com/${prefix}articles/${slug}/`));
+  }
   assert.ok(!urls.some(url => url.endsWith('.xml')));
   assert.ok(!(await read('styles.css')).includes('fonts.gstatic.com'));
   for (const file of ['dmsans-OFL.txt','notosansdevanagari-OFL.txt','NOTICE.txt']) assert.ok((await read('assets/fonts/' + file)).length > 100);

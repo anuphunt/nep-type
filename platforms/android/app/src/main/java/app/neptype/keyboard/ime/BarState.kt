@@ -7,7 +7,7 @@ sealed interface BarMode {
 }
 
 /** Where the visible suggestion content came from. */
-enum class SuggestionSource { Composing, PendingCorrection, FullStop, CaretWord, English, Restore }
+enum class SuggestionSource { Composing, Swipe, PendingCorrection, FullStop, CaretWord, English, Restore }
 
 /** One suggestion cell in the bar, pure data shared by drawing, accessibility and tests. */
 data class BarSuggestion(
@@ -74,6 +74,7 @@ data class BarInputs(
     val modeFull: String,
     val composingActive: Boolean,
     val composing: SuggestionInput? = null,
+    val swipe: SuggestionInput? = null,
     val fullStop: SuggestionInput? = null,
     val caretWord: SuggestionInput? = null,
     val english: SuggestionInput? = null,
@@ -131,6 +132,7 @@ object BarStateComposer {
 
         val content: BarContent = when {
             inputs.composing != null -> suggestion(inputs.composing, inputs.composing.source ?: SuggestionSource.Composing)
+            inputs.swipe != null -> suggestion(inputs.swipe, SuggestionSource.Swipe)
             inputs.fullStop != null -> suggestion(inputs.fullStop, SuggestionSource.FullStop)
             inputs.caretWord != null -> suggestion(inputs.caretWord, SuggestionSource.CaretWord)
             inputs.english != null -> suggestion(inputs.english, inputs.english.source ?: SuggestionSource.English)

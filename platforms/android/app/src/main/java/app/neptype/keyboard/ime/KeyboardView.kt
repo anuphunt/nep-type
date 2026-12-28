@@ -3,16 +3,19 @@ package app.neptype.keyboard.ime
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Point
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.TextUtils
 import android.text.TextPaint
 import android.view.HapticFeedbackConstants
@@ -22,6 +25,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
+import app.neptype.keyboard.core.SwipeKey
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.SetupStyle
 import app.neptype.keyboard.ui.dpf
@@ -39,14 +43,23 @@ class Key(var label: String, val kind: Kind, var description: String, val id: St
     var icon: Icon? = null
     /** The small character in the corner: the digit a held top-row letter types. */
     var hint: String? = null
+    /** A smaller label drawn beside the main label, such as a phone key's ABC group or 0+. */
+    var subLabel: String? = null
+    /** The character a keypad key commits when it differs from its visible label (Pause/Wait). */
+    var output: String? = null
+    /** The held choices for keypad keys; text keys use HeldKeys instead. */
+    var held: HeldMenu? = null
     var iconSize = 22f
     var textSize = 22f
     var enabled = true
     var pressed = false
+    /** Keypad keys never act as letters, even when their label is a single letter such as N. */
+    var letterFree = false
     val frame = RectF()
     val typesOnRelease get() = kind == Kind.CHARACTER || kind == Kind.COMMAND || kind == Kind.SPACE || kind == Kind.SYSTEM
     /** The a-z letter this key types, if any. */
-    val letter: Char? get() = if (kind == Kind.CHARACTER && label.length == 1 && label[0].lowercaseChar() in 'a'..'z') label[0].lowercaseChar() else null
+    val letter: Char?
+        get() = if (!letterFree && kind == Kind.CHARACTER && label.length == 1 && label[0].lowercaseChar() in 'a'..'z') label[0].lowercaseChar() else null
 }
 
 /** An on/off choice, on until turned off. The app and the keyboard share one process. */
@@ -148,6 +161,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onPrediction(value: String)
         fun onEmojiSuggestion(value: String)
         fun onSwipePredictions(direction: Int)
+        /** Any new key-grid touch, before its action fires on release; any pending swipe result is stale. */
+        fun onKeyTouchStart()
+        /** A glide crossed its threshold and owns the grid; any earlier pending result is stale. */
+        fun onSwipeStart()
+        /** A glide over the letter keys ended; [keys] are the letter-key frames in view pixels. */
+        fun onSwipe(points: List<Pair<Float, Float>>, keys: List<SwipeKey>)
+        /** True when a glide may start: Swipe typing on, English mode, not literal/Nepali composing. */
+        fun canSwipe(): Boolean
         fun onMoreTap()
         fun onModeTap()
         fun onSettingsTap()
@@ -178,6 +199,18 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     // Layout
     private var keyLayout = KeyLayout.TABLET
+    /** The keypad grid renders 4×4 and ignores the letter number-row height. */
+    var keypadMode = false
+        set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
+    /** Number-password fields hide the enlarged pressed-key preview even when it is enabled. */
+    var previewSuppressed = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (value) popupKey = null
+                invalidate()
+            }
+        }
     /** Asks for one more key row of height, so the letters keep almost their size. */
     var showsNumberRow = false
         set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
@@ -202,6 +235,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     // Touches
     private val active = HashMap<Int, Key>()
+    private val swipe = SwipeGesture()
+    private val swipeTrail = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val swipeTrailPath = android.graphics.Path()
+    private val trailFadePoints = ArrayList<SwipePoint>()
+    private val trailFadeTimes = ArrayList<Long>()
+    private var trailFadeStarted = 0L
+    private var swipeThreshold = 0f
     private var barPointer = -1
     private var barDownX = 0f
     private var barPressedKey: String? = null
@@ -229,6 +269,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private var deleteDownX = 0f
     private var deleteSwiping = false
     private var targets: List<KeyDecoder.Target> = emptyList()
+    private var keypadFrames: List<KeypadBounds> = emptyList()
 
     init {
         isHapticFeedbackEnabled = true
@@ -236,10 +277,18 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     fun show(rows: List<List<Key>>) {
-        // A finger on the page key is still down while its page is replaced.
         val next = rows.flatten().toSet()
+        closeMenu()
+        menuRunnable?.let(handler::removeCallbacks)
+        menuRunnable = null
+        popupKey = null
+        // Cancel touches on keys leaving the page so Delete repeat, cursor drag and holds stop.
+        for (id in active.keys.toList()) {
+            val key = active[id] ?: continue
+            if (key !in next) release(id, cancelled = true)
+        }
+        // A finger on the page key is still down while its page is replaced.
         for (key in keys) if (key !in next) { key.pressed = false; if (popupKey === key) popupKey = null }
-        active.entries.removeAll { it.value !in next && it.value.kind != Key.Kind.IMMEDIATE }
         this.rows = rows
         layoutKeys()
         invalidate()
@@ -269,7 +318,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             val short = min(screen.x, screen.y) / metrics.density
             KeyLayout.phone(short, max(screen.x, screen.y) / metrics.density, sideways = screen.x > screen.y, spaceBelow / metrics.density)
         }
-        val height = context.dpf(keyLayout.height + if (showsNumberRow) keyLayout.numberRow else 0f).toInt()
+        val height = context.dpf(keyLayout.height + if (showsNumberRow && !keypadMode) keyLayout.numberRow else 0f).toInt()
         setMeasuredDimension(width, height)
     }
 
@@ -336,6 +385,28 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (rows.isEmpty()) return
         val inset = context.dpf(keyLayout.side)
         val gap = context.dpf(keyLayout.keyGap)
+        if (keypadMode) {
+            if (rows.size != KeypadGrid.ROWS || rows.any { it.size != KeypadGrid.COLUMNS }) return
+            val frames = KeypadGrid.frames(
+                width = w,
+                barHeight = bar,
+                gridHeight = height - bar,
+                inset = inset,
+                gap = gap,
+                topInset = topInset,
+                bottomInset = bottomInset,
+                rowSpacing = rowSpacing,
+            )
+            var index = 0
+            for (buttons in rows) for (key in buttons) {
+                val frame = frames[index++]
+                key.frame.set(frame.left, frame.top, frame.right, frame.bottom)
+            }
+            keypadFrames = frames
+            targets = emptyList()
+            return
+        }
+        keypadFrames = emptyList()
         val width = w - 2 * inset
         val keyWidth = max(1f, (width - 9 * gap) / 10)
         val gridHeight = height - bar
@@ -382,8 +453,76 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (barState.visible) drawBar(canvas)
         if (!keysHidden) {
             for (key in keys) drawKey(canvas, key)
-            if (KeyPreview.enabled && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
+            if (KeyPreview.enabled && !previewSuppressed && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
+            if (swipe.isActive && swipe.drawPoints.size > 1) drawSwipeTrail(canvas)
+            else if (trailFadePoints.size > 1) drawFadingTrail(canvas)
         }
+    }
+
+    private fun trailAlpha(now: Long, time: Long, extra: Float = 1f): Int {
+        val remaining = 1f - (now - time).toFloat() / TRAIL_LIFETIME_MS
+        if (remaining <= 0f) return 0
+        val eased = remaining * (2f - remaining)
+        return (TRAIL_MAX_ALPHA * eased * extra).toInt().coerceIn(0, 255)
+    }
+
+    private fun pruneTrail(points: MutableList<SwipePoint>, times: MutableList<Long>, now: Long) {
+        while (points.size > 2 && now - times[0] > TRAIL_LIFETIME_MS) {
+            points.removeAt(0)
+            times.removeAt(0)
+        }
+    }
+
+    private fun drawTrail(canvas: Canvas, points: List<SwipePoint>, times: List<Long>, now: Long, extra: Float) {
+        if (points.size < 2) return
+        val path = swipeTrailPath
+        path.reset()
+        path.moveTo(points[0].x, points[0].y)
+        if (points.size == 2) {
+            path.lineTo(points[1].x, points[1].y)
+        } else {
+            for (i in 1 until points.size - 1) {
+                val control = points[i]
+                val next = points[i + 1]
+                path.quadTo(control.x, control.y, (control.x + next.x) / 2f, (control.y + next.y) / 2f)
+            }
+            val last = points.last()
+            path.lineTo(last.x, last.y)
+        }
+        val startAlpha = trailAlpha(now, times.first(), extra)
+        val endAlpha = trailAlpha(now, times.last(), extra)
+        if (startAlpha == 0 && endAlpha == 0) return
+        val rgb = colors.text and 0x00FFFFFF
+        val first = points.first()
+        val last = points.last()
+        swipeTrail.shader = if (kotlin.math.hypot(last.x - first.x, last.y - first.y) > 2f) {
+            LinearGradient(first.x, first.y, last.x, last.y,
+                intArrayOf(rgb or (startAlpha shl 24), rgb or (endAlpha shl 24)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+        } else null
+        swipeTrail.color = rgb or (maxOf(startAlpha, endAlpha) shl 24)
+        swipeTrail.strokeWidth = context.dpf(4.0f)
+        canvas.drawPath(path, swipeTrail)
+    }
+
+    private fun drawSwipeTrail(canvas: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        swipe.pruneDraw(now, TRAIL_LIFETIME_MS)
+        drawTrail(canvas, swipe.drawPoints, swipe.drawTimes, now, 1f)
+        postInvalidateOnAnimation()
+    }
+
+    private fun drawFadingTrail(canvas: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        val progress = (now - trailFadeStarted).toFloat() / TRAIL_FADE_MS
+        if (progress >= 1f) {
+            trailFadePoints.clear()
+            trailFadeTimes.clear()
+            return
+        }
+        pruneTrail(trailFadePoints, trailFadeTimes, now)
+        val extra = (1f - progress).coerceIn(0f, 1f)
+        drawTrail(canvas, trailFadePoints, trailFadeTimes, now, extra)
+        postInvalidateOnAnimation()
     }
 
     private fun boundsRect(bounds: BarBounds) = RectF(bounds.left, bounds.top, bounds.right, bounds.bottom)
@@ -548,15 +687,41 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             IconPainter.draw(canvas, icon, r, context.dpf(key.iconSize), faded)
         } else if (key.label.isNotEmpty()) {
             text.typeface = Typeface.DEFAULT
-            text.textSize = context.dpf(key.textSize)
-            text.color = faded
             val maxWidth = r.width() - context.dpf(4f)
-            val measured = text.measureText(key.label)
-            if (measured > maxWidth) text.textSize *= max(0.6f, maxWidth / measured)
-            // After the 60% shrink a long app action label still overflows: cut it short instead.
-            val label = if (text.measureText(key.label) > maxWidth)
-                TextUtils.ellipsize(key.label, text, maxWidth, TextUtils.TruncateAt.END).toString() else key.label
-            canvas.drawText(label, r.centerX(), baseline(r), text)
+            val sub = key.subLabel
+            if (sub == null) {
+                text.textSize = context.dpf(key.textSize)
+                text.color = faded
+                val measured = text.measureText(key.label)
+                if (measured > maxWidth) text.textSize *= max(0.6f, maxWidth / measured)
+                // After the 60% shrink a long app action label still overflows: cut it short instead.
+                val label = if (text.measureText(key.label) > maxWidth)
+                    TextUtils.ellipsize(key.label, text, maxWidth, TextUtils.TruncateAt.END).toString() else key.label
+                canvas.drawText(label, r.centerX(), baseline(r), text)
+            } else {
+                val mainSize = key.textSize
+                val subSize = 12f
+                text.textSize = context.dpf(mainSize)
+                val mainWidth = text.measureText(key.label)
+                small.typeface = Typeface.DEFAULT
+                small.textAlign = Paint.Align.CENTER
+                small.textSize = context.dpf(subSize)
+                val subWidth = small.measureText(sub)
+                val gap = context.dpf(4f)
+                val total = mainWidth + gap + subWidth
+                val scale = if (total > maxWidth) maxWidth / total else 1f
+                text.textSize = context.dpf(mainSize * scale)
+                small.textSize = context.dpf(subSize * scale)
+                val fittedMain = text.measureText(key.label)
+                val fittedSub = small.measureText(sub)
+                val start = r.centerX() - (fittedMain + gap + fittedSub) / 2f
+                val y = baseline(r)
+                text.color = faded
+                small.color = if (dim) (colors.hint and 0x00FFFFFF) or (0x26 shl 24) else colors.hint
+                canvas.drawText(key.label, start + fittedMain / 2f, y, text)
+                canvas.drawText(sub, start + fittedMain + gap + fittedSub / 2f, y, small)
+                small.textAlign = Paint.Align.RIGHT
+            }
         }
         key.hint?.let { hint ->
             small.textSize = context.dpf(12f)
@@ -572,6 +737,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     private fun drawPopup(canvas: Canvas, key: Key) {
+        if (previewSuppressed) return
         val r = key.frame
         val w = r.width() + context.dpf(16f)
         val h = context.dpf(50f)
@@ -602,7 +768,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 val i = event.actionIndex
                 began(event.getPointerId(i), event.getX(i), event.getY(i))
             }
-            MotionEvent.ACTION_MOVE -> for (i in 0 until event.pointerCount) moved(event.getPointerId(i), event.getX(i), event.getY(i))
+            MotionEvent.ACTION_MOVE -> for (i in 0 until event.pointerCount) {
+                val id = event.getPointerId(i)
+                if (id == swipe.pointerId) {
+                    for (h in 0 until event.historySize) moved(id, event.getHistoricalX(i, h), event.getHistoricalY(i, h))
+                }
+                moved(id, event.getX(i), event.getY(i))
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val i = event.actionIndex
                 val id = event.getPointerId(i)
@@ -616,6 +788,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     fun cancelTouches() {
+        clearTrailFade()
+        swipe.reset()
         for (id in active.keys.toList()) release(id, cancelled = true)
         barPointer = -1
         barPressedKey = null
@@ -623,20 +797,43 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         invalidate()
     }
 
+    /** Cancels only a glide, leaving a held Delete/Space/key touch alive. */
+    fun cancelGlide() {
+        val id = swipe.pointerId
+        val wasActive = swipe.isActive
+        val hadSwipe = swipe.isTracking || wasActive || trailFadePoints.isNotEmpty()
+        if (!hadSwipe) return
+        clearTrailFade()
+        swipe.reset()
+        if (wasActive && id >= 0 && active[id] != null) release(id, cancelled = true)
+        invalidate()
+    }
+
     private fun began(id: Int, x: Float, y: Float) {
+        // An active glide owns the keyboard until it ends or is cancelled.
+        if (swipe.isActive) return
         if (y < barHeight && barState.visible) { barBegan(id, x); return }
         if (keysHidden || cursorPointer >= 0) return
-        val index = decoder.choose(PointF(x, y), targets, listener?.letterContext(), listener?.letterModel()) ?: return
+        val index = if (keypadMode) KeypadGrid.nearest(x, y, keypadFrames)
+            else decoder.choose(PointF(x, y), targets, listener?.letterContext(), listener?.letterModel())
+        index ?: return
         val key = keys.getOrNull(index) ?: return
         if (!key.enabled) return
+        listener?.onKeyTouchStart()
         // Fast typing overlaps fingers: finish the earlier key first, in order.
         for (earlier in active.filterValues { (it.typesOnRelease || it.kind == Key.Kind.DELETE) && it.kind != Key.Kind.SYSTEM }.keys.toList()) ended(earlier, x, y)
         active[id] = key
+        if (key.kind == Key.Kind.CHARACTER && key.letter != null && menuPointer < 0 && listener?.canSwipe() == true) {
+            val threshold = max(context.dpf(40f), key.frame.width() * 1.4f)
+            swipe.begin(id, x, y, SystemClock.uptimeMillis(), trace = true,
+                left = key.frame.left, top = key.frame.top, right = key.frame.right, bottom = key.frame.bottom)
+            swipeThreshold = threshold
+        }
         key.pressed = true
         tapFeedback()
         if (key.kind == Key.Kind.CHARACTER || key.kind == Key.Kind.COMMAND) waitForMenu(id, key)
         when (key.kind) {
-            Key.Kind.CHARACTER -> popupKey = key
+            Key.Kind.CHARACTER -> if (!previewSuppressed) popupKey = key
             Key.Kind.DELETE -> { deletePointer = id; deleteDownX = x; deleteSwiping = false; listener?.onDeleteDown() }
             Key.Kind.IMMEDIATE -> listener?.onKey(key)
             Key.Kind.SPACE -> waitForCursorHold(id, x, y)
@@ -659,6 +856,21 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         }
         if (id == cursorPointer) { moveCursor(x, y); return }
         if (id == menuPointer) { selectMenuChoice(x, y); return }
+        if (id == swipe.pointerId && swipe.tracing) {
+            val wasStarted = swipe.started
+            swipe.move(id, x, y, SystemClock.uptimeMillis(), swipeThreshold)
+            if (!wasStarted && swipe.started) {
+                active[id]?.let { key ->
+                    key.pressed = false
+                    if (popupKey === key) popupKey = null
+                }
+                menuRunnable?.let(handler::removeCallbacks)
+                menuRunnable = null
+                listener?.onSwipeStart()
+                invalidate()
+            }
+            return
+        }
         val key = active[id] ?: return
         if (key.kind == Key.Kind.DELETE && id == deletePointer) { deleteMoved(x); return }
         if (key.kind == Key.Kind.SPACE) {
@@ -676,13 +888,25 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         key.pressed = false
         next.pressed = true
         active[id] = next
-        popupKey = next
+        popupKey = if (!previewSuppressed) next else null
         waitForMenu(id, next)
         invalidate()
     }
 
     private fun ended(id: Int, x: Float, y: Float) {
         if (id == barPointer) { barEnded(x); return }
+        if (id == swipe.pointerId) {
+            val wasSwipe = swipe.started
+            val points = if (wasSwipe) swipe.rawPoints.map { it.x to it.y } else emptyList()
+            if (wasSwipe) startTrailFade()
+            swipe.reset()
+            if (wasSwipe) {
+                release(id)
+                listener?.onSwipe(points, letterKeys())
+                invalidate()
+                return
+            }
+        }
         val key = active[id] ?: return
         val movedCursor = id == cursorPointer
         val heldGlobe = key.kind == Key.Kind.SYSTEM && holdRunnable == null
@@ -750,7 +974,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         menuRunnable?.let(handler::removeCallbacks)
         val run = Runnable {
             menuRunnable = null
-            if (active[id] !== key || menuPointer >= 0 || cursorPointer >= 0) return@Runnable
+            if (active[id] !== key || menuPointer >= 0 || cursorPointer >= 0 || swipe.isActive) return@Runnable
             val held = listener?.heldMenu(key) ?: return@Runnable
             openMenu(id, key, held)
         }
@@ -759,6 +983,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     private fun openMenu(id: Int, key: Key, held: HeldMenu) {
+        swipe.reset()
         menuPointer = id
         menuKey = key
         menu = held
@@ -861,6 +1086,25 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         }
         val words = if (slid < context.dpf(DELETE_SWIPE_START)) 0 else 1 + ((slid - context.dpf(DELETE_SWIPE_START)) / context.dpf(DELETE_SWIPE_WORD)).toInt()
         listener?.onDeleteSwipe(words)
+    }
+
+    private fun startTrailFade() {
+        trailFadePoints.clear()
+        trailFadePoints.addAll(swipe.drawPoints)
+        trailFadeTimes.clear()
+        trailFadeTimes.addAll(swipe.drawTimes)
+        trailFadeStarted = SystemClock.uptimeMillis()
+    }
+
+    private fun clearTrailFade() {
+        trailFadePoints.clear()
+        trailFadeTimes.clear()
+    }
+
+    fun letterKeys(): List<SwipeKey> = keys.mapNotNull { key ->
+        val letter = key.letter ?: return@mapNotNull null
+        if (key.frame.width() <= 0f || key.frame.height() <= 0f) return@mapNotNull null
+        SwipeKey(letter.toString(), key.frame.left, key.frame.top, key.frame.width(), key.frame.height())
     }
 
     private fun toDp(pixels: Float) = pixels / context.dpf(1f)
@@ -1008,6 +1252,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         const val MENU_DELAY_MS = 300L
         const val DELETE_SWIPE_START = 16f
         const val DELETE_SWIPE_WORD = 28f
+        const val TRAIL_LIFETIME_MS = 500L
+        const val TRAIL_FADE_MS = 140L
+        const val TRAIL_MAX_ALPHA = 0x73
 
         fun predictionSlot(index: Int, count: Int) = if (count == 1) 1 else index
         fun predictionIndex(cell: Int, count: Int) = if (count == 1) { if (cell == 1) 0 else -1 } else cell

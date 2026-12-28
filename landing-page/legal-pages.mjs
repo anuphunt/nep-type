@@ -1,3 +1,29 @@
+// Voice typing on the Mac is in the policy from the first public Mac release that has it. That
+// release's commit sets this to true and changes the policy's date.
+export const macVoicePublished = false;
+
+const macVoice = {
+  en: {
+    after: "The Mac and Windows apps",
+    section: [
+      "Voice typing on the Mac (Beta)",
+      "Voice typing on the Mac is a beta feature. NepType turns your speech into text on your Mac. The speech model comes with the app. The microphone is used only while voice typing is active. Your audio is not stored, and it is not sent anywhere."
+    ]
+  },
+  ne: {
+    after: "Mac र Windows एप",
+    section: [
+      "Mac मा बोलेर लेख्ने सुविधा (बिटा)",
+      "Mac मा बोलेर लेख्ने सुविधा बिटा चरणमा छ। NepType ले तपाईंको बोलीलाई तपाईंको Mac मै पाठमा बदल्छ। बोली चिन्ने मोडेल एपसँगै आउँछ। बोलेर लेखिरहेको बेला मात्र माइक्रोफोन प्रयोग हुन्छ। तपाईंको आवाज कतै राखिँदैन र कतै पठाइँदैन।"
+    ]
+  }
+};
+
+/** A privacy page's sections, with voice typing after the desktop apps when it is published. */
+export const privacySections = (locale, sections, published = macVoicePublished) => published
+  ? sections.flatMap(section => section[0] === macVoice[locale].after ? [section, macVoice[locale].section] : [section])
+  : sections;
+
 export const legalPages = {
   "privacy": {
     "en": {
@@ -376,3 +402,5 @@ export const legalPages = {
     }
   }
 };
+
+for (const [locale, page] of Object.entries(legalPages.privacy)) page.sections = privacySections(locale, page.sections);

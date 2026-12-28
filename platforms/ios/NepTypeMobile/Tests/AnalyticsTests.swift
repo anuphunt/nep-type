@@ -9,9 +9,15 @@ enum AnalyticsTests {
         var date = ISO8601DateFormatter().date(from: "2026-11-02T23:59:59Z")!
         var events: [(String, [String: Any])] = []
         var dates: [Date?] = []
+        var flushes = 0
         let analytics = AppAnalytics(defaults: defaults, now: { date }, keyboardDays: KeyboardDays(defaults: defaults, now: { date }),
-                                     send: { name, properties, at in events.append((name, properties)); dates.append(at) })
+                                     send: { name, properties, at in events.append((name, properties)); dates.append(at) },
+                                     flush: { flushes += 1 })
         analytics.becameActive()
+        // An open is sent at once: most first visits end before the SDK's own timer.
+        precondition(flushes == 1)
+        analytics.backgrounded()
+        precondition(flushes == 2)
         // Displaying the prefilled example must never activate the editing metric.
         precondition(events.map(\.0) == [AppAnalytics.Event.appOpened.rawValue])
         for _ in 0..<100 { analytics.usedPad(mode: .mixed) }
@@ -25,7 +31,8 @@ enum AnalyticsTests {
         analytics.becameActive()
         analytics.usedPad(mode: .mixed)
         analytics.capture(.outputCopied, mode: .mixed, origin: .edited)
-        precondition(events.count == count)
+        analytics.backgrounded()
+        precondition(events.count == count && flushes == 2)
         precondition(!AppAnalytics(defaults: defaults).isEnabled)
         analytics.setEnabled(true)
         precondition(events.count == count + 1)

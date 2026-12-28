@@ -25,7 +25,7 @@ void waitFor(const std::function<bool()>& predicate) {
 }
 void prepare(const wchar_t* value) {
     SetFocus(source);
-    if(local) local->spellings.clear(); // independent cases; persistence has separate assertions
+    if(worker) worker->forget_learned(); // independent cases; persistence has separate assertions
     // Let the shared composer observe Clear so a previous choice for the same
     // spelling cannot leak into the next independent key-event case.
     SetWindowTextW(source,L""); SendMessageW(source,EM_SETSEL,0,0); updateDocument();
@@ -76,10 +76,10 @@ int main() {
     key(source,'2',true);
     waitFor([] { return candidateView.ready && editorText(result)==L"पानी"; });
     assert(editorText(source)==L"pani");
-    assert(local && local->spellings.at("pani")=="पानी");
-    assert(local->save());
+    // The pick is counted in the engine's table beside the draft; one pick moves nothing yet.
+    assert(local && local->save());
     const neptype::LocalExperience restored(stateRoot/L"NepType");
-    assert(restored.spellings.at("pani")=="पानी");
+    assert(restored.learned().find("\"pani\"")!=std::string::npos && restored.learned().find("पानी")!=std::string::npos);
 
     prepare(L"pani");
     SendMessageW(source,EM_SETSEL,0,4);
@@ -87,7 +87,10 @@ int main() {
     key(source,'2',true);
     waitFor([] { return candidateView.ready && editorText(result)==L"पानी"; });
     assert(editorText(source)==L"pani");
-    assert(shownCandidates[0]=="पानी"); // the remembered alternative moves to slot 1
+    assert(shownCandidates[0]=="पनि"); // one pick does not move a word
+    key(source,'2',true);
+    waitFor([] { return candidateView.ready && editorText(result)==L"पानी" && !shownCandidates.empty() && shownCandidates[0]=="पानी"; });
+    // picked twice, the learned alternative moves to slot 1
     key(source,'1',true);
     waitFor([] { return candidateView.ready && editorText(result)==L"पानी"; });
     key(source,'2',true);

@@ -42,6 +42,18 @@ final class EnglishSuggestionsTests: XCTestCase {
         XCTAssertNil(allNepali.correction)
     }
 
+    func testNepaliEnglishSaysWhichSuggestionsBelongInItsBar() throws {
+        let engine = Transliterator()
+        let its = try XCTUnwrap(engine.englishSuggestions(before: "its", after: "", mode: .nepali))
+        XCTAssertEqual(its.nepaliEnglish, ["it's"])
+        XCTAssertEqual(its.suggestions, ["it's", "itself"])
+        XCTAssertNil(its.correction)
+        XCTAssertEqual(try XCTUnwrap(engine.englishSuggestions(before: "hello, london", after: "", mode: .nepali, written: "london")).nepaliEnglish, ["London"])
+        XCTAssertEqual(try XCTUnwrap(engine.englishSuggestions(before: "hello, london", after: "", mode: .nepali, written: "लन्डन")).nepaliEnglish, [])
+        XCTAssertEqual(try XCTUnwrap(engine.englishSuggestions(before: "pani", after: "", mode: .nepali)).nepaliEnglish, [])
+        XCTAssertEqual(try XCTUnwrap(engine.englishSuggestions(before: "its", after: "", mode: .english)).nepaliEnglish, [])
+    }
+
     func testClippedBeforeAndLineStateInput() throws {
         let engine = Transliterator()
         let clipped = try XCTUnwrap(engine.englishSuggestions(before: "ordinary existing message teh", after: "", mode: .english, clippedBefore: true))
