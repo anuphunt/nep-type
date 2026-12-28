@@ -36,6 +36,9 @@ run "Bundled index shape" python3 "$root/scripts/audit-index-shape.py" "$NEPTYPE
 run "Linux mock IBus" bash -c 'cd "$1" && python3 -m unittest discover -s tests -q' _ "$root/platforms/linux"
 run "Windows mock TSF" "$root/platforms/windows/tests/run.sh"
 if [ -n "${ANDROID_HOME:-}" ] && command -v gradle >/dev/null 2>&1; then
+  # Gradle needs the pinned speech model before it compiles the tests. They build no native
+  # code, so this step needs no NDK; files that are already there are only verified.
+  run "Android voice typing files" python3 "$root/scripts/fetch-voice-runtime.py" --target aarch64-linux-android --target armv7-linux-androideabi
   run "Android keyboard unit tests" bash -c 'cd "$1" && gradle -q testDebugUnitTest' _ "$root/platforms/android"
 else
   printf '\n%s\n' 'SKIP: Android keyboard unit tests (set ANDROID_HOME and put gradle on PATH)'

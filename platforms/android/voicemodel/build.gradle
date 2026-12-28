@@ -1,0 +1,27 @@
+// Install-time asset pack for voice typing's model: Play installs it with the app and nothing
+// is downloaded later. The voice process maps it straight from this APK, uncompressed.
+plugins { id 'com.android.asset-pack' }
+
+def staged = new File(rootProject.file('../..'), 'build/voice-runtime')
+def packAssets = file('src/main/assets')
+def stageModel = tasks.register('stageVoiceModel') {
+    def model = new File(staged, 'voice-model.bin')
+    def licences = new File(staged, 'licenses')
+    inputs.files(model, licences)
+    outputs.dir(packAssets)
+    doLast {
+        if (!model.exists()) throw new GradleException('The voice model is not staged: run python3 scripts/fetch-voice-runtime.py --target aarch64-linux-android --target armv7-linux-androideabi')
+        project.copy {
+            from(model)
+            from(licences) { into 'voice-licenses' }
+            into packAssets
+        }
+    }
+}
+
+assetPack {
+    packName = 'voicemodel'
+    dynamicDelivery { deliveryType = 'install-time' }
+}
+
+tasks.configureEach { if (it.name != 'stageVoiceModel' && it.name.contains('Asset')) it.dependsOn stageModel }

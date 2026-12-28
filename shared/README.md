@@ -82,11 +82,17 @@ xcodebuild -project platforms/ios/NepTypeMobile.xcodeproj -scheme NepTypeMobile 
   -configuration Release -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO build
 ```
 
-For Android, install an Android SDK/NDK and build each packaged ABI:
+For Android, install an Android SDK/NDK and build each packaged ABI. Debug builds
+have voice typing, so fetch its pinned runtime and model and build its library too:
 
 ```sh
 python3 scripts/build-android-engine.py --abi arm64-v8a --ndk /absolute/android-ndk
+python3 scripts/build-android-engine.py --abi armeabi-v7a --ndk /absolute/android-ndk
 python3 scripts/build-android-engine.py --abi x86_64 --ndk /absolute/android-ndk
+python3 scripts/fetch-voice-runtime.py --target aarch64-linux-android --target armv7-linux-androideabi
+python3 scripts/build-android-voice.py --abi arm64-v8a --ndk /absolute/android-ndk
+python3 scripts/build-android-voice.py --abi armeabi-v7a --ndk /absolute/android-ndk
+python3 scripts/build-android-voice.py --abi x86_64 --ndk /absolute/android-ndk
 cd platforms/android
 gradle assembleDebug
 ```
