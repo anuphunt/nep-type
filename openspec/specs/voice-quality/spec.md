@@ -194,7 +194,7 @@ be every reference English word of every clip in the set, repeated ones included
 
 ### Requirement: Release pass mark
 
-On every platform except the Mac and Android, voice typing SHALL NOT be released to the public until,
+On every platform except the Mac, Windows and Android, voice typing SHALL NOT be released to the public until,
 with the voice library, model and engine of that release and the default flags, at least 70%
 of the reference English words are correct in the read set and at least 70% in the held-out
 set, each on its own and not rounded up; no silence or noise fixture gives text; and the
@@ -208,6 +208,13 @@ library, model and engine of that release and the default flags, scores no worse
 baseline allows and no text from any silence or noise fixture; and the Beta label. The check
 SHALL still report on the Mac whether the mark is met, the score of each set, and each
 set that was not measured.
+
+On Windows, 70% on each set is a goal too. A public Windows release with voice typing SHALL
+need instead: the maintainer's go-ahead for that release; with the voice library, model and
+engine of that release and the default flags, scores no worse than the baseline allows; no
+text from any silence or noise fixture, on the Mac and on Windows; and the Beta label. The
+volunteers' recordings stay on the maintainer's Mac, so the scores SHALL be measured there,
+from the commit that is released.
 
 On Android, 70% on each set is a goal too. A public Android release with voice typing SHALL
 need instead: the maintainer's go-ahead after testing that exact signed build; with the voice
@@ -225,7 +232,7 @@ Private test builds for invited testers are not a public release.
 #### Scenario: One set is below the mark
 
 - **WHEN** the read set scores 82% and the held-out set 69.6%
-- **THEN** the mark is reported as not met, and voice typing stays out of public releases on every platform except the Mac and Android
+- **THEN** the mark is reported as not met, and voice typing stays out of public releases on every platform except the Mac, Windows and Android
 
 #### Scenario: Recordings are not complete
 
@@ -256,6 +263,16 @@ Private test builds for invited testers are not a public release.
 
 - **WHEN** the voice library, model or engine changed after the last voice accuracy check on the Mac
 - **THEN** the check is run again on the release's code before that release is public
+
+#### Scenario: Windows release below the goal
+
+- **WHEN** the mark is not met, the voice accuracy check passes on the Mac from the commit that is released, the fixtures give no text on Windows, and the maintainer has given the go-ahead for that release
+- **THEN** the Windows version may be released to the public as Beta, and the mark is still reported as not met
+
+#### Scenario: Windows release without a voice accuracy check
+
+- **WHEN** the voice library, model or engine changed after the last voice accuracy check on the Mac
+- **THEN** the check is run again on the release's code before a Windows release with voice typing is public
 
 #### Scenario: Android release below the goal
 

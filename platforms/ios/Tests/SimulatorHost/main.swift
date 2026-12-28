@@ -427,6 +427,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("comma_after_paged_choice_keeps_the_sentence", picked + ", office। ")
             clear("३"); dot(); textIs("full_stop_after_nepali_digit", "३.")
             clear("ok "); dot(); textIs("full_stop_after_english_space", "ok .")
+            clear(); dot(); check("lone_full_stop_offers_purnabiram_first", find("Choose ।")?.accessibilityTraits.contains(.selected) == true && find("Choose .") != nil)
+            press("Space"); textIs("lone_full_stop_becomes_purnabiram", "। ")
+            clear(); dot(); press("Choose ."); check("lone_full_stop_can_stay", (text.text ?? "").hasPrefix("."))
+            clear(); dot(); dot(); press("Space"); textIs("lone_ellipsis_stays", ".. ")
             keyboard.testReloadLearned(forget: true)
             func learnedTable() -> String? { UserDefaults.standard.string(forKey: KeyboardViewController.learnedKey) }
             clear(); write("ghar"); press("Choose ghar"); check("roman_tap_with_nothing_learned_stores_nothing", learnedTable() == nil)

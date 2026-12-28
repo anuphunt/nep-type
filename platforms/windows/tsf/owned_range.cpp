@@ -24,8 +24,8 @@ bool caret_point(ITfRange* range, TfEditCookie cookie, std::size_t tail) {
     const auto wanted = -static_cast<LONG>(tail);
     return !FAILED(range->ShiftStart(cookie, wanted, &moved, nullptr)) && moved == wanted && !FAILED(range->Collapse(cookie, TF_ANCHOR_START));
 }
-bool read_text(ITfRange* range, TfEditCookie cookie, std::u16string& text) {
-    std::vector<WCHAR> buffer(129); ULONG length = 0;
+bool read_text(ITfRange* range, TfEditCookie cookie, std::u16string& text, std::size_t limit = 128) {
+    std::vector<WCHAR> buffer(limit + 1); ULONG length = 0;
     if (FAILED(range->GetText(cookie, 0, buffer.data(), static_cast<ULONG>(buffer.size()), &length)) || length >= buffer.size()) return false;
     text.assign(buffer.begin(), buffer.begin() + length);
     return true;
@@ -101,6 +101,38 @@ bool OwnedRange::around(TfEditCookie cookie, std::u16string& before, std::u16str
     if (!after.empty() && after.back() >= 0xd800 && after.back() <= 0xdbff) after.pop_back();
     return valid_utf16(before) && valid_utf16(after);
 }
+bool OwnedRange::beside(TfEditCookie cookie, std::u16string& before, std::u16string& after, std::size_t& selected_units) const {
+    before.clear(); after.clear(); selected_units = 0;
+    if (!usable_ || !context_ || composition_) return false;
+    TF_SELECTION selected{};
+    const bool ok = selection(context_, cookie, selected, false);
+    ComPtr<ITfRange> chosen; chosen.value = selected.range;
+    BOOL empty = FALSE;
+    if (!ok || FAILED(chosen.value->IsEmpty(cookie, &empty))) return false;
+    if (!empty) {
+        std::vector<WCHAR> buffer(kLongest + 1); ULONG length = 0;
+        ComPtr<ITfRange> copy;
+        if (FAILED(chosen.value->Clone(copy.out())) || !copy.value ||
+            FAILED(copy.value->GetText(cookie, 0, buffer.data(), static_cast<ULONG>(buffer.size()), &length))) return false;
+        selected_units = std::max<std::size_t>(1, length);
+    }
+    ComPtr<ITfRange> left, right; LONG moved = 0;
+    if (FAILED(chosen.value->Clone(left.out())) || !left.value || FAILED(left.value->Collapse(cookie, TF_ANCHOR_START)) ||
+        FAILED(left.value->ShiftStart(cookie, -128, &moved, nullptr)) || !read_text(left.value, cookie, before)) before.clear();
+    if (FAILED(chosen.value->Clone(right.out())) || !right.value || FAILED(right.value->Collapse(cookie, TF_ANCHOR_END)) ||
+        FAILED(right.value->ShiftEnd(cookie, 64, &moved, nullptr)) || !read_text(right.value, cookie, after)) after.clear();
+    return true;
+}
+bool OwnedRange::follows(TfEditCookie cookie, const std::u16string& text) const {
+    if (!usable_ || !context_ || composition_ || text.empty() || text.size() > kLongest) return false;
+    TF_SELECTION selected{};
+    const bool ok = selection(context_, cookie, selected);
+    ComPtr<ITfRange> range; range.value = selected.range;
+    const auto units = -static_cast<LONG>(text.size());
+    LONG moved = 0; std::u16string found;
+    return ok && !FAILED(range.value->ShiftStart(cookie, units, &moved, nullptr)) && moved == units &&
+        read_text(range.value, cookie, found, text.size()) && found == text;
+}
 bool OwnedRange::begin(TfEditCookie cookie, const std::u16string& before, const std::u16string& after) {
     if (!usable_ || !context_ || composition_ || (before.empty() && after.empty())) return false;
     TF_SELECTION selected{};
@@ -111,7 +143,7 @@ bool OwnedRange::begin(TfEditCookie cookie, const std::u16string& before, const 
     std::u16string text;
     if (!ok || FAILED(word.value->ShiftStart(cookie, left, &moved, nullptr)) || moved != left ||
         FAILED(word.value->ShiftEnd(cookie, right, &moved, nullptr)) || moved != right ||
-        !read_text(word.value, cookie, text) || text != before + after) return false;
+        !read_text(word.value, cookie, text, std::max<std::size_t>(128, before.size() + after.size())) || text != before + after) return false;
     if (!start(cookie, word.value)) return false;
     last_text_ = std::move(text); tail_ = after.size();
     // The host may have started it somewhere else. Then the word stays as it is.
@@ -138,7 +170,7 @@ bool OwnedRange::apply(TfEditCookie cookie, const Intent& intent) {
     mutation_attempted_ = false;
     static_assert(sizeof(WCHAR) == sizeof(char16_t), "TSF requires UTF-16");
     if (!usable_ || !context_ || (intent.kind != Kind::Mark && intent.kind != Kind::Commit) ||
-        intent.text.size() > 4096 || intent.tail > intent.text.size() || intent.text.size() > static_cast<std::size_t>(std::numeric_limits<LONG>::max()) || !valid_utf16(intent.text)) return false;
+        intent.text.size() > kLongest || intent.tail > intent.text.size() || intent.text.size() > static_cast<std::size_t>(std::numeric_limits<LONG>::max()) || !valid_utf16(intent.text)) return false;
     // Once any operation fails, its side effects may be unknown. Never retry.
     if (!can_edit(cookie)) return false;
     usable_ = false;
