@@ -61,7 +61,7 @@ fn pet_is_the_stomach_unless_the_sentence_is_english() {
 #[test]
 fn nepali_words_that_look_english_come_first_in_nepali() {
     for (typed, nepali) in [
-        ("kin", "किन"), ("nun", "नुन"), ("dine", "दिने"), ("re", "रे"), ("chin", "छिन"),
+        ("kin", "किन"), ("nun", "नुन"), ("dine", "दिने"), ("re", "रे"), ("chin", "चीन"),
         ("pat", "पात"), ("tan", "तन"), ("hare", "हरे"), ("mama", "मामा"), ("ram", "राम"),
     ] {
         assert_eq!(render(typed, 0), nepali);
