@@ -678,7 +678,8 @@ and after the caret at that moment, pass the transcript, that text, the typing m
 insert the call's output as one batch edit on the input connection, replacing the
 selection if there is one. The flags SHALL be 1 when "English words in English" is on,
 plus 2 when "Numbers as digits" is on, plus 4 when the keyboard's "Nepali digits"
-setting is in effect for the current typing mode, which can only be in `ने` mode.
+setting is in effect for the current typing mode, which can only be in `ने` mode, plus 8
+when its "Space before ।" setting is on.
 Nothing SHALL be written to the field, as text or
 as composing text, before that edit. When the finish status is no speech, or the engine's
 output is empty, nothing SHALL be inserted for that phrase. When the engine returns no
@@ -715,6 +716,11 @@ written to saved spellings, pending spellings or any other learning store, in an
 
 - **WHEN** both word rule switches are on and a phrase is inserted in `ने` mode with "Nepali digits" on, then in `ने` mode with it off, then in `ने+EN` mode
 - **THEN** the engine's voice text call receives flags 7, then 3, then 3
+
+#### Scenario: Space before the purnabiram
+
+- **WHEN** both word rule switches are on, "Space before ।" is on and a phrase is inserted in `ने+EN` mode
+- **THEN** the engine's voice text call receives flags 11
 
 #### Scenario: A phrase with no speech in it
 

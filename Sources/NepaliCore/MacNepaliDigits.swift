@@ -32,3 +32,16 @@ public struct MacNepaliDigits: @unchecked Sendable {
         }
     }
 }
+
+/// "Space before ।" on the Mac, shared by the typing pad and the input method in the same
+/// preferences domain. Off until the person turns it on.
+public struct MacPurnabiramSpace: @unchecked Sendable {
+    public static let key = "PurnabiramSpace"
+    private let defaults: UserDefaults
+    public init(_ defaults: UserDefaults) { self.defaults = defaults }
+    public static func shared() -> MacPurnabiramSpace? { UserDefaults(suiteName: MacNepaliDigits.domain).map(MacPurnabiramSpace.init) }
+    public var isOn: Bool {
+        get { defaults.object(forKey: Self.key) as? Bool ?? false }
+        nonmutating set { defaults.set(newValue, forKey: Self.key) }
+    }
+}

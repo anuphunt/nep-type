@@ -40,11 +40,12 @@ class Engine {
     NEPTYPE_FUNCTION(engine_candidates)
     NEPTYPE_FUNCTION(engine_document)
     NEPTYPE_FUNCTION(engine_touched_word)
-    NEPTYPE_FUNCTION(engine_continued_candidates)
-    NEPTYPE_FUNCTION(engine_full_stop)
-    NEPTYPE_FUNCTION(engine_voice_text) // optional: null in an engine before ABI 4
+    NEPTYPE_FUNCTION(engine_continued_candidates_for)
+    NEPTYPE_FUNCTION(engine_full_stop_for)
+    NEPTYPE_FUNCTION(engine_voice_text)
     NEPTYPE_FUNCTION(engine_set_preferences)
     NEPTYPE_FUNCTION(engine_set_nepali_digits)
+    NEPTYPE_FUNCTION(engine_set_purnabiram_space)
     NEPTYPE_FUNCTION(engine_query)
     NEPTYPE_FUNCTION(string_destroy)
     NEPTYPE_FUNCTION(learned_pick)
@@ -113,15 +114,18 @@ public:
 #define NEPTYPE_BIND(name) name##_ = symbol<decltype(name##_)>("neptype_" #name);
             NEPTYPE_BIND(dictionary_id)
             NEPTYPE_BIND(engine_abi_version)
+            if (engine_abi_version_() < 5) throw std::runtime_error("Unsupported shared engine ABI");
             NEPTYPE_BIND(engine_create)
             NEPTYPE_BIND(engine_destroy)
             NEPTYPE_BIND(engine_candidates)
             NEPTYPE_BIND(engine_document)
             NEPTYPE_BIND(engine_touched_word)
-            NEPTYPE_BIND(engine_continued_candidates)
-            NEPTYPE_BIND(engine_full_stop)
+            NEPTYPE_BIND(engine_continued_candidates_for)
+            NEPTYPE_BIND(engine_full_stop_for)
+            NEPTYPE_BIND(engine_voice_text)
             NEPTYPE_BIND(engine_set_preferences)
             NEPTYPE_BIND(engine_set_nepali_digits)
+            NEPTYPE_BIND(engine_set_purnabiram_space)
             NEPTYPE_BIND(engine_query)
             NEPTYPE_BIND(string_destroy)
             NEPTYPE_BIND(learned_pick)
@@ -135,8 +139,6 @@ public:
             NEPTYPE_BIND(result_candidate)
             NEPTYPE_BIND(result_destroy)
 #undef NEPTYPE_BIND
-            if (engine_abi_version_() >= 4) engine_voice_text_ = symbol<decltype(engine_voice_text_)>("neptype_engine_voice_text");
-            if (engine_abi_version_() < 3) throw std::runtime_error("Unsupported shared engine ABI");
 #ifdef _WIN32
             load_engine_pack(library_, library);
 #endif
@@ -148,6 +150,10 @@ public:
     /* Later documents write numbers with ०-९ (true) or 0-9 (false). */
     void set_nepali_digits(bool on) {
         if (!engine_set_nepali_digits_(handle_, on ? 1 : 0)) throw std::runtime_error("Nepali digits setting is unavailable");
+    }
+    /* Later purnabirams come with a no-break space before them (true) or without (false). */
+    void set_purnabiram_space(bool on) {
+        if (!engine_set_purnabiram_space_(handle_, on ? 1 : 0)) throw std::runtime_error("Purnabiram setting is unavailable");
     }
     /* Whether a number starting at the caret, after `before`, may use ०-९ in `mode` with the
        setting on. False after letters (covid|19), inside `code` or outside All Nepali. */
@@ -207,12 +213,12 @@ public:
     std::vector<std::string> continued_candidates(const std::string& word, const std::string& spelled,
                                                   const std::string& roman, int32_t mode) {
         validate(word); validate(spelled); validate(roman);
-        return read(engine_continued_candidates_(word.c_str(), spelled.c_str(), roman.c_str(), mode)).candidates;
+        return read(engine_continued_candidates_for_(handle_, word.c_str(), spelled.c_str(), roman.c_str(), mode)).candidates;
     }
     /* No candidates where a full stop after before stays an ordinary one. */
     Document full_stop(const std::string& before, int32_t mode) {
         validate(before);
-        auto* found = engine_full_stop_(before.c_str(), mode);
+        auto* found = engine_full_stop_for_(handle_, before.c_str(), mode);
         return found ? read(found) : Document{};
     }
     bool has_voice_text() const { return engine_voice_text_ != nullptr; }

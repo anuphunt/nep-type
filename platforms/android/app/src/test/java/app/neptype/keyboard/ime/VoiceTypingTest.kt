@@ -42,6 +42,7 @@ class VoiceTypingTest {
         override var loanwords = true
         override var digits = true
         override var nepaliDigits = false
+        override var purnabiramSpace = false
         override var privateField = false
         val calls = ArrayList<List<Any>>()
         /** What the engine answers for a transcript, besides the text itself. */
@@ -105,6 +106,11 @@ class VoiceTypingTest {
         host.nepaliDigits = true
         say("एक")
         assertEquals(listOf("", "", 2, 7), host.calls.single())
+        host.language = TypingLanguage.NEPALI
+        host.nepaliDigits = false
+        host.purnabiramSpace = true
+        say("एक")
+        assertEquals(listOf(0, 11), host.calls.last().drop(2))
     }
 
     @Test fun aSelectionIsReplaced() {

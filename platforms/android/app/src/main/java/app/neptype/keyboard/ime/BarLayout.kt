@@ -53,9 +53,9 @@ sealed interface BarAction {
 
 fun suggestionLabel(item: BarSuggestion): String {
     val action = when {
-        item.original -> "Keep ${item.value}"
-        item.typed != null -> "Complete as ${item.value}"
-        else -> "Choose ${item.value}"
+        item.original -> "Keep ${item.shown}"
+        item.typed != null -> "Complete as ${item.shown}"
+        else -> "Choose ${item.shown}"
     }
     return action + if (item.selected) ", selected" else ""
 }

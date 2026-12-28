@@ -343,7 +343,7 @@ fn a_counting_word_joined_to_a_number_is_nepali() {
     first(&[("5jana", "5जना"), ("10baje", "10बजे"), ("2081ko", "2081को"), ("2ta", "2टा")], &BOTH);
     text(&[("2ta kitab", "2टा किताब")], &BOTH);
     text(&["1st", "mp3", "4G", "v2", "abc123", "5kg"].map(|w| (w, w)), &BOTH);
-    let digits = |text: &str| core::render_digits(text, 2, &HashMap::new(), true).text;
+    let digits = |text: &str| core::render_with_settings(text, 2, &HashMap::new(), true, false).text;
     assert_eq!(digits("5jana 5kg 2081ko"), "५जना 5kg २०८१को");
     for (keys, shown) in [("5jana", "५जना"), ("5kg", "5kg")] {
         let mut session = session(2);

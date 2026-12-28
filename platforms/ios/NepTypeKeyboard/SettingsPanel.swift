@@ -11,6 +11,7 @@ final class SettingsPanel: UIView {
     var onHaptics: (Bool) -> Void = { _ in }
     var onKeyPreview: (Bool) -> Void = { _ in }
     var onNepaliDigits: (Bool) -> Void = { _ in }
+    var onPurnabiramSpace: (Bool) -> Void = { _ in }
     var onAutoCorrectEnglish: (Bool) -> Void = { _ in }
     var onSwipeTyping: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
@@ -30,7 +31,7 @@ final class SettingsPanel: UIView {
     static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
 
     /// `update` is the newer version the app found, if any.
-    init(update: String? = nil, barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, nepaliLayout: NepaliKeyLayout = .roman) {
+    init(update: String? = nil, barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, nepaliLayout: NepaliKeyLayout = .roman) {
         self.language = language
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -63,6 +64,8 @@ final class SettingsPanel: UIView {
             content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
             content.addArrangedSubview(previewRow(keyPreview))
         }
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        content.addArrangedSubview(purnabiramRow(purnabiramSpace))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(label("Nepali layout", size: 13, color: KeyboardColors.secondaryText))
         content.addArrangedSubview(layoutPicker(nepaliLayout))
@@ -294,6 +297,13 @@ final class SettingsPanel: UIView {
         let applies = language == .allNepali
         return toggleRow("Nepali digits (१२३)", isOn: applies && nepaliDigits, identifier: "keyboard-nepali-digits", inactive: !applies) { [weak self] on, _ in
             self?.onNepaliDigits(on)
+        }
+    }
+
+    /// Applies in both Nepali modes and both layouts.
+    private func purnabiramRow(_ on: Bool) -> UIView {
+        toggleRow("Space before ।", isOn: on, identifier: "keyboard-purnabiram-space") { [weak self] on, _ in
+            self?.onPurnabiramSpace(on)
         }
     }
 

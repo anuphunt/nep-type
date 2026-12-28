@@ -13,12 +13,14 @@ import app.neptype.keyboard.voice.VoiceSummary
 object VoiceText {
     /** Nepali + EN is 0 and All Nepali 2. There is no voice typing in English mode. */
     fun mode(language: TypingLanguage) = language.mode
-    fun flags(loanwords: Boolean, digits: Boolean, nepaliDigits: Boolean) =
-        (if (loanwords) LOANWORDS else 0) or (if (digits) DIGITS else 0) or (if (nepaliDigits) NEPALI_DIGITS else 0)
+    fun flags(loanwords: Boolean, digits: Boolean, nepaliDigits: Boolean, purnabiramSpace: Boolean = false) =
+        (if (loanwords) LOANWORDS else 0) or (if (digits) DIGITS else 0) or (if (nepaliDigits) NEPALI_DIGITS else 0) or
+            (if (purnabiramSpace) PURNABIRAM_SPACE else 0)
     // The bits of neptype_engine.h, here so that the engine is not loaded to know them.
     private const val LOANWORDS = 1
     private const val DIGITS = 2
     private const val NEPALI_DIGITS = 4
+    private const val PURNABIRAM_SPACE = 8
     /** How much of the text on each side of the caret the engine is given. */
     const val CONTEXT = 48
 }
@@ -69,6 +71,8 @@ class VoiceTyping(
         val loanwords: Boolean
         val digits: Boolean
         val nepaliDigits: Boolean
+        /** "Space before ।" is on. */
+        val purnabiramSpace: Boolean
         /** The app asked for no personalised learning. */
         val privateField: Boolean
         fun convert(transcript: String, before: String, after: String, mode: Int, flags: Int): Array<String>?
@@ -186,7 +190,7 @@ class VoiceTyping(
     override fun insert(transcript: String): VoiceEditor.Result {
         if (!host.writable || host.field != field || !sure()) return VoiceEditor.Result.NoField
         val result = host.convert(transcript, host.before(VoiceText.CONTEXT), host.after(VoiceText.CONTEXT), mode,
-            VoiceText.flags(host.loanwords, host.digits, host.nepaliDigits))
+            VoiceText.flags(host.loanwords, host.digits, host.nepaliDigits, host.purnabiramSpace))
         // Without an answer the words are written as they were heard, so that nothing said is lost.
         val text = result?.firstOrNull() ?: transcript.trim()
         if (text.isEmpty()) return VoiceEditor.Result.Nothing

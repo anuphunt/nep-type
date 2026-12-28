@@ -22,6 +22,16 @@ struct StopChoice {
     const std::u16string& mark() const { return marks[written]; }
     // What was typed: the full stop, and the space the mark took the place of.
     std::u16string typed() const { return space + u"."; }
+    // Whether the text before the caret still ends with the whole mark.
+    bool ends(const std::u16string& before) const {
+        return before.size() >= mark().size() && before.compare(before.size() - mark().size(), mark().size(), mark()) == 0;
+    }
+    // The marks as shown: । without the no-break space "Space before ।" writes with it.
+    std::vector<std::u16string> labels() const {
+        auto shown = marks;
+        for (auto& label : shown) if (!label.empty() && label.front() == u'\u00a0') label.erase(0, 1);
+        return shown;
+    }
 };
 // A mark typed right after a finished word takes the place of its space.
 inline bool takes_space(char16_t text) {

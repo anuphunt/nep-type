@@ -23,6 +23,7 @@ mod nepali_only;
 mod parity;
 mod polite_past;
 mod present_verbs;
+mod purnabiram_space;
 mod reported_words;
 mod resume;
 mod spelling_model;

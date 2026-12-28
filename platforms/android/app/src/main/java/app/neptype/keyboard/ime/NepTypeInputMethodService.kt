@@ -150,7 +150,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var pendingCancelled = false
     private var pendingPaged = false
     private var pendingPagedCorrection: String? = null
-    /** "।" and "." while the caret is right after one of them, the written one first. */
+    /** "।", with any space before it, and "." while the caret is right after one of them, the written one first. */
     private var fullStopChoices: List<String> = emptyList()
     private val engine = Transliterator()
     private var pendingCursor = 0
@@ -246,6 +246,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateNotice = UpdateNotice(this)
         learned = LearnedChoices(prefs, LEARNED, savedKey = SPELLINGS, pendingKey = PENDING_SPELLINGS)
         InputSession.learned = learned.preferences
+        InputSession.purnabiramSpace = KeyboardSettings.purnabiramSpace(prefs)
         session.setLanguage(savedLanguage)
         clipboard = getSystemService(ClipboardManager::class.java)?.also { it.addPrimaryClipChangedListener(clipChanged) }
         // Load dictionary data before the first key rather than during it.
@@ -1015,7 +1016,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         swipeRequest++
         swiped = null
         val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow,
-            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), ::nepaliDigits,
+            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), KeyboardSettings.purnabiramSpace(prefs), ::nepaliDigits,
             if (voiceDevice.offered) SettingsPanel.VoiceChoices(KeyboardSettings.voiceTyping(prefs), KeyboardSettings.voiceLoanwords(prefs),
                 KeyboardSettings.voiceDigits(prefs)) else null, object : SettingsPanel.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
@@ -1037,6 +1038,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 if (on) keyboard?.let { warmSwipeLayout(it) }
             }
             override fun onDevanagariDigits(on: Boolean) { prefs.edit().putBoolean(DEVANAGARI_DIGITS, on).apply() }
+            override fun onPurnabiramSpace(on: Boolean) {
+                KeyboardSettings.setPurnabiramSpace(prefs, on)
+                InputSession.purnabiramSpace = on
+                updateKeyboard()
+            }
             override fun onVoice(key: String, on: Boolean) { KeyboardSettings.setVoice(prefs, key, on); updateKeyboard() }
             override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
             override fun onOpenApp() = openApp()
@@ -1176,6 +1182,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         override val loanwords get() = KeyboardSettings.voiceLoanwords(prefs)
         override val digits get() = KeyboardSettings.voiceDigits(prefs)
         override val nepaliDigits get() = nepaliDigits(session.language)
+        override val purnabiramSpace get() = InputSession.purnabiramSpace
         override val privateField get() = ((editorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         override fun convert(transcript: String, before: String, after: String, mode: Int, flags: Int): Array<String>? {
             val engine = voiceEngine ?: SharedEngine("").also { voiceEngine = it }
@@ -2226,10 +2233,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Nepali uses both marks, so the one just written can be swapped for the other. */
     private fun replaceFullStop(mark: String) {
         val written = fullStopChoices.firstOrNull()
-        if (literalField || written == null || mark == written || before(1) != written) { updateKeyboard(); return }
+        val length = if (written == null) 0 else PickedWord.swapped(before(written.length), written)
+        if (literalField || mark == written || length == 0) { updateKeyboard(); return }
         edit { connection ->
             connection.beginBatchEdit()
-            connection.deleteSurroundingText(1, 0)
+            connection.deleteSurroundingText(length, 0)
             connection.commitText(mark, 1)
             connection.endBatchEdit()
         }
@@ -2269,7 +2277,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Replaces the composing word and ends the composition, boundary included. */
     private fun commit(value: String, boundary: String, keepContext: Boolean) {
         if (!session.isComposing) return
-        if (value != session.roman && value != session.composingText && typedRoman.size < 400) typedRoman[value.trim(::isPunctuation)] = session.roman.trim(::isPunctuation)
+        if (value != session.roman && value != session.composingText && typedRoman.size < 400) typedRoman[value.trim { isPunctuation(it) || it == '\u00a0' }] = session.roman.trim(::isPunctuation)
         if (session.select(value)) session.commit(keepContext, keepContext) else session.cancel()
         endComposition()
         edit { it.commitText(value + boundary, 1) }
@@ -2665,7 +2673,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             (previous.isLetterOrDigit() || previous in ")\"'")) {
             val nepali = previous.code in 0x0900..0x097F
             edit { it.deleteSurroundingText(1, 0) }
-            insert(if (nepali) "। " else ". ")
+            insert((if (nepali) engine.purnabiram(context, session.language)?.mark ?: "।" else ".") + " ")
             session.reset()
             lastSpaceTap = 0
         } else {

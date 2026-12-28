@@ -30,7 +30,7 @@ static void rules() {
     CHECK(helper_allowed(L"D:\\build\\Release", L"D:\\build\\Release\\NepTypeVoice.exe") && !helper_allowed(L"D:\\build\\Release", L"D:\\build\\Debug\\NepTypeVoice.exe"));
     CHECK(!helper_allowed(L"", L"\\NepTypeVoice.exe"));
 
-    CHECK(voice_flags(true, true, false) == 3 && voice_flags(true, true, true) == 7 && voice_flags(false, false, true) == 4 && voice_flags(false, true, false) == 2);
+    CHECK(voice_flags(true, true, false) == 3 && voice_flags(true, true, true) == 7 && voice_flags(false, false, true) == 4 && voice_flags(false, true, false) == 2 && voice_flags(true, true, false, true) == 11);
     // A processor that lacks one of what the speech engine uses, or a Windows that does not save its registers.
     constexpr unsigned all = 1u << 12 | 1u << 29 | 1u << 27 | 1u << 28, avx2 = 1u << 5;
     CHECK(enough_processor(7, all, avx2, 7) && !enough_processor(6, all, avx2, 7) && !enough_processor(7, all, 0, 7) && !enough_processor(7, all, avx2, 2));

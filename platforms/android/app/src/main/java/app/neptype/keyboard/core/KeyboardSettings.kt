@@ -9,6 +9,8 @@ object KeyboardSettings {
     const val AUTO_CORRECT_ENGLISH = "neptype.keyboard.autoCorrectEnglish"
     const val SWIPE_TYPING = "neptype.keyboard.swipeTyping"
 
+    const val PURNABIRAM_SPACE = "neptype.keyboard.purnabiramSpace"
+
     fun autoCorrectEnglish(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(AUTO_CORRECT_ENGLISH, true)
 
@@ -22,6 +24,14 @@ object KeyboardSettings {
 
     fun setSwipeTyping(prefs: SharedPreferences, on: Boolean) {
         prefs.edit().putBoolean(SWIPE_TYPING, on).apply()
+    }
+
+    /** "Space before ।", off until the person turns it on. */
+    fun purnabiramSpace(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(PURNABIRAM_SPACE, false)
+
+    fun setPurnabiramSpace(prefs: SharedPreferences, on: Boolean) {
+        prefs.edit().putBoolean(PURNABIRAM_SPACE, on).apply()
     }
 
     /** The keyboard's preferences, readable before the first unlock. The app's Help shares [VOICE_TYPING]. */

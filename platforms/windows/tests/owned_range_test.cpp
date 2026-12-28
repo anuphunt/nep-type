@@ -136,5 +136,11 @@ int main() {
       assert(host.replace(1,u"।",u".") && stop.d.text==u"घर. म" && stop.d.caret==3);
       assert(!host.replace(1,u"।",u".") && !host.mutation_attempted() && host.usable() && stop.d.text==u"घर. म");
       assert(host.replace(1,u"",u"।") && stop.d.text==u"घर.। म" && stop.d.caret==4); }
+    // A purnabiram that brings its no-break space, swapped as one piece.
+    Context spaced; spaced.d.text=u"घर  म"; spaced.d.caret=3;
+    { OwnedRange host(&spaced);
+      assert(host.replace(1,u" ",u"\u00a0।") && spaced.d.text==u"घर\u00a0। म" && spaced.d.caret==4);
+      assert(host.replace(1,u"\u00a0।",u".") && spaced.d.text==u"घर. म" && spaced.d.caret==3);
+      assert(host.replace(1,u".",u"\u00a0।") && spaced.d.text==u"घर\u00a0। म" && spaced.d.caret==4); }
     std::cout << "PASS: owned range, caret, changed text, rejected composition and no retry\n";
 }

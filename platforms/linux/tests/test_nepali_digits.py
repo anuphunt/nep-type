@@ -34,6 +34,18 @@ class SettingsFileTests(unittest.TestCase):
         self.assertIs(settings.load_nepali_digits(self.path), False)
         self.assertEqual(json.loads(self.path.read_text()), {"other": 1, "nepaliDigits": False})
 
+    def test_space_before_purnabiram_is_off_until_turned_on(self):
+        self.assertIs(settings.load_purnabiram_space(self.path), False)
+        self.assertTrue(settings.save_nepali_digits(True, self.path))
+        self.assertIs(settings.load_purnabiram_space(self.path), False)
+        self.assertTrue(settings.save_purnabiram_space(True, self.path))
+        self.assertIs(settings.load_purnabiram_space(self.path), True)
+        self.assertEqual(json.loads(self.path.read_text()), {"nepaliDigits": True, "purnabiramSpace": True})
+        self.assertTrue(settings.save_purnabiram_space(False, self.path))
+        self.assertIs(settings.load_purnabiram_space(self.path), False)
+        self.path.write_text('{"purnabiramSpace": "yes"}')
+        self.assertIs(settings.load_purnabiram_space(self.path), False)
+
     def test_unreadable_or_odd_values_mean_not_chosen(self):
         self.path.parent.mkdir(parents=True)
         for text in ("not json", "[]", '{"nepaliDigits": "yes"}', '{"nepaliDigits": 1}'):
@@ -115,7 +127,7 @@ class EnginePropertyTests(unittest.TestCase):
     def test_default_follows_mode_and_cycling_saves_nothing(self):
         e = self.Engine(); e.do_enable()
         keys = [key for key, _ in e.events[-1][1]]
-        self.assertEqual(keys, ["neptype-language", self.key])
+        self.assertEqual(keys, ["neptype-language", self.key, "neptype-purnabiram-space"])
         self.assertEqual(e._digits_property().label, "Nepali digits (१२३)")
         self.assertEqual(e._digits_property().kind, 1)  # a toggle
         e._defaults_ready(dict(DEFAULTS))  # as the engine reports them
@@ -161,6 +173,28 @@ class EnginePropertyTests(unittest.TestCase):
         e.do_focus_in()
         self.assertIs(e.saved_digits, False)
         self.assertEqual(self.digits_state(e), 0)
+
+    def test_space_before_purnabiram_switch_works_in_every_mode_and_is_shared(self):
+        key = "neptype-purnabiram-space"
+        e = self.Engine(); worker = RecordingWorker(); e.policy = CompositionPolicy(worker, e)
+        self.assertEqual((e._purnabiram_property().label, e._purnabiram_property().state), ("Space before ।", 0))
+        for language in ("nepali", "english", "allNepali"):
+            e.language = language
+            self.assertTrue(e._purnabiram_property().sensitive)
+        e.do_property_activate(key, 1)
+        self.assertIn(("update", key, 1), e.events)
+        self.assertTrue(e.policy.purnabiram_space)
+        self.assertEqual(json.loads(self.config.read_text()), {"purnabiramSpace": True})
+        self.assertEqual(self.Engine()._purnabiram_property().state, 1)  # after a restart
+        from neptype_ibus import settings
+        settings.save_purnabiram_space(False)  # as the typing pad would
+        e.do_focus_in()
+        self.assertEqual(e._purnabiram_property().state, 0)
+        self.assertFalse(e._ensure_policy().purnabiram_space)
+        # The two marks are shown without the space.
+        e.lookup(["\u00a0।", "."], 0)
+        table = [event[1] for event in e.events if event[0] == "lookup"][-1]
+        self.assertEqual((table.candidates, table.labels), (["।", "."], ["Choice", "Choice"]))
 
     def test_switch_reaches_the_token_being_typed_without_committing(self):
         e = self.Engine(); worker = RecordingWorker(); e.language = "allNepali"

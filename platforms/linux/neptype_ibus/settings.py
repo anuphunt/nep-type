@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 
 NEPALI_DIGITS = "nepaliDigits"
+PURNABIRAM_SPACE = "purnabiramSpace"
 
 
 def config_path(environ=None):
@@ -35,9 +36,23 @@ def load_nepali_digits(path=None):
 
 def save_nepali_digits(on, path=None):
     """Save the choice, keeping any other settings. Returns False if it could not be written."""
+    return _save(NEPALI_DIGITS, on, path)
+
+
+def load_purnabiram_space(path=None):
+    """Whether "Space before ।" is on: off until the person turns it on."""
+    return _load(path or config_path()).get(PURNABIRAM_SPACE) is True
+
+
+def save_purnabiram_space(on, path=None):
+    """As save_nepali_digits, for "Space before ।"."""
+    return _save(PURNABIRAM_SPACE, on, path)
+
+
+def _save(key, on, path):
     path = Path(path or config_path())
     values = _load(path)
-    values[NEPALI_DIGITS] = bool(on)
+    values[key] = bool(on)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_name(path.name + ".tmp")

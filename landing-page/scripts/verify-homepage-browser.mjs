@@ -142,6 +142,15 @@ try {
       await revisit();await modeSelect.selectOption('all');assert.equal(await digits.isChecked(),false,'saved off holds in All Nepali after a reload');
       await type('3 baje');await waitOutput('3 बजे');
       await page.evaluate(key=>localStorage.removeItem(key),digitsKey);await revisit();
+      // "Space before ।": off at first, then one no-break space before each purnabiram, kept across visits.
+      const space=page.getByRole('switch',{name:'Space before ।'}),spaceKey='neptype-purnabiram-space-v1';
+      assert.ok(await space.isVisible());assert.equal(await space.isChecked(),false);
+      await type('ma ghar janchu.');await waitOutput('म घर जान्छु।');
+      await space.click();await waitOutput('म घर जान्छु\u00a0।');assert.equal(await input.inputValue(),'ma ghar janchu.');
+      await modeSelect.selectOption('all');await waitOutput('म घर जान्छु\u00a0।');
+      await revisit();assert.equal(await space.isChecked(),true,'saved on holds after a reload');
+      await type('ghar.');await waitOutput('घर\u00a0।');await space.click();await waitOutput('घर।');
+      await page.evaluate(key=>localStorage.removeItem(key),spaceKey);await revisit();
       await page.locator('#web-clear').click();await page.waitForFunction(()=>document.querySelector('#web-output').value==='');
       assert.equal(await input.inputValue(),'');assert.equal(await page.locator('#web-copy').isDisabled(),true);
       await page.locator('#web-example').click();await page.waitForFunction(()=>document.querySelector('#web-output').value.includes('भोलि'));

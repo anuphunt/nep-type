@@ -5,7 +5,9 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* ABI 4: ABI 3 and neptype_engine_voice_text. All strings are NUL-terminated UTF-8. Inputs must stay valid for
+/* ABI 5: ABI 4 (neptype_engine_voice_text) and the "Space before the purnabiram" setting:
+ * neptype_engine_set_purnabiram_space, the two functions ending in _for and
+ * NEPTYPE_VOICE_PURNABIRAM_SPACE. All strings are NUL-terminated UTF-8. Inputs must stay valid for
  * the duration of the call. Results own their strings until result_destroy.
  * A handle serializes calls; never destroy a handle/result during another call.
  * Dictionaries are embedded in the Rust library, or mapped from files given to
@@ -20,6 +22,10 @@ bool neptype_engine_set_preferences(void *engine, const char *json);
 /* on: 1 writes 0-9 as Nepali digits in later documents where they form a number
  * (3.5, 10:30, 2083/08/29), never inside words, emails or code; 0 keeps 0-9. */
 bool neptype_engine_set_nepali_digits(void *engine, int32_t on);
+/* on: 1 writes a no-break space (U+00A0) before each purnabiram a full stop becomes; 0, the
+ * default, writes none. Followed by neptype_engine_candidates, neptype_engine_document and
+ * the functions ending in _for. ABI 5. */
+bool neptype_engine_set_purnabiram_space(void *engine, int32_t on);
 void *neptype_engine_create(const char *dictionary_directory);
 void neptype_engine_destroy(void *engine);
 void *neptype_engine_candidates(void *engine, const char *roman, int32_t mode);
@@ -32,16 +38,23 @@ void *neptype_engine_touched_word(const char *before, const char *after, const c
 /* Candidates, best first, for roman typed into word, whose spelling was spelled. */
 void *neptype_engine_continued_candidates(const char *word, const char *spelled,
                                           const char *roman, int32_t mode);
+/* The same by the engine's own settings (ABI 5). */
+void *neptype_engine_continued_candidates_for(void *engine, const char *word, const char *spelled,
+                                              const char *roman, int32_t mode);
 /* What a full stop typed right after before is written as. output: the mark; candidates:
  * both marks, that one first; token_length: 1 when the mark replaces the space at the end
  * of before, else 0. NULL where it stays an ordinary full stop. */
 void *neptype_engine_full_stop(const char *before, int32_t mode);
+/* The same by the engine's own settings (ABI 5): the purnabiram may come with the no-break
+ * space before it, so a mark can be longer than one character. */
+void *neptype_engine_full_stop_for(void *engine, const char *before, int32_t mode);
 /* What a voice transcript is inserted as between before and after (ABI 4). raw: the text
  * neptype_voice_session_finish gave. flags, one for each setting of the person:
  * NEPTYPE_VOICE_LOANWORDS writes common English words that came out in Devanagari in English
  * in mode 0; NEPTYPE_VOICE_DIGITS writes spoken numbers as digits in modes 0 and 2;
- * NEPTYPE_VOICE_NEPALI_DIGITS writes digits as Nepali digits in mode 2. The first two are on
- * unless the person turned them off. Unknown bits are ignored.
+ * NEPTYPE_VOICE_NEPALI_DIGITS writes digits as Nepali digits in mode 2;
+ * NEPTYPE_VOICE_PURNABIRAM_SPACE writes a no-break space before the purnabiram in modes 0 and
+ * 2 (ABI 5). The first two are on unless the person turned them off. Unknown bits are ignored.
  * output: the exact text to insert, spaces included; candidate 0: the same with the
  * transcript's own words, only when a word was changed (0-9 as Nepali digits do
  * not count).
@@ -51,6 +64,7 @@ void *neptype_engine_full_stop(const char *before, int32_t mode);
 #define NEPTYPE_VOICE_LOANWORDS 1u
 #define NEPTYPE_VOICE_DIGITS 2u
 #define NEPTYPE_VOICE_NEPALI_DIGITS 4u
+#define NEPTYPE_VOICE_PURNABIRAM_SPACE 8u
 void *neptype_engine_voice_text(void *engine, const char *raw, const char *before,
                                 const char *after, int32_t mode, uint32_t flags);
 /* caret and token ranges use UTF-16, matching UIKit/Win32/Java string offsets.

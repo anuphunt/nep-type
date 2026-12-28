@@ -14,8 +14,11 @@ def valid_word(word, before, after):
     return (before.endswith(word["before"]) and after.startswith(word["after"]) and isinstance(word.get("editable"), bool) and
             0 < len(roman) <= 128 and roman.isascii() and roman.isalpha() and type(tail) is int and 0 <= tail <= len(roman))
 
-def valid_stop(stop):
-    return (isinstance(stop, dict) and stop.get("choices") in (["।", "."], [".", "।"]) and isinstance(stop.get("replacesSpace"), bool))
+def valid_stop(stop, purnabiram_space=False):
+    marks = [["।", "."], [".", "।"]]
+    # The purnabiram brings its no-break space only with "Space before ।" on.
+    if purnabiram_space: marks += [["\u00a0।", "."], [".", "\u00a0।"]]
+    return isinstance(stop, dict) and stop.get("choices") in marks and isinstance(stop.get("replacesSpace"), bool)
 
 class CandidateWorker:
     def __init__(self, executable, schedule, deliver, timeout=0.25, core_factory=CoreBridge,
@@ -32,19 +35,20 @@ class CandidateWorker:
         self.thread = threading.Thread(target=self._run, daemon=True, name="neptype-candidate-worker")
         self.thread.start()
 
-    def look(self, before, after, token):
+    def look(self, before, after, token, purnabiram_space=False):
         """Find the finished word around the caret, and what a full stop typed there becomes."""
         with self.condition:
             if not self.closed and self.deliver_word:
-                self.looking = (before, after, token)
+                self.looking = (before, after, token, purnabiram_space)
                 self.condition.notify()
 
-    def submit(self, text, generation, language="nepali", word=None, nepali_digits=False, before=""):
+    def submit(self, text, generation, language="nepali", word=None, nepali_digits=False, before="", purnabiram_space=False):
         """nepali_digits: True or False as saved, or None for the mode's default.
-        before: the host's text before the token, so a number after letters stays 0-9."""
+        before: the host's text before the token, so a number after letters stays 0-9.
+        purnabiram_space: whether "Space before ।" is on."""
         with self.condition:
             if not self.closed:
-                self.pending = (text, generation, language, word, nepali_digits, before) # newer text supersedes queued work
+                self.pending = (text, generation, language, word, nepali_digits, before, purnabiram_space) # newer text supersedes queued work
                 self.condition.notify()
 
     def request_defaults(self):
@@ -107,7 +111,8 @@ class CandidateWorker:
                     if job: self.pending = None
                     else: self.looking = None
                 if looking:
-                    before, after, token = looking
+                    before, after, token, purnabiram_space = looking
+                    spaced = {"purnabiramSpace": True} if purnabiram_space else {}
                     try:
                         if core is None:
                             if self.clock() < retry_at: continue
@@ -116,8 +121,8 @@ class CandidateWorker:
                         word = core.request("touched_word", before=before, after=after).get("result")
                         if word is not None and not valid_word(word, before, after):
                             raise BridgeError("invalid word response")
-                        stop = core.request("full_stop", before=before).get("result")
-                        if stop is not None and not valid_stop(stop):
+                        stop = core.request("full_stop", before=before, **spaced).get("result")
+                        if stop is not None and not valid_stop(stop, purnabiram_space):
                             raise BridgeError("invalid full stop response")
                     except Exception:
                         # Typing still works; a letter then starts a new word.
@@ -128,7 +133,8 @@ class CandidateWorker:
                         if self.closed: return
                     self.schedule(self.deliver_word, token, before, after, word, stop)
                     continue
-                text, generation, language, word, nepali_digits, before = job
+                text, generation, language, word, nepali_digits, before, purnabiram_space = job
+                spaced = {"purnabiramSpace": True} if purnabiram_space else {}
                 composing = text
                 try:
                     # Keep input responsive and avoid repeatedly spawning a
@@ -154,12 +160,12 @@ class CandidateWorker:
                     if nepali_digits is None:
                         defaults = self._learn_defaults(core)
                         nepali_digits = bool(defaults and defaults.get(language))
-                    if not nepali_digits: response = core.request("append", text=text)
-                    elif before: response = core.request("append", text=text, nepaliDigits=True, before=before)
-                    else: response = core.request("append", text=text, nepaliDigits=True)
+                    if not nepali_digits: response = core.request("append", text=text, **spaced)
+                    elif before: response = core.request("append", text=text, nepaliDigits=True, before=before, **spaced)
+                    else: response = core.request("append", text=text, nepaliDigits=True, **spaced)
                     state = response.get("state")
                     if word and isinstance(state, dict):
-                        state["candidates"] = core.request("continued", word=word[0], spelled=word[1], text=text).get("result")
+                        state["candidates"] = core.request("continued", word=word[0], spelled=word[1], text=text, **spaced).get("result")
                     if (not isinstance(state, dict) or state.get("roman") != text or
                             state.get("composing") is not True or state.get("language") != language):
                         # A delayed or duplicated reply can have the same session

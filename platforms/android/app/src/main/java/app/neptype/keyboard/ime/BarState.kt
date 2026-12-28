@@ -15,7 +15,10 @@ data class BarSuggestion(
     val selected: Boolean,
     val original: Boolean,
     val typed: Int? = null,
-)
+) {
+    /** [value] as shown: a purnabiram that brings its space is shown without it. */
+    val shown: String get() = value.trim()
+}
 
 /** Content that can occupy the middle of the bar (at most one state is active). */
 sealed interface BarContent {
