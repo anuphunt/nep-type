@@ -188,7 +188,7 @@ void PracticeWindow::update() {
     place(label, right, 88, column, 20, !success && !none && !off);
     place(sentence, right, 110, column, 44, !success && !none && !off);
     place(box, right + 14, success ? 102 : 182, column - 28, success ? 72 : 60, !listening && !none && !off);
-    place(use_title, right, 200, column, 20, success); place(use_text, right, 252, column, 20, success);
+    place(use_title, right, 200, column, 20, success); place(use_text, right, 252, column, 40, success);
     place(settings, right, 108, 190, 32, off);
     place(privacy, 46, height - 40, 300, 20); place(leave, width - 24 - 104, height - 46, 104, 32);
     for (int id = title; id < microphone; ++id) SendMessageW(control(id), WM_SETFONT, reinterpret_cast<WPARAM>(font_of(id)), FALSE);

@@ -125,7 +125,7 @@ int app(const fs::path& folder, const fs::path& shots) {
           click(PracticeWindow::microphone); take(L"getting-ready",practice->window()); CHECK(comes(Practice::listening)); CHECK(until([]{return indicator()!=nullptr;},2000)); picture(shots,(prefix+L"-listening").c_str(),practice->window(),true);
           CHECK(comes(Practice::success)); take(L"success",practice->window()); done(); }
         { Helper helper(""); openPractice(padWindow,false); front(); click(PracticeWindow::microphone); CHECK(comes(Practice::nothing_heard,14000)); take(L"nothing-heard",practice->window()); done(); }
-        fs::rename(folder/voice::kHelperProgram,folder/L"aside"); openPractice(padWindow,false); front(); click(PracticeWindow::microphone); CHECK(comes(Practice::unavailable)); take(L"unavailable",practice->window()); done();
+        openPractice(padWindow,false); front(); fs::rename(folder/voice::kHelperProgram,folder/L"aside"); click(PracticeWindow::microphone); CHECK(comes(Practice::unavailable)); take(L"unavailable",practice->window()); fs::rename(folder/L"aside",folder/voice::kHelperProgram); done();
         DestroyWindow(desk); return 0;
     }
     step("menus: what they hold, and nothing without the voice files");
