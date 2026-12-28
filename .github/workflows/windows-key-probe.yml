@@ -1,4 +1,4 @@
-# Temporary: does the keyboard stop taking keys while Windows' language settings are open? Removed once that is known.
+# Temporary: what is Windows' keyboard state when the keyboard takes no keys after the practice test? Removed once that is known.
 name: Windows key probe
 on:
   push:
@@ -17,10 +17,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
-        with:
-          ref: 22d5f0d1c353272ac9fc32d31c15af70c37d3ef0
-          path: main-tree
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -29,31 +25,46 @@ jobs:
           workspaces: engine
       - run: python scripts/engine-data.py check
       - run: cargo build --locked --release --manifest-path engine/Cargo.toml
-      - name: Build this branch, main, and a keyboard that keeps notes
+      - name: Build with a probe in the tests, and a keyboard that keeps notes
         run: |
-          mkdir -p build/rust-windows out
+          mkdir -p build/rust-windows
           cp engine/target/release/neptype_engine.dll build/rust-windows/NepTypeEngine.dll
           cp engine/data/neptype.pack build/rust-windows/neptype.pack
-          (cd main-tree && python scripts/engine-data.py check)
           cmake -S platforms/windows -B build/windows -DNEPTYPE_ENGINE_BINARY_DIR="$GITHUB_WORKSPACE/build/rust-windows"
-          cmake -S main-tree/platforms/windows -B build/main -DNEPTYPE_ENGINE_BINARY_DIR="$GITHUB_WORKSPACE/build/rust-windows"
           python - <<'P'
-          p = 'platforms/windows/tests/native_tsf_test.cpp'
+          import re
+          p = 'platforms/windows/tests/native_store.h'
           s = open(p, encoding='utf-8').read()
-          old = '        CHECK(store.text==before); // test callbacks are read-only\n'
-          assert s.count(old) == 1
-          s = s.replace(old, old + '''        if (!tested && vk>='A' && vk<='Z') {
-                      CLSID front{}; const auto asked=keys->GetForeground(&front); TF_INPUTPROCESSORPROFILE now{}; profile.manager->GetActiveProfile(GUID_TFCAT_TIP_KEYBOARD,&now);
-                      ComPtr<ITfDocumentMgr> focused; thread->GetFocus(focused.put()); BOOL inside=FALSE; thread->IsThreadFocus(&inside); wchar_t type[64]{}; GetClassNameW(GetForegroundWindow(),type,64);
-                      std::fprintf(stderr,"DEAF key %d: front asked=%08lx ours=%d; active profile type=%lu ours=%d flags=%lx; document ours=%d thread focus=%d; window in front %ls\\n",(int)vk,(unsigned long)asked,(int)(front==service_id),now.dwProfileType,(int)(now.clsid==service_id),now.dwFlags,(int)(focused.get()==document.get()),(int)inside,type);
-                  }
-          ''')
+          s += r"""
+          #include <cstdio>
+          static long probe_compartment(IUnknown* from, const GUID& which) {
+              ComPtr<ITfCompartmentMgr> all; ComPtr<ITfCompartment> one; VARIANT value; VariantInit(&value);
+              if (!from || FAILED(from->QueryInterface(IID_ITfCompartmentMgr, reinterpret_cast<void**>(all.put()))) || FAILED(all->GetCompartment(which, one.put()))) return -2;
+              const auto got = one->GetValue(&value); return got == S_OK && value.vt == VT_I4 ? value.lVal : -1;
+          }
+          static void probe_deaf(int vk, ITfKeystrokeMgr* keys, ITfThreadMgr* thread, ITfInputProcessorProfileMgr* profiles, ITfDocumentMgr* document, ITfContext* context, HWND window) {
+              constexpr GUID off{0x71a5b253,0x1951,0x466b,{0x9f,0xbc,0x9c,0x88,0x08,0xfa,0x84,0xf2}}, open{0x58273aad,0x01bb,0x4164,{0x95,0xc6,0x75,0x5b,0xa0,0xb5,0x16,0x2d}};
+              static int said = 0; if (said++ > 5) return;
+              CLSID front{}; const auto asked = keys->GetForeground(&front); TF_INPUTPROCESSORPROFILE now{}; const auto got = profiles->GetActiveProfile(GUID_TFCAT_TIP_KEYBOARD, &now);
+              ComPtr<ITfDocumentMgr> focused; thread->GetFocus(focused.put()); BOOL inside = FALSE; thread->IsThreadFocus(&inside);
+              wchar_t type[64]{}; GetClassNameW(GetForegroundWindow(), type, 64); BYTE state[256]{}; const BOOL have = GetKeyboardState(state); int down = 0; for (auto k : state) down += (k & 0x80) != 0;
+              std::printf("DEAF %llu key %d: front %08lx ours=%d; profile %08lx type=%lu ours=%d lang=%x flags=%lx hkl=%p; layout=%p; document ours=%d thread focus=%d; thread off=%ld open=%ld context off=%ld; in front %ls, own window focus=%d active=%d; state=%d down=%d\n",
+                  GetTickCount64(), vk, (unsigned long)asked, (int)(front == service_id), (unsigned long)got, now.dwProfileType, (int)(now.clsid == service_id), now.langid, now.dwFlags, (void*)now.hkl, (void*)GetKeyboardLayout(0),
+                  (int)(focused.get() == document), (int)inside, probe_compartment(thread, off), probe_compartment(thread, open), probe_compartment(context, off), type, (int)(GetFocus() == window), (int)(GetActiveWindow() == window), (int)have, down);
+              std::fflush(stdout);
+          }
+          """
           open(p, 'w', encoding='utf-8').write(s)
+          def put(p, old, new):
+              s = open(p, encoding='utf-8').read(); assert s.count(old) == 1, (s.count(old), old)
+              open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+          old = '        CHECK(store.text==before); // test callbacks are read-only\n'
+          put('platforms/windows/tests/native_tsf_test.cpp', old, old + "        if (!tested && vk>='A' && vk<='Z') probe_deaf((int)vk, keys.get(), thread.get(), profile.manager.get(), document.get(), context.get(), store.window);\n")
+          old = '        if (tested) CHECK(SUCCEEDED(keys->KeyDown(vk, flags, &eaten)));\n'
+          put('platforms/windows/tests/voice_tsf_test.cpp', old, "        if (!tested && vk >= 'A' && vk <= 'Z') probe_deaf((int)vk, keys.get(), thread.get(), profiles.get(), field->document.get(), field->context.get(), window);\n" + old)
           P
           cmake --build build/windows --config Release -- -m -v:m -nologo
-          cmake --build build/main --config Release --target NepTypeNativeTsfTests -- -m -v:m -nologo
-          cp -r build/windows/Release plain; mkdir main-build notes
-          cp build/main/Release/NepTypeNativeTsfTests.exe build/main/Release/NepTypeTsf.dll build/main/Release/NepTypeEngine.dll build/main/Release/neptype.pack main-build
+          cp -r build/windows/Release plain; mkdir notes
           python - <<'P'
           p = 'platforms/windows/tsf/live_service.cpp'
           s = open(p, encoding='utf-8').read()
@@ -81,14 +92,13 @@ jobs:
             build/windows/Release/**
             build/windows/**/CTestTestfile.cmake
             notes/**
-            main-build/**
           retention-days: 1
   run:
     needs: build
     strategy:
       fail-fast: false
       matrix:
-        what: [branch-language, main-language, branch-microphone, notes-language, voice-language, list-settings-closed]
+        what: [plain-1, plain-2, notes-1, notes-2, pause, closed-1, closed-2, one-list]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -100,38 +110,35 @@ jobs:
         with:
           name: windows-key-probe
           path: .
-      - name: Test
+      - name: The keyboard that keeps notes takes the place of the plain one
+        if: startsWith(matrix.what, 'notes')
+        run: cp notes/NepTypeTsf.dll build/windows/Release/NepTypeTsf.dll
+      - name: All tests in one list, as in CI
+        if: matrix.what == 'one-list'
+        run: ctest --test-dir build/windows -C Release --output-on-failure > list.txt 2>&1 || code=1; sed -n '/Start 21/,$p' list.txt | grep -v NOTE | sed -n '1,170p'; exit ${code:-0}
+      - name: The tests before the keyboard tests
+        if: matrix.what != 'one-list'
+        run: ctest --test-dir build/windows -C Release -E 'VoiceTsf|RealEngine|NativeTsf' | tail -6
+      - name: Only a pause
+        if: matrix.what == 'pause'
+        run: sleep 4
+      - name: Settings closed
+        if: startsWith(matrix.what, 'closed')
+        shell: pwsh
+        run: Stop-Process -Name SystemSettings -Force; Start-Sleep 1
+      - name: The keyboard tests
+        if: matrix.what != 'one-list'
+        run: ctest --test-dir build/windows -C Release --output-on-failure -R 'VoiceTsf|NativeTsf' > keys.txt 2>&1 || code=1; grep -v NOTE keys.txt | sed -n '1,120p'; echo ==== notes; grep -E 'NOTE|DEAF|FAIL|^- ' keys.txt | tail -200; exit ${code:-0}
+      - name: Picture of the screen
+        if: always()
         shell: pwsh
         run: |
-          $what = '${{ matrix.what }}'; $here = $pwd.Path; $bad = 0
-          $exe = "$here/build/windows/Release/NepTypeNativeTsfTests.exe"; $dll = "$here/build/windows/Release/NepTypeTsf.dll"
-          if ($what -like 'main-*') { $exe = "$here/main-build/NepTypeNativeTsfTests.exe"; $dll = "$here/main-build/NepTypeTsf.dll" }
-          if ($what -like 'notes-*') { $dll = "$here/notes/NepTypeTsf.dll" }
-          function Rounds($name, $count) {
-            $fails = 0; $shown = 0
-            foreach ($i in 1..$count) {
-              $out = & $exe $dll 2>&1 | ForEach-Object { "$_" }
-              if ($LASTEXITCODE) { $fails++; if ($shown++ -lt 3) { $out | Select-Object -First 25 | ForEach-Object { "   $_" } } }
-              Start-Sleep -Milliseconds 300
-            }
-            "RESULT $what, ${name}: $fails of $count failed"
-          }
-          if ($what -eq 'list-settings-closed') {
-            ctest --test-dir build/windows -C Release -E 'VoiceTsf|RealEngine|NativeTsf' | Select-Object -Last 12
-            "Settings open: $([bool](Get-Process SystemSettings -ErrorAction SilentlyContinue))"
-            Stop-Process -Name SystemSettings -Force -ErrorAction SilentlyContinue; Start-Sleep 3
-            ctest --test-dir build/windows -C Release --output-on-failure -R 'VoiceTsf|NativeTsf' | Select-Object -Last 40
-            "RESULT ${what}: exit $LASTEXITCODE"; exit 0
-          }
-          if ($what -eq 'voice-language') {
-            Start-Process 'ms-settings:regionlanguage'; Start-Sleep 8
-            ctest --test-dir build/windows -C Release --output-on-failure -R 'VoiceTsf' | Select-Object -Last 60
-            "RESULT ${what}: exit $LASTEXITCODE"; exit 0
-          }
-          Rounds 'before Settings' 10
-          Start-Process $(if ($what -like '*microphone') { 'ms-settings:privacy-microphone' } else { 'ms-settings:regionlanguage' })
-          Rounds 'as Settings opens' 15
-          Start-Sleep 10; Rounds 'Settings open for a while' 20
-          "Settings open: $([bool](Get-Process SystemSettings -ErrorAction SilentlyContinue))"
-          Stop-Process -Name SystemSettings -Force -ErrorAction SilentlyContinue; Start-Sleep 3
-          Rounds 'Settings closed' 15; exit 0
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $p = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $p.Save("$pwd/screen.png")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen-${{ matrix.what }}
+          path: screen.png
+          retention-days: 1
