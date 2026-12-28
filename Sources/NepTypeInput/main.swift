@@ -873,7 +873,8 @@ class NepTypeInputController: IMKInputController {
     /// The letters typed are a choice only when they are the first one, an English word such as
     /// office. Otherwise they only lead the row, and Esc keeps them.
     private func visibleCandidateList(_ candidates: [String], original: String, all: Bool = false) -> [String] {
-        let list = candidates.enumerated().filter { $0.offset == 0 || $0.element != original }.map(\.element)
+        // The letters typed are already in the text. A full stop on its own is a choice next to ।.
+        let list = candidates.enumerated().filter { $0.offset == 0 || $0.element != original || original == "." }.map(\.element)
         return all ? list : Array(list.prefix(8))
     }
 
@@ -1109,6 +1110,8 @@ class NepTypeInputController: IMKInputController {
             (result("घर ", 3, ".", ignoring: true), "घर .|"), (result("घर", 2, ".>", ignoring: true), "घर।"), (result("घर", 2, ".>", staleMarked: true), "घर."),
             (result("घर", 2, "ma ", staleMarked: true), "घरमा "), (result("घर", 2, "ma ", lengthExcludesMarked: true), "घरमा "),
             (result("", 0, "`ghar ."), "`ghar .|"), (result("ok ", 3, "."), "ok .|"), (result("३", 1, "."), "३.|"),
+            // On its own: । first, Tab picks the . and more typing keeps it.
+            (result("", 0, ". "), "। "), (result("", 0, ".> "), ". "), (result("", 0, ".! "), ". "), (result("", 0, "... "), "... "), (result("", 0, ".5 "), ".5 "),
             // Web editors write the space after a word as a no-break space.
             (result("घर\u{a0}", 3, "."), "घर।"), (result("घर\u{a0}", 3, "... "), "घर\u{a0}... "),
             (result("", 0, "ma office ."), "म office।"), (result("", 0, "ma office .>"), "म office."), (result("ma office ", 10, "."), "ma office .|"),

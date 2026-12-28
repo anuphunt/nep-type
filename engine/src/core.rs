@@ -3845,6 +3845,11 @@ impl Session {
                 return vec![format!("{short}."), self.roman.clone()];
             }
         }
+        // A full stop typed on its own is the purnabiram, with the full stop next. Anything typed
+        // after it (.., .5, .com) makes it part of a longer token, which stays as typed.
+        if self.roman == "." && self.mode != 1 && !self.code_before_token {
+            return vec!["।".into(), ".".into()];
+        }
         let (shown, (prefix, word, suffix)) = match (self.joined_parts(), self.parts()) {
             (Some((shown, parts)), _) => (shown, parts),
             (None, Some(parts)) => (String::new(), parts),
