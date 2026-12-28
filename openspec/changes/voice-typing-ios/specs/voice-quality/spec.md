@@ -40,7 +40,9 @@ SHALL need instead: the maintainer's go-ahead after testing that build; with the
 model and engine of that release and the default flags, scores no worse than the
 baseline allows and no text from any silence or noise fixture; and the Beta label. The
 volunteers' recordings stay on the maintainer's Mac and SHALL NOT be put on a phone, so the
-scores SHALL be measured there, from the commit that is released.
+scores SHALL be measured there, from the commit that is released. The silence and noise fixtures
+SHALL also run through the arm64 iOS library of that commit, which MAY be on a simulator, and a
+run on the Mac alone SHALL NOT count as that.
 
 Private test builds for invited testers are not a public release.
 
@@ -106,10 +108,15 @@ Private test builds for invited testers are not a public release.
 
 #### Scenario: iPhone release below the goal
 
-- **WHEN** the mark is not met, the voice accuracy check passes on the Mac from the commit that is released, and the maintainer has tested the iPhone build and given the go-ahead for it
+- **WHEN** the mark is not met, the voice accuracy check passes on the Mac from the commit that is released, the fixtures give no text through the arm64 iOS library, and the maintainer has tested the iPhone build and given the go-ahead for it
 - **THEN** that build may be released to the public as Beta, and the mark is still reported as not met
+
+#### Scenario: iPhone build or engine changed
+
+- **WHEN** an iPhone release is built again after the maintainer tested it, or its voice library, model or engine changed after the last voice accuracy check on the Mac and the last fixture run through the iOS library
+- **THEN** the new build needs its own test and go-ahead, and the check and the fixture run are done again if one of those three changed, before it is public
 
 #### Scenario: iPhone scores are worse than the baseline
 
-- **WHEN** the voice accuracy check fails against the baseline for the code of an iPhone release, or a silence or noise fixture gives text
+- **WHEN** the voice accuracy check fails against the baseline for the code of an iPhone release, or a silence or noise fixture gives text on the Mac or through the iOS library
 - **THEN** voice typing is not released to the public on the iPhone

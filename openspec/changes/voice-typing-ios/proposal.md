@@ -18,13 +18,13 @@ People who use the NepType keyboard on iPhone and iPad can only type. The mainta
 - The app declares the `audio` background mode and a microphone usage description, and shows a Live Activity while a session is on.
 - A one-time hint in English mode that says where Apple's own dictation is.
 - iOS's own microphone below the keyboard is turned off while NepType's microphone key is shown.
-- Two keyboard settings, on by default: "English words in English" and "Numbers as digits", passed to the engine as flags, together with the keyboard's existing Nepali digits choice.
+- Two keyboard settings, on by default: "English words in English" and "Numbers as digits", passed to the engine as flags, together with the keyboard's existing Nepali digits and "Space before ।" choices.
 - One content-free `voice_dictation` analytics event per dictation, sent by the app under its existing analytics switch.
 - Privacy policy text, `PrivacyInfo.xcprivacy` and the App Store privacy answers are updated to say what voice typing does with sound. The shared voice typing and analytics text comes with the Mac and Android changes, merged before this one; this change adds the iOS statements and rewords what iOS makes untrue.
 - **Public releases have voice typing in them, on by default,** and it ships on all platforms together. 70% of the English words right is a goal on the iPhone, as on the Mac; that part is a reading of the maintainer's answer, see decision 21 in `design.md`.
 - **A test on a real iPhone comes before a public release.** It was planned as a gate before any product code. The maintainer decided on 2026-12-28 to build now and test all platforms together, so it is postponed, not passed.
 
-Not in this change: anything `voice-typing-core` owns (the model, the voice library and its C ABI, silence gating, post-processing of recognised text, the insertion and privacy rules shared by all platforms), voice typing inside the app's own typing pad, the word rules behind the two settings (`voice-text-normalization`), punctuation commands, other languages, the system's dictation, and the Mac, Android, Windows and Linux keyboards.
+Not in this change: anything `voice-typing-core` owns (the model, the voice library and its C ABI, apart from a build option that makes the stub, silence gating, post-processing of recognised text, the insertion and privacy rules shared by all platforms), voice typing inside the app's own typing pad, the word rules behind the two settings (`voice-text-normalization`), punctuation commands, other languages, the system's dictation, and the Mac, Android, Windows and Linux keyboards.
 
 ## Capabilities
 
@@ -35,7 +35,8 @@ Not in this change: anything `voice-typing-core` owns (the model, the voice libr
 ### Modified Capabilities
 
 - `ios-keyboard-setup`: a trip to Settings from the voice page is remembered, and after a restart the guide opens on the page the person needs next instead of the first page on how to use the keyboard. Such a trip counts no "keyboard seen" event.
-- `voice-quality`: the 70% mark is a goal on the iPhone, with the conditions a public Mac release has in its place.
+- `voice-quality`: the 70% mark is a goal on the iPhone, with the conditions a public Mac release has in its place. The silence and noise fixtures also run through the iOS library.
+- `voice-runtime`: a build option makes the voice library a stub for a target that has a runtime, for builds without voice typing.
 
 `iphone-haptics-setup` is unchanged: the haptic feedback page stays last, and its rule that Full Access is not asked for twice covers the trip from the voice page.
 
@@ -43,6 +44,7 @@ Not in this change: anything `voice-typing-core` owns (the model, the voice libr
 
 - Depends on `voice-typing-core` and its "Platform contract". `design.md` lists where iOS departs from that contract and what the maintainer decided. The contract's runtime-library call and its typing-pad composer actions do not apply to iOS.
 - `Sources/NepaliCore`: nothing new; the Swift binding for the engine's voice text call (`VoiceText.swift`) came with the Mac version.
+- `voice/build.rs` and `scripts/build-apple-voice.sh`: the option for the stub. CI's `apple` job fetches the model and also builds once without voice typing.
 - `Sources/VoiceDictation`: the Mac's library, audio and word-setting files are compiled for iOS too; a few declarations move between files there, with no change to the Mac. `design.md` says what is shared and what is not.
 - `platforms/ios/NepTypeKeyboard/`: `KeyboardViewController.swift` (key, states, insertion), a new link file compiled into both targets like `UpdateNotice.swift`, `PrivacyInfo.xcprivacy`.
 - `platforms/ios/NepTypeMobile/`: a new page in `KeyboardSetup.swift` with its practice recorder, a new card in "Settings and help", a new voice session (audio capture, the voice library, session lifetime), new screens, `AppDelegate.swift` (opening from the keyboard), `Info.plist` (`NSMicrophoneUsageDescription`, `UIBackgroundModes` `audio`, a URL scheme, Live Activity support), `PrivacyInfo.xcprivacy`, and a small Live Activity widget extension target.
