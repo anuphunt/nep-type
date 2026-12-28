@@ -58,7 +58,27 @@ struct Context final : ITfContext {
     HRESULT GetSelection(TfEditCookie,ULONG,ULONG,TF_SELECTION* out,ULONG* n) override { *n=1; out->range=new Range(&d,d.caret,d.caret+(d.selected?1:0)); return S_OK; }
     HRESULT SetSelection(TfEditCookie,ULONG,const TF_SELECTION* s) override { if(fail_selection) return E_FAIL; d.caret=dynamic_cast<Range*>(s->range)->start; return S_OK; }
 };
+static void check_dictation_reads() {
+    std::u16string before, after; std::size_t selected = 9;
+    Context c; c.d.text=u"prefix suffix"; c.d.caret=7;
+    { OwnedRange host(&c);
+      assert(host.beside(1,before,after,selected)); assert(before==u"prefix " && after==u"suffix" && selected==0);
+      assert(host.follows(1,u"prefix ")); assert(host.follows(1,u"fix ")); assert(!host.follows(1,u"prefix")); assert(!host.follows(1,u"")); }
+    // What is selected is replaced, so it belongs to neither side.
+    Context chosen; chosen.d.text=u"abc"; chosen.d.caret=1; chosen.d.selected=true;
+    { OwnedRange host(&chosen); assert(host.beside(1,before,after,selected)); assert(before==u"a" && after==u"c" && selected==1);
+      assert(!host.follows(1,u"a")); }
+    // A dictated phrase is longer than a typed word.
+    Context longer; longer.d.text=std::u16string(3000,u'x')+u"y"; longer.d.caret=3001;
+    { OwnedRange host(&longer); assert(host.follows(1,longer.d.text)); assert(!host.follows(1,std::u16string(3001,u'x')));
+      assert(!host.follows(1,std::u16string(OwnedRange::kLongest+1,u'x')));
+      assert(host.beside(1,before,after,selected)); assert(before.size()==128 && after.empty()); }
+    Context broken; broken.fail_selection=false; broken.d.text=u"ma"; broken.d.caret=2;
+    { OwnedRange host(&broken); assert(host.apply(1,{Kind::Mark,1,u"x",false}));
+      assert(!host.beside(1,before,after,selected)); assert(!host.follows(1,u"max")); assert(host.finish(1)); }
+}
 int main() {
+    check_dictation_reads();
     Context c; c.d.text=u"prefix suffix"; c.d.caret=7;
     { OwnedRange host(&c); Context different; assert(host.owns_context(&c)); assert(!host.owns_context(&different));
       assert(host.apply(1,{Kind::Mark,1,u"ma",false}));
