@@ -43,7 +43,7 @@ struct Answers {
 struct Helper {
     PROCESS_INFORMATION process{};
     explicit Helper(const std::string& phrases, const std::wstring& more={}) {
-        const auto file=self().parent_path()/L"practice-phrases.txt"; { std::ofstream out(file,std::ios::binary); out<<phrases; }
+        const auto file=self().parent_path()/L"practice-phrases.txt"; neptype::test::write_file(file,phrases);
         auto command=inQuotes(testVoiceFolder/voice::kHelperProgram)+L" --phrases "+inQuotes(file)+L" --pad "+inQuotes(self())+more;
         STARTUPINFOW startup{}; startup.cb=sizeof(startup);
         CHECK(CreateProcessW(nullptr,command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&process));

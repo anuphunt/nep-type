@@ -37,7 +37,7 @@ bool until(const std::function<bool()>& done, DWORD limit) {
     for (const auto end = GetTickCount64() + limit;; Sleep(10)) { pump(); if (done()) return true; if (GetTickCount64() >= end) return false; }
 }
 void rest(DWORD time) { until([] { return false; }, time); }
-void write_file(const fs::path& path, const std::string& text) { std::ofstream(path, std::ios::binary) << text; }
+using neptype::test::write_file;
 
 // The helper as this app's text service finds it: started already, or started by the service.
 struct Helper {
