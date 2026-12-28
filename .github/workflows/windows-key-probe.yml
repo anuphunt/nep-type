@@ -1,0 +1,78 @@
+# Temporary: why the keyboard takes no keys in the plain Windows job. Removed once that is known.
+name: Windows key probe
+on:
+  push:
+    branches: [claude/voice-typing-windows-6e6e84]
+    paths: ['.github/workflows/windows-key-probe.yml']
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  keys:
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [older-test-first, same-order-as-ci]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - run: python scripts/engine-data.py check
+      - run: cargo build --locked --release --manifest-path engine/Cargo.toml
+      - name: Trace lines, only in this checkout
+        run: |
+          python - <<'P'
+          p = 'platforms/windows/tsf/live_service.cpp'
+          s = open(p, encoding='utf-8').read()
+          def put(old, new):
+              global s
+              assert s.count(old) == 1, (s.count(old), old)
+              s = s.replace(old, new)
+          put('            voice_possible_ = engine_->has_voice_text() && voice::voice_possible(folder_);\n            return S_OK;\n        } catch (...) {',
+              '            voice_possible_ = engine_->has_voice_text() && voice::voice_possible(folder_);\n            std::fprintf(stderr,"TRACE activated: mode=%d english=%d voice=%d\\n",(int)mode_,(int)app_english,(int)voice_possible_); std::fflush(stderr);\n            return S_OK;\n        } catch (const std::exception& e) { std::fprintf(stderr,"TRACE activation threw: %s\\n",e.what()); std::fflush(stderr); learned_.reset(); engine_.reset(); return E_FAIL;\n        } catch (...) {')
+          put('    HRESULT STDMETHODCALLTYPE Deactivate() override {\n', '    HRESULT STDMETHODCALLTYPE Deactivate() override {\n        std::fprintf(stderr,"TRACE deactivate\\n"); std::fflush(stderr);\n')
+          put('        if (!active_ || !context || modifier_key(key)) return S_OK;\n        const auto value = translate(key, flags);\n        const auto found',
+              '        std::fprintf(stderr,"TRACE test key: active=%d context=%d modifier=%d\\n",(int)active_,(int)(context!=nullptr),(int)modifier_key(key)); std::fflush(stderr);\n        if (!active_ || !context || modifier_key(key)) return S_OK;\n        const auto value = translate(key, flags);\n        std::fprintf(stderr,"TRACE key: text=%d ctrl=%d shift=%d alt=%d win=%d mode=%d layout=%p\\n",(int)(value.text!=0),(int)value.control,(int)value.shift,(int)value.alt,(int)value.windows,(int)mode_,(void*)GetKeyboardLayout(0)); std::fflush(stderr);\n        const auto found')
+          s = '#include <cstdio>\n#include <exception>\n' + s
+          open(p, 'w', encoding='utf-8').write(s)
+          P
+      - name: Build
+        run: |
+          mkdir -p build/rust-windows
+          cp engine/target/release/neptype_engine.dll build/rust-windows/NepTypeEngine.dll
+          cp engine/data/neptype.pack build/rust-windows/neptype.pack
+          cmake -S platforms/windows -B build/windows -DNEPTYPE_ENGINE_BINARY_DIR="$GITHUB_WORKSPACE/build/rust-windows" -DNEPTYPE_TSF_DIAGNOSTICS=ON
+          cmake --build build/windows --config Release -- -m -v:m -nologo
+      - name: Older keyboard test, three times, before anything else
+        if: matrix.order == 'older-test-first'
+        run: |
+          code=0
+          for i in 1 2 3; do echo "== $i"; ./build/windows/Release/NepTypeNativeTsfTests.exe "$PWD/build/windows/Release/NepTypeTsf.dll" 2>&1 | head -60; [ "${PIPESTATUS[0]}" = 0 ] || code=1; done
+          exit $code
+      - name: Voice typing test, then the older one
+        if: always() && matrix.order == 'older-test-first'
+        run: |
+          code=0
+          ./build/windows/Release/NepTypeVoiceTsfTests.exe build/windows/Release/NepTypeTsf.dll build/windows/Release/voice-helper/NepTypeVoice.exe > voice.txt 2>&1 || code=1
+          head -80 voice.txt; echo ...; grep -v TRACE voice.txt | tail -40
+          ./build/windows/Release/NepTypeNativeTsfTests.exe "$PWD/build/windows/Release/NepTypeTsf.dll" 2>&1 | head -60; [ "${PIPESTATUS[0]}" = 0 ] || code=1
+          exit $code
+      - name: The older test after each group of tests that opens windows
+        if: matrix.order == 'same-order-as-ci'
+        run: |
+          code=0
+          for t in PadShortcut VoicePipe Practice VoiceTsf; do
+            echo "== $t"; ctest --test-dir build/windows -C Release -R "$t" --output-on-failure > one.txt 2>&1 || code=1; grep -v TRACE one.txt | tail -8
+            echo "-- older test"; ./build/windows/Release/NepTypeNativeTsfTests.exe "$PWD/build/windows/Release/NepTypeTsf.dll" 2>&1 | head -40; [ "${PIPESTATUS[0]}" = 0 ] || { echo "older test failed after $t"; code=1; }
+          done
+          exit $code
