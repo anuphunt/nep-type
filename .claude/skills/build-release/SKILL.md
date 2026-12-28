@@ -189,7 +189,7 @@ Guide: [platforms/android/README.md](../../../platforms/android/README.md), "Bui
 set, then in `platforms/android`:
 
 ```sh
-gradle testDebugUnitTest bundleRelease assembleDebug
+gradle testDebugUnitTest bundleRelease assembleDebug bundletoolJars
 ```
 
 - **Release file:** `app/build/outputs/bundle/release/app-release.aab`. It is signed only if
@@ -197,16 +197,13 @@ gradle testDebugUnitTest bundleRelease assembleDebug
   maintainer puts it there, you never open or copy it.
 - **For testing on a phone:** `app/build/outputs/apk/debug/app-debug.apk`. It is not a release file.
 
-Voice typing must not be in the release bundle:
+The release has voice typing (Beta) unless it is built with `NEPTYPE_VOICE=0`. From the
+repository root, check what is in it and the download size (add `--without` for a release
+without voice typing):
 
 ```sh
-aab=platforms/android/app/build/outputs/bundle/release/app-release.aab
-unzip -tq "$aab" && ! unzip -l "$aab" | grep -iE 'voice.?model|neptype_voice|cactus' &&
-  ! unzip -p "$aab" base/manifest/AndroidManifest.xml | grep -a RECORD_AUDIO && echo 'No voice typing in the bundle'
+python3 scripts/check-android-voice.py
 ```
-
-If the README of this commit names a package check for voice typing, run that too, for a
-release without it.
 
 ### iPhone
 
@@ -247,8 +244,18 @@ Run the tests again when the computer is idle; if they pass then, report both re
 
 ### Voice typing outside the Mac
 
-`openspec/specs/voice-quality/spec.md`, "Release pass mark", keeps it out of public builds
-until, on that platform and with that release's own code, at least 70% of English words are
+The rules are in `openspec/specs/voice-quality/spec.md`, "Release pass mark".
+
+**Android:** 70% is a goal, and no test on a real phone is needed. Before a public release with
+voice typing:
+- the voice check above passes on the Mac from this commit;
+- the Nepali set and the silence and noise clips pass with the arm64 Android library of this
+  commit, on an emulator or a phone;
+- the maintainer tested the exact signed bundle and gave the go-ahead;
+- the privacy policy names voice typing on Android (`androidVoicePublished`), the speech
+  runtime's redistribution terms are settled, and the Play Console texts are entered.
+
+**Other platforms:** the rule keeps it out of public builds until, on that platform and with that release's own code, at least 70% of English words are
 right in the read set and in the held-out set, each on its own. Leave it out by default. If
 the maintainer asks to put it in, run the voice check on that platform first and go on only if
 it prints `Release mark: MET`. A private test build for invited testers is not a public
@@ -280,7 +287,8 @@ For each platform with a version newer than the public one, write
 `landing-page/<platform>-release.json`, and the last notes are `gh release view <tag>`. For
 Android and iPhone use the commit that set the last public version number. Name only what people will notice, call voice typing "Beta" (`बिटा` in Nepali), and copy the test
 limits from the summary. For the first Mac release with voice typing the notes also say that
-speed was measured on Apple silicon only and that voice typing is off on Intel Macs.
+speed was measured on Apple silicon only and that voice typing is off on Intel Macs. For Android they say that
+speed and memory were not measured on a real phone, until one was.
 
 ## 6. Stop
 

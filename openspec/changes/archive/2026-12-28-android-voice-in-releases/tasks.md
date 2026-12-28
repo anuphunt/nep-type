@@ -24,4 +24,4 @@
 - [ ] 3.3 From the release's commit: `scripts/verify-voice-accuracy.sh` passes on the Mac with the recordings, and the Nepali set and the fixtures pass with the fixture runner built for `aarch64-linux-android`, on an arm64 emulator or phone. The first alone is not enough. The maintainer tests that exact build and gives the go-ahead.
 - [ ] 3.4 The release notes call voice typing Beta and say that it was not measured on a real phone, if none was.
 - [ ] 3.5 Play Console: the data safety form and the English and Nepali listing say what "Play Console declarations" requires.
-- [ ] 3.6 With the maintainer's approval by file name: `platforms/android/README.md` and `.claude/skills/build-release/SKILL.md`.
+- [x] 3.6 With the maintainer's approval by file name: `platforms/android/README.md` and `.claude/skills/build-release/SKILL.md`.

@@ -71,6 +71,12 @@ Play builds come from the app bundle:
 gradle bundleRelease
 ```
 
+A build has voice typing (Beta) unless you set `NEPTYPE_VOICE=0`; then it has no
+model, voice library or microphone permission. After a release build,
+`gradle bundletoolJars` and `python3 scripts/check-android-voice.py` (from the
+repository root, `--without` for a release without voice typing) check what is
+packaged and the download size.
+
 To sign it with the Play upload key, copy `keystore.local.properties.example`
 to `keystore.local.properties` (ignored by Git) and point it at the keystore,
 which stays outside the repository. Without that file the bundle is unsigned.
