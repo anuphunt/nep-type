@@ -1,6 +1,7 @@
 //! Reads vendor/manifest.json: compiles in the model's identity and picks how this target
 //! gets the speech runtime. "static" links the pinned archive, "shared" opens the pinned
 //! library when the model is loaded, and a target the manifest does not name is a stub.
+//! NEPTYPE_VOICE_STUB=1 makes the stub for any target, for a build without voice typing.
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{env, fs, path::PathBuf};
@@ -12,6 +13,7 @@ fn text(value: &Value) -> &str {
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(runtime, values(\"static\", \"shared\", \"stub\"))");
     println!("cargo:rerun-if-changed=vendor/manifest.json");
+    println!("cargo:rerun-if-env-changed=NEPTYPE_VOICE_STUB");
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let manifest: Value =
         serde_json::from_str(&fs::read_to_string(root.join("vendor/manifest.json")).expect("voice/vendor/manifest.json"))
@@ -29,7 +31,8 @@ fn main() {
     println!("cargo:rustc-env=VOICE_TARGET={target}");
     let entry = &manifest["runtime"]["targets"][&target];
     let mut library_hash = "";
-    let kind = match entry["link"].as_str() {
+    let stub = env::var("NEPTYPE_VOICE_STUB").is_ok_and(|value| value == "1");
+    let kind = match entry["link"].as_str().filter(|_| !stub) {
         Some("static") => {
             let folder = root.join("../build/voice-runtime").join(&target);
             let archive = folder.join("libcactus.a");

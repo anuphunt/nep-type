@@ -9,12 +9,15 @@ protocol NepTypeDocumentEditing: AnyObject {
     var hasSelection: Bool { get }
     /// The host's marked text, or nil when the host proxy cannot report it.
     var markedText: String? { get }
+    /// What is selected, so that Undo can put it back.
+    var selectedText: String? { get }
     func setMarkedText(_ text: String, selectedRange: NSRange)
     func unmarkText()
     func insertText(_ text: String)
     func deleteBackward()
     func adjustTextPosition(byCharacterOffset offset: Int)
 }
+extension NepTypeDocumentEditing { var selectedText: String? { nil } }
 
 /// What the paste chip asks of the clipboard. `changeCount` and `hasStrings` are read without
 /// iOS asking the user; `string` makes iOS ask, so it is read only when the chip is tapped.
@@ -39,7 +42,8 @@ private final class ProxyEditor: NepTypeDocumentEditing {
     }
     var contextBefore: String? { owner?.textDocumentProxy.documentContextBeforeInput }
     var contextAfter: String? { owner?.textDocumentProxy.documentContextAfterInput }
-    var hasSelection: Bool { owner?.textDocumentProxy.selectedText?.isEmpty == false }
+    var hasSelection: Bool { selectedText?.isEmpty == false }
+    var selectedText: String? { owner?.textDocumentProxy.selectedText }
     /// UIKit's proxy exposes no marked-text query. Track the span we set and confirm the
     /// surrounding context has not changed since; nil means it is unconfirmed or lost.
     var markedText: String? {
@@ -146,6 +150,14 @@ final class KeyboardViewController: UIInputViewController {
         lastSpaceTap = 0
         updateKeyboard()
     }
+    /// Set before the view loads: voice typing with a stand-in for the app.
+    var testVoice: VoiceKeyboard?
+    /// The field as voice typing sees it, for hosts without a real proxy.
+    var testVoiceAllowed: Bool?
+    var testVoiceTraits: String?
+    /// Whether this iPhone has a home button, which decides where the microphone key goes.
+    var testHomeButton: Bool?
+    var testOpenApp: ((URL, @escaping (Bool) -> Void) -> Void)?
     /// Setting either starts the paste offer afresh, as on a new install.
     var testClipboard: NepTypeClipboard? { didSet { pasteOffer = nil } }
     var testPasteDefaults: UserDefaults? { didSet { pasteOffer = nil } }
@@ -781,6 +793,11 @@ final class KeyboardViewController: UIInputViewController {
     private var pages: [Page: [[NativeKeyButton]]] = [:]
     private var bottomRow: [NativeKeyButton] = []
     private var bottomRowHasGlobe: Bool?
+    private var bottomRowHasVoice = false
+    private(set) lazy var voice = testVoice ?? VoiceKeyboard(app: VoiceAppPort())
+    private(set) var voicePanel: VoicePanel?
+    private let voiceBar = VoiceBar()
+    private var voiceKey: NativeKeyButton?
     private lazy var directStopButton = key("।", label: "।", kind: .character, action: #selector(typeDirectStop(_:)))
     private var shownPage: Page?
     private var shownUppercase: Bool?
@@ -805,6 +822,13 @@ final class KeyboardViewController: UIInputViewController {
         preferredHeight.priority = .init(999)
         buildBar()
         buildGrid()
+        voice.host = self
+        voice.hintWaits = { [weak self] in self?.pasteReady ?? false }
+        for (name, left) in [(NSNotification.Name.NSExtensionHostWillResignActive, true), (.NSExtensionHostDidEnterBackground, true), (.NSExtensionHostDidBecomeActive, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { left ? self?.voice.hostLeft() : self?.voice.hostReturned() }
+            }
+        }
         viewsReady = true
         use(currentLayout(width: 0))
         // All but clear, so iOS's own rounded keyboard panel shows behind the keys. Not fully clear:
@@ -826,7 +850,11 @@ final class KeyboardViewController: UIInputViewController {
         refreshKeyTaps()
         refreshUpdateNotice()
         refreshPasteOffer()
+        voice.systemMicrophoneBelow = !needsInputModeSwitchKey
+        voice.appeared()
         updateKeyboard()
+        // iOS forgets a value set before the keyboard appeared.
+        hasDictationKey = voice.offersKey
     }
 
     override func viewDidLayoutSubviews() {
@@ -835,6 +863,7 @@ final class KeyboardViewController: UIInputViewController {
         use(currentLayout(width: view.bounds.width))
         if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
         warmSwipeLayout()
+        placeVoicePanel()
     }
 
     private func currentLayout(width: CGFloat) -> KeyLayout {
@@ -857,6 +886,7 @@ final class KeyboardViewController: UIInputViewController {
         swipeRequest += 1
         swiped = nil
         pasteExpiry?.cancel()
+        voice.disappeared()
         hideAllSuggestions()
         stopDeleting()
         hideEmoji()
@@ -1079,6 +1109,22 @@ final class KeyboardViewController: UIInputViewController {
         pasteButton.isHidden = true
         bar.addSubview(pasteButton)
 
+        voiceBar.onPress = { [weak self] in self?.keyTaps.tap() }
+        voiceBar.onHeld = { [weak self] in self?.voice.insertHeld() }
+        voiceBar.onDismissHeld = { [weak self] in self?.voice.dismissHeld() }
+        voiceBar.onUndo = { [weak self] in self?.voice.undo() }
+        voiceBar.onAsHeard = { [weak self] in self?.voice.useAsHeard() }
+        voiceBar.onDismissHint = { [weak self] in self?.voice.dismissHint() }
+        voiceBar.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(voiceBar)
+        NSLayoutConstraint.activate([
+            // The same margin at both ends, so Undo is in the middle of the bar. The gear is at the right one.
+            voiceBar.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 44),
+            voiceBar.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -44),
+            voiceBar.topAnchor.constraint(equalTo: bar.topAnchor),
+            voiceBar.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
+        ])
+
         restoreChip.isHidden = true
         restoreChip.translatesAutoresizingMaskIntoConstraints = false
         restoreChip.layer.shadowOpacity = 0
@@ -1131,6 +1177,7 @@ final class KeyboardViewController: UIInputViewController {
         grid.onPress = { [weak self] in
             guard let self else { return }
             self.keyTaps.tap()
+            self.voice.keyPressed()
             if self.cursorEnding { self.stopCursor() } // a new key acts where the caret is now
         }
         grid.onDeleteDown = { [weak self] in self?.startDeleting() }
@@ -1218,18 +1265,30 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func buildBottomRow(globe needsGlobe: Bool) {
+    private func buildGlobe() -> NativeKeyButton {
+        let globe = key("", label: "Next keyboard", kind: .system, action: nil)
+        globe.setImage(UIImage(systemName: "globe"), for: .normal)
+        globe.setPreferredSymbolConfiguration(.init(pointSize: 22), forImageIn: .normal)
+        globe.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+        return globe
+    }
+
+    private func buildBottomRow(globe needsGlobe: Bool, voice hasVoice: Bool) {
         bottomRowHasGlobe = needsGlobe
+        bottomRowHasVoice = hasVoice
         var row: [NativeKeyButton] = [numbersButton]
-        if needsGlobe {
-            let globe = key("", label: "Next keyboard", kind: .system, action: nil)
-            globe.setImage(UIImage(systemName: "globe"), for: .normal)
-            globe.setPreferredSymbolConfiguration(.init(pointSize: 22), forImageIn: .normal)
-            globe.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
-            globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
-            row.append(globe)
-        }
+        if needsGlobe { row.append(buildGlobe()) }
         row.append(emojiButton)
+        voiceKey = nil
+        if hasVoice {
+            let voice = key("", label: VoiceKeyboard.Text.key, kind: .command, action: #selector(voiceKeyTapped(_:)))
+            voice.accessibilityIdentifier = "voice-key"
+            voice.setPreferredSymbolConfiguration(.init(pointSize: 19), forImageIn: .normal)
+            // Third in the row on every iPhone, as on Apple's keyboard.
+            row.insert(voice, at: hasHomeButton ? row.count - (needsGlobe ? 1 : 0) : row.count)
+            voiceKey = voice
+        }
         let space = key("", label: "Space", kind: .space, action: #selector(spaceKey(_:)))
         spaceIndicator.font = .systemFont(ofSize: 10)
         spaceIndicator.textColor = KeyboardColors.secondaryText
@@ -1334,6 +1393,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         updatePage()
         updateCase()
+        updateVoice()
         let language = convertedSession.language // a letter never changes it
         let indicator = literal || language == .english ? "EN" : (typesDirectly || language == .allNepali) ? "ने" : "ने+EN"
         if spaceIndicator.text != indicator { spaceIndicator.text = indicator }
@@ -1350,7 +1410,10 @@ final class KeyboardViewController: UIInputViewController {
     private func updateBar(literal: Bool) {
         reconcileOwnedState()
         // The Traditional layout types final text, so its bar never offers a word.
-        let hidden = literal || typesDirectly
+        var undoing = false
+        if case .undo = voice.bar { undoing = !isComposing }
+        // After a dictation the bar has Undo and not the word before the caret.
+        let hidden = literal || typesDirectly || undoing
         updateCaretWord(literal: hidden)
         updateFullStopChoices(literal: hidden)
         updateEnglishWord(literal: hidden)
@@ -1440,10 +1503,14 @@ final class KeyboardViewController: UIInputViewController {
             button.accessibilityLabel = value.map { "Replace with emoji \($0)" }
             button.accessibilityHint = "Writes this emoji in place of the word."
         }
-        if modeButton.isHidden == idle { modeButton.isHidden = !idle }
+        voiceBar.show(idle && !literal ? voice.bar : .none)
+        let voiceHidden = voiceBar.shown == .none
+        if voiceBar.isHidden != voiceHidden { voiceBar.isHidden = voiceHidden }
+        let modeHidden = !idle || !voiceHidden
+        if modeButton.isHidden != modeHidden { modeButton.isHidden = modeHidden }
         // Typing over the offer sets that copy aside: it does not come back after the word.
         if !pasteButton.isHidden, session.isComposing { setPasteAside() }
-        let pasteHidden = !(idle && !literal && pasteReady)
+        let pasteHidden = !(idle && !literal && pasteReady && voiceHidden)
         if pasteButton.isHidden != pasteHidden { pasteButton.isHidden = pasteHidden }
         let chipHidden = idle || literal
         if modeChip.isHidden != chipHidden { modeChip.isHidden = chipHidden }
@@ -1470,8 +1537,10 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updatePage() {
-        if bottomRowHasGlobe != needsInputModeSwitchKey {
-            buildBottomRow(globe: needsInputModeSwitchKey)
+        let hasVoice = voice.offersKey
+        if bottomRowHasGlobe != needsInputModeSwitchKey || bottomRowHasVoice != hasVoice {
+            buildBottomRow(globe: needsInputModeSwitchKey, voice: hasVoice)
+            hasDictationKey = hasVoice
             shownPage = nil
         }
         let direct = directPage
@@ -1505,7 +1574,8 @@ final class KeyboardViewController: UIInputViewController {
             bottom.insert(directStopButton, at: bottom.count - 1)
         }
         grid.show(rows: rows, bottom: bottom, directColumns: letters && direct != nil ? 11 : 10,
-                  resolvesReplacedKeys: direct != nil, hasDirectStop: hasDirectStop)
+                  resolvesReplacedKeys: direct != nil, hasDirectStop: hasDirectStop,
+                  row: .init(globe: bottomRowHasGlobe == true, voice: voiceKey, applePlace: hasHomeButton))
     }
 
     private func keyRows(for direct: NepaliKeyLayout.Layer?) -> [[NativeKeyButton]]? {
@@ -1551,6 +1621,81 @@ final class KeyboardViewController: UIInputViewController {
             button.titleLift = Self.letterLift(uppercase: upper)
             button.accessibilityLabel = value
         }
+    }
+
+    // MARK: - Voice typing
+
+    /// Fields a dictation may go into. Typing keeps its own rule, `requiresLiteralInput`.
+    static func voiceAllowed(secure: Bool, content: UITextContentType?, keyboard: UIKeyboardType?) -> Bool {
+        // A field that does not say what it is cannot be told from a password box.
+        guard let keyboard, keyboard != .numbersAndPunctuation, !requiresLiteralInput(secure: secure, content: content, keyboard: keyboard) else { return false }
+        guard let content else { return true }
+        let refused: [UITextContentType] = [.emailAddress, .URL, .username, .telephoneNumber, .postalCode, .creditCardNumber, .creditCardSecurityCode,
+                                            .creditCardExpiration, .creditCardExpirationMonth, .creditCardExpirationYear, .creditCardType, .creditCardName,
+                                            .creditCardGivenName, .creditCardMiddleName, .creditCardFamilyName, typingPracticeContentType]
+        return !refused.contains(content)
+    }
+    /// The typing practice field of the app's setup guide, which has a page of its own for voice.
+    static let typingPracticeContentType = UITextContentType(rawValue: "app.neptype.typing-practice")
+
+    /// iPhones with one have screens that are less tall.
+    private var hasHomeButton: Bool {
+        if let testHomeButton { return testHomeButton }
+        let size = UIScreen.main.bounds.size
+        return UIDevice.current.userInterfaceIdiom == .phone && max(size.width, size.height) / min(size.width, size.height) < 1.9
+    }
+
+    @objc private func voiceKeyTapped(_ sender: UIButton) {
+        if holdsKey({ [weak self] in self?.voiceKeyTapped(sender) }) { return }
+        voice.tapped()
+    }
+
+    private func updateVoice() {
+        if let voiceKey {
+            let on = voice.sessionOn, symbol = on ? "mic.fill" : "mic"
+            if voiceKey.accessibilityValue != (on ? "On" : "") {
+                voiceKey.accessibilityValue = on ? "On" : ""
+                voiceKey.setImage(UIImage(systemName: symbol), for: .normal)
+                voiceKey.tintColor = on ? SettingsPanel.blue : KeyboardColors.text
+            }
+        }
+        let panel = voice.panel
+        guard panel != .none else {
+            guard let old = voicePanel else { return }
+            old.removeFromSuperview()
+            voicePanel = nil
+            setKeysHidden(false)
+            UIAccessibility.post(notification: .screenChanged, argument: voiceKey)
+            return
+        }
+        if voicePanel == nil {
+            swipeRequest += 1
+            hideAllSuggestions(); hideEmoji(); hideSettings(); hideReport()
+            grid.cancelTouches()
+            stopDeleting()
+            let view = VoicePanel(globe: buildGlobe())
+            view.onPress = { [weak self] in self?.keyTaps.tap() }
+            view.onCancel = { [weak self] in self?.voice.cancel() }
+            view.onDone = { [weak self] in self?.voice.done() }
+            view.onDismiss = { [weak self] in self?.voice.dismissPanel() }
+            view.onOpenSettings = { [weak self] in
+                self?.openSettingsApp { opened in
+                    if opened { self?.voice.dismissPanel() } else { self?.voice.showAccessSteps() }
+                }
+            }
+            view.frame = self.view.bounds
+            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            self.view.addSubview(view)
+            setKeysHidden(true)
+            voicePanel = view
+        }
+        voicePanel?.show(panel)
+        placeVoicePanel()
+    }
+    private func placeVoicePanel() {
+        guard let voicePanel else { return }
+        grid.layoutIfNeeded()
+        voicePanel.row = grid.voiceRow(in: view)
     }
 
     // MARK: - Settings (the gear in the bar)
@@ -1609,6 +1754,12 @@ final class KeyboardViewController: UIInputViewController {
             self.updateKeyboard()
             if on { self.warmSwipeLayout() }
         }
+        if voice.isAvailable {
+            let settings = VoiceSettings(.standard)
+            panel.addVoice(englishWords: settings.englishWords, digits: settings.numbersAsDigits, sessionOn: voice.sessionOn,
+                           onEnglishWords: { settings.englishWords = $0 }, onDigits: { settings.numbersAsDigits = $0 },
+                           onEnd: { [weak self] in self?.voice.endSession() })
+        }
         panel.onClose = { [weak self] in self?.hideSettings() }
         panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
@@ -1644,6 +1795,9 @@ final class KeyboardViewController: UIInputViewController {
     private func openSettingsApp(_ done: @escaping (Bool) -> Void) {
         if let testOpenSettings { testOpenSettings(done); return }
         guard let url = URL(string: UIApplication.openSettingsURLString) else { done(false); return }
+        open(url, done)
+    }
+    private func open(_ url: URL, _ done: @escaping (Bool) -> Void) {
         var responder: UIResponder? = self
         while let current = responder {
             if let app = current as? UIApplication {
@@ -1727,6 +1881,7 @@ final class KeyboardViewController: UIInputViewController {
         swiped = nil
         guard !replacingWord else { return }
         guard !literalField else { hideEmoji(); return }
+        voice.keyPressed()
         automaticSpace = false
         lastSpaceTap = 0
         commitOwnedEnglishForInsertion()
@@ -3047,6 +3202,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         // Text copied while the keyboard is open shows at the next caret move.
         if !isComposing { refreshPasteOffer() }
+        if fieldChanged || !withinOwnEditGrace || voice.isListening { voice.fieldChanged() }
         updateKeyboard()
     }
 
@@ -3587,6 +3743,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func deleteKey(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.deleteKey(sender) }) { return }
+        voice.keyPressed(delete: true)
         swipeRequest += 1
         swiped = nil
         automaticSpace = false
@@ -3777,6 +3934,7 @@ final class KeyboardViewController: UIInputViewController {
             lastShiftTap = 0
             lastSpaceTap = 0
         }
+        voice.modeChanged()
         updateKeyboard()
         announce(typesDirectly ? nepaliLayout.title : Self.modeName(mode))
     }
@@ -4175,6 +4333,13 @@ private final class KeyGridView: UIView {
     private var resolvesReplacedKeys = false
     private var columns = 10
     private var hasDirectStop = false
+    struct Row {
+        var globe = false
+        weak var voice: NativeKeyButton?
+        /// The microphone stands where Apple's keyboard has it, straight below X.
+        var applePlace = false
+    }
+    private var row = Row()
     /// Asked on each tap; see KeyboardViewController.letterContext.
     var letterContext: () -> Substring? = { nil }
     /// Asked on each tap: the letter table of the typing mode.
@@ -4217,8 +4382,9 @@ private final class KeyGridView: UIView {
     }
 
     func show(rows keys: [[NativeKeyButton]], bottom: [NativeKeyButton], directColumns: Int,
-              resolvesReplacedKeys: Bool, hasDirectStop: Bool) {
+              resolvesReplacedKeys: Bool, hasDirectStop: Bool, row: Row) {
         self.resolvesReplacedKeys = resolvesReplacedKeys
+        self.row = row
         columns = directColumns
         self.hasDirectStop = hasDirectStop
         // A finger on the page key is still down while its page is replaced.
@@ -4265,14 +4431,32 @@ private final class KeyGridView: UIView {
                 // Page, globe (older iPhones) and emoji keys share the left side.
                 let trailing = hasDirectStop ? 3 : 2
                 let leading = buttons.dropLast(trailing)
-                let small = (width * 0.25 - gap) / 2
-                let end = leading.count > 2 ? width * 0.2 : width * 0.24
-                for (offset, button) in leading.enumerated() { place(button, CGFloat(offset) * (small + gap), small) }
-                let spaceStart = CGFloat(leading.count) * (small + gap)
-                place(last, width - end, end)
+                var small = (width * 0.25 - gap) / 2
+                let end = row.globe ? width * 0.2 : width * 0.24
                 let spaceEnd = width - end - gap
-                if hasDirectStop { place(buttons[buttons.count - 2], spaceEnd - small, small) }
-                let stopWidth = hasDirectStop ? small + gap : 0
+                var stop = small, spaceStart: CGFloat = 0
+                if let voice = row.voice, row.applePlace, let position = leading.firstIndex(of: voice) {
+                    // Below X, as wide as a letter key; what stands before it shares the space there.
+                    let letter = (width - 9 * gap) / 10
+                    let start = (width - 7 * letter - 6 * gap) / 2 + letter + gap
+                    let before = (start - CGFloat(position) * gap) / CGFloat(position)
+                    for (offset, button) in leading.enumerated() {
+                        let after = offset - position
+                        if after < 0 { place(button, CGFloat(offset) * (before + gap), before) } else { place(button, start + CGFloat(after) * (letter + gap), letter) }
+                    }
+                    spaceStart = start + CGFloat(leading.count - position) * (letter + gap)
+                    stop = letter
+                } else {
+                    let others = CGFloat(leading.count + (hasDirectStop ? 1 : 0))
+                    // Space keeps a width that a thumb can hit.
+                    if row.voice != nil { small = min(small, (spaceEnd - 64) / others - gap) }
+                    for (offset, button) in leading.enumerated() { place(button, CGFloat(offset) * (small + gap), small) }
+                    spaceStart = CGFloat(leading.count) * (small + gap)
+                    stop = small
+                }
+                place(last, width - end, end)
+                if hasDirectStop { place(buttons[buttons.count - 2], spaceEnd - stop, stop) }
+                let stopWidth = hasDirectStop ? stop + gap : 0
                 place(buttons[buttons.count - trailing], spaceStart, spaceEnd - stopWidth - spaceStart)
             case 2 where resolvesReplacedKeys:
                 // Like Gboard, the shorter third row reserves wider edge controls.
@@ -4299,6 +4483,19 @@ private final class KeyGridView: UIView {
                 for (offset, button) in buttons.enumerated() { place(button, (width - total) / 2 + CGFloat(offset) * (keyWidth + gap), keyWidth) }
             }
         }
+    }
+
+    /// Where the panel puts Cancel, the microphone and Done: over the keys of the bottom row.
+    func voiceRow(in view: UIView) -> VoicePanel.Row {
+        guard let voice = row.voice, let keys = rows.last, let position = keys.firstIndex(of: voice) else { return .init() }
+        func union(_ keys: ArraySlice<NativeKeyButton>) -> CGRect {
+            keys.filter { $0.kind != .system }.map(\.frame).reduce(CGRect.null) { $0.union($1) }
+        }
+        let globe = keys.first { $0.kind == .system }
+        // With the globe in the row, Cancel has only the place of 123.
+        let before = globe == nil ? keys[..<position] : keys[..<1]
+        return .init(cancel: convert(union(before), to: view), microphone: convert(voice.frame, to: view),
+                     done: convert(union(keys[(position + 1)...]), to: view), globe: globe.map { convert($0.frame, to: view) })
     }
 
     private func intendedKey(at point: CGPoint) -> NativeKeyButton? {
@@ -4728,4 +4925,48 @@ private final class KeyPopup: UIView {
         isHidden = false
     }
     func hide() { key = nil; isHidden = true }
+}
+
+extension KeyboardViewController: VoiceKeyboardHost {
+    var voiceEditor: NepTypeDocumentEditing { editor }
+    var voiceFieldFits: Bool {
+        if let testVoiceAllowed { return testVoiceAllowed }
+        if testEditor != nil, testLiteralField != nil { return false }
+        let proxy = textDocumentProxy
+        return Self.voiceAllowed(secure: proxy.isSecureTextEntry == true, content: proxy.textContentType ?? nil, keyboard: proxy.keyboardType)
+    }
+    var voiceTraits: String {
+        if let testVoiceTraits { return testVoiceTraits }
+        let proxy = textDocumentProxy
+        return [proxy.keyboardType?.rawValue, proxy.returnKeyType?.rawValue, proxy.autocapitalizationType?.rawValue, proxy.autocorrectionType?.rawValue]
+            .map { $0.map(String.init) ?? "-" }.joined(separator: " ") + " " + ((proxy.textContentType ?? nil)?.rawValue ?? "-")
+    }
+    var voiceFullAccess: Bool { testFullAccess ?? hasFullAccess }
+    var voiceLanguage: TypingLanguage { convertedSession.language }
+    var voiceFlags: UInt32 {
+        let language = voiceLanguage
+        // The digit keys of the Traditional layout are always ०–९.
+        let digits = language == .allNepali && (typesDirectly || Self.nepaliDigits(language))
+        return VoiceSettings(.standard).flags(nepaliDigits: digits, purnabiramSpace: Self.savedPurnabiramSpace)
+    }
+    func voiceWillListen() {
+        swipeRequest += 1
+        swiped = nil
+        releaseComposition()
+        tapped = nil
+        englishWord = nil
+    }
+    func voiceEdit(_ change: () -> Void) { edit(change) }
+    func voiceDidEdit() {
+        if !session.context.isEmpty { session.reset() }
+        automaticSpace = false
+        lastSpaceTap = 0
+        invalidateLineState()
+        updateKeyboard()
+    }
+    func voiceChanged() { updateKeyboard() }
+    func voiceOpenApp(_ url: URL, _ done: @escaping @MainActor (Bool) -> Void) {
+        if let testOpenApp { testOpenApp(url, done) } else { open(url, done) }
+    }
+    func voiceTap() { keyTaps.tap() }
 }
