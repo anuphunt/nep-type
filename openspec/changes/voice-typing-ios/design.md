@@ -608,11 +608,11 @@ Also note, with no pass or fail: what happens with Full Access off, and whether 
 
 ### Experiment results
 
-Part 2 has not been run. Part 1 is not complete.
+Part 2 has not been run. Part 1 is done, except two rows of the Results screen that only a phone can fill, and it passes no step of part 2.
 
 | | |
 | --- | --- |
-| Simulator dry run | 2026-12-27, iPhone SE (2nd generation), iOS 27.3, recorded public Nepali speech in place of the microphone. Three checks not run, skipped by the maintainer. See below |
+| Simulator dry run | 2026-12-27, iPhone SE (2nd generation), iOS 27.3, recorded public Nepali speech in place of the microphone. See below |
 | iPhone model | to fill in |
 | iOS version (17 or newer) | to fill in |
 | Date | to fill in |
@@ -623,18 +623,18 @@ Part 2 has not been run. Part 1 is not complete.
 
 **Simulator dry run, 2026-12-27.** A dry run only: it shows mistakes in the trial build and passes no step of part 2. The real microphone was not used, because opening it in the simulator crashed the app, for a reason not found; the phone is the first test of that path. All of it was tried in Safari only.
 
-**Skipped by the maintainer, 2026-12-27.** Simulators on the Mac stopped getting past the Apple logo, also a wiped one without the trial app, and restarting the simulator service did not help; the cause is not known. The maintainer decided to go on to part 2 without the three checks that were left: the 120 s phrase, the Results screen, and Port check on the final build. This is an exception to the rule that part 2 starts only when all of part 1 works. None of the three counts as working. The phone is their first test: step 11 for the phrase, steps 3 and 14 for the Results screen, step 3 for Port check.
+Three checks (the 120 s phrase, the Results screen, Port check on the final build) were first skipped by the maintainer, because simulators on the Mac no longer got past the Apple logo. Later that day the simulator started again, for a reason not known, and the maintainer asked for them to be run. The results are in the table.
 
 | Part 1 | Result |
 | --- | --- |
 | 1. The whole flow with the real keyboard extension | Worked, on the final trial build |
 | 2. Three phrases, Undo of each, Cancel while speaking and while recognising, a sentence straight after a pause | Worked, on the final trial build. For Cancel while recognising, the result was held back 4 s |
 | 3. Noise and a 5-minute dictation | Worked: steady noise stopped after 4 s as no speech, repeated speech stopped at 300 s, and that ended the session |
-| 3. A phrase of 120 s | **Not shown.** The first recording had pauses and was split into phrases of 49 s and 51 s, both inserted. A recording without pauses was not tried: skipped |
-| 4. The Results screen fills in | **Not checked:** skipped |
-| 4. No sound or text in the files | No dictated word and no sound in any file of the app, the keyboard or the App Group, by a search of the files on disk; the list on the Results screen itself was not checked |
+| 3. A phrase of 120 s | Worked, on the final trial build: 120 s of speech without a pause stopped at the limit and went in as one phrase of 888 characters, before the message. The first try failed in the test tool, which did not see that the app had opened. How many words were right was not checked |
+| 4. The Results screen fills in | Worked, except two rows: "App memory after the session" and "iOS let the app go on" are written when iOS ends the app's background time, and the simulator had not done so after 56 s |
+| 4. No sound or text in the files | Worked: the Results screen counted no file with sound and none with the 120 s phrase, and a separate search of the files on disk found no dictated word that was looked for and no sound |
 
-Also tried: Done in the middle of a phrase and 8 s of silence worked. Port check reached the trial app on an earlier build. The simulator does not separate apps as a phone does, so this says nothing about step 3.
+Also tried: Done in the middle of a phrase and 8 s of silence worked. Port check reached the trial app on the final build. The simulator does not separate apps as a phone does, so this says nothing about step 3.
 
 What the dry run found, for the design:
 
@@ -642,6 +642,8 @@ What the dry run found, for the design:
 - **The document identifier does not survive the trip to the app and back** in Safari on the simulator. The trial also accepts a field with the same traits and the same text around the cursor, compared in the keyboard's memory only. The rule under "The microphone key and the keyboard's states" has to change if the phone shows the same.
 - **iOS can have no document identifier** as the keyboard appears, for up to 0.8 s here. Reading the property from Swift then crashes the keyboard, and starting to listen in that gap looks like a change of field. The product must read it safely and wait for it.
 - Setting `hasDictationKey` makes iOS call `textDidChange`; doing so from there every time loops without end.
+- **Memory in the keyboard needs a fairer measurement.** The Results screen showed 16.2 MB more while listening than with voice typing off (65.8 and 49.6 MB), against a limit of 3 MB. The two are not alike: the trial keyboard loads the engine at the first dictation only, and the "off" value was taken before that, so the difference probably includes the engine, which NepType's own keyboard always loads. This was not measured apart. As built, step 12 is likely to fail on this value.
+- App memory rose by 95.8 MB, close to the 100 MB limit. The slowest text after a phrase took 6.9 s, against 1.5 s, and most took under 0.5 s; other work was running on the Mac. Simulator values count for nothing here, but both are worth watching on the phone.
 - Core's `partial` always returns empty text today, so no live words can arrive. Step 3 asks for them in its pass condition; the maintainer decides whether to drop those two words from it.
 
 ## Risks / Trade-offs
