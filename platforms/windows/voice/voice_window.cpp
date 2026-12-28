@@ -31,7 +31,7 @@ bool Indicator::create() {
     window_ = CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, kClass, L"NepType voice typing", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 10, 10, nullptr, nullptr, module_, this);
     if (!window_) return false;
     const DWORD corners = DWMWCP_ROUND;
-    DwmSetWindowAttribute(window_, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners)); // Windows 11
+    rounded_ = SUCCEEDED(DwmSetWindowAttribute(window_, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners))); // Windows 11
     for (int id = status; id < controls; ++id) {
         const wchar_t* label = L"";
         switch (id) {
@@ -151,6 +151,10 @@ void Indicator::arrange() {
         InvalidateRect(controls_[id], nullptr, FALSE);
     }
     if (words_.close && !view_.missed.empty()) words_.close = false;
+    if (!rounded_) { // Windows 10: the window takes the region over
+        const HRGN shape = CreateRoundRectRgn(0, 0, width + 1, y + 1, px(8) * 2, px(8) * 2);
+        if (shape && !SetWindowRgn(window_, shape, TRUE)) DeleteObject(shape);
+    }
     SetWindowPos(window_, HWND_TOPMOST, place.left, place.top, width, y, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
     InvalidateRect(window_, nullptr, FALSE);
     // On screen before the microphone is opened.

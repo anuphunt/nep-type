@@ -29,6 +29,7 @@ private:
     void copy_missed();
     HWND control(Control c) const { return controls_[c]; }
     HINSTANCE module_; Actions actions_; std::function<std::string()> model_;
+    bool rounded_ = false; // by Windows itself
     HWND window_ = nullptr; std::array<HWND, controls> controls_{};
     View view_; Words words_; std::wstring partial_, said_, listed_;
     UINT dpi_ = 96; draw::Fonts fonts_; draw::Colours colours_{};
