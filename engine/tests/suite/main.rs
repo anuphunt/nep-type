@@ -28,6 +28,7 @@ mod reported_words;
 mod resume;
 mod spelling_model;
 mod trusted_words;
+mod typed_signals;
 mod vehicle_spelling;
 mod verb_agreement;
 mod verb_choices;

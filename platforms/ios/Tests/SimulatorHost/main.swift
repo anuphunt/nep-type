@@ -791,8 +791,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             let emojiButton = descendants(keyboard.view).compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "emoji-suggestion" && !$0.isHidden }
             check("emoji_in_empty_last_cell", emojiButton?.superview?.accessibilityIdentifier != "prediction-row" && emojiButton?.superview != nil)
             clear(); write("ghar"); wait(0.2); check("no_emoji_for_other_words", emojiShown() == nil)
-            // Only the word Space would write is looked up: chin writes छिन, not चीन.
-            clear(); write("chin"); wait(0.2); check("no_emoji_from_later_spellings", emojiShown() == nil)
+            // Only the word Space would write is looked up: bheda writes भेद, not भेडा.
+            clear(); write("bheda"); wait(0.2); check("no_emoji_from_later_spellings", emojiShown() == nil)
             clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("kukur"); wait(0.2); check("no_emoji_in_literal_field", emojiShown() == nil)
             keyboard.testLiteralField = false; keyboard.textDidChange(nil); clear()
             // English mode suggests the emoji for the word typed (issue 282).

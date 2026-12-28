@@ -2,6 +2,7 @@
 //!
 //! A frontend stores the table as text on the device and passes it in with the
 //! current time. Nothing here reads a clock, a file or the network.
+use crate::signals::{learned_key, AFTER, BEFORE};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -91,7 +92,7 @@ fn valid_word(word: &str) -> bool {
 /// The stored form of `word` for `roman`: the key itself when the Roman word was kept.
 fn stored_word(roman: &str, word: &str) -> String {
     if word.eq_ignore_ascii_case(roman) {
-        roman.to_ascii_lowercase()
+        learned_key(roman)
     } else {
         word.into()
     }
@@ -120,7 +121,7 @@ impl Table {
             let (Some(t), Some(words)) = (entry.get("t").and_then(Value::as_i64), entry.get("words").and_then(Value::as_object)) else {
                 continue;
             };
-            if !valid_roman(key) || key.bytes().any(|b| b.is_ascii_uppercase()) {
+            if !valid_roman(key) || learned_key(key) != *key {
                 continue;
             }
             let mut kept: Vec<(&String, u32)> = words
@@ -158,7 +159,7 @@ impl Table {
         if !valid_roman(roman) || !valid_word(word) {
             return;
         }
-        let key = roman.to_ascii_lowercase();
+        let key = learned_key(roman);
         let word = stored_word(roman, word);
         let leads = self.spellings.get(&key).and_then(Spelling::leading) == Some(word.as_str());
         if !picked {
@@ -211,7 +212,7 @@ impl Table {
                 if !valid_roman(roman) || !valid_word(word) {
                     continue;
                 }
-                let key = roman.to_ascii_lowercase();
+                let key = learned_key(roman);
                 let known = self.spellings.contains_key(&key);
                 if (known && !added.contains(&key)) || (!known && self.spellings.len() >= MAX_SPELLINGS) {
                     continue;
@@ -257,14 +258,13 @@ impl Table {
 /// The spelling and the word inside the marks typed around them. The marks are those
 /// `Session::parts` allows around a word; a full stop may have been written as a purnabiram.
 fn word_parts<'a>(roman: &'a str, word: &'a str) -> (&'a str, &'a str) {
-    const BEFORE: [char; 4] = ['(', '"', '\'', '['];
-    const AFTER: [char; 9] = ['.', ',', '!', '?', ';', ':', ')', '\'', ']'];
-    let inner = roman.trim_start_matches(BEFORE).trim_end_matches(AFTER);
+    let (before, after) = (|c| BEFORE.contains(c), |c| AFTER.contains(c));
+    let inner = roman.trim_start_matches(before).trim_end_matches(after);
     if inner.len() == roman.len() || inner.is_empty() {
         return (roman, word);
     }
-    let written = word.trim_start_matches(BEFORE).trim_end_matches(AFTER).trim_end_matches('।').trim_end_matches('\u{a0}');
-    (inner, written.trim_end_matches(AFTER))
+    let written = word.trim_start_matches(before).trim_end_matches(after).trim_end_matches('।').trim_end_matches('\u{a0}');
+    (inner, written.trim_end_matches(after))
 }
 /// `Table::pick_in` on stored text.
 pub fn pick(table: &str, roman: &str, word: &str, mode: u8, picked: bool, now: i64) -> Result<String, Newer> {
@@ -288,6 +288,6 @@ pub fn checked(values: HashMap<String, String>) -> HashMap<String, String> {
         .into_iter()
         .filter(|(roman, word)| valid_roman(roman) && valid_word(word))
         .take(MAX_SPELLINGS)
-        .map(|(roman, word)| (roman.to_ascii_lowercase(), stored_word(&roman, &word)))
+        .map(|(roman, word)| (learned_key(&roman), stored_word(&roman, &word)))
         .collect()
 }

@@ -6,6 +6,7 @@ pub mod english;
 pub mod fallback;
 pub mod learning;
 pub mod resume;
+pub mod signals;
 pub mod swipe;
 pub mod translit;
 pub mod verb_forms;

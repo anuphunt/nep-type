@@ -267,3 +267,16 @@ fn the_conformance_tool_takes_the_setting_per_request() {
     assert_eq!(answers[3]["result"], json!({"choices":[MARK,"."],"replacesSpace":true}));
     assert_eq!(answers[4]["result"], json!({"choices":["।","."],"replacesSpace":true}));
 }
+
+#[test]
+fn a_mark_typed_after_a_picked_word_keeps_one_space() {
+    let mut session = Session { mode: 0, purnabiram_space: true, ..Default::default() };
+    for key in ["p", "a", "n", "i", "."] {
+        session.append(key);
+    }
+    let first = session.candidates()[0].clone();
+    let picked = session.candidates().into_iter().find(|c| c.ends_with(MARK) && *c != first).unwrap();
+    assert!(session.select(&picked));
+    session.append(")");
+    assert_eq!(session.candidates()[0], format!("{picked})"));
+}

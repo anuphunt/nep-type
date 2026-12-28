@@ -87,7 +87,7 @@ public struct Composer: Sendable {
         change(["op":"preferences","values":values])
     }
     public func orderedCandidates(_ values: [String], for roman: String) -> [String] {
-        guard state.language != .english, let value = preferredSpellings[roman.lowercased()], let index = values.firstIndex(of: value) else { return values }
+        guard state.language != .english, let value = preferredSpellings[LearnedChoices.spelling(roman)], let index = values.firstIndex(of: value) else { return values }
         var result = values; result.remove(at: index); result.insert(value, at: 0); return result
     }
 }
