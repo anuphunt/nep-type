@@ -32,12 +32,11 @@ public struct InputSession: Sendable {
     /// "Space before ।": a no-break space before each purnabiram a keyboard writes. Like
     /// `learned`, it is one value for the process and goes to the engine with each change.
     public static var purnabiramSpace: Bool {
-        get { learnedLock.withLock { spacesPurnabiram } }
-        set { learnedLock.withLock { spacesPurnabiram = newValue } }
+        get { Transliterator.purnabiramSpace }
+        set { Transliterator.purnabiramSpace = newValue }
     }
     private static let learnedLock = NSLock()
     nonisolated(unsafe) private static var learnedWords: [String:String] = [:]
-    nonisolated(unsafe) private static var spacesPurnabiram = false
     /// Suggestions for the word as it is, by the words learned now. Call after `learned` changes.
     public mutating func refreshLearned() { cycle(0) }
     public var isComposing: Bool { !roman.isEmpty }

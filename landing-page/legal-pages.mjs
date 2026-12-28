@@ -19,10 +19,54 @@ const macVoice = {
   }
 };
 
-/** A privacy page's sections, with voice typing after the desktop apps when it is published. */
-export const privacySections = (locale, sections, published = macVoicePublished) => published
-  ? sections.flatMap(section => section[0] === macVoice[locale].after ? [section, macVoice[locale].section] : [section])
-  : sections;
+// The same for voice typing on Android, from the first public Android release that has it. It also
+// covers the ranges the Android app sends; the keyboards of other phones do not note them yet.
+export const androidVoicePublished = false;
+
+const androidVoice = {
+  en: {
+    section: [
+      "Voice typing on Android (Beta)",
+      "Voice typing on Android is a beta feature. NepType turns your speech into text on your phone. The speech model comes with the app. The microphone is used only while voice typing is active. Your audio is not stored, and it is not sent anywhere. App analytics about voice typing contains only counts and ranges, never audio or dictated text."
+    ],
+    reworded: [
+      ["The keyboard notes only the date, and the app sends it with the random installation identifier.",
+        "For typing, the keyboard notes only the date. On Android, for voice typing, it also notes the ranges described below. The keyboard sends nothing itself. The app sends these notes with the random installation identifier."],
+      ["Nothing is noted about what you typed, how much, at what time or in which app.",
+        "Nothing is noted about what you typed or said, at what time or in which app. For typing, how much is not noted either."],
+      ["Turning analytics off deletes dates that have not been sent.",
+        "Turning analytics off deletes dates and ranges that have not been sent."],
+      ["App events exclude typed input and output, suggested words, clipboard contents, text lengths, surrounding text, the names of apps you type in and URLs.",
+        "App events exclude typed input and output, dictated words, audio, suggested words, clipboard contents, exact text lengths, surrounding text, the names of apps you type in and URLs. On Android, for voice typing only, the app sends broad ranges, such as “4 to 10 words” or “5 to 15 seconds of speech”, whether the text was kept, edited or removed, and roughly how much of it was changed. It also sends how the dictation ended, how long you waited, the typing mode, the speech model’s version and which voice typing settings were on."]
+    ]
+  },
+  ne: {
+    section: [
+      "Android मा बोलेर लेख्ने सुविधा (बिटा)",
+      "Android मा बोलेर लेख्ने सुविधा बिटा चरणमा छ। NepType ले तपाईंको बोलीलाई तपाईंको फोनमै पाठमा बदल्छ। बोली चिन्ने मोडेल एपसँगै आउँछ। बोलेर लेखिरहेको बेला मात्र माइक्रोफोन प्रयोग हुन्छ। तपाईंको आवाज कतै राखिँदैन र कतै पठाइँदैन। बोलेर लेख्ने सुविधाबारे एपको एनालिटिक्समा गन्ती र मोटामोटी दायरा मात्र हुन्छन्, आवाज वा बोलेको पाठ कहिल्यै हुँदैन।"
+    ],
+    reworded: [
+      ["किबोर्डले मिति मात्र टिप्छ र एपले त्यो मिति अनियमित इन्स्टलेसन परिचायकसँग पठाउँछ।",
+        "टाइप गर्दा किबोर्डले मिति मात्र टिप्छ। Android मा बोलेर लेख्दा तल बताइएका मोटामोटी दायरा पनि टिप्छ। किबोर्ड आफैँले केही पठाउँदैन। एपले ती टिपोट अनियमित इन्स्टलेसन परिचायकसँग पठाउँछ।"],
+      ["के लेखियो, कति लेखियो, कति बजे वा कुन एपमा लेखियो भन्ने टिपिँदैन।",
+        "के लेखियो वा बोलियो, कति बजे र कुन एपमा भन्ने टिपिँदैन। टाइप गर्दा कति लेखियो भन्ने पनि टिपिँदैन।"],
+      ["एनालिटिक्स बन्द गर्दा पठाउन बाँकी मिति मेटिन्छन्।",
+        "एनालिटिक्स बन्द गर्दा पठाउन बाँकी मिति र दायरा मेटिन्छन्।"],
+      ["एपका घटनामा लेखेको वा तयार पाठ, सुझावका शब्द, क्लिपबोर्ड, पाठको लम्बाइ, वरिपरिको पाठ, लेखिरहेको एपको नाम र URL समावेश हुँदैनन्।",
+        "एपका घटनामा लेखेको वा तयार पाठ, बोलेका शब्द, आवाज, सुझावका शब्द, क्लिपबोर्ड, पाठको ठ्याक्कै लम्बाइ, वरिपरिको पाठ, लेखिरहेको एपको नाम र URL समावेश हुँदैनन्। Android मा बोलेर लेख्दा मात्र एपले “४ देखि १० शब्द” वा “५ देखि १५ सेकेन्ड” जस्ता मोटामोटी दायरा, पाठ राखियो, सच्याइयो वा हटाइयो, र लगभग कति बदलियो भन्ने पठाउँछ। बोलेर लेख्ने काम कसरी सकियो, कति पर्खनुपर्‍यो, लेखाइको मोड, बोली चिन्ने मोडेलको संस्करण र यसका कुन सेटिङ खुला थिए भन्ने पनि पठाउँछ।"]
+    ]
+  }
+};
+
+/** A privacy page's sections, with voice typing after the desktop apps where it is published. */
+export const privacySections = (locale, sections, macPublished = macVoicePublished, androidPublished = androidVoicePublished) => {
+  const added = [...(macPublished ? [macVoice[locale].section] : []), ...(androidPublished ? [androidVoice[locale].section] : [])];
+  const reworded = androidPublished ? androidVoice[locale].reworded : [];
+  return sections.flatMap(section => {
+    const now = reworded.reduce((texts, [before, after]) => texts.map(text => typeof text === "string" ? text.replace(before, after) : text), section);
+    return section[0] === macVoice[locale].after ? [now, ...added] : [now];
+  });
+};
 
 export const legalPages = {
   "privacy": {

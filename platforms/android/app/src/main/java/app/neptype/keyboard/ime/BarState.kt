@@ -36,6 +36,9 @@ sealed interface BarContent {
     /** The single Auto-correct English restore chip, drawn as an undo icon + original word. */
     data class Restore(val typed: String) : BarContent
 
+    /** The same chip for the last dictated phrase. It never holds or speaks the transcript. */
+    data object VoiceRestore : BarContent
+
     /** English mode with an emoji for the word at the caret and no English suggestions. */
     data class EmojiOnly(val emoji: String) : BarContent
 
@@ -54,11 +57,13 @@ data class BarState(
     val content: BarContent,
     private val _settingsEnabled: Boolean,
     val updateAvailable: Boolean,
+    /** The mic key at the far right end. */
+    val mic: Boolean = false,
 ) {
     val settingsEnabled: Boolean get() = _settingsEnabled
 
     /** The same display state with no visible bar, used while a panel covers it. */
-    fun hidden(): BarState = copy(visible = false, content = BarContent.Empty)
+    fun hidden(): BarState = copy(visible = false, content = BarContent.Empty, mic = false)
 }
 
 /** A prepared suggestion source; the composer decides which source wins. */
@@ -83,12 +88,15 @@ data class BarInputs(
     val english: SuggestionInput? = null,
     val manualRestore: SuggestionInput? = null,
     val autoCorrectRestore: String? = null,
+    val voiceRestore: Boolean = false,
     val emojiOnly: String? = null,
     val pastePreview: String? = null,
     val pasteSensitive: Boolean = false,
     val updateAvailable: Boolean = false,
     val barCovered: Boolean = false,
     val allSuggestionsPanelOpen: Boolean = false,
+    /** Voice typing can be used in this field now; see [VoiceAvailability]. */
+    val micAvailable: Boolean = false,
 )
 
 /** Pure state selection: precedence, derived settings availability and display flags. */
@@ -139,6 +147,7 @@ object BarStateComposer {
             inputs.fullStop != null -> suggestion(inputs.fullStop, SuggestionSource.FullStop)
             inputs.caretWord != null -> suggestion(inputs.caretWord, SuggestionSource.CaretWord)
             inputs.english != null -> suggestion(inputs.english, inputs.english.source ?: SuggestionSource.English)
+            inputs.voiceRestore -> BarContent.VoiceRestore
             inputs.autoCorrectRestore != null -> BarContent.Restore(inputs.autoCorrectRestore)
             inputs.manualRestore != null -> suggestion(inputs.manualRestore, SuggestionSource.Restore)
             inputs.emojiOnly != null -> BarContent.EmojiOnly(inputs.emojiOnly)
@@ -151,6 +160,7 @@ object BarStateComposer {
             content = content,
             _settingsEnabled = settingsEnabled,
             updateAvailable = inputs.updateAvailable,
+            mic = inputs.micAvailable,
         )
     }
 

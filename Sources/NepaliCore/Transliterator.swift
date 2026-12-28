@@ -142,6 +142,13 @@ public struct Transliterator: Sendable {
     public func contextualCandidates(for choice: ContextChoice) -> [String] {
         RustEngine.query(["op":"contextualCandidates","choice":["token":RustEngine.token(choice.token),"preferred":choice.preferred,"uncertain":choice.uncertain]]) as! [String]
     }
+    /// Kept here, not in `InputSession`, which the iPhone app does not build.
+    static var purnabiramSpace: Bool {
+        get { purnabiramLock.withLock { spacesPurnabiram } }
+        set { purnabiramLock.withLock { spacesPurnabiram = newValue } }
+    }
+    private static let purnabiramLock = NSLock()
+    nonisolated(unsafe) private static var spacesPurnabiram = false
     /// What a full stop typed after `text` becomes; nil when it does not follow a Nepali word.
     public func fullStop(after text: String, language: TypingLanguage) -> FullStop? {
         stop("fullStop",after:text,language:language)
@@ -151,12 +158,12 @@ public struct Transliterator: Sendable {
         stop("purnabiram",after:text,language:language)
     }
     private func stop(_ op: String, after text: String, language: TypingLanguage) -> FullStop? {
-        (call(op,text,["mode":RustEngine.mode(language),"purnabiramSpace":InputSession.purnabiramSpace]) as? [String:Any]).map { FullStop(mark:$0["mark"] as! String,replacesSpace:$0["replacesSpace"] as! Bool) }
+        (call(op,text,["mode":RustEngine.mode(language),"purnabiramSpace":Self.purnabiramSpace]) as? [String:Any]).map { FullStop(mark:$0["mark"] as! String,replacesSpace:$0["replacesSpace"] as! Bool) }
     }
     /// The purnabiram and the full stop, the written one first, when `text` ends with either after a Nepali word.
     /// The purnabiram includes the space before it when "Space before ।" is on.
     public func fullStopChoices(after text: String, language: TypingLanguage) -> [String] {
-        call("fullStopChoices",text,["mode":RustEngine.mode(language),"purnabiramSpace":InputSession.purnabiramSpace]) as! [String]
+        call("fullStopChoices",text,["mode":RustEngine.mode(language),"purnabiramSpace":Self.purnabiramSpace]) as! [String]
     }
     public func render(_ source: String, language: TypingLanguage = .nepali, overrides: [Int:String] = [:]) -> String { renderWithMapping(source,language:language,overrides:overrides).text }
     public func renderWithMapping(_ source: String, language: TypingLanguage = .nepali, overrides: [Int:String] = [:]) -> RenderedText {
