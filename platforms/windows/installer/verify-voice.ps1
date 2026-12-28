@@ -143,17 +143,26 @@ try {
     Write-Host "RECORDED: with LocalDumps turned on by an administrator, Windows kept $(@(Get-ChildItem $places -Recurse -File -Filter 'NepTypeVoice*' -ErrorAction SilentlyContinue).Count) dumps of 2 crashes"
     Remove-Item $dumps -Recurse -Force
 
-    # The ordinary installer over it: no voice typing is left.
+    # The ordinary installer over it, with a helper running: no voice typing is left.
+    function Start-Helper {
+        Run (Join-Path $tests 'NepTypeVoiceTsfTests.exe') @((Join-Path (Folder) 'NepTypeTsf.dll'), '--existing') 'The keyboard started the helper'
+        Start-Sleep 13 # what it says goes away; over that it would not end
+        Check (Get-Process NepTypeVoice -ErrorAction SilentlyContinue) 'The helper runs'
+    }
+    Start-Helper
     Install $ordinary 'ordinary-over-voice'
     Check ((Folder) -ne $folder) 'The ordinary keyboard is registered'
+    Check (!(Get-Process NepTypeVoice -ErrorAction SilentlyContinue)) 'Setup asked the helper to end'
     $left = @(Voice-Files); $pending = Pending
     Check (@($left | Where-Object { $pending.IndexOf($_.FullName, [StringComparison]::OrdinalIgnoreCase) -lt 0 }).Count -eq 0) 'No voice file stays'
     Check (@(Get-ChildItem (Folder) | Where-Object { $_.Name -in $voiceFiles }).Count -eq 0) 'None is beside the keyboard'
     Check (!(Test-Path (Join-Path $installed 'licenses/voice'))) 'Nor are their notices'
     Run (Join-Path $tests 'NepTypePracticeTests.exe') @('ordinary', (Join-Path $installed 'NepType.exe'), $output) 'The ordinary pad shows nothing about voice typing'
 
-    # Removal while a file is in use: at the next restart, and nothing is ended.
+    # Removal with a helper running, which is asked to end, and a file in use, which goes at the next restart.
     Install $package 'voice-again'
+    Check (@(Get-ChildItem $keyboardRoot -Recurse -Filter voice-model.bin).Count -eq 1) 'Still one model after more upgrades'
+    Start-Helper
     $folder = Folder; $model = Join-Path $folder 'voice-model.bin'
     $held = [IO.File]::Open($model, 'Open', 'Read', 'Read')
     $process = Start-Process "$installed/unins000.exe" -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$output/voice-uninstall.log`"") -Wait -PassThru

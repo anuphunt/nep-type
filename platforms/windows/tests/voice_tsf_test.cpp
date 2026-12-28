@@ -230,7 +230,7 @@ int app(const fs::path& helper) {
         auto h = said(both, slow); a.open(L""); CHECK(a.speak()); CHECK(a.shows(ghar)); rest(250);
         a.type("ghar, ma"); a.field->store.refuse = L'm'; CHECK(a.key(VK_ESCAPE)); CHECK(a.shows(ghar + L"घर, ", 1000));
         CHECK(note(a) == voice::text::not_entered + std::wstring(L"ma"));
-        a.field->store.refuse = 0; a.key(VK_OEM_COMMA); a.type("ma "); // a mark ends the word that failed
+        a.field->store.refuse = 0; CHECK(!a.key(VK_SPACE)); a.type("ma "); // the app gets the Space, and the word that failed is over
         CHECK(a.shows(ghar + L"घर, म ", 500));
     }
     step("the app refuses the phrase: the held letters go in all the same");

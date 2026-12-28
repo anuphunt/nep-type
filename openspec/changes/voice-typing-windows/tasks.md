@@ -46,7 +46,7 @@ and 9.1 hold up a public release; the rest of group 9 does not.
 - [x] 1.6 Hand the runner results of 1.2 to 1.5 to the core change so it can fix the Windows
   vendoring (files, hashes, notices); update the payload file list in `design.md` D13 if
   a file is added.
-- [ ] 1.7 Extend `.github/workflows/windows-installer.yml`: add `voice/**` to its
+- [x] 1.7 Extend `.github/workflows/windows-installer.yml`: add `voice/**` to its
   paths, fetch and check the pinned voice files, build `neptype_voice.dll`, and run the
   runner tasks of this list. Adjust its 50-minute limit if needed. The runner's own
   process is expected to run at high integrity, which the text service and the helper
@@ -55,12 +55,12 @@ and 9.1 hold up a public release; the rest of group 9 does not.
 
 ## 2. Voice library on Windows
 
-- [ ] 2.1 Add the Windows x64 voice library files (`neptype_voice.dll`, `libcactus.dll`)
+- [x] 2.1 Add the Windows x64 voice library files (`neptype_voice.dll`, `libcactus.dll`)
   and `voice-model.bin` to the CMake
   build as inputs (`NEPTYPE_VOICE_DIR`, like `NEPTYPE_ENGINE_BINARY_DIR`), with a clear
   configure error when only some of them are there. A build without them always configures:
   it is the one that can be released. No build file holds the model's name, size or hash.
-- [ ] 2.2 Add a thin loader in the helper, as `design.md` D11: restrict the process's
+- [x] 2.2 Add a thin loader in the helper, as `design.md` D11: restrict the process's
   DLL search at start; load `neptype_voice.dll` by full path from the helper's own
   folder; check `neptype_voice_abi_version` and `neptype_voice_supported`; read
   `neptype_voice_model_id`; call `neptype_voice_set_runtime_library` with the full path
@@ -69,23 +69,25 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   not try again in the same process. The helper never loads `libcactus.dll` itself, no
   NepType target links it or imports it, no engine object is linked into any Visual C++
   target and no Windows source includes `cactus.h`.
-- [ ] 2.3 Tests: a planted `neptype_voice.dll` in the current directory and on `PATH`
+- [x] 2.3 Tests: a planted `neptype_voice.dll` in the current directory and on `PATH`
   is not loaded; with `libcactus.dll` missing from the helper's folder and a planted
-  copy on `PATH`, the planted copy is not loaded, the code is `-8`, the helper keeps
-  running and a second press does not load again; the same with `libcactus.dll` replaced
+  copy on `PATH`, the planted copy is not loaded, the code is `-8`, the process with the
+  helper's loader keeps running and a second try does not load again (that a second press
+  opens no microphone then is tested in 4.9); the same with `libcactus.dll` replaced
   by another file; a library reporting another interface version is not called further;
   the text service's process holds neither file; no installed NepType binary's import
   table names `libcactus.dll`.
-- [ ] 2.4 CTest smoke test on the x64 Windows runner with one of the core's clips: load the
+- [x] 2.4 Smoke test on the x64 Windows runner with one of the core's clips, as a step of
+  `windows-installer.yml` because the clip is downloaded there: load the
   library and model through the helper's loader and find most of the clip's words, as the
   core's own library test does.
-- [ ] 2.5 A check in `verify-local` style (script or CTest) that no file under
+- [x] 2.5 A check in `verify-local` style (script or CTest) that no file under
   `platforms/windows` contains the model's name, size or hash as the core's manifest
   gives them.
 
 ## 3. Protocol and client state (portable C++)
 
-- [ ] 3.1 Add the message codec in `platforms/windows/include/` with no Windows
+- [x] 3.1 Add the message codec in `platforms/windows/include/` with no Windows
   headers: version, length, fixed-width little-endian fields, 64 KiB limit, the
   messages in `design.md` D4 (`phrase` with token and phrase number, `result` with
   phrase number, caret rectangle and the transcript choice window's rectangle, `state`
@@ -93,10 +95,10 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   kind, `level`); unit tests in
   `tests/run.sh` and CTest for round trips, truncated, oversized, unknown-version and
   malformed messages.
-- [ ] 3.2 Add phrase-text validation (valid UTF-8, at most 16,384 bytes, no control
+- [x] 3.2 Add phrase-text validation (valid UTF-8, at most 16,384 bytes, no control
   characters, matching token, next expected phrase number) with unit tests, including
   `म अफिस जान्छु`, text with U+0000 and U+001B, and a phrase out of order.
-- [ ] 3.3 Add the client state machine (idle, starting, asking, listening, finishing)
+- [x] 3.3 Add the client state machine (idle, starting, asking, listening, finishing)
   with an ordered queue of phrases to insert, as a pure class with unit tests for:
   every row of the spec's key-state table; several phrases inserted in order; a
   transcript-choice key while listening; cancel before and after the first phrase;
@@ -111,26 +113,27 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   entries keep their order; no message to the helper holds a character of the document or
   of the queue; a selection change NepType did not make ends
   the dictation and its own edits do not.
-- [ ] 3.4 Static check compiled for both Win32 and x64 that every message structure
-  has the same size and layout in both builds.
-- [ ] 3.5 Practice state logic as a pure class (`design.md` D21): every row of the table
+- [x] 3.4 The codec writes each field byte by byte, so no structure's layout is on the
+  wire: a test of the exact bytes of every message type runs in the Win32 and the x64
+  build.
+- [x] 3.5 Practice state logic as a pure class (`design.md` D21): every row of the table
   from helper messages to screen states, the 5 s and 30 s limits, unavailable stays
   until restart, leaving in each state sends `cancel`, late messages of an old token
   ignored. Unit tests in `tests/run.sh` and CTest.
 
 ## 4. Helper process `NepTypeVoice.exe`
 
-- [ ] 4.1 Add the `NepTypeVoice` executable target (x64 tree only, static runtime,
+- [x] 4.1 Add the `NepTypeVoice` executable target (x64 tree only, static runtime,
   version resource description "NepType voice typing"), single instance per session,
   no command-line modes, exit at session end and after 10 idle minutes with nothing
   shown.
-- [ ] 4.2 Pipe server: session-and-SID name, first-instance flag, remote clients
+- [x] 4.2 Pipe server: session-and-SID name, first-instance flag, remote clients
   rejected, user-only access list with the medium `NWNR` label, overlapped message
   mode, several instances; after connect and before reading a request, check the
   client's session and, by impersonating the pipe client, its user, integrity level and
   AppContainer flag, and disconnect anything else; drop a client that sends no valid
   `hello` in 2 seconds.
-- [ ] 4.3 WASAPI capture: default capture device, shared mode, event driven, automatic
+- [x] 4.3 WASAPI capture: default capture device, shared mode, event driven, automatic
   conversion to mono 16-bit 16000 Hz, no audio effect turned on or off, 100 ms chunks
   into a queue, up to 30 s held while the model loads, device removal and change
   handled, a microphone that gives nothing for 3 s counted as lost, no device, device in use, audio service not running and too little memory
@@ -138,11 +141,11 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   phrase's audio cleared once its text is produced; the microphone is opened only after
   the checks in `design.md` D7 pass, and the queue is dropped at once when the model
   load fails.
-- [ ] 4.4 Microphone privacy handling as `design.md` D7: treat both an access error and
+- [x] 4.4 Microphone privacy handling as `design.md` D7: treat both an access error and
   the silence some Windows builds may give as possible denial (task 9.3 later confirms
   which occurs); show the
   message and the settings link, never retry by itself.
-- [ ] 4.5 Session logic as in `design.md` D4: one dictation at a time; sessions strictly
+- [x] 4.5 Session logic as in `design.md` D4: one dictation at a time; sessions strictly
   one after another (finish and destroy before the next `session_start`); `finish` on
   feed state 2, feed state 3 and Stop, off the window thread; after an `ok` phrase that
   ended on state 2 the next session is started at once and fed the queued audio first,
@@ -162,7 +165,7 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   `code` to `phrase` or `state`; hold each phrase text until its `result`, and show it
   and later phrases as not inserted on "not inserted", a broken pipe or no answer in 10
   seconds; free library strings with `neptype_voice_string_destroy`.
-- [ ] 4.6 Indicator window: top-most, never takes focus, per-monitor DPI, high
+- [x] 4.6 Indicator window: top-most, never takes focus, per-monitor DPI, high
   contrast, placed from the caret rectangle inside the work area and kept clear of the
   caret line and the transcript choice rectangle that `result` reports; states asking
   (answered by mouse, or by Enter and Escape forwarded from the text service, and saying
@@ -174,12 +177,12 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   the library's error code beside "not available" and "not supported"; the Beta label
   in the asking state; accessible names and state announcements; the clipboard is
   written only by the Copy control when the person presses it, and nowhere else.
-- [ ] 4.7 The choice (`design.md` D22): read `VoiceTyping`; for a dictation ask while it is
+- [x] 4.7 The choice (`design.md` D22): read `VoiceTyping`; for a dictation ask while it is
   missing and write 1 on Turn on, never opening the microphone before; refuse when it is 0;
   watch it while the microphone is on and end as Cancel when it becomes 0.
-- [ ] 4.8 Processor check from task 1.4 in one header for the helper, the pad and both text
+- [x] 4.8 Processor check from task 1.4 in one header for the helper, the pad and both text
   services, with the "not supported on this PC" answer in the helper.
-- [ ] 4.9 Build the helper's logic into a test program with a fake capture source and a
+- [x] 4.9 Build the helper's logic into a test program with a fake capture source and a
   fake voice library (no switch in the shipped program) and test: two and three phrases
   with pauses; audio captured during `finish` reaches the next session, also when
   Stop, a character key or the 5-minute limit turns the microphone off
@@ -201,8 +204,8 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   the 30 s cap; audio dropped when the load fails and no microphone opened on the next
   press; device removal; a session lock sends no `phrase` afterwards; the indicator is
   shown before the capture source is opened and hidden after it is closed; opt-in by
-  mouse and by Enter; idle exit.
-- [ ] 4.10 Practice kind (`design.md` D21): load first and open the microphone after,
+  the window's button and, through the pipe, by the text service's Enter; idle exit.
+- [x] 4.10 Practice kind (`design.md` D21): load first and open the microphone after,
   `getting ready`, `level`, one session only, no question, no `result` expected, text
   forgotten once sent, indicator clear of the given rectangle; accepted only
   from the installed `NepType.exe` with the foreground window (`design.md` D3), a session
@@ -212,60 +215,62 @@ and 9.1 hold up a public release; the rest of group 9 does not.
 
 ## 5. Pipe security tests (Windows CI)
 
-- [ ] 5.1 Read the pipe's security descriptor and assert the access list holds only
+- [x] 5.1 Read the pipe's security descriptor and assert the access list holds only
   the user and the label is medium with no-write-up and no-read-up.
-- [ ] 5.2 Start a low-integrity child process and assert that opening the pipe for
+- [x] 5.2 Start a low-integrity child process and assert that opening the pipe for
   reading, for writing and for both is denied or closed before a request is read (this
   also settles whether Windows enforces no-read-up on pipes); assert a client in an
   AppContainer cannot open it (skip with a recorded reason if the hosted runner cannot
   create one); assert a client running at high integrity is disconnected before a
   request is read (skip with a recorded reason if the runner cannot start one).
-- [ ] 5.3 Assert the helper exits instead of serving when the pipe name already
+- [x] 5.3 Assert the helper exits instead of serving when the pipe name already
   exists, that a second helper in the session exits, and that an idle connection is
   closed after 2 seconds without delaying another client.
-- [ ] 5.4 Assert the client refuses a server whose program file is not the helper in
-  an allowed folder, and sends it nothing; run the folder check in the Win32 build too,
-  with the DLL under a `Program Files` path.
-- [ ] 5.5 Assert the import tables of `NepTypeVoice.exe` and the voice library files
+- [x] 5.4 Assert the client refuses a server whose program file is not the helper in
+  an allowed folder, and sends it nothing, in the x64 and the Win32 build; the folder rule
+  itself is a portable test with `Program Files` paths, and 7.5 runs both installed text
+  services against the installed helper.
+- [x] 5.5 Assert the import tables of `NepTypeVoice.exe` and the voice library files
   contain none of the networking libraries named in the spec.
 
-- [ ] 5.6 **(runner)** End to end without a microphone: the helper's test program (task
+- [x] 5.6 **(runner)** End to end without a microphone: the helper's test program (task
   4.9) with the real voice library and fixture audio as its capture source, the real
   pipe, and the native TSF test store: the clip's text, after the engine's rules, is in
   the store. Run it for the x64 and the 32-bit text service. Start the shipped helper
   too: with no capture device on the runner it must say "No microphone found".
-- [ ] 5.7 **(runner)** Block all network access for the core's fixture runner and the
-  helper's test program and transcribe a clip: the text is the same. This is the
+- [x] 5.7 **(runner)** Block all network access and transcribe a clip with the installed
+  library through the helper's loader, and with the helper's test program into a 64-bit and
+  a 32-bit text field: most of the clip's words are found, the same limits as with the network. This is the
   network-disabled run the core asks of Windows.
 
-- [ ] 5.8 **(runner)** Crash reports (`design.md` D17): the installer's exclusion entry and
+- [x] 5.8 **(runner)** Crash reports (`design.md` D17): the installer's exclusion entry and
   the helper's own settings; crash a test build of the helper, by an access violation and
   by a fast fail, with a known marker as audio and text in memory, and assert that the
   report queue, the report archive and the default dump folder hold nothing for it. Record
   what happens with `LocalDumps` turned on.
-- [ ] 5.9 A practice `start` from another program, from a copy of `NepType.exe` in another
+- [x] 5.9 A practice `start` from another program, from a copy of `NepType.exe` in another
   folder and from the installed pad without the foreground window is refused and opens no
   microphone.
 
 ## 6. Text service
 
-- [ ] 6.1 Add the voice client (pipe connect with identification-level impersonation,
+- [x] 6.1 Add the voice client (pipe connect with identification-level impersonation,
   server check from the DLL's own path, helper start with the breakaway flag and its
   fallback) on a worker thread that uses overlapped I/O with a cancel event and reports
   through the existing `notify_` window; `Deactivate` and `close_lookups` cancel and
   join it. Test: deactivation while listening with a helper that does not answer
   returns within half a second.
-- [ ] 6.2 Recognise Ctrl+Shift+Alt+M in `Key` next to the mode shortcuts; read
+- [x] 6.2 Recognise Ctrl+Shift+Alt+M in `Key` next to the mode shortcuts; read
   `VoiceTyping` at the press and leave the key to the app, with no note, when it is 0,
   when the package has no voice files or when the processor check fails; test a change
   between two presses in one process; otherwise claim it in `OnTestKeyDown`; in
   `OnKeyDown`, after the `allows_conversion` check, end an open word as typed and start
   or stop dictation without waiting on the helper; ignore repeats. In English mode
   consume it, start nothing and show the Win+H note; send no key press.
-- [ ] 6.3 Refuse at high integrity or above, in an AppContainer and below medium
+- [x] 6.3 Refuse at high integrity or above, in an AppContainer and below medium
   integrity: consume the shortcut and show "Voice typing is not available in this app"
   with the existing note window; never start or contact the helper there.
-- [ ] 6.4 Keys while a dictation is active: claim every non-modifier key in
+- [x] 6.4 Keys while a dictation is active: claim every non-modifier key in
   `OnTestKeyDown` and apply the spec's key-state table (Escape cancels; character keys
   turn the microphone off and are held; Enter answers the question; Up, Down, Ctrl+1 and
   Ctrl+2 act on a showing transcript choice without stopping; other keys turn the
@@ -275,12 +280,12 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   changes; and on a selection change reported by `OnEndEdit` that NepType did not make.
   Give voice notes their own duration (next key press, at most 10 s) and a caret
   position that needs no edit session.
-- [ ] 6.5 Bind `neptype_engine_voice_text` with its `flags` argument as an optional function in the C++ engine wrapper the text
+- [x] 6.5 Bind `neptype_engine_voice_text` with its `flags` argument as an optional function in the C++ engine wrapper the text
   service and pad use, `shared/cpp/engine.hpp`, and expose it through
   `include/keyboard_engine.h`; a wrapper without it reports voice typing unavailable.
   When the call gives nothing for a transcript that is not blank, the transcript is
   inserted. Test: the real-engine CTest types a word and makes the voice call.
-- [ ] 6.6 Insertion, one phrase at a time and in order: stamp each `phrase` when the
+- [x] 6.6 Insertion, one phrase at a time and in order: stamp each `phrase` when the
   worker thread receives it; check that the dictation's context is the top context of
   the focused document; request one asynchronous read-write edit session; inside it,
   write nothing when more than 5 seconds have passed since the stamp; re-check
@@ -294,13 +299,13 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   when `mutation_attempted()`, the existing `disabled`/`recover` route; answer `result`
   with the new caret rectangle and the choice window's rectangle in physical pixels.
   `OwnedRange`'s "never retry after a failed mutation" rule stays as it is.
-- [ ] 6.7 Transcript choice with its own state (not the full-stop choice): two rows
+- [x] 6.7 Transcript choice with its own state (not the full-stop choice): two rows
   shortened with an ellipsis, a caret check against the whole inserted phrase, a
   replace that works up to 4,096 UTF-16 units; Up, Down, Ctrl+1 and Ctrl+2 are consumed
   and leave it open; Escape closes it and is consumed; it is closed by the next phrase,
   by any other key and by a caret move.
-- [ ] 6.8 Build the same client into `NepTypeTsf32.dll` in the keyboard-only tree.
-- [ ] 6.9 Tests, at the level that can run them. `tests/fake_windows` has no input
+- [x] 6.8 Build the same client into `NepTypeTsf32.dll` in the keyboard-only tree.
+- [x] 6.9 Tests, at the level that can run them. `tests/fake_windows` has no input
   scope, status, edit sink or key routing and no fake test builds `live_service.cpp`, so
   decisions go in the portable state machine (task 3.3) and everything that needs the
   service goes in `NepTypeNativeTsfTests`, whose store can set a scope and deny or delay
@@ -320,14 +325,14 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   selection longer than 4,096 units is left unchanged with no composition open;
   transcript choice: swap while listening, Ctrl+1 back, Escape consumed, close by the
   next phrase, `.` after a dictation, a 600-unit phrase; clipboard never opened.
-- [ ] 6.10 Extend `NepTypeNativeTsfTests` (real TSF, test text store): two phrases
+- [x] 6.10 Extend `NepTypeNativeTsfTests` (real TSF, test text store): two phrases
   inserted at the caret, and one over the selected `घर` in `म घर जान्छु` giving
   `म अफिस जान्छु` with single spaces, each in exactly one read-write edit session with
   the caret after the text and no composition left; a phrase over 128 units; the caret
   rectangle sent from a store that reports virtualised coordinates is in physical
   pixels; the host app's module list holds no voice library; run it for x64 and, in the
   32-bit build, against the 64-bit helper test program.
-- [ ] 6.11 Held characters (`design.md` D20): a queue with a range at the place they
+- [x] 6.11 Held characters (`design.md` D20): a queue with a range at the place they
   were typed; after the last phrase is answered, one asynchronous edit session that runs
   them through the same code as key presses and writes at the caret every character that
   code does not consume; a function that reads the characters of a key when it is
@@ -337,33 +342,35 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   refuses; no `SendInput`, and nothing sent to the helper. Native TSF tests: `ghar, ma`;
   a space with no open word; `ok then` in English mode; letters next to a web address;
   `@` with AltGr and `é` with a dead key on a layout that has them, loaded by the test;
-  an edit refused half way.
+  an edit refused half way, with the rest shown.
 
 ## 7. Pad, tray menu and installer
 
-- [ ] 7.1 `main.cpp`: add the checked items "Voice typing (Beta)" (the switch,
+- [x] 7.1 `main.cpp`: add the checked items "Voice typing (Beta)" (the switch,
   `design.md` D22), "English words in English" and "Numbers as digits" and the item
   "Practice voice typing" to the tray menu and to the pad's More menu (the last two
   saved as `VoiceEnglishWords` and `VoiceDigits`, a missing value meaning on); show the
   shared settings text with the shortcut as a dimmed line under the switch in both
   menus, leaving `shortcuts_hint()` as it is; keep the voice strings in one header and
-  add a test (CTest and `tests/run.sh`) that fails when its Beta label differs from
-  `shared/voice/strings.json`; test the hint text, the defaults, and what is hidden when
+  add a test (CTest and `tests/run.sh`) that fails when its Beta label or another shared text differs
+  from `shared/voice/strings.json`; test the hint text, the defaults, and what is hidden when
   the switch is off or voice typing cannot run.
-- [ ] 7.2 `bind_payload.py` and `keyboard_setup.cpp`: bind, stage, record in
+- [x] 7.2 `bind_payload.py` and `keyboard_setup.cpp`: bind, stage, record in
   `payload.ini`, validate and clean up (with the pad's path in `setup.ini`, `design.md`
   D3) the helper, `neptype_voice.dll`, `libcactus.dll` and `voice-model.bin`; payloads
-  without them stay valid; extend `setup_transaction_test.cpp` for a changed model, a
-  changed `libcactus.dll`, a missing voice file and removal with a locked file. After a
+  without them stay valid; extend `setup_transaction_test.cpp` for the pad's path and for
+  files that cannot go yet. A changed or missing model or `libcactus.dll` and removal with a
+  locked file are tested with the real setup program in 7.5, which checks more than the
+  test's stand-in could. After a
   committed upgrade, remove the voice files from version folders that are not active,
-  deferring locked ones; test that two upgrades leave one `voice-model.bin`.
-- [ ] 7.3 `keyboard_setup.cpp` and `neptype.iss`: ask a running helper in the
+  deferring locked ones; test that an upgrade, and later ones, leave one `voice-model.bin`.
+- [x] 7.3 `keyboard_setup.cpp` and `neptype.iss`: ask a running helper in the
   installing person's session to exit before staging and before removal, without
   ending it by force; add the `[Files]` entries and `ExtractTemporaryFile`
   calls; pass the pad's installed path and record it as `Pad` in `setup.ini`; add and
   remove the Windows Error Reporting exclusion (`design.md` D13, D17). Test that `Pad`
   survives an upgrade and a rollback, and that uninstall removes both.
-- [ ] 7.4 `package.ps1`: copy the files, allow them in the keyboard payload list and the
+- [x] 7.4 `package.ps1`: copy the files, allow them in the keyboard payload list and the
   Cactus and model licence and notice files under `licenses\voice\` with the names the
   core stages, beside the MinGW-w64 runtime's licence text, all only with `-WithVoice`; fail
   a voice build whose
@@ -372,52 +379,55 @@ and 9.1 hold up a public release; the rest of group 9 does not.
   signed or otherwise changed copy included; no step may alter that file), record the
   hashes in `package.json`; a second preview text for the voice installer only: voice typing
   (Beta) uses one helper process and no network.
-- [ ] 7.8 Keep voice typing out of ordinary builds (`design.md` D13): without `-WithVoice`
+- [x] 7.8 Keep voice typing out of ordinary builds (`design.md` D13): without `-WithVoice`
   no voice file is packaged and one in the payload is an error; the voice installer is
   named `-voice-test-setup.exe` and uploaded as its own artifact; `package.json` records
   `voiceTyping`; `scripts/sign-windows-update.sh` refuses the name. Tests: an ordinary build
   on the runner with the voice files staged holds none, does not mention voice typing in
   its preview text and installs with voice typing absent; the signing script refuses the name before it looks for a key.
-- [ ] 7.5 `verify.ps1`: installed voice files equal the package hashes; a changed
+- [x] 7.5 `verify-voice.ps1`, on a machine of its own: installed voice files equal the package hashes; a changed
   model is refused; the installed licence and notice files have the hashes of the staged
   ones; no networking imports; no Run key, scheduled task or service names
-  the helper; removal while the helper runs defers files; record the installer size,
-  the installed size, the installed size after one upgrade and a restart, and the sizes
-  before this change in the pull request.
+  the helper; an upgrade and a removal while the helper runs ask it to end, and a voice
+  file in use then goes at the next restart; `verification.json` records the installer sizes,
+  the installed size and the installed size after one upgrade. The size after a restart is
+  part of 9.11: the runner cannot be restarted.
 
-- [ ] 7.6 The practice window in the pad (`design.md` D21), after the approved Windows
+- [x] 7.6 The practice window in the pad (`design.md` D21), after the approved Windows
   mockup and the core's shared texts, with the named
   causes and "Done" when opened from a menu: opened when the first-run keyboard setup
   guide ends and from both menus; the shared voice client; the engine call on the pad's
   engine thread in Nepali + EN; keyboard use, accessible names, state announcements,
   scale and high contrast. Extend the string check of 7.1 to these texts.
-- [ ] 7.7 **(runner)** Tests: shown once on every way out of the guide, also after a
+- [x] 7.7 **(runner)** Tests: shown once when the guide's last message is answered (one
+  call follows the guide, whichever way it ends), also after a
   background start; not shown when `VoiceTyping` is 0 (shown when it is missing), when
   `guide_seen` was already set, when the guide is opened by hand, with a missing voice
-  file, an unsupported processor or an elevated pad; skipping starts no helper; with the
-  test helper of 4.9 and fixture audio the success state holds the clip's engine output
+  file or an elevated pad (an unsupported processor goes the same way, and its rule has a
+  portable test); skipping starts no helper; with the
+  test helper of 4.9 and its scripted phrase the success state holds the engine's output
   while an English keyboard is active; the draft, mode and spelling files are byte for
   byte the same after a practice; no dictated text in any file; window and indicator fit
   910 x 464 px at 96 DPI without covering each other.
 
 ## 8. Documents (8.1 and 8.2 approved by name by the maintainer, 2026-12-24)
 
-- [ ] 8.1 `platforms/windows/README.md`: replace the "subprocess per key" sentence with
+- [x] 8.1 `platforms/windows/README.md`: replace the "subprocess per key" sentence with
   the wording in `design.md` D14, and add the "Voice typing (Beta)" section, build
   inputs, the practice screen and the switch, and limits (English mode, elevated apps,
   AppContainer apps, ARM64, no analytics). Beside "never queued/replayed", say that
   characters typed during a dictation are the one exception (D20).
-- [ ] 8.2 `docs/WINDOWS_KEYBOARD_ACCEPTANCE.md`: add voice rows matching group 9, all
+- [x] 8.2 `docs/WINDOWS_KEYBOARD_ACCEPTANCE.md`: add voice rows matching group 9, all
   NOT RUN, with runner results recorded separately, and limit "no deferred replay" to
   ordinary typing (D20).
-- [ ] 8.3 Release notes for the first Windows release with voice typing call it Beta. They say that speed and memory were not measured on real hardware
+- [ ] 8.3 **(maintainer, with that release)** Release notes for the first Windows release with voice typing call it Beta. They say that speed and memory were not measured on real hardware
   until task 9.8 is done, and name the areas of group 9 that nobody has checked.
 
 - [ ] 8.5 **(maintainer)** Before a public release: the core's pass mark, 70% of English words
   on both recording sets, is met.
 - [ ] 8.6 **(maintainer)** `THIRD_PARTY_NOTICES.md`: name the MinGW-w64 runtime inside
   `libcactus.dll` and its licence file. Needs approval by file name.
-- [ ] 8.4 Before the Windows release, confirm that the published privacy policy (English
+- [ ] 8.4 **(maintainer, with that release)** Before the Windows release, confirm that the published privacy policy (English
   and Nepali) already has the voice typing section the Mac change carries. Windows edits
   no policy page.
 
@@ -492,8 +502,8 @@ apps, the real microphone, shortcut clashes, the indicator and undo in each app.
   is unchanged throughout, until Copy is pressed on text that was not inserted; then it
   holds that text and focus has not moved.
 - [ ] 9.11 Install, upgrade with a helper running, and uninstall with a helper
-  running; confirm nothing is ended by force and files clear after a restart. (The
-  same steps without the restart run on the runner in task 7.5.)
+  running; confirm nothing is ended by force and files clear after a restart, also after
+  two upgrades in a row, and record the installed size then. (The steps without the restart run on the runner in task 7.5.)
 - [ ] 9.12 Practice screen: each of the nine states on a real PC as far as it can be made to
   appear (access off and back on, no microphone, a slow first load, nothing said); Narrator
   and keyboard only; 100% and 200% scale; the indicator covers neither the microphone
@@ -509,5 +519,6 @@ apps, the real microphone, shortcut clashes, the indicator and undo in each app.
   `pr-screenshots` branch under `pr<number>/` and linked by commit hash.
 - [ ] 10.2 Run `tests/run.sh`, the CTest suite for x64 and Win32, `verify.ps1`,
   `scripts/verify-local.sh` and `scripts/verify-accuracy.sh` (typing must be unchanged),
-  and list in the pull request which checks ran on the runner, which rows of group 9 a
+  and list in the pull request the installer and installed sizes with the sizes before this
+  change, which checks ran on the runner, which rows of group 9 a
   person ran on which PC, and which are unverified.

@@ -25,6 +25,9 @@ Record build SHA, Windows version/architecture, app version, input layout and ex
 | Voice: window | Never takes focus; screen edges, second monitor, 100% and 200%, high contrast, Narrator | NOT RUN |
 | Voice: where it is off | Password fields, UAC prompt and lock screen, console, app run as administrator, Store app, English mode, switched off in the menu | NOT RUN |
 | Voice: privacy | Offline network capture while dictating; no audio or text in files, logs or crash reports | NOT RUN |
+| Voice: shortcut and start | Ctrl+Shift+Alt+M does nothing else in Word, Excel, Chrome, Edge, Firefox, VS Code and Teams; the helper starts from each of them, also with Defender's Office child-process rule on, and its switch is the one in the pad's menu | NOT RUN |
+| Voice: interruptions | Helper killed while listening; app switched or screen locked mid-sentence; 8 seconds of silence; more than 2 minutes without a pause; the clipboard stays as it was until Copy is pressed | NOT RUN |
+| Voice: setup | Install, upgrade and uninstall with the helper running: nothing is ended by force, and files and installed size are right after a restart | NOT RUN |
 | Voice: speed and memory | Time from the end of a phrase to its text, first start, memory and battery on an ordinary PC | NOT RUN |
 
 Voice typing (Beta) is only in the installer for testers. GitHub's Windows machine runs its checks without a microphone or a person; those results are in the workflow's `verification.json` and do not fill the voice rows.

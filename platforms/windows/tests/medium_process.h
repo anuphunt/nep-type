@@ -26,10 +26,11 @@ inline DWORD own_integrity() {
 inline std::string narrow(const wchar_t* text) { std::string out; for (; *text; ++text) out.push_back(static_cast<char>(*text)); return out; }
 struct Started {
     PROCESS_INFORMATION process{};
+    bool ends = false; // it does not outlive the test, also when that fails
     Started() = default;
-    Started(Started&& other) noexcept : process(other.process) { other.process = {}; }
+    Started(Started&& other) noexcept : process(other.process), ends(other.ends) { other.process = {}; }
     Started(const Started&) = delete;
-    ~Started() { if (process.hThread) CloseHandle(process.hThread); if (process.hProcess) CloseHandle(process.hProcess); }
+    ~Started() { if (ends && process.hProcess) TerminateProcess(process.hProcess, 0); if (process.hThread) CloseHandle(process.hThread); if (process.hProcess) CloseHandle(process.hProcess); }
     // Its exit code; it is ended when it takes longer.
     DWORD wait(DWORD milliseconds) const {
         if (WaitForSingleObject(process.hProcess, milliseconds) != WAIT_OBJECT_0) { TerminateProcess(process.hProcess, 0xdead); return 0xdead; }

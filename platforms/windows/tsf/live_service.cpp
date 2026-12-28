@@ -303,7 +303,9 @@ public:
         const bool spoken = voice_keys(context, value) || (found != states_.end() && found->second->voice_choice) || (value.voice() && voice_offered());
         // A note of voice typing goes away with the next key, also one that is not taken.
         if (!value.repeat && window_.showing_mode() && !spoken && !value.mode()) window_.hide();
-        *eaten = spoken || value.mode() || (mode_ != 1 && value.text) || composing || tail || stop || automatic;
+        // The first key after a word the app refused lets go of it, a Space too; the app still gets it.
+        const bool resumes = found != states_.end() && found->second->disabled && resumes_after_failure(value.text);
+        *eaten = spoken || value.mode() || (mode_ != 1 && value.text) || composing || tail || stop || automatic || resumes;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnKeyDown(ITfContext* context, WPARAM key, LPARAM flags, BOOL* eaten) override {

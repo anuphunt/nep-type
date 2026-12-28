@@ -247,7 +247,7 @@ int all() {
         require(code == 0, "A client at " + neptype::test::narrow(level) + " failed with " + std::to_string(code));
     };
     {
-        auto process = serve(L" --idle 3000"); up(process);
+        auto process = serve(L" --idle 3000"); process.ends = true; up(process);
         // A second helper finds the name taken and ends.
         require(serve(L"").wait(5000) == 2, "A second helper served too");
         child(kMedium, L"client " + name + L" " + quoted(helper.parent_path()));
@@ -268,7 +268,7 @@ int all() {
     child(kMedium, L"impostor");
     {
         // A finish that never returns does not hold up an app that leaves.
-        auto process = serve(L" --hang"); up(process);
+        auto process = serve(L" --hang"); process.ends = true; up(process);
         child(kMedium, L"leave " + name + L" " + quoted(helper.parent_path()));
         TerminateProcess(process.process.hProcess, 0);
     }
