@@ -151,6 +151,10 @@ import UIKit
     func keyPressed(delete: Bool = false) {
         deleteNote()
         if delete { written?.deletes += 1 }
+        typed()
+    }
+    /// The keyboard wrote something itself, also for a suggestion or a VoiceOver activation.
+    func typed() {
         switch bar {
         case .undo, .hint: bar = .none
         default: break
@@ -396,6 +400,8 @@ import UIKit
     private func leaveField(_ dictation: Dictation) {
         app.send(.init(op: .stop, id: dictation.id, changed: true)) { _ in }
         stopListening(.none)
+        // Undo is for the field that was left.
+        dropWritten(seen: false)
         if visible { refresh() }
     }
     private func fieldLeft() { if let dictation { leaveField(dictation) } }
@@ -403,6 +409,7 @@ import UIKit
     private func stopListening(_ next: Panel) {
         guard let dictation else { return }
         self.dictation = nil
+        refreshSwitch()
         step += 1
         if case .message(let text) = next { say(text) } else { panel = next }
         guard !dictation.inserted.isEmpty else { return }
@@ -497,9 +504,11 @@ import UIKit
     // MARK: Text that could not be inserted
 
     private func hinted() {
+        // The phrase being spoken is still written when voice typing is switched off beside it, on an iPad.
+        guard dictation == nil else { return }
         refreshSwitch()
         host?.voiceChanged()
-        if visible, dictation == nil, offersKey, host?.voiceFullAccess == true { refresh() }
+        if visible, offersKey, host?.voiceFullAccess == true { refresh() }
     }
 
     /// Is a session on, and does the app hold text?

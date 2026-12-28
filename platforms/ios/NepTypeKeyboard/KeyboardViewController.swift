@@ -3051,7 +3051,9 @@ final class KeyboardViewController: UIInputViewController {
         operation()
         editingDocument = previous
         lastOwnEdit = ProcessInfo.processInfo.systemUptime
+        if !voiceEditing { voice.typed() }
     }
+    private var voiceEditing = false
 
     private func refreshMarked() {
         let text = shownText
@@ -4956,7 +4958,11 @@ extension KeyboardViewController: VoiceKeyboardHost {
         tapped = nil
         englishWord = nil
     }
-    func voiceEdit(_ change: () -> Void) { edit(change) }
+    func voiceEdit(_ change: () -> Void) {
+        voiceEditing = true
+        edit(change)
+        voiceEditing = false
+    }
     func voiceDidEdit() {
         if !session.context.isEmpty { session.reset() }
         automaticSpace = false

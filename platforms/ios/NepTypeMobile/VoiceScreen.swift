@@ -109,6 +109,7 @@ final class VoiceScreen: UIViewController {
         demo.translatesAutoresizingMaskIntoConstraints = false
         let holder = UIView()
         holder.addSubview(demo)
+        add(holder, 14)
         let width = demo.widthAnchor.constraint(equalTo: holder.widthAnchor)
         width.priority = .defaultHigh
         let room = demo.heightAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.heightAnchor, constant: -390)
@@ -118,7 +119,6 @@ final class VoiceScreen: UIViewController {
             demo.centerXAnchor.constraint(equalTo: holder.centerXAnchor), demo.widthAnchor.constraint(lessThanOrEqualTo: holder.widthAnchor), width,
             demo.heightAnchor.constraint(greaterThanOrEqualToConstant: 180), room
         ])
-        add(holder, 14)
         text(Text.accessWhy)
         main("Open Settings", "voice-settings") { [openSettings] in openSettings(.access) }
         let skip = SetupStyle.link("Continue", id: "voice-access-continue")
