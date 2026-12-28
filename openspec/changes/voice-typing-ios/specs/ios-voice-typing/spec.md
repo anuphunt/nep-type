@@ -733,12 +733,12 @@ If the model or the voice library cannot be loaded, or the session cannot start,
 
 ### Requirement: Other sound and the microphone used
 
-Starting a session or a dictation SHALL NOT stop or pause sound that another app is playing. The app SHALL record from the device's built-in microphone even when a Bluetooth audio device is connected. It SHALL give the voice library only sound at 16000, 44100 or 48000 Hz; at any other input rate the app SHALL convert the sound to 48000 Hz in memory first.
+Starting a session or a dictation SHALL NOT stop or pause sound that another app is playing. The app SHALL record from the device's built-in microphone even when a Bluetooth audio device is connected. It SHALL give the voice library only sound at 16000, 44100 or 48000 Hz; at any other input rate the app SHALL convert the sound to 16000 Hz in memory first.
 
 #### Scenario: Another input rate
 
 - **WHEN** iOS delivers the microphone's sound at 24000 Hz
-- **THEN** the app converts it to 48000 Hz, the voice library accepts the session, and the dictation gives text
+- **THEN** the app converts it to 16000 Hz, the voice library accepts the session, and the dictation gives text
 
 #### Scenario: Music playing
 

@@ -41,6 +41,7 @@ Not in this change: anything `voice-typing-core` owns (the model, the voice libr
 
 - Depends on `voice-typing-core` and its "Platform contract". `design.md` lists where iOS departs from that contract and what the maintainer decided. The contract's runtime-library call and its typing-pad composer actions do not apply to iOS.
 - `Sources/NepaliCore`: nothing new; the Swift binding for the engine's voice text call (`VoiceText.swift`) came with the Mac version.
+- `Sources/VoiceDictation`: the Mac's library, audio and word-setting files are compiled for iOS too; a few declarations move between files there, with no change to the Mac. `design.md` says what is shared and what is not.
 - `platforms/ios/NepTypeKeyboard/`: `KeyboardViewController.swift` (key, states, insertion), a new link file compiled into both targets like `UpdateNotice.swift`, `PrivacyInfo.xcprivacy`.
 - `platforms/ios/NepTypeMobile/`: a new page in `KeyboardSetup.swift` with its practice recorder, a new card in "Settings and help", a new voice session (audio capture, the voice library, session lifetime), new screens, `AppDelegate.swift` (opening from the keyboard), `Info.plist` (`NSMicrophoneUsageDescription`, `UIBackgroundModes` `audio`, a URL scheme, Live Activity support), `PrivacyInfo.xcprivacy`, and a small Live Activity widget extension target.
 - `platforms/ios/NepTypeMobile.xcodeproj`: the voice library and `voice-model.bin` in the app target only. The x86_64 simulator gets core's stub and no voice typing.

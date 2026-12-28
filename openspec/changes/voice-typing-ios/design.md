@@ -215,6 +215,24 @@ This holds whether or not the keyboard can be found on. The saved trip is used o
 
 **Not counted.** Practice sends no `voice_dictation` event and does not count as having dictated for the English mode hint.
 
+### What is shared with the Mac version
+
+The Mac's voice code is in `Sources/VoiceDictation`. iOS compiles the parts that fit from there, by path, the way it already takes `Sources/NepaliCore`. Mac behavior does not change and its tests keep passing.
+
+| Mac file | On iOS | Why |
+| --- | --- | --- |
+| `VoiceLibrary.swift`: the protocol for the voice library, the result, one session closed only after its last call | Shared, app target | Core's calling rules are the same on both. The trial build uses it |
+| `VoiceAudio.swift`: buffers to mono, rate conversion, and `VoiceFeed`, which feeds one session, holds sound between two phrases, counts 8 s without speech and cancels while `finish` waits | Shared, app target | The same rules as "Continuous dictation" and "Audio" below. The trial build uses it. The microphone protocols in it have their own iOS implementation |
+| `VoicePreferences.swift`: `VoiceSettings`, the two word choices and the engine's flag bits | Shared, keyboard target | The same two choices, defaults and bits. `VoiceSwitch` in the same file is not used: on iOS the switch is in App Group defaults and its default is a build setting |
+| `VoiceFakes.swift`: the fake library, clock, microphone and permission | Shared in the iOS tests, after a move | It does not compile without the Mac's controller today. The clock protocols (`VoiceSchedule`, `VoiceTimer`) move from `VoiceTyping.swift` to a file of their own, and `FakeDisplay` and `FakeSecureInput` to a Mac-only one. Declarations only move; no code changes |
+| `VoiceTyping.swift`: the dictation controller | Not shared | It inserts each phrase at once and knows the answer; iOS hands phrases to another process and waits for `ack`. It opens and closes the microphone with each dictation; iOS keeps it open for the voice session, ends on lock and calls, and holds text for a gone field. It also holds typed keys, watches secure input and offers Tab. Only the chain of sessions, about 120 of its 517 lines, is common, and taking that out would rewrite the part of the Mac version that must not change |
+| `VoicePractice.swift`, `VoicePracticeScreen.swift` | Not shared | They carry messages between the Mac's app and its input method, choose the keyboard and check who clicked. On iOS the app records by itself. The texts have the same source, `shared/voice/strings.json`, and core's check compares both platforms with it |
+| `VoiceWording.swift` | Not shared | Option-V, Esc, the input menu and macOS System Settings |
+| `HeldKeys.swift`, `VoiceSymbols.swift` | Not shared | AppKit: key events and drawing in the Mac's panel |
+| `SpeechLibrary.swift` in `Sources/NepTypeInput`: the calls into core's C library | Not shared | About ten one-line calls; the rest is the Mac bundle and the Intel runtime |
+
+iOS writes its own session controller on top of the shared feed and session types. Its waits stay as decided here: 20 s for text, where the Mac has 15 s. A fix in a shared file reaches both platforms, so a change to one runs the Mac's tests and the iOS tests.
+
 ### The voice typing switch
 
 The app's "Settings and help" sheet gets a card under the keyboard's status, from the approved mockup: "Voice typing" with Beta and the on/off switch, "Tap the microphone on the NepType keyboard and speak.", and "Practice voice typing". The card is absent where voice typing cannot run.
@@ -406,7 +424,7 @@ Phrases already inserted are never touched by any of these. Done inserts every p
 
 - Category `playAndRecord` with `mixWithOthers`, so music is not stopped, as in Wispr. The risk that speaker sound leaks into the text is accepted and measured in the experiment.
 - The built-in microphone is always used, so Bluetooth headphones do not drop to call quality. Wispr makes this a setting; here it is fixed until someone asks.
-- A tap on the input node gives mono buffers at the system's rate, passed to `neptype_voice_session_feed_f32` in chunks of 20 ms to 1 s; core resamples from 16000, 44100 or 48000 Hz. The app asks iOS for 48000 Hz, which iOS may refuse. At any other rate the app converts the buffers to 48000 Hz in memory with `AVAudioConverter` before feeding them, because core refuses the session otherwise. The system's voice processing is left at its default, as core requires.
+- A tap on the input node gives mono buffers at the system's rate, passed to `neptype_voice_session_feed_f32` in chunks of 20 ms to 1 s; core resamples from 16000, 44100 or 48000 Hz. The app asks iOS for 48000 Hz, which iOS may refuse. At any other rate the shared `VoiceFeed` converts the buffers to 16000 Hz in memory with `AVAudioConverter` before feeding them, because core refuses the session otherwise. The system's voice processing is left at its default, as core requires.
 - No buffer is written to disk, and none is kept after its dictation ends.
 
 ### Live Activity
