@@ -24,6 +24,7 @@ TARGETS = {"arm64-v8a": "aarch64-linux-android", "armeabi-v7a": "armv7-linux-and
 LIBRARIES = ("libneptype_voice.so", "libneptype_voice_jni.so")
 MODEL = "voicemodel/assets/voice-model.bin"
 LICENCES = "voicemodel/assets/voice-licenses/"
+IN_MANIFEST = ("android.permission.RECORD_AUDIO", "android.hardware.microphone", "app.neptype.keyboard.voice.VoiceService")
 MOST_LIBRARIES = 6_000_000  # for one processor
 MOST_DOWNLOAD = 200_000_000  # Google Play asks before a larger download on mobile data
 
@@ -99,12 +100,15 @@ def main():
     parser.add_argument("--without", action="store_true")
     args = parser.parse_args()
     with zipfile.ZipFile(args.bundle) as bundle, tempfile.TemporaryDirectory() as folder:
+        manifest = bundle.read("base/manifest/AndroidManifest.xml")
+        declared = [name for name in IN_MANIFEST if name.encode() in manifest]
         if args.without:
             left = [name for name in bundle.namelist() if "voice" in name.lower() and not name.endswith((".dex", ".kotlin_module"))]
             need(not left, f"voice typing is in this release: {left}")
-            need("RECORD_AUDIO".encode() not in bundle.read("base/manifest/AndroidManifest.xml"), "this release asks for the microphone")
+            need(not declared, f"the manifest of this release has {declared}")
             print("no voice typing in this release")
         else:
+            need(len(declared) == len(IN_MANIFEST), f"the manifest has only {declared} of {IN_MANIFEST}")
             check_contents(bundle, folder)
         check_download(args.bundle, folder, voice=not args.without)
 

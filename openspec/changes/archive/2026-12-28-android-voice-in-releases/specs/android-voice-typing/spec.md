@@ -32,7 +32,7 @@ check that each holds what fits it.
 #### Scenario: Voice files not staged
 
 - **WHEN** a release is built with `NEPTYPE_VOICE` unset and the model or a voice library is missing
-- **THEN** the build stops and names the script that stages it
+- **THEN** the build stops and names the missing file or the script that stages it
 
 #### Scenario: Unknown value
 
