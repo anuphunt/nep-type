@@ -99,12 +99,12 @@ private:
        letter and at least one small letter (guNa) keeps those capitals, any other is lower case. */
     static std::string spelling(std::string value) {
         const auto capital = [](char c) { return c >= 'A' && c <= 'Z'; };
-        bool inner = false, small = false;
+        bool inner = false, lower = false;
         for (std::size_t i = 0; i < value.size(); ++i) {
             inner = inner || (i > 0 && capital(value[i]));
-            small = small || (value[i] >= 'a' && value[i] <= 'z');
+            lower = lower || (value[i] >= 'a' && value[i] <= 'z');
         }
-        const std::size_t end = inner && small ? 1 : value.size();
+        const std::size_t end = inner && lower ? 1 : value.size();
         for (std::size_t i = 0; i < end; ++i) if (capital(value[i])) value[i] = static_cast<char>(value[i] - 'A' + 'a');
         return value;
     }
