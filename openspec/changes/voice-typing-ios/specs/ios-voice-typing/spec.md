@@ -106,6 +106,30 @@ The key SHALL be shown only in a field the keyboard can classify as ordinary tex
 - **WHEN** the keyboard is shown with the Traditional layout at 320 and 375 points wide, with and without the globe key
 - **THEN** the microphone key and the "।" key are both present, Space is at least 64 points wide, no key is narrower than a letter key of the Roman layout and no key overlaps another
 
+### Requirement: One build value decides whether a build has voice typing
+
+One build value, `NEPTYPE_VOICE`, SHALL decide whether an iPhone build has voice typing: `1` for yes, `0` for no. When it is unset the build SHALL have voice typing. Any other value SHALL fail the build with a message that names the two values. With `1`, a build for a device or an Apple silicon simulator SHALL fail, naming the command that fetches them, when the model or the speech runtime is missing, and SHALL NOT silently leave voice typing out. With `0` the app SHALL contain neither the model nor the speech runtime, and SHALL show no microphone key, no voice typing card and no voice page in setup, also right after a build with voice typing in the same folder.
+
+#### Scenario: Release build
+
+- **WHEN** a release is built with `NEPTYPE_VOICE` unset and the model and runtime are fetched
+- **THEN** the app contains the voice library, the model and their notices
+
+#### Scenario: Without voice typing
+
+- **WHEN** a build is made with `NEPTYPE_VOICE=0` right after one with voice typing
+- **THEN** the app has no model and no speech runtime, and nothing about voice typing is shown
+
+#### Scenario: Model not fetched
+
+- **WHEN** a device build is made with `NEPTYPE_VOICE` unset and the model has not been fetched
+- **THEN** the build fails and names the command that fetches it
+
+#### Scenario: Wrong value
+
+- **WHEN** a build is made with `NEPTYPE_VOICE=yes`
+- **THEN** the build fails and names `1` and `0`
+
 ### Requirement: Typing is unchanged without voice
 
 For a person who never taps the microphone key, the keyboard SHALL behave as it does today, with or without Full Access. The keyboard extension SHALL NOT contain the speech model or the voice library, SHALL NOT use the microphone and SHALL NOT gain any network code.
@@ -324,7 +348,7 @@ The NepType app SHALL keep a voice session: a period in which it holds the micro
 
 ### Requirement: Hand-off and return
 
-When the microphone key is tapped with Full Access on and no session answering, the keyboard SHALL show "Opening NepType to turn on the microphone…" and open the app, and SHALL note the time of the tap and the document in its own settings storage, with no text. The app's voice screen SHALL show, once the session is on, "NepType is listening" and "Swipe right along the bottom edge to go back to your app" with a picture of the gesture. The app SHALL NOT try to return to the other app by itself. When the keyboard is shown again within 3 minutes of the tap, in the same document and a field where the microphone key is shown, and a session is on, it SHALL begin listening without another tap, even if iOS restarted the keyboard in between. It SHALL do so at most once for a tap: the note SHALL be deleted when listening starts by itself, on Cancel, on any key press and after 3 minutes. Otherwise it SHALL show the keys. While the keyboard stays visible and waits, it SHALL show "Swipe back here when NepType is listening." and Cancel.
+When the microphone key is tapped with Full Access on and no session answering, the keyboard SHALL show "Opening NepType to turn on the microphone…" and open the app, and SHALL note the time of the tap and the document in its own settings storage, with no text. The app's voice screen SHALL show, once the session is on, "NepType is listening" and "Swipe right along the bottom edge to go back to your app" with a picture of the gesture. The app SHALL NOT try to return to the other app by itself. When the keyboard is shown again within 3 minutes of the tap, in the same field, one where the microphone key is shown, and a session is on, it SHALL begin listening without another tap. The field SHALL count as the same when the host reports the document identifier it had at the tap, or, when iOS kept the keyboard running, when its input traits and the text before and after the cursor are those of the tap; that text SHALL be kept in the keyboard's memory only. The keyboard that opened the app SHALL NOT begin listening before it has been hidden or the host app has left the front, however early the session is on. It SHALL do so at most once for a tap: the note SHALL be deleted when listening starts by itself, on Cancel, on any key press and after 3 minutes. Otherwise it SHALL show the keys. While the keyboard stays visible and waits, it SHALL show "Swipe back here when NepType is listening." and Cancel.
 
 #### Scenario: First dictation
 
@@ -334,7 +358,17 @@ When the microphone key is tapped with Full Access on and no session answering, 
 #### Scenario: Keyboard restarted during the trip
 
 - **WHEN** iOS stops the keyboard extension while NepType is in front, and the person swipes back to the same field within 3 minutes
-- **THEN** the new keyboard instance shows the listening state without another tap
+- **THEN** the new keyboard instance shows the listening state without another tap if the host reports the same document identifier, and otherwise shows the keys, and one tap on the microphone key starts listening without opening the app
+
+#### Scenario: New document identifier after the trip
+
+- **WHEN** the host reports another document identifier after the trip, the same keyboard is still running, and the field has the same traits and the same text around the cursor
+- **THEN** listening starts without another tap
+
+#### Scenario: Session ready before the app is seen
+
+- **WHEN** the app is already in memory and its session is on before the keyboard that opened it has gone from the screen
+- **THEN** that keyboard does not start listening, and listening starts once when the person comes back
 
 #### Scenario: No second start by itself
 
@@ -558,8 +592,18 @@ When the session ends during a dictation for any reason other than the app being
 
 #### Scenario: Another field in the same document
 
-- **WHEN** the person taps a second input on the same web page during a dictation, and the host reports the same document for both
-- **THEN** listening stops, no phrase is inserted into the second input, and the phrase being spoken is held
+- **WHEN** the person taps a second input on the same web page during a dictation, the host reports the same document for both, and the text around the cursor is not the same in both
+- **THEN** listening stops before the next phrase is inserted, no phrase is inserted into the second input, and the phrase being spoken is held
+
+#### Scenario: The host tells the keyboard nothing
+
+- **WHEN** in Safari the first phrase was inserted into one box and the person taps an empty box of the same page, and iOS goes on reporting the first box
+- **THEN** the keyboard makes iOS read the field again before it takes the next phrase, sees another text, stops listening and inserts nothing into the second box
+
+#### Scenario: Two empty boxes
+
+- **WHEN** the person starts to dictate in an empty box and taps another empty box of the same page before the first phrase is inserted
+- **THEN** the keyboard may insert the phrase into the box that has the cursor, because iOS reports nothing that tells the two apart, and the pull request says so
 
 #### Scenario: App stopped
 
@@ -573,7 +617,7 @@ When the session ends during a dictation for any reason other than the app being
 
 ### Requirement: Text returns in memory and each phrase is one edit
 
-Each phrase's transcript SHALL pass from the app to the keyboard in memory only, over a channel that only NepType's app and keyboard can reach; it SHALL NOT be written to App Group storage, any other file, the keychain or the clipboard. Before listening starts, a word being composed SHALL be left in the field as typed. For each finished phrase, the keyboard SHALL read the text around the cursor again, obtain the text to insert from the typing engine's voice text call as `voice-typing-core` specifies, with the current typing mode and the flags from the two voice settings and the Nepali digits setting, and insert it with a single edit at the cursor, replacing a selection if there is one. It SHALL insert only if its voice panel is still shown, the document is the one where the dictation started, the field is still one where the microphone key is shown and has the input traits the dictation started with, and, for each phrase after the first, the text the host reports before the cursor still agrees with the phrase inserted last; when the host reports no text before the cursor, that last condition SHALL NOT apply. The app SHALL forget a phrase only after the keyboard has confirmed that it was inserted or discarded, so that a phrase is never lost between the two while the app runs, and never inserted a second time without a tap by the person. It SHALL NOT change any other text in the field.
+Each phrase's transcript SHALL pass from the app to the keyboard in memory only, over a channel that only NepType's app and keyboard can reach; it SHALL NOT be written to App Group storage, any other file, the keychain or the clipboard. Before listening starts, a word being composed SHALL be left in the field as typed. For each finished phrase, the keyboard SHALL read the text around the cursor again, obtain the text to insert from the typing engine's voice text call as `voice-typing-core` specifies, with the current typing mode and the flags from the two voice settings and the Nepali digits setting, and insert it with a single edit at the cursor, replacing a selection if there is one. It SHALL insert only if its voice panel is still shown, the document is the one where the dictation started, the field is still one where the microphone key is shown and has the input traits the dictation started with, the text around the cursor, which the keyboard SHALL make iOS read again before each phrase without moving the cursor or changing the text, is the text it last knew there, and, for each phrase after the first, the text the host reports before the cursor still agrees with the phrase inserted last; when the host reports no text before the cursor, that last condition SHALL NOT apply. The app SHALL forget a phrase only after the keyboard has confirmed that it was inserted or discarded, so that a phrase is never lost between the two while the app runs, and never inserted a second time without a tap by the person. It SHALL NOT change any other text in the field.
 
 #### Scenario: Insert in the middle of text
 
@@ -867,7 +911,7 @@ Every place that introduces, describes or switches on voice typing SHALL call it
 
 ### Requirement: Voice settings in the keyboard
 
-The keyboard's settings SHALL have a group "Voice typing (Beta)" with two switches, "English words in English" and "Numbers as digits", and a line that says voice typing is turned on and off in the NepType app. The group SHALL have no switch for voice typing itself. Both SHALL be on by default and SHALL be passed to the engine's voice text call as flags with the values 1 and 2. The keyboard SHALL also pass the value 4 when its existing Nepali digits choice is in effect, which is in All Nepali mode with "Nepali digits" on, and in All Nepali mode with the Traditional layout whatever that hidden switch holds, and SHALL add no new switch for it. The settings SHALL be kept in the keyboard's own storage and SHALL work without Full Access. The group SHALL be absent when voice typing is switched off in the app, when the keyboard is not built for arm64 and when `voice-model.bin` is not in the app.
+The keyboard's settings SHALL have a group "Voice typing (Beta)" with two switches, "English words in English" and "Numbers as digits", and a line that says voice typing is turned on and off in the NepType app. The group SHALL have no switch for voice typing itself. Both SHALL be on by default and SHALL be passed to the engine's voice text call as flags with the values 1 and 2. The keyboard SHALL also pass the value 4 when its existing Nepali digits choice is in effect, which is in All Nepali mode with "Nepali digits" on, and in All Nepali mode with the Traditional layout whatever that hidden switch holds, and SHALL add no new switch for it. It SHALL pass the value 8 when its existing "Space before ।" setting is on. The settings SHALL be kept in the keyboard's own storage and SHALL work without Full Access. The group SHALL be absent when voice typing is switched off in the app, when the keyboard is not built for arm64 and when `voice-model.bin` is not in the app.
 
 #### Scenario: Defaults
 
@@ -898,6 +942,11 @@ The keyboard's settings SHALL have a group "Voice typing (Beta)" with two switch
 
 - **WHEN** "Nepali digits" is on and a phrase is inserted in Nepali + EN mode
 - **THEN** the flags passed do not include the value 4
+
+#### Scenario: Space before ।
+
+- **WHEN** a phrase is inserted once with "Space before ।" on and once with it off
+- **THEN** the flags include the value 8 the first time and not the second
 
 ### Requirement: English mode has no NepType dictation
 
