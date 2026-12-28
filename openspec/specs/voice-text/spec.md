@@ -10,9 +10,10 @@ that text enters a document without losing the person's text, caret or undo hist
 
 The typing engine SHALL provide `neptype_engine_voice_text`, taking the raw transcript,
 the text before and after the caret, the typing mode and a flags value, and returning
-the exact text to insert. The engine ABI version SHALL become 4 and no existing engine
-function SHALL change. Every adapter in the repository that checks the engine ABI
-version SHALL accept version 3 or newer in the same change that introduces version 4. The voice library
+the exact text to insert. The engine ABI version SHALL be 5: version 4 added this function and version 5
+adds the "Space before ।" setting. Neither SHALL change an existing engine function. Every
+adapter in the repository that checks the engine ABI version SHALL accept the lowest version that has the
+functions it calls, and every newer one: 3 for JNI, 5 for Python and C++. The voice library
 and the frontends SHALL NOT contain script, loanword, spacing or number rules.
 
 #### Scenario: Engine ABI is additive
@@ -22,7 +23,7 @@ and the frontends SHALL NOT contain script, loanword, spacing or number rules.
 
 #### Scenario: Existing adapters still create an engine
 
-- **WHEN** the JNI, Python and C++ (`engine.hpp`) adapters open the engine after the ABI version became 4
+- **WHEN** the JNI, Python and C++ (`engine.hpp`) adapters open the engine after the ABI version became 5
 - **THEN** all create an engine and their existing tests pass
 
 #### Scenario: Conformance tool gives the same text
@@ -448,3 +449,18 @@ is never merged into a half-typed word.
 
 - **WHEN** the person has typed `jan` without finishing the word and starts voice typing
 - **THEN** that word is settled first and the transcript is inserted after it as separate text
+
+### Requirement: Space before the purnabiram in a transcript
+`neptype_engine_voice_text` SHALL take a flag, bit 3, for the "Space before ।" setting. With it set, in Nepali + EN and All Nepali, a `।` in the transcript that follows a word directly or after one space SHALL have exactly one no-break space (U+00A0) before it. Without it the transcript's `।` SHALL stay as it is. This SHALL also apply to the text with the transcript's own words, and SHALL NOT by itself count as a changed word. The composer's `voice` action SHALL follow the composer's own setting and ignore the bit. Text already in the document SHALL NOT change.
+
+#### Scenario: Setting on
+- **WHEN** the transcript is `म घर जान्छु। भोलि आउँछु ।` and the flag is set
+- **THEN** both `।` in the inserted text have one no-break space before them, and there is no candidate with the transcript's own words
+
+#### Scenario: Setting off or English mode
+- **WHEN** the flag is not set, or the mode is English
+- **THEN** each `।` in the inserted text is as in the transcript
+
+#### Scenario: Voice insertion in a typing pad
+- **WHEN** the pad's setting is on and the transcript is `म घर जान्छु।`
+- **THEN** the pad shows `म घर जान्छु ।` and the returned caret counts the added space

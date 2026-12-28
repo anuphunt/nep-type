@@ -17,5 +17,8 @@ object PickedWord {
     }
 
     /** Whether the next word starts a new sentence after [mark]. A comma or a short form's full stop does not end one. */
-    fun endsSentence(mark: String): Boolean = mark.length == 1 && mark[0] in "।?!"
+    fun endsSentence(mark: String): Boolean = mark.isNotEmpty() && mark.last() in "।?!"
+
+    /** How many characters go when [written] at the end of [before] is swapped; 0 when it is not there. */
+    fun swapped(before: String, written: String): Int = if (before.endsWith(written)) written.length else 0
 }

@@ -29,6 +29,12 @@ public struct InputSession: Sendable {
         get { learnedLock.withLock { learnedWords } }
         set { learnedLock.withLock { learnedWords = newValue } }
     }
+    /// "Space before ।": a no-break space before each purnabiram a keyboard writes. Like
+    /// `learned`, it is one value for the process and goes to the engine with each change.
+    public static var purnabiramSpace: Bool {
+        get { Transliterator.purnabiramSpace }
+        set { Transliterator.purnabiramSpace = newValue }
+    }
     private static let learnedLock = NSLock()
     nonisolated(unsafe) private static var learnedWords: [String:String] = [:]
     /// Suggestions for the word as it is, by the words learned now. Call after `learned` changes.
@@ -36,7 +42,7 @@ public struct InputSession: Sendable {
     public var isComposing: Bool { !roman.isEmpty }
     public var romanBeforeCaret: String { String(roman.dropLast(tail)) }
     private mutating func change(_ action: [String:Any]) -> [String:Any] {
-        let r=RustEngine.query(["op":"session","state":RustEngine.decode(payload),"learned":Self.learned,"actions":[action]]) as! [String:Any]
+        let r=RustEngine.query(["op":"session","state":RustEngine.decode(payload),"learned":Self.learned,"purnabiramSpace":Self.purnabiramSpace,"actions":[action]]) as! [String:Any]
         let state=r["state"] as! [String:Any]
         payload=RustEngine.encode(state)
         roman=state["roman"] as! String

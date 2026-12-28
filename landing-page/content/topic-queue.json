@@ -517,6 +517,17 @@
       "keywordEvidence": [],
       "evidenceNote": "Added and validated 2026-12-25 when no eligible topic remained and the handoff had no proposal: GitHub issue 368 is a relayed user report that words with औ and a nasal mark come out with आउँ, and no existing page explains them. Demand is qualitative: no Keyword Planner or Search Console row names औँ. If the engine change proposed in that issue lands, recheck the page's suggestion advice.",
       "articleSlug": "type-nepali-aun-endings-roman-input"
+    },
+    {
+      "id": "nepali-visarga",
+      "status": "published",
+      "query": "how to type visarga (ः) in Nepali (दुःख, मःमः, प्रायः, पुनः)",
+      "title": "How to type visarga (ः) in Nepali: दुःख, मःमः, प्रायः and पुनः",
+      "intent": "Get the mark ः right in a Nepali word typed in Roman letters, at the end (प्रायः, पुनः) or in the middle (दुःख, निःशुल्क), type the food मःमः, and repair a word that lost the mark or has a colon in its place.",
+      "angle": "Engine-checked words with h in the place of the mark, the suggestion repairs, the momoko trap, and why a colon is a different character.",
+      "overlapBoundary": "Only the mark ः. Chandrabindu and anusvara, single letters and fixed layouts stay on their own pages.",
+      "keywordEvidence": [],
+      "evidenceNote": "Qualitative. The primary query is our wording of a reader problem and is unmeasured. No visarga query appears in the Search Console rows read on 2026-12-28. The basis is two GitHub issues: 177 (momo should give मःमः, reported from an iPhone and again from a Mac) and 54 (praya and puna without the mark, found by the project's own accuracy run, not by a reader)."
     }
   ],
   "researchFile": "research/2026-12-02-keywords.json",

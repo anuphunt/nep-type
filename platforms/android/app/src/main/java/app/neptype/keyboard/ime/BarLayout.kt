@@ -36,6 +36,8 @@ data class BarMetrics(
     val restoreEdgePadding: Float,
     val restoreIconSize: Float,
     val restoreIconGap: Float,
+    /** Beside the mic key, an emoji that would make a word's cell narrower than this is left out. */
+    val minWordCell: Float,
 )
 
 sealed interface BarAction {
@@ -45,13 +47,15 @@ sealed interface BarAction {
     data object SettingsTap : BarAction
     data object OverflowTap : BarAction
     data class EmojiTap(val emoji: String) : BarAction
+    data object MicTap : BarAction
+    data object VoiceRestore : BarAction
 }
 
 fun suggestionLabel(item: BarSuggestion): String {
     val action = when {
-        item.original -> "Keep ${item.value}"
-        item.typed != null -> "Complete as ${item.value}"
-        else -> "Choose ${item.value}"
+        item.original -> "Keep ${item.shown}"
+        item.typed != null -> "Complete as ${item.shown}"
+        else -> "Choose ${item.shown}"
     }
     return action + if (item.selected) ", selected" else ""
 }
@@ -130,6 +134,22 @@ sealed class BarSlot {
         override val action: BarAction = BarAction.SuggestionTap(typed)
     }
 
+    /** Puts back what was said, as it was heard. */
+    data class VoiceRestore(
+        override val bounds: BarBounds,
+        val display: String,
+    ) : BarSlot() {
+        override val key = "voiceRestore"
+        override val label = VoiceWords.RESTORE
+        override val action: BarAction = BarAction.VoiceRestore
+    }
+
+    data class Mic(override val bounds: BarBounds) : BarSlot() {
+        override val key = "mic"
+        override val label = VoiceWords.MIC_KEY
+        override val action: BarAction = BarAction.MicTap
+    }
+
     data class Paste(
         override val bounds: BarBounds,
         val pill: BarBounds,
@@ -188,9 +208,11 @@ class BarLayout(
             val chip = BarBounds(metrics.sideInset, 0f, metrics.sideInset + chipWidth, barHeight)
             slots += BarSlot.Mode(chip, chip, mode)
 
+            val barEnd = width - metrics.sideInset
+            val controlsEnd = if (state.mic) barEnd - metrics.rightSlotWidth else barEnd
             val right = BarBounds(
-                max(chip.right, width - metrics.sideInset - metrics.rightSlotWidth), 0f,
-                width - metrics.sideInset, barHeight,
+                max(chip.right, controlsEnd - metrics.rightSlotWidth), 0f,
+                controlsEnd, barHeight,
             )
             val contentLeft = chip.right
             var contentRight = right.left
@@ -199,7 +221,7 @@ class BarLayout(
             val content = state.content
             when (content) {
                 BarContent.Empty -> Unit
-                is BarContent.Restore -> {
+                is BarContent.Restore, BarContent.VoiceRestore -> {
                     val leftLimit = chip.right
                     val rightLimit = right.left
                     val margin = metrics.restoreSideMargin
@@ -207,12 +229,19 @@ class BarLayout(
                     val icon = metrics.restoreIconSize
                     val gap = metrics.restoreIconGap
                     val maxWord = RestoreChip.maxWordWidth(width, leftLimit, rightLimit, margin, padding, icon, gap)
-                    val display = PasteOffer.fit(content.typed, maxWord) { measure(it, BarTextStyle.RestoreWord) }
-                    val wordWidth = if (display.isEmpty()) 0f else measure(display, BarTextStyle.RestoreWord)
-                    val cell = RestoreChip.cell(width, leftLimit, rightLimit, margin, padding, icon, gap, wordWidth)
+                    fun wordWidth(value: String) = measure(value, BarTextStyle.RestoreWord)
+                    val word = when {
+                        content is BarContent.Restore -> content.typed
+                        wordWidth(VoiceWords.RESTORE) <= maxWord -> VoiceWords.RESTORE
+                        else -> VoiceWords.RESTORE_SHORT
+                    }
+                    val display = PasteOffer.fit(word, maxWord, ::wordWidth)
+                    val displayWidth = if (display.isEmpty()) 0f else wordWidth(display)
+                    val cell = RestoreChip.cell(width, leftLimit, rightLimit, margin, padding, icon, gap, displayWidth)
                     if (cell.pillWidth > 0f) {
                         val bounds = BarBounds(cell.pillLeft, 0f, cell.pillRight, barHeight)
-                        slots += BarSlot.Restore(bounds, content.typed, display)
+                        slots += if (content is BarContent.Restore) BarSlot.Restore(bounds, content.typed, display)
+                            else BarSlot.VoiceRestore(bounds, display)
                     }
                 }
                 is BarContent.EmojiOnly -> {
@@ -246,7 +275,9 @@ class BarLayout(
                     }
                 }
                 is BarContent.Suggestions -> {
-                    val trailing = content.emoji != null && content.items.size >= 3
+                    val wordCell = (contentRight - metrics.emojiSlotWidth - contentLeft) / 3f
+                    val trailing = content.emoji != null && content.items.size >= 3 &&
+                        !(state.mic && wordCell < metrics.minWordCell)
                     val trailingBounds = if (trailing) {
                         val bounds = BarBounds(contentRight - metrics.emojiSlotWidth, 0f, contentRight, barHeight)
                         contentRight = bounds.left
@@ -269,7 +300,7 @@ class BarLayout(
                     if (emoji != null) {
                         if (trailing && trailingBounds != null) {
                             slots += BarSlot.Emoji(trailingBounds, emoji)
-                        } else if (!occupied[2]) {
+                        } else if (content.items.size < 3 && !occupied[2]) {
                             slots += BarSlot.Emoji(cells[2], emoji)
                         }
                     }
@@ -284,6 +315,7 @@ class BarLayout(
                     slots += BarSlot.Settings(right, state.updateAvailable)
                 }
             }
+            if (state.mic) slots += BarSlot.Mic(BarBounds(controlsEnd, 0f, barEnd, barHeight))
             return BarLayout(slots, suggestionArea)
         }
     }

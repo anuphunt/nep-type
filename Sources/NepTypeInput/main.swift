@@ -284,6 +284,11 @@ final class NepaliDigitsPreference: @unchecked Sendable {
     }
 }
 
+/// "Space before ।", off until the person turns it on. Shared with the typing pad.
+enum PurnabiramSpacePreference {
+    nonisolated(unsafe) static var shared = MacPurnabiramSpace.shared() ?? MacPurnabiramSpace(.standard)
+}
+
 /// A conservative local identity guard, not proof that a host's selected
 /// document or marked range is unchanged. IMK may supply a new proxy for the
 /// same client; in that case this deliberately pauses rather than guessing.
@@ -441,7 +446,7 @@ class NepTypeInputController: IMKInputController {
         let marks: [String]
         var written = 0
         let typed: String // what the mark replaced, with the full stop as typed
-        let caret: Int
+        var caret: Int
         var shownAt = ProcessInfo.processInfo.systemUptime
     }
     private var stop: Stop?
@@ -607,7 +612,7 @@ class NepTypeInputController: IMKInputController {
         let marks = Transliterator().fullStopChoices(after: String(before.dropLast(mark.replacesSpace ? 1 : 0)) + mark.mark, language: session.language)
         // The sentence ends here, unless this is a short form.
         if mark.mark != "." { session.reset() }
-        stop = Stop(marks: marks, typed: space + ".", caret: caret.location + (mark.replacesSpace ? 0 : 1))
+        stop = Stop(marks: marks, typed: space + ".", caret: caret.location - space.utf16.count + mark.mark.utf16.count)
         showStop(caret: caretRect(for: client))
         return true
     }
@@ -625,17 +630,19 @@ class NepTypeInputController: IMKInputController {
         // The space stands for the one a finished word has.
         let mark = text == "." ? Transliterator().fullStop(after: before + " ", language: session.language)?.mark ?? text : text
         client.insertText(mark, replacementRange: replacement)
-        if "।?!".contains(mark) { session.reset() }
+        if mark.last.map({ "।?!".contains($0) }) == true { session.reset() }
         guard text == ".", shared else { return }
         let marks = Transliterator().fullStopChoices(after: before + mark, language: session.language)
         guard !marks.isEmpty else { return }
-        stop = Stop(marks: marks, typed: text, caret: caret.location + 1)
+        stop = Stop(marks: marks, typed: text, caret: caret.location + mark.utf16.count)
         showStop(caret: caretRect(for: client))
     }
 
     private func showStop(caret: NSRect) {
         guard let stop else { return }
-        SharedPanel.show(stop.marks, selected: stop.marks[stop.written], hint: KeyHintStrip.stopText, caret: caret, for: Self.stopSeconds)
+        // The space a purnabiram brings is written, not shown.
+        let shown = stop.marks.map { $0.trimmingCharacters(in: .whitespaces) }
+        SharedPanel.show(shown, selected: shown[stop.written], hint: KeyHintStrip.stopText, caret: caret, for: Self.stopSeconds)
     }
 
     /// Handles the key after a full stop while । and . are shown. Any key but Tab and Esc
@@ -650,7 +657,9 @@ class NepTypeInputController: IMKInputController {
         let mark = current.marks[current.written]
         if event.keyCode == 48 {
             current.written = (current.written + 1) % current.marks.count
-            guard replace(mark, at: current.caret - 1, with: current.marks[current.written], in: client) else { return true }
+            let start = current.caret - mark.utf16.count, other = current.marks[current.written]
+            guard replace(mark, at: start, with: other, in: client) else { return true }
+            current.caret = start + other.utf16.count
             current.shownAt = ProcessInfo.processInfo.systemUptime
             stop = current
             showStop(caret: caretRect(for: client))
@@ -658,7 +667,7 @@ class NepTypeInputController: IMKInputController {
         }
         if event.characters == ".", mark != "." {
             // More than one full stop is an ellipsis. Put back what was typed.
-            _ = replace(mark, at: current.caret - 1, with: current.typed, in: client)
+            _ = replace(mark, at: current.caret - mark.utf16.count, with: current.typed, in: client)
         }
         return event.keyCode == 53
     }
@@ -787,6 +796,10 @@ class NepTypeInputController: IMKInputController {
         digits.state = NepaliDigitsPreference.shared.enabled(in: state.language) ? .on : .off
         digits.isEnabled = state.language == .allNepali
         menu.addItem(digits)
+        let space = NSMenuItem(title: "Space before ।", action: #selector(togglePurnabiramSpace(_:)), keyEquivalent: "")
+        space.target = self
+        space.state = PurnabiramSpacePreference.shared.isOn ? .on : .off
+        menu.addItem(space)
         let remember = NSMenuItem(title: "Remember my language for each app", action: #selector(toggleModePersistence(_:)), keyEquivalent: "")
         remember.target = self
         remember.state = SharedModeMemory.instance.persistenceEnabled ? .on : .off
@@ -873,7 +886,8 @@ class NepTypeInputController: IMKInputController {
     /// The letters typed are a choice only when they are the first one, an English word such as
     /// office. Otherwise they only lead the row, and Esc keeps them.
     private func visibleCandidateList(_ candidates: [String], original: String, all: Bool = false) -> [String] {
-        let list = candidates.enumerated().filter { $0.offset == 0 || $0.element != original }.map(\.element)
+        // The letters typed are already in the text. A full stop on its own is a choice next to ।.
+        let list = candidates.enumerated().filter { $0.offset == 0 || $0.element != original || original == "." }.map(\.element)
         return all ? list : Array(list.prefix(8))
     }
 
@@ -1109,6 +1123,8 @@ class NepTypeInputController: IMKInputController {
             (result("घर ", 3, ".", ignoring: true), "घर .|"), (result("घर", 2, ".>", ignoring: true), "घर।"), (result("घर", 2, ".>", staleMarked: true), "घर."),
             (result("घर", 2, "ma ", staleMarked: true), "घरमा "), (result("घर", 2, "ma ", lengthExcludesMarked: true), "घरमा "),
             (result("", 0, "`ghar ."), "`ghar .|"), (result("ok ", 3, "."), "ok .|"), (result("३", 1, "."), "३.|"),
+            // On its own: । first, Tab picks the . and more typing keeps it.
+            (result("", 0, ". "), "। "), (result("", 0, ".> "), ". "), (result("", 0, ".! "), ". "), (result("", 0, "... "), "... "), (result("", 0, ".5 "), ".5 "),
             // Web editors write the space after a word as a no-break space.
             (result("घर\u{a0}", 3, "."), "घर।"), (result("घर\u{a0}", 3, "... "), "घर\u{a0}... "),
             (result("", 0, "ma office ."), "म office।"), (result("", 0, "ma office .>"), "म office."), (result("ma office ", 10, "."), "ma office .|"),
@@ -1119,8 +1135,34 @@ class NepTypeInputController: IMKInputController {
             // । ends the sentence; a comma does not.
             (result("", 0, "pani>. office. "), "\(second("pani"))। office. "), (result("", 0, "pani>, office. "), "\(second("pani")), office। ")
         ]
-        for (got, want) in checks where got != want { print("Word correction: got \(got), want \(want)") }
-        return checks.allSatisfy { $0.0 == $0.1 }
+        // "Space before ।": off until picked in the menu, then one no-break space before each mark.
+        func item() -> NSMenuItem? { menu()!.items.first { $0.title == "Space before ।" } }
+        let startsOff = item()?.state == .off
+        togglePurnabiramSpace(nil)
+        defer { PurnabiramSpacePreference.shared.isOn = false; InputSession.purnabiramSpace = false }
+        let mark = "\u{a0}।"
+        let spaced = [
+            (result("घर", 2, "."), "घर\(mark)"), (result("घर ", 3, "."), "घर\(mark)"), (result("घर\u{a0}", 3, "."), "घर\(mark)"),
+            (result("", 0, "ghar. "), "घर\(mark) "), (result("", 0, "ghar . ma "), "घर\(mark) म "), (result("", 0, "ma office ."), "म office\(mark)"),
+            // Tab swaps the whole mark; the text after it is left alone.
+            (result("घर", 2, ".>"), "घर."), (result("घर", 2, ".>>"), "घर\(mark)"), (result("घर ", 3, ".>"), "घर."), (result("घर ", 3, ".>>"), "घर\(mark)"),
+            (result("घर गयो", 2, ".>>"), "घर\(mark) गयो"), (result("डा", 2, ".>"), "डा\(mark)"), (result("डा ", 3, ".>>"), "डा."),
+            // An ellipsis puts back what was typed.
+            (result("घर", 2, "..."), "घर...|"), (result("घर ", 3, "... "), "घर ... "), (result("घर\u{a0}", 3, "... "), "घर\u{a0}... "),
+            (result("", 0, "pani>."), "\(second("pani"))\(mark)"), (result("", 0, "pani>.>"), "\(second("pani"))."), (result("", 0, "pani>.>>"), "\(second("pani"))\(mark)"),
+            (result("", 0, "pani>.", hidesText: true), "\(second("pani"))\(mark)"), (result("", 0, "pani>. office. "), "\(second("pani"))\(mark) office. "),
+            (result("घर  ", 4, "."), "घर  .|"), (result("ok ", 3, "."), "ok .|"), (result("घर", 2, "?"), "घर?|")
+        ]
+        let turnedOn = PurnabiramSpacePreference.shared.isOn && item()?.state == .on
+        _ = result("घर", 2, ".")
+        let marksShown = stop != nil
+        togglePurnabiramSpace(nil)
+        let marksClosed = marksShown && stop == nil
+        if !marksClosed { print("Space before the purnabiram: marks shown \(marksShown), closed by the menu \(stop == nil)") }
+        if !startsOff || !turnedOn { print("Space before the purnabiram: starts off \(startsOff), turned on \(turnedOn)") }
+        let all = checks + spaced
+        for (got, want) in all where got != want { print("Word correction: got \(got), want \(want)") }
+        return startsOff && turnedOn && marksClosed && all.allSatisfy { $0.0 == $0.1 }
     }
 
     /// "Nepali digits (१२३)" through the real key handling. `saved` is the menu choice (nil: never picked).
@@ -1284,6 +1326,12 @@ class NepTypeInputController: IMKInputController {
         let language = convertedSession.language
         guard language == .allNepali else { return }
         NepaliDigitsPreference.shared.saved = !NepaliDigitsPreference.shared.enabled(in: language)
+    }
+
+    @objc func togglePurnabiramSpace(_ command: Any?) {
+        PurnabiramSpacePreference.shared.isOn.toggle()
+        // The two marks on screen were made for the old choice.
+        if stop != nil { stop = nil; SharedPanel.hide() }
     }
 
     @objc func selectNepali(_ command: Any?) { changeLanguage(.nepali, command: command) }
@@ -1512,6 +1560,8 @@ class NepTypeInputController: IMKInputController {
             SharedPanel.hide()
             return false
         }
+        // Read on every key, so a change here or in the typing pad applies at once.
+        InputSession.purnabiramSpace = PurnabiramSpacePreference.shared.isOn
         let eventClient = sender as AnyObject
         prepareEventClient(eventClient)
         if voiceKey(event, from: eventClient) { return true }
@@ -1806,7 +1856,7 @@ extension NepTypeInputController: VoiceHost {
                 if end < length { after = field.attributedSubstring(from: NSRange(location: end, length: min(64, length - end)))?.string ?? "" }
             }
         }
-        let flags = VoiceInput.settings.flags(nepaliDigits: NepaliDigitsPreference.shared.enabled(in: language))
+        let flags = VoiceInput.settings.flags(nepaliDigits: NepaliDigitsPreference.shared.enabled(in: language), purnabiramSpace: PurnabiramSpacePreference.shared.isOn)
         var text = phrase.transcript, asHeard: String?
         // Without a result the words go in as they were heard, so that nothing said is lost.
         if case .insert(let output, let other) = VoiceInput.convert(phrase.transcript, before, after, language, flags) { (text, asHeard) = (output, other) }
@@ -1917,6 +1967,7 @@ if CommandLine.arguments.contains("--mode-menu-check") {
     let modeSuite = "local.neptype.test.mode." + UUID().uuidString
     guard let modeDefaults = UserDefaults(suiteName: modeSuite) else { exit(2) }
     NepaliModePreference.shared = NepaliModePreference(modeDefaults)
+    PurnabiramSpacePreference.shared = MacPurnabiramSpace(modeDefaults)
     // Learning stays off for the other checks, so a word one of them picks cannot change the next.
     InputLearning.load(modeDefaults)
     InputLearning.secure = { true }

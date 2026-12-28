@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.os.Build
 import app.neptype.keyboard.BuildConfig
 import app.neptype.keyboard.core.KeyboardDays
+import app.neptype.keyboard.core.VoiceDictationNotes
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
@@ -22,7 +23,7 @@ import org.json.JSONObject
  *
  * Only the app calls this. The keyboard (the ime package) never does, so what people type in
  * other apps never leaves the phone. The keyboard only notes which days it was used, in
- * [KeyboardDays], and the app sends those dates. Call sites pass enums and counts, never text,
+ * [KeyboardDays], and ranges about each dictation, in [VoiceDictationNotes], and the app sends those. Call sites pass enums and counts, never text,
  * suggestions, clipboard contents or anything about the app being typed in.
  */
 class Analytics private constructor(context: Context) {
@@ -52,6 +53,8 @@ class Analytics private constructor(context: Context) {
         WORDS_TYPED("neptype_android_words_typed"),
         /** One per phone and UTC day. Named apart from the app's events so it never counts as an app open. */
         KEYBOARD_DAY("neptype_keyboard_day"),
+        /** One per dictation in the keyboard, with only the names and ranges of shared/voice/analytics-schema.json. */
+        VOICE_DICTATION("voice_dictation"),
     }
     enum class Mode(val raw: String) { MIXED("nepali_en"), ALL_NEPALI("all_nepali") }
     enum class Choice(val raw: String) { ORIGINAL("original"), SUGGESTION("suggestion") }
@@ -73,6 +76,7 @@ class Analytics private constructor(context: Context) {
     private var padDay: Long? = null
     private var conversions = 0
     private val keyboardDays = KeyboardDays(app)
+    private val voiceNotes = VoiceDictationNotes(app)
 
     init { if (!isEnabled) keyboardDays.setEnabled(false) }
 
@@ -81,6 +85,7 @@ class Analytics private constructor(context: Context) {
         set(value) {
             prefs.edit().putBoolean(ENABLED, value).remove(PENDING_WORDS).apply()
             keyboardDays.setEnabled(value)
+            if (!value) voiceNotes.clear()
             activityDay = null
             padDay = null
             if (value) becameActive() else worker.execute { queueFile.delete() }
@@ -95,11 +100,11 @@ class Analytics private constructor(context: Context) {
         capture(Event.APP_OPENED)
         flushWords()
         reportExits()
-        sendKeyboardDays()
+        sendKeyboardNotes()
     }
 
-    /** Sends one event for each noted keyboard day, then anything still queued. */
-    fun sendKeyboardDays(done: () -> Unit = {}) = worker.execute {
+    /** Sends one event for each noted keyboard day and dictation, then anything still queued. */
+    fun sendKeyboardNotes(done: () -> Unit = {}) = worker.execute {
         try {
             if (active) {
                 val days = keyboardDays.waiting
@@ -107,6 +112,12 @@ class Analytics private constructor(context: Context) {
                     // Midnight, so the event holds the day and not the time.
                     for (day in days) enqueue(item(Event.KEYBOARD_DAY, Instant.ofEpochSecond(day * 86_400), surface = "keyboard"))
                     keyboardDays.remove(days)
+                }
+                val dictations = voiceNotes.waiting
+                if (dictations.isNotEmpty()) {
+                    // The day of sending, as nothing about when a dictation happened is noted.
+                    for (note in dictations) enqueue(dictation(note, Instant.ofEpochSecond(utcDay * 86_400)))
+                    voiceNotes.remove(dictations)
                 }
                 send()
             }
@@ -186,6 +197,11 @@ class Analytics private constructor(context: Context) {
             .put("app_version", BuildConfig.VERSION_NAME).put("app_build", BuildConfig.VERSION_CODE.toString())
             .put("is_test", isTest)
             .put("\$process_person_profile", false).put("\$geoip_disable", true).put("\$ip", ""))
+
+    private fun dictation(note: Map<String, String>, at: Instant): JSONObject = item(Event.VOICE_DICTATION, at, surface = "keyboard").also {
+        val properties = it.getJSONObject("properties")
+        for ((field, value) in note) properties.put(field, value)
+    }
 
     /** Adds to the queue on the worker thread and returns its length. */
     private fun enqueue(item: JSONObject): Int {

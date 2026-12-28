@@ -220,7 +220,7 @@ final class KeyboardViewController: UIInputViewController {
     /// A finished word the caret touches, with other spellings for it.
     private var caretWord: WordAtCaret?
     private var caretChoices: [String] = []
-    /// "।" and "." while the caret is right after one of them, the written one first.
+    /// "।", with any space before it, and "." while the caret is right after one of them, the written one first.
     private var fullStopChoices: [String] = []
     /// English mode: the word right before the caret and words to replace it with.
     private var englishWord: EnglishWord?
@@ -306,6 +306,9 @@ final class KeyboardViewController: UIInputViewController {
     static var savedSwipeTyping: Bool {
         (UserDefaults.standard.object(forKey: swipeTypingKey) as? Bool) ?? true
     }
+    /// "Space before ।", off until the person turns it on.
+    static let purnabiramSpaceKey = "neptype.keyboard.purnabiramSpace"
+    static var savedPurnabiramSpace: Bool { UserDefaults.standard.object(forKey: purnabiramSpaceKey) as? Bool ?? false }
     /// Whether 0–9 types ०–९ in All Nepali. Nil until the person flips the switch, which any mode can do.
     static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
     static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
@@ -793,6 +796,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         // Load dictionary metadata before the first key rather than during it.
+        InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         InputSession.learned = learned.preferences
         DispatchQueue.global(qos: .userInitiated).async { var warm = InputSession(); _ = warm.append("namaste") }
         // Build everything first. Asking UIKit for the host's traits or sizing
@@ -813,6 +817,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // The switch may have been flipped in another app's copy of the keyboard.
+        InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         observedFieldEditor = editor
         observedFieldDocument = editor.documentIdentifier
         swipeRequest += 1
@@ -1557,7 +1563,7 @@ final class KeyboardViewController: UIInputViewController {
         hideAllSuggestions()
         grid.cancelTouches()
         let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
-                                  nepaliDigits: Self.nepaliDigits(.allNepali), autoCorrectEnglish: Self.savedAutoCorrectEnglish,
+                                  nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
                                   swipeTyping: Self.savedSwipeTyping, nepaliLayout: nepaliLayout)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
@@ -1582,6 +1588,11 @@ final class KeyboardViewController: UIInputViewController {
             self.grid.showsPreview = on
         }
         panel.onNepaliDigits = { on in UserDefaults.standard.set(on, forKey: Self.nepaliDigitsKey) }
+        panel.onPurnabiramSpace = { [weak self] on in
+            UserDefaults.standard.set(on, forKey: Self.purnabiramSpaceKey)
+            InputSession.purnabiramSpace = on
+            self?.updateKeyboard()
+        }
         panel.onAutoCorrectEnglish = { [weak self] on in
             UserDefaults.standard.set(on, forKey: Self.autoCorrectEnglishKey)
             self?.reconcileOwnedState()
@@ -2861,7 +2872,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Nepali uses both marks, so the one just written can be swapped for the other.
     private func replaceFullStop(with mark: String) {
         guard !literalField, let written = fullStopChoices.first, mark != written, editor.contextBefore?.hasSuffix(written) == true else { updateKeyboard(); return }
-        edit { editor.deleteBackward() }
+        for _ in written { edit { editor.deleteBackward() } }
         edit { editor.insertText(mark) }
         automaticSpace = false
         lastSpaceTap = 0
@@ -2911,7 +2922,7 @@ final class KeyboardViewController: UIInputViewController {
     /// with the word: UIKit's proxy can place a separate insertion before it.
     private func commit(_ value: String, adding boundary: String, keepContext: Bool) {
         guard session.isComposing else { return }
-        if value != session.roman, value != session.composingText, typedRoman.count < 400 { typedRoman[value.trimmingCharacters(in: .punctuationCharacters)] = session.roman.trimmingCharacters(in: .punctuationCharacters) }
+        if value != session.roman, value != session.composingText, typedRoman.count < 400 { typedRoman[value.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))] = session.roman.trimmingCharacters(in: .punctuationCharacters) }
         if session.select(value) { _ = session.commit(keepContext: keepContext, keepLiteralState: keepContext) }
         else { _ = session.cancel() }
         endComposition()
@@ -3374,10 +3385,7 @@ final class KeyboardViewController: UIInputViewController {
             if stop == nil, ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { edit { editor.deleteBackward() } }
         }
         if let stop {
-            if stop.replacesSpace {
-                edit { editor.deleteBackward() }
-                backspaceTrackedLine(" ")
-            }
+            makeRoom(for: stop)
             value = stop.mark
         }
         if literalField {
@@ -3387,7 +3395,7 @@ final class KeyboardViewController: UIInputViewController {
         } else if stop != nil {
             edit { editor.insertText(value) }
             appendTrackedLine(value)
-            if value == "।" { session.reset() } // the sentence ends here
+            if value.hasSuffix("।") { session.reset() } // the sentence ends here
         } else if finishPick(with: value) {
             // The picked word and the mark are written.
         } else if convertedSession.tail > 0, !value.allSatisfy(\.isLetter) {
@@ -3423,8 +3431,21 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
 
+    /// Removes the space `stop` takes the place of, and first any selected text the mark replaces.
+    private func makeRoom(for stop: FullStop) {
+        guard stop.replacesSpace else { return }
+        if editor.hasSelection { edit { editor.deleteBackward() } }
+        edit { editor.deleteBackward() }
+        backspaceTrackedLine(" ")
+    }
+
     /// These keys already contain the final text, so never start a Roman composition.
-    private func typeDirect(_ text: String) {
+    private func typeDirect(_ title: String) {
+        var text = title
+        if text == "।", !literalField, let stop = Transliterator().purnabiram(after: String((editor.contextBefore ?? "").suffix(48)), language: session.language) {
+            makeRoom(for: stop)
+            text = stop.mark
+        }
         automaticSpace = false
         lastSpaceTap = 0
         appendTrackedLine(text)
@@ -3449,7 +3470,7 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             commit(word, adding: mark, keepContext: true)
         }
-        if "।?!".contains(mark) { session.reset() }
+        if mark.last.map({ "।?!".contains($0) }) == true { session.reset() }
         lastSpaceTap = 0
         return true
     }
@@ -3509,7 +3530,8 @@ final class KeyboardViewController: UIInputViewController {
            let previous = before.dropLast().last, previous.isLetter || previous.isNumber || ")\"'".contains(previous) {
             let nepali = previous.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) }
             edit { editor.deleteBackward() }
-            edit { editor.insertText(nepali ? "। " : ". ") }
+            let mark = nepali ? Transliterator().purnabiram(after: String(before.suffix(48)), language: session.language)?.mark ?? "।" : "."
+            edit { editor.insertText(mark + " ") }
             session.reset()
             lastSpaceTap = 0
         } else {
@@ -3977,7 +3999,9 @@ private final class PredictionButton: NativeKeyButton {
         // The word exactly as typed is shown in quotes, like Apple's keyboard, so it reads
         // as "keep what I typed" rather than another spelling (#26). The restore pill shows
         // the original word with an undo icon instead, never in quotes.
-        let title = newValue.map { showRestore ? $0 : (original ? "“\($0)”" : $0) }
+        // A purnabiram that brings its space is shown without it.
+        let shown = newValue?.trimmingCharacters(in: .whitespaces)
+        let title = shown.map { showRestore ? $0 : (original ? "“\($0)”" : $0) }
         if newValue != value || title != currentTitle || newTyped != typed || showRestore != isRestore {
             value = newValue
             typed = newTyped
@@ -3998,7 +4022,7 @@ private final class PredictionButton: NativeKeyButton {
                 titleLabel?.adjustsFontSizeToFitWidth = false
             } else {
                 setImage(nil, for: .normal)
-                accessibilityLabel = newValue.map { (newTyped == nil ? "Choose " : "Complete as ") + $0 }
+                accessibilityLabel = shown.map { (newTyped == nil ? "Choose " : "Complete as ") + $0 }
             }
             isHidden = newValue == nil
             invalidateIntrinsicContentSize()

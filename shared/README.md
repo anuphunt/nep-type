@@ -82,11 +82,17 @@ xcodebuild -project platforms/ios/NepTypeMobile.xcodeproj -scheme NepTypeMobile 
   -configuration Release -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO build
 ```
 
-For Android, install an Android SDK/NDK and build each packaged ABI:
+For Android, install an Android SDK/NDK and build each packaged ABI. Debug builds
+have voice typing, so fetch its pinned runtime and model and build its library too:
 
 ```sh
 python3 scripts/build-android-engine.py --abi arm64-v8a --ndk /absolute/android-ndk
+python3 scripts/build-android-engine.py --abi armeabi-v7a --ndk /absolute/android-ndk
 python3 scripts/build-android-engine.py --abi x86_64 --ndk /absolute/android-ndk
+python3 scripts/fetch-voice-runtime.py --target aarch64-linux-android --target armv7-linux-androideabi
+python3 scripts/build-android-voice.py --abi arm64-v8a --ndk /absolute/android-ndk
+python3 scripts/build-android-voice.py --abi armeabi-v7a --ndk /absolute/android-ndk
+python3 scripts/build-android-voice.py --abi x86_64 --ndk /absolute/android-ndk
 cd platforms/android
 gradle assembleDebug
 ```
@@ -112,7 +118,7 @@ explicit `NEPTYPE_IBUS_CORE_EXECUTABLE`. It requires no Swift runtime.
 
 ## Interfaces and verification
 
-`shared/include/neptype_engine.h` defines ABI 4. Strings cross the ABI as UTF-8;
+`shared/include/neptype_engine.h` defines ABI 5. Strings cross the ABI as UTF-8;
 caret and mapping ranges use UTF-16. Modes are 0 mixed, 1 literal English and 2
 All Nepali. A handle owns one document composer behind a mutex. Immutable results
 own their strings until `neptype_result_destroy`. Never destroy a handle while

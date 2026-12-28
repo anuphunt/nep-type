@@ -7,7 +7,7 @@ if (pad) {
   const input = pad.querySelector('#web-input'), output = pad.querySelector('#web-output');
   const status = pad.querySelector('#web-status'), suggestions = pad.querySelector('#web-suggestions');
   const copy = pad.querySelector('#web-copy'), share = pad.querySelector('#web-share'), mode = pad.querySelector('#web-mode');
-  const digits = pad.querySelector('#web-digits');
+  const digits = pad.querySelector('#web-digits'), purnabiram = pad.querySelector('#web-purnabiram');
   // Share appears only where the browser has a native share sheet (iPhone, Android, Mac Safari).
   const canShare = typeof navigator.share === 'function';
   if (share && canShare) share.hidden = false;
@@ -44,6 +44,11 @@ if (pad) {
   const nepaliDigits = () => engineMode() === 2 && (digitsChoice ?? engine?.nepaliDigitsDefault?.(engineMode()) ?? false);
   function syncDigits() { if (digits) { digits.checked = nepaliDigits(); digits.disabled = engineMode() !== 2; } }
   syncDigits();
+  // "Space before ।": off until the person turns it on, in both modes.
+  const purnabiramKey = 'neptype-purnabiram-space-v1';
+  let purnabiramSpace = false;
+  try { purnabiramSpace = window.localStorage.getItem(purnabiramKey) === 'on'; } catch { /* Storage may be blocked. */ }
+  if (purnabiram) purnabiram.checked = purnabiramSpace;
   const track = (name, properties = {}) => window.NepTypeAnalytics?.capture(name, {mode:mode.value,...properties});
   function setStatus(state, text) {
     status.dataset.state = state;
@@ -159,19 +164,19 @@ if (pad) {
   }
   async function update(entry = 'typing', extra = {}, beforeApply = () => {}) {
     const source = input.value, caret = extra.caret ?? sourceCaret();
-    const key = JSON.stringify([source,mode.value,caret,nepaliDigits()]);
+    const key = JSON.stringify([source,mode.value,caret,nepaliDigits(),purnabiramSpace]);
     if (key===lastKey&&!extra.choice&&!extra.operation) return;
     lastKey=key; const generation=++revision;
     try {
       await load(); if (generation!==revision) return;
       // The mode's digit default is known only once the engine has loaded: key what is actually sent.
-      const digitsOn = nepaliDigits(); lastKey = JSON.stringify([source,mode.value,caret,digitsOn]);
-      const value = await engine.compose({source,caret,mode:engineMode(),nepaliDigits:digitsOn,...extra});
+      const digitsOn = nepaliDigits(); lastKey = JSON.stringify([source,mode.value,caret,digitsOn,purnabiramSpace]);
+      const value = await engine.compose({source,caret,mode:engineMode(),nepaliDigits:digitsOn,purnabiramSpace,...extra});
       if (generation!==revision || input.value!==source) return;
       current=value;
       // Before the text changes, so a choice can still see whether the caret moved while it waited.
       beforeApply(value);
-      if (extra.operation) { input.value=value.source; mode.value=value.mode===2?'all':'mixed'; syncDigits(); input.setSelectionRange(Math.min(caret,input.value.length),Math.min(caret,input.value.length)); lastKey=JSON.stringify([input.value,mode.value,input.selectionStart,nepaliDigits()]); }
+      if (extra.operation) { input.value=value.source; mode.value=value.mode===2?'all':'mixed'; syncDigits(); input.setSelectionRange(Math.min(caret,input.value.length),Math.min(caret,input.value.length)); lastKey=JSON.stringify([input.value,mode.value,input.selectionStart,nepaliDigits(),purnabiramSpace]); }
       // A pick at the end of a word writes its space, and a mark typed after it takes that space.
       else if (value.source!==input.value) {
         input.value=value.source;
@@ -242,6 +247,11 @@ if (pad) {
     if (engineMode() !== 2) { syncDigits(); return; }
     digitsChoice = digits.checked;
     try { window.localStorage.setItem(digitsKey, digitsChoice ? 'on' : 'off'); } catch { /* Holds for this visit only. */ }
+    update();
+  });
+  purnabiram?.addEventListener('change',()=>{
+    purnabiramSpace = purnabiram.checked;
+    try { window.localStorage.setItem(purnabiramKey, purnabiramSpace ? 'on' : 'off'); } catch { /* Holds for this visit only. */ }
     update();
   });
   pad.querySelector('#web-example').addEventListener('click',()=>{input.value=input.placeholder;input.setSelectionRange(input.value.length-1,input.value.length-1);update('example');});

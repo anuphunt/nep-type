@@ -47,6 +47,34 @@ class KeyboardSettingsTest {
     }
 
     @Test
+    fun spaceBeforePurnabiramAbsentKeyReadsOffAndPersists() {
+        val stored = mutableMapOf<String, Any?>()
+        val prefs = memoryPreferences(stored)
+        assertFalse(KeyboardSettings.purnabiramSpace(prefs))
+        assertTrue(stored.isEmpty())
+        KeyboardSettings.setPurnabiramSpace(prefs, true)
+        assertTrue(KeyboardSettings.purnabiramSpace(prefs))
+        assertEquals(true, stored["neptype.keyboard.purnabiramSpace"])
+        KeyboardSettings.setPurnabiramSpace(prefs, false)
+        assertFalse(KeyboardSettings.purnabiramSpace(prefs))
+    }
+
+    @Test
+    fun voiceSwitchesAreOnUntilTurnedOffAndDoNotFollowEachOther() {
+        val stored = mutableMapOf<String, Any?>()
+        val prefs = memoryPreferences(stored)
+        fun all() = listOf(KeyboardSettings.voiceTyping(prefs), KeyboardSettings.voiceLoanwords(prefs), KeyboardSettings.voiceDigits(prefs))
+        assertEquals(listOf(true, true, true), all())
+        assertTrue(stored.isEmpty())
+        KeyboardSettings.setVoice(prefs, KeyboardSettings.VOICE_DIGITS, false)
+        assertEquals(listOf(true, true, false), all())
+        KeyboardSettings.setVoice(prefs, KeyboardSettings.VOICE_TYPING, false)
+        assertEquals(listOf(false, true, false), all())
+        KeyboardSettings.setVoice(prefs, KeyboardSettings.VOICE_TYPING, true)
+        assertEquals(listOf(true, true, false), all())
+    }
+
+    @Test
     fun settingPersistsOnAndOffUnderTheExistingPreferences() {
         val stored = mutableMapOf<String, Any?>()
         val prefs = memoryPreferences(stored)

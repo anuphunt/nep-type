@@ -67,7 +67,7 @@ fn a_short_form_does_not_end_the_sentence() {
 
 #[test]
 fn a_full_stop_after_a_finished_word() {
-    let stop = |before: &str, mode| core::full_stop(before, mode).map(|s| (s.mark, s.replaces_space));
+    let stop = |before: &str, mode| core::full_stop(before, mode, false).map(|s| (s.mark, s.replaces_space));
     for mode in [0, 2] {
         assert_eq!(stop("म घर", mode), Some(("।", false)));
         assert_eq!(stop("घर ", mode), Some(("।", true)));
@@ -90,7 +90,7 @@ fn a_full_stop_after_a_finished_word() {
 
 #[test]
 fn a_no_break_space_counts_as_the_space_after_a_word() {
-    let stop = |before: &str| core::full_stop(before, 0).map(|s| (s.mark, s.replaces_space));
+    let stop = |before: &str| core::full_stop(before, 0, false).map(|s| (s.mark, s.replaces_space));
     assert_eq!(stop("घर\u{a0}"), Some(("।", true)));
     assert_eq!(stop("डा\u{a0}"), Some((".", true)));
     assert_eq!(stop("म office\u{a0}"), Some(("।", true)));
@@ -103,10 +103,10 @@ fn a_no_break_space_counts_as_the_space_after_a_word() {
 fn an_english_word_ends_a_nepali_sentence() {
     for mode in [0, 2] {
         for before in ["म office ", "वि.सं. office ", "म dr. ram ", "म घर गएँ। म office ", "म \"office ", "घर.com office "] {
-            assert_eq!(core::full_stop(before, mode).map(|s| s.mark), Some("।"), "{before}");
+            assert_eq!(core::full_stop(before, mode, false).map(|s| s.mark), Some("।"), "{before}");
         }
     }
-    assert_eq!(core::full_stop("म office ", 1), None);
+    assert_eq!(core::full_stop("म office ", 1, false), None);
 }
 
 #[test]
@@ -115,33 +115,64 @@ fn a_full_stop_after_other_english_stays() {
         "I like coffee ", "म घर गएँ। I like coffee ", "घर? ok ", "घर! ok ", "घर\nok ", "घर. ok ", "घर.\u{a0}I like coffee ",
         "म google", "म google.com ", "म me@gmail ", "म 5 ", "५ ok ", "म Dr ", "म etc ", "म iPhone ", "म `office ",
     ] {
-        assert_eq!(core::full_stop(before, 0), None, "{before:?}");
+        assert_eq!(core::full_stop(before, 0, false), None, "{before:?}");
     }
     // A closed code span is not code at the caret.
-    assert!(core::full_stop("म `x` office ", 0).is_some());
+    assert!(core::full_stop("म `x` office ", 0, false).is_some());
 }
 
 #[test]
 fn both_marks_are_offered_after_english_in_a_nepali_sentence() {
-    assert_eq!(core::full_stop_choices("म office।", 0), ["।", "."]);
-    assert_eq!(core::full_stop_choices("म office.", 0), [".", "।"]);
+    assert_eq!(core::full_stop_choices("म office।", 0, false), ["।", "."]);
+    assert_eq!(core::full_stop_choices("म office.", 0, false), [".", "।"]);
     for before in ["I like coffee.", "म google.com.", "म Dr."] {
-        assert!(core::full_stop_choices(before, 0).is_empty(), "{before}");
+        assert!(core::full_stop_choices(before, 0, false).is_empty(), "{before}");
     }
 }
 
 #[test]
 fn both_marks_are_offered_after_a_nepali_word() {
-    assert_eq!(core::full_stop_choices("म घर।", 0), ["।", "."]);
-    assert_eq!(core::full_stop_choices("डा.", 2), [".", "।"]);
+    assert_eq!(core::full_stop_choices("म घर।", 0, false), ["।", "."]);
+    assert_eq!(core::full_stop_choices("डा.", 2, false), [".", "।"]);
     for before in ["घर", "घर। ", "घर..", "ok.", "३.", "।", "."] {
-        assert!(core::full_stop_choices(before, 0).is_empty(), "{before}");
+        assert!(core::full_stop_choices(before, 0, false).is_empty(), "{before}");
     }
-    assert!(core::full_stop_choices("घर।", 1).is_empty());
+    assert!(core::full_stop_choices("घर।", 1, false).is_empty());
 }
 
 #[test]
 fn the_written_mark_comes_first() {
-    assert_eq!(core::full_stop("घर ", 0).unwrap().choices(), ["।", "."]);
-    assert_eq!(core::full_stop("डा", 0).unwrap().choices(), [".", "।"]);
+    assert_eq!(core::full_stop("घर ", 0, false).unwrap().choices(), ["।", "."]);
+    assert_eq!(core::full_stop("डा", 0, false).unwrap().choices(), [".", "।"]);
+}
+
+#[test]
+fn a_full_stop_on_its_own_offers_the_purnabiram_first() {
+    for mode in [0, 2] {
+        let mut s = Session { mode, ..Default::default() };
+        assert!(s.append("."));
+        assert_eq!(s.candidates(), ["।", "."]);
+        assert_eq!(s.marked(), "।");
+        assert!(s.select("."));
+        assert_eq!(s.commit(true, false).as_deref(), Some("."));
+        s.append(".");
+        assert_eq!(s.commit(true, false).as_deref(), Some("।"));
+        // More typed after it puts the full stop back.
+        for rest in ["..", "5", "com", "/a"] {
+            let mut s = Session { mode, ..Default::default() };
+            s.append(".");
+            s.append(rest);
+            assert_eq!(s.marked(), format!(".{rest}"));
+        }
+        // Backspace to the full stop alone offers both again.
+        let mut s = Session { mode, roman: "..".into(), ..Default::default() };
+        s.backspace();
+        assert_eq!(s.candidates(), ["।", "."]);
+    }
+    // English mode does not compose, and inline code keeps what was typed.
+    assert!(!Session { mode: 1, ..Default::default() }.append("."));
+    let mut code = Session::default();
+    code.reseed_line("`a ", false);
+    code.append(".");
+    assert_eq!(code.candidates(), ["."]);
 }

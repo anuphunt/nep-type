@@ -166,6 +166,13 @@ the LLVM C++ runtime (libc++, libc++abi and libunwind). It is distributed under 
 [Apache License 2.0 with LLVM Exceptions](https://llvm.org/LICENSE.txt), which
 allow such compiled parts to be redistributed without its notices.
 
+The Windows runtime, `libcactus.dll`, also contains compiled parts of the
+[MinGW-w64](https://www.mingw-w64.org/) runtime. Some of them are under licenses that
+require their copyright and license notices to go with a binary. The project's own
+collection of those notices is kept unmodified in
+`platforms/windows/installer/licenses/MINGW-W64-RUNTIME.txt`. A Windows installer with
+voice typing must ship that file, and places it in `licenses\voice\`.
+
 ## Shruti Nepali (speech model for voice typing)
 
 [Shruti Nepali](https://huggingface.co/udgamlabs/shruti-nepali) by Udgam Labs,

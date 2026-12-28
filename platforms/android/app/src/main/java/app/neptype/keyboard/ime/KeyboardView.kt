@@ -172,6 +172,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onMoreTap()
         fun onModeTap()
         fun onSettingsTap()
+        fun onMicTap()
+        fun onVoiceRestore()
         fun onPasteTap()
         fun onGlobeHold()
         fun letterContext(): CharSequence?
@@ -358,6 +360,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         restoreEdgePadding = context.dpf(RestoreChip.EDGE_PADDING_DP),
         restoreIconSize = context.dpf(RestoreChip.ICON_SIZE_DP),
         restoreIconGap = context.dpf(RestoreChip.ICON_GAP_DP),
+        minWordCell = context.dpf(56f),
     )
 
     private fun measureBarText(value: String, style: BarTextStyle): Float {
@@ -551,7 +554,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                         canvas.drawCircle(rect.centerX() + context.dpf(10f), rect.centerY() - context.dpf(9f), context.dpf(4f), fill)
                     }
                 }
-                is BarSlot.Restore -> drawRestoreChip(canvas, slot, rect)
+                is BarSlot.Restore -> drawRestoreChip(canvas, slot.key, slot.display, rect)
+                is BarSlot.VoiceRestore -> drawRestoreChip(canvas, slot.key, slot.display, rect)
+                is BarSlot.Mic -> IconPainter.draw(canvas, Icon.MIC, rect, context.dpf(22f), colors.secondaryText)
                 is BarSlot.Paste -> drawPasteChip(canvas, slot)
             }
         }
@@ -579,7 +584,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         text.textSize = context.dpf(17f)
         text.typeface = if (item.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
         text.color = colors.text
-        val label = if (item.original) "“${item.value}”" else item.value
+        val label = if (item.original) "“${item.shown}”" else item.shown
         val available = rect.width() - context.dpf(12f)
         val fitted = TextUtils.ellipsize(label, text, available, TextUtils.TruncateAt.END).toString()
         if (item.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
@@ -592,11 +597,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         }
     }
 
-    private fun drawRestoreChip(canvas: Canvas, slot: BarSlot.Restore, rect: RectF) {
+    private fun drawRestoreChip(canvas: Canvas, key: String, display: String, rect: RectF) {
         val radius = context.dpf(5f)
         val pill = RectF(rect.left + 1f, rect.top + context.dpf(4f), rect.right - 1f, rect.bottom - context.dpf(4f))
         fill.style = Paint.Style.FILL
-        fill.color = if (barPressedKey == slot.key) colors.pressed else colors.selectedPrediction
+        fill.color = if (barPressedKey == key) colors.pressed else colors.selectedPrediction
         canvas.drawRoundRect(pill, radius, radius, fill)
         fill.style = Paint.Style.STROKE
         fill.strokeWidth = context.dpf(RestoreChip.PILL_BORDER_DP)
@@ -612,14 +617,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         text.textSize = context.dpf(17f)
         text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         text.color = colors.text
-        val wordWidth = if (slot.display.isEmpty()) 0f else text.measureText(slot.display)
+        val wordWidth = if (display.isEmpty()) 0f else text.measureText(display)
         val layout = RestoreChip.layout(rect.centerX(), icon, gap, wordWidth)
         val box = RectF(layout.iconLeft, rect.centerY() - icon / 2f, layout.iconRight, rect.centerY() + icon / 2f)
         IconPainter.draw(canvas, RestoreChip.icon(), box, icon, colors.secondaryText)
-        if (slot.display.isNotEmpty()) {
+        if (display.isNotEmpty()) {
             val align = text.textAlign
             text.textAlign = Paint.Align.LEFT
-            canvas.drawText(slot.display, layout.wordLeft, baseline(rect), text)
+            canvas.drawText(display, layout.wordLeft, baseline(rect), text)
             text.textAlign = align
         }
     }
@@ -1158,6 +1163,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             BarAction.SettingsTap -> listener?.onSettingsTap()
             BarAction.OverflowTap -> listener?.onMoreTap()
             is BarAction.EmojiTap -> listener?.onEmojiSuggestion(action.emoji)
+            BarAction.MicTap -> listener?.onMicTap()
+            BarAction.VoiceRestore -> listener?.onVoiceRestore()
             null -> Unit
         }
     }

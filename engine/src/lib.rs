@@ -6,6 +6,7 @@ pub mod english;
 pub mod fallback;
 pub mod learning;
 pub mod resume;
+pub mod signals;
 pub mod swipe;
 pub mod translit;
 pub mod verb_forms;
@@ -28,6 +29,7 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 pub fn dispatch(request: &Value) -> Result<Value, String> {
     let s = text(request, "source");
     let m = mode(request);
+    let space = request["purnabiramSpace"].as_bool().unwrap_or(false);
     let d = Dictionaries::shared();
     let overrides: HashMap<usize, String> = request
         .get("overrides")
@@ -93,9 +95,11 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             &serde_json::from_value(request["choice"].clone()).map_err(|e| e.to_string())?,
             m
         )),
-        "fullStop" => json!(full_stop(s, m)),
-        "fullStopChoices" => json!(full_stop_choices(s, m)),
-        "render" => json!(render_digits(s, m, &overrides, request["nepaliDigits"].as_bool().unwrap_or(false))),
+        "fullStop" => json!(full_stop(s, m, space)),
+        "fullStopChoices" => json!(full_stop_choices(s, m, space)),
+        // For a key that types । itself, and a double Space; null where only । goes in.
+        "purnabiram" => json!(purnabiram(s, m, space)),
+        "render" => json!(render_with_settings(s, m, &overrides, request["nepaliDigits"].as_bool().unwrap_or(false), space)),
         "pad" | "composer" => {
             let mut composer: Composer = request
                 .get("state")
@@ -156,6 +160,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             if let Some(learned) = request.get("learned").and_then(|v| serde_json::from_value(v.clone()).ok()) {
                 session.set_learned(learned);
             }
+            session.purnabiram_space = space;
             let actions = request
                 .get("actions")
                 .and_then(Value::as_array)
@@ -222,6 +227,9 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
     if let Some(on) = request["nepaliDigits"].as_bool() {
         c.nepali_digits = on;
     }
+    if let Some(on) = request["purnabiramSpace"].as_bool() {
+        c.purnabiram_space = on;
+    }
     if text(request, "op") == "pad" {
         let source = text(request, "source");
         if source.len() > 1_048_576 {
@@ -256,6 +264,7 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
                     }
                     "mode" => c.set_mode(mode(action)),
                     "nepaliDigits" => c.nepali_digits = action["on"].as_bool().unwrap_or(false),
+                    "purnabiramSpace" => c.purnabiram_space = action["on"].as_bool().unwrap_or(false),
                     "choose" => {
                         let token: Token = serde_json::from_value(action["token"].clone())
                             .map_err(|e| e.to_string())?;

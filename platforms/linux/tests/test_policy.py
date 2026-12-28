@@ -45,6 +45,16 @@ class PolicyTests(unittest.TestCase):
         self.report(); self.assertTrue(self.p.process(ISO_LEFT_TAB, SHIFT_MASK)); self.assertEqual(self.host.committed, 'घर।')
         self.report(); self.assertFalse(self.p.process(ord(' '), 0)); self.assertEqual(self.host.candidates, ([], 0))
         self.assertFalse(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर।')
+    def test_a_full_stop_on_its_own_offers_the_purnabiram_first(self):
+        def stop(): self.setUp(); self.type('.'); self.deliver(['।', '.']); self.assertEqual(self.host.candidates, (['।', '.'], 0))
+        stop(); self.assertEqual(self.space(), '।')
+        stop(); self.p.process(TAB, 0); self.assertEqual(self.space(), '.')
+        stop(); self.assertTrue(self.p.process(0xff1b, 0)); self.assertEqual(self.host.committed, '.')
+        stop(); self.p.process(0xff51, 0); self.assertEqual(self.host.committed, '.')  # moving away keeps what was typed
+        for rest in ('..', '5', 'com'):
+            stop(); self.type(rest); self.deliver(['.' + rest]); self.assertEqual(self.space(), '.' + rest)
+        stop(); self.p.process(TAB, 0); self.type('.'); self.deliver(['..']); self.assertEqual(self.space(), '..')
+        self.setUp(); self.type('.'); self.assertEqual(self.space(), '.')  # before the choices arrive
     def test_short_form_ellipsis_and_escape(self):
         self.stop('डा', ('.', '।')); self.p.process(ord('.'), 0); self.assertEqual(self.host.committed, 'डा.')
         self.setUp(); self.stop('घर ', space=True); self.p.process(ord('.'), 0); self.report()
@@ -54,6 +64,42 @@ class PolicyTests(unittest.TestCase):
     def test_ellipsis_puts_a_no_break_space_back(self):
         self.stop('घर\u00a0', space=True); self.p.process(ord('.'), 0); self.assertEqual(self.host.committed, 'घर।'); self.report()
         self.type('..'); self.assertEqual((self.host.committed, self.host.display), ('घर\u00a0.', '..'))
+    def test_space_before_purnabiram_is_written_swapped_and_put_back_as_one_mark(self):
+        spaced = ('\u00a0।', '.')
+        self.stop('घर ', spaced, space=True); self.p.process(ord('.'), 0); self.assertEqual(self.host.committed, 'घर\u00a0।')
+        self.report(); self.assertTrue(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर.')
+        self.report(); self.assertTrue(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर\u00a0।')
+        self.setUp(); self.stop('घर ', spaced, space=True); self.p.process(ord('.'), 0); self.report()
+        self.type('..'); self.assertEqual((self.host.committed, self.host.display), ('घर .', '..'))
+    def test_space_before_purnabiram_in_choices(self):
+        self.pick_pani(); self.type('.'); self.deliver(['पनि\u00a0।', 'पनि.', 'पानी\u00a0।'])
+        self.assertEqual(self.host.candidates, (['pani.', 'पनि\u00a0।', 'पनि.', 'पानी\u00a0।'], 3)); self.assertEqual(self.space(), 'पानी\u00a0।')
+        self.setUp(); self.type('ghar.')
+        # Only one no-break space, right before the purnabiram, is let through.
+        self.deliver(['घर\u00a0।', 'घर\u00a0\u00a0।', 'घर\u00a0', 'घर\u00a0.', 'घर ।', 'घर।'])
+        self.assertEqual(self.p.options, ['ghar.', 'घर\u00a0।', 'घर।'])
+    def test_flipping_the_space_closes_the_marks_on_screen(self):
+        self.stop('घर ', ('।', '.'), space=True); self.p.process(ord('.'), 0); self.report(); self.assertTrue(self.p.marks)
+        self.worker.look = lambda *args, **options: None
+        self.p.set_purnabiram_space(True); self.assertEqual(self.p.marks, [])
+        self.assertFalse(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर।')
+    def test_flipping_the_space_drops_the_old_answer_and_asks_again(self):
+        asked = []
+        self.worker.look = lambda *args, **options: asked.append((args, options))
+        self.host.committed = 'घर '
+        self.host.replace_before = lambda count, value: False
+        old = dict(choices=['।', '.'], replacesSpace=True)
+        self.p.look('घर ', ''); (before, after, token), options = asked[-1]
+        self.assertEqual(options, {})
+        self.p.set_purnabiram_space(True)
+        self.assertEqual((asked[-1][0][:2], asked[-1][1]), (('घर ', ''), {'purnabiram_space': True}))
+        self.p.word_ready(token, before, after, None, old); self.assertIsNone(self.p.stop)  # the reply on its way
+        self.p.word_ready(asked[-1][0][2], before, after, None, dict(old, choices=['\u00a0।', '.']))
+        self.assertEqual(self.p.stop['choices'][0], '\u00a0।')
+        self.p.set_purnabiram_space(False); self.assertIsNone(self.p.stop); self.assertEqual(len(asked), 3)
+        self.p.set_purnabiram_space(False); self.assertEqual(len(asked), 3)
+        # After a key the text is not known until the host reports it.
+        self.p.process(0xff51, 0); self.p.set_purnabiram_space(True); self.assertEqual(len(asked), 3)
     def pick_pani(self):
         self.setUp(); self.type('pani'); self.deliver(['पनि', 'पानी']); self.p.process(TAB, 0); self.p.process(TAB, 0)
     def space(self):

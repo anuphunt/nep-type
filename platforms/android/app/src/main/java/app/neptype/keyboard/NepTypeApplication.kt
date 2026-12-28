@@ -1,6 +1,7 @@
 package app.neptype.keyboard
 
 import android.app.Application
+import android.os.Process
 import app.neptype.keyboard.app.KeyboardDaysJob
 import app.neptype.keyboard.core.SharedEngine
 
@@ -12,6 +13,8 @@ import app.neptype.keyboard.core.SharedEngine
 class NepTypeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Voice typing's process is given nothing but sound and its model. See VoiceService.
+        if (Process.isIsolated()) return
         val ready = runCatching {
             assets.openFd(PACK).use { SharedEngine.loadPack(it.parcelFileDescriptor.fd, it.startOffset, it.length) }
         }

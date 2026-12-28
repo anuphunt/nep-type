@@ -36,6 +36,13 @@ clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/pad_cand
 "${TMPDIR:-/tmp}/neptype-windows-pad-candidate-view-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/report_link_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-report-link-test"
 "${TMPDIR:-/tmp}/neptype-windows-report-link-test"
+for test in voice_state voice_desk; do
+  clang++ -std=c++17 -Wall -Wextra -Werror -pthread -I"$root/include" "$root/tests/${test}_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-$test-test"
+  "${TMPDIR:-/tmp}/neptype-windows-$test-test"
+done
+clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/voice_strings_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-voice-strings-test"
+"${TMPDIR:-/tmp}/neptype-windows-voice-strings-test" > "${TMPDIR:-/tmp}/neptype-windows-voice-texts.json"
+python3 "$root/../../shared/voice/check.py" texts --platform windows "${TMPDIR:-/tmp}/neptype-windows-voice-texts.json"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/composition.cpp" "$root/tests/composition_test.cpp" -o "$output"
 "$output"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/composition.cpp" "$root/candidate_adapter.cpp" "$root/tests/candidate_adapter_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-candidate-test"

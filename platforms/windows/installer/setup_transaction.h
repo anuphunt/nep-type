@@ -5,6 +5,7 @@
 namespace neptype::setup {
 struct State {
     std::wstring active, transaction, previous_active, previous_registration, target;
+    std::wstring pad, previous_pad; // the typing pad of this installation
 };
 class Host {
 public:
@@ -18,6 +19,8 @@ public:
     virtual void unregister_at(const std::wstring&) = 0;
     virtual bool profile_present() = 0;
     virtual bool cleanup() = 0; // true means a restart is required
+    // After an upgrade: removes what the keyboards that are no longer active do not need to keep working.
+    virtual void retire(const std::wstring& active) = 0;
 };
 class Transaction {
     Host& host_;
@@ -38,13 +41,13 @@ public:
         }
         if(host_.registration()!=state.previous_registration)
             throw std::runtime_error("Previous keyboard registration could not be restored; files were kept");
-        State previous; previous.active=state.previous_active; host_.write(previous);
+        State previous; previous.active=state.previous_active; previous.pad=state.previous_pad; host_.write(previous);
     }
     void recover() {
         const auto state=host_.read();
         if(!state.transaction.empty()) rollback(state.transaction);
     }
-    void begin(const std::wstring& source,const std::wstring& version,const std::wstring& token) {
+    void begin(const std::wstring& source,const std::wstring& version,const std::wstring& token,const std::wstring& pad={}) {
         if(token.empty()) throw std::runtime_error("A setup transaction ID is required");
         recover();
         auto state=host_.read();
@@ -54,6 +57,7 @@ public:
         State pending=state;
         pending.transaction=token; pending.previous_active=state.active;
         pending.previous_registration=current; pending.target=target;
+        pending.previous_pad=state.pad; if(!pad.empty()) pending.pad=pad;
         // The recovery journal is durable before COM registration changes.
         host_.write(pending);
         try { host_.register_at(target); }
@@ -64,7 +68,8 @@ public:
         auto state=host_.read();
         if(state.transaction!=token || token.empty()) throw std::runtime_error("Keyboard setup transaction does not match");
         if(host_.registration()!=state.target) throw std::runtime_error("Keyboard registration changed before setup finished");
-        State complete; complete.active=state.target; host_.write(complete);
+        State complete; complete.active=state.target; complete.pad=state.pad; host_.write(complete);
+        try { host_.retire(complete.active); } catch(...) {} // the installation itself is complete
     }
     bool uninstall() {
         recover(); auto state=host_.read(); const auto current=host_.registration();

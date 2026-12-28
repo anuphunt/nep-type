@@ -31,12 +31,18 @@ You need the Android SDK with NDK 28, JDK 17, Gradle 8.11 or newer, Rust via
 rustup and Python 3. Put the SDK path in `local.properties` (`sdk.dir=...`);
 that file is ignored by Git.
 
-Build the engine library for each ABI from the repository root, then the app:
+Build the engine library and the voice typing library for each ABI from the
+repository root, then the app. `fetch-voice-runtime.py` downloads the pinned
+speech runtime and model once, before the voice libraries are built:
 
 ```sh
 python3 scripts/build-android-engine.py --abi arm64-v8a --ndk "$ANDROID_HOME/ndk/<version>"
 python3 scripts/build-android-engine.py --abi armeabi-v7a --ndk "$ANDROID_HOME/ndk/<version>"
 python3 scripts/build-android-engine.py --abi x86_64 --ndk "$ANDROID_HOME/ndk/<version>"
+python3 scripts/fetch-voice-runtime.py --target aarch64-linux-android --target armv7-linux-androideabi
+python3 scripts/build-android-voice.py --abi arm64-v8a --ndk "$ANDROID_HOME/ndk/<version>"
+python3 scripts/build-android-voice.py --abi armeabi-v7a --ndk "$ANDROID_HOME/ndk/<version>"
+python3 scripts/build-android-voice.py --abi x86_64 --ndk "$ANDROID_HOME/ndk/<version>"
 cd platforms/android
 gradle testDebugUnitTest assembleDebug
 ```
@@ -64,6 +70,12 @@ Play builds come from the app bundle:
 ```sh
 gradle bundleRelease
 ```
+
+A build has voice typing (Beta) unless you set `NEPTYPE_VOICE=0`; then it has no
+model, voice library or microphone permission. After a release build,
+`gradle bundletoolJars` and `python3 scripts/check-android-voice.py` (from the
+repository root, `--without` for a release without voice typing) check what is
+packaged and the download size.
 
 To sign it with the Play upload key, copy `keystore.local.properties.example`
 to `keystore.local.properties` (ignored by Git) and point it at the keystore,

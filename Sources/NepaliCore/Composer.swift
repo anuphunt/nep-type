@@ -69,6 +69,9 @@ public struct Composer: Sendable {
     /// Writes numbers in the output with ०–९. A view setting: undo leaves it alone.
     public mutating func setNepaliDigits(_ on: Bool) { change(["op":"nepaliDigits","on":on]); nepaliDigits = on }
     public private(set) var nepaliDigits = false
+    /// Writes a no-break space before the purnabiram in the output. A view setting too.
+    public mutating func setPurnabiramSpace(_ on: Bool) { change(["op":"purnabiramSpace","on":on]); purnabiramSpace = on }
+    public private(set) var purnabiramSpace = false
     public mutating func clear(caret: Int) {
         change(["op":"clear", "caret":caret])
     }
@@ -84,7 +87,7 @@ public struct Composer: Sendable {
         change(["op":"preferences","values":values])
     }
     public func orderedCandidates(_ values: [String], for roman: String) -> [String] {
-        guard state.language != .english, let value = preferredSpellings[roman.lowercased()], let index = values.firstIndex(of: value) else { return values }
+        guard state.language != .english, let value = preferredSpellings[LearnedChoices.spelling(roman)], let index = values.firstIndex(of: value) else { return values }
         var result = values; result.remove(at: index); result.insert(value, at: 0); return result
     }
 }

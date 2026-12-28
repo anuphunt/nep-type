@@ -26,13 +26,18 @@ def literal_purpose(purpose, input_purpose):
 def safe_candidate(value):
     # Treat engine data as untrusted, and never allow a suggestion to inject
     # additional lines, host controls or excessive text into the composition.
+    # The one space allowed is the no-break space right before a purnabiram.
     return isinstance(value, str) and 0 < len(value) <= 256 and not any(
         # A candidate must remain one token; even non-breaking spaces can
         # otherwise insert extra words or alter the host's surrounding text.
         unicodedata.category(c) in ("Cc", "Cs", "Zs", "Zl", "Zp") or
         (unicodedata.category(c) == "Cf" and c not in ("\u200c", "\u200d"))
-        for c in value
+        for c in value.replace("\u00a0।", "।")
     )
+
+def as_typed(value):
+    """value with the full stop that was typed where the engine wrote a purnabiram."""
+    return value.replace("\u00a0।", "।").replace("।", ".")
 
 class CompositionPolicy:
     def __init__(self, worker, host, language="nepali"):
@@ -56,6 +61,8 @@ class CompositionPolicy:
         self.touched = None   # the finished word at the caret, as last reported
         self.looking = 0
         self.stop = None      # what a full stop typed at the caret is written as, as last reported
+        self.around = None    # the text last looked up, while the caret is still there
+        self.purnabiram_space = False  # "Space before ।"
         self.marks = []       # । and . while both are offered for the full stop just written
         self.mark = 0         # the one in the text
         self.mark_typed = ""  # the full stop as typed, with the space the mark replaced
@@ -74,7 +81,7 @@ class CompositionPolicy:
         """The host reported its text around the caret. Find the word there in the
         background, so a letter typed against it can correct the whole word."""
         self.looking += 1
-        self.touched = self.stop = None
+        self.touched = self.stop = self.around = None
         self.before = before[-64:] if before else ""
         # Inline code is decided by the backticks on the caret's line, so a number needs the
         # whole line. A line that starts out of reach could be inside code: it stays 0-9.
@@ -85,9 +92,15 @@ class CompositionPolicy:
             elif self.mark_seen: self._close_marks()  # the caret or the text moved away
         if self.raw or self.disabled or self.secure or self.closed or self.language == "english" or not before:
             return
+        self.around = (before[-64:], after[:64])
+        self._look_around()
+
+    def _look_around(self):
         lookup = getattr(self.worker, "look", None)
-        if lookup:
-            lookup(before[-64:], after[:64], self.looking)
+        if lookup: lookup(*self.around, self.looking, **self._spaced())
+
+    def _spaced(self):
+        return {"purnabiram_space": True} if self.purnabiram_space else {}
 
     def word_ready(self, token, before, after, word, stop=None):
         if token != self.looking or self.raw or self.closed or self.secure: return
@@ -166,9 +179,9 @@ class CompositionPolicy:
         # token also suppresses suggestions, even when it closes the span.
         if self.raw and not self.code_before_token and "`" not in self.raw:
             if self.nepali_digits is not False and self.token_before is not None:
-                self.worker.submit(self.raw, self.generation, self.language, self.word, self.nepali_digits, self.token_before)
-            elif self.word: self.worker.submit(self.raw, self.generation, self.language, self.word)
-            else: self.worker.submit(self.raw, self.generation, self.language)
+                self.worker.submit(self.raw, self.generation, self.language, self.word, self.nepali_digits, self.token_before, **self._spaced())
+            elif self.word: self.worker.submit(self.raw, self.generation, self.language, self.word, **self._spaced())
+            else: self.worker.submit(self.raw, self.generation, self.language, **self._spaced())
 
     def _keep_pick(self, mark):
         """The choices once mark is typed, until the engine's arrive: a picked word keeps its
@@ -194,7 +207,7 @@ class CompositionPolicy:
         if pick:
             # The engine may end it with । instead of the full stop typed. It may also stand
             # past the choices shown: a full stop adds one.
-            pick = next((v for v in options if v.replace("।", ".") == pick.replace("।", ".")), pick)
+            pick = next((v for v in options if as_typed(v) == as_typed(pick)), pick)
             if pick not in options[:9]: options[8:] = [pick]
         self.options = options[:9]
         # A corrected Nepali word stays Nepali unless another choice is made.
@@ -203,6 +216,9 @@ class CompositionPolicy:
             # A number with Nepali digits is written as shown unless another choice is made.
             self.composing = composing
             self.selection = self.default = self.options.index(composing)
+        if raw == "." and values and values[0] == "।":
+            # A full stop on its own is written as the purnabiram unless the full stop is chosen.
+            self.options = ["।", "."]
         if pick: self.selection = self.options.index(pick)
         elif keep_typed: self.selection, self.keep_typed = 0, True
         self._show()
@@ -234,7 +250,7 @@ class CompositionPolicy:
         if self.closed: return
         self.closed = True
         self._clear()
-        self.touched = self.stop = None
+        self.touched = self.stop = self.around = None
         self.marks = []
         self.code_before_token = False
         self._invalidate()
@@ -258,6 +274,18 @@ class CompositionPolicy:
         if self.raw and not self.disabled:
             self._queue(); self._show()
 
+    def set_purnabiram_space(self, on):
+        """"Space before ।" changed: what the engine said for the old choice no longer
+        counts, so it is asked again. Nothing in the text changes."""
+        if self.closed or self.purnabiram_space == on: return
+        self.purnabiram_space = on
+        self.looking += 1
+        self.stop = None
+        if self.marks: self._close_marks()
+        if self.disabled or self.secure or self.language == "english": return
+        if self.raw: self._queue(); self._show()
+        elif self.around: self._look_around()
+
     def set_language(self, language):
         if language not in ("nepali", "english", "allNepali"):
             raise ValueError("invalid language")
@@ -275,7 +303,7 @@ class CompositionPolicy:
         touched, stop = self.touched, self.stop
         if not 0xffe1 <= keyval <= 0xffee:
             # Any key can change the text or move the caret. Only a new report counts then.
-            self.touched = self.stop = None
+            self.touched = self.stop = self.around = None
             self.looking += 1
             if self.marks and self._key_after_mark(keyval, state): return True
         if state & (CONTROL_MASK | ALT_MASK | SUPER_MASK):

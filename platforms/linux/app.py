@@ -69,6 +69,7 @@ def run(argv):
             self.saved_digits = settings.load_nepali_digits()
             self.digit_defaults = {}
             self.syncing_digits = False
+            self.purnabiram_space = settings.load_purnabiram_space()
             self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="neptype-pad")
 
         def do_activate(self):
@@ -111,6 +112,12 @@ def run(argv):
             self.digits.connect("toggled", self.digits_toggled)
             toolbar.append(self.digits)
             self.show_digits()
+            self.purnabiram = Gtk.CheckButton(label="Space before ।")
+            self.purnabiram.add_css_class("digits")
+            self.purnabiram.set_tooltip_text("Put a space before every purnabiram NepType writes")
+            self.purnabiram.set_active(self.purnabiram_space)
+            self.purnabiram.connect("toggled", self.purnabiram_toggled)
+            toolbar.append(self.purnabiram)
             help_button = Gtk.Button.new_from_icon_name("help-about-symbolic")
             help_button.set_tooltip_text("About this typing pad")
             help_button.connect("clicked", self.show_help)
@@ -186,12 +193,20 @@ def run(argv):
             finally: self.syncing_digits = False
 
         def window_activated(self, window, _):
-            """A Nepali digits choice made in the keyboard's menu applies here too."""
+            """A choice made in the keyboard's menu applies here too."""
             if not window.is_active(): return
+            space = settings.load_purnabiram_space()
+            if space != self.purnabiram_space: self.purnabiram.set_active(space)  # runs purnabiram_toggled
             saved = settings.load_nepali_digits()
             if saved == self.saved_digits: return
             self.saved_digits = saved
             self.show_digits()
+            self.source_changed(None)
+
+        def purnabiram_toggled(self, button):
+            if button.get_active() == self.purnabiram_space: return
+            self.purnabiram_space = button.get_active()
+            settings.save_purnabiram_space(self.purnabiram_space)
             self.source_changed(None)
 
         def digits_toggled(self, button):
@@ -220,6 +235,7 @@ def run(argv):
             caret = len(buffer.get_text(buffer.get_start_iter(), buffer.get_iter_at_mark(buffer.get_insert()), False).encode("utf-16-le")) // 2
             self.lookup_generation += 1
             generation, mode, saved = self.lookup_generation, self.mode, self.saved_digits
+            space = self.purnabiram_space
             self.copy.set_sensitive(False)
             self.copy.set_icon_name("edit-copy-symbolic")
             while (child := self.suggestions.get_first_child()) is not None: self.suggestions.remove(child)
@@ -229,6 +245,7 @@ def run(argv):
                     if self.engine is None: self.engine = Engine()
                     default = nepali_digits_default(self.engine, mode)
                     self.engine.set_nepali_digits(settings.effective_nepali_digits(saved, default))
+                    self.engine.set_purnabiram_space(space)
                     value = self.engine.document(source, mode, caret, choice)
                     error = None
                 except (EngineError, ValueError, OSError, AttributeError) as failure:

@@ -3,7 +3,7 @@
 //! Completions are kept apart from the choices in `core::candidates`. Those are spellings
 //! of what was typed and the first one is what Space writes; a completion is a guess at
 //! what comes next, so a keyboard inserts one only when the person taps it.
-use crate::{core, dictionary::Dictionaries, fallback};
+use crate::{core, dictionary::Dictionaries, fallback, signals};
 use std::collections::HashMap;
 
 /// Shorter inputs start too many words for a guess to be worth showing.
@@ -96,7 +96,7 @@ pub fn completions(input: &str, mode: u8) -> Vec<String> {
         return vec![];
     }
     // Names and code with a capital inside (iPhone, getData) stay as typed.
-    if core::tokens(input).first().is_none_or(|t| t.literal) {
+    if signals::capitals(input) != signals::Capitals::Unfinished && core::tokens(input).first().is_none_or(|t| t.literal) {
         return vec![];
     }
     let key = input.to_lowercase();
@@ -171,7 +171,8 @@ pub fn completions(input: &str, mode: u8) -> Vec<String> {
     }
     let mut seen: Vec<String> = core::candidates(input).iter().map(|c| alike(c)).collect();
     let mut out: Vec<String> = Vec::new();
-    for (word, _) in ranked {
+    let ranked = signals::fitting(input, ranked.into_iter().map(|(w, _)| w.to_string()).collect());
+    for word in &ranked {
         let same = alike(word);
         let shown = stem(word).is_some_and(|stem| out.iter().any(|w| w == stem));
         if shown || seen.contains(&same) {

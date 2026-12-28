@@ -64,13 +64,14 @@ final class VoicePartsTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = VoiceSettings(defaults), power = VoiceSwitch(defaults)
         XCTAssertTrue(power.isOn)
-        XCTAssertEqual(settings.flags(nepaliDigits: false), 3)
-        XCTAssertEqual(settings.flags(nepaliDigits: true), 7)
+        XCTAssertEqual(settings.flags(nepaliDigits: false, purnabiramSpace: false), 3)
+        XCTAssertEqual(settings.flags(nepaliDigits: true, purnabiramSpace: false), 7)
+        XCTAssertEqual(settings.flags(nepaliDigits: false, purnabiramSpace: true), 11)
         settings.numbersAsDigits = false
-        XCTAssertEqual(settings.flags(nepaliDigits: false), 1)
+        XCTAssertEqual(settings.flags(nepaliDigits: false, purnabiramSpace: false), 1)
         settings.numbersAsDigits = true
         settings.englishWords = false
-        XCTAssertEqual(VoiceSettings(defaults).flags(nepaliDigits: false), 2)
+        XCTAssertEqual(VoiceSettings(defaults).flags(nepaliDigits: false, purnabiramSpace: false), 2)
         power.isOn = false
         XCTAssertFalse(VoiceSwitch(defaults).isOn)
     }

@@ -66,6 +66,8 @@ fn main() {
                 }
             } else if let Some(s) = sessions.get_mut(id) {
                 let mut error = None;
+                // "Space before ।" comes with each request that needs it.
+                s.purnabiram_space = r["purnabiramSpace"].as_bool().unwrap_or(false);
                 response["ok"] = json!(true);
                 match op {
                     "state" => {}
@@ -78,12 +80,12 @@ fn main() {
                             .unwrap_or(Value::Null);
                     }
                     "full_stop" => {
-                        response["result"] = full_stop(r["before"].as_str().unwrap_or(""), s.mode)
+                        response["result"] = full_stop(r["before"].as_str().unwrap_or(""), s.mode, s.purnabiram_space)
                             .map_or(Value::Null, |stop| json!({"choices":stop.choices(),"replacesSpace":stop.replaces_space}));
                     }
                     "continued" => {
                         let text = |key: &str| r[key].as_str().unwrap_or("");
-                        response["result"] = json!(Session::continued(text("word"), text("spelled"), text("text"), s.mode));
+                        response["result"] = json!(Session::continued(text("word"), text("spelled"), text("text"), s.mode, s.purnabiram_space));
                     }
                     "append" => {
                         if let Some(text) = r["text"].as_str() {

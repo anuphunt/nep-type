@@ -71,9 +71,9 @@ public:
         std::size_t first = 0, last = roman.size();
         while (first < last && !letter(roman[first])) ++first;
         while (last > first && !letter(roman[last - 1])) --last;
-        const auto key = lower(roman.substr(first, last - first));
+        const auto key = spelling(roman.substr(first, last - first));
         if (key.empty()) return std::nullopt;
-        for (unsigned char c : key) if (c < 'a' || c > 'z') return std::nullopt;
+        for (char c : key) if (!letter(c)) return std::nullopt;
         // Keys are plain letters, and a quote inside a word is written \", so this text can
         // only be a key of the object.
         const auto needle = '"' + key + "\":\"";
@@ -95,8 +95,17 @@ private:
     Write write_;
     Clock clock_;
     std::string preferences_ = "{}";
-    static std::string lower(std::string value) {
-        for (auto& c : value) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    /* The key the engine lists a learned word under: a word with a capital after its first
+       letter and at least one small letter (guNa) keeps those capitals, any other is lower case. */
+    static std::string spelling(std::string value) {
+        const auto capital = [](char c) { return c >= 'A' && c <= 'Z'; };
+        bool inner = false, lower = false;
+        for (std::size_t i = 0; i < value.size(); ++i) {
+            inner = inner || (i > 0 && capital(value[i]));
+            lower = lower || (value[i] >= 'a' && value[i] <= 'z');
+        }
+        const std::size_t end = inner && lower ? 1 : value.size();
+        for (std::size_t i = 0; i < end; ++i) if (capital(value[i])) value[i] = static_cast<char>(value[i] - 'A' + 'a');
         return value;
     }
     void show(const std::string& table) {

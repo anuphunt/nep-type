@@ -63,10 +63,14 @@ public final class LearnedChoices {
         if keyboard, value == roman, preferences[Self.spelling(roman)] == nil { return }
         _ = ask(["pick": ["roman": roman, "value": value, "mode": RustEngine.mode(language), "picked": true]], now: now)
     }
-    /// The letters of what was typed, lower case, without marks typed around them (`pani,`):
-    /// the key a learned word is listed under. The engine takes the marks off for itself.
+    /// The key a learned word is listed under: the letters of what was typed, without marks
+    /// typed around them (`pani,`). A word with a capital after its first letter and at least
+    /// one small letter (`guNa`) keeps those capitals; any other is lower case. The engine
+    /// forms the same key for itself.
     static func spelling(_ roman: String) -> String {
-        roman.trimmingCharacters(in: CharacterSet.letters.inverted).lowercased()
+        let word = roman.trimmingCharacters(in: CharacterSet.letters.inverted)
+        guard word.dropFirst().contains(where: \.isUppercase), word.contains(where: \.isLowercase) else { return word.lowercased() }
+        return word.prefix(1).lowercased() + word.dropFirst()
     }
     /// `value`, the first suggestion for `roman`, was written without a pick. Only a spelling
     /// with a learned word reaches the engine, which counts the use if that word was written,
