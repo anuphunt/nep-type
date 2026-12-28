@@ -43,8 +43,6 @@ fn vehicle_lookup_keeps_english_acronyms_and_protected_text() {
     for source in [
         "GAADI",
         "GADI",
-        "gAaDi",
-        "gAdI",
         "`gaadi`",
         "https://example.com/gaadi",
         "gaadi@example.com",

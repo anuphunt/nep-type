@@ -37,6 +37,22 @@ final class LearnedChoicesTests: XCTestCase {
         XCTAssertEqual(store().preferences, ["pani": "पानी", "office": "office", "ghar": "घार"])
     }
 
+    func testAWordWithACapitalInsideHasItsOwnKey() {
+        for (roman, key) in [("pani,", "pani"), ("Pani", "pani"), ("PANI", "pani"), ("guNa", "guNa"), ("(GuNa)", "guNa"), ("saMsAr", "saMsAr")] {
+            XCTAssertEqual(LearnedChoices.spelling(roman), key)
+        }
+        let learned = store()
+        for _ in 0..<2 { learned.pick("guNa", value: "गुना", language: .nepali, keyboard: true, now: start) }
+        XCTAssertEqual(learned.preferences, ["guNa": "गुना"])
+        var composer = Composer()
+        composer.setPreferredSpellings(learned.preferences)
+        XCTAssertEqual(composer.orderedCandidates(["गुण", "गुना"], for: "guNa").first, "गुना")
+        XCTAssertEqual(composer.orderedCandidates(["गुण", "गुना"], for: "guna").first, "गुण")
+        // Tapping the Roman word counts against it, so it can be undone.
+        for _ in 0..<4 { learned.pick("guNa", value: "guNa", language: .nepali, keyboard: true, now: start) }
+        XCTAssertNotEqual(learned.preferences["guNa"], "गुना")
+    }
+
     func testTwoPicksPutAWordFirstInASession() {
         let learned = store()
         var session = InputSession()
