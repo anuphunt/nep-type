@@ -16,7 +16,6 @@ In this spec, "the text service" means `NepTypeTsf.dll` or `NepTypeTsf32.dll` lo
 a host app, "the helper" means `NepTypeVoice.exe`, and "the indicator" means the
 helper's recording window. "The pad" is the typing pad `NepType.exe`, and "the practice
 screen" is the pad's window for practising voice typing.
-
 ## Requirements
 ### Requirement: Voice work runs only in the helper process
 
@@ -209,8 +208,8 @@ Starting dictation SHALL first end an open Roman word exactly as typed, as a mod
 does. Unless voice typing is switched off, the tray menu and the pad's More menu SHALL
 show how to start it in a dimmed line under the switch, with the shared settings text.
 NepType SHALL NOT register or handle Win+H; Windows' own voice typing keeps working with
-NepType selected. In an ordinary package, which has no voice files and no `VoiceSHA256` in
-its `payload.ini`, and on a processor that lacks an instruction set the helper requires,
+NepType selected. In a package built without voice typing, which has no voice files and no
+`VoiceSHA256` in its `payload.ini`, and on a processor that lacks an instruction set the helper requires,
 the shortcut SHALL pass to the app. Dictation SHALL run only when the voice library
 reports that voice typing is supported and the model file is present; otherwise the
 indicator SHALL show "Voice typing is not available".
@@ -511,7 +510,7 @@ the keyboard and has no practice screen.
 
 #### Scenario: Package without voice files
 
-- **WHEN** NepType was installed from an ordinary package, which has no voice files
+- **WHEN** NepType was installed from a package built without voice typing
 - **THEN** no practice screen and no voice item is shown, and the shortcut passes to the app
 
 ### Requirement: Practice wording comes from the shared list
@@ -1362,7 +1361,7 @@ build with voice typing, and SHALL
 record their hashes and the installer size in `package.json`. `libcactus.dll` SHALL be
 shipped exactly as the core stages it: no build, packaging or signing step SHALL change
 it, because the voice library refuses a file whose hash differs from the pinned one. A
-payload without voice files (an ordinary or a developer build) SHALL install and type as before, with
+payload without voice files (a build without voice typing, or a developer build) SHALL install and type as before, with
 voice typing unavailable. After an upgrade has been committed, setup SHALL remove the
 voice files of version folders that are no longer active, deferring locked files to the
 next restart, so upgrades do not add a copy of the model each time. The installer SHALL
@@ -1424,27 +1423,6 @@ staged file at build time, and get the model's identity only from
 
 - **WHEN** a keyboard payload built without voice files is installed and the shortcut is pressed
 - **THEN** typing works as before and the app receives the key
-
-### Requirement: An ordinary build cannot contain voice typing
-
-`package.ps1` SHALL build an installer without voice typing unless it is told explicitly
-to include it, also when the voice files are present on the build machine, and SHALL fail
-when such a payload holds a voice file. An installer with voice typing SHALL carry
-`voice-test` in its file name, `package.json` SHALL state for every installer whether it
-holds voice typing, and the project's workflow SHALL upload the two kinds as separate
-artifacts. The script that signs an installer for the update feed SHALL refuse one whose
-name contains `voice-test`. This SHALL stay until the maintainer decides, after the accuracy
-bar and the first check on a real PC, that voice typing becomes public on Windows.
-
-#### Scenario: Ordinary build on a machine that has the voice files
-
-- **WHEN** the voice files are staged and `package.ps1` is run without the voice switch
-- **THEN** the installer holds no voice file, its preview text does not mention voice typing, `package.json` says `voiceTyping` is false, and after installing it the shortcut passes to the app and no voice item is in the menus
-
-#### Scenario: Test installer offered for signing
-
-- **WHEN** `scripts/sign-windows-update.sh` is given an installer whose name contains `voice-test`
-- **THEN** it stops before signing and says why
 
 ### Requirement: The engine is reached only through the voice library
 
@@ -1569,20 +1547,64 @@ report a check as passed only when it was run and its result recorded, and SHALL
 whether it ran on the GitHub Windows runner or on a PC. Reading the code SHALL NOT count
 as running a check. Dictation into real apps, the real microphone, shortcut clashes, the
 indicator on a real desktop and undo in each app cannot be checked on the runner and
-SHALL be listed as unverified until a person has checked them on a PC. A Windows
-version with voice typing SHALL NOT be released to the public before the core's release
-pass mark for English words is met and a person has
-completed the short first check of `tasks.md` 9.1 on a real PC; the remaining desktop
-checks MAY follow the release while voice typing is Beta and the shortcut
-records nothing until the person has answered the question.
+SHALL be listed as unverified until a person has checked them on a PC. A public Windows
+version with voice typing needs what the core's release pass mark asks for on Windows. It
+does not need a check by a person on a PC first: people who use the release test it, while
+voice typing is labelled Beta and the shortcut records nothing until the person has
+answered the question. Until such a check is recorded, the release notes SHALL say that no
+person has tried voice typing on a real Windows PC.
 
 #### Scenario: Check not run
 
 - **WHEN** nobody has dictated into Word on a PC
 - **THEN** the acceptance document lists that row as NOT RUN and the release notes do not say that voice typing works in Word
 
-#### Scenario: Tester build
+#### Scenario: Released before a check on a PC
 
-- **WHEN** the first check has not been done
-- **THEN** the package can be given to a tester as a build artifact but is not published as a release
+- **WHEN** a Windows version with voice typing is released and nobody has recorded the first check of `tasks.md` 9.1
+- **THEN** its release notes call voice typing Beta and say that no person has tried it on a real Windows PC, and the acceptance rows stay NOT RUN
+
+### Requirement: A Windows build has voice typing unless it is turned off for that build
+
+One build value, the environment variable `NEPTYPE_VOICE`, SHALL decide whether
+`package.ps1` makes an installer with voice typing, as it does for the Mac: `1` for yes,
+`0` for no, and yes when it is unset or empty. On any other value `package.ps1` SHALL stop with a
+message before it builds anything. Both kinds SHALL have the same file name, and
+`package.json` SHALL state for every installer whether it holds voice typing, as true or
+false. `package.ps1` SHALL fail when a voice file is missing from a build with voice typing,
+and when one is in the payload of a build without it. The Windows installer workflow SHALL
+build with voice typing, and SHALL let the person who starts it by hand choose a build
+without it. The full installer check SHALL run on the installer that was built, whichever
+kind it is, and SHALL fail when the package is not the kind that was asked for. An installer
+without voice typing SHALL remove the voice files that an earlier version installed.
+
+#### Scenario: Ordinary build
+
+- **WHEN** `package.ps1` is run with `NEPTYPE_VOICE` unset, or with `NEPTYPE_VOICE=1`
+- **THEN** the installer holds the four voice files and their licences, its preview text describes voice typing as Beta, and `package.json` says `voiceTyping` is true
+
+#### Scenario: Voice files missing
+
+- **WHEN** `package.ps1` is run with `NEPTYPE_VOICE` unset on a machine where the voice files are not staged
+- **THEN** it fails and names the missing file, and no installer without voice typing is made in its place
+
+#### Scenario: Build without voice typing on a machine that has the voice files
+
+- **WHEN** the voice files are staged and `package.ps1` is run with `NEPTYPE_VOICE=0`
+- **THEN** the installer holds no voice file, its preview text does not mention voice typing, `package.json` says `voiceTyping` is false, and after installing it the shortcut passes to the app and no voice item is in the menus
+
+#### Scenario: Unknown value
+
+- **WHEN** `package.ps1` is run with `NEPTYPE_VOICE=yes`
+- **THEN** it stops with a message before building
+
+#### Scenario: Update from a version without voice typing
+
+- **WHEN** a version without voice typing is installed and the ordinary installer is run over it
+- **THEN** the voice files are installed as packaged and the keyboard starts the helper
+
+#### Scenario: Version without voice typing over one with it
+
+- **WHEN** an installer without voice typing is run over a version with it while the helper is running
+- **THEN** the helper is asked to end, and no voice file or voice licence stays except files that Windows removes at the next restart
 

@@ -19,7 +19,7 @@
 
 ## 4. Run
 
-- [ ] 4.1 The Windows checks on GitHub pass on the final commit.
+- [x] 4.1 The Windows checks on GitHub pass on the final commit.
 
 ## 5. Manual, with the first Windows release that has voice typing
 
