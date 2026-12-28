@@ -171,7 +171,7 @@
         "source": "Rs. 500",
         "mode": 0
       },
-      "expectedText": "र्स। 500"
+      "expectedText": "Rs. 500"
     },
     {
       "request": {
@@ -235,7 +235,7 @@
         "source": "aama-buwa aaunubhayo.",
         "mode": 0
       },
-      "expectedText": "aama-buwa आउनुभयो।"
+      "expectedText": "आमा-बुवा आउनुभयो।"
     },
     {
       "request": {
@@ -251,7 +251,7 @@
         "source": "dashain-tihar maa ghar jaanchhu.",
         "mode": 0
       },
-      "expectedText": "dashain-tihar मा घर जान्छु।"
+      "expectedText": "दसैँ-तिहार मा घर जान्छु।"
     },
     {
       "request": {
@@ -283,7 +283,7 @@
         "source": "aama-buwa aaunubhayo.",
         "mode": 2
       },
-      "expectedText": "aama-buwa आउनुभयो।"
+      "expectedText": "आमा-बुवा आउनुभयो।"
     },
     {
       "request": {
@@ -291,7 +291,7 @@
         "source": "dashain-tihar maa ghar jaanchhu.",
         "mode": 2
       },
-      "expectedText": "dashain-tihar मा घर जान्छु।"
+      "expectedText": "दसैँ-तिहार मा घर जान्छु।"
     },
     {
       "request": {
@@ -522,7 +522,7 @@
       ],
       [
         "English short forms and list numbers still get a ।",
-        "The pad still reads the dot after a short form it does not know as the end of a sentence. ghar no. 12 gave घर no। 12, and Rs. 500 gave र्स। 500. Write nam. for no., and spell out rupees: bhaada 500 rupiya tirnu. gave भाडा 500 रुपैयाँ तिर्नु।. In the list 1. aalu 2. dudh the first number kept its period and the second lost it: 1. आलु 2। दूध. Put a bracket after list numbers. Before you copy, look for any । that follows a number or a short form.",
+        "The pad still reads the dot after a short form it does not know as the end of a sentence. ghar no. 12 gave घर no। 12. Write nam. for no. instead. Rs. 500 stays as typed; to write rupees in Nepali, spell it out: bhaada 500 rupiya tirnu. gave भाडा 500 रुपैयाँ तिर्नु।. In the list 1. aalu 2. dudh the first number kept its period and the second lost it: 1. आलु 2। दूध. Put a bracket after list numbers. Before you copy, look for any । that follows a number or a short form.",
         {
           "examples": [
             [
@@ -545,13 +545,13 @@
         }
       ],
       [
-        "A hyphen keeps both words in Roman letters",
-        "A hyphen between two Roman words keeps both words in Roman letters, in Nepali + EN and in All Nepali. aama-buwa aaunubhayo. gave aama-buwa आउनुभयो।, and dashain-tihar maa ghar jaanchhu. gave dashain-tihar मा घर जान्छु।. Selecting the joined word shows no other spellings, so the suggestions cannot fix it. Type a space where the hyphen goes: aama buwa aaunubhayo. gives आमा बुवा आउनुभयो। and dashain tihar maa ghar jaanchhu. gives दसैँ तिहार मा घर जान्छु।. Copy the text and add the hyphen after you paste it. Where you want a word kept in Roman letters, the hyphen does that: e-mail pathaunu gave e-mail पठाउनु. A date written with hyphens also stays as typed: aaja 2083-08-06 ho. gave आज 2083-08-06 हो।.",
+        "Two Nepali words joined with a hyphen",
+        "Two common Nepali words joined with a hyphen are written in Nepali with the hyphen kept, in Nepali + EN and in All Nepali. aama-buwa aaunubhayo. gives आमा-बुवा आउनुभयो।, and dashain-tihar maa ghar jaanchhu. gives दसैँ-तिहार मा घर जान्छु।. With a space the words stay apart: aama buwa aaunubhayo. gives आमा बुवा आउनुभयो। and dashain tihar maa ghar jaanchhu. gives दसैँ तिहार मा घर जान्छु।. When one part is an English word or a single letter, the whole joined word stays in Roman letters: e-mail pathaunu gave e-mail पठाउनु. A date written with hyphens also stays as typed: aaja 2083-08-06 ho. gave आज 2083-08-06 हो।.",
         {
           "examples": [
             [
               "aama-buwa aaunubhayo.",
-              "aama-buwa आउनुभयो।"
+              "आमा-बुवा आउनुभयो।"
             ],
             [
               "aama buwa aaunubhayo.",
@@ -559,7 +559,7 @@
             ],
             [
               "dashain-tihar maa ghar jaanchhu.",
-              "dashain-tihar मा घर जान्छु।"
+              "दसैँ-तिहार मा घर जान्छु।"
             ],
             [
               "dashain tihar maa ghar jaanchhu.",
@@ -699,7 +699,7 @@
       ],
       [
         "अंग्रेजी छोटकरी र सूचीको नम्बरपछि अझै । आउँछ",
-        "प्याडले नचिनेको छोटकरीपछिको बिन्दुलाई अझै वाक्यको अन्त्य ठान्छ। ghar no. 12 लेख्दा घर no। 12 र Rs. 500 लेख्दा र्स। 500 आयो। no. को सट्टा nam. लेख्नुहोस्, र रुपैयाँ पूरै लेख्नुहोस्: bhaada 500 rupiya tirnu. लेख्दा भाडा 500 रुपैयाँ तिर्नु। आयो। 1. aalu 2. dudh सूचीमा पहिलो नम्बरको बिन्दु रह्यो तर दोस्रोको हरायो: 1. आलु 2। दूध। सूचीमा नम्बरपछि कोष्ठक राख्नुहोस्। कपी गर्नुअघि अङ्क वा छोटकरीको ठीक पछाडि । परेको छ कि हेर्नुहोस्।",
+        "प्याडले नचिनेको छोटकरीपछिको बिन्दुलाई अझै वाक्यको अन्त्य ठान्छ। ghar no. 12 लेख्दा घर no। 12 आयो। no. को सट्टा nam. लेख्नुहोस्। Rs. 500 जस्ताको तस्तै रहन्छ; नेपालीमा लेख्न रुपैयाँ पूरै लेख्नुहोस्: bhaada 500 rupiya tirnu. लेख्दा भाडा 500 रुपैयाँ तिर्नु। आयो। 1. aalu 2. dudh सूचीमा पहिलो नम्बरको बिन्दु रह्यो तर दोस्रोको हरायो: 1. आलु 2। दूध। सूचीमा नम्बरपछि कोष्ठक राख्नुहोस्। कपी गर्नुअघि अङ्क वा छोटकरीको ठीक पछाडि । परेको छ कि हेर्नुहोस्।",
         {
           "examples": [
             [
@@ -722,13 +722,13 @@
         }
       ],
       [
-        "योजक चिह्न (-) राख्दा दुवै शब्द रोमनमै रहन्छन्",
-        "दुई रोमन शब्दको बीचमा योजक चिह्न राख्दा Nepali + EN र All Nepali दुवैमा दुवै शब्द रोमनमै रहन्छन्। aama-buwa aaunubhayo. लेख्दा aama-buwa आउनुभयो। आयो, र dashain-tihar maa ghar jaanchhu. लेख्दा dashain-tihar मा घर जान्छु। आयो। जोडिएको शब्द छान्दा अरू हिज्जे देखिँदैनन्, त्यसैले सुझावबाट यो सच्याउन मिल्दैन। योजक चिह्नको ठाउँमा स्पेस राख्नुहोस्: aama buwa aaunubhayo. लेख्दा आमा बुवा आउनुभयो। र dashain tihar maa ghar jaanchhu. लेख्दा दसैँ तिहार मा घर जान्छु। आउँछ। कपी गरेर पेस्ट गरेपछि योजक चिह्न थप्नुहोस्। कुनै शब्द रोमनमै राख्नुपर्दा भने योजक चिह्नले त्यही काम गर्छ: e-mail pathaunu लेख्दा e-mail पठाउनु आयो। योजक चिह्न राखेर लेखेको मिति पनि उस्तै रहन्छ: aaja 2083-08-06 ho. लेख्दा आज 2083-08-06 हो। आयो।",
+        "योजक चिह्न (-) ले जोडिएका दुई नेपाली शब्द",
+        "योजक चिह्नले जोडिएका दुई प्रचलित नेपाली शब्द Nepali + EN र All Nepali दुवैमा योजक चिह्नसहित नेपालीमै लेखिन्छन्। aama-buwa aaunubhayo. लेख्दा आमा-बुवा आउनुभयो। आउँछ, र dashain-tihar maa ghar jaanchhu. लेख्दा दसैँ-तिहार मा घर जान्छु। आउँछ। स्पेस राख्दा शब्द छुट्टै रहन्छन्: aama buwa aaunubhayo. लेख्दा आमा बुवा आउनुभयो। र dashain tihar maa ghar jaanchhu. लेख्दा दसैँ तिहार मा घर जान्छु। आउँछ। एउटा भाग अङ्ग्रेजी शब्द वा एउटै अक्षर भए जोडिएको पूरै शब्द रोमनमै रहन्छ: e-mail pathaunu लेख्दा e-mail पठाउनु आयो। योजक चिह्न राखेर लेखेको मिति पनि उस्तै रहन्छ: aaja 2083-08-06 ho. लेख्दा आज 2083-08-06 हो। आयो।",
         {
           "examples": [
             [
               "aama-buwa aaunubhayo.",
-              "aama-buwa आउनुभयो।"
+              "आमा-बुवा आउनुभयो।"
             ],
             [
               "aama buwa aaunubhayo.",
@@ -736,7 +736,7 @@
             ],
             [
               "dashain-tihar maa ghar jaanchhu.",
-              "dashain-tihar मा घर जान्छु।"
+              "दसैँ-तिहार मा घर जान्छु।"
             ],
             [
               "dashain tihar maa ghar jaanchhu.",

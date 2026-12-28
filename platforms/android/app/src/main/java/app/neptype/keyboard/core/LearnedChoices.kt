@@ -92,10 +92,16 @@ class LearnedChoices(
 
     companion object {
         /**
-         * The letters of what was typed, lower case, without marks typed around them (`pani,`):
-         * the key a learned word is listed under. The engine takes the marks off for itself.
+         * The key a learned word is listed under: the letters of what was typed, without marks
+         * typed around them (`pani,`). A word with a capital after its first letter and at least
+         * one small letter (`guNa`) keeps those capitals; any other is lower case. The engine
+         * forms the same key for itself.
          */
-        fun spelling(roman: String) = roman.trim { !it.isLetter() }.lowercase()
+        fun spelling(roman: String): String {
+            val word = roman.trim { !it.isLetter() }
+            if (word.drop(1).none { it.isUpperCase() } || word.none { it.isLowerCase() }) return word.lowercase()
+            return word.take(1).lowercase() + word.drop(1)
+        }
 
         /**
          * Whether the keyboard may report a pick or a use from the field it is typing in:

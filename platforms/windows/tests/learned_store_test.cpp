@@ -101,6 +101,12 @@ int main(int argc, char** argv) {
         engine.set_preferences(wordpad.preferences());
         engine.document("", 0, 0); // a word already written keeps its spelling; type it anew
         assert(wordpad.learned("pani") != std::optional<std::string>(other) && engine.document("pani", 0, 4).output == own);
+        // A word with a capital inside is learned apart from the same letters without it, and
+        // the word as typed counts against it.
+        notepad.pick("guNa", "गुना", 0, true); notepad.pick("guNa", "गुना", 0, true);
+        assert(notepad.learned("guNa") == std::optional<std::string>("गुना") && notepad.learned("(GuNa)") && !notepad.learned("guna"));
+        for (int i = 0; i < 4; ++i) notepad.pick("guNa", "guNa", 0, true);
+        assert(notepad.learned("guNa") != std::optional<std::string>("गुना"));
         // A table saved by a newer version is never overwritten.
         text = "{\"v\":2,\"spellings\":{}}";
         notepad.pick("pani", other, 0, true); notepad.pick("pani", other, 0, true);

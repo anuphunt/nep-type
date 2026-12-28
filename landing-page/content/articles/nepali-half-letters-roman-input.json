@@ -117,7 +117,7 @@
         "source": "shak/ti",
         "mode": 0
       },
-      "expectedText": "shak/ti"
+      "expectedText": "शक/ती"
     },
     {
       "request": {
@@ -389,12 +389,12 @@
       ],
       [
         "Do not carry a slash shortcut into the word",
-        "The tested input shak/ti stayed as the literal text shak/ti. Replacing it with shakti produced शक्ति, including क्त. The slash did not act as a halant shortcut in this test.",
+        "The tested input shak/ti was read as two words and gave शक/ती. Replacing it with shakti produced शक्ति, including क्त. The slash did not act as a halant shortcut in this test.",
         {
           "examples": [
             [
               "shak/ti",
-              "shak/ti"
+              "शक/ती"
             ],
             [
               "shakti",
@@ -590,12 +590,12 @@
       ],
       [
         "शब्दको बीचमा स्ल्यास सर्टकट नहाल्नुहोस्",
-        "परीक्षणमा shak/ti लेख्दा shak/ti नै रह्यो। यसलाई shakti ले बदल्दा क्त सहित शक्ति आयो। यो परीक्षणमा स्ल्यासले हलन्तको सर्टकटको काम गरेन।",
+        "परीक्षणमा shak/ti लाई दुई शब्द मानेर शक/ती लेखियो। यसलाई shakti ले बदल्दा क्त सहित शक्ति आयो। यो परीक्षणमा स्ल्यासले हलन्तको सर्टकटको काम गरेन।",
         {
           "examples": [
             [
               "shak/ti",
-              "shak/ti"
+              "शक/ती"
             ],
             [
               "shakti",

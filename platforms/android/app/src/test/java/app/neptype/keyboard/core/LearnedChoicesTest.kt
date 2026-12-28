@@ -55,6 +55,20 @@ class LearnedChoicesTest {
     }
 
     @Test
+    fun aWordWithACapitalInsideHasItsOwnKey() {
+        for ((roman, key) in listOf("pani," to "pani", "Pani" to "pani", "PANI" to "pani", "guNa" to "guNa", "(GuNa)" to "guNa", "saMsAr" to "saMsAr")) {
+            assertEquals(roman, key, LearnedChoices.spelling(roman))
+        }
+        reply = mapOf("table" to "T1", "preferences" to mapOf("guNa" to "गुना"))
+        val learned = store()
+        learned.pick("guNa", "गुना", TypingLanguage.NEPALI, keyboard = true)
+        // The Roman word reaches the engine, so the pick can be undone; for guna nothing is learned.
+        learned.pick("guNa", "guNa", TypingLanguage.NEPALI, keyboard = true)
+        learned.pick("guna", "guna", TypingLanguage.NEPALI, keyboard = true)
+        assertEquals(listOf("गुना", "guNa"), asked.map { pick(it)["value"] })
+    }
+
+    @Test
     fun earlierSavedAndWaitingSpellingsAreHandedOverOnce() {
         stored["saved"] = """{"pani":"पानी","office":"office"}"""
         stored["pending"] = """{"ghar":"घर"}"""

@@ -133,7 +133,7 @@
         "source": "hjr",
         "mode": 0
       },
-      "expectedText": "ह्ज्र"
+      "expectedText": "hjr"
     },
     {
       "request": {
@@ -538,7 +538,7 @@
       ],
       [
         "Short forms: tmi, tmro and tmle",
-        "Chat Nepali often drops the vowels from तिमी. The pad knows tmi, tmro and tmle: tmi kaha xau? gives तिमी कहाँ छौ? and bholi tmro ghar aauxu. gives भोलि तिम्रो घर आउँछु।. A single k gives के. Some short forms are not in its word list. hjr gave ह्ज्र, three consonants with no vowel between them. For those, type the whole word: hajuraama sanchai hunuhunxa? gives हजुरआमा सन्चै हुनुहुन्छ?.",
+        "Chat Nepali often drops the vowels from तिमी. The pad knows tmi, tmro and tmle: tmi kaha xau? gives तिमी कहाँ छौ? and bholi tmro ghar aauxu. gives भोलि तिम्रो घर आउँछु।. A single k gives के. Some short forms are not in its word list. hjr stays hjr, because its three consonants have no vowel between them. For those, type the whole word: hajuraama sanchai hunuhunxa? gives हजुरआमा सन्चै हुनुहुन्छ?.",
         {
           "examples": [
             [
@@ -555,7 +555,7 @@
             ],
             [
               "hjr",
-              "ह्ज्र"
+              "hjr"
             ],
             [
               "hajuraama sanchai hunuhunxa?",
@@ -747,7 +747,7 @@
       ],
       [
         "छोटो रूप: tmi, tmro र tmle",
-        "च्याटमा तिमी लेख्दा प्रायः स्वर छुटाइन्छ। प्याडले tmi, tmro र tmle चिन्छ: tmi kaha xau? ले तिमी कहाँ छौ? र bholi tmro ghar aauxu. ले भोलि तिम्रो घर आउँछु। दिन्छ। एउटा k ले के दिन्छ। केही छोटो रूप भने यसको शब्दसूचीमा छैनन्। hjr ले ह्ज्र दियो, बीचमा स्वर नभएका तीन व्यञ्जन। त्यस्ता शब्द पूरै लेख्नुहोस्: hajuraama sanchai hunuhunxa? ले हजुरआमा सन्चै हुनुहुन्छ? दिन्छ।",
+        "च्याटमा तिमी लेख्दा प्रायः स्वर छुटाइन्छ। प्याडले tmi, tmro र tmle चिन्छ: tmi kaha xau? ले तिमी कहाँ छौ? र bholi tmro ghar aauxu. ले भोलि तिम्रो घर आउँछु। दिन्छ। एउटा k ले के दिन्छ। केही छोटो रूप भने यसको शब्दसूचीमा छैनन्। hjr मा बीचमा स्वर नभएका तीन व्यञ्जन छन्, त्यसैले त्यो hjr नै रहन्छ। त्यस्ता शब्द पूरै लेख्नुहोस्: hajuraama sanchai hunuhunxa? ले हजुरआमा सन्चै हुनुहुन्छ? दिन्छ।",
         {
           "examples": [
             [
@@ -764,7 +764,7 @@
             ],
             [
               "hjr",
-              "ह्ज्र"
+              "hjr"
             ],
             [
               "hajuraama sanchai hunuhunxa?",

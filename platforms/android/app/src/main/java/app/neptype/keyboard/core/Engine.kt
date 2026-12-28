@@ -352,7 +352,7 @@ class Composer private constructor(private var handle: Long, private var preferr
         change(mapOf("op" to "preferences", "values" to values))
     }
     fun orderedCandidates(values: List<String>, roman: String): List<String> {
-        val value = preferredSpellings[roman.lowercase()]
+        val value = preferredSpellings[LearnedChoices.spelling(roman)]
         if (state.language == TypingLanguage.ENGLISH || value == null || value !in values) return values
         return listOf(value) + values.filter { it != value }
     }

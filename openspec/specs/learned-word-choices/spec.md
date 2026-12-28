@@ -2,7 +2,6 @@
 
 ## Purpose
 Defines how NepType learns the word a person picks for a Roman spelling: the rule the shared engine owns, the table each frontend stores on the device, how picks fade and give way to other words, and where the keyboards and typing pads report picks and never learn.
-
 ## Requirements
 ### Requirement: The engine owns learning
 The shared engine SHALL decide what is learned from a picked word and which learned word comes first. A frontend SHALL only store the table of learned choices as text on the device, pass it to the engine with the current time, and store the text the engine returns. No frontend SHALL keep its own rule for saving, removing or ordering learned words. The table and the picked words SHALL never leave the device.
@@ -93,7 +92,7 @@ A pick SHALL take 50 points from every other word of the same spelling. A word l
 - **THEN** the suggestions keep the engine's own order, and after two more picks of the engine's own first word nothing is stored for the spelling
 
 ### Requirement: Picks that are not learned
-A pick of the engine's own first word for a spelling with no stored words SHALL store nothing. The engine's own first word is the first suggestion for the spelling alone, in the typing mode of the pick, with nothing learned. A pick SHALL be ignored unless the spelling is 1 to 64 ASCII letters and the word is at most 1024 bytes with no control characters. Spellings SHALL be stored in lower case.
+A pick of the engine's own first word for a spelling with no stored words SHALL store nothing. The engine's own first word is the first suggestion for the spelling alone, in the typing mode of the pick, with nothing learned. A pick SHALL be ignored unless the spelling is 1 to 64 ASCII letters and the word is at most 1024 bytes with no control characters. A spelling SHALL be stored by the shape of what was typed: a word with a capital after its first letter and at least one small letter SHALL keep its capitals, with the first letter in lower case, and any other word SHALL be stored in lower case. So `guNa` and `guna` are two spellings, and a word learned for one SHALL NOT change the other. Every frontend that looks up a learned word SHALL use the same shape.
 
 #### Scenario: Picking the first suggestion
 - **WHEN** nothing is stored for `pani` and the first suggestion is picked
@@ -110,6 +109,22 @@ A pick of the engine's own first word for a spelling with no stored words SHALL 
 #### Scenario: An email address
 - **WHEN** a pick arrives for `name@example.com`
 - **THEN** the table is unchanged
+
+#### Scenario: Capitals inside the word
+- **WHEN** गुण is picked twice for `guNa`
+- **THEN** गुण comes first for `guNa` and `GuNa`, and the choices for `guna` keep the engine's own order
+
+#### Scenario: Learned without capitals
+- **WHEN** a table saved by an earlier version has गुण for `guna`
+- **THEN** गुण comes first for `guna`, and the choices for `guNa` keep the engine's own order
+
+#### Scenario: Undoing a word learned with capitals
+- **WHEN** a word is learned for `guNa` on the Windows, Mac, iPhone or Android keyboard and the Roman word `guNa` is then picked twice on the same day
+- **THEN** `guNa` comes first again
+
+#### Scenario: A sentence start
+- **WHEN** पानी is picked twice for `Pani`
+- **THEN** पानी comes first for `pani`
 
 ### Requirement: Using a learned word keeps it fresh
 When a learned word that comes first is written without being picked (Space or punctuation accepts it), a system keyboard SHALL tell the engine. The engine SHALL count it as a pick that takes no points from other words, at most once in 24 hours for a spelling. It SHALL change nothing when the word is not the one that comes first for the spelling, or when the time is before 1 January 2026. Typing pads report picks only.
