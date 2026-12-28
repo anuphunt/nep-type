@@ -21,8 +21,9 @@ has checked it on a real PC.
 - A check on a real PC is no longer needed before a release. Release notes say that none was
   done until one is recorded.
 
-Out of scope: the rules for Android, iPhone and Linux, the privacy policy on the website, and
-any release.
+Out of scope: the rules for Android, iPhone and Linux, and any release. The release notes and
+the website's privacy policy are conditions for the later release, listed as manual tasks; this
+change does not write them.
 
 ## Capabilities
 

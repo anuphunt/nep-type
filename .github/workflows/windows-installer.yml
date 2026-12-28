@@ -169,7 +169,8 @@ jobs:
   # What voice typing adds to that installer, and that a version built without it takes it away.
   voice:
     needs: package
-    if: inputs.voice != '0'
+    # Without `|| '1'` a push or pull request would skip this: there the input is null, which equals '0'.
+    if: (inputs.voice || '1') != '0'
     runs-on: windows-2022
     timeout-minutes: 45
     steps:

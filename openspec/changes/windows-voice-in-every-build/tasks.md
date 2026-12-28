@@ -21,7 +21,7 @@
 
 - [ ] 4.1 The Windows checks on GitHub pass on the final commit.
 
-## 5. Manual
+## 5. Manual, with the first Windows release that has voice typing
 
 - [ ] 5.1 Release notes call voice typing Beta and say that no person has tried it on a real Windows PC and that speed and memory were not measured on real hardware.
 - [ ] 5.2 The privacy policy on the website names voice typing on Windows before the release.

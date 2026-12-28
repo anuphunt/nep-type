@@ -12,7 +12,7 @@ Password/disabled/read-only contexts and non-prose input scopes (URL, email, num
 
 ## Voice typing (Beta)
 
-Voice typing is not in the installers people download yet, only in the installer for testers (see [Combined installer](#combined-installer)). No person has tried it on a real PC.
+The installer includes voice typing (see [Combined installer](#combined-installer)). No person has tried it on a real PC.
 
 With NepType selected in Nepali + EN or All Nepali, press **Ctrl+Shift+Alt+M**, say something in Nepali, and press it again or stop speaking. The first time, NepType asks before it uses the microphone. Each phrase is inserted when you pause. A small window shows for as long as the microphone is on. Escape cancels. Letters typed while it listens are kept and entered after the phrase.
 

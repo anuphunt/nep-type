@@ -247,7 +247,7 @@ if(WIN32)
     add_executable(NepTypeVoice WIN32 voice/main.cpp ${VOICE_HELPER_SOURCES} voice/voice_capture.cpp voice/voice.rc)
     set(VOICE_TARGETS NepTypeVoice)
     # The speech library, its engine and the model, as the voice library's own build stages
-    # them. A build without them always configures: it is the one that can be released.
+    # them. A build without them still configures; package.ps1 then needs NEPTYPE_VOICE=0.
     set(NEPTYPE_VOICE_DIR "" CACHE PATH "Directory with neptype_voice.dll, libcactus.dll and voice-model.bin")
     set(VOICE_PAYLOAD "")
     set(VOICE_FOLDER "$<TARGET_FILE_DIR:NepTypeVoice>/voice")
