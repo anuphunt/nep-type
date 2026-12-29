@@ -126,13 +126,16 @@ import UIKit
         link = FakeLink(surroundings, schedule)
         editor = FakeEditor(text)
         host = FakeKeyboardHost(editor)
+        VoiceKeyboard.testForget()
         keyboard = VoiceKeyboard(app: link, shared: shared, defaults: own, schedule: schedule, installed: true, clock: { time.now }, date: date)
         keyboard.host = host
         keyboard.appeared()
         settle()
     }
     /// iOS ended the keyboard and started it again.
-    func restartKeyboard() {
+    func restartKeyboard() { VoiceKeyboard.testForget(); newKeyboard() }
+    /// iOS made a new keyboard object in the same program, as it does after a trip to the app.
+    func newKeyboard() {
         let time = schedule
         keyboard = VoiceKeyboard(app: link, shared: shared, defaults: own, schedule: schedule, installed: true, clock: { time.now },
                                  date: { MainActor.assumeIsolated { Date(timeIntervalSince1970: 1_800_000_000 + time.now) } })

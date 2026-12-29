@@ -16,7 +16,7 @@ import Foundation
     var speaker: User?
     /// A recognition ran over its limit and has not returned.
     var isStuck = false
-    /// The load failed since the app started.
+    /// The last load failed.
     private(set) var hasFailed = false
 
     init(library: VoiceLibrary, isSupported: Bool, identifier: String, schedule: VoiceSchedule, shared: VoiceShared,
@@ -49,9 +49,9 @@ import Foundation
         let told = waiting
         waiting = []
         loaded = code == 0
-        if code != 0 {
-            hasFailed = true
-            shared.loadFailed = true
+        hasFailed = !loaded
+        shared.loadFailed = !loaded
+        if !loaded {
             users = []
             schedule.background(unload)
         }

@@ -1669,11 +1669,13 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         if voicePanel == nil {
+            let view = VoicePanel(globe: buildGlobe())
+            // First: closing a page below updates the keyboard, which comes back here.
+            voicePanel = view
             swipeRequest += 1
             hideAllSuggestions(); hideEmoji(); hideSettings(); hideReport()
             grid.cancelTouches()
             stopDeleting()
-            let view = VoicePanel(globe: buildGlobe())
             view.onPress = { [weak self] in self?.keyTaps.tap() }
             view.onCancel = { [weak self] in self?.voice.cancel() }
             view.onDone = { [weak self] in self?.voice.done() }
@@ -1687,7 +1689,6 @@ final class KeyboardViewController: UIInputViewController {
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             self.view.addSubview(view)
             setKeysHidden(true)
-            voicePanel = view
         }
         voicePanel?.show(panel)
         placeVoicePanel()

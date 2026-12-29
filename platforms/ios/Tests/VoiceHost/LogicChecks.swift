@@ -1,6 +1,8 @@
 import AVFoundation
 import UIKit
 
+private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
+
 /// The whole way from the microphone key to the text, without a model, a microphone or a second program.
 @MainActor struct LogicChecks {
     let check: (String, Bool) -> Void
@@ -37,6 +39,12 @@ import UIKit
         r = Rig("abc"); r.keyboard.tapped(); r.settle(); r.session.openedByAddress(); r.settle()
         r.keyboard.disappeared(); r.editor.document = UUID(); r.keyboard.appeared(); r.wait(0.5)
         check("new_identifier_same_field", r.isListening)
+        for (name, text, listens) in [("same", "abc", true), ("other", "other", false)] {
+            r = Rig("abc"); r.keyboard.tapped(); r.settle(); r.session.openedByAddress(); r.settle()
+            r.keyboard.disappeared(); r.editor.document = nil; r.editor.set(text); r.newKeyboard(); r.wait(0.6); r.editor.document = UUID(); r.wait(2)
+            check("new_keyboard_object_\(name)_text", r.isListening == listens && (listens || r.keyboard.panel == .none))
+        }
+        check("text_at_the_tap_not_stored", { let r = Rig("abcxyz"); r.keyboard.tapped(); r.settle(); return !r.stored.contains("abcxyz") }())
         r = Rig("abc"); r.keyboard.tapped(); r.settle(); r.session.openedByAddress(); r.settle()
         r.editor.document = UUID(); r.restartKeyboard(); r.wait(3)
         check("new_identifier_restarted_keyboard", !r.isListening && r.keyboard.panel == .none)
@@ -141,17 +149,23 @@ import UIKit
         check("phrase_limit", r.editor.text == helloIn && r.message == VoiceKeyboard.Text.stopped && r.session.state == .on)
         r = Rig(); r.listen(); r.library.script(text: "", status: "error", code: -5); r.capture.hear(1); r.capture.hear(2); r.wait(1)
         check("library_error", r.message == VoiceKeyboard.Text.unavailable && !r.capture.isOn && r.session.state == .off)
+        r.keyboard.tapped(); r.settle(); check("tap_after_library_error_opens_the_app", r.host.opened.count == 1)
         check("library_error_event", r.surroundings.events.last?["ended_by"] == "error" && r.surroundings.events.last?["error_code"] == "-5")
 
         // Steady noise for ten minutes
         r = Rig(); r.listen()
         for _ in 0..<600 where r.capture.isOn { r.capture.hear(1, seconds: 1); r.wait(1) }
-        check("five_minute_cap", !r.capture.isOn && (299...303).contains(r.schedule.now) && r.message == VoiceKeyboard.Text.stopped || r.keyboard.panel == .none && r.session.state == .off)
+        check("cap_time", !r.capture.isOn && (299...303).contains(r.schedule.now))
+        check("cap_message", r.message == VoiceKeyboard.Text.stopped)
+        check("cap_ends_the_session", r.session.state == .off)
         check("cap_event", { r.wait(80); return r.surroundings.events.map { $0["ended_by"] } == ["time_cap"] }())
 
         r = Rig(); r.listen(); r.schedule.runsBackground = false; r.library.script(text: hello); r.capture.hear(1); r.capture.hear(2); r.wait(21)
         check("twenty_seconds", r.message == VoiceKeyboard.Text.unavailable && r.session.state == .off && r.library.sessions[0].cancelled)
-        r.keyboard.tapped(); r.wait(1); check("tap_after_failure_is_busy", !r.isListening && r.library.sessions.count == 1)
+        r.keyboard.tapped(); r.wait(1); check("tap_after_failure_is_busy", !r.isListening && r.library.sessions.count == 1 && r.message == VoiceKeyboard.Text.unavailable && r.host.opened.isEmpty)
+        // The app was opened while that call ran, and it has returned since.
+        r.session.start(); check("start_while_stuck", r.session.state == .failed); r.schedule.runsBackground = true; r.settle(); r.keyboard.tapped(); r.settle()
+        check("tap_after_the_call_opens_the_app", r.host.opened.count == 1)
         r.schedule.runsBackground = true; r.wait(40); check("late_text_is_dropped", r.editor.text.isEmpty && !r.model.isStuck)
 
         r = Rig(); r.listen(); r.link.isDead = true; r.wait(4)
@@ -159,6 +173,23 @@ import UIKit
         r = Rig(); r.listen(); r.keyboard.disappeared(); r = Rig(); r.listen()
         r.session.model.clock().isFinite ? r.link.isDead = true : (); r.wait(4)
         check("heartbeat_stops_listening", !r.session.isDictating && r.session.state == .on)
+
+        r = Rig(); r.startSession(); r.keyboard.tapped(); r.keyboard.tapped(); r.wait(0.5)
+        check("double_tap_starts_once", r.isListening && r.link.count(.start) == 1)
+        for hide in [{ (k: VoiceKeyboard) in k.disappeared() }, { $0.hostLeft() }] {
+            r = Rig(); r.startSession(); r.keyboard.tapped(); hide(r.keyboard); r.wait(1)
+            check("hidden_before_the_start", !r.isListening && !r.session.isDictating && r.keyboard.panel == .none && r.session.state == .on)
+            r.keyboard.appeared(); r.settle(); r.keyboard.tapped(); r.wait(0.5); check("tap_after_that_listens", r.isListening)
+        }
+        // The phone locks: the keyboard goes first, then the session.
+        for back in ["appears", "host returns", "new object"] {
+            r = Rig(); r.listen(); r.capture.hear(1); back == "host returns" ? r.keyboard.hostLeft() : r.keyboard.disappeared(); r.settle(); r.session.end(.interrupted); r.wait(60)
+            check("lock_message_only_on_return", r.message == nil)
+            switch back { case "appears": r.keyboard.appeared(); case "host returns": r.keyboard.hostReturned(); default: r.newKeyboard() }
+            r.settle()
+            check("lock_message_on_return", r.message == VoiceKeyboard.Text.stopped && r.keyboard.bar == .none)
+        }
+        r = Rig(); r.listen(); r.keyboard.disappeared(); r.wait(5); r.keyboard.appeared(); r.settle(); check("no_lock_message_in_a_session", r.keyboard.panel == .none)
     }
 
     private func fields() {
@@ -259,6 +290,12 @@ import UIKit
         check("held_is_one_edit", r.editor.inserts.count == 1 && r.editor.text.contains(hello) && r.editor.text.hasSuffix(homeIn) && r.keyboard.bar == .undo(asHeard: nil))
         r.keyboard.undo(); r.wait(3); check("held_undo_is_one_step", r.editor.text == "abc ")
         r = hold([hello]); r.restartKeyboard(); r.wait(1); check("held_after_restart", r.keyboard.bar == .held)
+        r.keyboard.insertHeld(); r.wait(70); check("held_event_after_restart", r.surroundings.events.map { $0["outcome"] } == ["kept"])
+        r = hold([hello]); r.keyboard.appeared(); r.wait(1); var lost = 0
+        r.link.losesReply = { if $0.op == .take, lost == 0 { lost += 1; return true }; return false }
+        r.keyboard.insertHeld(); r.settle(); check("held_offered_again", r.keyboard.bar == .held && r.editor.inserts.isEmpty)
+        r.keyboard.insertHeld(); r.settle(); check("held_second_try", r.editor.inserts == [helloIn])
+        r = hold([hello]); r.restartKeyboard(); r.wait(1)
         r.keyboard.dismissHeld(); r.wait(12); check("held_dismissed", r.keyboard.bar == .none && r.surroundings.port?(.init(op: .status)).waiting == 0)
         r = hold([hello]); r.keyboard.appeared(); r.wait(320); check("held_too_old", r.keyboard.bar == .none)
         r = hold([hello]); r.keyboard.appeared(); r.wait(1); r.session.end(.person); r.wait(1); check("held_not_after_the_session", r.keyboard.bar == .none)
@@ -296,13 +333,22 @@ import UIKit
         var r = Rig(); r.library.setLoadCode(-3); r.keyboard.tapped(); r.settle(); r.session.openedByAddress(); r.settle(); r.keyboard.disappeared(); r.keyboard.appeared(); r.wait(1)
         check("load_failure", r.session.state == .failed && !r.capture.isOn && r.shared.loadFailed && !r.keyboard.offersKey)
         r.wait(40); check("load_failure_closes_port", r.surroundings.port == nil)
-        r.shared.loadFailed = false; r.restartKeyboard(); check("key_back_after_app_start", r.keyboard.offersKey)
+        r.keyboard.disappeared(); r.shared.loadFailed = false; r.keyboard.appeared(); check("key_back_after_app_start", r.keyboard.offersKey)
+        r = Rig(); r.library.setLoadCode(-3); r.startSession(); r.library.setLoadCode(0); r.startSession()
+        check("load_works_again", r.session.state == .on && !r.model.hasFailed && !r.shared.loadFailed)
+        r = Rig(); r.library.setLoadCode(-3); r.schedule.runsBackground = false; r.session.start(); check("activity_before_the_load", r.surroundings.activity)
+        r.schedule.runsBackground = true; r.settle(); check("no_activity_after_a_failed_load", !r.surroundings.activity)
+        r = Rig(); r.startSession(); r.surroundings.activity = false; r.session.becameActive(); check("activity_when_in_front", r.surroundings.activity)
         r = Rig(); r.schedule.runsBackground = false; r.session.start(); r.wait(21)
         check("load_takes_too_long", r.session.state == .failed && !r.capture.isOn)
         r = Rig(supported: false); r.session.start(); r.settle(); check("unsupported", r.session.state == .failed && r.library.loadCount == 0 && !r.capture.isOn)
         r = Rig(); r.capture.failure = .busy; r.session.start(); r.settle(); check("microphone_in_use", r.session.state == .failed && !r.surroundings.activity)
         r = Rig(); r.surroundings.opensPort = false; r.session.start(); r.settle(); check("no_port_no_session", r.session.state == .failed && !r.capture.isOn)
         r = Rig(); r.listen(); r.library.setStarts(false); r.say(hello); r.wait(1); check("no_library_session", r.session.state == .off && !r.capture.isOn)
+        // The number is there only until something else runs on the main thread.
+        r = Rig(); let last = LastError(); r.session.lastErrorCode = { last.code }; r.startSession(); r.library.setStarts(false); r.schedule.runsBackground = false
+        _ = r.surroundings.port?(.init(op: .start, id: "a")); r.schedule.main { last.code = 0 }; r.schedule.runBackground()
+        check("error_number_read_at_once", r.surroundings.events.last?["error_code"] == "-4")
         r = Rig(); r.listen(); r.capture.change(); check("format_change_restarts", r.capture.restarts == 1 && r.session.state == .on)
         r.capture.restartFails = true; r.capture.change(); check("format_change_fails", r.session.state == .off)
         check("no_reason_stored", !r.stored.contains("failure"))
@@ -342,6 +388,7 @@ import UIKit
         r = Rig(); r.listen(); r.capture.hear(0, seconds: 8.1); r.wait(2); check("nothing_inserted_event", r.surroundings.events.first.map { $0["outcome"] == "none" && $0["phrases"] == "0" && $0["ended_by"] == "silence" } == true)
         Self.events += r.surroundings.events
         r = Rig(); r.surroundings.countsUse = false; r.listen(); r.say(hello); r.keyboard.done(); r.wait(80); check("analytics_off", r.surroundings.events.isEmpty && r.link.count(.report) == 0)
+        r = Rig(); r.surroundings.countsUse = false; r.listen(); r.say(hello); r.keyboard.done(); r.wait(1); r.surroundings.countsUse = true; r.wait(80); check("analytics_off_then_on", r.surroundings.events.isEmpty)
         r = Rig(); r.listen(); r.say(hello); r.link.isDead = true; r.wait(120); check("report_never_comes", r.surroundings.events.count == 1 && r.surroundings.events[0]["outcome"] == "unknown")
         Self.events += r.surroundings.events
         check("nothing_said_is_stored", !r.stored.contains(hello))

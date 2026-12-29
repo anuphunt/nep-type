@@ -45,6 +45,8 @@ import UIKit
     }
 
     static let poll = 0.2, handOffTime = 180.0, fieldWait = 1.5, messageTime = 4.0, watchTime = 60.0
+    /// As long as the app holds text.
+    static let holdTime = 300.0
     /// How long iOS needs to report the real text after the refused cursor move.
     static let rereadTime = 0.35
     private static let noteTime = "voiceHandOffTime", noteDocument = "voiceHandOffDocument"
@@ -52,7 +54,7 @@ import UIKit
 
     private struct Context: Equatable { var before: String?, after: String? }
     private struct Inserted { var text: String, asHeard: String?, replaced: String? }
-    private struct Place { var document: UUID?, traits: String, context: Context }
+    private struct Place { var time: Double, traits: String, context: Context }
     private final class Dictation {
         let id: String, document: UUID, traits: String
         var known: Context?, inserted: [Inserted] = []
@@ -75,13 +77,21 @@ import UIKit
     private(set) var sessionOn = false { didSet { if sessionOn != oldValue { host?.voiceChanged() } } }
     private var switchedOn = false, failed = false, visible = false
     private var dictation: Dictation?, written: Written?, held: String?
-    /// The field at the tap that opened the app. In memory only.
-    private var place: Place?
+    /// The field at the tap that opened the app. In memory only, and for the whole program: iOS
+    /// makes a new keyboard object when the person comes back.
+    private static var place: Place?
     /// The keyboard was hidden, or its app was behind another, since the tap.
     private var away = false
     /// Answers and timers of an earlier step are ignored.
     private var step = 0
+    /// The step whose start the app has not answered.
+    private var starting: Int?
     private var erasing = false
+    /// When the keyboard went away while listening. A session that ends after that, as it does when
+    /// the phone locks, has lost the last words, and the person is told on return, also by a new keyboard object.
+    private static var left: Date?
+    /// As if iOS had ended the program.
+    static func testForget() { (place, left) = (nil, nil) }
 
     init(app: VoiceApp, shared: VoiceShared = VoiceShared(), defaults: UserDefaults = .standard, schedule: VoiceSchedule = VoiceTime(),
          installed: Bool = VoiceShared.architectureFits && VoiceShared.modelPresent(),
@@ -106,9 +116,10 @@ import UIKit
 
     func appeared() {
         visible = true
+        failed = false
         refreshSwitch()
-        guard isAvailable, host?.voiceFullAccess == true else { place = nil; return }
-        if noteAge != nil { resume() } else if offersKey { refresh() }
+        guard isAvailable, host?.voiceFullAccess == true else { Self.place = nil; return }
+        if noteAge != nil { resume() } else if offersKey { refresh(returned: true) }
         offerHint()
     }
 
@@ -123,7 +134,10 @@ import UIKit
 
     /// The app that shows the keyboard went behind another one, or came back.
     func hostLeft() { if panel != .none { away = true }; fieldLeft() }
-    func hostReturned() { if visible, away, noteAge != nil, host?.voiceFullAccess == true { resume() } }
+    func hostReturned() {
+        guard visible, host?.voiceFullAccess == true else { return }
+        if away, noteAge != nil { resume() } else if Self.left != nil, offersKey { refresh(returned: true) }
+    }
 
     /// The caret, the text or the field may have changed, without this keyboard doing it.
     func fieldChanged() {
@@ -164,7 +178,7 @@ import UIKit
     // MARK: The microphone key
 
     func tapped() {
-        guard let host, offersKey else { return }
+        guard let host, offersKey, starting != step else { return }
         switch panel {
         case .listening: done(); return
         case .none, .message: break
@@ -208,10 +222,10 @@ import UIKit
         return nil
     }
     private func deleteNote() {
-        guard defaults.object(forKey: Self.noteTime) != nil || place != nil else { return }
+        guard defaults.object(forKey: Self.noteTime) != nil || Self.place != nil else { return }
         defaults.removeObject(forKey: Self.noteTime)
         defaults.removeObject(forKey: Self.noteDocument)
-        place = nil
+        Self.place = nil
     }
     private func giveUpHandOff() {
         step += 1
@@ -226,9 +240,10 @@ import UIKit
         let mine = step, editor = host.voiceEditor
         away = false
         shared.stampHandOff()
-        defaults.set(date().timeIntervalSince1970, forKey: Self.noteTime)
+        let time = date().timeIntervalSince1970
+        defaults.set(time, forKey: Self.noteTime)
         defaults.set(editor.documentIdentifier?.uuidString, forKey: Self.noteDocument)
-        place = Place(document: editor.documentIdentifier, traits: host.voiceTraits, context: read())
+        Self.place = Place(time: time, traits: host.voiceTraits, context: read())
         panel = .opening
         host.voiceOpenApp(VoiceLink.address) { [weak self] opened in
             guard let self, self.step == mine else { return }
@@ -238,7 +253,11 @@ import UIKit
                 self.panel = .openFailed
             }
         }
-        _ = schedule.after(Self.handOffTime) { [weak self] in if let self, self.step == mine { self.giveUpHandOff() } }
+        _ = schedule.after(Self.handOffTime) { [weak self] in
+            // Also when this keyboard object is gone.
+            if Self.place?.time == time { Self.place = nil }
+            if let self, self.step == mine { self.giveUpHandOff() }
+        }
     }
 
     /// Back within three minutes of the tap.
@@ -274,7 +293,7 @@ import UIKit
         guard let host, let document = host.voiceEditor.documentIdentifier else { return false }
         if document.uuidString == defaults.string(forKey: Self.noteDocument) { return true }
         // iOS gives a Safari field a new identifier. Only a keyboard that kept running can tell more.
-        guard let place else { return false }
+        guard let place = Self.place else { return false }
         return place.traits == host.voiceTraits && place.context == read()
     }
 
@@ -291,8 +310,9 @@ import UIKit
     private func begin(opensApp: Bool) {
         step += 1
         let mine = step
+        starting = mine
         waitForField(mine, until: clock() + Self.fieldWait) { [weak self] in self?.host?.voiceEditor.documentIdentifier != nil } then: { [weak self] found in
-            guard let self, let host = self.host, found, self.offersKey, let document = host.voiceEditor.documentIdentifier else { self?.panel = .none; return }
+            guard let self, let host = self.host, found, self.offersKey, let document = host.voiceEditor.documentIdentifier else { self?.starting = nil; self?.panel = .none; return }
             let id = UUID().uuidString, flags = host.voiceFlags
             let mode: VoiceLink.Mode = host.voiceLanguage == .allNepali ? .allNepali : .mixed
             self.app.send(.init(op: .start, id: id, mode: mode, rules: .init(flags: flags))) { reply in
@@ -301,9 +321,10 @@ import UIKit
                     if reply?.accepted == true { self.app.send(.init(op: .cancel, id: id)) { _ in } }
                     return
                 }
+                self.starting = nil
                 if let reply, reply.accepted { self.listen(id, document); return }
                 switch reply?.failure {
-                case .busy, .library, .load, .unsupported: self.fail(reply?.failure)
+                case .busy, .load, .unsupported: self.fail(reply?.failure)
                 default: if opensApp { self.openApp() } else { self.fail(nil) }
                 }
             }
@@ -329,6 +350,7 @@ import UIKit
         self.dictation = dictation
         sessionOn = true
         held = nil
+        Self.left = nil
         bar = .none
         panel = .listening(Listening())
         host.voiceTap()
@@ -404,7 +426,11 @@ import UIKit
         dropWritten(seen: false)
         if visible { refresh() }
     }
-    private func fieldLeft() { if let dictation { leaveField(dictation) } }
+    private func fieldLeft() {
+        if let dictation { Self.left = date(); leaveField(dictation) }
+        // A start that is not answered yet must not listen unseen. begin() cancels it in the app.
+        if starting != nil, starting == step { step += 1; starting = nil; panel = .none }
+    }
 
     private func stopListening(_ next: Panel) {
         guard let dictation else { return }
@@ -512,10 +538,14 @@ import UIKit
     }
 
     /// Is a session on, and does the app hold text?
-    private func refresh() {
+    private func refresh(returned: Bool = false) {
+        let mine = step
+        var wasCut = false
+        if returned, let time = Self.left { Self.left = nil; wasCut = date().timeIntervalSince(time) < Self.holdTime }
         app.send(.init(op: .status)) { [weak self] reply in
             guard let self, self.dictation == nil, self.visible else { return }
             self.sessionOn = reply?.session ?? false
+            if wasCut, !self.sessionOn, self.step == mine, self.starting != mine { self.say(Text.stopped) }
             guard let reply, reply.session, reply.id != nil, self.offersKey else {
                 if self.bar == .held { self.bar = .none }
                 self.held = nil
@@ -546,6 +576,7 @@ import UIKit
         func next() {
             app.send(.init(op: .take, id: id, number: last)) { [weak self] reply in
                 guard let self else { return }
+                if let reply { self.counted = reply.counted }
                 guard host.voiceEditor.documentIdentifier == document, host.voiceTraits == traits, self.offersKey, self.dictation == nil else { self.refresh(); return }
                 if let phrase = reply?.phrase {
                     all += self.convert(phrase.text, before: (context.before ?? "") + all, after: context.after ?? "").text
@@ -553,12 +584,12 @@ import UIKit
                     next()
                     return
                 }
-                guard reply != nil, !all.isEmpty else { return }
+                guard reply != nil, !all.isEmpty else { self.refresh(); return }
                 let replaced = host.voiceEditor.hasSelection ? host.voiceEditor.selectedText : nil
                 host.voiceEdit { host.voiceEditor.insertText(all) }
                 host.voiceDidEdit()
                 self.defaults.set(true, forKey: Self.dictatedKey)
-                self.app.send(.init(op: .ack, id: id, number: last, inserted: true)) { [weak self] in self?.counted = $0?.counted ?? false }
+                self.app.send(.init(op: .ack, id: id, number: last, inserted: true)) { _ in }
                 self.wrote(id, document, [Inserted(text: all, asHeard: nil, replaced: replaced)])
             }
         }

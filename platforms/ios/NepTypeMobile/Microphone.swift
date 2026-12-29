@@ -3,7 +3,7 @@ import UIKit
 
 /// The microphone of a voice session or of a practice, always the built-in one.
 @MainActor final class Microphone: VoiceCapture {
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private var receive: (@Sendable (VoiceChunk) -> Void)?
     private var observer: NSObjectProtocol?
     /// A practice can run during a voice session. The audio session is for both, so the last one ends it.
@@ -28,6 +28,8 @@ import UIKit
             throw busy.contains { $0.rawValue == error.code } ? VoiceCaptureError.busy : .noSound
         }
         if let inputs = audio.availableInputs, let index = Self.preferred(inputs.map(\.portType)) { try? audio.setPreferredInput(inputs[index]) }
+        // One from before a reset of iOS's media services no longer works.
+        engine = AVAudioEngine()
         self.receive = receive
         Self.running += 1
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in

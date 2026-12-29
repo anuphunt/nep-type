@@ -129,6 +129,23 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         tap("voice-open-settings", in: view); pass(); check("panel_full_access_steps", words(view).contains(VoiceKeyboard.Text.accessSteps)); shot("panel-full-access-steps", view)
         tap("voice-not-now", in: view); pass(); check("panel_not_now", keyboard.voicePanel == nil)
 
+        // A page opened between the tap and the app's answer
+        func press(_ label: String) { shown(view).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == label }?.sendActions(for: .touchUpInside); keyboard.testFinishConversion() }
+        for page in ["emoji", "settings", "report"] {
+            r = Rig(); (keyboard, view) = at(r); r.startSession()
+            keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testReset()
+            if page == "report" { "jharna".forEach { press(String($0)) } }
+            tap("voice-key", in: view)
+            switch page {
+            case "emoji": press("Emoji")
+            case "settings": (shown(view).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel?.lowercased().contains("settings") == true })?.sendActions(for: .touchUpInside)
+            default: (shown(view).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel?.hasPrefix("Show all") == true })?.sendActions(for: .touchUpInside); tap("report-word", in: view)
+            }
+            check("page_open_\(page)", find("voice-key", in: view) == nil && keyboard.voicePanel == nil)
+            r.wait(0.5); check("one_panel_over_\(page)", views(view).filter { $0 is VoicePanel }.count == 1 && r.isListening)
+            tap("voice-done", in: view); r.wait(1); check("no_panel_after_\(page)", !views(view).contains { $0 is VoicePanel } && find("voice-key", in: view) != nil)
+        }
+
         // Settings
         func flags(_ mode: String?, _ values: [String: Any]) -> UInt32 {
             settings.forEach(UserDefaults.standard.removeObject)

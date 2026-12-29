@@ -9,6 +9,7 @@ import UIKit
     /// Asks iOS to let the app run on for a while without sound.
     func keepRunning(_ expired: @escaping @MainActor () -> Void)
     func stopRunning()
+    /// Only in front. Showing it again changes nothing.
     func showActivity(_ on: Bool)
     func hint()
     var countsUse: Bool { get }
@@ -125,6 +126,8 @@ import UIKit
 
     /// The app is in front again, perhaps back from Settings.
     func becameActive() {
+        // iOS refuses it while a cold start is not in front yet.
+        if isOn { surroundings.showActivity(true) }
         if state == .refused, permission.access == .allowed { state = .off; start() }
     }
 
@@ -142,17 +145,18 @@ import UIKit
             return
         }
         state = .starting
+        // Now, while the app is in front: the person may be back in the other app before the load ends.
+        surroundings.showActivity(true)
         leaving = false
         starts += 1
         let mine = starts
         tick()
         model.load(for: .session) { [weak self] ready, seconds in
             guard let self, self.state == .starting, self.starts == mine else { return }
-            guard ready else { self.capture.stop(); self.fail(.load); return }
+            guard ready else { self.capture.stop(); self.surroundings.showActivity(false); self.fail(.load); return }
             self.loadSeconds = seconds
             self.state = .on
             self.idleSince = self.now
-            self.surroundings.showActivity(true)
             self.surroundings.hint()
         }
     }
@@ -181,7 +185,7 @@ import UIKit
         case .report: accepted = report(request)
         case .end: accepted = true; end(.person)
         }
-        var reply = VoiceLink.Reply(accepted: accepted, session: state == .on, starting: state == .starting, failure: refusal ?? failure,
+        var reply = VoiceLink.Reply(accepted: accepted, session: state == .on, starting: state == .starting, failure: refusal ?? (failure == .busy && !model.isStuck ? nil : failure),
                                     code: code, counted: surroundings.countsUse)
         guard let dictation = current else { return reply }
         reply.id = dictation.id
@@ -327,9 +331,11 @@ import UIKit
         working = true
         dictation.finishNow = last
         dictation.last = last
-        let feed = dictation.feed, library = model.library
+        let feed = dictation.feed, library = model.library, lastErrorCode = lastErrorCode
         schedule.background { [weak self, schedule] in
             let session = feed.isCancelled ? nil : VoiceSession.start(library, rate: feed.nextRate)
+            // The library keeps it for each thread.
+            let code = session == nil ? lastErrorCode() : 0
             if let session { feed.open(session, last: last) }
             schedule.main { [weak self] in
                 guard let self else { return }
@@ -339,15 +345,14 @@ import UIKit
                     if let session { self.close(session, feed) } else { self.freed() }
                     return
                 }
-                guard let session else { self.broke(self.lastError); return }
+                guard let session else { self.broke(code); return }
                 dictation.session = session
                 self.advance(dictation)
             }
         }
     }
     /// Set where the real library is; a fake has no error number.
-    var lastErrorCode: @MainActor () -> Int32 = { 0 }
-    private var lastError: Int32 { lastErrorCode() }
+    var lastErrorCode: @Sendable () -> Int32 = { 0 }
 
     private func finish(_ dictation: Dictation) {
         guard let session = dictation.session else { return }
@@ -394,6 +399,7 @@ import UIKit
     private func settle(_ dictation: Dictation) {
         guard !counted.contains(dictation.id) else { return }
         counted = (counted + [dictation.id]).suffix(8)
+        guard surroundings.countsUse else { return }
         dictation.tally.stop = dictation.stop ?? .person
         if dictation.tally.phrases == 0 || endedAt != nil { send(dictation.tally); return }
         counting.append((dictation.id, now + Self.reportTime, dictation.tally))
@@ -452,7 +458,7 @@ import UIKit
         if state == .on, !isDictating, time - idleSince >= Double(minutes) * 60 { end(.idle) }
         if let endedAt {
             // Nothing is left for the keyboard, and it has had time to hear why.
-            let quiet = failure == nil && !isDictating && current?.phrases.isEmpty ?? true && time - max(endedAt, lastRequest) > 3
+            let quiet = failure == nil && !model.isStuck && !isDictating && current?.phrases.isEmpty ?? true && time - max(endedAt, lastRequest) > 3
             if quiet || time - endedAt >= Self.portTime { shutDown() }
         }
     }
@@ -468,7 +474,7 @@ import UIKit
         case .person, .idle, .memory: stop(.person)
         case .interrupted: stop(.interrupted)
         case .cap: stop(.cap)
-        case .error: stop(.error); failure = .library
+        case .error: stop(.error)
         }
         capture.stop()
         state = .off

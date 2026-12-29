@@ -20,13 +20,15 @@ struct EndVoiceTypingIntent: LiveActivityIntent {
 }
 
 @MainActor enum VoiceActivity {
+    private static var current: Activity<VoiceActivityAttributes>?
     static func show() {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard current?.activityState != .active, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         endLeftovers()
-        _ = try? Activity.request(attributes: VoiceActivityAttributes(), content: .init(state: .init(), staleDate: nil))
+        current = try? Activity.request(attributes: VoiceActivityAttributes(), content: .init(state: .init(), staleDate: nil))
     }
     /// Also one that a stopped app left behind.
     static func endLeftovers() {
+        current = nil
         // Listed now, so that one shown after this call stays.
         let old = Activity<VoiceActivityAttributes>.activities
         Task { for activity in old { await activity.end(nil, dismissalPolicy: .immediate) } }
