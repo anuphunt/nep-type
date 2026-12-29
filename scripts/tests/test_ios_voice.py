@@ -33,7 +33,7 @@ class Sources(unittest.TestCase):
         check.check_source(self.ios)
 
     def test_a_network_call_in_the_keyboard(self):
-        self.plant("NepTypeKeyboard/VoiceLink.swift", "import Foundation\n", "import Foundation\nfunc planted(_ url: URL) { URLSession.shared.dataTask(with: url).resume() }\n")
+        self.plant("NepTypeKeyboard/VoiceLink.swift", "import UIKit\n", "import UIKit\nfunc planted(_ url: URL) { URLSession.shared.dataTask(with: url).resume() }\n")
         self.fails("network or analytics code in the keyboard")
 
     def test_analytics_in_the_keyboard(self):
