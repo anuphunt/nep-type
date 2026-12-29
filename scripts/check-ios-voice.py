@@ -112,8 +112,7 @@ def check_source(ios=IOS):
         kinds = {item["NSPrivacyCollectedDataType"] for item in plistlib.loads(path.read_bytes()).get("NSPrivacyCollectedDataTypes", [])}
         need(not [kind for kind in kinds if "Audio" in kind], f"{path.parent.name} says it collects sound")
     for path in ios.glob("*/*.entitlements"):
-        allowed = {"com.apple.security.application-groups", "keychain-access-groups"}
-        need(set(plistlib.loads(path.read_bytes())) <= allowed, f"{path.name} asks for more than the App Group and the keychain")
+        need(set(plistlib.loads(path.read_bytes())) <= ALLOWED, f"{path.name} asks for more than the App Group and the keychain")
 
     fields = json.loads((ROOT / "shared/voice/analytics-schema.json").read_text(encoding="utf8"))["fields"]
     code = (ios / "NepTypeMobile/Analytics.swift").read_text(encoding="utf8")
@@ -151,6 +150,30 @@ def check_reasons(bundle):
     need(not any(missing.values()), f"{bundle.name} uses functions its privacy file gives no reason for: { {kind: names for kind, names in missing.items() if names} }")
 
 
+# What signing adds by itself is allowed; anything else has to be in the sources.
+SIGNING = {"application-identifier", "com.apple.developer.team-identifier", "get-task-allow", "beta-reports-active"}
+ALLOWED = {"com.apple.security.application-groups", "keychain-access-groups"}
+
+
+def check_entitlements(bundle):
+    """What a signed bundle may do. An unsigned build, as in CI, has nothing to read."""
+    if plistlib.loads((bundle / "Info.plist").read_bytes()).get("DTPlatformName") == "iphonesimulator":
+        print(f"{bundle.name}: a simulator build, which is not signed for its entitlements, skipped")
+        return
+    done = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(bundle)], capture_output=True)
+    if done.returncode and b"not signed at all" in done.stderr:
+        print(f"{bundle.name}: not signed, entitlements skipped")
+        return
+    need(done.returncode == 0, f"the signature of {bundle.name} could not be read: {done.stderr.decode(errors='replace').strip()}")
+    if not done.stdout:
+        print(f"{bundle.name}: signed without entitlements (not with a profile), entitlements skipped")
+        return
+    has = plistlib.loads(done.stdout)
+    need(set(has) <= ALLOWED | SIGNING, f"{bundle.name} is signed for more than the App Group and the keychain: {sorted(set(has) - ALLOWED - SIGNING)}")
+    need(has.get("com.apple.security.application-groups"), f"{bundle.name} is signed without the App Group")
+    print(f"{bundle.name}: entitlements passed")
+
+
 def check_app(app, without, compare, before):
     app = app.resolve()
     keyboard, activity = app / "PlugIns/NepTypeKeyboard.appex", app / "PlugIns/NepTypeVoiceActivity.appex"
@@ -169,6 +192,7 @@ def check_app(app, without, compare, before):
     check_keyboard_binary(program(keyboard))
     for bundle in (app, keyboard):
         check_reasons(bundle)
+        check_entitlements(bundle)
     main, other = (plistlib.loads((bundle / "Info.plist").read_bytes()) for bundle in (app, keyboard))
     need(main["NSMicrophoneUsageDescription"] and main["UIBackgroundModes"] == ["audio"] and main["NSSupportsLiveActivities"] is True, "the app's Info.plist lacks a voice typing entry")
     need([scheme for kind in main["CFBundleURLTypes"] for scheme in kind["CFBundleURLSchemes"]] == ["neptype"], "the app does not answer to neptype:")

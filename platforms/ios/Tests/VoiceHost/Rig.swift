@@ -13,6 +13,8 @@ import UIKit
     var isSilent = false
     /// The context stops at this many letters before the caret.
     var shown = Int.max
+    /// A web editor that writes other spaces than it was given.
+    var rewrites: (String) -> String = { $0 }
     var inserts: [String] = [], moves = 0, onRead: (() -> Void)?
 
     init(_ text: String = "") { set(text) }
@@ -30,7 +32,7 @@ import UIKit
     func unmarkText() {}
     func insertText(_ text: String) {
         inserts.append(text)
-        replace(boxes[focus].selection, text)
+        replace(boxes[focus].selection, rewrites(text))
     }
     private func replace(_ range: Range<Int>, _ text: String) {
         var letters = Array(boxes[focus].text)
@@ -39,9 +41,13 @@ import UIKit
         boxes[focus].text = String(letters)
         boxes[focus].selection = before.count..<before.count
     }
+    /// Like iOS, a letter with Nepali signs goes in pieces, the last sign first.
     func deleteBackward() {
         let range = boxes[focus].selection
-        if !range.isEmpty { replace(range, "") } else if range.lowerBound > 0 { replace(range.lowerBound - 1..<range.lowerBound, "") }
+        if !range.isEmpty { replace(range, ""); return }
+        guard range.lowerBound > 0 else { return }
+        let last = range.lowerBound - 1..<range.lowerBound, letter = part(boxes[focus], last).unicodeScalars
+        replace(last, letter.allSatisfy { (0x900...0x97F).contains($0.value) } ? String(String.UnicodeScalarView(letter.dropLast())) : "")
     }
     /// A move past the end is refused, but the host reads the box again.
     func adjustTextPosition(byCharacterOffset offset: Int) { moves += 1; seen = focus }
@@ -74,7 +80,9 @@ import UIKit
     func closePort() { port = nil }
     func keepRunning(_ expired: @escaping @MainActor () -> Void) { self.expired = expired }
     func stopRunning() { expired = nil }
-    func showActivity(_ on: Bool) { activity = on; if on { activities += 1 } }
+    /// iOS's own Live Activities, which are off in this host.
+    var system: AppSurroundings?
+    func showActivity(_ on: Bool) { activity = on; if on { activities += 1 }; system?.showActivity(on) }
     func hint() { hints += 1; NotificationCenter.default.post(name: VoiceLink.hinted, object: nil) }
     func count(_ fields: [String: String]) { events.append(fields) }
 }
@@ -109,7 +117,7 @@ import UIKit
     private let unloads = Unloads()
     var unloadCount: Int { unloads.lock.withLock { unloads.count } }
 
-    init(_ text: String = "", supported: Bool = true) {
+    init(_ text: String = "", supported: Bool = true, installed: Bool = true) {
         Self.number += 1
         func defaults(_ name: String) -> (UserDefaults, String) {
             let suite = "voicehost.\(name).\(Rig.number)", made = UserDefaults(suiteName: suite)!
@@ -127,7 +135,7 @@ import UIKit
         editor = FakeEditor(text)
         host = FakeKeyboardHost(editor)
         VoiceKeyboard.testForget()
-        keyboard = VoiceKeyboard(app: link, shared: shared, defaults: own, schedule: schedule, installed: true, clock: { time.now }, date: date)
+        keyboard = VoiceKeyboard(app: link, shared: shared, defaults: own, schedule: schedule, installed: installed, clock: { time.now }, date: date)
         keyboard.host = host
         keyboard.appeared()
         settle()

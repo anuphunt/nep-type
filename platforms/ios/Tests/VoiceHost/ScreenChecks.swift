@@ -3,10 +3,20 @@ import UIKit
 func views(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(views) }
 func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subviews.flatMap(shown) }
 
+/// UIKit's own text boxes, with the NepType keyboard as theirs: it writes through iOS's real proxy.
+private final class LongBox: UITextView {
+    var keyboard: UIInputViewController?
+    override var inputViewController: UIInputViewController? { keyboard }
+}
+private final class ShortBox: UITextField {
+    var keyboard: UIInputViewController?
+    override var inputViewController: UIInputViewController? { keyboard }
+}
+
 /// The keyboard's row, panel and settings, and the app's screens, drawn for real.
 @MainActor final class ScreenChecks {
     let window: UIWindow, check: (String, Bool) -> Void
-    private var globe = false
+    private var globe = false, globeTaps = 0
     private let hello = "नमस्ते", isPad = UIDevice.current.userInterfaceIdiom == .pad
     private var isSmall: Bool { window.bounds.width == 375 && window.bounds.height == 667 }
     init(_ window: UIWindow, _ check: @escaping (String, Bool) -> Void) { self.window = window; self.check = check }
@@ -15,6 +25,9 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
     private func find(_ id: String, in root: UIView? = nil) -> UIView? { shown(root ?? window).last { $0.accessibilityIdentifier == id } }
     private func tap(_ id: String, in root: UIView? = nil) { (find(id, in: root) as? UIControl)?.sendActions(for: .touchUpInside) }
     private func words(_ root: UIView? = nil) -> String { shown(root ?? window).compactMap { ($0 as? UILabel)?.text }.joined(separator: "\n") }
+    /// What VoiceOver says for a button.
+    private func said(_ id: String) -> String? { (find(id) as? UIButton).flatMap { $0.accessibilityLabel ?? $0.configuration?.title } }
+    private func isHeader(_ id: String) -> Bool { find(id)?.accessibilityTraits.contains(.header) == true }
     private func shot(_ name: String, _ view: UIView? = nil) {
         let view = view ?? window
         view.layoutIfNeeded()
@@ -31,8 +44,11 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         let getter = class_getInstanceMethod(UIInputViewController.self, #selector(getter: UIInputViewController.needsInputModeSwitchKey))!
         let block: @convention(block) (AnyObject) -> Bool = { [unowned self] _ in MainActor.assumeIsolated { self.globe } }
         method_setImplementation(getter, imp_implementationWithBlock(block))
-        rows(); keyboard(); fields()
-        practice(); guide(); overTheGuide(); voiceScreen(); card(); large()
+        let list = class_getInstanceMethod(UIInputViewController.self, #selector(UIInputViewController.handleInputModeList(from:with:)))!
+        let tapped: @convention(block) (AnyObject, AnyObject?, AnyObject?) -> Void = { [unowned self] _, _, _ in MainActor.assumeIsolated { self.globeTaps += 1 } }
+        method_setImplementation(list, imp_implementationWithBlock(tapped))
+        rows(); keyboard(); fields(); realProxy()
+        practice(); guide(); overTheGuide(); afterARestart(); voiceScreen(); card(); large()
     }
 
     // MARK: The keyboard
@@ -98,7 +114,7 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         shot("keyboard-key", view)
         window.overrideUserInterfaceStyle = .light; pass(0.1); shot("keyboard-key-light", view); window.overrideUserInterfaceStyle = .dark; pass(0.1)
         tap("voice-key", in: view); r.settle()
-        check("panel_opening", r.host.opened.count == 1 && words(view).contains(VoiceKeyboard.Text.swipeBack)); shot("panel-swipe-back", view)
+        check("panel_opening", r.host.opened.count == 1 && words(view).contains(home ? "Come back here when NepType is listening." : "Swipe back here when NepType is listening.")); shot("panel-swipe-back", view)
         tap("voice-cancel", in: view); pass(); check("panel_cancel", keyboard.voicePanel == nil && find("voice-key", in: view) != nil)
 
         r = Rig(); (keyboard, view) = at(r); r.startSession(); tap("voice-key", in: view); r.wait(0.5)
@@ -108,14 +124,16 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         let done = find("voice-done", in: view)!, cancel = find("voice-cancel", in: view)!, microphone = find("voice-microphone", in: view)!
         check("panel_buttons_in_the_row", [done, cancel, microphone].allSatisfy { $0.bounds.width >= 28 && $0.bounds.height >= 34 } && cancel.frame.maxX < microphone.frame.minX && microphone.frame.maxX < done.frame.minX)
         check("panel_globe", shown(keyboard.voicePanel!).contains { $0.accessibilityLabel == "Next keyboard" || ($0 as? UIButton)?.accessibilityLabel?.lowercased().contains("keyboard") == true } == globe)
+        check("panel_labels", said("voice-cancel") == "Cancel" && said("voice-done") == "Done" && said("voice-microphone") == "Voice typing, Beta")
         check("panel_covers_the_keys", view.hitTest(CGPoint(x: width / 2, y: 90), with: nil).map { $0.isDescendant(of: keyboard.voicePanel!) } == true)
         r.schedule.runsBackground = false; r.library.script(text: hello); r.capture.hear(2); r.wait(0.4)
         check("panel_writing", words(view).contains("Writing…")); shot("panel-writing", view)
         r.schedule.runsBackground = true; r.wait(1); tap("voice-done", in: view); r.wait(1); view.layoutIfNeeded()
         check("bar_undo", r.editor.text == "नमस्ते " && find("voice-undo", in: view) != nil && find("voice-key", in: view)?.accessibilityValue == "On"); shot("bar-undo", view)
+        check("bar_undo_label", said("voice-undo") == "Undo")
         tap("voice-undo", in: view); r.wait(2); check("bar_undo_tap", r.editor.text.isEmpty && find("voice-undo", in: view) == nil)
         tap("voice-key", in: view); r.wait(0.5); r.say("म अफिस जान्छु"); tap("voice-microphone", in: view); r.wait(1)
-        check("bar_as_heard", find("voice-as-heard", in: view) != nil); shot("bar-as-heard", view)
+        check("bar_as_heard", find("voice-as-heard", in: view) != nil && said("voice-as-heard")?.hasPrefix("Use the words as heard: म अफिस जान्छु") == true); shot("bar-as-heard", view)
         // A key press ends the offer.
         (shown(view).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "Space" })?.sendActions(for: .touchUpInside); pass(0.1)
         check("key_ends_undo", find("voice-undo", in: view) == nil)
@@ -128,6 +146,15 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         tap("voice-key", in: view); r.settle(); view.layoutIfNeeded(); check("panel_full_access", words(view).contains(VoiceKeyboard.Text.needsAccess) && r.host.opened.isEmpty); shot("panel-full-access", view)
         tap("voice-open-settings", in: view); pass(); check("panel_full_access_steps", words(view).contains(VoiceKeyboard.Text.accessSteps)); shot("panel-full-access-steps", view)
         tap("voice-not-now", in: view); pass(); check("panel_not_now", keyboard.voicePanel == nil)
+
+        // The globe in the panel
+        let hadGlobe = globe
+        globe = true; r = Rig(); (keyboard, view) = at(r); r.listen(); view.layoutIfNeeded()
+        let next = shown(keyboard.voicePanel!).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "Next keyboard" }
+        check("panel_globe_is_on_top", next.map { view.hitTest($0.convert(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY), to: view), with: nil) === $0 && $0.isEnabled } == true)
+        globeTaps = 0; next?.sendActions(for: .touchUpInside); check("panel_globe_works", globeTaps == 1 && r.isListening)
+        tap("voice-done", in: view); r.wait(1)
+        globe = hadGlobe
 
         // A page opened between the tap and the app's answer
         func press(_ label: String) { shown(view).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == label }?.sendActions(for: .touchUpInside); keyboard.testFinishConversion() }
@@ -169,15 +196,19 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
             let scroll = sequence(first: note, next: \.superview).first { $0 is UIScrollView } as? UIScrollView
             scroll.map { $0.contentOffset.y = max(0, $0.contentSize.height - $0.bounds.height) }; pass(0.1); shot("keyboard-settings", view)
         }
-        if let toggle = find("keyboard-voice-digits", in: view) as? UISwitch ?? find("keyboard-voice-digits", in: view).flatMap({ views($0).first { $0 is UISwitch } as? UISwitch }) {
-            toggle.isOn = false; toggle.sendActions(for: .valueChanged); check("settings_switch", UserDefaults.standard.object(forKey: "voiceNumbersAsDigits") as? Bool == false)
-        } else { check("settings_switch", false) }
+        for (id, key, left) in [("keyboard-voice-digits", "voiceNumbersAsDigits", 1), ("keyboard-voice-english-words", "voiceEnglishWords", 0)] as [(String, String, UInt32)] {
+            let toggle = find(id, in: view).flatMap { views($0).first { $0 is UISwitch } as? UISwitch }
+            toggle?.isOn = false; toggle?.sendActions(for: .valueChanged)
+            check("settings_switch_\(key)", toggle != nil && UserDefaults.standard.object(forKey: key) as? Bool == false && keyboard.voiceFlags == left)
+        }
         tap("keyboard-voice-end", in: view); r.wait(1); check("settings_end", r.session.state == .off)
         settings.forEach(UserDefaults.standard.removeObject)
-        r = Rig(); r.shared.isOn = false; r.restartKeyboard(); (keyboard, view) = at(r)
-        check("switched_off_no_key", find("voice-key", in: view) == nil && !keyboard.hasDictationKey)
-        (shown(view).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel?.lowercased().contains("settings") == true })?.sendActions(for: .touchUpInside); pass(0.1)
-        check("switched_off_no_group", !words(view).contains("Voice typing"))
+        for name in ["switched_off", "not_installed"] {
+            r = Rig(installed: name != "not_installed"); if name == "switched_off" { r.shared.isOn = false; r.restartKeyboard() }; (keyboard, view) = at(r)
+            check(name + "_no_key", find("voice-key", in: view) == nil && !keyboard.hasDictationKey)
+            (shown(view).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel?.lowercased().contains("settings") == true })?.sendActions(for: .touchUpInside); pass(0.1)
+            check(name + "_no_group", keyboard.settingsPanel != nil && !words(view).contains("Voice typing"))
+        }
         UserDefaults.standard.set(true, forKey: KeyboardViewController.englishKey); r = Rig(); (keyboard, view) = at(r)
         check("english_no_key", find("voice-key", in: view) == nil && !keyboard.hasDictationKey)
         settings.forEach(UserDefaults.standard.removeObject)
@@ -193,19 +224,54 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         check("field_kinds", [UITextContentType.emailAddress, .URL, .username, .telephoneNumber, .postalCode, .creditCardNumber, .creditCardSecurityCode, .creditCardExpiration].allSatisfy { !allowed($0) })
         check("field_keyboards", [UIKeyboardType.emailAddress, .URL, .numberPad, .phonePad, .decimalPad].allSatisfy { !allowed(nil, $0) })
         check("field_practice", !allowed(UITextContentType(rawValue: "app.neptype.typing-practice")))
+    }
 
-        // UIKit's own text views: the refused move leaves the caret and the text alone.
-        let host = UIViewController(), long = UITextView(frame: CGRect(x: 0, y: 60, width: 300, height: 100)), short = UITextField(frame: CGRect(x: 0, y: 200, width: 300, height: 40))
+    private func realProxy() {
+        let host = UIViewController(), long = LongBox(frame: CGRect(x: 0, y: 60, width: 300, height: 100)), short = ShortBox(frame: CGRect(x: 0, y: 200, width: 300, height: 40))
         window.rootViewController = host
-        for view in [long, short] as [UIView & UITextInput] {
-            host.view.addSubview(view); (view as UIView).becomeFirstResponder()
-            view.insertText("म घर office मा")
-            view.selectedTextRange = view.position(from: view.beginningOfDocument, offset: 3).flatMap { view.textRange(from: $0, to: $0) }
-            let before = view.selectedTextRange
-            if let caret = view.selectedTextRange?.end, view.position(from: caret, offset: 1_000_000) != nil { check("refused_move_\(type(of: view))", view is UITextField || view is UITextView) }
-            check("refused_move_keeps_caret_\(type(of: view))", view.selectedTextRange == before)
+        for box in [long, short] as [UIView & UITextInput] {
+            let name = box is UITextView ? "text_view" : "text_field", r = Rig(), keyboard = KeyboardViewController()
+            keyboard.testVoice = r.keyboard; keyboard.testVoiceAllowed = true; keyboard.testVoiceTraits = "t"; keyboard.testLiteralField = false; keyboard.testFullAccess = true
+            (box as? LongBox)?.keyboard = keyboard; (box as? ShortBox)?.keyboard = keyboard
+            host.view.addSubview(box); box.becomeFirstResponder(); pass(0.5)
+            let editor = keyboard.voiceEditor, mixed = "म घर office मा"
+            // The keyboard's made-up time and the time iOS needs, together.
+            func wait(_ seconds: Double) { for _ in 0..<Int((seconds / 0.03).rounded(.up)) { r.wait(0.03); pass(0.003) } }
+            func say(_ text: String) { r.speak(text); wait(2) }
+            func all() -> UITextRange { box.textRange(from: box.beginningOfDocument, to: box.endOfDocument)! }
+            var text: String { box.text(in: all()) ?? "" }
+            var selection: Range<Int> {
+                guard let range = box.selectedTextRange else { return -1 ..< -1 }
+                return box.offset(from: box.beginningOfDocument, to: range.start)..<box.offset(from: box.beginningOfDocument, to: range.end)
+            }
+            func select(_ range: Range<Int>) {
+                box.selectedTextRange = box.textRange(from: box.position(from: box.beginningOfDocument, offset: range.lowerBound)!, to: box.position(from: box.beginningOfDocument, offset: range.upperBound)!); pass(0.1)
+            }
+            /// Through the proxy, which is not told what is written past it.
+            func start(_ text: String) { box.selectedTextRange = all(); pass(0.1); editor.insertText(text); pass(0.1) }
+
+            start(mixed); select(3..<3)
+            check("proxy_\(name)_is_there", editor.contextBefore == "म घ" && editor.contextAfter == "र office मा" && editor.documentIdentifier != nil)
+            // The move that makes iOS read the box again
+            r.startSession(); r.keyboard.tapped(); wait(1)
+            check("proxy_\(name)_refused_move", r.isListening && selection == 3..<3 && text == mixed)
+            r.keyboard.done(); wait(1); select(5..<11); r.keyboard.tapped(); wait(2)
+            check("proxy_\(name)_selection_stays", r.isListening && selection == 5..<11 && text == mixed)
+            say("स्कुल"); check("proxy_\(name)_selection_replaced", text == "म घर स्कुल मा")
+            r.keyboard.done(); wait(1); r.keyboard.undo(); wait(2); check("proxy_\(name)_undo_selection", text == mixed)
+
+            start("abc "); r.keyboard.tapped(); wait(1); say("म अफिस जान्छु")
+            check("proxy_\(name)_english_word", text == "abc म office जान्छु ")
+            r.keyboard.done(); wait(1); r.keyboard.useAsHeard(); wait(2); check("proxy_\(name)_as_heard", text == "abc म अफिस जान्छु ")
+            r.keyboard.undo(); wait(2); check("proxy_\(name)_undo_as_heard", text == "abc ")
+            r.keyboard.tapped(); wait(1); say("आज बिहान म बजार गएँ। त्यहाँ धेरै मान्छे थिए। मैले तरकारी र फलफूल किनेर घर फर्किएँ।")
+            check("proxy_\(name)_long", text.hasPrefix("abc आज बिहान") && text.contains("फर्किएँ।"))
+            r.keyboard.done(); wait(1); r.keyboard.undo(); wait(5); check("proxy_\(name)_undo_long", text == "abc ")
+            r.keyboard.tapped(); wait(1); say(hello); r.keyboard.done(); wait(1)
+            let offered = r.keyboard.bar == .undo(asHeard: nil); pass(0.6); select(1..<1); pass(0.2)
+            check("proxy_\(name)_cursor_move_ends_undo", offered && r.keyboard.bar == .none)
+            r.session.end(.person); r.settle(); box.resignFirstResponder(); pass(0.2); box.removeFromSuperview()
         }
-        window.endEditing(true)
     }
 
     // MARK: The app
@@ -250,12 +316,16 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
             let all = words(page.controller.view)
             for part in parts { check("practice_page_\(name)_\(part)", all.contains(texts[part])) }
             check("practice_page_\(name)_beta", all.contains("Beta") == beta)
+            check("practice_page_\(name)_device", !all.contains("never leaves") || all.contains(isPad ? "Your voice never leaves your iPad" : "Your voice never leaves your phone"))
+            check("practice_page_\(name)_header", isHeader("voice-practice-title"))
             check("practice_page_\(name)_access", all.contains("Full Access") == (name == "success"))
             fits("practice_page_" + name, page.controller.view, scrolls: scrolls)
             if let title = find("voice-practice-title", in: page.controller.view) { tops.insert(Int(title.convert(title.bounds, to: window).minY)) }
             shot("practice-" + name)
         }
         var page = open(); state("start", page, ["title", "instruction", "say_this", "sentence", "start", "text_box", "privacy", "not_now"])
+        check("practice_page_labels", said("voice-practice-microphone") == "Start voice typing" && said("voice-practice-not-now") == "Not now" && shown(page.controller.view).contains { $0.isAccessibilityElement && $0.accessibilityLabel == "Say this: म आज office जान्छु" })
+        for pad in [true, false] { let texts = VoiceTexts(pad: pad); check("device_name", ["privacy", "quiet_tip_phone", "no_sound_tip"].allSatisfy { texts[$0].contains("iPad") == pad && texts[$0].contains("phone") != pad }) }
         page.rig.schedule.runsBackground = false; tap("voice-practice-microphone"); state("getting-ready", page, ["title", "getting_ready"])
         check("practice_page_busy_button", find("voice-practice-microphone")?.isUserInteractionEnabled == false)
         page = listening(); pass(0.2); state("listening", page, ["title", "listening", "privacy"])
@@ -280,8 +350,9 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
     }
 
     private func guide() {
-        func make(_ hasVoice: Bool, _ start: KeyboardSetupViewController.Stage?) -> (Rig, KeyboardSetupViewController, KeyboardSetup, KeyTapSettings) {
-            let r = Rig(), setup = KeyboardSetup(defaults: r.appOwn, activeModes: { 2 }), taps = KeyTapSettings(defaults: r.appOwn)
+        func make(_ hasVoice: Bool, _ start: KeyboardSetupViewController.Stage?, _ prepare: (Rig) -> Void = { _ in }) -> (Rig, KeyboardSetupViewController, KeyboardSetup, KeyTapSettings) {
+            let r = Rig(); prepare(r)
+            let setup = KeyboardSetup(defaults: r.appOwn, activeModes: { 2 }), taps = KeyTapSettings(defaults: r.appOwn)
             let guide = KeyboardSetupViewController(setup: setup, keyTaps: taps, start: start, hasVoice: hasVoice,
                                                     practice: { VoicePractice(model: r.model, capture: r.capture, permission: r.permission, session: r.session) }, openSettings: {}, onChange: {})
             present(guide)
@@ -302,6 +373,35 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         check("guide_six_pages", marks(find("keyboard-setup-progress")) == 6); tap("keyboard-setup-forward"); pass(0.4); check("guide_without_voice", guide.stage == .privacy)
         tap("keyboard-setup-back"); pass(0.4); check("guide_without_voice_back", guide.stage == .report)
         (r, guide, _, taps) = make(false, .voice); check("guide_voice_page_gone", guide.stage == .privacy)
+
+        // Back and on from every state of the page
+        let speak = { (r: Rig) in self.tap("voice-practice-microphone"); r.settle(); r.capture.hear(1); r.settle() }
+        let states: [(key: String, prepare: (Rig) -> Void, act: (Rig) -> Void)] = [
+            ("start", { _ in }, { _ in }), ("getting_ready", { $0.schedule.runsBackground = false }, { _ in self.tap("voice-practice-microphone") }), ("listening", { _ in }, speak),
+            ("writing", { _ in }, { speak($0); $0.schedule.runsBackground = false; $0.library.script(text: self.hello); $0.capture.hear(2); $0.settle() }),
+            ("success_title", { _ in }, { speak($0); $0.library.script(text: self.hello); $0.capture.hear(2); $0.settle() }), ("quiet_title", { _ in }, { speak($0); $0.capture.hear(2); $0.settle() }),
+            ("mic_off_title", { $0.permission.access = .denied }, { _ in }), ("unavailable_title", { $0.library.setLoadCode(-1) }, { self.tap("voice-practice-microphone"); $0.settle() }),
+            ("mic_busy_title", { $0.capture.failure = .busy }, { self.tap("voice-practice-microphone"); $0.settle() })]
+        for (key, prepare, act) in states {
+            for (button, stage) in [("keyboard-setup-back", KeyboardSetupViewController.Stage.report), ("keyboard-setup-forward", .privacy)] {
+                let (r, guide, _, _) = make(true, .voice, prepare); act(r)
+                let there = words(guide.view).contains(VoiceTexts()[key]); tap(button); r.schedule.runsBackground = true; r.settle()
+                check("guide_\(button)_from_\(key)", there && guide.stage == stage && !r.capture.isOn && r.library.sessions.allSatisfy(\.destroyed) && r.library.misuse.isEmpty)
+            }
+        }
+        // No step of the voice screen is in setup.
+        for stage in [KeyboardSetupViewController.Stage.invite, .notSeen, .practice, .modes, .choices, .report, .voice, .privacy, .keyTaps] {
+            let (r, guide, _, _) = make(true, stage), all = words(guide.view)
+            check("guide_no_voice_screen_step", ["voice-title", "voice-start", "voice-continue", "voice-access-continue", "voice-length", "voice-end"].allSatisfy { find($0, in: guide.view) == nil }
+                  && ![VoiceScreen.Text.about, VoiceScreen.Text.promise, VoiceScreen.Text.listening, VoiceScreen.Text.allow].contains { all.contains($0) } && r.permission.requests == 0 && r.session.state == .off)
+            window.endEditing(true)
+        }
+        // After the trip for Full Access the haptic page would ask for the same again. An iPad never has that page.
+        for asked in [true, false] {
+            let (_, guide, setup, taps) = make(true, .privacy); setup.markOn(); if asked { taps.askedForAccess() }
+            tap("keyboard-setup-forward"); pass(0.8)
+            check("guide_haptic_page_\(asked ? "left_out" : "shown")", (guide.stage == .keyTaps) == (!asked && !isPad) && (window.rootViewController?.presentedViewController == nil) == (asked || isPad))
+        }
 
         // Trips to Settings that iOS answers by ending the app
         var time = 0.0
@@ -327,24 +427,64 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         welcome.dismiss(animated: false); pass(0.1)
     }
 
+    /// iOS ended the app during a trip to Settings from the practice page.
+    private func afterARestart() {
+        let usual = AppAnalytics.shared; var sent: [String] = []
+        for trip in [KeyboardSetup.VoiceTrip.guideAccess, .guideMicrophone, .settingsMicrophone, .settingsAccess] {
+            let r = Rig(), setup = { KeyboardSetup(defaults: r.appOwn, activeModes: { 2 }) }
+            AppAnalytics.shared = AppAnalytics(defaults: r.appOwn, keyboardDays: KeyboardDays(defaults: r.appOwn), send: { name, _, _ in sent.append(name) })
+            r.appOwn.set(true, forKey: "neptype.keyboardSetupPresented.v2"); setup().startVoiceTrip(trip)
+            let app = WelcomeViewController(setupDefaults: r.appOwn, keyboardSetup: setup()); window.rootViewController = app; pass(1.8)
+            let guide = app.presentedViewController as? KeyboardSetupViewController, right: Bool
+            switch trip {
+            case .guideAccess: right = guide?.stage == .privacy
+            case .guideMicrophone: right = guide?.stage == .voice
+            case .settingsMicrophone: right = app.presentedViewController is VoicePracticeViewController
+            case .settingsAccess: right = app.presentedViewController == nil
+            }
+            check("restart_\(trip.rawValue)", right && setup().claimVoiceTrip() == nil)
+            NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil); pass(0.6)
+            app.dismiss(animated: false); pass(0.1)
+        }
+        check("restart_no_keyboard_seen", sent.contains("neptype_ios_keyboard_status") && !sent.contains { $0.hasPrefix("neptype_ios_setup_keyboard") })
+        AppAnalytics.shared = usual
+
+        // "Settings and help"
+        let r = Rig(); r.appOwn.set(true, forKey: "neptype.keyboardSetupPresented.v2")
+        let app = WelcomeViewController(setupDefaults: r.appOwn, keyboardSetup: KeyboardSetup(defaults: r.appOwn, activeModes: { 2 }), openPrompts: false)
+        window.rootViewController = app; pass(0.3); tap("typing-help"); pass(0.8)
+        let about = find("app-version") as? UILabel
+        check("help_model_beside_the_version", about?.text == "NepType 1.0\nSpeech model " + SpeechLibrary.modelIdentifier && SpeechLibrary.modelIdentifier.contains("@"))
+        check("help_card", find("voice-card") != nil && find("voice-licences") != nil)
+        app.dismiss(animated: false); pass(0.1)
+    }
+
     private func voiceScreen() {
-        func make(_ prepare: (Rig) -> Void) -> (Rig, VoiceScreen) { let r = Rig(); prepare(r); let screen = VoiceScreen(session: r.session) { [unowned self] in self.trips.append($0) }; present(screen); return (r, screen) }
+        func make(home: Bool = false, _ prepare: (Rig) -> Void) -> (Rig, VoiceScreen) { let r = Rig(); prepare(r); let screen = VoiceScreen(session: r.session, homeButton: home) { [unowned self] in self.trips.append($0) }; present(screen); return (r, screen) }
         func state(_ name: String, _ screen: UIViewController, _ parts: [String]) {
             pass(0.1); let all = words(screen.view); for part in parts { check("voice_screen_\(name): \(part)", all.contains(part)) }
+            check("voice_screen_\(name)_spoken", isHeader("voice-title") && said("voice-close") == "Close")
             check("voice_screen_\(name)_beta", all.contains("Beta")); fits("voice_screen_" + name, screen.view); shot("screen-" + name)
         }
         var (r, screen) = make { $0.permission.access = .undecided; $0.session.start() }
-        state("explanation", screen, ["Your voice is turned into text on this device. No sound is saved or sent.", "Continue"].filter { $0 != "Continue" }); check("voice_screen_asks_after_continue", r.permission.requests == 0)
-        tap("voice-continue"); check("voice_screen_continue", r.permission.requests == 1); r.permission.answer(false); state("refused", screen, ["Allow the microphone in Settings"]); trips = []; tap("voice-settings"); check("voice_screen_settings", trips == [.microphone])
-        r.permission.access = .allowed; r.session.becameActive(); r.settle(); state("listening", screen, ["NepType is listening", "Turn off the microphone when not used for"])
-        check("voice_screen_one_hour", (find("voice-length") as? UISegmentedControl)?.selectedSegmentIndex == 2 && find("voice-swipe") == nil)
+        state("explanation", screen, ["Speak instead of typing", "Speak Nepali and NepType writes it in any app. The microphone stays on while you use it, until you turn it off.", "Your voice is turned into text on this device. No sound is saved or sent.", "Continue"]); check("voice_screen_continue_label", said("voice-continue") == "Continue"); check("voice_screen_asks_after_continue", r.permission.requests == 0)
+        tap("voice-continue"); check("voice_screen_continue", r.permission.requests == 1); r.permission.answer(false); state("refused", screen, ["Allow the microphone in Settings", "Turn on Microphone for NepType, then come back.", "Open Settings"]); check("voice_screen_settings_label", said("voice-settings") == "Open Settings"); trips = []; tap("voice-settings"); check("voice_screen_settings", trips == [.microphone])
+        r.permission.access = .allowed; r.session.becameActive(); r.settle(); state("listening", screen, ["NepType is listening", "Open any app and tap the microphone on the NepType keyboard.", "Turn off the microphone when not used for", "5 minutes", "15 minutes", "1 hour", "End"]); check("voice_screen_end_label", said("voice-end") == "End")
+        check("voice_screen_one_hour", (find("voice-length") as? UISegmentedControl)?.selectedSegmentIndex == 2 && find("voice-return") == nil)
         if let length = find("voice-length") as? UISegmentedControl { length.selectedSegmentIndex = 0; length.sendActions(for: .valueChanged); check("voice_screen_length", r.session.minutes == 5) }
-        pass(0.1); tap("voice-end"); state("off", screen, ["Voice typing"]); check("voice_screen_end", r.session.state == .off && !r.capture.isOn)
-        (r, screen) = make { $0.shared.stampHandOff(); $0.session.openedByAddress(); $0.settle() }; state("from-keyboard", screen, ["NepType is listening", "Swipe right along the bottom edge to go back to your app"])
-        (r, screen) = make { $0.session.accessSeen = { false }; $0.session.start() }; state("full-access", screen, ["Allow Full Access"]); trips = []; tap("voice-settings"); check("voice_screen_access_trip", trips == [.access])
+        pass(0.1); tap("voice-end"); state("off", screen, ["Voice typing", "Start"]); check("voice_screen_start_label", said("voice-start") == "Start"); check("voice_screen_end", r.session.state == .off && !r.capture.isOn)
+        for (name, home, line) in [("from-keyboard", false, "Swipe right along the bottom edge to go back to your app"), ("from-keyboard-home", true, "Tap the link at the top left to go back to your app")] {
+            (r, screen) = make(home: home) { $0.shared.stampHandOff(); $0.session.openedByAddress(); $0.settle() }; state(name, screen, ["NepType is listening", line])
+            check("voice_screen_\(name)_way_back", (find("voice-return") as? UILabel)?.text == line)
+        }
+        for on in [true, false] {
+            (r, screen) = make { $0.session.hasPasscode = { false }; if on { $0.session.start(); $0.settle() } }; state("no-passcode-\(on ? "on" : "off")", screen, ["This device has no passcode, so the microphone turns off after 5 minutes without use."]); check("voice_screen_no_passcode_no_choice", find("voice-length") == nil)
+        }
+        r.session.hasPasscode = { true }; r.session.becameActive(); pass(0.1); check("voice_screen_passcode_back", find("voice-length") != nil && !words(screen.view).contains("no passcode"))
+        (r, screen) = make { $0.session.accessSeen = { false }; $0.session.start() }; state("full-access", screen, ["Allow Full Access", "Tap Keyboards, turn on Allow Full Access, then tap Allow.", "The NepType keyboard needs it to reach the microphone. Your voice and words stay on this device.", "Open Settings", "Continue"]); check("voice_screen_access_label", said("voice-access-continue") == "Continue"); trips = []; tap("voice-settings"); check("voice_screen_access_trip", trips == [.access])
         tap("voice-access-continue"); r.settle(); pass(0.1); check("voice_screen_access_continue", r.session.state == .on)
-        (r, screen) = make { $0.library.setLoadCode(-1); $0.session.start(); $0.settle() }; state("failed", screen, ["Voice typing isn’t available right now"])
-        (r, screen) = make { $0.schedule.runsBackground = false; $0.session.start() }; state("starting", screen, ["Getting ready…"].filter { _ in false })
+        (r, screen) = make { $0.library.setLoadCode(-1); $0.session.start(); $0.settle() }; state("failed", screen, ["Voice typing isn’t available right now", "Typing works as usual.", "Try again"])
+        (r, screen) = make { $0.schedule.runsBackground = false; $0.session.start() }; state("starting", screen, ["Getting ready…"])
         tap("voice-close"); pass(0.8); check("voice_screen_close", window.rootViewController?.presentedViewController == nil)
     }
 
@@ -356,6 +496,7 @@ func shown(_ view: UIView) -> [UIView] { view.isHidden ? [] : [view] + view.subv
         host.view.addSubview(card); pass(0.1); shot("card", card)
         check("card_texts", words(card).contains("Voice typing") && words(card).contains("Beta") && words(card).contains(VoiceTexts.settingsTrigger))
         tap("voice-practice-open"); tap("voice-start-open"); check("card_rows", opened == ["practice", "start"])
+        check("card_labels", said("voice-practice-open") == "Practice voice typing" && said("voice-start-open") == "Start voice typing" && find("voice-switch")?.accessibilityLabel == "Voice typing, Beta")
         let toggle = find("voice-switch") as! UISwitch; check("card_default_on", toggle.isOn)
         toggle.isOn = false; toggle.sendActions(for: .valueChanged); check("card_off", !r.shared.isOn && changes == 1 && find("voice-practice-open") == nil && find("voice-start-open") == nil)
         let off = VoiceShared(defaults: Rig().group, onByDefault: false); check("default_off", !off.isOn); off.isOn = true; check("choice_wins", off.isOn)

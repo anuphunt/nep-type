@@ -10,17 +10,19 @@ final class VoiceScreen: UIViewController {
         static let allow = "Allow the microphone in Settings"
         static let listening = "NepType is listening"
         static let swipe = "Swipe right along the bottom edge to go back to your app"
+        static let link = "Tap the link at the top left to go back to your app"
         static let use = "Open any app and tap the microphone on the NepType keyboard."
         static let length = "Turn off the microphone when not used for"
+        static let noPasscode = "This device has no passcode, so the microphone turns off after \(VoiceSessionModel.unlockedMinutes) minutes without use."
         static let access = "Tap Keyboards, turn on Allow Full Access, then tap Allow."
         static let accessWhy = "The NepType keyboard needs it to reach the microphone. Your voice and words stay on this device."
     }
-    private let session: VoiceSessionModel, openSettings: (VoicePracticePage.Trip) -> Void
+    private let session: VoiceSessionModel, homeButton: Bool, openSettings: (VoicePracticePage.Trip) -> Void
     private var content = UIStackView(), footer = UIStackView(), changes: AnyCancellable?
     private var drawn: String?
 
-    init(session: VoiceSessionModel, openSettings: @escaping (VoicePracticePage.Trip) -> Void) {
-        self.session = session; self.openSettings = openSettings
+    init(session: VoiceSessionModel, homeButton: Bool? = nil, openSettings: @escaping (VoicePracticePage.Trip) -> Void) {
+        self.session = session; self.homeButton = homeButton ?? UIDevice.current.hasHomeButton; self.openSettings = openSettings
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
     }
@@ -42,12 +44,13 @@ final class VoiceScreen: UIViewController {
                                      close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 2),
                                      close.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -10)])
         // The new value is there only after this call.
+        session.lookForPasscode()
         changes = session.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in self?.draw() }
         draw()
     }
 
     private func draw() {
-        let now = "\(session.state) \(session.fromKeyboard) \(session.minutes)"
+        let now = "\(session.state) \(session.fromKeyboard) \(session.minutes) \(session.noPasscode)"
         guard now != drawn else { return }
         let first = drawn == nil
         drawn = now
@@ -89,11 +92,11 @@ final class VoiceScreen: UIViewController {
         case .on:
             head("mic.fill", Text.listening)
             if session.fromKeyboard {
-                let line = SetupStyle.label(Text.swipe, .title3, Graphite.ink, weight: .semibold)
+                let line = SetupStyle.label(homeButton ? Text.link : Text.swipe, .title3, Graphite.ink, weight: .semibold)
                 line.textAlignment = .center
-                line.accessibilityIdentifier = "voice-swipe"
+                line.accessibilityIdentifier = "voice-return"
                 add(line, 18)
-                add(SwipeBackPicture(), 22)
+                add(homeButton ? BackLinkPicture() : SwipeBackPicture(), 22)
             } else { text(Text.use) }
             addLength()
             text(Text.promise)
@@ -155,6 +158,10 @@ final class VoiceScreen: UIViewController {
         footer.addArrangedSubview(button)
     }
     private func addLength() {
+        if session.noPasscode {
+            add(VoiceStyle.panel(SetupStyle.label(Text.noPasscode, .subheadline, Graphite.ink), padding: 14), 14)
+            return
+        }
         let label = SetupStyle.label(Text.length, .subheadline, Graphite.ink)
         let choices = UISegmentedControl(items: VoiceSessionModel.lengths.map { $0 == 60 ? "1 hour" : "\($0) minutes" })
         choices.selectedSegmentIndex = VoiceSessionModel.lengths.firstIndex(of: session.minutes) ?? 2
@@ -164,6 +171,27 @@ final class VoiceScreen: UIViewController {
         }, for: .valueChanged)
         add(VoiceStyle.panel(SetupStyle.stack([label, choices], spacing: 10), padding: 14), 14)
     }
+}
+
+/// The top of the phone with the link that iOS adds back to the app it came from.
+private final class BackLinkPicture: UIView {
+    init() {
+        super.init(frame: .zero)
+        accessibilityElementsHidden = true
+        backgroundColor = Graphite.surface
+        layer.cornerRadius = 22
+        layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        let link = SetupStyle.label("◀ App", .footnote, Graphite.ink, weight: .semibold)
+        let hand = UIImageView(image: UIImage(systemName: "hand.point.up.left.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28)))
+        hand.tintColor = SetupStyle.ring
+        for view in [link, hand] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 84),
+            link.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18), link.topAnchor.constraint(equalTo: topAnchor, constant: 10),
+            hand.leadingAnchor.constraint(equalTo: link.centerXAnchor), hand.topAnchor.constraint(equalTo: link.bottomAnchor, constant: 2)
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
 /// The bottom of the phone with a finger that slides along it to the right.

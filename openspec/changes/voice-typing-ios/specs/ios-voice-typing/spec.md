@@ -358,12 +358,17 @@ The NepType app SHALL keep a voice session: a period in which it holds the micro
 
 ### Requirement: Hand-off and return
 
-When the microphone key is tapped with Full Access on and no session answering, the keyboard SHALL show "Opening NepType to turn on the microphone…" and open the app, and SHALL note the time of the tap and the document in its own settings storage, with no text. The app's voice screen SHALL show, once the session is on, "NepType is listening" and "Swipe right along the bottom edge to go back to your app" with a picture of the gesture. The app SHALL NOT try to return to the other app by itself. When the keyboard is shown again within 3 minutes of the tap, in the same field, one where the microphone key is shown, and a session is on, it SHALL begin listening without another tap. The field SHALL count as the same when the host reports the document identifier it had at the tap, or, when iOS kept the keyboard running, when its input traits and the text before and after the cursor are those of the tap; that text SHALL be kept in the keyboard's memory only. If the host reports no document identifier yet, or the field does not count as the same, the keyboard SHALL go on showing the waiting state and look again for up to 1.5 seconds before it shows the keys and deletes its note. Listening SHALL NOT start, by itself or after a tap, while the host reports no document identifier; a tap SHALL wait for it for up to 1.5 seconds, and then the keys SHALL return. The keyboard that opened the app SHALL NOT begin listening before it has been hidden or the host app has left the front, however early the session is on. It SHALL do so at most once for a tap: the note SHALL be deleted when listening starts by itself, when the field turns out to be another one, on Cancel, on any key press and after 3 minutes. Otherwise it SHALL show the keys. While the keyboard stays visible and waits, it SHALL show "Swipe back here when NepType is listening." and Cancel.
+When the microphone key is tapped with Full Access on and no session answering, the keyboard SHALL show "Opening NepType to turn on the microphone…" and open the app, and SHALL note the time of the tap and the document in its own settings storage, with no text. The app's voice screen SHALL show, once the session is on, "NepType is listening" and "Swipe right along the bottom edge to go back to your app" with a picture of the gesture. On an iPhone with a home button, which has no such gesture, it SHALL show "Tap the link at the top left to go back to your app" instead, with a picture of that link. The app SHALL NOT try to return to the other app by itself. When the keyboard is shown again within 3 minutes of the tap, in the same field, one where the microphone key is shown, and a session is on, it SHALL begin listening without another tap. The field SHALL count as the same when the host reports the document identifier it had at the tap, or, when iOS kept the keyboard running, when its input traits and the text before and after the cursor are those of the tap; that text SHALL be kept in the keyboard's memory only. If the host reports no document identifier yet, or the field does not count as the same, the keyboard SHALL go on showing the waiting state and look again for up to 1.5 seconds before it shows the keys and deletes its note. Listening SHALL NOT start, by itself or after a tap, while the host reports no document identifier; a tap SHALL wait for it for up to 1.5 seconds, and then the keys SHALL return. The keyboard that opened the app SHALL NOT begin listening before it has been hidden or the host app has left the front, however early the session is on. It SHALL do so at most once for a tap: the note SHALL be deleted when listening starts by itself, when the field turns out to be another one, on Cancel, on any key press and after 3 minutes. Otherwise it SHALL show the keys. While the keyboard stays visible and waits, it SHALL show "Swipe back here when NepType is listening." and Cancel; on an iPhone with a home button, "Come back here when NepType is listening." and Cancel.
 
 #### Scenario: First dictation
 
 - **WHEN** the person taps the microphone key in a chat app, NepType opens and starts listening, and the person swipes back
 - **THEN** the keyboard shows the listening state without another tap
+
+#### Scenario: iPhone with a home button
+
+- **WHEN** the microphone key opened NepType on an iPhone with a home button and the session is on
+- **THEN** the voice screen says "Tap the link at the top left to go back to your app" with a picture of the link, and mentions no swipe
 
 #### Scenario: Keyboard restarted during the trip
 
@@ -569,7 +574,7 @@ When listening stops after 8 seconds without speech, or because a phrase ended a
 
 ### Requirement: When the session ends
 
-A session SHALL end when: the chosen time has passed with no dictation, whether the app is in front or not (1 hour by default; the app SHALL offer 5 minutes, 15 minutes and 1 hour, and no longer or unlimited choice); the voice library reports an error, or a phrase's text has not arrived in 20 seconds; a dictation reaches 5 minutes; the person taps End in the app, in the keyboard's settings or in the Live Activity; the device locks; a call, Siri, an alarm or another app interrupts or takes the microphone; an audio device is connected or disconnected; or iOS stops the app, as it does when microphone permission is withdrawn. Memory pressure SHALL end a session only when no dictation is in progress. When a session ends the app SHALL stop the microphone, so that the iOS microphone indicator goes off within 5 seconds, and SHALL call the voice library's unload once any dictation in progress has been finished. After a session ends, the next tap on the microphone key SHALL take the hand-off path.
+A session SHALL end when: the chosen time has passed with no dictation, whether the app is in front or not (1 hour by default; the app SHALL offer 5 minutes, 15 minutes and 1 hour, and no longer or unlimited choice), or 5 minutes whatever was chosen while the device has no passcode; the voice library reports an error, or a phrase's text has not arrived in 20 seconds; a dictation reaches 5 minutes; the person taps End in the app, in the keyboard's settings or in the Live Activity; the device locks, where it has a passcode; a call, Siri, an alarm or another app interrupts or takes the microphone; an audio device is connected or disconnected; or iOS stops the app, as it does when microphone permission is withdrawn. iOS does not tell an app of a lock on a device without a passcode, so there the session ends by the 5 minutes. The app's voice screen SHALL then show "This device has no passcode, so the microphone turns off after 5 minutes without use." in place of the choice, which SHALL be kept for when a passcode is set. Memory pressure SHALL end a session only when no dictation is in progress. When a session ends the app SHALL stop the microphone, so that the iOS microphone indicator goes off within 5 seconds, and SHALL call the voice library's unload once any dictation in progress has been finished. After a session ends, the next tap on the microphone key SHALL take the hand-off path.
 
 #### Scenario: Timeout
 
@@ -588,8 +593,13 @@ A session SHALL end when: the chosen time has passed with no dictation, whether 
 
 #### Scenario: Lock
 
-- **WHEN** the device locks during a session, by the side button or by itself, with or without a passcode
+- **WHEN** a device with a passcode locks during a session, by the side button or by itself
 - **THEN** the session ends, and after unlocking a tap on the microphone key opens the app
+
+#### Scenario: No passcode
+
+- **WHEN** the device has no passcode, 1 hour is chosen, and a session has had no dictation for 5 minutes, with the screen locked or not
+- **THEN** the session ends and the microphone indicator goes off
 
 #### Scenario: End from the keyboard
 
@@ -607,7 +617,7 @@ When the session ends during a dictation for any reason other than the app being
 
 #### Scenario: Lock
 
-- **WHEN** the device locks while the person is dictating, and they unlock and open the keyboard 60 seconds later, after iOS has suspended the app
+- **WHEN** a device with a passcode locks while the person is dictating, and they unlock and open the keyboard 60 seconds later, after iOS has suspended the app
 - **THEN** the session has ended, the words said just before the lock are not offered, no trace of them is stored, and the keyboard shows the stopped message
 
 #### Scenario: Keyboard hidden
@@ -894,7 +904,7 @@ Sound SHALL be processed only in the NepType app on the device, SHALL NOT be wri
 
 ### Requirement: Privacy text and store declarations
 
-The version that ships voice typing SHALL change the privacy policy in English and Nepali to say: typing does not require Full Access; voice typing requires the microphone and Full Access; speech is turned into text on the device by the NepType app; no sound is saved or sent; voice typing can be practised in the app, where the microphone is open for one phrase and the text is not kept or counted; the microphone stays on during a voice session, for up to 1 hour without dictation unless a shorter time is chosen, and how else a session ends; dictated text that could not be inserted is held in the app's memory for at most 5 minutes and never saved; and, when analytics is on, the app sends one event per dictation that holds no sound, text or words, some of whose values the keyboard works out on the device and hands to the app. The section SHALL be headed with "Beta" ("बिटा" in the Nepali text). This version ships together with the other platforms' versions. The Mac and Android changes carry `voice-typing-core`'s voice typing section and analytics sentences. This version SHALL add the iOS statements and reword the sentences of those changes that iOS makes untrue, in both languages and in the wording `design.md` gives under "Privacy policy edit" or the text the maintainer approves in its place, so that the policy says: that the keyboard extension sends nothing itself; that on iPhone and iPad the keyboard and the app work out the event's ranges on the device and the keyboard hands its part over without saving it; what the event contains, and that it shows about when the person dictated; and that on iPhone and iPad the microphone is open during a voice session. The app's `Info.plist` SHALL declare the microphone usage text and the `audio` background mode. `PrivacyInfo.xcprivacy` in each target SHALL declare every required-reason API the voice code uses and SHALL add no collected data type. No network entitlement, permission or capability SHALL be added. The App Store privacy answers SHALL keep audio data as not collected, and the review notes SHALL explain the hand-off, the background audio mode and on-device recognition.
+The version that ships voice typing SHALL change the privacy policy in English and Nepali to say: typing does not require Full Access; voice typing requires the microphone and Full Access; speech is turned into text on the device by the NepType app; no sound is saved or sent; voice typing can be practised in the app, where the microphone is open for one phrase and the text is not kept or counted; the microphone stays on during a voice session, for up to 1 hour without dictation unless a shorter time is chosen, always for at most 5 minutes without dictation on a device without a passcode, where locking may not end the session, and how else a session ends; dictated text that could not be inserted is held in the app's memory for at most 5 minutes and never saved; and, when analytics is on, the app sends one event per dictation that holds no sound, text or words, some of whose values the keyboard works out on the device and hands to the app. The section SHALL be headed with "Beta" ("बिटा" in the Nepali text). This version ships together with the other platforms' versions. The Mac and Android changes carry `voice-typing-core`'s voice typing section and analytics sentences. This version SHALL add the iOS statements and reword the sentences of those changes that iOS makes untrue, in both languages and in the wording `design.md` gives under "Privacy policy edit" or the text the maintainer approves in its place, so that the policy says: that the keyboard extension sends nothing itself; that on iPhone and iPad the keyboard and the app work out the event's ranges on the device and the keyboard hands its part over without saving it; what the event contains, and that it shows about when the person dictated; and that on iPhone and iPad the microphone is open during a voice session. The app's `Info.plist` SHALL declare the microphone usage text and the `audio` background mode. `PrivacyInfo.xcprivacy` in each target SHALL declare every required-reason API the voice code uses and SHALL add no collected data type. No network entitlement, permission or capability SHALL be added. The App Store privacy answers SHALL keep audio data as not collected, and the review notes SHALL explain the hand-off, the background audio mode and on-device recognition.
 
 #### Scenario: Policy text
 
@@ -1067,7 +1077,7 @@ The app SHALL send at most one `voice_dictation` event for each dictation (one l
 
 #### Scenario: Session ending
 
-- **WHEN** the device locks during a dictation, right after a phrase was inserted
+- **WHEN** a device with a passcode locks during a dictation, right after a phrase was inserted
 - **THEN** the event is sent before the app stops running, with `ended_by` `interrupted` and outcome `unknown`
 
 #### Scenario: Time cap

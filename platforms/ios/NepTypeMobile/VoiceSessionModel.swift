@@ -82,6 +82,18 @@ import UIKit
         set { objectWillChange.send(); defaults.set(newValue, forKey: Self.lengthKey) }
     }
 
+    /// Set by the app. Without a passcode iOS does not tell an app that the device locks.
+    var hasPasscode: @MainActor () -> Bool = { true }
+    @Published private(set) var noPasscode = false
+    private var passcodeSeen = 0.0
+    /// What counts without a passcode, whatever was chosen, so that a lock nobody told of ends the session soon.
+    static let unlockedMinutes = 5
+    func lookForPasscode() {
+        passcodeSeen = now
+        let missing = !hasPasscode()
+        if missing != noPasscode { noPasscode = missing }
+    }
+
     // MARK: Start
 
     /// The app was opened by `neptype://voice`. Any app can do that, so only the keyboard's fresh stamp starts something.
@@ -128,12 +140,14 @@ import UIKit
     func becameActive() {
         // iOS refuses it while a cold start is not in front yet.
         if isOn { surroundings.showActivity(true) }
+        lookForPasscode()
         if state == .refused, permission.access == .allowed { state = .off; start() }
     }
 
     private func open() {
         stopClosing()
         watch()
+        lookForPasscode()
         do {
             try capture.start(receive: { [gate] in gate.receive($0) }, changed: { [weak self] in
                 guard let self, self.isOn else { return }
@@ -408,6 +422,8 @@ import UIKit
     private var counted: [String] = []
 
     private func report(_ request: VoiceLink.Request) -> Bool {
+        // A phrase still waits; a later report replaces this one.
+        if let current, current.id == request.id, !counted.contains(current.id) { current.tally.report = request.report; return true }
         guard let index = counting.firstIndex(where: { $0.id == request.id }), let report = request.report else { return false }
         var tally = counting.remove(at: index).tally
         tally.report = report
@@ -455,7 +471,8 @@ import UIKit
         }
         for item in counting where item.due <= time { send(item.tally) }
         counting.removeAll { $0.due <= time }
-        if state == .on, !isDictating, time - idleSince >= Double(minutes) * 60 { end(.idle) }
+        if state == .on, time - passcodeSeen >= 60 { lookForPasscode() }
+        if state == .on, !isDictating, time - idleSince >= Double(noPasscode ? Self.unlockedMinutes : minutes) * 60 { end(.idle) }
         if let endedAt {
             // Nothing is left for the keyboard, and it has had time to hear why.
             let quiet = failure == nil && !model.isStuck && !isDictating && current?.phrases.isEmpty ?? true && time - max(endedAt, lastRequest) > 3
@@ -531,7 +548,7 @@ import UIKit
             if reason == .newDeviceAvailable || reason == .oldDeviceUnavailable { self?.end(.interrupted) }
         }
         on(AVAudioSession.mediaServicesWereResetNotification) { [weak self] _ in self?.end(.interrupted) }
-        // The phone locks. iOS sends this only where a passcode is set.
+        // The device locks. iOS sends this only where a passcode is set; `noPasscode` covers the rest.
         on(UIApplication.protectedDataWillBecomeUnavailableNotification) { [weak self] _ in self?.end(.interrupted) }
         // During a dictation iOS decides.
         on(UIApplication.didReceiveMemoryWarningNotification) { [weak self] _ in

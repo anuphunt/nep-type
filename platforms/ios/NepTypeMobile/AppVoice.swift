@@ -1,3 +1,4 @@
+import LocalAuthentication
 import UIKit
 
 /// Voice typing of the running app: the real library, microphone and port, put together once.
@@ -10,6 +11,7 @@ import UIKit
         let session = VoiceSessionModel(model: model, capture: Microphone(), permission: permission, surroundings: AppSurroundings())
         session.lastErrorCode = { SpeechLibrary.lastErrorCode }
         session.accessSeen = { KeyTapSettings().access == .on }
+        session.hasPasscode = { LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) }
         return session
     }()
     /// This build and this device can do it, whatever the switch says.

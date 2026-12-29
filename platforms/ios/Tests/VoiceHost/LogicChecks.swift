@@ -1,3 +1,4 @@
+import ActivityKit
 import AVFoundation
 import UIKit
 
@@ -76,6 +77,8 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         check("cancel_drops_stamp", r.keyboard.panel == .none && !r.shared.takeStamp())
         r = Rig(); r.keyboard.tapped(); r.settle(); r.keyboard.disappeared(); r.session.openedByAddress(); r.settle(); r.wait(181); r.keyboard.appeared(); r.wait(2)
         check("three_minutes_later_no_start", !r.isListening)
+        r = Rig(); r.keyboard.tapped(); r.settle(); r.keyboard.keyPressed(); r.session.openedByAddress(); r.settle(); r.newKeyboard(); r.wait(2)
+        check("key_press_ends_the_handoff", !r.isListening && r.keyboard.panel == .none && r.link.count(.start) == 1 && r.own.object(forKey: "voiceHandOffTime") == nil)
         r = Rig(); r.keyboard.tapped(); r.settle(); r.keyboard.disappeared(); r.keyboard.appeared(); r.wait(2)
         check("back_without_session_or_answer", r.message == VoiceKeyboard.Text.unavailable)
         r.wait(4); check("message_goes", r.keyboard.panel == .none)
@@ -151,6 +154,7 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         check("library_error", r.message == VoiceKeyboard.Text.unavailable && !r.capture.isOn && r.session.state == .off)
         r.keyboard.tapped(); r.settle(); check("tap_after_library_error_opens_the_app", r.host.opened.count == 1)
         check("library_error_event", r.surroundings.events.last?["ended_by"] == "error" && r.surroundings.events.last?["error_code"] == "-5")
+        Self.events += r.surroundings.events
 
         // Steady noise for ten minutes
         r = Rig(); r.listen()
@@ -159,6 +163,7 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         check("cap_message", r.message == VoiceKeyboard.Text.stopped)
         check("cap_ends_the_session", r.session.state == .off)
         check("cap_event", { r.wait(80); return r.surroundings.events.map { $0["ended_by"] } == ["time_cap"] }())
+        Self.events += r.surroundings.events
 
         r = Rig(); r.listen(); r.schedule.runsBackground = false; r.library.script(text: hello); r.capture.hear(1); r.capture.hear(2); r.wait(21)
         check("twenty_seconds", r.message == VoiceKeyboard.Text.unavailable && r.session.state == .off && r.library.sessions[0].cancelled)
@@ -251,6 +256,7 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
             r.wait(80)
             check("ends_\(name)_unloads", r.unloadCount == 1 && r.surroundings.port == nil && r.surroundings.expired == nil)
             check("ends_\(name)_event", r.surroundings.events.count == 1 && r.surroundings.events[0]["ended_by"] == kind)
+            Self.events += r.surroundings.events
         }
         let center = NotificationCenter.default
         ends("by_person", "person") { $0.session.end(.person) }
@@ -317,8 +323,16 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         r = Rig("abc "); r.editor.shown = 12; r.listen(); r.say(long); r.keyboard.done(); r.wait(1); r.keyboard.undo(); r.wait(5)
         check("undo_with_short_context", r.editor.text == "abc ")
         r = Rig(); r.listen(); r.say(hello); r.keyboard.done(); r.wait(1); r.keyboard.keyPressed(); check("key_hides_undo", r.keyboard.bar == .none)
+        r = Rig(); r.listen(); r.say(hello); r.keyboard.done(); r.wait(1); r.editor.boxes[0].selection = 1..<1; r.keyboard.fieldChanged(); check("cursor_move_hides_undo", r.keyboard.bar == .none && r.editor.text == helloIn)
         r = Rig(); r.listen(); r.say(hello); r.keyboard.done(); r.wait(1); r.editor.set("changed"); r.keyboard.undo(); r.wait(1)
         check("changed_text_is_left", r.editor.text == "changed")
+        for (name, from, to) in [("ordinary", "\u{A0}", " "), ("no_break", " ", "\u{A0}")] {
+            r = Rig(); r.editor.insertText("abc" + to); r.editor.rewrites = { $0.replacingOccurrences(of: from, with: to) }; r.host.flags = 11
+            r.listen(); r.say("म घर जान्छु।"); r.say("तिमी कहाँ छौ।")
+            check("spaces_turned_\(name)", r.isListening && r.editor.inserts.count == 3 && r.editor.inserts[1].contains("\u{A0}।") && !r.editor.text.contains(from))
+            r.keyboard.done(); r.wait(1); r.keyboard.undo(); r.wait(3); check("undo_spaces_turned_\(name)", r.editor.text.contains("जान्छु") && !r.editor.text.contains("तिमी"))
+            r.keyboard.undo(); r.wait(3); check("undo_all_spaces_turned_\(name)", r.editor.text == "abc" + to && r.keyboard.bar == .none)
+        }
         // The words as heard
         r = Rig(); r.listen(); let spoken = "म अफिस जान्छु"; r.say(spoken); r.keyboard.done(); r.wait(1)
         if case .undo(let words?) = r.keyboard.bar {
@@ -359,12 +373,23 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         r.wait(3590); check("on_before_the_hour", r.session.state == .on); r.wait(20); check("off_after_the_hour", r.session.state == .off && !r.capture.isOn)
         r = Rig(); r.session.minutes = 5; r.startSession(); r.wait(200); r.keyboard.tapped(); r.wait(1); r.say(hello); r.keyboard.done(); r.wait(200)
         check("dictation_restarts_the_clock", r.session.state == .on); r.wait(120); check("five_minutes", r.session.state == .off)
+        // Without a passcode nothing tells of a lock.
+        r = Rig(); r.session.hasPasscode = { false }; r.startSession(); r.wait(290); r.keyboard.tapped(); r.wait(1); r.say(hello); r.keyboard.done(); r.wait(290)
+        check("no_passcode_still_on", r.session.noPasscode && r.session.state == .on); r.wait(15); check("no_passcode_five_minutes", r.session.state == .off && !r.capture.isOn && r.session.minutes == 60)
+        r = Rig(); r.startSession(); r.wait(1000); r.session.hasPasscode = { false }; check("passcode_there", r.session.state == .on); r.wait(65); check("passcode_removed", r.session.state == .off)
+        r = Rig(); r.session.hasPasscode = { false }; r.startSession(); r.wait(100); r.session.hasPasscode = { true }; r.wait(900); check("passcode_added", r.session.state == .on && !r.session.noPasscode)
+        r = Rig(); r.session.minutes = 15; r.startSession(); NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        r.wait(890); check("on_in_the_background", r.session.state == .on); r.wait(20); check("fifteen_minutes_in_the_background", r.session.state == .off && !r.capture.isOn)
+        r = Rig(); r.surroundings.system = AppSurroundings(); r.listen(); r.say(hello)
+        check("works_without_a_live_activity", Activity<VoiceActivityAttributes>.activities.isEmpty && r.session.state == .on && r.editor.text == helloIn)
         r = Rig(); r.startSession(); r.capture.hear(1, seconds: 3); r.wait(1)
         check("sound_outside_a_dictation", r.library.sessions.isEmpty)
         r.keyboard.tapped(); r.wait(0.5); r.keyboard.done(); r.wait(1); let count = r.library.sessions.flatMap(\.heard).count
         r.capture.hear(1, seconds: 2); check("no_sound_after_done", r.library.sessions.flatMap(\.heard).count == count)
-        r = Rig(); r.capture.rate = 24000; r.listen(); r.capture.hear(1, seconds: 1); r.settle()
-        check("other_input_rate", r.library.sessions.last.map { $0.rate == 16000 && (14000...16400).contains($0.samples) } == true)
+        for rate in [24000.0, 96000] {
+            r = Rig(); r.capture.rate = rate; r.listen(); r.capture.hear(1, seconds: 1); r.settle()
+            check("input_rate_\(Int(rate))", r.library.sessions.last.map { $0.rate == 16000 && (14000...16400).contains($0.samples) } == true)
+        }
         r = Rig(); r.permission.access = .undecided; r.session.start(); check("asks_only_after_continue", r.permission.requests == 0)
         r.session.askPermission(); r.permission.answer(true); r.settle(); check("permission_given", r.session.state == .on)
         r = Rig(); r.permission.access = .undecided; r.session.start(); r.session.askPermission(); r.permission.answer(false); r.settle()
@@ -380,7 +405,7 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         let event = r.surroundings.events.first ?? [:]
         check("one_event_for_three_phrases", r.surroundings.events.count == 1 && event["phrases"] == "2-5" && event["ended_by"] == "person" && event["outcome"] == "kept" && event["edited_share"] == "0")
         check("event_fields", event["rules_enabled"] == "both" && event["mode"] == "nepali_en" && event["platform"] == "ios" && event["first_use_load"] == "under 2 s")
-        Self.events = r.surroundings.events
+        Self.events += r.surroundings.events
         r.keyboard.tapped(); r.wait(1); r.say(hello); r.keyboard.done(); r.wait(70)
         check("second_dictation_event", r.surroundings.events.count == 2 && r.surroundings.events[1]["first_use_load"] == "not a first use")
         r = Rig(); r.listen(); r.say(hello); r.keyboard.done(); r.wait(1); r.keyboard.undo(); r.wait(70); check("undone_event", r.surroundings.events.first?["outcome"] == "undone")
@@ -392,6 +417,26 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         r = Rig(); r.listen(); r.say(hello); r.link.isDead = true; r.wait(120); check("report_never_comes", r.surroundings.events.count == 1 && r.surroundings.events[0]["outcome"] == "unknown")
         Self.events += r.surroundings.events
         check("nothing_said_is_stored", !r.stored.contains(hello))
+        r = Rig(); r.host.language = .allNepali; r.host.flags = 7; r.listen(); r.say(home); r.keyboard.done(); r.wait(70)
+        check("all_nepali_event", r.surroundings.events.map { $0["mode"] } == ["all_nepali"]); Self.events += r.surroundings.events
+        // Part of the first phrase is deleted in the app while the second is spoken.
+        for spoken in [true, false] {
+            r = Rig(); r.listen(); r.say(home); r.capture.hear(1); r.editor.set("म घर "); r.keyboard.fieldChanged()
+            if spoken { r.library.script(text: hello); r.capture.hear(2); r.wait(2); r.keyboard.dismissHeld() } else { r.keyboard.done() }
+            r.wait(75)
+            let event = r.surroundings.events.first ?? [:]
+            check("changed_while_dictating_\(spoken)", r.surroundings.events.count == 1 && event["outcome"] == "edited" && event["edited_share"] == "31-60%" && r.editor.text == "म घर ")
+            Self.events += r.surroundings.events
+        }
+        check("events_of_every_kind", Set(Self.events.compactMap { $0["ended_by"] }).isSuperset(of: ["person", "silence", "error", "interrupted", "time_cap"]) && Set(Self.events.compactMap { $0["mode"] }).count == 2)
+        // In the background after midnight UTC: not a new day of using the app.
+        var time = ISO8601DateFormatter().date(from: "2026-11-02T23:59:50Z")!, sent: [String] = []
+        let usual = AppAnalytics.shared
+        AppAnalytics.shared = AppAnalytics(defaults: r.appOwn, now: { time }, keyboardDays: KeyboardDays(defaults: r.appOwn, now: { time }), send: { name, _, _ in sent.append(name) })
+        AppAnalytics.shared.becameActive(); time += 20; AppSurroundings().count(Self.events[0])
+        check("event_after_midnight_is_no_open", sent == ["neptype_ios_app_opened", "voice_dictation"])
+        AppAnalytics.shared.capture(.helpOpened); check("other_event_after_midnight_is_an_open", sent.suffix(2) == ["neptype_ios_app_opened", "neptype_ios_help_opened"])
+        AppAnalytics.shared = usual
         for event in Self.events { check("filter_keeps_all_fields", event.allSatisfy { field, value in AppAnalytics.sanitized(event: "voice_dictation", properties: event)?[field] as? String == value }) }
         var wrong = Self.events[0]; wrong["outcome"] = hello; wrong["words"] = "17"; wrong["model_id"] = "x"; wrong["extra"] = "1"
         let safe = AppAnalytics.sanitized(event: "voice_dictation", properties: wrong) ?? [:]
@@ -421,6 +466,13 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         func listening() -> (Rig, VoicePractice) { let r = Rig(), p = make(r); p.tap(); r.settle(); r.capture.hear(1); r.settle(); return (r, p) }
         (r, p) = listening(); p.leave(); r.settle(); check("practice_next_while_listening", !r.capture.isOn && r.library.sessions[0].cancelled && r.library.sessions[0].destroyed && r.unloadCount == 1)
         (r, p) = listening(); NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil); r.settle(); check("practice_home_screen", p.state == .start && !r.capture.isOn && r.unloadCount == 1)
+        for (name, note) in [("call", Notification(name: AVAudioSession.interruptionNotification, userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])),
+                             ("new_device", Notification(name: AVAudioSession.routeChangeNotification, userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue])),
+                             ("lost_device", Notification(name: AVAudioSession.routeChangeNotification, userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue])),
+                             ("lock", Notification(name: UIApplication.protectedDataWillBecomeUnavailableNotification))] {
+            (r, p) = listening(); NotificationCenter.default.post(note); r.settle()
+            check("practice_\(name)", p.state == .start && !r.capture.isOn && r.library.sessions[0].cancelled && r.library.sessions[0].destroyed)
+        }
         r = Rig(); p = make(r); p.tap(); r.settle(); r.capture.hear(0, seconds: 8.2); r.settle(); check("practice_quiet", p.state == .quiet && !r.capture.isOn)
         (r, p) = listening(); r.capture.hear(2); r.settle(); check("practice_no_speech", p.state == .quiet)
         (r, p) = listening(); r.library.script(text: hello, status: "limit"); r.capture.hear(3); r.settle(); check("practice_limit", p.state == .success(helloIn))
@@ -457,6 +509,33 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         let r = Rig(); r.listen(); r.say(hello); r.keyboard.done(); r.wait(1); r.keyboard.keyPressed(); r.host.language = .english; r.keyboard.modeChanged()
         check("hint_after_a_dictation", r.keyboard.bar == .hint(VoiceKeyboard.Text.hintBelow)); r.keyboard.dismissHint(); r.restartKeyboard(); check("hint_once", r.keyboard.bar == .none)
         let n = Rig(); n.host.language = .english; n.keyboard.modeChanged(); check("no_hint_without_dictation", n.keyboard.bar == .none)
+        func english(_ prepare: (Rig) -> Void = { _ in }) -> Rig {
+            let r = Rig(); r.listen(); r.say(hello); r.keyboard.done(); r.wait(1); r.keyboard.keyPressed(); prepare(r); r.host.language = .english; r.keyboard.modeChanged(); return r
+        }
+        var h = english(); h.keyboard.keyPressed(); check("key_hides_hint", h.keyboard.bar == .none)
+        h = english(); h.keyboard.disappeared(); check("hiding_hides_hint", h.keyboard.bar == .none); h.keyboard.appeared(); h.settle(); check("hint_not_again", h.keyboard.bar == .none)
+        h = english { $0.keyboard.systemMicrophoneBelow = false }; check("hint_other_phones", h.keyboard.bar == .hint("For English dictation, use the microphone on Apple's keyboard"))
+        h = english { $0.host.fits = false }; check("no_hint_without_the_key", h.keyboard.bar == .none); h.host.fits = true; h.keyboard.fieldChanged(); check("hint_later", h.keyboard.bar == .hint(VoiceKeyboard.Text.hintBelow))
+
+        // A build or a phone without voice typing
+        let without = Rig(installed: false); without.startSession(); without.keyboard.tapped(); without.wait(1)
+        check("not_installed", !without.keyboard.isAvailable && !without.keyboard.offersKey && !without.isListening && without.keyboard.panel == .none)
+        let files = FileManager.default, app = files.temporaryDirectory.appendingPathComponent("Fake.app"), inside = app.appendingPathComponent("PlugIns/Fake.appex"), file = app.appendingPathComponent(VoiceShared.modelName)
+        try? files.createDirectory(at: inside, withIntermediateDirectories: true)
+        let bundles = [app, inside].compactMap { Bundle(url: $0) }
+        check("model_missing", bundles.count == 2 && !bundles.contains { VoiceShared.modelPresent($0) })
+        files.createFile(atPath: inside.appendingPathComponent(VoiceShared.modelName).path, contents: Data()); check("model_in_the_keyboard_does_not_count", !VoiceShared.modelPresent(bundles[1]))
+        files.createFile(atPath: file.path, contents: Data()); check("model_present", bundles.allSatisfy { VoiceShared.modelPresent($0) })
+        try? files.removeItem(at: app)
+
+        // The app's own link, model and settings. The microphone was never asked for here, so nothing opens it.
+        AppVoice.shared.loadFailed = true; AppVoice.appStarted(); check("app_start_clears_the_failure", !AppVoice.shared.loadFailed)
+        check("other_addresses", !AppVoice.opened(URL(string: "neptype://other")!) && !AppVoice.opened(URL(string: "other://voice")!))
+        let address = URL(string: "neptype://voice/start?minutes=5&text=abc&start=1#on")!
+        check("rest_of_the_address_starts_nothing", AppVoice.opened(address) && AppVoice.session.state == .off)
+        AppVoice.shared.stampHandOff()
+        check("rest_of_the_address_is_ignored", AppVoice.opened(address) && AppVoice.session.fromKeyboard && AppVoice.session.state == .needsPermission && AppVoice.session.minutes == 60)
+        AppVoice.shared.isOn = false; AppVoice.session.switchChanged(); AppVoice.shared.isOn = true
         // The real message port, inside one program
         let server = VoiceServer(name: "voicehost.port") { VoiceLink.Reply(accepted: $0.op == .start, id: $0.id) }, port = VoiceAppPort(name: "voicehost.port")
         var answers: [VoiceLink.Reply?] = []

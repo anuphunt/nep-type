@@ -866,6 +866,8 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             self.checks["setup_available_in_settings"] = all.contains { $0.accessibilityIdentifier == "help-keyboard-setup" }
             try? UIGraphicsImageRenderer(size: help.view.bounds.size).image { _ in help.view.drawHierarchy(in: help.view.bounds, afterScreenUpdates: true) }.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-settings.png"))
             let feedbackRows = ["rate-neptype", "report-problem"].compactMap { id in all.first { $0.accessibilityIdentifier == id } as? UIButton }
+            // This app has the stub library and no model.
+            self.checks["no_voice_card_without_support"] = !AppVoice.isSupported && !all.contains { $0.accessibilityIdentifier == "voice-card" || $0.accessibilityIdentifier == "voice-licences" }
             self.checks["feedback_rows_in_settings"] = feedbackRows.map(\.accessibilityLabel) == ["Rate NepType", "Report a typing problem"]
                 && feedbackRows.allSatisfy { $0.bounds.height >= 44 && $0.bounds.width > 200 }
             self.checks["keyboard_status_in_settings"] = all.contains { $0.accessibilityIdentifier == "keyboard-status-card" }

@@ -1,4 +1,12 @@
-import Foundation
+import UIKit
+
+extension UIDevice {
+    /// iPhones with one have screens that are less tall.
+    @MainActor var hasHomeButton: Bool {
+        let size = UIScreen.main.bounds.size
+        return userInterfaceIdiom == .phone && max(size.width, size.height) / min(size.width, size.height) < 1.9
+    }
+}
 
 /// What the keyboard and the app say to each other about voice typing. Dictated text crosses only
 /// here, in memory: it is never written to a file, to defaults or to a log.

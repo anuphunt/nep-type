@@ -34,6 +34,8 @@ import UIKit
         static let accessSteps = "Open the Settings app → Apps → NepType → Keyboards → Allow Full Access."
         static let opening = "Opening NepType to turn on the microphone…"
         static let swipeBack = "Swipe back here when NepType is listening."
+        /// Where nothing can be swiped: an iPhone with a home button.
+        static let comeBack = "Come back here when NepType is listening."
         static let openFailed = "Open the NepType app and tap Start voice typing"
         static let nothingHeard = "Didn’t hear anything"
         static let stopped = "Voice typing stopped. Tap the microphone to start again"
@@ -60,11 +62,14 @@ import UIKit
         var known: Context?, inserted: [Inserted] = []
         /// The host has reported text here, so no text at all means another field.
         var reports = false
+        /// What the person changed in the inserted text while this one ran.
+        var changed: (outcome: VoiceLink.Outcome, share: VoiceLink.EditedShare)?
         var busy = true, taken = 0, silentSince: Double?, writingSince: Double?, missingSince: Double?
         init(id: String, document: UUID, traits: String) { self.id = id; self.document = document; self.traits = traits }
     }
     /// What the last dictation inserted, for Undo and for the report.
-    private struct Written { var id: String, document: UUID?, phrases: [Inserted], all: [Inserted], deletes = 0, restored = false, counted: Bool }
+    private struct Written { var id: String, document: UUID?, phrases: [Inserted], all: [Inserted], deletes = 0, restored = false, counted: Bool
+        var changed: (outcome: VoiceLink.Outcome, share: VoiceLink.EditedShare)? }
 
     weak var host: VoiceKeyboardHost?
     private let app: VoiceApp, shared: VoiceShared, defaults: UserDefaults, schedule: VoiceSchedule, clock: @MainActor () -> Double, date: () -> Date
@@ -144,6 +149,7 @@ import UIKit
         guard let host else { return }
         if dictation != nil {
             checkField()
+            seeChange()
         } else if case .undo = bar {
             bar = .none
         }
@@ -440,6 +446,19 @@ import UIKit
         if case .message(let text) = next { say(text) } else { panel = next }
         guard !dictation.inserted.isEmpty else { return }
         wrote(dictation.id, dictation.document, dictation.inserted)
+        written?.changed = dictation.changed
+    }
+
+    /// Only for the report: another box can end in the same letters, so nothing is inserted because of it.
+    private func seeChange() {
+        // Right after an insertion the host's text is a guess.
+        guard let dictation, !dictation.busy, !dictation.inserted.isEmpty else { return }
+        let all = dictation.inserted.map(\.text).joined(), result = Self.judge(all, left: all, deletes: 1, before: host?.voiceEditor.contextBefore)
+        switch result.0 {
+        case .edited: dictation.changed = result
+        case .kept: dictation.changed = nil
+        default: break
+        }
     }
 
     // MARK: Inserting
@@ -461,11 +480,14 @@ import UIKit
         if context.before != nil || context.after != nil { dictation.reports = true }
     }
 
+    /// To compare only: web editors turn a no-break space, as before "।", into an ordinary one, or the other way.
+    private static func letters(_ text: String) -> [Unicode.Scalar] { text.unicodeScalars.map { $0 == "\u{A0}" ? " " : $0 } }
+
     /// Hosts report more or less of the same text, so only the shorter part is compared.
     static func agree(_ a: String?, _ b: String?, end: Bool) -> Bool {
         let a = a ?? "", b = b ?? ""
         if a.isEmpty || b.isEmpty { return a.isEmpty && b.isEmpty }
-        let x = Array(a.unicodeScalars), y = Array(b.unicodeScalars), count = min(x.count, y.count)
+        let x = letters(a), y = letters(b), count = min(x.count, y.count)
         return end ? x.suffix(count).elementsEqual(y.suffix(count)) : x.prefix(count).elementsEqual(y.prefix(count))
     }
 
@@ -653,7 +675,7 @@ import UIKit
         guard let host, let document = written?.document, host.voiceEditor.documentIdentifier == document, !host.voiceEditor.hasSelection,
               Self.endsIn(text, host.voiceEditor.contextBefore) else { done(false); return }
         erasing = true
-        let scalars = Array(text.unicodeScalars)
+        let scalars = Self.letters(text)
         func finish(_ gone: Bool) { erasing = false; host.voiceDidEdit(); done(gone) }
         func remove(_ left: Int, rounds: Int) {
             if left == 0 { finish(true); return }
@@ -663,7 +685,7 @@ import UIKit
             let count = min(letters, 40)
             host.voiceEdit { for _ in 0..<count { host.voiceEditor.deleteBackward() } }
             settle(nil, reads: 0) { before in
-                let shown = Array((before ?? "").unicodeScalars)
+                let shown = Self.letters(before ?? "")
                 // One delete takes at least a scalar and at most a letter.
                 let least = String(String.UnicodeScalarView(scalars.prefix(left))).dropLast(count).unicodeScalars.count
                 for rest in stride(from: left - count, through: least, by: -1) where rest > 0 {
@@ -696,8 +718,9 @@ import UIKit
         self.written = nil
         if case .undo = bar { bar = .none }
         guard written.counted else { return }
-        let (outcome, share) = Self.judge(written.all.map(\.text).joined(), left: written.phrases.map(\.text).joined(), deletes: written.deletes,
+        var (outcome, share) = Self.judge(written.all.map(\.text).joined(), left: written.phrases.map(\.text).joined(), deletes: written.deletes,
                                           before: seen ? host?.voiceEditor.contextBefore : nil)
+        if outcome == .unknown, visible, let changed = written.changed { (outcome, share) = changed }
         app.send(.init(op: .report, id: written.id, report: .init(outcome: outcome, share: share, restored: written.restored))) { _ in }
     }
 

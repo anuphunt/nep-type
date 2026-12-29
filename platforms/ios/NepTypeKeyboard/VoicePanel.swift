@@ -18,11 +18,11 @@ final class VoicePanel: UIView {
     private lazy var cancel = key("xmark", "Cancel", #selector(cancelled))
     private lazy var microphone = key("mic.fill", VoiceKeyboard.Text.key, #selector(finished))
     private lazy var done = key("checkmark", "Done", #selector(finished))
-    private let globe: UIButton
+    private let globe: UIButton, homeButton: Bool
     private var shown: VoiceKeyboard.Panel?
 
-    init(globe: UIButton) {
-        self.globe = globe
+    init(globe: UIButton, homeButton: Bool) {
+        self.globe = globe; self.homeButton = homeButton
         super.init(frame: .zero)
         accessibilityIdentifier = "voice-panel"
         // Not fully clear: iOS sends a keyboard no touches where nothing is drawn.
@@ -72,7 +72,7 @@ final class VoicePanel: UIView {
             let notNow = button("Not now", filled: false) { $0.onDismiss() }
             if steps { write(VoiceKeyboard.Text.accessSteps, [notNow]) } else { write(VoiceKeyboard.Text.needsAccess, [notNow, button("Open Settings", filled: true) { $0.onOpenSettings() }]) }
         case .opening: write(VoiceKeyboard.Text.opening, [cancelButton])
-        case .swipeBack: write(VoiceKeyboard.Text.swipeBack, [cancelButton])
+        case .swipeBack: write(homeButton ? VoiceKeyboard.Text.comeBack : VoiceKeyboard.Text.swipeBack, [cancelButton])
         case .openFailed: write(VoiceKeyboard.Text.openFailed, [cancelButton])
         case .message(let message): write(message, [])
         }

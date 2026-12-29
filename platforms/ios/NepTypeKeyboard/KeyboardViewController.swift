@@ -1638,12 +1638,7 @@ final class KeyboardViewController: UIInputViewController {
     /// The typing practice field of the app's setup guide, which has a page of its own for voice.
     static let typingPracticeContentType = UITextContentType(rawValue: "app.neptype.typing-practice")
 
-    /// iPhones with one have screens that are less tall.
-    private var hasHomeButton: Bool {
-        if let testHomeButton { return testHomeButton }
-        let size = UIScreen.main.bounds.size
-        return UIDevice.current.userInterfaceIdiom == .phone && max(size.width, size.height) / min(size.width, size.height) < 1.9
-    }
+    private var hasHomeButton: Bool { testHomeButton ?? UIDevice.current.hasHomeButton }
 
     @objc private func voiceKeyTapped(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.voiceKeyTapped(sender) }) { return }
@@ -1669,7 +1664,7 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         if voicePanel == nil {
-            let view = VoicePanel(globe: buildGlobe())
+            let view = VoicePanel(globe: buildGlobe(), homeButton: hasHomeButton)
             // First: closing a page below updates the keyboard, which comes back here.
             voicePanel = view
             swipeRequest += 1
