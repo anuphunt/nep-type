@@ -627,13 +627,18 @@ When the session ends during a dictation for any reason other than the app being
 
 #### Scenario: Another field in the same document
 
-- **WHEN** the person taps a second input on the same web page during a dictation, the host reports the same document for both, no text is selected, and the text around the cursor is not the same in both
+- **WHEN** the person taps a second input on the same web page during a dictation, at least half a second before a phrase is ready, the host reports the same document for both, no text is selected, and the text around the cursor is not the same in both
 - **THEN** listening stops before the next phrase is inserted, no phrase is inserted into the second input, and the phrase being spoken is held
 
 #### Scenario: The host tells the keyboard nothing
 
 - **WHEN** in Safari the first phrase was inserted into one box and the person taps an empty box of the same page, and iOS goes on reporting the first box
 - **THEN** the keyboard makes iOS read the field again before it takes the next phrase, sees another text, stops listening and inserts nothing into the second box
+
+#### Scenario: A busy web page answers late
+
+- **WHEN** a phrase was inserted in a web page, the person changed nothing, and iOS reports the text from before the insertion for less than 1.5 seconds more
+- **THEN** listening goes on and the next phrase is inserted after it
 
 #### Scenario: Two empty boxes
 

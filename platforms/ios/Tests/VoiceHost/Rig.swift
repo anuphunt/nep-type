@@ -15,6 +15,9 @@ import UIKit
     var shown = Int.max
     /// A web editor that writes other spaces than it was given.
     var rewrites: (String) -> String = { $0 }
+    /// A busy web page: after an insertion the old text is reported for this many cursor moves more.
+    var slow = 0
+    var old: (text: String, until: Int)?
     var inserts: [String] = [], moves = 0, onRead: (() -> Void)?
 
     init(_ text: String = "") { set(text) }
@@ -23,7 +26,10 @@ import UIKit
     private func part(_ box: Box, _ range: Range<Int>) -> String { String(Array(box.text)[range]) }
 
     var documentIdentifier: UUID? { document }
-    var contextBefore: String? { isSilent ? nil : String(part(boxes[seen], 0..<boxes[seen].selection.lowerBound).suffix(shown)) }
+    var contextBefore: String? {
+        if let old, moves <= old.until { return old.text }
+        return isSilent ? nil : String(part(boxes[seen], 0..<boxes[seen].selection.lowerBound).suffix(shown))
+    }
     var contextAfter: String? { isSilent ? nil : part(boxes[seen], boxes[seen].selection.upperBound..<boxes[seen].text.count) }
     var hasSelection: Bool { !boxes[seen].selection.isEmpty }
     var selectedText: String? { hasSelection ? part(boxes[seen], boxes[seen].selection) : nil }
@@ -31,6 +37,7 @@ import UIKit
     func setMarkedText(_ text: String, selectedRange: NSRange) {}
     func unmarkText() {}
     func insertText(_ text: String) {
+        if slow > 0 { old = (contextBefore ?? "", moves + slow) }
         inserts.append(text)
         replace(boxes[focus].selection, rewrites(text))
     }

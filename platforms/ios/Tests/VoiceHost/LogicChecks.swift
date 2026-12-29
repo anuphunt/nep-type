@@ -202,12 +202,12 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         var r = Rig("one"); r.editor.boxes.append(.init(text: "two", selection: 3..<3)); r.editor.isLate = true; r.listen()
         r.say(hello)
         let first = r.editor.text
-        r.editor.focus = 1; r.speak(home); r.wait(2)
+        r.editor.focus = 1; r.speak(home); r.wait(4)
         check("other_box_gets_nothing", r.editor.boxes[1].text == "two" && r.editor.boxes[0].text == first && !r.isListening)
         check("other_box_is_offered_the_text", r.keyboard.bar == .held)
         r.keyboard.insertHeld(); r.settle()
         check("offered_text_goes_in_on_tap", r.editor.boxes[1].text.hasSuffix(homeIn) && r.editor.inserts.count == 2)
-        r = Rig("one"); r.editor.boxes.append(.init(text: "two", selection: 3..<3)); r.editor.isLate = true; r.listen(); r.speak(home); r.editor.focus = 1; r.wait(2)
+        r = Rig("one"); r.editor.boxes.append(.init(text: "two", selection: 3..<3)); r.editor.isLate = true; r.listen(); r.speak(home); r.editor.focus = 1; r.wait(4)
         check("other_box_after_the_phrase", r.editor.boxes[1].text == "two")
 
         r = Rig("abc"); r.listen(); r.capture.hear(1); r.library.script(text: hello); r.editor.document = UUID(); r.keyboard.fieldChanged(); r.wait(2)
@@ -333,6 +333,13 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
             r.keyboard.done(); r.wait(1); r.keyboard.undo(); r.wait(3); check("undo_spaces_turned_\(name)", r.editor.text.contains("जान्छु") && !r.editor.text.contains("तिमी"))
             r.keyboard.undo(); r.wait(3); check("undo_all_spaces_turned_\(name)", r.editor.text == "abc" + to && r.keyboard.bar == .none)
         }
+        // A busy web page answers late.
+        r = Rig("abc "); r.editor.slow = 2; r.listen(); r.say(hello); r.wait(2); r.say(home); r.wait(2)
+        check("late_answer_after_a_phrase", r.isListening && r.editor.inserts.count == 2)
+        r.editor.old = ("abc ", r.editor.moves + 2); r.say(hello); r.wait(2)
+        check("late_answer_before_a_phrase", r.isListening && r.editor.inserts.count == 3)
+        r = Rig("abc "); r.editor.slow = 99; r.listen(); r.say(hello); r.wait(3); r.say(home); r.wait(3)
+        check("no_answer_stops", !r.isListening && r.editor.inserts.count == 1)
         // The words as heard
         r = Rig(); r.listen(); let spoken = "म अफिस जान्छु"; r.say(spoken); r.keyboard.done(); r.wait(1)
         if case .undo(let words?) = r.keyboard.bar {
@@ -422,7 +429,7 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         // Part of the first phrase is deleted in the app while the second is spoken.
         for spoken in [true, false] {
             r = Rig(); r.listen(); r.say(home); r.capture.hear(1); r.editor.set("म घर "); r.keyboard.fieldChanged()
-            if spoken { r.library.script(text: hello); r.capture.hear(2); r.wait(2); r.keyboard.dismissHeld() } else { r.keyboard.done() }
+            if spoken { r.library.script(text: hello); r.capture.hear(2); r.wait(4); r.keyboard.dismissHeld() } else { r.keyboard.done() }
             r.wait(75)
             let event = r.surroundings.events.first ?? [:]
             check("changed_while_dictating_\(spoken)", r.surroundings.events.count == 1 && event["outcome"] == "edited" && event["edited_share"] == "31-60%" && r.editor.text == "म घर ")

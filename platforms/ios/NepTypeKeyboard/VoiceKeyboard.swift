@@ -477,6 +477,19 @@ import UIKit
         host.voiceEdit { host.voiceEditor.adjustTextPosition(byCharacterOffset: 1_000_000) }
         _ = schedule.after(Self.rereadTime) { [weak self] in if let self { then(self.read()) } }
     }
+    /// A busy web page answers late, with its text from before the insertion. A field that was left
+    /// goes on not agreeing.
+    private func reread(_ dictation: Dictation, until end: Double, _ agrees: @escaping @MainActor (Context) -> Bool, _ then: @escaping @MainActor (Context?) -> Void) {
+        reread { [weak self] context in
+            guard let self, self.dictation === dictation else { return }
+            if agrees(context) { then(context); return }
+            guard self.clock() < end else { then(nil); return }
+            _ = self.schedule.after(Self.poll) { [weak self] in
+                guard let self, self.dictation === dictation else { return }
+                self.reread(dictation, until: end, agrees, then)
+            }
+        }
+    }
     private func read() -> Context { Context(before: host?.voiceEditor.contextBefore, after: host?.voiceEditor.contextAfter) }
 
     private func learn(_ context: Context, _ dictation: Dictation) {
@@ -506,14 +519,14 @@ import UIKit
         }
         dictation.missingSince = nil
         dictation.busy = true
-        reread { [weak self] context in
-            guard let self, self.dictation === dictation else { return }
+        reread(dictation, until: clock() + Self.fieldWait) { context in
+            guard let known = dictation.known else { return false }
+            return Self.agree(known.before, context.before, end: true) && Self.agree(known.after, context.after, end: false)
+        } _: { [weak self] context in
+            guard let self else { return }
             self.checkField()
             guard self.dictation === dictation else { return }
-            guard let known = dictation.known, Self.agree(known.before, context.before, end: true), Self.agree(known.after, context.after, end: false) else {
-                self.leaveField(dictation)
-                return
-            }
+            guard context != nil else { self.leaveField(dictation); return }
             self.app.send(.init(op: .take, id: dictation.id, number: dictation.taken)) { reply in
                 guard self.dictation === dictation else { return }
                 guard let phrase = reply?.phrase else { dictation.busy = false; return }
@@ -537,10 +550,12 @@ import UIKit
         dictation.taken = phrase.number
         app.send(.init(op: .ack, id: dictation.id, number: phrase.number, inserted: !text.isEmpty)) { _ in }
         if read().before != nil { dictation.reports = true }
-        reread { [weak self] context in
-            guard let self, self.dictation === dictation else { return }
+        reread(dictation, until: clock() + Self.fieldWait) { context in
             let silent = (context.before ?? "").isEmpty && !dictation.reports
-            guard text.isEmpty || silent || Self.agree(text, context.before, end: true) else { self.leaveField(dictation); return }
+            return text.isEmpty || silent || Self.agree(text, context.before, end: true)
+        } _: { [weak self] context in
+            guard let self else { return }
+            guard let context else { self.leaveField(dictation); return }
             self.learn(context, dictation)
             dictation.busy = false
         }
