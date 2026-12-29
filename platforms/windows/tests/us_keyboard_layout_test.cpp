@@ -102,6 +102,10 @@ int main() {
     check(us_keyboard_character(0x09, 0x0f, false, false, false), 0, "tab");
     check(us_keyboard_character(0x1b, 0x01, false, false, false), 0, "escape");
     check(us_keyboard_character(0x25, 0, false, false, false), 0, "left");
+    check(us_keyboard_character(0xaf, 0x30, false, false, false), 0, "volume_up");
+    check(us_keyboard_character(0xad, 0x20, false, false, false), 0, "mute");
+    check(us_keyboard_character(0xe7, 0x1e, false, false, false), 0, "packet");
+    check(us_keyboard_character(0x6f, 0x35, true, false, false), u'/', "shift_divide");
 
     // Only Devanagari output switches to the US fallback; Latin and other
     // scripts keep the active layout's own mapping.

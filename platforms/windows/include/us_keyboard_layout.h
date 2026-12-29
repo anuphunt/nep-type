@@ -18,6 +18,12 @@ inline bool devanagari_character(char16_t character) {
 }
 
 inline std::uint32_t us_keyboard_virtual_key(std::uint32_t virtual_key, std::uint32_t scan_code) {
+    // Media keys, the numpad and injected text (VK_PACKET) can share a scan
+    // code with a letter, so only keys that type text use the scan code.
+    const bool typing_key = (virtual_key >= 'A' && virtual_key <= 'Z') ||
+        (virtual_key >= '0' && virtual_key <= '9') || virtual_key == 0x20 ||
+        (virtual_key >= 0xba && virtual_key <= 0xc0) || (virtual_key >= 0xdb && virtual_key <= 0xdf);
+    if (!typing_key) return virtual_key;
     switch (scan_code) {
     // Top number row.
     case 0x02: return '1'; case 0x03: return '2'; case 0x04: return '3';
