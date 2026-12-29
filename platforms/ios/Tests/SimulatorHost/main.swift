@@ -2125,14 +2125,41 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
                 check("delete_boundary_\(boundaryName)_text", text.text == "the")
                 check("delete_boundary_\(boundaryName)_marked", currentMarked() == "the")
                 check("delete_boundary_\(boundaryName)_keeps_offer", find("Restore teh") != nil && slots() == ["teh"])
+                let deleteHost = host(); let deleteDeletes = deleteHost.deletes, deleteInserts = deleteHost.inserts.count
                 press("Delete")
                 check("delete_second_\(boundaryName)_edits_word", text.text == "th")
                 check("delete_second_\(boundaryName)_clears_offer", find("Restore teh") == nil && currentMarked() == "")
+                check("delete_second_\(boundaryName)_single_span_edit", deleteHost.deletes == deleteDeletes && deleteHost.inserts.count == deleteInserts + 1 && deleteHost.inserts.last == "th")
             }
+            reset(); write("i"); press("Space")
+            check("single_character_restore_ready", text.text == "I " && find("Restore i") != nil && currentMarked() == "I ")
+            press("Delete")
+            check("delete_boundary_single_character", text.text == "I" && currentMarked() == "I" && find("Restore i") != nil)
+            let singleHost = host(); let singleDeletes = singleHost.deletes, singleUnmarks = singleHost.unmarks
+            press("Delete")
+            check("delete_second_single_character", text.text == "" && currentMarked() == "" && find("Restore i") == nil && singleHost.deletes == singleDeletes + 1 && singleHost.unmarks == singleUnmarks)
             reset(); write("teh"); press("Space")
-            let editHost = host(); let editDeletes = editHost.deletes
+            let editHost = host(); let editDeletes = editHost.deletes, editUnmarks = editHost.unmarks
             write("x")
-            check("edit_after_correction_clears_restore", text.text == "the x" && currentMarked() == "x" && find("Restore teh") == nil && editHost.deletes == editDeletes)
+            check("edit_after_correction_clears_restore", text.text == "the x" && currentMarked() == "x" && find("Restore teh") == nil && editHost.deletes == editDeletes && editHost.unmarks == editUnmarks && editHost.inserts.last == "the ")
+            reset(); write("teh"); press("Space")
+            let literalHost = host(); let literalInserts = literalHost.inserts.count, literalUnmarks = literalHost.unmarks
+            keyboard.testLiteralField = true
+            press("Space")
+            keyboard.testLiteralField = false
+            check("literal_field_restore_release_does_not_insert_span", text.text == "the  " && literalHost.unmarks == literalUnmarks + 1 && Array(literalHost.inserts.dropFirst(literalInserts)) == [" "])
+            reset(); write("teh"); press("Space")
+            let autoffHost = host(); let autoffInserts = autoffHost.inserts.count, autoffUnmarks = autoffHost.unmarks
+            keyboard.testAutocorrection = .no
+            press("Space")
+            keyboard.testAutocorrection = .default
+            check("autocorrection_off_restore_release_does_not_insert_span", text.text == "the  " && autoffHost.unmarks == autoffUnmarks + 1 && Array(autoffHost.inserts.dropFirst(autoffInserts)) == [" "])
+            reset(); write("teh"); press("Space"); write("caravan")
+            check("english_next_word_after_correction", text.text == "the caravan" && currentMarked() == "caravan" && find("Restore teh") == nil)
+            setTypingMode("Nepali + EN"); setAutoCorrect(true)
+            reset(); write("teh"); press("Space"); let nepaliNextHost = host(); write("caravan")
+            check("nepali_en_next_word_after_correction", text.text == "the caravan" && find("Restore teh") == nil && nepaliNextHost.inserts.last == "the ")
+            setTypingMode("English"); setAutoCorrect(true)
 
             // Host loss/change/selection/caret/document safety without deletion or replacement.
             for (modeName, modeKey) in [("English", "english"), ("Nepali + EN", "nepali_en")] {
@@ -3007,9 +3034,12 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             // Restore chip + swipe: corrected word stays, restore dismissed, swipe bar wins.
             clear(); write("teh"); press("Space")
             check("swipe_restore_ready", text.text == "the " && find("Restore teh") != nil)
+            let swipeRestoreHost = keyboard.testEditor as! ViewEditor
+            let swipeRestoreUnmarks = swipeRestoreHost.unmarks, swipeRestoreInserts = swipeRestoreHost.inserts.count
             swipeWord("world"); waitUntil { text.text == "the world " }
             textIs("swipe_restore_dismissed_keeps_corrected", "the world ")
             check("swipe_restore_removed", find("Restore teh") == nil && swipeSelected() == "world")
+            check("swipe_restore_single_span_commit", swipeRestoreHost.unmarks == swipeRestoreUnmarks && Array(swipeRestoreHost.inserts.dropFirst(swipeRestoreInserts)) == ["the ", "world "])
             for (name, setup) in [("cancel", 0), ("empty", 1)] {
                 clear(); write("teh"); press("Space")
                 if setup == 0 {
