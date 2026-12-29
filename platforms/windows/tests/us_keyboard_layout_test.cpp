@@ -13,6 +13,14 @@ static void check(char16_t actual, char16_t expected, const char* name) {
         ++failures;
     }
 }
+static void check(bool actual, bool expected, const char* name) {
+    ++checks;
+    if (actual != expected) {
+        std::printf("FAIL %s: got %s, expected %s\n", name, actual ? "true" : "false",
+                    expected ? "true" : "false");
+        ++failures;
+    }
+}
 
 int main() {
     // The keys from the reported word (asdfg ;kljh) stay Roman under the
@@ -94,6 +102,16 @@ int main() {
     check(us_keyboard_character(0x09, 0x0f, false, false, false), 0, "tab");
     check(us_keyboard_character(0x1b, 0x01, false, false, false), 0, "escape");
     check(us_keyboard_character(0x25, 0, false, false, false), 0, "left");
+
+    // Only Devanagari output switches to the US fallback; Latin and other
+    // scripts keep the active layout's own mapping.
+    check(devanagari_character(u'ब'), true, "devanagari_ba");
+    check(devanagari_character(u'अ'), true, "devanagari_a");
+    check(devanagari_character(u'\u097f'), true, "devanagari_last");
+    check(devanagari_character(u'\u08ff'), false, "before_devanagari");
+    check(devanagari_character(u'\u0980'), false, "after_devanagari");
+    check(devanagari_character(u'a'), false, "latin");
+    check(devanagari_character(u'ф'), false, "cyrillic");
 
     if (failures) return EXIT_FAILURE;
     std::printf("US keyboard layout: %d checks passed\n", checks);

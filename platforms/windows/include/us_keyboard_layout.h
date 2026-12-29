@@ -3,16 +3,20 @@
 
 namespace neptype {
 // A fixed US QWERTY layout for Roman Nepali typing when the active Windows
-// keyboard layout is non-Latin (for example the built-in Nepali layout
+// keyboard layout produces Devanagari (for example the built-in Nepali layout
 // 00000461, which turns the same virtual keys into Devanagari letters and
 // signs). NepType reads physical US keys instead, so its Roman input does not
-// depend on which Nepali layout Windows has loaded. Latin layouts keep their
-// own key map in live_service.cpp.
+// depend on which Nepali layout Windows has loaded. All other layouts keep
+// their own key map in live_service.cpp.
 //
 // `scan_code` is the PC scan code from the key message (bits 16-23 of lParam).
 // It maps a physical key back to its US virtual key when another layout has
 // assigned a different virtual key. Virtual keys without a known scan code
 // (for example synthetic keys) are translated directly.
+inline bool devanagari_character(char16_t character) {
+    return character >= 0x0900 && character <= 0x097f;
+}
+
 inline std::uint32_t us_keyboard_virtual_key(std::uint32_t virtual_key, std::uint32_t scan_code) {
     switch (scan_code) {
     // Top number row.
