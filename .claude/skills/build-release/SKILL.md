@@ -221,21 +221,29 @@ python3 scripts/check-android-voice.py
 
 Guide: [platforms/ios/README.md](../../../platforms/ios/README.md). The repository has no
 signed build: no team in the project and no archive script. Build what CI builds, with
-`DEVELOPER_DIR` set if the preflight says so:
+`DEVELOPER_DIR` set if the preflight says so. The first line fetches the speech model and its
+runtime, without which the build stops:
 
 ```sh
+python3 scripts/fetch-voice-runtime.py --target aarch64-apple-ios
 xcodebuild -project platforms/ios/NepTypeMobile.xcodeproj -scheme NepTypeMobile -configuration Release \
   -destination generic/platform=iOS -derivedDataPath build/releases/ios-derived CODE_SIGNING_ALLOWED=NO build
 sh platforms/ios/Tests/run-core.sh "$PWD"
 ```
 
 The unsigned app is in `build/releases/ios-derived/Build/Products/Release-iphoneos/`. It proves
-that the commit builds; it cannot go on a phone or to Apple. Voice typing must not be in it:
+that the commit builds; it cannot go on a phone or to Apple. A signed build also needs an Apple
+identifier for the Live Activity extension.
+
+The release has voice typing (Beta) by default. Check that it is in the app and not in the
+keyboard:
 
 ```sh
-app=build/releases/ios-derived/Build/Products/Release-iphoneos/NepTypeMobile.app
-test -d "$app" && ! grep -rlaE 'neptype_voice_|NSMicrophoneUsageDescription' "$app"
+python3 scripts/check-ios-voice.py app build/releases/ios-derived/Build/Products/Release-iphoneos/NepTypeMobile.app
 ```
+
+To leave voice typing out, add `NEPTYPE_VOICE=0` to the end of the `xcodebuild` command and
+`--without` to the check.
 
 ### Linux
 
@@ -317,7 +325,35 @@ env -u NEPTYPE_VOICE_CLIPS python3 evaluation/voice/check.py --runner "$out/runn
 It must end with `PASSED` and say `no text from any fixture`. "NOT RUN" for the mixed sets and
 "Release mark: NOT MET" are expected here: those recordings are scored on the Mac.
 
-**iPhone and Linux:** the rule keeps it out of public builds until, on that platform and with
+**iPhone:** 70% is a goal. Before a public release with voice typing:
+- the voice check above passes on the Mac from this commit;
+- the silence and noise clips give no text through the arm64 iOS library of this commit. The
+  simulator test below does this. The private recordings stay on the Mac and never go on a phone;
+- the test on a real iPhone was done and the maintainer approved what it measured (tasks 1.3 to
+  1.5 and 9.3 of the `voice-typing-ios` change);
+- the maintainer tested that build and gave the go-ahead;
+- voice typing is called Beta in the app, the App Store text and the notes;
+- the privacy policy names voice typing on iPhone (`iosVoicePublished`, together with
+  `androidVoicePublished` or after it, never before), and the speech runtime's redistribution
+  terms are settled;
+- before submitting, the maintainer decided on the risk with Apple's guideline 4.4.1, because the
+  keyboard opens the app.
+
+If any of these is not met, or you cannot tell, build with `NEPTYPE_VOICE=0` as under "iPhone" and
+name the missing condition in the summary. Nothing automatic stops a build with voice typing
+before the privacy policy covers it. A TestFlight build for invited testers is not a public
+release; its test notes say what was not measured.
+
+For the second condition, start an iPhone simulator on a Mac with Apple silicon and run:
+
+```sh
+python3 scripts/fetch-voice-runtime.py --target aarch64-apple-ios-sim
+sh platforms/ios/Tests/VoiceHost/run.sh <simulator id>
+```
+
+It must say `0 failed` and end with `Voice typing passed`.
+
+**Linux:** the rule keeps it out of public builds until, on that platform and with
 that release's own code, at least 70% of English words are
 right in the read set and in the held-out set, each on its own. Leave it out by default. If
 the maintainer asks to put it in, run the voice check on that platform first and go on only if
@@ -354,7 +390,9 @@ speed was measured on Apple silicon only and that voice typing is off on Intel M
 Windows with voice typing they say that no person has tried it on a real Windows PC, until such
 a check is recorded in `docs/WINDOWS_KEYBOARD_ACCEPTANCE.md`, and that speed and memory were not
 measured on real hardware. For Android they say that speed and
-memory were not measured on a real phone, until one was.
+memory were not measured on a real phone, until one was. For iPhone with voice typing they name
+the iPhone model that speed and memory were measured on, and say that slower iPhones were not
+measured.
 
 ## 6. Stop
 
