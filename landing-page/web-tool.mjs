@@ -265,7 +265,8 @@ if (pad) {
   });
   share?.addEventListener('click',async()=>{
     if (!canShare || !output.value) return;
-    try { await navigator.share({text:output.value}); } catch {} // Closing the share sheet rejects; nothing to do.
+    try { await navigator.share({text:output.value}); } catch { return; } // Closing the share sheet rejects; nothing to do or count.
+    track('neptype_tool_output_shared');
   });
   const reportButton = pad.querySelector('#web-report'), reportForm = pad.querySelector('#web-report-form');
   function closeReport() {
