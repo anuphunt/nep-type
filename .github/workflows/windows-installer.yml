@@ -153,8 +153,8 @@ jobs:
           NEPTYPE_VOICE: ${{ inputs.voice }}
         run: |
           ./platforms/windows/installer/package.ps1
-          ./platforms/windows/installer/package.ps1 -Version '0.1.8-preview.0' -OutputDirectory "$pwd/build/windows-installer/upgrade-fixture" -TestFixture
-          ./platforms/windows/installer/package.ps1 -Version '0.1.8-preview.2' -OutputDirectory "$pwd/build/windows-installer/rollback-fixture" -TestFixture -TestRollback
+          ./platforms/windows/installer/package.ps1 -Version '0.1.9-preview.0' -OutputDirectory "$pwd/build/windows-installer/upgrade-fixture" -TestFixture
+          ./platforms/windows/installer/package.ps1 -Version '0.1.9-preview.2' -OutputDirectory "$pwd/build/windows-installer/rollback-fixture" -TestFixture -TestRollback
       - name: Verify keyboard registration, rollback, locked upgrade, pad and removal
         shell: pwsh
         env:
