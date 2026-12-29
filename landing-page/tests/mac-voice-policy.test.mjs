@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {legalPages, macVoicePublished, privacySections} from '../legal-pages.mjs';
 
 const headings = {en: 'Voice typing on the Mac (Beta)', ne: 'Mac मा बोलेर लेख्ने सुविधा (बिटा)'};
+// The page as it is now, with the phones' sections if they are published. Below only the Mac is switched.
 const written = locale => legalPages.privacy[locale].sections.filter(([heading]) => heading !== headings[locale]);
 const statements = {
   en: [/on the Mac is a beta feature/, /speech into text on your Mac/, /speech model comes with the app/, /microphone is used only while voice typing is active/, /audio is not stored, and it is not sent anywhere/],
@@ -18,13 +19,13 @@ test('voice typing is in the privacy policy exactly when it is published', () =>
   for (const locale of ['en', 'ne']) {
     const sections = legalPages.privacy[locale].sections;
     assert.equal(sections.length - written(locale).length, macVoicePublished ? 1 : 0, locale);
-    assert.deepEqual(privacySections(locale, written(locale), false), written(locale), locale);
+    assert.deepEqual(privacySections(locale, written(locale), false, false, false), written(locale), locale);
   }
 });
 
 test('the published section makes the five statements and changes nothing else', () => {
   for (const locale of ['en', 'ne']) {
-    const sections = privacySections(locale, written(locale), true), added = sections.filter(([heading]) => heading === headings[locale]);
+    const sections = privacySections(locale, written(locale), true, false, false), added = sections.filter(([heading]) => heading === headings[locale]);
     assert.equal(added.length, 1, locale);
     for (const statement of statements[locale]) assert.match(added[0][1], statement, locale);
     assert.doesNotMatch(added[0][1], /analytic|एनालिटिक्स/i, locale);

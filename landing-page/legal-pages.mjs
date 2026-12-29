@@ -21,7 +21,7 @@ const macVoice = {
 
 // The same for voice typing on Android, from the first public Android release that has it. It also
 // covers the ranges the Android app sends; the keyboards of other phones do not note them yet.
-export const androidVoicePublished = false;
+export const androidVoicePublished = true;
 
 const androidVoice = {
   en: {
@@ -121,7 +121,7 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "Updated December 18, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
+          "Updated December 29, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
         ],
         [
           "Your typing",
@@ -224,7 +224,7 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "अद्यावधिक: १८ डिसेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
+          "अद्यावधिक: २९ डिसेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
         ],
         [
           "तपाईंको लेखाइ",
