@@ -194,7 +194,7 @@ be every reference English word of every clip in the set, repeated ones included
 
 ### Requirement: Release pass mark
 
-On every platform except the Mac, Windows and Android, voice typing SHALL NOT be released to the public until,
+On every platform except the Mac, Windows, Android and the iPhone, voice typing SHALL NOT be released to the public until,
 with the voice library, model and engine of that release and the default flags, at least 70%
 of the reference English words are correct in the read set and at least 70% in the held-out
 set, each on its own and not rounded up; no silence or noise fixture gives text; and the
@@ -227,12 +227,21 @@ on the Mac alone SHALL NOT count as that. The report SHALL still say whether the
 the score of each set, and each set that was not measured. A test on a real phone SHALL NOT be
 a condition.
 
+On the iPhone and iPad, 70% on each set is a goal too. A public iPhone release with voice typing
+SHALL need instead: the maintainer's go-ahead after testing that build; with the voice library,
+model and engine of that release and the default flags, scores no worse than the
+baseline allows and no text from any silence or noise fixture; and the Beta label. The
+volunteers' recordings stay on the maintainer's Mac and SHALL NOT be put on a phone, so the
+scores SHALL be measured there, from the commit that is released. The silence and noise fixtures
+SHALL also run through the arm64 iOS library of that commit, which MAY be on a simulator, and a
+run on the Mac alone SHALL NOT count as that.
+
 Private test builds for invited testers are not a public release.
 
 #### Scenario: One set is below the mark
 
 - **WHEN** the read set scores 82% and the held-out set 69.6%
-- **THEN** the mark is reported as not met, and voice typing stays out of public releases on every platform except the Mac, Windows and Android
+- **THEN** the mark is reported as not met, and voice typing stays out of public releases on every platform except the Mac, Windows, Android and the iPhone
 
 #### Scenario: Recordings are not complete
 
@@ -288,6 +297,21 @@ Private test builds for invited testers are not a public release.
 
 - **WHEN** the voice accuracy check fails against the baseline on the Mac or with the Android library, or a silence or noise fixture gives text
 - **THEN** voice typing is not released to the public on Android
+
+#### Scenario: iPhone release below the goal
+
+- **WHEN** the mark is not met, the voice accuracy check passes on the Mac from the commit that is released, the fixtures give no text through the arm64 iOS library, and the maintainer has tested the iPhone build and given the go-ahead for it
+- **THEN** that build may be released to the public as Beta, and the mark is still reported as not met
+
+#### Scenario: iPhone build or engine changed
+
+- **WHEN** an iPhone release is built again after the maintainer tested it, or its voice library, model or engine changed after the last voice accuracy check on the Mac and the last fixture run through the iOS library
+- **THEN** the new build needs its own test and go-ahead, and the check and the fixture run are done again if one of those three changed, before it is public
+
+#### Scenario: iPhone scores are worse than the baseline
+
+- **WHEN** the voice accuracy check fails against the baseline for the code of an iPhone release, or a silence or noise fixture gives text on the Mac or through the iOS library
+- **THEN** voice typing is not released to the public on the iPhone
 
 ### Requirement: Silence and noise fixtures
 
@@ -358,3 +382,4 @@ whole gated utterance once at finish.
 
 - **WHEN** the library uses whole-clip transcription
 - **THEN** every voice-library scenario still passes, with partial text empty
+
