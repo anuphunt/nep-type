@@ -333,6 +333,13 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
             r.keyboard.done(); r.wait(1); r.keyboard.undo(); r.wait(3); check("undo_spaces_turned_\(name)", r.editor.text.contains("जान्छु") && !r.editor.text.contains("तिमी"))
             r.keyboard.undo(); r.wait(3); check("undo_all_spaces_turned_\(name)", r.editor.text == "abc" + to && r.keyboard.bar == .none)
         }
+        // Another box is tapped in the moment a phrase goes in: that phrase only.
+        for (name, other) in [("before", FakeEditor.Box(text: "two", selection: 3..<3)), ("after", FakeEditor.Box(text: "two", selection: 0..<0))] {
+            r = Rig("one"); r.editor.boxes.append(other); r.editor.isLate = true; r.listen()
+            r.editor.onInsert = { [editor = r.editor] in editor.focus = 1 }
+            r.say(hello); r.wait(4); r.say(home); r.wait(4)
+            check("other_box_in_the_same_moment_\(name)", r.editor.inserts.count == 1 && !r.isListening)
+        }
         // A busy web page answers late.
         r = Rig("abc "); r.editor.slow = 2; r.listen(); r.say(hello); r.wait(2); r.say(home); r.wait(2)
         check("late_answer_after_a_phrase", r.isListening && r.editor.inserts.count == 2)

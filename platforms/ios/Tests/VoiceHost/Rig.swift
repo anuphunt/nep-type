@@ -18,7 +18,7 @@ import UIKit
     /// A busy web page: after an insertion the old text is reported for this many cursor moves more.
     var slow = 0
     var old: (text: String, until: Int)?
-    var inserts: [String] = [], moves = 0, onRead: (() -> Void)?
+    var inserts: [String] = [], moves = 0, onRead: (() -> Void)?, onInsert: (() -> Void)?
 
     init(_ text: String = "") { set(text) }
     func set(_ text: String) { boxes[focus] = Box(text: text, selection: text.count..<text.count, traits: boxes[focus].traits) }
@@ -38,6 +38,7 @@ import UIKit
     func unmarkText() {}
     func insertText(_ text: String) {
         if slow > 0 { old = (contextBefore ?? "", moves + slow) }
+        onInsert?()
         inserts.append(text)
         replace(boxes[focus].selection, rewrites(text))
     }

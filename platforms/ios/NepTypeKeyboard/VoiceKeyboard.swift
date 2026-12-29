@@ -550,9 +550,12 @@ import UIKit
         dictation.taken = phrase.number
         app.send(.init(op: .ack, id: dictation.id, number: phrase.number, inserted: !text.isEmpty)) { _ in }
         if read().before != nil { dictation.reports = true }
-        reread(dictation, until: clock() + Self.fieldWait) { context in
-            let silent = (context.before ?? "").isEmpty && !dictation.reports
-            return text.isEmpty || silent || Self.agree(text, context.before, end: true)
+        // The whole text, not only the phrase: it would also end the text of another box it went into.
+        // A web editor can drop the line break of an empty line.
+        func flat(_ text: String?) -> String { (text ?? "").filter { !$0.isNewline } }
+        reread(dictation, until: clock() + Self.fieldWait) { now in
+            let silent = (now.before ?? "").isEmpty && !dictation.reports
+            return text.isEmpty || silent || Self.agree(flat(context.before) + flat(text), flat(now.before), end: true) && Self.agree(flat(context.after), flat(now.after), end: false)
         } _: { [weak self] context in
             guard let self else { return }
             guard let context else { self.leaveField(dictation); return }
