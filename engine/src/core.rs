@@ -2449,13 +2449,21 @@ fn context_until(source: &str, mode: u8, finished: bool) -> Vec<Choice> {
                 let subject = before(i).is_some_and(|w| SUBJECTS.contains(&w))
                     && (lower[i - 1] != "ma" || choices[i - 1].preferred == "म");
                 let source = i >= 2
-                    && ["ko", "ma", "bata"].contains(&lower[i - 1].as_str())
                     && contiguous(i - 2, i - 1)
                     && contiguous(i - 1, i)
-                    && WATER_SOURCES.contains(&lower[i - 2].as_str());
+                    && water_connector(&lower[i - 1], &choices[i - 1].preferred)
+                    && (WATER_SOURCES.contains(&lower[i - 2].as_str())
+                        || nepali_in(&choices[i - 2].preferred, &WATER_SOURCES_NEPALI));
                 let water = source
-                    || before(i).is_some_and(|w| WATER_BEFORE.contains(&w))
-                    || after(i).is_some_and(|w| WATER_AFTER.contains(&w) || w.starts_with("piu") || w.starts_with("piy"));
+                    || before(i).is_some_and(|w| {
+                        WATER_BEFORE.contains(&w) || nepali_in(&choices[i - 1].preferred, &WATER_BEFORE_NEPALI)
+                    })
+                    || after(i).is_some_and(|w| {
+                        WATER_AFTER.contains(&w)
+                            || w.starts_with("piu")
+                            || w.starts_with("piy")
+                            || nepali_in(&choices[i + 1].preferred, &WATER_AFTER_NEPALI)
+                    });
                 set(&mut choices[i], if water && !subject { "पानी" } else { "पनि" });
             }
         }
@@ -2854,8 +2862,15 @@ const WATER_BEFORE: [&str; 30] = [
     "dui", "gilas", "glass", "botal", "bottle", "jug", "litre", "liter", "khane", "piune",
     "umaleko", "dhara", "dharako", "khola", "kholako", "nadi", "nadiko", "kuwa", "inar", "niyamit",
 ];
+/// The same water-before words after conversion, so chat spellings such as swacha still count.
+const WATER_BEFORE_NEPALI: [&str; 26] = [
+    "चिसो", "तातो", "सफा", "फोहोर", "फोहोरी", "स्वच्छ", "एक", "दुई", "गिलास", "ग्लास",
+    "बोतल", "बाटल", "जग", "लिटर", "खाने", "पिउने", "उमालेको", "धारा", "धाराको", "खोला",
+    "खोलाको", "नदी", "नदीको", "कुवा", "इनार", "नियमित",
+];
 /// Where water comes from: "khola ko pani", "dhara ma pani" mean its water.
 const WATER_SOURCES: [&str; 8] = ["dhara", "khola", "nadi", "kuwa", "inar", "pokhari", "tanki", "akash"];
+const WATER_SOURCES_NEPALI: [&str; 8] = ["धारा", "खोला", "नदी", "कुवा", "इनार", "पोखरी", "तनकी", "आकाश"];
 /// Words that come after पानी: rain falling, drinking, boiling, postpositions.
 const WATER_AFTER: [&str; 41] = [
     "paryo", "parcha", "parchha", "pardai", "parne", "pareko", "parera", "parda", "parena",
@@ -2864,6 +2879,28 @@ const WATER_AFTER: [&str; 41] = [
     "sukyo", "bharnu", "parnu", "parla", "halne", "halnu", "haleko", "chuhincha", "chuhinchha", "aayena", "dhamilo",
     "bagcha",
 ];
+/// The same water-after words after conversion, so khanxu and parxa still mean water.
+const WATER_AFTER_NEPALI: [&str; 39] = [
+    "पर्‍यो", "पर्छ", "पर्दै", "पर्ने", "परेको", "परेर", "पर्दा", "परेन", "पर्दैन",
+    "खानु", "खान्छु", "खानुस्", "खाउ", "खायो", "पिउ", "पिउनु", "पिउने", "पियो",
+    "पिउनुस", "चाहियो", "चाइयो", "चाहिन्छ", "मा", "को", "ले", "उमाल्नु", "उमालेको", "उमालेर",
+    "सुक्यो", "भर्नु", "पर्नु", "पर्ल", "हाल्ने", "हाल्नु", "हालेको", "चुहिन्छ", "आएन", "धमिलो",
+    "बग्छ",
+];
+/// Compare Nepali ignoring the joiners used in printed conjuncts (पर्‍यो).
+fn same_nepali(written: &str, listed: &str) -> bool {
+    written
+        .chars()
+        .filter(|c| *c != '\u{200c}' && *c != '\u{200d}')
+        .eq(listed.chars().filter(|c| *c != '\u{200c}' && *c != '\u{200d}'))
+}
+fn nepali_in(written: &str, listed: &[&str]) -> bool {
+    listed.iter().any(|word| same_nepali(written, word))
+}
+/// "khola ko pani" / "khola maa pani": को, मा or बाट between the source and pani.
+fn water_connector(roman: &str, written: &str) -> bool {
+    matches!(roman, "ko" | "ma" | "maa" | "bata") || nepali_in(written, &["को", "मा", "बाट"])
+}
 pub fn active(source: &str, caret: usize) -> Option<Token> {
     tokens(source)
         .into_iter()

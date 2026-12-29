@@ -33,6 +33,15 @@ fn pani_is_water_only_when_a_neighbour_says_so() {
     assert_eq!(word("timi pani piu", 1), "पनि");
     assert_eq!(word("ma pani pani piunchu", 2), "पानी");
     assert_eq!(word("ma pani pani", 2), "पनि");
+    // Chat spellings of the same water verbs and neighbours still mean पानी.
+    assert_eq!(word("pani khanxu", 0), "पानी");
+    assert_eq!(word("pani khanchhu", 0), "पानी");
+    assert_eq!(word("pani parxa", 0), "पानी");
+    assert_eq!(word("pani chahinxa", 0), "पानी");
+    assert_eq!(word("swacha pani", 1), "पानी");
+    assert_eq!(word("khola maa pani", 2), "पानी");
+    assert_eq!(word("ma pani pani khanxu", 2), "पानी");
+    assert_eq!(word("ma pani khanxu", 1), "पनि");
 }
 
 #[test]

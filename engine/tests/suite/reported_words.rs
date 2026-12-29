@@ -649,3 +649,34 @@ fn aushadhi_typed_without_the_h() {
         ("vidya", "विद्या"), ("madya", "मद्य"), ("jodnu", "जोड्नु"),
     ]);
 }
+
+#[test]
+fn pani_is_water_beside_chat_spellings_of_the_same_neighbours() {
+    // "pani" is पानी when a neighbour already means water, including chat spellings
+    // of those neighbours (khanxu, parxa, swacha, maa). A subject before pani still
+    // keeps पनि, and the Roman letters stay a choice.
+    let mixed = |s: &str| core::render(s, 0, &Default::default()).text;
+    assert_eq!(mixed("Ma pani pani khanxu"), "म पनि पानी खान्छु");
+    assert_eq!(mixed("ma pani pani khanchhu"), "म पनि पानी खान्छु");
+    assert_eq!(mixed("pani khanxu"), "पानी खान्छु");
+    assert_eq!(mixed("pani khanchhu"), "पानी खान्छु");
+    assert_eq!(mixed("pani parxa"), "पानी पर्छ");
+    assert_eq!(mixed("pani chahinxa"), "पानी चाहिन्छ");
+    assert_eq!(mixed("pani chahinchha"), "पानी चाहिन्छ");
+    assert_eq!(mixed("pani bagxa"), "पानी बग्छ");
+    assert_eq!(mixed("pani bagchha"), "पानी बग्छ");
+    assert_eq!(mixed("pani chuhinxa"), "पानी चुहिन्छ");
+    assert_eq!(mixed("pani maa"), "पानी मा");
+    assert_eq!(mixed("swacha pani"), "स्वच्छ पानी");
+    assert_eq!(mixed("khola maa pani"), "खोला मा पानी");
+    assert_eq!(mixed("akasha ko pani"), "आकाश को पानी");
+    assert_eq!(mixed("ma pani khanxu"), "म पनि खान्छु");
+    assert_eq!(mixed("ma pani jaanchu"), "म पनि जान्छु");
+    assert_eq!(mixed("timi pani piu"), "तिमी पनि पिउ");
+    assert!(core::candidates("pani").iter().any(|c| c == "pani"));
+    assert!(core::candidates("khanxu").iter().any(|c| c == "khanxu"));
+    for mode in [0, 2] {
+        assert_eq!(core::render("Ma pani pani khanxu", mode, &Default::default()).text, "म पनि पानी खान्छु");
+        assert_eq!(core::render("pani khanchu", mode, &Default::default()).text, "पानी खान्छु");
+    }
+}
