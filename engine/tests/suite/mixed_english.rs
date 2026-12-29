@@ -26,6 +26,23 @@ fn apps_and_brands_stay_english() {
 }
 
 #[test]
+fn the_name_neptype_stays_as_typed() {
+    for word in ["NepType", "Neptype", "neptype", "NEPTYPE"] {
+        assert_eq!(render(word, 0), word);
+        assert_eq!(render(&format!("ma {word} use garchhu"), 0), format!("म {word} use गर्छु"));
+        assert_eq!(render(&format!("{word} download gara"), 0), format!("{word} download गर"));
+        // All Nepali writes the name in Nepali letters, beside an English word too.
+        assert_eq!(render(&format!("{word} download gara"), 2), "नेप्टाइप डाउनलोड गर");
+        for mode in [0, 2] {
+            let choices = core::Session { roman: word.into(), mode, ..Default::default() }.candidates();
+            assert_eq!(choices[0], if mode == 0 { word } else { "नेप्टाइप" }, "{mode}: {choices:?}");
+            assert!(["नेप्टाइप", word].iter().all(|w| choices.iter().any(|c| c == w)), "{mode}: {choices:?}");
+        }
+    }
+    assert_eq!(render("neptypeko", 0), "नेप्टाइपको");
+}
+
+#[test]
 fn the_nepali_spelling_is_still_offered() {
     for (word, nepali) in [("download", "डाउनलोड"), ("bus", "बस"), ("netflix", "नेटफ्लिक्स"), ("tiktok", "टिकटक")] {
         let choice = core::context(word, 0).remove(0);

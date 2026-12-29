@@ -680,3 +680,20 @@ fn pani_is_water_beside_chat_spellings_of_the_same_neighbours() {
         assert_eq!(core::render("pani khanchu", mode, &Default::default()).text, "पानी खान्छु");
     }
 }
+
+#[test]
+fn nepalimai_is_only_in_nepali() {
+    // As every other word with -mai (gharmai, bhashamai): नेपालीमै, not नेपालीमाई.
+    first(&[("nepalimai", "नेपालीमै"), ("nepalima", "नेपालीमा"), ("nepalilai", "नेपालीलाई")]);
+    assert!(core::candidates("nepalimai").contains(&"नेपालीमाई".to_string()));
+    assert_eq!(core::render("nepalimai message pathauchhu hai", 0, &Default::default()).text, "नेपालीमै message पठाउँछु है");
+}
+
+#[test]
+fn raichha_also_offers_the_full_spelling() {
+    // रैछ is how रहेछ is said: typed that way it stays first, with रहेछ the next choice.
+    first(&[("raichha", "रैछ"), ("raicha", "रैछ"), ("rahechha", "रहेछ")]);
+    for typed in ["raichha", "raicha"] {
+        assert_eq!(core::candidates(typed)[1], "रहेछ", "{typed}");
+    }
+}

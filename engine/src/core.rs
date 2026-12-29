@@ -1184,12 +1184,14 @@ pub(crate) fn plain_candidates(input: &str) -> Vec<String> {
     list
 }
 /// A Nepali word people write with an English one's letters (an is also अँ, han and haan are
-/// also हँ, moon is मन in loose chat spelling), or the े reading of a final -ey (gharey is घरे, as maley is माले).
+/// also हँ, moon is मन in loose chat spelling), the full spelling of a word typed the short spoken
+/// way (raichha is रैछ, for रहेछ), or the े reading of a final -ey (gharey is घरे, as maley is माले).
 fn extra_choice(key: &str) -> Option<String> {
     match key {
         "an" => return Some("अँ".into()),
         "han" | "haan" => return Some("हँ".into()),
         "moon" => return Some("मन".into()),
+        "raichha" | "raicha" => return Some("रहेछ".into()),
         _ => {}
     }
     let d = Dictionaries::shared();
@@ -2831,10 +2833,11 @@ const AFTER_PARTICIPLE: [&str; 9] = ["pachhi", "pachi", "pani", "bhane", "samma"
 /// Words ending in e that are not past verbs.
 const NOT_VERBS: [&str; 9] = ["bhane", "pahile", "ahile", "aile", "kahile", "jahile", "tyahile", "sabaile", "kasaile"];
 /// Words after which "ma" starts a clause, so it is म rather than मा.
-const CLAUSE_OPENERS: [&str; 25] = [
+/// देखि (since, from) is one too: aba dekhi ma is अब देखि म, as मा never follows it.
+const CLAUSE_OPENERS: [&str; 26] = [
     "ra", "ani", "tara", "ki", "ta", "ni", "la", "hai", "ke", "kina", "aba", "ahile", "aile",
     "aaja", "aja", "bholi", "hijo", "pheri", "feri", "sadhai", "jaba", "yadi", "bhane", "ho",
-    "hoina",
+    "hoina", "dekhi",
 ];
 /// Endings of finite verbs as written in Nepali: after a finished clause "ma" starts a new one.
 const VERB_ENDINGS: [&str; 22] = [

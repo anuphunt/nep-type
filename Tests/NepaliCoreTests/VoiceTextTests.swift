@@ -25,6 +25,11 @@ final class VoiceTextTests: XCTestCase {
     }
     private func text(_ raw: String, mode: TypingLanguage, flags: UInt32) -> VoiceText { text(raw, "", "", mode, flags: flags) }
 
+    func testAllFlagsAndNone() {
+        XCTAssertEqual(text("म 5 बजे अफिस जान्छु।", mode: .allNepali, flags: 15), .insert(text: "म ५ बजे अफिस जान्छु\u{A0}। ", asHeard: nil))
+        XCTAssertEqual(text("म 5 बजे अफिस जान्छु।", mode: .nepali, flags: 0), .insert(text: "म 5 बजे अफिस जान्छु। ", asHeard: nil))
+    }
+
     func testBlankAndTooLongGiveNothing() {
         XCTAssertEqual(text(""), .none)
         XCTAssertEqual(text(" \n"), .none)

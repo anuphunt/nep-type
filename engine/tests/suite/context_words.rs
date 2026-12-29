@@ -26,6 +26,21 @@ fn ma_is_i_at_clause_start_and_in_after_a_noun() {
 }
 
 #[test]
+fn ma_after_dekhi_is_i() {
+    // देखि is a postposition, so मा cannot follow it.
+    assert_eq!(word("maya aba dekhi ma timilai message garchhu", 3), "म");
+    assert_eq!(word("hijo dekhi ma birami chhu", 2), "म");
+    for mode in [0, 2] {
+        let session = core::Session { context: vec!["aba".into(), "dekhi".into()], roman: "ma".into(), mode, ..Default::default() };
+        let choices = session.candidates();
+        assert_eq!(choices[..2], ["म".to_string(), "मा".to_string()], "{mode}");
+        assert!(choices.contains(&"ma".to_string()), "{mode}: {choices:?}");
+    }
+    // After a noun it is still मा, whatever follows.
+    assert_eq!(word("ghar ma timilai bhetchhu", 1), "मा");
+}
+
+#[test]
 fn pani_is_water_only_when_a_neighbour_says_so() {
     assert_eq!(word("ma pani jaanchu", 1), "पनि");
     assert_eq!(word("chiso pani", 1), "पानी");

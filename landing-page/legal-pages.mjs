@@ -58,10 +58,54 @@ const androidVoice = {
   }
 };
 
+// The same for voice typing on iPhone and iPad. Its sentences change those of Android, so it is
+// published together with Android or after it, never before.
+export const iosVoicePublished = false;
+
+const iosVoice = {
+  en: {
+    section: [
+      "Voice typing on iPhone and iPad (Beta)",
+      "Voice typing on iPhone and iPad is a beta feature. The NepType app turns your speech into text on your device. The speech model comes with the app. Your audio is not stored, and it is not sent anywhere. Voice typing needs the microphone and Full Access. The microphone is open during a voice session, which you start. It ends when you turn it off, when you lock the phone, or by itself after 1 hour without dictation. You can choose 5 or 15 minutes instead. If the device has no passcode, locking it may not end the session, so the session then always ends after 5 minutes without dictation. Sound is turned into text only while you dictate, and the rest is dropped at once. If dictated text cannot be inserted, for example because you left the text field, the app keeps it in memory for at most 5 minutes so that you can insert it with a tap. It is never saved. You can also practise voice typing in the NepType app. The microphone is then open only for that one sentence, and its text is not saved or counted. App analytics about voice typing contains only counts and ranges, never audio or dictated text."
+    ],
+    reworded: [
+      ["The keyboard extension works offline, has no analytics code and does not require Full Access.",
+        "The keyboard extension works offline and sends nothing itself. Typing does not require Full Access. Voice typing on iPhone and iPad needs the microphone and Full Access."],
+      ["it also notes the ranges described below. The keyboard sends nothing itself. The app sends these notes with the random installation identifier.",
+        "it also notes the ranges described below. For voice typing on iPhone and iPad, the keyboard and the app work out these ranges on your device, and the keyboard hands its part to the app without saving it. The keyboard sends nothing itself. The app sends the dates and ranges with the random installation identifier."],
+      ["Nothing is noted about what you typed or said, at what time or in which app. For typing, how much is not noted either.",
+        "Nothing is noted about what you typed or said, or in which app. For typing, how much and at what time are not noted either."],
+      ["On Android, for voice typing only, the app sends broad ranges, such as",
+        "For voice typing only, the app sends one event per dictation, with broad ranges, such as"],
+      ["It also sends how the dictation ended, how long you waited, the typing mode, the speech model’s version and which voice typing settings were on.",
+        "It also sends whether the original wording was restored, how the dictation ended and any error code, how long loading and writing took, the typing mode, the speech model’s version and which voice typing settings were on. On iPhone and iPad, the event shows about when you dictated."]
+    ]
+  },
+  ne: {
+    section: [
+      "iPhone र iPad मा बोलेर लेख्ने सुविधा (बिटा)",
+      "iPhone र iPad मा बोलेर लेख्ने सुविधा बिटा चरणमा छ। NepType एपले तपाईंको बोलीलाई तपाईंको उपकरणमै पाठमा बदल्छ। बोली चिन्ने मोडेल एपसँगै आउँछ। तपाईंको आवाज कतै राखिँदैन र कतै पठाइँदैन। बोलेर लेख्न माइक्रोफोन र Full Access दुवै चाहिन्छ। तपाईंले सुरु गरेको भ्वाइस सेसन चलुन्जेल माइक्रोफोन खुला रहन्छ। तपाईंले बन्द गर्दा, फोन लक गर्दा वा १ घण्टासम्म बोलेर नलेख्दा सेसन सकिन्छ। १ घण्टाको सट्टा ५ वा १५ मिनेट पनि छान्न सकिन्छ। उपकरणमा पासकोड छैन भने लक गर्दा सेसन नसकिन सक्छ, त्यसैले त्यस्तोमा ५ मिनेटसम्म बोलेर नलेख्दा सेसन सधैँ सकिन्छ। बोलेर लेख्दाको आवाज मात्र पाठमा बदलिन्छ, बाँकी आवाज तुरुन्तै हटाइन्छ। बोलेर लेखेको पाठ हाल्न मिलेन भने, जस्तै तपाईं लेख्ने ठाउँबाट बाहिर जानुभयो भने, एपले त्यसलाई बढीमा ५ मिनेट मेमोरीमा मात्र राख्छ, ताकि एक थिचाइमा हाल्न सकियोस्। त्यो कहिल्यै सेभ हुँदैन। NepType एपमा बोलेर लेख्ने अभ्यास पनि गर्न सकिन्छ। त्यतिबेला त्यही एउटा वाक्यका लागि मात्र माइक्रोफोन खुल्छ, र त्यसको पाठ न राखिन्छ न गनिन्छ। बोलेर लेख्ने सुविधाबारे एपको एनालिटिक्समा गन्ती र मोटामोटी दायरा मात्र हुन्छन्, आवाज वा बोलेको पाठ कहिल्यै हुँदैन।"
+    ],
+    reworded: [
+      ["किबोर्ड एक्सटेन्सन अफलाइन चल्छ, यसमा एनालिटिक्सको कोड छैन र Full Access चाहिँदैन।",
+        "किबोर्ड एक्सटेन्सन अफलाइन चल्छ र आफैँ केही पठाउँदैन। टाइप गर्न Full Access चाहिँदैन। iPhone र iPad मा बोलेर लेख्न भने माइक्रोफोन र Full Access दुवै चाहिन्छ।"],
+      ["मोटामोटी दायरा पनि टिप्छ। किबोर्ड आफैँले केही पठाउँदैन। एपले ती टिपोट अनियमित इन्स्टलेसन परिचायकसँग पठाउँछ।",
+        "मोटामोटी दायरा पनि टिप्छ। iPhone र iPad मा बोलेर लेख्दा ती दायरा किबोर्ड र एपले उपकरणमै निकाल्छन्, र किबोर्डले आफ्नो भाग कतै नराखी एपलाई दिन्छ। किबोर्ड आफैँले केही पठाउँदैन। एपले ती मिति र दायरा अनियमित इन्स्टलेसन परिचायकसँग पठाउँछ।"],
+      ["के लेखियो वा बोलियो, कति बजे र कुन एपमा भन्ने टिपिँदैन। टाइप गर्दा कति लेखियो भन्ने पनि टिपिँदैन।",
+        "के लेखियो वा बोलियो र कुन एपमा भन्ने टिपिँदैन। टाइप गर्दा कति लेखियो र कति बजे लेखियो भन्ने पनि टिपिँदैन।"],
+      ["Android मा बोलेर लेख्दा मात्र एपले “४ देखि १० शब्द”",
+        "बोलेर लेख्दा मात्र एपले हरेक पटकको एउटा घटना पठाउँछ। त्यसमा “४ देखि १० शब्द”"],
+      ["र लगभग कति बदलियो भन्ने पठाउँछ। बोलेर लेख्ने काम कसरी सकियो, कति पर्खनुपर्‍यो, लेखाइको मोड, बोली चिन्ने मोडेलको संस्करण र यसका कुन सेटिङ खुला थिए भन्ने पनि पठाउँछ।",
+        "र लगभग कति बदलियो भन्ने हुन्छ। सुरुको पाठ फर्काइयो कि फर्काइएन, बोलेर लेख्ने काम कसरी सकियो र त्रुटि भए त्यसको कोड, तयार हुन र लेख्न कति समय लाग्यो, लेखाइको मोड, बोली चिन्ने मोडेलको संस्करण र यसका कुन सेटिङ खुला थिए भन्ने पनि हुन्छ। iPhone र iPad मा बोलेर लेखेको समय पनि त्यसबाट मोटामोटी थाहा हुन्छ।"]
+    ]
+  }
+};
+
 /** A privacy page's sections, with voice typing after the desktop apps where it is published. */
-export const privacySections = (locale, sections, macPublished = macVoicePublished, androidPublished = androidVoicePublished) => {
-  const added = [...(macPublished ? [macVoice[locale].section] : []), ...(androidPublished ? [androidVoice[locale].section] : [])];
-  const reworded = androidPublished ? androidVoice[locale].reworded : [];
+export const privacySections = (locale, sections, macPublished = macVoicePublished, androidPublished = androidVoicePublished, iosPublished = iosVoicePublished) => {
+  if (iosPublished && !androidPublished) throw new Error("voice typing on iPhone is published before Android");
+  const added = [...(macPublished ? [macVoice[locale].section] : []), ...(androidPublished ? [androidVoice[locale].section] : []), ...(iosPublished ? [iosVoice[locale].section] : [])];
+  const reworded = [...(androidPublished ? androidVoice[locale].reworded : []), ...(iosPublished ? iosVoice[locale].reworded : [])];
   return sections.flatMap(section => {
     const now = reworded.reduce((texts, [before, after]) => texts.map(text => typeof text === "string" ? text.replace(before, after) : text), section);
     return section[0] === macVoice[locale].after ? [now, ...added] : [now];
