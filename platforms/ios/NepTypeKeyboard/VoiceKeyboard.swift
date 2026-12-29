@@ -453,9 +453,13 @@ import UIKit
     private func seeChange() {
         // Right after an insertion the host's text is a guess.
         guard let dictation, !dictation.busy, !dictation.inserted.isEmpty else { return }
-        let all = dictation.inserted.map(\.text).joined(), result = Self.judge(all, left: all, deletes: 1, before: host?.voiceEditor.contextBefore)
+        let all = dictation.inserted.map(\.text).joined(), before = host?.voiceEditor.contextBefore, after = host?.voiceEditor.contextAfter ?? ""
+        let result = Self.judge(all, left: all, deletes: 1, before: before)
         switch result.0 {
-        case .edited: dictation.changed = result
+        case .edited:
+            // With the rest right after the cursor, only the cursor moved.
+            if !after.isEmpty, let count = Self.start(of: all, before), Self.agree(String(all.dropFirst(count)), after, end: false) { break }
+            dictation.changed = result
         case .kept: dictation.changed = nil
         default: break
         }
@@ -482,6 +486,7 @@ import UIKit
 
     /// To compare only: web editors turn a no-break space, as before "।", into an ordinary one, or the other way.
     private static func letters(_ text: String) -> [Unicode.Scalar] { text.unicodeScalars.map { $0 == "\u{A0}" ? " " : $0 } }
+    private static func plain(_ text: String) -> String { String(String.UnicodeScalarView(letters(text))) }
 
     /// Hosts report more or less of the same text, so only the shorter part is compared.
     static func agree(_ a: String?, _ b: String?, end: Bool) -> Bool {
@@ -737,14 +742,18 @@ import UIKit
             default: return .over60
             }
         }
-        guard let before, !before.isEmpty else { return (.unknown, .unknown) }
+        guard let shown = before, !shown.isEmpty else { return (.unknown, .unknown) }
+        let before = plain(shown), left = plain(left)
         // Typing after it is no change to it.
         if before.contains(left) || (deletes == 0 && endsIn(left, before)) { return left.count == all.count ? (.kept, .zero) : (.edited, share(left.count)) }
         if deletes >= left.count { return (.deleted, .over60) }
-        if deletes > 0 {
-            for count in stride(from: left.count - 1, through: 1, by: -1) where endsIn(String(left.prefix(count)), before) { return (.edited, share(count)) }
-        }
+        if deletes > 0, let count = start(of: left, before) { return (.edited, share(count)) }
         return (.unknown, .unknown)
+    }
+
+    /// How many letters from the start of `text`, but not all, stand right before the cursor.
+    private static func start(of text: String, _ before: String?) -> Int? {
+        stride(from: text.count - 1, through: 1, by: -1).first { endsIn(String(text.prefix($0)), before) }
     }
 
     // MARK: The hint in English mode

@@ -428,6 +428,9 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
             check("changed_while_dictating_\(spoken)", r.surroundings.events.count == 1 && event["outcome"] == "edited" && event["edited_share"] == "31-60%" && r.editor.text == "म घर ")
             Self.events += r.surroundings.events
         }
+        // Only the cursor moves into the phrase.
+        r = Rig(); r.listen(); r.say(home); r.editor.boxes[0].selection = 4..<4; r.keyboard.fieldChanged(); r.keyboard.done(); r.wait(75)
+        check("cursor_move_is_no_edit", r.surroundings.events.map { $0["outcome"] } == ["unknown"] && r.editor.text.hasPrefix(home))
         check("events_of_every_kind", Set(Self.events.compactMap { $0["ended_by"] }).isSuperset(of: ["person", "silence", "error", "interrupted", "time_cap"]) && Set(Self.events.compactMap { $0["mode"] }).count == 2)
         // In the background after midnight UTC: not a new day of using the app.
         var time = ISO8601DateFormatter().date(from: "2026-11-02T23:59:50Z")!, sent: [String] = []
@@ -443,7 +446,8 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
         check("filter_drops_unknown_values", ["outcome", "words", "model_id", "extra"].allSatisfy { safe[$0] == nil } && safe["mode"] != nil)
         let judge = { (all: String, left: String, deletes: Int, before: String?) in let (a, b) = VoiceKeyboard.judge(all, left: left, deletes: deletes, before: before); return "\(a.rawValue) \(b.rawValue)" }
         check("judge", judge("abcdefghij", "abcdefghij", 0, "x abcdefghij more") == "kept 0" && judge("abcdefghij", "abcdefghij", 2, "abcdefgh") == "edited 11-30%"
-              && judge("abcdefghij", "abcdefghij", 12, "x") == "deleted over 60%" && judge("abc", "", 0, "") == "undone over 60%" && judge("abc", "abc", 0, nil) == "unknown unknown")
+              && judge("abcdefghij", "abcdefghij", 12, "x") == "deleted over 60%" && judge("abc", "", 0, "") == "undone over 60%" && judge("abc", "abc", 0, nil) == "unknown unknown"
+              && judge("abcdefgh\u{A0}। ", "abcdefgh\u{A0}। ", 0, "abcdefgh । more") == "kept 0")
     }
     static var events: [[String: String]] = []
 
