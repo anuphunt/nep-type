@@ -691,7 +691,14 @@ final class KeyboardViewController: UIInputViewController {
         guard correctionRestore != nil else { return true }
         switch restoreMarkState() {
         case .intact:
-            edit { editor.unmarkText() }
+            if literalField || hostAutocorrectionOff {
+                // Never write the restored span into a protected field.
+                edit { editor.unmarkText() }
+            } else if let restore = correctionRestore {
+                // Commit the intact span through insertText so the host ends the marked
+                // range before the next key marks or inserts text in the same turn.
+                edit { editor.insertText(restore.span) }
+            }
             correctionRestore = nil
             return true
         case .changed, .selection:
@@ -2330,8 +2337,8 @@ final class KeyboardViewController: UIInputViewController {
             commitEnglishComposition(boundary: " ")
         } else if expectedRestore {
             guard correctionRestore != nil, restoreMarkState() == .intact else { return }
-            // Dismiss the restore offer while keeping the corrected word.
-            clearRestore()
+            // Commit the restore span before inserting the swiped word in the same turn.
+            guard releaseRestoreForBoundary() else { return }
         } else {
             guard englishComposition.isEmpty, correctionRestore == nil else { return }
         }
@@ -3231,21 +3238,9 @@ final class KeyboardViewController: UIInputViewController {
                 clearEnglishComposition()
             }
         }
-        if correctionRestore != nil {
-            switch restoreMarkState() {
-            case .intact:
-                edit { editor.unmarkText() }
-                correctionRestore = nil
-            case .changed, .selection:
-                correctionRestore = nil
-                updateKeyboard()
-                return
-            case .lost:
-                edit { editor.unmarkText() }
-                correctionRestore = nil
-            case .otherDocument:
-                correctionRestore = nil
-            }
+        if correctionRestore != nil, !releaseRestoreForBoundary() {
+            updateKeyboard()
+            return
         }
         // The current word stays as marked text until a boundary or explicit choice.
         if isLetter || (isApostrophe && !englishComposition.isEmpty) {
@@ -3589,9 +3584,13 @@ final class KeyboardViewController: UIInputViewController {
                 }
                 correctionRestore = nil
                 backspaceTrackedLine(restore.corrected.last)
-                edit {
-                    editor.unmarkText()
-                    editor.deleteBackward()
+                let shortened = String(restore.corrected.dropLast())
+                if shortened.isEmpty {
+                    edit { editor.deleteBackward() }
+                } else {
+                    // Replace the intact owned span in one edit; unmarkText followed
+                    // by deleteBackward in the same turn can hit a stale host mark.
+                    edit { editor.insertText(shortened) }
                 }
                 updateKeyboard()
                 return
