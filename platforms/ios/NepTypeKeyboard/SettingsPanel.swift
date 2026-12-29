@@ -91,6 +91,37 @@ final class SettingsPanel: UIView {
             close.heightAnchor.constraint(equalToConstant: barHeight)
         ])
         place(content, in: scroll)
+        settings = content
+    }
+    private weak var settings: UIStackView?
+
+    /// The last group, only while voice typing can be used. The switch itself is in the app.
+    func addVoice(englishWords: Bool, digits: Bool, sessionOn: Bool, onEnglishWords: @escaping (Bool) -> Void, onDigits: @escaping (Bool) -> Void, onEnd: @escaping () -> Void) {
+        guard let settings else { return }
+        let note = label("Turn voice typing on or off in the NepType app.", size: 13, color: KeyboardColors.secondaryText)
+        note.accessibilityIdentifier = "keyboard-voice-note"
+        var rows: [UIView] = [label("Voice typing (Beta)", size: 13, color: KeyboardColors.secondaryText),
+                              toggleRow("English words in English", isOn: englishWords, identifier: "keyboard-voice-english-words") { on, _ in onEnglishWords(on) },
+                              toggleRow("Numbers as digits", isOn: digits, identifier: "keyboard-voice-digits") { on, _ in onDigits(on) }]
+        if sessionOn {
+            var style = UIButton.Configuration.gray()
+            style.title = "End voice typing"
+            style.baseForegroundColor = KeyboardColors.text
+            style.baseBackgroundColor = KeyboardColors.key
+            style.background.cornerRadius = 10
+            let end = UIButton(configuration: style)
+            end.accessibilityIdentifier = "keyboard-voice-end"
+            end.heightAnchor.constraint(equalToConstant: 48).isActive = true
+            end.addTarget(self, action: #selector(pressed), for: .touchDown)
+            end.addAction(UIAction { [weak end] _ in end?.isHidden = true; onEnd() }, for: .touchUpInside)
+            rows.append(end)
+        }
+        rows.append(note)
+        if let last = settings.arrangedSubviews.last { settings.setCustomSpacing(12, after: last) }
+        for (index, row) in rows.enumerated() {
+            settings.addArrangedSubview(row)
+            if index > 0 { settings.setCustomSpacing(12, after: row) }
+        }
     }
 
     /// A page under the title bar that scrolls when the keyboard is short.

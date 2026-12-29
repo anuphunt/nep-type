@@ -41,6 +41,8 @@ final class AppAnalytics {
         case wordsTyped = "neptype_ios_words_typed"
         /// One per phone and UTC day. Named apart from the app's events so it never counts as an app open.
         case keyboardDay = "neptype_keyboard_day"
+        /// One per dictation, with lists of values only (shared/voice/analytics-schema.json).
+        case voiceDictation = "voice_dictation"
     }
     enum Mode: String { case mixed = "nepali_en", allNepali = "all_nepali" }
     enum Choice: String { case original, suggestion }
@@ -238,6 +240,37 @@ final class AppAnalytics {
         if let latencyBucket { properties["latency_bucket"] = latencyBucket }
         send(event.rawValue, properties, date)
     }
+    /// Sent while the app is behind another one, so it does not count as opening the app.
+    func voiceDictation(_ fields: [String: String]) {
+        guard isEnabled, let send else { return }
+        send(Event.voiceDictation.rawValue, fields, nil)
+        deliver()
+    }
+    /// The fields and values of shared/voice/analytics-schema.json. scripts/check-ios-voice.py compares them.
+    static let voiceValues: [String: [String]] = [
+        "platform": ["ios"],
+        "ended_by": ["person", "silence", "no_speech", "limit", "time_cap", "field_change", "interrupted", "error"],
+        "error_code": ["none", "-1", "-2", "-3", "-4", "-5", "-6", "-7", "-8"],
+        "mode": ["nepali_en", "all_nepali"],
+        "phrases": ["0", "1", "2-5", "6-20", "21+"],
+        "speech_seconds": ["0-2", "2-5", "5-15", "15-60", "60+"],
+        "words": ["0", "1-3", "4-10", "11-30", "31+"],
+        "wait": ["none", "under 0.5 s", "0.5-1.5 s", "over 1.5 s"],
+        "first_use_load": ["not a first use", "under 2 s", "2-4 s", "over 4 s"],
+        "outcome": ["none", "kept", "edited", "undone", "deleted", "unknown"],
+        "edited_share": ["none", "0", "1-10%", "11-30%", "31-60%", "over 60%", "unknown"],
+        "transcript_restored": ["yes", "no"],
+        "rules_enabled": ["none", "loanwords", "digits", "both"]
+    ]
+    static let voicePatterns = ["app_version": "unknown|[0-9]{1,5}(\\.[0-9]{1,5}){1,3}", "model_id": "[a-z0-9][a-z0-9.-]{0,39}@[0-9a-f]{40}"]
+    private static func sanitizedVoice(_ properties: [String: Any]) -> [String: Any] {
+        var safe: [String: Any] = ["$process_person_profile": false, "$geoip_disable": true, "$ip": ""]
+        for (field, allowed) in voiceValues { if let value = properties[field] as? String, allowed.contains(value) { safe[field] = value } }
+        for (field, pattern) in voicePatterns {
+            if let value = properties[field] as? String, value.range(of: "\\A(?:\(pattern))\\z", options: .regularExpression) != nil { safe[field] = value }
+        }
+        return safe
+    }
     private static func surface(_ event: Event?) -> String { event == .keyboardDay ? "keyboard" : "companion_app" }
     private static let measurementKeys: Set<String> = ["crash_count","hang_count","normal_exits","crash_exits","watchdog_exits","memory_exits","word_count"]
     func conversionCompleted(milliseconds: Double) {
@@ -259,6 +292,7 @@ final class AppAnalytics {
     /// A second boundary strips SDK enrichment and rejects unexpected events/values before disk/network.
     static func sanitized(event: String, properties: [String: Any]) -> [String: Any]? {
         guard let known = Event(rawValue: event) else { return nil }
+        if known == .voiceDictation { return sanitizedVoice(properties) }
         var safe: [String: Any] = ["app": "neptype", "platform": "ios", "surface": surface(known),
                                    "schema_version": 1, "$process_person_profile": false,
                                    "$geoip_disable": true, "$ip": ""]

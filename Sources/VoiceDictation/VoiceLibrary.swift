@@ -79,7 +79,9 @@ final class VoiceSession: @unchecked Sendable {
               let value = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return nil }
         return VoicePartial(committed: value["committed"] as? String ?? "", pending: value["pending"] as? String ?? "")
     }
-    func finish() -> VoiceResult { VoiceResult(json: call { library.finish($0) } ?? nil) }
+    func finish() -> VoiceResult { VoiceResult(json: finishJSON()) }
+    /// The whole result, for iOS, which also needs the length of the speech.
+    func finishJSON() -> String? { call { library.finish($0) } ?? nil }
     func cancel() { call { library.cancel($0) } }
 
     /// On the voice queue, after `finish` has returned or in place of it.

@@ -35,6 +35,8 @@ final class KeyboardSetup {
     private static let tipsOfferedKey = "neptype.keyboardSetup.tipsOffered"
     private static let settingsTripKey = "neptype.keyboardSetup.settingsTrip"
     private static let falseOnRepairedKey = "neptype.keyboardSetup.falseOnRepaired.v1"
+    private static let voiceTripKey = "neptype.keyboardSetup.voiceTrip"
+    private static let voiceTripTimeKey = "neptype.keyboardSetup.voiceTripTime"
     static let maximumPrompts = 3
     static let maximumResumeOffers = 3
 
@@ -178,6 +180,29 @@ final class KeyboardSetup {
         return keyboardDetected
     }
 
+    /// A trip to Settings from the voice practice page: what for, and from where. iOS ends the app
+    /// for some changes there, and the next start then goes on where the person was.
+    enum VoiceTrip: String { case guideAccess, guideMicrophone, settingsAccess, settingsMicrophone }
+    func startVoiceTrip(_ trip: VoiceTrip) {
+        defaults.set(trip.rawValue, forKey: Self.voiceTripKey)
+        defaults.set(now().timeIntervalSince1970, forKey: Self.voiceTripTimeKey)
+    }
+    func endVoiceTrip() {
+        defaults.removeObject(forKey: Self.voiceTripKey)
+        defaults.removeObject(forKey: Self.voiceTripTimeKey)
+    }
+    /// For a fresh launch, once per trip. nil when there is nothing to open.
+    func claimVoiceTrip() -> VoiceTrip? {
+        guard let trip = defaults.string(forKey: Self.voiceTripKey).flatMap(VoiceTrip.init) else { return nil }
+        let age = now().timeIntervalSince1970 - defaults.double(forKey: Self.voiceTripTimeKey)
+        endVoiceTrip()
+        switch trip {
+        case .guideAccess, .guideMicrophone: return trip
+        case .settingsMicrophone: return (0...600).contains(age) ? trip : nil
+        case .settingsAccess: return nil
+        }
+    }
+
     /// After the second copy, once a day and three times in all.
     func shouldPromptAfterCopy() -> Bool {
         guard state == .notOn else { return false }
@@ -248,8 +273,8 @@ enum SetupStyle {
     }
 }
 
-/// The first-run guide, six pages on one full screen: turn the keyboard on, switch
-/// to it, then four short pages on how to use it. Full screen so a stray swipe
+/// The first-run guide, seven pages on one full screen, or six without voice typing: turn
+/// the keyboard on, switch to it, then short pages on how to use it. Full screen so a stray swipe
 /// cannot close it; "Later" and "Finish later" are the way out.
 /// iOS owns keyboard installation and selection; this only opens the app's own
 /// settings page, and never on its own.
@@ -257,19 +282,26 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     /// `notSeen` is page 1 again, after Settings did not turn the keyboard on.
     /// `keyTaps`: the optional step after the last page, haptic feedback.
     enum Stage {
-        case invite, notSeen, practice, modes, choices, report, privacy, keyTaps
-        var page: Int {
+        case invite, notSeen, practice, modes, choices, report, voice, privacy, keyTaps
+        fileprivate var position: Int {
             switch self {
             case .invite, .notSeen: return 1
             case .practice: return 2
             case .modes: return 3
             case .choices: return 4
             case .report: return 5
-            case .privacy, .keyTaps: return 6
+            case .voice: return 6
+            case .privacy, .keyTaps: return 7
             }
         }
     }
-    static let pageCount = 6
+    /// Decided when the guide opens, so the marks do not change while it is open.
+    let hasVoice: Bool
+    var pageCount: Int { hasVoice ? 7 : 6 }
+    private func page(_ stage: Stage) -> Int { hasVoice ? stage.position : min(stage.position, 6) }
+    private let makePractice: @MainActor () -> VoicePractice
+    private var voicePage: VoicePracticePage?
+    private var hasVoiceTrip = false
 
     private let setup: KeyboardSetup
     private let keyTaps: KeyTapSettings
@@ -300,13 +332,18 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
 
     /// Starts on `start`, or where this person's setup stands: turning it on,
     /// switching to it, or the pages on how to use it.
-    init(setup: KeyboardSetup, keyTaps: KeyTapSettings = KeyTapSettings(), start: Stage? = nil, openSettings: @escaping () -> Void,
+    init(setup: KeyboardSetup, keyTaps: KeyTapSettings = KeyTapSettings(), start: Stage? = nil, hasVoice: Bool? = nil,
+         practice: @escaping @MainActor () -> VoicePractice = { AppVoice.practice() }, openSettings: @escaping () -> Void,
          onChange: @escaping () -> Void = {}, onDismiss: @escaping () -> Void = {}) {
         self.setup = setup
         self.keyTaps = keyTaps
+        let hasVoice = hasVoice ?? AppVoice.isOffered
+        self.hasVoice = hasVoice
+        makePractice = practice
         self.openSettings = openSettings
         self.onChange = onChange
         self.onDismiss = onDismiss
+        let start = start == .voice && !hasVoice ? .privacy : start
         switch setup.state {
         case .notOn: stage = start ?? .invite
         case .on: stage = start ?? .practice
@@ -335,7 +372,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         progress.distribution = .fillEqually
         progress.isAccessibilityElement = true
         progress.accessibilityIdentifier = "keyboard-setup-progress"
-        for _ in 0..<Self.pageCount {
+        for _ in 0..<pageCount {
             let part = UIView()
             part.layer.cornerRadius = 3
             part.heightAnchor.constraint(equalToConstant: 6).isActive = true
@@ -393,24 +430,27 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         super.viewDidDisappear(animated)
         guard isBeingDismissed else { return }
         if stage == .practice { leavePractice() }
+        leaveVoice()
         setup.markClosed()
         onChange()
         onDismiss()
     }
 
     @objc private func becameActive() {
+        if hasVoiceTrip { hasVoiceTrip = false; setup.endVoiceTrip() }
+        voicePage?.refresh()
         // The list of keyboards can lag the app switch by a moment.
         if awaitingReturn {
             awaitingReturn = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.checkReturn() }
-        } else if stage.page == 1 {
+        } else if page(stage) == 1 {
             // Turned on from the Settings app directly, without the button.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.checkQuietly() }
         }
     }
     func checkReturn() {
         setup.endSettingsTrip()
-        guard stage.page == 1 else { return }
+        guard page(stage) == 1 else { return }
         let found = setup.returnedFromSettings()
         AppAnalytics.shared.capture(found ? .setupKeyboardSeen : .setupKeyboardNotSeen)
         onChange()
@@ -418,7 +458,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     }
     func checkQuietly() {
         // The app may already have marked it on when it came back to the front.
-        guard stage.page == 1, setup.keyboardDetected else { return }
+        guard page(stage) == 1, setup.keyboardDetected else { return }
         if !knownOnAtFirstPage { AppAnalytics.shared.capture(.setupKeyboardSeen) }
         onChange()
         show(.practice)
@@ -443,9 +483,9 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     // MARK: Pages
 
     /// Next is open once the page's job is done: the keyboard is on, or Nepali was typed.
-    /// The last four pages ask for nothing.
+    /// The later pages ask for nothing.
     private var canGoForward: Bool {
-        switch stage.page {
+        switch page(stage) {
         case 1: return setup.state != .notOn
         case 2: return setup.state == .done
         default: return stage != .keyTaps
@@ -457,7 +497,8 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         case .modes: show(.practice)
         case .choices: show(.modes)
         case .report: show(.choices)
-        case .privacy: show(.report)
+        case .voice: show(.report)
+        case .privacy: show(hasVoice ? .voice : .report)
         default: break
         }
     }
@@ -468,15 +509,16 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         case .practice: show(.modes)
         case .modes: show(.choices)
         case .choices: show(.report)
-        case .report: show(.privacy)
+        case .report: show(hasVoice ? .voice : .privacy)
+        case .voice: show(.privacy)
         case .privacy: finishOrOfferKeyTaps()
         case .keyTaps: break
         }
     }
     private func updateHeader() {
-        let page = stage.page
+        let page = page(stage)
         for (index, part) in progress.arrangedSubviews.enumerated() { part.backgroundColor = index < page ? SetupStyle.blue : Graphite.line }
-        progress.accessibilityLabel = "Page \(page) of \(Self.pageCount)"
+        progress.accessibilityLabel = "Page \(page) of \(pageCount)"
         // The arrows keep their places when hidden, so the bar does not jump between pages.
         let extra = stage == .keyTaps
         back.alpha = page > 1 && !extra ? 1 : 0
@@ -488,8 +530,9 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
 
     private func show(_ next: Stage) {
         if stage == .practice, next != .practice { leavePractice() }
+        leaveVoice()
         stage = next
-        if next.page == 1 { knownOnAtFirstPage = setup.state != .notOn }
+        if page(next) == 1 { knownOnAtFirstPage = setup.state != .notOn }
         for stack in [content, footer] { for item in stack.arrangedSubviews { item.removeFromSuperview() } }
         if next != .practice { view.endEditing(true) }
         switch next {
@@ -499,6 +542,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         case .modes: showModes()
         case .choices: showTip("See more choices", "Tap the down arrow to see every suggestion, then tap the one you want.", .choices)
         case .report: showTip("Wrong word? Tell us", nil, .report)
+        case .voice: showVoice()
         case .privacy: showPrivacy()
         case .keyTaps: showKeyTaps()
         }
@@ -527,7 +571,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     /// so a tall phone has no single large gap. Page 2 shares the screen with the
     /// keyboard and the haptics step fills up with its recording, so both stay at the top.
     private func balancePage() {
-        let balanced = stage != .practice && stage != .keyTaps
+        let balanced = stage != .practice && stage != .keyTaps && stage != .voice
         fillsPage.isActive = balanced
         guard balanced, let headingEnd, let index = content.arrangedSubviews.firstIndex(of: headingEnd), let last = content.arrangedSubviews.last else { return }
         let above = UIView(), below = UIView()
@@ -656,6 +700,8 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         field.spellCheckingType = .no
         field.returnKeyType = .done
         field.accessibilityLabel = "Practice field"
+        // The NepType keyboard shows no microphone here: voice has a page of its own.
+        field.textContentType = UITextContentType(rawValue: "app.neptype.typing-practice")
         field.accessibilityIdentifier = "keyboard-setup-practice"
         let padding = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1))
         field.leftView = padding
@@ -738,6 +784,24 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         demo.onFrame = light
         light(DemoFrame())
         footer.addArrangedSubview(nextButton())
+    }
+
+    /// The app records here itself; see VoicePractice. The title stays in place through all states.
+    private func showVoice() {
+        headingEnd = nil
+        voicePage = VoicePracticePage(makePractice(), content: content, footer: footer, inGuide: true, accessSeen: { [keyTaps] in keyTaps.access == .on },
+                                      openSettings: { [weak self] trip in
+            guard let self else { return }
+            self.setup.startVoiceTrip(trip == .access ? .guideAccess : .guideMicrophone)
+            self.hasVoiceTrip = true
+            self.openSettings()
+            // After it, which counts any trip as one for something else.
+            if trip == .access { self.keyTaps.askedForAccess() }
+        }, leave: { [weak self] in self?.goForward() })
+    }
+    private func leaveVoice() {
+        voicePage?.close()
+        voicePage = nil
     }
 
     private func showPrivacy() {

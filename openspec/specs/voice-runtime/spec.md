@@ -5,7 +5,6 @@
 Defines how the third-party speech runtime (Cactus libraries) and the speech model are
 pinned, fetched, verified and kept out of Git, and which
 architectures get a working voice library.
-
 ## Requirements
 ### Requirement: Pinned voice runtime manifest
 
@@ -116,6 +115,10 @@ that NepType builds, including the iOS x86_64 simulator, Android x86_64 and 32-b
 Windows, it SHALL build as a stub that exports the same functions, reports itself
 unsupported and needs no Cactus file.
 
+When the environment variable `NEPTYPE_VOICE_STUB` is `1`, the voice library SHALL build as that
+stub for any target, also one with a manifest entry, for app builds without voice typing.
+When it is unset, nothing changes. A stub made this way SHALL be staged apart from the real library.
+
 A Cactus shared library SHALL NOT be a link-time dependency of the voice library or of
 any NepType program. The voice library SHALL open it itself, when the model is loaded,
 from the absolute path the platform gave to `neptype_voice_set_runtime_library`, after
@@ -180,9 +183,14 @@ typing engine's static library, and SHALL make no symbol visible except its own 
 - **WHEN** the voice library is built for a target with no manifest entry
 - **THEN** the build succeeds without downloading or linking any Cactus file and `neptype_voice_supported()` returns 0
 
+#### Scenario: Stub asked for on a supported target
+
+- **WHEN** the voice library is built for iOS arm64 with `NEPTYPE_VOICE_STUB=1`, without the Cactus files staged
+- **THEN** the build succeeds, `neptype_voice_supported()` returns 0, and a real library staged earlier is unchanged
+
 #### Scenario: Supported target reports support
 
-- **WHEN** the voice library is built for a target with a manifest entry
+- **WHEN** the voice library is built for a target with a manifest entry and `NEPTYPE_VOICE_STUB` is not set
 - **THEN** `neptype_voice_supported()` returns 1
 
 #### Scenario: Stub refuses to load
@@ -215,3 +223,4 @@ Every package that includes the voice library or the model SHALL include the Cac
 
 - **WHEN** a package that includes the model is inspected
 - **THEN** it contains the model's `NOTICE` and both licence files, byte-identical to the pinned copies
+

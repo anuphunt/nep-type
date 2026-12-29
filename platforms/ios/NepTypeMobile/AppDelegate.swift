@@ -6,6 +6,7 @@ import UIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         AppAnalytics.shared.start()
+        AppVoice.appStarted()
         return true
     }
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
@@ -25,9 +26,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = WelcomeViewController()
         window.makeKeyAndVisible()
         self.window = window
+        openVoice(connectionOptions.urlContexts)
+    }
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { openVoice(contexts) }
+    private func openVoice(_ contexts: Set<UIOpenURLContext>) {
+        guard contexts.contains(where: { AppVoice.opened($0.url) }) else { return }
+        (window?.rootViewController as? WelcomeViewController)?.showVoiceScreen()
     }
     func sceneDidBecomeActive(_ scene: UIScene) {
         AppAnalytics.shared.becameActive()
+        AppVoice.session.becameActive()
     }
     func sceneDidEnterBackground(_ scene: UIScene) {
         (window?.rootViewController as? WelcomeViewController)?.flushDraft()
@@ -135,6 +143,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private var finishedText = false
     /// Another prompt or a problem was shown on this visit, so it is not the time to ask.
     private var reviewBlockedThisVisit = false
+    /// The voice screen was asked for before the pad was on screen.
+    private var voiceWaits = false
+    private var hasVoiceTrip = false
     /// Reports saved in the keyboard, each opened once in the form.
     private let savedReports: () -> [(id: String, report: [String: String])]
     private let removeSavedReport: (String) -> Void
@@ -183,6 +194,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         }
         // Also after a full-screen guide that covered the banner closes.
         countUpdateBanner()
+        if voiceWaits { showVoiceScreen(); return }
         guard !setupDefaults.bool(forKey: Self.setupPresentedKey), presentedViewController == nil else { return }
         // Everyone sees the whole guide once, from its first page, whether or not the keyboard is on.
         // Someone who turned it on earlier reaches practice through "It's already on" on the next page.
@@ -757,6 +769,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     @objc private func becameActive() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self else { return }
+            if self.hasVoiceTrip { self.hasVoiceTrip = false; self.keyboardSetup.endVoiceTrip() }
             _ = self.keyboardSetup.returnedFromSettings()
             // Once per UTC day; the count is only read when the event will be sent.
             AppAnalytics.shared.keyboardStatus(enabled: self.keyboardSetup.keyboardDetected)
@@ -800,6 +813,12 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     /// while it was closed, then finishing setup, then the one-time question.
     private func offerOpenPrompt() {
         guard view.window != nil, presentedViewController == nil else { return }
+        switch AppVoice.isOffered ? keyboardSetup.claimVoiceTrip() : nil {
+        case .guideAccess?: presentKeyboardSetup(start: .privacy); return
+        case .guideMicrophone?: presentKeyboardSetup(start: .voice); return
+        case .settingsMicrophone?: showVoicePractice(from: self); return
+        default: keyboardSetup.endVoiceTrip()
+        }
         let interrupted = keyboardSetup.claimInterruptedTrip()
         if interrupted { AppAnalytics.shared.capture(.setupKeyboardSeen) }
         let unfinished = keyboardSetup.state != .done || !keyboardSetup.tipsSeen
@@ -1001,6 +1020,41 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         copyPrompt = nil
     }
 
+    // MARK: Voice typing
+
+    /// Over whatever is open. A practice that is open stops: the microphone is wanted elsewhere.
+    func showVoiceScreen() {
+        // A full-screen page over this view takes it out of the window.
+        guard view.window != nil || presentedViewController != nil else { voiceWaits = true; return }
+        voiceWaits = false
+        view.endEditing(true)
+        blockReviewThisVisit()
+        if let open = presentedViewController {
+            var top: UIViewController? = open
+            while let next = top {
+                if next is VoiceScreen, !next.isBeingDismissed { return }
+                top = next.presentedViewController
+            }
+            dismiss(animated: false) { [weak self] in self?.presentVoiceScreen(from: self) }
+        } else { presentVoiceScreen(from: self) }
+    }
+    private func presentVoiceScreen(from presenter: UIViewController?) {
+        presenter?.present(VoiceScreen(session: AppVoice.session) { [weak self] trip in
+            self?.openSettings()
+            if trip == .access { KeyTapSettings().askedForAccess() }
+        }, animated: true)
+    }
+    private func showVoicePractice(from presenter: UIViewController) {
+        guard presenter.presentedViewController == nil else { return }
+        presenter.present(VoicePracticeViewController(practice: AppVoice.practice()) { [weak self] trip in
+            guard let self else { return }
+            self.keyboardSetup.startVoiceTrip(trip == .access ? .settingsAccess : .settingsMicrophone)
+            self.hasVoiceTrip = true
+            self.openSettings()
+            if trip == .access { KeyTapSettings().askedForAccess() }
+        }, animated: true)
+    }
+
     @objc private func showHelp() {
         AppAnalytics.shared.capture(.helpOpened)
         let help = UIViewController()
@@ -1026,7 +1080,16 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         keyTapsRow = taps
         let analyticsGroup = UIStackView(arrangedSubviews: [analyticsRow, privacy])
         analyticsGroup.axis = .vertical; analyticsGroup.spacing = 6
-        let content = UIStackView(arrangedSubviews: [keyboardStatusCard(), taps, feedback, analyticsGroup])
+        let content = UIStackView(arrangedSubviews: [keyboardStatusCard()])
+        if AppVoice.isSupported {
+            content.addArrangedSubview(VoiceCard(shared: AppVoice.shared, changed: { AppVoice.session.switchChanged() },
+                                                 practice: { [weak self, weak help] in if let help { self?.showVoicePractice(from: help) } },
+                                                 start: { [weak self, weak help] in
+                AppVoice.session.start()
+                if let help { self?.presentVoiceScreen(from: help) }
+            }))
+        }
+        for view in [taps, feedback, analyticsGroup, aboutRow()] { content.addArrangedSubview(view) }
         content.axis = .vertical; content.spacing = 18; content.translatesAutoresizingMaskIntoConstraints = false
         let scroll = UIScrollView(); scroll.translatesAutoresizingMaskIntoConstraints = false
         help.view.addSubview(scroll); scroll.addSubview(content)
@@ -1044,6 +1107,20 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         help.modalPresentationStyle = .pageSheet
         help.sheetPresentationController?.detents = [.medium(), .large()]
         present(help, animated: true)
+    }
+    /// The version, with the speech model's when there is one, and the notices of what is inside.
+    private func aboutRow() -> UIView {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let text = label("NepType \(version)" + (AppVoice.isSupported ? "\nSpeech model \(AppVoice.model.identifier)" : ""), size: 12)
+        text.accessibilityIdentifier = "app-version"
+        guard AppVoice.isSupported else { return text }
+        let notices = SetupStyle.link("Voice typing licences", id: "voice-licences")
+        notices.contentHorizontalAlignment = .leading
+        notices.configuration?.contentInsets = .zero
+        notices.addAction(UIAction { [weak self] _ in
+            self?.presentedViewController?.present(VoiceNoticesViewController(), animated: true)
+        }, for: .touchUpInside)
+        return SetupStyle.stack([text, notices], spacing: 0)
     }
     /// Says whether the keyboard is ready, with a button only while there is a step left.
     private func keyboardStatusCard() -> UIView {
