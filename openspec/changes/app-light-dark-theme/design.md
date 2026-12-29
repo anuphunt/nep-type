@@ -4,9 +4,10 @@
 
 See `proposal.md` for the motivation and `specs/app-appearance/spec.md` for the
 behaviour contract. The reference is Sanam Pakuwal's `nepali-theme-toggle`
-(https://nepali-theme-toggle.sanam.me, MIT). We are not adding that package as a
-dependency: the apps are native Android, UIKit, AppKit and Win32, while the package
-targets the web and Flutter.
+(https://nepali-theme-toggle.sanam.me, MIT). On the website we use the official web
+package directly (the site is plain static HTML/CSS/JS built with esbuild). The native
+apps are Android, UIKit, AppKit and Win32, so they do not add the web/Flutter package
+as a dependency; they reproduce its artwork, colours and interaction natively.
 
 The prototype established the direction, palette and visual language:
 
@@ -92,10 +93,17 @@ resolvedAppearance = preference == system ? OS current appearance : preference
   - Windows: settings file in the existing `%LOCALAPPDATA%\NepType` state folder,
     key `appearance`; resolved from the Windows app theme
     (`AppsUseLightTheme`) and updated on `WM_SETTINGCHANGE`.
+  - Website: the reference package's `themeScript()` runs inline in `<head>` before
+    any stylesheet and reads/writes `localStorage` key `theme` (`light`, `dark`,
+    `system`, default `system`); every page's `<html>` gets `data-theme`, and the
+    package's toggle and tabs on the same origin stay in step through the controller
+    and the `storage` event. The site does not add a second theme store or analytics
+    event.
 - Invalid or missing stored values fall back to the default above.
 - Appearance changes are local only: no analytics event, no network, no account or
-  sync. Resetting other pad settings (text size, guide seen, etc.) does not clear the
-  appearance choice.
+  sync, and no typed text is stored or sent. On the website only the reference
+  package's `theme` key is written. Resetting other pad settings (text size, guide
+  seen, etc.) does not clear the appearance choice.
 
 ## Toggle and appearance UI
 
@@ -137,16 +145,18 @@ the reference geometry being replicated in vector paths.
   in dark a cool glow (`rgb(190 210 255 / .13)`) and a sparse star pattern at 50%
   opacity. Opacity stays low enough that all text and panels keep their normal
   contrast; content surfaces remain opaque.
-- On appearance change, a 600 ms cross-fade brings the new theme in over the old
+- On app appearance change, a 600 ms cross-fade brings the new theme in over the old
   with a temporary warm dawn tint (light incoming: brightness/sepia/saturation
   clearing to normal) or cool dusk tint (dark incoming: sepia/blue-rotate/saturation
   clearing to normal). The pressed toggle stays visually above the fade while its
   knob/glyph transition runs. If the platform cannot snapshot/lift a control, animate
   the window/appearance colours and skip the full-page wash rather than blocking the
-  change.
+  change. On the website, the reference package's built-in `fade` page transition
+  (View Transitions where available, instant fallback) is used.
 - With OS reduced motion enabled, skip the fade, ambient movement (none required) and
   knob travel: the new appearance applies immediately; the toggle still updates its
-  selected state.
+  selected state. The reference package already treats reduced motion as an instant
+  change.
 
 ## Platform notes and implementation order
 
@@ -183,22 +193,46 @@ the reference geometry being replicated in vector paths.
    and add the ambient layer/fade where practical. Detect high contrast
    (`SPI_GETHIGHCONTRAST`) and use system colours when active. Extend C++/CTest checks
    for preference parsing, token selection and high-contrast fallback.
-5. **Notice.** Add the Sanam Pakuwal / `nepali-theme-toggle` MIT entry (copyright,
+5. **Website.** Add the pinned `nepali-theme-toggle` package to `landing-page/`
+   (`npm install nepali-theme-toggle`, lockfile updated; no framework migration). The
+   build emits the package's `themeScript()` inline in `<head>` before the stylesheets
+   on every public page (using `attribute="data-theme"` and `storage-key="theme"`),
+   renders the toggle in the site header/nav template for all pages, and copies/bundles
+   the element definition for the client. Use `renderToggle({ variant: "segmented",
+   transition: "fade", night: "dim", label: "Dark theme" })` (or the package's
+   `define` import) with the segmented control containing Light/System/Dark; on narrow
+   screens keep it visible in the header or in the mobile nav panel beside the
+   hamburger, without clipping the brand, language link or download button. The site
+   CSS defines the shared light palette as the default `:root` / `[data-theme="light"]`
+   tokens and keeps the current Graphite values under `[data-theme="dark"]` so the
+   default dark look is unchanged; public pages (`final-site`) use these tokens for
+   backgrounds, surfaces, text, rules, cards, forms, dialogs, typing pad and footer
+   in both English and Nepali. The hidden design-review pages (`concept.html`,
+   `designs.html`, `previews/`) are excluded, and product/social images stay as they
+   are. Website tests cover generated pages containing the head script before CSS and
+   one toggle, header/mobile accessibility, light/dark rendering, stored-theme no
+   flash, reduced motion, keyboard operation and unchanged typed-text/analytics
+   privacy behavior; run `npm --prefix landing-page test` and the homepage browser
+   verification after a production build.
+6. **Notice.** Add the Sanam Pakuwal / `nepali-theme-toggle` MIT entry (copyright,
    permission notice, source URL and adaptation statement) to
    `THIRD_PARTY_NOTICES.md` in the same implementation change that first copies the
-   glyph geometry. Platform READMEs are only updated if a build/test command changes.
+   glyph geometry or installs the website package. Platform READMEs are only updated
+   if a build/test command changes.
 
 ## Verification
 
-- Every platform: appearance persists across restart; System follows OS changes live;
-  Light and Dark apply immediately everywhere; keyboard/word rows are pixel-unchanged
-  except for pre-existing system behaviour.
-- Accessibility: spoken labels and states, keyboard-only operation on desktop,
-  focus ring visible, reduced motion skips fade/knob travel, high contrast on Windows
-  wins, contrast checks pass both palettes.
+- Every platform and the website: appearance persists across restart/reload; System
+  follows OS changes live; Light and Dark apply immediately everywhere with no flash
+  of the wrong theme on website load; keyboard/word rows are pixel-unchanged except
+  for pre-existing system behaviour.
+- Accessibility: spoken labels and states, keyboard-only operation on desktop and
+  website, focus ring visible, reduced motion skips fade/knob travel, high contrast on
+  Windows wins, contrast checks pass both palettes.
 - Screenshots on small and large screens (per `CLAUDE.md`) in light and dark cover
-  typing pad, setup guide, help/settings and word report; commit images to
-  `pr-screenshots` branch, not the change.
+  typing pad, setup guide, help/settings, word report and website pages (homepage and
+  a content page in both languages); commit images to `pr-screenshots` branch, not
+  the change.
 - `THIRD_PARTY_NOTICES.md` entry present and accurate.
 
 ## Risks and trade-offs
@@ -212,3 +246,6 @@ the reference geometry being replicated in vector paths.
   tests before moving on, and must not change keyboards to reduce risk.
 - Existing tests and snapshots assert always-dark appearance; they are intentionally
   updated with the implementation rather than treated as regressions.
+- The website's head script must be inline before stylesheets to avoid a flash, and
+  the Netlify build runs `npm test && node build.mjs`; the new dependency must be
+  locked in `package-lock.json` so production builds install it deterministically.

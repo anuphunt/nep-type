@@ -8,12 +8,13 @@ once the maintainer confirms the decisions listed there.
 ## 1. Shared credit and reference assets
 
 - [ ] 1.1 Add the `nepali-theme-toggle` entry to `THIRD_PARTY_NOTICES.md`: Sanam
-  Pakuwal, Copyright (c) 2026, MIT licence text, source URL, and a note that the sun,
-  moon, System geometry, colours and toggle behaviour are adapted natively in the apps.
+  Pakuwal, Copyright (c) 2026, MIT licence text, source URL, and a note that the
+  website uses the web package and the native apps adapt its sun, moon, System
+  geometry, colours and toggle behaviour.
 - [ ] 1.2 Record the reference glyph paths/constants and toggle geometry in a small
   per-platform comment or source reference so each native implementation can be
   checked against the MIT reference without adding the web/Flutter package as a
-  dependency.
+  native dependency.
 
 ## 2. Android (first)
 
@@ -113,17 +114,48 @@ once the maintainer confirms the decisions listed there.
   preference parsing/defaults, token selection and high-contrast fallback, and verify
   both appearances on a small and large Windows viewport.
 
-## 6. Cross-platform verification and wrap-up
+## 6. Website
 
-- [ ] 6.1 Verify on every platform: Light, System and Dark persist across restart;
-  System follows live OS changes; the toggle/sheet/settings/setup controls apply
-  changes immediately; reduced motion is immediate; Windows high contrast wins.
-- [ ] 6.2 Verify keyboards and word rows are visually unchanged on Android, iPhone,
+- [ ] 6.1 Add the reference web package (`nepali-theme-toggle`, pinned) to
+  `landing-page/package.json` and update `package-lock.json`; ensure the Netlify
+  build (`npm test && node build.mjs`) installs it deterministically and the MIT
+  notice is already in `THIRD_PARTY_NOTICES.md`.
+- [ ] 6.2 Update `landing-page/build.mjs` and the shared header template
+  (`index.html`) so every public page (English and Nepali homepage, downloads,
+  guides, articles, FAQ and legal pages) emits the package's inline no-flash
+  `themeScript()` in `<head>` before stylesheets and renders one
+  `nepali-theme-toggle` segmented control (Light/System/Dark, `transition="fade"`,
+  `night="dim"`, `data-theme` + `storage-key="theme"`) in the site header, loading
+  the element definition on the client; keep the header toggle reachable on desktop
+  and mobile without clipping the brand, language link, menu or download button.
+- [ ] 6.3 Add the shared light palette tokens to `landing-page/styles.css` /
+  `final.css` for the public `.final-site` pages and keep the current Graphite
+  values under `[data-theme="dark"]`; style backgrounds, surfaces, text, rules,
+  cards, forms, dialogs, typing pad and footer in both languages and appearances.
+  Leave hidden design-review pages and product/social images unchanged.
+- [ ] 6.4 Extend `landing-page/tests/` and browser verification for generated head
+  script order, one header toggle on every localized public page, stored-theme no
+  flash, mobile header/menu reachability, keyboard/reduced-motion behavior, contrast
+  in both themes, and unchanged typed-text/analytics privacy. Run
+  `npm --prefix landing-page test` and `npm --prefix landing-page run
+  homepage:verify-browser` after a production build, and capture small/large light
+  and dark screenshots of the homepage and a content page.
+
+## 7. Cross-platform verification and wrap-up
+
+- [ ] 7.1 Verify on every platform and the website: Light, System and Dark persist
+  across restart/reload; System follows live OS changes; toggles/sheet/settings/setup
+  controls apply changes immediately; reduced motion is immediate; Windows high
+  contrast wins; website pages never flash the wrong theme.
+- [ ] 7.2 Verify keyboards and word rows are visually unchanged on Android, iPhone,
   Mac input source and Windows TSF; check typed text, suggestions, menus and setup
-  flows still work in both appearances.
-- [ ] 6.3 Capture light and dark screenshots on small and large screens for each
-  platform (typing pad, setup, help/settings, word report) and attach them to the
-  implementation PR from the `pr-screenshots` branch, not the change branch, per
-  `CLAUDE.md`; run the relevant platform tests and contrast checks.
-- [ ] 6.4 Update the spec if maintainer feedback changes defaults, toggle placement,
-  setup-art scope or platform order; then sync and archive in the code PR.
+  flows still work in both appearances; website typing pad, copy, report, analytics
+  and localization remain unchanged.
+- [ ] 7.3 Capture light and dark screenshots on small and large screens for each
+  platform and the website (typing pad, setup, help/settings, word report; homepage
+  and a content page in both languages) and attach them to the implementation PR
+  from the `pr-screenshots` branch, not the change branch, per `CLAUDE.md`; run the
+  relevant platform and website tests and contrast checks.
+- [ ] 7.4 Update the spec if maintainer feedback changes defaults, toggle placement,
+  setup-art scope, website scope or platform order; then sync and archive in the
+  code PR.

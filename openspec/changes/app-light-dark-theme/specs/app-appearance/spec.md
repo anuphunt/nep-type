@@ -3,26 +3,26 @@
 ## Purpose
 
 Defines light and dark appearance, the remembered System/Light/Dark preference, the
-native Nepali flag sun/moon toggle, setup/app screen styling, and accessibility for
-the NepType native apps on Android, iPhone, Mac and Windows.
+Nepali flag sun/moon toggle, setup/app screen styling, and accessibility for the
+NepType native apps on Android, iPhone, Mac and Windows and the NepType website.
 
 ## ADDED Requirements
 
 ### Requirement: Shared semantic light and dark palettes
 
-The app screens on Android, iPhone, Mac and Windows SHALL use semantic appearance
-tokens (background, surface, ink, muted text, lines, controls, links, tints, status
-and flag toggle colours) resolved for either light or dark appearance. Dark SHALL
+App screens on Android, iPhone, Mac and Windows and public website pages SHALL use
+semantic appearance tokens (background, surface, ink, muted text, lines, controls,
+links, tints, status and flag toggle colours) resolved for light or dark. Dark SHALL
 preserve the existing Graphite character and values. Light SHALL use the shared warm
-neutral Graphite companion with the existing brand blue. Every app screen SHALL read
-its colours from the resolved tokens rather than fixed dark constants.
+neutral Graphite companion with the existing brand blue. Every app screen and website
+page SHALL read colours from resolved tokens rather than fixed dark constants.
 
 #### Scenario: Light and dark resolve distinct palettes
 
 - **WHEN** the resolved appearance is light
-- **THEN** app screens use the shared light palette; when it is dark they use the
-  shared dark Graphite palette, with no hardcoded dark-only colours left on app
-  screens
+- **THEN** app screens and website pages use the shared light palette; when it is
+  dark they use the shared dark Graphite palette, with no hardcoded dark-only colours
+  left on app screens or public website pages
 
 #### Scenario: Shared palette across platforms
 
@@ -34,32 +34,34 @@ its colours from the resolved tokens rather than fixed dark constants.
 
 ### Requirement: Appearance preference stored locally
 
-Each app SHALL offer a System, Light or Dark appearance preference, stored locally on
-the device using the platform's existing preference mechanism. The resolved appearance
-SHALL apply immediately without a restart or reload, and SHALL be restored on the
-next app launch. No appearance choice SHALL be sent over the network, logged in
-analytics or synced between devices. Invalid or missing stored values SHALL fall back
-to the documented default.
+Each app and the website SHALL offer a System, Light or Dark appearance preference,
+stored locally on the device or in the browser's local storage. The resolved
+appearance SHALL apply immediately without a restart or reload, and SHALL be restored
+on the next app launch or page load with no flash of the wrong theme. No appearance
+choice SHALL be sent over the network, logged in analytics or synced between devices.
+Invalid or missing stored values SHALL fall back to the documented default.
 
 #### Scenario: Choice survives restart
 
-- **WHEN** the user selects Light, System or Dark and later relaunches the app
-- **THEN** the same preference is restored and the app opens in the same resolved
-  appearance
+- **WHEN** the user selects Light, System or Dark and later relaunches the app or
+  reloads the website
+- **THEN** the same preference is restored and the app or page opens in the same
+  resolved appearance with no flash of the wrong theme on the website
 
 #### Scenario: System follows OS changes live
 
 - **WHEN** the preference is System and the device switches between light and dark
-  while an app screen is open
-- **THEN** the app updates to the new system appearance immediately without a
-  restart
+  while an app screen or website page is open
+- **THEN** the app or page updates to the new system appearance immediately without a
+  restart or reload
 
 #### Scenario: Existing users keep dark; fresh installs follow the system
 
-- **WHEN** an existing install with no saved appearance preference first runs the
+- **WHEN** an existing app install with no saved appearance preference first runs the
   updated app with Light/System/Dark added
 - **THEN** it keeps Dark and saves that choice, while a fresh install defaults to
-  System; in both cases the user can pick Light, System or Dark afterwards
+  System; a website visitor with no saved theme follows System; in all cases the user
+  can pick Light, System or Dark afterwards
 
 #### Scenario: Other preference resets do not clear appearance
 
@@ -69,17 +71,16 @@ to the documented default.
 
 ### Requirement: Every app screen follows appearance
 
-All native app surfaces SHALL follow the resolved appearance, including the typing
-pad, setup guide and progress/demo drawings, help/settings sheets and popovers,
-word report, update banners, dialogs, onboarding/review prompts and custom-drawn
-controls. System keyboard/word-row surfaces (the Android IME keyboard, iPhone keyboard
-extension, Mac input-source candidate/word row and Windows TSF candidate window) SHALL
-remain unchanged by this feature.
+All native app surfaces and public website pages SHALL follow the resolved
+appearance, including typing pad, setup guide and demo drawings, help/settings, word
+report, banners, dialogs, onboarding prompts, custom controls and every public site
+page. Keyboard/word-row surfaces SHALL remain unchanged.
 
-#### Scenario: Setup, help and report are readable in both appearances
+#### Scenario: Setup, help, report and website are readable in both appearances
 
-- **WHEN** the user opens the setup guide, help/settings, word report, an update
-  banner or an onboarding dialog in light or dark appearance
+- **WHEN** the user opens the setup guide, help/settings, word report, a banner, a
+  dialog or any public website page (homepage, download, guide, article, FAQ, legal
+  in both languages) in light or dark appearance
 - **THEN** every background, text, field, button, divider, illustration and status
   indicator follows the resolved palette and remains readable
 
@@ -207,17 +208,18 @@ normal contrast, and SHALL NOT appear on keyboards or word rows.
 
 ### Requirement: Appearance change transition and reduced motion
 
-When the resolved appearance changes, the app SHALL cross-fade the window to the new
+When the resolved appearance changes, apps SHALL cross-fade the window to the new
 theme over roughly 600 ms with a short warm amber wash when moving toward light and a
-cool blue wash when moving toward dark. The pressed toggle SHALL remain crisp while
-its own knob/glyph animation runs. When the operating system requests reduced motion,
-the appearance SHALL change immediately with no fade, wash or knob travel.
+cool blue wash when moving toward dark, keeping the pressed toggle crisp. The website
+SHALL use the reference toggle's page fade transition. When reduced motion is
+requested, appearance SHALL change immediately with no fade, wash or knob travel.
 
 #### Scenario: Visible dawn/dusk fade
 
 - **WHEN** the user switches from dark to light
-- **THEN** the light appearance fades in with a warm amber wash clearing to the
-  normal light palette; switching from light to dark fades in with a cool blue wash
+- **THEN** the app light appearance fades in with a warm amber wash clearing to the
+  normal light palette; switching from light to dark fades in with a cool blue wash;
+  the website fades between themes with the reference component
 
 #### Scenario: Reduced motion is immediate
 
@@ -230,12 +232,12 @@ the appearance SHALL change immediately with no fade, wash or knob travel.
 Appearance controls SHALL expose accessible names and states. The segmented group
 SHALL be labelled Appearance, with Light, System and Dark as radio options and their
 checked state. The round button SHALL expose a switch role and name containing "Dark
-theme" with on/off state and System context when following the device. Desktop
-controls SHALL be keyboard operable with a visible focus ring.
+theme" with on/off state and System context when following the device. Desktop and
+website controls SHALL be keyboard operable with a visible focus ring.
 
 #### Scenario: Keyboard operates the appearance control
 
-- **WHEN** a desktop user tabs to the segmented control
+- **WHEN** a desktop or website user tabs to the segmented control
 - **THEN** arrow keys and Home/End move the selection, Space or Enter activates it,
   Escape closes the appearance sheet, focus is visible, and the spoken label and
   checked state match the chosen option
@@ -281,17 +283,40 @@ video assets.
 - **THEN** its demo drawings update with the palette and remain legible, with no
   fixed dark-only fills left in the drawn art
 
+### Requirement: Website uses the official Nepali theme toggle
+
+The website SHALL use Sanam Pakuwal's `nepali-theme-toggle` web package: an inline
+no-flash theme script in `<head>` before stylesheets, the element script on the
+client, and one Light/System/Dark segmented control in the site header of every public
+page. The control SHALL stay reachable on desktop and mobile without clipping
+navigation; its local storage theme key SHALL be the single website preference store,
+with analytics and typed-text privacy unchanged.
+
+#### Scenario: No flash and shared header toggle
+
+- **WHEN** any public page loads with Light, Dark or System stored
+- **THEN** the correct theme is set before first paint, the header shows the reference
+  segmented flag control with the matching option selected, and no duplicate toggle
+  is rendered on the page
+
+#### Scenario: Mobile header and privacy
+
+- **WHEN** the website is viewed at a narrow phone width or someone types in the
+  browser pad
+- **THEN** the appearance toggle and existing header/menu controls remain reachable
+  without overlap, only the appearance theme key is stored, and typed text and
+  analytics behavior are unchanged
+
 ### Requirement: Third-party credit for the flag toggle
 
-The implementation that copies or adapts `nepali-theme-toggle` glyph geometry,
-colours or interaction design SHALL add a third-party notice in
-`THIRD_PARTY_NOTICES.md` naming Sanam Pakuwal, the copyright year, the MIT licence
-and the project URL, including the MIT permission text and stating that the artwork
-and behaviour were adapted natively.
+The implementation that uses or adapts `nepali-theme-toggle` SHALL add a third-party
+notice in `THIRD_PARTY_NOTICES.md` naming Sanam Pakuwal, the copyright year, the MIT
+licence and the project URL, including the MIT permission text and stating that the
+website uses the package and the native apps adapt its artwork and behaviour.
 
 #### Scenario: Notice ships with adaptation
 
 - **WHEN** the first platform implementation includes the adapted flag glyphs or
-  toggle behaviour
+  toggle behaviour or installs the website package
 - **THEN** `THIRD_PARTY_NOTICES.md` contains the `nepali-theme-toggle` MIT notice with
   source URL and adaptation statement
