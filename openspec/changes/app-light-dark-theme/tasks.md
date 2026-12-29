@@ -32,11 +32,12 @@ once the maintainer confirms the decisions listed there.
   stay Dark once, fresh installs default System), invalid-value fallback, and JVM
   tests for parsing, persistence, default/migration and System resolution.
 - [ ] 2.3 Add the native flag artwork and controls: segmented Light/System/Dark
-  control (crimson thumb, sun/half-disc/moon glyphs, 450 ms thumb slide, focus ring,
-  radio semantics, arrow/Home/End/Space-Enter keys) and round sun/moon button (crimson
-  disc, flag-blue rim, sun/moon cross-fade/rotate, 44dp touch target, switch
-  semantics); include the appearance sheet with current-state text and accessibility
-  labels/states.
+  control for settings/setup (crimson thumb, sun/half-disc/moon glyphs, 450 ms thumb
+  slide, focus ring, radio semantics, arrow/Home/End/Space-Enter keys) and the
+  reference switch variant for phone headers (pill track, sliding crimson knob with
+  sun/moon cross-fade/rotate, 44dp touch target, switch semantics; no appearance
+  sheet or bottom sheet; tapping while System sets the explicit opposite resolved
+  appearance).
 - [ ] 2.4 Apply the resolved palette across app screens and custom views in
   `MainActivity.kt`, `SetupActivity.kt`, `SetupDemo.kt`, `HelpActivity.kt`,
   `KeyboardSetup.kt` and shared helpers (window/status/navigation bar, panels,
@@ -44,11 +45,11 @@ once the maintainer confirms the decisions listed there.
   art); add the ambient day/night layer and dawn/dusk fade transition with reduced
   motion respected. Do not modify `KeyboardColors`, `KeyboardView`, the IME service or
   keyboard keys.
-- [ ] 2.5 Add the header placement (segmented control on wide/header layouts if
-  applicable, otherwise round button + sheet) and the Appearance card in the setup
-  guide; verify persistence across process restart, live system-theme changes,
-  TalkBack labels/states, keyboard operation on a hardware keyboard, reduced motion
-  and both theme screenshots on small and large screens.
+- [ ] 2.5 Add the phone-header switch (typing pad and setup headers) and the
+  Appearance card/section in settings and setup with current-state text; verify
+  persistence across process restart, live system-theme changes, TalkBack
+  labels/states, keyboard operation on a hardware keyboard, reduced motion and both
+  theme screenshots on small and large screens.
 
 ## 3. iPhone
 
@@ -62,16 +63,16 @@ once the maintainer confirms the decisions listed there.
   `KeyboardSetup.swift`, `WordReport.swift`, `ReviewRequest.swift`, setup/haptic/help
   sheets and update banners with resolved tokens; keep the keyboard extension target
   untouched.
-- [ ] 3.3 Implement the native round sun/moon header button, appearance sheet
-  (Light/System/Dark segmented control + current state), Appearance row in
-  settings/help, and Appearance card in the setup guide; include the ambient
-  day/night layer (light rays/dark stars) and the dawn/dusk fade transition with
-  reduced motion disabled.
+- [ ] 3.3 Implement the native reference switch in phone headers (typing pad and
+  setup; no bottom sheet), the Appearance section in settings/help and the setup
+  card (Light/System/Dark segmented control + current state), and the System tap
+  rule for the header switch; include the ambient day/night layer (light rays/dark
+  stars) and the dawn/dusk fade transition with reduced motion disabled.
 - [ ] 3.4 Redraw `SetupDemo.swift` illustrations from palette tokens; update
   `Tests/ContainerHost.swift` assertions that expect forced dark (for example
   `graphite_dark_appearance`) to test Light/Dark/System, migration/persistence,
-  sheet/button behaviour and both-palette contrast; add accessibility checks for
-  labels, states, focus and reduced motion.
+  switch and segmented-control behaviour and both-palette contrast; add
+  accessibility checks for labels, states, focus and reduced motion.
 
 ## 4. Mac
 
@@ -144,9 +145,9 @@ once the maintainer confirms the decisions listed there.
 ## 7. Cross-platform verification and wrap-up
 
 - [ ] 7.1 Verify on every platform and the website: Light, System and Dark persist
-  across restart/reload; System follows live OS changes; toggles/sheet/settings/setup
-  controls apply changes immediately; reduced motion is immediate; Windows high
-  contrast wins; website pages never flash the wrong theme.
+  across restart/reload; System follows live OS changes; header switches/segmented
+  controls/settings/setup controls apply changes immediately; reduced motion is
+  immediate; Windows high contrast wins; website pages never flash the wrong theme.
 - [ ] 7.2 Verify keyboards and word rows are visually unchanged on Android, iPhone,
   Mac input source and Windows TSF; check typed text, suggestions, menus and setup
   flows still work in both appearances; website typing pad, copy, report, analytics

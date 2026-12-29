@@ -110,32 +110,37 @@ resolvedAppearance = preference == system ? OS current appearance : preference
 The flag artwork is drawn natively per platform; no raster assets are needed beyond
 the reference geometry being replicated in vector paths.
 
-- **Segmented control** (desktop headers, settings/help rows, setup card, phone
-  sheet): 3:1 pill track with three equal circular cells, neutral border/track from
-  current colour (8%/22% alpha), crimson circular thumb `0.8333em` inside the track,
-  sliding `translateX(0.9167em * index)` over 450 ms with
-  `cubic-bezier(.22, 1, .36, 1)`, icons `0.48em` (sun, System, moon), unselected
-  icons 62% opacity, selected emblem colour. Default visual size 32pt/px in the
-  desktop header and 40pt/px in settings/setup/sheet. Hit targets are at least
-  44×44 pt/px on phones (padding around the visual control). Each segment is a radio
-  with spoken name `Light`, `System`, `Dark` and checked state; arrow keys,
-  Home/End move selection on desktop; Space/Enter activates.
-- **Round button** (phone headers): `1em` crimson disc with `0.07em` inset flag-blue
-  rim and `0.62em` sun/moon glyph; 32pt/px visual size with 44pt touch target; hover
-  scale 1.06, pressed scale 0.94; sun and moon cross-fade/rotate over 450 ms
-  (sun rotates +90° and shrinks to 0.6; moon rotates from −90° and grows to 1).
-  Activation flips Light/Dark immediately and opens the compact appearance sheet
-  (same segmented control + current-state line) so System is one tap away; closing
-  the sheet leaves the chosen appearance active. A separate Appearance row in
-  settings/help also opens the sheet without changing the current appearance.
+- **Segmented control** (desktop headers, settings/help rows, setup card): 3:1 pill
+  track with three equal circular cells, neutral border/track from current colour
+  (8%/22% alpha), crimson circular thumb `0.8333em` inside the track, sliding
+  `translateX(0.9167em * index)` over 450 ms with `cubic-bezier(.22, 1, .36, 1)`,
+  icons `0.48em` (sun, System, moon), unselected icons 62% opacity, selected emblem
+  colour. Default visual size 32pt/px in the desktop header and 40pt/px in
+  settings/setup. Hit targets are at least 44×44 pt/px on phones (padding around the
+  visual control). Each segment is a radio with spoken name `Light`, `System`,
+  `Dark` and checked state; arrow keys, Home/End move selection on desktop;
+  Space/Enter activates.
+- **Switch** (phone headers, including the setup header): the reference `switch`
+  variant — a `1.8333em × 1em` pill track with `0.0417em` border (current colour
+  8%/22% alpha, 45% on hover) and a `0.75em` crimson knob carrying the `0.58em`
+  sun/moon glyph. The knob sits `0.0833em` from the start and slides `0.8333em`
+  over 450 ms with `cubic-bezier(.22, 1, .36, 1)`; sun/moon cross-fade and rotate
+  over the same duration (sun +90° shrinking to 0.6, moon from −90° growing to 1).
+  Visual size is 32pt/px (about 59×32) with at least a 44pt touch target. Tapping
+  flips Light/Dark immediately and never opens a sheet. When the preference is
+  System, tapping sets the explicit opposite of the current resolved appearance
+  (system dark → Light, system light → Dark); the spoken label says it is following
+  the system. System itself is chosen in the Appearance section of settings/help and
+  setup.
 - **Setup guide:** an Appearance card/section shows the segmented control and current
   state text, so the choice is available during onboarding on every platform. The
   state text names the preference (`Light`, `System`, `Dark`) and what is in effect
   (`Following this device (dark now)`, `Always light on this device`, etc.).
-- **Labels:** the round button's accessible label is `Dark theme` (switch role,
-  checked when dark) and includes the System state when following the device; the
-  segmented group is labelled `Appearance`; each option exposes its name and checked
-  state. Focus rings use the `ring` token, 2pt/px, 2pt/px offset.
+- **Labels:** the switch's accessible label is `Dark theme` (switch role, checked
+  when resolved dark) and includes the System state when following the device
+  (`Dark theme, following system (dark now)`); the segmented group is labelled
+  `Appearance`; each option exposes its name and checked state. Focus rings use the
+  `ring` token, 2pt/px, 2pt/px offset.
 
 ## Atmosphere and transition
 
@@ -164,21 +169,23 @@ the reference geometry being replicated in vector paths.
    `AppearancePreference` + `AppearanceStore` (SharedPreferences), resolver from
    configuration, and update callbacks. Replace direct `Graphite.*` / `SetupStyle.*`
    references in `MainActivity`, `SetupActivity`, `SetupDemo`, `HelpActivity`,
-   `KeyboardSetup` and shared helper views with resolved tokens; add the segmented
-   control and appearance card/sheet; theme status/navigation bars and the window
-   background; repaint setup drawings from tokens. `KeyboardColors` and IME keyboard
-   drawing are untouched. JVM tests cover preference parsing/default/migration,
-   resolved palette selection and contrast; manual checks on a phone cover touch
-   targets, TalkBack, rotation and system theme changes.
+   `KeyboardSetup` and shared helper views with resolved tokens; add the switch to
+   phone headers, the segmented control to the Appearance card/settings, and no
+   bottom sheet; theme status/navigation bars and the window background; repaint
+   setup drawings from tokens. `KeyboardColors` and IME keyboard drawing are
+   untouched. JVM tests cover preference parsing/default/migration, resolved palette
+   selection and contrast; manual checks on a phone cover touch targets, TalkBack,
+   rotation and system theme changes.
 2. **iPhone.** New appearance module in `NepTypeMobile` (tokens in light/dark,
    preference store, atomic current theme, notification/observer for changes).
    Remove forced `.dark` overrides on app screens (`AppDelegate`,
    `KeyboardSetup`, `WordReport`, `ReviewRequest`, setup/haptic/help sheets) and
-   drive colours/tints through resolved tokens; add round header control + appearance
-   sheet and setup Appearance card; redraw `SetupDemo` from tokens. Keyboard extension
-   target stays untouched. Update `ContainerHost` tests from asserting forced dark to
-   covering light/dark/System, persistence and default migration, and add palette
-   contrast checks.
+   drive colours/tints through resolved tokens; add the reference switch to phone
+   headers and the Appearance section/segmented control in settings and setup (no
+   bottom sheet); redraw `SetupDemo` from tokens. Keyboard extension target stays
+   untouched. Update `ContainerHost` tests from asserting forced dark to covering
+   light/dark/System, persistence and default migration, and add palette contrast
+   checks.
 3. **Mac.** Add appearance model/palette in `NepaliKeyboard` (new focused file if
    helpful), remove forced `.darkAqua` window/alert/popover overrides, resolve colours
    per appearance, add segmented header control and Appearance row in the settings

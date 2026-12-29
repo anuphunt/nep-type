@@ -137,32 +137,33 @@ remain compact and keep all existing controls available.
 - **THEN** the segmented control keeps its 3:1 track proportions, visible focus ring
   and at least 32 pt/px visual size, with a clickable hit area covering the control
 
-### Requirement: Phone header button and appearance sheet
+### Requirement: Phone header switch
 
-On iPhone and Android, the typing pad header SHALL show the round flag button with
-the sun or moon. Activating the button SHALL flip between Light and Dark immediately
-and open a compact appearance sheet containing the same Light/System/Dark segmented
-control and the current-state text, so System is one tap away. Settings/help SHALL
-also provide an Appearance row that opens the same sheet without changing the current
-appearance. The sheet SHALL close without reverting the chosen preference.
+On iPhone and Android, the typing pad header SHALL show the reference `switch`
+variant: a short pill track with a sliding crimson knob carrying the sun or moon.
+Tapping the switch SHALL flip Light and Dark immediately with no bottom sheet or
+modal appearance picker. When the preference is System, tapping SHALL set the
+explicit opposite of the currently resolved appearance; System itself SHALL remain
+available in the Appearance section of settings/help and setup.
 
-#### Scenario: Round button flips and reveals options
+#### Scenario: Header switch flips appearance directly
 
-- **WHEN** the user taps the header sun/moon button while in light appearance
-- **THEN** the app switches to dark, and the appearance sheet opens showing Light,
-  System and Dark with Dark selected and the current state described
+- **WHEN** the user taps the header switch while in light appearance
+- **THEN** the app switches to dark immediately, the knob slides to the moon, and no
+  sheet or modal opens
 
-#### Scenario: Choosing System from the phone sheet
+#### Scenario: Tapping while following System sets an explicit choice
 
-- **WHEN** the appearance sheet is open and the user chooses System
-- **THEN** the preference becomes System, the sheet stays coherent with the resolved
-  appearance, and dismissing it leaves System saved
+- **WHEN** the preference is System and the device currently resolves to dark, and
+  the user taps the header switch
+- **THEN** the preference becomes Light immediately; if the device resolves to
+  light, tapping sets Dark
 
-#### Scenario: Settings row opens sheet without flipping
+#### Scenario: System stays available in settings and setup
 
-- **WHEN** the user opens Appearance from settings/help
-- **THEN** the appearance sheet opens with the current preference selected and the
-  current appearance unchanged until the user picks an option
+- **WHEN** the user wants to follow the device again after choosing Light or Dark
+- **THEN** the Appearance section in settings/help and the setup card offer
+  Light/System/Dark with System selectable
 
 ### Requirement: Appearance section in settings and setup
 
@@ -231,20 +232,20 @@ requested, appearance SHALL change immediately with no fade, wash or knob travel
 
 Appearance controls SHALL expose accessible names and states. The segmented group
 SHALL be labelled Appearance, with Light, System and Dark as radio options and their
-checked state. The round button SHALL expose a switch role and name containing "Dark
-theme" with on/off state and System context when following the device. Desktop and
-website controls SHALL be keyboard operable with a visible focus ring.
+checked state. The phone switch SHALL expose a switch role and name containing "Dark
+theme" with on/off state and System context when following the device. Desktop,
+phone and website controls SHALL be keyboard/focus accessible with a visible focus
+ring.
 
 #### Scenario: Keyboard operates the appearance control
 
 - **WHEN** a desktop or website user tabs to the segmented control
 - **THEN** arrow keys and Home/End move the selection, Space or Enter activates it,
-  Escape closes the appearance sheet, focus is visible, and the spoken label and
-  checked state match the chosen option
+  focus is visible, and the spoken label and checked state match the chosen option
 
 #### Scenario: Spoken label and state
 
-- **WHEN** a screen reader focuses the round button or a segmented option
+- **WHEN** a screen reader focuses the phone switch or a segmented option
 - **THEN** it announces the control's name, role and current on/off or selected
   state, including when System is following the device
 

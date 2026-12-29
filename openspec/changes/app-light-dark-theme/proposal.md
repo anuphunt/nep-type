@@ -34,11 +34,14 @@ is MIT licensed, Copyright (c) 2026 Sanam Pakuwal, and must be credited.
   natively on each app platform with the reference geometry, colours and transitions:
   - desktop (Mac, Windows) typing pad header: compact three-part segmented control for
     Light, System and Dark (sun, half-disc System, moon);
-  - phone (iPhone, Android) typing pad header: round crimson disc button with the
-    sun/moon, which flips light/dark and opens the compact appearance sheet containing
-    the same Light/System/Dark segmented control and current state;
+  - phone (iPhone, Android) headers: the reference `switch` variant — a short track
+    with a sliding crimson knob carrying the sun or moon — which flips Light/Dark
+    immediately. When the preference is System, tapping sets the explicit opposite
+    of the current resolved appearance. There is no bottom sheet or appearance
+    sheet;
   - settings/help and the setup guide: an Appearance section with the labelled
-    Light/System/Dark control and a line saying what is currently in effect.
+    Light/System/Dark segmented control and a line saying what is currently in
+    effect (this is where System is chosen on phones).
 - **Website uses the official web component.** Add Sanam's `nepali-theme-toggle`
   package to the website build, put its no-flash theme script in the document head
   before stylesheets, and place the reference Light/System/Dark segmented control in
@@ -72,10 +75,12 @@ is MIT licensed, Copyright (c) 2026 Sanam Pakuwal, and must be credited.
 - Light mode adds a warm off-white background, white surfaces, dark graphite ink and
   the existing blue brand accents on every app screen. Dark mode remains Graphite,
   with the flag toggle dimmed to deep crimson so it is not too bright at night.
-- The typing pad header gains the flag control: a three-part Light/System/Dark control
-  on Mac and Windows, and the round sun/moon button plus appearance sheet on iPhone
-  and Android. The header layout stays compact and keeps all existing controls.
-- Settings/help and the setup guide show an Appearance section with the same control.
+- The typing pad header gains the flag control: a three-part Light/System/Dark
+  segmented control on Mac and Windows, and the track-and-knob sun/moon switch on
+  iPhone and Android. The header layout stays compact and keeps all existing
+  controls. Phone headers do not open a sheet.
+- Settings/help and the setup guide show an Appearance section with the same
+  Light/System/Dark segmented control on every platform.
 - Website pages gain a light palette and the reference segmented flag control in the
   site header; the dark website keeps its current Graphite look.
 - Setup guide pictures, word report, banners, dialogs and help sheets are readable and
@@ -95,9 +100,10 @@ change them in spec review before code starts:
 2. **Scope:** app screens and the website; keyboards and word rows stay exactly as
    they are now.
 3. **Toggle placement:** desktop pads use the three-part segmented header control;
-   phones use the round sun/moon header button and appearance sheet; settings/help and
-   setup carry the Appearance section; the website header uses the reference
-   segmented control (reachable on mobile).
+   phones use the reference track-and-knob switch in the header (no bottom sheet);
+   settings/help and setup carry the labelled Appearance section, including System on
+   phones; the website header uses the reference segmented control (reachable on
+   mobile).
 4. **Setup pictures and videos:** redraw the in-app drawn setup art from tokens in both
    themes; do not produce separate light/dark video assets; website product
    screenshots and social preview images stay as they are.
