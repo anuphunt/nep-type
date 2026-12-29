@@ -28,6 +28,8 @@ clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/input_mo
 "${TMPDIR:-/tmp}/neptype-windows-input-mode-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/start_with_windows_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-start-with-windows-test"
 "${TMPDIR:-/tmp}/neptype-windows-start-with-windows-test"
+clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/us_keyboard_layout_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-us-keyboard-layout-test"
+"${TMPDIR:-/tmp}/neptype-windows-us-keyboard-layout-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/candidate_rows_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-candidate-rows-test"
 "${TMPDIR:-/tmp}/neptype-windows-candidate-rows-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/candidate_help_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-candidate-help-test"
