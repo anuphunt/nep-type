@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import {suggestionPageStarts} from '../suggestion-shortcuts.mjs';
+import {coarseProperties,safeEvents} from '../analytics-policy.mjs';
 
 const moduleSource=fs.readFileSync(new URL('../web-tool.mjs',import.meta.url),'utf8').replace(/^import .*\n/gm,'');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-async function setup({deferLoad=false,storage}={}){
+async function setup({deferLoad=false,storage,share,capture}={}){
   let document;
   class Element{
     constructor(){this.value='';this.selectionStart=0;this.selectionEnd=0;this.handlers={};this.dataset={};}
@@ -27,7 +28,7 @@ async function setup({deferLoad=false,storage}={}){
   const engine={compose:request=>new Promise(resolve=>pending.push({request,resolve})),nepaliDigitsDefault:mode=>mode===2};
   let resolveLoad,rejectLoad,progress;
   const load=onProgress=>{progress=onProgress;return deferLoad?new Promise((resolve,reject)=>{resolveLoad=resolve;rejectLoad=reject;}):Promise.resolve(engine);};
-  vm.runInNewContext(moduleSource,{document,navigator:{platform:'iPhone'},window:{matchMedia:()=>({matches:true}),...(storage?{localStorage:storage}:{})},WebEngine:{load},usesNumberSuggestions:()=>true,candidateIndex:value=>/^[1-5]$/.test(value||'')?Number(value)-1:-1,suggestionPageStarts});
+  vm.runInNewContext(moduleSource,{document,navigator:{platform:'iPhone',...(share?{share}:{})},window:{matchMedia:()=>({matches:true}),...(capture?{NepTypeAnalytics:{capture}}:{}),...(storage?{localStorage:storage}:{})},WebEngine:{load},usesNumberSuggestions:()=>true,candidateIndex:value=>/^[1-5]$/.test(value||'')?Number(value)-1:-1,suggestionPageStarts});
   const response=request=>({source:request.source,active:{start:0,end:4,text:'pani',literal:false},candidates:['पानी','पनि','pani'],rendered:{text:request.choice||'पानी',words:[{start:0,value:request.choice||'पानी',outputStart:0,outputEnd:4}]}});
   input.value='pani';input.setSelectionRange(4,4);input.fire('input');await flush();
   if(!deferLoad){const initial=pending.shift();initial.resolve(response(initial.request));await flush();}
@@ -177,4 +178,16 @@ test('moving the caret key after undo asks the engine nothing new',async()=>{
   undo.resolve({source:'pan',mode:1,active:null,candidates:[],rendered:{text:'पन',words:[]}});await flush();
   assert.equal(h.input.value,'pan');h.input.setSelectionRange(3,3);h.input.fire('keyup');await flush();
   assert.equal(h.pending.length,0);
+});
+
+test('a finished share is counted once without its text; a closed share sheet is not counted',async()=>{
+  const events=[],shared=[];let closed=true;
+  const share=async data=>{if(closed)throw Error('AbortError');shared.push(data.text);};
+  const h=await setup({share,capture:(name,input)=>events.push([name,{...input}])});
+  const shares=()=>events.filter(([name])=>name==='neptype_tool_output_shared');
+  h.elements['web-share'].fire('click');await flush();assert.deepEqual(shares(),[]);
+  closed=false;h.elements['web-share'].fire('click');await flush();
+  assert.deepEqual(shared,['पानी']);assert.deepEqual(shares(),[['neptype_tool_output_shared',{mode:'mixed'}]]);
+  assert.ok(safeEvents.has('neptype_tool_output_shared'),'the analytics allowlist must let it through');
+  assert.deepEqual(coarseProperties({mode:'mixed',text:'पानी'}),{mode:'mixed'});
 });

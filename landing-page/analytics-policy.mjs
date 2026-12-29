@@ -20,7 +20,7 @@ export function analyticsReferrer(referrer) {
     return ['http:','https:'].includes(url.protocol) && origins.has(host) ? 'https://' + host + '/' : '';
   } catch { return ''; }
 }
-export const safeEvents = new Set(['neptype_pageview','neptype_app_cta_clicked','neptype_download_clicked','neptype_source_opened','neptype_tool_cta_clicked','neptype_tool_used','neptype_tool_word_selected','neptype_tool_mode_changed','neptype_tool_output_copied']);
+export const safeEvents = new Set(['neptype_pageview','neptype_app_cta_clicked','neptype_download_clicked','neptype_source_opened','neptype_tool_cta_clicked','neptype_tool_used','neptype_tool_word_selected','neptype_tool_mode_changed','neptype_tool_output_copied','neptype_tool_output_shared']);
 const values = {
   mode:new Set(['mixed','all']), entry_method:new Set(['typing','paste','example']),
   placement:new Set(['navigation','app-banner','hero','page','mac','windows','download','articles','faq','typing-guide','footer','other-platforms']),
