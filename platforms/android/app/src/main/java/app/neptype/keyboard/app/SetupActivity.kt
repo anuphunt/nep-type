@@ -45,6 +45,7 @@ import app.neptype.keyboard.ui.ThemeTransition
 import app.neptype.keyboard.ui.appearanceCard
 import app.neptype.keyboard.ui.appearanceStore
 import app.neptype.keyboard.ui.applyAppearance
+import app.neptype.keyboard.ui.hasAccessibilityFocusWithin
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import app.neptype.keyboard.ui.edgeToEdge
@@ -217,6 +218,7 @@ class SetupActivity : Activity() {
         val oldControl = appearanceControl
         val liftBounds = if (animating && oldControl != null) ThemeTransition.boundsInWindow(oldControl) else null
         val controlHadFocus = oldControl?.hasFocus() == true
+        val controlHadAccessibilityFocus = oldControl?.hasAccessibilityFocusWithin() == true
         // Lift the old control out of the snapshot so only the live copy is seen moving.
         if (animating) oldControl?.alpha = 0f
         val snapshot = if (animating) ThemeTransition.capture(root) else null
@@ -259,12 +261,13 @@ class SetupActivity : Activity() {
                 this, preference, fromPreference = oldPreference, initialDark = dark, fromDark = oldDark,
                 onSelect = {}, interactive = false,
             )
-            clone.setForceFocusRing(controlHadFocus)
+            clone.setForceFocusRing(controlHadFocus || controlHadAccessibilityFocus)
             ThemeTransition.play(this, oldFrame, towardDark = dark, lifted = clone, liftedBounds = liftBounds) {
                 realControl?.alpha = 1f
             }
         }
         if (controlHadFocus) appearanceControl?.post { appearanceControl?.focusSelected() }
+        if (controlHadAccessibilityFocus) appearanceControl?.post { appearanceControl?.focusSelectedAccessibility() }
     }
 
     /** Switching apps, turning the screen off and closing the guide all turn the microphone off. */

@@ -50,6 +50,14 @@ private fun withAlpha(color: Int, alpha: Float): Int =
 
 private fun animationsEnabled(): Boolean = ValueAnimator.areAnimatorsEnabled()
 
+/** True when this view currently has TalkBack / accessibility focus. */
+fun View.hasAccessibilityFocus(): Boolean =
+    runCatching { createAccessibilityNodeInfo().isAccessibilityFocused }.getOrDefault(false)
+
+/** True when this view or a descendant has accessibility focus. */
+fun View.hasAccessibilityFocusWithin(): Boolean =
+    hasAccessibilityFocus() || (this is ViewGroup && (0 until childCount).any { getChildAt(it).hasAccessibilityFocusWithin() })
+
 /** Reads the saved preference, resolves it against the Activity's night mode and applies window chrome. */
 fun Activity.applyAppearance(
     store: AppearanceStore,
@@ -784,6 +792,11 @@ class FlagSegmentedControl(
     fun focusSelected() {
         if (!interactive) return
         children.getOrNull(indexOf(preference))?.requestFocus()
+    }
+
+    fun focusSelectedAccessibility() {
+        if (!interactive) return
+        children.getOrNull(indexOf(preference))?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }
 
     fun setForceFocusRing(on: Boolean) {

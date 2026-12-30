@@ -318,8 +318,8 @@ private class MicButton(context: Context) : View(context) {
         val ring = AppThemeState.current.ring
         fun ringAt(alpha: Int) = Color.argb(alpha, Color.red(ring), Color.green(ring), Color.blue(ring))
         val theme = AppThemeState.current
-        val brandOn = if (theme.isDark) theme.onAccent else Color.WHITE
-        val brandPressed = if (theme.isDark) theme.accent else Color.rgb(8, 83, 214)
+        val brandOn = theme.onAccent
+        val brandPressed = theme.link
         when {
             screen == VoicePractice.Screen.LISTENING -> {
                 circle(ringAt(31), radius + context.dpf(12f))

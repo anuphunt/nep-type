@@ -22,15 +22,15 @@ object Graphite {
 
 /** Setup guide colours, as on iPhone. */
 object SetupStyle {
-    val blue = Color.rgb(10, 99, 255)
-    val darkBlue = Color.rgb(23, 56, 110)
-    val ring = Color.rgb(107, 163, 255)
+    val blue = argb(0xFF, 10, 99, 255)
+    val darkBlue = argb(0xFF, 23, 56, 110)
+    val ring = argb(0xFF, 107, 163, 255)
     /** The dark blue behind anything the pictures point at. */
-    val tint = Color.rgb(29, 49, 87)
-    val success = Color.rgb(122, 212, 139)
-    val warning = Color.rgb(240, 180, 91)
-    val promptBackground = gray(48)
-    val promptBorder = gray(90)
+    val tint = argb(0xFF, 29, 49, 87)
+    val success = argb(0xFF, 122, 212, 139)
+    val warning = argb(0xFF, 240, 180, 91)
+    val promptBackground = argb(0xFF, 48, 48, 48)
+    val promptBorder = argb(0xFF, 90, 90, 90)
 }
 
 /**

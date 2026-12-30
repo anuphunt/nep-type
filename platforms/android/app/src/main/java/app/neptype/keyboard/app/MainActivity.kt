@@ -55,6 +55,7 @@ import app.neptype.keyboard.ui.MaxWidthFrame
 import app.neptype.keyboard.ui.ThemeTransition
 import app.neptype.keyboard.ui.appearanceStore
 import app.neptype.keyboard.ui.applyAppearance
+import app.neptype.keyboard.ui.hasAccessibilityFocusWithin
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import app.neptype.keyboard.ui.edgeToEdge
@@ -232,6 +233,7 @@ class MainActivity : Activity() {
         val oldSwitch = appearanceSwitch
         val liftBounds = if (animating && oldSwitch != null) ThemeTransition.boundsInWindow(oldSwitch) else null
         val switchHadFocus = oldSwitch?.hasFocus() == true
+        val switchHadAccessibilityFocus = oldSwitch?.hasAccessibilityFocusWithin() == true
         val savedScroll = if (::scroll.isInitialized) scroll.scrollY else 0
         // Lift the old toggle out of the snapshot so only the live copy is seen moving.
         if (animating) oldSwitch?.alpha = 0f
@@ -241,46 +243,50 @@ class MainActivity : Activity() {
         dark = applied.second
         theme = applied.third
         val state = composer.state
-        val hadFocus = ::input.isInitialized && input.hasFocus()
-        val wasTyping = ::root.isInitialized && typing()
-        val selectionStart = if (::input.isInitialized) input.selectionStart else -1
-        val selectionEnd = if (::input.isInitialized) input.selectionEnd else -1
-        val hadCopyPrompt = copyPrompt != null
+        val memo = PadAppearanceMemo(
+            source = state.source,
+            language = state.language,
+            selectionStart = if (::input.isInitialized) input.selectionStart else -1,
+            selectionEnd = if (::input.isInitialized) input.selectionEnd else -1,
+            scrollY = savedScroll,
+            hadFocus = ::input.isInitialized && input.hasFocus(),
+            wasTyping = ::root.isInitialized && typing(),
+            hadCopyPrompt = copyPrompt != null,
+        )
         copyPrompt = null
         buildViews()
         edgeToEdge(root)
         setContentView(root)
         syncing = true
-        input.setText(state.source)
-        lastText = state.source
-        val length = input.text.length
-        if (selectionStart >= 0) {
-            input.setSelection(selectionStart.coerceIn(0, length), selectionEnd.coerceIn(0, length))
-        } else {
-            input.setSelection(length)
-        }
-        mode.selected = if (state.language == TypingLanguage.ALL_NEPALI) 1 else 0
+        input.setText(memo.source)
+        lastText = memo.source
+        val (restoredStart, restoredEnd) = memo.restoredSelection(input.text.length)
+        input.setSelection(restoredStart, restoredEnd)
+        mode.selected = if (memo.language == TypingLanguage.ALL_NEPALI) 1 else 0
         syncing = false
         ready = true
         applyFonts()
         refresh()
         updateSetupBanner()
-        if (hadCopyPrompt) showCopyPrompt(announce = false)
-        scroll.post { scroll.scrollTo(0, savedScroll) }
-        if (hadFocus) {
+        if (memo.hadCopyPrompt) showCopyPrompt(announce = false)
+        scroll.post { scroll.scrollTo(0, memo.scrollY) }
+        if (memo.hadFocus) {
             root.post {
                 input.requestFocus()
-                if (wasTyping) getSystemService(InputMethodManager::class.java).showSoftInput(input, 0)
+                if (memo.wasTyping) getSystemService(InputMethodManager::class.java).showSoftInput(input, 0)
             }
         }
         if (switchHadFocus) appearanceSwitch?.post { appearanceSwitch?.requestFocus() }
+        if (switchHadAccessibilityFocus) appearanceSwitch?.post {
+            appearanceSwitch?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }
         snapshot?.let { oldFrame ->
             val realSwitch = appearanceSwitch
             realSwitch?.alpha = 0f
             val clone = FlagSwitchView(this, preference, dark, fromDark = oldDark, onToggle = {}).apply {
                 isClickable = false
                 isFocusable = false
-                setForceFocusRing(switchHadFocus)
+                setForceFocusRing(switchHadFocus || switchHadAccessibilityFocus)
             }
             ThemeTransition.play(
                 this, oldFrame, towardDark = dark, lifted = clone, liftedBounds = liftBounds,
@@ -336,9 +342,12 @@ class MainActivity : Activity() {
             mark.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             wordmark.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        mode = SegmentedControl(this, listOf("Nepali + EN", "All Nepali")).apply {
+        // Very narrow (320dp) phones use compact labels so every header control stays visible.
+        val narrow = resources.configuration.screenWidthDp < 360
+        val modeTitles = if (narrow) listOf("ने+EN", "ने") else listOf("Nepali + EN", "All Nepali")
+        mode = SegmentedControl(this, modeTitles, listOf("Nepali + EN", "All Nepali")).apply {
             contentDescription = "Output mode"
-            layoutParams = LinearLayout.LayoutParams(dp(166), dp(36))
+            layoutParams = LinearLayout.LayoutParams(dp(if (narrow) 112 else 166), dp(36))
             onChange = { modeChanged() }
         }
         val appearance = FlagSwitchView(this, preference, dark, fromDark = fromDark, onToggle = { toggleAppearance() })

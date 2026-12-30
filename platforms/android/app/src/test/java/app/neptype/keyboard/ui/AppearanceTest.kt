@@ -145,6 +145,16 @@ class AppearanceTest {
     }
 
     @Test
+    fun imeKeyboardSetupColoursStayUnchanged() {
+        assertEquals(argb(0xFF, 10, 99, 255), SetupStyle.blue)
+        assertEquals(argb(0xFF, 107, 163, 255), SetupStyle.ring)
+        assertEquals(argb(0xFF, 23, 56, 110), SetupStyle.darkBlue)
+        assertEquals(argb(0xFF, 29, 49, 87), SetupStyle.tint)
+        assertEquals(argb(0xFF, 122, 212, 139), SetupStyle.success)
+        assertEquals(argb(0xFF, 240, 180, 91), SetupStyle.warning)
+    }
+
+    @Test
     fun keyboardBetaBadgeKeepsItsOriginalPalette() {
         assertEquals(argb(0xFF, 165, 198, 255) to argb(0xFF, 29, 49, 87), betaTagColors(dark = true, keyboard = true))
         assertEquals(argb(0xFF, 8, 70, 180) to argb(0xFF, 217, 230, 255), betaTagColors(dark = false, keyboard = true))
