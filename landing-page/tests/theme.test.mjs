@@ -97,9 +97,7 @@ test('package, notice and source boundaries match the website theme scope', asyn
   const build = await read('build.mjs');
   assert.ok(build.includes("from 'nepali-theme-toggle'"));
   assert.ok(build.includes('themeScriptTag(themeOptions)'));
-  assert.ok(build.includes("renderToggle({variant:'switch'"));
-  assert.ok(build.includes("renderThemeToggle('Dark theme')"));
-  assert.ok(build.includes("renderThemeToggle('डार्क थिम')"));
+  assert.ok(build.includes("renderToggle({variant:'segmented'"));
   assert.ok(build.includes('nepali-theme-toggle.js'));
   assert.ok(!build.includes('cdn.jsdelivr.net') && !build.includes('unpkg.com'));
 });
@@ -117,10 +115,10 @@ test('web-font fallbacks match metrics so navigation does not shift the heading'
   assert.match(css, /\.final-site \.privacy-art \.privacy-chip\{background:var\(--privacy-chip-bg\)/);
 });
 
-test('fresh visits keep following live OS changes and brand-blue links/selection apply', async () => {
-  const site = await read('site.js');
-  assert.ok(site.includes('follow live OS changes ourselves'));
-  assert.ok(site.includes("root.setAttribute('data-theme', media.matches ? 'dark' : 'light')"));
+test('fresh visits reset the control to System without saving, and brand-blue links/selection apply', async () => {
+  const theme = await read('theme.js');
+  assert.ok(theme.includes("new StorageEvent('storage', {key: 'theme', newValue: null})"));
+  assert.ok(!theme.includes('setItem'));
   assert.ok(css.includes('.final-site ::selection{background:var(--brand-blue);color:var(--on-accent)}'));
   for (const selector of ['.document-page p a:not(.button)', '.article-list h2 a', '.typing-help a', '.related-links a']) assert.ok(css.includes(selector), selector);
   assert.ok(css.includes('color:var(--link)'));

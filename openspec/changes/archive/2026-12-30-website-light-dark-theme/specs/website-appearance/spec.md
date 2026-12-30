@@ -34,38 +34,36 @@ pages and product/social images are out of scope.
 
 Every public website page SHALL include Sanam Pakuwal's `nepali-theme-toggle` web
 component from the pinned package: its inline no-flash theme script in `<head>` before
-stylesheets, its element definition on the client, and exactly one compact sun/moon
-flag switch in the site header, reachable at desktop and narrow phone widths without
-clipping existing navigation.
+stylesheets, its element definition on the client, and exactly one segmented
+Light/System/Dark flag control in the site header, reachable at desktop and narrow
+phone widths without clipping existing navigation.
 
 #### Scenario: No flash and single header toggle
 
 - **WHEN** any public page loads with `theme` stored as `light`, `dark` or `system`
 - **THEN** the matching `data-theme` is set before first paint, the header shows one
-  compact flag switch with its checked state matching the resolved appearance, and no
-  duplicate toggle exists
+  segmented flag control with the matching option checked, and no duplicate toggle
+  exists
 
 #### Scenario: Mobile header stays usable
 
 - **WHEN** the site is viewed at 320 px and 390 px widths
-- **THEN** the appearance switch is reachable in the header or mobile nav panel
+- **THEN** the appearance control is reachable in the header or mobile nav panel
   without overlapping or hiding the brand, language link, menu or download actions
 
 ### Requirement: Single local theme preference
 
 The website SHALL use the reference package's `localStorage["theme"]` key (`light`,
 `dark`, `system`) as its only theme store; the site has no prior theme key to migrate.
-First visits with no stored value SHALL follow the system preference, and System SHALL
-follow live OS changes until the switch sets an explicit Light or Dark choice.
-Changing appearance SHALL apply immediately without a reload, survive reload and stay
-in sync across open tabs. No appearance event SHALL be sent to analytics.
+First visits with no stored value SHALL follow the system preference and show
+System as the selected option. Changing appearance SHALL apply immediately without a
+reload, survive reload and stay in sync across open tabs. No appearance event SHALL be
+sent to analytics.
 
 #### Scenario: Stored theme survives reload
 
-- **WHEN** a visitor has a stored `light`, `dark` or `system` preference and reloads
-  the page
-- **THEN** the same preference is restored (with `system` following the current OS
-  appearance) and no flash of the wrong theme occurs
+- **WHEN** a visitor selects Light, System or Dark and reloads the page
+- **THEN** the same choice is restored and no flash of the wrong theme occurs
 
 #### Scenario: System follows live changes
 
@@ -95,16 +93,17 @@ sliding thumb animation while checked state still updates.
 
 ### Requirement: Website appearance is accessible
 
-The website appearance control SHALL expose a switch role with accessible name
-`Dark theme` and checked state matching the resolved dark appearance. It SHALL
-operate by click or Space/Enter and show a visible focus ring using the ring token.
-Contrast pairs listed in `design.md` SHALL meet AA in both themes.
+The website appearance control SHALL expose spoken labels and states: group label
+`Appearance`, three radio options `Light`, `System`, `Dark` with checked state,
+keyboard operation with arrow keys and Space/Enter, and a visible focus ring using the
+ring token. Nepali pages SHALL use Nepali labels. Contrast pairs listed in `design.md`
+SHALL meet AA in both themes.
 
 #### Scenario: Keyboard and screen reader use
 
-- **WHEN** a keyboard or screen-reader user focuses the header appearance switch
-- **THEN** Space/Enter (or click) toggles the resolved appearance, focus is visible,
-  and the announced name and switch state match the selection
+- **WHEN** a keyboard or screen-reader user focuses the header appearance control
+- **THEN** arrow keys move between Light, System and Dark, Space/Enter selects, focus
+  is visible, and the announced name, role and checked state match the selection
 
 ### Requirement: Theme change preserves typing pad state
 

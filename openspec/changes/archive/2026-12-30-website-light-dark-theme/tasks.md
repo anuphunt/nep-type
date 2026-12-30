@@ -20,14 +20,13 @@ Website-only change, separate from #402 (app change `app-light-dark-theme`).
   articles, FAQ, legal, report, Mac, Windows), using `attribute="data-theme"`,
   `storage-key="theme"` and default preference `system`; the site has no existing
   theme key to migrate.
-- [x] 2.2 Render the reference compact sun/moon switch (`variant: "switch"`,
-  `transition: "fade"`, `night: "dim"`, label `Dark theme`, default preference system)
+- [x] 2.2 Render the reference segmented control (`variant: "segmented"`,
+  `transition: "fade"`, `night: "dim"`, label `Appearance`, options Light/System/Dark)
   once in the site header of every public page, load the element definition on the
   client, and verify stored `theme` applies before first paint with no flash and syncs
-  across tabs; keep the switch reachable on desktop and 320/390 px widths without
+  across tabs; keep the control reachable on desktop and 320/390 px widths without
   clipping the brand, language link, menu or download actions (it sits in the mobile
-  nav panel). Maintainer feedback chose the mini toggle for the website desktop over
-  the three-state segmented control.
+  nav panel).
 - [x] 2.3 Ensure no second theme key or duplicate toggle is introduced, no analytics
   event is sent for theme choice, and typing-pad text/suggestions/copy/focus survive a
   theme switch without reload.
@@ -57,8 +56,8 @@ Website-only change, separate from #402 (app change `app-light-dark-theme`).
 
 - [x] 4.1 Run `npm --prefix landing-page test`, build with `node build.mjs`, and run
   `homepage:verify-browser` plus the downloads/browser checks; add browser coverage
-  (`theme:verify-browser`) for stored-theme no-flash, header/mobile switch
-  reachability, Space/Enter keyboard operation, focus ring, live System changes,
+  (`theme:verify-browser`) for stored-theme no-flash, header/mobile control
+  reachability, arrow/Space keyboard operation, focus ring, live System changes,
   cross-tab sync, reduced-motion instant change, typing-pad state preservation across
   theme switch and both-theme contrast.
 - [x] 4.2 Capture light/dark screenshots at desktop and mobile widths for the

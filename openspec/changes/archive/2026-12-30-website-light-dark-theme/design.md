@@ -67,31 +67,28 @@ social/OG/apple-touch images are not re-rendered and stay as they are.
   `attribute: "data-theme"`, `storageKey: "theme"` and default preference `system`, and
   emit it inline in `<head>` **before** `/styles.css`. Every public page (English and
   Nepali, including pages built from `pages`, and 404) includes the same script and
-  one header switch; the 404 page gets the shared header.
-- Render the toggle server-side with `renderToggle({ variant: "switch",
+  one header control; the 404 page gets the shared header.
+- Render the toggle server-side with `renderToggle({ variant: "segmented",
   transition: "fade", night: "dim", attribute: "data-theme", storageKey: "theme",
   defaultPreference: "system", label: "Dark theme" })` (or the package's declarative
   shadow DOM markup) in the shared header template so every page gets one control.
   Load the element definition on the client (`define` import bundled/copied by the
   build). Use the same options everywhere; do not add a second theme key/toggle.
-  The compact switch (about 59×32 px) is the maintainer's chosen website header
-  control: the three-state segmented control is for the native apps, while the site
-  keeps System as the default and follows the OS until the switch sets Light or Dark.
-- Header placement: put the compact switch in `.site-header nav` beside the language
-  link and download button; on narrow screens move it into the open `#nav-links`
-  panel so all existing navigation remains reachable without overlap. It must not be
-  clipped at 320 px width. The package handles switch semantics, Space/Enter
-  activation, focus ring and writable `aria-checked` state; verify role `switch`,
-  accessible name `Dark theme`, and checked state matching the resolved appearance.
+- Header placement: put the segmented control in `.site-header nav` before/next to
+  the language link and download button; on narrow screens keep it visible beside the
+  mobile menu or move it into the open `#nav-links` panel so all existing navigation
+  remains reachable without overlap. It must not be clipped at 320 px width. The
+  package handles radio semantics, arrow keys, focus ring and writable `aria-checked`
+  state; verify labels `Light`, `System`, `Dark` and group label `Appearance`.
+  Nepali pages use `थिम`, `लाइट`, `सिस्टम` and `डार्क`.
 - The `theme` localStorage key is new (the site has no theme key today). First visits
   with no key resolve from `prefers-color-scheme`; a saved `light`, `dark` or `system`
   value is applied before first paint by the head script, and changes sync across tabs
-  via the package controller and `storage` event. Pressing the switch while System is
-  resolved sets the explicit opposite appearance; a stored `system` value keeps
+  via the package controller and `storage` event. A stored `system` value keeps
   following live OS changes.
   Because the package controller treats the pre-painted `data-theme` as a preference,
-  `site.js` keeps fresh no-key visits following live OS changes (without storing a
-  key) until the switch or another tab stores an explicit preference.
+  `theme.js` resets fresh no-key visits to the controller's System default (without
+  storing a key), so System shows as selected and live OS changes are followed.
 - `transition: "fade"` uses the package's View Transitions fade (400 ms crossfade)
   with instant fallback where unsupported and under reduced motion. Do not invent a
   second page-transition implementation; the site can keep existing `scroll-behavior`
@@ -114,16 +111,16 @@ event is added for theme choice.
 - `landing-page/tests/` additions: generated HTML contains the inline head script
   before `/styles.css` on every public page and locale (including 404); exactly one
   toggle per page;
-  compact switch role/label/state present; no prior theme key assumed; product/social
+  segmented variant/options present; no prior theme key assumed; product/social
   image references unchanged; design-review pages excluded from production output; no
   analytics or typed-text storage behavior changed.
 - `npm --prefix landing-page test` (includes engine/site checks) passes; build
   succeeds (`node build.mjs`).
 - Browser verification via existing `homepage:verify-browser` / downloads checks plus
   a theme scenario: stored `light`/`dark` sets `<html data-theme>` before first paint
-  (no flash), clicking the switch updates the page immediately, choice survives
+  (no flash), clicking each segment updates the page immediately, choice survives
   reload, system setting changes while System selected update the page, keyboard
-  Space/Enter operates the control, focused state visible, reduced motion changes
+  arrows/Space operate the control, focused state visible, reduced motion changes
   immediately, 320/390/1440 px widths keep the header usable, and typing in the pad
   then switching theme preserves input/output/focus.
 - Screenshots for the PR from the `pr-screenshots` branch under `pr<number>/`:
@@ -136,9 +133,8 @@ event is added for theme choice.
   declarative shadow DOM renders the toggle without layout shift, and the head script
   is tiny. The build must bundle/copy its assets so production pages do not depend on
   a runtime CDN.
-- The mobile header is already tight; verify at 320 px and keep the compact switch in
-  the mobile nav panel if it cannot fit beside the brand/menu without clipping. The
-  website switch toggles Light/Dark; System stays the default until a choice is made.
+- The mobile header is already tight; verify at 320 px and use the mobile nav panel if
+  the segmented control cannot fit beside the brand/menu without clipping.
 - The site currently uses design-variant CSS on `:root` (`data-design`); light/dark
   tokens must be scoped so `designs.html`/`concept.html` continue to work locally
   while public pages use `data-theme`.

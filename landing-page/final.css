@@ -257,7 +257,14 @@ html[lang=ne] .document-page h2{line-height:1.8}
 @media(min-width:1450px){.final-site .hero-grid{min-height:650px;gap:60px}.final-site .hero h1{font-size:61px}}
 @media(max-width:1100px){.final-site .hero-grid{gap:32px;min-height:550px}.final-site .hero h1{font-size:46px;letter-spacing:-2px}.final-site .hero-description{font-size:14px}.final-site .platform-row{gap:12px}.final-site .feature-card{padding:23px}.final-site .feature-card h3{font-size:17px}.final-site .word-table code{font-size:8px}}
 @media(max-width:800px){.final-site .hero-grid{grid-template-columns:1fr;gap:35px;min-height:0;padding:44px 0 50px}.final-site .hero h1{font-size:50px;letter-spacing:-2px}.final-site .hero-description{font-size:15px;max-width:360px}.final-site .hero-visual{max-width:600px;margin:0 auto}.final-site .platform-row{max-width:none;gap:18px}.final-site .primary{font-size:12px;padding:13px 17px}.final-site .hero-meta{font-size:9px}.final-site .section-heading h2{font-size:28px}.final-site .feature-card{min-height:290px}.final-site .flow-card{min-height:250px}.final-site .flow-copy{width:55%}.final-site .flow-art{width:45%;min-height:190px}.final-site .word-table code{font-size:9px}}
-/* The compact header needs more room before desktop navigation fits beside the theme switch. */
+/* Tablets keep the smaller navigation so Nepali labels stay on one line beside the theme control. */
+@media(min-width:801px) and (max-width:900px){
+  .final-site .nav-links{gap:15px}
+  .final-site .nav-links>a:not(.button),.final-site .nav-links>button:not(.language){font-size:10px}
+  .final-site .nav-links .external{display:none}
+  .final-site .nav-links .button-small{font-size:10px;padding:9px 11px;gap:10px}
+}
+/* The compact header needs more room before desktop navigation fits beside the theme control. */
 @media(min-width:601px) and (max-width:760px){
   .final-site .site-header{position:relative}
   .final-site .mobile-menu{display:block;font-size:21px;line-height:1;padding:9px;color:var(--muted)}

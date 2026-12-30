@@ -106,19 +106,18 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(!html.includes('fonts.googleapis.com'));
     assert.ok(html.includes('rel="preload" href="/assets/fonts/'));
     assert.ok(!html.includes('fonts.gstatic.com'));
-    // Appearance: no-flash head script before stylesheets, one server-rendered compact switch.
+    // Appearance: no-flash head script before stylesheets, one server-rendered Light/System/Dark control.
     assert.equal(matches(html, /<script>\(function\(\)\{var d=document\.documentElement,p;try\{p=localStorage\.getItem\("theme"\)/g).length, 1, `${pathname}: inline theme script`);
     const themeScriptAt = html.indexOf('localStorage.getItem("theme")');
     const firstStyleAt = html.indexOf('<link rel="stylesheet"');
     assert.ok(themeScriptAt > 0 && firstStyleAt > themeScriptAt, `${pathname}: theme script before stylesheets`);
     assert.ok(html.indexOf('/theme-toggle.css') < html.indexOf('/styles.css'), `${pathname}: toggle styles before main styles`);
-    assert.ok(html.indexOf('src="/theme-toggle.js"') > 0, `${pathname}: toggle element module`);
+    assert.ok(html.indexOf('src="/theme.js"') > 0, `${pathname}: toggle element module`);
     assert.equal(matches(html, /<nepali-theme-toggle\b/g).length, 1, `${pathname}: one header toggle`);
-    const themeLabel = ne ? 'डार्क थिम' : 'Dark theme';
-    assert.ok(html.includes(`<nepali-theme-toggle variant="switch" transition="fade" night="dim" storage-key="theme" attribute="data-theme" default-preference="system" label="${themeLabel}"`), `${pathname}: toggle options`);
-    assert.ok(html.includes(`data-ntt="switch|${themeLabel}|||" role="switch" aria-checked="false" aria-label="${themeLabel}"`), `${pathname}: switch label and state`);
-    assert.ok(html.includes('class="knob" part="knob"'), `${pathname}: switch knob markup`);
-    assert.ok(!html.includes('role="radiogroup"'), `${pathname}: no three-state segmented control`);
+    const [group, light, system, dark] = ne ? ['थिम', 'लाइट', 'सिस्टम', 'डार्क'] : ['Appearance', 'Light', 'System', 'Dark'];
+    assert.ok(html.includes(`<nepali-theme-toggle variant="segmented" transition="fade" night="dim" storage-key="theme" attribute="data-theme" default-preference="system" label="${group}" label-light="${light}" label-system="${system}" label-dark="${dark}"`), `${pathname}: toggle options`);
+    assert.ok(html.includes(`data-ntt="segmented|${group}|${light}|${system}|${dark}" role="radiogroup" aria-label="${group}"`), `${pathname}: control label`);
+    assert.deepEqual(matches(html, /role="radio" data-value="([^"]+)"[^>]*aria-label="([^"]+)"/g).map(match => [match[1], match[2]]), [['light', light], ['system', system], ['dark', dark]], `${pathname}: three options`);
     assert.ok(!html.includes('neptype_theme') && !html.includes('themechange" data-analytics'), `${pathname}: no analytics theme hook`);
     for (const [, kind, raw] of matches(html, /\b(href|src)="([^"]+)"/g)) {
       if (raw.startsWith('http') || raw.startsWith('mailto:')) continue;
@@ -175,7 +174,7 @@ test('production pages expose unique crawlable content, correct locales and vali
   assert.match(notFoundPage, /name="robots" content="noindex"/);
   assert.ok(notFoundPage.indexOf('localStorage.getItem("theme")') > 0 && notFoundPage.indexOf('localStorage.getItem("theme")') < notFoundPage.indexOf('<link rel="stylesheet"'));
   assert.equal(matches(notFoundPage, /<nepali-theme-toggle\b/g).length, 1, '404: one header toggle');
-  assert.ok(notFoundPage.includes('role="switch" aria-checked="false" aria-label="Dark theme"'), '404: switch markup');
+  assert.ok(notFoundPage.includes('role="radiogroup" aria-label="Appearance"'), '404: control markup');
   assert.ok(!(await read('styles.css')).includes('@import'));
   for (const file of ['concept.html','designs.html','previews/graphite.png']) await assert.rejects(access(new URL(file, dist)), file);
   assert.ok((await read('theme-toggle.js')).includes('nepali-theme-toggle'));

@@ -240,7 +240,7 @@ No Gboard software or assets are included.
 
 The public website uses the published
 [nepali-theme-toggle](https://www.npmjs.com/package/nepali-theme-toggle) package
-(version 1.2.0) directly for the sun/moon theme switch, the no-flash head
+(version 1.2.0) directly for the Light/System/Dark theme control, the no-flash head
 script, the local theme preference and the fade page transition. The package
 is from [nepali-theme-toggle](https://github.com/sanamhub/nepali-theme-toggle) by
 Sanam Pakuwal, <https://nepali-theme-toggle.sanam.me>. The native apps adapt the

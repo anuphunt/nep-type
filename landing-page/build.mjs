@@ -43,10 +43,10 @@ const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&l
 const route = (locale, slug = '') => `${locale === 'ne' ? '/ne' : ''}/${slug ? slug + '/' : ''}`;
 const canonical = (locale, slug) => origin + route(locale, slug);
 const themeOptions = {attribute:'data-theme', storageKey:'theme', defaultPreference:'system'};
-const themeHead = `${themeScriptTag(themeOptions)}\n  <link rel="stylesheet" href="/theme-toggle.css"><script type="module" src="/theme-toggle.js"></script>`;
-const renderThemeToggle = label => renderToggle({variant:'switch', transition:'fade', night:'dim', label, ...themeOptions});
-const themeToggle = renderThemeToggle('Dark theme');
-const nepaliThemeToggle = renderThemeToggle('डार्क थिम');
+const themeHead = `${themeScriptTag(themeOptions)}\n  <link rel="stylesheet" href="/theme-toggle.css"><link rel="modulepreload" href="/theme-toggle.js"><script type="module" src="/theme.js"></script>`;
+const renderThemeToggle = labels => renderToggle({variant:'segmented', transition:'fade', night:'dim', ...labels, ...themeOptions});
+const themeToggle = renderThemeToggle({label:'Appearance', light:'Light', system:'System', dark:'Dark'});
+const nepaliThemeToggle = renderThemeToggle({label:'थिम', light:'लाइट', system:'सिस्टम', dark:'डार्क'});
 const template = (await readFile(path.join(root, 'index.html'), 'utf8')).replace('<!-- THEME_HEAD -->', themeHead).replace('<!-- THEME_TOGGLE -->', themeToggle);
 const header = template.match(/<a class="app-bar"[\s\S]*?<\/header>/)[0];
 const footer = template.match(/<footer class="site-footer">[\s\S]*?<\/footer>/)[0];
@@ -218,7 +218,7 @@ for (const asset of ['neptype-icon.png', 'neptype-mac.png', 'neptype-web-en.png'
 }
 for (const directory of ['fonts', 'articles']) await cp(path.join(root, 'assets', directory), path.join(output, 'assets', directory), {recursive: true});
 // Only production assets are published; design variations and evidence stay in the repo.
-for (const asset of ['site.js', 'platform.mjs', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'report-form.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
+for (const asset of ['site.js', 'theme.js', 'platform.mjs', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'report-form.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
 // Without JavaScript nothing sets data-theme, so repeat the light tokens for a light system.
 const finalCss = await readFile(path.join(root, 'final.css'), 'utf8');
 const lightTokens = finalCss.match(/html\.final-site\[data-theme="light"\](\{[^}]*\})/)[1];

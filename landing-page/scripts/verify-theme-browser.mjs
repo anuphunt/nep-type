@@ -19,13 +19,15 @@ const checks = [], errors = [], telemetry = [], shots = [];
 let browser;
 const html = (page, theme) => page.evaluate(() => document.documentElement.dataset.theme);
 const toggleState = page => page.locator('nepali-theme-toggle').evaluate(el => {
-  const control = el.shadowRoot?.querySelector('[role=switch]');
+  const control = el.shadowRoot?.querySelector('[role=radiogroup]');
+  const options = [...(el.shadowRoot?.querySelectorAll('[role=radio]') ?? [])];
   return {
     count: document.querySelectorAll('nepali-theme-toggle').length,
     defined: customElements.get('nepali-theme-toggle') !== undefined,
     role: control?.getAttribute('role'),
     label: control?.getAttribute('aria-label'),
-    checked: control?.getAttribute('aria-checked') === 'true',
+    options: options.map(option => option.getAttribute('aria-label')),
+    checked: options.filter(option => option.getAttribute('aria-checked') === 'true').map(option => option.dataset.value).join(),
     preference: el.dataset.preference,
     theme: el.theme,
   };
@@ -39,8 +41,8 @@ async function makeContext(options = {}) {
   await context.route(/google-analytics\.com|googletagmanager\.com|posthog\.com/, route => { telemetry.push(route.request().url()); route.abort(); });
   return context;
 }
-async function clickSwitch(page) {
-  await page.locator('nepali-theme-toggle').evaluate(el => el.shadowRoot.querySelector('[role=switch]').click());
+async function choose(page, value) {
+  await page.locator(`nepali-theme-toggle [data-value=${value}]`).click();
 }
 function parseRgb(value) {
   const m = value.match(/rgba?\(([^)]+)\)/);
@@ -91,10 +93,11 @@ try {
     assert.equal(await html(page), stored);
     const state = await toggleState(page);
     assert.equal(state.count, 1);
-    assert.equal(state.role, 'switch');
-    assert.equal(state.label, 'Dark theme');
-    assert.equal(state.checked, stored === 'dark');
-    checks.push(`stored ${stored}: applied before stylesheet, one compact switch, matching checked state`);
+    assert.equal(state.role, 'radiogroup');
+    assert.equal(state.label, 'Appearance');
+    assert.deepEqual(state.options, ['Light', 'System', 'Dark']);
+    assert.equal(state.checked, stored);
+    checks.push(`stored ${stored}: applied before stylesheet, one Light/System/Dark control, matching option checked`);
     await context.close();
   }
 
@@ -106,31 +109,39 @@ try {
     await page.goto(base + '/faq/', {waitUntil: 'networkidle'});
     assert.equal(await html(page), 'light');
     assert.equal(await page.evaluate(() => localStorage.getItem('theme')), null);
+    assert.equal((await toggleState(page)).checked, 'system', 'fresh visit shows System');
     const keysBefore = await page.evaluate(() => Object.keys(localStorage).sort());
-    await clickSwitch(page);
+    await choose(page, 'dark');
     await waitTheme(page, 'dark');
     await page.waitForTimeout(500);
     assert.equal(await page.evaluate(() => localStorage.getItem('theme')), 'dark');
-    assert.equal((await toggleState(page)).checked, true);
+    assert.equal((await toggleState(page)).checked, 'dark');
     const keysAfter = await page.evaluate(() => Object.keys(localStorage).sort());
     assert.deepEqual(keysAfter, [...new Set([...keysBefore, 'theme'])].sort());
     assert.deepEqual(telemetry, []);
     await page.reload({waitUntil: 'networkidle'});
     assert.equal(await html(page), 'dark');
-    assert.equal((await toggleState(page)).checked, true);
+    assert.equal((await toggleState(page)).checked, 'dark');
 
     const second = await context.newPage();
     await second.goto(base + '/typing-guide/', {waitUntil: 'networkidle'});
-    await clickSwitch(page);
+    await choose(page, 'light');
     await waitTheme(page, 'light');
     await waitTheme(second, 'light');
-    assert.equal((await toggleState(second)).checked, false);
+    assert.equal((await toggleState(second)).checked, 'light');
+    // System is always reachable again after an explicit choice.
+    await page.emulateMedia({colorScheme: 'dark'});
+    await choose(page, 'system');
+    await waitTheme(page, 'dark');
+    assert.equal(await page.evaluate(() => localStorage.getItem('theme')), 'system');
+    assert.equal((await toggleState(page)).checked, 'system');
+    await second.waitForFunction(() => document.querySelector('nepali-theme-toggle').dataset.preference === 'system');
     await second.close();
-    checks.push('fresh visit follows System; switch sets explicit Light/Dark, survives reload, syncs across tabs, and no analytics event is sent');
+    checks.push('fresh visit follows System; Light, System and Dark are saved, System can be chosen again, the choice survives reload, syncs across tabs, and no analytics event is sent');
     await context.close();
   }
 
-  // 3. Fresh visits and stored System follow live OS changes; keyboard, focus ring and switch state work.
+  // 3. Fresh visits and stored System follow live OS changes; keyboard, focus ring and checked state work.
   {
     const context = await makeContext({colorScheme: 'light'});
     const page = await context.newPage();
@@ -142,21 +153,21 @@ try {
     await page.emulateMedia({colorScheme: 'dark'});
     await waitTheme(page, 'dark');
     assert.equal(await page.evaluate(() => localStorage.getItem('theme')), null, 'following live OS does not store a preference');
-    assert.equal((await toggleState(page)).checked, true);
+    assert.equal((await toggleState(page)).checked, 'system');
     await page.emulateMedia({colorScheme: 'light'});
     await waitTheme(page, 'light');
-    assert.equal((await toggleState(page)).checked, false);
+    assert.equal((await toggleState(page)).checked, 'system');
     await page.evaluate(() => localStorage.setItem('theme', 'system'));
     await page.reload({waitUntil: 'networkidle'});
     await waitTheme(page, 'light');
     await page.emulateMedia({colorScheme: 'dark'});
     await waitTheme(page, 'dark');
     assert.equal(await page.evaluate(() => localStorage.getItem('theme')), 'system');
-    assert.equal((await toggleState(page)).checked, true);
+    assert.equal((await toggleState(page)).checked, 'system');
     await page.emulateMedia({colorScheme: 'light'});
     await waitTheme(page, 'light');
     const ring = await toggle.evaluate(el => {
-      const control = el.shadowRoot.querySelector('[role=switch]');
+      const control = el.shadowRoot.querySelector('[role=radio][aria-checked=true]');
       control.focus();
       const style = getComputedStyle(control);
       return {outline: style.outlineStyle, width: parseFloat(style.outlineWidth), color: style.outlineColor};
@@ -164,17 +175,23 @@ try {
     assert.equal(ring.outline, 'solid');
     assert.ok(ring.width >= 2);
     assert.equal(ring.color, 'rgb(10, 99, 255)');
-    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowRight');
     await waitTheme(page, 'dark');
-    assert.equal((await toggleState(page)).checked, true);
-    await page.keyboard.press('Enter');
+    assert.equal((await toggleState(page)).checked, 'dark');
+    await page.keyboard.press('ArrowRight');
     await waitTheme(page, 'light');
-    assert.equal((await toggleState(page)).checked, false);
-    checks.push('fresh and stored System visits follow live OS changes; Space/Enter toggles the switch and focus ring uses the ring token');
+    assert.equal((await toggleState(page)).checked, 'light');
+    for (const [key, value] of [['Space', 'system'], ['Enter', 'dark']]) {
+      await toggle.evaluate((el, option) => el.shadowRoot.querySelector(`[data-value=${option}]`).focus(), value);
+      await page.keyboard.press(key);
+      await page.waitForFunction(option => document.querySelector('nepali-theme-toggle').dataset.preference === option, value);
+      assert.equal((await toggleState(page)).checked, value);
+    }
+    checks.push('fresh and stored System visits follow live OS changes with System checked; arrows and Space/Enter choose, and the focus ring uses the ring token');
     await context.close();
   }
 
-  // 3b. Blocked localStorage still follows live OS changes until the switch is used.
+  // 3b. Blocked localStorage still follows live OS changes until a choice is made.
   {
     const context = await makeContext({colorScheme: 'light'});
     await context.addInitScript(() => { Object.defineProperty(window, 'localStorage', {get() { throw new DOMException('Blocked', 'SecurityError'); }}); });
@@ -184,17 +201,17 @@ try {
     await waitTheme(page, 'light');
     await page.emulateMedia({colorScheme: 'dark'});
     await waitTheme(page, 'dark');
-    assert.equal((await toggleState(page)).checked, true);
-    await clickSwitch(page);
+    assert.equal((await toggleState(page)).checked, 'system');
+    await choose(page, 'light');
     await waitTheme(page, 'light');
     await page.emulateMedia({colorScheme: 'dark'});
     await page.waitForTimeout(100);
     assert.equal(await html(page), 'light', 'in-memory choice holds when storage is blocked');
-    checks.push('blocked storage follows live OS changes until the switch chooses explicitly');
+    checks.push('blocked storage follows live OS changes until a choice is made');
     await context.close();
   }
 
-  // 3c. Storage that reads but rejects writes still holds an explicit switch choice.
+  // 3c. Storage that reads but rejects writes still holds an explicit choice.
   {
     const context = await makeContext({colorScheme: 'dark'});
     await context.addInitScript(() => {
@@ -208,7 +225,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(base + '/faq/', {waitUntil: 'networkidle'});
     await waitTheme(page, 'dark');
-    await clickSwitch(page);
+    await choose(page, 'light');
     await waitTheme(page, 'light');
     assert.equal(await page.evaluate(() => localStorage.getItem('theme')), null);
     await page.emulateMedia({colorScheme: 'light'});
@@ -217,7 +234,7 @@ try {
     await page.emulateMedia({colorScheme: 'dark'});
     await page.waitForTimeout(100);
     assert.equal(await html(page), 'light', 'write-blocked explicit choice holds');
-    checks.push('blocked theme writes still hold an explicit switch choice');
+    checks.push('blocked theme writes still hold an explicit choice');
     await context.close();
   }
 
@@ -234,20 +251,20 @@ try {
         document.startViewTransition = callback => { window.__viewTransitions += 1; return original(callback); };
       }
     });
-    await clickSwitch(page);
+    await choose(page, 'dark');
     await waitTheme(page, 'dark');
     const result = await page.evaluate(() => ({
       transitions: window.__viewTransitions,
       classes: document.documentElement.className,
-      knobDuration: getComputedStyle(document.querySelector('nepali-theme-toggle').shadowRoot.querySelector('.knob')).transitionDuration,
+      knobDuration: getComputedStyle(document.querySelector('nepali-theme-toggle').shadowRoot.querySelector('.pill')).transitionDuration,
     }));
     if (reduced) {
       assert.equal(result.transitions, 0, 'reduced motion skips page transition');
-      assert.equal(result.knobDuration, '0s', 'reduced motion removes knob travel');
+      assert.equal(result.knobDuration, '0s', 'reduced motion removes thumb travel');
     } else if (await page.evaluate(() => typeof document.startViewTransition === 'function')) {
       assert.ok(result.transitions >= 1, 'normal motion uses the fade view transition');
     }
-    checks.push(`reduced motion ${reduced ? 'skips fade and knob travel' : 'uses fade'}`);
+    checks.push(`reduced motion ${reduced ? 'skips fade and thumb travel' : 'uses fade'}`);
     await context.close();
   }
 
@@ -329,7 +346,7 @@ try {
     checks.push(`${theme}: computed text contrast passes (including links and note label)`);
     await context.close();
   }
-  for (const width of [1440, 761, 760, 700, 601, 390, 320]) {
+  for (const width of [1440, 901, 900, 820, 801, 761, 760, 700, 601, 390, 320]) {
     for (const prefix of ['/', '/ne/']) {
       const context = await makeContext({viewport: {width, height: width <= 390 ? 844 : 900}});
       const page = await context.newPage();
@@ -343,12 +360,14 @@ try {
         assert.ok(box.x >= 0 && box.x + box.width <= width, `${width}: toggle within viewport`);
         const headerBoxes = await page.locator('.site-header nav .brand, .site-header nav .nav-links').evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()));
         assert.ok(headerBoxes[1].x >= headerBoxes[0].x + headerBoxes[0].width + 7, `${width}: nav does not overlap brand`);
+        const tallest = await page.locator('.nav-links > a:not(.button):not(.language)').evaluateAll(els => Math.max(...els.map(el => el.getBoundingClientRect().height)));
+        assert.ok(tallest < 28, `${width} ${prefix}: navigation labels stay on one line (${tallest}px)`);
       } else {
         assert.ok(!(await toggle.isVisible()), `${width}: toggle moves into the mobile nav panel`);
         await page.locator('.mobile-menu').click();
         assert.ok(await toggle.isVisible(), `${width}: toggle reachable in open nav panel`);
         const box = await toggle.boundingBox();
-        assert.ok(box.x >= 0 && box.x + box.width <= width && box.width >= 40, `${width}: toggle inside mobile viewport`);
+        assert.ok(box.x >= 0 && box.x + box.width <= width && box.width >= 90, `${width}: toggle inside mobile viewport`);
         assert.equal(await page.locator('.mobile-menu').getAttribute('aria-expanded'), 'true');
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('.mobile-menu').getAttribute('aria-expanded'), 'false');
@@ -358,7 +377,7 @@ try {
     }
   }
 
-  // 6b. The 404 page carries the same header switch and can toggle appearance.
+  // 6b. The 404 page carries the same header control and can toggle appearance.
   {
     const context = await makeContext({colorScheme: 'light'});
     const page = await context.newPage();
@@ -366,15 +385,16 @@ try {
     await page.goto(base + '/404.html', {waitUntil: 'networkidle'});
     const toggle = page.locator('nepali-theme-toggle');
     assert.equal(await toggle.count(), 1);
-    assert.equal(await toggle.getAttribute('label'), 'Dark theme');
-    await clickSwitch(page);
+    assert.equal(await toggle.getAttribute('label'), 'Appearance');
+    assert.equal((await toggleState(page)).checked, 'system');
+    await choose(page, 'dark');
     await waitTheme(page, 'dark');
     assert.equal(await page.evaluate(() => localStorage.getItem('theme')), 'dark');
-    checks.push('404 page has one working header theme switch');
+    checks.push('404 page has one working header theme control');
     await context.close();
   }
 
-  // 6c. Nepali pages keep the Nepali switch name after the element takes over.
+  // 6c. Nepali pages keep the Nepali control names after the element takes over.
   {
     const context = await makeContext({colorScheme: 'light'});
     const page = await context.newPage();
@@ -382,8 +402,9 @@ try {
     await page.goto(base + '/ne/', {waitUntil: 'networkidle'});
     const state = await toggleState(page);
     assert.equal(state.defined, true);
-    assert.equal(state.label, 'डार्क थिम');
-    checks.push('Nepali pages name the switch in Nepali');
+    assert.equal(state.label, 'थिम');
+    assert.deepEqual(state.options, ['लाइट', 'सिस्टम', 'डार्क']);
+    checks.push('Nepali pages name the control and its options in Nepali');
     await context.close();
   }
 
