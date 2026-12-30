@@ -12,7 +12,7 @@ public final class LearnedChoices {
     /// is and nothing is learned.
     public private(set) var usable = true
     /// The learned word that comes first for a Roman spelling (lower case), for
-    /// `InputSession.setLearned` and `Composer.setPreferredSpellings`.
+    /// `InputSession.learned` and `Composer.setPreferredSpellings`.
     public private(set) var preferences: [String:String] = [:]
 
     /// `savedKey` and `pendingKey` name the maps an earlier version stored: spellings that
@@ -39,6 +39,8 @@ public final class LearnedChoices {
         request["op"] = "learned"
         request["table"] = table
         request["now"] = Int(now.timeIntervalSince1970)
+        // A spelling whose saved word comes first learns nothing.
+        request["myWords"] = MyWords.current
         guard let reply = RustEngine.query(request) as? [String:Any], let text = reply["table"] as? String else {
             usable = false
             preferences = [:]

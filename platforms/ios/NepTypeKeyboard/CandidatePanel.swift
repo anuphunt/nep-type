@@ -5,31 +5,40 @@ import UIKit
 final class CandidatePanel: UIView {
     var onChoose: (String) -> Void = { _ in }
     var onReport: () -> Void = {}
+    /// "Add word" or "Edit word" was tapped.
+    var onWord: () -> Void = {}
+    /// The row for My words: a new word, or the entry this word comes from.
+    enum WordRow: String { case add = "Add word", edit = "Edit word" }
     private let scroll = UIScrollView()
     private var buttons: [UIButton] = []
     /// The last row, for a word none of these gets right.
     private lazy var report: UIButton = {
-        var style = UIButton.Configuration.plain()
-        style.image = UIImage(systemName: "flag", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14))
-        style.imagePadding = 8
-        style.baseForegroundColor = KeyboardColors.text
         var title = AttributedString("Wrong word? Tell us")
         title.font = .systemFont(ofSize: 15)
         var nepali = AttributedString("   शब्द मिलेन?")
         nepali.font = .systemFont(ofSize: 15)
         nepali.foregroundColor = KeyboardColors.secondaryText
-        style.attributedTitle = title + nepali
+        return row(title + nepali, symbol: "flag", label: "Wrong word? Tell us", id: "report-word") { [weak self] in self?.onReport() }
+    }()
+    private var wordRow: WordRow?
+    private var word: UIButton?
+    private func row(_ title: AttributedString, symbol: String, label: String, id: String, action: @escaping () -> Void) -> UIButton {
+        var style = UIButton.Configuration.plain()
+        style.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14))
+        style.imagePadding = 8
+        style.baseForegroundColor = KeyboardColors.text
+        style.attributedTitle = title
         let button = UIButton(configuration: style)
         button.contentHorizontalAlignment = .leading
-        button.accessibilityLabel = "Wrong word? Tell us"
-        button.accessibilityIdentifier = "report-word"
-        button.addAction(UIAction { [weak self] _ in self?.onReport() }, for: .touchUpInside)
+        button.accessibilityLabel = label
+        button.accessibilityIdentifier = id
+        button.addAction(UIAction { _ in action() }, for: .touchUpInside)
         let line = UIView(frame: CGRect(x: 0, y: 0, width: button.bounds.width, height: 1))
         line.autoresizingMask = [.flexibleWidth]
         line.backgroundColor = KeyboardColors.divider
         button.addSubview(line)
         return button
-    }()
+    }
     private(set) var values: [String] = []
 
     override init(frame: CGRect) {
@@ -46,7 +55,18 @@ final class CandidatePanel: UIView {
 
     /// `values` in the order shown; `selected` is what Space would insert; `original` is the Roman spelling.
     /// `completions` gives each whole word offered for unfinished letters, and the part of it typed already.
-    func show(_ values: [String], selected: String, original: String, completions: [String: String] = [:], reports: Bool = false) {
+    func show(_ values: [String], selected: String, original: String, completions: [String: String] = [:], word wanted: WordRow? = nil, reports: Bool = false) {
+        if wanted != wordRow {
+            wordRow = wanted
+            word?.removeFromSuperview()
+            word = wanted.map { wanted in
+                var title = AttributedString(wanted.rawValue)
+                title.font = .systemFont(ofSize: 15)
+                return row(title, symbol: wanted == .add ? "plus" : "pencil", label: wanted.rawValue, id: "my-word") { [weak self] in self?.onWord() }
+            }
+            if let word { scroll.addSubview(word) }
+            setNeedsLayout()
+        }
         if reports != (report.superview != nil) {
             if reports { scroll.addSubview(report) } else { report.removeFromSuperview() }
             setNeedsLayout()
@@ -102,8 +122,8 @@ final class CandidatePanel: UIView {
             x += width + gap
         }
         y += height + margin
-        if report.superview != nil {
-            report.frame = CGRect(x: 0, y: y, width: bounds.width, height: height)
+        for row in [word, report].compactMap({ $0 }) where row.superview != nil {
+            row.frame = CGRect(x: 0, y: y, width: bounds.width, height: height)
             y += height
         }
         scroll.contentSize = CGSize(width: bounds.width, height: y)

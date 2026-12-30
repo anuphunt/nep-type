@@ -115,6 +115,8 @@ final class KeyboardViewController: UIInputViewController {
     var testSwipeDelay: TimeInterval = 0
     var testSwipeOverride: (([CGPoint], [SwipeKey], String) -> [String])?
     var testSwipeFails = false
+    /// Set before the view loads: a list of words of its own.
+    var testMyWords: MyWords?
     private(set) var testSwipeWarmCount = 0
     private(set) var testSwipeDecodeCount = 0
     var testSwipedWord: String? { swiped?.choice.text }
@@ -292,6 +294,10 @@ final class KeyboardViewController: UIInputViewController {
     /// Learned word choices. The engine owns the rule and the order; this only stores
     /// its table on the phone. The two older keys are imported once, then removed.
     private lazy var learned = LearnedChoices(key: Self.learnedKey, savedKey: Self.spellingsKey, pendingKey: Self.pendingSpellingsKey)
+    /// The person's own words, read each time the keyboard appears.
+    private lazy var myWords = testMyWords ?? MyWords.shared()
+    /// Counts changes to the list, so an English lookup from before one is not used after it.
+    private var myWordsVersion = 0
     static let learnedKey = "neptype.keyboard.learned.v1"
     static let spellingsKey = "neptype.keyboard.spellings.v2"
     static let pendingSpellingsKey = "neptype.keyboard.spellings.pending"
@@ -366,6 +372,7 @@ final class KeyboardViewController: UIInputViewController {
         let startKnown: Bool
         let inside: Bool
         let written: String?
+        let myWords: Int
     }
 
     /// The Roman word English mode keeps as marked text until a boundary or choice.
@@ -538,7 +545,7 @@ final class KeyboardViewController: UIInputViewController {
         let engineLine = substitutedRomanContext && !line.startKnown ? LineState(startKnown: true, inside: line.inside) : line
         // What this session writes for the word: the engine offers English beside it only when that is the word itself.
         let written = language == .nepali ? convertedSession.candidates.first : nil
-        let key = EnglishLookupKey(before: before, after: after, mode: language.rawValue, clipped: false, startKnown: engineLine.startKnown, inside: engineLine.inside, written: written)
+        let key = EnglishLookupKey(before: before, after: after, mode: language.rawValue, clipped: false, startKnown: engineLine.startKnown, inside: engineLine.inside, written: written, myWords: myWordsVersion)
         if let cached = englishLookupCache, cached.key == key { return cached.result }
         let result = Transliterator().englishSuggestions(before: before, after: after, mode: language, clippedBefore: false, lineState: engineLine, written: written)
         englishLookupCache = (key, result)
@@ -807,12 +814,14 @@ final class KeyboardViewController: UIInputViewController {
     private(set) var emojiPanel: EmojiPanel?
     private(set) var settingsPanel: SettingsPanel?
     private(set) var reportPanel: ReportPanel?
+    private(set) var addWordPanel: AddWordPanel?
 
     override func viewDidLoad() {
         super.viewDidLoad()
         // Load dictionary metadata before the first key rather than during it.
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         InputSession.learned = learned.preferences
+        loadMyWords()
         DispatchQueue.global(qos: .userInitiated).async { var warm = InputSession(); _ = warm.append("namaste") }
         // Build everything first. Asking UIKit for the host's traits or sizing
         // can lay out this view or deliver a host change before this returns.
@@ -839,6 +848,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        loadMyWords()
         // The switch may have been flipped in another app's copy of the keyboard.
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         observedFieldEditor = editor
@@ -892,6 +902,7 @@ final class KeyboardViewController: UIInputViewController {
         hideEmoji()
         hideSettings()
         hideReport()
+        hideAddWord()
         grid.cancelTouches()
         stopCursor()
         releaseComposition()
@@ -1369,7 +1380,7 @@ final class KeyboardViewController: UIInputViewController {
         let literal = literalField
         if literal {
             if page == .directPunctuation { page = .symbols }
-            hideEmoji(); hideSettings(); hideReport()
+            hideEmoji(); hideSettings(); hideReport(); hideAddWord()
         }
         if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
         // While letters are being converted the bar waits; `showConversion` brings it up to date.
@@ -1666,7 +1677,7 @@ final class KeyboardViewController: UIInputViewController {
             // First: closing a page below updates the keyboard, which comes back here.
             voicePanel = view
             swipeRequest += 1
-            hideAllSuggestions(); hideEmoji(); hideSettings(); hideReport()
+            hideAllSuggestions(); hideEmoji(); hideSettings(); hideReport(); hideAddWord()
             grid.cancelTouches()
             stopDeleting()
             view.onPress = { [weak self] in self?.keyTaps.tap() }
@@ -2728,15 +2739,17 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// The chevron appears when the bar cannot show every suggestion, and for every Nepali
-    /// word that can be reported: "Wrong word?" is at the end of the list.
+    /// word that can be reported or edited: "Wrong word?" and "Edit word" are at the end of the list.
     private func updateAllSuggestions(literal: Bool) {
         let all = allSuggestions(literal: literal)
         let count = all?.values.count ?? 0
         if let panel = candidatePanel {
             guard let all, count > 1 else { hideAllSuggestions(); return }
-            panel.show(all.values, selected: all.selected, original: all.original, completions: completionParts, reports: wordToReport(literal: literal) != nil)
+            let rows = wordRows(literal: literal)
+            panel.show(all.values, selected: all.selected, original: all.original, completions: completionParts, word: rows.word, reports: rows.reports)
         }
         let hidden = candidatePanel == nil && count <= predictionButtons.count && wordToReport(literal: literal) == nil
+            && (session.isComposing || count < 2 || savedEntry(literal: literal) == nil)
         if moreButton.isHidden != hidden { moreButton.isHidden = hidden }
         moreButton.accessibilityLabel = candidatePanel == nil ? "Show all \(count) suggestions" : "Hide all suggestions"
     }
@@ -2752,6 +2765,7 @@ final class KeyboardViewController: UIInputViewController {
         let panel = CandidatePanel(frame: grid.frame)
         panel.onChoose = { [weak self] in self?.keyTaps.tap(); self?.choose($0) }
         panel.onReport = { [weak self] in self?.keyTaps.tap(); self?.showReport() }
+        panel.onWord = { [weak self] in self?.keyTaps.tap(); self?.openMyWord() }
         panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
         NSLayoutConstraint.activate([
@@ -2760,7 +2774,8 @@ final class KeyboardViewController: UIInputViewController {
             panel.topAnchor.constraint(equalTo: grid.topAnchor),
             panel.bottomAnchor.constraint(equalTo: grid.bottomAnchor)
         ])
-        panel.show(all.values, selected: all.selected, original: all.original, completions: completionParts, reports: wordToReport(literal: literalField) != nil)
+        let rows = wordRows(literal: literalField)
+        panel.show(all.values, selected: all.selected, original: all.original, completions: completionParts, word: rows.word, reports: rows.reports)
         candidatePanel = panel
         grid.isHidden = true
         moreButton.setImage(UIImage(systemName: "chevron.up"), for: .normal)
@@ -2772,7 +2787,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let panel = candidatePanel else { return }
         panel.removeFromSuperview()
         candidatePanel = nil
-        grid.isHidden = emojiPanel != nil || reportPanel != nil
+        grid.isHidden = emojiPanel != nil || reportPanel != nil || addWordPanel != nil
         moreButton.setImage(UIImage(systemName: "chevron.down"), for: .normal)
     }
 
@@ -2780,7 +2795,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Opens over the keys. The word and the text stay as they are.
     private func showReport() {
-        guard reportPanel == nil, let word = wordToReport(literal: literalField) else { return }
+        guard reportPanel == nil, savedEntry(literal: literalField) == nil, let word = wordToReport(literal: literalField) else { return }
         swipeRequest += 1
         hideAllSuggestions()
         grid.cancelTouches()
@@ -2796,6 +2811,112 @@ final class KeyboardViewController: UIInputViewController {
             if noneOfThese { report["comment"] = "None of the suggestions" }
             return self?.testSaveReport?(report) ?? ReportMailbox().add(report)
         }
+        reportPanel = panel
+        cover(with: panel)
+    }
+    private func hideReport() {
+        guard let panel = reportPanel else { return }
+        panel.removeFromSuperview()
+        reportPanel = nil
+        setKeysHidden(false)
+        updateKeyboard()
+    }
+
+    // MARK: - My words
+
+    private func loadMyWords() {
+        guard myWords.load() else { return }
+        myWordsChanged()
+    }
+    private func myWordsChanged() {
+        myWordsVersion += 1
+        // Its other spellings are looked up again.
+        caretWord = nil
+        caretChoices = []
+    }
+
+    /// The entry the word in the full list comes from. Asked while that list is open, not on each key.
+    private func savedEntry(literal: Bool) -> MyWords.Entry? {
+        guard session.language != .english, let all = allSuggestions(literal: literal) else { return nil }
+        guard session.isComposing else {
+            // The suggestions of a finished word are for the Roman it was looked up by, known or not.
+            let word = caretWord?.text ?? all.selected
+            return myWords.entry(typed: caretRoman.isEmpty ? WordAtCaret.romanize(word) : caretRoman, written: word, language: session.language)
+        }
+        // A word taken up again is known by what stands in the text, too.
+        return myWords.entry(typed: session.roman, written: session.continuesNepali ? all.selected : "", language: session.language)
+    }
+    /// The rows under the full list. A word from My words is never reported: the report would carry it.
+    private func wordRows(literal: Bool) -> (word: CandidatePanel.WordRow?, reports: Bool) {
+        if savedEntry(literal: literal) != nil { return (.edit, false) }
+        return (spellingToAdd(literal: literal) == nil ? nil : .add, wordToReport(literal: literal) != nil)
+    }
+    /// The letters being typed, when they can be a spelling in My words.
+    private func spellingToAdd(literal: Bool) -> String? {
+        guard !literal, !typesDirectly, session.language != .english, session.isComposing, !session.continuesNepali,
+              (1...64).contains(session.roman.count), session.roman.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+        return session.roman
+    }
+
+    private func openMyWord() {
+        if let entry = savedEntry(literal: literalField) {
+            // Without Full Access the keyboard cannot hand the entry over: the app shows the list.
+            if voiceFullAccess { myWords.wait(for: entry.roman) }
+            openMyWordsInApp(orShow: "Edit word")
+        } else if let roman = spellingToAdd(literal: literalField) {
+            let title = "Add \(roman)"
+            guard voiceFullAccess else { showSteps(title); return }
+            // Whole words offered for unfinished letters, and the word after joined to this one, are not spellings of it.
+            let choices = alternatives.filter { $0 != joinedWord?.value && $0.count <= 64 } + [roman]
+            let panel = AddWordPanel(barHeight: barHeight.constant, title: title, choices: choices, typed: roman)
+            panel.onSave = { [weak self] in self?.saveMyWord($0, for: roman) }
+            panel.onOther = { [weak self] in
+                guard let self else { return }
+                self.myWords.wait(for: roman)
+                self.openMyWordsInApp(orShow: title)
+            }
+            showAddWord(panel)
+        }
+    }
+    /// Nil when it is saved: the word being typed then shows it first, and the text stays as it is.
+    private func saveMyWord(_ word: String, for roman: String) -> String? {
+        if let problem = myWords.change(saving: .init(roman: roman, word: word)) { return MyWords.message(problem) }
+        myWordsChanged()
+        session.refreshLearned()
+        refreshCandidates()
+        hideAddWord()
+        return nil
+    }
+    private func openMyWordsInApp(orShow title: String) {
+        voiceOpenApp(MyWords.address) { [weak self] opened in
+            if opened { self?.hideAllSuggestions(); self?.hideAddWord() } else { self?.showSteps(title) }
+        }
+    }
+    private func showSteps(_ title: String) {
+        let panel = AddWordPanel(barHeight: barHeight.constant, stepsTitle: title)
+        panel.onOpen = { [weak self] in self?.openMyWordsInApp(orShow: title) }
+        showAddWord(panel)
+    }
+    /// Opens over the keys. The word and the text stay as they are.
+    private func showAddWord(_ panel: AddWordPanel) {
+        swipeRequest += 1
+        addWordPanel?.removeFromSuperview()
+        addWordPanel = panel
+        hideAllSuggestions()
+        grid.cancelTouches()
+        panel.onPress = { [weak self] in self?.keyTaps.tap() }
+        panel.onClose = { [weak self] in self?.hideAddWord() }
+        cover(with: panel)
+    }
+    private func hideAddWord() {
+        guard let panel = addWordPanel else { return }
+        panel.removeFromSuperview()
+        addWordPanel = nil
+        setKeysHidden(false)
+        updateKeyboard()
+    }
+    /// Puts a page over the whole keyboard and hides the keys under it.
+    private func cover(with panel: UIView) {
         panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
         NSLayoutConstraint.activate([
@@ -2804,16 +2925,8 @@ final class KeyboardViewController: UIInputViewController {
             panel.topAnchor.constraint(equalTo: view.topAnchor),
             panel.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        reportPanel = panel
         setKeysHidden(true)
         UIAccessibility.post(notification: .screenChanged, argument: panel)
-    }
-    private func hideReport() {
-        guard let panel = reportPanel else { return }
-        panel.removeFromSuperview()
-        reportPanel = nil
-        setKeysHidden(false)
-        updateKeyboard()
     }
 
     // MARK: - Changing a finished word

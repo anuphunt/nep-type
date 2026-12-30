@@ -5,6 +5,7 @@ pub mod emoji;
 pub mod english;
 pub mod fallback;
 pub mod learning;
+pub mod my_words;
 pub mod resume;
 pub mod signals;
 pub mod swipe;
@@ -17,6 +18,7 @@ mod ffi;
 mod mapped;
 use core::*;
 use dictionary::Dictionaries;
+use my_words::MyWords;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -25,6 +27,10 @@ fn mode(v: &Value) -> u8 {
 }
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
+}
+/// The person's own words, which come with every request that uses them.
+fn my_words(request: &Value) -> MyWords {
+    MyWords::checked(&request["myWords"])
 }
 pub fn dispatch(request: &Value) -> Result<Value, String> {
     let s = text(request, "source");
@@ -57,13 +63,14 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             let line_state = core::parse_line_state(request.get("lineState"));
             // What the caller's Session writes for the word, when it has one.
             let written = request.get("written").and_then(Value::as_str);
-            json!(english::suggestions_for(
+            json!(english::suggestions_beside(
                 text(request, "before"),
                 text(request, "after"),
                 requested,
                 clipped_before,
                 line_state,
                 written,
+                &my_words(request),
             ))
         }
         "lineState" => {
@@ -129,9 +136,43 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             }
             if let Some(pick) = request.get("pick").filter(|v| v.is_object()) {
                 let picked = pick["picked"].as_bool().unwrap_or(true);
-                table.pick_in(text(pick, "roman"), text(pick, "value"), mode(pick), picked, now);
+                table.pick_beside(text(pick, "roman"), text(pick, "value"), mode(pick), picked, now, &my_words(request));
             }
             json!({"table":table.text(),"preferences":table.preferences()})
+        }
+        // The person's own words. `table` is the text the frontend stores; the reply holds the text
+        // to store, the words to send with each request, the entries in the order to show them, and
+        // why a change was refused. The reply is null for a list saved by a newer NepType, which
+        // must be left as stored. `remove` and `set` together are one change. `find` gives the
+        // entry a word typed as `roman`, or already `written` in the text, comes from.
+        "myWords" => {
+            let Ok(mut words) = MyWords::parse(text(request, "table")) else {
+                return Ok(Value::Null);
+            };
+            let set = request.get("set").filter(|v| v.is_object());
+            let error = words
+                .change(
+                    request.get("remove").and_then(Value::as_str),
+                    set.map(|set| (text(set, "roman"), text(set, "value"))),
+                    set.is_some_and(|set| set["replace"].as_bool().unwrap_or(false)),
+                )
+                .err();
+            let present = match &error {
+                Some(my_words::Problem::Exists(present)) => Some(present),
+                _ => None,
+            };
+            let entry = |(roman, word): (&str, &str)| json!({"roman":roman,"word":word});
+            let found = request.get("find").filter(|v| v.is_object()).and_then(|find| {
+                words.entry_typed(text(find, "roman"), m).or_else(|| words.entry_written(text(find, "written")))
+            });
+            json!({
+                "table":words.text(),
+                "words":words,
+                "entries":words.entries().map(entry).collect::<Vec<_>>(),
+                "error":error.as_ref().map(my_words::Problem::name),
+                "present":present,
+                "found":found.map(entry),
+            })
         }
         "touchedWord" => json!(resume::touched(text(request, "before"), text(request, "after"))),
         "nepaliDigitsDefault" => json!(nepali_digits_default(m)),
@@ -160,6 +201,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             if let Some(learned) = request.get("learned").and_then(|v| serde_json::from_value(v.clone()).ok()) {
                 session.set_learned(learned);
             }
+            session.my_words = my_words(request);
             session.purnabiram_space = space;
             let actions = request
                 .get("actions")
@@ -215,6 +257,9 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
 }
 // Stateful adapters keep history in Rust. Only the current view crosses the ABI.
 pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, String> {
+    if request["myWords"].is_object() {
+        c.set_my_words(my_words(request));
+    }
     if let Some(values) = request.get("preferences") {
         c.set_preferences(serde_json::from_value(values.clone()).map_err(|e| e.to_string())?);
     }
@@ -303,6 +348,7 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
                         serde_json::from_value(action["values"].clone())
                             .map_err(|e| e.to_string())?,
                     ),
+                    "myWords" => c.set_my_words(MyWords::checked(&action["values"])),
                     _ => return Err("Unknown composer operation".into()),
                 }
             }
@@ -311,8 +357,7 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
         return Err("Unknown composer request".into());
     }
     if let Some(values) = request.get("restoreChoices").and_then(Value::as_object) {
-        let source = c.current.source.clone();
-        for token in tokens(&source).into_iter().filter(|t| !t.literal) {
+        for token in c.words().into_iter().filter(|t| !t.literal) {
             if let Some(value) = values.get(&token.start.to_string()).and_then(Value::as_str) {
                 c.choose(&token, value.into());
             }
@@ -321,28 +366,33 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
     let mut value = json!({"state":{"current":c.current},"canUndo":!c.past.is_empty(),"canRedo":!c.future.is_empty()});
     let pad = text(request, "op") == "pad";
     let token = if pad && c.current.mode != 1 {
-        active(&c.current.source, request["caret"].as_u64().unwrap_or(0) as usize)
+        let caret = request["caret"].as_u64().unwrap_or(0) as usize;
+        c.words().into_iter().find(|w| !w.literal && caret >= w.start && caret <= w.end)
     } else {
         None
     };
     let render = request["deferRender"].as_bool() != Some(true);
     // The text and the suggestions come from one reading of the document.
     let choices = if render || token.is_some() { c.context() } else { vec![] };
-    let choice = token.as_ref().and_then(|token| choices.iter().find(|v| v.token == *token).cloned());
+    let candidates = token.as_ref().map(|token| c.choices_in(&choices, token)).unwrap_or_default();
     if render {
         value["rendered"] = json!(c.rendered_from(choices));
     }
     if pad {
-        let mut candidates = choice
-            .map(|v| contextual_candidates(&v, c.current.mode))
-            .unwrap_or_default();
-        if let Some(ref token) = token {
-            c.order_preferences(&token.text, &mut candidates);
-        }
         value["source"] = json!(c.current.source);
         value["mode"] = json!(c.current.mode);
         value["active"] = json!(token);
         value["candidates"] = json!(candidates);
+    }
+    // One word of the text, given as a caret in it or as the word, with its suggestions in the
+    // order to show them. The word is null where the caret touches none that can be changed.
+    if let Some(wanted) = request.get("choicesFor") {
+        let token = match wanted.as_u64() {
+            Some(caret) => c.words().into_iter().find(|w| !w.literal && w.start as u64 <= caret && caret <= w.end as u64),
+            None => serde_json::from_value::<Token>(wanted.clone()).ok(),
+        };
+        value["choices"] = json!(token.as_ref().map(|token| c.choices(token)).unwrap_or_default());
+        value["word"] = json!(token);
     }
     if let Some(restore) = restore {
         value["voiceRestore"] = json!(restore);

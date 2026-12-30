@@ -7,6 +7,7 @@
 //! word boundary, with the typed word one tap away.
 use crate::core::{self, native, LineState};
 use crate::dictionary::Dictionaries;
+use crate::my_words::MyWords;
 use serde::Serialize;
 use std::{
     borrow::Cow,
@@ -641,6 +642,53 @@ pub fn suggestions_with(
     suggestions_for(before, after, mode, clipped_before, line_state, None)
 }
 
+/// The word at the caret, or None inside code.
+fn word_outside_code<'a>(before: &'a str, after: &str, clipped_before: bool, line_state: Option<LineState>) -> Option<&'a str> {
+    // A state without a known line start (for example after deleting a newline) must be
+    // re-seeded from the visible line instead of trusting its stale parity.
+    let inside_code = match line_state {
+        Some(state) if state.start_known => state.inside,
+        _ => LineState::seed(before, clipped_before).inside,
+    };
+    if inside_code {
+        return None;
+    }
+    word_at_caret(before, after)
+}
+
+/// `suggestions_for` with the person's own words. A saved spelling or word is never corrected,
+/// and in English mode a saved word in English letters is the first suggestion for its spelling.
+#[allow(clippy::too_many_arguments)]
+pub fn suggestions_beside(
+    before: &str,
+    after: &str,
+    mode: u8,
+    clipped_before: bool,
+    line_state: Option<LineState>,
+    session_choice: Option<&str>,
+    my_words: &MyWords,
+) -> Option<Suggestions> {
+    let found = suggestions_for(before, after, mode, clipped_before, line_state, session_choice);
+    if my_words.is_empty() {
+        return found;
+    }
+    let Some(word) = word_outside_code(before, after, clipped_before, line_state) else { return found };
+    // Endings belong to the Nepali modes: in English mode only the whole word is a spelling.
+    let saved = my_words.find(word).filter(|saved| mode != 1 || saved.ending.is_none());
+    if saved.is_none() && !my_words.entries().any(|(_, value)| value == word) {
+        return found;
+    }
+    let mut out = found.unwrap_or_else(|| Suggestions { word: word.into(), suggestions: vec![], correction: None, nepali_english: vec![] });
+    out.correction = None;
+    out.nepali_english.clear();
+    if let Some(value) = saved.map(|saved| saved.word).filter(|value| mode == 1 && value != word && !value.chars().any(|c| ('\u{900}'..='\u{97f}').contains(&c))) {
+        out.suggestions.retain(|other| *other != value);
+        out.suggestions.insert(0, value);
+        out.suggestions.truncate(MOST);
+    }
+    Some(out)
+}
+
 /// `suggestions_with`, told what Nepali + EN writes for the word: `written` is the first
 /// choice of the caller's `Session` for the letters being typed, which decides `nepaliEnglish`.
 pub fn suggestions_for(
@@ -651,16 +699,7 @@ pub fn suggestions_for(
     line_state: Option<LineState>,
     session_choice: Option<&str>,
 ) -> Option<Suggestions> {
-    // A state without a known line start (for example after deleting a newline) must be
-    // re-seeded from the visible line instead of trusting its stale parity.
-    let inside_code = match line_state {
-        Some(state) if state.start_known => state.inside,
-        _ => LineState::seed(before, clipped_before).inside,
-    };
-    if inside_code {
-        return None;
-    }
-    let word = word_at_caret(before, after)?;
+    let word = word_outside_code(before, after, clipped_before, line_state)?;
     let case = case_of(word)?;
     let typed = key(word);
     let plain = word.replace('’', "'");
