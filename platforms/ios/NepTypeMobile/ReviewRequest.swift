@@ -79,14 +79,14 @@ final class FeedbackPanel: UIStackView {
     init(rate: @escaping () -> Void, report: @escaping () -> Void) {
         super.init(frame: .zero)
         axis = .vertical
-        backgroundColor = Graphite.surface
+        backgroundColor = AppTheme.surface
         layer.cornerRadius = 9
         layer.borderWidth = 1
-        layer.borderColor = Graphite.line.cgColor
+        themedBorder(AppTheme.line, width: 1)
         clipsToBounds = true
         accessibilityIdentifier = "feedback-panel"
         let line = UIView()
-        line.backgroundColor = Graphite.line
+        line.backgroundColor = AppTheme.line
         line.heightAnchor.constraint(equalToConstant: 1).isActive = true
         addArrangedSubview(Self.row("Rate NepType", "A rating helps other Nepali speakers find it.", symbol: "star", leaves: true,
                                     hint: "Opens the App Store.", id: "rate-neptype", action: rate))
@@ -110,21 +110,21 @@ final class FeedbackPanel: UIStackView {
         style.subtitle = detail
         style.titlePadding = 3
         style.titleAlignment = .leading
-        style.baseForegroundColor = Graphite.accent
+        style.baseForegroundColor = AppTheme.accent
         style.background.cornerRadius = 0
         style.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 50, bottom: 10, trailing: 44)
-        style.titleTextAttributesTransformer = font(.subheadline, 15, .medium, Graphite.ink)
-        style.subtitleTextAttributesTransformer = font(.caption1, 12, .regular, Graphite.muted)
+        style.titleTextAttributesTransformer = font(.subheadline, 15, .medium, AppTheme.ink)
+        style.subtitleTextAttributesTransformer = font(.caption1, 12, .regular, AppTheme.muted)
         let button = UIButton(configuration: style, primaryAction: UIAction { _ in action() })
         button.contentHorizontalAlignment = .leading
         button.accessibilityIdentifier = id
         button.accessibilityLabel = title
         button.accessibilityHint = hint
         let arrow = UIImageView(image: UIImage(systemName: leaves ? "arrow.up.right" : "chevron.right", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote)))
-        arrow.tintColor = Graphite.muted
+        arrow.tintColor = AppTheme.muted
         // Centred in its own column: symbols differ in width, and the titles must line up.
         let icon = UIImageView(image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body)))
-        icon.tintColor = Graphite.accent
+        icon.tintColor = AppTheme.accent
         for image in [icon, arrow] {
             image.translatesAutoresizingMaskIntoConstraints = false
             button.addSubview(image)

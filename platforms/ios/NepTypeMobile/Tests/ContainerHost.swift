@@ -24,8 +24,53 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         window.makeKeyAndVisible()
         self.window = window
         savedClipboard = UIPasteboard.general.items
+        checkAppearance()
         waitFor("first_launch_setup_guide", { self.controller.presentedViewController is KeyboardSetupViewController && self.controller.presentedViewController?.viewIfLoaded?.window != nil }) { self.checkSetupGuide() }
     }
+    private func contrast(_ a: UIColor, _ b: UIColor) -> Double {
+        func lum(_ c: UIColor) -> Double {
+            let v = c.rgba
+            func f(_ x: CGFloat) -> Double { let k = Double(x); return k <= 0.03928 ? k / 12.92 : pow((k + 0.055) / 1.055, 2.4) }
+            return 0.2126 * f(v.0) + 0.7152 * f(v.1) + 0.0722 * f(v.2)
+        }
+        let x = lum(a), y = lum(b)
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    private func checkAppearance() {
+        let suite = "app.neptype.containerhost.appearance"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let fresh = AppearanceStore(defaults: defaults, hasLegacyDraft: { false })
+        checks["appearance_fresh_defaults_to_system"] = fresh.read() == .system && defaults.string(forKey: AppearanceStore.key) == "system"
+        let existingDefaults = UserDefaults(suiteName: "app.neptype.containerhost.appearance.existing")!
+        existingDefaults.removePersistentDomain(forName: "app.neptype.containerhost.appearance.existing")
+        existingDefaults.set(true, forKey: "neptype.oldPreference")
+        checks["appearance_existing_keeps_dark"] = AppearanceStore(defaults: existingDefaults, hasLegacyDraft: { false }).read() == .dark
+        let draftDefaults = UserDefaults(suiteName: "app.neptype.containerhost.appearance.draft")!
+        draftDefaults.removePersistentDomain(forName: "app.neptype.containerhost.appearance.draft")
+        checks["appearance_draft_keeps_dark"] = AppearanceStore(defaults: draftDefaults, hasLegacyDraft: { true }).read() == .dark
+        fresh.write(.light)
+        checks["appearance_persists_choice"] = fresh.read() == .light
+        defaults.set("sepia", forKey: AppearanceStore.key)
+        checks["appearance_invalid_falls_back"] = fresh.read() == .system
+        let light = ThemePalette.light, dark = ThemePalette.dark
+        checks["appearance_light_contrast_pairs"] = contrast(light.ink, light.background) >= 4.5
+            && contrast(light.muted, light.surface) >= 4.5 && contrast(light.faint, light.background) >= 4.5
+            && contrast(light.link, light.surface) >= 4.5 && contrast(light.onAccent, light.accent) >= 4.5
+            && contrast(light.emblem, light.crimson) >= 3 && contrast(light.ring, light.background) >= 3
+        checks["appearance_dark_contrast_pairs"] = contrast(dark.ink, dark.background) >= 4.5
+            && contrast(dark.muted, dark.surface) >= 4.5 && contrast(dark.faint, dark.surface) >= 4.5
+            && contrast(dark.link, dark.surface) >= 4.5 && contrast(dark.onAccent, dark.accent) >= 4.5
+            && contrast(dark.emblem, dark.crimson) >= 3 && contrast(dark.ring, dark.surface) >= 3
+        checks["appearance_dynamic_colors_follow_traits"] = AppTheme.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)) == light.background
+            && AppTheme.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)) == dark.background
+        checks["appearance_dim_night_colours"] = dark.crimson == UIColor(hex: 0x7A1129) && dark.emblem == UIColor(hex: 0xF3E4E7)
+        defaults.removePersistentDomain(forName: suite)
+        existingDefaults.removePersistentDomain(forName: "app.neptype.containerhost.appearance.existing")
+        draftDefaults.removePersistentDomain(forName: "app.neptype.containerhost.appearance.draft")
+    }
+
     func checkSetupGuide() {
         let guide = controller.presentedViewController!
         let root = guide.view!
@@ -37,6 +82,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["setup_full_screen_six_parts"] = guide.modalPresentationStyle == .fullScreen
             && (all.first { $0.accessibilityIdentifier == "keyboard-setup-progress" } as? UIStackView)?.arrangedSubviews.count == 6
         checks["setup_first_page_has_no_already_on"] = !all.contains { $0.accessibilityIdentifier == "keyboard-setup-already-on" }
+
         checks["setup_first_page_arrows"] = (all.first { $0.accessibilityIdentifier == "keyboard-setup-back" } as? UIButton)?.isEnabled == false
             && (all.first { $0.accessibilityIdentifier == "keyboard-setup-forward" } as? UIButton)?.isEnabled == false
         checks["setup_english_only"] = !labels.contains { $0.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) } }
@@ -249,6 +295,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             self.checks["tips_not_seen_before_last_page"] = !flow.tipsSeen
             tap("keyboard-setup-next"); page("privacy", .privacy, "Free, open source and private")
             self.checks["tip_privacy_promise"] = texts().contains("Words you type never leave your device.") && flow.tipsSeen && !flow.claimTips()
+            self.checks["tip_privacy_has_appearance_card"] = self.descendants(guideFlow.view).contains { $0 is AppearanceCardView }
             tap("keyboard-setup-back")
             self.checks["tips_back_arrow"] = guideFlow.stage == .report
             tap("keyboard-setup-forward")
@@ -748,7 +795,11 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         field("roman-input")?.becomeFirstResponder()
         checks["focus_does_not_insert_sample"] = field("roman-input")?.text.isEmpty == true
         field("roman-input")?.resignFirstResponder()
-        checks["graphite_dark_appearance"] = controller.overrideUserInterfaceStyle == .dark && root.backgroundColor == UIColor(white: 30/255, alpha: 1)
+        let appearanceSwitch = descendants(root).compactMap { $0 as? FlagSwitchControl }.first
+        checks["appearance_switch_in_toolbar"] = appearanceSwitch != nil && appearanceSwitch?.accessibilityLabel?.contains("Dark theme") == true
+            && (appearanceSwitch?.bounds.width ?? 0) >= 44 && (appearanceSwitch?.bounds.height ?? 0) >= 44
+        checks["themed_background_dynamic"] = AppTheme.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)) == ThemePalette.light.background
+            && AppTheme.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)) == ThemePalette.dark.background
         checks["separate_source_and_result"] = field("roman-input")?.isEditable == true && field("nepali-output")?.isEditable == false
         // Icon-only: no visible title, but each keeps its VoiceOver label.
         checks["copy_share_labelled"] = button("copy-output")?.accessibilityLabel == "Copy text" && button("copy-output")?.configuration?.title == nil
@@ -863,6 +914,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             let all = self.descendants(help.view)
             let labels = all.compactMap { ($0 as? UILabel)?.text }
             self.checks["key_taps_switch_in_settings"] = all.contains { $0.accessibilityIdentifier == "key-taps" }
+            self.checks["settings_has_appearance_card"] = all.contains { $0 is AppearanceCardView }
             self.checks["setup_available_in_settings"] = all.contains { $0.accessibilityIdentifier == "help-keyboard-setup" }
             try? UIGraphicsImageRenderer(size: help.view.bounds.size).image { _ in help.view.drawHierarchy(in: help.view.bounds, afterScreenUpdates: true) }.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-settings.png"))
             let feedbackRows = ["rate-neptype", "report-problem"].compactMap { id in all.first { $0.accessibilityIdentifier == id } as? UIButton }

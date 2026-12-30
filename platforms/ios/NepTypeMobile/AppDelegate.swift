@@ -61,16 +61,6 @@ enum DeviceCopy {
     static var name: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
 }
 
-enum Graphite {
-    static let background = UIColor(white: 30/255, alpha: 1)
-    static let surface = UIColor(white: 39/255, alpha: 1)
-    static let ink = UIColor(white: 232/255, alpha: 1)
-    static let muted = UIColor(white: 170/255, alpha: 1)
-    static let line = UIColor(white: 61/255, alpha: 1)
-    static let accent = UIColor(white: 215/255, alpha: 1)
-    static let onAccent = UIColor(white: 34/255, alpha: 1)
-}
-
 /// A sheet that says when it has gone, by a button or a swipe.
 final class ClosingSheet: UIViewController, UIAdaptivePresentationControllerDelegate {
     var onClose: () -> Void = {}
@@ -116,6 +106,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     static let exampleSource = "aba nepalima message lekhna sajilo bhayo"
     private let candidates = UIStackView()
     private let mode = UISegmentedControl(items: ["Nepali + EN", "All Nepali"])
+    private var modeWidth: NSLayoutConstraint?
+    private var appearanceSwitch: FlagSwitchControl!
+    private let appearance = AppearanceManager.shared
+    private var compactMode = false
     private let copy = IconButton(type: .system)
     private let status = UILabel()
     private var brandWordmark: UILabel?
@@ -188,6 +182,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        appearance.apply(to: view.window)
         if !launchHandled {
             launchHandled = true
             appOpened()
@@ -203,8 +198,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        overrideUserInterfaceStyle = .dark
-        view.backgroundColor = Graphite.background
+        view.backgroundColor = AppTheme.background
+        view.addAmbientBackground()
         let scroll = UIScrollView()
         scroll.accessibilityIdentifier = "typing-pad-scroll"
         scroll.keyboardDismissMode = .interactive
@@ -214,9 +209,12 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         scroll.alwaysBounceVertical = true
         let mark = UIImageView(image: UIImage(named: "NepTypeMark"))
         mark.contentMode = .scaleAspectFit
+        mark.layer.cornerRadius = 7
+        mark.layer.cornerCurve = .continuous
+        mark.clipsToBounds = true
         mark.widthAnchor.constraint(equalToConstant: 32).isActive = true
         mark.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        let wordmark = label("NepType", size: 15, color: Graphite.ink)
+        let wordmark = label("NepType", size: 15, color: AppTheme.ink)
         wordmark.numberOfLines = 1
         brandWordmark = wordmark
         let brand = row([mark, wordmark], spacing: 6)
@@ -225,10 +223,12 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         mode.selectedSegmentIndex = 0
         mode.accessibilityLabel = "Output mode"
         mode.accessibilityIdentifier = "language-switch"
-        mode.selectedSegmentTintColor = Graphite.line
-        mode.setTitleTextAttributes([.foregroundColor: Graphite.muted, .font: UIFont.systemFont(ofSize: 11)], for: .normal)
-        mode.setTitleTextAttributes([.foregroundColor: Graphite.ink], for: .selected)
-        mode.widthAnchor.constraint(equalToConstant: 166).isActive = true
+        mode.selectedSegmentTintColor = AppTheme.line
+        mode.setTitleTextAttributes([.foregroundColor: AppTheme.muted, .font: UIFont.systemFont(ofSize: 11)], for: .normal)
+        mode.setTitleTextAttributes([.foregroundColor: AppTheme.ink], for: .selected)
+        let width = mode.widthAnchor.constraint(equalToConstant: 166)
+        width.isActive = true
+        modeWidth = width
         mode.heightAnchor.constraint(equalToConstant: 36).isActive = true
         mode.addTarget(self, action: #selector(modeChanged), for: .valueChanged)
         let help = icon("gearshape", label: "Settings and help", action: #selector(showHelp))
@@ -237,7 +237,11 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         share.accessibilityIdentifier = "share-output"
         share.addTarget(self, action: #selector(shareOutput(_:)), for: .touchUpInside)
         shareButton = share
-        let toolbar = row([brand, UIView(), mode, help], spacing: 8)
+        let pref = appearance.preference
+        let initialDark = pref == .dark || (pref == .system && traitCollection.userInterfaceStyle == .dark)
+        appearanceSwitch = FlagSwitchControl(preference: pref, dark: initialDark, onToggle: { [weak self] in self?.toggleAppearance() })
+        appearanceSwitch.accessibilityIdentifier = "appearance-switch"
+        let toolbar = row([brand, UIView(), mode, appearanceSwitch, help], spacing: 8)
         toolbar.accessibilityIdentifier = "typing-toolbar"
         toolbar.heightAnchor.constraint(equalToConstant: 44).isActive = true
         toolbar.translatesAutoresizingMaskIntoConstraints = false
@@ -255,7 +259,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         input.accessibilityIdentifier = "roman-input"
         input.delegate = self
         inputHint.text = Self.exampleSource
-        inputHint.textColor = Graphite.muted
+        inputHint.textColor = AppTheme.muted
         inputHint.numberOfLines = 0
         inputHint.isUserInteractionEnabled = false
         inputHint.isAccessibilityElement = false
@@ -273,12 +277,12 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         input.autocorrectionType = .no
         input.smartQuotesType = .no
         input.smartDashesType = .no
-        input.keyboardAppearance = .dark
+        input.keyboardAppearance = .default
         input.heightAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
         let clear = UIButton(type: .system)
         clear.setTitle("Clear", for: .normal)
         clear.titleLabel?.font = .systemFont(ofSize: 12)
-        clear.tintColor = Graphite.muted
+        clear.tintColor = AppTheme.muted
         clear.accessibilityIdentifier = "clear"
         clear.widthAnchor.constraint(equalToConstant: 44).isActive = true
         clear.heightAnchor.constraint(equalToConstant: 44).isActive = true
@@ -286,11 +290,11 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let source = panel(input, heading: "Roman input", action: clear)
         let dock = UIView()
         dock.accessibilityIdentifier = "suggestion-dock"
-        dock.backgroundColor = Graphite.surface
+        dock.backgroundColor = AppTheme.surface
         dock.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(dock)
         let dockLine = UIView()
-        dockLine.backgroundColor = Graphite.line
+        dockLine.backgroundColor = AppTheme.line
         dockLine.translatesAutoresizingMaskIntoConstraints = false
         dock.addSubview(dockLine)
         let candidateScroll = UIScrollView()
@@ -317,7 +321,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         output.accessibilityIdentifier = "nepali-output"
         // With the 44-point report row below, the panel is as tall as before.
         output.heightAnchor.constraint(greaterThanOrEqualToConstant: 70).isActive = true
-        outputHint.textColor = Graphite.muted
+        outputHint.textColor = AppTheme.muted
         outputHint.numberOfLines = 0
         outputHint.isUserInteractionEnabled = false
         outputHint.isAccessibilityElement = false
@@ -335,7 +339,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         copy.accessibilityIdentifier = "copy-output"
         copy.addTarget(self, action: #selector(copyText), for: .touchUpInside)
         status.font = .preferredFont(forTextStyle: .caption1)
-        status.textColor = Graphite.muted
+        status.textColor = AppTheme.muted
         status.accessibilityIdentifier = "status"
         status.isHidden = true
         // Icon-only Share and Copy sit in the Nepali panel's header: both act on that text,
@@ -351,7 +355,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         wrongStyle.title = "Wrong word?"
         wrongStyle.image = UIImage(systemName: "flag", withConfiguration: UIImage.SymbolConfiguration(textStyle: .subheadline))
         wrongStyle.imagePadding = 8
-        wrongStyle.baseForegroundColor = Graphite.ink
+        wrongStyle.baseForegroundColor = AppTheme.ink
         wrongStyle.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var changed = attributes
             changed.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15), maximumPointSize: 21)
@@ -463,8 +467,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         text.isSelectable = true
         text.isScrollEnabled = false
         text.backgroundColor = .clear
-        text.textColor = Graphite.ink
-        text.tintColor = Graphite.accent
+        text.textColor = AppTheme.ink
+        text.tintColor = AppTheme.accent
         text.textContainerInset = UIEdgeInsets(top: 10, left: 10, bottom: 12, right: 10)
         text.adjustsFontForContentSizeCategory = true
     }
@@ -477,9 +481,31 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         // Keep the output-mode and help controls usable on narrow phones.
-        brandWordmark?.isHidden = view.safeAreaLayoutGuide.layoutFrame.width < 430
+        let width = view.safeAreaLayoutGuide.layoutFrame.width
+        brandWordmark?.isHidden = width < 430
+        if width > 0 {
+            let narrow = width < 360
+            if narrow != compactMode {
+                compactMode = narrow
+                mode.removeAllSegments()
+                let titles = narrow ? ["ने+EN", "ने"] : ["Nepali + EN", "All Nepali"]
+                for (i, title) in titles.enumerated() { mode.insertSegment(withTitle: title, at: i, animated: false) }
+                mode.selectedSegmentIndex = composer.state.language == .allNepali ? 1 : 0
+                modeWidth?.constant = narrow ? 112 : 166
+            }
+        }
     }
-    private func label(_ text: String, size: CGFloat, color: UIColor = Graphite.muted) -> UILabel {
+
+    private func toggleAppearance() {
+        let oldDark = view.traitCollection.userInterfaceStyle == .dark
+        let next: AppearancePreference = oldDark ? .light : .dark
+        let newDark = next.resolvedDark(systemDark: AppearanceManager.systemIsDark())
+        appearance.set(next, in: view.window, lifted: appearanceSwitch) { _, _, _, newPref in
+            FlagSwitchControl(preference: newPref, dark: newDark, fromDark: oldDark, onToggle: nil)
+        }
+        appearanceSwitch.setState(preference: next, dark: newDark, animated: false)
+    }
+    private func label(_ text: String, size: CGFloat, color: UIColor = AppTheme.muted) -> UILabel {
         let label = UILabel()
         label.text = text
         label.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: size))
@@ -496,7 +522,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private func icon(_ name: String, label: String, action: Selector) -> UIButton {
         let button = UIButton(type: .system)
         button.setImage(UIImage(systemName: name), for: .normal)
-        button.tintColor = Graphite.muted
+        button.tintColor = AppTheme.muted
         button.accessibilityLabel = label
         button.widthAnchor.constraint(equalToConstant: 44).isActive = true
         button.heightAnchor.constraint(equalToConstant: 44).isActive = true
@@ -508,7 +534,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         var style = UIButton.Configuration.plain()
         style.image = UIImage(systemName: symbol)
         style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20, weight: .regular, scale: .small)
-        style.baseForegroundColor = Graphite.ink
+        style.baseForegroundColor = AppTheme.ink
         style.contentInsets = .zero
         return style
     }
@@ -540,14 +566,14 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         header.isLayoutMarginsRelativeArrangement = true
         header.layoutMargins = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 6)
         let divider = UIView()
-        divider.backgroundColor = Graphite.line
+        divider.backgroundColor = AppTheme.line
         divider.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale).isActive = true
         let panel = UIStackView(arrangedSubviews: [header, divider, text])
         panel.axis = .vertical
-        panel.backgroundColor = Graphite.surface
+        panel.backgroundColor = AppTheme.surface
         panel.layer.cornerRadius = 9
         panel.layer.borderWidth = 1
-        panel.layer.borderColor = Graphite.line.cgColor
+        panel.themedBorder(AppTheme.line, width: 1)
         panel.clipsToBounds = true
         return panel
     }
@@ -664,10 +690,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                     for (index, value) in visible.enumerated() {
                         var config = UIButton.Configuration.plain()
                         config.title = value
-                        config.baseForegroundColor = value == selected ? Graphite.onAccent : Graphite.ink
-                        config.background.backgroundColor = value == selected ? Graphite.accent : Graphite.surface
+                        config.baseForegroundColor = value == selected ? AppTheme.onAccent : AppTheme.ink
+                        config.background.backgroundColor = value == selected ? AppTheme.accent : AppTheme.surface
                         config.background.cornerRadius = 6
-                        config.background.strokeColor = Graphite.line
+                        config.background.strokeColor = AppTheme.line
                         config.background.strokeWidth = 1
                         config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
                         let button = UIButton(configuration: config)
@@ -947,10 +973,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         func font(_ size: CGFloat, _ weight: UIFont.Weight, maximum: CGFloat) -> UIFont {
             UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: size, weight: weight), maximumPointSize: maximum)
         }
-        let title = label("New version available", size: 14, color: Graphite.ink)
+        let title = label("New version available", size: 14, color: AppTheme.ink)
         title.font = font(14, .semibold, maximum: 20)
         updateDetail.font = font(12, .regular, maximum: 18)
-        updateDetail.textColor = Graphite.muted
+        updateDetail.textColor = AppTheme.muted
         updateDetail.numberOfLines = 0
         updateDetail.adjustsFontForContentSizeCategory = true
         let words = UIStackView(arrangedSubviews: [title, updateDetail])
@@ -983,10 +1009,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         updateBanner.setCustomSpacing(0, after: update)
         updateBanner.isLayoutMarginsRelativeArrangement = true
         updateBanner.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 2)
-        updateBanner.backgroundColor = Graphite.surface
+        updateBanner.backgroundColor = AppTheme.surface
         updateBanner.layer.cornerRadius = 9
         updateBanner.layer.borderWidth = 1
-        updateBanner.layer.borderColor = SetupStyle.tint.cgColor
+        updateBanner.themedBorder(SetupStyle.tint, width: 1)
         updateBanner.accessibilityIdentifier = "update-banner"
         updateBanner.translatesAutoresizingMaskIntoConstraints = false
     }
@@ -1058,14 +1084,14 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     @objc private func showHelp() {
         AppAnalytics.shared.capture(.helpOpened)
         let help = UIViewController()
-        help.overrideUserInterfaceStyle = .dark
-        help.view.backgroundColor = Graphite.background
+        help.view.backgroundColor = AppTheme.background
+        help.view.addAmbientBackground()
         let analytics = UISwitch()
         analytics.isOn = AppAnalytics.shared.isEnabled
         analytics.accessibilityLabel = "Share anonymous usage analytics"
         analytics.accessibilityIdentifier = "usage-analytics"
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
-        let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: Graphite.ink), UIView(), analytics], spacing: 12)
+        let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: AppTheme.ink), UIView(), analytics], spacing: 12)
         let privacy = label("What you type never leaves your phone, even with this on.", size: 12)
         let feedback = FeedbackPanel(rate: { [weak self] in self?.openStoreReview() }, report: { [weak self, weak help] in
             guard let self, let help else { return }
@@ -1080,7 +1106,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         keyTapsRow = taps
         let analyticsGroup = UIStackView(arrangedSubviews: [analyticsRow, privacy])
         analyticsGroup.axis = .vertical; analyticsGroup.spacing = 6
-        let content = UIStackView(arrangedSubviews: [keyboardStatusCard()])
+        let appearanceCard = AppearanceCardView { [weak help] next, control in
+            requestAppearanceChange(next, from: control, in: help?.view.window)
+        }
+        let content = UIStackView(arrangedSubviews: [keyboardStatusCard(), appearanceCard])
         if AppVoice.isSupported {
             content.addArrangedSubview(VoiceCard(shared: AppVoice.shared, changed: { AppVoice.session.switchChanged() },
                                                  practice: { [weak self, weak help] in if let help { self?.showVoicePractice(from: help) } },
@@ -1137,7 +1166,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         case .on: title = "Almost ready"
         case .notOn: title = "Keyboard is off"
         }
-        let heading = SetupStyle.label(title, .headline, Graphite.ink, weight: .semibold)
+        let heading = SetupStyle.label(title, .headline, AppTheme.ink, weight: .semibold)
         heading.accessibilityIdentifier = "keyboard-status"
         let top = SetupStyle.stack([icon, heading], spacing: 8, axis: .horizontal)
         top.alignment = .center
@@ -1157,7 +1186,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         card.backgroundColor = tint.withAlphaComponent(0.12)
         card.layer.cornerRadius = 16
         card.layer.borderWidth = 1
-        card.layer.borderColor = tint.withAlphaComponent(0.35).cgColor
+        card.themedBorder(tint.withAlphaComponent(0.35), width: 1)
         card.addSubview(content)
         NSLayoutConstraint.activate([
             content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
@@ -1173,13 +1202,12 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let sheet = ClosingSheet()
         // However it closes, the switch goes back to what is true.
         sheet.onClose = { [weak self] in self?.keyTapsRow?.refresh() }
-        sheet.overrideUserInterfaceStyle = .dark
-        sheet.view.backgroundColor = Graphite.background
+        sheet.view.backgroundColor = AppTheme.background
         sheet.view.accessibilityIdentifier = "full-access-sheet"
-        let heading = SetupStyle.label("Turn on haptic feedback", .title3, Graphite.ink, weight: .semibold)
+        let heading = SetupStyle.label("Turn on haptic feedback", .title3, AppTheme.ink, weight: .semibold)
         heading.accessibilityTraits = .header
         let why = SetupStyle.label("NepType needs iOS's Full Access to turn haptics on. Your typing stays on your phone.", .body)
-        let steps = SetupStyle.label("Tap Settings → Keyboards → Allow Full Access.", .headline, Graphite.ink, weight: .semibold)
+        let steps = SetupStyle.label("Tap Settings → Keyboards → Allow Full Access.", .headline, AppTheme.ink, weight: .semibold)
         let open = SetupStyle.primary("Settings", nil, id: "full-access-settings")
         let notNow = SetupStyle.link("Not now", id: "full-access-not-now")
         open.addAction(UIAction { [weak self, weak sheet] _ in
@@ -1226,7 +1254,6 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         view.endEditing(true)
         let form = UIHostingController(rootView: WordReportForm(model: model ?? WordReportModel(report)) { [weak presenter] in presenter?.dismiss(animated: true) })
         form.view.accessibilityIdentifier = "word-report"
-        form.overrideUserInterfaceStyle = .dark
         presenter.present(form, animated: true)
     }
     @objc private func openSettings() {
