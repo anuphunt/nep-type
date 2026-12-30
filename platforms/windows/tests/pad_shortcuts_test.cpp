@@ -185,12 +185,43 @@ int main() {
         GetMenuStringW(sub, appearanceSystemID, systemLabel, 64, MF_BYCOMMAND);
         assert(std::wstring(systemLabel) == (appearanceState.system_dark ? L"System (dark now)" : L"System (light now)"));
         assert((GetMenuState(sub, appearanceDarkID, MF_BYCOMMAND) & MF_CHECKED) != 0);
-        MSG tabMessage{};
-        tabMessage.message = WM_KEYDOWN; tabMessage.wParam = VK_TAB;
-        const auto editCode = static_cast<LRESULT>(SendMessageW(source, WM_GETDLGCODE, 0, reinterpret_cast<LPARAM>(&tabMessage)));
-        assert((editCode & (DLGC_WANTTAB | DLGC_WANTALLKEYS | DLGC_WANTMESSAGE)) == 0);
         assert((GetMenuState(sub, appearanceLightID, MF_BYCOMMAND) & MF_CHECKED) == 0);
         DestroyMenu(menu);
+
+        // Tab types a tab in both editors; F6 is the keyboard way to the appearance control and back.
+        prepare(L"ma");
+        key(source, VK_TAB);
+        assert(editorText(source) == L"ma\t" && GetFocus() == source);
+        waitFor([] { return candidateView.ready && candidateView.generation == generation; });
+        SetFocus(result);
+        const auto outputLength = GetWindowTextLengthW(result);
+        SendMessageW(result, EM_SETSEL, outputLength, outputLength);
+        const auto outputBefore = editorText(result);
+        key(result, VK_TAB);
+        assert(editorText(result) == outputBefore + L"\t" && GetFocus() == result);
+        for (const HWND editor : {source, result}) {
+            const auto textBefore = editorText(editor);
+            SetFocus(editor);
+            key(editor, VK_F6, true); // only plain F6 is the shortcut
+            assert(GetFocus() == editor);
+            key(editor, VK_F6);
+            assert(GetFocus() == appearanceControl->hwnd() && editorText(editor) == textBefore);
+            key(appearanceControl->hwnd(), VK_F6, false, false, false, true); // a held key does not bounce back
+            assert(GetFocus() == appearanceControl->hwnd());
+            key(appearanceControl->hwnd(), VK_F6);
+            assert(GetFocus() == source);
+        }
+
+        // UI Automation reads the control as a group; asking for its provider also
+        // exercises the disconnect when the window is destroyed at the end.
+        {
+            auto* root = new neptype::appearance::ui::SegmentedAccessibleRoot(appearanceControl.get());
+            VARIANT type{};
+            assert(root->GetPropertyValue(UIA_LocalizedControlTypePropertyId, &type) == S_OK);
+            assert(type.vt == VT_BSTR && std::wstring(type.bstrVal) == L"group");
+            VariantClear(&type); root->detach(); root->Release();
+            SendMessageW(appearanceControl->hwnd(), WM_GETOBJECT, 0, static_cast<LPARAM>(UiaRootObjectId));
+        }
 
         // Typed text has an undo buffer we can check after switching appearance.
         prepare(L"");

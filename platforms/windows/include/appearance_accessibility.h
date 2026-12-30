@@ -41,6 +41,16 @@ inline LRESULT uia_return_provider(HWND hwnd, WPARAM wParam, LPARAM lParam,
     }();
     return call && hwnd ? call(hwnd, wParam, lParam, provider) : 0;
 }
+// Tells UI Automation that the window is going away and drops its hold on the provider.
+inline void uia_disconnect(HWND hwnd, IRawElementProviderSimple* provider) {
+    using Fn = HRESULT(WINAPI*)(IRawElementProviderSimple*);
+    static const Fn call = [] {
+        HMODULE library = uia_module();
+        return library ? reinterpret_cast<Fn>(GetProcAddress(library, "UiaDisconnectProvider")) : nullptr;
+    }();
+    uia_return_provider(hwnd, 0, 0, nullptr);
+    if (call && provider) call(provider);
+}
 inline HRESULT uia_host_provider(HWND hwnd, IRawElementProviderSimple** value) {
     using Fn = HRESULT(WINAPI*)(HWND, IRawElementProviderSimple**);
     static const Fn call = [] {
@@ -449,7 +459,7 @@ inline HRESULT STDMETHODCALLTYPE SegmentedAccessibleRoot::GetPropertyValue(PROPE
         value->lVal = UIA_GroupControlTypeId;
     } else if (property == UIA_LocalizedControlTypePropertyId) {
         value->vt = VT_BSTR;
-        value->bstrVal = SysAllocString(L"appearance");
+        value->bstrVal = SysAllocString(L"group");
     } else if (property == UIA_NamePropertyId) {
         value->vt = VT_BSTR;
         value->bstrVal = SysAllocString(L"Appearance");

@@ -308,6 +308,7 @@ public:
 private:
     HWND hwnd_ = nullptr;
     SegmentedAccessibleRoot* accessible_ = nullptr;
+    bool provider_served_ = false; // UI Automation asked for the provider, so it must be disconnected
     std::atomic<int> accessibleIndex_{1};
     std::atomic<int> accessibleDpi_{96};
     std::atomic<bool> accessibleDark_{false}, accessibleSystemDark_{false}, accessibleFocused_{false};
@@ -328,8 +329,14 @@ private:
         }
         auto* self = reinterpret_cast<SegmentedControl*>(GetWindowLongPtrW(window, GWLP_USERDATA));
         if (!self) return DefWindowProcW(window, message, wParam, lParam);
-        if (message == WM_GETOBJECT && static_cast<LONG>(lParam) == UiaRootObjectId && self->accessible_)
+        if (message == WM_GETOBJECT && static_cast<LONG>(lParam) == UiaRootObjectId && self->accessible_) {
+            self->provider_served_ = true;
             return uia_return_provider(window, wParam, lParam, self->accessible_);
+        }
+        if (message == WM_DESTROY && self->provider_served_ && self->accessible_) {
+            self->provider_served_ = false;
+            uia_disconnect(window, self->accessible_);
+        }
         const LRESULT result = self->handle(message, wParam, lParam);
         if (message == WM_NCDESTROY) {
             self->accessibleFocused_.store(false, std::memory_order_release);

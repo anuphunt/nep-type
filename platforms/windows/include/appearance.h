@@ -145,7 +145,8 @@ inline Palette contrast_palette(Colour window, Colour window_text, Colour highli
     p.line = p.line_strength = window_text;
     p.accent = highlight; p.on_accent = highlight_text;
     p.accent_soft = window;
-    p.link = p.brand_blue = p.ring = highlight;
+    p.link = p.brand_blue = highlight;
+    p.ring = window_text; // the ring sits against highlight-coloured fills such as the selected pill
     p.tint = p.tint_strength = window;
     p.success = p.warning = window_text;
     p.crimson = highlight; p.flag_blue = highlight; p.emblem = highlight_text;

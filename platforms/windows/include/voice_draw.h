@@ -32,7 +32,8 @@ inline Colours contrast_colours() {
     c.surface = c.panel = c.button = c.glow = c.badge_bg = c.halo_outer = c.halo_inner = window;
     c.border = c.text = c.secondary = c.button_border = c.line = c.badge_text = text;
     c.faint = GetSysColor(COLOR_GRAYTEXT);
-    c.accent = c.primary = c.ring = GetSysColor(COLOR_HIGHLIGHT);
+    c.accent = c.primary = GetSysColor(COLOR_HIGHLIGHT);
+    c.ring = text;
     c.on_accent = GetSysColor(COLOR_HIGHLIGHTTEXT);
     return c;
 }

@@ -51,6 +51,8 @@ int main() {
     const auto hc = contrast_palette(color(0, 0, 0), color(255, 255, 255), color(0, 120, 215), color(255, 255, 255));
     assert(hc.high_contrast && hc.background == color(0, 0, 0) && hc.ink == color(255, 255, 255));
     assert(hc.accent == color(0, 120, 215) && hc.on_accent == color(255, 255, 255));
+    // The focus ring touches the selected pill, so the two must not share a colour.
+    assert(hc.ring == hc.ink && hc.ring != hc.crimson && hc.ring != hc.accent);
     const auto system = resolve(Preference::system, true, false);
     assert(system.dark && system.palette.is_dark && system.palette.crimson == dark.crimson);
     const auto forced_light = resolve(Preference::light, true, false);

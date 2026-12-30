@@ -47,7 +47,6 @@ bool appearanceLoaded = false;
 bool applyingEditorTheme = false;
 std::unique_ptr<neptype::appearance::ui::SegmentedControl> appearanceControl;
 void appendAppearanceMenu(HMENU menu);
-void applyNativeMenuTheme(bool dark, bool highContrast);
 void refreshAppearance(HWND window, bool animate);
 bool chooseAppearance(neptype::appearance::Preference preference, HWND window, bool animate);
 constexpr int appearanceControlID = 320;
@@ -332,7 +331,6 @@ void showTrayMenu(HWND window) {
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,quitID,L"Quit NepType");
     SetMenuDefaultItem(menu,openPadID,FALSE);
-    applyNativeMenuTheme(appearanceState.palette.is_dark,appearanceState.palette.high_contrast);
     POINT at{}; GetCursorPos(&at);
     SetForegroundWindow(window); // lets the menu close when the user clicks elsewhere
     const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_BOTTOMALIGN,at.x,at.y,0,window,nullptr);
@@ -372,14 +370,7 @@ LRESULT CALLBACK EditorProc(HWND editor, UINT message, WPARAM wParam, LPARAM lPa
     bool& composing=editor==source ? sourceComposing : resultComposing;
     if(message==WM_IME_STARTCOMPOSITION) composing=true;
     if(message==WM_IME_ENDCOMPOSITION) composing=false;
-    const LRESULT result=DefSubclassProc(editor,message,wParam,lParam);
-    if(message==WM_GETDLGCODE && lParam) {
-        const auto* event=reinterpret_cast<const MSG*>(lParam);
-        // Let IsDialogMessage move focus with Tab instead of inserting it in the edit.
-        if(event->message==WM_KEYDOWN && event->wParam==VK_TAB)
-            return result & ~static_cast<LRESULT>(DLGC_WANTTAB|DLGC_WANTALLKEYS|DLGC_WANTMESSAGE);
-    }
-    return result;
+    return DefSubclassProc(editor,message,wParam,lParam);
 }
 bool consumeCandidateShortcut(const MSG& message) {
     if(message.message!=WM_KEYDOWN || (message.hwnd!=source && message.hwnd!=result)
@@ -395,9 +386,19 @@ bool consumeCandidateShortcut(const MSG& message) {
     if(!(message.lParam&(1LL<<30))) chooseCandidate(static_cast<size_t>(index));
     return true;
 }
+// Tab types a tab in the editors, so F6 is the keyboard way from them to the
+// appearance control. F6 there goes back to the Roman input, as Escape does.
+bool consumeAppearanceShortcut(HWND window, const MSG& message) {
+    if(message.message!=WM_KEYDOWN || message.wParam!=VK_F6 || !IsChild(window,message.hwnd)
+        || !appearanceControl || !appearanceControl->hwnd()) return false;
+    for(const int modifier:{VK_CONTROL,VK_MENU,VK_SHIFT,VK_LWIN,VK_RWIN})
+        if(GetKeyState(modifier)&0x8000) return false;
+    if(!(message.lParam&(1LL<<30))) SetFocus(appearanceControl->focused()?source:appearanceControl->hwnd());
+    return true;
+}
 void dispatchPadMessage(HWND window, MSG& message) {
     if(practice && practice->handles(message)) return;
-    if(!consumeCandidateShortcut(message) && !IsDialogMessageW(window,&message)) {
+    if(!consumeCandidateShortcut(message) && !consumeAppearanceShortcut(window,message) && !IsDialogMessageW(window,&message)) {
         TranslateMessage(&message); DispatchMessageW(&message);
     }
 }
@@ -723,20 +724,6 @@ void stepAppearanceFade(HWND owner) {
         else SetLayeredWindowAttributes(appearanceFade.wash,0,static_cast<BYTE>(washAlpha),LWA_ALPHA);
     }
 }
-// Native popup menus use the OS menu renderer; ask uxtheme for the app's
-// resolved light or dark mode so pad and tray menus match, and let Windows
-// own the high-contrast palette. Unknown ordinals or older builds stay native.
-void applyNativeMenuTheme(bool dark, bool highContrast) {
-    static HMODULE uxtheme=LoadLibraryW(L"uxtheme.dll");
-    if(!uxtheme) return;
-    using SetMode=int(WINAPI*)(int);
-    using Flush=void(WINAPI*)();
-    static const auto setMode=reinterpret_cast<SetMode>(reinterpret_cast<void*>(GetProcAddress(uxtheme,MAKEINTRESOURCEA(135))));
-    static const auto flush=reinterpret_cast<Flush>(reinterpret_cast<void*>(GetProcAddress(uxtheme,MAKEINTRESOURCEA(136))));
-    if(!setMode) return;
-    setMode(highContrast?0:(dark?2:3));
-    if(flush) flush();
-}
 void refreshAppearance(HWND window, bool animate) {
     using namespace neptype::appearance;
     const State previous=appearanceState;
@@ -750,10 +737,7 @@ void refreshAppearance(HWND window, bool animate) {
     appearanceState=next;
     appearanceLoaded=true;
     applyPaletteColors(appearanceState.palette);
-    if(paletteChanged) {
-        rebuildBrushes();
-        applyNativeMenuTheme(appearanceState.palette.is_dark,appearanceState.palette.high_contrast);
-    }
+    if(paletteChanged) rebuildBrushes();
     if(!window) return;
     applyTitleBar(window);
     if(paletteChanged) {
@@ -830,6 +814,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         appearanceControl->on_select=[window](neptype::appearance::Preference preference){ chooseAppearance(preference,window,true); };
         appearanceControl->on_escape=[window]{ SetFocus(source); };
         if(!appearanceControl->create(window,appearanceControlID)) return -1;
+        addTip(window,appearanceControl->hwnd(),L"Appearance (F6)");
         appearanceControl->on_paint_background=[window](HDC dc,const RECT& local) {
             RECT parentClient{}; GetClientRect(window,&parentClient);
             POINT origin{0,0}; MapWindowPoints(appearanceControl->hwnd(),window,&origin,1);
@@ -1037,7 +1022,6 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             AppendMenuW(menu,MF_STRING|(purnabiramSpace?MF_CHECKED:MF_UNCHECKED),purnabiramSpaceID,neptype::kPurnabiramSpaceLabel);
             AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
             RECT rect{};GetWindowRect(tools[3],&rect);
-            applyNativeMenuTheme(appearanceState.palette.is_dark,appearanceState.palette.high_contrast);
             const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,rect.right,rect.bottom,0,window,nullptr);
             DestroyMenu(menu);
             if(choice==nepaliDigitsID&&outputMode==neptype::kAllNepali){neptype::save_nepali_digits(!nepaliDigits(outputMode));updateDocument();}
@@ -1130,7 +1114,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR arguments,int show) {
         CW_USEDEFAULT,CW_USEDEFAULT,size.right-size.left,size.bottom-size.top,nullptr,nullptr,instance,nullptr);
     if(!window) return 1;
     applyTitleBar(window);
-    applyNativeMenuTheme(appearanceState.palette.is_dark,appearanceState.palette.high_contrast);
     taskbarCreated=RegisterWindowMessageW(L"TaskbarCreated");
     if(backgroundStart) { trayExplain=neptype::startup::firstBackgroundStart(); addTrayIcon(window); }
     else { ShowWindow(window,show); UpdateWindow(window); }
