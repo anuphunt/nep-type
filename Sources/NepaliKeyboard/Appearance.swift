@@ -225,26 +225,24 @@ final class AppearanceManager: NSObject {
     static let systemChangeKey = "NepTypeSystemAppearanceChange"
     static let oldDarkKey = "NepTypeOldDark"
     static let newDarkKey = "NepTypeNewDark"
-    static var systemDarkOverrideForTesting: Bool?
     let store: AppearanceStore
     private(set) var preference: AppearancePreference
     private(set) var systemDark: Bool
+    private var systemObservation: NSKeyValueObservation?
 
     init(store: AppearanceStore = AppearanceStore(), systemDark: Bool? = nil) {
         self.store = store
         self.systemDark = systemDark ?? Self.currentSystemDark()
         self.preference = store.read()
         super.init()
-        DistributedNotificationCenter.default().addObserver(self, selector: #selector(systemThemeChanged(_:)), name: NSNotification.Name("AppleInterfaceThemeChangedNotification"), object: nil)
-    }
-
-    deinit {
-        DistributedNotificationCenter.default().removeObserver(self)
+        // Called once the app's own appearance has changed, so the value read is never the old one.
+        systemObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.systemAppearanceMayHaveChanged() }
+        }
     }
 
     static func currentSystemDark() -> Bool {
-        if let systemDarkOverrideForTesting { return systemDarkOverrideForTesting }
-        return NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     }
 
     /// The resolved appearance currently in effect for app screens.
@@ -263,10 +261,6 @@ final class AppearanceManager: NSObject {
 
     func apply(to window: NSWindow?) {
         window?.appearance = windowAppearance
-    }
-
-    @objc nonisolated private func systemThemeChanged(_ notification: Notification) {
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.systemAppearanceMayHaveChanged() } }
     }
 
     func systemAppearanceMayHaveChanged() {
@@ -618,6 +612,8 @@ final class AppearanceSegmentedControl: NSControl {
     private var timer: Timer?
     private var options: [SegmentOptionView] = []
     var onSelect: ((AppearancePreference) -> Void)?
+    /// Escape: the owner decides where focus goes.
+    var onCancel: (() -> Void)?
     var showsFocusRingForTesting = false
 
     init(manager: AppearanceManager? = nil, preference: AppearancePreference, fromPreference: AppearancePreference? = nil,
@@ -815,7 +811,7 @@ final class AppearanceSegmentedControl: NSControl {
             select(index: current)
             return
         case 53: // escape
-            window?.makeFirstResponder(nil)
+            if let onCancel { onCancel() } else { super.keyDown(with: event) }
             return
         default:
             super.keyDown(with: event)
@@ -998,17 +994,15 @@ private extension NSLayoutConstraint {
 
 // MARK: - Ambient background
 
-/// Quiet day/night wash: warm glow and rays at the top-right in light, cool glow and sparse stars in dark.
+/// Quiet, static day/night wash: warm glow and rays at the top-right in light, cool glow and sparse stars in dark.
 @MainActor
 final class AmbientView: NSView {
     private let baseLayer = CALayer()
     private let glowLayer = CALayer()
     private let raysLayer = CALayer()
     private let starsLayer = CALayer()
-    private var starLayers: [CALayer] = []
     private var builtSize = CGSize.zero
     private var builtDark: Bool?
-    private var hasAnimations = false
     private var resizeWork: DispatchWorkItem?
     private var pendingSize: CGSize?
 
@@ -1023,17 +1017,9 @@ final class AmbientView: NSView {
             layer?.addSublayer(item)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(appearanceChanged(_:)), name: AppearanceManager.changed, object: nil)
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(accessibilityDisplayOptionsChanged),
-                                                          name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
     required init?(coder: NSCoder) { nil }
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-        NSWorkspace.shared.notificationCenter.removeObserver(self)
-    }
-    @objc nonisolated private func accessibilityDisplayOptionsChanged(_ notification: Notification) {
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.updateAnimations() } }
-    }
+    deinit { NotificationCenter.default.removeObserver(self) }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
@@ -1076,7 +1062,6 @@ final class AmbientView: NSView {
         CATransaction.commit()
     }
     private func scheduleRebuild() {
-        guard window?.isVisible == true, window?.occlusionState.contains(.visible) == true else { return }
         resizeWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
@@ -1090,43 +1075,21 @@ final class AmbientView: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
     }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        if let window {
-            for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
-                         NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
-                NotificationCenter.default.removeObserver(self, name: name, object: window)
-            }
-        }
-    }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let window {
-            for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
-                         NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
-                NotificationCenter.default.addObserver(self, selector: #selector(windowVisibilityChanged(_:)), name: name, object: window)
-            }
+        if window != nil {
             buildIfNeeded()
-            updateAnimations()
         } else {
             resizeWork?.cancel(); resizeWork = nil; pendingSize = nil
-            stopAnimations()
         }
-    }
-    @objc private func windowVisibilityChanged(_ note: Notification) {
-        updateAnimations()
     }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         buildIfNeeded()
-        updateAnimations()
     }
     @objc private func appearanceChanged(_ note: Notification) {
         buildIfNeeded()
-        updateAnimations()
     }
-
-    var isAnimatingForTesting: Bool { hasAnimations && glowLayer.animation(forKey: "glow") != nil }
 
     private func render(_ size: CGSize, opaque: Bool, draw: (CGContext, CGSize) -> Void) -> CGImage? {
         guard size.width > 0, size.height > 0 else { return nil }
@@ -1150,9 +1113,6 @@ final class AmbientView: NSView {
         builtSize = size
         pendingSize = nil
         builtDark = palette.isDark
-        stopAnimations()
-        for star in starLayers { star.removeFromSuperlayer() }
-        starLayers = []
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let full = CGRect(origin: .zero, size: size)
@@ -1161,8 +1121,7 @@ final class AmbientView: NSView {
         raysLayer.frame = full
         starsLayer.frame = full
         raysLayer.isHidden = palette.isDark
-        raysLayer.removeAllAnimations()
-        glowLayer.removeAllAnimations()
+        starsLayer.sublayers = nil
 
         baseLayer.contents = render(size, opaque: true) { ctx, size in
             let space = CGColorSpaceCreateDeviceRGB()
@@ -1256,7 +1215,6 @@ final class AmbientView: NSView {
                         layer.backgroundColor = NSColor.white.cgColor
                         layer.opacity = Float(baseAlpha)
                         starsLayer.addSublayer(layer)
-                        starLayers.append(layer)
                     }
                     xBase += stepX
                 }
@@ -1265,64 +1223,5 @@ final class AmbientView: NSView {
             }
         }
         CATransaction.commit()
-        if window != nil { updateAnimations() }
-    }
-
-    private func updateAnimations() {
-        guard let window, window.isVisible, window.occlusionState.contains(.visible), !AppearanceMotion.isReduced else {
-            resizeWork?.cancel(); resizeWork = nil; pendingSize = nil
-            stopAnimations()
-            return
-        }
-        guard !hasAnimations else { return }
-        hasAnimations = true
-        let breathing = CABasicAnimation(keyPath: "opacity")
-        breathing.fromValue = 0.90
-        breathing.toValue = 1.0
-        breathing.duration = 7
-        breathing.autoreverses = true
-        breathing.repeatCount = .infinity
-        breathing.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        glowLayer.add(breathing, forKey: "glow")
-        if let dark = builtDark, !dark {
-            let sway = CABasicAnimation(keyPath: "transform.rotation.z")
-            sway.fromValue = -3.5 * .pi / 180
-            sway.toValue = 3.5 * .pi / 180
-            sway.duration = 35
-            sway.autoreverses = true
-            sway.repeatCount = .infinity
-            sway.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            raysLayer.add(sway, forKey: "sway")
-            let pulse = CABasicAnimation(keyPath: "opacity")
-            pulse.fromValue = 0.85
-            pulse.toValue = 1.0
-            pulse.duration = 8
-            pulse.autoreverses = true
-            pulse.repeatCount = .infinity
-            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            raysLayer.add(pulse, forKey: "pulse")
-        } else if !starLayers.isEmpty {
-            let now = CACurrentMediaTime()
-            for (index, star) in starLayers.enumerated() {
-                let base = star.opacity
-                let twinkle = CABasicAnimation(keyPath: "opacity")
-                twinkle.fromValue = base
-                twinkle.toValue = base * 0.32
-                twinkle.duration = 4.5 + Double(index % 5) * 0.6
-                twinkle.autoreverses = true
-                twinkle.repeatCount = .infinity
-                twinkle.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                twinkle.beginTime = now + Double((index * 37) % 50) / 10
-                twinkle.fillMode = .both
-                star.add(twinkle, forKey: "twinkle")
-            }
-        }
-    }
-
-    private func stopAnimations() {
-        hasAnimations = false
-        glowLayer.removeAllAnimations()
-        raysLayer.removeAllAnimations()
-        for star in starLayers { star.removeAllAnimations() }
     }
 }

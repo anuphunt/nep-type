@@ -65,14 +65,21 @@ extension AppDelegate {
         // Header control and its accessible radio options.
         let savedMotion = AppearanceMotion.overrideForTesting
         defer {
+            NSApp.appearance = nil
             AppearanceMotion.overrideForTesting = savedMotion
             appearanceTestDefaults?.set(AppearancePreference.dark.rawValue, forKey: AppearanceStore.key)
             appearance.set(.dark, in: window, animated: false)
             window.makeFirstResponder(input)
         }
-        let windowVisible = window.isVisible && window.occlusionState.contains(.visible)
-        check("ambient_animations_running", (windowVisible && !AppearanceMotion.isReduced) ? ambient?.isAnimatingForTesting == true
-              : ambient?.isAnimatingForTesting == false)
+        func isStatic(_ layer: CALayer) -> Bool { (layer.animationKeys() ?? []).isEmpty && (layer.sublayers ?? []).allSatisfy(isStatic) }
+        AppearanceMotion.overrideForTesting = false
+        for theme in [AppearancePreference.light, .dark] {
+            appearance.set(theme, in: window, animated: false)
+            check("ambient_layer_static_\(theme.rawValue)", ambient?.layer.map { $0.sublayers?.isEmpty == false && isStatic($0) } == true)
+            let line = AppTheme.palette(window.effectiveAppearance).line
+            let panel = sequence(first: sourceScroll as NSView?, next: { $0?.superview }).compactMap { $0 as? ThemedLayerView }.first { $0.layer?.borderWidth == 1 }
+            check("panel_border_uses_line_\(theme.rawValue)", panel?.layer?.borderColor.flatMap(NSColor.init(cgColor:))?.isSameRGB(line) == true)
+        }
         AppearanceMotion.overrideForTesting = true
         appearance.set(.dark, in: window, animated: false)
         check("appearance_initial_selected_glyph", appearanceControl.selectedFractionsForTesting == [0, 0, 1])
@@ -112,7 +119,7 @@ extension AppDelegate {
         press(36) // Return activates current
         check("appearance_keyboard_space_enter", appearance.preference == .light && appearanceControl.preference == .light)
         press(53) // Escape leaves the control
-        check("appearance_keyboard_escape", window.firstResponder !== appearanceControl)
+        check("appearance_keyboard_escape", window.firstResponder === input)
         appearanceControl.showsFocusRingForTesting = false
 
         // Settings popover row and current-state text, in sync with the header control.
@@ -151,21 +158,29 @@ extension AppDelegate {
             check("appearance_settings_state_system", fields().contains(title) && fields().contains(detail) && entry.control.preference == .system)
             let originalSystemDark = appearance.systemDark
             let flippedDark = !originalSystemDark
-            AppearanceManager.systemDarkOverrideForTesting = flippedDark
-            DistributedNotificationCenter.default().postNotificationName(NSNotification.Name("AppleInterfaceThemeChangedNotification"),
-                                                                         object: nil, userInfo: nil, deliverImmediately: true)
-            let systemDeadline = Date().addingTimeInterval(2)
-            while appearance.systemDark != flippedDark && Date() < systemDeadline {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-            }
+            // Changes NSApp.effectiveAppearance for this app only, as a macOS change does.
+            NSApp.appearance = NSAppearance(named: flippedDark ? .darkAqua : .aqua)
             let flipped = "Following this device (\(appearance.resolvedDark ? "dark" : "light") now)"
-            check("appearance_live_system_notification_updates_controls", appearance.systemDark == flippedDark
+            check("appearance_live_system_change_updates_whole_pad", window.appearance == nil
+                  && AppTheme.palette(window.effectiveAppearance).isDark == flippedDark
+                  && window.backgroundColor.isSameRGB(appearance.palette.background) && appearance.palette.isDark == flippedDark
+                  && input.backgroundColor.isSameRGB(appearance.palette.surface)
+                  && (window.contentView as? ThemedLayerView)?.layer?.backgroundColor.flatMap(NSColor.init(cgColor:))?.isSameRGB(appearance.palette.background) == true)
+            check("appearance_live_system_change_updates_controls", appearance.systemDark == flippedDark
                   && appearanceControl.dark == appearance.resolvedDark && entry.control.dark == appearance.resolvedDark && fields().contains(flipped))
-            AppearanceManager.systemDarkOverrideForTesting = nil
-            appearance.systemAppearanceMayHaveChanged()
+            NSApp.appearance = nil
             check("appearance_system_restores_controls", appearance.systemDark == originalSystemDark
                   && appearanceControl.dark == appearance.resolvedDark && fields().contains(detail))
-            modeInfoPopover?.performClose(nil)
+            // Escape on the control closes the popover.
+            entry.window?.makeFirstResponder(entry.control)
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                            windowNumber: entry.window?.windowNumber ?? 0, context: nil, characters: "\u{1B}",
+                                            charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53) {
+                entry.control.keyDown(with: event)
+            }
+            let closeDeadline = Date().addingTimeInterval(2)
+            while popover.isShown && Date() < closeDeadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            check("appearance_settings_escape_closes", !popover.isShown)
         } else {
             check("appearance_settings_row", false)
             check("appearance_settings_state_dark", false)
@@ -173,7 +188,9 @@ extension AppDelegate {
             check("appearance_settings_state_light", false)
             check("appearance_header_syncs_settings", false)
             check("appearance_settings_state_system", false)
-            check("appearance_live_system_notification_updates_controls", false)
+            check("appearance_live_system_change_updates_whole_pad", false)
+            check("appearance_live_system_change_updates_controls", false)
+            check("appearance_settings_escape_closes", false)
             check("appearance_system_restores_controls", false)
         }
         appearance.set(.dark, in: window, animated: false)
@@ -238,19 +255,11 @@ extension AppDelegate {
 
         // A live System change fades from a snapshot of the previous (dark) palette.
         AppearanceMotion.overrideForTesting = true
-        AppearanceManager.systemDarkOverrideForTesting = true
-        appearance.systemAppearanceMayHaveChanged()
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         appearance.set(.system, in: window, animated: false)
         AppearanceMotion.overrideForTesting = false
-        AppearanceManager.systemDarkOverrideForTesting = false // the pinned override flips true -> false for the test
-        DistributedNotificationCenter.default().postNotificationName(NSNotification.Name("AppleInterfaceThemeChangedNotification"),
-                                                                     object: nil, userInfo: nil, deliverImmediately: true)
-        var systemFadeOverlay: AppearanceFadeOverlay?
-        let systemFadeDeadline = Date().addingTimeInterval(2)
-        while systemFadeOverlay == nil && Date() < systemFadeDeadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-            systemFadeOverlay = content.subviews.compactMap { $0 as? AppearanceFadeOverlay }.first
-        }
+        NSApp.appearance = NSAppearance(named: .aqua)
+        let systemFadeOverlay = content.subviews.compactMap { $0 as? AppearanceFadeOverlay }.first
         var oldDarkSnapshot = false
         if let rep = systemFadeOverlay?.image?.representations.first as? NSBitmapImageRep,
            rep.pixelsWide > 2, rep.pixelsHigh > 2, let color = rep.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB) {
@@ -263,8 +272,7 @@ extension AppDelegate {
             RunLoop.main.run(until: Date().addingTimeInterval(0.03))
         }
         AppearanceMotion.overrideForTesting = true
-        AppearanceManager.systemDarkOverrideForTesting = nil
-        appearance.systemAppearanceMayHaveChanged()
+        NSApp.appearance = nil
         appearance.set(.dark, in: window, animated: false)
         check("appearance_system_fade_cleans", !content.subviews.contains { $0 is AppearanceFadeOverlay }
               && !content.subviews.contains { $0 is AppearanceWashView })

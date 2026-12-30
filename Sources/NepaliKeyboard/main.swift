@@ -496,7 +496,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             layer.backgroundColor = palette.surface.cgColor
             layer.cornerRadius = 9
             layer.borderWidth = 1
-            layer.borderColor = palette.hairline.cgColor
+            layer.borderColor = palette.line.cgColor
         }
         panel.translatesAutoresizingMaskIntoConstraints = false
         let title = label(heading, size: 11, color: primary ? ink : muted)
@@ -513,7 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         header.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 10)
         header.heightAnchor.constraint(equalToConstant: 35).isActive = true
         let line = ThemedLayerView()
-        line.style = { palette, layer in layer.backgroundColor = palette.hairline.cgColor }
+        line.style = { palette, layer in layer.backgroundColor = palette.line.cgColor }
         line.translatesAutoresizingMaskIntoConstraints = false
         line.heightAnchor.constraint(equalToConstant: 1).isActive = true
         let contents = stack([header, line, scroll], spacing: 0)
@@ -586,6 +586,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         appearanceControl.onSelect = { [weak self] next in
             guard let self, let control = self.appearanceControl else { return }
             self.changeAppearance(next, from: control)
+        }
+        appearanceControl.onCancel = { [weak self] in
+            guard let self else { return }
+            self.window.makeFirstResponder(self.input)
         }
         appearanceControl.widthAnchor.constraint(equalToConstant: 108).isActive = true
         appearanceControl.heightAnchor.constraint(equalToConstant: 32).isActive = true
@@ -1028,6 +1032,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 self?.changeAppearance(next, from: control)
             }
             appearanceEntry.setAccessibilityIdentifier("appearance-settings")
+            appearanceEntry.control.onCancel = { [weak self] in self?.modeInfoPopover?.performClose(nil) }
             appearanceSettingsEntry = appearanceEntry
             let contents = stack([label("Typing settings", size: 14, weight: .medium), text,
                                   settingsDigits!, settingsPurnabiram!, appearanceEntry, label("Text size", size: 11, color: muted), settingsTextSize!, settingsReset!, guide], spacing: 12)
@@ -2385,6 +2390,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                     window.setContentSize(NSSize(width: width, height: height))
                     window.contentView?.layoutSubtreeIfNeeded()
                     RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+                    // The suggestions refit just after the resize; a capture before that shows them squeezed.
+                    let refitDeadline = Date().addingTimeInterval(2)
+                    while candidatePageLayout() != candidatePageStarts && Date() < refitDeadline {
+                        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                    }
+                    check("candidates_refit_\(sizeName)_\(suffix)", candidatePageLayout() == candidatePageStarts
+                          && candidateNext.isHidden == (candidatePageStarts.count == 1))
                     capture(window.contentView!, "pad-\(sizeName)-\(suffix).png")
                 }
                 window.setContentSize(defaultContent)
