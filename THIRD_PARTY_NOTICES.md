@@ -236,14 +236,19 @@ No Gboard software or assets are included.
 
 [MIT license for the layout](platforms/ios/NepTypeKeyboard/NepaliLayouts-LICENSE.txt).
 
-## Nepali Theme Toggle (theme control artwork and interaction)
+## Nepali Theme Toggle (website theme package)
+
+The public website uses the published
+[nepali-theme-toggle](https://www.npmjs.com/package/nepali-theme-toggle) package
+(version 1.2.0) directly for the Light/System/Dark theme control, the no-flash head
+script, the local theme preference and the fade page transition. The package
+is from [nepali-theme-toggle](https://github.com/sanamhub/nepali-theme-toggle) by
+Sanam Pakuwal, <https://nepali-theme-toggle.sanam.me>.
 
 The sun, moon and System glyph geometry, flag toggle colours, track/knob sizing,
 sliding and sun/moon animation behaviour, and light/dark toggle interaction in the
-NepType apps are adapted natively from
-[nepali-theme-toggle](https://github.com/sanamhub/nepali-theme-toggle) by Sanam
-Pakuwal, <https://nepali-theme-toggle.sanam.me>. No web or Flutter package is bundled
-in the native apps.
+NepType apps are adapted natively from the same project. No web or Flutter package is
+bundled in the native apps.
 
 MIT License
 
