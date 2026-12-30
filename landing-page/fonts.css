@@ -1,4 +1,21 @@
 /* Google Fonts variable subsets; SIL Open Font License. See assets/fonts/NOTICE.txt. */
+/* Metric-matched local fallbacks keep layout steady while the web fonts load. */
+@font-face {
+  font-family: 'DM Sans Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Helvetica Neue'), local('DejaVu Sans'), local('Roboto');
+  size-adjust: 104.6%;
+  ascent-override: 94.65%;
+  descent-override: 29.64%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Noto Sans Devanagari Fallback';
+  src: local('Kohinoor Devanagari'), local('Nirmala UI'), local('Devanagari Sangam MN'), local('Noto Sans Devanagari'), local('Noto Sans Devanagari UI'), local('Roboto');
+  size-adjust: 98.4%;
+  ascent-override: 91.46%;
+  descent-override: 25.41%;
+  line-gap-override: 0%;
+}
 /* latin-ext */
 @font-face {
   font-family: 'DM Sans';
