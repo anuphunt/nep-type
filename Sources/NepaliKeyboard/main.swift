@@ -148,8 +148,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     /// Where the digits choice is saved; nil in test runs until a test suite is set.
     /// Shared with the input method, so a choice made in either applies to both.
     var digitsPreferences: MacNepaliDigits? = MacNepaliDigits.shared(legacyKey: nepaliDigitsKey)
-    /// The person's choice; nil until they pick it, while the mode decides.
-    var savedNepaliDigits: Bool?
+    /// The person's choice in each mode; no entry until they pick it there, while the mode decides.
+    var savedNepaliDigits: [TypingLanguage: Bool] = [:]
     /// "Space before ।" in the same three places, saved and shared the same way. Off until picked.
     var settingsPurnabiram: NSButton?
     var purnabiramMenuItems: [NSMenuItem] = []
@@ -254,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         // Preview/test runs stay deterministic and do not alter preferences.
         if CommandLine.arguments.contains("--smoke-test") || CommandLine.arguments.contains("--shortcut-test") || CommandLine.arguments.contains("--benchmark-startup") { modePersistence = nil }
         if modePersistence == nil { experience = LocalExperience(persistent: false); digitsPreferences = nil; purnabiramPreferences = nil }
-        savedNepaliDigits = digitsPreferences?.saved
+        savedNepaliDigits = digitsPreferences?.saved ?? [:]
         purnabiramSpace = purnabiramPreferences?.isOn ?? false
         let startupMode = modePersistence.map { preferredStartupLanguage($0) } ?? .nepali
         composer.setLanguage(startupMode)
@@ -377,13 +377,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     /// Where the pad kept the choice before it was shared with the input method.
     static let nepaliDigitsKey = "neptypePadNepaliDigits"
-    func preferredNepaliDigits(_ defaults: UserDefaults) -> Bool? { MacNepaliDigits(defaults).saved }
+    func preferredNepaliDigits(_ defaults: UserDefaults) -> [TypingLanguage: Bool] { MacNepaliDigits(defaults).saved }
 
-    /// Numbers in the output use ०–९ only in All Nepali: the saved choice, or the engine's default.
-    /// Nepali + EN always keeps 0–9.
+    /// Whether numbers in the output use ०–९: the mode's saved choice, or the engine's default for it.
     var nepaliDigits: Bool {
-        composer.state.language == .allNepali
-            && (savedNepaliDigits ?? InputSession.nepaliDigitsDefault(composer.state.language))
+        composer.state.language != .english
+            && (savedNepaliDigits[composer.state.language] ?? InputSession.nepaliDigitsDefault(composer.state.language))
     }
 
     func storeStartupLanguage(_ language: TypingLanguage, defaults: UserDefaults = .standard) {
@@ -821,12 +820,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         status.stringValue = composer.state.language == .allNepali ? "All Nepali" : "Nepali + EN"
     }
 
-    /// Saves the opposite of what is shown. Only All Nepali offers the choice.
+    /// Saves the opposite of what is shown, for the current mode. English offers no choice.
     @objc func nepaliDigitsChanged(_ sender: Any?) {
-        guard composer.state.language == .allNepali else { refresh(syncInput: false); return }
+        let language = composer.state.language
+        guard language != .english else { refresh(syncInput: false); return }
         let on = (sender as? NSButton).map { $0.state == .on } ?? !nepaliDigits
-        savedNepaliDigits = on
-        digitsPreferences?.saved = on
+        savedNepaliDigits[language] = on
+        digitsPreferences?[language] = on
         refresh(syncInput: false)
         status.stringValue = on ? "Nepali digits on · ३ बजे" : "Nepali digits off · 3 बजे"
     }
@@ -1247,7 +1247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         settingsPurnabiram?.state = purnabiramSpace ? .on : .off
         for item in purnabiramMenuItems { item.state = purnabiramSpace ? .on : .off }
         settingsDigits?.state = nepaliDigits ? .on : .off
-        settingsDigits?.isEnabled = composer.state.language == .allNepali
+        settingsDigits?.isEnabled = composer.state.language != .english
         for item in digitsMenuItems { item.state = nepaliDigits ? .on : .off }
         let rendered = prepared?.rendered ?? composer.renderedText
         if modePersistence != nil {
@@ -1421,7 +1421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        if item.action == #selector(nepaliDigitsChanged(_:)) { return composer.state.language == .allNepali }
+        if item.action == #selector(nepaliDigitsChanged(_:)) { return composer.state.language != .english }
         if item.action == #selector(toggleOpenAtLogin(_:)) {
             item.state = openAtLoginShown ? .on : .off
             return true
@@ -1589,7 +1589,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         check("settings_text_size", input.font?.pointSize == 26 && output.font?.pointSize == 32)
         let testSuiteName = "local.neptype.pad-test.\(UUID().uuidString)"
         if let testDefaults = UserDefaults(suiteName: testSuiteName) {
-            // Nepali digits (१२३): the mode decides until the person picks it, then the choice holds.
+            // Nepali digits (१२३): the mode decides until the person picks it there, then that mode's choice holds.
             let digitsText = input.string
             func typeDigits(_ text: String) {
                 input.string = text
@@ -1597,19 +1597,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 textDidChange(Notification(name: NSText.didChangeNotification, object: input))
             }
             func setMode(_ segment: Int) { mode.selectedSegment = segment; modeChanged(nil) }
-            digitsPreferences = MacNepaliDigits(testDefaults); savedNepaliDigits = nil
+            digitsPreferences = MacNepaliDigits(testDefaults); savedNepaliDigits = [:]
             setMode(0); typeDigits("3 baje")
             check("digits_default_off_mixed", output.string == "3 बजे" && settingsDigits?.state == .off && digitsMenuItems.allSatisfy { $0.state == .off })
-            check("digits_dimmed_in_mixed", settingsDigits?.isEnabled == false && digitsMenuItems.allSatisfy { !validateMenuItem($0) })
-            nepaliDigitsChanged(digitsMenuItems.first)
-            check("digits_choice_ignored_in_mixed", output.string == "3 बजे" && preferredNepaliDigits(testDefaults) == nil)
+            check("digits_offered_in_mixed", settingsDigits?.isEnabled == true && digitsMenuItems.allSatisfy { validateMenuItem($0) })
             setMode(1)
             check("digits_default_on_all_nepali", output.string == "३ बजे" && settingsDigits?.state == .on && settingsDigits?.isEnabled == true
-                  && digitsMenuItems.allSatisfy { validateMenuItem($0) } && preferredNepaliDigits(testDefaults) == nil)
+                  && digitsMenuItems.allSatisfy { validateMenuItem($0) } && preferredNepaliDigits(testDefaults).isEmpty)
             typeDigits("5kg 4G covid19 ram123@gmail.com `12` 3.5 10:30 2083/08/29 50%")
             check("digits_keep_words_as_typed", output.string.hasPrefix("5kg 4G covid19 ram123@gmail.com `12` ") && output.string.hasSuffix(" ३.५ १०:३० २०८३/०८/२९ ५०%") && input.string.hasSuffix("2083/08/29 50%"))
             setMode(0)
-            check("digits_mode_change_saves_nothing", output.string.hasSuffix(" 3.5 10:30 2083/08/29 50%") && preferredNepaliDigits(testDefaults) == nil)
+            check("digits_mode_change_saves_nothing", output.string.hasSuffix(" 3.5 10:30 2083/08/29 50%") && preferredNepaliDigits(testDefaults).isEmpty)
             setMode(1)
             typeDigits("aaja 3 baje meeting cha. 2083/08/29 ma bhetau")
             settingsAction(nil)
@@ -1629,15 +1627,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             typeDigits("3 baje")
             settingsDigits?.state = .off
             if let settingsDigits { nepaliDigitsChanged(settingsDigits) }
-            check("digits_toggle_saved", output.string == "3 बजे" && preferredNepaliDigits(testDefaults) == false && savedNepaliDigits == false)
+            check("digits_toggle_saved", output.string == "3 बजे" && preferredNepaliDigits(testDefaults) == [.allNepali: false] && savedNepaliDigits == [.allNepali: false])
             setMode(0)
             let offInMixed = output.string == "3 बजे"
             setMode(1)
             check("digits_off_held_across_modes", offInMixed && output.string == "3 बजे" && settingsDigits?.state == .off)
             nepaliDigitsChanged(digitsMenuItems.first)
-            check("digits_menu_toggle_saved", output.string == "३ बजे" && preferredNepaliDigits(testDefaults) == true && digitsMenuItems.count == 2 && digitsMenuItems.allSatisfy { $0.state == .on })
+            check("digits_menu_toggle_saved", output.string == "३ बजे" && preferredNepaliDigits(testDefaults) == [.allNepali: true] && digitsMenuItems.count == 2 && digitsMenuItems.allSatisfy { $0.state == .on })
             setMode(0)
-            check("digits_ascii_in_mixed_when_on", output.string == "3 बजे" && settingsDigits?.state == .off && preferredNepaliDigits(testDefaults) == true)
+            check("digits_all_nepali_choice_leaves_mixed_off", output.string == "3 बजे" && settingsDigits?.state == .off)
+            nepaliDigitsChanged(digitsMenuItems.first)
+            check("digits_on_in_mixed", output.string == "३ बजे" && input.string == "3 baje" && settingsDigits?.state == .on
+                  && preferredNepaliDigits(testDefaults) == [.nepali: true, .allNepali: true])
+            typeDigits("office 9 baje 5kg")
+            check("digits_mixed_keeps_english", output.string == "office ९ बजे 5kg")
+            settingsAction(nil)
+            window.contentView?.layoutSubtreeIfNeeded()
+            captureDigits(window.contentView, "nepali-digits-nepali-en.png")
+            captureDigits(modeInfoPopover?.contentViewController?.view, "nepali-digits-settings-nepali-en.png")
+            modeInfoPopover?.performClose(nil)
+            typeDigits("3 baje")
+            // A choice made in the input method's menu applies when the pad is opened again.
+            MacNepaliDigits(testDefaults)[.nepali] = false
+            applicationDidBecomeActive(Notification(name: NSApplication.didBecomeActiveNotification))
+            check("digits_mixed_choice_from_input_method", output.string == "3 बजे" && settingsDigits?.state == .off)
             setMode(1)
             check("digits_on_held_in_all_nepali", output.string == "३ बजे" && settingsDigits?.state == .on)
             typeDigits("5kg")
@@ -1645,7 +1658,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             check("digits_copy_output", composer.output == "5kg")
             typeDigits("3")
             check("digits_copy_output_nepali", composer.output == "३" && composer.state.source == "3")
-            savedNepaliDigits = nil; digitsPreferences = nil
+            savedNepaliDigits = [:]; digitsPreferences = nil
 
             // Space before ।: off until it is picked, one saved value with the input method.
             let shared = MacPurnabiramSpace(testDefaults)
