@@ -72,7 +72,7 @@ android {
     }
     kotlinOptions { jvmTarget = '17' }
     testOptions { unitTests.returnDefaultValues = true }
-    sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('generated/shared-assets').get().asFile]
+    sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('generated/shared-assets').get().asFile, layout.buildDirectory.dir('generated/licenses').get().asFile]
     // Debug APKs built without bundletool also carry the pack, so `gradle installDebug` works.
     sourceSets.debug.assets.srcDirs += [project(':dictionary').file('src/main/assets')]
     sourceSets.main.jniLibs.srcDirs = [layout.buildDirectory.dir('generated/shared-jni').get().asFile]
@@ -116,6 +116,12 @@ tasks.register('stageSharedDictionaries', Exec) {
     commandLine 'python3', new File(repoRoot, 'scripts/engine-data.py'), 'stage', sharedAssets.get().asFile
 }
 preBuild.dependsOn tasks.named('stageSharedDictionaries')
+// The Traditional layout's license ships in the app. The iPhone folder holds the one copy.
+tasks.register('stageLayoutLicense', Copy) {
+    from new File(repoRoot, 'platforms/ios/NepTypeKeyboard/NepaliLayouts-LICENSE.txt')
+    into layout.buildDirectory.dir('generated/licenses')
+}
+preBuild.dependsOn tasks.named('stageLayoutLicense')
 preBuild.dependsOn ':dictionary:stageDictionaryPack'
 // Debug APKs carry the model in their own assets, and a release in its pack.
 tasks.configureEach { if (voiceTyping && it.name in ['preDebugBuild', 'preReleaseBuild']) it.dependsOn ':voicemodel:stageVoiceModel' }

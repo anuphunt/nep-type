@@ -30,7 +30,7 @@ jobs:
       native: ${{ steps.native.outputs.matrix }}
       bindings: ${{ github.event_name != 'pull_request' || steps.filter.outputs.bindings == 'true' || steps.installer.outputs.android-binding == 'true' }}
       apple: ${{ github.event_name != 'pull_request' || steps.filter.outputs.apple == 'true' || steps.installer.outputs.ios-voice == 'true' }}
-      android: ${{ github.event_name != 'pull_request' || steps.filter.outputs.android == 'true' }}
+      android: ${{ github.event_name != 'pull_request' || steps.filter.outputs.android == 'true' || steps.installer.outputs.ios-layout == 'true' }}
       web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
       # The Windows installer has its own push trigger on main, so here it runs
       # only for pull requests that touch Windows or installer files.
@@ -166,6 +166,10 @@ jobs:
             android-binding:
               - 'platforms/android/app/src/main/java/app/neptype/keyboard/core/SharedEngine.java'
               - 'platforms/android/tests/SharedEngineProbe.java'
+            # iPhone files the Android build and tests read, which android leaves out.
+            ios-layout:
+              - 'platforms/ios/NepTypeKeyboard/NepaliKeyLayout.swift'
+              - 'platforms/ios/NepTypeKeyboard/NepaliLayouts-LICENSE.txt'
             # The voice library and what its checks read.
             voice:
               - '.github/workflows/shared-engine.yml'

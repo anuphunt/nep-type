@@ -675,7 +675,7 @@ and after the caret at that moment, pass the transcript, that text, the typing m
 insert the call's output as one batch edit on the input connection, replacing the
 selection if there is one. The flags SHALL be 1 when "English words in English" is on,
 plus 2 when "Numbers as digits" is on, plus 4 when the keyboard's "Nepali digits"
-setting is in effect for the current typing mode, which can only be in `ने` mode, plus 8
+setting is in effect for the current typing mode, which can only be in `ने` mode, or the mode is Traditional (`कख`), plus 8
 when its "Space before ।" setting is on.
 Nothing SHALL be written to the field, as text or
 as composing text, before that edit. When the finish status is no speech, or the engine's
@@ -733,6 +733,11 @@ written to saved spellings, pending spellings or any other learning store, in an
 
 - **WHEN** a dictation inserts text in any field, including one with `IME_FLAG_NO_PERSONALIZED_LEARNING`
 - **THEN** the keyboard's saved spellings and pending spellings are unchanged
+
+#### Scenario: Nepali digits in Traditional
+
+- **WHEN** a phrase is inserted in `कख` mode with "Nepali digits" saved off
+- **THEN** the flags passed include 4 and the typing mode passed is the one passed in `ने` mode
 
 ### Requirement: Restoring the transcript
 
