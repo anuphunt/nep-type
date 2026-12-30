@@ -13,7 +13,7 @@ import kotlin.math.sin
  */
 enum class Icon {
     SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, SEARCH, SEND, ARROW_RIGHT, ARROW_LEFT, CHECK, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP, GEAR, CLOSE, CHEVRON_RIGHT,
-    CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG, CLIPBOARD, UNDO, MIC, MIC_OFF, LOCK, STOP;
+    CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG, CLIPBOARD, UNDO, REDO, MIC, MIC_OFF, LOCK, STOP;
 
     companion object {
         fun forEmojiGroup(symbol: String) = when (symbol) {
@@ -114,7 +114,8 @@ object IconPainter {
                 path.moveTo(20f, 15f); path.lineTo(5f, 15f); path.moveTo(8.5f, 11.5f); path.lineTo(5f, 15f); path.lineTo(8.5f, 18.5f)
                 canvas.drawPath(path, paint)
             }
-            Icon.UNDO -> {
+            Icon.UNDO, Icon.REDO -> {
+                if (icon == Icon.REDO) canvas.scale(-1f, 1f, 12f, 12f)
                 // A curved arrow pointing back to the left: revert to the typed word. Its ink
                 // stays inside RestoreChip.UNDO_MIN_X..UNDO_MAX_X so the arrow clears the word.
                 val left = RestoreChip.UNDO_MIN_X

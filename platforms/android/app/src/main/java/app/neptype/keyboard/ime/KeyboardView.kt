@@ -174,6 +174,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onSettingsTap()
         fun onMicTap()
         fun onVoiceRestore()
+        /** Undo of typing, or Redo. */
+        fun onHistoryTap(undo: Boolean)
         fun onPasteTap()
         fun onGlobeHold()
         fun letterContext(): CharSequence?
@@ -562,6 +564,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 is BarSlot.Restore -> drawRestoreChip(canvas, slot.key, slot.display, rect)
                 is BarSlot.VoiceRestore -> drawRestoreChip(canvas, slot.key, slot.display, rect)
                 is BarSlot.Mic -> IconPainter.draw(canvas, Icon.MIC, rect, context.dpf(22f), colors.secondaryText)
+                is BarSlot.History -> {
+                    // Dimmed as the cursor drag dims the keys, only less.
+                    val color = if (slot.enabled) colors.secondaryText else (colors.secondaryText and 0x00FFFFFF) or (0x59 shl 24)
+                    IconPainter.draw(canvas, if (slot.undo) Icon.UNDO else Icon.REDO, rect, context.dpf(22f), color)
+                }
                 is BarSlot.Paste -> drawPasteChip(canvas, slot)
             }
         }
@@ -1179,6 +1186,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             is BarAction.EmojiTap -> listener?.onEmojiSuggestion(action.emoji)
             BarAction.MicTap -> listener?.onMicTap()
             BarAction.VoiceRestore -> listener?.onVoiceRestore()
+            BarAction.UndoTap -> listener?.onHistoryTap(undo = true)
+            BarAction.RedoTap -> listener?.onHistoryTap(undo = false)
             null -> Unit
         }
     }
@@ -1194,8 +1203,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val list = ArrayList<Node>()
         if (barState.visible) {
             for (slot in barLayout.slots) {
-                val action = slot.action ?: continue
-                list += Node.Bar(boundsRect(slot.bounds), slot.label) { dispatchBarAction(action) }
+                val action = slot.action
+                if (action == null && slot !is BarSlot.History) continue
+                list += Node.Bar(boundsRect(slot.bounds), slot.label, enabled = action != null) { dispatchBarAction(action) }
             }
         }
         if (!keysHidden) keys.forEach { list += Node.KeyNode(it) }
