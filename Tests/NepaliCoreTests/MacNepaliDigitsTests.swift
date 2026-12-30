@@ -2,7 +2,7 @@ import XCTest
 @testable import NepaliCore
 
 final class MacNepaliDigitsTests: XCTestCase {
-    func testPadAndInputMethodShareOneValueAndKeepAnOldChoice() throws {
+    func testPadAndInputMethodShareEachModesChoiceAndKeepAnOldOne() throws {
         let sharedName = "local.neptype.digits-test.\(UUID().uuidString)"
         let oldName = sharedName + ".old"
         let shared = try XCTUnwrap(UserDefaults(suiteName: sharedName))
@@ -11,15 +11,20 @@ final class MacNepaliDigitsTests: XCTestCase {
         old.set(false, forKey: "neptypePadNepaliDigits")
         let pad = MacNepaliDigits(shared, legacy: (old, "neptypePadNepaliDigits"))
         let inputMethod = MacNepaliDigits(shared)
-        XCTAssertEqual(pad.saved, false, "a choice saved before sharing is kept")
-        XCTAssertNil(inputMethod.saved)
-        pad.saved = true
-        XCTAssertEqual(inputMethod.saved, true, "one value for both")
+        XCTAssertEqual(pad.saved, [.allNepali: false], "a choice saved before sharing is kept, for All Nepali only")
+        XCTAssertEqual(inputMethod.saved, [:])
+        pad[.nepali] = true
+        XCTAssertEqual(inputMethod.saved, [.nepali: true], "one value for both")
+        XCTAssertEqual(pad.saved, [.nepali: true, .allNepali: false], "the other mode and its old copy stay")
+        pad[.allNepali] = true
+        XCTAssertEqual(shared.object(forKey: "NepaliDigits") as? Bool, true, "the key of earlier versions")
         XCTAssertNil(old.object(forKey: "neptypePadNepaliDigits"), "the old copy is moved, not kept twice")
-        inputMethod.saved = false
-        XCTAssertEqual(pad.saved, false)
-        inputMethod.saved = nil
-        XCTAssertNil(pad.saved)
+        inputMethod[.allNepali] = false
+        XCTAssertEqual(pad.saved, [.nepali: true, .allNepali: false])
+        inputMethod[.allNepali] = nil
+        XCTAssertNil(pad[.allNepali])
+        inputMethod[.english] = true
+        XCTAssertEqual(pad.saved, [.nepali: true], "English has no choice")
     }
 
     func testSpaceBeforePurnabiramIsOffUntilPickedAndShared() throws {

@@ -2812,6 +2812,10 @@
     "manxu": [
       "मान्छु"
     ],
+    "manjula": [
+      "मञ्जुला",
+      "मञ्जुल"
+    ],
     "masu": [
       "मासु"
     ],
@@ -2933,6 +2937,10 @@
     "ni": [
       "नि",
       "नी"
+    ],
+    "niranjana": [
+      "निरञ्जना",
+      "निरञ्जन"
     ],
     "nirmala": [
       "निर्मला"
@@ -3133,6 +3141,10 @@
     ],
     "pakka": [
       "पक्का"
+    ],
+    "panjala": [
+      "पञ्जाला",
+      "पञ्जाल"
     ],
     "panch": [
       "पाँच"
@@ -3392,6 +3404,10 @@
     ],
     "raakhxu": [
       "राख्छु"
+    ],
+    "raiganj": [
+      "रायगञ्ज",
+      "राईगञ्ज"
     ],
     "rajniti": [
       "राजनीति"
@@ -4849,6 +4865,14 @@
       "शेयर",
       "शयर"
     ],
+    "shradda": [
+      "श्रद्धा",
+      "श्राद्ध"
+    ],
+    "shraddako": [
+      "श्रद्धाको",
+      "श्राद्धको"
+    ],
     "si": [
       "सी",
       "सी॰"
@@ -4856,6 +4880,10 @@
     "singh": [
       "सिंह",
       "सिङ"
+    ],
+    "siddama": [
+      "सिद्धमा",
+      "सिद्धम"
     ],
     "tyaagaha": [
       "त्याग",
@@ -4878,6 +4906,10 @@
     ],
     "budi": [
       "बुढी"
+    ],
+    "vyanjan": [
+      "व्यञ्जन",
+      "व्यंजन"
     ],
     "vidhalaya": [
       "विद्यालय"
@@ -11022,6 +11054,7 @@
     "issues-342-345": "Everyday exclamations the word list lacks, reported from the phones (GitHub issues 342 and 345) with others of the same kind: hait as हैट (हाइट kept second), लौन as the second choice for launa (लाउन, the verb form, stays first), chya, chhya and xya as छ्या (क्षय kept second), dhat as धत्, abui as आबुई, ammai as आम्मै, aiya as ऐया, achha and acha as अच्छा, chhi as छि, wah as वाह, syabas and its variants as स्याबास, hya as ह्या. Awaiting review by a Nepali reader.",
     "pr-337-tan": "तँ, the low-respect you, as the second choice for ta (त stays first, ता third). The article in pull request 337 could not show it because no spelling offered it. Awaiting review by a Nepali reader.",
     "dada-nana-2026-12-30": "dada and daada as दादा, the older brother or grandfather people mean, with दाद kept as a choice. Close forms dadako, dadama, dadamaa, dadakai, dadaji and the same endings on daada go to दादाको, दादामा, दादाकै and दादाजी, with डाँडाको and डाँडामा kept as choices. Place names already listed, such as dadagau and dadabazar, stay डाँडा. nana as नाना, the mother's father, with नन and नान kept after it, and nanakai as नानाकै. The shorter look-alikes had gone first because a typed final a is also the inherent vowel. nanaka stays नानक. Awaiting review by a Nepali reader.",
-    "spelling-guide-words-2026-12-29": "Words and numbers whose first choice was another word or not a word, found by typing the examples of a Nepali spelling guide and their close relatives. The guide's lists are not copied: the entries are single everyday words and project-chosen Roman spellings. Number words from 19 to 48 take the long ई the guide asks for (बाईस, पैँतालीस), with the short form kept as a choice; the nasal stays ँ as elsewhere in NepType. Words built on a root keep its letters (पूर्वेली, विश्वासिलो, विदेशिनु, एकवर्षे). sane is left alone because it is also an English word. गरी, सेट and समाधि stay choices for gori, sete and samdhi. Awaiting review by a Nepali reader."
+    "spelling-guide-words-2026-12-29": "Words and numbers whose first choice was another word or not a word, found by typing the examples of a Nepali spelling guide and their close relatives. The guide's lists are not copied: the entries are single everyday words and project-chosen Roman spellings. Number words from 19 to 48 take the long ई the guide asks for (बाईस, पैँतालीस), with the short form kept as a choice; the nasal stays ँ as elsewhere in NepType. Words built on a root keep its letters (पूर्वेली, विश्वासिलो, विदेशिनु, एकवर्षे). sane is left alone because it is also an English word. गरी, सेट and समाधि stay choices for gori, sete and samdhi. Awaiting review by a Nepali reader.",
+    "conjunct-dd-nj-2026-12-30": "Chat spellings that write द्ध as dd and ञ्ज as nj, including shraddanjali and shrddanjali for श्रद्धाञ्जली. A typed final a keeps आ on names and words that already had it: manjula मञ्जुला, niranjana निरञ्जना, panjala पञ्जाला, siddama सिद्धमा. shradda and shraddako stay श्रद्धा and श्रद्धाको, with श्राद्ध kept as a choice. vyanjan is व्यञ्जन, with व्यंजन kept second. Awaiting review by a Nepali reader."
   }
 }

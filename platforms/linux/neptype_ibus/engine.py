@@ -25,8 +25,8 @@ class NepTypeEngine(IBus.Engine):
         # In-memory engine-wide mode; IBus client identifiers cannot reliably
         # distinguish apps on all supported desktops, so do not persist per-app.
         self.language = "nepali"
-        # Nepali digits: the person's saved choice (None until they flip the
-        # switch), and each mode's default as the engine reports it.
+        # Nepali digits: the person's saved choice in each Nepali mode (none until they
+        # flip the switch there), and each mode's default as the engine reports it.
         self.saved_digits = settings.load_nepali_digits()
         self.digit_defaults = {}
         self.purnabiram_space = settings.load_purnabiram_space()
@@ -81,17 +81,17 @@ class NepTypeEngine(IBus.Engine):
         )
 
     def nepali_digits_shown(self):
-        """What the switch shows: off outside All Nepali, else the saved choice or the mode's default."""
-        if self.language != "allNepali": return False
-        return settings.effective_nepali_digits(self.saved_digits, self.digit_defaults.get(self.language, False))
+        """What the switch shows: off in English, else the mode's saved choice or its default."""
+        if self.language == "english": return False
+        return settings.effective_nepali_digits(self.saved_digits.get(self.language), self.digit_defaults.get(self.language, False))
 
     def _digits_property(self):
         state = IBus.PropState.CHECKED if self.nepali_digits_shown() else IBus.PropState.UNCHECKED
         return IBus.Property.new(
             DIGITS_PROPERTY, IBus.PropType.TOGGLE,
             IBus.Text.new_from_string("Nepali digits (१२३)"), "",
-            IBus.Text.new_from_string("Type numbers with Nepali digits (१२३) in All Nepali. The typed 0-9 stay available as a choice."),
-            self.language == "allNepali", True, state, None,
+            IBus.Text.new_from_string("Type numbers with Nepali digits (१२३) in Nepali + EN and All Nepali. The typed 0-9 stay available as a choice."),
+            self.language != "english", True, state, None,
         )
 
     def _purnabiram_property(self):
@@ -113,17 +113,17 @@ class NepTypeEngine(IBus.Engine):
         """The engine reported each mode's Nepali digits default (on the IBus thread)."""
         if isinstance(defaults, dict):
             self.digit_defaults = {k: v for k, v in defaults.items() if isinstance(v, bool)}
-            if self.saved_digits is None: self.update_property(self._digits_property())
+            if self.language not in self.saved_digits: self.update_property(self._digits_property())
         return False
 
     def set_nepali_digits(self, on):
-        """The person flipped the switch in All Nepali: save it. Elsewhere it stays off and dimmed."""
-        if self.language != "allNepali":
+        """The person flipped the switch: save it for this mode. In English it stays off and dimmed."""
+        if self.language == "english":
             self.update_property(self._digits_property())
             return
-        self.saved_digits = bool(on)
-        settings.save_nepali_digits(self.saved_digits)
-        if self.policy: self.policy.set_nepali_digits(self.saved_digits)
+        self.saved_digits[self.language] = bool(on)
+        settings.save_nepali_digits(self.language, on)
+        if self.policy: self.policy.set_nepali_digits(bool(on))
         self.update_property(self._digits_property())
 
     def set_purnabiram_space(self, on):
@@ -197,6 +197,7 @@ class NepTypeEngine(IBus.Engine):
         target = {"nepali": "english", "english": "allNepali", "allNepali": "nepali"}[self.language]
         if self.policy:
             self.policy.set_language(target)
+            self.policy.set_nepali_digits(self.saved_digits.get(target))
         self.language = target
         self.update_property(self._mode_property())
         # Without a saved choice the switch follows the mode's default; nothing is saved.
@@ -249,7 +250,7 @@ class NepTypeEngine(IBus.Engine):
                                          deliver_defaults=self._defaults_ready)
                 policy.worker, policy.disabled = worker, False
                 if not self.digit_defaults: worker.request_defaults()
-            policy.nepali_digits = self.saved_digits
+            policy.nepali_digits = self.saved_digits.get(self.language)
             policy.purnabiram_space = self.purnabiram_space
             policy.secure = self.secure
             self.policy = policy
