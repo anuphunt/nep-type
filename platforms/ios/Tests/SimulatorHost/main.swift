@@ -181,6 +181,8 @@ func memoryFootprint() -> (resident: UInt64, footprint: UInt64) {
 
 final class HostScene: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    /// Stands in for the App Group folder the app and the keyboard share.
+    static let myWordsFolder = FileManager.default.temporaryDirectory.appendingPathComponent("MyWords-host")
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         let window = UIWindow(windowScene: scene as! UIWindowScene)
         let host = UIViewController(); host.overrideUserInterfaceStyle = .dark; host.view.backgroundColor = .systemBackground
@@ -192,6 +194,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         UserDefaults.standard.set(false, forKey: KeyboardViewController.autoCorrectEnglishKey)
         let keyboard = KeyboardViewController(); keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testEditor = ViewEditor(text); keyboard.testOwnEditGrace = 0
         keyboard.testLiteralField = false
+        try? FileManager.default.removeItem(at: Self.myWordsFolder)
+        keyboard.testMyWords = MyWords(folder: Self.myWordsFolder)
         host.addChild(keyboard); keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 253); host.view.addSubview(keyboard.view); keyboard.didMove(toParent: host)
         window.rootViewController = host; window.makeKeyAndVisible(); self.window = window
         text.becomeFirstResponder()
@@ -399,6 +403,115 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("no_report_when_typed_letters_unknown", descendants(view).first { $0.accessibilityIdentifier == "report-word" } == nil)
             chevron?.sendActions(for: .touchUpInside)
             keyboard.testSaveReport = nil
+            clear()
+
+            // My words: the list, its row under the suggestions, and the panel.
+            let store = MyWords(folder: Self.myWordsFolder)
+            func save(_ entries: [String: String]) {
+                // The app does this in its own process, so this one still has its own list.
+                let mine = MyWords.current
+                store.load()
+                for entry in store.entries { _ = store.change(removing: entry.roman) }
+                for (roman, word) in entries { _ = store.change(saving: .init(roman: roman, word: word)) }
+                MyWords.current = mine
+                keyboard.viewWillAppear(false); keyboard.viewDidAppear(false)
+            }
+            func row(_ id: String) -> UIButton? { descendants(view).first { $0.accessibilityIdentifier == id && !$0.isHidden } as? UIButton }
+            func list(_ word: String) { clear(); write(word); chevron?.sendActions(for: .touchUpInside) }
+            func panelButton(_ title: String) -> UIButton? {
+                keyboard.addWordPanel.flatMap { descendants($0).compactMap { $0 as? UIButton }.first { $0.currentTitle == title || $0.accessibilityLabel == title } }
+            }
+            func inPanel(_ title: String) {
+                check("add_panel_has_\(title)", panelButton(title) != nil)
+                panelButton(title)?.sendActions(for: .touchUpInside)
+            }
+            func texts(_ view: UIView?) -> [String] { view.map { descendants($0).compactMap { ($0 as? UILabel)?.text } } ?? [] }
+            let access = keyboard.testFullAccess, plain = first("neptype")
+            var opened: [URL] = [], opens = true
+            keyboard.testOpenApp = { opened.append($0); $1(opens) }
+            keyboard.testFullAccess = true
+            save([:])
+            list("neptype")
+            check("add_word_row", row("my-word")?.accessibilityLabel == "Add word" && row("report-word") != nil)
+            check("add_word_above_report", (row("my-word")?.frame.maxY ?? 1000) <= (row("report-word")?.frame.minY ?? 0) + 0.5)
+            size(390); capture("neptype-native-keyboard-my-words-row.png")
+            row("my-word")?.sendActions(for: .touchUpInside); view.layoutIfNeeded()
+            check("add_panel_covers_the_keys", keyboard.addWordPanel?.frame == view.bounds && grid.isHidden && keyboard.candidatePanel == nil)
+            check("add_panel_title", texts(keyboard.addWordPanel).contains("Add neptype"))
+            check("add_panel_ends_with_letters_and_other", Array(keyboard.addWordPanel.map { descendants($0).compactMap { ($0 as? UIButton)?.currentTitle } }?.filter { !$0.isEmpty && $0 != "Save" }.suffix(2) ?? []) == ["“neptype”", "Other…"])
+            check("add_panel_waits_for_a_choice", panelButton("Save")?.isEnabled == false)
+            capture("neptype-native-keyboard-add-word.png"); size(380)
+            inPanel("Close"); check("add_panel_closes", keyboard.addWordPanel == nil && !grid.isHidden && MyWords.current.isEmpty)
+            textIs("add_panel_close_keeps_the_text", "neptype")
+            chevron?.sendActions(for: .touchUpInside); row("my-word")?.sendActions(for: .touchUpInside)
+            inPanel("neptype"); check("add_panel_save_ready", panelButton("Save")?.isEnabled == true)
+            inPanel("Save")
+            check("saved_from_the_keyboard", MyWords.current == ["neptype": "neptype"] && keyboard.addWordPanel == nil && !grid.isHidden)
+            textIs("saving_writes_nothing", "neptype")
+            press("Space"); textIs("saved_word_is_typed", "neptype ")
+            // The app's changes arrive the next time the keyboard appears.
+            save(["neptype": "नेप्टाइप", "iphone": "iPhone"])
+            clear(); write("neptype"); press("Space"); textIs("list_from_the_app", "नेप्टाइप ")
+            clear(); write("neptypema"); press("Space"); textIs("ending_on_a_saved_word", "नेप्टाइपमा ")
+            clear(); write("iphone"); press("Space"); textIs("saved_english_word", "iPhone ")
+            clear(); write("iphoneko"); press("Space"); textIs("ending_on_a_saved_english_word", "iPhoneको ")
+            // Edit word, and no report, wherever the word comes from the list.
+            opened = []
+            list("neptypema"); check("edit_word_row", row("my-word")?.accessibilityLabel == "Edit word" && row("report-word") == nil)
+            row("my-word")?.sendActions(for: .touchUpInside)
+            check("edit_opens_the_app_without_the_word", opened.map(\.absoluteString) == ["neptype://my-words"])
+            check("edit_hands_over_the_spelling_once", store.takeWaiting() == "neptype" && store.takeWaiting() == nil)
+            textIs("edit_keeps_the_text", "neptypema")
+            clear("नेप्टाइपमा"); keyboard.textDidChange(nil); chevron?.sendActions(for: .touchUpInside)
+            if keyboard.candidatePanel != nil { check("edit_word_for_a_finished_word", row("my-word")?.accessibilityLabel == "Edit word" && row("report-word") == nil) }
+            // A word this keyboard did not type: its suggestions have the word saved for ram.
+            save(["ram": "रामु"])
+            if keyboard.candidatePanel != nil { chevron?.sendActions(for: .touchUpInside) }
+            clear("राम"); keyboard.textDidChange(nil)
+            check("arrow_for_a_word_typed_elsewhere", chevron?.isHidden == false && keyboard.candidatePanel == nil)
+            chevron?.sendActions(for: .touchUpInside)
+            check("edit_word_for_a_word_typed_elsewhere", keyboard.candidatePanel != nil && row("my-word")?.accessibilityLabel == "Edit word" && row("report-word") == nil)
+            save(["neptype": "नेप्टाइप", "iphone": "iPhone"])
+            keyboard.testSaveReport = { saved.append($0); return true }
+            let withList = saved.count
+            open("jharna"); tap(other); tap("Save report"); tap("Done")
+            check("report_for_another_word_is_the_same", saved.count == withList + 1 && saved.last == saved.first)
+            keyboard.testSaveReport = nil
+            // Another word than those offered.
+            opened = []
+            list("sujal"); row("my-word")?.sendActions(for: .touchUpInside); inPanel("Other…")
+            check("other_opens_the_app", opened.map(\.absoluteString) == ["neptype://my-words"] && keyboard.addWordPanel == nil && store.takeWaiting() == "sujal")
+            opens = false
+            list("sujal"); row("my-word")?.sendActions(for: .touchUpInside); inPanel("Other…")
+            check("refused_link_shows_the_steps", texts(keyboard.addWordPanel).contains("NepType → ⚙\u{FE0E} → My words") && panelButton("Open NepType") != nil)
+            inPanel("Close"); _ = store.takeWaiting()
+            // A save that fails says so, and keeps the panel.
+            let blocked = Self.myWordsFolder.appendingPathComponent("my-words.json"), kept = try? Data(contentsOf: blocked)
+            list("sujal"); row("my-word")?.sendActions(for: .touchUpInside); inPanel("sujal")
+            try? FileManager.default.removeItem(at: blocked); try? FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: false)
+            inPanel("Save"); check("failed_save_says_so", texts(keyboard.addWordPanel).contains("Not saved") && keyboard.addWordPanel != nil)
+            try? FileManager.default.removeItem(at: blocked); try? kept?.write(to: blocked)
+            inPanel("Close"); save(["neptype": "नेप्टाइप", "iphone": "iPhone"])
+            // Without Full Access the list still types; the panel only shows where My words is.
+            keyboard.testFullAccess = false; opens = true; opened = []
+            clear(); write("neptype"); press("Space"); textIs("list_without_full_access", "नेप्टाइप ")
+            list("sujal"); row("my-word")?.sendActions(for: .touchUpInside)
+            check("no_access_panel", Set(texts(keyboard.addWordPanel)) == ["Add sujal", "NepType → ⚙\u{FE0E} → My words", "Open NepType"] && panelButton("Save") == nil)
+            size(390); capture("neptype-native-keyboard-add-word-no-access.png"); size(380)
+            inPanel("Open NepType"); check("no_access_opens_the_app", opened.map(\.absoluteString) == ["neptype://my-words"] && store.takeWaiting() == nil)
+            keyboard.testFullAccess = true
+            // Where My words has no part.
+            clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("neptype")
+            textIs("password_field_ignores_the_list", "neptype")
+            check("no_word_row_in_a_password_field", chevron?.isHidden == true); keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+            list("sujal"); row("my-word")?.sendActions(for: .touchUpInside); keyboard.testLiteralField = true; keyboard.textDidChange(nil)
+            check("password_field_closes_add_panel", keyboard.addWordPanel == nil); keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+            selectMode("English"); clear(); write("neptype"); press("Space"); textIs("english_mode_keeps_the_letters", "neptype ")
+            clear(); write("neptype"); chevron?.sendActions(for: .touchUpInside); check("no_word_row_in_english", row("my-word") == nil)
+            if keyboard.candidatePanel != nil { chevron?.sendActions(for: .touchUpInside) }
+            clear(); selectMode("Nepali + EN")
+            save([:]); clear(); write("neptype"); press("Space"); textIs("an_empty_list_changes_nothing", plain + " ")
+            keyboard.testOpenApp = nil; keyboard.testFullAccess = access
             clear()
         }
         if wasOnSymbols { press("Numbers and symbols") }
@@ -1869,6 +1982,17 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             press("Close settings")
             setAutoCorrect(true)
 
+            // A corrected word from My words: no arrow while the bar has only "Restore", as its list is empty.
+            let ownWords = MyWords(folder: Self.myWordsFolder), others = MyWords.current
+            check("saved_the", ownWords.change(saving: .init(roman: "the", word: "ठे"), replacing: true) == nil)
+            MyWords.current = others; keyboard.viewWillAppear(false); keyboard.viewDidAppear(false)
+            setTypingMode("Nepali + EN")
+            reset(); write("teh"); press("Space"); press("Delete")
+            let arrow = descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" }
+            check("no_arrow_beside_restore", text.text == "the" && find("Restore teh") != nil && arrow?.isHidden == true)
+            check("removed_the", ownWords.change(removing: "the") == nil)
+            keyboard.viewWillAppear(false); keyboard.viewDidAppear(false); reset()
+
             // Typing over selected text replaces it in both modes, with correction off or on.
             func selectText(_ value: String, _ location: Int, _ length: Int) {
                 reset(value)
@@ -3186,6 +3310,29 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("median_key_within_budget", metrics["key_ms_median"]! < keyBudget)
         // Slow words must not hold a letter back either (#222).
         check("slow_letters_within_budget", metrics["letter_ms_p95"]! < keyBudget)
+
+        // My words with a full list (500 entries) must stay within the same budget.
+        do {
+            let full = MyWords(folder: Self.myWordsFolder)
+            let letters = Array("abcdefghijklmnopqrstuvwxyz").map(String.init)
+            for index in 0..<500 { _ = full.change(saving: .init(roman: "zz" + letters[index / 26] + letters[index % 26], word: "शब्द")) }
+            check("full_list_saved", MyWords.current.count == 500 && full.change(saving: .init(roman: "ram", word: "राम")) == .full)
+            keyboard.viewWillAppear(false); keyboard.viewDidAppear(false)
+            var withList: [Double] = []
+            for word in ["namaste", "ma", "office", "janchu", "bholi", "zzaa", "zzaama"] {
+                clear()
+                for character in word {
+                    let start = CACurrentMediaTime(); find(String(character))?.sendActions(for: .touchUpInside)
+                    withList.append((CACurrentMediaTime() - start) * 1000); keyboard.testFinishConversion()
+                }
+            }
+            withList.sort()
+            metrics.merge(["my_words_key_ms_median": withList[withList.count / 2], "my_words_key_ms_p95": withList[withList.count * 95 / 100]]) { $1 }
+            check("full_list_key_within_budget", metrics["my_words_key_ms_median"]! < keyBudget && metrics["my_words_key_ms_p95"]! < keyBudget)
+            try? FileManager.default.removeItem(at: Self.myWordsFolder)
+            keyboard.viewWillAppear(false); keyboard.viewDidAppear(false); clear()
+            check("removed_list_is_empty", MyWords.current.isEmpty)
+        }
 
         // English and Nepali + EN with Auto-correct English off and on: median/p95/max,
         // existing key budget, and at most 1.0 ms more on the on median.

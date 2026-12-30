@@ -168,6 +168,19 @@ enum AnalyticsTests {
         precondition(!String(describing: day).contains(text) && day["surface"] as? String == "keyboard")
         precondition(safe["surface"] as? String == "companion_app")
 
+        // My words: no event is about it, none can carry a word or a count of them, and its code sends nothing.
+        let saved: [String: Any] = ["my_words": text, "my_words_count": 3, "from_my_words": true, "roman": text, "word": text]
+        for event in AppAnalytics.Event.allCases {
+            precondition(!event.rawValue.contains("my_words"))
+            let sent = AppAnalytics.sanitized(event: event.rawValue, properties: saved)!
+            precondition(Set(sent.keys).isDisjoint(with: saved.keys) && !String(describing: sent).contains(text))
+        }
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        for file in ["MyWordsPage.swift", "../NepTypeKeyboard/MyWordsStore.swift", "../NepTypeKeyboard/AddWordPanel.swift"] {
+            let source = try! String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
+            for word in ["AppAnalytics", "PostHog", "URLSession", "NSLog", "print("] { precondition(!source.contains(word), "\(file) mentions \(word)") }
+        }
+
         for event in AppAnalytics.Event.allCases {
             precondition(AppAnalytics.sanitized(event: event.rawValue, properties: ["mode": "all_nepali", "choice_kind": "original", "content_origin": "edited"]) != nil)
         }

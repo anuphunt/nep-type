@@ -37,12 +37,13 @@ public struct InputSession: Sendable {
     }
     private static let learnedLock = NSLock()
     nonisolated(unsafe) private static var learnedWords: [String:String] = [:]
-    /// Suggestions for the word as it is, by the words learned now. Call after `learned` changes.
+    /// Suggestions for the word as it is, by the words learned and saved now. Call after `learned`
+    /// or `MyWords.current` changes.
     public mutating func refreshLearned() { cycle(0) }
     public var isComposing: Bool { !roman.isEmpty }
     public var romanBeforeCaret: String { String(roman.dropLast(tail)) }
     private mutating func change(_ action: [String:Any]) -> [String:Any] {
-        let r=RustEngine.query(["op":"session","state":RustEngine.decode(payload),"learned":Self.learned,"purnabiramSpace":Self.purnabiramSpace,"actions":[action]]) as! [String:Any]
+        let r=RustEngine.query(["op":"session","state":RustEngine.decode(payload),"learned":Self.learned,"myWords":MyWords.current,"purnabiramSpace":Self.purnabiramSpace,"actions":[action]]) as! [String:Any]
         let state=r["state"] as! [String:Any]
         payload=RustEngine.encode(state)
         roman=state["roman"] as! String

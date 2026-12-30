@@ -82,4 +82,16 @@ class AnalyticsTest {
         assertNull(Analytics.endpoint("phc_abc", "https://us.i.posthog.com/?x=1"))
         assertNull(Analytics.endpoint("phc_abc", ""))
     }
+
+    /** My words is never counted, logged or put into an event: its code has no way to. */
+    @Test
+    fun myWordsAreNeverSent() {
+        val main = File("src/main/java/app/neptype/keyboard")
+        for (name in listOf("core/MyWords.kt", "ime/WordRow.kt", "ime/AddWordPanel.kt", "app/MyWordsActivity.kt")) {
+            val text = File(main, name).readText()
+            for (word in listOf("Analytics", "WordReport", "android.util.Log", "Log.d(", "println", "java.net"))
+                assertTrue("$name mentions $word", !text.contains(word))
+        }
+        assertTrue(!File(main, "app/Analytics.kt").readText().contains("myWords", ignoreCase = true))
+    }
 }

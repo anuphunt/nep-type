@@ -26,12 +26,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = WelcomeViewController()
         window.makeKeyAndVisible()
         self.window = window
-        openVoice(connectionOptions.urlContexts)
+        open(connectionOptions.urlContexts)
     }
-    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { openVoice(contexts) }
-    private func openVoice(_ contexts: Set<UIOpenURLContext>) {
-        guard contexts.contains(where: { AppVoice.opened($0.url) }) else { return }
-        (window?.rootViewController as? WelcomeViewController)?.showVoiceScreen()
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { open(contexts) }
+    private func open(_ contexts: Set<UIOpenURLContext>) {
+        guard let pad = window?.rootViewController as? WelcomeViewController else { return }
+        if contexts.contains(where: { AppVoice.opened($0.url) }) { pad.showVoiceScreen() }
+        else if contexts.contains(where: { WelcomeViewController.opensMyWords($0.url) }) { pad.openMyWords() }
     }
     func sceneDidBecomeActive(_ scene: UIScene) {
         AppAnalytics.shared.becameActive()
@@ -146,6 +147,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     /// The voice screen was asked for before the pad was on screen.
     private var voiceWaits = false
     private var hasVoiceTrip = false
+    /// My words was asked for before the pad was on screen.
+    private var myWordsWaits = false
+    private let myWords: MyWords
     /// Reports saved in the keyboard, each opened once in the form.
     private let savedReports: () -> [(id: String, report: [String: String])]
     private let removeSavedReport: (String) -> Void
@@ -155,8 +159,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
          updates: UpdateCheck? = nil, reviewRequest: ReviewRequest? = nil, reviewDelay: TimeInterval = 2,
          showReviewPrompt: @escaping @MainActor (UIWindowScene) -> Void = ReviewRequest.showSystemPrompt,
          savedReports: @escaping () -> [(id: String, report: [String: String])] = { ReportMailbox().waiting() },
-         removeSavedReport: @escaping (String) -> Void = { ReportMailbox().remove($0) }) {
+         removeSavedReport: @escaping (String) -> Void = { ReportMailbox().remove($0) }, myWords: MyWords = .shared()) {
         self.setupDefaults = setupDefaults
+        self.myWords = myWords
         self.savedReports = savedReports
         self.removeSavedReport = removeSavedReport
         self.keyboardSetup = keyboardSetup ?? KeyboardSetup(defaults: setupDefaults)
@@ -183,6 +188,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         showReviewPrompt = ReviewRequest.showSystemPrompt
         savedReports = { ReportMailbox().waiting() }
         removeSavedReport = { ReportMailbox().remove($0) }
+        myWords = .shared()
         super.init(coder: coder)
     }
 
@@ -195,6 +201,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         // Also after a full-screen guide that covered the banner closes.
         countUpdateBanner()
         if voiceWaits { showVoiceScreen(); return }
+        if myWordsWaits { openMyWords(); return }
         guard !setupDefaults.bool(forKey: Self.setupPresentedKey), presentedViewController == nil else { return }
         // Everyone sees the whole guide once, from its first page, whether or not the keyboard is on.
         // Someone who turned it on earlier reaches practice through "It's already on" on the next page.
@@ -446,6 +453,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         applyFonts()
         input.text = ""
         composer.setSource(input.text)
+        myWords.load()
+        composer.setMyWords(MyWords.current)
         if experience.restore(into: &composer) {
             input.text = composer.state.source
             input.selectedRange = NSRange(location: (input.text as NSString).length, length: 0)
@@ -635,10 +644,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                 example.setSource(Self.exampleSource)
                 exampleText = example.renderedText.text
             }
-            let token = snapshot.engine.activeToken(in: snapshot.state.source, caret: caret)
-            let context = snapshot.engine.contextChoices(in: snapshot.state.source, language: snapshot.state.language).first { $0.token == token }
-            let baseChoices = context.map { snapshot.engine.contextualCandidates(for: $0) } ?? token.map { snapshot.engine.candidates(for: $0.text) } ?? []
-            let choices = snapshot.orderedCandidates(baseChoices, for: token?.text ?? "")
+            let found = snapshot.suggestions(at: caret)
+            let token = found?.word, choices = found?.choices ?? []
             DispatchQueue.main.async {
                 guard let self, self.generation == current else { return }
                 self.output.text = result
@@ -660,6 +667,11 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                         self.shownWord.gave = selected
                         self.shownWord.choices = alternatives
                         self.shownWord.sentence = WordReport.sentence(in: result, around: word.outputRange)
+                        // A report would carry a saved word, so there is none for it.
+                        if self.myWords.entry(typed: token.text, written: selected, language: snapshot.state.language) != nil {
+                            self.wrongWord.alpha = 0
+                            self.wrongWord.isEnabled = false
+                        }
                     }
                     for (index, value) in visible.enumerated() {
                         var config = UIButton.Configuration.plain()
@@ -681,7 +693,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                             self.stillWorking()
                             let caret = self.composer.choose(value, for: token, caret: self.input.selectedRange.location)
                             self.showRewrittenPadText(caret)
-                            self.experience.remember(token.text, value: value, candidates: baseChoices + [token.text], language: self.composer.state.language)
+                            self.experience.remember(token.text, value: value, candidates: choices + [token.text], language: self.composer.state.language)
                             self.composer.setPreferredSpellings(self.experience.spellings)
                             self.scheduleDraftSave()
                             let isOriginal = value == token.text
@@ -792,6 +804,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     }
     /// A return after a real break counts as an app open; a trip to Settings does not.
     @objc private func willEnterForeground() {
+        // A word may have been saved from the keyboard meanwhile.
+        if myWords.load() { useMyWords() }
+        openMyWordsPage?.list.reload()
         // The box can keep the cursor while the app is away, and the banner waits for typing to stop.
         if updates.available != nil { view.endEditing(true) }
         updates.check()
@@ -1055,6 +1070,51 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         }, animated: true)
     }
 
+    // MARK: My words
+
+    static func opensMyWords(_ url: URL) -> Bool { url.scheme == MyWords.address.scheme && url.host == MyWords.address.host }
+
+    private func myWordsPage() -> MyWordsPage {
+        MyWordsPage(words: myWords, language: composer.state.language) { [weak self] in self?.useMyWords() }
+    }
+    /// Words already in the pad's text stay as they are.
+    private func useMyWords() {
+        composer.setMyWords(MyWords.current)
+        // A word learned from a saved one counts again when its entry is back.
+        composer.setPreferredSpellings(experience.spellings)
+        refresh()
+    }
+    private var openMyWordsPage: MyWordsPage? {
+        var top = presentedViewController
+        while let next = top, !(next is MyWordsPage) { top = next.presentedViewController }
+        return top as? MyWordsPage
+    }
+    /// The keyboard opened neptype://my-words: the list, and the form when a spelling waits for it.
+    func openMyWords() {
+        guard view.window != nil || presentedViewController != nil else { myWordsWaits = true; return }
+        myWordsWaits = false
+        view.endEditing(true)
+        blockReviewThisVisit()
+        if let page = openMyWordsPage, !page.isBeingDismissed {
+            // What is typed in an open form stays; the spelling keeps waiting.
+            if page.list.form?.hasChanges == true { return }
+            if page.presentedViewController != nil {
+                page.dismiss(animated: false) { [weak self] in self?.openWaitingWord(on: page) }
+            } else { openWaitingWord(on: page) }
+            return
+        }
+        let show = { [weak self] in
+            guard let self else { return }
+            let page = self.myWordsPage()
+            self.present(page, animated: true) { [weak self] in self?.openWaitingWord(on: page) }
+        }
+        if presentedViewController != nil { dismiss(animated: false, completion: show) } else { show() }
+    }
+    private func openWaitingWord(on page: MyWordsPage) {
+        page.list.reload()
+        if let roman = myWords.takeWaiting() { page.list.open(spelling: roman) }
+    }
+
     @objc private func showHelp() {
         AppAnalytics.shared.capture(.helpOpened)
         let help = UIViewController()
@@ -1067,7 +1127,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
         let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: Graphite.ink), UIView(), analytics], spacing: 12)
         let privacy = label("What you type never leaves your phone, even with this on.", size: 12)
-        let feedback = FeedbackPanel(rate: { [weak self] in self?.openStoreReview() }, report: { [weak self, weak help] in
+        let feedback = FeedbackPanel(myWords: { [weak self, weak help] in
+            guard let self, let help, help.presentedViewController == nil else { return }
+            help.present(self.myWordsPage(), animated: true)
+        }, rate: { [weak self] in self?.openStoreReview() }, report: { [weak self, weak help] in
             guard let self, let help else { return }
             self.openReport(WordReport(mode: self.shownWord.mode), from: help)
         })

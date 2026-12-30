@@ -19,6 +19,7 @@ mod learned_choices;
 mod mixed_choice;
 mod mixed_english;
 mod mixed_names;
+mod my_words;
 mod nepali_only;
 mod parity;
 mod polite_past;

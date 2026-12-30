@@ -37,11 +37,16 @@ import kotlin.math.min
 
 /**
  * Every suggestion for the word being typed, shown over the keys when the chevron in the
- * suggestion bar is tapped. Rows wrap like words, as on iPhone. "Wrong word?" stays below them.
+ * suggestion bar is tapped. Rows wrap like words, as on iPhone. "Add word" and "Wrong word?" stay below them.
  */
 @SuppressLint("ViewConstructor")
-class CandidatePanel(context: Context, private val colors: KeyboardColors, private val onChoose: (String) -> Unit, onReport: () -> Unit) : LinearLayout(context) {
+class CandidatePanel(context: Context, private val colors: KeyboardColors, private val onChoose: (String) -> Unit,
+    private val onWord: () -> Unit, onReport: () -> Unit) : LinearLayout(context) {
     private val chips = Chips()
+    private val line = line()
+    private val report = row(R.drawable.ic_flag, "Wrong word? Tell us", "Wrong word? Opens a report form in your browser", "शब्द मिलेन?", onReport)
+    private var word: WordRow? = null
+    private var wordView: View? = null
 
     init {
         orientation = VERTICAL
@@ -52,30 +57,53 @@ class CandidatePanel(context: Context, private val colors: KeyboardColors, priva
             isVerticalScrollBarEnabled = false
             addView(chips, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(View(context).apply { setBackgroundColor(colors.divider) },
-            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { setMargins(context.dp(8), 0, context.dp(8), 0) })
-        addView(reportRow(onReport), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(44)))
+        addView(line)
+        addView(report, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(44)))
     }
 
-    private fun reportRow(onReport: () -> Unit) = LinearLayout(context).apply {
+    private fun line() = View(context).apply {
+        setBackgroundColor(colors.divider)
+        layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { setMargins(context.dp(8), 0, context.dp(8), 0) }
+    }
+
+    /** The rows for the word shown: its My words row, and whether it can be reported. */
+    fun showRows(word: WordRow?, reports: Boolean) {
+        report.visibility = if (reports) VISIBLE else GONE
+        line.visibility = report.visibility
+        if (word == this.word) return
+        this.word = word
+        wordView?.let(::removeView)
+        wordView = word?.let {
+            LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(line())
+                addView(row(if (it == WordRow.ADD) R.drawable.ic_add else R.drawable.ic_edit, it.title, it.title, null, onWord),
+                    LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(44)))
+            }
+        }?.also { addView(it, indexOfChild(line), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+    }
+
+    private fun row(icon: Int, title: String, spoken: String, nepali: String?, onClick: () -> Unit) = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(context.dp(22), 0, context.dp(22), 0)
         addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_flag)
+            setImageResource(icon)
             imageTintList = ColorStateList.valueOf(colors.text)
         }, LayoutParams(context.dp(18), context.dp(18)).apply { marginEnd = context.dp(10) })
-        addView(context.label("Wrong word? Tell us", 16f, colors.text).apply { maxLines = 1 })
-        addView(context.spacer())
-        addView(context.label("शब्द मिलेन?", 14f, colors.secondaryText).apply { maxLines = 1 })
+        addView(context.label(title, 16f, colors.text).apply { maxLines = 1 })
+        if (nepali != null) {
+            addView(context.spacer())
+            addView(context.label(nepali, 14f, colors.secondaryText).apply { maxLines = 1 })
+        }
         background = pressable(null, 0f, colors.pressed)
-        contentDescription = "Wrong word? Opens a report form in your browser"
+        contentDescription = spoken
         accessibilityDelegate = object : AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
                 info.className = "android.widget.Button"
             }
         }
-        setOnClickListener { tapFeedback(); onReport() }
+        setOnClickListener { tapFeedback(); onClick() }
     }
 
     /** [values] in the order shown; [selected] is what Space would insert; [original] is the Roman spelling.

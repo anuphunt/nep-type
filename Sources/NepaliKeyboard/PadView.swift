@@ -14,7 +14,7 @@ struct PadSuggestions: Sendable {
         guard language != .english else { return nil }
         let candidates = engine.candidates(for: word.text)
         context = engine.contextChoices(in: source, language: language).first { $0.token == word }
-        all = composer.orderedCandidates(context.map { engine.contextualCandidates(for: $0) } ?? candidates, for: word.text)
+        all = composer.suggestions(at: word.range.location + word.range.length)?.choices ?? candidates
         experimental = Set(engine.typoCandidates(for: word.text))
         aksharantar = Set(engine.dictionaryCandidates(for: word.text))
         automaticAksharantar = engine.usesAksharantarAsDefault(for: word.text) && context?.preferred == candidates.first
