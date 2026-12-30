@@ -3781,7 +3781,7 @@ impl Session {
         state
     }
 
-    fn inside_code(&self) -> bool {
+    pub(crate) fn inside_code(&self) -> bool {
         self.line_state().inside
     }
 
@@ -4214,6 +4214,25 @@ impl Session {
         self.picked = None;
         self.joined.clear();
         Some(result)
+    }
+    /// Keeps the context after a swipe wrote `text` for the letters `roman`, as `commit` does for
+    /// a typed word. Nothing is converted. False, with nothing changed, while a word is typed.
+    pub fn swiped(&mut self, text: &str, roman: &str) -> bool {
+        if !self.roman.is_empty() || text.is_empty() {
+            return false;
+        }
+        if !self.code_before_token && Self::word_in(roman).is_some_and(|(_, word, _)| word == roman) {
+            self.context.push(roman.to_string());
+            if self.context.len() > 4 {
+                self.context.remove(0);
+            }
+            self.sentence_has_nepali |= native(text);
+        } else {
+            self.context.clear();
+            self.sentence_has_nepali = false;
+        }
+        self.after_number = false;
+        true
     }
     pub fn cancel(&mut self) -> Option<String> {
         if self.roman.is_empty() {

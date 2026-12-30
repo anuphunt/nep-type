@@ -42,6 +42,32 @@ final class SwipeTests: XCTestCase {
         XCTAssertEqual(engine.swipe(points: path("iphone"), keys: keys, letterCase: "lower").first, "iPhone")
     }
 
+    private func session(_ language: TypingLanguage) -> InputSession {
+        var session = InputSession()
+        session.setLanguage(language)
+        return session
+    }
+
+    func testNepaliChoicesCarryTheirSpelling() {
+        XCTAssertTrue(Transliterator().swipeWarm(keys: keys, mode: .allNepali))
+        var session = session(.allNepali)
+        let choices = session.swipe(points: path("janchu"), keys: keys, letterCase: "lower")
+        XCTAssertEqual(choices.first, SwipeChoice(text: "जान्छु", roman: "janchu"))
+        XCTAssertEqual(choices.last, SwipeChoice(text: "janchu", roman: "janchu"))
+        XCTAssertTrue(session.swiped(choices[0]))
+        XCTAssertEqual(session.context, ["janchu"])
+    }
+
+    func testNepaliSwipesWithoutAnAnswerGiveNoChoices() {
+        let session = session(.nepali)
+        XCTAssertTrue(session.swipe(points: [], keys: keys, letterCase: "lower").isEmpty)
+        XCTAssertTrue(session.swipe(points: path("janchu"), keys: [], letterCase: "lower").isEmpty)
+        XCTAssertTrue(session.swipe(points: [[.infinity, 0]], keys: keys, letterCase: "lower").isEmpty)
+        XCTAssertTrue(InputSession.swipeChoices(nil).isEmpty)
+        XCTAssertTrue(InputSession.swipeChoices(["choices": "bad"]).isEmpty)
+        XCTAssertTrue(InputSession.swipeChoices(["choices": [["text": "घर"]]]).isEmpty)
+    }
+
     func testInvalidGeometryAndShortPathsFailSafely() {
         let engine = Transliterator()
         XCTAssertFalse(engine.swipeWarm(keys: []))

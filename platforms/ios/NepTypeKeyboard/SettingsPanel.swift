@@ -289,7 +289,7 @@ final class SettingsPanel: UIView {
         }
     }
 
-    /// Local English glide-typing switch, on by default.
+    /// Local glide-typing switch for every mode except Traditional, on by default.
     private func swipeTypingRow(_ on: Bool) -> UIView {
         toggleRow("Swipe typing", isOn: on, identifier: "keyboard-swipe-typing") { [weak self] on, _ in
             self?.onSwipeTyping(on)

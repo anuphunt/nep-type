@@ -16,6 +16,10 @@ test('browser embeds the exact pinned native dictionary and source versions',asy
   assert.deepEqual(run({op:'info'}).dictionary,manifest);
   for(const [source,spelling] of [['bato','बाटो'],['bhaisakeko','भइसकेको']]) assert.ok(run({op:'candidates',source}).includes(spelling));
 });
+test('the website engine has no Nepali swiping',async()=>{
+  const {keys,swipes}=JSON.parse(await readFile(new URL('../../engine/tests/fixtures/english-swipe.json',import.meta.url),'utf8'));
+  for(const mode of [0,2]) assert.deepEqual(run({op:'swipe',mode,keys,points:swipes[0].points,case:'lower',state:{},learned:{}}),{choices:[]});
+});
 test('shared pad preserves explicit corrections, undo/redo, emoji ranges and repeated-word safety',()=>{
   const session = new PadEngine();
   const pad=(source,extra={})=>JSON.parse(session.request(JSON.stringify({op:"pad",source,mode:0,caret:source.length,...extra})));

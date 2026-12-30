@@ -32,6 +32,30 @@ class SwipeJsonTest {
     }
 
     @Test
+    fun nepaliChoicesCarryTheirSpelling() {
+        val request = SwipeJson.nepaliRequest(listOf(10f to 20f, 50f to 20f), keys, "lower", 2, mapOf("roman" to "mero"), mapOf("pani" to "पानी"))
+        assertEquals("swipe", request["op"])
+        assertEquals(2, request["mode"])
+        assertEquals(mapOf("roman" to "mero"), request["state"])
+        assertEquals(mapOf("pani" to "पानी"), request["learned"])
+        val answer = "{\"choices\":[{\"text\":\"जान्छु\",\"roman\":\"janchu\"},{\"text\":\"janchu\",\"roman\":\"janchu\"}]}"
+        assertEquals(listOf(SwipeChoice("जान्छु", "janchu"), SwipeChoice("janchu", "janchu")), SwipeJson.decodeChoices(answer))
+    }
+
+    @Test
+    fun nepaliAnswersWithoutChoicesGiveNone() {
+        for (answer in listOf("{\"choices\":[]}", "{\"candidates\":[\"hello\"]}", "{\"choices\":[{\"text\":\"घर\"}]}", "{\"choices\":5}", "not json"))
+            assertEquals(answer, emptyList<SwipeChoice>(), SwipeJson.decodeChoices(answer))
+        assertEquals(emptyList<SwipeChoice>(), SwipeJson.parseChoices(null))
+    }
+
+    /** Task 4.7: each mode warms its own word lists. */
+    @Test
+    fun warmRequestCarriesTheMode() {
+        for (language in TypingLanguage.entries) assertEquals(language.mode, SwipeJson.warmRequest(keys, language.mode)["mode"])
+    }
+
+    @Test
     fun malformedAndFailedResponsesReturnEmptyOrFalse() {
         assertEquals(emptyList<String>(), SwipeJson.parse(null))
         assertEquals(emptyList<String>(), SwipeJson.parse(mapOf("candidates" to "bad")))
