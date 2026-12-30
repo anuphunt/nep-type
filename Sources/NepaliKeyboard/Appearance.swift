@@ -168,10 +168,13 @@ enum AppearancePreference: String, CaseIterable {
 final class AppearanceStore {
     static let key = "neptypePadAppearance"
     private let defaults: UserDefaults
+    private let sharedDefaults: UserDefaults?
     private let hasLegacyData: () -> Bool
 
-    init(defaults: UserDefaults = .standard, hasLegacyData: @escaping () -> Bool = AppearanceStore.defaultLegacyDataExists) {
+    init(defaults: UserDefaults = .standard, sharedDefaults: UserDefaults? = UserDefaults(suiteName: MacNepaliDigits.domain),
+         hasLegacyData: @escaping () -> Bool = AppearanceStore.defaultLegacyDataExists) {
         self.defaults = defaults
+        self.sharedDefaults = sharedDefaults
         self.hasLegacyData = hasLegacyData
     }
 
@@ -190,7 +193,7 @@ final class AppearanceStore {
         let earlierKeys = ["neptypePadTextSize", "neptypePadStartupLanguage", "neptypePadGuideSeen", "neptypePadNepaliDigits"]
         if earlierKeys.contains(where: { defaults.object(forKey: $0) != nil }) { return true }
         if defaults.dictionaryRepresentation().keys.contains(where: { $0.hasPrefix("neptype.experience.v1.") }) { return true }
-        if let shared = UserDefaults(suiteName: MacNepaliDigits.domain), shared.object(forKey: MacNepaliDigits.key) != nil { return true }
+        if let shared = sharedDefaults, shared.object(forKey: MacNepaliDigits.key) != nil { return true }
         return hasLegacyData()
     }
 
@@ -219,6 +222,10 @@ enum AppearanceMotion {
 @MainActor
 final class AppearanceManager: NSObject {
     static let changed = Notification.Name("NepTypeAppearanceChanged")
+    static let systemChangeKey = "NepTypeSystemAppearanceChange"
+    static let oldDarkKey = "NepTypeOldDark"
+    static let newDarkKey = "NepTypeNewDark"
+    static var systemDarkOverrideForTesting: Bool?
     let store: AppearanceStore
     private(set) var preference: AppearancePreference
     private(set) var systemDark: Bool
@@ -236,7 +243,8 @@ final class AppearanceManager: NSObject {
     }
 
     static func currentSystemDark() -> Bool {
-        NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        if let systemDarkOverrideForTesting { return systemDarkOverrideForTesting }
+        return NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     }
 
     /// The resolved appearance currently in effect for app screens.
@@ -268,75 +276,128 @@ final class AppearanceManager: NSObject {
     /// Updates the cached device appearance; posts when a following-System screen resolves differently.
     func refreshSystemAppearance(dark: Bool) {
         guard dark != systemDark else { return }
+        let oldDark = resolvedDark
         systemDark = dark
-        if preference == .system { NotificationCenter.default.post(name: Self.changed, object: self) }
+        let newDark = resolvedDark
+        guard preference == .system, oldDark != newDark else { return }
+        NotificationCenter.default.post(name: Self.changed, object: self, userInfo: [
+            Self.systemChangeKey: true, Self.oldDarkKey: oldDark, Self.newDarkKey: newDark
+        ])
+    }
+
+    struct FadeSnapshot {
+        let window: NSWindow
+        let image: NSImage
     }
 
     /// Writes the preference and paints every window in place. When the resolved theme changes,
-    /// cross-fades the window over the old snapshot with a dawn/dusk wash and lifts the pressed control.
-    func set(_ next: AppearancePreference, in window: NSWindow? = nil, lifted: NSView? = nil,
+    /// cross-fades each supplied window over the old snapshot with a dawn/dusk wash and lifts the pressed control.
+    func set(_ next: AppearancePreference, in window: NSWindow? = nil, extraWindows: [NSWindow] = [], lifted: NSView? = nil,
              animated: Bool = true,
              makeLift: ((_ oldDark: Bool, _ newDark: Bool, _ oldPreference: AppearancePreference, _ newPreference: AppearancePreference) -> NSView?)? = nil) {
         let oldPreference = preference
         let oldDark = resolvedDark
         let newDark = next.resolvedDark(systemDark: systemDark)
-        let canAnimate = animated && !AppearanceMotion.isReduced && oldDark != newDark
-        var snapshot: NSImage?
-        if canAnimate, let content = window?.contentView {
-            content.layoutSubtreeIfNeeded()
-            content.displayIfNeeded()
-            snapshot = Self.snapshot(of: content)
-        }
-        let hadStoredValue = preference != next
+        let fadeWindows = ([window].compactMap { $0 } + extraWindows)
+        let snapshots = animated && oldDark != newDark ? prepareFade(in: fadeWindows) : []
+        let preferenceChanged = preference != next
         store.write(next)
         preference = next
-        if let window { window.appearance = windowAppearance }
-        if hadStoredValue || oldDark != newDark {
+        var seenWindows = Set<ObjectIdentifier>()
+        for target in fadeWindows + [window].compactMap({ $0 }) where seenWindows.insert(ObjectIdentifier(target)).inserted {
+            target.appearance = windowAppearance
+        }
+        if preferenceChanged || oldDark != newDark {
             NotificationCenter.default.post(name: Self.changed, object: self)
         }
-        guard canAnimate, let window, let content = window.contentView, let snapshot else { return }
-        content.layoutSubtreeIfNeeded()
-        content.displayIfNeeded()
-        let frame = content.bounds
-        let overlay = AppearanceFadeOverlay(frame: frame, image: snapshot)
-        overlay.autoresizingMask = [.width, .height]
-        content.addSubview(overlay)
-        let washColor = newDark ? NSColor(srgbRed: 0x46/255, green: 0x74/255, blue: 1, alpha: 1)
-            : NSColor(srgbRed: 1, green: 0xC4/255, blue: 0x5C/255, alpha: 1)
-        let wash = AppearanceWashView(frame: frame, color: washColor)
-        wash.autoresizingMask = [.width, .height]
-        wash.alphaValue = newDark ? 0.20 : 0.18
-        content.addSubview(wash)
-        var clone: NSView?
-        if let lifted, let makeLift {
-            let liftedFrame = lifted.convert(lifted.bounds, to: content)
-            if let copy = makeLift(oldDark, newDark, oldPreference, next), !liftedFrame.isEmpty {
-                copy.frame = liftedFrame
-                copy.wantsLayer = true
-                copy.setAccessibilityElement(false)
-                content.addSubview(copy)
-                clone = copy
-            }
+        guard oldDark != newDark, !snapshots.isEmpty else { return }
+        let makeLiftView: (() -> NSView?)? = makeLift.map { makeLift in
+            { makeLift(oldDark, newDark, oldPreference, next) }
         }
-        let copyView = clone
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.6
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            context.allowsImplicitAnimation = true
-            overlay.animator().alphaValue = 0
-            wash.animator().alphaValue = 0
-        } completionHandler: {
-            MainActor.assumeIsolated {
-                overlay.removeFromSuperview()
-                wash.removeFromSuperview()
-                copyView?.removeFromSuperview()
+        startFade(snapshots, toDark: newDark, lifted: lifted, makeLift: makeLiftView)
+    }
+
+    /// Captures old-theme snapshots and clears any stale transition views before a fade begins.
+    func prepareFade(in windows: [NSWindow]) -> [FadeSnapshot] {
+        var seen = Set<ObjectIdentifier>()
+        var result: [FadeSnapshot] = []
+        let reduced = AppearanceMotion.isReduced
+        for window in windows {
+            guard seen.insert(ObjectIdentifier(window)).inserted, let content = window.contentView else { continue }
+            Self.removeTransitionViews(in: content)
+            guard !reduced else { continue }
+            if let image = Self.snapshot(of: content) { result.append(FadeSnapshot(window: window, image: image)) }
+        }
+        return result
+    }
+
+    /// Fades old snapshots out over the already-repainted windows. Overlays never intercept input.
+    func startFade(_ snapshots: [FadeSnapshot], toDark: Bool, lifted: NSView? = nil, makeLift: (() -> NSView?)? = nil) {
+        guard !snapshots.isEmpty, !AppearanceMotion.isReduced else { return }
+        for snapshot in snapshots {
+            guard let content = snapshot.window.contentView else { continue }
+            content.layoutSubtreeIfNeeded()
+            content.displayIfNeeded()
+            let frame = content.bounds
+            let overlay = AppearanceFadeOverlay(frame: frame, image: snapshot.image)
+            overlay.autoresizingMask = [.width, .height]
+            content.addSubview(overlay)
+            let washColor = toDark ? NSColor(srgbRed: 0x46/255, green: 0x74/255, blue: 1, alpha: 1)
+                : NSColor(srgbRed: 1, green: 0xC4/255, blue: 0x5C/255, alpha: 1)
+            let wash = AppearanceWashView(frame: frame, color: washColor)
+            wash.autoresizingMask = [.width, .height]
+            wash.alphaValue = toDark ? 0.20 : 0.18
+            content.addSubview(wash)
+            var copyView: NSView?
+            if let lifted, lifted.window === snapshot.window, let makeLift, let copy = makeLift() {
+                let liftedFrame = lifted.convert(lifted.bounds, to: content)
+                if !liftedFrame.isEmpty {
+                    copy.frame = liftedFrame
+                    copy.wantsLayer = true
+                    copy.setAccessibilityElement(false)
+                    copy.identifier = Self.liftCloneIdentifier
+                    content.addSubview(copy)
+                    copyView = copy
+                }
+            }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.6
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                context.allowsImplicitAnimation = true
+                overlay.animator().alphaValue = 0
+                wash.animator().alphaValue = 0
+            } completionHandler: { [weak overlay, weak wash] in
+                MainActor.assumeIsolated {
+                    overlay?.image = nil
+                    overlay?.layer?.contents = nil
+                    overlay?.removeFromSuperview()
+                    wash?.removeFromSuperview()
+                    copyView?.removeFromSuperview()
+                }
             }
         }
     }
 
+    static let liftCloneIdentifier = NSUserInterfaceItemIdentifier("AppearanceLiftClone")
+
+    private static func removeTransitionViews(in content: NSView) {
+        for view in content.subviews where view is AppearanceFadeOverlay || view is AppearanceWashView || view.identifier == liftCloneIdentifier {
+            if let overlay = view as? AppearanceFadeOverlay {
+                overlay.image = nil
+                overlay.layer?.contents = nil
+            }
+            view.removeFromSuperview()
+        }
+    }
+
+    /// A 1× snapshot: the fade is washed and softened, and 4× less memory keeps rapid switches cheap.
     private static func snapshot(of view: NSView) -> NSImage? {
         let bounds = view.bounds
-        guard bounds.width > 0, bounds.height > 0, let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        guard bounds.width >= 1, bounds.height >= 1,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width.rounded(.up)), pixelsHigh: Int(bounds.height.rounded(.up)),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        rep.size = bounds.size
         view.cacheDisplay(in: bounds, to: rep)
         let image = NSImage(size: bounds.size)
         image.addRepresentation(rep)
@@ -355,8 +416,10 @@ final class AppearanceFadeOverlay: NSImageView {
         isEditable = false
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
+        setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { nil }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// Warm amber or cool blue wash over the cross-fade.
@@ -365,8 +428,10 @@ final class AppearanceWashView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = color.cgColor
+        setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { nil }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// Layer-backed view whose background/border style follows appearance changes in place.
@@ -537,7 +602,7 @@ private func fadeEase(_ t: CGFloat) -> CGFloat {
 /// Reference `segmented` variant: Light / System / Dark under one crimson pill.
 @MainActor
 final class AppearanceSegmentedControl: NSControl {
-    private let visualSize: CGFloat = 32
+    private let visualSize: CGFloat
     private let manager: AppearanceManager?
     private let interactive: Bool
     private(set) var preference: AppearancePreference
@@ -556,8 +621,9 @@ final class AppearanceSegmentedControl: NSControl {
     var showsFocusRingForTesting = false
 
     init(manager: AppearanceManager? = nil, preference: AppearancePreference, fromPreference: AppearancePreference? = nil,
-         initialDark: Bool? = nil, fromDark: Bool? = nil, interactive: Bool = true) {
+         initialDark: Bool? = nil, fromDark: Bool? = nil, interactive: Bool = true, visualSize: CGFloat = 32) {
         self.manager = manager
+        self.visualSize = visualSize
         self.preference = preference
         let dark = initialDark ?? manager?.resolvedDark ?? false
         self.dark = dark
@@ -575,25 +641,34 @@ final class AppearanceSegmentedControl: NSControl {
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
         focusRingType = .none
-        setAccessibilityElement(true)
+        setAccessibilityElement(interactive)
         setAccessibilityRole(.radioGroup)
         setAccessibilityLabel("Appearance")
         for index in 0..<3 {
             let option = SegmentOptionView(index: index, parent: self)
+            option.setAccessibilityElement(interactive)
             addSubview(option)
             options.append(option)
         }
         if let manager, manager.preference != preference || manager.resolvedDark != dark {
             setState(preference: manager.preference, dark: manager.resolvedDark, animated: false)
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(managerChanged), name: AppearanceManager.changed, object: nil)
+        if let manager {
+            NotificationCenter.default.addObserver(self, selector: #selector(managerChanged(_:)), name: AppearanceManager.changed, object: manager)
+        }
+        updateAccessibility()
+        applyAnimated()
         if fraction < 1 { postStart() }
     }
     required init?(coder: NSCoder) { nil }
+    deinit { NotificationCenter.default.removeObserver(self) }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { interactive }
     var isAnimationSettled: Bool { fraction >= 1 && timer == nil }
+    var selectedFractionsForTesting: [CGFloat] { options.map(\.selectedFraction) }
+    var selectedIndexForTesting: Int { preference.index }
+    override func hitTest(_ point: NSPoint) -> NSView? { interactive ? super.hitTest(point) : nil }
     override func becomeFirstResponder() -> Bool {
         needsDisplay = true
         return true
@@ -602,9 +677,9 @@ final class AppearanceSegmentedControl: NSControl {
         needsDisplay = true
         return true
     }
-    override var intrinsicContentSize: NSSize { NSSize(width: 108, height: 32) }
+    override var intrinsicContentSize: NSSize { NSSize(width: 3 * visualSize + 12, height: visualSize) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func accessibilityChildren() -> [Any]? { options }
+    override func accessibilityChildren() -> [Any]? { interactive ? options : [] }
 
     override func layout() {
         super.layout()
@@ -614,7 +689,7 @@ final class AppearanceSegmentedControl: NSControl {
         }
     }
 
-    @objc private func managerChanged() {
+    @objc private func managerChanged(_ note: Notification) {
         guard let manager else { return }
         let pref = manager.preference
         let dark = manager.resolvedDark
@@ -697,7 +772,10 @@ final class AppearanceSegmentedControl: NSControl {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { timer?.invalidate(); timer = nil }
+        if window == nil {
+            timer?.invalidate(); timer = nil
+            if fraction < 1 { fraction = 1; applyAnimated() }
+        }
         updateAccessibility()
     }
 
@@ -834,8 +912,9 @@ final class AppearanceSettingsEntry: NSView {
 
     init(manager: AppearanceManager, width: CGFloat, onSelect: @escaping (AppearanceSegmentedControl, AppearancePreference) -> Void) {
         self.manager = manager
-        let control = AppearanceSegmentedControl(manager: manager, preference: manager.preference, initialDark: manager.resolvedDark)
+        let control = AppearanceSegmentedControl(manager: manager, preference: manager.preference, initialDark: manager.resolvedDark, visualSize: 40)
         self.control = control
+        let controlSize = control.intrinsicContentSize
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
@@ -851,7 +930,7 @@ final class AppearanceSettingsEntry: NSView {
         stateDetail.maximumNumberOfLines = 2
         stateDetail.lineBreakMode = .byWordWrapping
         stateDetail.cell?.wraps = true
-        stateDetail.preferredMaxLayoutWidth = max(40, width - control.intrinsicContentSize.width - 8)
+        stateDetail.preferredMaxLayoutWidth = max(40, width - controlSize.width - 8)
         stateDetail.translatesAutoresizingMaskIntoConstraints = false
         stateDetail.heightAnchor.constraint(greaterThanOrEqualToConstant: 30).isActive = true
         control.onSelect = { [weak self] next in
@@ -868,8 +947,8 @@ final class AppearanceSettingsEntry: NSView {
             titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 10),
             control.trailingAnchor.constraint(equalTo: trailingAnchor),
             control.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
-            control.widthAnchor.constraint(equalToConstant: 108),
-            control.heightAnchor.constraint(equalToConstant: 32),
+            control.widthAnchor.constraint(equalToConstant: controlSize.width),
+            control.heightAnchor.constraint(equalToConstant: controlSize.height),
             stateTitle.leadingAnchor.constraint(equalTo: leadingAnchor),
             stateTitle.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6),
             stateTitle.trailingAnchor.constraint(lessThanOrEqualTo: control.leadingAnchor, constant: -8),
@@ -880,13 +959,20 @@ final class AppearanceSettingsEntry: NSView {
         ])
         addConstraint(stateDetail.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10).withPriority(.defaultHigh))
         updateState()
-        NotificationCenter.default.addObserver(self, selector: #selector(managerChanged), name: AppearanceManager.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(managerChanged(_:)), name: AppearanceManager.changed, object: manager)
     }
     required init?(coder: NSCoder) { nil }
     deinit { NotificationCenter.default.removeObserver(self) }
 
-    @objc private func managerChanged() {
+    @objc private func managerChanged(_ note: Notification) {
         updateState()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateState()
+        needsDisplay = true
+        subviews.forEach { $0.needsDisplay = true }
     }
 
     func updateState() {
@@ -923,6 +1009,8 @@ final class AmbientView: NSView {
     private var builtSize = CGSize.zero
     private var builtDark: Bool?
     private var hasAnimations = false
+    private var resizeWork: DispatchWorkItem?
+    private var pendingSize: CGSize?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -934,7 +1022,7 @@ final class AmbientView: NSView {
             item.masksToBounds = false
             layer?.addSublayer(item)
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(appearanceChanged), name: AppearanceManager.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(appearanceChanged(_:)), name: AppearanceManager.changed, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(accessibilityDisplayOptionsChanged),
                                                           name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
@@ -949,34 +1037,101 @@ final class AmbientView: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        buildIfNeeded()
+        guard newSize.width > 0, newSize.height > 0 else { return }
+        requestResize(to: newSize)
     }
     override func layout() {
         super.layout()
-        buildIfNeeded()
+        let size = bounds.size
+        guard size.width > 0, size.height > 0 else { return }
+        requestResize(to: size)
+    }
+    private func requestResize(to size: CGSize) {
+        if size == builtSize {
+            resizeWork?.cancel(); resizeWork = nil; pendingSize = nil
+            stretchLayers(to: size)
+            return
+        }
+        if pendingSize == size { return }
+        if builtSize == .zero || baseLayer.contents == nil {
+            buildIfNeeded()
+        } else {
+            // Stretch the cached layers while resizing, then rebuild once the drag pauses.
+            pendingSize = size
+            stretchLayers(to: size)
+            scheduleRebuild()
+        }
+    }
+    private func stretchLayers(to size: CGSize) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let full = CGRect(origin: .zero, size: size)
+        for item in [baseLayer, glowLayer, raysLayer, starsLayer] { item.frame = full }
+        if builtDark == false {
+            let ox = size.width * 0.80, oy = size.height * 1.08
+            raysLayer.anchorPoint = CGPoint(x: ox / max(size.width, 1), y: oy / max(size.height, 1))
+            raysLayer.position = CGPoint(x: ox, y: oy)
+            raysLayer.bounds = full
+        }
+        CATransaction.commit()
+    }
+    private func scheduleRebuild() {
+        guard window?.isVisible == true, window?.occlusionState.contains(.visible) == true else { return }
+        resizeWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.resizeWork = nil
+                self.pendingSize = nil
+                self.buildIfNeeded()
+            }
+        }
+        resizeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if let window {
+            for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                         NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
+                NotificationCenter.default.removeObserver(self, name: name, object: window)
+            }
+        }
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window != nil {
-            buildIfNeeded(force: true)
+        if let window {
+            for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                         NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
+                NotificationCenter.default.addObserver(self, selector: #selector(windowVisibilityChanged(_:)), name: name, object: window)
+            }
+            buildIfNeeded()
             updateAnimations()
         } else {
+            resizeWork?.cancel(); resizeWork = nil; pendingSize = nil
             stopAnimations()
         }
     }
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        buildIfNeeded(force: true)
+    @objc private func windowVisibilityChanged(_ note: Notification) {
         updateAnimations()
     }
-    @objc private func appearanceChanged() {
-        buildIfNeeded(force: true)
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        buildIfNeeded()
+        updateAnimations()
+    }
+    @objc private func appearanceChanged(_ note: Notification) {
+        buildIfNeeded()
         updateAnimations()
     }
 
+    var isAnimatingForTesting: Bool { hasAnimations && glowLayer.animation(forKey: "glow") != nil }
+
     private func render(_ size: CGSize, opaque: Bool, draw: (CGContext, CGSize) -> Void) -> CGImage? {
         guard size.width > 0, size.height > 0 else { return nil }
-        let scale: CGFloat = 2
+        // Soft gradients and low-opacity art stay smooth at half resolution and keep window memory small.
+        let scale: CGFloat = 0.5
         let w = Int(ceil(size.width * scale)), h = Int(ceil(size.height * scale))
         let space = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space,
@@ -993,6 +1148,7 @@ final class AmbientView: NSView {
         guard size.width > 0, size.height > 0 else { return }
         if !force, size == builtSize, builtDark == palette.isDark, baseLayer.contents != nil { return }
         builtSize = size
+        pendingSize = nil
         builtDark = palette.isDark
         stopAnimations()
         for star in starLayers { star.removeFromSuperlayer() }
@@ -1109,10 +1265,12 @@ final class AmbientView: NSView {
             }
         }
         CATransaction.commit()
+        if window != nil { updateAnimations() }
     }
 
     private func updateAnimations() {
-        guard window != nil, !AppearanceMotion.isReduced else {
+        guard let window, window.isVisible, window.occlusionState.contains(.visible), !AppearanceMotion.isReduced else {
+            resizeWork?.cancel(); resizeWork = nil; pendingSize = nil
             stopAnimations()
             return
         }

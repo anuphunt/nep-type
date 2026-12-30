@@ -9,7 +9,7 @@ private enum Paint {
     static let ink = AppTheme.ink, soft = AppTheme.soft, muted = AppTheme.muted, accent = AppTheme.accent
     static let onAccent = AppTheme.onAccent, raised = AppTheme.surface3, raisedLine = AppTheme.lineStrong
     static let button = AppTheme.accent, primary = AppTheme.brandBlue, warning = AppTheme.warning, warningLine = AppTheme.warningLine
-    static let ring = AppTheme.onAccent
+    static let ring = AppTheme.ring
 }
 
 /// The app's side of the messages, and the input source. A stand-in in the smoke test.
@@ -105,6 +105,7 @@ private enum Paint {
 @MainActor class VoicePracticeButton: NSButton {
     var fill = Paint.button { didSet { needsDisplay = true } }
     override var acceptsFirstResponder: Bool { isEnabled }
+    override var wantsDefaultClipping: Bool { false } // the focus ring draws just outside the button's fill
     override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
     override func resignFirstResponder() -> Bool { needsDisplay = true; return true }
     var showsFocus: Bool { window?.firstResponder === self && (window as? VoicePracticePanel)?.showsFocus == true }
@@ -125,7 +126,7 @@ private enum Paint {
         if isHighlighted { NSColor.black.withAlphaComponent(0.2).setFill(); NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill() }
         let size = words.size()
         words.draw(in: NSRect(x: (bounds.width - size.width) / 2, y: 5, width: size.width + 1, height: 18))
-        if showsFocus { Self.ring(NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: 5, yRadius: 5)) }
+        if showsFocus { Self.ring(NSBezierPath(roundedRect: bounds.insetBy(dx: -2, dy: -2), xRadius: 8, yRadius: 8)) }
     }
     static func ring(_ path: NSBezierPath) { path.lineWidth = 2; Paint.ring.setStroke(); path.stroke() }
 }
@@ -573,7 +574,7 @@ final class PracticeSchedule: VoiceSchedule {
     override func draw(_ dirtyRect: NSRect) {
         // The Appearance row above already draws the upper divider.
         Paint.hairline.setFill()
-        NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
+        NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
     }
 }
 #endif

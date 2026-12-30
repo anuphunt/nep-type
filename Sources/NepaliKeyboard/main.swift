@@ -175,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var resultScroll: NSScrollView?
     var appearanceTestDefaults: UserDefaults?
     var appearanceTestSuiteName: String?
+    weak var activeGuideAlert: NSAlert?
     var purnabiramPreferences = MacPurnabiramSpace.shared()
     var purnabiramSpace = false
     var statusItem: NSStatusItem?
@@ -265,11 +266,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             defaults.set(AppearancePreference.dark.rawValue, forKey: AppearanceStore.key)
             appearanceTestSuiteName = suite
             appearanceTestDefaults = defaults
-            appearance = AppearanceManager(store: AppearanceStore(defaults: defaults, hasLegacyData: { false }))
+            appearance = AppearanceManager(store: AppearanceStore(defaults: defaults, sharedDefaults: nil, hasLegacyData: { false }))
         } else {
             appearance = AppearanceManager()
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(appearanceDidChange(_:)), name: AppearanceManager.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(appearanceDidChange(_:)), name: AppearanceManager.changed, object: appearance)
         padUpdatesAtOnce = testRun
         // Opened by macOS at sign-in: stay in the menu bar, no window or Dock icon.
         let quietStart = !testRun && LoginItem.launchedAtLogin
@@ -553,6 +554,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
         glyph.imageScaling = .scaleProportionallyUpOrDown
         glyph.setAccessibilityLabel("NepType logo")
+        glyph.wantsLayer = true
+        glyph.layer?.cornerRadius = 7
+        glyph.layer?.cornerCurve = .continuous
+        glyph.layer?.masksToBounds = true
         glyph.widthAnchor.constraint(equalToConstant: 32).isActive = true
         glyph.heightAnchor.constraint(equalToConstant: 32).isActive = true
         let name = label("NepType", size: 13, weight: .medium)
@@ -579,8 +584,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         appearanceControl.setAccessibilityIdentifier("appearance-control")
         appearanceControl.toolTip = "Appearance"
         appearanceControl.onSelect = { [weak self] next in
-            guard let self else { return }
-            self.changeAppearance(next, from: appearanceControl)
+            guard let self, let control = self.appearanceControl else { return }
+            self.changeAppearance(next, from: control)
         }
         appearanceControl.widthAnchor.constraint(equalToConstant: 108).isActive = true
         appearanceControl.heightAnchor.constraint(equalToConstant: 32).isActive = true
@@ -801,6 +806,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     // Catch changes made in System Settings › Login Items while NepType was in the background.
     func applicationDidBecomeActive(_ notification: Notification) {
+        appearance?.systemAppearanceMayHaveChanged()
         refreshOpenAtLoginShown()
         // Choices made in the input method's menu apply here too.
         let digits = digitsPreferences.map(\.saved) ?? savedNepaliDigits, space = purnabiramPreferences?.isOn ?? purnabiramSpace
@@ -921,7 +927,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     @objc private func appearanceDidChange(_ note: Notification) {
+        if let systemChange = note.userInfo?[AppearanceManager.systemChangeKey] as? Bool, systemChange,
+           let oldDark = note.userInfo?[AppearanceManager.oldDarkKey] as? Bool,
+           let newDark = note.userInfo?[AppearanceManager.newDarkKey] as? Bool, oldDark != newDark {
+            let windows = fadeWindowsForAppearance()
+            // The OS has already switched System appearance by the time this notification arrives.
+            // Pin the windows to the previous appearance so the snapshot really holds the old theme.
+            let oldStyle = NSAppearance(named: oldDark ? .darkAqua : .aqua)
+            for window in windows { window.appearance = oldStyle }
+            let snapshots = appearance.prepareFade(in: windows)
+            applyAppearance()
+            appearance.startFade(snapshots, toDark: newDark)
+            return
+        }
         applyAppearance()
+    }
+
+    private func fadeWindowsForAppearance() -> [NSWindow] {
+        var windows: [NSWindow] = []
+        if let window { windows.append(window) }
+        #if NEPTYPE_VOICE
+        if let practice = voicePractice, practice.window.isVisible { windows.append(practice.window) }
+        #endif
+        return windows
     }
 
     /// Repaints in place after a preference or live System change; text, caret and undo state are untouched.
@@ -930,6 +958,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let palette = appearance.palette
         appearance.apply(to: window)
         window.backgroundColor = palette.background
+        activeGuideAlert?.window.appearance = appearance.windowAppearance
+        activeGuideAlert?.window.contentView?.needsDisplay = true
         modeInfoPopover?.contentViewController?.view.appearance = appearance.windowAppearance
         modeInfoPopover?.contentViewController?.view.needsDisplay = true
         appearanceSettingsEntry?.updateState()
@@ -948,7 +978,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         resultScroll?.backgroundColor = palette.surface
         window.contentView?.needsDisplay = true
         window.contentView?.subviews.forEach { $0.needsDisplay = true }
+        let focusedCandidate = (window.firstResponder as? CandidateChoiceButton).flatMap { button in
+            candidateRow.arrangedSubviews.firstIndex { $0 === button }.map { (index: $0, value: button.candidateValue) }
+        }
         if !candidateRow.arrangedSubviews.isEmpty || active != nil { refreshCandidates() }
+        if let focusedCandidate {
+            let matches = candidateRow.arrangedSubviews.compactMap { $0 as? CandidateChoiceButton }
+            let restored = matches.first { $0.candidateValue == focusedCandidate.value }
+                ?? (focusedCandidate.index < matches.count ? matches[focusedCandidate.index] : nil)
+            if let restored { window.makeFirstResponder(restored) } else { window.makeFirstResponder(input) }
+        }
         window.displayIfNeeded()
     }
 
@@ -962,7 +1001,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             return
         }
         let sameWindow = control.window === window
-        appearance.set(next, in: window, lifted: sameWindow ? control : nil) { oldDark, newDark, oldPreference, newPreference in
+        let extra = fadeWindowsForAppearance().filter { $0 !== window }
+        appearance.set(next, in: window, extraWindows: extra, lifted: sameWindow ? control : nil) { oldDark, newDark, oldPreference, newPreference in
             guard sameWindow else { return nil }
             return AppearanceSegmentedControl(manager: nil, preference: newPreference, fromPreference: oldPreference,
                                               initialDark: newDark, fromDark: oldDark, interactive: false)
@@ -1007,9 +1047,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             popover.contentViewController = content
             popover.behavior = .transient
             modeInfoPopover = popover
-            #if NEPTYPE_VOICE
             fitModeInfo()
-            #endif
         }
         modeInfoPopover?.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
     }
@@ -1020,13 +1058,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     @objc func guideAction(_ sender: Any?) {
+        let guide = makeGuideAlert()
+        activeGuideAlert = guide
+        guide.runModal()
+        activeGuideAlert = nil
+        showPad(nil)
+    }
+
+    /// The first-run / Quick guide alert, including the Appearance section.
+    func makeGuideAlert() -> NSAlert {
         let guide = NSAlert()
         guide.window.appearance = appearance.windowAppearance
         guide.messageText = "Get started with NepType"
         guide.informativeText = "1. Type Roman Nepali, such as ma office janchu.\n2. Press ⌘1–5 to choose a visible spelling, or ⌘⇧O to keep the Roman word.\n3. Copy or share your Nepali message.\n\nYour draft is saved locally; Clear deletes it. NepType works offline. Keyboard setup offers the experimental Mac input source; host-app compatibility still needs testing."
+        guide.accessoryView = guideAppearanceView()
         guide.addButton(withTitle: "Start typing")
-        guide.runModal()
-        showPad(nil)
+        return guide
+    }
+
+    private func guideAppearanceView() -> NSView {
+        let entry = AppearanceSettingsEntry(manager: appearance, width: 360) { [weak self] control, next in
+            self?.changeAppearance(next, from: control)
+        }
+        entry.setAccessibilityIdentifier("guide-appearance")
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 80))
+        entry.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(entry)
+        NSLayoutConstraint.activate([
+            entry.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            entry.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            entry.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
+            entry.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+        container.layoutSubtreeIfNeeded()
+        let height = entry.fittingSize.height + 8
+        container.frame = NSRect(x: 0, y: 0, width: 360, height: max(64, height))
+        return container
     }
 
     /// Separate wrapping rows give every step room at the alert's actual width.
@@ -1132,6 +1199,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     static var carriedInputMethod: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Input Methods/NepType Input.app") }
 
+    /// The popover is as high as what it shows.
+    func fitModeInfo() {
+        guard let content = modeInfoPopover?.contentViewController?.view, let contents = content.subviews.first else { return }
+        contents.layoutSubtreeIfNeeded()
+        modeInfoPopover?.contentSize = NSSize(width: 304, height: contents.fittingSize.height + 36)
+    }
+
     #if NEPTYPE_VOICE
     func voiceCanRun(in inputMethod: URL) -> Bool {
         #if arch(arm64)
@@ -1165,12 +1239,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }, closed: { [weak self] in self?.voicePractice = nil })
         voicePractice = practice
         practice.open()
-    }
-    /// The popover is as high as what it shows.
-    func fitModeInfo() {
-        guard let content = modeInfoPopover?.contentViewController?.view, let contents = content.subviews.first else { return }
-        contents.layoutSubtreeIfNeeded()
-        modeInfoPopover?.contentSize = NSSize(width: 304, height: contents.fittingSize.height + 36)
     }
     #endif
 
@@ -1449,7 +1517,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         candidateNext.isHidden = pageCount == 1
         candidatePageLabel.isHidden = pageCount == 1
         let selected = composer.state.overrides[word.range.location] ?? context?.preferred ?? all.first
-        let palette = AppTheme.palette(window?.effectiveAppearance ?? NSApp.effectiveAppearance)
+        let palette = appearance?.palette ?? AppTheme.palette(window?.effectiveAppearance ?? NSApp.effectiveAppearance)
         for (index, choice) in choices.enumerated() {
             let marker = marker(choice, first: start + index == 0)
             let item = CandidateChoiceButton(title: "\(choice)\(marker)  ⌘\(index + 1)", target: self, action: #selector(candidateAction(_:)))
@@ -1687,7 +1755,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 && contrastRatio(palette.faint, palette.background) >= 4.5 && contrastRatio(palette.faint, palette.surface) >= 4.5
                 && contrastRatio(palette.link, palette.background) >= 4.5 && contrastRatio(palette.link, palette.surface) >= 4.5
                 && contrastRatio(palette.onAccent, palette.accent) >= 4.5
-                && contrastRatio(palette.success, palette.background) >= 4.5 && contrastRatio(palette.warning, palette.background) >= 4.5
+                && contrastRatio(palette.success, palette.background) >= 4.5 && contrastRatio(palette.success, palette.surface) >= 4.5
+                && contrastRatio(palette.warning, palette.background) >= 4.5 && contrastRatio(palette.warning, palette.surface) >= 4.5
         }
         func nonTextPairs(_ palette: ThemePalette, requireCrimson: Bool) -> Bool {
             let crimson = contrastRatio(palette.emblem, palette.crimson) >= 3
@@ -2278,6 +2347,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             check("appearance_switch_preserves_selection_and_focus", input.selectedRange() == preservedSelection
                   && output.selectedRange() == preservedOutputSelection && active?.text == preservedActive
                   && choices == preservedChoices && composer.state.language == preservedLanguage && window.firstResponder === input && preservedFocus)
+            if let candidate = candidateRow.arrangedSubviews.compactMap({ $0 as? CandidateChoiceButton }).first {
+                let value = candidate.candidateValue
+                window.makeFirstResponder(candidate)
+                changeAppearance(.light, from: appearanceControl)
+                changeAppearance(.dark, from: appearanceControl)
+                let restored = window.firstResponder as? CandidateChoiceButton
+                check("appearance_switch_preserves_candidate_focus", restored?.candidateValue == value)
+                window.makeFirstResponder(input)
+            } else {
+                check("appearance_switch_preserves_candidate_focus", false)
+            }
             let beforeUndo = input.string + "\u{1F}" + output.string
             undoAction(nil)
             let undone = beforeUndo != input.string + "\u{1F}" + output.string
@@ -2304,6 +2384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 for (width, height, sizeName) in [(520.0, 398.0, "small"), (1280.0, 800.0, "large"), (1920.0, 1080.0, "wide")] {
                     window.setContentSize(NSSize(width: width, height: height))
                     window.contentView?.layoutSubtreeIfNeeded()
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.12))
                     capture(window.contentView!, "pad-\(sizeName)-\(suffix).png")
                 }
                 window.setContentSize(defaultContent)

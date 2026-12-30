@@ -119,6 +119,20 @@ import VoiceDictation
         check("practice_dark_appearance", practice.window.appearance?.name == .darkAqua && practice.screen.state == .start)
         capture(practice.window.contentView!, "practice-start-dark.png")
         appearance.set(voiceDark ? .dark : .light, in: window, animated: false)
+        // A theme switch while practice is open fades both the pad and the practice window.
+        AppearanceMotion.overrideForTesting = false
+        appearance.set(.dark, in: window, animated: false)
+        changeAppearance(.light, from: appearanceControl)
+        let practiceFading = practice.window.contentView?.subviews.contains { $0 is AppearanceFadeOverlay } == true
+        let padFading = window.contentView?.subviews.contains { $0 is AppearanceFadeOverlay } == true
+        check("practice_theme_change_fades", practiceFading && padFading)
+        let fadeDeadline = Date().addingTimeInterval(2.6)
+        while practice.window.contentView?.subviews.contains(where: { $0 is AppearanceFadeOverlay }) == true && Date() < fadeDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        }
+        check("practice_theme_fade_cleans", !(practice.window.contentView?.subviews.contains { $0 is AppearanceFadeOverlay } ?? true)
+              && !(window.contentView?.subviews.contains { $0 is AppearanceFadeOverlay } ?? true))
+        appearance.set(voiceDark ? .dark : .light, in: window, animated: false)
         AppearanceMotion.overrideForTesting = savedMotion
         press("m"); press("a"); write("क"); practice.box.paste(nil); practice.box.setMarkedText("क", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         check("practice_box_takes_no_typing", practice.box.string.isEmpty && link.sent.isEmpty)
