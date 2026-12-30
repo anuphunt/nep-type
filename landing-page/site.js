@@ -1,3 +1,26 @@
+// The package controller trusts a pre-set data-theme over its System default when
+// localStorage has no theme yet. The no-flash head script writes the resolved
+// data-theme before the controller loads, so follow live OS changes ourselves until
+// the visitor or another tab stores an explicit preference. If storage is blocked,
+// keep following the OS until the switch is used, then hold the in-memory choice.
+(() => {
+  const root = document.documentElement;
+  const media = matchMedia('(prefers-color-scheme: dark)');
+  let choseLocally = false;
+  document.addEventListener('click', event => {
+    if (event.composedPath().some(node => node?.tagName === 'NEPALI-THEME-TOGGLE')) choseLocally = true;
+  }, true);
+  const sync = () => {
+    if (choseLocally) return;
+    let saved = null;
+    try { saved = localStorage.getItem('theme'); } catch { saved = null; }
+    if (saved === 'light' || saved === 'dark' || saved === 'system') return;
+    root.setAttribute('data-theme', media.matches ? 'dark' : 'light');
+  };
+  media.addEventListener('change', sync);
+  window.addEventListener('storage', event => { if (event.key === 'theme') sync(); });
+})();
+
 import {configureDownloads} from './platform.mjs';
 configureDownloads(document, navigator);
 
