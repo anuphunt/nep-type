@@ -106,6 +106,20 @@ import VoiceDictation
         }
         let top = ["title", "instruction", "say_this", "sentence"], foot = ["privacy", "not_now"], empty = top + ["text_box"] + foot
         screen("start", .start, empty + ["start"], button: "start_label")
+        // Voice practice follows the app appearance and repaints in place.
+        let savedMotion = AppearanceMotion.overrideForTesting
+        AppearanceMotion.overrideForTesting = true
+        let voiceDark = appearance.resolvedDark
+        appearance.set(.light, in: window, animated: false)
+        practice.window.contentView!.layoutSubtreeIfNeeded()
+        check("practice_light_appearance", practice.window.appearance?.name == .aqua && practice.screen.state == .start)
+        capture(practice.window.contentView!, "practice-start-light.png")
+        appearance.set(.dark, in: window, animated: false)
+        practice.window.contentView!.layoutSubtreeIfNeeded()
+        check("practice_dark_appearance", practice.window.appearance?.name == .darkAqua && practice.screen.state == .start)
+        capture(practice.window.contentView!, "practice-start-dark.png")
+        appearance.set(voiceDark ? .dark : .light, in: window, animated: false)
+        AppearanceMotion.overrideForTesting = savedMotion
         press("m"); press("a"); write("क"); practice.box.paste(nil); practice.box.setMarkedText("क", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         check("practice_box_takes_no_typing", practice.box.string.isEmpty && link.sent.isEmpty)
         press("\t", 48)
@@ -212,6 +226,15 @@ import VoiceDictation
             check("voice_settings_on", entry.toggle.state == .on && !entry.practice.isHidden && !entry.how.isHidden)
             shown.formUnion(texts(entry)); shown.formUnion([entry.how.stringValue])
             capture(content, "settings-voice-on.png")
+            let voiceMotion = AppearanceMotion.overrideForTesting
+            AppearanceMotion.overrideForTesting = true
+            appearance.set(.light, in: window, animated: false)
+            content.layoutSubtreeIfNeeded()
+            capture(content, "settings-voice-on-light.png")
+            appearance.set(.dark, in: window, animated: false)
+            content.layoutSubtreeIfNeeded()
+            capture(content, "settings-voice-on-dark.png")
+            AppearanceMotion.overrideForTesting = voiceMotion
             let high = modeInfoPopover!.contentSize.height
             entry.toggle.performClick(nil)
             content.layoutSubtreeIfNeeded()
