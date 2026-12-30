@@ -36,8 +36,13 @@ extension AppDelegate {
         let digitsDefaults = defaults[8]
         digitsDefaults.set(true, forKey: "neptypePadNepaliDigits")
         check("appearance_legacy_digits_keeps_dark", AppearanceStore(defaults: digitsDefaults, sharedDefaults: nil, hasLegacyData: { false }).read() == .dark)
-        sharedKeyDefaults.set(true, forKey: MacNepaliDigits.key)
-        check("appearance_shared_digits_keeps_dark", AppearanceStore(defaults: sharedDefaults, sharedDefaults: sharedKeyDefaults, hasLegacyData: { false }).read() == .dark)
+        // A digits choice in either mode, even off, means NepType was used before.
+        for language in [TypingLanguage.nepali, .allNepali] {
+            sharedDefaults.removeObject(forKey: AppearanceStore.key)
+            MacNepaliDigits(sharedKeyDefaults)[language] = false
+            check("appearance_shared_digits_keeps_dark_\(language)", AppearanceStore(defaults: sharedDefaults, sharedDefaults: sharedKeyDefaults, hasLegacyData: { false }).read() == .dark)
+            MacNepaliDigits(sharedKeyDefaults)[language] = nil
+        }
         invalidDefaults.set("sepia", forKey: AppearanceStore.key)
         check("appearance_invalid_falls_back_system", AppearanceStore(defaults: invalidDefaults, sharedDefaults: nil, hasLegacyData: { false }).read() == .system)
         invalidDefaults.set("sepia", forKey: AppearanceStore.key)

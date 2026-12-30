@@ -45,9 +45,9 @@ class Key(var label: String, val kind: Kind, var description: String, val id: St
     var hint: String? = null
     /** A smaller label drawn beside the main label, such as a phone key's ABC group or 0+. */
     var subLabel: String? = null
-    /** The character a keypad key commits when it differs from its visible label (Pause/Wait). */
+    /** What a keypad key (Pause/Wait) or a Traditional key writes when its label can differ. */
     var output: String? = null
-    /** The held choices for keypad keys; text keys use HeldKeys instead. */
+    /** The held choices for keypad and Traditional keys; other text keys use HeldKeys instead. */
     var held: HeldMenu? = null
     var iconSize = 22f
     var textSize = 22f
@@ -194,7 +194,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     )
     private var barLayout = BarLayout(emptyList(), null)
     val currentBarState get() = barState
-    /** The short mode name (EN, ने+EN, ने) drawn on the Space key. */
+    /** The short mode name (EN, ने+EN, ने, कख) drawn on the Space key. */
     var spaceIndicator = ""; set(value) { if (field != value) { field = value; invalidate() } }
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
     var keysHidden = false; set(value) { if (field != value) { field = value; if (value) cancelTouches(); invalidate() } }
@@ -420,6 +420,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             val y = bar + topInset + index * (keyHeight + rowSpacing)
             fun place(key: Key, x: Float, keyW: Float) = key.frame.set(inset + x, y, inset + x + max(1f, keyW), y + keyHeight)
             if (buttons.isEmpty()) continue
+            if (buttons.size == NepaliKeyLayout.COLUMNS) {
+                val (starts, each) = NepaliKeyLayout.grid(width, gap)
+                for ((key, start) in buttons.zip(starts)) place(key, start, each)
+                continue
+            }
             when (index) {
                 rows.size - 1 -> {
                     // 123, then letter-width keys up to Space, then the full stop and Return.
@@ -653,7 +658,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         }
     }
 
-    /** EN ⇄, ने+EN ⇄ or ने ⇄, then a divider before the content. */
+    /** EN ⇄, ने+EN ⇄, ने ⇄ or कख ⇄, then a divider before the content. */
     private fun drawModeChip(canvas: Canvas, slot: BarSlot.Mode) {
         val rect = boundsRect(slot.bounds)
         chipText.typeface = Typeface.DEFAULT
@@ -702,7 +707,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 // After the 60% shrink a long app action label still overflows: cut it short instead.
                 val label = if (text.measureText(key.label) > maxWidth)
                     TextUtils.ellipsize(key.label, text, maxWidth, TextUtils.TruncateAt.END).toString() else key.label
-                canvas.drawText(label, r.centerX(), baseline(r), text)
+                // Nepali letters fill the key up to their headline, so one with a corner digit sits lower.
+                val drop = if (key.output != null && key.hint != null) context.dpf(3.5f) else 0f
+                canvas.drawText(label, r.centerX(), baseline(r) + drop, text)
             } else {
                 val mainSize = key.textSize
                 val subSize = 12f
@@ -729,10 +736,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             }
         }
         key.hint?.let { hint ->
-            small.textSize = context.dpf(12f)
+            small.textSize = context.dpf(if (key.output != null) 10f else 12f)
             small.typeface = Typeface.DEFAULT
             small.color = if (dim) (colors.hint and 0x00FFFFFF) or (0x26 shl 24) else colors.hint
-            canvas.drawText(hint, r.right - context.dpf(5f), r.top + context.dpf(4f) - small.fontMetrics.ascent * 0.72f, small)
+            canvas.drawText(hint, r.right - context.dpf(5f), r.top + context.dpf(if (key.output != null) 2.5f else 4f) - small.fontMetrics.ascent * 0.72f, small)
         }
         if (key.kind == Key.Kind.SPACE && spaceIndicator.isNotEmpty()) {
             small.textSize = context.dpf(10f)
@@ -756,6 +763,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         text.typeface = Typeface.DEFAULT
         text.textSize = context.dpf(32f)
         text.color = colors.text
+        val room = rect.width() - context.dpf(8f)
+        val measured = text.measureText(key.label)
+        if (measured > room) text.textSize *= room / measured
         canvas.drawText(key.label, rect.centerX(), baseline(rect), text)
     }
 
@@ -1059,7 +1069,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             paint.color = colors.popup
             val bounds = RectF(0f, 0f, box.width(), box.height())
             canvas.drawRoundRect(bounds, context.dpf(16f), context.dpf(16f), paint)
-            label.textSize = context.dpf(22f)
             for ((i, choice) in held.choices.withIndex()) {
                 val c = RectF(menuCells[i]).apply { offset(-box.left, -box.top) }
                 val selected = i == menuSelected
@@ -1073,8 +1082,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                     IconPainter.draw(canvas, Icon.GEAR, c, context.dpf(24f), color)
                 } else {
                     label.color = color
+                    val shown = NepaliKeyLayout.keycap(choice)
+                    label.textSize = context.dpf(22f)
+                    val room = c.width() - context.dpf(8f)
+                    val measured = label.measureText(shown)
+                    if (measured > room) label.textSize *= room / measured
                     val fm = label.fontMetrics
-                    canvas.drawText(choice, c.centerX(), c.centerY() - (fm.ascent + fm.descent) / 2, label)
+                    canvas.drawText(shown, c.centerX(), c.centerY() - (fm.ascent + fm.descent) / 2, label)
                 }
             }
         }

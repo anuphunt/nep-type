@@ -193,7 +193,7 @@ final class AppearanceStore {
         let earlierKeys = ["neptypePadTextSize", "neptypePadStartupLanguage", "neptypePadGuideSeen", "neptypePadNepaliDigits"]
         if earlierKeys.contains(where: { defaults.object(forKey: $0) != nil }) { return true }
         if defaults.dictionaryRepresentation().keys.contains(where: { $0.hasPrefix("neptype.experience.v1.") }) { return true }
-        if let shared = sharedDefaults, shared.object(forKey: MacNepaliDigits.key) != nil { return true }
+        if let shared = sharedDefaults, !MacNepaliDigits(shared).saved.isEmpty { return true }
         return hasLegacyData()
     }
 
