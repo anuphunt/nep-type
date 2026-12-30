@@ -40,6 +40,8 @@ Required contrast pairs match the app design:
 - non-text at 3:1: focus ring and selection brand blue on background/surface, toggle
   emblem on knob, toggle outline on background/surface, active/selected control accent
   on surface.
+- report form field and button borders use `--field-border` (`#858580` light / `#6B6B6B`
+  dark), at least 3:1 on the background and, in light, on white.
 - decorative hairlines, shadows and the flag-blue artwork fill are exempt and are
   not the only signal for a control or state.
 - The dark toggle outline uses `#808080` (at least 3:1 on both background and surface);

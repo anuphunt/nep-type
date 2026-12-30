@@ -114,8 +114,9 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(html.indexOf('/theme-toggle.css') < html.indexOf('/styles.css'), `${pathname}: toggle styles before main styles`);
     assert.ok(html.indexOf('src="/theme-toggle.js"') > 0, `${pathname}: toggle element module`);
     assert.equal(matches(html, /<nepali-theme-toggle\b/g).length, 1, `${pathname}: one header toggle`);
-    assert.ok(html.includes('<nepali-theme-toggle variant="switch" transition="fade" night="dim" storage-key="theme" attribute="data-theme" default-preference="system" label="Dark theme"'), `${pathname}: toggle options`);
-    assert.ok(html.includes('role="switch" aria-checked="false" aria-label="Dark theme"'), `${pathname}: switch label and state`);
+    const themeLabel = ne ? 'डार्क थिम' : 'Dark theme';
+    assert.ok(html.includes(`<nepali-theme-toggle variant="switch" transition="fade" night="dim" storage-key="theme" attribute="data-theme" default-preference="system" label="${themeLabel}"`), `${pathname}: toggle options`);
+    assert.ok(html.includes(`data-ntt="switch|${themeLabel}|||" role="switch" aria-checked="false" aria-label="${themeLabel}"`), `${pathname}: switch label and state`);
     assert.ok(html.includes('class="knob" part="knob"'), `${pathname}: switch knob markup`);
     assert.ok(!html.includes('role="radiogroup"'), `${pathname}: no three-state segmented control`);
     assert.ok(!html.includes('neptype_theme') && !html.includes('themechange" data-analytics'), `${pathname}: no analytics theme hook`);

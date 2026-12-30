@@ -64,6 +64,9 @@ test('public pages define the shared light and dark tokens and pass AA contrast 
     assert.ok(contrast(p['on-accent'], p['brand-blue']) >= 4.5, `${name} selection text on brand blue`);
     assert.ok(contrast(p.accent, p.surface) >= 3, `${name} accent on surface`);
     for (const bg of ['bg', 'surface']) assert.ok(contrast(p['toggle-border'], p[bg]) >= 3, `${name} toggle border on ${bg}`);
+    // Report form fields and buttons sit on the page background; light ones must also show on white.
+    for (const bg of name === 'light' ? ['bg', 'surface'] : ['bg'])
+      assert.ok(contrast(p['field-border'], p[bg]) >= 3, `${name} field border on ${bg}: ${contrast(p['field-border'], p[bg])}`);
     for (const [fg, bg] of [['status-warning-fg','status-warning-bg'],['status-success-fg','status-success-bg'],['status-error-fg','status-error-bg'],['download-button-fg','download-button-bg'],['badge-success-fg','badge-success-bg']]) {
       const background = p[bg] === 'transparent' ? p.bg : p[bg];
       assert.ok(contrast(p[fg], background) >= 4.5, `${name} ${fg} on ${bg}`);
@@ -95,7 +98,8 @@ test('package, notice and source boundaries match the website theme scope', asyn
   assert.ok(build.includes("from 'nepali-theme-toggle'"));
   assert.ok(build.includes('themeScriptTag(themeOptions)'));
   assert.ok(build.includes("renderToggle({variant:'switch'"));
-  assert.ok(build.includes("label:'Dark theme'"));
+  assert.ok(build.includes("renderThemeToggle('Dark theme')"));
+  assert.ok(build.includes("renderThemeToggle('डार्क थिम')"));
   assert.ok(build.includes('nepali-theme-toggle.js'));
   assert.ok(!build.includes('cdn.jsdelivr.net') && !build.includes('unpkg.com'));
 });

@@ -374,6 +374,29 @@ try {
     await context.close();
   }
 
+  // 6c. Nepali pages keep the Nepali switch name after the element takes over.
+  {
+    const context = await makeContext({colorScheme: 'light'});
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(base + '/ne/', {waitUntil: 'networkidle'});
+    const state = await toggleState(page);
+    assert.equal(state.defined, true);
+    assert.equal(state.label, 'डार्क थिम');
+    checks.push('Nepali pages name the switch in Nepali');
+    await context.close();
+  }
+
+  // 6d. Without JavaScript the page follows the system appearance.
+  for (const [colorScheme, background] of [['light', 'rgb(244, 244, 242)'], ['dark', 'rgb(30, 30, 30)']]) {
+    const context = await browser.newContext({colorScheme, javaScriptEnabled: false});
+    const page = await context.newPage();
+    await page.goto(base + '/faq/', {waitUntil: 'load'});
+    assert.equal(await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor), background);
+    checks.push(`JavaScript off follows a ${colorScheme} system`);
+    await context.close();
+  }
+
   // 7. Content page heading stays in place while the web font loads (metric-matched fallback).
   {
     const context = await makeContext({colorScheme: 'light'});

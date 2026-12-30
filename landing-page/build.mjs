@@ -44,7 +44,9 @@ const route = (locale, slug = '') => `${locale === 'ne' ? '/ne' : ''}/${slug ? s
 const canonical = (locale, slug) => origin + route(locale, slug);
 const themeOptions = {attribute:'data-theme', storageKey:'theme', defaultPreference:'system'};
 const themeHead = `${themeScriptTag(themeOptions)}\n  <link rel="stylesheet" href="/theme-toggle.css"><script type="module" src="/theme-toggle.js"></script>`;
-const themeToggle = renderToggle({variant:'switch', transition:'fade', night:'dim', label:'Dark theme', ...themeOptions});
+const renderThemeToggle = label => renderToggle({variant:'switch', transition:'fade', night:'dim', label, ...themeOptions});
+const themeToggle = renderThemeToggle('Dark theme');
+const nepaliThemeToggle = renderThemeToggle('डार्क थिम');
 const template = (await readFile(path.join(root, 'index.html'), 'utf8')).replace('<!-- THEME_HEAD -->', themeHead).replace('<!-- THEME_TOGGLE -->', themeToggle);
 const header = template.match(/<a class="app-bar"[\s\S]*?<\/header>/)[0];
 const footer = template.match(/<footer class="site-footer">[\s\S]*?<\/footer>/)[0];
@@ -56,6 +58,7 @@ function localize(html, locale, slug = '') {
   const languageLink = `<a class="language" href="${route(locale === 'ne' ? 'en' : 'ne', hasNepali(slug) ? slug : 'articles')}" lang="${locale === 'ne' ? 'en' : 'ne'}" hreflang="${locale === 'ne' ? 'en' : 'ne'}" aria-label="${locale === 'ne' ? 'Read in English' : 'नेपालीमा पढ्नुहोस्'}">${locale === 'ne' ? 'ने' : 'EN'} <span>⌄</span></a>`;
   html = html.replace(/<a class="language"[^>]*>[\s\S]*?<\/a>/, '<!-- LANGUAGE_SWITCH -->');
   if (locale !== 'ne') return html.replace('<!-- LANGUAGE_SWITCH -->', languageLink);
+  html = html.replace(themeToggle, () => nepaliThemeToggle);
   html = html.replace(/(<([a-z0-9]+)\b[^>]*data-copy="([^"]+)"[^>]*>)[\s\S]*?(<\/\2>)/g,
     (match, start, tag, key, end) => nepaliCopy[key] ? start + nepaliCopy[key] + end : match);
   for (const [english, nepali] of Object.entries(labels)) {
@@ -215,7 +218,11 @@ for (const asset of ['neptype-icon.png', 'neptype-mac.png', 'neptype-web-en.png'
 }
 for (const directory of ['fonts', 'articles']) await cp(path.join(root, 'assets', directory), path.join(output, 'assets', directory), {recursive: true});
 // Only production assets are published; design variations and evidence stay in the repo.
-for (const asset of ['site.js', 'platform.mjs', 'final.css', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'report-form.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
+for (const asset of ['site.js', 'platform.mjs', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'report-form.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
+// Without JavaScript nothing sets data-theme, so repeat the light tokens for a light system.
+const finalCss = await readFile(path.join(root, 'final.css'), 'utf8');
+const lightTokens = finalCss.match(/html\.final-site\[data-theme="light"\](\{[^}]*\})/)[1];
+await writeFile(path.join(output, 'final.css'), `${finalCss}\n@media(prefers-color-scheme:light){html.final-site:not([data-theme])${lightTokens}}\n`);
 const themePackage = path.dirname(fileURLToPath(import.meta.resolve('nepali-theme-toggle/package.json')));
 await copyFile(path.join(themePackage, 'dist', 'nepali-theme-toggle.js'), path.join(output, 'theme-toggle.js'));
 await copyFile(path.join(themePackage, 'dist', 'styles.css'), path.join(output, 'theme-toggle.css'));

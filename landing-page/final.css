@@ -42,7 +42,7 @@ html.final-site[data-theme="light"]{
   --status-success-fg:#175e35;--status-success-bg:#edf8f1;--status-success-border:#8cc4a2;
   --status-error-fg:#9b2c24;--status-error-bg:#fdeeee;--status-error-border:#d99a94;
   --logo-mac:#1d1d1c;--logo-windows:#0a63ff;--logo-ios:#5a3fa0;--logo-android:#1e7a3b;--logo-linux:#8a5200;
-  --field-border:#c6c6c0;--toggle-border:#808080;--note-label:#b8b8b6;--backdrop:rgba(24,24,22,.55);--shadow:#0002;
+  --field-border:#858580;--toggle-border:#808080;--note-label:#b8b8b6;--backdrop:rgba(24,24,22,.55);--shadow:#0002;
   --privacy-device:#f4f4f2;--privacy-device-border:#c6c6c0;--privacy-device-ink:#5f5f5b;--privacy-chip-bg:#fff;--privacy-chip-border:#d9d9d4;--privacy-orbit:#d9d9d4;
   color-scheme:light;
 }
