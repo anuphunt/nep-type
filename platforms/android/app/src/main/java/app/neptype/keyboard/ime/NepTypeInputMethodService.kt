@@ -2084,6 +2084,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         connection.beginBatchEdit()
         try {
             val finished = englishComposition.isNotEmpty() || isComposing
+            beforeSwiped = ""
             if (englishComposition.isNotEmpty()) {
                 if (!commitEnglishBoundary(" ")) return
             } else if (isComposing) {
@@ -2099,6 +2100,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             if (!writeSwiped(choices.first(), choices.drop(1), prefix, before)) return
             if (before != null) swipedUse = choices.first() to inputGeneration
         } finally {
+            beforeSwiped?.let { word -> if (word.isNotEmpty()) edit { it.commitText(word, 1) } }
+            beforeSwiped = null
             connection.endBatchEdit()
             updateKeyboard()
         }
@@ -2114,10 +2117,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         pendingCorrection = null
         nepaliLookup = null
         val text = "$prefix${choice.text} "
+        val finished = beforeSwiped.orEmpty()
+        beforeSwiped = null
         if (!edit { connection ->
             connection.beginBatchEdit()
             if (replacing > 0) connection.deleteSurroundingText(replacing, 0)
-            connection.commitText(text, 1)
+            connection.commitText(finished + text, 1)
             connection.endBatchEdit()
         }) return false
         if (before != null) {
@@ -2393,7 +2398,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (value != session.roman && value != session.composingText && typedRoman.size < 400) typedRoman[value.trim { isPunctuation(it) || it == '\u00a0' }] = session.roman.trim(::isPunctuation)
         if (session.select(value)) session.commit(keepContext, keepContext) else session.cancel()
         endComposition()
-        edit { it.commitText(value + boundary, 1) }
+        commitWord(value + boundary)
+    }
+
+    /**
+     * The finished word while a swipe is written after it, or null. Both go into the field in one
+     * edit: an app that restarts the field after every edit would drop the second.
+     */
+    private var beforeSwiped: String? = null
+
+    private fun commitWord(text: String): Boolean {
+        if (beforeSwiped == null) return edit { it.commitText(text, 1) }
+        beforeSwiped = text
+        return true
     }
 
     private fun commitAccepted(boundary: String = "", keepContext: Boolean) {
@@ -2524,7 +2541,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             lineParity.reset()
             return false
         }
-        if (!edit { it.commitText(word + boundary, 1) }) return false
+        if (!commitWord(word + boundary)) return false
         englishComposition = ""
         englishBaseBefore = ""
         englishWord = null
