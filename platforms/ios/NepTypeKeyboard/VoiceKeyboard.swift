@@ -30,12 +30,13 @@ import UIKit
 
     enum Text {
         static let key = "Voice typing, Beta"
-        static let needsAccess = "Voice typing (Beta) needs Full Access. Your voice and words stay on this device."
+        static let accessTitle = "Turn on Full Access to use voice typing (Beta)"
+        static let needsAccess = "In Settings, tap Keyboards, then Allow Full Access. Your voice stays on this device."
         static let accessSteps = "Open the Settings app → Apps → NepType → Keyboards → Allow Full Access."
         static let opening = "Opening NepType to turn on the microphone…"
-        static let swipeBack = "Swipe back here when NepType is listening."
+        static let swipeBack = "Swipe back here when the microphone is on."
         /// Where nothing can be swiped: an iPhone with a home button.
-        static let comeBack = "Come back here when NepType is listening."
+        static let comeBack = "Come back here when the microphone is on."
         static let openFailed = "Open the NepType app and tap Start voice typing"
         static let nothingHeard = "Didn’t hear anything"
         static let stopped = "Voice typing stopped. Tap the microphone to start again"

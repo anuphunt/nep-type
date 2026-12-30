@@ -318,7 +318,7 @@ The app's "Settings and help" SHALL have one card "Voice typing" with the Beta l
 
 ### Requirement: Voice typing needs Full Access
 
-Voice typing SHALL work only when the keyboard has Full Access. Without it, a tap on the microphone key SHALL show a panel over the keys that reads "Voice typing (Beta) needs Full Access. Your voice and words stay on this device.", with Open Settings and Not now. The keyboard SHALL NOT open the NepType app and SHALL NOT signal it without Full Access. Typing SHALL keep working without Full Access exactly as before.
+Voice typing SHALL work only when the keyboard has Full Access. Without it, a tap on the microphone key SHALL show a panel over the keys that reads "Turn on Full Access to use voice typing (Beta)" and "In Settings, tap Keyboards, then Allow Full Access. Your voice stays on this device.", with Open Settings and Not now. The keyboard SHALL NOT open the NepType app and SHALL NOT signal it without Full Access. Typing SHALL keep working without Full Access exactly as before.
 
 #### Scenario: Tap without Full Access
 
@@ -342,7 +342,7 @@ The NepType app SHALL keep a voice session: a period in which it holds the micro
 #### Scenario: Session starts from the keyboard
 
 - **WHEN** the person taps the microphone key with Full Access on and no session on, and microphone permission is already granted
-- **THEN** the NepType app opens on its voice screen, the session starts without another tap, and the screen shows that NepType is listening
+- **THEN** the NepType app opens on its voice screen, the session starts without another tap, and the screen shows that the microphone is on
 
 #### Scenario: Sound outside a dictation
 
@@ -361,7 +361,7 @@ The NepType app SHALL keep a voice session: a period in which it holds the micro
 
 ### Requirement: Hand-off and return
 
-When the microphone key is tapped with Full Access on and no session answering, the keyboard SHALL show "Opening NepType to turn on the microphone…" and open the app, and SHALL note the time of the tap and the document in its own settings storage, with no text. The app's voice screen SHALL show, once the session is on, "NepType is listening" and "Swipe right along the bottom edge to go back to your app" with a picture of the gesture. On an iPhone with a home button, which has no such gesture, it SHALL show "Tap the link at the top left to go back to your app" instead, with a picture of that link. The app SHALL NOT try to return to the other app by itself. When the keyboard is shown again within 3 minutes of the tap, in the same field, one where the microphone key is shown, and a session is on, it SHALL begin listening without another tap. The field SHALL count as the same when the host reports the document identifier it had at the tap, or, when iOS kept the keyboard running, when its input traits and the text before and after the cursor are those of the tap; that text SHALL be kept in the keyboard's memory only. If the host reports no document identifier yet, or the field does not count as the same, the keyboard SHALL go on showing the waiting state and look again for up to 1.5 seconds before it shows the keys and deletes its note. Listening SHALL NOT start, by itself or after a tap, while the host reports no document identifier; a tap SHALL wait for it for up to 1.5 seconds, and then the keys SHALL return. The keyboard that opened the app SHALL NOT begin listening before it has been hidden or the host app has left the front, however early the session is on. It SHALL do so at most once for a tap: the note SHALL be deleted when listening starts by itself, when the field turns out to be another one, on Cancel, on any key press and after 3 minutes. Otherwise it SHALL show the keys. While the keyboard stays visible and waits, it SHALL show "Swipe back here when NepType is listening." and Cancel; on an iPhone with a home button, "Come back here when NepType is listening." and Cancel.
+When the microphone key is tapped with Full Access on and no session answering, the keyboard SHALL show "Opening NepType to turn on the microphone…" and open the app, and SHALL note the time of the tap and the document in its own settings storage, with no text. The app's voice screen SHALL show, once the session is on, "Microphone is on" and "Go back to your keyboard and speak". When the keyboard opened it, that screen SHALL offer nothing else but "Turn off microphone", which ends the session, and Close; the choice of the time without use, or the note about a missing passcode in its place, SHALL be shown when the voice screen is opened from "Start voice typing" and when no session is on. The app SHALL NOT try to return to the other app by itself. When the keyboard is shown again within 3 minutes of the tap, in the same field, one where the microphone key is shown, and a session is on, it SHALL begin listening without another tap. The field SHALL count as the same when the host reports the document identifier it had at the tap, or, when iOS kept the keyboard running, when its input traits and the text before and after the cursor are those of the tap; that text SHALL be kept in the keyboard's memory only. If the host reports no document identifier yet, or the field does not count as the same, the keyboard SHALL go on showing the waiting state and look again for up to 1.5 seconds before it shows the keys and deletes its note. Listening SHALL NOT start, by itself or after a tap, while the host reports no document identifier; a tap SHALL wait for it for up to 1.5 seconds, and then the keys SHALL return. The keyboard that opened the app SHALL NOT begin listening before it has been hidden or the host app has left the front, however early the session is on. It SHALL do so at most once for a tap: the note SHALL be deleted when listening starts by itself, when the field turns out to be another one, on Cancel, on any key press and after 3 minutes. Otherwise it SHALL show the keys. While the keyboard stays visible and waits, it SHALL show "Swipe back here when the microphone is on." and Cancel; on an iPhone with a home button, "Come back here when the microphone is on." and Cancel.
 
 #### Scenario: First dictation
 
@@ -371,7 +371,7 @@ When the microphone key is tapped with Full Access on and no session answering, 
 #### Scenario: iPhone with a home button
 
 - **WHEN** the microphone key opened NepType on an iPhone with a home button and the session is on
-- **THEN** the voice screen says "Tap the link at the top left to go back to your app" with a picture of the link, and mentions no swipe
+- **THEN** the voice screen says "Go back to your keyboard and speak" and mentions no swipe
 
 #### Scenario: Keyboard restarted during the trip
 

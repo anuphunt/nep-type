@@ -1,28 +1,29 @@
 import Combine
 import UIKit
 
-/// Where the microphone key lands: the steps that are still missing, then "NepType is listening".
+/// Where the microphone key lands: the steps that are still missing, then "Microphone is on".
 final class VoiceScreen: UIViewController {
     enum Text {
         static let title = "Voice typing"
         static let about = "Speak Nepali and NepType writes it in any app. The microphone stays on while you use it, until you turn it off."
         static let promise = "Your voice is turned into text on this device. No sound is saved or sent."
         static let allow = "Allow the microphone in Settings"
-        static let listening = "NepType is listening"
-        static let swipe = "Swipe right along the bottom edge to go back to your app"
-        static let link = "Tap the link at the top left to go back to your app"
+        static let listening = "Microphone is on"
+        static let speak = "Go back to your keyboard and speak"
         static let use = "Open any app and tap the microphone on the NepType keyboard."
         static let length = "Turn off the microphone when not used for"
         static let noPasscode = "This device has no passcode, so the microphone turns off after \(VoiceSessionModel.unlockedMinutes) minutes without use."
         static let access = "Tap Keyboards, turn on Allow Full Access, then tap Allow."
         static let accessWhy = "The NepType keyboard needs it to reach the microphone. Your voice and words stay on this device."
     }
-    private let session: VoiceSessionModel, homeButton: Bool, openSettings: (VoicePracticePage.Trip) -> Void
+    private let session: VoiceSessionModel, openSettings: (VoicePracticePage.Trip) -> Void
     private var content = UIStackView(), footer = UIStackView(), changes: AnyCancellable?
     private var drawn: String?
+    /// Makes the page as tall as the screen, so that its words can stand in the middle.
+    private var fullHeight: NSLayoutConstraint?
 
-    init(session: VoiceSessionModel, homeButton: Bool? = nil, openSettings: @escaping (VoicePracticePage.Trip) -> Void) {
-        self.session = session; self.homeButton = homeButton ?? UIDevice.current.hasHomeButton; self.openSettings = openSettings
+    init(session: VoiceSessionModel, openSettings: @escaping (VoicePracticePage.Trip) -> Void) {
+        self.session = session; self.openSettings = openSettings
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
     }
@@ -32,6 +33,9 @@ final class VoiceScreen: UIViewController {
         super.viewDidLoad()
         view.accessibilityIdentifier = "voice-screen"
         (content, footer) = VoicePageLayout.make(in: view)
+        if let scroll = content.superview as? UIScrollView {
+            fullHeight = content.heightAnchor.constraint(greaterThanOrEqualTo: scroll.frameLayoutGuide.heightAnchor, constant: -16)
+        }
         let close = UIButton(type: .system)
         close.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)), for: .normal)
         close.tintColor = Graphite.muted
@@ -54,6 +58,7 @@ final class VoiceScreen: UIViewController {
         guard now != drawn else { return }
         let first = drawn == nil
         drawn = now
+        fullHeight?.isActive = false
         for stack in [content, footer] { stack.arrangedSubviews.forEach { $0.removeFromSuperview() } }
         // Beta stands beside the name on every step.
         let name = SetupStyle.stack([SetupStyle.label(Text.title, .subheadline, Graphite.muted, weight: .semibold), VoiceStyle.beta()], spacing: 8, axis: .horizontal)
@@ -90,17 +95,27 @@ final class VoiceScreen: UIViewController {
             add(spinner, 18)
             title(VoiceTexts()["getting_ready"])
         case .on:
+            let above = UIView(), below = UIView()
+            if session.fromKeyboard { add(above, 0) }
             head("mic.fill", Text.listening)
             if session.fromKeyboard {
-                let line = SetupStyle.label(homeButton ? Text.link : Text.swipe, .title3, Graphite.ink, weight: .semibold)
+                // Going back is the only step here; the time without use is chosen under Start voice typing.
+                let line = SetupStyle.label(Text.speak, .title3, Graphite.ink, weight: .semibold)
                 line.textAlignment = .center
-                line.accessibilityIdentifier = "voice-return"
-                add(line, 18)
-                add(homeButton ? BackLinkPicture() : SwipeBackPicture(), 22)
-            } else { text(Text.use) }
-            addLength()
-            text(Text.promise)
-            main("End", "voice-end") { [session] in session.end(.person) }
+                line.accessibilityIdentifier = "voice-speak"
+                add(line, 0)
+                add(below, 0)
+                below.heightAnchor.constraint(equalTo: above.heightAnchor).isActive = true
+                fullHeight?.isActive = true
+                let off = SetupStyle.link("Turn off microphone", id: "voice-end")
+                off.addAction(UIAction { [session] _ in session.end(.person) }, for: .touchUpInside)
+                footer.addArrangedSubview(off)
+            } else {
+                text(Text.use)
+                addLength()
+                text(Text.promise)
+                main("End", "voice-end") { [session] in session.end(.person) }
+            }
         }
         if !first { UIAccessibility.post(notification: .screenChanged, argument: content.arrangedSubviews.first { $0.accessibilityTraits.contains(.header) }) }
     }
@@ -170,62 +185,5 @@ final class VoiceScreen: UIViewController {
             if let index = choices?.selectedSegmentIndex, VoiceSessionModel.lengths.indices.contains(index) { session.minutes = VoiceSessionModel.lengths[index] }
         }, for: .valueChanged)
         add(VoiceStyle.panel(SetupStyle.stack([label, choices], spacing: 10), padding: 14), 14)
-    }
-}
-
-/// The top of the phone with the link that iOS adds back to the app it came from.
-private final class BackLinkPicture: UIView {
-    init() {
-        super.init(frame: .zero)
-        accessibilityElementsHidden = true
-        backgroundColor = Graphite.surface
-        layer.cornerRadius = 22
-        layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        let link = SetupStyle.label("◀ App", .footnote, Graphite.ink, weight: .semibold)
-        let hand = UIImageView(image: UIImage(systemName: "hand.point.up.left.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28)))
-        hand.tintColor = SetupStyle.ring
-        for view in [link, hand] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 84),
-            link.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18), link.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            hand.leadingAnchor.constraint(equalTo: link.centerXAnchor), hand.topAnchor.constraint(equalTo: link.bottomAnchor, constant: 2)
-        ])
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-}
-
-/// The bottom of the phone with a finger that slides along it to the right.
-private final class SwipeBackPicture: UIView {
-    private let bar = UIView(), hand = UIImageView(image: UIImage(systemName: "hand.point.up.left.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28)))
-    private var width: CGFloat = 0
-    init() {
-        super.init(frame: .zero)
-        accessibilityElementsHidden = true
-        backgroundColor = Graphite.surface
-        layer.cornerRadius = 22
-        layer.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
-        bar.backgroundColor = Graphite.ink
-        bar.layer.cornerRadius = 2.5
-        hand.tintColor = SetupStyle.ring
-        for view in [bar, hand] { addSubview(view) }
-        heightAnchor.constraint(equalToConstant: 84).isActive = true
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        guard bounds.width != width else { return }
-        width = bounds.width
-        bar.frame = CGRect(x: bounds.midX - 65, y: bounds.maxY - 14, width: 130, height: 5)
-        start()
-    }
-    override func didMoveToWindow() { super.didMoveToWindow(); start() }
-    private func start() {
-        guard window != nil, width > 0 else { return }
-        hand.layer.removeAllAnimations()
-        let from = CGPoint(x: bounds.midX - 60, y: bounds.maxY - 26), to = CGPoint(x: bounds.midX + 80, y: bounds.maxY - 26)
-        hand.sizeToFit()
-        hand.center = UIAccessibility.isReduceMotionEnabled ? CGPoint(x: bounds.midX, y: from.y) : from
-        guard !UIAccessibility.isReduceMotionEnabled else { return }
-        UIView.animate(withDuration: 1.4, delay: 0.3, options: [.repeat, .curveEaseInOut]) { self.hand.center = to }
     }
 }

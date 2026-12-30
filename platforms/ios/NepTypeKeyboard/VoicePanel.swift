@@ -12,7 +12,7 @@ final class VoicePanel: UIView {
     var onOpenSettings: () -> Void = {}
     var row = Row() { didSet { if row != oldValue { setNeedsLayout() } } }
 
-    private let text = UILabel()
+    private let headline = UILabel(), text = UILabel()
     private let bars = VoiceLevelView()
     private let page = UIStackView()
     private lazy var cancel = key("xmark", "Cancel", #selector(cancelled))
@@ -27,6 +27,12 @@ final class VoicePanel: UIView {
         accessibilityIdentifier = "voice-panel"
         // Not fully clear: iOS sends a keyboard no touches where nothing is drawn.
         backgroundColor = UIColor(white: 0, alpha: 0.01)
+        headline.numberOfLines = 0
+        headline.textAlignment = .center
+        headline.textColor = KeyboardColors.text
+        headline.font = .systemFont(ofSize: 17, weight: .semibold)
+        headline.accessibilityTraits.insert(.header)
+        headline.accessibilityIdentifier = "voice-headline"
         text.numberOfLines = 0
         text.textAlignment = .center
         text.textColor = KeyboardColors.text
@@ -70,7 +76,7 @@ final class VoicePanel: UIView {
             page.addArrangedSubview(text)
         case .needsAccess(let steps):
             let notNow = button("Not now", filled: false) { $0.onDismiss() }
-            if steps { write(VoiceKeyboard.Text.accessSteps, [notNow]) } else { write(VoiceKeyboard.Text.needsAccess, [notNow, button("Open Settings", filled: true) { $0.onOpenSettings() }]) }
+            if steps { write(VoiceKeyboard.Text.accessSteps, [notNow]) } else { write(VoiceKeyboard.Text.needsAccess, title: VoiceKeyboard.Text.accessTitle, [notNow, button("Open Settings", filled: true) { $0.onOpenSettings() }]) }
         case .opening: write(VoiceKeyboard.Text.opening, [cancelButton])
         case .swipeBack: write(homeButton ? VoiceKeyboard.Text.comeBack : VoiceKeyboard.Text.swipeBack, [cancelButton])
         case .openFailed: write(VoiceKeyboard.Text.openFailed, [cancelButton])
@@ -78,9 +84,14 @@ final class VoicePanel: UIView {
         }
         for view in [cancel, microphone, done] { view.isHidden = !listening }
         setNeedsLayout()
-        UIAccessibility.post(notification: .screenChanged, argument: listening ? "Listening" : text)
+        UIAccessibility.post(notification: .screenChanged, argument: listening ? "Listening" : headline.superview != nil ? headline : text)
     }
-    private func write(_ words: String, _ buttons: [UIButton]) {
+    private func write(_ words: String, title: String? = nil, _ buttons: [UIButton]) {
+        if let title {
+            headline.text = title
+            page.addArrangedSubview(headline)
+            page.setCustomSpacing(4, after: headline)
+        }
         text.numberOfLines = 0
         text.lineBreakMode = .byWordWrapping
         text.text = words
@@ -100,7 +111,7 @@ final class VoicePanel: UIView {
         if let frame = row.globe { globe.frame = frame }
         let bottom = (row.cancel == .zero ? bounds.height : row.cancel.minY) - 8
         let width = min(480, bounds.width - 32)
-        text.preferredMaxLayoutWidth = width
+        for label in [headline, text] { label.preferredMaxLayoutWidth = width }
         let size = page.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
         let height = min(size.height, bottom - 8)
         page.frame = CGRect(x: (bounds.width - width) / 2, y: 8 + (bottom - 8 - height) / 2, width: width, height: height)
