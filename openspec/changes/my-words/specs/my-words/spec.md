@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A list the person fills in
-NepType SHALL keep a list called My words. An entry SHALL have a spelling, which is 1 to 64 ASCII letters, and a saved word, which is what NepType writes for it. The saved word SHALL be 1 to 64 characters in Nepali letters, English letters or both, and MAY have spaces inside it. Spaces at its ends SHALL be removed. A saved word with a line break or another control character SHALL be refused. The list SHALL hold at most 500 entries and one entry for a spelling, whatever its capitals. An entry SHALL be added, changed or removed only when the person asks for it.
+NepType SHALL keep a list called My words. An entry SHALL have a spelling, which is 1 to 64 ASCII letters, and a saved word, which is what NepType writes for it. The saved word SHALL be 1 to 64 characters in Nepali letters, English letters or both, and MAY have spaces inside it. Spaces at its ends SHALL be removed. A saved word with a line break or another control character SHALL be refused, and so SHALL a spelling or saved word that is too long. The list SHALL hold at most 500 entries and one entry for a spelling, whatever its capitals. An entry SHALL be added, changed or removed only when the person asks for it.
 
 #### Scenario: A Nepali word
 - **WHEN** the person saves `neptype` → नेप्टाइप
@@ -13,15 +13,15 @@ NepType SHALL keep a list called My words. An entry SHALL have a spelling, which
 
 #### Scenario: A spelling that is not letters
 - **WHEN** the person tries to save the spelling `ram1`, `ram bdr` or `राम`
-- **THEN** nothing is saved and the form says to use English letters only
+- **THEN** nothing is saved and the form says "English letters only"
 
 #### Scenario: The same spelling again
 - **WHEN** `sujal` → सुजल is saved and the person saves `Sujal` → सुजाल
-- **THEN** the person is shown the saved word and asked whether to replace it, and nothing changes until they agree
+- **THEN** the form asks "Replace सुजल?", and nothing changes until they agree
 
 #### Scenario: A full list
 - **WHEN** the list has 500 entries and the person adds another
-- **THEN** nothing is saved or removed, and the form says that the list is full
+- **THEN** nothing is saved or removed, and the form says "List full"
 
 #### Scenario: Learning adds nothing
 - **WHEN** the person picks the same suggestion ten times
@@ -177,7 +177,7 @@ The iPhone and Android typing pads SHALL use the same list as the keyboard on th
 - **THEN** the pad still shows नेप्टाइप or इसेवा for the word that was there
 
 ### Requirement: The list in the app
-On iPhone and Android the app's settings SHALL have a My words page. It SHALL show the entries in alphabetical order of their spellings, each with its saved word, and let the person add, edit and delete an entry. The form SHALL have the fields "What you type" and "What you want". It SHALL show the engine's suggestions for the spelling as choices that fill the second field. "What you type" SHALL take plain letters also when NepType is the keyboard in use. Deleting SHALL ask first. An empty list SHALL say what the page is for, with one example. The page SHALL say that the words stay on the phone. Every control SHALL have a label for screen readers and a touch area of at least 44 points on iPhone and 44 dp on Android, and the page SHALL work in landscape and at the largest text size.
+On iPhone and Android the app's settings SHALL have a My words page, at the place and with the words that "Where My words is, and what it says" gives. It SHALL show the entries in alphabetical order of their spellings, each with its saved word, and let the person add, edit and delete an entry. The form SHALL have one field for the spelling and one for the saved word, and SHALL show the engine's suggestions for the spelling as choices that fill the second field. The spelling field SHALL take plain letters also when NepType is the keyboard in use. Save SHALL be off while a field is empty. Deleting SHALL ask first. Every control SHALL have a label for screen readers and a touch area of at least 44 points on iPhone and 44 dp on Android, and the page SHALL work in landscape and at the largest text size.
 
 #### Scenario: Adding in the app
 - **WHEN** the person adds `neptype` → नेप्टाइप in the app and then types `neptype` with the NepType keyboard in another app
@@ -196,19 +196,58 @@ On iPhone and Android the app's settings SHALL have a My words page. It SHALL sh
 - **THEN** the next word typed with that spelling has the suggestions it had without the entry
 
 #### Scenario: Plain letters in the form
-- **WHEN** the person types `neptype` in "What you type" with the NepType keyboard in All Nepali
+- **WHEN** the person types `neptype` in "Roman" with the NepType keyboard in All Nepali
 - **THEN** the field has `neptype`
 
+### Requirement: Where My words is, and what it says
+On iPhone and Android, My words SHALL be at the place below. A change that brings My words to another platform SHALL put it at that platform's place below, with the same words.
+
+| Platform | Phase | Place |
+| --- | --- | --- |
+| iPhone | 1, this change | App → gear → "My words" row, just above "Rate" and "Report" |
+| Android | 1, this change | App → gear → "My words" row, just above "Rate" and "Report" |
+| Mac | 2 | "My words…" in the NepType menu bar icon's menu, under "Typing settings…"; in the app menu, under "Typing Settings…"; and in the keyboard's input menu, under "Report a wrong word…" |
+| Windows | 2 | "My words…" in the tray icon's menu and in the pad's "More" menu, under "Report a wrong word…" |
+| Linux | 3 | "My words…" in the keyboard's IBus menu, under "Space before ।"; and a "My words" button in the pad's toolbar, before the help button |
+| Website | 3 | "My words" button in the pad's toolbar, before "Try an example" |
+
+The screens SHALL have these words and no tagline, description, example, hint or other helper text:
+
+| Screen | Words |
+| --- | --- |
+| List | Title "My words". Button "Add". Each row has the spelling and the saved word. Tapping or clicking a row opens Edit. An empty list has only the title and "Add". |
+| Add | Title "Add". Fields "Roman" and "Word". Buttons "Save" and "Cancel". |
+| Edit | Title "Edit". The same fields and buttons, and "Delete". |
+| Delete question | "Delete neptype?", with the entry's spelling. Buttons "Delete" and "Cancel". |
+| Replace question | "Replace नेप्टाइप?", with the present saved word. Buttons "Replace" and "Cancel". |
+| Phone keyboard, full list | Row "Add word", or "Edit word" for a word that comes from My words. |
+| Phone keyboard, panel | Title "Add neptype", with the letters typed. The suggestions, "Other…", "Save", and a close button that screen readers call "Close". |
+| iPhone panel without Full Access | Title "Add neptype". The line "NepType → ⚙ → My words". Button "Open NepType". |
+
+A problem SHALL be told in one of these messages: "English letters only", "Too long", "List full", "Not saved" or "Update NepType". Labels that only a screen reader speaks MAY say more. On Mac, Windows, Linux and the website, how the list is stored and whether a word can be added while typing SHALL be settled in the change for that platform.
+
+#### Scenario: Finding My words on a phone
+- **WHEN** the person opens the app on iPhone or Android and taps the gear
+- **THEN** a "My words" row with no second line is just above "Rate" and "Report"
+
+#### Scenario: An empty list
+- **WHEN** the person opens My words with no entries
+- **THEN** the page has the title "My words", the button "Add" and no other text
+
+#### Scenario: Editing and deleting
+- **WHEN** the person taps the row `neptype` and then "Delete"
+- **THEN** the page asks "Delete neptype?" with "Delete" and "Cancel"
+
 ### Requirement: Adding a word from the keyboard
-In Nepali + EN and All Nepali, the full list of suggestions for a word of 1 to 64 letters being typed SHALL have an "Add to My words" row. It SHALL open a panel over the keys that shows the spelling and the engine's suggestions, with the letters as typed among them. Tapping one and then Save SHALL save it. "Another spelling" SHALL open the app's form with the spelling filled in. Closing the panel SHALL save nothing. After Save, the word being typed SHALL show the saved word first, and nothing SHALL be written into the text until the person accepts it. The row SHALL NOT be shown in a field where letters are typed as they are, nor on Android in a field that sets `IME_FLAG_NO_PERSONALIZED_LEARNING`. When the word already comes from My words, the row SHALL be "Edit in My words" and SHALL open that entry in the app.
+In Nepali + EN and All Nepali, the full list of suggestions for a word of 1 to 64 letters being typed SHALL have an "Add word" row. It SHALL open a panel over the keys that shows the spelling and the engine's suggestions, with the letters as typed among them. Tapping one and then Save SHALL save it. "Other…" SHALL open the app's form with the spelling filled in. Closing the panel SHALL save nothing. After Save, the word being typed SHALL show the saved word first, and nothing SHALL be written into the text until the person accepts it. The row SHALL NOT be shown in a field where letters are typed as they are, nor on Android in a field that sets `IME_FLAG_NO_PERSONALIZED_LEARNING`. When the word already comes from My words, the row SHALL be "Edit word" and SHALL open that entry in the app.
 
 #### Scenario: Saving an offered word
-- **WHEN** the person types `neptype` in Nepali + EN, opens the full list, taps "Add to My words", नेप्टाइप and Save
+- **WHEN** the person types `neptype` in Nepali + EN, opens the full list, taps "Add word", नेप्टाइप and Save
 - **THEN** नेप्टाइप is saved for `neptype`, it is the first suggestion for the word being typed, and the text field has nothing more than before
 
 #### Scenario: A word that is not offered
-- **WHEN** the person taps "Another spelling" for `neptype` on Android, or on an iPhone with Full Access
-- **THEN** the app opens the My words form with `neptype` in "What you type"
+- **WHEN** the person taps "Other…" for `neptype` on Android, or on an iPhone with Full Access
+- **THEN** the app opens the My words form with `neptype` in "Roman"
 
 #### Scenario: Closing the panel
 - **WHEN** the person closes the panel without tapping Save
@@ -216,29 +255,29 @@ In Nepali + EN and All Nepali, the full list of suggestions for a word of 1 to 6
 
 #### Scenario: Private browsing
 - **WHEN** the person types in an Android field that asks keyboards not to learn
-- **THEN** the full list has no "Add to My words" row, and saved words are still offered
+- **THEN** the full list has no "Add word" row, and saved words are still offered
 
 #### Scenario: A word that is saved
 - **WHEN** `neptype` → नेप्टाइप is saved and the person opens the full list for `neptypema`
-- **THEN** the row is "Edit in My words" and opens the entry `neptype`
+- **THEN** the row is "Edit word" and opens the entry `neptype`
 
 ### Requirement: Full Access on iPhone
-The iPhone keyboard SHALL use the list without Full Access. iOS lets a keyboard save to the storage it shares with its app only with Full Access. Without it, the "Add to My words" panel SHALL offer no Save. It SHALL say how to add the word in the app and offer to open the app. It SHALL NOT offer "Another spelling" then, and "Edit in My words" SHALL open the list and not the entry. When iOS does not open the app, the written steps SHALL stay on the panel. When a save fails, the panel SHALL say so and SHALL NOT say that the word was saved.
+The iPhone keyboard SHALL use the list without Full Access. iOS lets a keyboard save to the storage it shares with its app only with Full Access. Without it, the "Add word" panel SHALL offer no Save. It SHALL say where My words is in the app and offer to open the app. It SHALL NOT offer "Other…" then, and "Edit word" SHALL open the list and not the entry. When iOS does not open the app, that line SHALL stay on the panel. When a save fails, the panel SHALL say "Not saved".
 
 #### Scenario: Using the list without Full Access
 - **WHEN** Full Access is off and `neptype` → नेप्टाइप was added in the app
 - **THEN** the keyboard offers नेप्टाइप first for `neptype`
 
 #### Scenario: Adding without Full Access
-- **WHEN** Full Access is off and the person taps "Add to My words"
-- **THEN** the panel shows the steps "NepType app → Settings and help → My words" and a button that opens the app
+- **WHEN** Full Access is off and the person taps "Add word"
+- **THEN** the panel shows "NepType → ⚙ → My words" and "Open NepType"
 
 #### Scenario: A save that fails
 - **WHEN** the list cannot be written
-- **THEN** the panel says that the word was not saved, and the list is as it was
+- **THEN** the panel says "Not saved", and the list is as it was
 
 ### Requirement: Kept on the phone across updates
-The list SHALL be stored on the phone as UTF-8 JSON text with a version number, currently 1. It SHALL survive app updates and restarts. The keyboard SHALL use a change made in the app the next time it appears, without being switched off and on. Before each change, the stored text SHALL be read again, so that a word added on the keyboard and one added in the app are both kept. The engine SHALL read missing, empty or unreadable text as an empty list and SHALL drop single entries that break the limits. It SHALL refuse a list whose version is higher than it knows. The stored text SHALL then be left as it is, no saved word SHALL be used, and the My words page SHALL say to update NepType. When the stored text exists but cannot be read from the phone, nothing SHALL be written over it.
+The list SHALL be stored on the phone as UTF-8 JSON text with a version number, currently 1. It SHALL survive app updates and restarts. The keyboard SHALL use a change made in the app the next time it appears, without being switched off and on. Before each change, the stored text SHALL be read again, so that a word added on the keyboard and one added in the app are both kept. The engine SHALL read missing, empty or unreadable text as an empty list and SHALL drop single entries that break the limits. It SHALL refuse a list whose version is higher than it knows. The stored text SHALL then be left as it is, no saved word SHALL be used, and the My words page SHALL say "Update NepType". When the stored text exists but cannot be read from the phone, nothing SHALL be written over it.
 
 #### Scenario: An app update
 - **WHEN** the person updates NepType
@@ -250,14 +289,14 @@ The list SHALL be stored on the phone as UTF-8 JSON text with a version number, 
 
 #### Scenario: A list from a newer version
 - **WHEN** the stored list has version 2
-- **THEN** the text is not overwritten, suggestions are as without a list, and the page says to update NepType
+- **THEN** the text is not overwritten, suggestions are as without a list, and the page says "Update NepType"
 
 #### Scenario: Storage that cannot be read
 - **WHEN** the phone refuses to read the stored list, and the person tries to add a word
-- **THEN** the page or panel says that the word was not saved, and the stored list is not overwritten
+- **THEN** the page or panel says "Not saved", and the stored list is not overwritten
 
 ### Requirement: The list never leaves the phone
-NepType SHALL send no entry, spelling, saved word or number of entries anywhere. The list SHALL NOT be in analytics, word reports, logs, phone backups, a copy made when the person moves to a new Android phone, or the link that opens the app. For a word that comes from My words, the keyboard and the typing pad SHALL NOT offer to report a wrong word. That covers a word being typed, one taken up again, one with an ending, and one part of a saved word that has spaces. A sentence that the person chooses to add to a report about another word is text they wrote and see on the form, so it MAY have a saved word in it. The spelling that "Another spelling" hands to the app SHALL stay in NepType's own storage or inside NepType, and SHALL be removed when the form opens or after 10 minutes.
+NepType SHALL send no entry, spelling, saved word or number of entries anywhere. The list SHALL NOT be in analytics, word reports, logs, phone backups, a copy made when the person moves to a new Android phone, or the link that opens the app. For a word that comes from My words, the keyboard and the typing pad SHALL NOT offer to report a wrong word. That covers a word being typed, one taken up again, one with an ending, and one part of a saved word that has spaces. A sentence that the person chooses to add to a report about another word is text they wrote and see on the form, so it MAY have a saved word in it. The spelling that "Other…" hands to the app SHALL stay in NepType's own storage or inside NepType, and SHALL be removed when the form opens or after 10 minutes.
 
 #### Scenario: No report for a saved word
 - **WHEN** `neptype` → नेप्टाइप is saved and the person opens the full list for `neptype`, for `neptypema`, or with the cursor in a नेप्टाइप written before
@@ -280,7 +319,7 @@ NepType SHALL send no entry, spelling, saved word or number of entries anywhere.
 - **THEN** no event is sent for it, and no event says that a word came from My words
 
 #### Scenario: Opening the app from the keyboard
-- **WHEN** the iPhone keyboard opens the app for "Another spelling"
+- **WHEN** the iPhone keyboard opens the app for "Other…"
 - **THEN** the link has no spelling and no word in it
 
 ### Requirement: Typing stays fast

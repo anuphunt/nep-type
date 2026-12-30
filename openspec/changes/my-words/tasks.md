@@ -1,7 +1,7 @@
 ## 1. Engine: the list
 
 - [ ] 1.1 Add `engine/src/my_words.rs` with the stored format and limits; test empty and damaged text, single bad entries dropped, a refused version 2, spellings `ram1`, `ram bdr` and `राम` refused, spaces trimmed, a line break refused, 64 and 65 characters, and capitals folded to one key
-- [ ] 1.2 Add set, remove and edit with the errors `spelling`, `word`, `exists` and `full`; test replacing only with `replace`, an edit that changes the spelling, an edit to a taken spelling leaving both entries, and entry 501 refused with nothing removed
+- [ ] 1.2 Add set, remove and edit with the errors `spelling`, `word`, `long`, `exists` and `full`; test replacing only with `replace`, an edit that changes the spelling, an edit to a taken spelling leaving both entries, and entry 501 refused with nothing removed
 - [ ] 1.3 Add `find` and `place`; test any capitals, a saved word equal to its spelling keeping the typed letters, the endings मा, को and हरूलाई, `iphoneko`, `Samko` with `sam` → `sam`, the longest key, an entry for the whole word before an ending, `janma` with `jan` saved, and `rama` with `ra` saved
 - [ ] 1.4 Add the `myWords` query with `remove`, `set` and `find`; test null for a newer version, and `find` by Roman letters, by Roman letters with marks, and by a written word with and without an ending and by one part of `राम बहादुर`
 
@@ -24,17 +24,17 @@
 
 - [ ] 4.1 (manual) On a real iPhone with Full Access off, check that the keyboard reads a file the app wrote to the App Group container. If it cannot, stop and ask the maintainer
 - [ ] 4.2 Keyboard: load the list each time it appears, pass it to typing and English suggestions, and add it to the English lookup key; simulator host checks for `neptype`, `neptypema`, `iphone`, a password field, English mode, Traditional and a list changed between two appearances
-- [ ] 4.3 Keyboard: "Add to My words" row and panel, with the pages for no Full Access and for a failed save; host checks that Save updates the word being typed and writes nothing to the text field, that Close changes nothing, and that a refused link keeps the written steps
-- [ ] 4.4 Keyboard: "Edit in My words" in place of the report row; host checks for a word being typed, one with an ending and one written before, and that a report for another word is the same as with no list
+- [ ] 4.3 Keyboard: "Add word" row and panel, with the pages for no Full Access and for a failed save; host checks that Save updates the word being typed and writes nothing to the text field, that Close changes nothing, and that a refused link keeps the line "NepType → ⚙ → My words"
+- [ ] 4.4 Keyboard: "Edit word" in place of the report row; host checks for a word being typed, one with an ending and one written before, and that a report for another word is the same as with no list
 - [ ] 4.5 App: `neptype://my-words` and the waiting spelling; test that the link has no word, that the spelling is used once, that one older than 10 minutes is deleted, and that `neptype://voice` still works
-- [ ] 4.6 App: My words page and form from "Settings and help", with the pad using the list and hiding "Wrong word?" for a saved word; container host checks for add, edit, replace question, delete question, full list, newer version, unreadable file, plain letters in "What you type", labels, the largest text size and landscape
+- [ ] 4.6 App: "My words" row above "Rate" and "Report" on the gear page, and its page and form, with the pad using the list and hiding "Wrong word?" for a saved word; container host checks for exactly the words in the spec and no others, an empty list, add, edit, replace question, delete question, full list, newer version, unreadable file, plain letters in "Roman", labels, the largest text size and landscape
 - [ ] 4.7 Run the key time check with 500 entries
 
 ## 5. Android
 
 - [ ] 5.1 Add the `MyWords.kt` store and the `dataExtractionRules` file and pass the list from `InputSession`, the composer, `LearnedChoices` and English suggestions, with `choicesFor` in place of `orderedCandidates`; unit-test the store as in 3.1 with a stub engine, without the backup mark
-- [ ] 5.2 Keyboard: use the list and follow changes to it; add the row and panel and "Edit in My words"; unit-test when each row shows, with `IME_FLAG_NO_PERSONALIZED_LEARNING`, a literal field, English mode, Traditional, a word with an ending and a word written before
-- [ ] 5.3 App: `MyWordsActivity`, not exported, opened from Settings and from the keyboard; the pad uses the list and hides "Wrong word?" for a saved word; extend `ManifestTest` to check that the activity is not exported and that backup is off and the list is left out of device transfer
+- [ ] 5.2 Keyboard: use the list and follow changes to it; add the row and panel and "Edit word"; unit-test when each row shows, with `IME_FLAG_NO_PERSONALIZED_LEARNING`, a literal field, English mode, Traditional, a word with an ending and a word written before
+- [ ] 5.3 App: `MyWordsActivity`, not exported, opened from the "My words" row above "Rate" and "Report" on the gear page and from the keyboard, with exactly the words in the spec; the pad uses the list and hides "Wrong word?" for a saved word; extend `ManifestTest` to check that the activity is not exported and that backup is off and the list is left out of device transfer
 
 ## 6. Privacy
 

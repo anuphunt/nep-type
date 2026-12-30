@@ -13,7 +13,7 @@ People can only teach NepType a word it already offers, by picking it twice. Whe
 - The list stays on the device, survives app updates, and is left out of word reports, analytics and phone backups.
 - The shared engine does the matching, the limits and the stored format. The apps hold the screens and the storage.
 
-**Platforms:** this change covers the engine, iPhone and Android (each keyboard and its app's typing pad). Mac and Windows follow in their own change, using the same engine code. Linux and the website come later.
+**Platforms:** this change covers the engine, iPhone and Android (each keyboard and its app's typing pad). Mac and Windows follow in their own change, using the same engine code. Linux and the website come third. The spec already fixes where My words sits and what it says on all six, in as few words as possible.
 
 ### Not in this change
 

@@ -51,7 +51,7 @@ The `learned` query takes `myWords`. `pick_in` counts nothing when `place` puts 
 ### 9. One query for the list
 `{"op":"myWords","table":…}` with optional `remove`, `set` (`roman`, `value`, `replace`) and `find` (`roman`, `written`). It returns `{"table","words","error","found"}`, or null for a newer version.
 - `remove` and `set` in one request are one change, so an edit that changes the spelling either happens whole or not at all.
-- `error` is `spelling`, `word`, `exists` (with the present value) or `full`. With an error the table is unchanged.
+- `error` is `spelling`, `word`, `long`, `exists` (with the present value) or `full`. The screens show "English letters only" for `spelling`, "Too long" for `long`, "List full" for `full`, the replace question for `exists`, and "Not saved" for the rest. With an error the table is unchanged.
 - `find` answers whether a word comes from My words. It takes the Roman letters when known, and the written word, which may have an ending or be one part of a saved word with spaces. The report row uses it when the list opens, not on each key.
 
 ### 10. Storage
@@ -61,20 +61,23 @@ The `learned` query takes `myWords`. `pick_in` counts nothing when `place` puts 
 - The iPhone keyboard reads the file each time it appears.
 
 ### 11. Adding from the keyboard
-"Add to My words" sits above "Wrong word? Tell us" in the full list. The panel follows `ReportPanel`: choices, Save and Close. A keyboard cannot type into its own panel, so a spelling that is not offered is written in the app.
+"Add word" sits above "Wrong word? Tell us" in the full list. The panel follows `ReportPanel`: choices, Save and Close. A keyboard cannot type into its own panel, so a spelling that is not offered is written in the app.
 - **Android:** an explicit intent to the non-exported `MyWordsActivity` carries the spelling.
 - **iPhone:** `neptype://my-words` opens the app and carries nothing. Any app can register or open a link like this. The spelling waits in a second file beside the list, also left out of backups, is used once, and is ignored and deleted after 10 minutes.
 
-"What you type" uses the marks the pads already have for plain letters: the `app.neptype.roman-input` content type and `ROMAN_INPUT_OPTION`.
+The "Roman" field uses the marks the pads already have for plain letters: the `app.neptype.roman-input` content type and `ROMAN_INPUT_OPTION`.
 
 ### 12. Reports and analytics
-For a word that comes from My words, "Edit in My words" takes the place of the report row, and the pad's "Wrong word?" is not offered. Only a saved spelling's own suggestions contain a saved word, so every other report is unchanged. *Alternative:* filter the saved word out of the report. The report would then say something the person did not see.
+For a word that comes from My words, "Edit word" takes the place of the report row, and the pad's "Wrong word?" is not offered. Only a saved spelling's own suggestions contain a saved word, so every other report is unchanged. *Alternative:* filter the saved word out of the report. The report would then say something the person did not see.
 
 No analytics event is added. The pads' existing "suggestion selected" event has no new value for a saved word.
 
+### 13. Few words
+The spec has the full set of words and the place on each platform, so every phase looks the same and mockups need no more input. The place is always next to the menu entry or row people already use to say that a word is wrong, or beside the typing settings; no platform gets a new top-level button except the pads whose settings are all in the toolbar (Linux, website). A saved word is edited by its row, so the list needs no "Edit" or "Delete" of its own. Where the words stay is said in the privacy policy, not on the page.
+
 ## Risks / Trade-offs
 
-- **A saved spelling hides a common word** (`ma` → something) → The person chose it, the other words are one tap away, and "Edit in My words" is in the list.
+- **A saved spelling hides a common word** (`ma` → something) → The person chose it, the other words are one tap away, and "Edit word" is in the list.
 - **The list is lost with the phone or when the app is deleted** → The cost of keeping it out of backups. Export can come later. The maintainer decides (Open Questions).
 - **500 entries cross to the engine with each key** → About 20 KB of JSON. An engine timing test and the iPhone key time check run with a full list. If either fails, the lists are cached in the engine by their text.
 - **A mixed-case token changes from literal to a word in the pad** → Only where My words matches; tests cover undo, retained choices and deletion.
@@ -93,3 +96,4 @@ For the maintainer. The spec is written with the first choice in each:
 2. **Backups:** keep the list out of iCloud and computer backups, as "never sent anywhere" says? Then a new phone starts with an empty list. Or let the phone's own backup have it?
 3. **English mode:** offer `iPhone` for `iphone` and leave Space alone? Or write it on Space?
 4. **Capitals:** treat `guna` and `guNa` as one saved spelling?
+5. **Field names:** "Roman" and "Word"? They are the shortest pair that says which is which; "What you type" and "What you want" are plainer but longer.
