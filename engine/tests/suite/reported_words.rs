@@ -812,6 +812,27 @@ fn past_with_thyo_follows_the_participle() {
 }
 
 #[test]
+fn shraddha_words_typed_with_letters_left_out() {
+    // Close spellings of the reported shrddanjali (issue 447): s for sh, or one d for द्ध.
+    first(&[
+        ("shrdhanjali", "श्रद्धाञ्जली"),
+        ("shradanjali", "श्रद्धाञ्जली"),
+        ("sradhanjali", "श्रद्धाञ्जली"),
+        ("Sradhanjali", "श्रद्धाञ्जली"),
+        ("sradhanjaliko", "श्रद्धाञ्जलीको"),
+        ("sradha", "श्रद्धा"),
+        ("shrdha", "श्रद्धा"),
+        ("sradhako", "श्रद्धाको"),
+        ("sradhalu", "श्रद्धालु"),
+        ("sradheya", "श्रद्धेय"),
+    ]);
+    // Other words spelled with the same letters stay.
+    first(&[("shradha", "श्राद्ध"), ("shrada", "शरद"), ("shradaa", "शारदा"), ("shraddha", "श्रद्धा")]);
+    assert!(core::candidates("sradhanjali").iter().any(|c| c == "sradhanjali"), "the Roman letters stay a choice");
+    assert_eq!(core::render("hardik shrdhanjali", 0, &Default::default()).text, "हार्दिक श्रद्धाञ्जली");
+}
+
+#[test]
 fn feminine_habitual_past_ends_in_long_i() {
     first(&[
         ("garthi", "गर्थी"),
