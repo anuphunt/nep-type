@@ -188,37 +188,26 @@ int main() {
         assert((GetMenuState(sub, appearanceLightID, MF_BYCOMMAND) & MF_CHECKED) == 0);
         DestroyMenu(menu);
 
-        // Tab types a tab in both editors; F6 is the keyboard way to the appearance control and back.
-        const auto report = [](const char* step) {
-            std::cerr << "Tab probe " << step << ": source";
-            for (const wchar_t unit : editorText(source)) std::cerr << ' ' << static_cast<unsigned>(unit);
-            const HWND focus = GetFocus();
-            std::cerr << "; focus " << (focus == source ? "source" : focus == result ? "result" : focus ? "other" : "none")
-                      << " id " << (focus ? GetDlgCtrlID(focus) : 0) << std::endl;
-        };
-        for (const bool ctrl : {false, true}) {
-            prepare(L"ma");
-            MSG tab{}; tab.hwnd = source; tab.message = WM_KEYDOWN; tab.wParam = VK_TAB; tab.lParam = 1;
-            std::cerr << "Tab probe dialog code " << SendMessageW(source, WM_GETDLGCODE, VK_TAB, reinterpret_cast<LPARAM>(&tab)) << std::endl;
-            key(source, VK_TAB, ctrl);
-            report(ctrl ? "Ctrl+Tab" : "Tab");
-        }
-        prepare(L"ma");
-        SendMessageW(source, WM_CHAR, L'\t', 1);
-        report("WM_CHAR");
-        prepare(L"ma");
-        SendMessageW(source, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(L"\t"));
-        report("EM_REPLACESEL");
+        // Tab types a tab in the Roman input and leaves the read-only output; F6 is the keyboard way to the appearance control and back.
         prepare(L"ma");
         key(source, VK_TAB);
         assert(editorText(source) == L"ma\t" && GetFocus() == source);
         waitFor([] { return candidateView.ready && candidateView.generation == generation; });
+        key(source, 'Z', true); // one undo takes the tab out again
+        assert(editorText(source) == L"ma");
+        key(source, 'Y', true);
+        assert(editorText(source) == L"ma\t");
+        waitFor([] { return candidateView.ready && candidateView.generation == generation; });
         SetFocus(result);
-        const auto outputLength = GetWindowTextLengthW(result);
-        SendMessageW(result, EM_SETSEL, outputLength, outputLength);
         const auto outputBefore = editorText(result);
         key(result, VK_TAB);
-        assert(editorText(result) == outputBefore + L"\t" && GetFocus() == result);
+        assert(editorText(result) == outputBefore && GetFocus() && GetFocus() != result);
+        for (const HWND editor : {source, result}) { // Shift+Tab goes back without typing
+            const auto before = editorText(editor);
+            SetFocus(editor);
+            key(editor, VK_TAB, false, true);
+            assert(editorText(editor) == before && GetFocus() && GetFocus() != editor);
+        }
         for (const HWND editor : {source, result}) {
             const auto textBefore = editorText(editor);
             SetFocus(editor);

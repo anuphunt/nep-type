@@ -369,7 +369,15 @@ LRESULT CALLBACK EditorProc(HWND editor, UINT message, WPARAM wParam, LPARAM lPa
     bool& composing=editor==source ? sourceComposing : resultComposing;
     if(message==WM_IME_STARTCOMPOSITION) composing=true;
     if(message==WM_IME_ENDCOMPOSITION) composing=false;
-    return DefSubclassProc(editor,message,wParam,lParam);
+    const LRESULT result=DefSubclassProc(editor,message,wParam,lParam);
+    if(message==WM_GETDLGCODE && lParam) {
+        const auto* event=reinterpret_cast<const MSG*>(lParam);
+        // Rich Edit claims Tab but then ignores it here. Let IsDialogMessage move focus
+        // with it; consumeInputTab has already taken the Tab that types in the Roman input.
+        if(event->message==WM_KEYDOWN && event->wParam==VK_TAB)
+            return result & ~static_cast<LRESULT>(DLGC_WANTTAB|DLGC_WANTALLKEYS|DLGC_WANTMESSAGE);
+    }
+    return result;
 }
 bool consumeCandidateShortcut(const MSG& message) {
     if(message.message!=WM_KEYDOWN || (message.hwnd!=source && message.hwnd!=result)
@@ -385,7 +393,17 @@ bool consumeCandidateShortcut(const MSG& message) {
     if(!(message.lParam&(1LL<<30))) chooseCandidate(static_cast<size_t>(index));
     return true;
 }
-// Tab types a tab in the editors, so F6 is the keyboard way from them to the
+// Plain Tab types a tab in the Roman input, as one undoable edit. The Nepali
+// output is read-only, so Tab moves on from it; Shift+Tab moves back from either.
+bool consumeInputTab(const MSG& message) {
+    if(message.message!=WM_KEYDOWN || message.wParam!=VK_TAB || message.hwnd!=source
+        || GetFocus()!=source || sourceComposing) return false;
+    for(const int modifier:{VK_CONTROL,VK_MENU,VK_SHIFT,VK_LWIN,VK_RWIN})
+        if(GetKeyState(modifier)&0x8000) return false;
+    SendMessageW(source,EM_REPLACESEL,TRUE,reinterpret_cast<LPARAM>(L"\t"));
+    return true;
+}
+// Tab types a tab in the Roman input, so F6 is the direct keyboard way to the
 // appearance control. F6 there goes back to the Roman input, as Escape does.
 bool consumeAppearanceShortcut(HWND window, const MSG& message) {
     if(message.message!=WM_KEYDOWN || message.wParam!=VK_F6 || !IsChild(window,message.hwnd)
@@ -397,7 +415,8 @@ bool consumeAppearanceShortcut(HWND window, const MSG& message) {
 }
 void dispatchPadMessage(HWND window, MSG& message) {
     if(practice && practice->handles(message)) return;
-    if(!consumeCandidateShortcut(message) && !consumeAppearanceShortcut(window,message) && !IsDialogMessageW(window,&message)) {
+    if(!consumeCandidateShortcut(message) && !consumeAppearanceShortcut(window,message) && !consumeInputTab(message)
+        && !IsDialogMessageW(window,&message)) {
         TranslateMessage(&message); DispatchMessageW(&message);
     }
 }
