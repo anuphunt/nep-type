@@ -4511,7 +4511,7 @@ impl Session {
         if !self.roman.is_empty() || text.is_empty() {
             return false;
         }
-        if !self.code_before_token && Self::word_in(roman).is_some_and(|(_, word, _)| word == roman) {
+        if !self.code_before_token && self.word_in(roman).is_some_and(|(_, word, _)| word == roman) {
             self.context.push(roman.to_string());
             if self.context.len() > 4 {
                 self.context.remove(0);

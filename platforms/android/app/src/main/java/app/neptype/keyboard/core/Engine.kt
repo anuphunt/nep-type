@@ -156,8 +156,8 @@ object SwipeJson {
     /** A swipe in Nepali + EN or All Nepali, written from the session's [state]. */
     fun nepaliRequest(
         points: List<Pair<Float, Float>>, keys: List<SwipeKey>, letterCase: String,
-        mode: Int, state: Any?, learned: Map<String, String>,
-    ): Map<String, Any?> = request(points, keys, letterCase) + mapOf("mode" to mode, "state" to state, "learned" to learned)
+        mode: Int, state: Any?, learned: Map<String, String>, myWords: Map<String, String>,
+    ): Map<String, Any?> = request(points, keys, letterCase) + mapOf("mode" to mode, "state" to state, "learned" to learned, "myWords" to myWords)
     fun warmRequest(keys: List<SwipeKey>, mode: Int = TypingLanguage.ENGLISH.mode): Map<String, Any?> =
         mapOf("op" to "swipeWarm", "mode" to mode, "keys" to keysPayload(keys))
     fun parseChoices(value: Any?): List<SwipeChoice> = runCatching {
@@ -481,7 +481,7 @@ class InputSession {
      * write first. A word still being typed counts as the word before. Empty when nothing fits.
      */
     fun swipe(points: List<Pair<Float, Float>>, keys: List<SwipeKey>, letterCase: String): List<SwipeChoice> = runCatching {
-        SwipeJson.parseChoices(RustEngine.query(SwipeJson.nepaliRequest(points, keys, letterCase, language.mode, payload, learned)))
+        SwipeJson.parseChoices(RustEngine.query(SwipeJson.nepaliRequest(points, keys, letterCase, language.mode, payload, learned, MyWords.current)))
     }.getOrDefault(emptyList())
     /** Keeps the sentence after a swipe wrote [choice]. False, with nothing changed, while a word is typed. */
     fun swiped(choice: SwipeChoice) =

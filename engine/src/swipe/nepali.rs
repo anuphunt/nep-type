@@ -199,6 +199,7 @@ fn session(request: &Value, mode: u8) -> Option<Session> {
     if let Some(learned) = request.get("learned").and_then(|v| serde_json::from_value(v.clone()).ok()) {
         session.set_learned(learned);
     }
+    session.my_words = crate::my_words(request);
     session.commit(true, true);
     (!session.inside_code()).then_some(session)
 }
@@ -215,43 +216,54 @@ fn typed(session: &Session, letters: &str) -> Vec<String> {
 struct Writer {
     session: Session,
     case: english::Case,
-    /// Learned spellings by the path they make.
+    /// Spellings of the person's own words and learned ones, by the path they make.
+    saved: Vec<(String, String)>,
     learned: Vec<(String, String)>,
 }
 
 impl Writer {
-    /// The spelling a group of words with one path is written from: one with a learned word, or
-    /// else the best word's own.
+    /// The spelling a group of words with one path is written from: one in My words, one with a
+    /// learned word, or else the best word's own.
     fn spelling(&self, best: &Found, ranked: &[Found]) -> String {
-        let learned: Vec<&str> = self.learned.iter().filter(|(path, _)| *path == best.path).map(|(_, s)| s.as_str()).collect();
-        let usual = ranked.iter().filter(|f| f.path == best.path).map(|f| f.spelling).find(|s| learned.contains(s));
-        usual.or(learned.first().copied()).unwrap_or(best.spelling).to_string()
+        let own = |list: &[(String, String)]| {
+            let own: Vec<&str> = list.iter().filter(|(path, _)| *path == best.path).map(|(_, s)| s.as_str()).collect();
+            let usual = ranked.iter().filter(|f| f.path == best.path).map(|f| f.spelling).find(|s| own.contains(s));
+            usual.or(own.first().copied()).map(str::to_string)
+        };
+        own(&self.saved).or_else(|| own(&self.learned)).unwrap_or_else(|| best.spelling.to_string())
     }
 
     /// The choices that typing the letters of a group offers, first the one to write.
     fn readings(&self, best: &Found, ranked: &[Found]) -> Vec<Choice> {
         // A word such as don't is not plain letters and is written as it is.
         if let Word::English(entry) = best.word {
-            if !entry.form.eq_ignore_ascii_case(&entry.key) && !ranked.iter().any(|f| f.word.nepali() && f.path == best.path) {
+            let saved = self.saved.iter().any(|(path, _)| *path == best.path);
+            if !saved && !entry.form.eq_ignore_ascii_case(&entry.key) && !ranked.iter().any(|f| f.word.nepali() && f.path == best.path) {
                 return vec![self.roman(entry.form)];
             }
         }
         let spelling = self.spelling(best, ranked);
         let words = typed(&self.session, &spelling);
+        let saved = self.saved_word(&spelling);
         let mut out: Vec<Choice> = Vec::new();
         for text in words {
-            if native(&text) {
+            if native(&text) || self.session.mode == 0 && saved.as_ref() == Some(&text) && text != spelling {
                 out.push(Choice { text, roman: spelling.clone() });
             } else if self.session.mode == 0 {
                 // The English list knows the word's own capitals.
                 let form = ranked.iter().find_map(|f| match f.word {
-                    Word::English(e) if e.key == spelling && e.form.eq_ignore_ascii_case(&spelling) => Some(e.form),
+                    Word::English(e) if saved.is_none() && e.key == spelling && e.form.eq_ignore_ascii_case(&spelling) => Some(e.form),
                     _ => None,
                 });
                 out.push(self.roman(form.unwrap_or(&spelling)));
             }
         }
         out
+    }
+
+    /// What My words gives for a spelling.
+    fn saved_word(&self, spelling: &str) -> Option<String> {
+        self.session.my_words.find(spelling).map(|found| found.word)
     }
 
     fn roman(&self, form: &str) -> Choice {
@@ -305,12 +317,15 @@ fn choices(session: Session, case: english::Case, ranked: &[Found]) -> Vec<Choic
     let mode = session.mode;
     let mut learned: Vec<(String, String)> = session.learned.keys().map(|k| (folded(&k.to_ascii_lowercase()), k.clone())).collect();
     learned.sort();
-    let writer = Writer { session, case, learned };
+    let saved = session.my_words.entries().map(|(k, _)| (folded(k), k.to_string())).collect();
+    let writer = Writer { session, case, saved, learned };
     let readings = writer.readings(best, ranked);
     // In All Nepali a learned Roman word, or a unit after a number, still gives Nepali.
     let written = readings.first().cloned().unwrap_or_else(|| writer.listed(best));
     let nepali = native(&written.text);
     let spelling = written.roman.clone();
+    // A saved word may be Roman with other letters than its spelling.
+    let converted = !written.text.eq_ignore_ascii_case(&spelling);
     let mut out = vec![written];
 
     // The other language's best word, when it is close.
@@ -323,7 +338,7 @@ fn choices(session: Session, case: english::Case, ranked: &[Found]) -> Vec<Choic
     // Another common reading of the same letters.
     let listed = |r: &&Choice| {
         let known = |w: &str| ranked.iter().any(|f| matches!(f.word, Word::Nepali(word) if word == w));
-        !out.contains(r) && native(&r.text) && (known(&r.text) || writer.session.learned.values().any(|w| *w == r.text))
+        !out.contains(r) && native(&r.text) && (known(&r.text) || writer.session.learned.values().any(|w| *w == r.text) || writer.saved_word(&r.roman).as_ref() == Some(&r.text))
     };
     if let Some(second) = readings.iter().skip(1).find(listed).cloned() {
         push(&mut out, second);
@@ -337,7 +352,7 @@ fn choices(session: Session, case: english::Case, ranked: &[Found]) -> Vec<Choic
         push(&mut out, writer.listed(found));
     }
     out.truncate(MAX_RESULTS);
-    if nepali {
+    if nepali || converted {
         let roman = writer.roman(&spelling);
         // The English word London is the spelling london too, so it is not offered again.
         if !out.iter().any(|c| c.text.eq_ignore_ascii_case(&roman.text)) {

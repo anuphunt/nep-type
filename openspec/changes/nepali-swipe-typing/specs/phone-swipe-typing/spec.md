@@ -334,7 +334,7 @@ Swipe candidates SHALL use the existing accessible suggestion controls, expose t
 ## ADDED Requirements
 
 ### Requirement: A swiped Nepali word is what typing its letters would write
-In Nepali + EN and All Nepali, the engine SHALL match the glide to Roman spellings and convert the winning spelling with the same mode, words before it and learned words as typed letters. The word written SHALL be the one that typing those letters and pressing Space would write there, with Auto-correct English left out and Roman results in All Nepali replaced as the next requirement says. Different spellings of one word SHALL support that word together and SHALL offer it once. A swipe SHALL be one word: an ending swiped with its word belongs to it, and a swipe SHALL NOT be joined to the word before it.
+In Nepali + EN and All Nepali, the engine SHALL match the glide to Roman spellings and convert the winning spelling with the same mode, words before it, My words and learned words as typed letters. The word written SHALL be the one that typing those letters and pressing Space would write there, with Auto-correct English left out and Roman results in All Nepali replaced as the next requirement says. Different spellings of one word SHALL support that word together and SHALL offer it once. A swipe SHALL be one word: an ending swiped with its word belongs to it, and a swipe SHALL NOT be joined to the word before it.
 
 #### Scenario: Word with an ending
 - **WHEN** a person swipes `nepalko` in All Nepali
@@ -351,6 +351,10 @@ In Nepali + EN and All Nepali, the engine SHALL match the glide to Roman spellin
 #### Scenario: Learned word
 - **WHEN** पानी is learned for `pani` and the person swipes `pani` with nothing before it
 - **THEN** पानी is written
+
+#### Scenario: Word from My words
+- **WHEN** My words has पानि for `pani`, पानी is learned for `pani`, and the person swipes `pani`
+- **THEN** पानि is written
 
 #### Scenario: Word learned under another spelling
 - **WHEN** a word is learned for `paani` only, and the person draws the path that `pani` and `paani` share

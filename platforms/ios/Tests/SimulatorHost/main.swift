@@ -3358,6 +3358,25 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; clear()
             swiped("ma"); swiped("office"); swiped("janchu"); textIs("nepali_swipe_mixed_sentence", "म office जान्छु ")
 
+            // Swiping a spelling from My words writes its word, which no report may carry.
+            let swipeWords = MyWords(folder: Self.myWordsFolder), wordsBefore = MyWords.current
+            check("nepali_swipe_saved", swipeWords.change(saving: .init(roman: "office", word: "OFFICE-2"), replacing: true) == nil)
+            MyWords.current = wordsBefore; keyboard.viewWillAppear(false); keyboard.viewDidAppear(false)
+            func editsAndNeverReports(_ name: String) {
+                (descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" } as? UIButton)?.sendActions(for: .touchUpInside)
+                let rows = descendants(view).filter { ["my-word", "report-word"].contains($0.accessibilityIdentifier) && !$0.isHidden }
+                check(name, keyboard.candidatePanel != nil && rows.map(\.accessibilityLabel) == ["Edit word"])
+                (descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" } as? UIButton)?.sendActions(for: .touchUpInside)
+            }
+            clear(); swiped("office"); textIs("nepali_swipe_word_from_my_words", "OFFICE-2 ")
+            editsAndNeverReports("nepali_swipe_my_word_not_reported")
+            clear("ghar"); moveCaret(0); swiped("office"); textIs("nepali_swipe_my_word_before_a_word", "OFFICE-2 ghar")
+            editsAndNeverReports("nepali_swipe_my_word_before_a_word_not_reported")
+            clear(); swiped("office"); tapInAll("अफिस"); textIs("nepali_swipe_my_word_replaced", "अफिस ")
+            editsAndNeverReports("nepali_swipe_replaced_my_word_not_reported")
+            check("nepali_swipe_unsaved", swipeWords.change(removing: "office") == nil)
+            keyboard.viewWillAppear(false); keyboard.viewDidAppear(false); clear()
+
             // English corrections in Nepali + EN never touch the word before a swipe.
             setAutoCorrect(true); clear(); write("teh")
             check("nepali_swipe_correction_ready", currentMarked() == "teh" && swipeSelected() == "the")

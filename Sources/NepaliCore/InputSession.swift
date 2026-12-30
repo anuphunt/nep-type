@@ -85,6 +85,7 @@ public struct InputSession: Sendable {
         request["mode"] = RustEngine.mode(language)
         request["state"] = RustEngine.decode(payload)
         request["learned"] = Self.learned
+        request["myWords"] = MyWords.current
         return Self.swipeChoices(RustEngine.queryIfAvailable(request))
     }
     static func swipeChoices(_ answer: Any?) -> [SwipeChoice] {

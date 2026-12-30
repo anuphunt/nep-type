@@ -58,6 +58,12 @@ final class SwipeTests: XCTestCase {
         XCTAssertEqual(session.context, ["janchu"])
     }
 
+    func testSwipeWritesAWordFromMyWords() {
+        MyWords.current = ["pani": "पानि"]
+        defer { MyWords.current = [:] }
+        XCTAssertEqual(session(.allNepali).swipe(points: path("pani"), keys: keys, letterCase: "lower").first, SwipeChoice(text: "पानि", roman: "pani"))
+    }
+
     func testNepaliSwipesWithoutAnAnswerGiveNoChoices() {
         let session = session(.nepali)
         XCTAssertTrue(session.swipe(points: [], keys: keys, letterCase: "lower").isEmpty)

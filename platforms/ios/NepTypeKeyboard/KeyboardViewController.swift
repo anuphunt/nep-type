@@ -2730,7 +2730,9 @@ final class KeyboardViewController: UIInputViewController {
     /// The word to report: how it was typed, and what it became. A finished word typed before
     /// this keyboard opened has no known Roman, so it cannot be reported from here.
     private func wordToReport(literal: Bool) -> (typed: String, gave: String, choices: [String])? {
-        guard session.language != .english, let all = allSuggestions(literal: literal), all.values.count > 1 else { return nil }
+        // The letters a swipe was read as were not typed, so a swiped word is not reported.
+        guard session.language != .english, swipeAtCaret(literal: literal) == nil,
+              let all = allSuggestions(literal: literal), all.values.count > 1 else { return nil }
         let typed = session.isComposing ? session.roman : caretRoman
         guard !typed.isEmpty, typed.count <= 64, all.selected.count <= 64 else { return nil }
         // Whole words offered for unfinished letters are guesses, not spellings of it.
@@ -2838,6 +2840,13 @@ final class KeyboardViewController: UIInputViewController {
     /// The entry the word in the full list comes from. Asked while that list is open, not on each key.
     private func savedEntry(literal: Bool) -> MyWords.Entry? {
         guard session.language != .english, let all = allSuggestions(literal: literal) else { return nil }
+        if let last = swipeAtCaret(literal: literal) {
+            // The other choices may hold a saved word too, from another spelling of the same path.
+            return myWords.entry(typed: last.choice.roman, written: last.choice.text, language: session.language)
+                ?? last.others.lazy.compactMap { [self] other in
+                    myWords.entry(typed: other.roman, written: other.text, language: session.language).flatMap { other.text.contains($0.word) ? $0 : nil }
+                }.first
+        }
         guard session.isComposing else {
             // The suggestions of a finished word are for the Roman it was looked up by, known or not.
             let word = caretWord?.text ?? all.selected

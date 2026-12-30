@@ -351,3 +351,37 @@ fn a_swipe_converts_at_most_four_spellings() {
         }
     }
 }
+
+/// What a swipe gives with `words` in My words.
+fn with_my_words(letters: &str, mode: u8, learned: serde_json::Value, words: serde_json::Value) -> Vec<Choice> {
+    let mut request = request(letters, mode, after(""), learned);
+    request["myWords"] = words;
+    answer(&request)
+}
+
+#[test]
+fn a_word_from_my_words_is_written_before_a_learned_one() {
+    for mode in [NEPALI_ENGLISH, ALL_NEPALI] {
+        let choices = with_my_words("pani", mode, json!({"pani": "पानी"}), json!({"pani": "पानि"}));
+        assert_eq!(choices[0].text, "पानि");
+        assert!(texts(&choices).contains(&"pani"), "{choices:?}");
+        // Saved under another spelling of the same path.
+        let choices = with_my_words("pani", mode, json!({"pani": "पानी"}), json!({"paani": "पानि"}));
+        assert_eq!(choices[0], Choice { text: "पानि".into(), roman: "paani".into() });
+        // With an ending, as when typed.
+        assert_eq!(with_my_words("gharko", mode, json!({}), json!({"ghar": "घार"}))[0].text, "घारको");
+    }
+}
+
+#[test]
+fn a_roman_word_from_my_words_is_written_as_saved() {
+    let choices = with_my_words("office", NEPALI_ENGLISH, json!({}), json!({"office": "OFFICE-2"}));
+    assert_eq!(choices[0], Choice { text: "OFFICE-2".into(), roman: "office".into() });
+    assert!(texts(&choices).contains(&"office"), "{choices:?}");
+    for (letters, word) in [("iphone", "iPhone"), ("ram", "RAM"), ("london", "London")] {
+        let choices = with_my_words(letters, NEPALI_ENGLISH, json!({}), json!({letters: word}));
+        assert_eq!(choices[0], Choice { text: word.into(), roman: letters.into() });
+    }
+    assert_eq!(with_my_words("london", NEPALI_ENGLISH, json!({}), json!({"london": "london"}))[0].text, "london");
+    assert_eq!(with_my_words("office", ALL_NEPALI, json!({}), json!({"office": "OFFICE-2"}))[0].text, "अफिस");
+}

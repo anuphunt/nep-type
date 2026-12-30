@@ -80,6 +80,8 @@ private class SwipedWord(val choice: SwipeChoice, val others: List<SwipeChoice>,
     val alternatives = others.map { it.text }
     var page = 0
     var seen = false
+    /** The caret after it, once the app restarted the field after our edit. */
+    var restartedAt: Int? = null
 }
 
 class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
@@ -483,7 +485,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         super.onStartInput(attribute, restarting)
         hostSnapshot = null
         keyboard?.cancelGlide()
-        dropSwipe()
+        swipeKept = restarting && swipeSurvives(attribute)
+        if (!swipeKept) dropSwipe()
         selectionActive = attribute != null && attribute.initialSelStart != attribute.initialSelEnd
         if (!restarting) {
             leaveVoice()
@@ -522,7 +525,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        dropSwipe()
+        if (!restarting || !swipeKept) dropSwipe()
         keyboard?.cancelGlide()
         val isDark = KeyboardColors.isDark(this)
         val palette = KeyboardColors(isDark, this)
@@ -591,6 +594,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // Editors also report our own edits, sometimes late. Only a change that moved away
         // from our word ends it; typing always continues.
         val moved = oldSelStart != newSelStart || oldSelEnd != newSelEnd
+        swiped?.let { if (it.restartedAt != null) it.restartedAt = newSelEnd }
         val grace = withinOwnEditGrace
         selectionActive = newSelStart != newSelEnd
         // The saved read is kept only when the editor reports exactly our own edit: same
@@ -1857,7 +1861,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val (values, gave, typed) = allSuggestions(literalField) ?: return
         // A word from My words is never reported: the report would carry it.
         if (savedEntry(literalField) != null) return
-        val report = WordReport(typed, gave, values, language = session.language)
+        val report = WordReport(swipeAtCaret(literalField)?.choice?.roman ?: typed, gave, values, language = session.language)
         hideAllSuggestions()
         updateKeyboard()
         report.open(this)
@@ -1885,6 +1889,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun savedEntry(literal: Boolean): MyWords.Entry? {
         val shown = if (session.language == TypingLanguage.ENGLISH) null else allSuggestions(literal)
         if (shown == null) return null
+        swipeAtCaret(literal)?.let { last ->
+            // The other choices may hold a saved word too, from another spelling of the same path.
+            return myWords.entry(last.choice.roman, last.word, session.language)
+                ?: last.others.firstNotNullOfOrNull { other -> myWords.entry(other.roman, other.text, session.language)?.takeIf { it.word in other.text } }
+        }
         if (!session.isComposing) {
             // The suggestions of a finished word are for the Roman it was looked up by, known or not.
             val word = caretWord?.text ?: shown.second
@@ -2052,6 +2061,20 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     // MARK: - Swipe typing
 
+    private var swipeKept = false
+
+    /** Whether our own edit made the app restart the same field, with the swiped word still at the caret. */
+    private fun swipeSurvives(next: EditorInfo?): Boolean {
+        val last = swiped ?: return false
+        val fields = listOf(editorInfo, next).map { it?.let { f -> InputRestart.Field.of(f.packageName, f.fieldId, f.inputType) } }
+        if (!InputRestart.keepsPage(true, fields[0], fields[1], SystemClock.uptimeMillis() - lastOwnEdit)) return false
+        val caret = next?.initialSelEnd ?: -1
+        val written = last.word + " "
+        if (caret < written.length || next?.initialSelStart != caret || !before(written.length).endsWith(written)) return false
+        last.restartedAt = caret
+        return true
+    }
+
     private fun clearSwipeChoice() {
         swipeRequest++
         swiped = null
@@ -2191,7 +2214,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
      * Writes a swiped word and its space over the last [replacing] characters, and gives the next
      * word the same sentence as if the word had been typed.
      */
-    private fun writeSwiped(choice: SwipeChoice, others: List<SwipeChoice>, prefix: String, before: InputSession?, replacing: Int = 0): Boolean {
+    private fun writeSwiped(choice: SwipeChoice, others: List<SwipeChoice>, prefix: String, before: InputSession?, replacing: Int = 0, caret: Int? = null): Boolean {
         forgetTapped()
         englishWord = null
         pendingCorrection = null
@@ -2201,7 +2224,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         beforeSwiped = null
         if (!edit { connection ->
             connection.beginBatchEdit()
-            if (replacing > 0) connection.deleteSurroundingText(replacing, 0)
+            // Marked and replaced in one edit where the app would drop a second one.
+            if (replacing > 0 && caret != null) connection.setComposingRegion(caret - replacing, caret)
+            else if (replacing > 0) connection.deleteSurroundingText(replacing, 0)
             connection.commitText(finished + text, 1)
             connection.endBatchEdit()
         }) return false
@@ -2226,7 +2251,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             after(1).firstOrNull()?.isLetterOrDigit() == true) { updateKeyboard(); return }
         dropSwipe()
         val others = SwipeRules.alternativesAfterReplace(last.choice, last.others, choice)
-        if (writeSwiped(choice, others, "", last.before, replacing = written.length) && last.before != null) remember(choice.roman, value)
+        if (writeSwiped(choice, others, "", last.before, replacing = written.length, caret = last.restartedAt) && last.before != null) remember(choice.roman, value)
         updateKeyboard()
     }
 

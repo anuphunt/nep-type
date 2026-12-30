@@ -33,11 +33,12 @@ class SwipeJsonTest {
 
     @Test
     fun nepaliChoicesCarryTheirSpelling() {
-        val request = SwipeJson.nepaliRequest(listOf(10f to 20f, 50f to 20f), keys, "lower", 2, mapOf("roman" to "mero"), mapOf("pani" to "पानी"))
+        val request = SwipeJson.nepaliRequest(listOf(10f to 20f, 50f to 20f), keys, "lower", 2, mapOf("roman" to "mero"), mapOf("pani" to "पानी"), mapOf("ram" to "रामु"))
         assertEquals("swipe", request["op"])
         assertEquals(2, request["mode"])
         assertEquals(mapOf("roman" to "mero"), request["state"])
         assertEquals(mapOf("pani" to "पानी"), request["learned"])
+        assertEquals(mapOf("ram" to "रामु"), request["myWords"])
         val answer = "{\"choices\":[{\"text\":\"जान्छु\",\"roman\":\"janchu\"},{\"text\":\"janchu\",\"roman\":\"janchu\"}]}"
         assertEquals(listOf(SwipeChoice("जान्छु", "janchu"), SwipeChoice("janchu", "janchu")), SwipeJson.decodeChoices(answer))
     }
