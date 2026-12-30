@@ -629,6 +629,9 @@ pub fn verb_form(key: &str) -> Option<String> {
             }
         }
     }
+    if let Some(form) = remote_past(key) {
+        return Some(form);
+    }
     // na + a consonant stem + a: nabola → न + बोल (बोल्नु).
     let stem = key.strip_prefix("na")?.strip_suffix('a')?;
     if stem.ends_with(['a', 'e', 'i', 'o', 'u']) {
@@ -640,6 +643,52 @@ pub fn verb_form(key: &str) -> Option<String> {
     }
     match typed_verb_stem(stem)? {
         (verb, true) => Some(format!("न{verb}")),
+        _ => None,
+    }
+}
+
+/// The past with -थ्यो joined to the participle (gaethyo → गएथ्यो, gayethe → गएथे), built from
+/// the word the same letters with -eko give (gaeko → गएको), so it follows the same verb.
+fn remote_past(key: &str) -> Option<String> {
+    const ENDINGS: [(&str, &str); 5] = [("ethyo", "थ्यो"), ("ethe", "थे"), ("ethi", "थी"), ("ethin", "थिन्"), ("ethen", "थेँ")];
+    let (stem, ending) = ENDINGS.iter().find_map(|(typed, written)| Some((key.strip_suffix(typed)?, written)))?;
+    if stem.len() < 2 {
+        return None;
+    }
+    let participle = base(&format!("{stem}eko")).into_iter().next()?;
+    let known = Dictionaries::shared().frequency(&participle) >= fallback::WEIGHTS.min_count;
+    let verb = participle.strip_suffix("को").filter(|v| known && v.ends_with(['ए', 'े']))?;
+    Some(format!("{verb}{ending}"))
+}
+/// The habitual past of a woman or girl, whose -थी is long: janthi → जान्थी, aauthi → आउँथी,
+/// gardathi → गर्दथी, bastathi → बस्तथी.
+fn feminine_habitual(key: &str) -> Option<String> {
+    let stem = key.strip_suffix("thi")?;
+    // The older form has द or त before -थी.
+    let (stem, joint) = match (stem.strip_suffix("da"), stem.strip_suffix("ta")) {
+        (Some(stem), _) => (stem, "द"),
+        (_, Some(stem)) => (stem, "त"),
+        _ => (stem, ""),
+    };
+    let ends_in_vowel = |s: &str| s.ends_with(['a', 'e', 'i', 'o', 'u']);
+    let consonant = typed_verb_stem(stem).filter(|(_, consonant)| *consonant && !ends_in_vowel(stem));
+    // A vowel stem has a nasal there, typed as n or, after au, often left out.
+    let open = stem.strip_suffix('n').filter(|s| ends_in_vowel(s)).or_else(|| stem.ends_with("au").then_some(stem));
+    let vowel = open.and_then(typed_verb_stem).filter(|(_, consonant)| !consonant && joint != "त");
+    // khanthi is खान्थी from खानु, not खन्थी; bhanthi is भन्थी from भन्नु, not from the name भानु.
+    // जान्छ and हुन्छ are forms of जानु and हुनु, so -्छ does not count for a stem in -न.
+    let used = |verb: &str, endings: &[&str]| endings.iter().filter(|e| **e != "्छ").map(|e| Dictionaries::shared().frequency(&format!("{verb}{e}"))).sum::<u32>();
+    match (vowel, consonant) {
+        (Some((verb, _)), other) if other.as_ref().is_none_or(|(o, _)| used(&verb, &VOWEL_STEM_ENDINGS) >= used(o, &CONSONANT_STEM_ENDINGS)) => {
+            let nasal = match joint {
+                _ if open.is_some_and(|s| s.ends_with("au")) => "उँ",
+                "" => "न्",
+                _ => "ँ",
+            };
+            Some(format!("{verb}{nasal}{joint}थी"))
+        }
+        (_, Some((verb, _))) if joint.is_empty() => Some(format!("{verb}्थी")),
+        (_, Some((verb, _))) => Some(format!("{verb}्{joint}थी")),
         _ => None,
     }
 }
@@ -859,7 +908,9 @@ pub fn promoted(key: &str) -> Option<String> {
     // use (khayena: खयेन → खाएन); a common word stays first (gayena is गएन).
     let current = result.clone().or(first);
     let rare = current.as_ref().is_none_or(|c| d.frequency(c) < fallback::WEIGHTS.min_count);
-    let result = verb_form(key).filter(|_| rare).or_else(|| ae_form(key, current.as_deref())).or(result);
+    // A -थी form is only for letters no Nepali word uses (hauthi stays हाउथी).
+    let unused = current.as_ref().is_none_or(|c| d.frequency(c) == 0);
+    let result = verb_form(key).filter(|_| rare).or_else(|| feminine_habitual(key).filter(|_| unused)).or_else(|| ae_form(key, current.as_deref())).or(result);
     let mut cache = cache.lock().unwrap();
     if cache.len() >= 4096 {
         cache.clear();
@@ -1565,12 +1616,102 @@ fn more_usual(key: &str, current: &str, options: &[String]) -> Option<String> {
     }
     dya_typed_dhya(key, current)
         .or_else(|| more_common(key, current, options))
+        .or_else(|| shraddha_family(key, current))
         .or_else(|| misplaced_nasal(key, current))
         .or_else(|| respelled(key, current))
+        .or_else(|| dropped_geminate(key, current))
         .or_else(|| vocalic_r(key, current))
         .or_else(|| aspirated_first(key, current))
         .or_else(|| crate::verb_forms::instead_of(key, current))
         .or_else(|| verb_stem_first(current, options))
+}
+/// Chat often writes a doubled consonant once: ulekh for उल्लेख, halasam for हालसम्म.
+/// The doubled word goes first only when it is the same word as the plain reading
+/// with that consonant written twice, Nepali text never uses the plain reading, and
+/// the doubled word is common. A real shorter word stays first (utar is उतार,
+/// bhan is भन, pata is पात). The plain reading stays among the suggestions.
+fn dropped_geminate(key: &str, current: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    let seen = d.frequency(current);
+    // A reading Nepali text already uses may be a different word (bhan is भन, chine is चिने,
+    // utari is उतरी), so only an unused reading is replaced.
+    if key.len() < 4 || seen > 0 || d.english_common(key) || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    // A joined ending on a known stem (malako is मलको, satako is सातको) is not a dropped geminate.
+    if fallback::stem_count(current) >= fallback::WEIGHTS.min_count {
+        return None;
+    }
+    let floor = 50;
+    doubled_keys(key)
+        .into_iter()
+        .filter_map(|doubled| base(&doubled).into_iter().find(|c| native(c)))
+        .filter(|word| word != current && has_geminate(word) && undoubled(word) == current && d.frequency(word) >= floor)
+        .max_by_key(|word| d.frequency(word))
+}
+fn has_geminate(word: &str) -> bool {
+    let chars: Vec<char> = word.chars().collect();
+    chars.windows(3).any(|w| ('क'..='ह').contains(&w[0]) && w[1] == '्' && w[2] == w[0])
+}
+/// The same word with each doubled consonant written once: उल्लेख → उलेख.
+fn undoubled(word: &str) -> String {
+    let chars: Vec<char> = word.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if i + 2 < chars.len() && ('क'..='ह').contains(&chars[i]) && chars[i + 1] == '्' && chars[i + 2] == chars[i] {
+            out.push(chars[i]);
+            i += 3;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+fn doubled_keys(key: &str) -> Vec<String> {
+    let digraphs = ["chh", "kh", "gh", "ch", "jh", "th", "dh", "ph", "bh", "sh"];
+    let mut units: Vec<&str> = Vec::new();
+    let mut i = 0;
+    while i < key.len() {
+        if let Some(d) = digraphs.iter().copied().find(|d| key[i..].starts_with(d)) {
+            units.push(d);
+            i += d.len();
+        } else {
+            units.push(&key[i..i + 1]);
+            i += 1;
+        }
+    }
+    let mut out = Vec::new();
+    for (at, unit) in units.iter().enumerate() {
+        if matches!(*unit, "a" | "e" | "i" | "o" | "u" | "y") {
+            continue;
+        }
+        if units.get(at + 1) == Some(unit) || (at > 0 && units[at - 1] == *unit) {
+            continue;
+        }
+        let mut doubled = units.clone();
+        doubled.insert(at + 1, unit);
+        out.push(doubled.concat());
+        let alt = match *unit {
+            "ch" => Some("cch"),
+            "kh" => Some("kkh"),
+            "gh" => Some("ggh"),
+            "th" => Some("tth"),
+            "dh" => Some("ddh"),
+            "ph" => Some("pph"),
+            "bh" => Some("bbh"),
+            _ => None,
+        };
+        if let Some(alt) = alt {
+            let mut replaced = units.clone();
+            replaced[at] = alt;
+            out.push(replaced.concat());
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
 }
 /// The word in -ाइ or -ाई for a final "ai" first read as ै: kamai is कमाइ (earnings), not कमै.
 /// Nepali text splits such a word between its two spellings, so they are counted together
@@ -1637,6 +1778,23 @@ fn same_typed_letters(a: &str, b: &str) -> bool {
 }
 fn each_replaced(key: &str, from: &str, to: &str) -> Vec<String> {
     key.match_indices(from).map(|(i, _)| format!("{}{to}{}", &key[..i], &key[i + from.len()..])).collect()
+}
+/// श्रद्धा and the words built on it, typed with s for sh or with one d: sradha is श्रद्धा,
+/// shrdhanjali and shradanjali are श्रद्धाञ्जली (issue 447). Only for a reading Nepali text
+/// never uses, or the rarer श्रद्धांजलि, so श्राद्ध (shradha) and शरद (shrada) stay.
+fn shraddha_family(key: &str, current: &str) -> Option<String> {
+    let rest = key.strip_prefix("shr").or_else(|| key.strip_prefix("sr"))?;
+    let rest = rest.strip_prefix('a').unwrap_or(rest);
+    // One plain d spells other words too (shradaa is शारदा), so it needs the whole श्रद्धाञ्जली.
+    let one_d = |r: &&str| r.starts_with("anjali") || r.starts_with("aanjali");
+    let rest = ["ddh", "dh", "dd"].iter().find_map(|d| rest.strip_prefix(d)).or_else(|| rest.strip_prefix('d').filter(one_d))?;
+    let d = Dictionaries::shared();
+    let count = |w: &str| d.frequency(w).max(fallback::stem_count(w));
+    if !rest.starts_with(['a', 'e']) || !(count(current) == 0 || current.starts_with("श्रद्धां")) {
+        return None;
+    }
+    let word = base(&format!("shraddh{rest}")).into_iter().find(|c| native(c))?;
+    (word != current && word.starts_with("श्रद्ध") && count(&word) >= fallback::WEIGHTS.min_count).then_some(word)
 }
 /// A word with ऋ or ृ typed with its letters moved or its vowel left out: rhiday, hirdaya and
 /// hrdaya are हृदय, rhitu is ऋतु (issue 103). Only for letters that spell no word otherwise;
@@ -3125,8 +3283,7 @@ fn render_with_spellings(
     digits: bool,
     space: bool,
 ) -> Rendered {
-    // Nepali digits belong to All Nepali only: Nepali + EN always keeps 0-9.
-    let digit_positions = if digits && mode == 2 {
+    let digit_positions = if digits && mode != 1 {
         nepali_digit_positions(source, &tokens(source))
     } else {
         HashSet::new()
@@ -3729,8 +3886,8 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joined: Vec<(String, String)>,
 }
-/// Whether 0–9 keys type Nepali digits before the person picks a setting:
-/// on in All Nepali. Nepali + EN and English always type 0–9, whatever the setting.
+/// Whether 0–9 keys type Nepali digits before the person picks a setting: on in All Nepali,
+/// off in Nepali + EN. English always types 0–9, whatever the setting.
 pub fn nepali_digits_default(mode: u8) -> bool {
     mode == 2
 }
@@ -3749,7 +3906,7 @@ impl Session {
         } else {
             self.inside_code()
         };
-        if enabled && self.mode == 2 && !literal_field && !roman_token && !in_code {
+        if enabled && self.mode != 1 && !literal_field && !roman_token && !in_code {
             "०१२३४५६७८९"
         } else {
             "0123456789"
@@ -4092,8 +4249,7 @@ impl Session {
         if !self.append(text) {
             return false;
         }
-        // Only All Nepali shows ०–९; Nepali + EN keeps the typed 0–9.
-        if localize_digit && self.mode == 2 && text.len() == 1 && text.as_bytes()[0].is_ascii_digit() {
+        if localize_digit && self.mode != 1 && text.len() == 1 && text.as_bytes()[0].is_ascii_digit() {
             self.localized_digits = true;
         }
         true

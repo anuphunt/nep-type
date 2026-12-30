@@ -752,3 +752,322 @@ fn reduplicated_kinship_keeps_the_final_aa() {
     assert_eq!(core::render("mero nana", 2, &Default::default()).text, "मेरो नाना");
     assert_eq!(core::render("my dada is here", 0, &Default::default()).text, "my dada is here");
 }
+
+#[test]
+fn number_words_take_the_long_i() {
+    // Found with a Nepali spelling guide: बाईस beside बीस and चालीस, not बाइस.
+    first(&[
+        ("unnais", "उन्नाईस"),
+        ("bis", "बीस"),
+        ("ekkais", "एक्काईस"),
+        ("bais", "बाईस"),
+        ("teis", "तेईस"),
+        ("chaubis", "चौबीस"),
+        ("pachis", "पच्चीस"),
+        ("pachchis", "पच्चीस"),
+        ("chhabbis", "छब्बीस"),
+        ("sattais", "सत्ताईस"),
+        ("atthais", "अट्ठाईस"),
+        ("unantis", "उनन्तीस"),
+        ("tis", "तीस"),
+        ("ektis", "एकतीस"),
+        ("chautis", "चौँतीस"),
+        ("paitis", "पैँतीस"),
+        ("saitis", "सैँतीस"),
+        ("athtis", "अठतीस"),
+        ("unanchalis", "उनन्चालीस"),
+        ("chalis", "चालीस"),
+        ("bayalis", "बयालीस"),
+        ("chawalis", "चवालीस"),
+        ("paitalis", "पैँतालीस"),
+        ("paintalis", "पैँतालीस"),
+        ("chhayalis", "छयालीस"),
+        ("satchalis", "सतचालीस"),
+        ("athchalis", "अठचालीस"),
+        ("chhapanna", "छपन्न"),
+        ("asi", "असी"),
+    ]);
+    // The short spelling, the dot and other words for the same letters stay choices.
+    for (typed, kept) in [("bais", "बाइस"), ("bais", "बैँस"), ("unnais", "उन्नाइस"), ("paitalis", "पैंतालीस")] {
+        assert!(core::candidates(typed).iter().any(|c| c == kept), "{typed} keeps {kept}");
+    }
+    first(&[("sathi", "साथी")]);
+    assert_eq!(core::render("tis jana manchhe", 2, &Default::default()).text, "तीस जना मान्छे");
+}
+
+#[test]
+fn past_with_thyo_follows_the_participle() {
+    // gaethyo is गएथ्यो, as gaeko is गएको; गाएथ्यो (sang) is typed gaaethyo.
+    first(&[
+        ("gaethyo", "गएथ्यो"),
+        ("gayethyo", "गएथ्यो"),
+        ("gaethe", "गएथे"),
+        ("gaethin", "गएथिन्"),
+        ("gaethen", "गएथेँ"),
+        ("bhayethyo", "भएथ्यो"),
+        ("aayethyo", "आएथ्यो"),
+        ("khaethyo", "खाएथ्यो"),
+        ("garethyo", "गरेथ्यो"),
+    ]);
+}
+
+#[test]
+fn shraddha_words_typed_with_letters_left_out() {
+    // Close spellings of the reported shrddanjali (issue 447): s for sh, or one d for द्ध.
+    first(&[
+        ("shrdhanjali", "श्रद्धाञ्जली"),
+        ("shradanjali", "श्रद्धाञ्जली"),
+        ("sradhanjali", "श्रद्धाञ्जली"),
+        ("Sradhanjali", "श्रद्धाञ्जली"),
+        ("sradhanjaliko", "श्रद्धाञ्जलीको"),
+        ("sradha", "श्रद्धा"),
+        ("shrdha", "श्रद्धा"),
+        ("sradhako", "श्रद्धाको"),
+        ("sradhalu", "श्रद्धालु"),
+        ("sradheya", "श्रद्धेय"),
+    ]);
+    // Other words spelled with the same letters stay.
+    first(&[("shradha", "श्राद्ध"), ("shrada", "शरद"), ("shradaa", "शारदा"), ("shraddha", "श्रद्धा")]);
+    assert!(core::candidates("sradhanjali").iter().any(|c| c == "sradhanjali"), "the Roman letters stay a choice");
+    assert_eq!(core::render("hardik shrdhanjali", 0, &Default::default()).text, "हार्दिक श्रद्धाञ्जली");
+}
+
+#[test]
+fn feminine_habitual_past_ends_in_long_i() {
+    first(&[
+        ("garthi", "गर्थी"),
+        ("gardathi", "गर्दथी"),
+        ("bastathi", "बस्तथी"),
+        ("basthi", "बस्थी"),
+        ("janthi", "जान्थी"),
+        ("khanthi", "खान्थी"),
+        ("hunthi", "हुन्थी"),
+        ("bhanthi", "भन्थी"),
+        ("aauthi", "आउँथी"),
+        ("aaundathi", "आउँदथी"),
+        ("hundathi", "हुँदथी"),
+        ("bolthi", "बोल्थी"),
+        ("lagauthi", "लगाउँथी"),
+    ]);
+    // Words that are not verbs keep their spelling.
+    first(&[("mathi", "माथि"), ("atithi", "अतिथि"), ("tithi", "तिथि"), ("pothi", "पोथी"), ("hauthi", "हाउथी"), ("bidyarthi", "विद्यार्थी")]);
+}
+
+#[test]
+fn words_from_the_spelling_guide() {
+    first(&[
+        ("tini", "तिनी"),
+        ("tinilai", "तिनीलाई"),
+        ("tiniharu", "तिनीहरू"),
+        ("dota", "दोटा"),
+        ("gori", "गोरी"),
+        ("gorilai", "गोरीलाई"),
+        ("saane", "साने"),
+        ("sete", "सेते"),
+        ("samdhi", "सम्धी"),
+        ("samdhiko", "सम्धीको"),
+        ("samdhini", "सम्धिनी"),
+        ("achami", "अछामी"),
+        ("hoos", "होओस्"),
+        ("ghatibadhi", "घटीबढी"),
+        ("haluwaai", "हलुवाई"),
+        ("tyalle", "त्यल्ले"),
+        ("tyallai", "त्यल्लाई"),
+        ("jalle", "जल्ले"),
+        ("jallai", "जल्लाई"),
+        ("kallai", "कल्लाई"),
+    ]);
+    // A word built on a root keeps the root's letters: पूर्व, विश्वास, विदेश, वर्ष.
+    first(&[
+        ("purbeli", "पूर्वेली"),
+        ("purbeliharu", "पूर्वेलीहरू"),
+        ("biswasilo", "विश्वासिलो"),
+        ("bishwasilo", "विश्वासिलो"),
+        ("bideshinu", "विदेशिनु"),
+        ("bidesieko", "विदेशिएको"),
+        ("ekbarse", "एकवर्षे"),
+        ("duibarse", "दुईवर्षे"),
+    ]);
+    for (typed, kept) in [("gori", "गरी"), ("sete", "सेट"), ("samdhi", "समाधि"), ("chhi", "छिः")] {
+        assert!(core::candidates(typed).iter().any(|c| c == kept), "{typed} keeps {kept}");
+    }
+    // The longer spellings of the words that used to come first still reach them.
+    first(&[("samadhi", "समाधि"), ("achamma", "अचम्म"), ("jaane", "जाने")]);
+    let text = |s: &str| core::render(s, 2, &Default::default()).text;
+    assert_eq!(text("tini ghar gayo"), "तिनी घर गयो");
+    assert_eq!(text("gori keti"), "गोरी केटी");
+    assert_eq!(text("gari"), "गरी");
+    assert_eq!(text("set"), "सेट");
+    assert_eq!(text("samdhi samdhini"), "सम्धी सम्धिनी");
+}
+
+#[test]
+fn conjuncts_typed_with_dd_and_nj() {
+    // श्रद्धाञ्जली typed with a dropped a after shr-, dd for द्ध and nj for ञ्ज.
+    first(&[
+        ("shrddanjali", "श्रद्धाञ्जली"),
+        ("shraddanjali", "श्रद्धाञ्जली"),
+        ("shrddhanjali", "श्रद्धाञ्जली"),
+        ("shraddhanjali", "श्रद्धाञ्जली"),
+        ("shradhanjali", "श्रद्धाञ्जली"),
+        ("shrddanjaliko", "श्रद्धाञ्जलीको"),
+        ("shradda", "श्रद्धा"),
+        ("shrddha", "श्रद्धा"),
+        ("shraddalu", "श्रद्धालु"),
+        ("shrddhalu", "श्रद्धालु"),
+        ("shraddako", "श्रद्धाको"),
+        ("yudda", "युद्ध"),
+        ("yuddha", "युद्ध"),
+        ("yudha", "युद्ध"),
+        ("sidda", "सिद्ध"),
+        ("siddha", "सिद्ध"),
+        ("siddanta", "सिद्धान्त"),
+        ("siddama", "सिद्धमा"),
+        ("shudda", "शुद्ध"),
+        ("shuddha", "शुद्ध"),
+        ("shudha", "शुद्ध"),
+        ("budda", "बुद्ध"),
+        ("vridda", "वृद्ध"),
+        ("vriddha", "वृद्ध"),
+        ("virudda", "विरुद्ध"),
+        ("paddati", "पद्धति"),
+        ("uddar", "उद्धार"),
+        ("yodda", "योद्धा"),
+        ("sanjal", "सञ्जाल"),
+        ("sanjaya", "सञ्जय"),
+        ("vyanjan", "व्यञ्जन"),
+        ("byanjan", "व्यञ्जन"),
+        ("anjali", "अञ्जली"),
+        ("manoranjan", "मनोरञ्जन"),
+        ("nikunja", "निकुञ्ज"),
+    ]);
+    // Literal द्द, न्ज and ध words keep their own first choice.
+    first(&[
+        ("mudda", "मुद्दा"),
+        ("gadda", "गद्दा"),
+        ("gaddi", "गद्दी"),
+        ("maddat", "मद्दत"),
+        ("uddeshya", "उद्देश्य"),
+        ("radda", "रद्द"),
+        ("injin", "इन्जिन"),
+        ("budha", "बुढा"),
+        ("sidha", "सिधा"),
+        ("shradha", "श्राद्ध"),
+        ("raiganj", "रायगञ्ज"),
+        ("manjula", "मञ्जुला"),
+        ("niranjana", "निरञ्जना"),
+    ]);
+    assert!(core::candidates("vyanjan").iter().any(|c| c == "व्यंजन"));
+    assert!(core::candidates("shraddako").iter().any(|c| c == "श्राद्धको"));
+    // buddha is also an English word, so it stays first in Nepali + EN; All Nepali writes बुद्ध.
+    assert!(core::candidates("buddha").iter().any(|c| c == "बुद्ध"));
+    let all = |typed: &str| core::Session { roman: typed.into(), mode: 2, ..Default::default() }.candidates();
+    assert_eq!(all("buddha")[0], "बुद्ध");
+    assert_eq!(all("shrddanjali")[0], "श्रद्धाञ्जली");
+    // English names keep their usual Nepali spelling in All Nepali.
+    assert_eq!(all("budd")[0], "बड");
+    assert_eq!(all("judd")[0], "जड");
+}
+
+#[test]
+fn bacha_and_bachha_are_bachcha() {
+    // बच्चा typed without the doubled ch: bacha had given वाचा, bachha had given बछ,
+    // and बच्चा was not offered. bachcha and baccha already gave बच्चा.
+    first(&[
+        ("bacha", "बच्चा"),
+        ("Bacha", "बच्चा"),
+        ("bachaa", "बच्चा"),
+        ("bachha", "बच्चा"),
+        ("bachako", "बच्चाको"),
+        ("bachhako", "बच्चाको"),
+        ("bachalai", "बच्चालाई"),
+        ("bachhalai", "बच्चालाई"),
+        ("bachama", "बच्चामा"),
+        ("bachhama", "बच्चामा"),
+        ("bachale", "बच्चाले"),
+        ("bachhale", "बच्चाले"),
+        ("bachaharu", "बच्चाहरू"),
+        ("bachhaharu", "बच्चाहरू"),
+        ("bachaharulai", "बच्चाहरूलाई"),
+        ("balbacha", "बालबच्चा"),
+        ("balbachha", "बालबच्चा"),
+        ("bachcha", "बच्चा"),
+        ("baccha", "बच्चा"),
+        ("bachchalai", "बच्चालाई"),
+    ]);
+    for (typed, kept) in [
+        ("bacha", "बचा"),
+        ("bacha", "वाचा"),
+        ("bachha", "बाछा"),
+        ("bachako", "वाचाको"),
+        ("bachako", "बचाको"),
+        ("vacha", "वाचा"),
+        ("bachaka", "वाचक"),
+        ("bachau", "बचाउ"),
+        ("bachan", "वचन"),
+        ("baacha", "वाचा"),
+    ] {
+        assert!(core::candidates(typed).iter().any(|c| c == kept), "{typed} keeps {kept}");
+    }
+    let mixed = |roman: &str| core::Session { roman: roman.into(), mode: 0, ..Default::default() }.candidates();
+    assert_eq!(mixed("bacha")[0], "बच्चा");
+    assert_eq!(mixed("Bacha")[0], "बच्चा");
+    assert_eq!(mixed("vacha")[0], "वाचा");
+    assert_eq!(core::candidates("bachaka")[0], "वाचक");
+    assert_eq!(core::render("mero bacha", 0, &Default::default()).text, "मेरो बच्चा");
+    assert_eq!(core::render("bachha ladyo", 0, &Default::default()).text, "बच्चा लड्यो");
+}
+
+#[test]
+fn a_doubled_consonant_typed_once() {
+    // Chat writes a doubled consonant once: ulekh is उल्लेख, khuta is खुट्टा.
+    // The same word stays first when the short reading is itself common.
+    first(&[
+        ("ulekh", "उल्लेख"),
+        ("khuta", "खुट्टा"),
+        ("pachhilo", "पछिल्लो"),
+        ("mathilo", "माथिल्लो"),
+        ("madat", "मद्दत"),
+        ("kacha", "कच्चा"),
+        ("kachha", "कच्चा"),
+        ("salah", "सल्लाह"),
+        ("dili", "दिल्ली"),
+    ]);
+    let sacha = core::Session { roman: "sacha".into(), mode: 0, ..Default::default() }.candidates();
+    assert!(sacha.iter().any(|c| c == "सच्चा"), "sacha offers सच्चा: {sacha:?}");
+    assert!(sacha.iter().any(|c| c == "sacha"), "sacha keeps its Roman letters: {sacha:?}");
+    assert_eq!(core::Session { roman: "sacha".into(), mode: 2, ..Default::default() }.candidates()[0], "सच्चा");
+    for (typed, kept) in [
+        ("kacha", "काँच"),
+        ("sacha", "सच"),
+        ("salah", "सलह"),
+        ("madat", "मदत"),
+        ("paka", "पाक"),
+        ("pata", "पात"),
+        ("kaka", "काका"),
+        ("utar", "उतार"),
+        ("jila", "जिला"),
+        ("bhan", "भन"),
+        ("chine", "चिने"),
+        ("tane", "ताने"),
+        ("utari", "उतरी"),
+        ("malako", "मलको"),
+        ("satako", "सातको"),
+        ("pakka", "पक्का"),
+        ("patta", "पत्ता"),
+        ("gadda", "गद्दा"),
+        ("mitho", "मिठो"),
+        ("chhata", "छाता"),
+    ] {
+        assert!(core::candidates(typed).iter().any(|c| c == kept), "{typed} keeps {kept}");
+    }
+    assert_eq!(core::candidates("paka")[0], "पाक");
+    assert_eq!(core::candidates("pata")[0], "पात");
+    assert_eq!(core::candidates("kaka")[0], "काका");
+    assert_eq!(core::candidates("utar")[0], "उतार");
+    assert_eq!(core::candidates("pakka")[0], "पक्का");
+    assert_eq!(core::candidates("bhan")[0], "भन");
+    assert_eq!(core::candidates("chine")[0], "चिने");
+    assert_eq!(core::candidates("tane")[0], "ताने");
+    assert_eq!(core::candidates("malako")[0], "मलको");
+}

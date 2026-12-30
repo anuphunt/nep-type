@@ -88,16 +88,16 @@ try {
       const candidate=page.locator('#web-suggestions button').filter({hasText:'पानी'});
       const index=Number((await candidate.locator('kbd').textContent()).replace(/\D/g,''));
       await input.focus();await page.keyboard.press(device.mobile?String(index):'Alt+Digit'+index);
-      await waitOutput('पानी');assert.equal(await input.inputValue(),'pani');
+      await waitOutput('पानी ');assert.equal(await input.inputValue(),'pani ','a pick adds a space');
       await page.keyboard.press('Meta+z');await waitOutput('पनि');
-      await page.keyboard.press('Meta+Shift+z');await waitOutput('पानी');
+      await page.keyboard.press('Meta+Shift+z');await waitOutput('पानी ');
       if(device.mobile){
         // This exercises the beforeinput path emitted by virtual keyboards.
         await type('pani');await waitOutput('पानी');
         const first=page.locator('#web-suggestions button').filter({hasText:'पनि'});
         const digit=await first.locator('kbd').textContent();
         const prevented=await input.evaluate((el,data)=>!el.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data})),digit);
-        assert.equal(prevented,true);await waitOutput('पनि');assert.equal(await input.inputValue(),'pani');
+        assert.equal(prevented,true);await waitOutput('पनि ');assert.equal(await input.inputValue(),'pani ');
         for(const attrs of [
           {inputType:'insertFromPaste',data:'2'},
           {inputType:'insertCompositionText',data:'2',isComposing:true},
@@ -118,13 +118,12 @@ try {
       await type('mero phone naya cha.');await waitOutput('मेरो phone नयाँ छ।');
       await page.locator('#web-mode').selectOption('all');await waitOutput('मेरो फोन नयाँ छ।');
       await page.locator('#web-mode').selectOption('mixed');await waitOutput('मेरो phone नयाँ छ।');
-      // Nepali digits (१२३): only in All Nepali. There the engine's default applies until flipped; a flipped choice holds across visits.
-      // In Nepali + EN the switch is off and dimmed and numbers stay 0–9.
-      const digits=page.locator('#web-digits'),modeSelect=page.locator('#web-mode'),digitsKey='neptype-nepali-digits-v1';
-      const savedDigits=()=>page.evaluate(key=>localStorage.getItem(key),digitsKey);
+      // Nepali digits (१२३): the engine's default for each mode applies until flipped there; a flipped choice holds across visits.
+      const digits=page.locator('#web-digits'),modeSelect=page.locator('#web-mode'),digitsKey='neptype-nepali-digits-v1',mixedDigitsKey='neptype-nepali-digits-mixed-v1';
+      const savedDigits=(key=digitsKey)=>page.evaluate(key=>localStorage.getItem(key),key);
       const revisit=async()=>{await page.goto(base+prefix+'?analytics_test=1',{waitUntil:'networkidle'});assert.equal(await modeSelect.inputValue(),'mixed');};
       assert.ok(await digits.isVisible());assert.equal(await page.getByRole('switch',{name:'Nepali digits (१२३)'}).count(),1);
-      assert.equal(await digits.isChecked(),false,'Nepali + EN keeps 0–9');assert.equal(await digits.isDisabled(),true,'dimmed in Nepali + EN');
+      assert.equal(await digits.isChecked(),false,'Nepali + EN starts with 0–9');assert.equal(await digits.isDisabled(),false,'can be turned on in Nepali + EN');
       await type('3 baje');await waitOutput('3 बजे');
       await modeSelect.selectOption('all');await waitOutput('३ बजे');assert.equal(await digits.isChecked(),true,'All Nepali defaults to ०–९');
       await type('2083/08/29');await waitOutput('२०८३/०८/२९');
@@ -133,15 +132,19 @@ try {
       const digitPick=page.locator('#web-suggestions button').filter({hasText:'पानी'});
       const digitIndex=Number((await digitPick.locator('kbd').textContent()).replace(/\D/g,''));
       await input.focus();await page.keyboard.press(device.mobile?String(digitIndex):'Alt+Digit'+digitIndex);
-      await waitOutput('पानी');assert.equal(await input.inputValue(),'pani','number-key picks still work with Nepali digits on');
+      await waitOutput('पानी ');assert.equal(await input.inputValue(),'pani ','number-key picks still work with Nepali digits on');
       await modeSelect.selectOption('mixed');await page.waitForFunction(()=>!document.querySelector('#web-digits').checked);
-      assert.equal(await savedDigits(),null,'changing mode saves nothing');
+      assert.equal(await savedDigits(),null,'changing mode saves nothing');assert.equal(await savedDigits(mixedDigitsKey),null);
       await type('3 baje');await waitOutput('3 बजे');
       await modeSelect.selectOption('all');assert.equal(await digits.isChecked(),true);
       await digits.click();assert.equal(await savedDigits(),'off');await waitOutput('3 बजे');
       await revisit();await modeSelect.selectOption('all');assert.equal(await digits.isChecked(),false,'saved off holds in All Nepali after a reload');
       await type('3 baje');await waitOutput('3 बजे');
-      await page.evaluate(key=>localStorage.removeItem(key),digitsKey);await revisit();
+      await modeSelect.selectOption('mixed');await digits.click();await waitOutput('३ बजे');
+      await type('office 9 baje');await waitOutput('office ९ बजे');
+      assert.equal(await savedDigits(mixedDigitsKey),'on');assert.equal(await savedDigits(),'off','each mode keeps its own choice');
+      await revisit();assert.equal(await digits.isChecked(),true,'saved on holds in Nepali + EN after a reload');
+      await page.evaluate(keys=>keys.forEach(key=>localStorage.removeItem(key)),[digitsKey,mixedDigitsKey]);await revisit();
       // "Space before ।": off at first, then one no-break space before each purnabiram, kept across visits.
       const space=page.getByRole('switch',{name:'Space before ।'}),spaceKey='neptype-purnabiram-space-v1';
       assert.ok(await space.isVisible());assert.equal(await space.isChecked(),false);
@@ -157,7 +160,7 @@ try {
       await page.locator('#web-clear').click();
       await type('pani');await waitOutput('पनि');
       if(device.mobile) await candidate.tap(); else await candidate.click();
-      await waitOutput('पानी');
+      await waitOutput('पानी ');
       await candidate.focus();await page.keyboard.press('Enter');
       await page.waitForFunction(()=>document.querySelector('#web-input')===document.activeElement);
       await page.evaluate(()=>window.scrollTo(0,0));

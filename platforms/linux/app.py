@@ -11,6 +11,10 @@ from neptype_engine import Engine, EngineError
 from neptype_ibus import settings
 
 
+# The pad's modes, as the settings name them.
+LANGUAGES = {0: "nepali", 2: "allNepali"}
+
+
 def nepali_digits_default(engine, mode):
     """Ask the shared engine whether this mode types Nepali digits before the person chooses."""
     query = engine._lib.neptype_engine_query
@@ -64,8 +68,8 @@ def run(argv):
             self.lookup_generation = 0
             self.pending = None
             self.engine = None
-            # Saved Nepali digits choice (None until the person flips the switch),
-            # and each mode's default as the engine reported it.
+            # The saved Nepali digits choice of each mode (none until the person flips the
+            # switch there), and each mode's default as the engine reported it.
             self.saved_digits = settings.load_nepali_digits()
             self.digit_defaults = {}
             self.syncing_digits = False
@@ -108,7 +112,7 @@ def run(argv):
             self.digits = Gtk.CheckButton(label="Nepali digits (१२३)")
             self.digits.add_css_class("digits")
             self.digits.set_tooltip_text("Write numbers with Nepali digits (१२३)")
-            self.digits.set_active(bool(self.saved_digits))
+            self.digits.set_active(bool(self.saved_digits.get(LANGUAGES[self.mode])))
             self.digits.connect("toggled", self.digits_toggled)
             toolbar.append(self.digits)
             self.show_digits()
@@ -181,13 +185,9 @@ def run(argv):
             if hasattr(self, "output"): self.source_changed(None)
 
         def show_digits(self):
-            """Only All Nepali (mode 2) offers the switch; elsewhere it is off and dimmed. Showing it saves nothing."""
+            """The current mode's choice, or its default until there is one. Showing it saves nothing."""
             if not hasattr(self, "digits"): return
-            self.digits.set_sensitive(self.mode == 2)
-            if self.mode != 2: on = False
-            elif self.saved_digits is not None: on = self.saved_digits
-            elif self.mode in self.digit_defaults: on = self.digit_defaults[self.mode]
-            else: return
+            on = settings.effective_nepali_digits(self.saved_digits.get(LANGUAGES[self.mode]), self.digit_defaults.get(self.mode, False))
             self.syncing_digits = True
             try: self.digits.set_active(on)
             finally: self.syncing_digits = False
@@ -211,10 +211,9 @@ def run(argv):
 
         def digits_toggled(self, button):
             if self.syncing_digits: return
-            if self.mode != 2: self.show_digits(); return
-            # The person chose in All Nepali: save it.
-            self.saved_digits = button.get_active()
-            settings.save_nepali_digits(self.saved_digits)
+            language = LANGUAGES[self.mode]
+            self.saved_digits[language] = button.get_active()
+            settings.save_nepali_digits(language, button.get_active())
             self.source_changed(None)
 
         def close_engine(self, *_):
@@ -234,7 +233,7 @@ def run(argv):
             if expected is not None and expected != source: return
             caret = len(buffer.get_text(buffer.get_start_iter(), buffer.get_iter_at_mark(buffer.get_insert()), False).encode("utf-16-le")) // 2
             self.lookup_generation += 1
-            generation, mode, saved = self.lookup_generation, self.mode, self.saved_digits
+            generation, mode, saved = self.lookup_generation, self.mode, self.saved_digits.get(LANGUAGES[self.mode])
             space = self.purnabiram_space
             self.copy.set_sensitive(False)
             self.copy.set_icon_name("edit-copy-symbolic")

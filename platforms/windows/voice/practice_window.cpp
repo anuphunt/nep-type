@@ -1,5 +1,6 @@
 #include <initguid.h>
 #include "practice_window.h"
+#include "../include/nepali_digits.h"
 #include "../include/voice_settings.h"
 #include "../include/voice_strings.h"
 #include <commctrl.h>
@@ -136,7 +137,8 @@ void PracticeWindow::reports() {
     case VoiceLink::Event::unavailable: case VoiceLink::Event::restart: state_.disconnected(true); break;
     }
     if (state_.screen() == Practice::success && !written_ && !state_.heard().empty()) {
-        const auto flags = voice_flags(english_words(), digits(), false);
+        // Practice is always in Nepali + EN, where Nepali digits are off until they are chosen.
+        const auto flags = voice_flags(english_words(), digits(), load_nepali_digits(kNepaliEn).value_or(false));
         parts_.write(state_.heard(), flags, [window = window_, attempt = try_](std::string text) {
             auto* written = new Written{attempt, std::move(text)};
             if (!PostMessageW(window, kWritten, 0, reinterpret_cast<LPARAM>(written))) delete written;

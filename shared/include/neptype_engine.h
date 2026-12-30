@@ -52,7 +52,7 @@ void *neptype_engine_full_stop_for(void *engine, const char *before, int32_t mod
  * neptype_voice_session_finish gave. flags, one for each setting of the person:
  * NEPTYPE_VOICE_LOANWORDS writes common English words that came out in Devanagari in English
  * in mode 0; NEPTYPE_VOICE_DIGITS writes spoken numbers as digits in modes 0 and 2;
- * NEPTYPE_VOICE_NEPALI_DIGITS writes digits as Nepali digits in mode 2;
+ * NEPTYPE_VOICE_NEPALI_DIGITS writes digits as Nepali digits in modes 0 and 2;
  * NEPTYPE_VOICE_PURNABIRAM_SPACE writes a no-break space before the purnabiram in modes 0 and
  * 2 (ABI 5). The first two are on unless the person turned them off. Unknown bits are ignored.
  * output: the exact text to insert, spaces included; candidate 0: the same with the
