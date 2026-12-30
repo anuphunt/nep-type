@@ -10,8 +10,7 @@ fn digit_layout_uses_mode_field_preference_and_composition() {
         let mut session = Session { mode, ..Session::default() };
         assert_eq!(session.digit_keys("", false, false, false), ASCII);
         assert_eq!(session.digit_keys("", true, true, false), ASCII);
-        // Only All Nepali types Nepali digits: Nepali + EN and English keep 0–9.
-        let expected = if mode == 2 { NEPALI } else { ASCII };
+        let expected = if mode == 1 { ASCII } else { NEPALI };
         assert_eq!(session.digit_keys("", true, false, false), expected);
         for roman in [".", ":", "+", "-", "(717)"] {
             session.roman = roman.into();
@@ -30,13 +29,6 @@ fn digit_layout_uses_mode_field_preference_and_composition() {
     assert_eq!(code.digit_keys("", true, false, true), ASCII);
     code.append("`");
     assert_eq!(code.digit_keys("`previous `", true, false, false), NEPALI);
-}
-
-fn ascii_digits(text: &str) -> String {
-    text.chars().map(|c| match c {
-        '०'..='९' => char::from_u32('0' as u32 + (c as u32 - '०' as u32)).unwrap(),
-        c => c,
-    }).collect()
 }
 
 // Replay digit taps and the Android append-or-commit path against the same
@@ -86,13 +78,12 @@ fn digit_taps_keep_literal_text_and_localize_numeric_sequences() {
             ("3 baje", "३ बजे"), ("3baje", "३बजे"), ("`42` 7", "`42` ७"),
             ("`unfinished 3\n5", "`unfinished 3\n५"),
         ] {
-            let expected = if mode == 2 { localized.to_string() } else { ascii_digits(localized) };
-            assert_eq!(replay(typed, true, mode, false), expected, "{typed} mode {mode}");
+            assert_eq!(replay(typed, true, mode, false), localized, "{typed} mode {mode}");
         }
         assert_eq!(replay("3 baje", false, mode, false), "3 बजे");
     }
-    // Nepali + EN keeps 0–9 even with the switch on.
-    assert_eq!(replay("3 baje", true, 0, false), "3 बजे");
+    assert_eq!(replay("office 9 baje", true, 0, false), "office ९ बजे");
+    assert_eq!(replay("5jana", true, 0, false), "५जना");
     let text = "ram123@example.com 3.5 10:30 +1 (717) 555-0100";
     assert_eq!(replay(text, true, 1, false), text);
     assert_eq!(replay(text, true, 0, true), text);
@@ -108,8 +99,7 @@ fn digits_stay_localized_next_to_common_symbols() {
             ("5?", "५?"),
             ("$50", "$५०"),
         ] {
-            let expected = if mode == 2 { localized } else { typed };
-            assert_eq!(replay(typed, true, mode, false), expected, "{typed} mode {mode}");
+            assert_eq!(replay(typed, true, mode, false), localized, "{typed} mode {mode}");
             assert_eq!(replay(typed, false, mode, false), typed);
             assert_eq!(replay(typed, true, 1, false), typed);
             assert_eq!(replay(typed, true, mode, true), typed);
@@ -129,7 +119,9 @@ fn a_clipped_line_does_not_treat_a_lone_visible_closer_as_an_opener() {
 fn only_the_active_numeric_composition_is_provisional() {
     let mut mixed = Session::default();
     assert!(mixed.append_key("5", true));
-    assert_eq!(mixed.composing_text(), "5", "Nepali + EN keeps 0-9");
+    assert_eq!(mixed.composing_text(), "५");
+    let mut english = Session { mode: 1, ..Session::default() };
+    assert!(!english.append_key("5", true), "English leaves the key to the app");
     let mut session = Session { mode: 2, ..Session::default() };
     assert!(session.append_key("5", true));
     assert_eq!(session.roman, "5");
@@ -151,7 +143,7 @@ fn only_the_active_numeric_composition_is_provisional() {
 
 #[test]
 fn without_a_saved_choice_only_all_nepali_types_nepali_digits() {
-    for (mode, default, keys) in [(0, false, ASCII), (1, false, ASCII), (2, true, NEPALI)] {
+    for (mode, default, keys, on) in [(0, false, ASCII, NEPALI), (1, false, ASCII, ASCII), (2, true, NEPALI, NEPALI)] {
         assert_eq!(dispatch(&json!({"op": "nepaliDigitsDefault", "mode": mode})).unwrap(), json!(default));
         let state = Session { mode, ..Session::default() };
         let layout = |extra: serde_json::Value| {
@@ -161,8 +153,8 @@ fn without_a_saved_choice_only_all_nepali_types_nepali_digits() {
         };
         assert_eq!(layout(json!({})), json!(keys), "mode {mode}");
         assert_eq!(layout(json!({"enabled": null})), json!(keys), "mode {mode}");
-        // A saved choice applies only in All Nepali: Nepali + EN and English always keep 0–9.
-        assert_eq!(layout(json!({"enabled": true})), json!(keys), "mode {mode}");
+        // A saved choice applies in both Nepali modes; English always keeps 0–9.
+        assert_eq!(layout(json!({"enabled": true})), json!(on), "mode {mode}");
         assert_eq!(layout(json!({"enabled": false})), json!(ASCII));
     }
 }
@@ -182,12 +174,7 @@ fn rendered_text_writes_numbers_with_nepali_digits_when_on() {
             ("50%", "५०%"), ("$50", "$५०"), ("5?", "५?"), ("+1 (717) 555-0100", "+१ (७१७) ५५५-०१००"),
             ("5,000", "५,०००"), ("रु500", "रु५००"),
         ] {
-            let on = render(source, mode, true);
-            if mode == 2 {
-                assert_eq!(on, nepali, "{source} mode {mode}");
-            } else {
-                assert!(!on.chars().any(|c| ('०'..='९').contains(&c)), "{source} mode {mode}");
-            }
+            assert_eq!(render(source, mode, true), nepali, "{source} mode {mode}");
             assert!(!render(source, mode, false).chars().any(|c| ('०'..='९').contains(&c)), "{source} off");
         }
         for literal in ["5kg", "4G", "2nd", "covid19", "ram123@gmail.com", "123ram@gmail.com", "`3.5 and 42`",

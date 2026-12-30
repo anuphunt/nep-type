@@ -131,10 +131,10 @@ words stay Devanagari. Unknown flag bits SHALL be ignored.
 
 ### Requirement: Digits follow the typing mode
 
-Digits in the output SHALL stay 0–9 in Nepali + EN mode and in English mode, as typed
-digits do. In All Nepali mode they SHALL be written ०–९ when flag bit 2 (value 4) is
-set and SHALL stay 0–9 when it is clear. The frontend SHALL pass its effective Nepali
-digits setting in that bit. Digits inside a word that also has Latin letters, an email
+Digits in the output SHALL stay 0–9 in English mode. In Nepali + EN mode and in All
+Nepali mode they SHALL be written ०–९ when flag bit 2 (value 4) is set and SHALL stay
+0–9 when it is clear. The frontend SHALL pass its effective Nepali digits setting for
+the current mode in that bit. Digits inside a word that also has Latin letters, an email
 address or inline code SHALL NOT be changed.
 
 #### Scenario: All Nepali with Nepali digits on
@@ -147,9 +147,19 @@ address or inline code SHALL NOT be changed.
 - **WHEN** the transcript contains `5`, the mode is All Nepali and flag bit 2 is clear
 - **THEN** the output contains `5`
 
-#### Scenario: Nepali + EN keeps ASCII digits
+#### Scenario: Nepali + EN with Nepali digits on
 
 - **WHEN** the transcript contains `5`, the mode is Nepali + EN and flag bit 2 is set
+- **THEN** the output contains `५`
+
+#### Scenario: Nepali + EN with Nepali digits off
+
+- **WHEN** the transcript contains `5`, the mode is Nepali + EN and flag bit 2 is clear
+- **THEN** the output contains `5`
+
+#### Scenario: English keeps ASCII digits
+
+- **WHEN** the transcript contains `5`, the mode is English and flag bit 2 is set
 - **THEN** the output contains `5`
 
 ### Requirement: English is written in Nepali letters in All Nepali mode
@@ -384,7 +394,7 @@ mode and Nepali digits setting like other digits in the document.
 
 #### Scenario: Digits in a pad
 
-- **WHEN** a transcript containing `5` is inserted in All Nepali mode with Nepali digits on, and the mode is then changed to Nepali + EN
+- **WHEN** a transcript containing `5` is inserted in All Nepali mode with Nepali digits on, and the mode is then changed to Nepali + EN with Nepali digits off
 - **THEN** the pad shows `५` before the change and `5` after it
 
 #### Scenario: Mode change does not rewrite voice words

@@ -278,7 +278,7 @@ void openReport(HWND window) {
 // mode's default. The engine is never loaded on this (UI) thread: until the pad's
 // worker or a background thread knows the default, the menu shows it off.
 bool nepaliDigits(int mode) {
-    return neptype::nepali_digits_for(mode,neptype::load_nepali_digits(),[](int value) {
+    return neptype::nepali_digits_for(mode,neptype::load_nepali_digits(mode),[](int value) {
         if(worker) if(const auto known=worker->digits_default(value)) return *known;
         if(value!=neptype::kAllNepali) return false;
         if(const int known=allNepaliDigitsDefault.load(); known>=0) return known==1;
@@ -300,10 +300,9 @@ void showTrayMenu(HWND window) {
     if(neptype::updater::available()) AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     appendVoiceItems(menu);
-    // The tray stands for the keyboard, so its saved mode decides the default.
-    // Only All Nepali offers the choice; elsewhere the item is off and dimmed.
+    // The tray stands for the keyboard, so the item is the choice of its saved Nepali mode.
     const int keyboardMode=neptype::load_keyboard_mode();
-    AppendMenuW(menu,MF_STRING|(nepaliDigits(keyboardMode)?MF_CHECKED:MF_UNCHECKED)|(keyboardMode==neptype::kAllNepali?0:MF_GRAYED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
+    AppendMenuW(menu,MF_STRING|(nepaliDigits(keyboardMode)?MF_CHECKED:MF_UNCHECKED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
     const bool purnabiramSpace=neptype::load_purnabiram_space();
     AppendMenuW(menu,MF_STRING|(purnabiramSpace?MF_CHECKED:MF_UNCHECKED),purnabiramSpaceID,neptype::kPurnabiramSpaceLabel);
     // As in the Mac input menu: English is per app, and keeping it across restarts is opt-in.
@@ -322,7 +321,7 @@ void showTrayMenu(HWND window) {
     const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_BOTTOMALIGN,at.x,at.y,0,window,nullptr);
     PostMessageW(window,WM_NULL,0,0);
     DestroyMenu(menu);
-    if(choice==nepaliDigitsID&&keyboardMode==neptype::kAllNepali) { neptype::save_nepali_digits(!nepaliDigits(keyboardMode)); updateDocument(nullptr); }
+    if(choice==nepaliDigitsID) { neptype::save_nepali_digits(keyboardMode,!nepaliDigits(keyboardMode)); updateDocument(nullptr); }
     else if(choice==purnabiramSpaceID) { neptype::save_purnabiram_space(!purnabiramSpace); updateDocument(nullptr); }
     else if(choice==rememberAppsID) neptype::set_remember_apps(!rememberApps);
     else if(choice) PostMessageW(window,WM_COMMAND,choice,0);
@@ -337,7 +336,7 @@ void updateDocument(const char* choice=nullptr) {
         requestedSource=text; requestedStart=start; requestedEnd=end;
         for(auto button:suggestions) EnableWindow(button,FALSE);
         EnableWindow(copyButton,FALSE);
-        worker->submit(generation,utf8(text),outputMode,static_cast<int32_t>(end),choice,"{}",neptype::load_nepali_digits(),neptype::load_purnabiram_space());
+        worker->submit(generation,utf8(text),outputMode,static_cast<int32_t>(end),choice,"{}",neptype::load_nepali_digits(outputMode),neptype::load_purnabiram_space());
         SetTimer(GetParent(source),2,400,nullptr);
     } catch(...) { SetWindowTextW(statusLabel,L"Shared engine rejected text"); }
 }
@@ -663,14 +662,14 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             }
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
             appendVoiceItems(menu);
-            AppendMenuW(menu,MF_STRING|(nepaliDigits(outputMode)?MF_CHECKED:MF_UNCHECKED)|(outputMode==neptype::kAllNepali?0:MF_GRAYED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
+            AppendMenuW(menu,MF_STRING|(nepaliDigits(outputMode)?MF_CHECKED:MF_UNCHECKED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
             const bool purnabiramSpace=neptype::load_purnabiram_space();
             AppendMenuW(menu,MF_STRING|(purnabiramSpace?MF_CHECKED:MF_UNCHECKED),purnabiramSpaceID,neptype::kPurnabiramSpaceLabel);
             AppendMenuW(menu,MF_STRING|(neptype::startup::enabled()?MF_CHECKED:MF_UNCHECKED),startWithWindowsID,L"Start with Windows");
             RECT rect{};GetWindowRect(tools[3],&rect);
             const UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,rect.right,rect.bottom,0,window,nullptr);
             DestroyMenu(menu);
-            if(choice==nepaliDigitsID&&outputMode==neptype::kAllNepali){neptype::save_nepali_digits(!nepaliDigits(outputMode));updateDocument();}
+            if(choice==nepaliDigitsID){neptype::save_nepali_digits(outputMode,!nepaliDigits(outputMode));updateDocument();}
             else if(choice==purnabiramSpaceID){neptype::save_purnabiram_space(!purnabiramSpace);updateDocument();}
             else if(choice==reportID||choice==306||choice==309||choice==startWithWindowsID||(choice>=voiceSwitchID&&choice<=voiceNumbersID))PostMessageW(window,WM_COMMAND,choice,0);
         }

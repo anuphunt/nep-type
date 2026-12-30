@@ -1,0 +1,923 @@
+{
+  "slug": "type-nepali-sha-sa-letters-roman-input",
+  "topicId": "nepali-sha-ssa-sa",
+  "status": "published",
+  "published": "2026-12-30",
+  "primaryQuery": "how to type श ष स in Nepali words",
+  "searchIntent": "Get श, ष or स right inside a Nepali word typed in Roman letters, know when s and sh give two spellings of one word (सहर, शहर) or two different words (कस्ता, कष्ट), and repair the word when another one comes out.",
+  "originalValue": "Current-engine results (origin/main 9f278aa): six words with श or ष that come out right from sh and from plain s; three words where s and sh give two accepted spellings, set against a grammar blog and Schmidt's dictionary, which disagree on सहर; four pairs where s gives another word or stays Roman (sok, kasta, bis, dos); the name Manish read as मानिस with the pick; capitals shown not to select ष.",
+  "overlapReview": "The single letters page owns श, ष and स typed alone on an alphabet chart; this page has one short section on ष alone and links there. The ट/ठ/ड/ढ/ण page answers the same kind of question for other letters and has no श, ष or स words. The half letters page owns क्ष, श्र and other conjuncts. The half ra page has shukrabar as an example of क्र; that word is not used here. The typing guide explains suggestions in general.",
+  "keywordEvidence": {
+    "measured": false,
+    "researchFile": "research/2026-12-02-keywords.json",
+    "note": "Qualitative. The primary query is our wording of a reader problem and is unmeasured. The basis is GitHub issue 8, where a reader asks for the right letter in look-alike pairs and names श and ष. Search Console (November 30 to December 27, 2026) has only loosely related rows: \"spelling in nepali\" 10 impressions at 8.7 and \"nepali spelling\" 4 at 9.2."
+  },
+  "research": [
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/8",
+      "checked": "2026-12-30",
+      "note": "Reader feedback in Nepali asking for correct use of look-alike letters, naming ड/द, ण/न and श/ष."
+    },
+    {
+      "url": "https://nepalibhashabyakaran.blogspot.com/2013/06/blog-post_5112.html",
+      "checked": "2026-12-30",
+      "note": "Nepali grammar blog, not an official source: तद्भव and आगन्तुक words take स and not श or ष; lists सहर, सिकार and सहिद among borrowed words with स."
+    },
+    {
+      "url": "https://dsal.uchicago.edu/dictionaries/schmidt/",
+      "checked": "2026-12-30",
+      "note": "Headword searches in the online edition: शहर is listed (p. 591) and सहर returns nothing; सुरु and कोसिस are main entries, with शुरु (p. 596) and कोशिश (p. 118) as variants."
+    },
+    {
+      "url": "https://en.wiktionary.org/wiki/Wiktionary:Nepali_transliteration",
+      "checked": "2026-12-30",
+      "note": "The consonant table gives one sound, [s], for श, ष and स. Supports the sentence that they usually sound the same."
+    },
+    {
+      "url": "https://neptype.com/",
+      "checked": "2026-12-30",
+      "note": "Shared Rust/Wasm engine built from origin/main 9f278aa verifies every displayed pair and the suggestion choices."
+    }
+  ],
+  "exampleContexts": [
+    "a teacher asking a question",
+    "blue sky",
+    "a special dish",
+    "father-in-law bringing nettles",
+    "a fair in town",
+    "a match starting",
+    "sad news",
+    "a brother's name"
+  ],
+  "checks": [
+    {
+      "request": {
+        "op": "render",
+        "source": "bhasha",
+        "mode": 0
+      },
+      "expectedText": "भाषा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bhasa",
+        "mode": 0
+      },
+      "expectedText": "भाषा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sasto",
+        "mode": 0
+      },
+      "expectedText": "सस्तो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shahar",
+        "mode": 0
+      },
+      "expectedText": "शहर"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sahar",
+        "mode": 0
+      },
+      "expectedText": "सहर"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shikshakle prashna sodhnubhayo.",
+        "mode": 0
+      },
+      "expectedText": "शिक्षकले प्रश्न सोध्नुभयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sikshakle prasna sodhnubhayo.",
+        "mode": 0
+      },
+      "expectedText": "शिक्षकले प्रश्न सोध्नुभयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aakash nilo chha.",
+        "mode": 0
+      },
+      "expectedText": "आकाश नीलो छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bishesh pakwan ke chha?",
+        "mode": 0
+      },
+      "expectedText": "विशेष पकवान के छ?"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sasurale sisnu lyaunubhayo.",
+        "mode": 0
+      },
+      "expectedText": "ससुराले सिस्नु ल्याउनुभयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hamro saharma mela lagyo.",
+        "mode": 0
+      },
+      "expectedText": "हाम्रो सहरमा मेला लाग्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hamro shaharma mela lagyo.",
+        "mode": 0
+      },
+      "expectedText": "हाम्रो शहरमा मेला लाग्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "khel suru bhayo.",
+        "mode": 0
+      },
+      "expectedText": "खेल सुरु भयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "khel shuru bhayo.",
+        "mode": 0
+      },
+      "expectedText": "खेल शुरु भयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tyo kura sunera sok lagyo.",
+        "mode": 0
+      },
+      "expectedText": "त्यो कुरा सुनेर सक लाग्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tyo kura sunera shok lagyo.",
+        "mode": 0
+      },
+      "expectedText": "त्यो कुरा सुनेर शोक लाग्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kasta",
+        "mode": 0
+      },
+      "expectedText": "कस्ता"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kashta",
+        "mode": 0
+      },
+      "expectedText": "कष्ट"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dos",
+        "mode": 0
+      },
+      "expectedText": "dos"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dosh",
+        "mode": 0
+      },
+      "expectedText": "दोष"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero bhaiko naam manish ho.",
+        "mode": 0
+      },
+      "expectedText": "मेरो भाइको नाम मानिस हो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "manishko",
+        "mode": 0
+      },
+      "expectedText": "मनीषको"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bhaSha",
+        "mode": 0
+      },
+      "expectedText": "भाषा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "Sha",
+        "mode": 0
+      },
+      "expectedText": "श"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shanti",
+        "mode": 0
+      },
+      "expectedText": "शान्ति"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "santi",
+        "mode": 0
+      },
+      "expectedText": "शान्ति"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sharir",
+        "mode": 0
+      },
+      "expectedText": "शरीर"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sarir",
+        "mode": 0
+      },
+      "expectedText": "शरीर"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aakash",
+        "mode": 0
+      },
+      "expectedText": "आकाश"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aakas",
+        "mode": 0
+      },
+      "expectedText": "आकाश"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bishesh",
+        "mode": 0
+      },
+      "expectedText": "विशेष"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bishes",
+        "mode": 0
+      },
+      "expectedText": "विशेष"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bhashan",
+        "mode": 0
+      },
+      "expectedText": "भाषण"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bhasan",
+        "mode": 0
+      },
+      "expectedText": "भाषण"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "purush",
+        "mode": 0
+      },
+      "expectedText": "पुरुष"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "purus",
+        "mode": 0
+      },
+      "expectedText": "पुरुष"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sasura",
+        "mode": 0
+      },
+      "expectedText": "ससुरा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sisnu",
+        "mode": 0
+      },
+      "expectedText": "सिस्नु"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "samaya",
+        "mode": 0
+      },
+      "expectedText": "समय"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "suru",
+        "mode": 0
+      },
+      "expectedText": "सुरु"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shuru",
+        "mode": 0
+      },
+      "expectedText": "शुरु"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kosis",
+        "mode": 0
+      },
+      "expectedText": "कोसिस"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "koshish",
+        "mode": 0
+      },
+      "expectedText": "कोशिश"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sok",
+        "mode": 0
+      },
+      "expectedText": "सक"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shok",
+        "mode": 0
+      },
+      "expectedText": "शोक"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bis",
+        "mode": 0
+      },
+      "expectedText": "बीस"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bish",
+        "mode": 0
+      },
+      "expectedText": "विष"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "manish",
+        "mode": 0
+      },
+      "expectedText": "मानिस"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "santosh",
+        "mode": 0
+      },
+      "expectedText": "सन्तोष"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sha",
+        "mode": 0
+      },
+      "expectedText": "श"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "SHa",
+        "mode": 0
+      },
+      "expectedText": "श"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "sikshak",
+        "mode": 0
+      },
+      "expectedText": "शिक्षक"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "shikshak",
+        "mode": 0
+      },
+      "expectedText": "शिक्षक"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "sok"
+      },
+      "includes": [
+        "सक",
+        "शोक"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "dos"
+      },
+      "includes": [
+        "दोष"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "manish"
+      },
+      "includes": [
+        "मानिस",
+        "मनिष",
+        "मनीष"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "sha"
+      },
+      "includes": [
+        "श",
+        "ष"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "sahar"
+      },
+      "includes": [
+        "सहर",
+        "शहर"
+      ]
+    }
+  ],
+  "en": {
+    "title": "How to type श, ष and स in Nepali words | NepType",
+    "heading": "How to type श, ष and स in Nepali words with Roman letters",
+    "description": "Type the whole word with sh or s: bhasha and bhasa both give भाषा. See where s and sh give different words, such as सहर and शहर, and how to fix मानिस when you typed the name Manish.",
+    "sections": [
+      [
+        "Type the whole word with sh or s",
+        "Type the whole Nepali word in Roman letters and NepType picks श, ष or स from the word: bhasha gives भाषा with ष, shahar gives शहर with श and sasto gives सस्तो with स. For many words a plain s is enough, so bhasa also gives भाषा. The three letters usually sound the same in Nepali, so the sound alone does not tell you which one to write.",
+        {
+          "examples": [
+            [
+              "bhasha",
+              "भाषा"
+            ],
+            [
+              "bhasa",
+              "भाषा"
+            ],
+            [
+              "shikshakle prashna sodhnubhayo.",
+              "शिक्षकले प्रश्न सोध्नुभयो।"
+            ],
+            [
+              "sikshakle prasna sodhnubhayo.",
+              "शिक्षकले प्रश्न सोध्नुभयो।"
+            ]
+          ],
+          "links": [
+            [
+              "Open the typing pad",
+              "/#try"
+            ],
+            [
+              "Nepali letters and their sounds on Wiktionary",
+              "https://en.wiktionary.org/wiki/Wiktionary:Nepali_transliteration"
+            ]
+          ]
+        }
+      ],
+      [
+        "Words with श, ष and स to try",
+        "Each of these came out right on the first try in our check. The ones with श or ष also came out right with s in place of sh: santi, sarir, aakas, bishes, bhasan and purus.",
+        {
+          "steps": [
+            "श: shanti gives शान्ति (peace), sharir gives शरीर (body), aakash gives आकाश (sky)",
+            "ष: bhashan gives भाषण (speech), purush gives पुरुष (man)",
+            "श and ष together: bishesh gives विशेष (special)",
+            "स: sasura gives ससुरा (father-in-law), sisnu gives सिस्नु (nettle), samaya gives समय (time)"
+          ],
+          "examples": [
+            [
+              "aakash nilo chha.",
+              "आकाश नीलो छ।"
+            ],
+            [
+              "bishesh pakwan ke chha?",
+              "विशेष पकवान के छ?"
+            ],
+            [
+              "sasurale sisnu lyaunubhayo.",
+              "ससुराले सिस्नु ल्याउनुभयो।"
+            ]
+          ]
+        }
+      ],
+      [
+        "सहर or शहर, सुरु or शुरु",
+        "Some words are written both ways, and here the pad follows what you type. sahar gives सहर and shahar gives शहर. suru gives सुरु and shuru gives शुरु. kosis gives कोसिस and koshish gives कोशिश. References differ too. One Nepali grammar blog says borrowed words take स and lists सहर. Schmidt's A Practical Dictionary of Modern Nepali lists शहर, but gives सुरु and कोसिस as the main spellings. If you have to follow one spelling, type the Roman letters for it every time.",
+        {
+          "examples": [
+            [
+              "hamro saharma mela lagyo.",
+              "हाम्रो सहरमा मेला लाग्यो।"
+            ],
+            [
+              "hamro shaharma mela lagyo.",
+              "हाम्रो शहरमा मेला लाग्यो।"
+            ],
+            [
+              "khel suru bhayo.",
+              "खेल सुरु भयो।"
+            ],
+            [
+              "khel shuru bhayo.",
+              "खेल शुरु भयो।"
+            ]
+          ],
+          "links": [
+            [
+              "Rules for श, ष and स (in Nepali)",
+              "https://nepalibhashabyakaran.blogspot.com/2013/06/blog-post_5112.html"
+            ],
+            [
+              "Schmidt's A Practical Dictionary of Modern Nepali",
+              "https://dsal.uchicago.edu/dictionaries/schmidt/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Words that need sh",
+        "Some words need the h. sok gives सक, so use shok for शोक (grief). kasta gives कस्ता (what kind of) and kashta gives कष्ट (hardship). bis gives बीस (twenty) and bish gives विष (poison). dos stays in Roman letters in Nepali + EN, while dosh gives दोष (fault). If you have already typed sok or dos, click the word and pick शोक or दोष from the suggestions.",
+        {
+          "examples": [
+            [
+              "tyo kura sunera sok lagyo.",
+              "त्यो कुरा सुनेर सक लाग्यो।"
+            ],
+            [
+              "tyo kura sunera shok lagyo.",
+              "त्यो कुरा सुनेर शोक लाग्यो।"
+            ],
+            [
+              "kasta",
+              "कस्ता"
+            ],
+            [
+              "kashta",
+              "कष्ट"
+            ],
+            [
+              "dos",
+              "dos"
+            ],
+            [
+              "dosh",
+              "दोष"
+            ]
+          ],
+          "links": [
+            [
+              "How to choose a suggestion",
+              "/typing-guide/"
+            ]
+          ]
+        }
+      ],
+      [
+        "The name Manish comes out as मानिस",
+        "manish gives मानिस, the word for a person. In the first example below, the brother's name has become \"person\". Click the word and pick मनिष or मनीष, whichever he uses. With an ending joined on, manishko gave मनीषको, so check which spelling you got there as well. santosh gives सन्तोष without a pick.",
+        {
+          "examples": [
+            [
+              "mero bhaiko naam manish ho.",
+              "मेरो भाइको नाम मानिस हो।"
+            ],
+            [
+              "manishko",
+              "मनीषको"
+            ]
+          ]
+        }
+      ],
+      [
+        "Typing ष by itself",
+        "A capital S does not select ष. bhaSha gives भाषा, the same as bhasha, and Sha and SHa both give श. For the letter alone, as in an alphabet chart, type sha, click it and pick ष from the suggestions.",
+        {
+          "examples": [
+            [
+              "bhaSha",
+              "भाषा"
+            ],
+            [
+              "Sha",
+              "श"
+            ]
+          ],
+          "links": [
+            [
+              "Type the rest of the Nepali alphabet",
+              "/articles/type-single-nepali-letters-roman-input/"
+            ],
+            [
+              "Type क्ष and other joined letters",
+              "/articles/nepali-half-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Where these results come from",
+        "These results are from the typing pad on this website, checked on December 30, 2026. The NepType apps can carry an earlier version of the same word engine, so a word may come out differently there.",
+        {
+          "links": [
+            [
+              "Type ट, ठ, ड, ढ and ण in words",
+              "/articles/type-nepali-ta-tha-da-dha-na-roman-input/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "ne": {
+    "title": "श, ष र स भएका शब्द रोमनबाट कसरी लेख्ने? | NepType",
+    "heading": "श, ष र स भएका शब्द रोमनबाट कसरी लेख्ने?",
+    "description": "पूरा शब्द sh वा s राखेर लेख्नुहोस्: bhasha र bhasa दुवैबाट भाषा आउँछ। सहर र शहर जस्ता शब्दमा s र sh ले के फरक पार्छ, अनि मनिष लेख्दा मानिस आए कसरी सच्याउने हेर्नुहोस्।",
+    "sections": [
+      [
+        "पूरा शब्द sh वा s राखेर लेख्नुहोस्",
+        "पूरा शब्द रोमनमा लेख्नुहोस्, NepType ले शब्द हेरेर श, ष वा स राख्छ: bhasha बाट ष भएको भाषा, shahar बाट श भएको शहर र sasto बाट स भएको सस्तो आउँछ। धेरै शब्दमा s मात्र लेखे पनि पुग्छ, जस्तै bhasa बाट पनि भाषा नै आउँछ। नेपालीमा यी तीन अक्षरको उच्चारण प्रायः एउटै हुन्छ, त्यसैले सुनेर मात्र कुन अक्षर लेख्ने थाहा हुँदैन।",
+        {
+          "examples": [
+            [
+              "bhasha",
+              "भाषा"
+            ],
+            [
+              "bhasa",
+              "भाषा"
+            ],
+            [
+              "shikshakle prashna sodhnubhayo.",
+              "शिक्षकले प्रश्न सोध्नुभयो।"
+            ],
+            [
+              "sikshakle prasna sodhnubhayo.",
+              "शिक्षकले प्रश्न सोध्नुभयो।"
+            ]
+          ],
+          "links": [
+            [
+              "टाइपिङ प्याड खोल्नुहोस्",
+              "/#try"
+            ],
+            [
+              "नेपाली अक्षर र तिनको उच्चारण (Wiktionary, अङ्ग्रेजीमा)",
+              "https://en.wiktionary.org/wiki/Wiktionary:Nepali_transliteration"
+            ]
+          ]
+        }
+      ],
+      [
+        "श, ष र स भएका केही शब्द",
+        "तलका सबै शब्द हाम्रो जाँचमा पहिलो पटकमै ठीक आए। श र ष भएका शब्द sh को सट्टा s राखेर santi, sarir, aakas, bishes, bhasan र purus लेख्दा पनि ठीकै आए।",
+        {
+          "steps": [
+            "श: shanti लेख्दा शान्ति, sharir लेख्दा शरीर, aakash लेख्दा आकाश",
+            "ष: bhashan लेख्दा भाषण, purush लेख्दा पुरुष",
+            "श र ष दुवै: bishesh लेख्दा विशेष",
+            "स: sasura लेख्दा ससुरा, sisnu लेख्दा सिस्नु, samaya लेख्दा समय"
+          ],
+          "examples": [
+            [
+              "aakash nilo chha.",
+              "आकाश नीलो छ।"
+            ],
+            [
+              "bishesh pakwan ke chha?",
+              "विशेष पकवान के छ?"
+            ],
+            [
+              "sasurale sisnu lyaunubhayo.",
+              "ससुराले सिस्नु ल्याउनुभयो।"
+            ]
+          ]
+        }
+      ],
+      [
+        "सहर कि शहर, सुरु कि शुरु?",
+        "केही शब्द दुवै तरिकाले लेखिन्छन्। यस्ता शब्दमा प्याडले तपाईंले लेखेको रोमन पछ्याउँछ। sahar बाट सहर र shahar बाट शहर आउँछ। suru बाट सुरु र shuru बाट शुरु, kosis बाट कोसिस र koshish बाट कोशिश आउँछ। शब्दकोश र व्याकरणमा पनि फरक पाइन्छ। एउटा नेपाली व्याकरण ब्लगले आगन्तुक शब्दमा स लेख्ने नियम दिँदै सहर लाई उदाहरणमा राखेको छ। श्मिटको A Practical Dictionary of Modern Nepali मा भने शहर छ, तर सुरु र कोसिस लाई मुख्य हिज्जे मानिएको छ। एउटै हिज्जे चलाउनुपर्ने भए हरेक पटक त्यही आउने गरी रोमन लेख्नुहोस्।",
+        {
+          "examples": [
+            [
+              "hamro saharma mela lagyo.",
+              "हाम्रो सहरमा मेला लाग्यो।"
+            ],
+            [
+              "hamro shaharma mela lagyo.",
+              "हाम्रो शहरमा मेला लाग्यो।"
+            ],
+            [
+              "khel suru bhayo.",
+              "खेल सुरु भयो।"
+            ],
+            [
+              "khel shuru bhayo.",
+              "खेल शुरु भयो।"
+            ]
+          ],
+          "links": [
+            [
+              "श, ष र स को प्रयोगका नियम",
+              "https://nepalibhashabyakaran.blogspot.com/2013/06/blog-post_5112.html"
+            ],
+            [
+              "श्मिटको A Practical Dictionary of Modern Nepali",
+              "https://dsal.uchicago.edu/dictionaries/schmidt/"
+            ]
+          ]
+        }
+      ],
+      [
+        "sh नै चाहिने शब्द",
+        "केही शब्दमा s लेख्दा अर्कै शब्द आउँछ। sok बाट सक आउँछ, त्यसैले शोक का लागि shok लेख्नुहोस्। kasta बाट कस्ता र kashta बाट कष्ट आउँछ। bis बाट बीस र bish बाट विष आउँछ। Nepali + EN मा dos रोमनमै रहन्छ, dosh लेख्दा दोष आउँछ। sok वा dos लेखिसक्नुभएको छ भने शब्दमा थिचेर सुझावबाट शोक वा दोष छान्नुहोस्।",
+        {
+          "examples": [
+            [
+              "tyo kura sunera sok lagyo.",
+              "त्यो कुरा सुनेर सक लाग्यो।"
+            ],
+            [
+              "tyo kura sunera shok lagyo.",
+              "त्यो कुरा सुनेर शोक लाग्यो।"
+            ],
+            [
+              "kasta",
+              "कस्ता"
+            ],
+            [
+              "kashta",
+              "कष्ट"
+            ],
+            [
+              "dos",
+              "dos"
+            ],
+            [
+              "dosh",
+              "दोष"
+            ]
+          ],
+          "links": [
+            [
+              "सुझाव कसरी छान्ने",
+              "/typing-guide/"
+            ]
+          ]
+        }
+      ],
+      [
+        "मनिष लेख्दा मानिस आयो भने",
+        "manish लेख्दा मानिस आउँछ। तलको पहिलो उदाहरणमा भाइको नामै मानिस भएको छ। शब्दमा थिचेर मनिष वा मनीष छान्नुहोस्, भाइले आफ्नो नाम जसरी लेख्छन् त्यही। को जोडेर manishko लेख्दा मनीषको आयो, त्यसैले त्यहाँ पनि हिज्जे हेर्नुहोस्। santosh बाट भने सन्तोष नै आउँछ।",
+        {
+          "examples": [
+            [
+              "mero bhaiko naam manish ho.",
+              "मेरो भाइको नाम मानिस हो।"
+            ],
+            [
+              "manishko",
+              "मनीषको"
+            ]
+          ]
+        }
+      ],
+      [
+        "ष मात्रै लेख्नुपर्दा",
+        "ठूलो S लेखेर ष आउँदैन। bhaSha बाट bhasha जस्तै भाषा आउँछ, र Sha र SHa दुवैबाट श आउँछ। वर्णमालाको चार्टमा जस्तो ष मात्रै चाहिए sha लेखेर त्यसमा थिच्नुहोस् र सुझावबाट ष छान्नुहोस्।",
+        {
+          "examples": [
+            [
+              "bhaSha",
+              "भाषा"
+            ],
+            [
+              "Sha",
+              "श"
+            ]
+          ],
+          "links": [
+            [
+              "वर्णमालाका अरू अक्षर लेख्ने तरिका",
+              "/articles/type-single-nepali-letters-roman-input/"
+            ],
+            [
+              "क्ष र अरू संयुक्त अक्षर लेख्ने तरिका",
+              "/articles/nepali-half-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "यी नतिजा कहाँका हुन्",
+        "यी नतिजा यसै वेबसाइटको टाइपिङ प्याडका हुन्, २०२६ डिसेम्बर ३० मा जाँचिएका। NepType का एपमा यही शब्द इन्जिनको पुरानो संस्करण हुन सक्छ, त्यसैले त्यहाँ कुनै शब्द फरक आउन सक्छ।",
+        {
+          "links": [
+            [
+              "ट, ठ, ड, ढ र ण भएका शब्द लेख्ने तरिका",
+              "/articles/type-nepali-ta-tha-da-dha-na-roman-input/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "editorialReview": {
+    "skill": "humanizer",
+    "reviewedOn": "2026-12-30",
+    "languages": [
+      "en",
+      "ne"
+    ],
+    "pass": "Humanizer pass on 2026-12-30 over the first draft of both languages (draft kept in the run's scratch folder). English: the opener that told readers what they do not have to choose was cut to the instruction; the unsupported reason for Roman spelling varying was replaced; \"turn into something else\" and the heavy sentence about the name Manish were rewritten; the school-or-office advice, repeated from the visarga page, was shortened. Nepali: the same opener and unsupported reason were rewritten; the sentence on references and the advice on one spelling were put in everyday words; the Manish sentences were reordered and the pronoun that did not fit a brother was removed. Examples, outputs, links, dates and dictionary claims were compared with the draft and are unchanged. AI editorial pass, not human or expert review."
+  }
+}
