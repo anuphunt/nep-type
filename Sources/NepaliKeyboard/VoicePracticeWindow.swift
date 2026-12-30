@@ -5,10 +5,11 @@ import VoiceDictation
 private typealias Text = VoicePracticeText
 
 private enum Paint {
-    static let back = NSColor(voice: 0x1E1E1E), surface = NSColor(voice: 0x272727), hairline = NSColor(voice: 0x3D3D3D)
-    static let ink = NSColor(voice: 0xE8E8E8), soft = NSColor(voice: 0xC8C8C8), muted = NSColor(voice: 0xAAAAAA), accent = NSColor(voice: 0xD7D7D7)
-    static let onAccent = NSColor(voice: 0x222222), raised = NSColor(voice: 0x474747), raisedLine = NSColor(voice: 0x6A6A6A)
-    static let button = NSColor(voice: 0x585858), primary = NSColor(voice: 0x0B62D6), warning = NSColor(voice: 0xF0B45B), warningLine = NSColor(voice: 0x7A6034)
+    static let back = AppTheme.background, surface = AppTheme.surface, hairline = AppTheme.line
+    static let ink = AppTheme.ink, soft = AppTheme.soft, muted = AppTheme.muted, accent = AppTheme.accent
+    static let onAccent = AppTheme.onAccent, raised = AppTheme.surface3, raisedLine = AppTheme.lineStrong
+    static let button = AppTheme.accent, primary = AppTheme.brandBlue, warning = AppTheme.warning, warningLine = AppTheme.warningLine
+    static let ring = AppTheme.ring
 }
 
 /// The app's side of the messages, and the input source. A stand-in in the smoke test.
@@ -74,7 +75,7 @@ private enum Paint {
     func fill(_ text: String, marked: Bool = false) {
         isMarked = marked
         setAccessibilityElement(!marked)
-        textStorage?.setAttributedString(Self.styled(text, marked ? .clear : .white))
+        textStorage?.setAttributedString(Self.styled(text, marked ? .clear : Paint.ink))
         setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
         scroll(.zero)
     }
@@ -104,6 +105,7 @@ private enum Paint {
 @MainActor class VoicePracticeButton: NSButton {
     var fill = Paint.button { didSet { needsDisplay = true } }
     override var acceptsFirstResponder: Bool { isEnabled }
+    override var wantsDefaultClipping: Bool { false } // the focus ring draws just outside the button's fill
     override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
     override func resignFirstResponder() -> Bool { needsDisplay = true; return true }
     var showsFocus: Bool { window?.firstResponder === self && (window as? VoicePracticePanel)?.showsFocus == true }
@@ -115,17 +117,18 @@ private enum Paint {
         focusRingType = .none
         setAccessibilityIdentifier(id)
     }
-    private var words: NSAttributedString { .voice(title, size: 13, line: 18, weight: .medium, color: .white) }
+    private var words: NSAttributedString { .voice(title, size: 13, line: 18, weight: .medium, color: Paint.onAccent) }
     override var intrinsicContentSize: NSSize { NSSize(width: ceil(words.size().width) + 28, height: 28) }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
         fill.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
         if isHighlighted { NSColor.black.withAlphaComponent(0.2).setFill(); NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill() }
         let size = words.size()
         words.draw(in: NSRect(x: (bounds.width - size.width) / 2, y: 5, width: size.width + 1, height: 18))
-        if showsFocus { Self.ring(NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: 5, yRadius: 5)) }
+        if showsFocus { Self.ring(NSBezierPath(roundedRect: bounds.insetBy(dx: -2, dy: -2), xRadius: 8, yRadius: 8)) }
     }
-    static func ring(_ path: NSBezierPath) { path.lineWidth = 2; NSColor.white.setStroke(); path.stroke() }
+    static func ring(_ path: NSBezierPath) { path.lineWidth = 2; Paint.ring.setStroke(); path.stroke() }
 }
 
 /// The round microphone button, 64 points with room for its halo.
@@ -161,6 +164,7 @@ private enum Paint {
     var scale: [CGFloat] = [] { didSet { needsDisplay = true } }
     init(_ heights: [CGFloat]) { self.heights = heights; super.init(frame: .zero); setAccessibilityElement(false) }
     required init?(coder: NSCoder) { nil }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
         Paint.accent.setFill()
         for (index, height) in heights.enumerated() {
@@ -175,6 +179,7 @@ private enum Paint {
     var line = Paint.hairline { didSet { needsDisplay = true } }
     var drawing: ((NSRect) -> Void)?
     override var isFlipped: Bool { true }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8.5, yRadius: 8.5)
         Paint.surface.setFill(); path.fill()
@@ -185,6 +190,7 @@ private enum Paint {
 @MainActor private final class Drawing: NSView {
     var drawing: ((NSRect) -> Void)?
     override var isFlipped: Bool { true }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) { drawing?(bounds) }
 }
 
@@ -221,6 +227,8 @@ private enum Paint {
     private(set) var screen: VoicePracticeScreen!
     private(set) var announced: [String] = []
     private let link: VoicePracticeLink, inSetup: Bool, closed: () -> Void, openSettings: () -> Void
+    private let appearance: AppearanceManager
+    private let ambient = AmbientView(frame: .zero)
     private let view = Content(), scroll = NSScrollView(), textCard = Card(), noticeCard = Card(), useCard = Card()
     private let left = LevelBars([8, 16, 28, 18, 36, 24, 14]), right = LevelBars([12, 26, 38, 20, 30, 14, 8]), lock = Drawing(), tag = voiceBetaTag()
     private var labels: [String: NSTextField] = [:], timer: Timer?
@@ -230,19 +238,20 @@ private enum Paint {
     private final class Content: NSView {
         var place: (() -> Void)?
         override var isFlipped: Bool { true }
+        override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
         override func layout() { super.layout(); place?() }
         override func draw(_ dirtyRect: NSRect) { Paint.back.setFill(); bounds.fill() }
     }
 
-    init(link: VoicePracticeLink, schedule: VoiceSchedule, inSetup: Bool, openSettings: @escaping () -> Void, closed: @escaping () -> Void) {
-        (self.link, self.inSetup, self.openSettings, self.closed) = (link, inSetup, openSettings, closed)
+    init(link: VoicePracticeLink, schedule: VoiceSchedule, inSetup: Bool, appearance: AppearanceManager, openSettings: @escaping () -> Void, closed: @escaping () -> Void) {
+        (self.link, self.inSetup, self.openSettings, self.closed, self.appearance) = (link, inSetup, openSettings, closed, appearance)
         window = VoicePracticePanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 436), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         microphone = VoicePracticeMicrophone(frame: .zero)
         super.init()
         screen = VoicePracticeScreen(stage: self, schedule: schedule)
         window.title = "NepType"
-        window.appearance = NSAppearance(named: .darkAqua)
-        (window.backgroundColor, window.titlebarAppearsTransparent, window.isReleasedWhenClosed, window.isRestorable) = (Paint.back, true, false, false)
+        window.appearance = appearance.windowAppearance
+        (window.backgroundColor, window.titlebarAppearsTransparent, window.isReleasedWhenClosed, window.isRestorable) = (appearance.palette.background, true, false, false)
         window.tabbingMode = .disallowed
         window.contentMinSize = NSSize(width: 420, height: 436)
         window.delegate = self
@@ -280,7 +289,7 @@ private enum Paint {
         useCard.drawing = { bounds in
             var x = bounds.width - 15
             for key in ["V", "⌥ Option"] {
-                let words = NSAttributedString.voice(key, size: 13, line: 18, color: .white), size = words.size(), width = max(28, ceil(size.width) + 20)
+                let words = NSAttributedString.voice(key, size: 13, line: 18, color: Paint.ink), size = words.size(), width = max(28, ceil(size.width) + 20)
                 x -= width
                 let cap = NSBezierPath(roundedRect: NSRect(x: x + 0.5, y: bounds.midY - 13.5, width: width - 1, height: 27), xRadius: 5.5, yRadius: 5.5)
                 Paint.raised.setFill(); cap.fill(); Paint.raisedLine.setStroke(); cap.stroke()
@@ -292,6 +301,9 @@ private enum Paint {
         let parts: [NSView] = [labels["title"]!, labels["subtitle"]!, tag, labels["say"]!, labels["sentence"]!, left, microphone, right, labels["status"]!, textCard, labels["placeholder"]!,
                                again, noticeCard, labels["notice"]!, labels["tip"]!, useCard, labels["use"]!, labels["how"]!, lock, labels["privacy"]!, leave, settings]
         tag.translatesAutoresizingMaskIntoConstraints = true
+        ambient.setAccessibilityElement(false)
+        ambient.autoresizingMask = []
+        view.addSubview(ambient)
         parts.forEach(view.addSubview)
         labels["placeholder"]!.setAccessibilityElement(false)
         view.place = { [weak self] in self?.layout() }
@@ -309,7 +321,7 @@ private enum Paint {
         set("subtitle", success ? Text["success_text"] : state == .unavailable ? nil : Text["instruction"], color: Paint.muted)
         tag.isHidden = success
         set("say", success ? nil : Text["say_this"], size: 12, line: 16, color: Paint.muted, center: true)
-        set("sentence", success ? nil : Text["sentence"], size: 22, line: 34, weight: .semibold, color: .white, center: true)
+        set("sentence", success ? nil : Text["sentence"], size: 22, line: 34, weight: .semibold, color: Paint.ink, center: true)
         var listening = false, hearing = false
         let status: String
         switch state {
@@ -375,6 +387,7 @@ private enum Paint {
     }
 
     private func layout() {
+        ambient.frame = view.bounds
         let side: CGFloat = 24, width = view.bounds.width - 2 * side, middle = view.bounds.midX, bottom = view.bounds.height - 20
         func height(_ text: NSAttributedString, _ width: CGFloat) -> CGFloat { ceil(text.boundingRect(with: NSSize(width: width, height: 10_000), options: .usesLineFragmentOrigin).height) }
         // A label draws 2 points inside its frame.
@@ -403,7 +416,7 @@ private enum Paint {
         }
         let footer = bottom - 28
         if !textCard.isHidden {
-            let inner = width - 30, text = again.isHidden ? 28 : height(VoicePracticeBox.styled(box.string, .white), inner)
+            let inner = width - 30, text = again.isHidden ? 28 : height(VoicePracticeBox.styled(box.string, Paint.ink), inner)
             // What comes under it in success: the button, the card and the gaps.
             let room = footer - y - (again.isHidden ? 12 : 20 + 28 + 20 + 64 + 12)
             textCard.frame = NSRect(x: side, y: y, width: width, height: min(max(56, text + 28), max(56, room)))
@@ -550,11 +563,18 @@ final class PracticeSchedule: VoiceSchedule {
     }
     required init?(coder: NSCoder) { nil }
     private func update() { how.isHidden = toggle.state == .off; practice.isHidden = toggle.state == .off }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        let title = subviews.compactMap { $0 as? NSStackView }.first?.arrangedSubviews.first as? NSTextField
+        title?.textColor = Paint.ink
+        how.textColor = Paint.muted
+        needsDisplay = true
+    }
     @objc func switched(_ sender: Any?) { update(); changed(toggle.state == .on) }
     override func draw(_ dirtyRect: NSRect) {
+        // The Appearance row above already draws the upper divider.
         Paint.hairline.setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
-        NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
     }
 }
 #endif
