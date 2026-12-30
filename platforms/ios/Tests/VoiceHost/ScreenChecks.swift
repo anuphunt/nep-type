@@ -477,6 +477,7 @@ private final class ShortBox: UITextField {
         check("voice_screen_from_keyboard_one_step", find("voice-length") == nil && !words(screen.view).contains("Swipe") && said("voice-end") == "Turn off microphone")
         if let title = find("voice-title"), let line = find("voice-speak"), let scroll = find("voice-scroll") {
             let words = title.convert(title.bounds, to: scroll.superview).union(line.convert(line.bounds, to: scroll.superview))
+            check("voice_screen_from_keyboard_margins", line.intrinsicContentSize.width < 300)
             check("voice_screen_from_keyboard_centred", abs(words.midY - scroll.frame.midY) < 60 && abs(words.midX - scroll.frame.midX) < 1)
         } else { check("voice_screen_from_keyboard_centred", false) }
         tap("voice-end"); pass(0.1); check("voice_screen_from_keyboard_off", r.session.state == .off && !r.capture.isOn && find("voice-length") != nil)
@@ -516,6 +517,9 @@ private final class ShortBox: UITextField {
         if let scroll = find("voice-scroll") as? UIScrollView { check("large_practice_room", scroll.bounds.height >= 120) }
         for (name, prepare) in [("explanation", { (r: Rig) in r.permission.access = .undecided; r.session.start() }), ("listening", { r in r.shared.stampHandOff(); r.session.openedByAddress(); r.settle() })] {
             let r = Rig(); prepare(r); let screen = VoiceScreen(session: r.session) { _ in }; present(screen); fits("large_screen_" + name, screen.view, scrolls: true); shot("large-screen-" + name)
+            if name == "listening", let line = find("voice-speak") as? UILabel, let off = find("voice-end") as? UIButton, let words = off.titleLabel {
+                check("large_screen_line_leads", line.font.pointSize > words.font.pointSize && words.bounds.height < words.font.lineHeight * 1.5)
+            }
             if let scroll = find("voice-scroll") as? UIScrollView { check("large_screen_room_" + name, scroll.bounds.height >= 120) }
         }
         window.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)

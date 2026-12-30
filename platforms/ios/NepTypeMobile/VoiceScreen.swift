@@ -100,7 +100,7 @@ final class VoiceScreen: UIViewController {
             head("mic.fill", Text.listening)
             if session.fromKeyboard {
                 // Going back is the only step here; the time without use is chosen under Start voice typing.
-                let line = SetupStyle.label(Text.speak, .title3, Graphite.ink, weight: .semibold)
+                let line = SetupStyle.label(Text.speak, .body, Graphite.ink)
                 line.textAlignment = .center
                 line.accessibilityIdentifier = "voice-speak"
                 add(line, 0)
@@ -108,6 +108,11 @@ final class VoiceScreen: UIViewController {
                 below.heightAnchor.constraint(equalTo: above.heightAnchor).isActive = true
                 fullHeight?.isActive = true
                 let off = SetupStyle.link("Turn off microphone", id: "voice-end")
+                off.configuration?.titleAlignment = .center
+                // At the largest text sizes the room goes to the two lines that matter.
+                for small in [name, off] { small.maximumContentSizeCategory = .accessibilityMedium }
+                off.showsLargeContentViewer = true
+                off.addInteraction(UILargeContentViewerInteraction())
                 off.addAction(UIAction { [session] _ in session.end(.person) }, for: .touchUpInside)
                 footer.addArrangedSubview(off)
             } else {
@@ -149,7 +154,8 @@ final class VoiceScreen: UIViewController {
         content.setCustomSpacing(gap, after: view)
     }
     private func head(_ symbol: String, _ words: String) {
-        let icon = UIImageView(image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 44)))
+        let icon = UIImageView(image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(textStyle: .largeTitle, scale: .large)))
+        icon.adjustsImageSizeForAccessibilityContentSizeCategory = true
         icon.tintColor = SetupStyle.ring
         icon.contentMode = .center
         add(icon, 14)
