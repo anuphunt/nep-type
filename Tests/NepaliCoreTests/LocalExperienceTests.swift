@@ -21,7 +21,7 @@ final class LocalExperienceTests: XCTestCase {
         store.remember("ghar", value: "not offered", candidates: offered)
         XCTAssertEqual(store.spellings, ["pani": alternative])
         composer.setPreferredSpellings(store.spellings)
-        XCTAssertEqual(composer.orderedCandidates(composer.engine.candidates(for: "pani"), for: "pani").first, alternative)
+        XCTAssertEqual(composer.suggestions(at: 1)?.choices.first, alternative)
         XCTAssertTrue(store.saveDraft(composer.state))
         var restored = Composer()
         XCTAssertTrue(LocalExperience(defaults: defaults, directory: directory).restore(into: &restored))
@@ -55,7 +55,7 @@ final class LocalExperienceTests: XCTestCase {
         composer.setPreferredSpellings(["pani":"पानी", "office":"not an offered candidate"])
         composer.setSource("pani https://pani.com `pani` office")
         let originalOutput = composer.output
-        XCTAssertEqual(composer.orderedCandidates(composer.engine.candidates(for: "pani"), for: "pani").first, "पानी")
+        XCTAssertEqual(composer.suggestions(at: 1)?.choices.first, "पानी")
         XCTAssertTrue(composer.output.contains("https://pani.com `pani` office"))
         let token = composer.engine.tokens(in: composer.state.source).first!
         composer.choose("pani", for: token)

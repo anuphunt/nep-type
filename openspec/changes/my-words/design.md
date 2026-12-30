@@ -29,18 +29,18 @@ Keys are stored in lower case and matched in lower case. Learned choices keep in
 1. The key equal to the lowercase letters. If the value equals the key, the result is the letters as typed.
 2. Otherwise the longest key of three or more letters that leaves an ending in `fallback::ending` (which has हरू + endings). The value and the ending are joined. If the value equals the key, the letters of that part stay as typed (`Samko` → `Samको`).
 
-`place(match, engine_first, list)` puts it first. An ending match goes second when `engine_first` is a word of its own: `common` or `english` in `signals.rs` (private today, opened to the crate), and not ending in that ending. `engine_first` is the first suggestion before learned choices are applied. The three-letter minimum is the one `fallback::compound` uses.
+`place(match, engine_first, list)` puts it first. An ending match goes second, unless it is the learned word for the letters, when `engine_first` is a word of its own: `common` or `english` in `signals.rs` (private today, opened to the crate), and not ending in that ending. `engine_first` is the first suggestion before learned choices are applied. The three-letter minimum is the one `fallback::compound` uses.
 
 ### 5. Session
 `Session.my_words` is `#[serde(skip)]` and comes with each `session` query as `myWords`, like `learned`. In `candidates()` the order is: engine, `keep_original`, `order_learned`, `place`, `keep_picked`. For a word taken up again (`original` is set) the saved word goes second. `word_in` lets a word through when `find` matches it, although `keeps_inner_capital` would keep it as typed. A Nepali short form (`da.`) goes second when a saved word matches. Code, addresses and joined text are decided before this point, so they stay as they are.
 
 ### 6. Composer (typing pads)
 - `Composer.my_words` is set by a `myWords` action and is not part of undo history.
-- Words written from My words go into their own map in the undo state, `applied_words`, beside `applied_spellings`. It is filled and moved in `replace_source` by the same rules as `spellings_after_edit`: only a new or changed word asks the list, so words already in the text keep what they had. A match that goes second is not applied. Voice typing in the pad (`voice.rs`) moves this map with the text, as it moves `applied_spellings`.
+- Words written from My words go into their own map in the undo state, `applied_words`, beside `applied_spellings`. It is filled and moved in `replace_source` by the same rules as `spellings_after_edit`: only a new or changed word asks the list, so words already in the text keep what they had. A match that goes second is not applied, unless it is the learned word. Voice typing in the pad (`voice.rs`) moves this map with the text, as it moves `applied_spellings`.
 - `rendered_from` adds `applied_words` to the overrides where the person picked nothing, as it does for voice words. A pick still wins, and `render` already ends the sentence for an override that is not the short form (`da. ram` → `दा। राम`). Putting them in `applied_spellings` would keep the full stop there, and changing that rule would change learned words with an empty list.
-- `tokens()` marks `eSewa` as literal, and a literal token takes no spelling. `tokens_with(source, keep)` clears the flag for a token of only letters when `keep` accepts it. For rendering and for keeping picks (`context`, `retain_choices`) the composer accepts tokens with an applied word or a pick at that place, whatever the list holds now. For new words and picks it also accepts tokens that `find` matches. `tokens()` itself does not change.
+- `tokens()` marks `eSewa` as literal, and a literal token takes no spelling. The composer reads words with its own `words()`, which clears the flag for a token of only letters when `takes_saved` accepts it. For rendering and for keeping picks (`context`, `retain_choices`) the composer accepts tokens with an applied word or a pick at that place, whatever the list holds now. For new words and picks it also accepts tokens that `find` matches. `tokens()` itself does not change.
 - `choose_at` also accepts the matched value.
-- The Swift and Kotlin pads put a learned word first in `orderedCandidates`, in their own code. A new `choicesFor` field on the composer query returns the ordered suggestions for a token, with My words and learned choices applied, and replaces that code in both.
+- The Swift and Kotlin pads put a learned word first in `orderedCandidates`, in their own code. A new `choicesFor` field on the composer query takes a caret or a token and returns the word there and its ordered suggestions, with My words and learned choices applied. It replaces that code in both.
 
 ### 7. Learned choices
 The `learned` query takes `myWords`. `pick_in` counts nothing when `place` puts a saved word first for the spelling. Learned scores stay as they were and return when the entry is deleted. Where the saved word is second (`janma`), picks count as usual.
@@ -49,10 +49,10 @@ The `learned` query takes `myWords`. `pick_in` counts nothing when `place` puts 
 `englishSuggestions` takes `myWords`. A saved spelling or saved word clears `correction` and `nepaliEnglish`. In English mode a saved word without Nepali letters goes first in `suggestions`. It is not written by Space: the `english-autocorrect` rules on capitals and known words then stay true as they are. The keyboards keep the last lookup (`EnglishLookupKey`), so the list becomes part of that key.
 
 ### 9. One query for the list
-`{"op":"myWords","table":…}` with optional `remove`, `set` (`roman`, `value`, `replace`) and `find` (`roman`, `written`). It returns `{"table","words","error","found"}`, or null for a newer version.
+`{"op":"myWords","table":…}` with optional `remove`, `set` (`roman`, `value`, `replace`) and `find` (`roman`, `written`). It returns `{"table","words","entries","error","present","found"}`, or null for a newer version. `entries` is the list in the order to show it, and `present` is the saved word that `exists` asks about.
 - `remove` and `set` in one request are one change, so an edit that changes the spelling either happens whole or not at all.
 - `error` is `spelling`, `word`, `long`, `exists` (with the present value) or `full`. The screens show "English letters only" for `spelling`, "Too long" for `long`, "List full" for `full`, the replace question for `exists`, and "Not saved" for the rest. With an error the table is unchanged.
-- `find` answers whether a word comes from My words. It takes the Roman letters when known, and the written word, which may have an ending or be one part of a saved word with spaces. The report row uses it when the list opens, not on each key.
+- `find` answers whether a word comes from My words. It takes the Roman letters when known, and the written word, which may have an ending or be one part of a saved word with spaces. A word whose saved word is second (`janma` with `jan` saved) comes from My words too, because its suggestions hold a saved word. The report row uses this when the list opens, not on each key.
 
 ### 10. Storage
 - **iPhone:** `my-words.json` in a folder of the App Group container, written atomically, marked as excluded from backup, readable after the first unlock. A file is used because `UserDefaults` cannot be left out of backups. The first iPhone task proves on a real iPhone that the keyboard reads it without Full Access. If it does not, the work stops and the maintainer chooses.
@@ -68,7 +68,7 @@ The `learned` query takes `myWords`. `pick_in` counts nothing when `place` puts 
 The "Roman" field uses the marks the pads already have for plain letters: the `app.neptype.roman-input` content type and `ROMAN_INPUT_OPTION`.
 
 ### 12. Reports and analytics
-For a word that comes from My words, "Edit word" takes the place of the report row, and the pad's "Wrong word?" is not offered. Only a saved spelling's own suggestions contain a saved word, so every other report is unchanged. *Alternative:* filter the saved word out of the report. The report would then say something the person did not see.
+For a word that comes from My words, "Edit word" takes the place of the report row, and the pad's "Wrong word?" is not offered. Only a word that comes from My words has a saved word in its suggestions, so every other report is unchanged. *Alternative:* filter the saved word out of the report. The report would then say something the person did not see.
 
 No analytics event is added. The pads' existing "suggestion selected" event has no new value for a saved word.
 

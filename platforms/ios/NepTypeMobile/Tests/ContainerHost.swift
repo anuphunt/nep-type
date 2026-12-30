@@ -978,10 +978,191 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                     form.dismiss(animated: false) {
                         self.controller = original
                         self.window?.rootViewController = original
-                        self.checkUpdates { self.checkSoftwareKeyboard() }
+                        self.checkMyWords { self.checkUpdates { self.checkSoftwareKeyboard() } }
                     }
                 }
             }
+        }
+    }
+    /// My words: its row, the page and form, the link from the keyboard, and the pad typing with it.
+    func checkMyWords(then next: @escaping () -> Void) {
+        let original = controller!, defaults = setupDefaults
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MyWords-container")
+        let file = folder.appendingPathComponent("my-words.json")
+        try? FileManager.default.removeItem(at: folder)
+        let words = MyWords(folder: folder)
+        controller = WelcomeViewController(setupDefaults: defaults, keyboardSetup: quietSetup(defaults), openPrompts: false, myWords: words)
+        window?.rootViewController = controller
+        func settle(_ seconds: Double = 0.1) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9)) }
+        func until(_ name: String, _ condition: () -> Bool) async {
+            for _ in 0..<80 where !condition() { await settle(0.05) }
+            checks[name] = condition()
+            if !condition() { print("CHECK FAIL \(name)") }
+        }
+        func check(_ name: String, _ passed: Bool) { checks[name] = passed; if !passed { print("CHECK FAIL \(name)") } }
+        func top() -> UIViewController { var top: UIViewController = controller; while let more = top.presentedViewController { top = more }; return top }
+        func page() -> MyWordsPage? {
+            var next: UIViewController? = controller
+            while let one = next { if let page = one as? MyWordsPage { return page }; next = one.presentedViewController }
+            return nil
+        }
+        func form() -> MyWordForm? { page()?.list.form }
+        func texts(_ view: UIView) -> [String] { descendants(view).compactMap { ($0 as? UILabel)?.text }.filter { !$0.isEmpty } }
+        func part<T: UIView>(_ id: String) -> T? { form().flatMap { descendants($0.view).first { $0.accessibilityIdentifier == id } as? T } }
+        func type(_ text: String, in id: String) { let field: UITextField? = part(id); field?.text = text; field?.sendActions(for: .editingChanged) }
+        /// UIKit has no public way to run a bar button's action.
+        func tap(_ item: UIBarButtonItem?) {
+            guard let item, item.isEnabled, let action = item.primaryAction else { return }
+            let control = UIControl(); control.addAction(action, for: .touchUpInside); control.sendActions(for: .touchUpInside)
+        }
+        func answer(_ title: String) {
+            guard let alert = top() as? UIAlertController, let action = alert.actions.first(where: { $0.title == title }), let handler = action.value(forKey: "handler") else { return check("alert_has_\(title)", false) }
+            typealias Handler = @convention(block) (UIAlertAction) -> Void
+            let run = unsafeBitCast(handler as AnyObject, to: Handler.self)
+            alert.dismiss(animated: false) { run(action) }
+        }
+        func shot(_ name: String) {
+            guard let window else { return }
+            try? UIGraphicsImageRenderer(size: window.bounds.size).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }.pngData()?
+                .write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-\(name).png"))
+        }
+        func rows() -> [String] { words.entries.map { $0.roman + "=" + $0.word } }
+        Task { @MainActor in
+            await until("my_words_pad_ready") { controller.viewIfLoaded?.window != nil }
+            // The row is first, above Rate and Report, with one line.
+            button("typing-help")?.sendActions(for: .touchUpInside)
+            await until("my_words_settings_open") { controller.presentedViewController?.viewIfLoaded?.window != nil }
+            let help = controller.presentedViewController!
+            help.view.layoutIfNeeded()
+            let ids = ["my-words-row", "rate-neptype", "report-problem"]
+            let found = ids.compactMap { id in descendants(help.view).first { $0.accessibilityIdentifier == id } }
+            let tops = found.map { $0.convert($0.bounds, to: help.view).minY }
+            check("my_words_row_is_first", found.count == 3 && tops == tops.sorted() && found[0].bounds.height >= 44)
+            check("my_words_row_words", found.first.map { texts($0) } == ["My words"] && found.first?.accessibilityLabel == "My words")
+            (found.first as? UIButton)?.sendActions(for: .touchUpInside)
+            await until("my_words_opens") { page()?.viewIfLoaded?.window != nil && page()?.isBeingPresented == false }
+            page()!.view.layoutIfNeeded(); await settle(0.3)
+            check("empty_list_is_only_the_title_and_add", Set(texts(page()!.view)) == ["My words", "Add"])
+            check("back_has_a_label", page()!.list.navigationItem.leftBarButtonItem?.accessibilityLabel == "Back")
+            // Add.
+            tap(page()!.list.navigationItem.rightBarButtonItem)
+            await until("add_form_opens") { form()?.viewIfLoaded?.window != nil && form()?.navigationController?.isBeingPresented == false }
+            await settle(0.3)
+            check("add_form_words", Set(texts(form()!.navigationController!.view)) == ["Add", "Cancel", "Save", "Roman", "Word"])
+            let roman: UITextField = part("my-words-roman")!, word: UITextField = part("my-words-word")!
+            check("roman_field_is_plain", roman.textContentType?.rawValue == "app.neptype.roman-input" && roman.autocapitalizationType == .none && roman.autocorrectionType == .no && roman.spellCheckingType == .no)
+            check("fields_are_labelled", roman.accessibilityLabel == "Roman" && word.accessibilityLabel == "Word" && roman.bounds.height >= 44 && word.bounds.height >= 44)
+            let save = form()!.navigationItem.rightBarButtonItem
+            check("save_waits_for_both_fields", save?.isEnabled == false)
+            type("Neptype", in: "my-words-roman")
+            await until("form_offers_suggestions") { descendants(form()!.view).contains { ($0 as? UIButton)?.configuration?.title == "नेप्टाइप" } }
+            (descendants(form()!.view).first { ($0 as? UIButton)?.configuration?.title == "नेप्टाइप" } as? UIButton)?.sendActions(for: .touchUpInside)
+            check("suggestion_fills_the_word", word.text == "नेप्टाइप" && save?.isEnabled == true && words.entries.isEmpty)
+            type("नेप्टाइप", in: "my-words-roman"); tap(save); await settle()
+            check("letters_only", texts(form()!.view).contains("English letters only") && words.entries.isEmpty)
+            type(String(repeating: "a", count: 65), in: "my-words-roman"); tap(save); await settle()
+            check("too_long", texts(form()!.view).contains("Too long") && words.entries.isEmpty)
+            type("Neptype", in: "my-words-roman"); check("typing_clears_the_message", (part("my-words-message") as UILabel?)?.isHidden == true)
+            tap(save)
+            await until("saved_word_in_the_list") { form() == nil && rows() == ["neptype=नेप्टाइप"] && texts(page()!.view).contains("नेप्टाइप") }
+            // The same spelling again asks first.
+            tap(page()!.list.navigationItem.rightBarButtonItem); await until("add_again") { form()?.viewIfLoaded?.window != nil && form()?.navigationController?.isBeingPresented == false }
+            type("neptype", in: "my-words-roman"); type("NepType", in: "my-words-word"); tap(form()!.navigationItem.rightBarButtonItem)
+            await until("replace_question") { (top() as? UIAlertController)?.title == "Replace नेप्टाइप?" && (top() as? UIAlertController)?.actions.map(\.title) == ["Cancel", "Replace"] && (top() as? UIAlertController)?.message == nil }
+            check("nothing_replaced_yet", rows() == ["neptype=नेप्टाइप"]); await settle(0.4)
+            answer("Replace"); await until("replaced") { form() == nil && rows() == ["neptype=NepType"] }
+            // A word the keyboard saved while the app was away is in the open list on return.
+            check("saved_elsewhere", MyWords(folder: folder).change(saving: .init(roman: "anup", word: "अनुप")) == nil)
+            NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+            page()!.list.tableView.layoutIfNeeded()
+            check("open_list_reloads_on_return", rows() == ["anup=अनुप", "neptype=NepType"] && page()!.list.tableView.numberOfRows(inSection: 0) == 2 && texts(page()!.view).contains("अनुप"))
+            check("removed_elsewhere", MyWords(folder: folder).change(removing: "anup") == nil)
+            NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+            check("open_list_drops_it_on_return", rows() == ["neptype=NepType"] && page()!.list.tableView.numberOfRows(inSection: 0) == 1)
+            // Edit: the suggestions wait until the spelling changes.
+            page()!.list.tableView(page()!.list.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+            await until("edit_form_opens") { form()?.viewIfLoaded?.window != nil && form()?.navigationController?.isBeingPresented == false }
+            await settle(0.4)
+            check("edit_form_words", Set(texts(form()!.navigationController!.view)) == ["Edit", "Cancel", "Save", "Roman", "Word", "Delete"])
+            check("edit_form_is_filled", (part("my-words-roman") as UITextField?)?.text == "neptype" && (part("my-words-word") as UITextField?)?.text == "NepType")
+            type("neptaip", in: "my-words-roman"); type("नेप्टाइप", in: "my-words-word"); tap(form()!.navigationItem.rightBarButtonItem)
+            await until("edited_spelling_moves") { form() == nil && rows() == ["neptaip=नेप्टाइप"] }
+            // The pad uses it, and offers no report for it.
+            page()!.list.tableView(page()!.list.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+            await until("edit_again") { form()?.viewIfLoaded?.window != nil && form()?.navigationController?.isBeingPresented == false }
+            type("neptype", in: "my-words-roman"); tap(form()!.navigationItem.rightBarButtonItem)
+            await until("edited_back") { form() == nil && rows() == ["neptype=नेप्टाइप"] }
+            // Largest text and landscape: everything stays inside and the fields stay usable.
+            page()!.list.tableView(page()!.list.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+            await until("edit_for_layout") { form()?.viewIfLoaded?.window != nil && form()?.navigationController?.isBeingPresented == false }
+            form()!.navigationController!.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge; await settle(0.3)
+            for (tag, width, height) in [("portrait", CGFloat(320), CGFloat(568)), ("landscape", 667, 375)] {
+                let view = form()!.view!, before = view.frame
+                view.frame = CGRect(x: 0, y: 0, width: width, height: height); view.setNeedsLayout(); view.layoutIfNeeded()
+                let fields = ["my-words-roman", "my-words-word"].compactMap { id in descendants(view).first { $0.accessibilityIdentifier == id } }
+                check("largest_text_fits_\(tag)", fields.allSatisfy { let r = $0.convert($0.bounds, to: view); return r.minX >= 0 && r.maxX <= width && r.width > 120 && r.height >= 44 })
+                view.frame = before; view.setNeedsLayout(); view.layoutIfNeeded()
+            }
+            form()!.navigationController!.traitOverrides.remove(UITraitPreferredContentSizeCategory.self); await settle(0.2)
+            tap(form()!.navigationItem.leftBarButtonItem); await until("cancel_closes") { form() == nil }
+            controller.dismiss(animated: false); await until("settings_closed") { controller.presentedViewController == nil }
+            write("neptype ma"); await until("pad_uses_the_list") { field("nepali-output")?.text == "नेप्टाइप मा" }
+            if let source = field("roman-input") { source.selectedRange = NSRange(location: 3, length: 0); controller.textViewDidChangeSelection(source) }
+            await until("pad_no_report_for_a_saved_word") { button("candidate-0")?.configuration?.title?.contains("नेप्टाइप") == true && button("wrong-word")?.isEnabled == false && button("wrong-word")?.alpha == 0 }
+            if let source = field("roman-input") { source.selectedRange = NSRange(location: 10, length: 0); controller.textViewDidChangeSelection(source) }
+            await until("pad_report_for_another_word") { button("wrong-word")?.isEnabled == true && button("wrong-word")?.alpha == 1 }
+            // The link from the keyboard: no word in it, and the spelling once.
+            check("link_has_no_word", MyWords.address.absoluteString == "neptype://my-words" && WelcomeViewController.opensMyWords(MyWords.address) && !WelcomeViewController.opensMyWords(VoiceLink.address))
+            words.wait(for: "neptype"); controller.openMyWords()
+            await until("link_edits_a_saved_word") { form()?.title == "Edit" && form()?.navigationController?.isBeingPresented == false && (part("my-words-roman") as UITextField?)?.text == "neptype" }
+            check("spelling_used_once", words.takeWaiting() == nil)
+            words.wait(for: "sujal"); controller.openMyWords()
+            await until("link_adds_a_new_word") { form()?.title == "Add" && form()?.navigationController?.isBeingPresented == false && (part("my-words-roman") as UITextField?)?.text == "sujal" }
+            type("सुजल", in: "my-words-word"); words.wait(for: "ram"); controller.openMyWords(); await settle(0.5)
+            check("link_keeps_what_is_typed", (part("my-words-roman") as UITextField?)?.text == "sujal" && (part("my-words-word") as UITextField?)?.text == "सुजल" && words.takeWaiting() == "ram")
+            tap(form()!.navigationItem.leftBarButtonItem); await until("link_form_cancelled") { form() == nil && rows() == ["neptype=नेप्टाइप"] }
+            words.wait(for: "ram", now: Date(timeIntervalSinceNow: -601)); controller.openMyWords(); await settle(0.5)
+            check("old_spelling_is_dropped", form() == nil && words.takeWaiting() == nil)
+            // Delete asks first.
+            page()!.list.tableView(page()!.list.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+            await until("edit_to_delete") { form()?.viewIfLoaded?.window != nil && form()?.navigationController?.isBeingPresented == false }
+            (part("my-words-delete") as UIButton?)?.sendActions(for: .touchUpInside)
+            await until("delete_question") { (top() as? UIAlertController)?.title == "Delete neptype?" && (top() as? UIAlertController)?.actions.map(\.title) == ["Cancel", "Delete"] }
+            check("nothing_deleted_yet", rows() == ["neptype=नेप्टाइप"]); await settle(0.4)
+            answer("Delete"); await until("deleted") { form() == nil && rows().isEmpty }
+            check("pad_text_stays_after_delete", field("nepali-output")?.text == "नेप्टाइप मा")
+            // A full list, a file that cannot be written, and a list from a newer NepType.
+            let letters = Array("abcdefghijklmnopqrstuvwxyz").map(String.init)
+            for index in 0..<500 { _ = words.change(saving: .init(roman: "zz" + letters[index / 26] + letters[index % 26], word: "शब्द")) }
+            func add(_ roman: String, _ word: String, expecting message: String, _ name: String) async {
+                tap(page()!.list.navigationItem.rightBarButtonItem)
+                await until(name + "_form") { form()?.viewIfLoaded?.window != nil && form()?.navigationController?.isBeingPresented == false }
+                type(roman, in: "my-words-roman"); type(word, in: "my-words-word"); tap(form()!.navigationItem.rightBarButtonItem); await settle()
+                check(name, texts(form()!.view).contains(message))
+                tap(form()!.navigationItem.leftBarButtonItem); await until(name + "_closed") { form() == nil }
+            }
+            await add("ram", "राम", expecting: "List full", "full_list_says_so")
+            try? FileManager.default.removeItem(at: file); try? FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+            page()!.list.reload()
+            await add("ram", "राम", expecting: "Not saved", "unreadable_file_says_so")
+            var isFolder: ObjCBool = false
+            check("unreadable_file_is_left", FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) && isFolder.boolValue)
+            try? FileManager.default.removeItem(at: file)
+            let newer = #"{"v":2,"words":{"ram":"राम"}}"#; try? Data(newer.utf8).write(to: file)
+            page()!.list.reload(); page()!.view.layoutIfNeeded(); await settle()
+            check("newer_list_says_so", Set(texts(page()!.view).filter { $0 != "शब्द" && !$0.hasPrefix("zz") }) == ["My words", "Add", "Update NepType"] && page()!.list.tableView.visibleCells.isEmpty && page()!.list.navigationItem.rightBarButtonItem?.isEnabled == false)
+            check("newer_list_is_left", (try? String(contentsOf: file, encoding: .utf8)) == newer)
+            // Sample words for the pictures.
+            try? FileManager.default.removeItem(at: file)
+            for (roman, word) in [("neptype", "नेप्टाइप"), ("iphone", "iPhone"), ("sujal", "सुजल"), ("rambahadur", "राम बहादुर")] { _ = words.change(saving: .init(roman: roman, word: word)) }
+            page()!.list.reload(); await settle(0.4); shot("my-words")
+            page()!.list.tableView(page()!.list.tableView, didSelectRowAt: IndexPath(row: 1, section: 0)); await settle(0.8); shot("my-words-edit")
+            controller.dismiss(animated: false)
+            try? FileManager.default.removeItem(at: folder); words.load()
+            check("my_words_cleared", MyWords.current.isEmpty)
+            controller = original
+            window?.rootViewController = original
+            next()
         }
     }
     /// The "New version available" banner: when the store is asked, what it shows and how it goes away.

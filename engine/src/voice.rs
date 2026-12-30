@@ -118,6 +118,7 @@ impl Composer {
         };
         self.current.overrides = shift(&self.current.overrides);
         self.current.applied_spellings = shift(&self.current.applied_spellings);
+        self.current.applied_words = shift(&self.current.applied_words);
         self.current.voice_words = shift(&self.current.voice_words);
         let source = &self.current.source;
         self.current.source = format!("{}{text}{}", &source[..byte_at(source, start)], &source[byte_at(source, end)..]);

@@ -43,7 +43,9 @@ class LearnedChoices(
     }.getOrDefault(emptyMap())
 
     private fun ask(request: Map<String, Any?>): Boolean {
-        val reply = runCatching { query(request + mapOf("op" to "learned", "table" to table, "now" to clock())) }.getOrNull() as? Map<*, *>
+        val reply = runCatching { query(request + mapOf("op" to "learned", "table" to table, "now" to clock(),
+            // A spelling whose saved word comes first learns nothing.
+            "myWords" to MyWords.current)) }.getOrNull() as? Map<*, *>
         val text = reply?.get("table") as? String
         if (text == null) {
             usable = false

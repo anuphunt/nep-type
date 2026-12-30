@@ -94,7 +94,7 @@ A saved word SHALL come first whatever was learned for its spelling, and SHALL N
 - **THEN** शुजल comes first again
 
 ### Requirement: Nepali endings work on saved words
-When the letters typed are a saved spelling of three or more letters followed by a Nepali ending from the engine's fixed table, with or without हरू before it, the engine SHALL offer the saved word with that ending in Nepali letters. When more than one saved spelling fits, the longest SHALL be used. An entry for the whole of the letters typed SHALL go before it. The saved word with its ending SHALL come first, unless the letters typed are a word of their own. They are a word of their own when the engine's own first word for them is a common Nepali word or an English word and does not end in that ending. It SHALL then be the second suggestion.
+When the letters typed are a saved spelling of three or more letters followed by a Nepali ending from the engine's fixed table, with or without हरू before it, the engine SHALL offer the saved word with that ending in Nepali letters. When more than one saved spelling fits, the longest SHALL be used. An entry for the whole of the letters typed SHALL go before it. The saved word with its ending SHALL come first, unless the letters typed are a word of their own. They are a word of their own when the engine's own first word for them is a common Nepali word or an English word and does not end in that ending. It SHALL then be the second suggestion, until the person has picked it often enough to be the learned word for those letters.
 
 #### Scenario: Endings on a Nepali word
 - **WHEN** `neptype` → नेप्टाइप is saved and the person types `neptypema`, `neptypeko` or `neptypeharulai` in either Nepali mode
