@@ -44,16 +44,19 @@ fun Context.label(text: String, sizeSp: Float, color: Int = AppThemeState.curren
 fun semibold(): Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
 /** The small label beside every mention of voice typing. */
-fun Context.betaTag(text: String, dark: Boolean = AppThemeState.current.isDark): TextView =
-    label(text, 12f, AppTheme.of(dark).link).apply {
+fun Context.betaTag(text: String, dark: Boolean? = null): TextView {
+    val isDark = dark ?: AppThemeState.current.isDark
+    val (textColor, backgroundColor) = betaTagColors(isDark, keyboard = dark != null)
+    return label(text, 12f, textColor).apply {
         typeface = semibold()
-        background = rounded(AppTheme.of(dark).tint, dpf(6f))
+        background = rounded(backgroundColor, dpf(6f))
         setPadding(dp(7), dp(2), dp(7), dp(2))
     }
+}
 
 /** [text] with its Beta label beside it, or under it when large text leaves no room, so that the label is always seen. */
 @SuppressLint("ViewConstructor")
-class BetaRow(context: Context, private val text: TextView, beta: String, dark: Boolean = AppThemeState.current.isDark, centered: Boolean = false) : LinearLayout(context) {
+class BetaRow(context: Context, private val text: TextView, beta: String, dark: Boolean? = null, centered: Boolean = false) : LinearLayout(context) {
     private val tag = context.betaTag(beta, dark)
 
     init {

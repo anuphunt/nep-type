@@ -37,7 +37,7 @@ class MicPermissionActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        applyAppearance(appearanceStore())
+        applyAppearance(appearanceStore(), applyWindowBackground = false)
         rationale = savedInstanceState?.getBoolean(RATIONALE) ?: shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
         askedAt = savedInstanceState?.getLong(ASKED_AT) ?: SystemClock.elapsedRealtime()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) finish()

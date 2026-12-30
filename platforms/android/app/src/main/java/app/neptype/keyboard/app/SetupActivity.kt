@@ -110,6 +110,7 @@ class SetupActivity : Activity() {
     private var practiceHint: TextView? = null
     private var practiceLogged = false
     private var suppressPractice = false
+    private var suppressFocusAnnounce = false
     private var appearanceControl: FlagSegmentedControl? = null
     /** Whether page 2 was drawn with NepType as the keyboard in use. */
     private var shownSelected = false
@@ -215,6 +216,7 @@ class SetupActivity : Activity() {
         val animating = animate && ThemeTransition.enabled
         val oldControl = appearanceControl
         val liftBounds = if (animating && oldControl != null) ThemeTransition.boundsInWindow(oldControl) else null
+        val controlHadFocus = oldControl?.hasFocus() == true
         // Lift the old control out of the snapshot so only the live copy is seen moving.
         if (animating) oldControl?.alpha = 0f
         val snapshot = if (animating) ThemeTransition.capture(root) else null
@@ -233,10 +235,13 @@ class SetupActivity : Activity() {
             return
         }
         val savedPractice = practiceField?.let { it.text.toString() to (it.selectionStart to it.selectionEnd) }
+        val savedHint = practiceHint?.takeIf { it.visibility == View.VISIBLE }?.text?.toString()
         val savedScroll = scroll.scrollY
         buildUi()
         suppressPractice = true
+        suppressFocusAnnounce = true
         show(stage)
+        suppressFocusAnnounce = false
         if (stage == Stage.PRACTICE && savedPractice != null) {
             practiceField?.let { field ->
                 field.setText(savedPractice.first)
@@ -244,6 +249,7 @@ class SetupActivity : Activity() {
                 field.setSelection(savedPractice.second.first.coerceIn(0, length), savedPractice.second.second.coerceIn(0, length))
             }
         }
+        if (savedHint != null) practiceHint?.apply { text = savedHint; visibility = View.VISIBLE }
         suppressPractice = false
         scroll.post { scroll.scrollTo(0, savedScroll) }
         snapshot?.let { oldFrame ->
@@ -253,10 +259,12 @@ class SetupActivity : Activity() {
                 this, preference, fromPreference = oldPreference, initialDark = dark, fromDark = oldDark,
                 onSelect = {}, interactive = false,
             )
+            clone.setForceFocusRing(controlHadFocus)
             ThemeTransition.play(this, oldFrame, towardDark = dark, lifted = clone, liftedBounds = liftBounds) {
                 realControl?.alpha = 1f
             }
         }
+        if (controlHadFocus) appearanceControl?.post { appearanceControl?.focusSelected() }
     }
 
     /** Switching apps, turning the screen off and closing the guide all turn the microphone off. */
@@ -405,8 +413,10 @@ class SetupActivity : Activity() {
         if (next != Stage.PRACTICE && next != Stage.VOICE) content.body = content.getChildAt(headingViews)
         updateHeader()
         scroll.scrollTo(0, 0)
-        (0 until content.childCount).map(content::getChildAt).firstOrNull { it.isAccessibilityHeading }
-            ?.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
+        if (!suppressFocusAnnounce) {
+            (0 until content.childCount).map(content::getChildAt).firstOrNull { it.isAccessibilityHeading }
+                ?.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
+        }
     }
 
     private fun add(view: View, spacing: Int = 8) {
@@ -742,8 +752,8 @@ object SetupPicture {
             addView(View(context).apply { background = rounded(color, dpf(5f)) }, LinearLayout.LayoutParams(0, dp(height), fraction))
             addView(spacer(1f - fraction))
         }
-        val cancel = label("Cancel", 15f, theme.ring).apply { setPadding(dp(14), dp(8), dp(14), dp(8)); alpha = 0.45f; typeface = semibold() }
-        val ok = label("OK", 15f, theme.ring).apply {
+        val cancel = label("Cancel", 15f, theme.link).apply { setPadding(dp(14), dp(8), dp(14), dp(8)); alpha = 0.45f; typeface = semibold() }
+        val ok = label("OK", 15f, theme.link).apply {
             typeface = semibold()
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(8), dp(14), dp(8))

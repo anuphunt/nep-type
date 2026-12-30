@@ -243,7 +243,7 @@ sliding and sun/moon animation behaviour, and light/dark toggle interaction in t
 NepType apps are adapted natively from
 [nepali-theme-toggle](https://github.com/sanamhub/nepali-theme-toggle) by Sanam
 Pakuwal, <https://nepali-theme-toggle.sanam.me>. No web or Flutter package is bundled
-in the native apps. The website change uses the web package directly.
+in the native apps.
 
 MIT License
 

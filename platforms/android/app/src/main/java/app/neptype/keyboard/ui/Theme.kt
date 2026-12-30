@@ -196,6 +196,15 @@ fun Context.appearanceStore(): AppearanceStore {
     return AppearanceStore(getSharedPreferences(AppearanceStore.PREFS, Context.MODE_PRIVATE)) { draft.exists() }
 }
 
+/** Beta tag colours: app screens use resolved tokens, the keyboard keeps its original colours. */
+fun betaTagColors(dark: Boolean, keyboard: Boolean): Pair<Int, Int> = if (keyboard) {
+    (if (dark) argb(0xFF, 165, 198, 255) else argb(0xFF, 8, 70, 180)) to
+        (if (dark) argb(0xFF, 29, 49, 87) else argb(0xFF, 217, 230, 255))
+} else {
+    val theme = AppTheme.of(dark)
+    theme.link to theme.tint
+}
+
 fun isSystemDark(configuration: Configuration): Boolean =
     (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 

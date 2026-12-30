@@ -93,6 +93,7 @@ class MainActivity : Activity() {
     private lateinit var setupBanner: FrameLayout
     private lateinit var setupLink: Button
     private lateinit var updateBanner: View
+    private lateinit var scroll: ScrollView
     private lateinit var updateTitle: TextView
     private lateinit var updateDetail: TextView
     private lateinit var updateButton: Button
@@ -230,6 +231,8 @@ class MainActivity : Activity() {
         val animating = animate && ThemeTransition.enabled
         val oldSwitch = appearanceSwitch
         val liftBounds = if (animating && oldSwitch != null) ThemeTransition.boundsInWindow(oldSwitch) else null
+        val switchHadFocus = oldSwitch?.hasFocus() == true
+        val savedScroll = if (::scroll.isInitialized) scroll.scrollY else 0
         // Lift the old toggle out of the snapshot so only the live copy is seen moving.
         if (animating) oldSwitch?.alpha = 0f
         val snapshot = if (animating) ThemeTransition.capture(root) else null
@@ -263,18 +266,21 @@ class MainActivity : Activity() {
         refresh()
         updateSetupBanner()
         if (hadCopyPrompt) showCopyPrompt(announce = false)
+        scroll.post { scroll.scrollTo(0, savedScroll) }
         if (hadFocus) {
             root.post {
                 input.requestFocus()
                 if (wasTyping) getSystemService(InputMethodManager::class.java).showSoftInput(input, 0)
             }
         }
+        if (switchHadFocus) appearanceSwitch?.post { appearanceSwitch?.requestFocus() }
         snapshot?.let { oldFrame ->
             val realSwitch = appearanceSwitch
             realSwitch?.alpha = 0f
             val clone = FlagSwitchView(this, preference, dark, fromDark = oldDark, onToggle = {}).apply {
                 isClickable = false
                 isFocusable = false
+                setForceFocusRing(switchHadFocus)
             }
             ThemeTransition.play(
                 this, oldFrame, towardDark = dark, lifted = clone, liftedBounds = liftBounds,
@@ -353,7 +359,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             textSize = 13f
             typeface = semibold()
-            setTextColor(theme.ring)
+            setTextColor(theme.link)
             stateListAnimator = null
             minWidth = 0; minimumWidth = 0
             minHeight = dp(44); minimumHeight = dp(44)
@@ -454,7 +460,7 @@ class MainActivity : Activity() {
                 setMargins(dp(16), dp(12), dp(16), dp(12))
             })
         }
-        val scroll = ScrollView(this).apply {
+        scroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             addView(canvas, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -510,7 +516,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             textSize = 14f
             typeface = semibold()
-            setTextColor(theme.ring)
+            setTextColor(theme.link)
             stateListAnimator = null
             minWidth = dp(44); minimumWidth = dp(44)
             // Drawn smaller than its 44 touch area, like the setup button.

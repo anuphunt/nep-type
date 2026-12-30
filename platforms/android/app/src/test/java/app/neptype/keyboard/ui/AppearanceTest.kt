@@ -83,19 +83,84 @@ class AppearanceTest {
 
     @Test
     fun paletteMatchesTheSharedTokens() {
-        assertEquals(argb(0xFF, 0xF4, 0xF4, 0xF2), AppTheme.Light.background)
-        assertEquals(argb(0xFF, 0x1E, 0x1E, 0x1E), AppTheme.Dark.background)
-        assertEquals(argb(0xFF, 0x6F, 0x6F, 0x69), AppTheme.Light.faint)
-        assertEquals(argb(0xFF, 0x9A, 0x9A, 0x9A), AppTheme.Dark.faint)
-        assertEquals(argb(0xFF, 30, 30, 30), AppTheme.Dark.background)
-        assertEquals(argb(0xFF, 39, 39, 39), AppTheme.Dark.surface)
-        assertEquals(argb(0xFF, 232, 232, 232), AppTheme.Dark.ink)
-        assertEquals(argb(0xFF, 170, 170, 170), AppTheme.Dark.muted)
-        assertEquals(argb(0xFF, 61, 61, 61), AppTheme.Dark.line)
-        assertEquals(argb(0xFF, 215, 215, 215), AppTheme.Dark.accent)
-        assertEquals(argb(0xFF, 34, 34, 34), AppTheme.Dark.onAccent)
+        val light = AppTheme.Light
+        assertEquals(argb(0xFF, 0xF4, 0xF4, 0xF2), light.background)
+        assertEquals(argb(0xFF, 0xFF, 0xFF, 0xFF), light.surface)
+        assertEquals(argb(0xFF, 0xF8, 0xF8, 0xF6), light.surface2)
+        assertEquals(argb(0xFF, 0xEC, 0xEC, 0xE9), light.surface3)
+        assertEquals(argb(0xFF, 0x1D, 0x1D, 0x1C), light.ink)
+        assertEquals(argb(0xFF, 0x5F, 0x5F, 0x5B), light.muted)
+        assertEquals(argb(0xFF, 0x6F, 0x6F, 0x69), light.faint)
+        assertEquals(argb(0xFF, 0xD9, 0xD9, 0xD4), light.line)
+        assertEquals(argb(0xFF, 0xC6, 0xC6, 0xC0), light.lineStrong)
+        assertEquals(argb(0xFF, 0x24, 0x24, 0x23), light.accent)
+        assertEquals(argb(0xFF, 0xFB, 0xFB, 0xF9), light.onAccent)
+        assertEquals(argb(0xFF, 0xEC, 0xEC, 0xE8), light.accentSoft)
+        assertEquals(argb(0xFF, 0x0A, 0x5B, 0xD7), light.link)
+        assertEquals(argb(0xFF, 0x0A, 0x63, 0xFF), light.brandBlue)
+        assertEquals(argb(0xFF, 0x0A, 0x63, 0xFF), light.ring)
+        assertEquals(argb(0xFF, 0xEA, 0xF2, 0xFF), light.tint)
+        assertEquals(argb(0xFF, 0xCF, 0xE0, 0xFF), light.tintStrong)
+        assertEquals(argb(0xFF, 0x1E, 0x7A, 0x3B), light.success)
+        assertEquals(argb(0xFF, 0x9A, 0x5B, 0x00), light.warning)
+        assertEquals(argb(0xFF, 0xFF, 0xFF, 0xFF), light.chipBackground)
+        assertEquals(argb(0xFF, 0xED, 0xED, 0xEA), light.segmentedTrack)
+        assertEquals(argb(0xFF, 0xFF, 0xFF, 0xFF), light.segmentedActive)
+        assertEquals(argb(0xFF, 0xDC, 0x14, 0x3C), light.crimson)
+        assertEquals(argb(0xFF, 0x00, 0x38, 0x93), light.flagBlue)
+        assertEquals(argb(0xFF, 0xFF, 0xFF, 0xFF), light.emblem)
+        assertEquals(argb(18, 0x18, 0x18, 0x16), light.hairline)
+
+        val dark = AppTheme.Dark
+        assertEquals(argb(0xFF, 0x1E, 0x1E, 0x1E), dark.background)
+        assertEquals(argb(0xFF, 0x27, 0x27, 0x27), dark.surface)
+        assertEquals(argb(0xFF, 0x2E, 0x2E, 0x2E), dark.surface2)
+        assertEquals(argb(0xFF, 0x38, 0x38, 0x38), dark.surface3)
+        assertEquals(argb(0xFF, 0xE8, 0xE8, 0xE8), dark.ink)
+        assertEquals(argb(0xFF, 0xAA, 0xAA, 0xAA), dark.muted)
+        assertEquals(argb(0xFF, 0x9A, 0x9A, 0x9A), dark.faint)
+        assertEquals(argb(0xFF, 0x3D, 0x3D, 0x3D), dark.line)
+        assertEquals(argb(0xFF, 0x55, 0x55, 0x55), dark.lineStrong)
+        assertEquals(argb(0xFF, 0xD7, 0xD7, 0xD7), dark.accent)
+        assertEquals(argb(0xFF, 0x22, 0x22, 0x22), dark.onAccent)
+        assertEquals(argb(0xFF, 0x35, 0x35, 0x35), dark.accentSoft)
+        assertEquals(argb(0xFF, 0x8A, 0xB4, 0xFF), dark.link)
+        assertEquals(argb(0xFF, 0x6B, 0xA3, 0xFF), dark.brandBlue)
+        assertEquals(argb(0xFF, 0x8A, 0xB4, 0xFF), dark.ring)
+        assertEquals(argb(0xFF, 0x1D, 0x31, 0x57), dark.tint)
+        assertEquals(argb(0xFF, 0x29, 0x45, 0x79), dark.tintStrong)
+        assertEquals(argb(0xFF, 0x7A, 0xD4, 0x8B), dark.success)
+        assertEquals(argb(0xFF, 0xF0, 0xB4, 0x5B), dark.warning)
+        assertEquals(argb(0xFF, 0x2B, 0x2B, 0x2B), dark.chipBackground)
+        assertEquals(argb(0xFF, 0x2F, 0x2F, 0x2F), dark.segmentedTrack)
+        assertEquals(argb(0xFF, 0x3E, 0x3E, 0x3E), dark.segmentedActive)
+        // Night uses the dim deep crimson and softly pink emblem, not the daytime pair.
+        assertEquals(argb(0xFF, 0x7A, 0x11, 0x29), dark.crimson)
+        assertEquals(argb(0xFF, 0x00, 0x38, 0x93), dark.flagBlue)
+        assertEquals(argb(0xFF, 0xF3, 0xE4, 0xE7), dark.emblem)
+        assertEquals(argb(18, 0xFF, 0xFF, 0xFF), dark.hairline)
+
         assertTrue(AppTheme.of(true) == AppTheme.Dark)
         assertTrue(AppTheme.of(false) == AppTheme.Light)
+    }
+
+    @Test
+    fun keyboardBetaBadgeKeepsItsOriginalPalette() {
+        assertEquals(argb(0xFF, 165, 198, 255) to argb(0xFF, 29, 49, 87), betaTagColors(dark = true, keyboard = true))
+        assertEquals(argb(0xFF, 8, 70, 180) to argb(0xFF, 217, 230, 255), betaTagColors(dark = false, keyboard = true))
+        assertEquals(AppTheme.Dark.link to AppTheme.Dark.tint, betaTagColors(dark = true, keyboard = false))
+        assertEquals(AppTheme.Light.link to AppTheme.Light.tint, betaTagColors(dark = false, keyboard = false))
+    }
+
+    @Test
+    fun writingAppearanceLeavesOtherPreferencesIntact() {
+        val stored = mutableMapOf<String, Any?>("neptype.padTextSize" to 18f, "neptype.keyboardSetup.state" to "done")
+        val store = AppearanceStore(memoryPreferences(stored)) { false }
+        store.write(AppearancePreference.LIGHT)
+        assertEquals(AppearancePreference.LIGHT, store.read())
+        assertEquals(18f, stored["neptype.padTextSize"])
+        assertEquals("done", stored["neptype.keyboardSetup.state"])
+        assertEquals("light", stored[AppearanceStore.KEY])
     }
 
     @Test

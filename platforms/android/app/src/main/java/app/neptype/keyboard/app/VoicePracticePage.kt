@@ -32,7 +32,6 @@ import app.neptype.keyboard.ime.VoiceText
 import app.neptype.keyboard.ui.BetaRow
 import app.neptype.keyboard.ui.AppTheme
 import app.neptype.keyboard.ui.AppThemeState
-import app.neptype.keyboard.ui.SetupStyle
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import app.neptype.keyboard.ui.label
@@ -319,12 +318,14 @@ private class MicButton(context: Context) : View(context) {
         val ring = AppThemeState.current.ring
         fun ringAt(alpha: Int) = Color.argb(alpha, Color.red(ring), Color.green(ring), Color.blue(ring))
         val theme = AppThemeState.current
+        val brandOn = if (theme.isDark) theme.onAccent else Color.WHITE
+        val brandPressed = if (theme.isDark) theme.accent else Color.rgb(8, 83, 214)
         when {
             screen == VoicePractice.Screen.LISTENING -> {
                 circle(ringAt(31), radius + context.dpf(12f))
                 circle(ringAt(61), radius + context.dpf(6f))
-                circle(SetupStyle.blue, radius)
-                IconPainter.draw(canvas, Icon.STOP, box, context.dpf(42f), Color.WHITE)
+                circle(theme.brandBlue, radius)
+                IconPainter.draw(canvas, Icon.STOP, box, context.dpf(42f), brandOn)
             }
             screen == VoicePractice.Screen.MIC_OFF -> {
                 circle(theme.line, radius)
@@ -332,8 +333,8 @@ private class MicButton(context: Context) : View(context) {
                 IconPainter.draw(canvas, Icon.MIC_OFF, box, context.dpf(42f), theme.muted)
             }
             screen.starts -> {
-                circle(if (isPressed) SetupStyle.darkBlue else SetupStyle.blue, radius)
-                IconPainter.draw(canvas, Icon.MIC, box, context.dpf(42f), Color.WHITE)
+                circle(if (isPressed) brandPressed else theme.brandBlue, radius)
+                IconPainter.draw(canvas, Icon.MIC, box, context.dpf(42f), brandOn)
             }
             else -> {
                 circle(theme.tint, radius)

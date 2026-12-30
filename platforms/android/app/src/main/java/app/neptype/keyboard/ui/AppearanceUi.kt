@@ -51,20 +51,23 @@ private fun withAlpha(color: Int, alpha: Float): Int =
 private fun animationsEnabled(): Boolean = ValueAnimator.areAnimatorsEnabled()
 
 /** Reads the saved preference, resolves it against the Activity's night mode and applies window chrome. */
-fun Activity.applyAppearance(store: AppearanceStore): Triple<AppearancePreference, Boolean, AppTheme> {
+fun Activity.applyAppearance(
+    store: AppearanceStore,
+    applyWindowBackground: Boolean = true,
+): Triple<AppearancePreference, Boolean, AppTheme> {
     val preference = store.read()
     val dark = preference.resolvedDark(systemIsDark())
     val theme = AppTheme.of(dark)
     AppThemeState.current = theme
-    applySystemBars(theme)
+    applySystemBars(theme, applyWindowBackground)
     return Triple(preference, dark, theme)
 }
 
 @Suppress("DEPRECATION")
-fun Activity.applySystemBars(theme: AppTheme) {
+fun Activity.applySystemBars(theme: AppTheme, applyWindowBackground: Boolean = true) {
     window.statusBarColor = Color.TRANSPARENT
     window.navigationBarColor = Color.TRANSPARENT
-    window.setBackgroundDrawable(ColorDrawable(theme.background))
+    if (applyWindowBackground) window.setBackgroundDrawable(ColorDrawable(theme.background))
     if (Build.VERSION.SDK_INT >= 30) {
         val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         window.decorView.windowInsetsController?.setSystemBarsAppearance(if (theme.isDark) 0 else mask, mask)
@@ -88,6 +91,7 @@ class AmbientView(context: Context) : View(context) {
     private var rayMask: Shader? = null
     private var shaderWidth = 0
     private var shaderHeight = 0
+    private var shaderDark: Boolean? = null
     private var startedAt = 0L
     private var running = false
     private val stars = ArrayList<Star>()
@@ -113,11 +117,12 @@ class AmbientView(context: Context) : View(context) {
     }
 
     private fun prepare() {
-        if (width == shaderWidth && height == shaderHeight && glow != null) return
+        val theme = AppThemeState.current
+        if (width == shaderWidth && height == shaderHeight && shaderDark == theme.isDark && glow != null) return
         shaderWidth = width
         shaderHeight = height
+        shaderDark = theme.isDark
         if (width <= 0 || height <= 0) return
-        val theme = AppThemeState.current
         val cx = width * 0.80f
         val cy = -height * 0.08f
         val radius = max(width, height) * 0.72f
@@ -399,6 +404,7 @@ class FlagSwitchView(
     private var pressAmount = 0f
     private var pressAnimator: ValueAnimator? = null
     private var lastPressed = false
+    private var forceFocusRing = false
 
     init {
         isClickable = true
@@ -505,6 +511,11 @@ class FlagSwitchView(
         setMeasuredDimension(context.dp(64), context.dp(44))
     }
 
+    fun setForceFocusRing(on: Boolean) {
+        forceFocusRing = on
+        invalidate()
+    }
+
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         invalidate()
@@ -571,7 +582,7 @@ class FlagSwitchView(
             FlagGlyphs.drawMoon(canvas, cx - glyph / 2f, cy - glyph / 2f, glyph, withAlpha(mark, alpha / 255f), paint)
             canvas.restore()
         }
-        if (isFocused) {
+        if (isFocused || forceFocusRing) {
             val inset = context.dpf(2f)
             val ringStroke = context.dpf(2f)
             paint.style = Paint.Style.STROKE
@@ -626,6 +637,7 @@ class FlagSegmentedControl(
     private var progressT = 1f
     private var pendingStart = false
     private var animator: ValueAnimator? = null
+    private var forceFocusRing = false
     private val children = mutableListOf<SegmentOption>()
 
     private fun indexOf(preference: AppearancePreference): Int = when (preference) {
@@ -638,6 +650,8 @@ class FlagSegmentedControl(
 
     init {
         setWillNotDraw(false)
+        clipChildren = false
+        clipToPadding = false
         importantForAccessibility = if (interactive) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO
         contentDescription = "Appearance"
         accessibilityDelegate = object : AccessibilityDelegate() {
@@ -767,6 +781,16 @@ class FlagSegmentedControl(
         }
     }
 
+    fun focusSelected() {
+        if (!interactive) return
+        children.getOrNull(indexOf(preference))?.requestFocus()
+    }
+
+    fun setForceFocusRing(on: Boolean) {
+        forceFocusRing = on
+        for (child in children) child.invalidate()
+    }
+
     private fun updateFocusability() {
         val selected = indexOf(preference)
         for (i in children.indices) {
@@ -859,7 +883,7 @@ class FlagSegmentedControl(
                 1 -> FlagGlyphs.drawSystem(canvas, x - glyph / 2f, cy - glyph / 2f, glyph, color, p)
                 else -> FlagGlyphs.drawMoon(canvas, x - glyph / 2f, cy - glyph / 2f, glyph, color, p)
             }
-            if (isFocused) {
+            if (isFocused || (forceFocusRing && index == indexOf(preference))) {
                 val stroke = context.dpf(2f)
                 val radius = 0.46f * em
                 p.style = Paint.Style.STROKE
