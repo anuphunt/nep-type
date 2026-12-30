@@ -167,7 +167,7 @@ import UIKit
     private func useCard() -> UIView {
         let words = SetupStyle.label(accessSeen() ? VoiceTexts.practiceTrigger : VoiceTexts.accessTrigger, .subheadline)
         words.accessibilityIdentifier = "voice-practice-use"
-        let panel = VoiceStyle.panel(SetupStyle.stack([SetupStyle.label(texts["use_title"], .headline, Graphite.ink, weight: .semibold), words, VoiceStyle.bottomRow()], spacing: 8), padding: 14)
+        let panel = VoiceStyle.panel(SetupStyle.stack([SetupStyle.label(texts["use_title"], .headline, Graphite.ink, weight: .semibold), words, VoiceStyle.keyboardTop()], spacing: 8), padding: 14)
         panel.accessibilityIdentifier = "voice-practice-use-card"
         return panel
     }
@@ -233,46 +233,43 @@ import UIKit
         panel.layer.cornerRadius = 14
         return panel
     }
-    /// The bottom row of the NepType keyboard on this device, with the microphone marked.
-    static func bottomRow() -> UIView {
-        let size = UIScreen.main.bounds.size, phone = UIDevice.current.userInterfaceIdiom == .phone
-        let home = phone && max(size.width, size.height) / min(size.width, size.height) < 1.9
-        let keys: [(symbol: String?, text: String?, width: CGFloat, name: String)] = home
-            ? [(nil, "123", 1, "123"), ("globe", nil, 1, "globe"), ("mic", nil, 1, "microphone"), ("face.smiling", nil, 1, "emoji"), (nil, nil, 3, "Space"), ("return", nil, 1.7, "Return")]
-            : [(nil, "123", 1.2, "123"), ("face.smiling", nil, 1.2, "emoji"), ("mic", nil, 1.2, "microphone"), (nil, nil, 3.4, "Space"), ("return", nil, 1.9, "Return")]
-        var first: UIView?
-        let views = keys.map { key -> UIView in
-            let view = UIView()
-            let marked = key.name == "microphone"
-            view.backgroundColor = marked ? SetupStyle.blue : UIColor(white: 92/255, alpha: 1)
-            view.layer.cornerRadius = 6
-            view.heightAnchor.constraint(equalToConstant: 34).isActive = true
-            let inside: UIView
-            if let symbol = key.symbol {
-                let image = UIImageView(image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)))
-                image.tintColor = .white
-                inside = image
-            } else {
-                let label = UILabel()
-                label.text = key.text
-                label.textColor = .white
-                label.font = .systemFont(ofSize: 12, weight: .medium)
-                inside = label
-            }
-            inside.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(inside)
-            NSLayoutConstraint.activate([inside.centerXAnchor.constraint(equalTo: view.centerXAnchor), inside.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
-            return view
+    /// The top of the NepType keyboard, with the microphone at the right end of its bar marked.
+    static func keyboardTop() -> UIView {
+        func symbol(_ name: String, _ color: UIColor) -> UIImageView {
+            let image = UIImageView(image: UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)))
+            image.tintColor = color
+            image.contentMode = .center
+            return image
         }
-        let row = SetupStyle.stack(views, spacing: 5, axis: .horizontal)
-        for (key, view) in zip(keys, views) {
-            if let first { view.widthAnchor.constraint(equalTo: first.widthAnchor, multiplier: key.width / keys[0].width).isActive = true } else { first = view }
+        func label(_ text: String, _ size: CGFloat, _ color: UIColor) -> UILabel {
+            let label = UILabel()
+            label.text = text
+            label.textColor = color
+            label.textAlignment = .center
+            label.font = .systemFont(ofSize: size, weight: .medium)
+            return label
         }
-        row.isAccessibilityElement = true
-        row.accessibilityTraits = .image
-        row.accessibilityIdentifier = "voice-bottom-row"
-        row.accessibilityLabel = "The bottom row of the keyboard: " + keys.map(\.name).joined(separator: ", ")
-        return row
+        let mode = label("Nepali + EN", 12, Graphite.muted), gear = symbol("gearshape", Graphite.muted), microphone = symbol("mic", .white)
+        microphone.backgroundColor = SetupStyle.blue
+        microphone.layer.cornerRadius = 6
+        let bar = SetupStyle.stack([mode, gear, microphone], spacing: 5, axis: .horizontal)
+        let keys = "qwertyuiop".map { letter -> UIView in
+            let key = label(String(letter), 12, .white)
+            key.backgroundColor = UIColor(white: 92/255, alpha: 1)
+            key.layer.cornerRadius = 5
+            key.clipsToBounds = true
+            return key
+        }
+        let letters = SetupStyle.stack(keys, spacing: 4, axis: .horizontal)
+        letters.distribution = .fillEqually
+        NSLayoutConstraint.activate([gear.widthAnchor.constraint(equalToConstant: 34), microphone.widthAnchor.constraint(equalToConstant: 34),
+                                     bar.heightAnchor.constraint(equalToConstant: 28), letters.heightAnchor.constraint(equalToConstant: 26)])
+        let top = SetupStyle.stack([bar, letters], spacing: 5)
+        top.isAccessibilityElement = true
+        top.accessibilityTraits = .image
+        top.accessibilityIdentifier = "voice-keyboard-top"
+        top.accessibilityLabel = "The top of the keyboard, with the microphone at the right, above the letters"
+        return top
     }
 }
 

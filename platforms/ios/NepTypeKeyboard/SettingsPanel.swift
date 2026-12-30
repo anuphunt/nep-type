@@ -20,6 +20,9 @@ final class SettingsPanel: UIView {
 
     private var mode: TypingMode
     private var modes: [(mode: TypingMode, button: UIButton)] = []
+    /// Set to the microphone key's width while that key is in the bar: the gear is then this far from the end.
+    var closeInset: CGFloat = 0 { didSet { closeTrailing?.constant = -6.5 - closeInset } }
+    private var closeTrailing: NSLayoutConstraint?
     private let barHeight: CGFloat
     private let scroll = UIScrollView()
     private var fullAccess: UIView?
@@ -71,11 +74,15 @@ final class SettingsPanel: UIView {
             content.setCustomSpacing(12, after: row)
         }
         for view in [title, close] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
+        let middle = title.centerXAnchor.constraint(equalTo: centerXAnchor), closeTrailing = close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6.5)
+        middle.priority = .defaultHigh
+        self.closeTrailing = closeTrailing
         NSLayoutConstraint.activate([
-            title.centerXAnchor.constraint(equalTo: centerXAnchor),
+            middle,
+            title.trailingAnchor.constraint(lessThanOrEqualTo: close.leadingAnchor),
             title.topAnchor.constraint(equalTo: topAnchor),
             title.heightAnchor.constraint(equalToConstant: barHeight),
-            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6.5),
+            closeTrailing,
             close.topAnchor.constraint(equalTo: topAnchor),
             close.widthAnchor.constraint(equalToConstant: 44),
             close.heightAnchor.constraint(equalToConstant: barHeight)
