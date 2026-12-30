@@ -460,9 +460,13 @@ void layout(HWND window) {
     place(clearButton,width-70,138,44,32);
     place(copyButton,width-66,304,36,32);
     place(wrongWordButton,width-186,304,112,32);
-    place(mixedButton,width-253,16,86,28);
-    place(nepaliButton,width-167,16,76,28);
-    if(appearanceControl && appearanceControl->hwnd()) appearanceControl->place(px(width-365),px(10),px(108),px(36),dpi);
+    // Header order mirrors the Mac pad: typing mode first, then appearance, then actions.
+    // Future spec idea: on desktop the appearance switcher could live only in settings/menus;
+    // the header is dense (mode + appearance + save/help above the setup row) and mobile is
+    // the place where a one-tap theme switch matters most.
+    place(mixedButton,width-365,16,86,28);
+    place(nepaliButton,width-279,16,76,28);
+    if(appearanceControl && appearanceControl->hwnd()) appearanceControl->place(px(width-199),px(10),px(108),px(36),dpi);
     place(tools[2],width-84,12,30,36);
     place(helpButton,width-46,12,30,36);
     layoutSuggestions(width);
