@@ -213,6 +213,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testFinishConversion()
         }
         func write(_ string: String) { for char in string { press(String(char)) } }
+        func selectMode(_ name: String) {
+            for _ in TypingMode.allCases where find("Typing mode")?.accessibilityValue != name { press("Typing mode") }
+            check("mode_reached_\(name)", find("Typing mode")?.accessibilityValue == name)
+        }
         func check(_ name: String, _ passed: Bool) {
             results[name] = passed
             if !passed {
@@ -533,7 +537,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         // Double space
         clear(); write("ma"); press("Space"); press("Space"); textIs("double_space_nepali_full_stop", first("ma") + "। ")
-        clear(); press("Typing mode"); press("Typing mode"); write("ok"); press("Space"); press("Space"); textIs("double_space_english_full_stop", "ok. ")
+        clear(); selectMode("English"); write("ok"); press("Space"); press("Space"); textIs("double_space_english_full_stop", "ok. ")
         check("language_english", find("Typing mode")?.accessibilityValue == "English")
         press("Delete"); press("Delete"); textIs("english_delete", "ok"); press("Typing mode")
 
@@ -755,12 +759,12 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             // Nothing in protected fields or in English.
             clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("namas"); wait(0.2); check("no_completion_in_literal_field", completion() == nil); textIs("literal_field_keeps_letters", "namas")
             keyboard.testLiteralField = false; keyboard.textDidChange(nil)
-            clear(); press("Typing mode"); write("namas"); wait(0.2); check("completion_in_all_nepali", completion() != nil); clear()
-            press("Typing mode"); write("namas"); wait(0.2); check("no_completion_in_english", completion() == nil); clear(); press("Typing mode")
+            clear(); selectMode("All Nepali"); write("namas"); wait(0.2); check("completion_in_all_nepali", completion() != nil); clear()
+            selectMode("English"); write("namas"); wait(0.2); check("no_completion_in_english", completion() == nil); clear(); selectMode("Nepali + EN")
             // English mode: words for the word before the caret. Nothing changes until a tap.
             func choices() -> [String] { descendants(predictionRow).compactMap { $0 as? UIButton }.filter { !$0.isHidden }.compactMap { $0.accessibilityLabel }.filter { $0.hasPrefix("Choose ") } }
             // The host field turns autocorrection off, which hides suggestions as Apple's keyboard does.
-            press("Typing mode"); press("Typing mode"); write("teh"); check("english_nothing_without_autocorrection", choices().isEmpty)
+            selectMode("English"); write("teh"); check("english_nothing_without_autocorrection", choices().isEmpty)
             keyboard.testAutocorrection = .default
             check("english_mode_for_suggestions", find("Typing mode")?.accessibilityValue == "English")
             clear(); write("teh"); check("english_offers_typed_word_and_fix", choices().prefix(2) == ["Choose the", "Choose teh"])
@@ -800,7 +804,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("kukur"); wait(0.2); check("no_emoji_in_literal_field", emojiShown() == nil)
             keyboard.testLiteralField = false; keyboard.textDidChange(nil); clear()
             // English mode suggests the emoji for the word typed (issue 282).
-            press("Typing mode"); press("Typing mode")
+            selectMode("English")
             check("english_emoji_mode", find("Typing mode")?.accessibilityValue == "English")
             clear(); write("dog"); wait(0.2)
             check("english_emoji_without_word_suggestions", emojiShown() == "🐶" && choices().isEmpty)
@@ -962,7 +966,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         size(380)
 
         // Cursor controls
-        clear("ab"); press("Typing mode"); press("Typing mode"); keyboard.testMoveCursor(-1); press("x"); keyboard.testMoveCursor(1); press("y"); textIs("cursor_moves", "axby")
+        selectMode("English"); clear("ab"); keyboard.testMoveCursor(-1); press("x"); keyboard.testMoveCursor(1); press("y"); textIs("cursor_moves", "axby")
         clear("a🙂b"); keyboard.testMoveCursor(-1); keyboard.testMoveCursor(-1); press("x"); textIs("cursor_crosses_emoji", "ax🙂b")
         clear("aकिब"); keyboard.testMoveCursor(-1); keyboard.testMoveCursor(-1); press("x"); textIs("cursor_crosses_devanagari", "axकिब")
         (keyboard.testEditor as? ViewEditor)?.hideContext = true
@@ -992,21 +996,23 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); write("ma")
         check("chip_shows_while_typing", chip()?.isHidden == false && chip()?.currentTitle == "ने" && chip()?.currentImage != nil && chip()?.isEnabled == true)
         chip()?.sendActions(for: .touchUpInside); textIs("chip_keeps_the_word", "म")
-        check("chip_switches_mode", mode()?.accessibilityValue == "English" && notice() == nil)
+        check("chip_switches_mode", mode()?.accessibilityValue == "Traditional" && notice() == nil)
+        selectMode("English")
         let hostAutocorrection = keyboard.testAutocorrection; keyboard.testAutocorrection = .default
         clear(); write("teh"); check("chip_in_english", chip()?.isHidden == false && chip()?.currentTitle == "EN")
         keyboard.testAutocorrection = hostAutocorrection
         clear(); press("Typing mode"); write("ma"); check("chip_in_nepali_en", chip()?.isHidden == false && chip()?.currentTitle == "ने+EN")
         clear(); press("Typing mode"); check("chip_hidden_when_bar_idle", chip()?.isHidden == true && mode()?.accessibilityValue == "All Nepali")
-        // The mode name steps Nepali + EN -> All Nepali -> English -> Nepali + EN.
-        press("Typing mode"); check("all_nepali_to_english", language() == "English" && mode()?.accessibilityValue == "English")
+        // The mode name steps English -> Nepali + EN -> All Nepali -> Traditional -> English.
+        press("Typing mode"); check("all_nepali_to_traditional", language() == "Traditional" && mode()?.accessibilityValue == "Traditional" && find("क") != nil && find("q") == nil)
+        press("Typing mode"); check("traditional_to_english", language() == "English" && mode()?.accessibilityValue == "English" && find("q") != nil)
         press("Typing mode"); check("english_to_nepali_en", language() == "Nepali + EN" && mode()?.accessibilityValue == "Nepali + EN")
         press("Typing mode"); check("nepali_en_to_all_nepali", language() == "All Nepali" && mode()?.accessibilityValue == "All Nepali")
         // A new keyboard (iOS reloads it often) starts in the mode last picked.
         let reloaded = KeyboardViewController(); reloaded.loadViewIfNeeded()
         check("all_nepali_survives_reload", language(in: reloaded.view) == "All Nepali")
         size(440); capture("neptype-native-keyboard-typing-mode.png"); size(380)
-        press("Typing mode"); check("bar_names_english", mode()?.accessibilityValue == "English")
+        selectMode("English"); check("bar_names_english", mode()?.accessibilityValue == "English")
         // Issue #19: English, once picked, survives a reload, and the mode name moves on to Nepali + EN.
         let reloadedEnglish = KeyboardViewController(); reloadedEnglish.loadViewIfNeeded()
         check("english_survives_reload", language(in: reloadedEnglish.view) == "English")
@@ -1033,7 +1039,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         // Picking a mode goes straight back to the keys without a popup over them (#195, #283).
         choose("All Nepali"); check("settings_change_mode", keyboard.settingsPanel == nil && !grid.isHidden && mode()?.accessibilityValue == "All Nepali")
         check("settings_no_mode_notice", notice() == nil)
-        check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali)
+        check("settings_mode_saved", KeyboardViewController.savedMode == .allNepali)
         press("Keyboard settings"); check("settings_show_new_mode", chosen("All Nepali") && !chosen("English"))
         choose("Nepali + EN"); check("settings_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && keyboard.settingsPanel == nil)
         press("Keyboard settings"); check("settings_fit_narrow", fits(320)); size(380)
@@ -1275,27 +1281,51 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("matra_keycap_shows_dotted_circle", NepaliKeyLayout.keycap(for: "ि") == "◌ि")
         check("conjunct_keycap_does_not_change_text", NepaliKeyLayout.keycap(for: "क्ष") == "क्ष")
 
-        // Direct Nepali layout: select via the real settings control, then type in UITextView.
-        func chooseLayout(_ layout: NepaliKeyLayout) {
-            let picker = keyboard.settingsPanel.flatMap {
-                descendants($0).compactMap { $0 as? UISegmentedControl }
-                    .first { $0.accessibilityIdentifier == "keyboard-nepali-layout" }
-            }
-            check("layout_picker_\(layout.rawValue)", picker != nil)
-            picker?.selectedSegmentIndex = NepaliKeyLayout.allCases.firstIndex(of: layout)!
-            picker?.sendActions(for: .valueChanged)
-        }
+        // Traditional is a typing mode: chosen in the bar or the settings, like the others.
         clear()
-        check("layout_defaults_to_roman", KeyboardViewController.savedNepaliLayout == .roman)
-        UserDefaults.standard.set("not-a-layout", forKey: KeyboardViewController.nepaliLayoutKey)
-        check("invalid_saved_layout_falls_back_to_roman", KeyboardViewController.savedNepaliLayout == .roman)
-        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliLayoutKey)
-        func digitsRowShown() -> Bool { digitsSwitch(in: keyboard.settingsPanel)?.superview?.isHidden == false }
-        press("Keyboard settings"); check("digits_switch_shown_for_roman", digitsRowShown())
-        chooseLayout(.traditional); check("digits_switch_hidden_for_traditional", !digitsRowShown())
-        chooseLayout(.roman); check("digits_switch_returns_for_roman", digitsRowShown())
-        chooseLayout(.traditional); press("Close settings")
-        press("Keyboard settings"); check("digits_switch_stays_hidden_on_reopen", !digitsRowShown()); press("Close settings")
+        let savedMode = UserDefaults.standard.string(forKey: KeyboardViewController.nepaliModeKey)
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliModeKey)
+        check("new_install_starts_in_nepali_en", KeyboardViewController.savedMode == .nepali)
+        UserDefaults.standard.set("not-a-mode", forKey: KeyboardViewController.nepaliModeKey)
+        check("unknown_saved_mode_reads_nepali_en", KeyboardViewController.savedMode == .nepali)
+        UserDefaults.standard.set(savedMode, forKey: KeyboardViewController.nepaliModeKey)
+        check("mode_short_names", TypingMode.allCases.map(\.shortName) == ["EN", "ने+EN", "ने", "कख"])
+        UserDefaults.standard.set(false, forKey: KeyboardViewController.nepaliDigitsKey)
+        press("Keyboard settings")
+        check("settings_have_no_layout_picker", !descendants(keyboard.settingsPanel!).contains { $0.accessibilityIdentifier == "keyboard-nepali-layout" })
+        for width in [CGFloat(320), 393, 440] {
+            size(width)
+            let names = descendants(keyboard.settingsPanel!).compactMap { $0 as? UIButton }.filter { button in TypingMode.allCases.contains { $0.name == button.currentTitle } }
+            check("settings_offer_four_modes_\(Int(width))", names.compactMap(\.currentTitle) == TypingMode.allCases.map(\.name))
+            check("settings_mode_names_readable_\(Int(width))", names.allSatisfy { button in
+                let label = button.titleLabel!, natural = (button.currentTitle! as NSString).size(withAttributes: [.font: label.font!]).width
+                return natural * label.minimumScaleFactor <= label.bounds.width + 0.5 && label.bounds.width <= button.bounds.width
+            })
+        }
+        size(380)
+        choose("Traditional")
+        check("settings_choose_traditional", keyboard.settingsPanel == nil && !grid.isHidden && find("क") != nil && KeyboardViewController.savedMode == .traditional)
+        press("Keyboard settings")
+        check("digits_switch_on_and_fixed_in_traditional", chosen("Traditional") && digitsSwitch(in: keyboard.settingsPanel).map { $0.isOn && !$0.isEnabled } == true)
+        press("Close settings")
+        check("digits_choice_kept_in_traditional", KeyboardViewController.savedNepaliDigits == false)
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
+        // Only a change to or from Traditional leaves the page and Shift.
+        press("Shift"); press("Shift")
+        check("traditional_shift_locks", find("आ") != nil)
+        press("Numbers and symbols"); press("More symbols"); press("Punctuation"); press("Typing mode")
+        check("leaving_traditional_shows_plain_letters", mode()?.accessibilityValue == "English" && find("q")?.currentTitle == "q" && find("Letters") == nil)
+        selectMode("Nepali + EN"); press("Numbers and symbols"); press("Typing mode")
+        check("other_modes_keep_the_page", mode()?.accessibilityValue == "All Nepali" && find("Letters") != nil)
+        press("Typing mode")
+        check("entering_traditional_shows_letters", mode()?.accessibilityValue == "Traditional" && find("क") != nil && find("Letters") == nil)
+        selectMode("All Nepali"); clear(); write("ghar")
+        chip()?.sendActions(for: .touchUpInside); keyboard.testFinishConversion()
+        check("switching_writes_the_word_first", mode()?.accessibilityValue == "Traditional" && !keyboard.testHasComposition)
+        press("क"); textIs("traditional_continues_after_the_word", "घरक")
+        clear("घर।"); keyboard.textDidChange(nil); wait(0.1)
+        check("traditional_offers_no_marks", !descendants(keyboard.view).contains { ($0 as? UIButton)?.isHidden == false && ($0.accessibilityLabel ?? "").hasPrefix("Choose ") })
+        clear()
         check("traditional_is_active", mode()?.accessibilityValue == "Traditional" && fits(320))
         size(380)
         // No label on any Traditional page touches its key's edges or is cut off.
@@ -1323,6 +1353,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         }
         size(380)
         check("traditional_uses_its_key_positions", find("ट") != nil && find("q") == nil)
+        clear(); keyboard.testAutoCapitalization = .sentences; keyboard.textDidChange(nil)
+        check("traditional_sentence_start_shows_plain_letters", find("ट") != nil && find("त्त") == nil && find("Shift")?.accessibilityValue == "Off")
+        keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.textDidChange(nil)
         for key in ["न", "म", "स", "◌्", "त", "◌े"] { tap(key) }
         textIs("traditional_types_namaste_directly", "नमस्ते")
         check("direct_typing_does_not_start_a_composition", !keyboard.testHasComposition && mode()?.isHidden == false)
@@ -1339,7 +1372,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         press("Typing mode")
         check("direct_mode_can_switch_to_english", mode()?.accessibilityValue == "English" && find("q") != nil)
-        press("Typing mode")
+        selectMode("Traditional")
         check("direct_mode_returns_from_english", mode()?.accessibilityValue == "Traditional")
         clear()
         press("क"); press("◌ि")
@@ -1374,9 +1407,6 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         reloadedLayout.loadViewIfNeeded()
         check("direct_layout_survives_keyboard_reload", find("क", in: reloadedLayout.view) != nil)
 
-        func switchLayout(_ layout: NepaliKeyLayout) {
-            press("Keyboard settings"); chooseLayout(layout); press("Close settings")
-        }
         // Find the visible route for each individual scalar, then send actual key actions.
         // Splitting at scalars exercises matras and halants instead of relying on conjunct shortcuts.
         func typeDirectScalars(_ value: String) {
@@ -1489,6 +1519,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         size(380)
         for digit in "०१२३४५६७८९" { tap(String(digit)) }
         exactScalars("traditional_exact_nepali_digits_in_default_mode", "०१२३४५६७८९")
+        clear()
+        check("traditional_number_page_hold_offers_nothing", holdDigit("३").isEmpty); textIs("traditional_number_page_hold_types_the_digit", "३")
+        clear("घर"); press("."); textIs("traditional_symbols_page_full_stop_as_is", "घर.")
+        clear("०१२३४५६७८९")
         // NepType also keeps extra punctuation and missing letters on a separate page.
         press("More symbols"); press("Punctuation"); write(".,?!:;।॥")
         exactScalars("traditional_supplemental_punctuation_shared_page_is_literal", "०१२३४५६७८९.,?!:;।॥")
@@ -1503,25 +1537,23 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("traditional_symbols_returns_to_nepali_letters", find("क") != nil)
         clear(); press("Typing mode"); press("Numbers and symbols"); write("0123456789")
         exactScalars("traditional_english_mode_retains_ascii_digits", "0123456789")
-        press("Letters"); press("Typing mode")
+        press("Letters"); selectMode("Traditional")
         clear()
         typeDirectScalars("ने")
-        switchLayout(.roman); switchLayout(.traditional)
+        selectMode("All Nepali"); selectMode("Traditional")
         typeDirectScalars("पाल")
-        exactScalars("switching_layout_midword_preserves_exact_buffer", "नेपाल")
+        exactScalars("switching_mode_midword_preserves_exact_buffer", "नेपाल")
 
-        // The direct layout types Nepali digits even when the Roman layout's switch was saved off.
+        // Traditional types Nepali digits even when the digits switch was saved off.
         UserDefaults.standard.set(false, forKey: KeyboardViewController.nepaliDigitsKey)
-        clear(); press("Keyboard settings"); choose("All Nepali")
         clear()
         press("Numbers and symbols")
         write("०१२३४५६७८९")
         exactScalars("traditional_exact_nepali_digits", "०१२३४५६७८९")
         press("Letters")
-        clear(); press("Keyboard settings"); choose("Nepali + EN")
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
 
-        clear(); press("Keyboard settings"); chooseLayout(.roman); press("Close settings")
+        clear(); selectMode("Nepali + EN")
         write("namaste"); press("Space")
         textIs("roman_transliteration_still_works_after_direct_layout", "नमस्ते ")
 
@@ -1626,7 +1658,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func quick(_ string: String) { for char in string { find(char == " " ? "Space" : String(char))?.sendActions(for: .touchUpInside) } }
         let sentences = ["mero ghar kathmandu ma chha ", "tapaailaai kasto chha ", "nana nana na ", "aaja farkinchhu bhanera chhutchha ", "dhanyabaad sathi "]
         for mode in ["", "all_nepali_"] {
-            if !mode.isEmpty { clear(); press("Typing mode") }
+            if !mode.isEmpty { clear(); selectMode("All Nepali") }
             let steady = sentences.map { sentence -> String in
                 clear(); for char in sentence { press(char == " " ? "Space" : String(char)) }
                 return text.text
@@ -1639,8 +1671,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
                 textIs("\(mode)uneven_sentence_\(index)", steady[index]); keyboard.testConversionDelay = 0
             }
         }
-        press("Typing mode"); press("Typing mode")
-        check("fast_tests_back_in_nepali_en", find("Typing mode")?.accessibilityValue != "English")
+        clear(); selectMode("Nepali + EN")
+        check("fast_tests_back_in_nepali_en", find("Typing mode")?.accessibilityValue == "Nepali + EN")
         keyboard.testConversionDelay = 0.15
         clear(); let typedAt = DispatchTime.now().uptimeNanoseconds; quick("namaste")
         check("letters_show_before_conversion", text.text == "namaste" && keyboard.testConverting && DispatchTime.now().uptimeNanoseconds - typedAt < 150_000_000)
@@ -2509,7 +2541,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         quick("ma "); wait(0.2); check("next_field_types_after_dropped_keys", nextView.text == first("ma") + " "); nextView.text = ""
         keyboard.testEditor = recorder; startReturn(); recorder.onWrite = { if $0 == "\n" { recorder.onWrite = nil; keyboard.testEditor = nextField } }
         quick("ghar"); tap("Return"); quick("m"); wait(0.2); check("letter_dropped_when_field_changes_after_return", text.text == ghar + "\n" && nextView.text.isEmpty)
-        keyboard.testEditor = recorder; clear(); press("Typing mode"); press("Typing mode")
+        keyboard.testEditor = recorder; clear(); selectMode("English")
         check("return_english_mode", find("Typing mode")?.accessibilityValue == "English")
         quick("hd"); tap("Return"); wait(0.1); textIs("return_in_english_immediate", "hd\n"); press("Typing mode")
         keyboard.testEditor = returnEditor; CFRunLoopRemoveObserver(CFRunLoopGetMain(), passes, .commonModes)

@@ -175,7 +175,7 @@ final class KeyboardViewController: UIInputViewController {
     /// The word as last converted, without `pendingLetters`.
     private var convertedSession: InputSession = {
         var session = InputSession()
-        session.setLanguage(KeyboardViewController.savedLanguage)
+        session.setLanguage(KeyboardViewController.savedMode.language)
         return session
     }()
     /// Letters already in the text field but not converted yet, in the order typed.
@@ -192,15 +192,10 @@ final class KeyboardViewController: UIInputViewController {
     private var shift = Shift.automatic
     private var lastShiftTap: TimeInterval = 0
     private var page = Page.letters
-    static let nepaliLayoutKey = "neptype.keyboard.nepaliLayout"
-    static var savedNepaliLayout: NepaliKeyLayout {
-        UserDefaults.standard.string(forKey: nepaliLayoutKey).flatMap(NepaliKeyLayout.init(rawValue:)) ?? .roman
-    }
-    private var nepaliLayout = KeyboardViewController.savedNepaliLayout
+    private var mode = KeyboardViewController.savedMode
     /// The keys type Nepali letters themselves, with no Roman conversion.
     private var typesDirectly: Bool {
-        // Don't read session here: it waits for pending Roman conversions.
-        nepaliLayout == .traditional && convertedSession.language != .english && !literalField
+        mode == .traditional && !literalField
     }
     private var directPage: NepaliKeyLayout.Layer? {
         guard typesDirectly else { return nil }
@@ -292,16 +287,14 @@ final class KeyboardViewController: UIInputViewController {
     static let learnedKey = "neptype.keyboard.learned.v1"
     static let spellingsKey = "neptype.keyboard.spellings.v2"
     static let pendingSpellingsKey = "neptype.keyboard.spellings.pending"
-    /// Nepali + EN or All Nepali, kept until the person picks the other one.
+    /// The last chosen mode other than English.
     static let nepaliModeKey = "neptype.keyboard.nepaliMode"
-    static var savedNepaliMode: TypingLanguage {
-        UserDefaults.standard.string(forKey: nepaliModeKey) == TypingLanguage.allNepali.rawValue ? .allNepali : .nepali
-    }
     /// Whether the person last chose English. iOS reloads the keyboard often, so a new keyboard
-    /// starts in the language last picked (issue #19). Literal fields never change it.
+    /// starts in the mode last picked (issue #19). Literal fields never change it.
     static let englishKey = "neptype.keyboard.english"
-    static var savedLanguage: TypingLanguage {
-        UserDefaults.standard.bool(forKey: englishKey) ? .english : savedNepaliMode
+    static var savedMode: TypingMode {
+        if UserDefaults.standard.bool(forKey: englishKey) { return .english }
+        return UserDefaults.standard.string(forKey: nepaliModeKey).flatMap(TypingMode.init(rawValue:)) ?? .nepali
     }
     /// Whether the enlarged letter shows above a pressed key. On until turned off (issue #88).
     static let keyPreviewKey = "neptype.keyboard.keyPreview"
@@ -328,16 +321,6 @@ final class KeyboardViewController: UIInputViewController {
     /// Only All Nepali types ०–९: Nepali + EN keeps 0–9 whatever the switch says.
     static func nepaliDigits(_ language: TypingLanguage) -> Bool {
         language == .allNepali && (savedNepaliDigits ?? InputSession.nepaliDigitsDefault(language))
-    }
-    /// Sets the language the person picked and keeps it for the next keyboard.
-    private func chooseLanguage(_ language: TypingLanguage) {
-        swipeRequest += 1
-        swiped = nil
-        session.setLanguage(language)
-        UserDefaults.standard.set(language == .english, forKey: Self.englishKey)
-    }
-    static func modeName(_ language: TypingLanguage) -> String {
-        switch language { case .nepali: "Nepali + EN"; case .allNepali: "All Nepali"; case .english: "English" }
     }
 
     // MARK: Ownership of the marked word
@@ -1016,7 +999,7 @@ final class KeyboardViewController: UIInputViewController {
         modeButton.setTitleColor(KeyboardColors.text, for: .highlighted)
         modeButton.setTitleColor(KeyboardColors.secondaryText, for: .disabled)
         modeButton.accessibilityLabel = "Typing mode"
-        modeButton.accessibilityHint = "Steps through Nepali + EN, All Nepali and English."
+        modeButton.accessibilityHint = "Steps through English, Nepali + EN, All Nepali and Traditional."
         modeButton.accessibilityIdentifier = "typing-mode"
         modeButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
         modeButton.addTarget(self, action: #selector(changeMode(_:)), for: .touchUpInside)
@@ -1401,8 +1384,8 @@ final class KeyboardViewController: UIInputViewController {
         updatePage()
         updateCase()
         updateVoice()
-        let language = convertedSession.language // a letter never changes it
-        let indicator = literal || language == .english ? "EN" : (typesDirectly || language == .allNepali) ? "ने" : "ने+EN"
+        let shownMode = literal ? .english : mode
+        let indicator = shownMode.shortName
         if spaceIndicator.text != indicator { spaceIndicator.text = indicator }
         if modeChip.currentTitle != indicator {
             modeChip.setTitle(indicator, for: .normal)
@@ -1410,13 +1393,12 @@ final class KeyboardViewController: UIInputViewController {
             let text = (indicator as NSString).size(withAttributes: [.font: modeChip.titleLabel?.font ?? .systemFont(ofSize: 15)]).width
             modeChipWidth.constant = ceil(text) + 10 + 4 + 14 + 16
         }
-        let chipValue = literal ? "English" : Self.modeName(language)
-        if modeChip.accessibilityValue != chipValue { modeChip.accessibilityValue = chipValue }
+        if modeChip.accessibilityValue != shownMode.name { modeChip.accessibilityValue = shownMode.name }
     }
 
     private func updateBar(literal: Bool) {
         reconcileOwnedState()
-        // The Traditional layout types final text, so its bar never offers a word.
+        // Traditional types final text, so its bar never offers a word.
         var undoing = false
         if case .undo = voice.bar { undoing = !isComposing }
         // After a dictation the bar has Undo and not the word before the caret.
@@ -1529,13 +1511,10 @@ final class KeyboardViewController: UIInputViewController {
         // Password, email, link and number fields always type plain letters.
         if settingsButton.isHidden != (literal || !idle) { settingsButton.isHidden = literal || !idle }
         updateAllSuggestions(literal: literal)
-        let mode = literal ? "English" : typesDirectly ? nepaliLayout.title : Self.modeName(session.language)
-        modeButton.accessibilityHint = nepaliLayout == .roman
-            ? "Steps through Nepali + EN, All Nepali and English."
-            : "Switches between the Traditional layout and English."
-        if modeButton.currentTitle != mode {
-            modeButton.setTitle(mode, for: .normal)
-            modeButton.accessibilityValue = mode
+        let name = (literal ? .english : mode).name
+        if modeButton.currentTitle != name {
+            modeButton.setTitle(name, for: .normal)
+            modeButton.accessibilityValue = name
         }
         if modeButton.isEnabled == literal || modeButton.currentImage == nil {
             modeButton.isEnabled = !literal
@@ -1710,13 +1689,12 @@ final class KeyboardViewController: UIInputViewController {
         swipeRequest += 1
         hideAllSuggestions()
         grid.cancelTouches()
-        let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview,
+        let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, mode: mode, haptics: haptics, keyPreview: grid.showsPreview,
                                   nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
-                                  swipeTyping: Self.savedSwipeTyping, nepaliLayout: nepaliLayout)
+                                  swipeTyping: Self.savedSwipeTyping)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
-        panel.onLanguage = { [weak self] in self?.setLanguage($0); self?.hideSettings() }
-        panel.onNepaliLayout = { [weak self] in self?.setNepaliLayout($0) }
+        panel.onMode = { [weak self] in self?.setMode($0); self?.hideSettings() }
         panel.onHaptics = { [weak self] on in
             guard let self else { return }
             (self.testKeyTapSettings ?? KeyTapSettings()).isEnabled = on
@@ -3877,39 +3855,14 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
 
-    /// The mode name in the bar steps through Nepali + EN, All Nepali and English, then back.
+    /// The mode name in the bar steps through the typing modes.
     @objc private func changeMode(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.changeMode(sender) }) { return }
-        if nepaliLayout != .roman {
-            setLanguage(session.language == .english ? Self.savedNepaliMode : .english)
-            return
-        }
-        switch session.language {
-        case .nepali: setLanguage(.allNepali)
-        case .allNepali: setLanguage(.english)
-        case .english: setLanguage(.nepali)
-        }
-    }
-    private func setNepaliLayout(_ layout: NepaliKeyLayout) {
-        guard !literalField, layout != nepaliLayout else { return }
-        swipeRequest += 1
-        swiped = nil
-        commitAccepted(keepContext: false)
-        forgetComposition()
-        tapped = nil
-        grid.cancelTouches()
-        page = .letters
-        shift = .automatic
-        lastShiftTap = 0
-        lastSpaceTap = 0
-        nepaliLayout = layout
-        UserDefaults.standard.set(layout.rawValue, forKey: Self.nepaliLayoutKey)
-        updateKeyboard()
-        announce(layout.title)
+        setMode(mode.next)
     }
 
     /// Picks a typing mode and keeps it across apps and keyboard reloads.
-    private func setLanguage(_ mode: TypingLanguage) {
+    private func setMode(_ newMode: TypingMode) {
         guard !literalField else { return }
         swipeRequest += 1
         swiped = nil
@@ -3921,10 +3874,14 @@ final class KeyboardViewController: UIInputViewController {
         commitAccepted(keepContext: false)
         englishWord = nil
         tapped = nil
-        if mode != .english { UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey) }
-        chooseLanguage(mode)
+        if newMode != .english { UserDefaults.standard.set(newMode.rawValue, forKey: Self.nepaliModeKey) }
+        UserDefaults.standard.set(newMode == .english, forKey: Self.englishKey)
+        let swapsKeys = (mode == .traditional) != (newMode == .traditional)
+        mode = newMode
+        session.setLanguage(newMode.language)
         grid.cancelGlide()
-        if nepaliLayout != .roman {
+        // Traditional has its own pages and Shift letters, so neither carries over.
+        if swapsKeys {
             grid.cancelTouches()
             page = .letters
             shift = .automatic
@@ -3933,7 +3890,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         voice.modeChanged()
         updateKeyboard()
-        announce(typesDirectly ? nepaliLayout.title : Self.modeName(mode))
+        announce(newMode.name)
     }
     private func announce(_ text: String) {
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: text) }
@@ -4828,7 +4785,7 @@ private final class KeyGridView: UIView {
     }
 }
 
-/// The Traditional layout only. The key grid still owns the finger until release.
+/// Traditional only. The key grid still owns the finger until release.
 private final class DirectAlternatePopup: UIStackView {
     private var choices: [String] = []
     private var selection: Int?
@@ -4942,8 +4899,8 @@ extension KeyboardViewController: VoiceKeyboardHost {
     var voiceLanguage: TypingLanguage { convertedSession.language }
     var voiceFlags: UInt32 {
         let language = voiceLanguage
-        // The digit keys of the Traditional layout are always ०–९.
-        let digits = language == .allNepali && (typesDirectly || Self.nepaliDigits(language))
+        // The digit keys of Traditional are always ०–९.
+        let digits = typesDirectly || Self.nepaliDigits(language)
         return VoiceSettings(.standard).flags(nepaliDigits: digits, purnabiramSpace: Self.savedPurnabiramSpace)
     }
     func voiceWillListen() {

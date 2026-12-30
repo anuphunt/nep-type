@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -20,7 +21,6 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import app.neptype.keyboard.core.KeyboardSettings
-import app.neptype.keyboard.core.TypingLanguage
 import app.neptype.keyboard.ui.BetaRow
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.MaxWidthFrame
@@ -41,20 +41,20 @@ class SettingsPanel(
     context: Context,
     private val colors: KeyboardColors,
     barHeight: Int,
-    private var language: TypingLanguage,
+    private var mode: TypingMode,
     private val numberRowOn: Boolean,
     updateAvailable: Boolean,
     private val autoCorrectEnglishOn: Boolean,
     private val swipeTypingOn: Boolean,
     private val purnabiramSpaceOn: Boolean,
-    /** Nepali digits for a typing mode: the saved choice, or that mode's default. */
-    private val nepaliDigitsOn: (TypingLanguage) -> Boolean,
+    /** Whether the digit keys type ०–९ in a typing mode. */
+    private val nepaliDigitsOn: (TypingMode) -> Boolean,
     /** The three voice typing choices, or null where voice typing cannot run. */
     private val voice: VoiceChoices?,
     private val listener: Listener
 ) : LinearLayout(context) {
     interface Listener {
-        fun onLanguage(language: TypingLanguage)
+        fun onMode(mode: TypingMode)
         fun onNumberRow(on: Boolean)
         fun onAutoCorrectEnglish(on: Boolean)
         fun onSwipeTyping(on: Boolean)
@@ -69,7 +69,7 @@ class SettingsPanel(
 
     class VoiceChoices(val on: Boolean, val loanwords: Boolean, val digits: Boolean)
 
-    private val modes = ArrayList<Pair<TypingLanguage, TextView>>()
+    private val modes = ArrayList<Pair<TypingMode, TextView>>()
     private var digits: Switch? = null
     private var showingDigits = false
 
@@ -137,33 +137,34 @@ class SettingsPanel(
     private fun modePicker() = LinearLayout(context).apply {
         background = rounded(colors.settingsTrack, context.dpf(10f))
         setPadding(context.dp(3), context.dp(3), context.dp(3), context.dp(3))
-        for (mode in listOf(TypingLanguage.ENGLISH, TypingLanguage.NEPALI, TypingLanguage.ALL_NEPALI)) {
+        for (choice in TypingMode.entries) {
             val cell = object : TextView(context) {
                 override fun getAccessibilityClassName(): CharSequence = RadioButton::class.java.name
                 override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
                     super.onInitializeAccessibilityNodeInfo(info)
                     info.isCheckable = true
-                    info.isChecked = mode == language
+                    info.isChecked = choice == mode
                 }
             }
-            cell.text = NepTypeInputMethodService.modeName(mode)
-            cell.textSize = 14f
+            cell.text = choice.title
+            // Four names share the row: they shrink on a narrow phone rather than being cut off.
+            cell.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP)
             cell.maxLines = 1
             cell.gravity = Gravity.CENTER
             cell.setTextColor(colors.text)
             cell.setOnClickListener {
                 cell.tapFeedback()
-                if (mode != language) { language = mode; showMode(); listener.onLanguage(mode); showDigits() }
+                if (choice != mode) { mode = choice; showMode(); listener.onMode(choice); showDigits() }
             }
-            modes += mode to cell
+            modes += choice to cell
             addView(cell, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
         showMode()
     }
 
     private fun showMode() {
-        for ((mode, cell) in modes) {
-            val on = mode == language
+        for ((choice, cell) in modes) {
+            val on = choice == mode
             cell.background = if (on) rounded(colors.popup, context.dpf(8f)) else null
             cell.typeface = if (on) semibold() else Typeface.DEFAULT
         }
@@ -173,10 +174,10 @@ class SettingsPanel(
     private fun showDigits() {
         val switch = digits ?: return
         showingDigits = true
-        switch.isChecked = nepaliDigitsOn(language)
+        switch.isChecked = nepaliDigitsOn(mode)
         showingDigits = false
-        // Only All Nepali types Nepali digits, so the switch does nothing in other modes.
-        switch.isEnabled = language == TypingLanguage.ALL_NEPALI
+        // The choice applies in All Nepali. Traditional always types ०–९ and the other modes never do.
+        switch.isEnabled = mode == TypingMode.ALL_NEPALI
         switch.alpha = if (switch.isEnabled) 1f else 0.4f
     }
 
@@ -194,7 +195,7 @@ class SettingsPanel(
         addView(divider())
         addView(switch("Swipe typing", swipeTypingOn) { listener.onSwipeTyping(it) })
         addView(divider())
-        addView(switch("Nepali digits (१२३)", nepaliDigitsOn(language)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it; showDigits() })
+        addView(switch("Nepali digits (१२३)", nepaliDigitsOn(mode)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it; showDigits() })
         addView(divider())
         addView(switch("Space before ।", purnabiramSpaceOn) { listener.onPurnabiramSpace(it) })
         addView(divider())

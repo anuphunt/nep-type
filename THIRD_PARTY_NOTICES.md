@@ -225,11 +225,11 @@ OpenSpec Contributors, under the MIT License. The full license text is in
 [`.claude/skills/OPENSPEC_LICENSE.txt`](.claude/skills/OPENSPEC_LICENSE.txt).
 They are development tools and are not included in the NepType apps or website.
 
-## iOS direct Nepali keyboard layout
+## iPhone and Android Traditional keyboard layout
 
 The Traditional key positions in `platforms/ios/NepTypeKeyboard/NepaliKeyLayout.swift`
-adapt the MIT-licensed [Nepali MPP Traditional](https://keyman.com/en/keyboards/nepali_mpp_traditional)
-phone layout as the documented basis. The optional iOS layout uses the Gboard
+and `platforms/android/app/src/main/java/app/neptype/keyboard/ime/NepaliKeyLayout.kt` adapt the MIT-licensed [Nepali MPP Traditional](https://keyman.com/en/keyboards/nepali_mpp_traditional)
+phone layout as the documented basis. The Traditional mode uses the Gboard
 Nepali (Nepal) visible key positions documented in the upstream review of
 [PR #183](https://github.com/anuphunt/nep-type/pull/183#issuecomment-7815826842).
 No Gboard software or assets are included.
