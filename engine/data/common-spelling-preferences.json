@@ -5820,7 +5820,7 @@
     ],
     "chhi": [
       "छि",
-      "छी"
+      "छिः"
     ],
     "wah": [
       "वाह"
@@ -5849,6 +5849,392 @@
     ],
     "hyaa": [
       "ह्या"
+    ],
+    "unnais": [
+      "उन्नाईस",
+      "उन्नाइस"
+    ],
+    "unnaais": [
+      "उन्नाईस",
+      "उन्नाइस"
+    ],
+    "unnis": [
+      "उन्नाईस",
+      "उन्नाइस"
+    ],
+    "bees": [
+      "बीस",
+      "बिस"
+    ],
+    "ekkais": [
+      "एक्काईस",
+      "एक्काइस"
+    ],
+    "ekkaais": [
+      "एक्काईस",
+      "एक्काइस"
+    ],
+    "ekais": [
+      "एक्काईस",
+      "एक्काइस"
+    ],
+    "bais": [
+      "बाईस",
+      "बाइस",
+      "बैँस"
+    ],
+    "baais": [
+      "बाईस",
+      "बाइस"
+    ],
+    "teis": [
+      "तेईस",
+      "तेइस"
+    ],
+    "teais": [
+      "तेईस",
+      "तेइस"
+    ],
+    "chaubis": [
+      "चौबीस",
+      "चौबिस"
+    ],
+    "chaubees": [
+      "चौबीस",
+      "चौबिस"
+    ],
+    "pachis": [
+      "पच्चीस",
+      "पच्चिस"
+    ],
+    "pachchis": [
+      "पच्चीस",
+      "पच्चिस"
+    ],
+    "pacchis": [
+      "पच्चीस",
+      "पच्चिस"
+    ],
+    "pachhis": [
+      "पच्चीस",
+      "पच्चिस"
+    ],
+    "pachees": [
+      "पच्चीस",
+      "पच्चिस"
+    ],
+    "chhabbis": [
+      "छब्बीस",
+      "छब्बिस"
+    ],
+    "chabbis": [
+      "छब्बीस",
+      "छब्बिस"
+    ],
+    "chhabis": [
+      "छब्बीस",
+      "छब्बिस"
+    ],
+    "sattais": [
+      "सत्ताईस",
+      "सत्ताइस"
+    ],
+    "sattaais": [
+      "सत्ताईस",
+      "सत्ताइस"
+    ],
+    "satais": [
+      "सत्ताईस",
+      "सत्ताइस"
+    ],
+    "atthais": [
+      "अट्ठाईस",
+      "अट्ठाइस"
+    ],
+    "atthaais": [
+      "अट्ठाईस",
+      "अट्ठाइस"
+    ],
+    "athais": [
+      "अट्ठाईस",
+      "अट्ठाइस"
+    ],
+    "aththais": [
+      "अट्ठाईस",
+      "अट्ठाइस"
+    ],
+    "unantis": [
+      "उनन्तीस",
+      "उनन्तिस"
+    ],
+    "unanteesh": [
+      "उनन्तीस",
+      "उनन्तिस"
+    ],
+    "unantees": [
+      "उनन्तीस",
+      "उनन्तिस"
+    ],
+    "tis": [
+      "तीस",
+      "तिस"
+    ],
+    "tees": [
+      "तीस",
+      "तिस"
+    ],
+    "ektis": [
+      "एकतीस",
+      "एकतिस"
+    ],
+    "ektees": [
+      "एकतीस",
+      "एकतिस"
+    ],
+    "battis": [
+      "बत्तीस",
+      "बत्तिस"
+    ],
+    "batis": [
+      "बत्तीस",
+      "बत्तिस"
+    ],
+    "tettis": [
+      "तेत्तीस",
+      "तेत्तिस"
+    ],
+    "tetis": [
+      "तेत्तीस",
+      "तेत्तिस"
+    ],
+    "chautis": [
+      "चौँतीस",
+      "चौंतीस",
+      "चौँतिस"
+    ],
+    "chauntis": [
+      "चौँतीस",
+      "चौंतीस",
+      "चौँतिस"
+    ],
+    "paitis": [
+      "पैँतीस",
+      "पैंतीस",
+      "पैँतिस"
+    ],
+    "paintis": [
+      "पैँतीस",
+      "पैंतीस",
+      "पैँतिस"
+    ],
+    "chhattis": [
+      "छत्तीस",
+      "छत्तिस"
+    ],
+    "chattis": [
+      "छत्तीस",
+      "छत्तिस"
+    ],
+    "chhatis": [
+      "छत्तीस",
+      "छत्तिस"
+    ],
+    "saitis": [
+      "सैँतीस",
+      "सैंतीस",
+      "सैँतिस"
+    ],
+    "saintis": [
+      "सैँतीस",
+      "सैंतीस",
+      "सैँतिस"
+    ],
+    "athtis": [
+      "अठतीस",
+      "अठतिस"
+    ],
+    "athatis": [
+      "अठतीस",
+      "अठतिस"
+    ],
+    "unanchalis": [
+      "उनन्चालीस",
+      "उनन्चालिस"
+    ],
+    "unanchaalis": [
+      "उनन्चालीस",
+      "उनन्चालिस"
+    ],
+    "chalis": [
+      "चालीस",
+      "चालिस"
+    ],
+    "chaalis": [
+      "चालीस",
+      "चालिस"
+    ],
+    "ekchalis": [
+      "एकचालीस",
+      "एकचालिस"
+    ],
+    "ekchaalis": [
+      "एकचालीस",
+      "एकचालिस"
+    ],
+    "bayalis": [
+      "बयालीस",
+      "बयालिस"
+    ],
+    "bayaalis": [
+      "बयालीस",
+      "बयालिस"
+    ],
+    "trichalis": [
+      "त्रिचालीस",
+      "त्रिचालिस"
+    ],
+    "trichaalis": [
+      "त्रिचालीस",
+      "त्रिचालिस"
+    ],
+    "chawalis": [
+      "चवालीस",
+      "चवालिस"
+    ],
+    "chawaalis": [
+      "चवालीस",
+      "चवालिस"
+    ],
+    "chavalis": [
+      "चवालीस",
+      "चवालिस"
+    ],
+    "paitalis": [
+      "पैँतालीस",
+      "पैंतालीस",
+      "पैँतालिस"
+    ],
+    "paintalis": [
+      "पैँतालीस",
+      "पैंतालीस",
+      "पैँतालिस"
+    ],
+    "paitaalis": [
+      "पैँतालीस",
+      "पैंतालीस",
+      "पैँतालिस"
+    ],
+    "chhayalis": [
+      "छयालीस",
+      "छयालिस"
+    ],
+    "chhayaalis": [
+      "छयालीस",
+      "छयालिस"
+    ],
+    "chayalis": [
+      "छयालीस",
+      "छयालिस"
+    ],
+    "satchalis": [
+      "सतचालीस",
+      "सतचालिस"
+    ],
+    "satchaalis": [
+      "सतचालीस",
+      "सतचालिस"
+    ],
+    "athchalis": [
+      "अठचालीस",
+      "अठचालिस"
+    ],
+    "athachalis": [
+      "अठचालीस",
+      "अठचालिस"
+    ],
+    "athchaalis": [
+      "अठचालीस",
+      "अठचालिस"
+    ],
+    "chaunna": [
+      "चउन्न"
+    ],
+    "pachpanna": [
+      "पचपन्न"
+    ],
+    "chhapanna": [
+      "छपन्न"
+    ],
+    "anthaunna": [
+      "अन्ठाउन्न"
+    ],
+    "paisatthi": [
+      "पैँसट्ठी"
+    ],
+    "asi": [
+      "असी"
+    ],
+    "tini": [
+      "तिनी"
+    ],
+    "tinee": [
+      "तिनी"
+    ],
+    "dota": [
+      "दोटा"
+    ],
+    "dotai": [
+      "दोटै"
+    ],
+    "gori": [
+      "गोरी",
+      "गरी"
+    ],
+    "goree": [
+      "गोरी"
+    ],
+    "saane": [
+      "साने",
+      "सान"
+    ],
+    "sete": [
+      "सेते",
+      "सेट"
+    ],
+    "samdhi": [
+      "सम्धी",
+      "समाधि"
+    ],
+    "achami": [
+      "अछामी"
+    ],
+    "ghatibadhi": [
+      "घटीबढी"
+    ],
+    "ghatibadi": [
+      "घटीबढी"
+    ],
+    "ghatibadhee": [
+      "घटीबढी"
+    ],
+    "haluwaai": [
+      "हलुवाई"
+    ],
+    "halwai": [
+      "हलुवाई",
+      "हलवाई"
+    ],
+    "purbeli": [
+      "पूर्वेली"
+    ],
+    "biswasilo": [
+      "विश्वासिलो"
+    ],
+    "bishwasilo": [
+      "विश्वासिलो"
+    ],
+    "bishwasila": [
+      "विश्वासिला"
     ]
   },
   "forms": {
@@ -9167,13 +9553,7 @@
     "painsatthi": [
       "पैँसट्ठी"
     ],
-    "paitaalis": [
-      "पैँतालीस"
-    ],
     "paitees": [
-      "पैँतीस"
-    ],
-    "paitis": [
       "पैँतीस"
     ],
     "pakauthyo": [
@@ -9566,9 +9946,6 @@
     ],
     "saintalis": [
       "सैँतालीस"
-    ],
-    "saintis": [
-      "सैँतीस"
     ],
     "saitaalis": [
       "सैँतालीस"
@@ -10534,6 +10911,90 @@
     "yuktisangat": [
       "युक्तिसंगत",
       "युक्तिसङ्गत"
+    ],
+    "achamko": [
+      "अछामको"
+    ],
+    "hoos": [
+      "होओस्"
+    ],
+    "aaos": [
+      "आओस्"
+    ],
+    "tyalle": [
+      "त्यल्ले"
+    ],
+    "tyallai": [
+      "त्यल्लाई"
+    ],
+    "jalle": [
+      "जल्ले"
+    ],
+    "jallai": [
+      "जल्लाई"
+    ],
+    "kallai": [
+      "कल्लाई"
+    ],
+    "bidesinu": [
+      "विदेशिनु"
+    ],
+    "bidesine": [
+      "विदेशिने"
+    ],
+    "bidesieka": [
+      "विदेशिएका"
+    ],
+    "bidesieko": [
+      "विदेशिएको"
+    ],
+    "bidesina": [
+      "विदेशिन"
+    ],
+    "bideshinu": [
+      "विदेशिनु"
+    ],
+    "bideshine": [
+      "विदेशिने"
+    ],
+    "bideshieka": [
+      "विदेशिएका"
+    ],
+    "bideshieko": [
+      "विदेशिएको"
+    ],
+    "bideshina": [
+      "विदेशिन"
+    ],
+    "ekbarse": [
+      "एकवर्षे"
+    ],
+    "ekbarshe": [
+      "एकवर्षे"
+    ],
+    "duibarse": [
+      "दुईवर्षे"
+    ],
+    "duibarshe": [
+      "दुईवर्षे"
+    ],
+    "tinbarse": [
+      "तीनवर्षे"
+    ],
+    "tinbarshe": [
+      "तीनवर्षे"
+    ],
+    "panchbarse": [
+      "पाँचवर्षे"
+    ],
+    "panchbarshe": [
+      "पाँचवर्षे"
+    ],
+    "bahubarse": [
+      "बहुवर्षे"
+    ],
+    "bahubarshe": [
+      "बहुवर्षे"
     ]
   },
   "additional_provenance": {
@@ -10560,6 +11021,7 @@
     "nasal-forms-2026-12-22": "Everyday words and verb forms with चन्द्रविन्दु or शिरविन्दु whose first choice was another word or lacked the mark. Found by typing all 8,247 such words of the trusted Wikipedia list several ways, plus about 2,200 household, chat and verb forms gathered separately with an AI model. Only spellings judged clear were added; a word that came first before and that Nepali text uses is kept as a choice. Awaiting review by a Nepali reader.",
     "issues-342-345": "Everyday exclamations the word list lacks, reported from the phones (GitHub issues 342 and 345) with others of the same kind: hait as हैट (हाइट kept second), लौन as the second choice for launa (लाउन, the verb form, stays first), chya, chhya and xya as छ्या (क्षय kept second), dhat as धत्, abui as आबुई, ammai as आम्मै, aiya as ऐया, achha and acha as अच्छा, chhi as छि, wah as वाह, syabas and its variants as स्याबास, hya as ह्या. Awaiting review by a Nepali reader.",
     "pr-337-tan": "तँ, the low-respect you, as the second choice for ta (त stays first, ता third). The article in pull request 337 could not show it because no spelling offered it. Awaiting review by a Nepali reader.",
-    "dada-nana-2026-12-30": "dada and daada as दादा, the older brother or grandfather people mean, with दाद kept as a choice. Close forms dadako, dadama, dadamaa, dadakai, dadaji and the same endings on daada go to दादाको, दादामा, दादाकै and दादाजी, with डाँडाको and डाँडामा kept as choices. Place names already listed, such as dadagau and dadabazar, stay डाँडा. nana as नाना, the mother's father, with नन and नान kept after it, and nanakai as नानाकै. The shorter look-alikes had gone first because a typed final a is also the inherent vowel. nanaka stays नानक. Awaiting review by a Nepali reader."
+    "dada-nana-2026-12-30": "dada and daada as दादा, the older brother or grandfather people mean, with दाद kept as a choice. Close forms dadako, dadama, dadamaa, dadakai, dadaji and the same endings on daada go to दादाको, दादामा, दादाकै and दादाजी, with डाँडाको and डाँडामा kept as choices. Place names already listed, such as dadagau and dadabazar, stay डाँडा. nana as नाना, the mother's father, with नन and नान kept after it, and nanakai as नानाकै. The shorter look-alikes had gone first because a typed final a is also the inherent vowel. nanaka stays नानक. Awaiting review by a Nepali reader.",
+    "spelling-guide-words-2026-12-29": "Words and numbers whose first choice was another word or not a word, found by typing the examples of a Nepali spelling guide and their close relatives. The guide's lists are not copied: the entries are single everyday words and project-chosen Roman spellings. Number words from 19 to 48 take the long ई the guide asks for (बाईस, पैँतालीस), with the short form kept as a choice; the nasal stays ँ as elsewhere in NepType. Words built on a root keep its letters (पूर्वेली, विश्वासिलो, विदेशिनु, एकवर्षे). sane is left alone because it is also an English word. गरी, सेट and समाधि stay choices for gori, sete and samdhi. Awaiting review by a Nepali reader."
   }
 }

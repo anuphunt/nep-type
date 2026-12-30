@@ -629,6 +629,9 @@ pub fn verb_form(key: &str) -> Option<String> {
             }
         }
     }
+    if let Some(form) = remote_past(key) {
+        return Some(form);
+    }
     // na + a consonant stem + a: nabola → न + बोल (बोल्नु).
     let stem = key.strip_prefix("na")?.strip_suffix('a')?;
     if stem.ends_with(['a', 'e', 'i', 'o', 'u']) {
@@ -640,6 +643,52 @@ pub fn verb_form(key: &str) -> Option<String> {
     }
     match typed_verb_stem(stem)? {
         (verb, true) => Some(format!("न{verb}")),
+        _ => None,
+    }
+}
+
+/// The past with -थ्यो joined to the participle (gaethyo → गएथ्यो, gayethe → गएथे), built from
+/// the word the same letters with -eko give (gaeko → गएको), so it follows the same verb.
+fn remote_past(key: &str) -> Option<String> {
+    const ENDINGS: [(&str, &str); 5] = [("ethyo", "थ्यो"), ("ethe", "थे"), ("ethi", "थी"), ("ethin", "थिन्"), ("ethen", "थेँ")];
+    let (stem, ending) = ENDINGS.iter().find_map(|(typed, written)| Some((key.strip_suffix(typed)?, written)))?;
+    if stem.len() < 2 {
+        return None;
+    }
+    let participle = base(&format!("{stem}eko")).into_iter().next()?;
+    let known = Dictionaries::shared().frequency(&participle) >= fallback::WEIGHTS.min_count;
+    let verb = participle.strip_suffix("को").filter(|v| known && v.ends_with(['ए', 'े']))?;
+    Some(format!("{verb}{ending}"))
+}
+/// The habitual past of a woman or girl, whose -थी is long: janthi → जान्थी, aauthi → आउँथी,
+/// gardathi → गर्दथी, bastathi → बस्तथी.
+fn feminine_habitual(key: &str) -> Option<String> {
+    let stem = key.strip_suffix("thi")?;
+    // The older form has द or त before -थी.
+    let (stem, joint) = match (stem.strip_suffix("da"), stem.strip_suffix("ta")) {
+        (Some(stem), _) => (stem, "द"),
+        (_, Some(stem)) => (stem, "त"),
+        _ => (stem, ""),
+    };
+    let ends_in_vowel = |s: &str| s.ends_with(['a', 'e', 'i', 'o', 'u']);
+    let consonant = typed_verb_stem(stem).filter(|(_, consonant)| *consonant && !ends_in_vowel(stem));
+    // A vowel stem has a nasal there, typed as n or, after au, often left out.
+    let open = stem.strip_suffix('n').filter(|s| ends_in_vowel(s)).or_else(|| stem.ends_with("au").then_some(stem));
+    let vowel = open.and_then(typed_verb_stem).filter(|(_, consonant)| !consonant && joint != "त");
+    // khanthi is खान्थी from खानु, not खन्थी; bhanthi is भन्थी from भन्नु, not from the name भानु.
+    // जान्छ and हुन्छ are forms of जानु and हुनु, so -्छ does not count for a stem in -न.
+    let used = |verb: &str, endings: &[&str]| endings.iter().filter(|e| **e != "्छ").map(|e| Dictionaries::shared().frequency(&format!("{verb}{e}"))).sum::<u32>();
+    match (vowel, consonant) {
+        (Some((verb, _)), other) if other.as_ref().is_none_or(|(o, _)| used(&verb, &VOWEL_STEM_ENDINGS) >= used(o, &CONSONANT_STEM_ENDINGS)) => {
+            let nasal = match joint {
+                _ if open.is_some_and(|s| s.ends_with("au")) => "उँ",
+                "" => "न्",
+                _ => "ँ",
+            };
+            Some(format!("{verb}{nasal}{joint}थी"))
+        }
+        (_, Some((verb, _))) if joint.is_empty() => Some(format!("{verb}्थी")),
+        (_, Some((verb, _))) => Some(format!("{verb}्{joint}थी")),
         _ => None,
     }
 }
@@ -859,7 +908,9 @@ pub fn promoted(key: &str) -> Option<String> {
     // use (khayena: खयेन → खाएन); a common word stays first (gayena is गएन).
     let current = result.clone().or(first);
     let rare = current.as_ref().is_none_or(|c| d.frequency(c) < fallback::WEIGHTS.min_count);
-    let result = verb_form(key).filter(|_| rare).or_else(|| ae_form(key, current.as_deref())).or(result);
+    // A -थी form is only for letters no Nepali word uses (hauthi stays हाउथी).
+    let unused = current.as_ref().is_none_or(|c| d.frequency(c) == 0);
+    let result = verb_form(key).filter(|_| rare).or_else(|| feminine_habitual(key).filter(|_| unused)).or_else(|| ae_form(key, current.as_deref())).or(result);
     let mut cache = cache.lock().unwrap();
     if cache.len() >= 4096 {
         cache.clear();
