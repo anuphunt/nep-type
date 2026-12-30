@@ -43,18 +43,36 @@ inline void paint_ambient(HDC dc, const Palette& palette, int widthPx, int heigh
     Gdiplus::SolidBrush background(gd(palette.background));
     graphics.FillRectangle(&background, 0.0f, 0.0f, width, height);
     if (width <= 0 || height <= 0) return;
-    // Subtle warm dawn wash + glow and rays in light; cool wash + sparse stars in dark.
     const auto argb = [](unsigned r, unsigned g, unsigned b, unsigned alpha) {
         return Gdiplus::Color(static_cast<BYTE>(alpha), static_cast<BYTE>(r), static_cast<BYTE>(g), static_cast<BYTE>(b));
     };
+    // The base carries the same faint top-to-bottom tint as the Mac/phone screens.
+    if (palette.is_dark) {
+        Gdiplus::LinearGradientBrush top(Gdiplus::PointF(0, 0), Gdiplus::PointF(0, height * 0.55f),
+                                         argb(150, 185, 255, 22), argb(150, 185, 255, 0));
+        graphics.FillRectangle(&top, 0.0f, 0.0f, width, height * 0.55f);
+    } else {
+        Gdiplus::LinearGradientBrush top(Gdiplus::PointF(0, 0), Gdiplus::PointF(0, height * 0.42f),
+                                         argb(255, 252, 244, 34), argb(255, 252, 244, 0));
+        graphics.FillRectangle(&top, 0.0f, 0.0f, width, height * 0.42f);
+        Gdiplus::LinearGradientBrush bottom(Gdiplus::PointF(0, height * 0.42f), Gdiplus::PointF(0, height),
+                                            argb(255, 224, 180, 0), argb(255, 224, 180, 10));
+        graphics.FillRectangle(&bottom, 0.0f, height * 0.42f, width, height * 0.58f);
+    }
+    const float ox = width * 0.80f, oy = -height * 0.08f;
+    const float radius = std::max(width, height) * 0.72f * 0.78f;
+    Gdiplus::GraphicsPath ellipse;
+    ellipse.AddEllipse(ox - radius, oy - radius, radius * 2, radius * 2);
+    Gdiplus::PathGradientBrush glow(&ellipse);
+    glow.SetCenterPoint(Gdiplus::PointF(ox, oy));
+    glow.SetCenterColor(palette.is_dark ? argb(190, 210, 255, 33) : argb(255, 196, 92, 66));
+    Gdiplus::Color surround = palette.is_dark ? argb(190, 210, 255, 0) : argb(255, 196, 92, 0);
+    int count = 1;
+    glow.SetSurroundColors(&surround, &count);
+    graphics.FillPath(&glow, &ellipse);
     if (!palette.is_dark) {
-        const float ox = width * 0.80f, oy = -height * 0.08f, radius = std::max(width, height) * 0.72f;
-        Gdiplus::GraphicsPath ellipse; ellipse.AddEllipse(ox - radius, oy - radius, radius * 2, radius * 2);
-        Gdiplus::PathGradientBrush glow(&ellipse);
-        glow.SetCenterPoint(Gdiplus::PointF(ox, oy));
-        glow.SetCenterColor(argb(255, 196, 92, 66));
-        Gdiplus::Color surround(0, 255, 196, 92); int count = 1; glow.SetSurroundColors(&surround, &count);
-        graphics.FillPath(&glow, &ellipse);
+        // Rays are clipped to an oval and melted into the background toward its rim,
+        // leaving a subtle dawn fan near the top-right corner.
         const float rx = width * 0.72f, ry = height * 0.62f;
         Gdiplus::GraphicsPath clipPath; clipPath.AddEllipse(ox - rx, oy - ry, rx * 2, ry * 2);
         const auto state = graphics.Save();
@@ -70,14 +88,14 @@ inline void paint_ambient(HDC dc, const Palette& palette, int widthPx, int heigh
             graphics.FillPolygon(&ray, points, 3);
         }
         graphics.Restore(state);
+        Gdiplus::PathGradientBrush fade(&clipPath);
+        fade.SetCenterPoint(Gdiplus::PointF(ox, oy));
+        fade.SetCenterColor(gd(palette.background, 0));
+        Gdiplus::Color fadeEdge = gd(palette.background);
+        int fadeCount = 1;
+        fade.SetSurroundColors(&fadeEdge, &fadeCount);
+        graphics.FillPath(&fade, &clipPath);
     } else {
-        const float ox = width * 0.80f, oy = -height * 0.08f, radius = std::max(width, height) * 0.72f;
-        Gdiplus::GraphicsPath ellipse; ellipse.AddEllipse(ox - radius, oy - radius, radius * 2, radius * 2);
-        Gdiplus::PathGradientBrush glow(&ellipse);
-        glow.SetCenterPoint(Gdiplus::PointF(ox, oy));
-        glow.SetCenterColor(argb(190, 210, 255, 33));
-        Gdiplus::Color surround(0, 190, 210, 255); int count = 1; glow.SetSurroundColors(&surround, &count);
-        graphics.FillPath(&glow, &ellipse);
         static const float stars[][3] = {{24, 40, 0.55f}, {130, 92, 0.40f}, {210, 18, 0.48f}, {76, 170, 0.38f}, {250, 140, 0.62f}, {180, 230, 0.38f}};
         const float field = height * 0.56f;
         for (int row = -1; row * 260.0f < field + 260.0f; ++row)
@@ -93,7 +111,6 @@ inline void paint_ambient(HDC dc, const Palette& palette, int widthPx, int heigh
                 }
     }
 }
-
 
 // One cached atmosphere bitmap per window (rebuilt on size or palette change),
 // so animations and timer repaints only BitBlt the static background.

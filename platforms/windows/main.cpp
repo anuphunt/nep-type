@@ -515,6 +515,31 @@ void applyTitleBar(HWND window) {
     const BOOL dark=appearanceState.palette.is_dark && !appearanceState.palette.high_contrast;
     if(FAILED(DwmSetWindowAttribute(window,20,&dark,sizeof(dark))))
         DwmSetWindowAttribute(window,19,&dark,sizeof(dark));
+    const DWORD corners=2; // DWMWCP_ROUND on Windows 11
+    DwmSetWindowAttribute(window,33,&corners,sizeof(corners));
+}
+void drawAppLogo(HDC dc,int x,int y,int size) {
+    neptype::appearance::ui::ensure_gdiplus();
+    HICON icon=static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101),IMAGE_ICON,size,size,LR_DEFAULTCOLOR));
+    if(!icon) return;
+    std::unique_ptr<Gdiplus::Bitmap> bitmap(Gdiplus::Bitmap::FromHICON(icon));
+    DestroyIcon(icon);
+    if(!bitmap || bitmap->GetLastStatus()!=Gdiplus::Ok) return;
+    Gdiplus::Graphics graphics(dc);
+    graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+    graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    const float w=static_cast<float>(size), h=static_cast<float>(size), d=w*0.44f;
+    Gdiplus::GraphicsPath clip;
+    clip.AddArc(static_cast<float>(x),static_cast<float>(y),d,d,180,90);
+    clip.AddArc(static_cast<float>(x)+w-d,static_cast<float>(y),d,d,270,90);
+    clip.AddArc(static_cast<float>(x)+w-d,static_cast<float>(y)+h-d,d,d,0,90);
+    clip.AddArc(static_cast<float>(x),static_cast<float>(y)+h-d,d,d,90,90);
+    clip.CloseFigure();
+    const auto state=graphics.Save();
+    graphics.SetClip(&clip);
+    graphics.DrawImage(bitmap.get(),static_cast<float>(x),static_cast<float>(y),w,h);
+    graphics.Restore(state);
 }
 void applyEditorTheme(HWND editor) {
     if(!editor) return;
@@ -848,8 +873,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         RECT client{}; GetClientRect(window,&client);
         appearanceAmbient.draw(dc,appearanceState.palette,client.right,client.bottom);
         panel(dc,sourceRect); panel(dc,resultRect);
-        DrawIconEx(dc,px(16),px(14),LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101)),
-                   px(32),px(32),0,nullptr,DI_NORMAL);
+        drawAppLogo(dc,px(16),px(14),px(32));
         text(dc,L"NepType",{px(72),px(12),px(132),px(48)},bodyFont,ink);
         EndPaint(window,&paint); return 0;
     }

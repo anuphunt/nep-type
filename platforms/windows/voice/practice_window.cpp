@@ -288,6 +288,8 @@ LRESULT PracticeWindow::handle(UINT message, WPARAM w, LPARAM l) {
         const BOOL dark = colours_.dark && !colours_.high_contrast;
         if (FAILED(DwmSetWindowAttribute(window_, 20, &dark, sizeof(dark))))
             DwmSetWindowAttribute(window_, 19, &dark, sizeof(dark));
+        const DWORD corners = 2; // DWMWCP_ROUND on Windows 11
+        DwmSetWindowAttribute(window_, 33, &corners, sizeof(corners));
         for (auto* object : {&surface_, &panel_}) if (*object) DeleteObject(*object);
         surface_ = CreateSolidBrush(colours_.surface); panel_ = CreateSolidBrush(colours_.panel);
         update(); RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
