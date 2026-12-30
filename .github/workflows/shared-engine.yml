@@ -248,15 +248,17 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: voice
-      - uses: jdx/mr-boxington-action@v1
+      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
+          version: 2.7.1
           working-directory: engine
       - run: python scripts/engine-data.py check
       # The ci-test profile skips link-time optimization, which the tests do not need
       # (see engine/Cargo.toml). The next step builds the engine exactly as it ships,
       # and every later check in this job uses that build.
       - run: mbx test --locked --profile ci-test --manifest-path engine/Cargo.toml
-      - run: mbx build --locked --release --manifest-path engine/Cargo.toml
+      # The later checks test this release library, so it is built as shipped.
+      - run: cargo build --locked --release --manifest-path engine/Cargo.toml
       - name: English autocorrect evaluation
         run: python evaluation/english-autocorrect/verify.py
         env:
