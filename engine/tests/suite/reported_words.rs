@@ -879,3 +879,71 @@ fn words_from_the_spelling_guide() {
     assert_eq!(text("set"), "सेट");
     assert_eq!(text("samdhi samdhini"), "सम्धी सम्धिनी");
 }
+
+#[test]
+fn conjuncts_typed_with_dd_and_nj() {
+    // श्रद्धाञ्जली typed with a dropped a after shr-, dd for द्ध and nj for ञ्ज.
+    first(&[
+        ("shrddanjali", "श्रद्धाञ्जली"),
+        ("shraddanjali", "श्रद्धाञ्जली"),
+        ("shrddhanjali", "श्रद्धाञ्जली"),
+        ("shraddhanjali", "श्रद्धाञ्जली"),
+        ("shradhanjali", "श्रद्धाञ्जली"),
+        ("shrddanjaliko", "श्रद्धाञ्जलीको"),
+        ("shradda", "श्रद्धा"),
+        ("shrddha", "श्रद्धा"),
+        ("shraddalu", "श्रद्धालु"),
+        ("shrddhalu", "श्रद्धालु"),
+        ("shraddako", "श्रद्धाको"),
+        ("yudda", "युद्ध"),
+        ("yuddha", "युद्ध"),
+        ("yudha", "युद्ध"),
+        ("sidda", "सिद्ध"),
+        ("siddha", "सिद्ध"),
+        ("siddanta", "सिद्धान्त"),
+        ("siddama", "सिद्धमा"),
+        ("shudda", "शुद्ध"),
+        ("shuddha", "शुद्ध"),
+        ("shudha", "शुद्ध"),
+        ("budda", "बुद्ध"),
+        ("vridda", "वृद्ध"),
+        ("vriddha", "वृद्ध"),
+        ("virudda", "विरुद्ध"),
+        ("paddati", "पद्धति"),
+        ("uddar", "उद्धार"),
+        ("yodda", "योद्धा"),
+        ("sanjal", "सञ्जाल"),
+        ("sanjaya", "सञ्जय"),
+        ("vyanjan", "व्यञ्जन"),
+        ("byanjan", "व्यञ्जन"),
+        ("anjali", "अञ्जली"),
+        ("manoranjan", "मनोरञ्जन"),
+        ("nikunja", "निकुञ्ज"),
+    ]);
+    // Literal द्द, न्ज and ध words keep their own first choice.
+    first(&[
+        ("mudda", "मुद्दा"),
+        ("gadda", "गद्दा"),
+        ("gaddi", "गद्दी"),
+        ("maddat", "मद्दत"),
+        ("uddeshya", "उद्देश्य"),
+        ("radda", "रद्द"),
+        ("injin", "इन्जिन"),
+        ("budha", "बुढा"),
+        ("sidha", "सिधा"),
+        ("shradha", "श्राद्ध"),
+        ("raiganj", "रायगञ्ज"),
+        ("manjula", "मञ्जुला"),
+        ("niranjana", "निरञ्जना"),
+    ]);
+    assert!(core::candidates("vyanjan").iter().any(|c| c == "व्यंजन"));
+    assert!(core::candidates("shraddako").iter().any(|c| c == "श्राद्धको"));
+    // buddha is also an English word, so it stays first in Nepali + EN; All Nepali writes बुद्ध.
+    assert!(core::candidates("buddha").iter().any(|c| c == "बुद्ध"));
+    let all = |typed: &str| core::Session { roman: typed.into(), mode: 2, ..Default::default() }.candidates();
+    assert_eq!(all("buddha")[0], "बुद्ध");
+    assert_eq!(all("shrddanjali")[0], "श्रद्धाञ्जली");
+    // English names keep their usual Nepali spelling in All Nepali.
+    assert_eq!(all("budd")[0], "बड");
+    assert_eq!(all("judd")[0], "जड");
+}
