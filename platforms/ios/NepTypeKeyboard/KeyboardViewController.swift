@@ -4414,6 +4414,17 @@ private final class KeyGridView: UIView {
     private var targets: [NativeKeyButton] = []
     private var targetKeys: [KeyDecoder.Key] = []
     private var active: [UITouch: NativeKeyButton] = [:]
+    /// The least time a tapped key looks pressed. A touch's start and end can arrive together,
+    /// and without it the key would go back before a frame shows it (#451).
+    private static let minimumPressedTime: TimeInterval = 0.1
+    private final class PressedLook {
+        /// When the work of the key press was done, so the screen could show the key. Not the touch's own time, which can be older.
+        var since: TimeInterval?
+        var lifted = false
+        var timer: Timer?
+    }
+    /// The keys that look pressed, some of them for a moment after the finger lifted.
+    private var looks: [NativeKeyButton: PressedLook] = [:]
     private let popup = KeyPopup()
     private let alternatePopup = DirectAlternatePopup()
     private var alternateTimer: Timer?
@@ -4611,6 +4622,7 @@ private final class KeyGridView: UIView {
     func cancelTouches() {
         clearSwipe()
         for touch in Array(active.keys) { release(touch) }
+        for key in Array(looks.keys) { showReleased(key) }
     }
 
     func cancelGlide() {
@@ -4637,10 +4649,7 @@ private final class KeyGridView: UIView {
         }
         if !swipeStarted, swipeLength >= swipeThreshold, !swipeStartFrame.contains(point) {
             swipeStarted = true
-            if let key = swipeTouch.flatMap({ active[$0] }) {
-                key.isHighlighted = false
-                if popup.key === key { popup.hide() }
-            }
+            if let key = swipeTouch.flatMap({ active[$0] }) { showReleased(key) }
             onSwipeStart()
             startTrailTimer()
             updateTrailDisplay()
@@ -4768,7 +4777,7 @@ private final class KeyGridView: UIView {
         guard let key, key.isEnabled else { return }
         onKeyTouchDown()
         active[touch] = key
-        key.isHighlighted = true
+        showPressed(key)
         onPress()
         if key.kind == .character, key.letter != nil, swipeEnabled() {
             swipeTouch = touch
@@ -4805,8 +4814,8 @@ private final class KeyGridView: UIView {
         }
         guard let key = active[touch], key.kind == .character, distance(key.frame, point) > 64,
               let next = nearestKey(to: point), next !== key, next.kind == .character else { return }
-        key.isHighlighted = false
-        next.isHighlighted = true
+        showReleased(key)
+        showPressed(next)
         active[touch] = next
         showPopup(next)
         waitForAlternates(touch, key: next)
@@ -4829,7 +4838,7 @@ private final class KeyGridView: UIView {
         let movedCursor = cursorTouch === touch
         let choosingAlternate = alternateTouch === touch && !alternatePopup.isHidden
         let alternate = alternatePopup.selectedValue
-        release(touch)
+        release(touch, lingers: true)
         if choosingAlternate {
             if let alternate { onDirectAlternate(key, alternate) }
             return
@@ -4838,9 +4847,38 @@ private final class KeyGridView: UIView {
         if key.typesOnRelease { key.sendActions(for: .touchUpInside) }
     }
 
-    private func release(_ touch: UITouch) {
-        guard let key = active.removeValue(forKey: touch) else { return }
+    private func showPressed(_ key: NativeKeyButton) {
+        looks[key]?.timer?.invalidate()
+        let look = PressedLook()
+        looks[key] = look
+        key.isHighlighted = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.looks[key] === look else { return }
+            look.since = ProcessInfo.processInfo.systemUptime
+            self.finishLook(key)
+        }
+    }
+
+    /// Ends the look of a key whose finger has lifted, once it has shown for long enough.
+    private func finishLook(_ key: NativeKeyButton) {
+        guard let look = looks[key], look.lifted, let since = look.since else { return }
+        let left = since + Self.minimumPressedTime - ProcessInfo.processInfo.systemUptime
+        guard left > 0 else { return showReleased(key) }
+        let timer = Timer(timeInterval: left, repeats: false) { [weak self] _ in self?.showReleased(key) }
+        look.timer?.invalidate()
+        look.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func showReleased(_ key: NativeKeyButton) {
+        looks.removeValue(forKey: key)?.timer?.invalidate()
         key.isHighlighted = false
+        if popup.key === key { popup.hide() }
+    }
+
+    /// Lets go of the key at once. With `lingers`, only its look may stay a moment longer.
+    private func release(_ touch: UITouch, lingers: Bool = false) {
+        guard let key = active.removeValue(forKey: touch) else { return }
         if key.kind == .delete { onDeleteUp() }
         if key.kind == .space { endCursorHold(touch) }
         if alternateTouch === touch {
@@ -4849,7 +4887,9 @@ private final class KeyGridView: UIView {
             alternateTouch = nil
             alternatePopup.isHidden = true
         }
-        if popup.key === key { popup.hide() }
+        guard lingers, let look = looks[key] else { return showReleased(key) }
+        look.lifted = true
+        finishLook(key)
     }
 
     private func waitForAlternates(_ touch: UITouch, key: NativeKeyButton) {
