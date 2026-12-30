@@ -189,6 +189,26 @@ int main() {
         DestroyMenu(menu);
 
         // Tab types a tab in both editors; F6 is the keyboard way to the appearance control and back.
+        const auto report = [](const char* step) {
+            std::cerr << "Tab probe " << step << ": source";
+            for (const wchar_t unit : editorText(source)) std::cerr << ' ' << static_cast<unsigned>(unit);
+            const HWND focus = GetFocus();
+            std::cerr << "; focus " << (focus == source ? "source" : focus == result ? "result" : focus ? "other" : "none")
+                      << " id " << (focus ? GetDlgCtrlID(focus) : 0) << std::endl;
+        };
+        for (const bool ctrl : {false, true}) {
+            prepare(L"ma");
+            MSG tab{}; tab.hwnd = source; tab.message = WM_KEYDOWN; tab.wParam = VK_TAB; tab.lParam = 1;
+            std::cerr << "Tab probe dialog code " << SendMessageW(source, WM_GETDLGCODE, VK_TAB, reinterpret_cast<LPARAM>(&tab)) << std::endl;
+            key(source, VK_TAB, ctrl);
+            report(ctrl ? "Ctrl+Tab" : "Tab");
+        }
+        prepare(L"ma");
+        SendMessageW(source, WM_CHAR, L'\t', 1);
+        report("WM_CHAR");
+        prepare(L"ma");
+        SendMessageW(source, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(L"\t"));
+        report("EM_REPLACESEL");
         prepare(L"ma");
         key(source, VK_TAB);
         assert(editorText(source) == L"ma\t" && GetFocus() == source);
