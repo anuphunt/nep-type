@@ -1616,6 +1616,7 @@ fn more_usual(key: &str, current: &str, options: &[String]) -> Option<String> {
     }
     dya_typed_dhya(key, current)
         .or_else(|| more_common(key, current, options))
+        .or_else(|| shraddha_family(key, current))
         .or_else(|| misplaced_nasal(key, current))
         .or_else(|| respelled(key, current))
         .or_else(|| vocalic_r(key, current))
@@ -1688,6 +1689,23 @@ fn same_typed_letters(a: &str, b: &str) -> bool {
 }
 fn each_replaced(key: &str, from: &str, to: &str) -> Vec<String> {
     key.match_indices(from).map(|(i, _)| format!("{}{to}{}", &key[..i], &key[i + from.len()..])).collect()
+}
+/// श्रद्धा and the words built on it, typed with s for sh or with one d: sradha is श्रद्धा,
+/// shrdhanjali and shradanjali are श्रद्धाञ्जली (issue 447). Only for a reading Nepali text
+/// never uses, or the rarer श्रद्धांजलि, so श्राद्ध (shradha) and शरद (shrada) stay.
+fn shraddha_family(key: &str, current: &str) -> Option<String> {
+    let rest = key.strip_prefix("shr").or_else(|| key.strip_prefix("sr"))?;
+    let rest = rest.strip_prefix('a').unwrap_or(rest);
+    // One plain d spells other words too (shradaa is शारदा), so it needs the whole श्रद्धाञ्जली.
+    let one_d = |r: &&str| r.starts_with("anjali") || r.starts_with("aanjali");
+    let rest = ["ddh", "dh", "dd"].iter().find_map(|d| rest.strip_prefix(d)).or_else(|| rest.strip_prefix('d').filter(one_d))?;
+    let d = Dictionaries::shared();
+    let count = |w: &str| d.frequency(w).max(fallback::stem_count(w));
+    if !rest.starts_with(['a', 'e']) || !(count(current) == 0 || current.starts_with("श्रद्धां")) {
+        return None;
+    }
+    let word = base(&format!("shraddh{rest}")).into_iter().find(|c| native(c))?;
+    (word != current && word.starts_with("श्रद्ध") && count(&word) >= fallback::WEIGHTS.min_count).then_some(word)
 }
 /// A word with ऋ or ृ typed with its letters moved or its vowel left out: rhiday, hirdaya and
 /// hrdaya are हृदय, rhitu is ऋतु (issue 103). Only for letters that spell no word otherwise;
