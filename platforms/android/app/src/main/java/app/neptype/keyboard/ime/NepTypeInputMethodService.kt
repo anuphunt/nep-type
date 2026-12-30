@@ -104,6 +104,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var shift = Shift.AUTOMATIC
     private var lastShiftTap = 0L
     private var page = Page.LETTERS
+    /** The field the input view last started for, and when a key was last pressed; see [InputRestart]. */
+    private var pageField: InputRestart.Field? = null
+    private var lastKeyAt: Long? = null
     private var orderedCandidates: List<String> = emptyList()
     /** Whole words for the unfinished letters. Only a tap writes one, never Space. */
     private var completions: List<String> = emptyList()
@@ -469,6 +472,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         literalField = requiresLiteralInput(type) || romanPad
         emojiAllowed = allowsEmoji(type, romanPad = romanPad)
         updateKeypadForInput(type, restarting)
+        if (restarting) findUnmarkedWord(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
         // A browser calls the move between two fields of a page a restart too.
         if (restarting) voiceTyping?.let { it.restarted(); scheduleVoice(it) }
         if (!restarting) {
@@ -511,7 +515,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         voiceLocked = voiceDevice.offered && getSystemService(KeyguardManager::class.java).isKeyguardLocked
         voiceUnlocked = voiceDevice.offered && getSystemService(UserManager::class.java).isUserUnlocked
-        page = Page.LETTERS
+        val field = (info ?: editorInfo)?.let { InputRestart.Field.of(it.packageName, it.fieldId, it.inputType) }
+        val sinceKey = lastKeyAt?.let { SystemClock.uptimeMillis() - it }
+        if (!InputRestart.keepsPage(restarting, pageField, field, sinceKey)) page = Page.LETTERS
+        pageField = field
         updateKeypadForInput(info?.inputType ?: editorInfo?.inputType ?: InputType.TYPE_NULL, restarting)
         if (!restarting) useMode(savedMode)
         refreshPasteOffer()
@@ -558,6 +565,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // The app moved the text after a restart: look for the word again.
+        if (unmarkedWord?.let { newSelStart != newSelEnd || newSelStart != it.caret } == true) findUnmarkedWord(newSelStart, newSelEnd)
         // Editors also report our own edits, sometimes late. Only a change that moved away
         // from our word ends it; typing always continues.
         val moved = oldSelStart != newSelStart || oldSelEnd != newSelEnd
@@ -577,7 +586,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             if (!grace) swiped = null
         }
         if (isComposing) {
-            val showsWord = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd - convertedSession.tail &&
+            val showsWord = unmarkedWord != null || candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd - convertedSession.tail &&
                 candidatesEnd - candidatesStart == convertedSession.roman.length + pending.letters.length
             if (compositionGeneration != inputGeneration || literalField) {
                 forgetComposition(); lineParity.reset(); changed = true
@@ -680,10 +689,25 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         return !ic?.getSelectedText(0).isNullOrEmpty()
     }
 
+    /**
+     * Where the word being typed stands after a restart ended its marked text; see [findUnmarkedWord].
+     * It is marked again only together with the edit that replaces it. Marked earlier, it could stay
+     * marked after the word is let go, when another restart drops our edits, and the next letter
+     * would replace it.
+     */
+    private var unmarkedWord: InputRestart.Region? = null
+
     private inline fun edit(operation: (InputConnection) -> Unit): Boolean {
         hostSnapshot = null
         val connection = ic ?: return false
+        val unmarked = unmarkedWord
+        unmarkedWord = null
+        if (unmarked != null) {
+            connection.beginBatchEdit()
+            connection.setComposingRegion(unmarked.start, unmarked.end)
+        }
         operation(connection)
+        if (unmarked != null) connection.endBatchEdit()
         hostSnapshot = null
         lastOwnEdit = SystemClock.uptimeMillis()
         return true
@@ -2334,6 +2358,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** Stop tracking the word without writing anything. */
     private fun forgetComposition() {
+        unmarkedWord = null
         pending.clear()
         session.reset()
         automaticSpace = false
@@ -2345,6 +2370,24 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!isComposing) return
         forgetComposition()
         edit { it.finishComposingText() }
+    }
+
+    /**
+     * A restart ends the marked text in the field, so the next letter would write the whole word
+     * again after itself. Remember where the word stands, or leave it as typed if it moved.
+     */
+    private fun findUnmarkedWord(selectionStart: Int, selectionEnd: Int) {
+        val english = englishComposition.isNotEmpty()
+        if (literalField || (!english && !isComposing)) return
+        hostSnapshot = null
+        val word = if (english) englishComposition else shownText
+        val tail = if (english) 0 else convertedSession.tail
+        val region = InputRestart.wordRegion(word, tail, selectionStart, selectionEnd, before(word.length - tail), after(tail))
+        when {
+            region != null -> unmarkedWord = region
+            english -> releaseEnglishComposition()
+            else -> releaseComposition()
+        }
     }
 
     /** Called before every edit: is the word still the one we are composing? */
@@ -2384,6 +2427,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun clearEnglishCompositionState() {
+        unmarkedWord = null
         englishComposition = ""
         englishBaseBefore = ""
         englishWord = null
@@ -2393,6 +2437,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Leaves whatever is in the field as typed and stops tracking the English composition. */
     private fun releaseEnglishComposition() {
         if (englishComposition.isEmpty()) return
+        unmarkedWord = null
         englishComposition = ""
         englishBaseBefore = ""
         englishWord = null
@@ -2543,6 +2588,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         id.singleOrNull()?.takeIf { it in '0'..'9' }?.let { it - '0' }
 
     private fun pressed(key: Key) {
+        lastKeyAt = SystemClock.uptimeMillis()
         when (key.id) {
             "shift" -> toggleShift()
             "numbers" -> { clearSwipeChoice(); page = if (page == Page.LETTERS) Page.SYMBOLS else Page.LETTERS; shift = Shift.AUTOMATIC; updateKeyboard() }
@@ -2778,6 +2824,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun deleteKey() {
+        lastKeyAt = SystemClock.uptimeMillis()
         hostSnapshot = null
         clearSwipeChoice()
         automaticSpace = false
@@ -2975,6 +3022,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onHeldChoice(key: Key, choice: String) = afterCursorSteps {
+        lastKeyAt = SystemClock.uptimeMillis()
         clearSwipeChoice()
         when {
             choice == HeldKeys.SETTINGS -> showSettings()
