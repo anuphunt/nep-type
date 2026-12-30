@@ -346,6 +346,13 @@ static int run(int argc,wchar_t** argv) {
     }
     CHECK(key(VK_ESCAPE)); CHECK(store.text==L"ghar" && !choices_window());
     pump(); CHECK(!choices_window()); // a late answer does not bring it back
+    // Google Docs places a word only after its key: the box opens once there is a layout.
+    store.replace(L"",0); store.fail_ext=true;
+    for (auto vk : {'G','H','A','R'}) CHECK(key(vk));
+    for(const auto until=GetTickCount64()+100; GetTickCount64()<until; Sleep(5)) pump();
+    CHECK(!choices_window()); store.fail_ext=false;
+    for(const auto until=GetTickCount64()+2000; !choices_window() && GetTickCount64()<until; Sleep(5)) pump();
+    CHECK(choices_window()!=nullptr); CHECK(key(VK_ESCAPE)); CHECK(!choices_window());
     // Space with no pause still writes the whole word, never an earlier part of it.
     store.replace(L"",0);
     for (auto vk : {'G','H','A','R'}) CHECK(key(vk));

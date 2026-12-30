@@ -979,6 +979,8 @@ private:
         if (notify_) KillTimer(notify_, kVoiceTimer);
     }
     static constexpr UINT kLookupReady = WM_APP + 0x4e;
+    static constexpr UINT_PTR kLayoutTimer = 0x4e;
+    int layout_tries_ = 0;
     // Starts working out the suggestions for the word as it is now. A newer word's lookup
     // takes the place of one that has not started.
     void start_lookup(State& state, TfEditCookie cookie) {
@@ -1029,6 +1031,28 @@ private:
         } catch (...) { state.policy.accept_roman(pending.asked); }
         window_.arrange(state.adapter.candidates(), state.policy.selected());
     }
+    void show_answer(const std::shared_ptr<State>& state) {
+        // The window is placed at the caret, which is read under a lock the app grants.
+        ComPtr<ITfTextInputProcessorEx> self(static_cast<ITfTextInputProcessorEx*>(this));
+        const auto ticket = state->answered;
+        auto* edit = new(std::nothrow) Edit([this, self, state, ticket](TfEditCookie cookie) -> HRESULT {
+            if (!active_ || state->retired || state->disabled || state->lookup || state->answered != ticket || !state->host.active()) return S_OK;
+            window_.show(state->context.get(), cookie, state->adapter.candidates(), state->policy.selected(), mode_);
+            // Google Docs places a letter only after its key: ask again, for half a second at most.
+            if (window_.waiting() && notify_ && layout_tries_++ < 20) SetTimer(notify_, kLayoutTimer, 25, nullptr);
+            return S_OK;
+        });
+        if (!edit) return;
+        HRESULT result = E_FAIL;
+        state->context->RequestEditSession(client_, edit, TF_ES_ASYNCDONTCARE | TF_ES_READ, &result);
+        edit->Release();
+    }
+    // The app had no layout for the word a moment ago. A newer key made its own lookup.
+    void layout_retry() {
+        if (notify_) KillTimer(notify_, kLayoutTimer);
+        if (!active_ || !window_.waiting()) return;
+        for (const auto& item : states_) if (item.second->answered) { const auto state = item.second; show_answer(state); return; }
+    }
     // On this thread, after the worker posted that an answer is ready.
     void lookup_ready() {
         if (!active_ || !lookups_) return;
@@ -1042,17 +1066,8 @@ private:
             state->lookup.reset();
             if (state->retired || state->disabled || !state->policy.accept(asked, answer->second)) return;
             state->answered = ticket;
-            // The window is placed at the caret, which is read under a lock the app grants.
-            ComPtr<ITfTextInputProcessorEx> self(static_cast<ITfTextInputProcessorEx*>(this));
-            auto* edit = new(std::nothrow) Edit([this, self, state, ticket](TfEditCookie cookie) -> HRESULT {
-                if (!active_ || state->retired || state->disabled || state->lookup || state->answered != ticket || !state->host.active()) return S_OK;
-                window_.show(state->context.get(), cookie, state->adapter.candidates(), state->policy.selected(), mode_);
-                return S_OK;
-            });
-            if (!edit) return;
-            HRESULT result = E_FAIL;
-            state->context->RequestEditSession(client_, edit, TF_ES_ASYNCDONTCARE | TF_ES_READ, &result);
-            edit->Release();
+            layout_tries_ = 0;
+            show_answer(state);
             return;
         }
     }
@@ -1068,6 +1083,10 @@ private:
         auto* self = reinterpret_cast<TextService*>(GetWindowLongPtrW(window, GWLP_USERDATA));
         if (message == kLookupReady) {
             if (self) { try { self->lookup_ready(); } catch (...) {} }
+            return 0;
+        }
+        if (message == WM_TIMER && first == kLayoutTimer) {
+            if (self) { try { self->layout_retry(); } catch (...) {} }
             return 0;
         }
         if (message == kVoiceReady || (message == WM_TIMER && first == kVoiceTimer)) {
