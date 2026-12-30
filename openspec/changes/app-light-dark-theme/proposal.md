@@ -30,7 +30,7 @@ covered by a separate change (`website-light-dark-theme`); #402 is only the apps
   natively on each platform with the reference geometry, colours and transitions:
   - desktop (Mac, Windows) typing pad header: compact three-part segmented control for
     Light, System and Dark (sun, half-disc System, moon);
-  - phone (iPhone, Android) headers: the reference `switch` variant — a short track
+  - phone (iPhone, Android) typing pad headers: the reference `switch` variant — a short track
     with a sliding crimson knob carrying the sun or moon — which flips Light/Dark
     immediately. When the preference is System, tapping sets the explicit opposite
     of the current resolved appearance. There is no bottom sheet or appearance
@@ -71,7 +71,8 @@ covered by a separate change (`website-light-dark-theme`); #402 is only the apps
 - The typing pad header gains the flag control: a three-part Light/System/Dark
   segmented control on Mac and Windows, and the track-and-knob sun/moon switch on
   iPhone and Android. The header layout stays compact and keeps all existing
-  controls. Phone headers do not open a sheet.
+  controls. Phone headers do not open a sheet; the setup guide header stays clean
+  and leaves appearance to its Appearance card.
 - Android, iPhone and Mac settings/help and setup show an Appearance section with the
   Light/System/Dark segmented control; Windows shows an Appearance submenu in its pad
   and tray menus.
@@ -90,9 +91,10 @@ change them in spec review before code starts:
    Appearance at any time.
 2. **Scope:** app screens only; keyboards and word rows stay exactly as they are now.
 3. **Toggle placement:** desktop pads use the three-part segmented header control;
-   phones use the reference track-and-knob switch in the header (no bottom sheet);
-   settings/help and setup carry the labelled Appearance section, including System on
-   phones; Windows uses the Appearance submenu in its pad/tray menu.
+   phone typing pads use the reference track-and-knob switch in the header (no bottom
+   sheet), while phone setup headers stay clean; settings/help and setup carry the
+   labelled Appearance section, including System on phones; Windows uses the
+   Appearance submenu in its pad/tray menu.
 4. **Setup pictures and videos:** redraw the in-app drawn setup art from tokens in both
    themes; do not produce separate light/dark video assets.
 5. **Platform order:** Android first (theme is centralized in `Theme.kt`), then iOS,
