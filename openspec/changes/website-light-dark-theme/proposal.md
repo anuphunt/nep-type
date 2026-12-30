@@ -1,0 +1,79 @@
+# Proposal
+
+## Why
+
+The NepType website (neptype.com) is fixed to its dark Graphite look on every public
+page, regardless of the visitor's system setting. Visitors in light mode get dark
+pages, and there is no way to choose Light or System. This change is separate from
+#402, which covers only the native apps.
+
+The site can use Sanam Pakuwal's `nepali-theme-toggle` web package directly (MIT,
+Copyright (c) 2026): it provides the no-flash head script, the flag sun/moon toggle
+(Light/System/Dark segmented variant), localStorage persistence, cross-tab sync and
+the fade page transition. It must be credited in `THIRD_PARTY_NOTICES.md`.
+
+## What Changes
+
+- **Light and dark site palette.** Add the shared warm neutral Graphite light palette
+  and keep the current dark Graphite palette under `[data-theme="dark"]` for public
+  pages in both languages (homepage, downloads, guides, articles, FAQ and legal
+  pages): backgrounds, surfaces, text, rules, cards, fields, dialogs, typing pad and
+  footer.
+- **Official web toggle and no-flash script.** Add a pinned `nepali-theme-toggle`
+  dependency to the website build, emit its inline theme script in `<head>` before
+  any stylesheet, load its element on the client, and render one segmented
+  Light/System/Dark flag control in the site header on every public page. It drives
+  `data-theme` on `<html>` and uses the package's `theme` localStorage key.
+- **New preference key.** The site has no theme key today. The reference package's
+  `localStorage["theme"]` (`light`, `dark`, `system`) becomes the single website
+  theme preference; first visits follow System. No second theme store is added.
+- **Fade transition and reduced motion.** Use the package's `fade` page transition
+  between themes; reduced motion changes immediately.
+- **Header on desktop and mobile.** The segmented control stays reachable at desktop
+  and narrow phone widths without clipping the brand, language link, menu button or
+  download button; on narrow screens it may sit in the header or mobile nav panel.
+- **Privacy and existing behaviour unchanged.** Typing-pad text, suggestions, copy,
+  reports, localization, download/device detection, analytics and consent rules stay
+  as they are. Only the appearance preference is stored in localStorage; no analytics
+  event is added.
+- **Out of scope:** hidden design-review pages (`concept.html`, `designs.html`,
+  `previews/`), product screenshots/social preview images (OG and Apple touch
+  images), native apps (covered by `app-light-dark-theme`), and a new framework or
+  site redesign.
+
+### Decisions to confirm (maintainer)
+
+1. Website header uses the reference `segmented` control (Light/System/Dark) on
+   desktop and mobile; if the narrow header gets too tight, move it into the mobile
+   nav panel rather than dropping System.
+2. Website defaults to System for visitors with no saved theme; no existing theme
+   key needs migration.
+3. Product screenshots and social preview images stay unchanged in this change.
+
+## Capabilities
+
+### New Capabilities
+
+- `website-appearance`: light/dark public site palette, reference no-flash theme
+  toggle in the site header, local preference, transition, accessibility and privacy
+  boundaries for neptype.com.
+
+### Modified Capabilities
+
+None.
+
+## Impact
+
+- `landing-page/package.json` and `package-lock.json` (add pinned
+  `nepali-theme-toggle` dependency).
+- `landing-page/build.mjs` (inline head script, toggle markup, element script/assets,
+  localized pages), `index.html`/shared header template, `styles.css` and `final.css`
+  (light/dark tokens for public pages), and `site.js` if header/mobile-menu behavior
+  needs adjustment.
+- Website tests in `landing-page/tests/`, browser verification scripts, and
+  `THIRD_PARTY_NOTICES.md` (package notice).
+- No native app, engine, dictionary, typed-text, analytics, account or sync changes.
+- Verification: light and dark screenshots at desktop and mobile widths for the
+  homepage and a content page in both languages, no-flash checks, header/mobile
+  keyboard checks, reduced motion, stored-theme persistence and existing website test
+  suite.
