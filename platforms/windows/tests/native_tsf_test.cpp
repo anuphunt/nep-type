@@ -7,6 +7,7 @@
 #include "field_policy.h"
 #include <textstor.h>
 #include <uiautomation.h>
+#include <richedit.h>
 #include <oleauto.h>
 #include <cstdlib>
 #include <cstring>
@@ -460,6 +461,20 @@ static int run(int argc,wchar_t** argv) {
     CHECK(key(VK_SPACE,true,true,true));
     CHECK(saved_nepali_mode()==0);
     other_document.reset();
+    // A real Rich Edit field, as in Notepad. It declares no input scope and answers E_FAIL when
+    // asked for one: ordinary text. One with the password style stays as typed.
+    CHECK(LoadLibraryW(L"Msftedit.dll")!=nullptr);
+    for(const DWORD password : {0L,ES_PASSWORD}) {
+        HWND field=CreateWindowExW(0,L"RICHEDIT50W",L"",WS_CHILD|WS_VISIBLE|password,0,0,400,60,store.window,nullptr,GetModuleHandleW(nullptr),nullptr);
+        CHECK(field!=nullptr);
+        SendMessageW(field,EM_SETEDITSTYLE,SES_USECTF,SES_USECTF);
+        SetFocus(field); pump(); CHECK(GetFocus()==field);
+        for(auto vk : {'G','H','A','R',' '}) CHECK(key(vk)==!password);
+        wchar_t typed[16]{}; GetWindowTextW(field,typed,16);
+        CHECK(std::wstring(typed)==(password ? L"" : L"घर "));
+        DestroyWindow(field);
+    }
+    SetFocus(store.window); require_hr("Focus test document after Rich Edit",thread->SetFocus(document.get())); pump();
     keys.reset(); client_ids.reset();
     require_hr("Deactivate/unregister test profile",profile.finish()); pump();
     ComPtr<ITfDocumentMgr> detached;
