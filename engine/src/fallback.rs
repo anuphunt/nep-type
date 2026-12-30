@@ -25,6 +25,10 @@ const BARE_MID: u32 = 3;
 const ANUSVARA: u32 = 1;
 const CHANDRABINDU: u32 = 4;
 const DOUBLE_AS_SINGLE: u32 = 3;
+/// `dd` typed for द्ध, as in "shradda" for श्रद्धा. Costs more than the literal द्द of "mudda".
+const DD_AS_DDHA: u32 = 3;
+/// `nj` typed for ञ्ज, as in "sanjal" for सञ्जाल. Costs more than the literal न्ज of "injin".
+const NJ_AS_NYANJA: u32 = 2;
 /// A final e that is not pronounced, as in "kane" → केन.
 const FINAL_SILENT_E: u32 = 20;
 const YA_AFTER_I: u32 = 3;
@@ -256,6 +260,30 @@ fn steps(word: &[u8], i: usize, pending: bool, last: Last, out: &mut Vec<Step>) 
                         out.push(Step { next: i + 2, text: dev.into(), cost, pending: true, last: Last::Consonant });
                     }
                 }
+            }
+        }
+        // Chat spelling writes conjuncts with fewer letters than the Sanskrit cluster:
+        // dd for द्ध (shradda, yudda) and nj for ञ्ज (anjali, sanjal). The literal
+        // readings stay, so मुद्दा and इन्जिन keep their own letters. An English word
+        // keeps its usual Nepali spelling (budd is बड, judd is जड).
+        let english_word = std::str::from_utf8(word).ok().is_some_and(|w| Dictionaries::shared().known(w));
+        if size == 2 && !english_word && (chunk == b"dd" || chunk == b"nj") {
+            let (dev, cost) = if chunk == b"dd" { ("द्ध", DD_AS_DDHA) } else { ("ञ्ज", NJ_AS_NYANJA) };
+            if pending {
+                let glide = GLIDES.contains(dev.chars().next().unwrap());
+                let initial = last == Last::First;
+                let (halant, bare) = if initial {
+                    (HALANT_INITIAL, BARE_INITIAL)
+                } else if glide {
+                    (HALANT_GLIDE, BARE_GLIDE)
+                } else {
+                    (HALANT_MID, BARE_MID)
+                };
+                out.push(Step { next: i + 2, text: format!("्{dev}"), cost: cost + halant, pending: true, last: Last::Consonant });
+                out.push(Step { next: i + 2, text: dev.into(), cost: cost + bare, pending: true, last: Last::Consonant });
+            } else {
+                let last = if i == 0 { Last::First } else { Last::Consonant };
+                out.push(Step { next: i + 2, text: dev.into(), cost, pending: true, last });
             }
         }
         if let Some((matra, independent)) = vowel(chunk).filter(|_| chunk != b"ye" || is_vowel_last(last)) {
