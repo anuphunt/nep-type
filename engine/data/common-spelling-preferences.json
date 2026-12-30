@@ -1089,6 +1089,56 @@
     "cricket": [
       "क्रिकेट"
     ],
+    "daada": [
+      "दादा",
+      "दाद"
+    ],
+    "daadaji": [
+      "दादाजी",
+      "दादजी"
+    ],
+    "daadakai": [
+      "दादाकै",
+      "दादकै"
+    ],
+    "daadako": [
+      "दादाको",
+      "डाँडाको",
+      "दादको"
+    ],
+    "daadama": [
+      "दादामा",
+      "डाँडामा"
+    ],
+    "daadamaa": [
+      "दादामा",
+      "डाँडामा"
+    ],
+    "dada": [
+      "दादा",
+      "दाद"
+    ],
+    "dadaji": [
+      "दादाजी",
+      "दादजी"
+    ],
+    "dadakai": [
+      "दादाकै",
+      "दादकै"
+    ],
+    "dadako": [
+      "दादाको",
+      "डाँडाको",
+      "दादको"
+    ],
+    "dadama": [
+      "दादामा",
+      "डाँडामा"
+    ],
+    "dadamaa": [
+      "दादामा",
+      "डाँडामा"
+    ],
     "dai": [
       "दाइ"
     ],
@@ -2849,6 +2899,15 @@
     ],
     "namaste": [
       "नमस्ते"
+    ],
+    "nana": [
+      "नाना",
+      "नन",
+      "नान"
+    ],
+    "nanakai": [
+      "नानाकै",
+      "नानकै"
     ],
     "naramro": [
       "नराम्रो"
@@ -10500,6 +10559,7 @@
     "nasal-marks-2026-12-22": "Common words with a nasal vowel that a rare or misspelled word hid, after user feedback about चन्द्रविन्दु and शिरविन्दु: akha, akada, dant and danta, bandar and badar, chandi, bhando, haga, ganja, bhui, jwai and juwai, ladai, basai, dasain and dasai, arghakhanchi and saap. The spelling follows the more used form in the trusted Wikipedia word list, or Schmidt (साँप); the word that came first before is kept as a choice. Awaiting review by a Nepali reader.",
     "nasal-forms-2026-12-22": "Everyday words and verb forms with चन्द्रविन्दु or शिरविन्दु whose first choice was another word or lacked the mark. Found by typing all 8,247 such words of the trusted Wikipedia list several ways, plus about 2,200 household, chat and verb forms gathered separately with an AI model. Only spellings judged clear were added; a word that came first before and that Nepali text uses is kept as a choice. Awaiting review by a Nepali reader.",
     "issues-342-345": "Everyday exclamations the word list lacks, reported from the phones (GitHub issues 342 and 345) with others of the same kind: hait as हैट (हाइट kept second), लौन as the second choice for launa (लाउन, the verb form, stays first), chya, chhya and xya as छ्या (क्षय kept second), dhat as धत्, abui as आबुई, ammai as आम्मै, aiya as ऐया, achha and acha as अच्छा, chhi as छि, wah as वाह, syabas and its variants as स्याबास, hya as ह्या. Awaiting review by a Nepali reader.",
-    "pr-337-tan": "तँ, the low-respect you, as the second choice for ta (त stays first, ता third). The article in pull request 337 could not show it because no spelling offered it. Awaiting review by a Nepali reader."
+    "pr-337-tan": "तँ, the low-respect you, as the second choice for ta (त stays first, ता third). The article in pull request 337 could not show it because no spelling offered it. Awaiting review by a Nepali reader.",
+    "dada-nana-2026-12-30": "dada and daada as दादा, the older brother or grandfather people mean, with दाद kept as a choice. Close forms dadako, dadama, dadamaa, dadakai, dadaji and the same endings on daada go to दादाको, दादामा, दादाकै and दादाजी, with डाँडाको and डाँडामा kept as choices. Place names already listed, such as dadagau and dadabazar, stay डाँडा. nana as नाना, the mother's father, with नन and नान kept after it, and nanakai as नानाकै. The shorter look-alikes had gone first because a typed final a is also the inherent vowel. nanaka stays नानक. Awaiting review by a Nepali reader."
   }
 }

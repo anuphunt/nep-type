@@ -697,3 +697,58 @@ fn raichha_also_offers_the_full_spelling() {
         assert_eq!(core::candidates(typed)[1], "रहेछ", "{typed}");
     }
 }
+
+#[test]
+fn reduplicated_kinship_keeps_the_final_aa() {
+    // dada is दादा, not दाद, and nana is नाना, as mama, kaka, baba and papa already keep आ.
+    first(&[
+        ("dada", "दादा"),
+        ("daada", "दादा"),
+        ("Dada", "दादा"),
+        ("dadako", "दादाको"),
+        ("dadama", "दादामा"),
+        ("dadamaa", "दादामा"),
+        ("dadakai", "दादाकै"),
+        ("dadalai", "दादालाई"),
+        ("dadale", "दादाले"),
+        ("dadaharu", "दादाहरू"),
+        ("daadako", "दादाको"),
+        ("daadama", "दादामा"),
+        ("daadamaa", "दादामा"),
+        ("daadakai", "दादाकै"),
+        ("dadaji", "दादाजी"),
+        ("daadaji", "दादाजी"),
+        ("nana", "नाना"),
+        ("nanako", "नानाको"),
+        ("nanama", "नानामा"),
+        ("nanalai", "नानालाई"),
+        ("nanakai", "नानाकै"),
+        ("mama", "मामा"),
+        ("kaka", "काका"),
+        ("papa", "पापा"),
+        ("didi", "दिदी"),
+    ]);
+    let baba = core::candidates("baba");
+    assert_eq!(baba.iter().find(|c| c.chars().any(|ch| ('\u{0900}'..='\u{097f}').contains(&ch))).map(String::as_str), Some("बाबा"), "baba: {baba:?}");
+    assert!(baba.iter().any(|c| c == "baba"), "baba keeps its Roman letters: {baba:?}");
+    assert!(core::candidates("dada").iter().any(|c| c == "दाद"), "dada keeps दाद");
+    assert!(core::candidates("dada").iter().any(|c| c == "डाडा"), "dada keeps डाडा");
+    assert!(core::candidates("dadako").iter().any(|c| c == "डाँडाको"), "dadako keeps डाँडाको");
+    assert!(core::candidates("nana").iter().any(|c| c == "नन"), "nana keeps नन");
+    assert!(core::candidates("nana").iter().any(|c| c == "नान"), "nana keeps नान");
+    // Ringworm, hill names and other words that drop a final आ stay as they were.
+    first(&[
+        ("daad", "दाद"),
+        ("dadaa", "डाँडा"),
+        ("daanda", "डाँडा"),
+        ("dadagau", "डाँडागाउँ"),
+        ("dadabazar", "डाँडाबजार"),
+        ("nanaka", "नानक"),
+        ("nama", "नाम"),
+        ("rama", "राम"),
+        ("jata", "जता"),
+    ]);
+    assert_eq!(core::render("mero dada", 0, &Default::default()).text, "मेरो दादा");
+    assert_eq!(core::render("mero nana", 2, &Default::default()).text, "मेरो नाना");
+    assert_eq!(core::render("my dada is here", 0, &Default::default()).text, "my dada is here");
+}
