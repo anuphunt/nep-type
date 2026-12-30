@@ -119,28 +119,57 @@ function memoryStorage(values={}){return {values,getItem:key=>values[key]??null,
 async function switchMode(h,value){h.elements['web-mode'].value=value;h.elements['web-mode'].fire('change');await flush();const item=h.pending.shift();await h.resolve(item);return item.request;}
 test('Nepali digits follow the engine default per mode until the person flips the switch',async()=>{
   const storage=memoryStorage(),h=await setup({storage}),digits=h.elements['web-digits'];
-  assert.equal(digits.checked,false);assert.equal(digits.disabled,true,'dimmed in Nepali + EN');
-  let request=await switchMode(h,'all');assert.equal(request.nepaliDigits,true);assert.equal(digits.checked,true);assert.equal(digits.disabled,false);
-  request=await switchMode(h,'mixed');assert.equal(request.nepaliDigits,false);assert.equal(digits.checked,false);assert.equal(digits.disabled,true);
+  assert.equal(digits.checked,false);assert.ok(!digits.disabled,'can be turned on in Nepali + EN');
+  let request=await switchMode(h,'all');assert.equal(request.nepaliDigits,true);assert.equal(digits.checked,true);
+  request=await switchMode(h,'mixed');assert.equal(request.nepaliDigits,false);assert.equal(digits.checked,false);
   assert.deepEqual(storage.values,{},'changing mode saves nothing');
 });
-test('a flipped Nepali digits switch is saved in All Nepali; Nepali + EN keeps 0–9',async()=>{
+test('a flipped Nepali digits switch is saved for its own mode only',async()=>{
   const storage=memoryStorage(),h=await setup({storage}),digits=h.elements['web-digits'];
   digits.checked=true;digits.fire('change');await flush();
-  assert.equal(digits.checked,false);assert.deepEqual(storage.values,{},'Nepali + EN saves nothing');
+  const on=h.pending.shift();assert.equal(on.request.nepaliDigits,true);assert.equal(on.request.mode,0);assert.equal(on.request.source,'pani','the Roman text stays');await h.resolve(on);
+  assert.deepEqual(storage.values,{'neptype-nepali-digits-mixed-v1':'on'});
   let request=await switchMode(h,'all');assert.equal(request.nepaliDigits,true);
   digits.checked=false;digits.fire('change');await flush();
   const off=h.pending.shift();assert.equal(off.request.nepaliDigits,false);await h.resolve(off);
   assert.equal(storage.values['neptype-nepali-digits-v1'],'off');
-  request=await switchMode(h,'mixed');assert.equal(request.nepaliDigits,false);assert.equal(digits.checked,false);
+  request=await switchMode(h,'mixed');assert.equal(request.nepaliDigits,true);assert.equal(digits.checked,true);
   request=await switchMode(h,'all');assert.equal(request.nepaliDigits,false);assert.equal(digits.checked,false);
+  assert.equal((await setup({storage})).elements['web-digits'].checked,true,'kept in Nepali + EN on the next visit');
+});
+test('a choice saved before Nepali + EN had its own stays the All Nepali choice',async()=>{
+  const h=await setup({storage:memoryStorage({'neptype-nepali-digits-v1':'on'})}),digits=h.elements['web-digits'];
+  assert.equal(digits.checked,false);assert.equal((await switchMode(h,'all')).nepaliDigits,true);
+});
+test('undo and redo across a mode change show only text with the restored mode\'s digits',async()=>{
+  const h=await setup({storage:memoryStorage()}),digits=h.elements['web-digits'],output=h.elements['web-output'];
+  const reply=(mode,text)=>({source:'3 baje',mode,active:null,candidates:[],rendered:{text,words:[]}});
+  await switchMode(h,'all');
+  for(const [key,operation,mode,name,wrong,right] of [['z','undo',0,'mixed','३ बजे','3 बजे'],['y','redo',2,'all','3 बजे','३ बजे']]){
+    const before=output.value;
+    h.input.fire('keydown',{key,code:'Key'+key.toUpperCase(),metaKey:true,ctrlKey:true,getModifierState:()=>false,preventDefault(){}});await flush();
+    const sent=h.pending.shift();assert.equal(sent.request.operation,operation);assert.equal(sent.request.nepaliDigits,mode!==2);
+    sent.resolve(reply(mode,wrong));await flush();assert.equal(output.value,before,'the wrong digits are never shown');
+    const again=h.pending.shift();
+    assert.deepEqual([again.request.operation,again.request.source,again.request.mode,again.request.nepaliDigits],[undefined,'3 baje',mode,mode===2]);
+    again.resolve(reply(mode,right));await flush();
+    assert.equal(output.value,right);assert.equal(h.input.value,'3 baje');assert.equal(h.elements['web-mode'].value,name);assert.equal(digits.checked,mode===2);assert.equal(h.pending.length,0);
+  }
+});
+test('a second undo sent before the first reply keeps the first from composing again',async()=>{
+  const h=await setup({storage:memoryStorage()});await switchMode(h,'all');
+  const undo=()=>h.input.fire('keydown',{key:'z',code:'KeyZ',metaKey:true,ctrlKey:true,getModifierState:()=>false,preventDefault(){}});
+  undo();await flush();undo();await flush();
+  const [first,second]=h.pending.splice(0);assert.equal(second.request.operation,'undo');
+  first.resolve({source:'3 baje',mode:0,active:null,candidates:[],rendered:{text:'३ बजे',words:[]}});await flush();
+  assert.equal(h.pending.length,0,'a late plain compose would be a new edit and clear redo');
 });
 test('a saved Nepali digits choice applies on the next visit, and blocked storage falls back to the default',async()=>{
   const saved=await setup({storage:memoryStorage({'neptype-nepali-digits-v1':'off'})});
   assert.equal(saved.elements['web-digits'].checked,false);
   assert.equal((await switchMode(saved,'all')).nepaliDigits,false);
   const blocked=await setup({storage:{getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}}});
-  assert.equal((await switchMode(blocked,'all')).nepaliDigits,true);
+  assert.equal(blocked.elements['web-digits'].checked,false);assert.equal((await switchMode(blocked,'all')).nepaliDigits,true);
   blocked.elements['web-digits'].checked=false;blocked.elements['web-digits'].fire('change');await flush();
   assert.equal(blocked.pending.shift().request.nepaliDigits,false,'the choice still holds for this visit');
 });

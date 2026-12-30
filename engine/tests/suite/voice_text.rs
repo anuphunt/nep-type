@@ -58,7 +58,7 @@ fn spaces_fit_the_text_around() {
 #[test]
 fn no_word_is_read_as_roman_nepali_or_rewritten() {
     for mode in [MIXED, ENGLISH] {
-        for raw in ["ma office जान्छु", "पाँच सय रुपैयाँ", "मेरो प्रोजेक्ट सकियो", "तिमी कहाँ छौ", "WiFi को Password", "5 जना"] {
+        for raw in ["ma office जान्छु", "पाँच सय रुपैयाँ", "मेरो प्रोजेक्ट सकियो", "तिमी कहाँ छौ", "WiFi को Password"] {
             for flags in [0, 4, 128, 132] {
                 let done = voice::text(raw, "", "", mode, flags).unwrap();
                 assert_eq!(done.text, format!("{raw} "));
@@ -74,7 +74,9 @@ fn no_word_is_read_as_roman_nepali_or_rewritten() {
 fn digits_follow_the_mode_and_the_setting() {
     assert_eq!(said("5 जना", "", "", NEPALI, 4), "५ जना ");
     assert_eq!(said("5 जना", "", "", NEPALI, 0), "5 जना ");
-    assert_eq!(said("5 जना", "", "", MIXED, 4), "5 जना ");
+    assert_eq!(said("5 जना", "", "", MIXED, 4), "५ जना ");
+    assert_eq!(said("5 जना", "", "", MIXED, 0), "5 जना ");
+    assert_eq!(said("5 जना", "", "", ENGLISH, 4), "5 जना ");
     assert_eq!(said("3.5 covid19 a5@example.com `x 5`", "", "", NEPALI, 4), "३.५ covid19 a5@example.com `x 5` ");
     // Another script for the digits is not another word.
     assert_eq!(voice::text("5 जना", "", "", NEPALI, 4).unwrap().original, None);
@@ -280,7 +282,9 @@ fn modes_change_only_the_digits_of_dictated_text() {
     pad.act(json!({"op":"voice","raw":"5 जना ok","flags":4,"caret":0}));
     assert_eq!(pad.source(), "5 जना ok ");
     assert_eq!(pad.shown(), "५ जना ok ");
+    // Nepali + EN with its own choice, off.
     pad.act(json!({"op":"mode","mode":0}));
+    pad.act(json!({"op":"nepaliDigits","on":false}));
     assert_eq!(pad.shown(), "5 जना ok ");
     let mut pad = Pad::new(MIXED);
     pad.voice("ma office गएँ", 0, 0);

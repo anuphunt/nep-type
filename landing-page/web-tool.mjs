@@ -35,14 +35,13 @@ if (pad) {
   // `first` is the first alternative in view; pages are refitted to the row's width (like the Mac pad).
   let engine, loading, used = false, revision = 0, first = 0, starts = [0], pageWord = '', lastKey = '';
   let current = {source:'', rendered:{text:'',words:[]}, active:null, candidates:[]};
-  // "Nepali digits (१२३)": only All Nepali writes ०–९. There, until the person flips it, the engine's
-  // default applies; once flipped, the choice is saved. In Nepali + EN the switch is off and dimmed.
-  const digitsKey = 'neptype-nepali-digits-v1';
-  let digitsChoice = null;
-  try { const saved = window.localStorage.getItem(digitsKey); digitsChoice = saved === 'on' ? true : saved === 'off' ? false : null; } catch { /* Storage may be blocked. */ }
+  // "Nepali digits (१२३)": each mode has its own choice. Until the person flips the switch in a mode,
+  // the engine's default for that mode applies; once flipped, the choice is saved for that mode only.
+  const digitsKeys = {0:'neptype-nepali-digits-mixed-v1', 2:'neptype-nepali-digits-v1'}, digitsChoices = {};
+  try { for (const [of,key] of Object.entries(digitsKeys)) { const saved = window.localStorage.getItem(key); if (saved === 'on' || saved === 'off') digitsChoices[of] = saved === 'on'; } } catch { /* Storage may be blocked. */ }
   const engineMode = () => mode.value === 'all' ? 2 : 0;
-  const nepaliDigits = () => engineMode() === 2 && (digitsChoice ?? engine?.nepaliDigitsDefault?.(engineMode()) ?? false);
-  function syncDigits() { if (digits) { digits.checked = nepaliDigits(); digits.disabled = engineMode() !== 2; } }
+  const nepaliDigits = (of = engineMode()) => digitsChoices[of] ?? engine?.nepaliDigitsDefault?.(of) ?? false;
+  function syncDigits() { if (digits) digits.checked = nepaliDigits(); }
   syncDigits();
   // "Space before ।": off until the person turns it on, in both modes.
   const purnabiramKey = 'neptype-purnabiram-space-v1';
@@ -171,7 +170,16 @@ if (pad) {
       await load(); if (generation!==revision) return;
       // The mode's digit default is known only once the engine has loaded: key what is actually sent.
       const digitsOn = nepaliDigits(); lastKey = JSON.stringify([source,mode.value,caret,digitsOn,purnabiramSpace]);
-      const value = await engine.compose({source,caret,mode:engineMode(),nepaliDigits:digitsOn,purnabiramSpace,...extra});
+      let value = await engine.compose({source,caret,mode:engineMode(),nepaliDigits:digitsOn,purnabiramSpace,...extra});
+      if (extra.operation) {
+        // Undo and redo can bring back the other mode, whose digits choice may differ from the one sent.
+        const restored = value.mode===2 ? 2 : 0, digitsThere = nepaliDigits(restored);
+        if (digitsThere!==digitsOn) {
+          // A newer request is already with the engine: composing this older text would be a new edit and clear redo.
+          if (generation!==revision || input.value!==source) return;
+          value = await engine.compose({source:value.source,caret,mode:restored,nepaliDigits:digitsThere,purnabiramSpace});
+        }
+      }
       if (generation!==revision || input.value!==source) return;
       current=value;
       // Before the text changes, so a choice can still see whether the caret moved while it waited.
@@ -244,9 +252,8 @@ if (pad) {
   }
   mode.addEventListener('change',async()=>{syncDigits();await update();track('neptype_tool_mode_changed');});
   digits?.addEventListener('change',()=>{
-    if (engineMode() !== 2) { syncDigits(); return; }
-    digitsChoice = digits.checked;
-    try { window.localStorage.setItem(digitsKey, digitsChoice ? 'on' : 'off'); } catch { /* Holds for this visit only. */ }
+    digitsChoices[engineMode()] = digits.checked;
+    try { window.localStorage.setItem(digitsKeys[engineMode()], digits.checked ? 'on' : 'off'); } catch { /* Holds for this visit only. */ }
     update();
   });
   purnabiram?.addEventListener('change',()=>{
