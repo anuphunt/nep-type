@@ -752,3 +752,130 @@ fn reduplicated_kinship_keeps_the_final_aa() {
     assert_eq!(core::render("mero nana", 2, &Default::default()).text, "मेरो नाना");
     assert_eq!(core::render("my dada is here", 0, &Default::default()).text, "my dada is here");
 }
+
+#[test]
+fn number_words_take_the_long_i() {
+    // Found with a Nepali spelling guide: बाईस beside बीस and चालीस, not बाइस.
+    first(&[
+        ("unnais", "उन्नाईस"),
+        ("bis", "बीस"),
+        ("ekkais", "एक्काईस"),
+        ("bais", "बाईस"),
+        ("teis", "तेईस"),
+        ("chaubis", "चौबीस"),
+        ("pachis", "पच्चीस"),
+        ("pachchis", "पच्चीस"),
+        ("chhabbis", "छब्बीस"),
+        ("sattais", "सत्ताईस"),
+        ("atthais", "अट्ठाईस"),
+        ("unantis", "उनन्तीस"),
+        ("tis", "तीस"),
+        ("ektis", "एकतीस"),
+        ("chautis", "चौँतीस"),
+        ("paitis", "पैँतीस"),
+        ("saitis", "सैँतीस"),
+        ("athtis", "अठतीस"),
+        ("unanchalis", "उनन्चालीस"),
+        ("chalis", "चालीस"),
+        ("bayalis", "बयालीस"),
+        ("chawalis", "चवालीस"),
+        ("paitalis", "पैँतालीस"),
+        ("paintalis", "पैँतालीस"),
+        ("chhayalis", "छयालीस"),
+        ("satchalis", "सतचालीस"),
+        ("athchalis", "अठचालीस"),
+        ("chhapanna", "छपन्न"),
+        ("asi", "असी"),
+    ]);
+    // The short spelling, the dot and other words for the same letters stay choices.
+    for (typed, kept) in [("bais", "बाइस"), ("bais", "बैँस"), ("unnais", "उन्नाइस"), ("paitalis", "पैंतालीस")] {
+        assert!(core::candidates(typed).iter().any(|c| c == kept), "{typed} keeps {kept}");
+    }
+    first(&[("sathi", "साथी")]);
+    assert_eq!(core::render("tis jana manchhe", 2, &Default::default()).text, "तीस जना मान्छे");
+}
+
+#[test]
+fn past_with_thyo_follows_the_participle() {
+    // gaethyo is गएथ्यो, as gaeko is गएको; गाएथ्यो (sang) is typed gaaethyo.
+    first(&[
+        ("gaethyo", "गएथ्यो"),
+        ("gayethyo", "गएथ्यो"),
+        ("gaethe", "गएथे"),
+        ("gaethin", "गएथिन्"),
+        ("gaethen", "गएथेँ"),
+        ("bhayethyo", "भएथ्यो"),
+        ("aayethyo", "आएथ्यो"),
+        ("khaethyo", "खाएथ्यो"),
+        ("garethyo", "गरेथ्यो"),
+    ]);
+}
+
+#[test]
+fn feminine_habitual_past_ends_in_long_i() {
+    first(&[
+        ("garthi", "गर्थी"),
+        ("gardathi", "गर्दथी"),
+        ("bastathi", "बस्तथी"),
+        ("basthi", "बस्थी"),
+        ("janthi", "जान्थी"),
+        ("khanthi", "खान्थी"),
+        ("hunthi", "हुन्थी"),
+        ("bhanthi", "भन्थी"),
+        ("aauthi", "आउँथी"),
+        ("aaundathi", "आउँदथी"),
+        ("hundathi", "हुँदथी"),
+        ("bolthi", "बोल्थी"),
+        ("lagauthi", "लगाउँथी"),
+    ]);
+    // Words that are not verbs keep their spelling.
+    first(&[("mathi", "माथि"), ("atithi", "अतिथि"), ("tithi", "तिथि"), ("pothi", "पोथी"), ("hauthi", "हाउथी"), ("bidyarthi", "विद्यार्थी")]);
+}
+
+#[test]
+fn words_from_the_spelling_guide() {
+    first(&[
+        ("tini", "तिनी"),
+        ("tinilai", "तिनीलाई"),
+        ("tiniharu", "तिनीहरू"),
+        ("dota", "दोटा"),
+        ("gori", "गोरी"),
+        ("gorilai", "गोरीलाई"),
+        ("saane", "साने"),
+        ("sete", "सेते"),
+        ("samdhi", "सम्धी"),
+        ("samdhiko", "सम्धीको"),
+        ("samdhini", "सम्धिनी"),
+        ("achami", "अछामी"),
+        ("hoos", "होओस्"),
+        ("ghatibadhi", "घटीबढी"),
+        ("haluwaai", "हलुवाई"),
+        ("tyalle", "त्यल्ले"),
+        ("tyallai", "त्यल्लाई"),
+        ("jalle", "जल्ले"),
+        ("jallai", "जल्लाई"),
+        ("kallai", "कल्लाई"),
+    ]);
+    // A word built on a root keeps the root's letters: पूर्व, विश्वास, विदेश, वर्ष.
+    first(&[
+        ("purbeli", "पूर्वेली"),
+        ("purbeliharu", "पूर्वेलीहरू"),
+        ("biswasilo", "विश्वासिलो"),
+        ("bishwasilo", "विश्वासिलो"),
+        ("bideshinu", "विदेशिनु"),
+        ("bidesieko", "विदेशिएको"),
+        ("ekbarse", "एकवर्षे"),
+        ("duibarse", "दुईवर्षे"),
+    ]);
+    for (typed, kept) in [("gori", "गरी"), ("sete", "सेट"), ("samdhi", "समाधि"), ("chhi", "छिः")] {
+        assert!(core::candidates(typed).iter().any(|c| c == kept), "{typed} keeps {kept}");
+    }
+    // The longer spellings of the words that used to come first still reach them.
+    first(&[("samadhi", "समाधि"), ("achamma", "अचम्म"), ("jaane", "जाने")]);
+    let text = |s: &str| core::render(s, 2, &Default::default()).text;
+    assert_eq!(text("tini ghar gayo"), "तिनी घर गयो");
+    assert_eq!(text("gori keti"), "गोरी केटी");
+    assert_eq!(text("gari"), "गरी");
+    assert_eq!(text("set"), "सेट");
+    assert_eq!(text("samdhi samdhini"), "सम्धी सम्धिनी");
+}
