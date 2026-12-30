@@ -242,17 +242,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: Swatinem/rust-cache@v2
+      # mr-boxington caches the engine workspace; the macOS leg also builds the
+      # separate voice workspace through build.sh, which stays on rust-cache.
+      - if: runner.os == 'macOS'
+        uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            engine
-            ${{ runner.os == 'macOS' && 'voice' || '' }}
+          workspaces: voice
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          working-directory: engine
       - run: python scripts/engine-data.py check
       # The ci-test profile skips link-time optimization, which the tests do not need
       # (see engine/Cargo.toml). The next step builds the engine exactly as it ships,
       # and every later check in this job uses that build.
-      - run: cargo test --locked --profile ci-test --manifest-path engine/Cargo.toml
-      - run: cargo build --locked --release --manifest-path engine/Cargo.toml
+      - run: mbx test --locked --profile ci-test --manifest-path engine/Cargo.toml
+      - run: mbx build --locked --release --manifest-path engine/Cargo.toml
       - name: English autocorrect evaluation
         run: python evaluation/english-autocorrect/verify.py
         env:
