@@ -1,12 +1,11 @@
-# Spec Delta
+# website-appearance Specification
 
 ## Purpose
-
 Defines light and dark appearance, the reference Nepali flag theme toggle, local
 preference storage, state preservation and accessibility for the NepType public
 website on neptype.com.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Website light and dark palette
 
@@ -55,9 +54,10 @@ phone widths without clipping existing navigation.
 
 The website SHALL use the reference package's `localStorage["theme"]` key (`light`,
 `dark`, `system`) as its only theme store; the site has no prior theme key to migrate.
-First visits with no stored value SHALL follow the system preference. Changing
-appearance SHALL apply immediately without a reload, survive reload and stay in sync
-across open tabs. No appearance event SHALL be sent to analytics.
+First visits with no stored value SHALL follow the system preference and show
+System as the selected option. Changing appearance SHALL apply immediately without a
+reload, survive reload and stay in sync across open tabs. No appearance event SHALL be
+sent to analytics.
 
 #### Scenario: Stored theme survives reload
 
@@ -66,7 +66,8 @@ across open tabs. No appearance event SHALL be sent to analytics.
 
 #### Scenario: System follows live changes
 
-- **WHEN** the stored value is System and the OS changes between light and dark
+- **WHEN** the stored value is System (or no value is stored yet) and the OS changes
+  between light and dark
 - **THEN** open pages update to the new appearance without reload, and other open
   same-origin tabs stay in step
 
@@ -94,7 +95,8 @@ sliding thumb animation while checked state still updates.
 The website appearance control SHALL expose spoken labels and states: group label
 `Appearance`, three radio options `Light`, `System`, `Dark` with checked state,
 keyboard operation with arrow keys and Space/Enter, and a visible focus ring using the
-ring token. Contrast pairs listed in `design.md` SHALL meet AA in both themes.
+ring token. Nepali pages SHALL use Nepali labels. Contrast pairs listed in `design.md`
+SHALL meet AA in both themes.
 
 #### Scenario: Keyboard and screen reader use
 
