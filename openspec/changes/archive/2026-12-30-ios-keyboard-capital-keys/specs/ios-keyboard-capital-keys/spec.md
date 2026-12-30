@@ -32,6 +32,11 @@ on iPhone and iPad, grouped with the key appearance rows.
 - **WHEN** Show Lowercase Keys is off and iOS reloads the keyboard
 - **THEN** the switch is still off and the letter keys are drawn as capitals
 
+#### Scenario: Choice changed in another app
+
+- **WHEN** the person changes Show Lowercase Keys in one app and returns to another app whose keyboard is still alive
+- **THEN** when that keyboard appears, its letter keys, Shift key fill and settings switch match the new choice
+
 #### Scenario: Turn on restores the default display
 
 - **WHEN** the person turns Show Lowercase Keys on
@@ -56,6 +61,11 @@ off SHALL NOT change the layout, key order or frames.
 - **WHEN** Show Lowercase Keys is off and Shift is off in Nepali + EN, All Nepali or English
 - **THEN** the letter keys are drawn as `Q W E R T Y …` and their accessibility labels are those capitals
 
+#### Scenario: Key preview shows the drawn capital
+
+- **WHEN** Show Lowercase Keys is off, Shift is off, Key preview is on and the person presses the key drawn as `A`
+- **THEN** the enlarged preview shows `A` while the tap types `a`
+
 #### Scenario: Shift and automatic capitalization do not change labels
 
 - **WHEN** Show Lowercase Keys is off and the next letter is capital from Shift, caps lock or the host's automatic capitalization
@@ -79,8 +89,8 @@ off SHALL NOT change the layout, key order or frames.
 ### Requirement: Typing is unchanged by the switch
 
 With Show Lowercase Keys on or off, tapping a letter key SHALL type the same character
-ruled by the real capital state; the case drawn on the key SHALL NOT decide what is
-typed. Automatic capitalization, Shift, caps lock, composition, Nepali conversion,
+ruled by the real capital state that the Shift key shows; the case drawn on the key SHALL
+NOT decide what is typed. Automatic capitalization, Shift, caps lock, composition, Nepali conversion,
 English autocorrect and swipe typing SHALL behave as they do with the switch on.
 
 #### Scenario: Tapping a drawn capital while Shift is off types lowercase
@@ -91,17 +101,17 @@ English autocorrect and swipe typing SHALL behave as they do with the switch on.
 #### Scenario: Tapping a drawn capital while Shift is on types uppercase
 
 - **WHEN** Show Lowercase Keys is off, the person turns Shift on and taps the key drawn as `A`
-- **THEN** the keyboard types `A` and produces the same capital Nepali forms (`ट ठ ड ढ ण …`) as with lowercase keys on, then Shift resets as before
+- **THEN** the keyboard types `A` and produces the same Nepali as with lowercase keys on, including `ट ठ ड ढ ण` for a capital inside a word, then Shift resets as before
 
 #### Scenario: Caps lock and automatic capitalization still apply
 
 - **WHEN** Show Lowercase Keys is off and caps lock is locked, or the host asks for sentence, word or all-character capitalization
 - **THEN** typed output is exactly the same as with lowercase keys on, with keys staying drawn as capitals in both cases
 
-#### Scenario: Changing the switch mid-typing keeps text and composition
+#### Scenario: Changing the switch after typing keeps the text
 
-- **WHEN** the person changes Show Lowercase Keys while a word is being composed or after text is typed
-- **THEN** the existing text, marked word and suggestions are unchanged and the next typed character follows the real capital state
+- **WHEN** the person changes Show Lowercase Keys after text is typed
+- **THEN** the existing text is unchanged and the next typed character follows the real capital state
 
 #### Scenario: English and literal fields stay unchanged
 
@@ -145,8 +155,9 @@ when caps lock is locked. The Shift key SHALL keep spoken values `Off`, `On` and
 
 While Show Lowercase Keys is off, the Shift key SHALL use a distinct active key fill
 whenever the next letter will be a capital (Shift on, caps lock locked or automatic
-capitalization), and the resting key fill when Shift is off, visibly different in both
-light and dark appearance. While Show Lowercase Keys is on, the Shift key fill SHALL
+capitalization), and the resting key fill when Shift is off. In both light and dark
+appearance the active fill SHALL have at least 3:1 contrast with the resting key fill and
+with the Shift glyph. While Show Lowercase Keys is on, the Shift key fill SHALL
 stay as before.
 
 #### Scenario: Active fill with Shift on or caps lock
@@ -166,14 +177,13 @@ stay as before.
 
 ### Requirement: Traditional mode and other pages are unaffected
 
-The Traditional typing mode, whose Shift shows alternate letters instead of
-capitals, and the symbols and digit pages SHALL NOT change when Show Lowercase Keys is
-off. Their labels, alternates, typing and Shift behavior SHALL stay as before.
+Turning Show Lowercase Keys off SHALL NOT change the Traditional typing mode, whose Shift
+shows alternate letters instead of capitals, or the symbols and digit pages. Their labels, alternates, typing and Shift behavior SHALL stay as before.
 
 #### Scenario: Traditional mode ignores the switch
 
 - **WHEN** Show Lowercase Keys is off and the person switches to the Traditional typing mode
-- **THEN** its Devanagari key labels and Shift alternate-letter layer behave exactly as with lowercase keys on
+- **THEN** its Devanagari key labels and Shift alternate-letter layer behave exactly as with lowercase keys on, and the Shift key keeps the resting key fill
 
 #### Scenario: Symbols and digits ignore the switch
 

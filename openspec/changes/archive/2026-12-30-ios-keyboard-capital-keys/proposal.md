@@ -42,7 +42,7 @@ still make it clear whether the next letter will be a capital.
   the next letter is a capital.
 
 Out of scope: reading iOS's own Show Lowercase Keys setting (including private APIs),
-changing caps lock, changing Shift's Thai/Devanagari behavior, key layout or geometry,
+changing caps lock, changing Shift in Traditional mode, key layout or geometry,
 typed output, engine behavior, and Android/desktop keyboards.
 
 ## Capabilities

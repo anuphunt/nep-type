@@ -24,6 +24,11 @@
 - Reference: iOS gives third-party keyboards no public API for the system Show Lowercase
   Keys setting, so the switch is local. Jyutping's iOS keyboard uses the same wording
   with its own toggle.
+- A screen recording of Apple's keyboard with its setting off shows the keys and the
+  enlarged key preview staying in capitals while typed text follows Shift, including at
+  the start of a sentence.
+- `showSettings()` returns early while a word is being composed, so the switch can only
+  change between words.
 
 ## Decisions
 
@@ -38,14 +43,16 @@ static var savedShowLowercaseKeys: Bool {
 }
 ```
 
-Mirror it in a view property (`showLowercaseKeys`) loaded in `viewDidLoad` and updated
-by the settings callback, as the other keyboard display choices are. Persist with
-`UserDefaults.standard.set(on, forKey: Self.showLowercaseKeysKey)`.
+Mirror it in a controller property (`showLowercaseKeys`) initialized from the saved value,
+as `mode` is, and updated by the settings callback. Persist with
+`UserDefaults.standard.set(on, forKey: Self.showLowercaseKeysKey)`. Also set it from
+`Self.savedShowLowercaseKeys` in `viewWillAppear`, before its existing `updateKeyboard()`,
+as `savedPurnabiramSpace` is: the switch may have been changed in another app's copy of
+the keyboard.
 
-Toggling the switch stores the value, updates the property, sets `shownUppercase = nil`
-and calls `updateKeyboard()`. Resetting `shownUppercase` is required because the real
-`uppercase` may be unchanged while the desired drawn case changes (for example turning
-it off while Shift happens to be on).
+Toggling the switch stores the value, updates the property and calls `updateKeyboard()`.
+`shownUppercase` holds the drawn case (Decision 2), so a change that alters the drawn
+letters is redrawn and one that does not (turning it off while Shift is on) is skipped.
 
 **Why on:** it matches iOS's default and polarity: on shows lower-case keys when Shift
 is off, off always shows capitals. Existing installs with no stored key keep today's
@@ -53,31 +60,39 @@ behavior, so default on is also no visual change. No attempt is made to read iOS
 setting because no public API exists; the switch mirrors its wording and behavior only
 and does not claim to stay linked.
 
-**Alternative considered:** label it "Capital letters on keys" off by default, matching
-the issue's first proposal. Rejected in review in favor of the same wording as iOS.
+**Decided by the maintainer (2026-12-30):** the setting is called **Show Lowercase Keys**
+and is on by default. The issue had proposed "Capital letters on keys", off by default;
+that would behave the same with the opposite polarity, and was not chosen.
 
 ### 2. Drawn case and typed case are separate
 
-In `updateCase()`:
+`updateCase()` keeps two values: `typesUppercase`, the real capital state the Shift key
+shows, and `shownUppercase`, the case drawn on the keys:
 
 ```swift
-let upper = uppercase                    // real capital state for Shift and typing
-let displayUpper = upper || !showLowercaseKeys
-// Shift glyph/value from upper, as today (+ active fill, below)
-// then compare/re-title/font/lift from displayUpper, as today
+let upper = uppercase // real capital state
+// Shift glyph and value from upper, as today; Shift fill (Decision 3)
+guard !typesDirectly else { return }
+typesUppercase = upper
+let drawn = upper || !showLowercaseKeys
+guard shownUppercase != drawn else { return }
+shownUppercase = drawn
+// titles, font, lift and labels from drawn, as today
 ```
 
-When `typesDirectly` is true, keys still skip recasing. `letterSize`/`letterLift` are
-driven by `displayUpper`, so always-capitals keys use the 22pt capital glyph and lift 1;
-uppercase Devanagari/Roman glyphs never get lowercase 25pt sizing.
+`letterSize`/`letterLift` follow the drawn case, so always-capital keys use the 22pt
+capital size and lift 1.
 
-Make typed case independent of the title in `typeKey(_:)`: for a `.character` key on the
-Roman letter page, derive the character from the button's canonical lowercase `letter`
-and the real `uppercase` state (`A` when capital, `a` otherwise); fall back to
-`sender.currentTitle` for digits, punctuation and other pages. This keeps `A` drawn
-while Shift is off typing `a`, and keys the engine already treats as capitals still type
-`A`. Swipe geometry already uses `NativeKeyButton.letter` (lowercased), so it is
-unaffected.
+In `typeKey(_:)`, a Roman letter key (`directText == nil` and `NativeKeyButton.letter`
+is set) types that letter in the cached `typesUppercase` case. Everything else keeps
+typing `directText` or `currentTitle`. The cached value is used rather than reading
+`uppercase` again, because the host's text can change between the last redraw and the
+tap: typing must always match what Shift shows, as it does today through the title.
+Swipe typing keeps its own case rule and its keys come from `NativeKeyButton.letter`,
+which is always lowercase, so it is unaffected.
+
+The enlarged key preview (`KeyPopup`) copies the key's title, so with the setting off it
+shows a capital, as in Apple's keyboard. It needs no change.
 
 **Why:** today the title is both label and typed input; decoupling them is the whole
 feature. Changing only `typeKey` for letter keys leaves held alternates, direct text and
@@ -87,19 +102,25 @@ symbols alone.
 
 Keep the existing SF Symbol mapping (`shift` / `shift.fill` / `capslock.fill`) and
 `accessibilityValue` (`Off` / `On` / `Caps lock`, or `Alternate letters locked` in
-Traditional) derived from `upper` and `shift`. When `showLowercaseKeys` is off, also set
-the Shift key's resting fill to an active key colour (existing `KeyboardColors.pressed`,
-or a dedicated `KeyboardColors.activeKey` tuned to be distinct from `KeyboardColors.key`
-in light and dark) whenever `upper` is true, and back to `KeyboardColors.key` when
-false. With the switch on, leave the Shift fill untouched so existing appearance does
-not change. `NativeKeyButton` already restores `restingFill` on touch-up through its
-`isHighlighted` handling.
+Traditional) derived from `upper` and `shift`. Also set the Shift key's `restingFill`:
 
-**Why:** with letters permanently capital, the Shift glyph and fill are the only signal
-that the next letter is a capital (and in Nepali + EN capitals produce different
-Devanagari letters). Filled vs outline alone is Apple's pattern, but a fill makes state
-readable at a glance and satisfies the issue's "Shift key alone makes it clear" bar.
-Use existing palette rather than a new accent so light/dark continue to work.
+- `KeyboardColors.activeShift` when `upper && !showLowercaseKeys && !typesDirectly`;
+- `KeyboardColors.key` otherwise.
+
+This runs outside the `accessibilityIdentifier != symbol` guard, because the switch can
+change while the glyph stays the same. Excluding `typesDirectly` keeps the Traditional
+Shift key as it is. `NativeKeyButton` already restores `restingFill` on touch-up, so the
+pressed state and its timing are not touched.
+
+`KeyboardColors.activeShift` is a new neutral grey: `white: 0.56` in light mode and
+`white: 0.53` in dark mode. Each has at least 3:1 contrast with the resting key colour
+(white, and `white: 59/255`) and with the Shift glyph drawn on it (black, and white).
+`KeyboardColors.pressed` is not used: at `white: 0.9` it is barely visible on a white key.
+
+**Why:** with letters permanently capital, the Shift key is the only signal that the next
+letter is a capital, and in the Nepali modes capitals type different letters
+(`ट ठ ड ढ ण`). The fill makes the state readable at a glance; the glyph still tells Shift
+from caps lock.
 
 ### 4. Settings row wording, placement and identifier
 
@@ -135,7 +156,7 @@ Extend `platforms/ios/Tests/SimulatorHost/main.swift` near the Shift/settings ch
   `Off`, glyph is `shift` and fill is the resting key fill. Tap `A`, assert typed `a`
   (and the Nepali conversion equals the same tap with lowercase keys on).
 - **Off, Shift states:** tap Shift and assert keys stay capital, `shift.fill`, active
-  fill and value `On`; tap a capital, assert typed capital (`A`/`ट` etc.) and Shift
+  fill and value `On`; tap a capital, assert the typed capital (`A`, and `ण` for `N` inside a word) and Shift
   returns to off; double-tap for `Caps lock` and assert value and fill persist across a
   letter; turn on.
 - **Auto-capitalization:** with `testAutoCapitalization = .sentences`, assert keys stay
@@ -143,16 +164,21 @@ Extend `platforms/ios/Tests/SimulatorHost/main.swift` near the Shift/settings ch
   typed word capitalizes as before.
 - **English and literal:** repeat one off-state display/typing check in English mode and
   a literal field.
-- **Mid-composition toggle:** type a composing word, open settings, toggle the switch,
-  close, assert suggestions and existing marked text survive and the next letter follows
-  the real capital state.
+- **Toggle after text is typed:** type a word and Space, open settings, toggle the switch,
+  close, assert the text is unchanged and the next letter follows the real capital state.
+- **Typing matches Shift:** change the host's capitalization without a redraw so
+  `uppercase` would differ, tap a letter, assert the typed case is the one Shift was showing.
+- **Key preview:** press a letter with the switch off, assert the preview shows the capital.
 - **Persistence:** reload `KeyboardViewController`, assert the switch and capital labels
   persist.
+- **Changed in another copy:** with the controller alive, the switch on and Shift off,
+  store `false` and call `viewWillAppear(false)`; assert capital labels, the active fill
+  once Shift is on, and that the settings switch is off.
 - **On again:** toggle on and assert labels follow `uppercase` and no Shift fill
   highlight remains.
 - **Traditional and symbols:** turn off, switch to the Traditional typing mode, assert
-  Devanagari labels and Shift alternate layer unchanged; open symbols and assert
-  unchanged.
+  Devanagari labels, Shift alternate layer and Shift fill unchanged; open symbols and
+  assert unchanged.
 - **Narrow width and appearance:** open settings at 320pt and assert the row fits; render
   light and dark off-state Shift fill screenshots for review.
 
@@ -164,13 +190,12 @@ dark appearance and with VoiceOver.
 
 - **Typing still uses the title** → explicitly change `typeKey(_:)` for Roman letters and
   cover tapped uppercase-with-Shift-off in tests; do not rely on title casing.
-- **`shownUppercase` hides a needed redraw** → reset it whenever the switch changes and
+- **`shownUppercase` hides a needed redraw** → it holds the drawn case, not the typed one;
   test toggling while Shift is on and off.
 - **Capital glyphs smaller than lowercase** → always switch size and lift with drawn case
   so capitals do not render at 25pt or sit low; verify screenshots against stock iOS.
-- **Shift fill hard to see in one appearance** → pick/tune a colour distinct from
-  `KeyboardColors.key` in both light and dark and capture both; fall back to the existing
-  glyphs plus accessibility value if fill contrast is poor.
+- **Shift fill hard to see in one appearance** → test the 3:1 contrast in light and dark
+  and capture both.
 - **VoiceOver reads a capital while lowercase is typed** → acceptable, matches the drawn
   key; Shift's spoken value still tells the typing state.
 - **People may expect it to follow iOS's system setting** → no public API; the local
