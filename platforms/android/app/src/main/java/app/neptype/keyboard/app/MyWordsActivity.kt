@@ -232,7 +232,10 @@ class MyWordsActivity : Activity() {
         }
         /** Something typed here would be lost if the form showed another word. */
         val hasChanges get() = word.text.toString() != entry?.word.orEmpty() || (entry != null && roman.text.toString() != entry.roman)
-        private val choices = LinearLayout(this@MyWordsActivity)
+        private val choices = LinearLayout(this@MyWordsActivity).apply {
+            // Nepali and English letters have different baselines: lining them up cuts off the Nepali buttons.
+            isBaselineAligned = false
+        }
         private val choiceScroll = HorizontalScrollView(this@MyWordsActivity).apply {
             isHorizontalScrollBarEnabled = false
             visibility = View.GONE
