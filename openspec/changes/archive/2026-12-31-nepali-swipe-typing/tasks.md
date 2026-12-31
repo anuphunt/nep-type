@@ -155,8 +155,8 @@ Same split as group 3. The app has no instrumented tests, so emulator checks are
 - [x] 5.3 Simulator host test: a saved "off" still reads as off on iPhone.
 - [x] 5.4 Let `evaluation/nepali-swipe/verify.py` read hand-recorded paths from a file, with floors of their own, and report them beside the computer-made ones. With no file it says so and passes.
 - [x] 5.5 Script check: a small made-up path file is read and measured, and a floor above its result fails.
-- [ ] 5.6 Run `bash scripts/verify-local.sh` and the Android and iPhone test suites; verify that they pass.
-- [ ] 5.7 Take screenshots on a small and a large phone for the pull request.
+- [x] 5.6 Run `bash scripts/verify-local.sh` and the Android and iPhone test suites; verify that they pass.
+- [x] 5.7 Take screenshots on a small and a large phone for the pull request.
 
 ## 6. Manual checks (only a person can do these)
 

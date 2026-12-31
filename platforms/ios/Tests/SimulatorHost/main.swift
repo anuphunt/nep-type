@@ -3372,7 +3372,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             editsAndNeverReports("nepali_swipe_my_word_not_reported")
             clear("ghar"); moveCaret(0); swiped("office"); textIs("nepali_swipe_my_word_before_a_word", "OFFICE-2 ghar")
             editsAndNeverReports("nepali_swipe_my_word_before_a_word_not_reported")
-            clear(); swiped("office"); tapInAll("अफिस"); textIs("nepali_swipe_my_word_replaced", "अफिस ")
+            clear(); swiped("office"); tapInAll("अफिस"); waitUntil { text.text == "अफिस " }; textIs("nepali_swipe_my_word_replaced", "अफिस ")
             editsAndNeverReports("nepali_swipe_replaced_my_word_not_reported")
             check("nepali_swipe_unsaved", swipeWords.change(removing: "office") == nil)
             keyboard.viewWillAppear(false); keyboard.viewDidAppear(false); clear()
