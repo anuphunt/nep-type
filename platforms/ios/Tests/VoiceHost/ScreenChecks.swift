@@ -57,7 +57,7 @@ private final class HeldTouch: UITouch {
         let list = class_getInstanceMethod(UIInputViewController.self, #selector(UIInputViewController.handleInputModeList(from:with:)))!
         let tapped: @convention(block) (AnyObject, AnyObject?, AnyObject?) -> Void = { [unowned self] _, _, _ in MainActor.assumeIsolated { self.globeTaps += 1 } }
         method_setImplementation(list, imp_implementationWithBlock(tapped))
-        rows(); emojiBesideTheWords(); besideTheMicrophone(); undoBesideTheMicrophone(); heldKeys(); keyboard(); fields(); realProxy()
+        rows(); emojiBesideTheWords(); besideTheMicrophone(); undoBesideTheMicrophone(); shortcutsBesideTheMicrophone(); heldKeys(); keyboard(); fields(); realProxy()
         practice(); guide(); overTheGuide(); afterARestart(); voiceScreen(); card(); large()
     }
 
@@ -225,6 +225,44 @@ private final class HeldTouch: UITouch {
             }
         }
         settings.forEach(UserDefaults.standard.removeObject)
+    }
+
+    /// Shortcuts fit beside the microphone, and what voice typing has to say takes their place.
+    private func shortcutsBesideTheMicrophone() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Shortcuts-voice")
+        try? FileManager.default.removeItem(at: folder)
+        let list = Shortcuts(folder: folder)
+        for index in 1...20 { _ = list.change(.add(.init(label: "Shortcut \(index)", content: .text("Ram")))) }
+        func make(_ r: Rig, _ width: CGFloat) -> (KeyboardViewController, UIView) {
+            let (keyboard, view) = self.make(r, home: false, width: width)
+            keyboard.testShortcutsAllowed = true; keyboard.testShortcuts = Shortcuts(folder: folder); view.layoutIfNeeded()
+            return (keyboard, view)
+        }
+        func frame(_ found: UIView?, _ view: UIView) -> CGRect { found.map { $0.convert($0.bounds, to: view) } ?? .zero }
+        func strip(_ view: UIView) -> CGRect { frame(find("shortcuts", in: view), view) }
+        for width in [320, 375, 440] as [CGFloat] {
+            for history in [false, true] {
+                let (keyboard, view) = make(Rig(), width), name = "shortcuts_bar_\(Int(width))_\(history)"
+                keyboard.testUndoRedo = history; keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testReset()
+                if history { buttons(view, letter: "Space")?.sendActions(for: .touchUpInside); pass(0.5) }
+                view.setNeedsLayout(); view.layoutIfNeeded()
+                let others = buttons(view).filter { $0.1.midY < 38 && $0.1.width > 0 && !$0.0.hasPrefix("Shortcut,") }
+                let microphone = frame(find("voice-key", in: view), view)
+                // Even the narrowest phone has room for one beside Undo, Redo and the microphone.
+                let first = frame(find("shortcut-0", in: view), view)
+                check(name + "_button", first.width >= 43.9 && first.minX >= strip(view).minX - 0.1 && first.maxX <= strip(view).maxX + 0.1)
+                check(name, microphone.width >= 44 && strip(view).width >= 44 && others.allSatisfy { !$0.1.insetBy(dx: 0.1, dy: 0.1).intersects(strip(view)) })
+                shot("bar-shortcuts-\(history ? "history-" : "")\(Int(width))", view)
+            }
+        }
+        let r = Rig(), (_, view) = make(r, 375)
+        r.listen(); r.say(hello); r.keyboard.done(); r.wait(1); view.layoutIfNeeded()
+        check("shortcuts_hidden_by_voice_undo", find("voice-undo", in: view) != nil && find("shortcuts", in: view) == nil)
+        tap("voice-undo", in: view); r.wait(2); view.layoutIfNeeded()
+        check("shortcuts_back_after_voice_undo", find("voice-undo", in: view) == nil && find("shortcuts", in: view) != nil)
+        r.listen(); r.library.script(text: hello); r.capture.hear(1); r.keyboard.disappeared(); r.wait(1); r.keyboard.appeared(); r.wait(0.5); view.layoutIfNeeded()
+        check("shortcuts_hidden_by_held_words", find("voice-insert", in: view) != nil && find("shortcuts", in: view) == nil)
+        try? FileManager.default.removeItem(at: folder)
     }
 
     /// The microphone is outside the grid but keeps its rules for a finger that is still down.

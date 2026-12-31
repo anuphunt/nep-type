@@ -10,6 +10,8 @@ data class TappedCompletion(
     val typed: String,
     val boundary: String = "",
     val autoCorrected: Boolean = false,
+    /** The word began right after a shortcut's text, so a letter before it is not a letter of it. */
+    val joined: Boolean = false,
 ) {
     /** What to take out to go back to the letters; null when the caret is no longer beside the word. */
     fun written(before: String, after: String): String? {
@@ -21,7 +23,7 @@ data class TappedCompletion(
         }
         val text = candidates.firstOrNull { before.endsWith(it) } ?: return null
         val previous = before.dropLast(text.length).lastOrNull()
-        return text.takeIf { previous == null || !(previous.isLetter() || previous in 'ऀ'..'ॣ') }
+        return text.takeIf { joined || previous == null || !(previous.isLetter() || previous in 'ऀ'..'ॣ') }
     }
 
     /** True while the corrected word still has its trailing boundary character before the caret. */

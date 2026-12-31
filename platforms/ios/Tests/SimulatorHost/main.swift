@@ -3632,6 +3632,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         if find("Letters") != nil { press("Letters") }
         clear()
         UndoChecks(keyboard: keyboard, text: text, find: { find($0) }, press: press, glide: glide, check: check).run()
+        ShortcutChecks(keyboard: keyboard, text: text, find: { find($0) }, press: press, size: size, capture: capture, check: check).run()
         let path = ProcessInfo.processInfo.environment["NEPTYPE_TEST_RESULT"] ?? NSTemporaryDirectory() + "neptype-simulator-host.json"
         let passed = results.values.allSatisfy { $0 }
         let payload: [String: Any] = ["checks": results, "count": results.count, "metrics": metrics, "passed": passed, "note": "UITextView-backed injected editor; not a system keyboard extension host"]

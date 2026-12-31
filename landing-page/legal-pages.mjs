@@ -121,7 +121,7 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "Updated December 29, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
+          "Updated December 30, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
         ],
         [
           "Your typing",
@@ -142,6 +142,10 @@ export const legalPages = {
         [
           "My words on the phone apps",
           "The words you add to My words stay on your phone. NepType does not send them anywhere, and they are not included in phone backups. A new phone starts with an empty list."
+        ],
+        [
+          "Shortcuts on the phone apps",
+          "The shortcuts you save, with their labels and texts, stay on your phone. NepType does not send them anywhere, and they are not included in phone backups. A new phone starts with an empty list. The keyboard does not show them in password fields."
         ],
         [
           "Optional app analytics",
@@ -228,7 +232,7 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "अद्यावधिक: २९ डिसेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
+          "अद्यावधिक: ३० डिसेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
         ],
         [
           "तपाईंको लेखाइ",
@@ -249,6 +253,10 @@ export const legalPages = {
         [
           "फोनका एपमा My words",
           "My words मा तपाईंले थपेका शब्द तपाईंको फोनमै रहन्छन्। NepType ले ती शब्द कतै पठाउँदैन र ती फोनको ब्याकअपमा पनि राखिँदैनन्। नयाँ फोनमा यो सूची खाली हुन्छ।"
+        ],
+        [
+          "फोनका एपमा Shortcuts",
+          "तपाईंले राखेका सर्टकट, तिनका नाम र पाठ तपाईंको फोनमै रहन्छन्। NepType ले ती कतै पठाउँदैन र ती फोनको ब्याकअपमा पनि राखिँदैनन्। नयाँ फोनमा यो सूची खाली हुन्छ। पासवर्ड लेख्ने ठाउँमा किबोर्डले सर्टकट देखाउँदैन।"
         ],
         [
           "एपको वैकल्पिक एनालिटिक्स",

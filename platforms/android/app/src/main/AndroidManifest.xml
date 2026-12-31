@@ -38,6 +38,13 @@
             android:name=".app.HelpActivity"
             android:exported="false"
             android:configChanges="uiMode" />
+        <!-- singleTop: a second page over an open one would change the list under it. -->
+        <activity
+            android:name=".app.ShortcutsActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="uiMode"
+            android:windowSoftInputMode="adjustResize" />
         <!-- Not exported: the keyboard hands it a spelling. -->
         <activity
             android:name=".app.MyWordsActivity"

@@ -189,11 +189,11 @@ class BarStateTest {
         sideInset = 6.5f, rightSlotWidth = 44f, modePadding = 10f, modeArrowGap = 4f, modeArrowSize = 14f,
         emojiSlotWidth = 44f, pasteVerticalInset = 6f, pastePadding = 10f, pasteIconSize = 18f, pasteIconGap = 6f,
         restoreSideMargin = 6f, restoreEdgePadding = 10f, restoreIconSize = 18f, restoreIconGap = 8f,
-        minWordCell = 56f,
+        minWordCell = 56f, shortcutGap = 2f, shortcutPlace = 12f,
     )
     private val measure: (String, BarTextStyle) -> Float = { value, style ->
         val scale = when (style) {
-            BarTextStyle.ModeChip, BarTextStyle.PastePreview -> 8f
+            BarTextStyle.ModeChip, BarTextStyle.PastePreview, BarTextStyle.Shortcut -> 8f
             BarTextStyle.Literal, BarTextStyle.RestoreWord -> 9f
             BarTextStyle.Suggestion -> 10f
         }
@@ -201,7 +201,7 @@ class BarStateTest {
     }
 
     private fun layout(state: BarState, width: Float = 411f, height: Float = 44f) =
-        BarLayout.compute(state, width, height, metrics, measure)
+        BarLayout.compute(state, width, height, metrics, measure = measure)
 
     private fun suggestions(vararg values: String, source: SuggestionSource = SuggestionSource.Composing, emoji: String? = null, overflow: Boolean = false) =
         BarState(

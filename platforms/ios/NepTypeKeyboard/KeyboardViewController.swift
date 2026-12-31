@@ -131,6 +131,11 @@ final class KeyboardViewController: UIInputViewController {
     var testSwipeFails = false
     /// Set before the view loads: a list of words of its own.
     var testMyWords: MyWords?
+    /// A list of shortcuts of its own.
+    var testShortcuts: Shortcuts? { didSet { shortcuts = testShortcuts ?? .shared(); loadShortcuts(); updateKeyboard() } }
+    var testShortcutsAllowed: Bool?
+    /// The day the dates of shortcuts are for.
+    var testNow: Date?
     private(set) var testSwipeWarmCount = 0
     private(set) var testSwipeDecodeCount = 0
     var testSwipedWord: String? { swiped?.word }
@@ -247,6 +252,19 @@ final class KeyboardViewController: UIInputViewController {
     private var caretChoices: [String] = []
     /// "।", with any space before it, and "." while the caret is right after one of them, the written one first.
     private var fullStopChoices: [String] = []
+    /// Set while the text before the caret ends with a shortcut just typed: that text stays as it was
+    /// saved, so nothing takes a word of it back or offers another spelling for it.
+    private struct ShortcutEnd {
+        let tail: String
+        let editor: NepTypeDocumentEditing
+        let document: UUID?
+        /// The text after the caret, once the host has reported the shortcut: for a moment after an edit
+        /// it reports older text.
+        var after: String?
+    }
+    private var shortcutEnd: ShortcutEnd?
+    /// The word being typed began right at the end of a shortcut.
+    private var wordFollowsShortcut = false
     /// English mode: the word right before the caret and words to replace it with.
     private var englishWord: EnglishWord?
     /// A word inserted by a swipe, with alternatives while the caret stays right after it.
@@ -306,6 +324,7 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var learned = LearnedChoices(key: Self.learnedKey, savedKey: Self.spellingsKey, pendingKey: Self.pendingSpellingsKey)
     /// The person's own words, read each time the keyboard appears.
     private lazy var myWords = testMyWords ?? MyWords.shared()
+    private lazy var shortcuts = Shortcuts.shared()
     /// Counts changes to the list, so an English lookup from before one is not used after it.
     private var myWordsVersion = 0
     static let learnedKey = "neptype.keyboard.learned.v1"
@@ -567,6 +586,9 @@ final class KeyboardViewController: UIInputViewController {
             let prefix = String(shownText.dropLast(convertedSession.tail))
             before = convertedSession.context.joined(separator: " ") + (prefix.isEmpty ? "" : " " + prefix)
         }
+        // A word typed right after a shortcut is a word of its own.
+        let own = language == .english ? englishComposition : String(shownText.dropLast(convertedSession.tail))
+        if wordFollowsShortcut, !own.isEmpty, before.hasSuffix(own) { before = before.dropLast(own.count) + " " + own }
         // Preserve freshly seeded visible parity when Roman context replaces host text.
         let engineLine = substitutedRomanContext && !line.startKnown ? LineState(startKnown: true, inside: line.inside) : line
         // What this session writes for the word: the engine offers English beside it only when that is the word itself.
@@ -809,6 +831,13 @@ final class KeyboardViewController: UIInputViewController {
     /// Undo and Redo of typing, at the start of the idle bar (#389).
     private let undoButton = NativeKeyButton(type: .custom)
     private let redoButton = NativeKeyButton(type: .custom)
+    private let shortcutStrip = ShortcutStrip()
+    /// Where the shortcuts begin: after the mode chip, after Redo, or after the word English of a literal field.
+    private var stripStarts: [NSLayoutConstraint] = []
+    private var stripEnds: [NSLayoutConstraint] = []
+    /// Undo is at the start of the bar, or after the mode chip while the shortcuts are shown.
+    private var historyStarts: [NSLayoutConstraint] = []
+    private var modeAtStart: NSLayoutConstraint!
     /// The room each mode's full name takes.
     private var modeNameWidths: [String: CGFloat] = [:]
     private var pasteOffer: PasteOffer?
@@ -859,6 +888,7 @@ final class KeyboardViewController: UIInputViewController {
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         InputSession.learned = learned.preferences
         loadMyWords()
+        loadShortcuts()
         DispatchQueue.global(qos: .userInitiated).async { var warm = InputSession(); _ = warm.append("namaste") }
         // Build everything first. Asking UIKit for the host's traits or sizing
         // can lay out this view or deliver a host change before this returns.
@@ -886,6 +916,8 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         loadMyWords()
+        loadShortcuts()
+        shortcutStrip.toStart()
         // The switches may have been flipped in another app's copy of the keyboard.
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         showLowercaseKeys = Self.savedShowLowercaseKeys
@@ -913,6 +945,7 @@ final class KeyboardViewController: UIInputViewController {
         if let width = predictions.superview?.bounds.width, width != barWidth {
             barWidth = width
             placeEmoji()
+            if !shortcutStrip.items.isEmpty { updateBar(literal: literalField) }
         }
         warmSwipeLayout()
         placeVoicePanel()
@@ -1066,6 +1099,8 @@ final class KeyboardViewController: UIInputViewController {
         modeButton.accessibilityLabel = "Typing mode"
         modeButton.accessibilityHint = "Steps through English, Nepali + EN, All Nepali and Traditional."
         modeButton.accessibilityIdentifier = "typing-mode"
+        // It does not grow to reach the middle: in an email field that would take the shortcuts' room.
+        modeButton.setContentHuggingPriority(.required, for: .horizontal)
         modeButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
         modeButton.addTarget(self, action: #selector(changeMode(_:)), for: .touchUpInside)
         modeButton.translatesAutoresizingMaskIntoConstraints = false
@@ -1193,13 +1228,32 @@ final class KeyboardViewController: UIInputViewController {
             button.translatesAutoresizingMaskIntoConstraints = false
             button.isHidden = true
             bar.addSubview(button)
+            if button === redoButton { button.leadingAnchor.constraint(equalTo: undoButton.trailingAnchor).isActive = true }
             NSLayoutConstraint.activate([
-                button.leadingAnchor.constraint(equalTo: button === undoButton ? bar.leadingAnchor : undoButton.trailingAnchor),
                 button.widthAnchor.constraint(equalToConstant: Self.historyButtonWidth),
                 button.topAnchor.constraint(equalTo: bar.topAnchor),
                 button.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
             ])
         }
+
+        historyStarts = [undoButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor), undoButton.leadingAnchor.constraint(equalTo: modeChip.trailingAnchor)]
+        historyStarts[0].isActive = true
+
+        shortcutStrip.onPress = { [weak self] in self?.keyTaps.tap() }
+        shortcutStrip.onTap = { [weak self] in self?.typeShortcut($0) }
+        shortcutStrip.translatesAutoresizingMaskIntoConstraints = false
+        shortcutStrip.isHidden = true
+        bar.addSubview(shortcutStrip)
+        stripStarts = [modeChip, redoButton, modeButton].map { shortcutStrip.leadingAnchor.constraint(equalTo: $0.trailingAnchor) }
+        stripStarts[0].isActive = true
+        modeAtStart = modeButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor)
+        // A literal field has no gear and no microphone key.
+        stripEnds = [settingsButton.leadingAnchor, bar.trailingAnchor].map { shortcutStrip.trailingAnchor.constraint(equalTo: $0) }
+        stripEnds[0].isActive = true
+        NSLayoutConstraint.activate([
+            shortcutStrip.topAnchor.constraint(equalTo: bar.topAnchor),
+            shortcutStrip.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
+        ])
 
         voiceBar.onPress = { [weak self] in self?.keyTaps.tap() }
         voiceBar.onHeld = { [weak self] in self?.voice.insertHeld() }
@@ -1499,6 +1553,7 @@ final class KeyboardViewController: UIInputViewController {
     private func updateBar(literal: Bool) {
         reconcileOwnedState()
         reconcileHistory()
+        if !isComposing, englishComposition.isEmpty { wordFollowsShortcut = false }
         // Traditional types final text, so its bar never offers a word.
         var undoing = false
         if case .undo = voice.bar { undoing = !isComposing }
@@ -1506,9 +1561,10 @@ final class KeyboardViewController: UIInputViewController {
         // After a dictation the bar has Undo and not the word before the caret. After a tap on Undo or
         // Redo they stay too: that word's other spellings would hide Redo.
         let hidden = literal || typesDirectly || undoing || historyStays && hasHistory && !isComposing
-        updateCaretWord(literal: hidden)
-        updateFullStopChoices(literal: hidden)
-        updateEnglishWord(literal: hidden)
+        let afterShortcut = caretAfterShortcut()
+        updateCaretWord(literal: hidden || afterShortcut)
+        updateFullStopChoices(literal: hidden || afterShortcut)
+        updateEnglishWord(literal: hidden || afterShortcut)
         let swipe = hidden ? [] : swipePage()
         let swipeActive = !swipe.isEmpty
         let restore = swipeActive ? nil : correctionRestore
@@ -1592,7 +1648,8 @@ final class KeyboardViewController: UIInputViewController {
         voiceBar.show(idle && !literal ? voice.bar : .none)
         let voiceHidden = voiceBar.shown == .none
         if voiceBar.isHidden != voiceHidden { voiceBar.isHidden = voiceHidden }
-        let modeHidden = !idle || !voiceHidden
+        let strip = showsShortcuts(idle: idle && voiceHidden, literal: literal, history: hasHistory)
+        let modeHidden = !idle || !voiceHidden || strip && !literal
         if modeButton.isHidden != modeHidden { modeButton.isHidden = modeHidden }
         // Typing over the offer sets that copy aside: it does not come back after the word.
         if !pasteButton.isHidden, session.isComposing { setPasteAside() }
@@ -1601,9 +1658,10 @@ final class KeyboardViewController: UIInputViewController {
             if button.isHidden != historyHidden { button.isHidden = historyHidden }
             if button.isEnabled != possible { button.isEnabled = possible; button.alpha = possible ? 1 : 0.35 }
         }
+        placeShortcuts(shown: strip, literal: literal, history: !historyHidden)
         let pasteHidden = !(idle && !literal && pasteReady && voiceHidden && historyHidden)
         if pasteButton.isHidden != pasteHidden { pasteButton.isHidden = pasteHidden }
-        let chipHidden = idle || literal
+        let chipHidden = idle && !strip || literal
         if modeChip.isHidden != chipHidden { modeChip.isHidden = chipHidden }
         if modeChip.isEnabled == literal { modeChip.isEnabled = !literal }
         for (index, line) in dividers.enumerated() {
@@ -1618,6 +1676,82 @@ final class KeyboardViewController: UIInputViewController {
             modeButton.isEnabled = !literal
             modeButton.setImage(literal ? UIImage() : UIImage(systemName: "arrow.left.arrow.right"), for: .normal)
         }
+    }
+
+    // MARK: - Shortcuts
+
+    private var shortcutsAllowed: Bool {
+        if let testShortcutsAllowed { return testShortcutsAllowed }
+        let proxy = textDocumentProxy
+        return Shortcuts.allowed(secure: proxy.isSecureTextEntry == true, content: proxy.textContentType ?? nil, keyboard: proxy.keyboardType)
+    }
+    private func loadShortcuts() {
+        shortcuts.load(now: testNow ?? Date())
+        shortcutStrip.show(shortcuts.entries)
+    }
+
+    /// The shortcuts come last: only where the bar has nothing else but Undo and Redo.
+    private func showsShortcuts(idle: Bool, literal: Bool, history: Bool) -> Bool {
+        // While a word is taken up or replaced it is not known what the bar will have.
+        if replacingWord { return !shortcutStrip.isHidden && idle && shortcutsAllowed }
+        guard idle, !shortcutStrip.items.isEmpty, !isComposing, englishComposition.isEmpty, correctionRestore == nil,
+              literal || history || !pasteReady, shortcutsAllowed else { return false }
+        guard let bar = shortcutStrip.superview?.bounds.width, bar > 0 else { return true }
+        if literal { return bar - modeButton.intrinsicContentSize.width >= ShortcutStrip.least }
+        let keys = 44 + (voiceKey.isHidden ? 0 : Self.voiceKeyWidth)
+        return bar - modeChipWidth.constant - (history ? 2 * Self.historyButtonWidth : 0) - keys >= ShortcutStrip.least
+    }
+    private func placeShortcuts(shown: Bool, literal: Bool, history: Bool) {
+        func use(_ index: Int, of constraints: [NSLayoutConstraint]) {
+            guard !constraints[index].isActive else { return }
+            NSLayoutConstraint.deactivate(constraints)
+            constraints[index].isActive = true
+        }
+        use(shown && !literal ? 1 : 0, of: historyStarts)
+        if modeAtStart.isActive != (shown && literal) { modeAtStart.isActive = shown && literal }
+        if shown {
+            use(literal ? 2 : history ? 1 : 0, of: stripStarts)
+            use(literal ? 1 : 0, of: stripEnds)
+        }
+        if shortcutStrip.isHidden == shown { shortcutStrip.isHidden = !shown }
+    }
+
+    /// Writes the text of a shortcut as it was saved, after the word still being typed.
+    private func typeShortcut(_ index: Int) {
+        guard !replacingWord, !shortcutStrip.isHidden, shortcutsAllowed, shortcutStrip.items.indices.contains(index) else { return }
+        // The list may have changed in the app, and the day at midnight.
+        let drawn = shortcutStrip.items[index]
+        loadShortcuts()
+        guard shortcuts.entries.indices.contains(drawn.place), shortcuts.entries[drawn.place].item == drawn.item,
+              let text = shortcuts.entries[drawn.place].now else { updateKeyboard(); return }
+        swipeRequest += 1
+        swiped = nil
+        voice.keyPressed()
+        automaticSpace = false
+        lastSpaceTap = 0
+        if editor.hasSelection { forgetComposition() }
+        commitOwnedEnglishForInsertion()
+        commitAccepted(keepContext: false)
+        appendTrackedLine(text)
+        endStep()
+        edit { editor.insertText(text) }
+        recorder.history.endPaste()
+        session.reset()
+        if !literalField { shortcutEnd = ShortcutEnd(tail: String(text.suffix(32)), editor: editor, document: editor.documentIdentifier) }
+        if shift != .locked { shift = .automatic }
+        updateKeyboard()
+    }
+
+    /// Whether the caret is still at the end of the shortcut typed last. The next edit ends it too.
+    private func caretAfterShortcut() -> Bool {
+        guard let end = shortcutEnd else { return false }
+        let before = editor.contextBefore ?? "", after = editor.contextAfter ?? ""
+        // An app may show only the last sentence.
+        let there = before.hasSuffix(end.tail) || !before.isEmpty && end.tail.hasSuffix(before)
+        if there, end.after == nil { shortcutEnd?.after = after }
+        if literalField || editor.hasSelection || editor !== end.editor || editor.documentIdentifier != end.document
+            || (end.after == nil ? !there && !withinOwnEditGrace : !there || after != end.after) { shortcutEnd = nil }
+        return shortcutEnd != nil
     }
 
     /// The mode's full name in the middle of the bar, or its short one where Undo, Redo and the keys at
@@ -3324,6 +3458,7 @@ final class KeyboardViewController: UIInputViewController {
     private func edit(typed: String? = nil, deletes: Bool = false, corrects: Bool = false, _ operation: () -> Void) {
         beginRecording(typed: typed, deletes: deletes, corrects: corrects)
         defer { endRecording() }
+        shortcutEnd = nil
         let previous = editingDocument
         editingDocument = true
         operation()
@@ -3592,6 +3727,7 @@ final class KeyboardViewController: UIInputViewController {
             && (observedFieldEditor !== editor || observedFieldDocument != fieldDocument)
         observedFieldEditor = editor
         observedFieldDocument = fieldDocument
+        if fieldChanged { shortcutStrip.toStart() }
         let cancelGlide = fieldChanged || editor.hasSelection || literalField || !englishSuggestionsEnabled
         if !withinOwnEditGrace || cancelGlide { swipeRequest += 1 }
         if cancelGlide || !withinOwnEditGrace { swiped = nil }
@@ -3898,6 +4034,8 @@ final class KeyboardViewController: UIInputViewController {
         swipeRequest += 1
         swiped = nil
         keyboardDays?.note()
+        let afterShortcut = caretAfterShortcut()
+        if afterShortcut { wordFollowsShortcut = true }
         if typesDirectly {
             typeDirect(title)
             return
@@ -3969,8 +4107,13 @@ final class KeyboardViewController: UIInputViewController {
             if stop == nil, ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { joinStep(); edit { editor.deleteBackward() } }
         }
         if let stop {
-            makeRoom(for: stop)
-            value = stop.mark
+            // The space at the end of a shortcut is part of it: the mark comes after it.
+            if afterShortcut, stop.replacesSpace {
+                value = String(stop.mark.drop { $0 == " " || $0 == "\u{a0}" })
+            } else {
+                makeRoom(for: stop)
+                value = stop.mark
+            }
         }
         if literalField {
             forgetComposition()
@@ -3988,7 +4131,7 @@ final class KeyboardViewController: UIInputViewController {
         } else if asWritten {
             // A held digit in the other script never joins the word being typed.
             commitAccepted(adding: value, keepContext: false)
-        } else if !asNewWord, correctTouchedWord(typing: value) {
+        } else if !asNewWord, !afterShortcut, correctTouchedWord(typing: value) {
             // The word at the caret takes the letter.
         } else if !isComposing && editor.documentIdentifier == nil {
             // No document identity: literal typing avoids an unbound mark.
@@ -4026,7 +4169,8 @@ final class KeyboardViewController: UIInputViewController {
     /// These keys already contain the final text, so never start a Roman composition.
     private func typeDirect(_ title: String) {
         var text = title
-        if text == "।", !literalField, let stop = Transliterator().purnabiram(after: String((editor.contextBefore ?? "").suffix(48)), language: session.language) {
+        if text == "।", !literalField, let stop = Transliterator().purnabiram(after: String((editor.contextBefore ?? "").suffix(48)), language: session.language),
+           !(stop.replacesSpace && caretAfterShortcut()) {
             makeRoom(for: stop)
             text = stop.mark
         }

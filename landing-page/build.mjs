@@ -255,7 +255,7 @@ const dictionary = JSON.parse(await readFile(path.join(root, '../engine/data/man
 await writeFile(path.join(output, 'engine-config.json'), JSON.stringify(engineConfig({assetPath, cdnBase:cdn?.base, wasmSha256, wasmBytes:wasm.length, compressedBytes:compressed.length, compressedSha256:createHash('sha256').update(compressed).digest('hex'), dictionaryId:dictionary.id})));
 await writeFile(path.join(output, 'assets/neptype-dictionaries.json'), JSON.stringify(dictionary));
 await copyFile(path.join(root, '../engine/data/RUST-LICENSES.txt'), path.join(output, 'assets/RUST-LICENSES.txt'));
-for (const license of ['CMUDICT-LICENSE.txt','GOOGLE-NE-ATTRIBUTION.txt','AKSHARANTAR-ATTRIBUTION.txt']) await copyFile(path.join(root, '../data/sources', license), path.join(output, 'assets', license));
+for (const license of ['CMUDICT-LICENSE.txt','GOOGLE-NE-ATTRIBUTION.txt','AKSHARANTAR-ATTRIBUTION.txt','SAMBAT-ATTRIBUTION.txt']) await copyFile(path.join(root, '../data/sources', license), path.join(output, 'assets', license));
 await bundle({entryPoints:[path.join(root, 'analytics.mjs')], outfile:path.join(output, 'analytics.js'), bundle:true, minify:true, target:['es2020'], format:'iife', define:{__POSTHOG_KEY__:JSON.stringify(posthogKey), __POSTHOG_HOST__:JSON.stringify(posthogHost), __PRODUCTION__:JSON.stringify(production), __GA_MEASUREMENT_ID__:JSON.stringify(gaMeasurementId), __PUBLIC_PATHS__:JSON.stringify(publicPaths)}});
 let styles = await readFile(path.join(root, 'styles.css'), 'utf8');
 // Self-host licensed fonts to avoid the external stylesheet and connection chain.

@@ -12,7 +12,8 @@ final class MyWordsPage: UINavigationController {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
-@MainActor private enum MyWordsStyle {
+/// Also the look of the Shortcuts page.
+@MainActor enum MyWordsStyle {
     static let delete = UIColor(red: 1, green: 122/255, blue: 112/255, alpha: 1)
 
     static func apply(to page: UINavigationController) {

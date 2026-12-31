@@ -1,3 +1,4 @@
+pub mod bikram_sambat;
 pub mod completions;
 pub mod core;
 pub mod dictionary;
@@ -7,6 +8,7 @@ pub mod fallback;
 pub mod learning;
 pub mod my_words;
 pub mod resume;
+pub mod shortcuts;
 pub mod signals;
 pub mod swipe;
 pub mod translit;
@@ -20,6 +22,7 @@ mod mapped;
 use core::*;
 use dictionary::Dictionaries;
 use my_words::MyWords;
+use shortcuts::Shortcuts;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -32,6 +35,10 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 /// The person's own words, which come with every request that uses them.
 fn my_words(request: &Value) -> MyWords {
     MyWords::checked(&request["myWords"])
+}
+/// The phone's own local day; none when it is missing or not three numbers.
+fn today(request: &Value) -> Option<bikram_sambat::Day> {
+    serde_json::from_value(request["today"].clone()).ok()
 }
 pub fn dispatch(request: &Value) -> Result<Value, String> {
     let s = text(request, "source");
@@ -174,6 +181,38 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                 "present":present,
                 "found":found.map(entry),
             })
+        }
+        "shortcuts" => {
+            let Ok(mut list) = Shortcuts::parse(text(request, "table")) else {
+                return Ok(Value::Null);
+            };
+            // A place that is not a number is past the end of any list.
+            let place = |value: &Value| value.as_u64().map_or(usize::MAX, |at| at as usize);
+            let change = if let Some(item) = request.get("add") {
+                Some(shortcuts::Change::Add(item))
+            } else if let Some(replace) = request.get("replace") {
+                Some(shortcuts::Change::Replace(place(&replace["at"]), &replace["item"]))
+            } else if let Some(at) = request.get("remove") {
+                Some(shortcuts::Change::Remove(place(at)))
+            } else {
+                request.get("move").map(|moved| shortcuts::Change::Move(place(&moved["from"]), place(&moved["to"])))
+            };
+            let error = change.and_then(|change| list.change(change).err());
+            let today = today(request);
+            let items = list.items().iter().map(|item| {
+                let mut value = json!(item);
+                value["now"] = json!(today.and_then(|today| item.now(today)));
+                value
+            });
+            json!({"table":list.text(),"items":items.collect::<Vec<_>>(),"error":error.map(|error| error.name())})
+        }
+        // Every date format, in the order of the form, as it writes `today`.
+        "shortcutDates" => {
+            let today = today(request);
+            json!(bikram_sambat::Format::ALL.map(|format| {
+                let calendar = if format.nepali_calendar() { "nepali" } else { "english" };
+                json!({"date":format,"calendar":calendar,"text":today.and_then(|today| format.text(today))})
+            }))
         }
         "touchedWord" => json!(resume::touched(text(request, "before"), text(request, "after"))),
         "nepaliDigitsDefault" => json!(nepali_digits_default(m)),
