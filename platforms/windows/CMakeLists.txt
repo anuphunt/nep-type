@@ -14,6 +14,21 @@ target_compile_features(NepTypeComposition PUBLIC cxx_std_17)
 # keyboard-only tree with -A Win32 -DNEPTYPE_KEYBOARD_ONLY=ON; it builds NepTypeTsf32.dll
 # beside NepTypeEngine32.dll from NEPTYPE_ENGINE_BINARY_DIR. Pass that tree's Release
 # folder to the x64 build as NEPTYPE_X86_KEYBOARD_DIR so its installer carries both.
+# Word updates in real processes and under real text services, in both trees. They need files signed
+# with the test key and an engine that accepts it, so tests/words.py runs them and CTest does not.
+function(neptype_words_tests)
+    add_executable(NepTypeWordsWindowsTests tests/words_windows_test.cpp)
+    add_executable(NepTypeWordsTsfTests tests/words_tsf_test.cpp tsf/input_scope_guids.cpp)
+    foreach(WORDS_TEST NepTypeWordsWindowsTests NepTypeWordsTsfTests)
+        target_compile_features(${WORDS_TEST} PRIVATE cxx_std_17)
+        target_compile_definitions(${WORDS_TEST} PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+        target_include_directories(${WORDS_TEST} PRIVATE include tsf)
+        target_link_libraries(${WORDS_TEST} PRIVATE ole32 oleaut32 uuid user32 gdi32 gdiplus dwmapi comctl32 uxtheme advapi32 shell32 userenv)
+        if(MINGW)
+            target_link_options(${WORDS_TEST} PRIVATE -municode)
+        endif()
+    endforeach()
+endfunction()
 option(NEPTYPE_KEYBOARD_ONLY "Build only the 32-bit system keyboard" OFF)
 if(WIN32 AND NEPTYPE_KEYBOARD_ONLY)
     if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
@@ -29,7 +44,7 @@ if(WIN32 AND NEPTYPE_KEYBOARD_ONLY)
     target_include_directories(NepTypeTsf PRIVATE tsf include)
     target_compile_features(NepTypeTsf PRIVATE cxx_std_17)
     target_compile_definitions(NepTypeTsf PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
-    target_link_libraries(NepTypeTsf PRIVATE NepTypeComposition ole32 oleaut32 uuid user32 gdi32 gdiplus advapi32)
+    target_link_libraries(NepTypeTsf PRIVATE NepTypeComposition ole32 oleaut32 uuid user32 gdi32 gdiplus advapi32 shell32)
     add_custom_command(TARGET NepTypeTsf POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${NEPTYPE_ENGINE_BINARY_DIR}/NepTypeEngine32.dll" "$<TARGET_FILE_DIR:NepTypeTsf>/NepTypeEngine32.dll")
     # The same real-TSF key routing test, in a 32-bit process. CI runs it against this
@@ -55,6 +70,7 @@ if(WIN32 AND NEPTYPE_KEYBOARD_ONLY)
         target_include_directories(${VOICE_TARGET} PRIVATE include)
         target_link_libraries(${VOICE_TARGET} PRIVATE ole32 oleaut32 uuid user32 advapi32 userenv)
     endforeach()
+    neptype_words_tests()
     return()
 endif()
 include(CTest)
@@ -86,6 +102,15 @@ if(BUILD_TESTING)
     target_include_directories(NepTypePadCandidateViewTests PRIVATE include)
     target_compile_features(NepTypePadCandidateViewTests PRIVATE cxx_std_17)
     add_test(NAME NepTypePadCandidateViewTests COMMAND NepTypePadCandidateViewTests)
+    add_executable(NepTypeWordUpdatesTests tests/word_updates_test.cpp)
+    target_include_directories(NepTypeWordUpdatesTests PRIVATE include)
+    target_compile_features(NepTypeWordUpdatesTests PRIVATE cxx_std_17)
+    target_link_libraries(NepTypeWordUpdatesTests PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    if(WIN32)
+        target_compile_definitions(NepTypeWordUpdatesTests PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+        target_link_libraries(NepTypeWordUpdatesTests PRIVATE advapi32)
+    endif()
+    add_test(NAME NepTypeWordUpdatesTests COMMAND NepTypeWordUpdatesTests)
     add_executable(NepTypeReportLinkTests tests/report_link_test.cpp)
     target_include_directories(NepTypeReportLinkTests PRIVATE include)
     target_compile_features(NepTypeReportLinkTests PRIVATE cxx_std_17)
@@ -147,7 +172,7 @@ if(BUILD_TESTING)
     add_test(NAME NepTypeVoiceTextsTests COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/voice/check.py" texts --platform windows "${VOICE_TEXTS}")
     set_tests_properties(NepTypeVoiceTextsTests PROPERTIES FIXTURES_REQUIRED voice_texts)
     # These assertion-based host fixtures must also execute in Release builds.
-    foreach(TEST_TARGET NepTypeAppearanceTests NepTypeSetupTransactionTests NepTypeKeyboardSessionTests NepTypeNepaliDigitsTests NepTypeLearnedStoreTests NepTypeLocalStateTests NepTypePadCandidateViewTests NepTypeReportLinkTests NepTypeInputModeTests NepTypeUsKeyboardLayoutTests NepTypeCandidateRowsTests NepTypeCandidateHelpTests NepTypeCompositionTests NepTypeCandidateTests NepTypeCandidateLookupsTests NepTypeTsfLifecycleTests NepTypeTsfEditTests NepTypeOwnedRangeTests)
+    foreach(TEST_TARGET NepTypeAppearanceTests NepTypeSetupTransactionTests NepTypeKeyboardSessionTests NepTypeNepaliDigitsTests NepTypeLearnedStoreTests NepTypeLocalStateTests NepTypePadCandidateViewTests NepTypeWordUpdatesTests NepTypeReportLinkTests NepTypeInputModeTests NepTypeUsKeyboardLayoutTests NepTypeCandidateRowsTests NepTypeCandidateHelpTests NepTypeCompositionTests NepTypeCandidateTests NepTypeCandidateLookupsTests NepTypeTsfLifecycleTests NepTypeTsfEditTests NepTypeOwnedRangeTests)
         if(MSVC)
             target_compile_options(${TEST_TARGET} PRIVATE /UNDEBUG)
         else()
@@ -171,9 +196,14 @@ if(WIN32)
     find_package(Threads REQUIRED)
     target_link_libraries(NepTypeWindows PRIVATE Threads::Threads)
     # Release installers only: the pad (never the TSF keyboard) checks
-    # neptype.com daily for EdDSA-signed updates through WinSparkle.
+    # neptype.com daily for EdDSA-signed updates through WinSparkle, and
+    # for signed word fixes through WinHTTP (include/word_updates.h).
     option(NEPTYPE_ENABLE_UPDATES "Build the pad with in-app updates (release installers)" OFF)
     set(NEPTYPE_WINSPARKLE_DLL "" CACHE FILEPATH "x64 WinSparkle.dll from installer/fetch-winsparkle.ps1")
+    # Only tests change these: package.ps1 refuses a build with other values. Waits are in seconds.
+    set(NEPTYPE_WORDS_SERVER "https://neptype.com" CACHE STRING "Where the pad looks for word fixes")
+    set(NEPTYPE_WORDS_FIRST_WAIT 120 CACHE STRING "Wait before the first word check when Windows starts the pad")
+    set(NEPTYPE_WORDS_WAIT 1800 CACHE STRING "Wait between looks whether a word check is due")
     if(NEPTYPE_ENABLE_UPDATES)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
             "${CMAKE_CURRENT_SOURCE_DIR}/installer/version.txt" "${CMAKE_CURRENT_SOURCE_DIR}/installer/update-public-key.txt")
@@ -194,7 +224,10 @@ if(WIN32)
             NEPTYPE_UPDATE_FEED_URL="https://neptype.com/updates/windows/appcast.xml"
             NEPTYPE_UPDATE_PUBLIC_KEY="${NEPTYPE_UPDATE_PUBLIC_KEY}"
             NEPTYPE_DISPLAY_VERSION="${NEPTYPE_VERSION}"
-            NEPTYPE_BUILD_VERSION="${NEPTYPE_BUILD_VERSION}")
+            NEPTYPE_BUILD_VERSION="${NEPTYPE_BUILD_VERSION}"
+            NEPTYPE_WORDS_SERVER="${NEPTYPE_WORDS_SERVER}"
+            NEPTYPE_WORDS_FIRST_WAIT=${NEPTYPE_WORDS_FIRST_WAIT}
+            NEPTYPE_WORDS_WAIT=${NEPTYPE_WORDS_WAIT})
         add_custom_command(TARGET NepTypeWindows POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${NEPTYPE_WINSPARKLE_DLL}" "$<TARGET_FILE_DIR:NepTypeWindows>/WinSparkle.dll")
         install(FILES "${NEPTYPE_WINSPARKLE_DLL}" DESTINATION . RENAME WinSparkle.dll)
@@ -242,7 +275,7 @@ if(WIN32)
     target_include_directories(NepTypeTsf PRIVATE tsf include)
     target_compile_features(NepTypeTsf PRIVATE cxx_std_17)
     target_compile_definitions(NepTypeTsf PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
-    target_link_libraries(NepTypeTsf PRIVATE NepTypeComposition ole32 oleaut32 uuid user32 gdi32 gdiplus advapi32)
+    target_link_libraries(NepTypeTsf PRIVATE NepTypeComposition ole32 oleaut32 uuid user32 gdi32 gdiplus advapi32 shell32)
     add_dependencies(NepTypeTsf NepTypeWindows)
     option(NEPTYPE_TSF_DIAGNOSTICS "Emit activation diagnostics for native debugging" OFF)
     if(NEPTYPE_TSF_DIAGNOSTICS)
@@ -369,6 +402,7 @@ if(WIN32)
         add_dependencies(NepTypeNativeTsfTests NepTypeTsf)
         add_test(NAME NepTypeNativeTsfTests COMMAND NepTypeNativeTsfTests "$<TARGET_FILE:NepTypeTsf>")
         set_tests_properties(NepTypeNativeTsfTests PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        neptype_words_tests()
     endif()
     install(TARGETS NepTypeTsf NepTypeWindows NepTypeKeyboardSetup RUNTIME DESTINATION . LIBRARY DESTINATION .)
     install(FILES "${NEPTYPE_ENGINE_BINARY_DIR}/NepTypeEngine.dll" "${NEPTYPE_ENGINE_BINARY_DIR}/neptype.pack" install-keyboard.ps1 README.md DESTINATION .)

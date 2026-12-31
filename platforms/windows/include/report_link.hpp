@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,7 +14,9 @@ struct Word {
     std::vector<std::string> choices;
 };
 
-inline std::string link(const Word& word, int32_t mode, const std::string& version) {
+// words: the revision of the word fixes the pad uses. Sent only with a word: without one, the word
+// may have gone wrong in another app, which can use other words.
+inline std::string link(const Word& word, int32_t mode, const std::string& version, std::optional<int64_t> words = std::nullopt) {
     std::string out = "https://neptype.com/report/#platform=windows";
     const auto add = [&](const char* name, const std::string& value) {
         if (value.empty()) return;
@@ -26,6 +29,7 @@ inline std::string link(const Word& word, int32_t mode, const std::string& versi
         }
     };
     add("mode", mode == 2 ? "all" : "mixed"); add("version", version);
+    if (words && !word.typed.empty()) add("words", std::to_string(*words));
     add("typed", word.typed); add("gave", word.gave);
     int added = 0;
     for (const auto& choice : word.choices)

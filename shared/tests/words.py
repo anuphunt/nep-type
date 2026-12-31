@@ -85,6 +85,18 @@ def main():
                 windows / "tests/nepali_digits_test.cpp", *DL, "-o", work / "digits")
             return run(work / "digits", library, saved)
 
+        def checks():
+            # Large numbers, so that they are newer than the built-in words of any version.
+            files = []
+            for revision in (900001, 900002):
+                content["revision"] = revision
+                files.append(work / f"words-{revision}.txt")
+                text = json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                files[-1].write_bytes(run(built / "examples/sign_test_words", input=text.encode("utf8")))
+            windows = ROOT / "platforms/windows"
+            run(*CXX, "-I", windows / "include", windows / "tests/word_updates_test.cpp", *DL, "-o", work / "checks")
+            return run(work / "checks", library, *files, work / "from-checks")
+
         def swift():
             source = work / "swift/main.swift"
             source.parent.mkdir()
@@ -114,6 +126,7 @@ def main():
                 ("Python uses a saved word update", pool.submit(python, library, work / "from-python"), (calls, uses)),
                 ("C++ uses a saved word update", pool.submit(cpp), (uses,)),
                 ("C++ uses it after the Nepali digits default", pool.submit(digits), (uses,)),
+                ("The Windows pad's check saves it and the pad uses it", pool.submit(checks), ("word updates: all checks passed, with the engine",)),
             ]
             if sys.platform == "darwin":
                 jobs.append(("Swift uses a saved word update", pool.submit(swift), (calls, uses)))

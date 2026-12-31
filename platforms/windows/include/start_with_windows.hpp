@@ -2,9 +2,9 @@
 // "Start with Windows" for the NepType pad (NepType.exe).
 //
 // When it is on, Windows starts the pad at sign-in with --background: no
-// window, only a notification-area icon. That keeps the daily update check
-// (pad_updater.hpp) running for people who only use the system keyboard and
-// never open the pad. It is a per-account Run entry, so it needs no
+// window, only a notification-area icon. That keeps the daily checks for updates
+// (pad_updater.hpp) and word fixes (word_updates.h) running for people who only
+// use the system keyboard and never open the pad. It is a per-account Run entry, so it needs no
 // administrator rights, and Task Manager's Startup apps page can turn it off.
 //
 // The helpers above the _WIN32 block are plain C++ so tests/run.sh can check

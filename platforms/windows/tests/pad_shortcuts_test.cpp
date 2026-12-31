@@ -50,13 +50,74 @@ void key(HWND editor, UINT value, bool ctrl=false, bool shift=false, bool alt=fa
     assert(SetKeyboardState(previous));
 }
 }
-int main() {
+// Words as they stand in the pad, without the clean start of prepare().
+void write(const wchar_t* value) {
+    SetWindowTextW(source,value);
+    const auto length=GetWindowTextLengthW(source); SendMessageW(source,EM_SETSEL,length,length);
+    updateDocument();
+    waitFor([] { return candidateView.ready && candidateView.generation==generation; });
+}
+void hidePad() { SendMessageW(testWindow,WM_CLOSE,0,0); pump(); assert(!IsWindowVisible(testWindow)); }
+void openPad() { showPad(testWindow); waitFor([] { return candidateView.ready && candidateView.generation==generation && worker->digits_default(neptype::kAllNepali); }); }
+void wordsSaved(int64_t revision) { SendMessageW(testWindow,wordsMessage,0,static_cast<LPARAM>(revision)); }
+// Newer words were saved: only a hidden pad without text lets its engine go, and nothing a person can see changes.
+void newWordsInThePad() {
+    backgroundStart=true; savedWords=0; prepare(L"");
+    waitFor([] { return worker->words_revision() && worker->digits_default(neptype::kAllNepali); });
+    const auto used=*worker->words_revision();
+    wordsSaved(used+1); assert(worker); // shown and empty
+    prepare(L"pan"); key(source,'I'); // typed, so that it can be undone
+    waitFor([] { return candidateView.ready && candidateView.generation==generation && editorText(source)==L"pani"; });
+    key(source,'2',true); waitFor([] { return candidateView.ready && editorText(result)==L"पानी"; });
+    hidePad(); wordsSaved(used+1); assert(worker); // hidden with text and a chosen spelling
+    openPad(); updateDocument();
+    waitFor([] { return candidateView.ready && candidateView.generation==generation; });
+    assert(editorText(source)==L"pani" && editorText(result)==L"पानी");
+    key(source,'2',true); waitFor([] { return candidateView.ready; }); // picked twice, so learned
+    key(source,'Z',true); assert(editorText(source)==L"pan"); // undo goes on from before it was hidden
+    savedWords=0; write(L""); hidePad();
+    wordsSaved(used); assert(worker); // these are in use already
+    const auto digitsSaved=neptype::load_nepali_digits(neptype::kAllNepali);
+    const bool digits=nepaliDigits(neptype::kAllNepali);
+    const int mode=outputMode; allNepaliDigitsDefault=-1;
+    wordsSaved(used+1); assert(!worker);
+    assert(nepaliDigits(neptype::kAllNepali)==digits && (digitsSaved || digits)); // the menu's item, with no engine
+    openPad(); assert(worker && outputMode==mode);
+    write(L"pani"); assert(editorText(result)==L"पानी"); // still learned
+    // The report names the words in use, not the saved ones.
+    assert(reportLink().find("&words="+std::to_string(used)+"&typed=pani")!=std::string::npos);
+    write(L""); hidePad(); assert(!worker); // hiding looks too
+    openPad(); backgroundStart=false; savedWords=0;
+}
+// With files of revision 900001 and 900002 that this engine accepts, see words.py.
+void savedWordsInThePad(const std::filesystem::path& first, const std::filesystem::path& second, const std::filesystem::path& folder) {
+    const auto save=[&](const std::filesystem::path& file) { std::filesystem::create_directories(folder); std::filesystem::copy_file(file,folder/L"words.txt",std::filesystem::copy_options::overwrite_existing); };
+    // The menu asks for the digits before the pad was ever opened.
+    save(first); assert(!worker && !neptype::load_nepali_digits(neptype::kAllNepali));
+    nepaliDigits(neptype::kAllNepali); openPad();
+    waitFor([] { return allNepaliDigitsDefault.load()==1; });
+    write(L"qwxqz"); assert(editorText(result)==L"नेप्टाइप" && worker->words_revision()==900001);
+    save(second); wordsSaved(900002); write(L"qwxqz"); assert(editorText(result)==L"नेप्टाइप"); // in use: nothing changes
+    // Something else holds the engine while the pad starts it again: the older words once more, and the
+    // newer ones after the next time it is hidden.
+    write(L"");
+    const auto held=LoadLibraryW(std::filesystem::u8path(engineLibrary()).c_str()); assert(held);
+    hidePad(); assert(!worker);
+    openPad(); assert(worker->words_revision()==900001);
+    FreeLibrary(held);
+    hidePad(); assert(!worker);
+    openPad(); assert(worker->words_revision()==900002);
+    write(L"qwxqz"); assert(editorText(result)==L"दुई");
+    std::cout << "The pad uses saved words, and newer ones once it was hidden with no text\n";
+}
+int main(int argc, char** argv) {
     const auto stateRoot=std::filesystem::temp_directory_path()/(L"NepType-shortcuts-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64()));
     assert(std::filesystem::create_directory(stateRoot));
     struct Cleanup { std::filesystem::path root; ~Cleanup() { std::error_code ec; std::filesystem::remove_all(root,ec); } } cleanup{stateRoot};
     assert(SetEnvironmentVariableW(L"LOCALAPPDATA",stateRoot.c_str()));
     std::filesystem::create_directory(stateRoot/L"NepType");
     { std::ofstream guide(stateRoot/L"NepType"/L"guide"); guide << "1"; }
+    if(argc==3) { backgroundStart=true; testWordsFolder=utf8((stateRoot/L"words").wstring()); }
     const auto richEdit=LoadLibraryW(L"Msftedit.dll"); assert(richEdit);
     INITCOMMONCONTROLSEX common{sizeof(common),ICC_WIN95_CLASSES}; InitCommonControlsEx(&common);
     backgroundBrush=CreateSolidBrush(background); surfaceBrush=CreateSolidBrush(surface);
@@ -66,7 +127,12 @@ int main() {
     assert(RegisterClassW(&type));
     testWindow=CreateWindowExW(0,type.lpszClassName,L"NepType shortcut test",WS_OVERLAPPEDWINDOW,
         0,0,720,540,nullptr,nullptr,type.hInstance,nullptr);
-    assert(testWindow); ShowWindow(testWindow,SW_SHOWNOACTIVATE); SetActiveWindow(testWindow);
+    assert(testWindow);
+    if(backgroundStart) {
+        savedWordsInThePad(argv[1],argv[2],std::filesystem::u8path(testWordsFolder));
+        DestroyWindow(testWindow); pump(); return 0;
+    }
+    ShowWindow(testWindow,SW_SHOWNOACTIVATE); SetActiveWindow(testWindow);
 
     prepare(L"pani");
     assert(editorText(result)==L"पनि");
@@ -306,6 +372,7 @@ int main() {
         assert(appearanceState.preference == Preference::dark && editorText(source) == sourceBefore);
     }
 
+    newWordsInThePad();
     DestroyWindow(testWindow); pump();
     DeleteObject(backgroundBrush); DeleteObject(surfaceBrush); FreeLibrary(richEdit);
     std::cout << "Native Rich Edit shortcut, staleness, composition and editing checks passed\n";

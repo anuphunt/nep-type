@@ -27,6 +27,8 @@
 #include "include/nepali_digits.h"
 #include "include/pad_candidate_view.hpp"
 #include "include/pad_updater.hpp"
+#include "include/word_updates.h"
+#include "include/words_folder.h"
 #include "include/report_link.hpp"
 #include "include/start_with_windows.hpp"
 #include "include/voice_settings.h"
@@ -67,6 +69,10 @@ constexpr UINT trayMessage = WM_APP + 19;
 constexpr UINT showMessage = WM_APP + 20;
 // The setup guide this pad opened by itself, on the account's first run.
 constexpr UINT firstRunMessage = WM_APP + 22; // WM_APP + 21 is the updater's and setup's quit message
+// A check saved word updates; the LPARAM is their revision.
+constexpr UINT wordsMessage = WM_APP + 23;
+constexpr UINT_PTR wordsTimer = 5;
+constexpr const wchar_t* wordsNote = L"Word fixes are checked at neptype.com about once a day";
 constexpr int startWithWindowsID = 311, openPadID = 310, quitID = 312, nepaliDigitsID = 313, rememberAppsID = 314, purnabiramSpaceID = 319, trayRetryTimer = 3;
 constexpr int reportID = 305, wrongWordID = 111;
 constexpr int voiceSwitchID = 315, practiceID = 316, voiceWordsID = 317, voiceNumbersID = 318;
@@ -76,6 +82,7 @@ UINT taskbarCreated = 0;
 NOTIFYICONDATAW trayIcon{};
 struct PadMessage { uint64_t generation; neptype::Document document; bool success; };
 std::unique_ptr<neptype::PadDocumentWorker> worker;
+int64_t savedWords = 0; // the last revision saved while this pad runs
 // The engine's All Nepali digits default when the pad's worker has not loaded yet:
 // -1 until a background thread has asked the engine.
 std::atomic<int> allNepaliDigitsDefault{-1};
@@ -214,20 +221,51 @@ neptype::PadDocumentWorker::Learning learnedFiles() {
             [files]{return files->earlier_spellings();},
             [files]{files->forget_earlier_spellings();}};
 }
+#ifdef NEPTYPE_PAD_SHORTCUT_TEST
+std::string testWordsFolder; // stands for the account's own
+#endif
+std::string wordsFolder() {
+#ifdef NEPTYPE_PAD_SHORTCUT_TEST
+    return testWordsFolder;
+#else
+    return neptype::words_folder();
+#endif
+}
+std::string engineLibrary() {
+    wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
+    return setting(L"NEPTYPE_ENGINE_LIBRARY",std::filesystem::path(executable).parent_path()/L"NepTypeEngine.dll");
+}
 void startEngine(HWND window) {
     if(worker) return;
     wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
     auto directory=std::filesystem::path(executable).parent_path();
-    const auto library=setting(L"NEPTYPE_ENGINE_LIBRARY",directory/L"NepTypeEngine.dll");
     worker=std::make_unique<neptype::PadDocumentWorker>(
-        library,
+        engineLibrary(),
         setting(L"NEPTYPE_DICTIONARY_DIR",directory/L"dictionaries"),
         [window,alive=windowAlive](uint64_t id, neptype::Document doc, bool success) {
             if(!alive->load()) return;
             auto message=new PadMessage{id,std::move(doc),success};
             if(!PostMessageW(window,engineMessage,0,reinterpret_cast<LPARAM>(message))) delete message;
         },
-        learnedFiles());
+        learnedFiles(),wordsFolder());
+}
+// Looks for word updates now if a check is due, and again after the wait. Release builds only.
+void checkWords(HWND window) {
+    if constexpr(neptype::word_updates::kEnabled) {
+        SetTimer(window,wordsTimer,neptype::word_updates::kWait,nullptr);
+        try { neptype::word_updates::look(window,wordsMessage,engineLibrary(),wordsFolder()); } catch(...) {}
+    }
+}
+// Words stay the same while the engine is loaded. A hidden pad with no text lets it go when newer
+// ones were saved, and the next showing starts it again. With text it stays, as the spellings chosen
+// there are kept in it.
+void dropEngineForNewWords(HWND window) {
+    if(!worker || IsWindowVisible(window) || GetWindowTextLengthW(source)>0 || (practice && practice->window())) return;
+    const auto used=worker->words_revision();
+    const auto digits=worker->digits_default(neptype::kAllNepali);
+    if(!used || !digits || *used>=savedWords) return;
+    allNepaliDigitsDefault=*digits?1:0; // the notification-area menu goes on showing it
+    worker.reset();
 }
 void addTrayIcon(HWND window) {
     trayIcon={}; trayIcon.cbSize=sizeof(trayIcon); trayIcon.hWnd=window; trayIcon.uID=1;
@@ -277,10 +315,11 @@ std::string reportLink() {
             word={shownToken,utf8(shown.gave),utf8(shown.sentence),allCandidates};
         }
     } catch(...) { word={}; }
+    const auto words=worker?worker->words_revision():std::nullopt;
 #ifdef NEPTYPE_DISPLAY_VERSION
-    return neptype::report::link(word,outputMode,NEPTYPE_DISPLAY_VERSION);
+    return neptype::report::link(word,outputMode,NEPTYPE_DISPLAY_VERSION,words);
 #else
-    return neptype::report::link(word,outputMode,"dev");
+    return neptype::report::link(word,outputMode,"dev",words);
 #endif
 }
 void openReport(HWND window) {
@@ -296,10 +335,8 @@ bool nepaliDigits(int mode) {
         if(value!=neptype::kAllNepali) return false;
         if(const int known=allNepaliDigitsDefault.load(); known>=0) return known==1;
         if(!askingDigitsDefault.exchange(true)) {
-            wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
-            const auto library=setting(L"NEPTYPE_ENGINE_LIBRARY",std::filesystem::path(executable).parent_path()/L"NepTypeEngine.dll");
-            std::thread([library] {
-                try { neptype::NepaliDigitsDefaults defaults(library); allNepaliDigitsDefault=defaults(neptype::kAllNepali)?1:0; }
+            std::thread([library=engineLibrary(),words=wordsFolder()] {
+                try { neptype::NepaliDigitsDefaults defaults(library,words); allNepaliDigitsDefault=defaults(neptype::kAllNepali)?1:0; }
                 catch(...) { askingDigitsDefault=false; }
             }).detach();
         }
@@ -1032,6 +1069,10 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
                 AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
                 AppendMenuW(menu,MF_STRING|(neptype::updater::automaticChecks()?MF_CHECKED:MF_UNCHECKED),309,L"Check for updates automatically");
             }
+            if(neptype::word_updates::kEnabled) {
+                if(!neptype::updater::available()) AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+                AppendMenuW(menu,MF_STRING|MF_GRAYED,0,wordsNote);
+            }
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
             appendVoiceItems(menu);
             appendAppearanceMenu(menu);
@@ -1070,10 +1111,11 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         if(IsWindow(window)) openPractice(window,true);
         return 0;
     case neptype::updater::quitMessage: DestroyWindow(window); return 0;
+    case wordsMessage: savedWords=std::max<int64_t>(savedWords,lParam); dropEngineForNewWords(window); return 0;
     case WM_CLOSE:
         cancelAppearanceFade(window);
-        // Started at sign-in: keep running in the notification area for update checks.
-        if(backgroundStart) { saveDraft(); ShowWindow(window,SW_HIDE); if(practice) practice->close(); return 0; }
+        // Started at sign-in: keep running in the notification area for update and word checks.
+        if(backgroundStart) { saveDraft(); ShowWindow(window,SW_HIDE); if(practice) practice->close(); dropEngineForNewWords(window); return 0; }
         DestroyWindow(window); return 0;
     case WM_MOVE: case WM_SIZE:
         cancelAppearanceFade(window);
@@ -1082,6 +1124,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     case WM_TIMER:
         if(wParam==appearanceFadeTimer){stepAppearanceFade(window);return 0;}
         if(wParam==trayRetryTimer){KillTimer(window,trayRetryTimer);if(!trayShown)addTrayIcon(window);return 0;}
+        if(wParam==wordsTimer){checkWords(window);return 0;}
         if(wParam==2){KillTimer(window,2);if(local){local->source=utf8(editorText(source));local->mode=outputMode;if(!local->save())SetWindowTextW(statusLabel,L"Draft could not be saved - Copy text you need");}return 0;}
         copied=false; KillTimer(window,1); InvalidateRect(copyButton,nullptr,TRUE); return 0;
     case WM_DESTROY: {
@@ -1137,8 +1180,13 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR arguments,int show) {
     else { ShowWindow(window,show); UpdateWindow(window); }
     // Release builds only: signed updates for the pad and the system keyboard.
     neptype::updater::start(window);
-    // Release builds only: start with Windows so those update checks keep running.
-    if(neptype::updater::available()) neptype::startup::enableOnce();
+    // Release builds only: word updates, with or without WinSparkle. At sign-in the network may need a while.
+    if constexpr(neptype::word_updates::kEnabled) {
+        if(backgroundStart) SetTimer(window,wordsTimer,neptype::word_updates::kFirstWait,nullptr);
+        else checkWords(window);
+    }
+    // Release builds only: start with Windows so those checks keep running, also when only word checks can.
+    if(neptype::updater::available() || neptype::word_updates::kEnabled) neptype::startup::enableOnce();
     MSG message{}; int code=0;
     while((code=GetMessageW(&message,nullptr,0,0))>0) dispatchPadMessage(window,message);
     neptype::updater::stop();

@@ -19,7 +19,12 @@ $root = (Resolve-Path "$PSScriptRoot/../../..").Path
 $builtVersion = (Get-Content "$PSScriptRoot/version.txt" -Raw).Trim()
 if (!$Version) { $Version = $builtVersion }
 if (!$TestFixture -and $Version -ne $builtVersion) { throw "Release version $Version must match installer/version.txt ($builtVersion)." }
-$updates = (Get-Content "$root/build/windows/CMakeCache.txt" -ErrorAction SilentlyContinue) -contains 'NEPTYPE_ENABLE_UPDATES:BOOL=ON'
+$cache = @(Get-Content "$root/build/windows/CMakeCache.txt" -ErrorAction SilentlyContinue)
+$updates = $cache -contains 'NEPTYPE_ENABLE_UPDATES:BOOL=ON'
+# Tests build pads with another server and shorter waits. People never get one.
+foreach ($setting in 'NEPTYPE_WORDS_SERVER:STRING=https://neptype.com', 'NEPTYPE_WORDS_FIRST_WAIT:STRING=120', 'NEPTYPE_WORDS_WAIT:STRING=1800') {
+    if ($updates -and $cache -cnotcontains $setting) { throw "This pad was built with other word update settings than $setting." }
+}
 if (!$TestFixture -and !$updates) { throw 'Release installers need in-app updates: configure CMake with -DNEPTYPE_ENABLE_UPDATES=ON.' }
 if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)-preview\.(\d+)$') { throw 'Use an immutable x.y.z-preview.n version.' }
 $numericVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$($Matches[4])"

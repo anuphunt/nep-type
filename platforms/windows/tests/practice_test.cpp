@@ -210,6 +210,13 @@ int app(const fs::path& folder, const fs::path& shots) {
         SendMessageW(practice->window(),WM_ACTIVATE,WA_INACTIVE,0); CHECK(practice->screen()==Practice::start); CHECK(until([]{return !indicator();},3000)); rest(1200); CHECK(practice->screen()==Practice::start);
         click(PracticeWindow::microphone); CHECK(comes(Practice::listening)); click(PracticeWindow::leave); CHECK(!practising()); CHECK(until([]{return !indicator();},3000));
     }
+    step("newer words: a hidden pad keeps its engine while the practice screen is open");
+    {
+        Pad pad(true,true,""); showPad(padWindow); CHECK(until([]{return worker && worker->words_revision() && worker->digits_default(neptype::kAllNepali);},10000));
+        openPractice(padWindow,false); CHECK(practising()); ShowWindow(padWindow,SW_HIDE); const auto newer=static_cast<LPARAM>(*worker->words_revision()+1);
+        SendMessageW(padWindow,wordsMessage,0,newer); CHECK(worker);
+        practice->close(); SendMessageW(padWindow,wordsMessage,0,newer); CHECK(!worker); savedWords=0;
+    }
     step("nothing said");
     { Helper helper(""); Pad pad(true); openPractice(padWindow,false); click(PracticeWindow::microphone); CHECK(comes(Practice::nothing_heard,14000)); CHECK(reads(PracticeWindow::instruction)==voice::text::quiet_tip_computer && reads(PracticeWindow::caption)==voice::text::quiet_again); }
     step("the helper ends while it listens, and another try starts it again");

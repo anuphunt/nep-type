@@ -1,0 +1,203 @@
+// Word updates through real Microsoft text services: which words the built keyboard types in an app.
+// Registers the keyboard, so only on GitHub's own machines. words.py makes the files.
+//   <NepTypeTsf.dll> type                          types two words in a new app and prints them
+//   <NepTypeTsf.dll> switch <file> <file> <file>   an app that stays open while newer files are saved
+#include "native_store.h"
+#include "../include/words_folder.h"
+#include <condition_variable>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
+#ifndef TF_IPPMF_FORPROCESS
+#define TF_IPPMF_FORPROCESS 0x10000000
+#define TF_IPPMF_ENABLEPROFILE 0x00000001
+#endif
+
+namespace fs = std::filesystem;
+namespace {
+constexpr GUID kTestProfile{0xb6a68f96,0x5819,0x4b7f,{0x85,0x69,0xa1,0x15,0x90,0xd1,0x20,0x05}};
+std::string plain(const std::wstring& text) { return neptype::tsf::utf8(std::u16string(text.begin(), text.end())); }
+
+struct Registered { // the keyboard, with a profile of the tests' own in the current input language
+    using Entry = HRESULT (__stdcall*)();
+    Library library; ComPtr<ITfInputProcessorProfiles> profiles; LANGID language_id = 0; bool own = false;
+    explicit Registered(const fs::path& path) : library(path.c_str()) {
+        HKEY key = nullptr; // never over a real installation
+        CHECK(RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Classes\\CLSID\\{B6A68F96-5819-4B7F-8569-A11590D12001}", 0, KEY_READ, &key) == ERROR_FILE_NOT_FOUND);
+        require_hr("Register", entry("DllRegisterServer")()); own = true;
+        require_hr("Profiles", CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfiles, reinterpret_cast<void**>(profiles.put())));
+        require_hr("Language", profiles->GetCurrentLanguage(&language_id));
+        constexpr wchar_t name[] = L"NepType CI words test"; const auto file = path.wstring();
+        require_hr("Test profile", profiles->AddLanguageProfile(service_id, language_id, kTestProfile, name, static_cast<ULONG>(std::size(name) - 1), file.c_str(), static_cast<ULONG>(file.size()), 0));
+        require_hr("Enable", profiles->EnableLanguageProfile(service_id, language_id, kTestProfile, TRUE));
+    }
+    Entry entry(const char* name) { const auto found = reinterpret_cast<Entry>(GetProcAddress(library.value, name)); CHECK(found); return found; }
+    ~Registered() {
+        if (profiles) profiles->RemoveLanguageProfile(service_id, language_id, kTestProfile);
+        profiles.reset();
+        if (own) entry("DllUnregisterServer")();
+    }
+};
+// One text field on the calling thread, as a part of an app.
+struct Part {
+    ComRuntime runtime; Store store; LANGID language_id;
+    ComPtr<ITfThreadMgr> thread; TfClientId client = TF_CLIENTID_NULL;
+    ComPtr<ITfDocumentMgr> document; ComPtr<ITfContext> context;
+    ComPtr<ITfInputProcessorProfileMgr> profiles; ComPtr<ITfKeystrokeMgr> keys;
+    explicit Part(LANGID language) : language_id(language) {
+        store.window = CreateWindowExW(0, L"STATIC", L"NepType words test", WS_OVERLAPPEDWINDOW, 0, 0, 800, 600, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        CHECK(store.window);
+        require_hr("Thread manager", CoCreateInstance(CLSID_TF_ThreadMgr, nullptr, CLSCTX_INPROC_SERVER, IID_ITfThreadMgr, reinterpret_cast<void**>(thread.put())));
+        require_hr("Activate", thread->Activate(&client));
+        require_hr("Keys", thread->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(keys.put())));
+        require_hr("Document", thread->CreateDocumentMgr(document.put()));
+        TfEditCookie cookie = 0;
+        require_hr("Context", document->CreateContext(client, 0, static_cast<ITextStoreACP*>(&store), context.put(), &cookie));
+        require_hr("Push", document->Push(context.get()));
+        require_hr("Profile manager", CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfileMgr, reinterpret_cast<void**>(profiles.put())));
+        front();
+    }
+    void front() { bring_to_front(store.window); require_hr("Focus", thread->SetFocus(document.get())); pump(); }
+    bool active() { CLSID now{}; keys->GetForeground(&now); return now == service_id; }
+    // With flags 0 only this thread changes; with TF_IPPMF_FORPROCESS every one of the app.
+    void on(DWORD flags) {
+        require_hr("Switch to NepType", profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, flags));
+        require_hr("Focus", thread->SetFocus(document.get()));
+        for (const auto end = GetTickCount64() + 5000; !active() && GetTickCount64() < end; Sleep(10)) pump();
+        CHECK(active());
+    }
+    void off(DWORD flags) {
+        require_hr("Switch away", profiles->DeactivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, flags));
+        for (const auto end = GetTickCount64() + 5000; active() && GetTickCount64() < end; Sleep(10)) pump();
+        CHECK(!active());
+    }
+    void key(UINT vk) {
+        BYTE saved[256]{}, state[256]{}; GetKeyboardState(saved); SetKeyboardState(state);
+        const LPARAM flags = static_cast<LPARAM>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)) << 16;
+        BOOL tested = FALSE, eaten = FALSE;
+        CHECK(SUCCEEDED(keys->TestKeyDown(vk, flags, &tested))); if (tested) CHECK(SUCCEEDED(keys->KeyDown(vk, flags, &eaten)));
+        CHECK(SUCCEEDED(keys->TestKeyUp(vk, flags, &tested))); if (tested) CHECK(SUCCEEDED(keys->KeyUp(vk, flags, &eaten)));
+        SetKeyboardState(saved); pump();
+    }
+    // What the word becomes in the field.
+    std::string type(const char* word) {
+        const auto before = store.text.size();
+        for (; *word; ++word) key(static_cast<UINT>(*word - 'a' + 'A'));
+        key(VK_SPACE);
+        auto written = store.text.substr(before);
+        while (!written.empty() && written.back() == L' ') written.pop_back();
+        return plain(written);
+    }
+    ~Part() {
+        keys.reset(); profiles.reset();
+        document->Pop(TF_POPF_ALL); context.reset(); document.reset(); thread->Deactivate(); thread.reset();
+        pump(); DestroyWindow(store.window); store.sink.reset();
+    }
+};
+constexpr DWORD kApp = TF_IPPMF_FORPROCESS | TF_IPPMF_ENABLEPROFILE;
+bool engine_loaded() { // it may take a moment to go
+    for (const auto end = GetTickCount64() + 2000; GetTickCount64() < end; Sleep(10)) {
+        pump(); if (!GetModuleHandleW(sizeof(void*) == 4 ? L"NepTypeEngine32.dll" : L"NepTypeEngine.dll")) return false;
+    }
+    return true;
+}
+
+void type_in_new_app(LANGID language) {
+    Part part(language);
+    LARGE_INTEGER rate{}, start{}, end{}; QueryPerformanceFrequency(&rate); QueryPerformanceCounter(&start);
+    require_hr("Switch to NepType", part.profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language, service_id, kTestProfile, nullptr, kApp));
+    while (!part.active()) { CHECK((QueryPerformanceCounter(&end), (end.QuadPart - start.QuadPart) / rate.QuadPart < 10)); pump(); }
+    QueryPerformanceCounter(&end);
+    const auto known = part.type("ghar"), tested = part.type("qwxqz");
+    std::cout << known << "\n" << tested << "\n" << (end.QuadPart - start.QuadPart) * 1000.0 / rate.QuadPart << std::endl;
+    part.off(TF_IPPMF_FORPROCESS);
+}
+
+// Another part of the app: does one thing at a time on its own thread, and handles messages meanwhile.
+class Other {
+    std::mutex mutex_; std::condition_variable changed_; std::function<void(Part&)> next_; std::string error_; bool busy_ = true, end_ = false;
+    std::thread thread_;
+public:
+    explicit Other(LANGID language) : thread_([this, language] {
+        try {
+            Part part(language);
+            for (;;) {
+                std::function<void(Part&)> now;
+                {
+                    std::unique_lock<std::mutex> lock(mutex_);
+                    busy_ = false; changed_.notify_all();
+                    while (!next_ && !end_) { lock.unlock(); pump(); Sleep(5); lock.lock(); }
+                    if (end_) return;
+                    now = std::move(next_); next_ = nullptr;
+                }
+                now(part);
+            }
+        } catch (const std::exception& error) {
+            std::lock_guard<std::mutex> lock(mutex_); error_ = error.what(); busy_ = false; changed_.notify_all();
+        }
+    }) {}
+    void run(std::function<void(Part&)> what) {
+        const auto wait = [this](std::unique_lock<std::mutex>& lock) {
+            while (busy_) { lock.unlock(); pump(); Sleep(5); lock.lock(); }
+            if (!error_.empty()) throw std::runtime_error("The other thread: " + error_);
+        };
+        std::unique_lock<std::mutex> lock(mutex_); wait(lock);
+        next_ = std::move(what); busy_ = true; wait(lock);
+    }
+    ~Other() { { std::lock_guard<std::mutex> lock(mutex_); end_ = true; } thread_.join(); }
+};
+
+void stay_open(LANGID language, const std::vector<fs::path>& files) {
+    const auto folder = fs::u8path(neptype::words_folder()); CHECK(!folder.empty());
+    const auto save = [&](std::size_t i) { fs::copy_file(files[i], folder / L"words.txt", fs::copy_options::overwrite_existing); };
+    const auto is = [](Part& part, const char* word) {
+        const auto got = part.type("qwxqz");
+        if (got != word) throw std::runtime_error("It typed " + got + ", not " + word);
+    };
+    const char *first = "नेप्टाइप", *second = "दुई", *third = "तीन";
+    fs::create_directories(folder); save(0);
+    Part part(language); part.on(kApp); is(part, first);
+    save(1); is(part, first);
+    std::cout << "PASS: an app that stays open keeps its words" << std::endl;
+    part.off(TF_IPPMF_FORPROCESS); CHECK(!engine_loaded());
+    part.on(kApp); is(part, second);
+    std::cout << "PASS: switched away and back, it uses the newer ones" << std::endl;
+    {
+        Other other(language);
+        other.run([&](Part& its) { if (!its.active()) its.on(0); is(its, second); });
+        save(2);
+        part.front(); part.off(0);
+        other.run([](Part& its) { CHECK(its.active()); });
+        CHECK(engine_loaded());
+        part.on(0); is(part, second);
+        other.run([&](Part& its) { its.front(); is(its, second); its.off(0); });
+        std::cout << "PASS: while another part of the app uses NepType, both keep the older words" << std::endl;
+    }
+    part.front(); if (part.active()) part.off(TF_IPPMF_FORPROCESS);
+    CHECK(!engine_loaded());
+    part.on(kApp); is(part, third); part.off(TF_IPPMF_FORPROCESS);
+    std::cout << "PASS: once every part has let go, the newest are used" << std::endl;
+}
+}
+int wmain(int argc, wchar_t** argv) {
+    try {
+        const auto actions = std::getenv("GITHUB_ACTIONS"), environment = std::getenv("RUNNER_ENVIRONMENT");
+        if (!actions || std::strcmp(actions, "true") != 0 || !environment || std::strcmp(environment, "github-hosted") != 0) {
+            std::cout << "SKIPPED: registers a keyboard; only on GitHub's own machines" << std::endl; return 77;
+        }
+        const std::wstring command = argc > 2 ? argv[2] : L"";
+        CHECK((command == L"type" && argc == 3) || (command == L"switch" && argc == 6));
+        ComRuntime runtime;
+        {
+            Registered keyboard(fs::absolute(argv[1]));
+            if (command == L"type") type_in_new_app(keyboard.language_id);
+            else stay_open(keyboard.language_id, {argv[3], argv[4], argv[5]});
+        }
+        return 0;
+    } catch (const std::exception& error) { std::cerr << "FAIL: " << error.what() << std::endl; return 1; }
+}

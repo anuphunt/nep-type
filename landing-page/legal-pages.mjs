@@ -101,6 +101,44 @@ const iosVoice = {
   }
 };
 
+// Word fixes on Windows, from the first public release whose pad looks for them. The policy must be
+// online before that release is.
+export const windowsWordUpdatesPublished = false;
+
+const windowsWordUpdates = {
+  en: {
+    after: "Checking for a new version",
+    heading: "Checking for word fixes",
+    text: "On Windows, NepType checks neptype.com about once a day for corrected words and downloads them when there are new ones. This happens while NepType is open or waiting in the notification area. Turning off “Check for updates automatically” does not stop it. The request contains no typed text, no app version and nothing that identifies you or your PC. As with any web request, the server receives your IP address. The keyboard never makes this request. It only reads the words NepType saved on your PC.",
+    reworded: [
+      [/Netlify serves this website(?: and|,) its fonts[^.]*\./, "Netlify serves this website, its fonts and word fixes for the NepType apps."],
+      ["app version when known, and", "app version and word list number when known, and"]
+    ]
+  },
+  ne: {
+    after: "नयाँ संस्करण आएको छ कि भनेर हेर्ने",
+    heading: "शब्द सुधार आएको छ कि भनेर हेर्ने",
+    text: "Windows मा NepType ले दिनको करिब एक पटक neptype.com मा सच्याइएका शब्द आएका छन् कि छैनन् भनेर हेर्छ र नयाँ भए डाउनलोड गर्छ। NepType खुला हुँदा वा टास्कबारको नोटिफिकेसन एरियामा चलिरहेको बेला यो हुन्छ। “Check for updates automatically” बन्द गरे पनि यो रोकिँदैन। यो अनुरोधमा लेखेको पाठ, एपको संस्करण वा तपाईं र तपाईंको कम्प्युटर चिनाउने कुनै कुरा हुँदैन। अन्य वेब अनुरोधमा जस्तै सर्भरले तपाईंको IP ठेगाना पाउँछ। किबोर्डले यो अनुरोध कहिल्यै गर्दैन। NepType ले कम्प्युटरमा राखेका शब्द मात्र पढ्छ।",
+    reworded: [
+      [/यो वेबसाइट(?: र|,) फन्ट[^।]* Netlify बाट उपलब्ध हुन्छन्।/, "यो वेबसाइट, फन्ट र NepType एपका शब्द सुधार Netlify बाट उपलब्ध हुन्छन्।"],
+      ["थाहा भएमा एपको संस्करण र समय पनि", "थाहा भएमा एपको संस्करण र शब्द सूचीको नम्बर, र समय पनि"]
+    ]
+  }
+};
+
+/** A privacy page's sections, with the daily check for word fixes on Windows where it is published:
+    in the section of that name if another app has one, or in a new one. */
+export const withWindowsWordUpdates = (locale, sections, published = windowsWordUpdatesPublished) => {
+  if (!published) return sections;
+  const {after, heading, text, reworded} = windowsWordUpdates[locale];
+  const there = sections.some(section => section[0] === heading);
+  return sections.flatMap(section => {
+    const now = reworded.reduce((parts, [before, then]) => parts.map(part => typeof part === "string" ? part.replace(before, then) : part), section);
+    if (section[0] === heading) return [[now[0], now[1], {...now[2], blocks: [...(now[2]?.blocks ?? []), text]}]];
+    return section[0] === after && !there ? [now, [heading, text]] : [now];
+  });
+};
+
 /** A privacy page's sections, with voice typing after the desktop apps where it is published. */
 export const privacySections = (locale, sections, macPublished = macVoicePublished, androidPublished = androidVoicePublished, iosPublished = iosVoicePublished) => {
   if (iosPublished && !androidPublished) throw new Error("voice typing on iPhone is published before Android");
@@ -499,4 +537,4 @@ export const legalPages = {
   }
 };
 
-for (const [locale, page] of Object.entries(legalPages.privacy)) page.sections = privacySections(locale, page.sections);
+for (const [locale, page] of Object.entries(legalPages.privacy)) page.sections = withWindowsWordUpdates(locale, privacySections(locale, page.sections));

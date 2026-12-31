@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {windowsAppcast, windowsBuildVersion, windowsUpdateArguments} from '../windows-appcast.mjs';
 
@@ -56,7 +58,19 @@ test('only the pad loads the updater; the keyboard DLL never does', async () => 
   const keyboard = /add_library\(NepTypeTsf SHARED ([^)]*)\)/.exec(cmake)[1];
   assert.doesNotMatch(keyboard, /main\.cpp|updater/i);
   assert.match(cmake, /target_compile_definitions\(NepTypeWindows PRIVATE\s+NEPTYPE_UPDATE_FEED_URL="https:\/\/neptype\.com\/updates\/windows\/appcast\.xml"/);
-  for (const file of ['tsf/live_service.cpp', 'tsf/registration.cpp']) {
-    assert.doesNotMatch(await repository(`platforms/windows/${file}`), /pad_updater|WinSparkle|winhttp|wininet/i, file);
+  // The keyboard's sources and every header of the repository that they include, however deep.
+  const network = /pad_updater|word_updates|WinSparkle|winhttp|wininet/i;
+  const folder = 'platforms/windows/';
+  const files = keyboard.trim().split(/\s+/).filter(name => name.endsWith('.cpp')).map(name => folder + name);
+  for (const name of files) { // the list grows while it is read
+    const text = await repository(name);
+    assert.doesNotMatch(text, network, name);
+    for (const [, header] of text.matchAll(/#include "([^"]+)"/g)) {
+      const places = [path.posix.dirname(name), `${folder}tsf`, `${folder}include`, `${folder}tests/fake_windows`].map(place => path.posix.join(place, header));
+      const found = places.find(place => existsSync(new URL(`../../${place}`, import.meta.url)));
+      assert.ok(found, `${name} includes ${header}, which was not found`);
+      if (!files.includes(found)) files.push(found);
+    }
   }
+  assert.ok(files.includes(`${folder}tsf/live_service.cpp`) && files.includes(`${folder}include/words_folder.h`));
 });

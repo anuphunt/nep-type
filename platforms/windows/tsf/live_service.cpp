@@ -9,6 +9,7 @@
 #include "us_keyboard_layout.h"
 #include "nepali_digits.h"
 #include "learned_store.h"
+#include "words_folder.h"
 #include "voice_client_state.h"
 #include "voice_settings.h"
 #include "voice_strings.h"
@@ -226,10 +227,12 @@ public:
             // The 32-bit keyboard (for 32-bit apps such as 32-bit Word) has its own engine
             // beside it; both map the one neptype.pack in this folder.
             auto path = std::filesystem::path(module_path()).parent_path() / (sizeof(void*) == 4 ? L"NepTypeEngine32.dll" : L"NepTypeEngine.dll");
-            engine_ = std::make_shared<Engine>(path.u8string(), "");
+            // Word updates the pad saved; read only here, before the engine's first answer.
+            const auto words = words_folder();
+            engine_ = std::make_shared<Engine>(path.u8string(), "", words);
             learned_ = std::make_unique<LearnedStore<Engine>>(*engine_, load_learned_choices, save_learned_choices);
             // Without it, numbers stay 0-9 unless the person turned Nepali digits on.
-            try { digit_defaults_ = std::make_unique<NepaliDigitsDefaults>(path.u8string()); } catch (...) {}
+            try { digit_defaults_ = std::make_unique<NepaliDigitsDefaults>(path.u8string(), words); } catch (...) {}
             activation_trace("engine",S_OK,client);
             auto hr = thread->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(keys_.put()));
             activation_trace("query-keys",hr,client);

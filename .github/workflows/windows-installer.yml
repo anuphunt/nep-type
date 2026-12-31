@@ -118,6 +118,15 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ctest --test-dir build/windows -C Release --output-on-failure
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: The shipped engines refuse word files signed with the test key
+        shell: pwsh
+        run: |
+          # `cargo test` built the example that signs; only engines built for tests accept its key.
+          $sign = 'engine/target/x86_64-pc-windows-msvc/ci-test/examples/sign_test_words.exe'
+          python platforms/windows/tests/words.py refuse --sign $sign --tests build/windows/Release --engine build/windows/Release/NepTypeEngine.dll
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python platforms/windows/tests/words.py refuse --sign $sign --tests build/windows-x86/Release --engine build/windows-x86/Release/NepTypeEngine32.dll
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Speech becomes text in 64-bit and 32-bit apps
         shell: pwsh
         run: |
@@ -166,6 +175,66 @@ jobs:
           name: neptype-windows-x64
           path: build/windows-installer/
           if-no-files-found: error
+  # Word updates with engines that accept the test key and a pad that asks a server on this machine.
+  # None of these programs is packaged or uploaded.
+  words:
+    needs: package
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine -> target/test-key
+      - run: python scripts/fetch-runtime-dictionary.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-voice-build
+          path: build
+      - name: Build 64-bit and 32-bit engines that accept the test key
+        shell: pwsh
+        run: |
+          rustup target add i686-pc-windows-msvc
+          $build = @('build', '--locked', '--profile', 'ci-test', '--features', 'external-pack,checkout-pack', '--manifest-path', 'engine/Cargo.toml', '--target-dir', 'engine/target/test-key')
+          cargo @build --lib --example sign_test_words
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo @build --lib --target i686-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build a pad for a server on this machine and short waits
+        shell: pwsh
+        run: |
+          ./platforms/windows/installer/fetch-winsparkle.ps1
+          New-Item -ItemType Directory build/rust-windows-words -Force | Out-Null
+          Copy-Item engine/target/test-key/x86_64-pc-windows-msvc/ci-test/neptype_engine.dll build/rust-windows-words/NepTypeEngine.dll
+          Copy-Item engine/data/neptype.pack build/rust-windows-words/neptype.pack
+          # The port and the waits are those in tests/words.py.
+          cmake -S platforms/windows -B build/windows-words -A x64 -DBUILD_TESTING=OFF "-DNEPTYPE_ENGINE_BINARY_DIR=$pwd/build/rust-windows-words" -DNEPTYPE_ENABLE_UPDATES=ON "-DNEPTYPE_WINSPARKLE_DLL=$pwd/build/winsparkle/WinSparkle.dll" -DNEPTYPE_WORDS_SERVER=http://127.0.0.1:8765 -DNEPTYPE_WORDS_FIRST_WAIT=6 -DNEPTYPE_WORDS_WAIT=15
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/windows-words --config Release --target NepTypeWindows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Download, save, share and use word updates
+        shell: pwsh
+        run: |
+          $engines = 'engine/target/test-key'
+          python platforms/windows/tests/words.py all --sign $engines/x86_64-pc-windows-msvc/ci-test/examples/sign_test_words.exe --x64 build/windows/Release $engines/x86_64-pc-windows-msvc/ci-test/neptype_engine.dll --x86 build/windows-x86/Release $engines/i686-pc-windows-msvc/ci-test/neptype_engine.dll --pad build/windows-words/Release --results build/words-results
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      # Nobody on the project has a Windows PC: this is how the menu can be seen.
+      - name: Pictures of the More menu
+        shell: pwsh
+        run: |
+          foreach ($screen in @(1366, 768, 100), @(1920, 1080, 150)) {
+            ./build/windows/Release/NepTypeVoicePictures.exe display $screen[0] $screen[1] $screen[2]
+            python platforms/windows/tests/words.py menu --tests build/windows/Release --pad build/windows-words/Release --results build/words-results --name "$($screen[0])-$($screen[2])"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with:
+          name: windows-word-update-checks
+          path: build/words-results
   # What voice typing adds to that installer, and that a version built without it takes it away.
   voice:
     needs: package
