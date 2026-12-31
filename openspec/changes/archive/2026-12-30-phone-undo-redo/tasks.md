@@ -9,11 +9,11 @@
 - [x] 2.3 Add the recording connection and use it in `edit`, with key events reported by hand; unit test each method in the design's table, with a cursor inside the word and a selection
 - [x] 2.4 Mark where steps begin, end and join at the call sites, including Traditional, English without Auto-correct, taking up a finished word and the Delete slide (finished, cancelled, word taken up again)
 - [x] 2.5 Undo and redo as one batch edit after the check, then reset the typing state; test that nothing is sent when the text, field or selection differs or the app does not answer, also when nothing would be removed; test an empty field
-- [ ] 2.6 Forget on cursor moves, editor actions, field changes, `onFinishInputView`, dictation (phrases, its restore) and literal fields, and compare when the grace period ends; test Space drag and Send within the grace period, ten quick words reported after 400 ms, hiding while the field keeps focus, and a field restarted after a word and after each character
+- [x] 2.6 Forget on cursor moves, editor actions, field changes, `onFinishInputView`, dictation (phrases, its restore) and literal fields, and compare when the grace period ends; test Space drag and Send within the grace period, ten quick words reported after 400 ms, hiding while the field keeps focus, and a field restarted after a word and after each character
 - [x] 2.7 Add `BarContent.UndoRedo` to the composer and layout; extend `BarStateTest` and `BarCatalogueTest` for order, staying after a tap, hiding while a word is open, dimming and 320dp with the microphone key
 - [x] 2.8 Draw and speak the buttons, and handle taps without repeat
-- [ ] 2.9 Check on the emulator, as the unit tests cannot run the input method service: undo and redo leave the learned choices unchanged, Space and a full stop right after Undo, one Undo after joining the typed word with the next one, and a Delete slide over an English word being typed, finished and cancelled
-- [ ] 2.10 Run the Android build, unit tests and an emulator check with screenshots on a small and a large screen
+- [x] 2.9 Check on the emulator, as the unit tests cannot run the input method service: undo and redo leave the learned choices unchanged, Space and a full stop right after Undo, one Undo after joining the typed word with the next one, and a Delete slide over an English word being typed, finished and cancelled
+- [x] 2.10 Run the Android build, unit tests and an emulator check with screenshots on a small and a large screen
 
 ## 3. iPhone
 
@@ -26,7 +26,7 @@
 - [x] 3.7 Put the buttons in the bar with the short mode name where needed; host checks at 320, 375 and 430 points with and without the microphone key, for staying after a tap and for hiding while a word is open
 - [x] 3.8 Add the build value; host check that the bar and typing are unchanged with it off
 - [x] 3.9 Test that undo and redo report nothing to the learned choices
-- [ ] 3.10 Run the simulator host, voice host and iOS builds, with screenshots on iPhone SE and a Pro Max
+- [x] 3.10 Run the simulator host, voice host and iOS builds, with screenshots on iPhone SE and a Pro Max
 
 ## 4. Manual
 
