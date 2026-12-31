@@ -13,7 +13,9 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.neptype.keyboard.ime.VoiceWords
-import app.neptype.keyboard.ui.Graphite
+import app.neptype.keyboard.ui.AppThemeState
+import app.neptype.keyboard.ui.appearanceStore
+import app.neptype.keyboard.ui.applyAppearance
 import app.neptype.keyboard.ui.MaxWidthFrame
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
@@ -35,6 +37,7 @@ class MicPermissionActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyAppearance(appearanceStore(), applyWindowBackground = false)
         rationale = savedInstanceState?.getBoolean(RATIONALE) ?: shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
         askedAt = savedInstanceState?.getLong(ASKED_AT) ?: SystemClock.elapsedRealtime()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) finish()
@@ -62,12 +65,13 @@ class MicPermissionActivity : Activity() {
     /** The answer was "denied" and Android never asked: only its settings can change that now. */
     private fun showOff() {
         off = true
+        val theme = AppThemeState.current
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Graphite.surface, dpf(20f))
+            background = rounded(theme.surface, dpf(20f))
             setPadding(dp(20), dp(20), dp(20), dp(10))
             isClickable = true
-            addView(label(VoiceWords.MIC_OFF_TITLE, 20f, Graphite.ink).apply { typeface = semibold(); isAccessibilityHeading = true })
+            addView(label(VoiceWords.MIC_OFF_TITLE, 20f, theme.ink).apply { typeface = semibold(); isAccessibilityHeading = true })
             fun add(view: android.view.View, space: Int) = addView(view,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(space) })
             add(label(VoiceWords.MIC_OFF_TEXT, 16f), 8)

@@ -2,6 +2,7 @@
 #include "practice_window.h"
 #include "../include/nepali_digits.h"
 #include "../include/voice_settings.h"
+#include "../include/appearance_paint.h"
 #include "../include/voice_strings.h"
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -69,10 +70,9 @@ bool PracticeWindow::open(bool first_run) {
     const RECT work = info.rcWork; const int width = px(kWidth), height = px(kHeight);
     const int x = work.left + std::max(0, (static_cast<int>(work.right - work.left) - width) / 2), y = top_in(work.top, work.bottom, height, px(kIndicatorRoom));
     com_ = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
-    window_ = CreateWindowExW(WS_EX_CONTROLPARENT, kClass, (std::wstring(L"NepType · ") + text::settings_practice).c_str(), WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
+    window_ = CreateWindowExW(WS_EX_CONTROLPARENT, kClass, (std::wstring(L"NepType · ") + text::settings_practice).c_str(), WS_POPUP | WS_CAPTION | WS_SYSMENU,
         x, y, width, height, parts_.owner, nullptr, module, this);
     if (!window_) { if (com_) CoUninitialize(); com_ = false; return false; }
-    const BOOL dark = TRUE; DwmSetWindowAttribute(window_, 20, &dark, sizeof(dark));
     symbols_ = CreateFontW(-px(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe MDL2 Assets");
     for (int id = title; id < controls; ++id) {
         const bool button = id == microphone || id == settings || id == leave;
@@ -104,6 +104,7 @@ void PracticeWindow::close() {
     while (PeekMessageW(&message, window, kWritten, kWritten, PM_REMOVE)) delete reinterpret_cast<Written*>(message.lParam);
     std::fill(std::begin(controls_), std::end(controls_), nullptr);
     for (auto* object : {&surface_, &panel_}) { DeleteObject(*object); *object = nullptr; }
+    ambient_.reset();
     DeleteObject(symbols_); symbols_ = nullptr; fonts_.clear();
     words_.clear(); written_ = false;
     if (com_) CoUninitialize();
@@ -221,11 +222,11 @@ void PracticeWindow::paint(HDC target) {
     RECT client{}; GetClientRect(window_, &client);
     const HDC dc = CreateCompatibleDC(target); const HBITMAP bitmap = CreateCompatibleBitmap(target, client.right, client.bottom);
     const auto old = SelectObject(dc, bitmap);
-    draw::fill(dc, client, colours_.surface);
+    ambient_.draw(dc, colours_.palette, client.right, client.bottom);
     const auto now = screen(); const bool success = now == Practice::success;
     const float one = static_cast<float>(dpi_) / 96;
     const auto width = static_cast<float>(client.right) / one, height = static_cast<float>(client.bottom) / one, column = width - 234 - 24;
-    const auto line = colours_.high_contrast ? colours_.border : RGB(61, 61, 61);
+    const auto line = colours_.line;
     {
         draw::Canvas canvas(dc);
         const auto card = [&](float x, float y, float w, float h, float radius, COLORREF inside, COLORREF edge) { canvas.box(x * one, y * one, w * one, h * one, radius * one, &inside, &edge, one); };
@@ -247,7 +248,7 @@ void PracticeWindow::paint(HDC target) {
     if (now != Practice::success) { // the pill beside the heading
         const auto size = draw::measure(fonts_.get(21, FW_SEMIBOLD), words_for(now, state_.cause()).title);
         const RECT pill{px(24) + size.cx + px(10), px(22), px(24) + size.cx + px(54), px(42)};
-        const COLORREF inside = colours_.high_contrast ? colours_.surface : RGB(23, 52, 79), ink = colours_.high_contrast ? colours_.text : RGB(215, 233, 250);
+        const COLORREF inside = colours_.high_contrast ? colours_.surface : colours_.badge_bg, ink = colours_.high_contrast ? colours_.text : colours_.badge_text;
         { draw::Canvas canvas(dc); canvas.box(static_cast<float>(pill.left), static_cast<float>(pill.top), 44 * one, 20 * one, 10 * one, &inside, &ink, colours_.high_contrast ? one : 0.01f); }
         draw::text(dc, fonts_.get(12, FW_SEMIBOLD), ink, pill, text::beta, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
@@ -261,16 +262,20 @@ void PracticeWindow::draw_microphone(const DRAWITEMSTRUCT& item) {
     draw::fill(dc, r, colours_.panel);
     const float size = static_cast<float>(r.right), middle = size / 2, one = static_cast<float>(dpi_) / 96;
     const auto now = screen(); const bool listening = now == Practice::listening, idle = now == Practice::getting_ready || now == Practice::writing || (item.itemState & ODS_DISABLED);
-    const auto inside = idle ? colours_.button : colours_.high_contrast ? colours_.accent : RGB(0, 103, 192), glyph = idle ? colours_.secondary : colours_.on_accent;
+    const auto inside = idle ? colours_.button : colours_.primary, glyph = idle ? colours_.secondary : colours_.on_accent;
     {
         draw::Canvas canvas(dc);
-        if (listening && !colours_.high_contrast) { canvas.circle(middle, middle, 54 * one, RGB(34, 50, 64)); canvas.circle(middle, middle, 48 * one, RGB(27, 66, 100)); }
+        if (listening && !colours_.high_contrast) { canvas.circle(middle, middle, 54 * one, colours_.halo_outer); canvas.circle(middle, middle, 48 * one, colours_.halo_inner); }
         if (idle) canvas.circle(middle, middle, 42 * one, colours_.button_border);
         canvas.circle(middle, middle, (idle ? 41 : item.itemState & ODS_SELECTED ? 40 : 42) * one, inside);
         if (listening) canvas.box(middle - 11 * one, middle - 11 * one, 22 * one, 22 * one, 3 * one, &glyph, nullptr);
         else canvas.microphone(middle - 18 * one, middle - 18 * one, 36 * one, glyph);
     }
-    if ((item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT)) { SetTextColor(dc, colours_.text); SetBkColor(dc, colours_.panel); DrawFocusRect(dc, &r); }
+    if ((item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT)) {
+        draw::Canvas canvas(dc);
+        canvas.ring(static_cast<float>(r.right) / 2, static_cast<float>(r.bottom) / 2, 46 * one,
+                     colours_.ring, static_cast<float>(std::max(1, px(2))));
+    }
 }
 
 LRESULT CALLBACK PracticeWindow::procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
@@ -280,21 +285,39 @@ LRESULT CALLBACK PracticeWindow::procedure(HWND window, UINT message, WPARAM w, 
 }
 LRESULT PracticeWindow::handle(UINT message, WPARAM w, LPARAM l) {
     switch (message) {
-    case WM_THEMECHANGED: case WM_SYSCOLORCHANGE: case WM_SETTINGCHANGE:
-        colours_ = draw::high_contrast() ? draw::contrast_colours() : draw::dark_colours();
+    case WM_THEMECHANGED: case WM_SYSCOLORCHANGE: case WM_SETTINGCHANGE: {
+        colours_ = draw::current_colours();
+        const BOOL dark = colours_.dark && !colours_.high_contrast;
+        if (FAILED(DwmSetWindowAttribute(window_, 20, &dark, sizeof(dark))))
+            DwmSetWindowAttribute(window_, 19, &dark, sizeof(dark));
+        const DWORD corners = 2; // DWMWCP_ROUND on Windows 11
+        DwmSetWindowAttribute(window_, 33, &corners, sizeof(corners));
         for (auto* object : {&surface_, &panel_}) if (*object) DeleteObject(*object);
         surface_ = CreateSolidBrush(colours_.surface); panel_ = CreateSolidBrush(colours_.panel);
         update(); RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
         SetTimer(window_, kTimer, 100, nullptr);
-        return 0;
+        return DefWindowProcW(window_, message, w, l);
+    }
     case WM_ERASEBKGND: return 1;
-    case WM_PAINT: { PAINTSTRUCT area{}; const HDC dc = BeginPaint(window_, &area); paint(dc); EndPaint(window_, &area); return 0; }
+    case WM_PAINT: {
+        PAINTSTRUCT area{}; const HDC dc = BeginPaint(window_, &area);
+        RECT client{}; GetClientRect(window_, &client);
+        const bool full = area.rcPaint.left <= 0 && area.rcPaint.top <= 0 && area.rcPaint.right >= client.right && area.rcPaint.bottom >= client.bottom;
+        paint(dc); EndPaint(window_, &area);
+        // Without WS_CLIPCHILDREN the parent paints under its children; redraw
+        // every visible child after a full paint so transparent labels stay clean.
+        if (full) for (int id = title; id < controls; ++id)
+            if (controls_[id] && IsWindowVisible(controls_[id]))
+                RedrawWindow(controls_[id], nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+        return 0;
+    }
     case WM_CTLCOLORSTATIC: {
         const auto id = GetDlgCtrlID(reinterpret_cast<HWND>(l)); const auto dc = reinterpret_cast<HDC>(w);
         const bool card = id == caption || id == box;
         SetTextColor(dc, id == title || id == sentence || id == use_title || (id == box && screen() == Practice::success) || (id == caption && screen() == Practice::listening) ? colours_.text : colours_.secondary);
-        SetBkColor(dc, card ? colours_.panel : colours_.surface);
-        return reinterpret_cast<LRESULT>(card ? panel_ : surface_);
+        if (card) { SetBkColor(dc, colours_.panel); return reinterpret_cast<LRESULT>(panel_); }
+        SetBkMode(dc, TRANSPARENT);
+        return reinterpret_cast<LRESULT>(GetStockObject(HOLLOW_BRUSH));
     }
     case WM_DRAWITEM: {
         const auto& item = *reinterpret_cast<DRAWITEMSTRUCT*>(l);

@@ -7,18 +7,18 @@ once the maintainer confirms the decisions listed there.
 
 ## 1. Shared credit and reference assets
 
-- [ ] 1.1 Add the `nepali-theme-toggle` entry to `THIRD_PARTY_NOTICES.md`: Sanam
+- [x] 1.1 Add the `nepali-theme-toggle` entry to `THIRD_PARTY_NOTICES.md`: Sanam
   Pakuwal, Copyright (c) 2026, MIT licence text, source URL, and a note that the
   native apps adapt its sun, moon, System geometry, colours and toggle behaviour.
   (The website has a separate change and notice update.)
-- [ ] 1.2 Record the reference glyph paths/constants and toggle geometry in a small
+- [x] 1.2 Record the reference glyph paths/constants and toggle geometry in a small
   per-platform comment or source reference so each native implementation can be
   checked against the MIT reference without adding the web/Flutter package as a
   dependency.
 
 ## 2. Android (first)
 
-- [ ] 2.1 Add resolved `AppTheme` light/dark semantic tokens in
+- [x] 2.1 Add resolved `AppTheme` light/dark semantic tokens in
   `platforms/android/app/src/main/java/app/neptype/keyboard/ui/Theme.kt`
   (background, surfaces, ink, muted, faint `#6F6F69`/`#9A9A9A`, lines,
   accent/onAccent, accentSoft, link, brandBlue, ring, tints, success, warning, chip,
@@ -26,21 +26,22 @@ once the maintainer confirms the decisions listed there.
   matching current Graphite and keep the existing `SetupStyle.blue` and
   `SetupStyle.ring` constants unchanged because the IME keyboard uses them. Add JVM
   tests for token resolution and the required AA contrast pairs in `design.md`.
-- [ ] 2.2 Add `AppearancePreference` (`system`, `light`, `dark`), local
+- [x] 2.2 Add `AppearancePreference` (`system`, `light`, `dark`), local
   SharedPreferences store in the existing `"neptype"` prefs under `appearance`, and a
   resolver that follows `Configuration.UI_MODE_NIGHT_MASK` and reacts to activity
   `uiMode` configuration changes; detect existing installs from pre-existing prefs
   keys or the saved draft file before first write, default fresh installs to System,
   keep existing installs Dark once, fall back on invalid values, and add JVM tests for
   parsing, persistence, default/migration and System resolution.
-- [ ] 2.3 Add the native flag artwork and controls: segmented Light/System/Dark
+- [x] 2.3 Add the native flag artwork and controls: segmented Light/System/Dark
   control for settings/setup (crimson thumb, sun/half-disc/moon glyphs, 450 ms thumb
   slide, focus ring, radio semantics, arrow/Home/End/Space-Enter keys) and the
-  reference switch variant for phone headers (pill track, sliding crimson knob with
-  sun/moon cross-fade/rotate, 44dp touch target, switch semantics; no appearance
-  sheet or bottom sheet; tapping while System sets the explicit opposite resolved
-  appearance).
-- [ ] 2.4 Apply the resolved palette across app screens and custom views in
+  reference switch variant for the phone typing pad header (pill track, sliding
+  crimson knob with sun/moon cross-fade/rotate, 44dp touch target, switch semantics;
+  no appearance sheet or bottom sheet; tapping while System sets the explicit
+  opposite resolved appearance). The setup guide header stays clean without a
+  switch.
+- [x] 2.4 Apply the resolved palette across app screens and custom views in
   `MainActivity.kt`, `SetupActivity.kt`, `SetupDemo.kt`, `HelpActivity.kt`,
   `KeyboardSetup.kt`, `VoicePracticePage.kt`, `MicPermissionActivity.kt` and shared
   helpers (window/status/navigation bar, panels, suggestions, fields, dialogs,
@@ -49,11 +50,15 @@ once the maintainer confirms the decisions listed there.
   modify `KeyboardColors`, `KeyboardView`, `SettingsPanel`, `VoicePanel`, the IME
   service or keyboard keys. Keep draft, caret/selection, focus and undo/redo intact
   when appearance changes.
-- [ ] 2.5 Add the phone-header switch (typing pad and setup headers) and the
-  Appearance card/section in settings and setup with current-state text; verify
+- [x] 2.5 Add the phone typing pad header switch and the Appearance card/section in
+  settings and setup with current-state text; verify
   persistence across process restart, live system-theme changes, TalkBack
   labels/states, keyboard operation on a hardware keyboard, reduced motion,
   draft/caret/undo preservation and both theme screenshots on small and large screens.
+  Verified on the arm64 emulator: switch semantics/labels and radio group
+  descriptions via UI Automator, Ctrl+Z/Ctrl+Shift+Z hardware undo/redo across a
+  theme switch, static ambient layer, and light/dark pad, setup, help, voice
+  practice and microphone screens.
 
 ## 3. iPhone
 
@@ -67,8 +72,8 @@ once the maintainer confirms the decisions listed there.
   `KeyboardSetup.swift`, `WordReport.swift`, `ReviewRequest.swift`, setup/haptic/help
   sheets and update banners with resolved tokens; keep the keyboard extension target
   untouched.
-- [ ] 3.3 Implement the native reference switch in phone headers (typing pad and
-  setup; no bottom sheet), the Appearance section in settings/help and the setup card
+- [ ] 3.3 Implement the native reference switch in the phone typing pad header
+  (setup header stays clean; no bottom sheet), the Appearance section in settings/help and the setup card
   (Light/System/Dark segmented control + current state), and the System tap rule for
   the header switch; include the ambient day/night layer (light rays/dark stars) and
   the dawn/dusk fade transition with reduced motion disabled.
@@ -103,13 +108,13 @@ once the maintainer confirms the decisions listed there.
 
 ## 5. Windows
 
-- [ ] 5.1 Add resolved light/dark palette tokens (including the required contrast
+- [x] 5.1 Add resolved light/dark palette tokens (including the required contrast
   pairs) and an appearance preference store in `platforms/windows/` using the existing
   `%LOCALAPPDATA%\NepType` state folder key `appearance`; detect existing installs
   from earlier saved files there before first write, default fresh installs to
   System, keep existing installs Dark once, and resolve System from the Windows app
   theme; refresh on `WM_SETTINGCHANGE` / `WM_THEMECHANGED`.
-- [ ] 5.2 Replace fixed `COLORREF`/brush globals in `platforms/windows/main.cpp` with
+- [x] 5.2 Replace fixed `COLORREF`/brush globals in `platforms/windows/main.cpp` with
   theme-selected colours and rebuild brushes on appearance change; theme owner-drawn
   controls, pad/tray menus, dialogs, edit/status controls, banners, word report and
   keyboard setup message boxes' surrounding UI; update the DWM title bar dark/light
@@ -117,13 +122,13 @@ once the maintainer confirms the decisions listed there.
   `platforms/windows/voice/voice_window.cpp` and `voice_app.cpp`. Do not modify the
   TSF keyboard or candidate window styling; preserve draft/caret/undo on appearance
   change.
-- [ ] 5.3 Draw the native segmented Light/System/Dark header control and add an
+- [x] 5.3 Draw the native segmented Light/System/Dark header control and add an
   Appearance submenu (System/Light/Dark radio items with current check mark) to the
   pad and tray menus — Windows has no setup guide or settings dialog; system message
   boxes stay OS-drawn. Include keyboard focus/arrow/Space/Escape support and
   accessibility labels/states; add the ambient atmosphere and dawn/dusk fade where
   practical.
-- [ ] 5.4 Implement Windows high contrast detection (`SPI_GETHIGHCONTRAST`) so system
+- [x] 5.4 Implement Windows high contrast detection (`SPI_GETHIGHCONTRAST`) so system
   colours override the custom palette while the preference stays saved; restore the
   saved appearance when high contrast turns off. Extend C++/CTest checks for
   preference parsing/defaults, token selection, contrast pairs, draft/caret/undo

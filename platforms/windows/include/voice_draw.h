@@ -12,33 +12,51 @@
 using std::max;
 using std::min;
 #include <gdiplus.h>
+#include "appearance.h"
+#include "appearance_paint.h"
 
 namespace neptype::voice::draw {
 struct Colours {
     COLORREF surface, border, text, secondary, accent, on_accent, button, button_border, panel, glow;
     bool high_contrast = false;
+    bool dark = false;
+    COLORREF line, badge_bg, badge_text, halo_outer, halo_inner, primary, ring, faint;
+    neptype::appearance::Palette palette{};
 };
-inline bool high_contrast() {
-    HIGHCONTRASTW state{}; state.cbSize = sizeof(state);
-    return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(state), &state, 0) && (state.dwFlags & HCF_HIGHCONTRASTON);
-}
+inline bool high_contrast() { return neptype::appearance::high_contrast_enabled(); }
 inline Colours contrast_colours() {
     Colours c{};
     c.high_contrast = true;
-    c.surface = c.button = c.panel = c.glow = GetSysColor(COLOR_WINDOW);
-    c.border = c.text = c.secondary = c.button_border = GetSysColor(COLOR_WINDOWTEXT);
-    c.accent = GetSysColor(COLOR_HIGHLIGHT); c.on_accent = GetSysColor(COLOR_HIGHLIGHTTEXT);
+    const auto window = GetSysColor(COLOR_WINDOW), text = GetSysColor(COLOR_WINDOWTEXT);
+    c.palette = neptype::appearance::contrast_palette(window, text, GetSysColor(COLOR_HIGHLIGHT), GetSysColor(COLOR_HIGHLIGHTTEXT));
+    c.surface = c.panel = c.button = c.glow = c.badge_bg = c.halo_outer = c.halo_inner = window;
+    c.border = c.text = c.secondary = c.button_border = c.line = c.badge_text = text;
+    c.faint = GetSysColor(COLOR_GRAYTEXT);
+    c.accent = c.primary = GetSysColor(COLOR_HIGHLIGHT);
+    c.ring = text;
+    c.on_accent = GetSysColor(COLOR_HIGHLIGHTTEXT);
     return c;
 }
-inline Colours dark_colours() {
-    return {RGB(30, 30, 30), RGB(90, 90, 90), RGB(232, 232, 232), RGB(170, 170, 170), RGB(40, 153, 245), RGB(255, 255, 255), RGB(45, 45, 45), RGB(90, 90, 90), RGB(39, 39, 39), RGB(33, 62, 86)};
+inline Colours from_palette(const neptype::appearance::Palette& p) {
+    Colours c{};
+    c.palette = p;
+    c.dark = p.is_dark;
+    c.high_contrast = p.high_contrast;
+    c.surface = p.background; c.panel = p.surface;
+    c.border = p.line; c.line = p.line; c.text = p.ink; c.secondary = p.muted; c.faint = p.faint;
+    c.accent = p.brand_blue; c.primary = p.brand_blue; c.on_accent = p.on_accent; c.ring = p.ring;
+    c.button = p.chip_background; c.button_border = p.line_strength;
+    c.glow = p.tint;
+    c.badge_bg = p.is_dark ? p.tint_strength : p.tint;
+    c.badge_text = p.is_dark ? p.ink : p.link;
+    c.halo_outer = p.tint; c.halo_inner = p.tint_strength;
+    return c;
 }
-// As the person's apps look.
-inline Colours app_colours() {
+// Follows the saved app appearance; high contrast overrides it while the preference stays saved.
+inline Colours current_colours() {
     if (high_contrast()) return contrast_colours();
-    DWORD light = 1, size = sizeof(light);
-    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size) == ERROR_SUCCESS && !light) return dark_colours();
-    return {RGB(249, 249, 249), RGB(201, 203, 206), RGB(26, 26, 26), RGB(74, 77, 82), RGB(0, 103, 192), RGB(255, 255, 255), RGB(255, 255, 255), RGB(185, 187, 191), RGB(255, 255, 255), RGB(217, 232, 246)};
+    const auto root = neptype::appearance::state_folder();
+    return from_palette(neptype::appearance::load_state(root).palette);
 }
 
 inline bool installed(const wchar_t* face) {
@@ -90,8 +108,7 @@ inline void fill(HDC dc, const RECT& area, COLORREF colour) { HBRUSH brush = Cre
 inline Gdiplus::Color solid(COLORREF c) { return Gdiplus::Color(255, GetRValue(c), GetGValue(c), GetBValue(c)); }
 class Canvas { // smooth shapes on a device context
     Gdiplus::Graphics g_;
-    static void ready() { static const auto token = [] { Gdiplus::GdiplusStartupInput input; ULONG_PTR value = 0; Gdiplus::GdiplusStartup(&value, &input, nullptr); return value; }(); (void)token; }
-    static HDC with(HDC dc) { ready(); return dc; }
+    static HDC with(HDC dc) { neptype::appearance::ui::ensure_gdiplus(); return dc; }
 public:
     explicit Canvas(HDC dc) : g_(with(dc)) { g_.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias); g_.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf); }
     void box(float x, float y, float w, float h, float radius, const COLORREF* inside, const COLORREF* line, float thick = 1) {
@@ -104,6 +121,7 @@ public:
         if (line) { Gdiplus::Pen pen(solid(*line), thick); g_.DrawPath(&pen, &path); }
     }
     void circle(float x, float y, float radius, COLORREF colour) { Gdiplus::SolidBrush brush(solid(colour)); g_.FillEllipse(&brush, x - radius, y - radius, radius * 2, radius * 2); }
+    void ring(float x, float y, float radius, COLORREF colour, float thick) { Gdiplus::Pen pen(solid(colour), thick); g_.DrawEllipse(&pen, x - radius, y - radius, radius * 2, radius * 2); }
     // The microphone of the drawings, on a 24 x 24 grid.
     void microphone(float x, float y, float size, COLORREF colour) {
         const float s = size / 24;
@@ -122,19 +140,27 @@ inline int px(int size, UINT dpi) { return MulDiv(size, static_cast<int>(dpi), 9
 inline void button(const DRAWITEMSTRUCT& item, const std::wstring& label, HFONT font, const Colours& c, UINT dpi, bool primary) {
     const RECT r = item.rcItem;
     const bool down = item.itemState & ODS_SELECTED, off = item.itemState & ODS_DISABLED;
+    const bool focused = (item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT);
+    const auto one = static_cast<float>(dpi) / 96;
     fill(item.hDC, r, c.surface);
     const auto inside = primary || (down && c.high_contrast) ? c.accent : c.button, line = primary ? c.accent : c.button_border;
-    const auto w = static_cast<float>(r.right - r.left), h = static_cast<float>(r.bottom - r.top), one = static_cast<float>(dpi) / 96;
+    RECT face = r;
+    if (focused) InflateRect(&face, -px(4, dpi), -px(4, dpi));
     {
         Canvas canvas(item.hDC);
-        canvas.box(static_cast<float>(r.left), static_cast<float>(r.top), w, h, 4 * one, &inside, &line, one);
+        canvas.box(static_cast<float>(face.left), static_cast<float>(face.top),
+                   static_cast<float>(face.right - face.left), static_cast<float>(face.bottom - face.top),
+                   4 * one, &inside, &line, one);
     }
     RECT area = r;
     if (down) OffsetRect(&area, 0, px(1, dpi));
-    text(item.hDC, font, off ? GetSysColor(COLOR_GRAYTEXT) : primary || (down && c.high_contrast) ? c.on_accent : c.text, area, label, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    if ((item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT)) {
-        RECT focus = r; InflateRect(&focus, -px(3, dpi), -px(3, dpi));
-        SetTextColor(item.hDC, c.text); SetBkColor(item.hDC, c.surface); DrawFocusRect(item.hDC, &focus);
+    text(item.hDC, font, off ? c.faint : primary || (down && c.high_contrast) ? c.on_accent : c.text, area, label, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    if (focused) {
+        Canvas canvas(item.hDC);
+        const auto thick = static_cast<float>(std::max(1, px(2, dpi)));
+        canvas.box(static_cast<float>(r.left), static_cast<float>(r.top),
+                   static_cast<float>(r.right - r.left), static_cast<float>(r.bottom - r.top),
+                   4 * one, nullptr, &c.ring, thick);
     }
 }
 }

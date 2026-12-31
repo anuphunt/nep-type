@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.InsetDrawable
@@ -46,9 +47,17 @@ import app.neptype.keyboard.core.UpdateNotice
 import app.neptype.keyboard.core.WordReport
 import app.neptype.keyboard.core.WordToken
 import app.neptype.keyboard.ime.ROMAN_INPUT_OPTION
-import app.neptype.keyboard.ui.Graphite
+import app.neptype.keyboard.ui.AmbientView
+import app.neptype.keyboard.ui.AppTheme
+import app.neptype.keyboard.ui.AppThemeState
+import app.neptype.keyboard.ui.AppearancePreference
+import app.neptype.keyboard.ui.AppearanceStore
+import app.neptype.keyboard.ui.FlagSwitchView
 import app.neptype.keyboard.ui.MaxWidthFrame
-import app.neptype.keyboard.ui.SetupStyle
+import app.neptype.keyboard.ui.ThemeTransition
+import app.neptype.keyboard.ui.appearanceStore
+import app.neptype.keyboard.ui.applyAppearance
+import app.neptype.keyboard.ui.hasAccessibilityFocusWithin
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import app.neptype.keyboard.ui.edgeToEdge
@@ -62,6 +71,7 @@ import app.neptype.keyboard.ui.primaryButton
 import app.neptype.keyboard.ui.rounded
 import app.neptype.keyboard.ui.semibold
 import app.neptype.keyboard.ui.spacer
+import app.neptype.keyboard.ui.systemIsDark
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -76,21 +86,41 @@ class MainActivity : Activity() {
     private val myWords by lazy { MyWords(MyWords.preferences(this)) }
 
     private lateinit var root: FrameLayout
+    private lateinit var store: AppearanceStore
+    private var preference = AppearancePreference.DARK
+    private var dark = true
+    private var theme = AppTheme.Dark
+    private lateinit var ambient: AmbientView
     private lateinit var wordmark: TextView
     private lateinit var mode: SegmentedControl
+    private var appearanceSwitch: FlagSwitchView? = null
     private lateinit var setupBanner: FrameLayout
     private lateinit var setupLink: Button
     private lateinit var updateBanner: View
+    private lateinit var scroll: ScrollView
     private lateinit var updateTitle: TextView
     private lateinit var updateDetail: TextView
     private lateinit var updateButton: Button
+    private lateinit var updateCardView: LinearLayout
+    private lateinit var updateIcon: ImageView
+    private lateinit var updateClose: ImageButton
     private lateinit var scrollHost: FrameLayout
     private lateinit var input: PadEditText
     private lateinit var output: TextView
     private lateinit var copy: ImageButton
     private lateinit var share: ImageButton
+    private lateinit var help: ImageButton
+    private lateinit var clear: Button
+    private lateinit var sourcePanel: LinearLayout
+    private lateinit var sourceTitle: TextView
+    private lateinit var sourceDivider: View
+    private lateinit var resultPanel: LinearLayout
+    private lateinit var resultTitle: TextView
+    private lateinit var resultDivider: View
     private lateinit var status: TextView
     private lateinit var wrongWord: Button
+    private lateinit var dock: FrameLayout
+    private lateinit var dockLine: View
     /** The word at the cursor, for "Wrong word?". Null when the cursor is not on a word. */
     private var shownWord: WordReport? = null
     private lateinit var candidates: LinearLayout
@@ -121,6 +151,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("neptype", Context.MODE_PRIVATE)
+        store = appearanceStore()
+        val applied = applyAppearance(store)
+        preference = applied.first
+        dark = applied.second
+        theme = applied.third
         experience = LocalExperience(prefs, File(noBackupFilesDir, "draft-v1.json"))
         keyboardSetup = KeyboardSetup(this)
         analytics = Analytics.get(this)
@@ -180,6 +215,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         isShowing = true
+        refreshAppearance(animate = false)
         // The list may have changed on its page or from the keyboard. Words already in the text stay.
         val words = myWords.entries
         myWords.load()
@@ -203,6 +239,106 @@ class MainActivity : Activity() {
         analytics.becameActive()
         updates.check()
         WordUpdates.check(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (preference == AppearancePreference.SYSTEM) refreshAppearance(animate = true)
+    }
+
+    private fun toggleAppearance() {
+        val next = if (dark) AppearancePreference.LIGHT else AppearancePreference.DARK
+        store.write(next)
+        refreshAppearance(animate = true)
+    }
+
+    /** Re-resolves appearance from the store and restyles the existing screen in place. */
+    private fun refreshAppearance(animate: Boolean) {
+        val oldDark = dark
+        val resolvedPreference = store.read()
+        val resolvedDark = resolvedPreference.resolvedDark(systemIsDark())
+        if (resolvedPreference == preference && resolvedDark == dark) return
+        val animating = animate && ThemeTransition.enabled
+        val oldSwitch = appearanceSwitch
+        val liftBounds = if (animating && oldSwitch != null) ThemeTransition.boundsInWindow(oldSwitch) else null
+        val switchHadFocus = oldSwitch?.hasFocus() == true
+        val switchHadAccessibilityFocus = oldSwitch?.hasAccessibilityFocusWithin() == true
+        // Lift the old toggle out of the snapshot so only the live copy is seen moving.
+        if (animating) oldSwitch?.alpha = 0f
+        val snapshot = if (animating) ThemeTransition.capture(root) else null
+        val applied = applyAppearance(store)
+        preference = applied.first
+        dark = applied.second
+        theme = applied.third
+        restyle()
+        snapshot?.let { oldFrame ->
+            val realSwitch = appearanceSwitch
+            realSwitch?.alpha = 0f
+            val clone = FlagSwitchView(this, preference, dark, fromDark = oldDark, onToggle = {}).apply {
+                isClickable = false
+                isFocusable = false
+                setForceFocusRing(switchHadFocus || switchHadAccessibilityFocus)
+            }
+            ThemeTransition.play(
+                this, oldFrame, towardDark = dark, lifted = clone, liftedBounds = liftBounds,
+            ) { realSwitch?.alpha = 1f }
+        }
+    }
+
+    /** Repaints the existing views in [theme] without rebuilding the tree or restarting input. */
+    private fun restyle() {
+        root.setBackgroundColor(theme.background)
+        ambient.invalidate()
+        wordmark.setTextColor(theme.ink)
+        mode.refreshTheme()
+        appearanceSwitch?.snapState(preference, dark)
+        help.imageTintList = ColorStateList.valueOf(theme.muted)
+        help.background = pressable(null, dpf(22f))
+        setupLink.setTextColor(theme.link)
+        input.setTextColor(theme.ink)
+        input.setHintTextColor(theme.muted)
+        input.hint = if (input.hasFocus()) null else hint
+        input.highlightColor = theme.textHighlight
+        if (Build.VERSION.SDK_INT >= 29) input.textCursorDrawable = rounded(theme.accent, 0f).apply { setSize(dp(2), dp(20)) }
+        clear.setTextColor(theme.muted)
+        clear.background = pressable(null, dpf(8f))
+        restylePanel(sourcePanel, sourceTitle, sourceDivider)
+        output.setTextColor(theme.ink)
+        output.highlightColor = theme.textHighlight
+        restyleIcon(share)
+        restyleIcon(copy)
+        restylePanel(resultPanel, resultTitle, resultDivider)
+        status.setTextColor(theme.muted)
+        wrongWord.setTextColor(theme.ink)
+        wrongWord.compoundDrawableTintList = ColorStateList.valueOf(theme.ink)
+        wrongWord.background = pressable(null, dpf(8f))
+        updateCardView.background = rounded(theme.surface, dpf(9f), dp(1), theme.tint)
+        updateIcon.imageTintList = ColorStateList.valueOf(theme.ring)
+        updateTitle.setTextColor(theme.ink)
+        updateDetail.setTextColor(theme.muted)
+        updateButton.setTextColor(theme.link)
+        fun pill(color: Int) = InsetDrawable(rounded(color, dpf(17f)), 0, dp(5), 0, dp(5))
+        updateButton.background = RippleDrawable(ColorStateList.valueOf(theme.pressHighlight), pill(theme.tint), pill(Color.WHITE))
+        updateClose.imageTintList = ColorStateList.valueOf(theme.muted)
+        updateClose.background = pressable(null, dpf(22f))
+        dock.setBackgroundColor(theme.surface)
+        dockLine.setBackgroundColor(theme.line)
+        candidateSignature = null
+        clearCandidates()
+        refresh()
+        if (copyPrompt != null) { hideCopyPrompt(); showCopyPrompt(announce = false) }
+        updateSetupBanner()
+    }
+
+    private fun restylePanel(panel: LinearLayout, title: TextView, line: View) {
+        panel.background = rounded(theme.surface, dpf(9f), dp(1), theme.line)
+        title.setTextColor(theme.muted)
+        line.setBackgroundColor(theme.hairline)
+    }
+
+    private fun restyleIcon(button: ImageButton) {
+        button.imageTintList = ColorStateList.valueOf(theme.muted)
+        button.background = pressable(null, dpf(22f))
     }
 
     override fun onPause() {
@@ -233,8 +369,10 @@ class MainActivity : Activity() {
 
     // MARK: Layout
 
-    private fun buildViews() {
-        root = FrameLayout(this).apply { setBackgroundColor(Graphite.background) }
+    private fun buildViews(fromDark: Boolean? = null, fromPreference: AppearancePreference? = null) {
+        root = FrameLayout(this).apply { setBackgroundColor(theme.background) }
+        ambient = AmbientView(this)
+        root.addView(ambient, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
@@ -242,22 +380,29 @@ class MainActivity : Activity() {
         val mark = ImageView(this).apply {
             setImageResource(R.drawable.neptype_mark)
             scaleType = ImageView.ScaleType.FIT_CENTER
+            background = rounded(Color.BLACK, dpf(7f))
+            clipToOutline = true
             layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
         }
-        wordmark = label("NepType", 15f, Graphite.ink).apply { maxLines = 1 }
+        wordmark = label("NepType", 15f, theme.ink).apply { maxLines = 1 }
         val brand = horizontal(dp(6), mark, wordmark).apply {
             contentDescription = "NepType"
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             mark.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             wordmark.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        mode = SegmentedControl(this, listOf("Nepali + EN", "All Nepali")).apply {
+        // Very narrow (320dp) phones use compact labels so every header control stays visible.
+        val narrow = resources.configuration.screenWidthDp < 360
+        val modeTitles = if (narrow) listOf("ने+EN", "ने") else listOf("Nepali + EN", "All Nepali")
+        mode = SegmentedControl(this, modeTitles, listOf("Nepali + EN", "All Nepali")).apply {
             contentDescription = "Output mode"
-            layoutParams = LinearLayout.LayoutParams(dp(166), dp(36))
+            layoutParams = LinearLayout.LayoutParams(dp(if (narrow) 112 else 166), dp(36))
             onChange = { modeChanged() }
         }
-        val help = iconButton(R.drawable.ic_gear, "Settings and help") { showHelp() }
-        val toolbar = horizontal(dp(8), brand, spacer(), mode, help)
+        val appearance = FlagSwitchView(this, preference, dark, fromDark = fromDark, onToggle = { toggleAppearance() })
+        appearanceSwitch = appearance
+        help = iconButton(R.drawable.ic_gear, "Settings and help") { showHelp() }
+        val toolbar = horizontal(dp(4), brand, spacer(), mode, appearance, help)
         column.addView(capped(toolbar, 392, dp(44)).also { (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(4) })
 
         updateBanner = capped(updateCard(), 392, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -272,7 +417,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             textSize = 13f
             typeface = semibold()
-            setTextColor(SetupStyle.ring)
+            setTextColor(theme.link)
             stateListAnimator = null
             minWidth = 0; minimumWidth = 0
             minHeight = dp(44); minimumHeight = dp(44)
@@ -284,38 +429,45 @@ class MainActivity : Activity() {
             addView(setupLink, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44), Gravity.CENTER))
         }
 
-        // Document
-        input = PadEditText(this).apply {
-            background = null
-            setTextColor(Graphite.ink)
-            setHintTextColor(Graphite.muted)
-            this.hint = this@MainActivity.hint
-            gravity = Gravity.TOP or Gravity.START
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            // The pad converts this text itself, so NepType's keyboard types Roman letters here.
-            privateImeOptions = ROMAN_INPUT_OPTION
-            setPadding(dp(15), dp(10), dp(15), dp(12))
-            minHeight = dp(96)
-            contentDescription = "Roman input"
-            highlightColor = Color.argb(90, 215, 215, 215)
-            if (Build.VERSION.SDK_INT >= 29) textCursorDrawable = rounded(Graphite.accent, 0f).apply { setSize(dp(2), dp(20)) }
-            onSelection = { if (ready && !syncing) refresh() }
-            setOnFocusChangeListener { _, focused ->
-                this.hint = if (focused) null else this@MainActivity.hint
-                updateSetupBanner()
+        // Document. Keep the same EditText across appearance changes so its native
+        // undo history and input state survive a theme switch.
+        if (!::input.isInitialized) {
+            input = PadEditText(this).apply {
+                gravity = Gravity.TOP or Gravity.START
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                // The pad converts this text itself, so NepType's keyboard types Roman letters here.
+                privateImeOptions = ROMAN_INPUT_OPTION
+                setPadding(dp(15), dp(10), dp(15), dp(12))
+                minHeight = dp(96)
+                contentDescription = "Roman input"
+                onSelection = { if (ready && !syncing) refresh() }
+                setOnFocusChangeListener { _, focused ->
+                    this.hint = if (focused) null else this@MainActivity.hint
+                    updateSetupBanner()
+                }
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: Editable?) { textChanged() }
+                })
             }
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) { textChanged() }
-            })
+        } else if (input.parent is ViewGroup) {
+            (input.parent as ViewGroup).removeView(input)
         }
-        val clear = Button(this).apply {
+        input.apply {
+            background = null
+            setTextColor(theme.ink)
+            setHintTextColor(theme.muted)
+            hint = if (hasFocus()) null else this@MainActivity.hint
+            highlightColor = theme.textHighlight
+            if (Build.VERSION.SDK_INT >= 29) textCursorDrawable = rounded(theme.accent, 0f).apply { setSize(dp(2), dp(20)) }
+        }
+        clear = Button(this).apply {
             text = "Clear"
             isAllCaps = false
             textSize = 12f
-            setTextColor(Graphite.muted)
+            setTextColor(theme.muted)
             stateListAnimator = null
             minWidth = dp(44); minimumWidth = dp(44); minHeight = dp(44); minimumHeight = dp(44)
             setPadding(0, 0, 0, 0)
@@ -324,14 +476,17 @@ class MainActivity : Activity() {
             setOnClickListener { clearText() }
         }
         val source = panel(input, "Roman input", clear)
+        sourcePanel = source.root
+        sourceTitle = source.title
+        sourceDivider = source.line
 
         output = TextView(this).apply {
-            setTextColor(Graphite.ink)
+            setTextColor(theme.ink)
             setTextIsSelectable(true)
             setPadding(dp(15), dp(10), dp(15), dp(12))
             minHeight = dp(114)
             contentDescription = "Nepali output"
-            highlightColor = Color.argb(90, 215, 215, 215)
+            highlightColor = theme.textHighlight
         }
         share = iconButton(R.drawable.ic_share, "Share output") { shareOutput() }
         copy = iconButton(R.drawable.ic_copy, "Copy text") { copyText() }
@@ -339,32 +494,35 @@ class MainActivity : Activity() {
         setEnabled(copy, false)
         status = label("", 12f).apply { visibility = View.GONE }
         val result = panel(output, "नेपाली", horizontal(0, share, copy), status)
+        resultPanel = result.root
+        resultTitle = result.title
+        resultDivider = result.line
         wrongWord = Button(this).apply {
             text = "Wrong word?"
             isAllCaps = false
             textSize = 14f
-            setTextColor(Graphite.ink)
+            setTextColor(theme.ink)
             stateListAnimator = null
             minHeight = dp(44); minimumHeight = dp(44)
             setPadding(dp(12), 0, dp(15), 0)
             compoundDrawablePadding = dp(6)
             val flag = getDrawable(R.drawable.ic_flag)!!.mutate().apply { setBounds(0, 0, dp(18), dp(18)) }
             setCompoundDrawablesRelative(flag, null, null, null)
-            compoundDrawableTintList = ColorStateList.valueOf(Graphite.ink)
+            compoundDrawableTintList = ColorStateList.valueOf(theme.ink)
             background = pressable(null, dpf(8f))
             contentDescription = "Wrong word? Opens a report form in your browser"
             visibility = View.GONE
             setOnClickListener { reportWord() }
         }
-        result.addView(wrongWord, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0f).apply { gravity = Gravity.END })
+        result.root.addView(wrongWord, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0f).apply { gravity = Gravity.END })
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // 7 of the button's touch area is clear below the pill, so the pill sits 8 above the box.
             addView(setupBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(1) })
-            addView(source)
-            addView(result)
-            (result.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
+            addView(source.root)
+            addView(result.root)
+            (result.root.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
         }
         val contentFrame = MaxWidthFrame(this, dp(360)).apply { addView(content) }
         val canvas = FrameLayout(this).apply {
@@ -373,7 +531,7 @@ class MainActivity : Activity() {
                 setMargins(dp(16), dp(12), dp(16), dp(12))
             })
         }
-        val scroll = ScrollView(this).apply {
+        scroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             addView(canvas, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -397,13 +555,14 @@ class MainActivity : Activity() {
             isFillViewport = true
             addView(candidates, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        val dock = FrameLayout(this).apply {
-            setBackgroundColor(Graphite.surface)
+        dockLine = View(this).apply { setBackgroundColor(theme.line) }
+        dock = FrameLayout(this).apply {
+            setBackgroundColor(theme.surface)
             addView(MaxWidthFrame(context, dp(392)).apply { addView(candidateScroll) },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL).apply {
                     setMargins(dp(8), 0, dp(8), 0)
                 })
-            addView(View(context).apply { setBackgroundColor(Graphite.line) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.TOP))
+            addView(dockLine, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.TOP))
         }
         column.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
 
@@ -418,7 +577,7 @@ class MainActivity : Activity() {
 
     /** A quiet card in the panels' own style: what is new, one button and a close button. */
     private fun updateCard(): View {
-        updateTitle = label("", 14f, Graphite.ink).apply { typeface = semibold() }
+        updateTitle = label("", 14f, theme.ink).apply { typeface = semibold() }
         updateDetail = label("", 12f)
         val words = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -429,29 +588,34 @@ class MainActivity : Activity() {
             isAllCaps = false
             textSize = 14f
             typeface = semibold()
-            setTextColor(SetupStyle.ring)
+            setTextColor(theme.link)
             stateListAnimator = null
             minWidth = dp(44); minimumWidth = dp(44)
             // Drawn smaller than its 44 touch area, like the setup button.
             fun pill(color: Int) = InsetDrawable(rounded(color, dpf(17f)), 0, dp(5), 0, dp(5))
-            background = RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), pill(SetupStyle.tint), pill(Color.WHITE))
+            background = RippleDrawable(ColorStateList.valueOf(theme.pressHighlight), pill(theme.tint), pill(Color.WHITE))
             setPadding(dp(16), 0, dp(16), 0)
             setOnClickListener { updateTapped() }
         }
-        val close = iconButton(R.drawable.ic_close, "Not now") {
+        updateClose = iconButton(R.drawable.ic_close, "Not now") {
             stillWorking()
             updates.dismiss()
         }
-        return LinearLayout(this).apply {
+        updateIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_update)
+            imageTintList = ColorStateList.valueOf(theme.ring)
+        }
+        updateCardView = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(Graphite.surface, dpf(9f), dp(1), SetupStyle.tint)
+            background = rounded(theme.surface, dpf(9f), dp(1), theme.tint)
             setPadding(dp(14), dp(8), dp(2), dp(8))
-            addView(ImageView(context).apply { setImageResource(R.drawable.ic_update) }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(14) })
+            addView(updateIcon, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(14) })
             addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(updateButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
-            addView(close)
+            addView(updateClose)
         }
+        return updateCardView
     }
 
     private fun updateTapped() {
@@ -490,7 +654,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun panel(text: TextView, heading: String, action: View, feedback: TextView? = null): LinearLayout {
+    private data class Panel(val root: LinearLayout, val title: TextView, val line: View)
+
+    private fun panel(text: TextView, heading: String, action: View, feedback: TextView? = null): Panel {
         val title = label(heading, 12f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -505,14 +671,16 @@ class MainActivity : Activity() {
             addView(action)
             (action.layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
         }
-        return LinearLayout(this).apply {
+        val line = hairline()
+        val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Graphite.surface, dpf(9f), dp(1), Graphite.line)
+            background = rounded(theme.surface, dpf(9f), dp(1), theme.line)
             clipToOutline = true
             addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
-            addView(hairline())
+            addView(line)
             addView(text, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        return Panel(panel, title, line)
     }
 
     private fun applyFonts() {
@@ -634,8 +802,8 @@ class MainActivity : Activity() {
                 stateListAnimator = null
                 minWidth = dp(44); minimumWidth = dp(44); minHeight = dp(44); minimumHeight = dp(44)
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                setTextColor(Graphite.ink)
-                background = pressable(rounded(Graphite.surface, dpf(6f), dp(1), Graphite.line), dpf(6f))
+                setTextColor(theme.ink)
+                background = pressable(rounded(theme.chipBackground, dpf(6f), dp(1), theme.line), dpf(6f))
                 isSelected(false)
             }
             val index = candidates.childCount
@@ -648,8 +816,8 @@ class MainActivity : Activity() {
             val chip = candidates.getChildAt(index) as Button
             if (chip.text.toString() != value) chip.text = value
             if (chip.isSelected != isSelected) {
-                chip.setTextColor(if (isSelected) Graphite.onAccent else Graphite.ink)
-                chip.background = pressable(rounded(if (isSelected) Graphite.accent else Graphite.surface, dpf(6f), dp(1), Graphite.line), dpf(6f))
+                chip.setTextColor(if (isSelected) theme.onAccent else theme.ink)
+                chip.background = pressable(rounded(if (isSelected) theme.accent else theme.chipBackground, dpf(6f), dp(1), theme.line), dpf(6f))
                 chip.isSelected(isSelected)
             }
             chip.contentDescription = if (value == token.text) "Keep original word $value" else "Choose suggestion $value"
@@ -832,20 +1000,20 @@ class MainActivity : Activity() {
         val lead = getDrawable(if (notOn) R.drawable.ic_keyboard else R.drawable.ic_globe)!!.mutate().apply { setBounds(0, 0, dp(16), dp(16)) }
         val chevron = getDrawable(R.drawable.ic_chevron_right)!!.mutate().apply { setBounds(0, 0, dp(12), dp(12)) }
         setupLink.setCompoundDrawablesRelative(lead, null, chevron, null)
-        setupLink.compoundDrawableTintList = ColorStateList.valueOf(SetupStyle.ring)
+        setupLink.compoundDrawableTintList = ColorStateList.valueOf(theme.ring)
         fun pill(color: Int) = InsetDrawable(rounded(color, dpf(15f)), 0, dp(7), 0, dp(7))
-        setupLink.background = RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), pill(SetupStyle.tint), pill(Color.WHITE))
+        setupLink.background = RippleDrawable(ColorStateList.valueOf(theme.pressHighlight), pill(theme.tint), pill(Color.WHITE))
         // A background with insets resets the padding, so it is set after it.
         setupLink.setPadding(dp(12), 0, dp(10), 0)
         val visibility = if (keyboardSetup.showsBanner && !typing()) View.VISIBLE else View.GONE
         if (setupBanner.visibility != visibility) setupBanner.visibility = visibility
     }
 
-    private fun showCopyPrompt() {
+    private fun showCopyPrompt(announce: Boolean = true) {
         if (copyPrompt != null) return
         blockReviewThisVisit()
         hideKeyboard()
-        val title = label("Skip copying next time", 17f, Graphite.ink).apply {
+        val title = label("Skip copying next time", 17f, theme.ink).apply {
             typeface = semibold()
             isAccessibilityHeading = true
         }
@@ -862,7 +1030,7 @@ class MainActivity : Activity() {
             addView(turnOn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
             addView(notNow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
             setPadding(dp(16), dp(14), dp(16), dp(6))
-            background = rounded(SetupStyle.promptBackground, dpf(16f), dp(1), SetupStyle.promptBorder)
+            background = rounded(theme.promptBackground, dpf(16f), dp(1), theme.promptBorder)
             tag = "copy-prompt"
         }
         val card = MaxWidthFrame(this, dp(420)).apply { addView(stack) }
@@ -870,8 +1038,10 @@ class MainActivity : Activity() {
             setMargins(dp(16), 0, dp(16), dp(10))
         })
         copyPrompt = card
-        analytics.capture(Analytics.Event.COPY_PROMPT_SHOWN)
-        title.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
+        if (announce) {
+            analytics.capture(Analytics.Event.COPY_PROMPT_SHOWN)
+            title.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
+        }
     }
 
     private fun hideCopyPrompt() {
@@ -917,11 +1087,16 @@ class PadEditText @JvmOverloads constructor(context: Context, attrs: AttributeSe
 }
 
 /** Two segments in the style of the iPhone app's dark segmented control. */
-class SegmentedControl(context: Context, titles: List<String>) : LinearLayout(context) {
+class SegmentedControl(
+    context: Context,
+    titles: List<String>,
+    private val descriptions: List<String> = titles,
+) : LinearLayout(context) {
     var onChange: () -> Unit = {}
-    private val segments = titles.map { title ->
+    private val segments = titles.mapIndexed { index, title ->
         TextView(context).apply {
             text = title
+            contentDescription = descriptions.getOrElse(index) { title }
             textSize = 11f
             gravity = Gravity.CENTER
             maxLines = 1
@@ -935,7 +1110,7 @@ class SegmentedControl(context: Context, titles: List<String>) : LinearLayout(co
         orientation = HORIZONTAL
         val inset = context.dp(2)
         setPadding(inset, inset, inset, inset)
-        background = rounded(Color.argb(61, 118, 118, 128), context.dpf(9f))
+        background = rounded(AppThemeState.current.segmentedTrack, context.dpf(9f))
         segments.forEachIndexed { index, view ->
             addView(view, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
             view.setOnClickListener {
@@ -953,12 +1128,19 @@ class SegmentedControl(context: Context, titles: List<String>) : LinearLayout(co
         render()
     }
 
+    /** Reapplies the resolved palette after an appearance change. */
+    fun refreshTheme() {
+        background = rounded(AppThemeState.current.segmentedTrack, context.dpf(9f))
+        render()
+    }
+
     private fun render() {
+        val appTheme = AppThemeState.current
         segments.forEachIndexed { index, view ->
             val on = index == selected
-            view.setTextColor(if (on) Graphite.ink else Graphite.muted)
+            view.setTextColor(if (on) appTheme.ink else appTheme.muted)
             view.typeface = if (on) semibold() else Typeface.DEFAULT
-            view.background = if (on) rounded(Graphite.line, context.dpf(7f)) else pressable(null, context.dpf(7f))
+            view.background = if (on) rounded(appTheme.segmentedActive, context.dpf(7f)) else pressable(null, context.dpf(7f), appTheme.pressHighlight)
             view.isSelected = on
         }
     }

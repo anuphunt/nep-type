@@ -51,7 +51,7 @@ class AddWordPanel(
     private val save = button("Save", 17f) { savePressed() }.apply {
         typeface = semibold()
         setTextColor(colors.background)
-        background = pressable(rounded(colors.text, context.dpf(10f)), context.dpf(10f))
+        background = pressable(rounded(colors.text, context.dpf(10f)), context.dpf(10f), colors.pressed)
     }
 
     init {

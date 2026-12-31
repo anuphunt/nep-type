@@ -23,6 +23,13 @@ final class ViewEditor: NepTypeDocumentEditing {
     var dropMarkedText = false
     /// Models a short/clipped context before the caret.
     var maxBefore: Int?
+    /// The app takes this many deletes more.
+    var deletesLeft = Int.max
+    /// A field with text the app does not show.
+    var saysText = false
+    /// What the app says is before the caret, whatever is there.
+    var shows: String?
+    var hasText: Bool { saysText || !view.text.isEmpty }
     var inserts: [String] = []
     var deletes = 0
     var marks: [String] = []
@@ -40,6 +47,7 @@ final class ViewEditor: NepTypeDocumentEditing {
     }
     var contextBefore: String? {
         if hideContext { return nil }
+        if let shows { return shows }
         var location = view.selectedRange.location
         if excludeMarked, let mark = markedRange { location = min(location, mark.location) }
         let all = (view.text as NSString).substring(to: location)
@@ -75,7 +83,12 @@ final class ViewEditor: NepTypeDocumentEditing {
     }
     func unmarkText() { unmarks += 1; view.unmarkText() }
     func insertText(_ text: String) { inserts.append(text); view.insertText(text); wrote(text) }
-    func deleteBackward() { deletes += 1; view.deleteBackward(); wrote("delete") }
+    func deleteBackward() {
+        deletes += 1
+        guard deletesLeft > 0 else { return }
+        deletesLeft -= 1
+        view.deleteBackward(); wrote("delete")
+    }
     func adjustTextPosition(byCharacterOffset offset: Int) {
         if countsLetters {
             let text = view.text!, caret = String.Index(utf16Offset: NSMaxRange(view.selectedRange), in: text)
@@ -256,6 +269,19 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func tap(_ label: String) { up(down(label)); keyboard.testFinishConversion() }
         func popup() -> UIView? { descendants(view).first { String(describing: type(of: $0)).contains("KeyPopup") && !$0.isHidden } }
         func first(_ word: String) -> String { var s = InputSession(); _ = s.append(word); return s.candidates.first ?? "" }
+
+        /// One finger over the keys of a word.
+        func glide(_ word: String) {
+            let points = word.map { char in rect(find(String(char)) ?? find(char.uppercased())!) }.map { CGPoint(x: $0.midX, y: $0.midY) }
+            let touch = down(points[0])
+            for (from, to) in zip(points, points.dropFirst()) {
+                for step in 1...5 {
+                    touch.point = CGPoint(x: from.x + (to.x - from.x) * CGFloat(step) / 5, y: from.y + (to.y - from.y) * CGFloat(step) / 5)
+                    grid.touchesMoved([touch], with: nil)
+                }
+            }
+            up(touch)
+        }
 
         // Events that arrive while the keyboard is loading
         let original = class_getInstanceMethod(UIInputViewController.self, #selector(getter: UIInputViewController.textDocumentProxy))!
@@ -633,7 +659,45 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); up(down(CGPoint(x: 1, y: rect(find("a")!).midY))); textIs("edge_of_home_row_types_a", "a")
         clear(); up(down(CGPoint(x: rect(find("t")!).midX, y: rect(find("t")!).maxY + 4))); textIs("gap_between_rows_types_nearest", "t")
         clear(); t1 = down("e"); check("popup_shows_letter", popup() != nil && (popup()!.subviews.first as? UILabel)?.text == "e" && rect(popup()!).minY >= 0)
-        up(t1); check("popup_hides", popup() == nil)
+        wait(0.4); up(t1); check("popup_hides", popup() == nil && find("e")?.isHighlighted == false)
+
+        // A quick tap still shows its preview and pressed colour when the touch starts and ends
+        // in one run-loop turn, as iOS can deliver it at the screen edges (#451).
+        func shows(_ label: String) -> Bool { popup().map { ($0.subviews.first as? UILabel)?.text == label } == true }
+        func looksPressed(_ label: String) -> Bool { find(label).map { $0.isHighlighted && $0.backgroundColor == pressedFill } == true }
+        t1 = down("e"); let pressedFill = find("e")?.backgroundColor; up(t1); waitUntil { popup() == nil }
+        check("pressed_fill_differs", pressedFill != nil && pressedFill != find("e")?.backgroundColor)
+        for label in "qwertyuiopasdfghjklzxcvbnm".map(String.init) {
+            clear(); let start = Date(); up(down(label))
+            check("quick_tap_shows_\(label)", shows(label) && looksPressed(label))
+            waitUntil { popup() == nil }
+            check("quick_tap_look_ends_\(label)", popup() == nil && find(label)?.isHighlighted == false && Date().timeIntervalSince(start) >= 0.095)
+        }
+        for label in ["q", "p"] {
+            // Held back: the touch is older than the shortest look by the time the keyboard gets it.
+            clear(); t1 = FakeTouch(CGPoint(x: rect(find(label)!).midX, y: rect(find(label)!).midY), in: view); wait(0.15)
+            grid.touchesBegan([t1], with: nil); up(t1); keyboard.testFinishConversion()
+            check("held_back_tap_shows_\(label)", shows(label) && looksPressed(label)); textIs("held_back_tap_types_\(label)_at_once", label)
+        }
+        for label in ["Shift", "Delete"] {
+            clear(); up(down(label)); check("quick_tap_presses_\(label)", looksPressed(label))
+            waitUntil { find(label)?.isHighlighted == false }; check("quick_tap_releases_\(label)", find(label)?.isHighlighted == false)
+        }
+        tap("Shift"); if find("Shift")?.accessibilityValue != "Off" { tap("Shift") }
+        clear(); for label in ["q", "w", "p"] { up(down(label)) }; keyboard.testFinishConversion()
+        textIs("quick_taps_keep_order", "qwp"); check("quick_taps_preview_newest", shows("p") && ["q", "w", "p"].allSatisfy(looksPressed))
+        waitUntil { popup() == nil }; check("quick_taps_all_release", popup() == nil && ["q", "w", "p"].allSatisfy { find($0)?.isHighlighted == false })
+        clear(); up(down("q")); wait(0.05); t1 = down("q"); wait(0.4)
+        check("second_press_outlives_first_look", shows("q") && looksPressed("q")); up(t1); check("long_press_hides_at_once", popup() == nil && !looksPressed("q"))
+        keyboard.testFinishConversion(); textIs("same_key_twice_types_twice", "qq")
+        clear(); t1 = down("q"); grid.touchesCancelled([t1], with: nil); check("cancelled_touch_hides_at_once", popup() == nil && !looksPressed("q"))
+        clear(); up(down("q")); tap("Numbers and symbols"); let hiddenPageKey = descendants(view).contains { ($0 as? UIButton)?.accessibilityLabel == "q" }
+        waitUntil { popup() == nil }; check("page_switch_ends_preview", !hiddenPageKey && popup() == nil)
+        tap("Letters"); check("page_switch_leaves_key_released", find("q")?.isHighlighted == false && popup() == nil)
+        // Settings open only between words; Space ends the word and leaves the preview of q.
+        clear(); up(down("q")); up(down("Space")); keyboard.testFinishConversion(); let previewLeft = shows("q"); press("Keyboard settings")
+        check("settings_end_preview_at_once", previewLeft && keyboard.settingsPanel != nil && popup() == nil && find("q")?.isHighlighted == false && find("Space")?.isHighlighted == false); press("Close settings")
+        clear(); up(down("q")); keyboard.viewWillDisappear(false); check("hidden_keyboard_ends_preview_at_once", popup() == nil && !looksPressed("q")); keyboard.viewWillAppear(false)
         clear(); t1 = down("w"); grid.touchesCancelled([t1], with: nil); textIs("cancelled_touch_types_nothing", "")
 
         // Shift and caps lock
@@ -1197,7 +1261,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("settings_turn_key_preview_off", !KeyboardViewController.savedKeyPreview)
         press("Close settings")
         clear(); previewTouch = down("a"); check("preview_off_hides_popup", popup() == nil)
-        up(previewTouch); textIs("preview_off_still_types", "a")
+        up(previewTouch); check("preview_off_quick_tap_keeps_colour", popup() == nil && find("a")?.isHighlighted == true); textIs("preview_off_still_types", "a")
         let reloadedPreview = KeyboardViewController(); reloadedPreview.loadViewIfNeeded()
         find("Keyboard settings", in: reloadedPreview.view)?.sendActions(for: .touchUpInside)
         check("reloaded_preview_switch_off", preview(in: reloadedPreview.settingsPanel)?.isOn == false)
@@ -1209,6 +1273,147 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("Close settings")
         clear(); previewTouch = down("e"); check("preview_on_shows_again", popup() != nil); up(previewTouch)
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.keyPreviewKey)
+
+        // Show Lowercase Keys (#316): off keeps capitals drawn while typing still follows Shift.
+        func lowercaseSwitch(in panel: SettingsPanel?) -> UISwitch? { panel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-show-lowercase-keys" } } }
+        func setLowercase(_ on: Bool) {
+            press("Keyboard settings")
+            let toggle = lowercaseSwitch(in: keyboard.settingsPanel)
+            toggle?.isOn = on; toggle?.sendActions(for: .valueChanged)
+            press("Close settings")
+        }
+        do {
+            let settingKey = KeyboardViewController.showLowercaseKeysKey
+            UserDefaults.standard.removeObject(forKey: settingKey)
+            func grey(_ color: UIColor?, _ style: UIUserInterfaceStyle) -> CGFloat {
+                var red: CGFloat = -1
+                color?.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&red, green: nil, blue: nil, alpha: nil)
+                return red
+            }
+            func shiftFilled() -> Bool { grey(find("Shift")?.backgroundColor, .light) != grey(find("Space")?.backgroundColor, .light) }
+            func shiftShows(_ value: String, _ symbol: String, filled: Bool) -> Bool {
+                // A tapped Shift looks pressed for a moment (#451); its own fill shows after that.
+                waitUntil { find("Shift")?.isHighlighted == false }
+                return find("Shift")?.accessibilityValue == value && find("Shift")?.accessibilityIdentifier == symbol && shiftFilled() == filled
+            }
+            func allCapitals() -> Bool { "QWERTYUIOPASDFGHJKLZXCVBNM".allSatisfy { find(String($0))?.currentTitle == String($0) } && find("q") == nil }
+            func look() -> [CGRect] {
+                size(393)
+                guard let q = find("Q"), let label = q.titleLabel else { return [] }
+                return [q.frame, label.frame, CGRect(x: 0, y: 0, width: label.font.pointSize, height: 0)]
+            }
+            func keys(_ letters: String) { for letter in letters { tap(find(String(letter)) != nil ? String(letter) : letter.uppercased()) } }
+            /// Shift off, Shift on inside a word (a capital first letter means nothing in Nepali), caps lock, then the host's capitals.
+            func outcomes() -> [String] {
+                var texts: [String] = []
+                clear(); keys("gane"); press("Space"); texts.append(text.text)
+                clear(); keys("ga"); tap("Shift"); keys("ne"); press("Space"); texts.append(text.text)
+                clear(); tap("Shift"); tap("Shift"); keys("ta"); press("Space"); texts.append(text.text); tap("Shift")
+                for (before, capitals) in [("Hello ", .words), ("Hello ", .allCharacters), ("", .sentences)] as [(String, UITextAutocapitalizationType)] {
+                    clear(before); keyboard.testAutoCapitalization = capitals; keyboard.textDidChange(nil); keys("mero"); press("Space"); texts.append(text.text)
+                }
+                keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; clear(); keyboard.textDidChange(nil)
+                return texts
+            }
+            clear(); press("Keyboard settings")
+            check("lowercase_keys_on_by_default", lowercaseSwitch(in: keyboard.settingsPanel)?.isOn == true)
+            check("lowercase_keys_row_fits_narrow", fits(320) && lowercaseSwitch(in: keyboard.settingsPanel).map { rect($0).maxX <= 320 && rect($0).minX > 160 } == true)
+            size(393); press("Close settings")
+            check("lowercase_keys_on_ipad", lowercaseSwitch(in: SettingsPanel(barHeight: 44, mode: .nepali, haptics: .unavailable, keyPreview: true, nepaliDigits: true)) != nil)
+            tap("Shift"); check("lowercase_on_shift_keeps_its_fill", shiftShows("On", "shift.fill", filled: false))
+            let capitalLook = look(); clear(); check("lowercase_on_shows_lowercase", find("q") != nil && find("Q") == nil)
+
+            setLowercase(false)
+            check("lowercase_off_draws_capitals", allCapitals() && !KeyboardViewController.savedShowLowercaseKeys)
+            check("lowercase_off_capital_size_and_place", !capitalLook.isEmpty && look() == capitalLook)
+            check("lowercase_off_shift_off", shiftShows("Off", "shift", filled: false))
+            let held = down("A"); check("lowercase_off_preview_is_capital", popup().map { descendants($0).contains { ($0 as? UILabel)?.text == "A" } } == true)
+            up(held); keyboard.testFinishConversion(); textIs("lowercase_off_types_lowercase", "a")
+            clear(); tap("Shift"); check("lowercase_off_shift_on", allCapitals() && shiftShows("On", "shift.fill", filled: true))
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                func luminance(_ value: CGFloat) -> CGFloat { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+                func contrast(_ a: UIColor?, _ b: UIColor?) -> CGFloat {
+                    let values = [luminance(grey(a, style)), luminance(grey(b, style))]
+                    return (values.max()! + 0.05) / (values.min()! + 0.05)
+                }
+                let fill = find("Shift")?.backgroundColor
+                check("active_shift_visible_\(style == .dark ? "dark" : "light")", contrast(fill, KeyboardColors.key) >= 3 && contrast(fill, KeyboardColors.text) >= 3)
+            }
+            tap("T"); check("lowercase_off_shift_is_one_shot", allCapitals() && shiftShows("Off", "shift", filled: false)); textIs("lowercase_off_shift_types_capital", "T")
+            clear(); tap("Shift"); tap("Shift"); tap("T"); check("lowercase_off_caps_lock", allCapitals() && shiftShows("Caps lock", "capslock.fill", filled: true)); tap("Shift")
+            for (name, capitals) in [("words", .words), ("all_characters", .allCharacters)] as [(String, UITextAutocapitalizationType)] {
+                clear("Hello "); keyboard.testAutoCapitalization = capitals; keyboard.textDidChange(nil)
+                check("lowercase_off_host_capitals_\(name)", shiftShows("On", "shift.fill", filled: true))
+            }
+            clear(); keyboard.testAutoCapitalization = .sentences; keyboard.textDidChange(nil)
+            check("lowercase_off_sentence_start", allCapitals() && shiftShows("On", "shift.fill", filled: true))
+            tap("M"); check("lowercase_off_after_sentence_start", allCapitals() && shiftShows("Off", "shift", filled: false)); textIs("lowercase_off_sentence_capital", "M")
+            // The host now asks for capitals, but Shift has not been redrawn.
+            keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; clear("Hello "); keyboard.testAutoCapitalization = .allCharacters
+            check("shift_not_redrawn_yet", shiftShows("Off", "shift", filled: false))
+            tap("M"); textIs("typing_matches_what_shift_showed", "Hello m")
+            keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; clear(); keyboard.textDidChange(nil)
+
+            press("Numbers and symbols"); check("lowercase_off_keeps_symbols", find("1")?.currentTitle == "1" && find("Q") == nil)
+            tap("1"); textIs("lowercase_off_types_digit", "1"); press("Letters")
+            let reloaded = KeyboardViewController(); reloaded.loadViewIfNeeded()
+            find("Keyboard settings", in: reloaded.view)?.sendActions(for: .touchUpInside)
+            check("lowercase_off_survives_reload", find("Q", in: reloaded.view) != nil && find("q", in: reloaded.view) == nil && lowercaseSwitch(in: reloaded.settingsPanel)?.isOn == false)
+
+            // The same keys type the same text in every mode, whatever is drawn on them.
+            for name in ["Nepali + EN", "All Nepali", "English", "Literal"] {
+                clear()
+                if name != "Literal" { selectMode(name) }
+                func literal(_ on: Bool) { keyboard.testLiteralField = on; keyboard.textDidChange(nil) }
+                setLowercase(true); literal(name == "Literal"); let on = outcomes(); literal(false)
+                setLowercase(false); literal(name == "Literal")
+                check("lowercase_off_capitals_\(name)", allCapitals())
+                let off = outcomes(); literal(false)
+                check("lowercase_off_same_text_\(name)", on == off)
+                if on != off { print("FAIL \(name): on \(on) off \(off)") }
+                if ["English", "Literal"].contains(name) { check("lowercase_off_follows_shift_\(name)", off == ["gane ", "gaNe ", "TA ", "Hello Mero ", "Hello MERO ", "Mero "]) }
+                else { check("lowercase_off_follows_shift_\(name)", off[0] != off[1] && off[1] == "गणे ") }
+                if name == "English" {
+                    let correctKey = KeyboardViewController.autoCorrectEnglishKey
+                    let savedCorrect = UserDefaults.standard.object(forKey: correctKey), hostCorrect = keyboard.testAutocorrection
+                    UserDefaults.standard.set(true, forKey: correctKey); keyboard.testAutocorrection = .default
+                    for on in [true, false] {
+                        clear(); setLowercase(on)
+                        keys("teh"); press("Space"); textIs("lowercase_\(on ? "on" : "off")_corrects", "the ")
+                        clear(); tap("Shift"); keys("teh"); press("Space"); textIs("lowercase_\(on ? "on" : "off")_corrects_capital", "The ")
+                    }
+                    UserDefaults.standard.set(savedCorrect, forKey: correctKey); keyboard.testAutocorrection = hostCorrect; clear()
+                }
+            }
+
+            clear(); selectMode("Traditional")
+            check("lowercase_off_keeps_traditional", find("क") != nil && find("Q") == nil)
+            press("Shift"); check("lowercase_off_keeps_traditional_shift", find("आ") != nil && shiftShows("On", "shift.fill", filled: false))
+            press("आ"); textIs("lowercase_off_traditional_types", "आ")
+            clear(); selectMode("Nepali + EN")
+
+            // Changed after text is typed: the text stays and the next letter follows Shift.
+            for on in [true, false] {
+                for shifted in [false, true] {
+                    clear(); setLowercase(!on); keys("ghar"); press("Space"); let written = text.text!
+                    if shifted { tap("Shift") }
+                    setLowercase(on); keys("t")
+                    textIs("lowercase_turned_\(on ? "on" : "off")_after_text_shift_\(shifted ? "on" : "off")", written + (shifted ? "T" : "t"))
+                }
+            }
+            clear(); press("Shift"); setLowercase(true)
+            check("lowercase_back_on", find("Q") != nil && shiftShows("On", "shift.fill", filled: false))
+            wait(0.35); press("Shift"); check("lowercase_back_on_follows_shift", find("q") != nil && find("Q") == nil)
+            wait(0.35); press("Shift"); setLowercase(false); check("lowercase_off_fills_shift_at_once", shiftShows("On", "shift.fill", filled: true))
+            clear(); setLowercase(true)
+
+            // Turned off in another app's copy of the keyboard.
+            clear(); UserDefaults.standard.set(false, forKey: settingKey); keyboard.viewWillAppear(false)
+            check("lowercase_off_from_another_copy", allCapitals())
+            press("Shift"); check("lowercase_off_from_another_copy_shift", shiftShows("On", "shift.fill", filled: true)); clear()
+            press("Keyboard settings"); check("lowercase_off_from_another_copy_switch", lowercaseSwitch(in: keyboard.settingsPanel)?.isOn == false); press("Close settings")
+            setLowercase(true); UserDefaults.standard.removeObject(forKey: settingKey); clear(); size(380)
+        }
 
         // Nepali digits (#25, #355): a tap types ०–९ only in All Nepali, where the switch works.
         // A held digit key types the same digit in the other script.
@@ -3020,6 +3225,11 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             textIs("swipe_caps_lock_upper", "HELLO ")
             check("swipe_caps_lock_stays", find("Shift")?.accessibilityValue == "Caps lock")
             press("Shift")
+            clear(); setLowercase(false); swipeWord("hello"); waitUntil { text.text == "hello " }
+            textIs("swipe_drawn_capitals_shift_off", "hello ")
+            clear(); press("Shift"); swipeWord("hello"); waitUntil { text.text == "Hello " }
+            textIs("swipe_drawn_capitals_shift_on", "Hello ")
+            clear(); setLowercase(true); UserDefaults.standard.removeObject(forKey: KeyboardViewController.showLowercaseKeysKey)
             clear(); swipeWord("iphone"); waitUntil { text.text?.hasSuffix(" ") == true }
             textIs("swipe_proper_name_iphone", "iPhone ")
             clear(); swipeWord("nepal"); waitUntil { text.text?.hasSuffix(" ") == true }
@@ -3421,6 +3631,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         setting(false)
         if find("Letters") != nil { press("Letters") }
         clear()
+        UndoChecks(keyboard: keyboard, text: text, find: { find($0) }, press: press, glide: glide, check: check).run()
         let path = ProcessInfo.processInfo.environment["NEPTYPE_TEST_RESULT"] ?? NSTemporaryDirectory() + "neptype-simulator-host.json"
         let passed = results.values.allSatisfy { $0 }
         let payload: [String: Any] = ["checks": results, "count": results.count, "metrics": metrics, "passed": passed, "note": "UITextView-backed injected editor; not a system keyboard extension host"]

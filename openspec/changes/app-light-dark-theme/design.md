@@ -176,7 +176,7 @@ the reference geometry being replicated in vector paths.
   44×44 pt/px on phones (padding around the visual control). Each segment is a radio
   with spoken name `Light`, `System`, `Dark` and checked state; arrow keys,
   Home/End move selection on desktop; Space/Enter activates.
-- **Switch** (phone headers, including the setup header): the reference `switch`
+- **Switch** (phone typing pad header; setup header stays clean and uses the setup card): the reference `switch`
   variant — a `1.8333em × 1em` pill track with `0.0417em` border (current colour
   8%/22% alpha, 45% on hover) and a `0.75em` crimson knob carrying the `0.58em`
   sun/moon glyph. The knob sits `0.0833em` from the start and slides `0.8333em`
@@ -238,7 +238,7 @@ switch is the only control lifted out of the snapshot.
    `VoicePracticePage`, `MicPermissionActivity` and shared helper views with resolved
    tokens; **keep `SetupStyle.blue` and `SetupStyle.ring` constants unchanged** because
    the IME keyboard (`KeyboardView`, `SettingsPanel`, `VoicePanel`) uses them. Add
-   the switch to phone headers (typing pad/setup), the segmented control to the
+   the switch to the phone typing pad header, the segmented control to the
    Appearance card/settings, no bottom sheet; theme status/navigation bars and the
    window background; repaint setup drawings and voice practice/microphone screens
    from tokens. `KeyboardColors` and IME keyboard drawing are untouched. JVM tests

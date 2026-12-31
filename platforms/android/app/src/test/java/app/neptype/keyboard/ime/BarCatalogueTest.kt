@@ -60,6 +60,10 @@ class BarCatalogueTest {
         Fixture("undo a correction", english.copy(autoCorrectRestore = "teh", emojiOnly = "x", pastePreview = "x"), "mode", "restore", "settings"),
         Fixture("undo a tap", idle.copy(manualRestore = words("राम", "ram")), "mode", "word", "word", "settings"),
         Fixture("emoji only", english.copy(emojiOnly = "😊", pastePreview = "x"), "mode", "emoji", "settings"),
+        Fixture("undo typing", idle.copy(undoRedo = BarContent.UndoRedo(true, false), pastePreview = "x"), "mode", "undo", "(redo)", "settings"),
+        Fixture("redo typing", english.copy(undoRedo = BarContent.UndoRedo(false, true)), "mode", "(undo)", "redo", "settings"),
+        Fixture("undo and redo after a tap", idle.copy(undoRedo = BarContent.UndoRedo(true, true), undoRedoStays = true,
+            caretWord = words("राम", "राम्"), emojiOnly = "x"), "mode", "undo", "redo", "settings"),
         Fixture("undo a dictated phrase", idle.copy(voiceRestore = true, pastePreview = "x"), "mode", "voiceRestore", "settings"),
     )
 
@@ -84,6 +88,7 @@ class BarCatalogueTest {
         is BarSlot.VoiceRestore -> "voiceRestore"
         is BarSlot.Mic -> "mic"
         is BarSlot.Paste -> "paste"
+        is BarSlot.History -> slot.key.let { if (slot.enabled) it else "($it)" }
     }
 
     /** Runs [check] for every state at every bar height, on narrow, usual and wide screens. */
@@ -129,6 +134,11 @@ class BarCatalogueTest {
                 assertEquals(where, "Restore what you said", slot.label)
                 assertTrue(where, slot.display == slot.label || slot.display == "Restore")
             }
+            is BarSlot.History -> {
+                assertEquals(where, if (slot.undo) "Undo" else "Redo", slot.label)
+                assertEquals(where, if (!slot.enabled) null else if (slot.undo) BarAction.UndoTap else BarAction.RedoTap, slot.action)
+                assertEquals(where, 44f, slot.bounds.width, 0.01f)
+            }
             is BarSlot.Mic -> error("The mic key shows without voice typing: $where")
             is BarSlot.Emoji -> assertEquals(where, "Replace with emoji ${slot.emoji}", slot.label)
             is BarSlot.Settings -> {
@@ -169,7 +179,7 @@ class BarCatalogueTest {
         assertEquals(where, "Voice typing, Beta", mic.single().label)
         assertEquals(where, BarAction.MicTap, mic.single().action)
         layout.slots.zipWithNext { a, b -> assertTrue(where, a.bounds.right <= b.bounds.left + 0.01f) }
-        for (slot in layout.slots) assertEquals(where, slot, layout.slotAt(slot.bounds.centerX, slot.bounds.centerY))
+        for (slot in layout.slots) if (slot.action != null) assertEquals(where, slot, layout.slotAt(slot.bounds.centerX, slot.bounds.centerY))
         // The gear or arrow is right beside it, and its place is kept when neither shows.
         layout.slots.singleOrNull { it is BarSlot.Settings || it is BarSlot.Overflow }?.let {
             assertEquals(where, mic.single().bounds.left, it.bounds.right, 0.01f)

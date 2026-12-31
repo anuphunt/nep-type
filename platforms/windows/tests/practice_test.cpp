@@ -234,14 +234,19 @@ int app(const fs::path& folder, const fs::path& shots) {
 int installed(const fs::path& program, const fs::path& shots, bool withVoice, bool copied=false, bool behind=false) {
     const auto state=self().parent_path()/L"installed-pad-state"; fs::remove_all(state); fs::create_directories(state);
     SetEnvironmentVariableW(L"LOCALAPPDATA",state.c_str());
-    Answers answers; const auto pad=neptype::test::start_as(L"S-1-16-8192",inQuotes(program)); installedPad=pad.process.dwProcessId;
+    Answers answers; auto pad=neptype::test::start_as(L"S-1-16-8192",inQuotes(program)); installedPad=pad.process.dwProcessId;
+    pad.ends=true; // after a failure it would keep this program's output open, and the job would wait for it
     HWND main=nullptr,screen=nullptr; const auto read=[&](int id){ wchar_t text[600]{}; DWORD_PTR size=0; SendMessageTimeoutW(GetDlgItem(screen,id),WM_GETTEXT,600,reinterpret_cast<LPARAM>(text),SMTO_ABORTIFHUNG,1000,&size); return std::wstring(text); };
     CHECK(until([&]{return answers.count>0;},30000)); main=shown(L"NepTypePrototypeWindow"); CHECK(main);
     const bool appeared=until([&]{return (screen=shown(L"NepTypePracticeWindow"))!=nullptr;},withVoice?8000:3000); CHECK(appeared==withVoice);
     if(withVoice) {
         CHECK(read(PracticeWindow::title)==voice::text::title && read(PracticeWindow::caption)==voice::text::start);
+        const auto padThread=[&]{ GUITHREADINFO info{}; info.cbSize=sizeof(info); GetGUIThreadInfo(pad.process.dwThreadId,&info); return info; };
+        if(behind) CHECK(until([&]{const HWND focus=padThread().hwndFocus; return focus && GetParent(focus)==screen;},3000)); // it has finished opening
         const HWND other=behind?CreateWindowExW(WS_EX_TOPMOST,L"STATIC",L"Another app",WS_POPUP|WS_VISIBLE,0,0,200,100,nullptr,nullptr,nullptr,nullptr):nullptr;
         const HWND front=behind?other:screen; SetForegroundWindow(front); CHECK(until([&]{return GetForegroundWindow()==front;},3000));
+        // The pad must know that it is behind before the click: turning away after one cancels it, with no answer to wait for.
+        if(behind) CHECK(until([&]{return padThread().hwndActive!=screen;},3000));
         if(behind) PostMessageW(screen,WM_COMMAND,PracticeWindow::microphone,0); else PostMessageW(GetDlgItem(screen,PracticeWindow::microphone),BM_CLICK,0,0);
         const auto answer=[&]{ const auto title=read(PracticeWindow::title); return title==voice::text::no_mic_title || title==voice::text::unavailable_title || title==voice::text::failed_title; };
         CHECK(until(answer,20000)); const auto title=read(PracticeWindow::title);

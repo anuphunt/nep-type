@@ -30,8 +30,8 @@ import app.neptype.keyboard.ime.LevelBars
 import app.neptype.keyboard.ime.VoiceSupport
 import app.neptype.keyboard.ime.VoiceText
 import app.neptype.keyboard.ui.BetaRow
-import app.neptype.keyboard.ui.Graphite
-import app.neptype.keyboard.ui.SetupStyle
+import app.neptype.keyboard.ui.AppTheme
+import app.neptype.keyboard.ui.AppThemeState
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import app.neptype.keyboard.ui.label
@@ -156,7 +156,7 @@ class VoicePracticePage(
         if (bold) typeface = semibold()
     }
 
-    private fun title(key: String) = add(activity.label(texts[key], 28f, Graphite.ink, Typeface.BOLD).apply {
+    private fun title(key: String) = add(activity.label(texts[key], 28f, AppThemeState.current.ink, Typeface.BOLD).apply {
         gravity = Gravity.CENTER_HORIZONTAL
         isAccessibilityHeading = true
     }, 0)
@@ -166,12 +166,12 @@ class VoicePracticePage(
         title("title")
         instruction = activity.label(texts["instruction"], 17f)
         add(BetaRow(activity, instruction, texts["beta"], centered = true).apply { minimumHeight = activity.dp(24) }, 8)
-        add(centered(texts["say_this"], 15f, Graphite.muted), 26)
-        add(centered(texts["sentence"], 26f, Color.WHITE, bold = true), 2)
+        add(centered(texts["say_this"], 15f, AppThemeState.current.muted), 26)
+        add(centered(texts["sentence"], 26f, AppThemeState.current.ink, bold = true), 2)
         val mic = MicButton(activity).apply { setOnClickListener { practice.tap() } }
         button = mic
         add(mic, 22, width = activity.dp(MicButton.SIZE))
-        caption = centered("", 16f, Graphite.ink)
+        caption = centered("", 16f, AppThemeState.current.ink)
         add(caption, 4)
         place = FrameLayout(activity)
         add(place, 32)
@@ -202,19 +202,19 @@ class VoicePracticePage(
         bars = null
         val height = activity.dp(88)
         place.addView(when {
-            screen == VoicePractice.Screen.LISTENING -> LevelBars(activity, SetupStyle.ring).also { bars = it }
+            screen == VoicePractice.Screen.LISTENING -> LevelBars(activity, AppThemeState.current.ring).also { bars = it }
             screen.title != null -> LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = rounded(Graphite.surface, activity.dpf(14f), activity.dp(1), Graphite.line)
+                background = rounded(AppThemeState.current.surface, activity.dpf(14f), activity.dp(1), AppThemeState.current.line)
                 setPadding(activity.dp(16), activity.dp(if (short) 10 else 14), activity.dp(16), activity.dp(if (short) 10 else 14))
-                addView(centered(texts[screen.title], 17f, Graphite.ink, bold = true))
-                screen.tip?.let { addView(centered(texts[it], 15f, Graphite.muted).apply { setPadding(0, activity.dp(5), 0, 0) }) }
+                addView(centered(texts[screen.title], 17f, AppThemeState.current.ink, bold = true))
+                screen.tip?.let { addView(centered(texts[it], 15f, AppThemeState.current.muted).apply { setPadding(0, activity.dp(5), 0, 0) }) }
             }
-            else -> centered(if (screen == VoicePractice.Screen.START) texts["text_box"] else "", 17f, Graphite.muted).apply {
+            else -> centered(if (screen == VoicePractice.Screen.START) texts["text_box"] else "", 17f, AppThemeState.current.muted).apply {
                 gravity = Gravity.CENTER
                 background = rounded(Color.TRANSPARENT, activity.dpf(14f)).apply {
-                    setStroke(activity.dpf(1.5f).toInt(), DASHES, activity.dpf(5f), activity.dpf(4f))
+                    setStroke(activity.dpf(1.5f).toInt(), AppThemeState.current.lineStrong, activity.dpf(5f), activity.dpf(4f))
                 }
             }
         }.apply { minimumHeight = height }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -226,20 +226,20 @@ class VoicePracticePage(
         button = null
         bars = null
         title("success_title")
-        add(centered(texts["success_text"], 17f, Graphite.muted), 8)
-        add(centered(practice.text, 24f, Color.WHITE, bold = true).apply {
+        add(centered(texts["success_text"], 17f, AppThemeState.current.muted), 8)
+        add(centered(practice.text, 24f, AppThemeState.current.ink, bold = true).apply {
             gravity = Gravity.CENTER
             minHeight = activity.dp(if (short) 72 else 88)
-            background = rounded(Graphite.surface, activity.dpf(14f), activity.dpf(1.5f).toInt(), SetupStyle.success)
+            background = rounded(AppThemeState.current.surface, activity.dpf(14f), activity.dpf(1.5f).toInt(), AppThemeState.current.success)
             setPadding(activity.dp(16), activity.dp(12), activity.dp(16), activity.dp(12))
         }, 28)
         add(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Graphite.surface, activity.dpf(14f), activity.dp(1), Graphite.line)
+            background = rounded(AppThemeState.current.surface, activity.dpf(14f), activity.dp(1), AppThemeState.current.line)
             setPadding(activity.dp(16), activity.dp(16), activity.dp(16), activity.dp(16))
             fun part(view: View, space: Int) = addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(space) })
-            part(activity.label(texts["use_title"], 17f, Graphite.ink).apply { typeface = semibold() }, 0)
+            part(activity.label(texts["use_title"], 17f, AppThemeState.current.ink).apply { typeface = semibold() }, 0)
             part(KeyboardPicture(activity), 12)
             part(activity.label(texts["use_text"], 15f), 12)
         }, 24)
@@ -262,7 +262,7 @@ class VoicePracticePage(
             gravity = Gravity.CENTER
             val lock = object : View(context) {
                 override fun onDraw(canvas: Canvas) = IconPainter.draw(canvas, Icon.LOCK, RectF(0f, 0f, width.toFloat(), height.toFloat()),
-                    context.dpf(18f), SetupStyle.ring)
+                    context.dpf(18f), AppThemeState.current.ring)
             }
             addView(lock, LinearLayout.LayoutParams(activity.dp(18), activity.dp(18)).apply { marginEnd = activity.dp(8) })
             addView(activity.label(texts["privacy"], 14f))
@@ -271,9 +271,15 @@ class VoicePracticePage(
         add(link("not_now", onLeave))
     }
 
+    /** Repaints the current voice screen after the app theme changes, keeping the practice state. */
+    fun refreshTheme() {
+        val screen = shown ?: practice.screen
+        shown = null
+        show(screen)
+    }
+
     companion object {
         const val REQUEST = 7
-        private val DASHES = Color.rgb(106, 106, 106)
     }
 }
 
@@ -309,26 +315,29 @@ private class MicButton(context: Context) : View(context) {
         val radius = context.dpf(48f)
         fun circle(color: Int, size: Float) { paint.style = Paint.Style.FILL; paint.color = color; canvas.drawCircle(x, x, size, paint) }
         box.set(0f, 0f, width.toFloat(), height.toFloat())
-        val ring = SetupStyle.ring
+        val ring = AppThemeState.current.ring
         fun ringAt(alpha: Int) = Color.argb(alpha, Color.red(ring), Color.green(ring), Color.blue(ring))
+        val theme = AppThemeState.current
+        val brandOn = theme.onAccent
+        val brandPressed = theme.link
         when {
             screen == VoicePractice.Screen.LISTENING -> {
                 circle(ringAt(31), radius + context.dpf(12f))
                 circle(ringAt(61), radius + context.dpf(6f))
-                circle(SetupStyle.blue, radius)
-                IconPainter.draw(canvas, Icon.STOP, box, context.dpf(42f), Color.WHITE)
+                circle(theme.brandBlue, radius)
+                IconPainter.draw(canvas, Icon.STOP, box, context.dpf(42f), brandOn)
             }
             screen == VoicePractice.Screen.MIC_OFF -> {
-                circle(Graphite.line, radius)
-                circle(Graphite.surface, radius - context.dpf(1f))
-                IconPainter.draw(canvas, Icon.MIC_OFF, box, context.dpf(42f), Graphite.muted)
+                circle(theme.line, radius)
+                circle(theme.surface, radius - context.dpf(1f))
+                IconPainter.draw(canvas, Icon.MIC_OFF, box, context.dpf(42f), theme.muted)
             }
             screen.starts -> {
-                circle(if (isPressed) SetupStyle.darkBlue else SetupStyle.blue, radius)
-                IconPainter.draw(canvas, Icon.MIC, box, context.dpf(42f), Color.WHITE)
+                circle(if (isPressed) brandPressed else theme.brandBlue, radius)
+                IconPainter.draw(canvas, Icon.MIC, box, context.dpf(42f), brandOn)
             }
             else -> {
-                circle(SetupStyle.tint, radius)
+                circle(theme.tint, radius)
                 IconPainter.draw(canvas, Icon.MIC, box, context.dpf(42f), ring)
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = context.dpf(4f)
@@ -358,14 +367,15 @@ private class KeyboardPicture(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val dp = context.dpf(1f)
+        val theme = AppThemeState.current
         fun fill(color: Int, left: Float, top: Float, right: Float, bottom: Float, radius: Float) {
             paint.style = Paint.Style.FILL
             paint.color = color
             canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint)
         }
-        fill(Color.rgb(26, 27, 32), 0f, 0f, width.toFloat(), height.toFloat(), 12 * dp)
+        fill(theme.surface2, 0f, 0f, width.toFloat(), height.toFloat(), 12 * dp)
         val middle = 27 * dp
-        paint.color = Graphite.muted
+        paint.color = theme.muted
         paint.textSize = 15 * dp
         val mode = "ने+EN"
         canvas.drawText(mode, 14 * dp, middle - (paint.ascent() + paint.descent()) / 2, paint)
@@ -373,16 +383,16 @@ private class KeyboardPicture(context: Context) : View(context) {
             box.set(x - 20 * dp, middle - 20 * dp, x + 20 * dp, middle + 20 * dp)
             IconPainter.draw(canvas, icon, box, size * dp, color)
         }
-        icon(Icon.SWAP, 14 * dp + paint.measureText(mode) + 13 * dp, 14f, Graphite.muted)
+        icon(Icon.SWAP, 14 * dp + paint.measureText(mode) + 13 * dp, 14f, theme.muted)
         val mic = width - 28 * dp
-        icon(Icon.GEAR, mic - 46 * dp, 20f, Graphite.muted)
-        paint.color = SetupStyle.tint
+        icon(Icon.GEAR, mic - 46 * dp, 20f, theme.muted)
+        paint.color = theme.tint
         canvas.drawCircle(mic, middle, 20 * dp, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2 * dp
-        paint.color = SetupStyle.ring
+        paint.color = theme.ring
         canvas.drawCircle(mic, middle, 19 * dp, paint)
-        icon(Icon.MIC, mic, 22f, SetupStyle.ring)
+        icon(Icon.MIC, mic, 22f, theme.ring)
         for (row in 0..1) {
             val keys = 10 - row
             val key = (width - 16 * dp - 9 * 4 * dp) / 10
@@ -390,7 +400,7 @@ private class KeyboardPicture(context: Context) : View(context) {
             for (i in 0 until keys) {
                 val x = start + i * (key + 4 * dp)
                 val y = (54 + row * 36) * dp
-                fill(Color.rgb(47, 48, 54), x, y, x + key, y + 30 * dp, 5 * dp)
+                fill(theme.surface3, x, y, x + key, y + 30 * dp, 5 * dp)
             }
         }
     }

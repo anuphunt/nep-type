@@ -238,6 +238,9 @@ text box's own undo history. The engine's undo is not reachable: nothing in the 
 was not tried. From the code, it is already lost when the phone is turned or Android ends the process
 for memory. Waiting instead would hold new words back for weeks for people who keep a draft.
 
+**Undo in the keyboard** is not affected. The keyboard forgets its typing history each time it hides
+(`onFinishInputView`), and a restart only happens while it is hidden.
+
 ### 4. Fetching stays in `app/`
 
 `WordUpdates` uses `HttpURLConnection`, like `Analytics`, so there is no new library.

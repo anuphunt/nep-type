@@ -29,10 +29,10 @@ fun rounded(color: Int, radius: Float, strokeWidth: Int = 0, strokeColor: Int = 
     }
 
 /** A press highlight over [content], clipped to [radius]. */
-fun pressable(content: Drawable?, radius: Float, highlight: Int = Color.argb(60, 255, 255, 255)): RippleDrawable =
+fun pressable(content: Drawable?, radius: Float, highlight: Int = AppThemeState.current.pressHighlight): RippleDrawable =
     RippleDrawable(ColorStateList.valueOf(highlight), content, rounded(Color.WHITE, radius))
 
-fun Context.label(text: String, sizeSp: Float, color: Int = Graphite.muted, weight: Int = Typeface.NORMAL): TextView =
+fun Context.label(text: String, sizeSp: Float, color: Int = AppThemeState.current.muted, weight: Int = Typeface.NORMAL): TextView =
     TextView(this).apply {
         this.text = text
         textSize = sizeSp
@@ -44,16 +44,19 @@ fun Context.label(text: String, sizeSp: Float, color: Int = Graphite.muted, weig
 fun semibold(): Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
 /** The small label beside every mention of voice typing. */
-fun Context.betaTag(text: String, dark: Boolean = true): TextView =
-    label(text, 12f, if (dark) Color.rgb(165, 198, 255) else Color.rgb(8, 70, 180)).apply {
+fun Context.betaTag(text: String, dark: Boolean? = null): TextView {
+    val isDark = dark ?: AppThemeState.current.isDark
+    val (textColor, backgroundColor) = betaTagColors(isDark, keyboard = dark != null)
+    return label(text, 12f, textColor).apply {
         typeface = semibold()
-        background = rounded(if (dark) SetupStyle.tint else Color.rgb(217, 230, 255), dpf(6f))
+        background = rounded(backgroundColor, dpf(6f))
         setPadding(dp(7), dp(2), dp(7), dp(2))
     }
+}
 
 /** [text] with its Beta label beside it, or under it when large text leaves no room, so that the label is always seen. */
 @SuppressLint("ViewConstructor")
-class BetaRow(context: Context, private val text: TextView, beta: String, dark: Boolean = true, centered: Boolean = false) : LinearLayout(context) {
+class BetaRow(context: Context, private val text: TextView, beta: String, dark: Boolean? = null, centered: Boolean = false) : LinearLayout(context) {
     private val tag = context.betaTag(beta, dark)
 
     init {
@@ -85,23 +88,24 @@ class BetaRow(context: Context, private val text: TextView, beta: String, dark: 
     }
 }
 
-/** SetupStyle.primary: blue, white 17 semibold, 13 radius, at least 50 tall. */
+/** Primary action: graphite pill, 17 semibold, 13 radius, at least 50 tall. */
 fun Context.primaryButton(text: String, onClick: () -> Unit): Button = Button(this).apply {
+    val theme = AppThemeState.current
     this.text = text
     isAllCaps = false
     textSize = 17f
     typeface = semibold()
-    setTextColor(Color.WHITE)
+    setTextColor(theme.onAccent)
     stateListAnimator = null
     minHeight = dp(50)
     minimumHeight = dp(50)
     setPadding(dp(16), dp(11), dp(16), dp(11))
-    background = pressable(rounded(SetupStyle.blue, dpf(13f)), dpf(13f))
+    background = pressable(rounded(theme.accent, dpf(13f)), dpf(13f))
     setOnClickListener { onClick() }
 }
 
-/** SetupStyle.link: plain muted text, at least 44 tall. */
-fun Context.linkButton(text: String, color: Int = Graphite.muted, onClick: () -> Unit): Button = Button(this).apply {
+/** Plain muted text link, at least 44 tall. */
+fun Context.linkButton(text: String, color: Int = AppThemeState.current.muted, onClick: () -> Unit): Button = Button(this).apply {
     this.text = text
     isAllCaps = false
     textSize = 17f
@@ -116,7 +120,7 @@ fun Context.linkButton(text: String, color: Int = Graphite.muted, onClick: () ->
     setOnClickListener { onClick() }
 }
 
-fun Context.iconButton(icon: Int, description: String, tint: Int = Graphite.muted, onClick: () -> Unit): ImageButton =
+fun Context.iconButton(icon: Int, description: String, tint: Int = AppThemeState.current.muted, onClick: () -> Unit): ImageButton =
     ImageButton(this).apply {
         setImageResource(icon)
         imageTintList = ColorStateList.valueOf(tint)
@@ -128,7 +132,7 @@ fun Context.iconButton(icon: Int, description: String, tint: Int = Graphite.mute
     }
 
 fun Context.hairline(): View = View(this).apply {
-    setBackgroundColor(Graphite.line)
+    setBackgroundColor(AppThemeState.current.hairline)
     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
 }
 

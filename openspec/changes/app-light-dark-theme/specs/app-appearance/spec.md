@@ -160,9 +160,10 @@ remain compact and keep all existing controls available.
 
 ### Requirement: Phone header switch
 
-On iPhone and Android, the typing pad and setup headers SHALL show the reference
-`switch` variant: a short pill track with a sliding crimson knob carrying the sun or
-moon. Tapping the switch SHALL flip Light and Dark immediately with no bottom sheet or
+On iPhone and Android, the typing pad header SHALL show the reference `switch`
+variant: a short pill track with a sliding crimson knob carrying the sun or moon.
+The setup guide header SHALL stay clean without the switch and leave appearance to
+the Appearance card on its setup page. Tapping the switch SHALL flip Light and Dark immediately with no bottom sheet or
 modal appearance picker. When the preference is System, tapping SHALL set the explicit
 opposite of the currently resolved appearance; System itself SHALL remain available in
 the Appearance section of settings/help and setup.

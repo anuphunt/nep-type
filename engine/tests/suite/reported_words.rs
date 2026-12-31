@@ -1071,3 +1071,101 @@ fn a_doubled_consonant_typed_once() {
     assert_eq!(core::candidates("tane")[0], "ताने");
     assert_eq!(core::candidates("malako")[0], "मलको");
 }
+
+#[test]
+fn chat_rahechha_and_run_together_kati() {
+    // Chat writes रहेछ as rachha, often joined to the word before it: katirachha is कति रहेछ.
+    // The chat spelling राछ stays first, as गरिराछ does, and रहेछ is offered next.
+    first(&[
+        ("katirachha", "कतिराछ"),
+        ("rachha", "राछ"),
+        ("rachhan", "राछन्"),
+        ("rachhau", "राछौ"),
+        ("kastorachha", "कस्तोराछ"),
+        ("ramrorachha", "राम्रोराछ"),
+        ("thikrachha", "ठीकराछ"),
+        ("horachha", "होराछ"),
+        ("bhayekorachha", "भएकोराछ"),
+        ("testorachha", "त्यस्तोराछ"),
+        ("yestorachha", "यस्तोराछ"),
+        ("katiraichha", "कतिरैछ"),
+        ("katiraicha", "कतिरैछ"),
+        ("katirahecha", "कतिरहेछ"),
+        ("katirahechha", "कतिरहेछ"),
+        ("katirahechhan", "कतिरहेछन्"),
+        ("garirachha", "गरिराछ"),
+        ("bhairachha", "भइराछ"),
+        ("aairachha", "आइराछ"),
+        ("padhirachha", "पढिराछ"),
+        ("sutirachha", "सुतिराछ"),
+        ("raichha", "रैछ"),
+        ("rahechha", "रहेछ"),
+        ("racha", "रचा"),
+    ]);
+    for (typed, offered) in [
+        ("katirachha", "कतिरहेछ"),
+        ("rachha", "रहेछ"),
+        ("kastorachha", "कस्तोरहेछ"),
+        ("ramrorachha", "राम्रोरहेछ"),
+        ("thikrachha", "ठीकरहेछ"),
+        ("garirachha", "गरिरहेछ"),
+        ("bhairachha", "भइरहेछ"),
+        ("katiraichha", "कतिरहेछ"),
+        ("raichha", "रहेछ"),
+        ("racha", "रहेछ"),
+    ] {
+        assert!(core::candidates(typed).iter().any(|c| c == offered), "{typed} offers {offered}");
+    }
+    assert!(core::candidates("rachha").iter().any(|c| c == "रक्षा"));
+    assert!(core::candidates("katirachha").iter().any(|c| c == "katirachha"));
+    // कति stays first, and the काटि / कटी readings of the same letters stay reachable.
+    for (typed, offered) in [
+        ("kati", "काटि"),
+        ("kati", "कटी"),
+        ("kati", "काटी"),
+        ("katirachha", "काटिराछ"),
+        ("katirachha", "काटिरहेछ"),
+        ("katirachha", "कटीराछ"),
+        ("katirachha", "कटिरहेछ"),
+        ("katirahechha", "काटिरहेछ"),
+        ("katirahechha", "कटीरहेछ"),
+        ("katiraichha", "काटिरैछ"),
+        ("katima", "काटिमा"),
+        ("katima", "काटीमा"),
+        ("katiyo", "काटियो"),
+        ("katidiyo", "काटिदियो"),
+        ("matirachha", "माटीराछ"),
+        ("patirachha", "पाटीराछ"),
+    ] {
+        let all = core::candidates(typed);
+        assert!(all.iter().any(|c| c == offered), "{typed} offers {offered}: {all:?}");
+    }
+    assert_eq!(core::candidates("kati")[0], "कति");
+    assert_eq!(core::candidates("katiyo")[0], "काटियो");
+    assert_eq!(core::candidates("katima")[0], "कतिमा");
+    let mixed = |s: &str| core::render(s, 0, &Default::default()).text;
+    assert_eq!(mixed("kati rachha"), "कति राछ");
+    assert_eq!(mixed("kasto rachha"), "कस्तो राछ");
+    assert_eq!(mixed("ramro rachha"), "राम्रो राछ");
+    assert_eq!(mixed("thik rachha"), "ठीक राछ");
+    assert_eq!(mixed("yo kati rachha"), "यो कति राछ");
+    assert_eq!(mixed("kati rahechha"), "कति रहेछ");
+    assert_eq!(mixed("kati raichha"), "कति रैछ");
+    // Spellings that only share letters stay as they were.
+    first(&[
+        ("raksha", "रक्षा"),
+        ("rakchha", "रक्षा"),
+        ("raxa", "रक्षा"),
+        ("rachana", "रचना"),
+        ("parcha", "पर्छ"),
+        ("garchha", "गर्छ"),
+        ("pracha", "प्रचा"),
+        ("katira", "कातिर"),
+        ("katir", "कतिर"),
+        ("suti", "सुती"),
+        ("garaxa", "गरछ"),
+        ("baraxa", "बरछ"),
+        ("garxa", "गर्छ"),
+        ("mancheraxa", "मान्छेराछ"),
+    ]);
+}
