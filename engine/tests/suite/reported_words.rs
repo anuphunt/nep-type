@@ -1118,6 +1118,31 @@ fn chat_rahechha_and_run_together_kati() {
     }
     assert!(core::candidates("rachha").iter().any(|c| c == "रक्षा"));
     assert!(core::candidates("katirachha").iter().any(|c| c == "katirachha"));
+    // कति stays first, and the काटि / कटी readings of the same letters stay reachable.
+    for (typed, offered) in [
+        ("kati", "काटि"),
+        ("kati", "कटी"),
+        ("kati", "काटी"),
+        ("katirachha", "काटिराछ"),
+        ("katirachha", "काटिरहेछ"),
+        ("katirachha", "कटीराछ"),
+        ("katirachha", "कटिरहेछ"),
+        ("katirahechha", "काटिरहेछ"),
+        ("katirahechha", "कटीरहेछ"),
+        ("katiraichha", "काटिरैछ"),
+        ("katima", "काटिमा"),
+        ("katima", "काटीमा"),
+        ("katiyo", "काटियो"),
+        ("katidiyo", "काटिदियो"),
+        ("matirachha", "माटीराछ"),
+        ("patirachha", "पाटीराछ"),
+    ] {
+        let all = core::candidates(typed);
+        assert!(all.iter().any(|c| c == offered), "{typed} offers {offered}: {all:?}");
+    }
+    assert_eq!(core::candidates("kati")[0], "कति");
+    assert_eq!(core::candidates("katiyo")[0], "काटियो");
+    assert_eq!(core::candidates("katima")[0], "कतिमा");
     let mixed = |s: &str| core::render(s, 0, &Default::default()).text;
     assert_eq!(mixed("kati rachha"), "कति राछ");
     assert_eq!(mixed("kasto rachha"), "कस्तो राछ");
