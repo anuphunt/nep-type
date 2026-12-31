@@ -5,6 +5,9 @@ import UIKit
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // Resolve and record the appearance before analytics writes its own keys, so a
+        // fresh install is not mistaken for an existing one and left on Dark.
+        _ = AppearanceManager.shared.preference
         AppAnalytics.shared.start()
         AppVoice.appStarted()
         return true
@@ -498,7 +501,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
 
     private func toggleAppearance() {
         let oldDark = view.traitCollection.userInterfaceStyle == .dark
-        let next: AppearancePreference = oldDark ? .light : .dark
+        let next = AppearancePreference.tapped(resolvedDark: oldDark)
         let newDark = next.resolvedDark(systemDark: AppearanceManager.systemIsDark())
         appearance.set(next, in: view.window, lifted: appearanceSwitch) { _, _, _, newPref in
             FlagSwitchControl(preference: newPref, dark: newDark, fromDark: oldDark, onToggle: nil)

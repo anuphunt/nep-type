@@ -273,17 +273,17 @@ final class SetupDemoView: UIView {
         (parent ?? scene).addSubview(view)
         return view
     }
-    private func text(_ string: String, _ size: CGFloat, _ color: UIColor = .white, weight: UIFont.Weight = .regular) -> UILabel {
+    private func text(_ string: String, _ size: CGFloat, _ color: UIColor? = nil, weight: UIFont.Weight = .regular) -> UILabel {
         let label = UILabel()
         label.text = string
         label.font = .systemFont(ofSize: size, weight: weight)
-        label.textColor = color
+        label.textColor = color ?? palette.ink
         label.sizeToFit()
         return label
     }
-    private func symbol(_ name: String, _ size: CGFloat, _ color: UIColor = .white) -> UIImageView {
+    private func symbol(_ name: String, _ size: CGFloat, _ color: UIColor? = nil) -> UIImageView {
         let image = UIImageView(image: UIImage(systemName: name))
-        image.tintColor = color
+        image.tintColor = color ?? palette.ink
         image.preferredSymbolConfiguration = .init(pointSize: size)
         image.sizeToFit()
         return image
@@ -384,7 +384,7 @@ final class SetupDemoView: UIView {
             let cell = (Self.width - 44) / CGFloat(suggestions.count)
             for (index, word) in suggestions.enumerated() {
                 let chosen = index == frame.chosen
-                put(text(word, 16, chosen ? palette.background : palette.ink, weight: chosen ? .semibold : .regular), at: cell * (CGFloat(index) + 0.5), middle)
+                put(text(word, 16, chosen ? palette.brandBlue : palette.ink, weight: chosen ? .semibold : .regular), at: cell * (CGFloat(index) + 0.5), middle)
                 if index > 0 { divider(cell * CGFloat(index)) }
             }
             let more = CGRect(x: Self.width - 44, y: top + 5, width: 34, height: 30)
@@ -397,7 +397,7 @@ final class SetupDemoView: UIView {
             put(symbol("chevron.down", 13, palette.ink), at: more.midX, more.midY)
             anchors["more"] = touch(more)
         } else {
-            let name = text(frame.mode.name + " ⇄", 15, frame.modePressed ? palette.background : muted)
+            let name = text(frame.mode.name + " ⇄", 15, frame.modePressed ? palette.ink : muted)
             let pill = CGRect(x: (Self.width - name.bounds.width) / 2 - 10, y: middle - 14, width: name.bounds.width + 20, height: 28)
             if frame.modePressed { box(pill, palette.segmentedActive, radius: 8) }
             put(name, at: Self.width / 2, middle)

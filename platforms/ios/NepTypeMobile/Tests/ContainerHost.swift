@@ -66,6 +66,17 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["appearance_dynamic_colors_follow_traits"] = AppTheme.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)) == light.background
             && AppTheme.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)) == dark.background
         checks["appearance_dim_night_colours"] = dark.crimson == UIColor(hex: 0x7A1129) && dark.emblem == UIColor(hex: 0xF3E4E7)
+        checks["appearance_system_tap_flips_resolved"] = AppearancePreference.tapped(resolvedDark: false) == .dark
+            && AppearancePreference.tapped(resolvedDark: true) == .light
+        var switchToggled = false
+        let switchControl = FlagSwitchControl(preference: .system, dark: false) { switchToggled = true }
+        switchControl.sendActions(for: .touchUpInside)
+        checks["appearance_switch_tap_calls_toggle"] = switchToggled
+        let segmented = AppearanceSegmentedControl(preference: .system, initialDark: false)
+        segmented.frame = CGRect(x: 0, y: 0, width: 132, height: 48)
+        segmented.layoutIfNeeded()
+        checks["appearance_segmented_initial_selected"] = segmented.subviews.count == 3
+            && segmented.subviews.enumerated().allSatisfy { $0.element.accessibilityTraits.contains(.selected) == ($0.offset == 1) }
         defaults.removePersistentDomain(forName: suite)
         existingDefaults.removePersistentDomain(forName: "app.neptype.containerhost.appearance.existing")
         draftDefaults.removePersistentDomain(forName: "app.neptype.containerhost.appearance.draft")
@@ -798,6 +809,28 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let appearanceSwitch = descendants(root).compactMap { $0 as? FlagSwitchControl }.first
         checks["appearance_switch_in_toolbar"] = appearanceSwitch != nil && appearanceSwitch?.accessibilityLabel?.contains("Dark theme") == true
             && (appearanceSwitch?.bounds.width ?? 0) >= 44 && (appearanceSwitch?.bounds.height ?? 0) >= 44
+        // Changing appearance updates dynamic colours in place: draft, selection and undo history survive.
+        if let source = field("roman-input"), let appearanceSwitch {
+            let originalPreference = AppearanceManager.shared.preference
+            source.becomeFirstResponder()
+            source.undoManager?.removeAllActions()
+            source.insertText("pani ")
+            let typed = source.text
+            let caret = source.selectedRange
+            let rendered = field("nepali-output")?.text
+            let other: AppearancePreference = originalPreference == .light ? .dark : .light
+            AppearanceManager.shared.store.write(other)
+            AppearanceManager.shared.apply(to: controller.view.window)
+            controller.view.layoutIfNeeded()
+            checks["appearance_keeps_draft_and_caret"] = source.text == typed && source.selectedRange == caret && field("nepali-output")?.text == rendered
+            let canUndo = source.undoManager?.canUndo == true
+            checks["appearance_keeps_undo_history"] = canUndo && source.text == typed && source.selectedRange == caret
+            checks["appearance_switch_follows_manager"] = appearanceSwitch.preference == other
+            AppearanceManager.shared.store.write(originalPreference)
+            AppearanceManager.shared.apply(to: controller.view.window)
+            controller.view.layoutIfNeeded()
+            write("")
+        }
         checks["themed_background_dynamic"] = AppTheme.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)) == ThemePalette.light.background
             && AppTheme.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)) == ThemePalette.dark.background
         checks["separate_source_and_result"] = field("roman-input")?.isEditable == true && field("nepali-output")?.isEditable == false

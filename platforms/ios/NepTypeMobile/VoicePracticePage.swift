@@ -247,15 +247,16 @@ import UIKit
             view.backgroundColor = marked ? AppTheme.brandBlue : AppTheme.lineStrong
             view.layer.cornerRadius = 6
             view.heightAnchor.constraint(equalToConstant: 34).isActive = true
+            let foreground = marked ? AppTheme.onAccent : AppTheme.ink
             let inside: UIView
             if let symbol = key.symbol {
                 let image = UIImageView(image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)))
-                image.tintColor = .white
+                image.tintColor = foreground
                 inside = image
             } else {
                 let label = UILabel()
                 label.text = key.text
-                label.textColor = .white
+                label.textColor = foreground
                 label.font = .systemFont(ofSize: 12, weight: .medium)
                 inside = label
             }

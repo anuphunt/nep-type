@@ -122,6 +122,11 @@ enum AppearancePreference: String, CaseIterable {
         case .dark: return true
         }
     }
+    /// Tapping the header switch while System (or an explicit choice) is shown sets
+    /// the explicit opposite of the resolved appearance.
+    static func tapped(resolvedDark: Bool) -> AppearancePreference {
+        resolvedDark ? .light : .dark
+    }
     var overrideStyle: UIUserInterfaceStyle {
         switch self {
         case .system: return .unspecified
@@ -631,6 +636,8 @@ final class AppearanceSegmentedControl: UIView {
         isAccessibilityElement = false
         accessibilityElements = interactive ? options : nil
         NotificationCenter.default.addObserver(self, selector: #selector(managerChanged), name: AppearanceManager.changed, object: nil)
+        updateAccessibility()
+        apply()
         if fraction < 1 { postStart() }
     }
     required init?(coder: NSCoder) { fatalError() }
