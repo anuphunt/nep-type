@@ -228,5 +228,8 @@ int wmain(int argc, wchar_t** argv) {
         if (command == L"download" && argc >= 5) return download(_wtof(argv[2]), static_cast<std::size_t>(_wtoi64(argv[3])), argc - 4, argv + 4);
         if (command == L"hold" && argc == 3) return hold(argv[2]);
         std::cerr << "See words.py" << std::endl; return 2;
-    } catch (const std::exception& error) { std::cerr << "FAIL: " << error.what() << std::endl; return 1; }
+    } catch (const std::exception& error) {
+        const auto code = GetLastError();
+        std::cerr << "FAIL: " << error.what() << " (last error " << code << ")" << std::endl; return 1;
+    }
 }

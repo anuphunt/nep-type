@@ -477,7 +477,9 @@ def everything(args, work):
     files = signed(args.sign, work, [*([1] if built_in > 1 else []), FIRST, SECOND, THIRD])
     trees = [Tree("x64", *args.x64, work), Tree("x86", *args.x86, work)]
     x64 = trees[0]
-    # What setup gives the keyboard's own folder: sandboxed apps may read it.
+    # What setup gives the keyboard's own folder: everyone may read it, also sandboxed apps. Python makes a
+    # temporary folder for administrators and its owner only.
+    run("icacls", work, "/grant", "*S-1-5-32-545:(OI)(CI)(RX)", "/T", "/Q")
     for tree in trees:
         run("icacls", tree.folder, "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "*S-1-15-2-2:(OI)(CI)(RX)", "/T", "/Q")
     folder = Path(lines(x64.windows, "folder")[0])
