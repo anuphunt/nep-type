@@ -91,6 +91,18 @@ English and Nepali emoji and territory names in
 [attribution, list of changes and license text](data/sources/CLDR-ATTRIBUTION.txt)
 with source and binary redistributions.
 
+## sambat (Bikram Sambat calendar table)
+
+Copyright 2026 Rojan Acharya and the sambat contributors. Licensed under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+`engine/data/bikram-sambat.csv` is the month-length table `data/calendar.csv` of
+[sambat, revision 32014630fb0fd63937736f4fe3b9d81d519b0d17](https://github.com/rjach/sambat/blob/32014630fb0fd63937736f4fe3b9d81d519b0d17/data/calendar.csv),
+with only the years 2070 to 2083 and without its evidence columns. The shared engine
+uses it for the Nepali dates of shortcuts. No code of sambat is included. Its NOTICE file
+is in the [attribution notice](data/sources/SAMBAT-ATTRIBUTION.txt), which goes with every
+copy of the engine; the license text is in `engine/data/RUST-LICENSES.txt`.
+
 ## Sparkle (Mac app updates)
 
 The Mac app embeds [Sparkle](https://sparkle-project.org) 2.x

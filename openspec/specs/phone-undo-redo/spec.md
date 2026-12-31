@@ -12,6 +12,7 @@ The iPhone and Android keyboards SHALL keep a history of steps for the current f
 - one replacement of written text by a tapped suggestion, emoji, full-stop choice or restore chip, or by typing a letter into a finished word, including any part of the word after the cursor;
 - one swiped word with its space;
 - one paste from the paste chip;
+- the text of one tapped shortcut (`phone-text-shortcuts`);
 - a run of Delete presses, a held Delete or one Delete slide, with no other edit in between.
 
 A mark that takes the place of the space at the end of the latest step SHALL become part of that step, and so SHALL the first space typed right after a finished word or chosen suggestion that does not end in one. A word still being typed SHALL NOT be a step until it is finished, also where its letters go straight into the text. Deleting letters of a word still being typed SHALL NOT be a step. The history SHALL keep the latest 20 steps, and only those that lie within about the last 1,000 characters before the cursor; a longer paste SHALL NOT be a step and SHALL end the history before it. A replacement that includes text after the cursor SHALL be a step and SHALL also end the history before it, because its Undo leaves the cursor after that text. Delete where nothing is before the cursor in the field SHALL NOT be a step and SHALL leave the history as it is.
@@ -85,6 +86,11 @@ A mark that takes the place of the space at the end of the latest step SHALL bec
 
 - **WHEN** the person writes a word and pastes 3,000 characters from the paste chip
 - **THEN** neither button is shown, and a word written after the paste can be undone
+
+#### Scenario: Shortcut
+
+- **WHEN** the person types `ma`, taps a shortcut that types `नमस्ते` and taps Undo
+- **THEN** `नमस्ते` is gone and `म` stays
 
 ### Requirement: Undo and redo
 
@@ -216,7 +222,7 @@ The bar SHALL show Undo and Redo, in this order, when at least one of them is av
 
 After a chosen suggestion the bar SHALL show that word's alternatives for as long as it does without this change; Undo SHALL appear once they are gone. After a tap on Undo or Redo the buttons SHALL stay, also where the word at the cursor has alternatives, until the next key, cursor move or field change.
 
-Each button SHALL be at least 44 points or 44dp wide and as high as the bar. On iPhone the pair SHALL be at the left end of the bar. On Android it SHALL be in the middle of the content area, between the mode chip and the right action area. The buttons SHALL NOT overlap the mode name, the gear or the microphone key at 320 points or 320dp wide; on iPhone the short mode name SHALL be used where the full one does not fit.
+Each button SHALL be at least 44 points or 44dp wide and as high as the bar. On iPhone the pair SHALL be at the left end of the bar. On Android it SHALL be in the middle of the content area, between the mode chip and the right action area. While saved shortcuts are shown (`phone-text-shortcuts`) the pair SHALL be directly after the mode chip on both, with the shortcuts after it. The buttons SHALL NOT overlap the mode name, the gear or the microphone key at 320 points or 320dp wide; on iPhone the short mode name SHALL be used where the full one does not fit.
 
 Their labels for screen readers SHALL be "Undo" and "Redo". They SHALL be drawn as arrows, give the same key feedback as the bar's other buttons, and not repeat when held.
 

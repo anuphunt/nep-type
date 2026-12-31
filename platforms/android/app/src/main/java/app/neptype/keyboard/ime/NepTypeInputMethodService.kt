@@ -43,6 +43,7 @@ import app.neptype.keyboard.core.KeyboardSettings
 import app.neptype.keyboard.core.LearnedChoices
 import app.neptype.keyboard.core.MyWords
 import app.neptype.keyboard.core.SharedEngine
+import app.neptype.keyboard.core.Shortcuts
 import app.neptype.keyboard.core.UpdateNotice
 import app.neptype.keyboard.core.TouchedWord
 import app.neptype.keyboard.core.Transliterator
@@ -179,12 +180,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private lateinit var myWordsPrefs: SharedPreferences
     private val myWordsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> loadMyWords() }
 
+    /** The person's shortcuts, read when the list or the day changes and never on a key. */
+    private lateinit var shortcuts: Shortcuts
+    private lateinit var shortcutPrefs: SharedPreferences
+    private val shortcutsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> shortcuts.load(); updateKeyboard() }
+    private val shortcutEdge = ShortcutEdge()
+
     // Ownership of the composing word
     private var inputGeneration = 0
     private var compositionGeneration = -1
     private var lastOwnEdit = Long.MIN_VALUE / 2
     private var literalField = false
     private var emojiAllowed = false
+    private var shortcutsAllowed = false
     private var rawKeyField = false
     private var editorInfo: EditorInfo? = null
 
@@ -269,6 +277,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         myWordsPrefs = MyWords.preferences(this)
         myWords = MyWords(myWordsPrefs).also { it.load() }
         myWordsPrefs.registerOnSharedPreferenceChangeListener(myWordsChanged)
+        shortcutPrefs = Shortcuts.preferences(this)
+        shortcuts = Shortcuts(shortcutPrefs).also { it.load() }
+        shortcutPrefs.registerOnSharedPreferenceChangeListener(shortcutsChanged)
         InputSession.purnabiramSpace = KeyboardSettings.purnabiramSpace(prefs)
         useMode(savedMode)
         clipboard = getSystemService(ClipboardManager::class.java)?.also { it.addPrimaryClipChangedListener(clipChanged) }
@@ -484,6 +495,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         rawKeyField = type == InputType.TYPE_NULL
         literalField = requiresLiteralInput(type) || romanPad
         emojiAllowed = allowsEmoji(type, romanPad = romanPad)
+        shortcutsAllowed = allowsShortcuts(type, romanPad = romanPad)
+        if (!sameField) {
+            shortcutEdge.end()
+            keyboard?.resetShortcutScroll()
+        }
         updateKeypadForInput(type, restarting)
         if (restarting) findUnmarkedWord(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
         when {
@@ -541,6 +557,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         pageField = field
         updateKeypadForInput(info?.inputType ?: editorInfo?.inputType ?: InputType.TYPE_NULL, restarting)
         if (!restarting) useMode(savedMode)
+        shortcuts.followDay()
         refreshPasteOffer()
         updateKeyboard()
     }
@@ -568,6 +585,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         stopCursor()
         releaseComposition()
         releaseEnglishComposition()
+        shortcutEdge.end()
         history.forget()
         super.onFinishInputView(finishingInput)
         KeyboardUse.isShowing = false
@@ -605,6 +623,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!ownEcho) hostSnapshot = null
         hostSnapshotEchoed = ownEcho
         var changed = false
+        if (moved || newSelStart != newSelEnd) shortcutEdge.moved(own = grace)
         if (SwipeRules.selectionEchoInvalidates(moved, ownEcho)) {
             swipeRequest++
             if (!grace) swiped = null
@@ -695,6 +714,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Send, Search and other actions can change the field without an edit of ours. */
     private fun performAction(action: Int) {
         hostSnapshot = null
+        shortcutEdge.end()
         history.forget()
         ic?.performEditorAction(action)
         hostSnapshot = null
@@ -733,6 +753,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private inline fun edit(typed: String? = null, deletes: Boolean = false, operation: (InputConnection) -> Unit): Boolean {
         hostSnapshot = null
         val connection = beginRecording(ic ?: return false, typed, deletes)
+        if (editDepth == 1) shortcutEdge.edited()
         val unmarked = unmarkedWord
         unmarkedWord = null
         if (unmarked != null) {
@@ -804,6 +825,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 handler.removeCallbacks(historyCheck)
                 handler.postDelayed(historyCheck, OWN_EDIT_GRACE_MS)
                 historyStays = true
+                shortcutEdge.end()
                 // The next key acts on the text as it is now, as after a paste.
                 clearSwipeChoice()
                 session.reset()
@@ -1001,6 +1023,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             barCovered = panelOpen,
             allSuggestionsPanelOpen = suggestionsOpen,
             micAvailable = voiceUnavailable == null,
+            shortcutsAllowed = shortcutsAllowed,
+            shortcuts = shortcuts.labels,
+            shortcutsVersion = shortcuts.version,
         )
         view.setBarState(BarStateComposer.compose(inputs))
     }
@@ -1064,6 +1089,45 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         updateKeyboard()
     }
+
+    // MARK: - Shortcuts
+
+    override fun onShortcutTap(version: Int, index: Int) {
+        val field = inputGeneration
+        afterCursorSteps {
+            hostSnapshot = null
+            val drawn = shortcutsAllowed && !panelOpen && field == inputGeneration && version == shortcuts.version
+            val text = if (drawn) shortcuts.buttons.getOrNull(index)?.let(shortcuts::text) else null
+            if (text != null) typeShortcut(text) else shortcuts.load()
+            shortcuts.followDay()
+            updateKeyboard()
+        }
+    }
+
+    private fun typeShortcut(text: String) {
+        clearSwipeChoice()
+        automaticSpace = false
+        lastSpaceTap = 0
+        if (literalField) { forgetComposition(); insert(text); return }
+        commitOwnedEnglishForInsertion()
+        // A letter typed since the bar was last drawn can make another correction of the word, or none.
+        if (isComposing) refreshEnglishForBoundary()
+        commitAccepted(keepContext = false)
+        endStep()
+        edit { it.commitText(text, 1) }
+        history.endPaste()
+        session.reset()
+        lineParity.reset()
+        forgetTapped()
+        pendingCorrection = null
+        englishWord = null
+        if (shift != Shift.LOCKED) shift = Shift.AUTOMATIC
+        shortcutEdge.set(text)
+    }
+
+    /** The cursor is right after a shortcut's text, or after the letters typed against it. */
+    private fun atShortcut(): Boolean = shortcutEdge.isSet && shortcutEdge.holds(
+        before(shortcutEdge.reach), marked = isComposing || englishComposition.isNotEmpty(), own = withinOwnEditGrace)
 
     private fun updatePage(view: KeyboardView) {
         val kind = keypadKind
@@ -1562,7 +1626,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         session.cancel()
         endComposition()
         edit { it.commitText(value + space, 1) }
-        tapped = TappedCompletion(value, before.roman)
+        tapped = TappedCompletion(value, before.roman, joined = shortcutEdge.joined)
         sessionBeforeTap = before
         automaticSpace = space.isNotEmpty()
         lastSpaceTap = 0
@@ -1581,7 +1645,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             connection.commitText(value + plan.space, 1)
             connection.endBatchEdit()
         }
-        tapped = TappedCompletion(value, plan.typed)
+        tapped = TappedCompletion(value, plan.typed, joined = shortcutEdge.joined)
         englishWord = null
         automaticSpace = plan.space.isNotEmpty()
         lastSpaceTap = 0
@@ -1794,7 +1858,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         endComposition()
         pendingCorrection = null
         nepaliLookup = null
-        tapped = TappedCompletion(value, typed, space, autoCorrected = true)
+        tapped = TappedCompletion(value, typed, space, autoCorrected = true, joined = shortcutEdge.joined)
         automaticSpace = space.isNotEmpty()
         lastSpaceTap = 0
         shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
@@ -1828,7 +1892,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!mayComplete || !session.complete(value)) { updateKeyboard(); return }
         endComposition()
         edit { it.commitText("$value ", 1) }
-        tapped = TappedCompletion(value, before.roman)
+        tapped = TappedCompletion(value, before.roman, joined = shortcutEdge.joined)
         sessionBeforeTap = before
         automaticSpace = true
         lastSpaceTap = 0
@@ -2032,7 +2096,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun updateCaretWord(literal: Boolean) {
-        val word = if (literal || typesDirectly || session.isComposing || session.language == TypingLanguage.ENGLISH || hasSelection()) null
+        val word = if (literal || typesDirectly || session.isComposing || session.language == TypingLanguage.ENGLISH || atShortcut() || hasSelection()) null
         else WordAtCaret.find(before(48), after(48))
         if (word == null) {
             if (caretWord != null) { caretWord = null; caretChoices = emptyList(); candidatePage = 0; pagedChoice = null }
@@ -2110,7 +2174,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (literalField || isComposing || session.language == TypingLanguage.ENGLISH) return false
         if (value.length != 1 || value[0].lowercaseChar() !in 'a'..'z' || hasSelection()) return false
         val following = after()
-        val word = TouchedWord.find(before(), following) ?: return false
+        val word = TouchedWord.find(if (atShortcut()) "" else before(), following) ?: return false
         if (word.before.isEmpty()) {
             if (word.editable) joinedAfter = word.after
             return false
@@ -2329,7 +2393,17 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val hostBefore = snapshot.before
         val hostAfter = snapshot.after
         val clipped = OwnedWordContext.clippedBefore(hostBefore)
-        val context = OwnedWordContext.build(hostBefore, hostAfter, ownedBefore, ownedAfter, clipped)
+        var context = OwnedWordContext.build(hostBefore, hostAfter, ownedBefore, ownedAfter, clipped)
+        if (atShortcut()) {
+            val apart = shortcutEdge.apart(context.before)
+            if (apart == null) {
+                englishWord = null
+                nepaliLookup = null
+                pendingCorrection = null
+                return
+            }
+            context = context.copy(before = apart)
+        }
         val state = lineParity.ensure(context.before, context.clippedBefore)
         val mode = if (language == TypingLanguage.ENGLISH) TypingLanguage.ENGLISH else TypingLanguage.NEPALI
         val romanBefore = if (language == TypingLanguage.NEPALI && activeNepali != null) {
@@ -2433,7 +2507,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             lineParity.typed(value + space)
             if (value != typedWord) {
                 tapped = TappedCompletion(value, typedWord, boundary = space,
-                    autoCorrected = pending != null && value == pending.correction)
+                    autoCorrected = pending != null && value == pending.correction, joined = shortcutEdge.joined)
             }
             automaticSpace = space.isNotEmpty()
             lastSpaceTap = 0
@@ -2451,7 +2525,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             connection.commitText(if (value == english.word) space else value + space, 1)
             connection.endBatchEdit()
         }
-        if (value != english.word) tapped = TappedCompletion(value, english.word, boundary = space)
+        if (value != english.word) tapped = TappedCompletion(value, english.word, boundary = space, joined = shortcutEdge.joined)
         englishWord = null
         pendingCorrection = null
         automaticSpace = space.isNotEmpty()
@@ -2463,7 +2537,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Purnabiram or full stop
 
     private fun updateFullStopChoices(literal: Boolean) {
-        val context = if (literal || typesDirectly || session.isComposing) "" else before(48)
+        val context = if (literal || typesDirectly || session.isComposing || atShortcut()) "" else before(48)
         fullStopChoices = if ((context.endsWith("।") || context.endsWith(".")) && !hasSelection()) engine.fullStopChoices(context, session.language) else emptyList()
     }
 
@@ -2639,6 +2713,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (englishComposition.isEmpty()) {
             englishBaseBefore = before(OwnedWordContext.AFTER_CAP)
         }
+        shortcutEdge.letter(value)
         englishComposition += value
         edit { it.setComposingText(englishComposition, 1) }
         lineParity.typed(value)
@@ -2682,7 +2757,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun enterRestore(pending: PendingCorrection, boundary: String) {
-        tapped = TappedCompletion(pending.correction, pending.typed, boundary, autoCorrected = true)
+        tapped = TappedCompletion(pending.correction, pending.typed, boundary, autoCorrected = true, joined = shortcutEdge.joined)
         sessionBeforeTap = null
         englishWord = null
         nepaliLookup = null
@@ -2848,8 +2923,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             if (stop == null && value in listOf(".", ",", "?", "!", ";", ":", ")", "।") && before(1) == " ") { joinStep(); edit { it.deleteSurroundingText(1, 0) } }
         }
         if (stop != null) {
-            if (stop.replacesSpace) { joinStep(); edit { it.deleteSurroundingText(1, 0) } }
-            value = stop.mark
+            // The space that ends a shortcut's text is part of it.
+            val keepsSpace = atShortcut()
+            if (stop.replacesSpace && !keepsSpace) { joinStep(); edit { it.deleteSurroundingText(1, 0) } }
+            value = if (stop.replacesSpace && keepsSpace) stop.mark.trimStart(' ', '\u00a0') else stop.mark
         }
         if (EnglishField.englishCompositionAllowed(autoCorrectEnglish, language, literalField, type) &&
             value.isNotEmpty() && value.all { isEnglishWordChar(it) } && !hasSelection()) {
@@ -2868,15 +2945,20 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 if (compositionGeneration < 0) compositionGeneration = inputGeneration
                 completionRequest++ // whole words for the older letters no longer fit
                 pending.add(value)
+                shortcutEdge.letter(value)
                 refreshMarked()
             }
             session.append(value, localizeDigit) -> {
                 if (compositionGeneration < 0) compositionGeneration = inputGeneration
                 // Show the letter first, then rebuild suggestions, so typing feels immediate.
+                shortcutEdge.letter(value)
                 refreshMarked()
                 refreshCandidates()
             }
-            else -> commitAccepted(value, keepContext = false)
+            else -> {
+                if (value.isNotEmpty() && value.all(::isEnglishWordChar)) shortcutEdge.letter(value)
+                commitAccepted(value, keepContext = false)
+            }
         }
         lineParity.typed(value)
         finishTypingKey()
@@ -2890,8 +2972,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         ensureLineState()
         forgetTapped()
         val stop = if (text == "।") engine.purnabiram(before(48), session.language) else null
-        if (stop?.replacesSpace == true) { joinStep(); edit { it.deleteSurroundingText(1, 0) } }
-        val value = stop?.mark ?: text
+        val keepsSpace = atShortcut()
+        if (stop?.replacesSpace == true && !keepsSpace) { joinStep(); edit { it.deleteSurroundingText(1, 0) } }
+        val value = if (stop?.replacesSpace == true && keepsSpace) text else stop?.mark ?: text
         automaticSpace = false
         lastSpaceTap = 0
         commitAccepted(value, keepContext = false)
@@ -3022,6 +3105,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         confirmOwnership()
         ensureLineState()
         if (literalField && isComposing) forgetComposition()
+        shortcutEdge.backspace()
         // Auto-correct restore: Delete removes the single trailing boundary first and keeps the
         // offer; deleting into the corrected word itself clears the offer.
         val restore = tapped?.takeIf {
@@ -3338,6 +3422,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun letterContext(): CharSequence? {
         if (keypadKind != null || shownPage != Page.LETTERS || literalField) return null
         if (!pending.isEmpty) return shownText
+        if (shortcutEdge.isSet) return shortcutEdge.word
         if (session.isComposing) return session.romanBeforeCaret
         return before(24).takeLastWhile { it.code < 128 && it.isLetter() }
     }
@@ -3448,6 +3533,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         voiceEngine?.close()
         clipboard?.removePrimaryClipChangedListener(clipChanged)
         myWordsPrefs.unregisterOnSharedPreferenceChangeListener(myWordsChanged)
+        shortcutPrefs.unregisterOnSharedPreferenceChangeListener(shortcutsChanged)
         handler.removeCallbacksAndMessages(null)
         pending.clear()
         super.onDestroy()
@@ -3534,6 +3620,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
                 InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
                 InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> false
+                else -> true
+            }
+        }
+
+        /**
+         * Shortcuts are for ordinary text, email and link fields: never for a password, a number, a
+         * phone number, a date, raw keys or the typing pad, which takes Roman letters.
+         */
+        fun allowsShortcuts(type: Int, romanPad: Boolean = false): Boolean {
+            if (romanPad || (type and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false
+            return when (type and InputType.TYPE_MASK_VARIATION) {
+                InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> false
                 else -> true
             }
         }

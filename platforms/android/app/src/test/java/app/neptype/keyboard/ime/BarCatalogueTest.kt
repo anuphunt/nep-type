@@ -71,11 +71,11 @@ class BarCatalogueTest {
         sideInset = 6.5f, rightSlotWidth = 44f, modePadding = 10f, modeArrowGap = 4f, modeArrowSize = 14f,
         emojiSlotWidth = 44f, pasteVerticalInset = 6f, pastePadding = 10f, pasteIconSize = 18f, pasteIconGap = 6f,
         restoreSideMargin = 6f, restoreEdgePadding = 10f, restoreIconSize = 18f, restoreIconGap = 8f,
-        minWordCell = 56f,
+        minWordCell = 56f, shortcutGap = 2f, shortcutPlace = 12f,
     )
 
-    private fun layout(state: BarState, width: Float, height: Float) =
-        BarLayout.compute(state, width, height, metrics) { text, _ -> text.length * 8f }
+    private fun layout(state: BarState, width: Float, height: Float, scroll: Float = 0f) =
+        BarLayout.compute(state, width, height, metrics, scroll) { text, _ -> text.length * 8f }
 
     private fun kind(slot: BarSlot) = when (slot) {
         is BarSlot.Mode -> "mode"
@@ -88,6 +88,7 @@ class BarCatalogueTest {
         is BarSlot.VoiceRestore -> "voiceRestore"
         is BarSlot.Mic -> "mic"
         is BarSlot.Paste -> "paste"
+        is BarSlot.Shortcut -> "shortcut"
         is BarSlot.History -> slot.key.let { if (slot.enabled) it else "($it)" }
     }
 
@@ -129,6 +130,7 @@ class BarCatalogueTest {
             is BarSlot.StaticLabel -> { assertEquals(where, "English", slot.label); assertNull(where, slot.action) }
             // Never the copied text, however it is shown.
             is BarSlot.Paste -> assertEquals(where, "Paste copied text", slot.label)
+            is BarSlot.Shortcut -> error("Shortcuts show without any saved: $where")
             is BarSlot.Restore -> assertEquals(where, "Restore teh", slot.label)
             is BarSlot.VoiceRestore -> {
                 assertEquals(where, "Restore what you said", slot.label)
@@ -189,5 +191,138 @@ class BarCatalogueTest {
         val expected = without.slots.map(::kind) + "mic"
         val narrow = width < 387f && layout.slots.count { it is BarSlot.Suggestion } == 3
         assertEquals(where, if (narrow) expected - "emoji" else expected, layout.slots.map(::kind))
+    }
+
+    // MARK: With shortcuts
+
+    private val saved = listOf("eSewa", "मिति") + List(18) { "नमस्ते $it" }
+    private fun withShortcuts(inputs: BarInputs, labels: List<String> = saved) =
+        BarStateComposer.compose(inputs.copy(shortcutsAllowed = true, shortcuts = labels, shortcutsVersion = 3))
+
+    @Test
+    fun shortcuts_takeOnlyTheRoomThatEmptyAndUndoLeave() = everywhere { fixture, without, width, where ->
+        val height = without.slots.firstOrNull()?.bounds?.bottom ?: 44f
+        val room = fixture.inputs.literal || fixture.state.visible &&
+            (fixture.state.content == BarContent.Empty || fixture.state.content is BarContent.UndoRedo)
+        val state = withShortcuts(fixture.inputs)
+        assertEquals(where, if (room) saved else emptyList<String>(), state.shortcuts)
+        val layout = layout(state, width, height)
+        if (room) assertEquals(where, saved.size, layout.slots.count { it is BarSlot.Shortcut })
+        // Every other state is drawn exactly as it is without them.
+        else assertEquals(where, without.slots, layout.slots)
+        // Nothing saved, or a field that may not have them.
+        for (none in listOf(withShortcuts(fixture.inputs, emptyList()), BarStateComposer.compose(fixture.inputs.copy(shortcuts = saved)))) {
+            assertEquals(where, without.slots, layout(none, width, height).slots)
+        }
+    }
+
+    @Test
+    fun shortcuts_waitForTheUnfinishedWord() {
+        assertTrue(withShortcuts(typing).shortcuts.isEmpty())
+        assertTrue(withShortcuts(typing.copy(undoRedo = BarContent.UndoRedo(true, false))).shortcuts.isEmpty())
+        assertEquals(saved, withShortcuts(idle).shortcuts)
+        assertTrue(withShortcuts(idle).hidden().shortcuts.isEmpty())
+    }
+
+    @Test
+    fun shortcuts_comeAfterUndoAndBeforeTheGearAndMic() {
+        val state = withShortcuts(idle.copy(micAvailable = true, undoRedo = BarContent.UndoRedo(true, false)), listOf("Ram", "मिति"))
+        for (width in listOf(320f, 360f, 411f)) {
+            val slots = layout(state, width, 44f).slots
+            assertEquals(listOf("mode", "undo", "(redo)", "shortcut", "shortcut", "settings", "mic"), slots.map(::kind))
+            assertEquals(slots[0].bounds.right, slots[1].bounds.left, 0.01f)
+            assertEquals(slots[2].bounds.right, slots[3].bounds.left, 0.01f)
+        }
+        val literal = layout(withShortcuts(idle.copy(literal = true, micAvailable = true), listOf("Ram")), 360f, 44f).slots
+        assertEquals(listOf("literal", "shortcut"), literal.map(::kind))
+        assertEquals(16.5f, literal[0].bounds.left, 0.01f)
+    }
+
+    @Test
+    fun shortcuts_neverOverlapAndTheLastCanBeReached() {
+        for (undo in listOf(true, false)) for (literal in listOf(false, true)) for (width in listOf(320f, 360f, 411f)) {
+            val where = "undo $undo, literal $literal, $width"
+            val state = withShortcuts(idle.copy(literal = literal, micAvailable = true, undoRedo = if (undo) BarContent.UndoRedo(true, true) else null))
+            val strip = layout(state, width, 44f).shortcutStrip!!
+            assertTrue(where, strip.bounds.width >= 44f && strip.maxScroll > 0f)
+            for (scroll in listOf(-50f, 0f, 37f, strip.maxScroll / 2f, strip.maxScroll, strip.maxScroll + 500f)) {
+                val slots = layout(state, width, 44f, scroll).slots
+                val shortcuts = slots.filterIsInstance<BarSlot.Shortcut>()
+                assertEquals(where, saved.indices.toList(), shortcuts.map { it.index })
+                slots.zipWithNext { a, b -> assertTrue(where, a.bounds.right <= b.bounds.left + 0.01f) }
+                for (slot in slots - shortcuts.toSet()) assertTrue(where, slot.bounds.right <= strip.bounds.left + 0.01f || slot.bounds.left >= strip.bounds.right - 0.01f)
+                for (slot in shortcuts) {
+                    assertTrue(where, slot.pill.width + 4f >= 44f - 0.01f)
+                    assertEquals(where, 44f, slot.bounds.height, 0f)
+                    assertTrue(where, slot.bounds.left >= strip.bounds.left && slot.bounds.right <= strip.bounds.right)
+                    // A screen reader always has a place for it, inside the strip.
+                    assertTrue(where, slot.place.width >= 12f - 0.01f && slot.place.left >= strip.bounds.left - 0.01f && slot.place.right <= strip.bounds.right + 0.01f)
+                    assertEquals(where, "Shortcut, ${saved[slot.index]}", slot.label)
+                    assertEquals(where, BarAction.ShortcutTap(3, slot.index), slot.action)
+                }
+            }
+            assertTrue(where, layout(state, width, 44f, 0f).slots.filterIsInstance<BarSlot.Shortcut>().first().bounds.width >= 44f - 0.01f)
+            val last = layout(state, width, 44f, strip.maxScroll).slots.filterIsInstance<BarSlot.Shortcut>().last()
+            assertEquals(where, strip.bounds.right, last.pill.right + 2f, 0.1f)
+            assertTrue(where, last.bounds.width >= 44f - 0.1f)
+            val scrolled = layout(state, width, 44f, strip.maxScroll)
+            assertEquals(where, last, scrolled.slotAt(last.bounds.centerX, 22f))
+        }
+    }
+
+    @Test
+    fun shortcuts_thatFitDoNotScroll() {
+        val strip = layout(withShortcuts(idle, listOf("Ram")), 360f, 44f).shortcutStrip!!
+        assertEquals(0f, strip.maxScroll, 0f)
+    }
+
+    @Test
+    fun shortcuts_needRoomForOne() {
+        val undo = withShortcuts(idle.copy(undoRedo = BarContent.UndoRedo(true, true)), listOf("Ram"))
+        // The mode chip, Undo, Redo and the gear leave the rest.
+        val strip = layout(undo, 411f, 44f).shortcutStrip!!
+        val taken = 411f - strip.bounds.width
+        assertEquals(1, layout(undo, taken + 44.5f, 44f).slots.count { it is BarSlot.Shortcut })
+        val narrow = layout(undo, taken + 43.5f, 44f)
+        assertNull(narrow.shortcutStrip)
+        assertTrue(narrow.slots.none { it is BarSlot.Shortcut })
+    }
+
+    @Test
+    fun aLongLabelIsShortenedBetweenWholeLetters() {
+        val label = "क्षेत्रीक्षेत्री"
+        val state = withShortcuts(idle.copy(micAvailable = true, undoRedo = BarContent.UndoRedo(true, true)), listOf(label))
+        val slot = layout(state, 320f, 44f).slots.filterIsInstance<BarSlot.Shortcut>().single()
+        assertTrue(slot.display, slot.display != label)
+        val kept = slot.display.removeSuffix("…")
+        assertTrue(slot.display, kept.isNotEmpty() && label.startsWith(kept) && PasteOffer.isLetterBoundary(label, kept.length))
+        assertEquals("Shortcut, $label", slot.label)
+    }
+
+    @Test
+    fun aDragFromTheShortcutsScrollsAndTapsNothing() {
+        val layout = layout(withShortcuts(idle), 360f, 44f)
+        val slot = layout.slots.filterIsInstance<BarSlot.Shortcut>().first()
+        val x = slot.bounds.centerX
+        val touch = BarTouchTracker()
+        touch.down(slot, inSuggestionArea = false, x = x, inShortcuts = true)
+        assertEquals(0f, touch.scroll(x - 5f, slop = 8f), 0f)
+        assertEquals(slot.key, touch.pressedKey)
+        assertEquals(20f, touch.scroll(x - 20f, slop = 8f), 0.01f)
+        assertTrue(touch.scrolling)
+        assertNull(touch.pressedKey)
+        // Back to where it began is still not a tap.
+        assertEquals(-20f, touch.scroll(x, slop = 8f), 0.01f)
+        assertNull(touch.up(x, slot))
+
+        val tap = BarTouchTracker()
+        tap.down(slot, inSuggestionArea = false, x = x, inShortcuts = true)
+        tap.scroll(x + 4f, slop = 8f)
+        assertEquals(slot, tap.up(x + 4f, slot))
+
+        val other = BarTouchTracker()
+        other.down(layout.slots.first(), inSuggestionArea = false, x = 10f)
+        assertEquals(0f, other.scroll(60f, slop = 8f), 0f)
+        assertFalse(other.scrolling)
     }
 }

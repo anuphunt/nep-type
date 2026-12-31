@@ -49,11 +49,13 @@ chip.
 The bar SHALL show a non-interactive `English` label centred in the bar, as today, in
 literal fields where typing mode switching is disabled (password, email, URL, number and
 other literal fields). There it SHALL NOT show mode swap, settings, paste, suggestions,
-emoji or overflow controls.
+emoji or overflow controls. In an email or link field with saved shortcuts
+(`phone-text-shortcuts`) the label SHALL be at the left end, where the mode chip is in other
+fields, and the shortcuts SHALL be the only controls.
 
 #### Scenario: Password field shows only static label
 
-- **WHEN** a password or other literal field is focused
+- **WHEN** a password, number, phone, date or time field is focused, or an email or link field without saved shortcuts
 - **THEN** the bar shows a static `English` label and no interactive bar controls are available to touch or accessibility
 
 #### Scenario: Returning to a normal field restores controls
@@ -68,6 +70,8 @@ The content area SHALL show at most one content state, chosen in this order:
 (4) English suggestions including pending correction and emoji, (5) restore typed
 letters or an auto-correct restore chip, (6) emoji-only English, (7) undo and redo when
 one of them is available (`phone-undo-redo`), (8) fresh clipboard paste, (9) empty.
+In states 7 and 9 the saved shortcuts SHALL be shown in the space that is left
+(`phone-text-shortcuts`); no other state SHALL show them.
 A lower state SHALL NOT displace a higher state, except that after a tap on Undo or Redo
 state 7 SHALL come right after state 1 until the next key, cursor move or field change;
 pending corrections and restore offers SHALL suppress emoji and paste.
@@ -115,7 +119,12 @@ pending corrections and restore offers SHALL suppress emoji and paste.
 #### Scenario: Empty content area
 
 - **WHEN** no suggestion, undo or redo, or paste content is active in a normal field
-- **THEN** the content area is empty while the mode chip and right action remain laid out consistently
+- **THEN** the content area is empty, or shows the saved shortcuts, while the mode chip and right action remain laid out consistently
+
+#### Scenario: Paste wins over shortcuts
+
+- **WHEN** a fresh clipboard offer is shown and there are saved shortcuts
+- **THEN** the paste chip is shown and no shortcut
 
 ### Requirement: Suggestion rendering and paging
 
@@ -364,7 +373,8 @@ Bar taps SHALL act on the drawn control under the finger. Except for a horizonta
 suggestion-paging swipe, a control SHALL act only when press and release occur on the
 same control; dragging away or cancelling SHALL cancel its tap. A horizontal swipe
 across the suggestion area SHALL page suggestions and suppress any suggestion tap,
-including when the swipe starts on an empty suggestion cell.
+including when the swipe starts on an empty suggestion cell. A horizontal drag that
+starts on the saved shortcuts SHALL scroll them and suppress any shortcut tap.
 
 #### Scenario: Tap inside inset pill pastes
 
