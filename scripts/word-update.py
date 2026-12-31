@@ -157,7 +157,8 @@ def check(root, inspect=inspect):
     folder = folder_for(root, now["compatibility"])
     files, latest = word_files(folder), folder / "latest.json"
     if not files:
-        if latest.exists() or now["revision"]:
+        # Before the first word file, revision 0 tells apps that there is nothing new.
+        if now["revision"] or latest.exists() and json.loads(latest.read_text()) != {"revision": 0}:
             raise Stop(f"{folder.relative_to(root)} has no word file, but latest.json or the built-in revision names one.")
         return "No word update is published yet."
     answers = inspect(root, files)
