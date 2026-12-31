@@ -1,4 +1,4 @@
-# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43295, "spellings": 72792, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "74df0ca875ee08c281cbfc9790ba59708338ec22abf325649e5616aa277aec35", "english-nepali.tsv": "1d5da991f9664f516a1694e086ad5d20a099d010a6b1b4bb4bb8ad08c6873678", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
+# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43298, "spellings": 72795, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "4a9cb3143ec9345d511d780b37a3b61b37886199195fb4482c298ddee0f7ac9e", "english-nepali.tsv": "1d5da991f9664f516a1694e086ad5d20a099d010a6b1b4bb4bb8ad08c6873678", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
 अँ	17	aan an
 अँगका	0	angka
 अँगार	0	angaar angar
@@ -12390,7 +12390,10 @@
 जत्तिकै	62	jattikai
 जत्तिको	10	jattiko
 जत्रो	32	jatro
+जथा	0	jatha
+जथाको	0	jathako
 जथाभावी	26	jathabhabi jathabhawi
+जथामा	0	jathama
 जन	374	jan
 जनअधिकार	63	janaadhikar
 जनआन्दोलन	142	janaandolan
