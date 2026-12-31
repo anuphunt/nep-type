@@ -161,7 +161,11 @@ public:
         std::unique_lock<std::mutex> lock(mutex_); wait(lock);
         next_ = std::move(what); busy_ = true; wait(lock);
     }
-    ~Other() { { std::lock_guard<std::mutex> lock(mutex_); end_ = true; } thread_.join(); }
+    ~Other() {
+        { std::lock_guard<std::mutex> lock(mutex_); end_ = true; }
+        while (WaitForSingleObject(thread_.native_handle(), 5) == WAIT_TIMEOUT) pump(); // its window may need an answer to close
+        thread_.join();
+    }
 };
 
 void stay_open(LANGID language, const std::vector<fs::path>& files) {
@@ -173,26 +177,30 @@ void stay_open(LANGID language, const std::vector<fs::path>& files) {
     };
     const char *first = "नेप्टाइप", *second = "दुई", *third = "तीन";
     fs::create_directories(folder); save(0);
-    Part part(language); part.on(kApp); is(part, first);
-    save(1); is(part, first);
+    auto part = std::make_unique<Part>(language); part->on(kApp); is(*part, first);
+    save(1); is(*part, first);
     std::cout << "PASS: an app that stays open keeps its words" << std::endl;
-    part.off(TF_IPPMF_FORPROCESS); CHECK(!engine_loaded());
-    part.on(kApp); is(part, second);
+    part->off(TF_IPPMF_FORPROCESS); CHECK(!engine_loaded());
+    part->on(kApp); is(*part, second);
     std::cout << "PASS: switched away and back, it uses the newer ones" << std::endl;
     {
         Other other(language);
         other.run([&](Part& its) { if (!its.active()) its.on(0); is(its, second); });
         save(2);
-        part.front(); part.off(0);
+        // Windows can leave NepType on in a thread asked to switch away alone. Closing that part of the app
+        // makes the same call to the keyboard, to let go.
+        part.reset();
         other.run([](Part& its) { CHECK(its.active()); });
         CHECK(engine_loaded());
-        part.on(0); is(part, second);
-        other.run([&](Part& its) { its.front(); is(its, second); its.off(0); });
+        part = std::make_unique<Part>(language);
+        if (!part->active()) part->on(0);
+        is(*part, second);
+        other.run([&](Part& its) { its.front(); is(its, second); });
         std::cout << "PASS: while another part of the app uses NepType, both keep the older words" << std::endl;
     }
-    part.front(); if (part.active()) part.off(TF_IPPMF_FORPROCESS);
+    part->front(); part->off(TF_IPPMF_FORPROCESS);
     CHECK(!engine_loaded());
-    part.on(kApp); is(part, third); part.off(TF_IPPMF_FORPROCESS);
+    part->on(kApp); is(*part, third); part->off(TF_IPPMF_FORPROCESS);
     std::cout << "PASS: once every part has let go, the newest are used" << std::endl;
 }
 }
