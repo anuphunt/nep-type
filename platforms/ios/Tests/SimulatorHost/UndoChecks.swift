@@ -170,6 +170,10 @@ import UIKit
             clear(); words("ghar", "ghar", "ghar"); wait(); text.selectedRange = NSRange(location: caret, length: 0); keyboard.selectionDidChange(nil); wait()
             check("undo_forgets_caret_\(name)", !keyboard.testHistory.known && !isShown("Undo") && now == "घर घर घर ")
         }
+        clear(); editor.shortContext = true; words("ghar"); press("Return"); wait(0.1); words("ghar"); wait(); let lines = now, end = (lines as NSString).range(of: "\n").location
+        check("undo_known_on_second_line", keyboard.testHistory.undo && end > 0 && lines.hasSuffix("\n" + lines.prefix { $0 != "\n" }))
+        text.selectedRange = NSRange(location: end, length: 0); keyboard.selectionDidChange(nil); wait()
+        check("undo_forgets_caret_same_line", !keyboard.testHistory.known && !isShown("Undo") && now == lines)
         clear(" घर"); text.selectedRange = NSRange(location: 0, length: 0); words("ma"); tap("Undo"); same("before_other_text", " घर"); tap("Redo"); same("redo_before_other_text", "म  घर")
         dictation()
         clear("abc "); words("ma", "ghar"); wait(); text.selectedRange = NSRange(location: 2, length: 0); keyboard.selectionDidChange(nil); wait()

@@ -121,7 +121,11 @@ change it, except that a replacement takes its part off the front. In each compa
 the two must begin the longer, without line breaks and with all spaces alike, as web editors change
 those. If it also ends the longer one, or is empty, the cursor may have moved, and the history is
 forgotten. An app that shows no text on either side while its field has some is judged only at a tap.
-Android does not need this: it reads all of `tail`, and more if there is more.
+Safari shows nothing after the cursor at the end of every line. So if nothing is shown after it, and a
+part of `tail` before it, that part must not also fit right before an earlier line break in `tail`.
+Empty lines at the end of `tail` are left out: they look the same right after Return. A person who
+writes the same line twice there loses the history when typing pauses.
+Android does not need any of this: it reads all of `tail`, and more if there is more.
 
 **Beginning.** If there is no history, `begin` reads the text before the cursor. If text is
 selected, the app does not answer, or on iPhone the last own edit was less than 400 ms ago, that

@@ -109,7 +109,7 @@ Undo SHALL take back the latest step and Redo SHALL put back the step undone las
 
 ### Requirement: Only text the keyboard still knows
 
-Before each undo or redo the keyboard SHALL check that nothing is selected, that the field is the one the history belongs to, and that the text before the cursor ends with exactly what the history says is there. This SHALL also be checked when the step removes nothing. On Android it SHALL compare all of the text the history knows before the cursor, and SHALL make the change as one batch edit. On iPhone, where the app may report only part of the text, the part reported SHALL agree and SHALL be at least 8 characters, all the text the step would remove, or all the text the history knows; if the step also writes text, the part reported SHALL reach past the text to remove unless the field starts there. On iPhone the text the app reports after the cursor SHALL also agree with what it reported when the history began, less what a step replaced; more or less of the same text, other spaces and missing line breaks agree. When the history says that nothing is before the cursor, the check SHALL pass only if the app reports an empty text there and, on iPhone, either text after the cursor or that the field has no text. If a check fails or the app does not answer, the keyboard SHALL change nothing, forget the history and hide the buttons.
+Before each undo or redo the keyboard SHALL check that nothing is selected, that the field is the one the history belongs to, and that the text before the cursor ends with exactly what the history says is there. This SHALL also be checked when the step removes nothing. On Android it SHALL compare all of the text the history knows before the cursor, and SHALL make the change as one batch edit. On iPhone, where the app may report only part of the text, the part reported SHALL agree and SHALL be at least 8 characters, all the text the step would remove, or all the text the history knows; if the step also writes text, the part reported SHALL reach past the text to remove unless the field starts there. On iPhone the text the app reports after the cursor SHALL also agree with what it reported when the history began, less what a step replaced; more or less of the same text, other spaces and missing line breaks agree. If the app reports nothing after the cursor and only part of the text before it, and that part is also the end of an earlier line the history knows, the check SHALL fail. When the history says that nothing is before the cursor, the check SHALL pass only if the app reports an empty text there and, on iPhone, either text after the cursor or that the field has no text. If a check fails or the app does not answer, the keyboard SHALL change nothing, forget the history and hide the buttons.
 
 An undo or redo SHALL never remove a character outside the text of its step. If on iPhone the app stops accepting the change part way, the keyboard SHALL stop, SHALL NOT insert the other half of the step and SHALL forget the history.
 
@@ -164,7 +164,7 @@ The keyboard SHALL forget the whole history when the cursor moves other than by 
 
 #### Scenario: Cursor moved where the text repeats
 
-- **WHEN** the person writes `घर घर घर ` and taps after the first `घर ` or at the start
+- **WHEN** the person writes `घर घर घर ` and taps after the first `घर ` or at the start, or writes `घर ` on two lines and taps at the end of the first
 - **THEN** neither button is shown and no text changes
 
 #### Scenario: Cursor moved with the space bar

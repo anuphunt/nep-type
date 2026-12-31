@@ -276,8 +276,20 @@ struct EditHistory {
         guard let now = tail, sameAfter(shown) else { return false }
         if deleting { return place(now, shown) != nil }
         // Apps report the marked word before the caret or leave it out, and some put the caret after it.
-        return agrees(now, shown) || agrees(now + marked.dropLast(markedAfter), shown) || agrees(now + marked, shown)
-            || !settled.isEmpty && agrees(now.dropLast(settled.count), shown)
+        return isHere(now, shown) || isHere(now + marked.dropLast(markedAfter), shown) || isHere(now + marked, shown)
+            || !settled.isEmpty && isHere(Units(now.dropLast(settled.count)), shown)
+    }
+
+    /// Whether the text shown is the end of `known` and not as well the end of an earlier line of it.
+    /// Safari shows nothing after the caret at the end of every line, so only the text before tells them apart.
+    private func isHere(_ known: Units, _ shown: FieldText) -> Bool {
+        guard agrees(known, shown) else { return false }
+        let seen = shown.text.utf16.count
+        guard seen > 0, seen < known.count, let after = shown.after, after.allSatisfy(\.isNewline) else { return true }
+        func breaks(_ unit: UInt16) -> Bool { Unicode.Scalar(UInt32(unit)).map { Character($0).isNewline } == true }
+        // Empty lines at the end all look the same, also right after Return: they are not counted.
+        let last = known.lastIndex { !breaks($0) } ?? 0
+        return !(0..<last).contains { $0 > 0 && breaks(known[$0]) && agrees(known.prefix($0), shown) }
     }
 
     /// Whether the text after the caret is still what it was: only a move of the caret or the app changes it.
@@ -328,7 +340,7 @@ struct EditHistory {
         guard open == nil, marked.isEmpty, settled.isEmpty, Self.ends(now, remove), sameAfter(shown) else { return nil }
         let change = Change(remove: Self.string(remove), insert: Self.string(insert)), seen = shown.text.utf16.count
         if now.isEmpty { return fromStart && shown.whole && seen == 0 ? change : nil }
-        if seen == 0 || !agrees(now, shown) { return nil }
+        if seen == 0 || !isHere(now, shown) { return nil }
         if seen < Self.clear, seen < remove.count, seen < now.count { return nil }
         // The end of the deletion must be seen, or the other half could be lost.
         let pastIt = seen > remove.count || seen == remove.count && (shown.whole || fromStart && now.count == seen)
