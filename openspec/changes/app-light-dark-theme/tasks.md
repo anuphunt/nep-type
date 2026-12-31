@@ -50,11 +50,15 @@ once the maintainer confirms the decisions listed there.
   modify `KeyboardColors`, `KeyboardView`, `SettingsPanel`, `VoicePanel`, the IME
   service or keyboard keys. Keep draft, caret/selection, focus and undo/redo intact
   when appearance changes.
-- [ ] 2.5 Add the phone typing pad header switch and the Appearance card/section in
+- [x] 2.5 Add the phone typing pad header switch and the Appearance card/section in
   settings and setup with current-state text; verify
   persistence across process restart, live system-theme changes, TalkBack
   labels/states, keyboard operation on a hardware keyboard, reduced motion,
   draft/caret/undo preservation and both theme screenshots on small and large screens.
+  Verified on the arm64 emulator: switch semantics/labels and radio group
+  descriptions via UI Automator, Ctrl+Z/Ctrl+Shift+Z hardware undo/redo across a
+  theme switch, static ambient layer, and light/dark pad, setup, help, voice
+  practice and microphone screens.
 
 ## 3. iPhone
 

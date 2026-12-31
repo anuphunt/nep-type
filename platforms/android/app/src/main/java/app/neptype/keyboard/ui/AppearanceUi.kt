@@ -18,7 +18,6 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
-import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -100,22 +99,9 @@ class AmbientView(context: Context) : View(context) {
     private var shaderWidth = 0
     private var shaderHeight = 0
     private var shaderDark: Boolean? = null
-    private var startedAt = 0L
-    private var running = false
     private val stars = ArrayList<Star>()
 
-    private class Star(val x: Float, val y: Float, val radius: Float, val phase: Float, val speed: Float)
-
-    private val tick = object : Runnable {
-        override fun run() {
-            if (!isAttachedToWindow || !isShown || windowVisibility != VISIBLE || !ValueAnimator.areAnimatorsEnabled()) {
-                running = false
-                return
-            }
-            invalidate()
-            postOnAnimationDelayed(this, 33L)
-        }
-    }
+    private class Star(val x: Float, val y: Float, val radius: Float, val phase: Float)
 
     init {
         isClickable = false
@@ -194,55 +180,13 @@ class AmbientView(context: Context) : View(context) {
                     val x = xBase + context.dpf(s[0])
                     val y = (row + 1) * stepY + context.dpf(s[1])
                     if (x > width || y > field) continue
-                    stars.add(Star(x, y, context.dpf(s[2]), phase = i * 1.73f + row * 0.91f, speed = 0.55f + (i % 3) * 0.17f))
+                    stars.add(Star(x, y, context.dpf(s[2]), phase = i * 1.73f + row * 0.91f))
                 }
                 xBase += stepX
             }
             row++
             yBase += stepY
         }
-    }
-
-    private fun startTicker() {
-        if (!isAttachedToWindow || !isShown || windowVisibility != VISIBLE) return
-        if (!ValueAnimator.areAnimatorsEnabled()) {
-            running = false
-            return
-        }
-        if (running) return
-        running = true
-        startedAt = SystemClock.uptimeMillis()
-        removeCallbacks(tick)
-        postOnAnimation(tick)
-    }
-
-    private fun stopTicker() {
-        running = false
-        removeCallbacks(tick)
-        invalidate()
-    }
-
-    private fun seconds(): Float = if (!running) 0f else (SystemClock.uptimeMillis() - startedAt) / 1000f
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        startTicker()
-    }
-
-    override fun onDetachedFromWindow() {
-        removeCallbacks(tick)
-        running = false
-        super.onDetachedFromWindow()
-    }
-
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE && isAttachedToWindow) startTicker() else if (visibility != VISIBLE) stopTicker()
-    }
-
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        if (visibility == VISIBLE && isAttachedToWindow) startTicker() else if (visibility != VISIBLE) stopTicker()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -254,7 +198,7 @@ class AmbientView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         prepare()
         val theme = AppThemeState.current
-        val t = seconds()
+        val t = 0f
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
         paint.style = Paint.Style.FILL
         paint.shader = skyWash
@@ -289,7 +233,7 @@ class AmbientView(context: Context) : View(context) {
             val field = height * 0.56f
             for (star in stars) {
                 val mask = ((field - star.y) / (field * 0.72f)).coerceIn(0f, 1f)
-                val twinkle = 0.68f + 0.32f * sin(t * star.speed + star.phase)
+                val twinkle = 0.68f + 0.32f * sin(star.phase)
                 val a = (92f * mask * mask * twinkle).roundToInt().coerceIn(0, 255)
                 if (a <= 0) continue
                 paint.color = argb(a, 0xFF, 0xFF, 0xFF)

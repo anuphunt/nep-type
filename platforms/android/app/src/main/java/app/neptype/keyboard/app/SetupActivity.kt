@@ -237,16 +237,18 @@ class SetupActivity : Activity() {
             return
         }
         val savedPractice = practiceField?.let { it.text.toString() to (it.selectionStart to it.selectionEnd) }
+        val retainedField = if (stage == Stage.PRACTICE) practiceField else null
         val savedHint = practiceHint?.takeIf { it.visibility == View.VISIBLE }?.text?.toString()
         val savedScroll = scroll.scrollY
+        retainedField?.let { field -> (field.parent as? ViewGroup)?.removeView(field) }
         buildUi()
         suppressPractice = true
         suppressFocusAnnounce = true
-        show(stage)
+        show(stage, keepPracticeField = retainedField)
         suppressFocusAnnounce = false
         if (stage == Stage.PRACTICE && savedPractice != null) {
             practiceField?.let { field ->
-                field.setText(savedPractice.first)
+                if (field.text.toString() != savedPractice.first) field.setText(savedPractice.first)
                 val length = field.text.length
                 field.setSelection(savedPractice.second.first.coerceIn(0, length), savedPractice.second.second.coerceIn(0, length))
             }
@@ -390,7 +392,7 @@ class SetupActivity : Activity() {
         forward.alpha = if (canGoForward) 1f else 0.3f
     }
 
-    private fun show(next: Stage) {
+    private fun show(next: Stage, keepPracticeField: EditText? = null) {
         if (next != Stage.PRACTICE) hideKeyboard()
         stage = next
         appearanceControl = null
@@ -404,7 +406,7 @@ class SetupActivity : Activity() {
         when (next) {
             Stage.INVITE -> showInvite()
             Stage.NOT_SEEN -> showNotSeen()
-            Stage.PRACTICE -> showPractice()
+            Stage.PRACTICE -> showPractice(keepPracticeField)
             Stage.MODES -> showModes()
             Stage.CHOICES -> showTip("See more choices", "Tap the down arrow to see every suggestion, then tap the one you want.", DemoScript.choices)
             Stage.REPORT -> showTip("Wrong word? Tell us", null, DemoScript.report)
@@ -515,7 +517,7 @@ class SetupActivity : Activity() {
      * would come from another keyboard. The drawing shows how to switch in any app,
      * and the button opens the same list here. The page ends by itself when Nepali arrives.
      */
-    private fun showPractice() {
+    private fun showPractice(keptField: EditText? = null) {
         // Counted once, however many times the page is drawn.
         if (!practiceLogged) { practiceLogged = true; analytics.capture(Analytics.Event.PRACTICE_STARTED) }
         val selected = setup.isSelected
@@ -534,22 +536,10 @@ class SetupActivity : Activity() {
             }
             addStep(1, "Switch to NepType", step, 20)
         }
-        val field = EditText(this).apply {
-            hint = "namaste"
-            setHintTextColor(theme.muted)
-            setTextColor(theme.ink)
-            textSize = 19f
-            background = rounded(theme.surface, dpf(12f), dp(1.5f), if (selected) theme.ring else theme.line)
-            setPadding(dp(14), 0, dp(14), 0)
-            gravity = Gravity.CENTER_VERTICAL
-            isSingleLine = true
-            minHeight = dp(52) // after isSingleLine, which resets the minimum height
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        // Keep the same field across appearance changes so its text and undo history survive.
+        val field = keptField ?: EditText(this).apply {
             contentDescription = "Practice field"
             // This page teaches typing. Voice typing has a page of its own.
-            privateImeOptions = VoiceAvailability.NO_MIC
-            isEnabled = selected
             setOnEditorActionListener { _, _, _ -> true }
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -557,6 +547,19 @@ class SetupActivity : Activity() {
                 override fun afterTextChanged(s: Editable?) { practiceChanged(s?.toString().orEmpty()) }
             })
         }
+        field.hint = "namaste"
+        field.setHintTextColor(theme.muted)
+        field.setTextColor(theme.ink)
+        field.textSize = 19f
+        field.background = rounded(theme.surface, dpf(12f), dp(1.5f), if (selected) theme.ring else theme.line)
+        field.setPadding(dp(14), 0, dp(14), 0)
+        field.gravity = Gravity.CENTER_VERTICAL
+        field.isSingleLine = true
+        field.minHeight = dp(52) // after isSingleLine, which resets the minimum height
+        field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        field.imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        field.privateImeOptions = VoiceAvailability.NO_MIC
+        field.isEnabled = selected
         practiceField = field
         // Shown only when a word stayed in Roman.
         val hint = label("", 16f).apply { visibility = View.GONE }

@@ -254,11 +254,12 @@ class MainActivity : Activity() {
             hadCopyPrompt = copyPrompt != null,
         )
         copyPrompt = null
+        val hadInput = ::input.isInitialized
         buildViews()
         edgeToEdge(root)
         setContentView(root)
         syncing = true
-        input.setText(memo.source)
+        if (!hadInput || input.text.toString() != memo.source) input.setText(memo.source)
         lastText = memo.source
         val (restoredStart, restoredEnd) = memo.restoredSelection(input.text.length)
         input.setSelection(restoredStart, restoredEnd)
@@ -380,32 +381,39 @@ class MainActivity : Activity() {
             addView(setupLink, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44), Gravity.CENTER))
         }
 
-        // Document
-        input = PadEditText(this).apply {
+        // Document. Keep the same EditText across appearance changes so its native
+        // undo history and input state survive a theme switch.
+        if (!::input.isInitialized) {
+            input = PadEditText(this).apply {
+                gravity = Gravity.TOP or Gravity.START
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                // The pad converts this text itself, so NepType's keyboard types Roman letters here.
+                privateImeOptions = ROMAN_INPUT_OPTION
+                setPadding(dp(15), dp(10), dp(15), dp(12))
+                minHeight = dp(96)
+                contentDescription = "Roman input"
+                onSelection = { if (ready && !syncing) refresh() }
+                setOnFocusChangeListener { _, focused ->
+                    this.hint = if (focused) null else this@MainActivity.hint
+                    updateSetupBanner()
+                }
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: Editable?) { textChanged() }
+                })
+            }
+        } else if (input.parent is ViewGroup) {
+            (input.parent as ViewGroup).removeView(input)
+        }
+        input.apply {
             background = null
             setTextColor(theme.ink)
             setHintTextColor(theme.muted)
-            this.hint = this@MainActivity.hint
-            gravity = Gravity.TOP or Gravity.START
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            // The pad converts this text itself, so NepType's keyboard types Roman letters here.
-            privateImeOptions = ROMAN_INPUT_OPTION
-            setPadding(dp(15), dp(10), dp(15), dp(12))
-            minHeight = dp(96)
-            contentDescription = "Roman input"
+            hint = if (hasFocus()) null else this@MainActivity.hint
             highlightColor = theme.textHighlight
             if (Build.VERSION.SDK_INT >= 29) textCursorDrawable = rounded(theme.accent, 0f).apply { setSize(dp(2), dp(20)) }
-            onSelection = { if (ready && !syncing) refresh() }
-            setOnFocusChangeListener { _, focused ->
-                this.hint = if (focused) null else this@MainActivity.hint
-                updateSetupBanner()
-            }
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) { textChanged() }
-            })
         }
         val clear = Button(this).apply {
             text = "Clear"
