@@ -1292,7 +1292,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             }
             func shiftFilled() -> Bool { grey(find("Shift")?.backgroundColor, .light) != grey(find("Space")?.backgroundColor, .light) }
             func shiftShows(_ value: String, _ symbol: String, filled: Bool) -> Bool {
-                find("Shift")?.accessibilityValue == value && find("Shift")?.accessibilityIdentifier == symbol && shiftFilled() == filled
+                // A tapped Shift looks pressed for a moment (#451); its own fill shows after that.
+                waitUntil { find("Shift")?.isHighlighted == false }
+                return find("Shift")?.accessibilityValue == value && find("Shift")?.accessibilityIdentifier == symbol && shiftFilled() == filled
             }
             func allCapitals() -> Bool { "QWERTYUIOPASDFGHJKLZXCVBNM".allSatisfy { find(String($0))?.currentTitle == String($0) } && find("q") == nil }
             func look() -> [CGRect] {
