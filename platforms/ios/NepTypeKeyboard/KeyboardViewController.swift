@@ -325,6 +325,12 @@ final class KeyboardViewController: UIInputViewController {
     static var savedKeyPreview: Bool {
         (UserDefaults.standard.object(forKey: keyPreviewKey) as? Bool) ?? true
     }
+    /// iOS's own Show Lowercase Keys, which keyboards cannot read. Off keeps capitals drawn on the
+    /// letter keys (issue #316); what they type still follows Shift.
+    static let showLowercaseKeysKey = "neptype.keyboard.showLowercaseKeys"
+    static var savedShowLowercaseKeys: Bool {
+        (UserDefaults.standard.object(forKey: showLowercaseKeysKey) as? Bool) ?? true
+    }
     /// Automatic English correction in English and Nepali + EN; absent reads on.
     static let autoCorrectEnglishKey = "neptype.keyboard.autoCorrectEnglish"
     static var savedAutoCorrectEnglish: Bool {
@@ -833,7 +839,10 @@ final class KeyboardViewController: UIInputViewController {
     private let voiceKey = NativeKeyButton(type: .custom)
     private lazy var directStopButton = key("।", label: "।", kind: .character, action: #selector(typeDirectStop(_:)))
     private var shownPage: Page?
+    /// The case drawn on the letter keys, and the case they type, which is what Shift shows.
     private var shownUppercase: Bool?
+    private var typesUppercase = false
+    private var showLowercaseKeys = KeyboardViewController.savedShowLowercaseKeys
     private var numbersButton: NativeKeyButton!
     private weak var shiftButton: NativeKeyButton?
     private var deleteTimer: Timer?
@@ -877,8 +886,9 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         loadMyWords()
-        // The switch may have been flipped in another app's copy of the keyboard.
+        // The switches may have been flipped in another app's copy of the keyboard.
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
+        showLowercaseKeys = Self.savedShowLowercaseKeys
         observedFieldEditor = editor
         observedFieldDocument = editor.documentIdentifier
         recorder.history.reset()
@@ -1720,14 +1730,20 @@ final class KeyboardViewController: UIInputViewController {
             shiftKey?.setImage(UIImage(systemName: symbol), for: .normal)
             shiftKey?.accessibilityValue = shift == .locked ? (typesDirectly ? "Alternate letters locked" : "Caps lock") : (upper ? "On" : "Off")
         }
-        guard !typesDirectly, shownUppercase != upper else { return }
-        shownUppercase = upper
+        // With capitals always drawn, only Shift tells whether the next letter is one.
+        let fill = upper && !showLowercaseKeys && !typesDirectly ? KeyboardColors.activeShift : KeyboardColors.key
+        if let shiftKey, shiftKey.restingFill != fill { shiftKey.restingFill = fill }
+        guard !typesDirectly else { return }
+        typesUppercase = upper
+        let drawn = upper || !showLowercaseKeys
+        guard shownUppercase != drawn else { return }
+        shownUppercase = drawn
         for button in (pages[.letters] ?? []).joined() where button.kind == .character {
             guard let title = button.currentTitle else { continue }
-            let value = upper ? title.uppercased() : title.lowercased()
+            let value = drawn ? title.uppercased() : title.lowercased()
             button.setTitle(value, for: .normal)
-            button.titleLabel?.font = .systemFont(ofSize: Self.letterSize(uppercase: upper))
-            button.titleLift = Self.letterLift(uppercase: upper)
+            button.titleLabel?.font = .systemFont(ofSize: Self.letterSize(uppercase: drawn))
+            button.titleLift = Self.letterLift(uppercase: drawn)
             button.accessibilityLabel = value
         }
     }
@@ -1835,7 +1851,7 @@ final class KeyboardViewController: UIInputViewController {
         grid.cancelTouches()
         let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, mode: mode, haptics: haptics, keyPreview: grid.showsPreview,
                                   nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
-                                  swipeTyping: Self.savedSwipeTyping)
+                                  swipeTyping: Self.savedSwipeTyping, showLowercaseKeys: Self.savedShowLowercaseKeys)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
         panel.onMode = { [weak self] in self?.setMode($0); self?.hideSettings() }
@@ -1856,6 +1872,11 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             UserDefaults.standard.set(on, forKey: Self.keyPreviewKey)
             self.grid.showsPreview = on
+        }
+        panel.onShowLowercaseKeys = { [weak self] on in
+            UserDefaults.standard.set(on, forKey: Self.showLowercaseKeysKey)
+            self?.showLowercaseKeys = on
+            self?.updateKeyboard()
         }
         panel.onNepaliDigits = { on in UserDefaults.standard.set(on, forKey: Self.nepaliDigitsKey) }
         panel.onPurnabiramSpace = { [weak self] on in
@@ -3707,6 +3728,10 @@ final class KeyboardViewController: UIInputViewController {
             type(String(index), digitIndex: index)
             return
         }
+        if sender.directText == nil, let letter = sender.letter {
+            type(typesUppercase ? letter.uppercased() : String(letter))
+            return
+        }
         guard let text = sender.directText ?? sender.currentTitle else { return }
         type(text)
     }
@@ -4458,6 +4483,8 @@ enum KeyboardColors {
     /// Behind the three typing modes in the settings panel.
     static let settingsTrack = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 43/255, alpha: 1) : UIColor(white: 0.74, alpha: 1) }
     static let popup = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.36, alpha: 1) : .white }
+    /// Shift while the next letter is a capital and the keys always show capitals.
+    static let activeShift = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.53, alpha: 1) : UIColor(white: 0.56, alpha: 1) }
     static let pressed = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.48, alpha: 1) : UIColor(white: 0.9, alpha: 1) }
 }
 
