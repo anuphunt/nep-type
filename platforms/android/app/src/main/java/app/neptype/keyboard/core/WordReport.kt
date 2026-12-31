@@ -18,7 +18,8 @@ data class WordReport(
     val sentence: String = "",
     val language: TypingLanguage? = null
 ) {
-    fun link(version: String): String {
+    /** [words] is the revision of the word list in use. */
+    fun link(version: String, words: Long): String {
         val details = buildList {
             add("platform" to "android")
             when (language) {
@@ -28,6 +29,7 @@ data class WordReport(
                 null -> null
             }?.let { add("mode" to it) }
             add("version" to version)
+            add("words" to "$words")
             // The form asks for the Roman spelling when the app does not know it.
             if (typed.isNotEmpty()) add("typed" to typed.take(64))
             if (gave.isNotEmpty()) add("gave" to gave.take(64))
@@ -39,7 +41,7 @@ data class WordReport(
 
     /** False when the phone has no browser to open it. */
     fun open(context: Context): Boolean = runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link(BuildConfig.VERSION_NAME))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link(BuildConfig.VERSION_NAME, SharedEngine.wordsRevision()))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.isSuccess
 
     companion object {
