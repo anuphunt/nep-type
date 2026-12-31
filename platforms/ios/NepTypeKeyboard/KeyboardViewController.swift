@@ -175,6 +175,8 @@ final class KeyboardViewController: UIInputViewController {
     var testVoiceTraits: String?
     /// Whether this iPhone has a home button, which decides how the voice panel says to come back.
     var testHomeButton: Bool?
+    /// The size iOS gives for the whole screen, which does not turn with the phone.
+    var testScreen: CGSize?
     var testOpenApp: ((URL, @escaping (Bool) -> Void) -> Void)?
     /// Setting either starts the paste offer afresh, as on a new install.
     var testClipboard: NepTypeClipboard? { didSet { pasteOffer = nil } }
@@ -829,6 +831,12 @@ final class KeyboardViewController: UIInputViewController {
     private(set) var candidatePanel: CandidatePanel?
     private let spaceIndicator = UILabel()
     private let grid = KeyGridView()
+    private var oneHanded = OneHanded.saved()
+    private lazy var gridLeading = grid.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+    private lazy var gridTrailing = grid.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+    /// In the empty space beside one-handed keys.
+    private let fullWidthButton = UIButton(type: .custom)
+    private var keysHidden = false
     private var pages: [Page: [[NativeKeyButton]]] = [:]
     private var bottomRow: [NativeKeyButton] = []
     private var bottomRowHasGlobe: Bool?
@@ -889,6 +897,8 @@ final class KeyboardViewController: UIInputViewController {
         // The switches may have been flipped in another app's copy of the keyboard.
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         showLowercaseKeys = Self.savedShowLowercaseKeys
+        oneHanded = .saved()
+        placeKeys()
         observedFieldEditor = editor
         observedFieldDocument = editor.documentIdentifier
         recorder.history.reset()
@@ -908,6 +918,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidLayoutSubviews()
         guard viewsReady else { return }
         use(currentLayout(width: view.bounds.width))
+        placeKeys()
         if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
         updateModeName()
         if let width = predictions.superview?.bounds.width, width != barWidth {
@@ -921,7 +932,7 @@ final class KeyboardViewController: UIInputViewController {
     private func currentLayout(width: CGFloat) -> KeyLayout {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return .standard }
         if width > 600 { return .landscape }
-        let screen = UIScreen.main.bounds.size
+        let screen = screenSize
         // On its side with Display Zoom, an iPhone can be under 600 wide. UIScreen does not turn with the keyboard.
         if width > min(screen.width, screen.height) + 1 { return .standard }
         return .portrait(screen: screen, iOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
@@ -932,6 +943,48 @@ final class KeyboardViewController: UIInputViewController {
         preferredHeight.constant = layout.height
         barHeight.constant = layout.bar
         grid.keyLayout = layout
+    }
+    private var screenSize: CGSize { testScreen ?? UIScreen.main.bounds.size }
+
+    // MARK: - One-handed keys (#421)
+
+    /// Only the keys move. The bar and the pages over the keys stay as wide as the keyboard.
+    private func placeKeys() {
+        let upright = !keyLayout.stretches // iPads, phones on their side and opened folding iPhones stretch
+        let space = upright ? oneHanded.space(in: view.bounds.width) : 0
+        gridLeading.constant = oneHanded == .right ? space : 0
+        gridTrailing.constant = oneHanded == .left ? -space : 0
+        grid.slack = (space > 0 && oneHanded == .right ? OneHanded.slack : 0, space > 0 && oneHanded == .left ? OneHanded.slack : 0)
+        grid.margins = (space > 0 ? oneHanded : .off).margins
+        settingsPanel?.oneHandedApplies = upright
+        fullWidthButton.isHidden = keysHidden || space == 0
+        guard space > 0 else { return }
+        fullWidthButton.setImage(UIImage(systemName: oneHanded == .left ? "chevron.right" : "chevron.left"), for: .normal)
+        let width = space - OneHanded.slack, height: CGFloat = 88
+        fullWidthButton.frame = CGRect(x: oneHanded == .left ? view.bounds.width - width : 0,
+                                       y: (barHeight.constant + view.bounds.height - height) / 2, width: width, height: height)
+    }
+    /// Text, the word being typed and a swipe still being worked out stay as they are.
+    private func setOneHanded(_ side: OneHanded) {
+        oneHanded = side
+        side.save()
+        placeKeys()
+    }
+    /// The press now on the arrow began during a swipe or a cursor move, and does nothing.
+    private var fullWidthPressIgnored = false
+    /// Not a key: the last steps of a cursor move and the offer to undo a dictation go on.
+    @objc private func fullWidthPressed() {
+        fullWidthPressIgnored = !grid.finishHeldKeys()
+        if !fullWidthPressIgnored { keyTaps.tap() }
+    }
+    @objc private func fullWidthLeft() { fullWidthPressIgnored = false }
+    /// VoiceOver sends this without a press before it.
+    @objc private func fullWidthTapped() {
+        let ignored = fullWidthPressIgnored
+        fullWidthPressIgnored = false
+        guard !ignored, grid.finishHeldKeys() else { return }
+        setOneHanded(.off)
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -1263,11 +1316,20 @@ final class KeyboardViewController: UIInputViewController {
         grid.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(grid)
         NSLayoutConstraint.activate([
-            grid.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            grid.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            gridLeading,
+            gridTrailing,
             grid.topAnchor.constraint(equalTo: bar.bottomAnchor),
             grid.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        fullWidthButton.tintColor = KeyboardColors.secondaryText
+        fullWidthButton.setPreferredSymbolConfiguration(.init(pointSize: 24, weight: .medium), forImageIn: .normal)
+        fullWidthButton.accessibilityLabel = "Full-width keyboard"
+        fullWidthButton.accessibilityIdentifier = "full-width-keyboard"
+        fullWidthButton.isHidden = true
+        fullWidthButton.addTarget(self, action: #selector(fullWidthPressed), for: .touchDown)
+        fullWidthButton.addTarget(self, action: #selector(fullWidthTapped), for: .touchUpInside)
+        fullWidthButton.addTarget(self, action: #selector(fullWidthLeft), for: [.touchUpOutside, .touchCancel])
+        view.addSubview(fullWidthButton)
     }
 
     private func buildGrid() {
@@ -1851,7 +1913,10 @@ final class KeyboardViewController: UIInputViewController {
         grid.cancelTouches()
         let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, mode: mode, haptics: haptics, keyPreview: grid.showsPreview,
                                   nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
-                                  swipeTyping: Self.savedSwipeTyping, showLowercaseKeys: Self.savedShowLowercaseKeys)
+                                  swipeTyping: Self.savedSwipeTyping, showLowercaseKeys: Self.savedShowLowercaseKeys,
+                                  oneHanded: UIDevice.current.userInterfaceIdiom == .phone && OneHanded.fits(screen: screenSize) ? oneHanded : nil)
+        // Back to the keys right away, as with a mode, so the person sees where they are now.
+        panel.onOneHanded = { [weak self] in self?.setOneHanded($0); self?.hideSettings() }
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
         panel.onMode = { [weak self] in self?.setMode($0); self?.hideSettings() }
@@ -1998,6 +2063,8 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
     private func setKeysHidden(_ hidden: Bool) {
+        keysHidden = hidden
+        placeKeys()
         grid.isHidden = hidden
         predictions.superview?.isHidden = hidden
     }
@@ -4380,7 +4447,7 @@ final class KeyboardViewController: UIInputViewController {
         if lineMove == nil, pendingLines != 0 {
             let direction = pendingLines.signum()
             pendingLines -= direction
-            lineMove = LineMove(direction, column: lineColumn, width: grid.bounds.width * 0.8)
+            lineMove = LineMove(direction, column: lineColumn, width: view.bounds.width * 0.8)
         }
         if lineMove != nil {
             continueLineMove()
@@ -4829,8 +4896,8 @@ private final class KeyGridView: UIView {
             onLayout()
         }
         guard !rows.isEmpty else { return }
-        let inset: CGFloat = 6.5, gap: CGFloat = 6
-        let width = bounds.width - 2 * inset
+        let gap: CGFloat = 6
+        let width = bounds.width - margins.left - margins.right
         let keyWidth = max(1, (width - CGFloat(columns - 1) * gap) / CGFloat(columns))
         let places = keyLayout.rows(rows.count, in: bounds.height)
         if columns == 11 {
@@ -4843,7 +4910,7 @@ private final class KeyGridView: UIView {
         for (index, buttons) in rows.enumerated() {
             let y = places[index].y, height = places[index].height
             func place(_ button: UIButton, _ x: CGFloat, _ keyWidth: CGFloat) {
-                button.frame = CGRect(x: inset + x, y: y, width: max(1, keyWidth), height: height)
+                button.frame = CGRect(x: margins.left + x, y: y, width: max(1, keyWidth), height: height)
             }
             guard let first = buttons.first, let last = buttons.last else { continue }
             switch index {
@@ -4911,6 +4978,14 @@ private final class KeyGridView: UIView {
         let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
         let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
         return dx * dx + dy * dy
+    }
+
+    /// Outside the longest key row.
+    var margins = OneHanded.off.margins { didSet { if margins != oldValue { setNeedsLayout() } } }
+    /// How far past its left and right edges a tap still goes to the nearest key.
+    var slack: (left: CGFloat, right: CGFloat) = (0, 0)
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.inset(by: UIEdgeInsets(top: 0, left: -slack.left, bottom: 0, right: -slack.right)).contains(point)
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
