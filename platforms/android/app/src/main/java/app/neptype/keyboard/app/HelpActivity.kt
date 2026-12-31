@@ -167,6 +167,7 @@ class HelpActivity : Activity() {
         (content.getChildAt(content.childCount - 1).layoutParams as LinearLayout.LayoutParams).topMargin = dp(6)
         // A build without voice typing says nothing about it.
         if (voice.turnedOn && !voice.offered) add(label(VoiceWords.NOT_AVAILABLE, 12f))
+        add(label("NepType checks neptype.com about once a day for word fixes. What you type is never sent.", 12f))
     }
 
     private fun selectAppearance(next: AppearancePreference) {

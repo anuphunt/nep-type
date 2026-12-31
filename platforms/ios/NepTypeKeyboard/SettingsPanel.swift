@@ -7,6 +7,7 @@ final class SettingsPanel: UIView {
 
     var onPress: () -> Void = {}
     var onMode: (TypingMode) -> Void = { _ in }
+    var onOneHanded: (OneHanded) -> Void = { _ in }
     var onHaptics: (Bool) -> Void = { _ in }
     var onKeyPreview: (Bool) -> Void = { _ in }
     var onNepaliDigits: (Bool) -> Void = { _ in }
@@ -21,6 +22,19 @@ final class SettingsPanel: UIView {
 
     private var mode: TypingMode
     private var modes: [(mode: TypingMode, button: UIButton)] = []
+    private var oneHandedRow: UIView?
+    /// The keys can be at one side only while the phone is upright. Otherwise the row shows the saved choice.
+    var oneHandedApplies = true {
+        didSet {
+            oneHandedRow?.alpha = oneHandedApplies ? 1 : 0.4
+            oneHandedRow?.isUserInteractionEnabled = oneHandedApplies
+            for button in oneHandedButtons {
+                button.isEnabled = oneHandedApplies
+                if oneHandedApplies { button.accessibilityTraits.remove(.notEnabled) } else { button.accessibilityTraits.insert(.notEnabled) }
+            }
+        }
+    }
+    private var oneHandedButtons: [UIButton] = []
     /// Set to the microphone key's width while that key is in the bar: the gear is then this far from the end.
     var closeInset: CGFloat = 0 { didSet { closeTrailing?.constant = -6.5 - closeInset } }
     private var closeTrailing: NSLayoutConstraint?
@@ -31,8 +45,8 @@ final class SettingsPanel: UIView {
 
     static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
 
-    /// `update` is the newer version the app found, if any.
-    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, showLowercaseKeys: Bool = true) {
+    /// `update` is the newer version the app found, if any. Without `oneHanded` its row is not shown.
+    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, showLowercaseKeys: Bool = true, oneHanded: OneHanded? = nil) {
         self.mode = mode
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -64,6 +78,10 @@ final class SettingsPanel: UIView {
             content.addArrangedSubview(hapticsRow(haptics))
             content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
             content.addArrangedSubview(previewRow(keyPreview))
+        }
+        if let oneHanded {
+            content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+            content.addArrangedSubview(oneHandedPicker(oneHanded))
         }
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(showLowercaseKeysRow(showLowercaseKeys))
@@ -219,6 +237,31 @@ final class SettingsPanel: UIView {
     }
 
     private func modePicker() -> UIView {
+        let (row, buttons) = picker(TypingMode.allCases.map { mode in (mode.name, { [weak self] in self?.choose(mode) }) })
+        modes = Array(zip(TypingMode.allCases, buttons))
+        showMode()
+        return row
+    }
+    private func oneHandedPicker(_ side: OneHanded) -> UIView {
+        let (row, buttons) = picker(OneHanded.allCases.map { choice in
+            (choice.name, { [weak self] in if choice != side { self?.onOneHanded(choice) } })
+        })
+        for (choice, button) in zip(OneHanded.allCases, buttons) {
+            show(button, chosen: choice == side)
+            button.accessibilityLabel = "One-handed keyboard, \(choice.name)"
+            button.accessibilityIdentifier = "keyboard-one-handed-\(choice.rawValue)"
+        }
+        let title = label("One-handed keyboard", size: 13, color: KeyboardColors.secondaryText)
+        title.isAccessibilityElement = false
+        let group = UIStackView(arrangedSubviews: [title, row])
+        group.axis = .vertical
+        group.spacing = 6
+        oneHandedRow = group
+        oneHandedButtons = buttons
+        return group
+    }
+    /// Choices side by side, of which one is on.
+    private func picker(_ choices: [(name: String, choose: () -> Void)]) -> (row: UIView, buttons: [UIButton]) {
         let row = UIStackView()
         row.distribution = .fillEqually
         row.backgroundColor = KeyboardColors.settingsTrack
@@ -226,20 +269,19 @@ final class SettingsPanel: UIView {
         row.isLayoutMarginsRelativeArrangement = true
         row.directionalLayoutMargins = .init(top: 3, leading: 3, bottom: 3, trailing: 3)
         row.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        for mode in TypingMode.allCases {
+        let buttons = choices.map { choice in
             let button = UIButton(type: .custom)
-            button.setTitle(mode.name, for: .normal)
+            button.setTitle(choice.name, for: .normal)
             button.setTitleColor(KeyboardColors.text, for: .normal)
             button.titleLabel?.adjustsFontSizeToFitWidth = true
             button.titleLabel?.minimumScaleFactor = 0.7
             button.layer.cornerRadius = 8
             button.addTarget(self, action: #selector(pressed), for: .touchDown)
-            button.addAction(UIAction { [weak self] _ in self?.choose(mode) }, for: .touchUpInside)
-            modes.append((mode, button))
+            button.addAction(UIAction { _ in choice.choose() }, for: .touchUpInside)
             row.addArrangedSubview(button)
+            return button
         }
-        showMode()
-        return row
+        return (row, buttons)
     }
     private func choose(_ newMode: TypingMode) {
         guard newMode != mode else { return }
@@ -248,12 +290,13 @@ final class SettingsPanel: UIView {
         onMode(newMode)
     }
     private func showMode() {
-        for (choice, button) in modes {
-            let on = choice == mode
-            button.backgroundColor = on ? KeyboardColors.popup : .clear
-            button.titleLabel?.font = .systemFont(ofSize: 14, weight: on ? .medium : .regular)
-            button.accessibilityTraits = on ? [.button, .selected] : .button
-        }
+        for (choice, button) in modes { show(button, chosen: choice == mode) }
+    }
+    private func show(_ button: UIButton, chosen on: Bool) {
+        button.backgroundColor = on ? KeyboardColors.popup : .clear
+        button.titleLabel?.font = .systemFont(ofSize: 14, weight: on ? .medium : .regular)
+        button.accessibilityTraits = on ? [.button, .selected] : .button
+        if !button.isEnabled { button.accessibilityTraits.insert(.notEnabled) }
     }
 
     /// Says where the update is: iOS lets a keyboard open neither the App Store nor its app.

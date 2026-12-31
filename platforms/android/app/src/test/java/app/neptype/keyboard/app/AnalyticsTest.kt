@@ -13,7 +13,8 @@ class AnalyticsTest {
     @Test
     fun keyboardCodeNeverUsesTheNetworkOrAnalytics() {
         val forbidden = listOf("Analytics", "java.net", "HttpURLConnection", "Socket", "okhttp", "posthog",
-            "com.google.android.play", "AppUpdate", "PlayUpdates", "UpdateCheck")
+            "com.google.android.play", "AppUpdate", "PlayUpdates", "UpdateCheck",
+            "openConnection", "WordUpdate", "WordRestart", "RestartGate", "JobScheduler")
         val sources = listOf("ime", "core", "voice").flatMap { folder ->
             File("src/main/java/app/neptype/keyboard/$folder").walk().filter { it.isFile }.toList()
         }
@@ -21,7 +22,23 @@ class AnalyticsTest {
         for (file in sources) {
             val text = file.readText()
             for (word in forbidden) assertTrue("${file.name} mentions $word", !text.contains(word, ignoreCase = true))
+            // Only voice typing's own process ends itself.
+            if (file.parentFile!!.name != "voice") for (word in listOf("killProcess", "exitProcess"))
+                assertTrue("${file.name} mentions $word", !text.contains(word))
         }
+    }
+
+    @Test
+    fun onlyUsageCountsAndWordFixesOpenConnections() {
+        val opening = File("src/main/java").walk().filter { it.isFile && it.readText().contains("openConnection") }.map { it.name }.toSet()
+        assertEquals(setOf("Analytics.kt", "WordUpdates.kt"), opening)
+    }
+
+    /** Word checks run whether or not usage counts are on, and are not counted. */
+    @Test
+    fun wordChecksIgnoreTheAnalyticsSwitch() {
+        for (name in listOf("WordUpdates.kt", "WordUpdateJob.kt", "WordRestartJob.kt"))
+            assertTrue("$name mentions Analytics", !File("src/main/java/app/neptype/keyboard/app/$name").readText().contains("Analytics", ignoreCase = true))
     }
 
     /** Sound and what was said stay in memory: the code that handles them has no way to keep or show them. */

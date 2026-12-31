@@ -12,19 +12,19 @@ class WordReportTest {
 
     @Test
     fun wordsStayBehindTheHash() {
-        val link = WordReport("jharna", "झर्न", listOf("झर्न", "झरना", "jharna", "झरना", "झर्ना"), "हामी झर्न & हेर्न #1", TypingLanguage.NEPALI).link("1.2")
+        val link = WordReport("jharna", "झर्न", listOf("झर्न", "झरना", "jharna", "झरना", "झर्ना"), "हामी झर्न & हेर्न #1", TypingLanguage.NEPALI).link("1.2", 42)
         // Everything before # reaches the website, so it must never change with the word.
         assertEquals("https://neptype.com/report/", link.substringBefore('#'))
         assertEquals(1, link.count { it == '#' })
-        assertEquals(listOf("platform" to "android", "mode" to "mixed", "version" to "1.2", "typed" to "jharna", "gave" to "झर्न",
+        assertEquals(listOf("platform" to "android", "mode" to "mixed", "version" to "1.2", "words" to "42", "typed" to "jharna", "gave" to "झर्न",
             "choice" to "झरना", "choice" to "झर्ना", "sentence" to "हामी झर्न & हेर्न #1"), details(link))
     }
 
     @Test
     fun unknownDetailsAreLeftOut() {
-        assertEquals(listOf("platform" to "android", "version" to "1.2"), details(WordReport().link("1.2")))
-        assertEquals(listOf("platform" to "android", "mode" to "all", "version" to "1.2", "gave" to "झर्न"),
-            details(WordReport(gave = "झर्न", language = TypingLanguage.ALL_NEPALI).link("1.2")))
+        assertEquals(listOf("platform" to "android", "version" to "1.2", "words" to "42"), details(WordReport().link("1.2", 42)))
+        assertEquals(listOf("platform" to "android", "mode" to "all", "version" to "1.2", "words" to "42", "gave" to "झर्न"),
+            details(WordReport(gave = "झर्न", language = TypingLanguage.ALL_NEPALI).link("1.2", 42)))
     }
 
     @Test
