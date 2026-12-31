@@ -90,22 +90,32 @@ struct Part {
         for (const auto end = GetTickCount64() + 5000; !active() && GetTickCount64() < end; Sleep(10)) pump();
         CHECK(active());
     }
-    // The whole app goes to the plain keyboard, as when a person picks another one. False when Windows says that it
-    // did but never told NepType, seen where Windows itself had turned NepType on as the field opened. Only closing
-    // the field ends it then. A NepType that was told and did not let go is a failure.
+    // NepType makes a message window on this thread when it starts, and removes it as soon as it is told to stop,
+    // before anything there that can fail.
+    static bool running() {
+        for (HWND window = nullptr; (window = FindWindowExW(HWND_MESSAGE, window, L"STATIC", nullptr)) != nullptr;) {
+            if (GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId()) continue;
+            HMODULE owner = nullptr;
+            if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(GetWindowLongPtrW(window, GWLP_WNDPROC)), &owner)
+                && owner && owner == GetModuleHandleW(sizeof(void*) == 4 ? L"NepTypeTsf32.dll" : L"NepTypeTsf.dll")) return true;
+        }
+        return false;
+    }
+    // The whole app, with no other part that uses NepType, goes to the plain keyboard, as when a person picks another
+    // one. False when Windows says that it did but left NepType on or turned it on again, seen where Windows itself had
+    // turned it on as the field opened. Only closing the field ends it then. A NepType that was told to stop and kept
+    // the engine is a failure.
     bool off() {
+        CHECK(running());
         constexpr GUID none{};
         const auto away = tried([&] { return profiles->DeactivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, TF_IPPMF_FORPROCESS); });
         const auto to = tried([&] { return profiles->ActivateProfile(TF_PROFILETYPE_KEYBOARDLAYOUT, LOWORD(plain_layout), none, none, plain_layout, TF_IPPMF_FORPROCESS); });
-        for (const auto end = GetTickCount64() + 5000; active() && GetTickCount64() < end; Sleep(10)) pump();
-        if (!active()) return true;
-        std::cerr << "NOTE: still on after switching away: off " << std::hex << away << ", plain keyboard " << to << std::dec
-                  << ", on when the field opened: " << (on_at_once ? "yes" : "no") << std::endl;
-        if (!engine_loaded()) { std::cerr << "NOTE: but NepType had let go of the engine" << std::endl; return true; }
-        // Deactivate stops NepType's typing before anything that can fail.
-        if (type("ghar") != "घर") throw std::runtime_error("NepType was told to stop, but kept the engine");
-        std::cerr << "NOTE: Windows never told NepType: it still types" << std::endl;
-        return false;
+        for (const auto end = GetTickCount64() + 5000; (active() || running()) && GetTickCount64() < end; Sleep(10)) pump();
+        const bool loaded = engine_loaded(), on = running();
+        if (!on && loaded) throw std::runtime_error("NepType was told to stop, but kept the engine");
+        if (on || active()) std::cerr << "NOTE: after switching away (off " << std::hex << away << ", plain keyboard " << to << std::dec << "), NepType "
+            << (on ? "still runs" : "has stopped") << " and is " << (active() ? "" : "not ") << "the keyboard for keys; on when the field opened: " << (on_at_once ? "yes" : "no") << std::endl;
+        return !on;
     }
     void key(UINT vk) {
         BYTE saved[256]{}, state[256]{}; GetKeyboardState(saved); SetKeyboardState(state);
