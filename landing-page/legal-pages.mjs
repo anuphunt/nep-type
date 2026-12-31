@@ -101,6 +101,53 @@ const iosVoice = {
   }
 };
 
+// Word updates in the Android app, from the first public Android release that fetches them. The
+// policy must be online before that release is.
+export const androidWordUpdatesPublished = false;
+
+const androidWordUpdates = {
+  en: {
+    after: "Checking for a new version",
+    section: [
+      "Checking for word fixes",
+      "The Android app checks neptype.com about once a day for corrected words and downloads them when there are new ones. This happens in the background or when you open the app, and does not depend on the analytics setting. The request contains no typed text, no app version and nothing that identifies you or your phone. As with any web request, the server receives your IP address. The keyboard never makes this request. It only reads the words the app saved on your device."
+    ],
+    reworded: [
+      ["On Android, Google Play does the check and NepType makes no version request of its own.",
+        "On Android, Google Play checks for new app versions, and NepType does not ask for them itself."],
+      ["Netlify serves this website and its fonts.",
+        "Netlify serves this website, its fonts and the word fixes for the Android app."],
+      ["typing mode, app version when known, and the time.",
+        "typing mode, app version and word list number when known, and the time."]
+    ]
+  },
+  ne: {
+    after: "नयाँ संस्करण आएको छ कि भनेर हेर्ने",
+    section: [
+      "शब्द सुधार आएको छ कि भनेर हेर्ने",
+      "Android एपले दिनको करिब एक पटक neptype.com मा सच्याइएका शब्द आएका छन् कि छैनन् भनेर हेर्छ र नयाँ भए डाउनलोड गर्छ। यो पृष्ठभूमिमा वा एप खोल्दा हुन्छ र एनालिटिक्सको सेटिङमा भर पर्दैन। यो अनुरोधमा लेखेको पाठ, एपको संस्करण वा तपाईं र तपाईंको फोन चिनाउने कुनै कुरा हुँदैन। अन्य वेब अनुरोधमा जस्तै सर्भरले तपाईंको IP ठेगाना पाउँछ। किबोर्डले यो अनुरोध कहिल्यै गर्दैन। एपले फोनमा राखेका शब्द मात्र पढ्छ।"
+    ],
+    reworded: [
+      ["Android मा यो काम Google Play ले गर्छ र NepType आफैँले संस्करणबारे कुनै अनुरोध पठाउँदैन।",
+        "Android मा एपको नयाँ संस्करण Google Play ले हेर्छ र NepType आफैँले त्यसबारे सोध्दैन।"],
+      ["यो वेबसाइट र फन्टहरू Netlify बाट उपलब्ध हुन्छन्।",
+        "यो वेबसाइट, फन्ट र Android एपका शब्द सुधार Netlify बाट उपलब्ध हुन्छन्।"],
+      ["थाहा भएमा एपको संस्करण र समय पनि राखिन्छ।",
+        "थाहा भएमा एपको संस्करण र शब्द सूचीको नम्बर, र समय पनि राखिन्छ।"]
+    ]
+  }
+};
+
+/** A privacy page's sections, with the daily check for word fixes where it is published. */
+export const withWordUpdates = (locale, sections, published = androidWordUpdatesPublished) => {
+  if (!published) return sections;
+  const {after, section: added, reworded} = androidWordUpdates[locale];
+  return sections.flatMap(section => {
+    const now = reworded.reduce((texts, [before, then]) => texts.map(text => typeof text === "string" ? text.replace(before, then) : text), section);
+    return section[0] === after ? [now, added] : [now];
+  });
+};
+
 /** A privacy page's sections, with voice typing after the desktop apps where it is published. */
 export const privacySections = (locale, sections, macPublished = macVoicePublished, androidPublished = androidVoicePublished, iosPublished = iosVoicePublished) => {
   if (iosPublished && !androidPublished) throw new Error("voice typing on iPhone is published before Android");
@@ -499,4 +546,4 @@ export const legalPages = {
   }
 };
 
-for (const [locale, page] of Object.entries(legalPages.privacy)) page.sections = privacySections(locale, page.sections);
+for (const [locale, page] of Object.entries(legalPages.privacy)) page.sections = withWordUpdates(locale, privacySections(locale, page.sections));

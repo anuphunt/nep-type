@@ -38,6 +38,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import app.neptype.keyboard.R
 import app.neptype.keyboard.core.Composer
+import app.neptype.keyboard.core.CompositionSnapshot
 import app.neptype.keyboard.core.LocalExperience
 import app.neptype.keyboard.core.MyWords
 import app.neptype.keyboard.core.TypingLanguage
@@ -138,6 +139,9 @@ class MainActivity : Activity() {
         edgeToEdge(root)
         setContentView(root)
         restoreDraft()
+        savedInstanceState?.getIntArray(SELECTION)?.let { (start, end) ->
+            input.setSelection(start.coerceIn(0, input.text.length), end.coerceIn(0, input.text.length))
+        }
         ready = true
         applyFonts()
         refresh()
@@ -170,6 +174,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putLongArray(REVIEW_MOMENT, reviewMoment.save())
+        outState.putIntArray(SELECTION, intArrayOf(input.selectionStart, input.selectionEnd))
     }
 
     override fun onResume() {
@@ -197,6 +202,7 @@ class MainActivity : Activity() {
         updateSetupBanner()
         analytics.becameActive()
         updates.check()
+        WordUpdates.check(this)
     }
 
     override fun onPause() {
@@ -211,6 +217,8 @@ class MainActivity : Activity() {
         super.onDestroy()
         if (ShareReceiver.onShared === onShared) ShareReceiver.onShared = null
         worker.shutdownNow()
+        // Its text is gone with it.
+        WordRestart.draftUnsaved = false
     }
 
     @Deprecated("Platform Activity result")
@@ -685,6 +693,7 @@ class MainActivity : Activity() {
         composer.setSource("")
         draftSave?.let { main.removeCallbacks(it) }
         val cleared = experience.clearDraft()
+        WordRestart.draftUnsaved = !cleared
         syncing = false
         refresh()
         if (!cleared) showProblem("Draft could not be deleted. Try Clear again.")
@@ -703,7 +712,7 @@ class MainActivity : Activity() {
     private fun scheduleDraftSave() {
         draftSave?.let { main.removeCallbacks(it) }
         val state = composer.state
-        val task = Runnable { if (!experience.saveDraft(state)) showProblem(DRAFT_NOT_SAVED) }
+        val task = Runnable { if (!saveDraft(state)) showProblem(DRAFT_NOT_SAVED) }
         draftSave = task
         main.postDelayed(task, 400)
     }
@@ -712,8 +721,11 @@ class MainActivity : Activity() {
     private fun flushDraft(): Boolean {
         draftSave?.let { main.removeCallbacks(it) }
         draftSave = null
-        return experience.saveDraft(composer.state)
+        return saveDraft(composer.state)
     }
+
+    private fun saveDraft(state: CompositionSnapshot) =
+        experience.saveDraft(state).also { WordRestart.draftUnsaved = !it }
 
     /** The form opens in the browser with the word filled in. Nothing is sent until Send is pressed there. */
     private fun reportWord() {
@@ -890,6 +902,7 @@ class MainActivity : Activity() {
         private const val REQUEST_SETUP = 1
         private const val REQUEST_HELP = 2
         private const val REQUEST_UPDATE = 3
+        private const val SELECTION = "selection"
         private const val DRAFT_NOT_SAVED = "Draft could not be saved. Copy text you want to keep."
     }
 }

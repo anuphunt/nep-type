@@ -1,10 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Only the app uses the network, for anonymous usage counts (Help can turn them off). The
-         keyboard never does: it only notes which days it was used and, for voice typing, ranges
-         such as "4-10 words", and KeyboardDaysJob sends those. What people type or say never
-         leaves the device. -->
+    <!-- Only the app uses the network: for anonymous usage counts (Help can turn them off) and for
+         a daily check for word fixes on neptype.com. The keyboard never does: it only notes which
+         days it was used and, for voice typing, ranges such as "4-10 words", and KeyboardDaysJob
+         sends those. What people type or say never leaves the device. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Lets that job wait for a connection. -->
+    <!-- Lets the app's jobs wait for a connection. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Samsung's own input method code vibrates from the keyboard's process. Without this
          permission that call throws and the keyboard crashes. -->
@@ -17,6 +17,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="${cleartext}"
         android:theme="@style/Theme.NepType">
         <activity
             android:name=".app.MainActivity"
@@ -44,6 +45,14 @@
         <receiver android:name=".app.ShareReceiver" android:exported="false" />
         <service
             android:name=".app.KeyboardDaysJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+        <service
+            android:name=".app.WordUpdateJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+        <service
+            android:name=".app.WordRestartJob"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
         <service
