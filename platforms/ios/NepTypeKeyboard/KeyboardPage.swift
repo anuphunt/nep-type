@@ -5,6 +5,9 @@ import UIKit
 class KeyboardPage: UIView {
     var onPress: () -> Void = {}
     var onClose: () -> Void = {}
+    /// Set to the microphone key's width while that key is in the bar, so close is beside it and not in its place.
+    var closeInset: CGFloat = 0 { didSet { closeTrailing?.constant = -6.5 - closeInset } }
+    private var closeTrailing: NSLayoutConstraint?
     let content = UIStackView()
     let footer = UIStackView()
 
@@ -32,12 +35,14 @@ class KeyboardPage: UIView {
         for view in [title, close, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(content)
+        let closeTrailing = close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6.5)
+        self.closeTrailing = closeTrailing
         NSLayoutConstraint.activate([
             title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             title.trailingAnchor.constraint(lessThanOrEqualTo: close.leadingAnchor, constant: -8),
             title.topAnchor.constraint(equalTo: topAnchor),
             title.heightAnchor.constraint(equalToConstant: barHeight),
-            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6.5),
+            closeTrailing,
             close.topAnchor.constraint(equalTo: topAnchor),
             close.widthAnchor.constraint(equalToConstant: 44),
             close.heightAnchor.constraint(equalToConstant: barHeight),
