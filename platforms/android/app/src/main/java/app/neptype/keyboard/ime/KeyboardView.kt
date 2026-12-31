@@ -168,7 +168,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onSwipeStart()
         /** A glide over the letter keys ended; [keys] are the letter-key frames in view pixels. */
         fun onSwipe(points: List<Pair<Float, Float>>, keys: List<SwipeKey>)
-        /** True when a glide may start: Swipe typing on, English mode, not literal/Nepali composing. */
+        /** True when a glide may start: Swipe typing on, not Traditional, a literal field or a caret inside a word. */
         fun canSwipe(): Boolean
         fun onMoreTap()
         fun onModeTap()

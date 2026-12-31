@@ -79,6 +79,23 @@ See the [rights audit](evaluation/phase1/REPORT.md#aksharantar-archive-and-sourc
 for the evidence and limits of that assessment. The current local builds include
 this index; the repository's MIT license does not represent clearance for it.
 
+## Nepali Wikipedia word counts
+
+Text by Nepali Wikipedia contributors, from the
+[2026-12-01 dump](https://dumps.wikimedia.org/newiki/20261201/) of
+[ne.wikipedia.org](https://ne.wikipedia.org), licensed under
+[Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/).
+
+Two files are adaptations and are distributed under the same CC BY-SA 4.0 licence,
+not NepType's MIT license. Both hold single words and counts, with no sentences:
+
+- `engine/data/trusted-words.tsv`, built by `scripts/build-trusted-wordlist.py`;
+- `engine/data/nepali-swipe.tsv`, built by `scripts/build-nepali-swipe.py`, which
+  adds Roman spellings and words from NepType's own lists.
+
+Retain the [attribution and modification notice](data/sources/WIKIPEDIA-NE-ATTRIBUTION.txt)
+and the license link. The Wikimedia Foundation does not endorse NepType.
+
 ## Unicode CLDR (emoji suggestion words)
 
 Copyright © 2015-2024 Unicode, Inc. Licensed under the

@@ -19,5 +19,11 @@ Changes made: markup, tables, references and templates removed; text split into
 Devanagari words; Unicode NFC normalisation; joiners removed; counts kept for words seen
 at least the minimum number of times recorded in the list's header.
 
+The same counts are also in engine/data/nepali-swipe.tsv, the words that can be swiped on
+the phone keyboards, built by scripts/build-nepali-swipe.py. Changes made there: only words
+seen at least the number of times recorded in its header are taken, words from NepType's own
+lists are added, and each word gets Roman spellings made by project-authored rules or taken
+from NepType's own lists. That list is distributed under CC BY-SA 4.0 with this attribution too.
+
 Neither NepType test set (evaluation/realtext, evaluation/nepalipi) was used to build or
-filter this list.
+filter these lists.

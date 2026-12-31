@@ -268,6 +268,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                     }
                     "cycle" => session.cycle(action["delta"].as_i64().unwrap_or(1)),
                     "select" => accepted = Some(session.select(text(&action, "text"))),
+                    "swiped" => accepted = Some(session.swiped(text(&action, "text"), text(&action, "roman"))),
                     "complete" => accepted = Some(session.complete(text(&action, "text"))),
                     "commit" => {
                         result = session.commit(

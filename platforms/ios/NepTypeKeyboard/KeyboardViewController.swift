@@ -138,7 +138,10 @@ final class KeyboardViewController: UIInputViewController {
     var testNow: Date?
     private(set) var testSwipeWarmCount = 0
     private(set) var testSwipeDecodeCount = 0
-    var testSwipedWord: String? { swiped?.word }
+    var testSwipedWord: String? { swiped?.choice.text }
+    var testSwipeChoices: [SwipeChoice] { swiped.map { [$0.choice] + $0.others } ?? [] }
+    /// What the learned words were told, as "roman value pick" or "roman value use".
+    var testLearnReports: [String] = []
     var testSwipeEligible: Bool { swipeEligible }
     /// Takes the place of the mailbox, and says whether the report was saved.
     var testSaveReport: (([String: String]) -> Bool)?
@@ -165,6 +168,7 @@ final class KeyboardViewController: UIInputViewController {
         tapped = nil
         englishWord = nil
         swiped = nil
+        swipedUse = nil
         swipeRequest += 1
         invalidateLineState()
         stopCursor()
@@ -270,24 +274,28 @@ final class KeyboardViewController: UIInputViewController {
     /// English mode: the word right before the caret and words to replace it with.
     private var englishWord: EnglishWord?
     /// A word inserted by a swipe, with alternatives while the caret stays right after it.
-    private struct SwipeChoice {
-        let word: String
-        let alternatives: [String]
+    private struct SwipedWord {
+        let choice: SwipeChoice
+        let others: [SwipeChoice]
         let editor: NepTypeDocumentEditing
         let document: UUID
+        /// The session right before the word, for another choice in its place. Nil in English mode.
+        let before: InputSession?
         var seen: Bool
         var page: Int
     }
-    private var swiped: SwipeChoice?
+    private var swiped: SwipedWord?
+    /// A word a swipe wrote by itself. Going on to the next key or swipe says it was right.
+    private var swipedUse: (choice: SwipeChoice, editor: NepTypeDocumentEditing, document: UUID)?
     private var swipeRequest = 0
     private var swipeEligible = false
     private var selectionActive = false
-    private var swipeWarmed = false
-    private var swipeWarmPending = false
+    private var swipeWarmed: Set<TypingLanguage> = []
+    private var swipeWarmPending: Set<TypingLanguage> = []
     private var touchEditor: NepTypeDocumentEditing?
     private var touchDocument: UUID?
     private var touchPage: Page?
-    private var touchLanguage: TypingLanguage?
+    private var touchMode: TypingMode?
     private var observedFieldEditor: NepTypeDocumentEditing?
     private var observedFieldDocument: UUID?
     private static let swipeQueue = DispatchQueue(label: "app.neptype.swipe", qos: .userInteractive)
@@ -357,7 +365,7 @@ final class KeyboardViewController: UIInputViewController {
     static var savedAutoCorrectEnglish: Bool {
         (UserDefaults.standard.object(forKey: autoCorrectEnglishKey) as? Bool) ?? true
     }
-    /// Local English glide-typing switch, on by default.
+    /// Local glide-typing switch for every mode except Traditional, on by default.
     static let swipeTypingKey = "neptype.keyboard.swipeTyping"
     static var savedSwipeTyping: Bool {
         (UserDefaults.standard.object(forKey: swipeTypingKey) as? Bool) ?? true
@@ -936,6 +944,7 @@ final class KeyboardViewController: UIInputViewController {
         recorder.history.reset()
         swipeRequest += 1
         swiped = nil
+        swipedUse = nil
         refreshKeyTaps()
         refreshUpdateNotice()
         refreshPasteOffer()
@@ -1023,6 +1032,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         swipeRequest += 1
         swiped = nil
+        swipedUse = nil
         pasteExpiry?.cancel()
         voice.disappeared()
         hideAllSuggestions()
@@ -1399,6 +1409,7 @@ final class KeyboardViewController: UIInputViewController {
         grid.onDeleteUp = { [weak self] in self?.stopDeleting() }
         grid.onCursorStart = { [weak self] in
             guard let self else { return }
+            self.swipedUse = nil
             // The caret cannot leave a marked word, so finish it first.
             if self.correctionRestore != nil { self.clearRestore() }
             if !self.englishComposition.isEmpty {
@@ -1578,8 +1589,9 @@ final class KeyboardViewController: UIInputViewController {
         if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
         // While letters are being converted the bar waits; `showConversion` brings it up to date.
         if pendingLetters.isEmpty || literal { updateBar(literal: literal) }
+        // With the caret inside a word taken up again, a drag still slides from key to key.
         swipeEligible = Self.savedSwipeTyping && !literal && page == .letters
-            && convertedSession.language == .english && !isComposing && !replacingWord
+            && !typesDirectly && convertedSession.tail == 0 && !replacingWord
             && !selectionActive && editor.documentIdentifier != nil && englishSuggestionsEnabled
         warmSwipeLayout()
         if page == .symbols, directPage == nil {
@@ -1642,7 +1654,7 @@ final class KeyboardViewController: UIInputViewController {
             original = ""
         } else if swipeActive {
             values = swipe
-            accepted = swiped?.word ?? ""
+            accepted = swiped?.choice.text ?? ""
             original = ""
         } else if let restore {
             values = [restore.original]
@@ -2093,8 +2105,9 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             self.swipeRequest += 1
             self.swiped = nil
-            self.swipeWarmed = false
-            self.swipeWarmPending = false
+            self.swipedUse = nil
+            self.swipeWarmed = []
+            self.swipeWarmPending = []
             self.grid.cancelTouches()
             self.updateKeyboard()
             if on { self.warmSwipeLayout() }
@@ -2225,6 +2238,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func insertEmoji(_ emoji: String) {
+        useSwiped()
         swipeRequest += 1
         swiped = nil
         guard !replacingWord else { return }
@@ -2495,7 +2509,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func changeCandidatePage(by offset: Int) {
         if !session.isComposing, !literalField, let last = swiped, swipeAtCaret(literal: literalField) != nil {
-            let count = Completions.pageCount(spellings: last.alternatives.count, completions: 0)
+            let count = Completions.pageCount(spellings: last.others.count, completions: 0)
             swiped?.page = (last.page + offset + count) % count
             updateKeyboard()
             return
@@ -2561,7 +2575,7 @@ final class KeyboardViewController: UIInputViewController {
         guard !replacingWord else { return }
         hideAllSuggestions()
         if !session.isComposing, let last = swipeAtCaret(literal: literalField),
-           value == last.word || last.alternatives.contains(value) {
+           value == last.choice.text || last.others.contains(where: { $0.text == value }) {
             chooseSwipe(value)
             return
         }
@@ -2700,7 +2714,7 @@ final class KeyboardViewController: UIInputViewController {
         touchEditor = editor
         touchDocument = editor.documentIdentifier
         touchPage = page
-        touchLanguage = convertedSession.language
+        touchMode = mode
     }
 
     private func swipeKeys(from keys: [(Character, CGRect)]) -> [SwipeKey] {
@@ -2723,30 +2737,31 @@ final class KeyboardViewController: UIInputViewController {
         return !previous.isWhitespace && !Self.swipeOpeningDelimiters.contains(previous)
     }
 
-    /// Build the shared swipe index once in the background when eligible English is ready.
+    /// Prepares the word lists of the typing mode once, in the background.
     private func warmSwipeLayout() {
-        guard swipeEligible, !swipeWarmed, !swipeWarmPending, page == .letters else { return }
+        let language = convertedSession.language
+        guard swipeEligible, !swipeWarmed.contains(language), !swipeWarmPending.contains(language), page == .letters else { return }
         let keys = grid.letterKeys()
         guard !keys.isEmpty else { return }
         let layout = swipeKeys(from: keys)
-        swipeWarmPending = true
+        swipeWarmPending.insert(language)
         testSwipeWarmCount += 1
         Self.swipeQueue.async { [weak self] in
             let start = ProcessInfo.processInfo.systemUptime
-            let ready = Transliterator().swipeWarm(keys: layout)
+            let ready = Transliterator().swipeWarm(keys: layout, mode: language)
             let ms = (ProcessInfo.processInfo.systemUptime - start) * 1000
             Self.swipeLog.debug("warm \(ms, format: .fixed(precision: 2)) ms ready=\(ready, privacy: .public)")
             DispatchQueue.main.async {
-                self?.swipeWarmPending = false
-                if ready { self?.swipeWarmed = true }
+                self?.swipeWarmPending.remove(language)
+                if ready { self?.swipeWarmed.insert(language) }
             }
         }
     }
 
     /// The swiped word while the caret is still right after the word and space we inserted.
-    private func swipeAtCaret(literal: Bool) -> (word: String, alternatives: [String])? {
+    private func swipeAtCaret(literal: Bool) -> SwipedWord? {
         guard let last = swiped, !replacingWord else { return nil }
-        let tail = last.word + " "
+        let tail = last.choice.text + " "
         let there = (editor.contextBefore ?? "").hasSuffix(tail)
         if there { swiped?.seen = true }
         if literal || page != .letters || isComposing || editor.hasSelection || !englishSuggestionsEnabled
@@ -2755,12 +2770,12 @@ final class KeyboardViewController: UIInputViewController {
             swiped = nil
             return nil
         }
-        return (last.word, last.alternatives)
+        return swiped
     }
 
     private func swipePage() -> [String] {
-        guard let last = swipeAtCaret(literal: literalField), let full = swiped else { return [] }
-        return Completions.page(last.word, spellings: last.alternatives, completions: [], page: full.page)
+        guard let last = swipeAtCaret(literal: literalField) else { return [] }
+        return Completions.page(last.choice.text, spellings: last.others.map(\.text), completions: [], page: last.page)
     }
 
     private func swipeLetterCase(hasTypedComposition: Bool) -> String {
@@ -2769,26 +2784,41 @@ final class KeyboardViewController: UIInputViewController {
         return uppercase ? "title" : "lower"
     }
 
+    /// Whether a swipe may be decoded and written here now.
+    private var maySwipe: Bool {
+        Self.savedSwipeTyping && !literalField && !typesDirectly && !replacingWord && !editor.hasSelection
+            && page == .letters && convertedSession.tail == 0 && englishSuggestionsEnabled
+    }
+
+    /// What a swipe writes for the Nepali + EN or All Nepali word being typed: the choice Space
+    /// would write, but never an English correction, as when the person taps their own word.
+    private var wordBeforeSwipe: String {
+        guard isComposing else { return "" }
+        return pendingCorrection(validateMark: false) == nil ? acceptedText : session.roman
+    }
+
     private func finishSwipe(points: [CGPoint], keys: [(Character, CGRect)]) {
         guard let startEditor = touchEditor, let startDocument = touchDocument,
-              let startPage = touchPage, let startLanguage = touchLanguage,
               editor === startEditor, editor.documentIdentifier == startDocument,
-              page == startPage, convertedSession.language == startLanguage else { return }
-        guard Self.savedSwipeTyping, !literalField, !replacingWord, !isComposing,
-              !editor.hasSelection, page == .letters, convertedSession.language == .english,
-              englishSuggestionsEnabled, let document = editor.documentIdentifier else { return }
-        let targetEditor = editor
+              page == touchPage, mode == touchMode, maySwipe else { return }
+        showConversion() // the swipe follows every letter typed before it
+        let targetEditor = editor, document = startDocument
         swipeRequest += 1
         let request = swipeRequest
+        let startMode = mode
+        let expectedWord = (session.roman, wordBeforeSwipe)
         let expectedComposition = englishComposition
         let expectedCompositionEditor = englishCompositionEditor
         let expectedCompositionDocument = englishCompositionDocument
         let expectedRestore = correctionRestore != nil
         let expectedBefore = targetEditor.contextBefore
         let expectedAfter = targetEditor.contextAfter
-        let letterCase = swipeLetterCase(hasTypedComposition: !expectedComposition.isEmpty)
+        let letterCase = swipeLetterCase(hasTypedComposition: isComposing || !expectedComposition.isEmpty)
         let path = points.map { [Double($0.x), Double($0.y)] }
         let layout = swipeKeys(from: keys)
+        var sentence = session
+        if isComposing { _ = sentence.select(expectedWord.1) }
+        let state = sentence
         let delay = testSwipeDelay
         let override = testSwipeOverride
         let fail = testSwipeFails
@@ -2796,76 +2826,78 @@ final class KeyboardViewController: UIInputViewController {
         Self.swipeQueue.async { [weak self] in
             if delay > 0 { Thread.sleep(forTimeInterval: delay) }
             let start = ProcessInfo.processInfo.systemUptime
-            let candidates: [String]?
+            let choices: [SwipeChoice]
             if fail {
-                candidates = nil
-            } else if let override {
-                candidates = override(points, layout, letterCase)
+                choices = []
+            } else if state.language != .english, override == nil {
+                choices = state.swipe(points: path, keys: layout, letterCase: letterCase)
             } else {
-                candidates = Transliterator().swipe(points: path, keys: layout, letterCase: letterCase)
+                let words = override?(points, layout, letterCase) ?? Transliterator().swipe(points: path, keys: layout, letterCase: letterCase)
+                choices = words.map { SwipeChoice(text: $0, roman: $0) }
             }
             let ms = (ProcessInfo.processInfo.systemUptime - start) * 1000
-            Self.swipeLog.debug("decode \(ms, format: .fixed(precision: 2)) ms ok=\(candidates != nil, privacy: .public)")
-            guard let candidates, let best = candidates.first else { return }
+            Self.swipeLog.debug("decode \(ms, format: .fixed(precision: 2)) ms ok=\(!choices.isEmpty, privacy: .public)")
+            guard !choices.isEmpty else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.swipeRequest == request,
                       self.editor === targetEditor, self.editor.documentIdentifier == document,
-                      !self.literalField, !self.replacingWord, !self.isComposing, !self.editor.hasSelection,
-                      self.page == .letters, self.convertedSession.language == .english,
-                      Self.savedSwipeTyping, self.englishSuggestionsEnabled,
+                      self.mode == startMode, self.maySwipe,
                       self.editor.contextBefore == expectedBefore, self.editor.contextAfter == expectedAfter,
+                      (self.session.roman, self.wordBeforeSwipe) == expectedWord,
                       self.englishComposition == expectedComposition,
                       self.englishCompositionEditor === expectedCompositionEditor,
                       self.englishCompositionDocument == expectedCompositionDocument,
                       (self.correctionRestore != nil) == expectedRestore else { return }
-                if !expectedComposition.isEmpty {
-                    guard self.englishMarkState() == .intact else { return }
-                }
-                if expectedRestore {
-                    guard self.correctionRestore != nil, self.restoreMarkState() == .intact else { return }
-                }
-                self.applySwipeResult(best: best, alternatives: Array(candidates.dropFirst()),
-                                      targetEditor: targetEditor, document: document,
-                                      expectedComposition: expectedComposition, expectedRestore: expectedRestore)
+                self.applySwipeResult(choices, targetEditor: targetEditor, document: document)
             }
         }
     }
 
-    private func applySwipeResult(best: String, alternatives: [String], targetEditor: NepTypeDocumentEditing,
-                                  document: UUID, expectedComposition: String, expectedRestore: Bool) {
-        guard editor === targetEditor, editor.documentIdentifier == document,
-              !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
+    /// Finishes the word being typed, if there is one, and writes the swiped word and a space.
+    private func applySwipeResult(_ choices: [SwipeChoice], targetEditor: NepTypeDocumentEditing, document: UUID) {
+        guard let best = choices.first else { return }
         endStep()
         // Hosts can report context from before our edit for one turn; use the boundary we know.
-        let restoreContext = expectedRestore ? correctionRestore.map { $0.corrected + $0.boundary } : nil
-        if !expectedComposition.isEmpty {
-            guard !englishComposition.isEmpty, englishComposition == expectedComposition,
-                  englishCompositionEditor === targetEditor, englishCompositionDocument == document,
-                  englishMarkState() == .intact else { return }
+        let ahead: String?
+        if !englishComposition.isEmpty {
+            guard englishMarkState() == .intact else { return }
             // Commit the typed word as typed plus one space, never its pending correction.
             commitEnglishComposition(boundary: " ")
-        } else if expectedRestore {
-            guard correctionRestore != nil, restoreMarkState() == .intact else { return }
+            ahead = " "
+        } else if let restore = correctionRestore {
             // Commit the restore span before inserting the swiped word in the same turn.
-            guard releaseRestoreForBoundary() else { return }
+            guard restoreMarkState() == .intact, releaseRestoreForBoundary() else { return }
+            ahead = restore.corrected + restore.boundary
+        } else if isComposing {
+            confirmOwnership()
+            guard isComposing else { updateKeyboard(); return }
+            let word = wordBeforeSwipe
+            let text = String((contextBeforeIncludingOwned() ?? shownText).dropLast(shownText.count)) + word
+            let space = swipeNeedsLeadingSpace(before: text) ? " " : ""
+            if word == acceptedText { commitAccepted(adding: space, keepContext: true) }
+            else { commit(word, adding: space, keepContext: true) }
+            ahead = text + space
         } else {
-            guard englishComposition.isEmpty, correctionRestore == nil else { return }
+            ahead = editor.contextBefore
         }
-        guard editor === targetEditor, editor.documentIdentifier == document,
-              !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
-        let needsSpace: Bool
-        if !expectedComposition.isEmpty {
-            // The typed word and its trailing space were just committed in one edit.
-            needsSpace = false
-        } else if expectedRestore, let restoreContext {
-            needsSpace = swipeNeedsLeadingSpace(before: restoreContext)
-        } else {
-            needsSpace = swipeNeedsLeadingSpace(before: editor.contextBefore)
-        }
-        let prefix = needsSpace ? " " : ""
-        let text = prefix + best + " "
+        guard editor === targetEditor, editor.documentIdentifier == document, maySwipe else { updateKeyboard(); return }
+        useSwiped()
+        writeSwiped(best, others: Array(choices.dropFirst()), after: swipeNeedsLeadingSpace(before: ahead) ? " " : "",
+                    in: targetEditor, document: document, before: convertedSession.language == .english ? nil : session)
+        if convertedSession.language != .english { swipedUse = (best, targetEditor, document) }
+    }
+
+    /// Writes a swiped word and its space, and gives the next word the same sentence as if it had been typed.
+    private func writeSwiped(_ choice: SwipeChoice, others: [SwipeChoice], after space: String,
+                             in targetEditor: NepTypeDocumentEditing, document: UUID, before: InputSession?) {
+        let text = space + choice.text + " "
         appendTrackedLine(text)
         edit { editor.insertText(text) }
+        if var sentence = before {
+            _ = sentence.swiped(choice)
+            session = sentence
+            if choice.text != choice.roman, typedRoman.count < 400 { typedRoman[choice.text] = choice.roman }
+        }
         englishWord = nil
         tapped = nil
         correctionDismissed = false
@@ -2873,46 +2905,42 @@ final class KeyboardViewController: UIInputViewController {
         lastSpaceTap = 0
         shift = shift == .locked ? .locked : .automatic
         lastShiftTap = 0
-        swiped = SwipeChoice(word: best, alternatives: alternatives, editor: targetEditor,
-                             document: document, seen: false, page: 0)
+        swiped = SwipedWord(choice: choice, others: others, editor: targetEditor, document: document,
+                            before: before, seen: false, page: 0)
         updateKeyboard()
+    }
+
+    /// The person went on after a swipe, so a learned word it wrote counts as used.
+    private func useSwiped() {
+        guard let use = swipedUse else { return }
+        swipedUse = nil
+        guard editor === use.editor, editor.documentIdentifier == use.document else { return }
+        remember(use.choice.roman, value: use.choice.text, picked: false)
     }
 
     /// Tapping an alternative replaces the swiped word and its space through the safe removal path.
     private func chooseSwipe(_ value: String) {
-        guard !literalField, !replacingWord, englishSuggestionsEnabled, let last = swipeAtCaret(literal: literalField),
-              value != last.word, last.alternatives.contains(value),
-              let document = editor.documentIdentifier, let stored = swiped,
-              editor === stored.editor, editor.documentIdentifier == stored.document,
-              (editor.contextBefore ?? "").hasSuffix(last.word + " "),
+        guard maySwipe, let last = swipeAtCaret(literal: literalField),
+              value != last.choice.text, let choice = last.others.first(where: { $0.text == value }),
+              editor === last.editor, editor.documentIdentifier == last.document,
+              (editor.contextBefore ?? "").hasSuffix(last.choice.text + " "),
               contextAfterIncludingOwned().first.map({ $0.isLetter || $0.isNumber }) != true else {
             updateKeyboard()
             return
         }
-        let targetEditor = editor
-        let previous = last
-        let previousAlternatives = stored.alternatives
         swipeRequest += 1
-        removeText(before: previous.word + " ", after: "") { [weak self] removed in
+        swipedUse = nil
+        removeText(before: last.choice.text + " ", after: "") { [weak self] removed in
             guard let self else { return }
-            guard removed, self.editor === targetEditor, self.editor.documentIdentifier == document,
+            guard removed, self.editor === last.editor, self.editor.documentIdentifier == last.document,
                   !self.literalField, !self.editor.hasSelection else {
                 self.updateKeyboard()
                 return
             }
-            self.edit { self.editor.insertText(value + " ") }
-            let rest = [previous.word] + previousAlternatives.filter { $0 != value && $0 != previous.word }
-            self.swiped = SwipeChoice(word: value, alternatives: rest, editor: targetEditor,
-                                      document: document, seen: false, page: 0)
-            self.englishWord = nil
-            self.tapped = nil
-            self.correctionDismissed = false
-            self.automaticSpace = true
-            self.lastSpaceTap = 0
-            self.shift = self.shift == .locked ? .locked : .automatic
-            self.lastShiftTap = 0
             self.invalidateLineState()
-            self.updateKeyboard()
+            self.writeSwiped(choice, others: [last.choice] + last.others.filter { $0 != choice }, after: "",
+                             in: last.editor, document: last.document, before: last.before)
+            if last.before != nil { self.remember(choice.roman, value: choice.text) }
         }
         updateKeyboard()
     }
@@ -3026,7 +3054,7 @@ final class KeyboardViewController: UIInputViewController {
     private func allSuggestions(literal: Bool) -> (values: [String], selected: String, original: String)? {
         guard !literal, !typesDirectly else { return nil }
         if let last = swipeAtCaret(literal: literal) {
-            return ([last.word] + last.alternatives, last.word, "")
+            return ([last.choice.text] + last.others.map(\.text), last.choice.text, "")
         }
         if let pending = pendingCorrection() {
             var values = [pending.typed, pending.correction]
@@ -3060,7 +3088,9 @@ final class KeyboardViewController: UIInputViewController {
     /// The word to report: how it was typed, and what it became. A finished word typed before
     /// this keyboard opened has no known Roman, so it cannot be reported from here.
     private func wordToReport(literal: Bool) -> (typed: String, gave: String, choices: [String])? {
-        guard session.language != .english, let all = allSuggestions(literal: literal), all.values.count > 1 else { return nil }
+        // The letters a swipe was read as were not typed, so a swiped word is not reported.
+        guard session.language != .english, swipeAtCaret(literal: literal) == nil,
+              let all = allSuggestions(literal: literal), all.values.count > 1 else { return nil }
         let typed = session.isComposing ? session.roman : caretRoman
         guard !typed.isEmpty, typed.count <= 64, all.selected.count <= 64 else { return nil }
         // Whole words offered for unfinished letters are guesses, not spellings of it.
@@ -3168,6 +3198,13 @@ final class KeyboardViewController: UIInputViewController {
     /// The entry the word in the full list comes from. Asked while that list is open, not on each key.
     private func savedEntry(literal: Bool) -> MyWords.Entry? {
         guard session.language != .english, let all = allSuggestions(literal: literal) else { return nil }
+        if let last = swipeAtCaret(literal: literal) {
+            // The other choices may hold a saved word too, from another spelling of the same path.
+            return myWords.entry(typed: last.choice.roman, written: last.choice.text, language: session.language)
+                ?? last.others.lazy.compactMap { [self] other in
+                    myWords.entry(typed: other.roman, written: other.text, language: session.language).flatMap { other.text.contains($0.word) ? $0 : nil }
+                }.first
+        }
         guard session.isComposing else {
             // The suggestions of a finished word are for the Roman it was looked up by, known or not.
             let word = caretWord?.text ?? all.selected
@@ -3513,6 +3550,7 @@ final class KeyboardViewController: UIInputViewController {
     /// first suggestion was written without a tap.
     private func remember(_ roman: String, value: String, picked: Bool = true) {
         guard LearnedChoices.mayLearn(literal: literalField, secure: textDocumentProxy.isSecureTextEntry == true) else { return }
+        testLearnReports.append("\(roman) \(value) \(picked ? "pick" : "use")")
         if picked { learned.pick(roman, value: value, language: session.language, keyboard: true) }
         else { learned.use(roman, value: value, language: session.language) }
         InputSession.learned = learned.preferences
@@ -3641,6 +3679,7 @@ final class KeyboardViewController: UIInputViewController {
                 // The next key acts on the text as it is now, as after a paste.
                 swipeRequest += 1
                 swiped = nil
+                swipedUse = nil
                 session.reset()
                 invalidateLineState()
                 automaticSpace = false
@@ -3797,7 +3836,7 @@ final class KeyboardViewController: UIInputViewController {
         if fieldChanged { shortcutStrip.toStart() }
         let cancelGlide = fieldChanged || editor.hasSelection || literalField || !englishSuggestionsEnabled
         if !withinOwnEditGrace || cancelGlide { swipeRequest += 1 }
-        if cancelGlide || !withinOwnEditGrace { swiped = nil }
+        if cancelGlide || !withinOwnEditGrace { swiped = nil; swipedUse = nil }
         if cancelGlide { grid.cancelGlide() }
         if literalField || !recorder.belongs(to: editor) { recorder.history.reset() }
         guard !replacingWord else { return }
@@ -4098,6 +4137,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func type(_ title: String, asNewWord: Bool = false, digitIndex: Int? = nil, asWritten: Bool = false) {
         if holdsKey({ [weak self] in self?.type(title, asNewWord: asNewWord, digitIndex: digitIndex, asWritten: asWritten) }) { return }
+        useSwiped()
         swipeRequest += 1
         swiped = nil
         keyboardDays?.note()
@@ -4272,6 +4312,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func spaceKey(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.spaceKey(sender) }) { return }
+        useSwiped()
         swipeRequest += 1
         swiped = nil
         let now = ProcessInfo.processInfo.systemUptime
@@ -4341,6 +4382,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func returnKey(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.returnKey(sender) }) { return }
+        useSwiped()
         swipeRequest += 1
         swiped = nil
         automaticSpace = false
@@ -4386,6 +4428,7 @@ final class KeyboardViewController: UIInputViewController {
         voice.keyPressed(delete: true)
         swipeRequest += 1
         swiped = nil
+        swipedUse = nil
         automaticSpace = false
         if editor.hasSelection {
             forgetComposition()
@@ -4535,6 +4578,7 @@ final class KeyboardViewController: UIInputViewController {
         guard !literalField else { return }
         swipeRequest += 1
         swiped = nil
+        swipedUse = nil
         if correctionRestore != nil { clearRestore() }
         if !englishComposition.isEmpty {
             if englishMarkState() == .intact { edit { editor.unmarkText() } }
@@ -5610,6 +5654,7 @@ extension KeyboardViewController: VoiceKeyboardHost {
     func voiceWillListen() {
         swipeRequest += 1
         swiped = nil
+        swipedUse = nil
         releaseComposition()
         recorder.history.forget()
         tapped = nil

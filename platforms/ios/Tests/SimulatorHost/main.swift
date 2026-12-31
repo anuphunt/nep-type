@@ -2874,7 +2874,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("return_english_mode", find("Typing mode")?.accessibilityValue == "English")
         quick("hd"); tap("Return"); wait(0.1); textIs("return_in_english_immediate", "hd\n"); press("Typing mode")
         keyboard.testEditor = returnEditor; CFRunLoopRemoveObserver(CFRunLoopGetMain(), passes, .commonModes)
-        // English swipe typing: gesture, trail, alternatives, guards, autocorrect integration.
+        // Swipe typing: gesture, trail, alternatives, guards, autocorrect integration.
         do {
             func setAutoCorrect(_ on: Bool) { UserDefaults.standard.set(on, forKey: KeyboardViewController.autoCorrectEnglishKey) }
             func currentMarked() -> String { text.markedTextRange.flatMap { text.text(in: $0) } ?? "" }
@@ -3019,16 +3019,15 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("swipe_suggestions_on_warms_eligible_english", keyboard.testSwipeEligible && keyboard.testSwipeWarmCount > warmBeforeSuggestOffOn)
             wait(0.05)
 
-            // Nepali modes never warm; returning to eligible English warms again.
-            setSwipe(false)
+            // A new mode warms its own lists once.
+            let warmBeforeNepali = keyboard.testSwipeWarmCount
             press("Typing mode")
             check("swipe_nepali_mode_selected", mode()?.accessibilityValue == "Nepali + EN")
-            let warmBeforeNepaliOn = keyboard.testSwipeWarmCount
-            setSwipe(true)
-            check("swipe_nepali_mode_ineligible_no_warm", !keyboard.testSwipeEligible && keyboard.testSwipeWarmCount == warmBeforeNepaliOn)
+            check("swipe_nepali_mode_warms", keyboard.testSwipeEligible && keyboard.testSwipeWarmCount == warmBeforeNepali + 1)
             setEnglishMode()
             wait(0.05)
-            check("swipe_returning_to_english_warms", keyboard.testSwipeEligible && keyboard.testSwipeWarmCount > warmBeforeNepaliOn)
+            // All Nepali was passed on the way. English was warm already.
+            check("swipe_returning_to_english_warms_nothing", keyboard.testSwipeEligible && keyboard.testSwipeWarmCount == warmBeforeNepali + 2)
             wait(0.05)
 
             // Common word, trail while active, popup cancelled at threshold, no leading key.
@@ -3486,6 +3485,190 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             check("swipe_repeated_memory_bounded", Int64(repeatAfter) - Int64(repeatBefore) < 32 * 1024 * 1024)
             metrics["swipe_memory_after_repeat_footprint_bytes"] = Double(repeatAfter)
             metrics["swipe_memory_repeat_delta_bytes"] = Double(Int64(repeatAfter) - Int64(repeatBefore))
+
+            // Swiping in All Nepali and Nepali + EN.
+            keyboard.testReloadLearned(forget: true)
+            // iOS reports each edit late, so these swipes use the keyboard's real grace period.
+            func swiped(_ word: String) {
+                wait(0.1); keyboard.testOwnEditGrace = nil
+                let before = text.text; swipeWord(word); waitUntil { text.text != before && keyboard.testSwipedWord != nil }
+                wait(0.1); keyboard.testOwnEditGrace = 0
+            }
+            func useMode(_ name: String) { clear(); selectMode(name); clear(); wait(0.05) }
+            func bar() -> [String] { swipeChoices() }
+            func symbol(_ value: String) {
+                press("Numbers and symbols"); if find(value) == nil { press("More symbols") }
+                press(value); press("Letters")
+            }
+            func moveCaret(_ position: Int) { text.selectedRange = NSRange(location: position, length: 0); keyboard.textDidChange(text) }
+            func tapInAll(_ word: String) {
+                (descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" } as? UIButton)?.sendActions(for: .touchUpInside)
+                if let panel = keyboard.candidatePanel, let button = find("Choose " + word, in: panel) { button.sendActions(for: .touchUpInside) }
+                else { check("all_suggestions_has_\(word)", false) }
+            }
+            for name in ["Nepali + EN", "All Nepali"] {
+                useMode(name)
+                var gliding = false, typed = ""
+                swipeWord("mero") { gliding = trailVisible(); typed = text.text }
+                waitUntil { text.text == "मेरो " }
+                check("nepali_swipe_one_glide_\(name)", gliding && typed.isEmpty && text.text == "मेरो ")
+                for short in ["ma", "ho", "cha", "le", "ra"] {
+                    clear(); let decodes = keyboard.testSwipeDecodeCount
+                    swiped(short)
+                    check("nepali_swipe_short_\(short)_\(name)", keyboard.testSwipeDecodeCount == decodes + 1 && text.text.hasSuffix(" "))
+                }
+            }
+
+            // Where swiping is not available a drag slides from key to key.
+            func slides(_ name: String) {
+                let from = CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY), to = CGPoint(x: rect(keyButton("t")).midX, y: from.y)
+                slides(name, from, to, expected: "t")
+            }
+            func slides(_ name: String, _ from: CGPoint, _ to: CGPoint, expected: String) {
+                let decodes = keyboard.testSwipeDecodeCount, warms = keyboard.testSwipeWarmCount, before = text.text!
+                let touch = down(from)
+                for step in 1...5 { touch.point.x = from.x + (to.x - from.x) * CGFloat(step) / 5; grid.touchesMoved([touch], with: nil) }
+                check("\(name)_no_trail", !trailVisible())
+                up(touch); keyboard.testFinishConversion(); wait(0.1)
+                check("\(name)_slides", text.text.count == before.count + 1 && text.text.contains(expected))
+                check("\(name)_no_decode_or_warm", keyboard.testSwipeDecodeCount == decodes && keyboard.testSwipeWarmCount == warms)
+            }
+            let wPoint = CGPoint(x: rect(keyButton("w")).midX, y: rect(keyButton("w")).midY), tPoint = CGPoint(x: rect(keyButton("t")).midX, y: rect(keyButton("t")).midY)
+            keyboard.testLiteralField = true; keyboard.textDidChange(nil); clear(); slides("nepali_swipe_literal")
+            keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+            // A choice saved as off before Nepali swiping existed covers these modes too.
+            UserDefaults.standard.set(false, forKey: KeyboardViewController.swipeTypingKey); keyboard.textDidChange(nil); clear()
+            check("nepali_swipe_saved_off_stays_off", !KeyboardViewController.savedSwipeTyping && !keyboard.testSwipeEligible)
+            slides("nepali_swipe_off")
+            UserDefaults.standard.set(true, forKey: KeyboardViewController.swipeTypingKey); keyboard.textDidChange(nil); clear()
+            selectMode("Traditional"); clear()
+            up(down(tPoint)); wait(0.1); let traditional = text.text!; clear()
+            slides("nepali_swipe_traditional", wPoint, tPoint, expected: traditional)
+            useMode("All Nepali")
+            // The caret is inside a word taken up again.
+            clear("namaste"); moveCaret(3); press("a"); wait(0.3)
+            check("nepali_swipe_inside_word_ready", keyboard.testHasComposition && !keyboard.testSwipeEligible)
+            slides("nepali_swipe_inside_word")
+
+            // A word being typed is finished first.
+            clear(); write("mero"); swiped("ghar"); textIs("nepali_swipe_after_typed_word", "मेरो घर ")
+            clear(); symbol("("); swiped("ghar"); textIs("nepali_swipe_after_bracket", "(घर ")
+            clear(); symbol("\""); swiped("ghar"); textIs("nepali_swipe_after_quote", "\"घर ")
+            clear(); write("pani"); keyboard.testChangePage(by: 1); let paged = swipeSelected() ?? "?"
+            swiped("ghar"); check("nepali_swipe_writes_paged_choice", paged != "पनि" && text.text == paged + " घर ")
+            clear(); keyboard.testConversionDelay = 0.2
+            for letter in "mero" { up(down(String(letter))) }
+            check("nepali_swipe_letters_still_converting", keyboard.testConverting)
+            swiped("ghar"); keyboard.testConversionDelay = 0
+            textIs("nepali_swipe_keeps_quick_letters", "मेरो घर ")
+            clear("राम।"); swiped("ghar"); textIs("nepali_swipe_space_after_purnabiram", "राम। घर ")
+            keyboard.testAutoCapitalization = .sentences; useMode("Nepali + EN")
+            check("nepali_swipe_capital_ready", find("Q") != nil)
+            swiped("mero"); check("nepali_swipe_capital_resets", text.text == "मेरो " && find("q") != nil)
+            keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; clear()
+            swiped("ma"); swiped("office"); swiped("janchu"); textIs("nepali_swipe_mixed_sentence", "म office जान्छु ")
+
+            // Swiping a spelling from My words writes its word, which no report may carry.
+            let swipeWords = MyWords(folder: Self.myWordsFolder), wordsBefore = MyWords.current
+            check("nepali_swipe_saved", swipeWords.change(saving: .init(roman: "office", word: "OFFICE-2"), replacing: true) == nil)
+            MyWords.current = wordsBefore; keyboard.viewWillAppear(false); keyboard.viewDidAppear(false)
+            func editsAndNeverReports(_ name: String) {
+                (descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" } as? UIButton)?.sendActions(for: .touchUpInside)
+                let rows = descendants(view).filter { ["my-word", "report-word"].contains($0.accessibilityIdentifier) && !$0.isHidden }
+                check(name, keyboard.candidatePanel != nil && rows.map(\.accessibilityLabel) == ["Edit word"])
+                (descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" } as? UIButton)?.sendActions(for: .touchUpInside)
+            }
+            clear(); swiped("office"); textIs("nepali_swipe_word_from_my_words", "OFFICE-2 ")
+            editsAndNeverReports("nepali_swipe_my_word_not_reported")
+            clear("ghar"); moveCaret(0); swiped("office"); textIs("nepali_swipe_my_word_before_a_word", "OFFICE-2 ghar")
+            editsAndNeverReports("nepali_swipe_my_word_before_a_word_not_reported")
+            clear(); swiped("office"); tapInAll("अफिस"); waitUntil { text.text == "अफिस " }; textIs("nepali_swipe_my_word_replaced", "अफिस ")
+            editsAndNeverReports("nepali_swipe_replaced_my_word_not_reported")
+            check("nepali_swipe_unsaved", swipeWords.change(removing: "office") == nil)
+            keyboard.viewWillAppear(false); keyboard.viewDidAppear(false); clear()
+
+            // English corrections in Nepali + EN never touch the word before a swipe.
+            setAutoCorrect(true); clear(); write("teh")
+            check("nepali_swipe_correction_ready", currentMarked() == "teh" && swipeSelected() == "the")
+            swiped("world"); textIs("nepali_swipe_keeps_uncorrected_word", "teh world ")
+            check("nepali_swipe_no_restore_chip", find("Restore teh") == nil && currentMarked().isEmpty)
+            clear(); write("teh"); press("Space")
+            check("nepali_swipe_restore_ready", text.text == "the " && find("Restore teh") != nil)
+            swiped("world"); textIs("nepali_swipe_keeps_corrected_word", "the world ")
+            check("nepali_swipe_restore_gone", find("Restore teh") == nil)
+            setAutoCorrect(false); useMode("All Nepali")
+
+            // The next word follows the swiped one, and going back finds its letters.
+            swiped("tato"); write("pani"); check("nepali_swipe_context_for_typing", swipeSelected() == "पानी")
+            clear(); swiped("janchu"); check("nepali_swipe_writes_janchhu", text.text == "जान्छु ")
+            press("Delete"); textIs("nepali_swipe_delete_takes_the_space", "जान्छु")
+            keyboard.textDidChange(text); check("nepali_swipe_back_into_word", bar().contains("janchu"))
+
+            // Late results are dropped, with the word being typed as it was.
+            keyboard.testSwipeDelay = 0.2
+            clear(); swipeWord("ghar"); selectMode("English"); wait(0.4); textIs("nepali_swipe_stale_after_mode", "")
+            useMode("All Nepali")
+            clear(); write("mero"); swipeWord("ghar"); press("m"); wait(0.4)
+            check("nepali_swipe_stale_after_typed_word_changes", text.text == "merom" && currentMarked() == "merom")
+            clear("राम "); swipeWord("ghar"); moveCaret(0); wait(0.4); textIs("nepali_swipe_stale_after_caret_move", "राम ")
+            let nepaliEditor = keyboard.testEditor!, otherField = UITextView()
+            clear(); swipeWord("ghar"); keyboard.testEditor = ViewEditor(otherField, documentIdentifier: UUID()); keyboard.textDidChange(nil); wait(0.4)
+            check("nepali_swipe_stale_after_field_change", text.text.isEmpty && otherField.text.isEmpty)
+            keyboard.testEditor = nepaliEditor; keyboard.textDidChange(nil)
+            keyboard.testSwipeDelay = 0
+            for name in ["cancel", "empty", "failure"] {
+                clear(); write("mero"); let offered = bar()
+                if name == "empty" { keyboard.testSwipeOverride = { _, _, _ in [] } }
+                keyboard.testSwipeFails = name == "failure"
+                swipeWord("ghar", cancel: name == "cancel"); wait(0.2)
+                keyboard.testSwipeOverride = nil; keyboard.testSwipeFails = false
+                check("nepali_swipe_\(name)_keeps_typed_word", currentMarked() == "mero" && text.text == "mero" && bar() == offered && offered.contains("मेरो"))
+            }
+
+            // Another choice takes the place of the swiped word.
+            keyboard.testOwnEditGrace = nil; clear(); wait(0.1); swipeWord("pani"); waitUntil { text.text == "पनि " }
+            keyboard.textDidChange(text); check("nepali_swipe_late_notice_keeps_choices", bar().contains("पानी"))
+            wait(0.5); keyboard.testOwnEditGrace = 0
+            clear(); swiped("pani"); check("nepali_swipe_first_page", swipeSelected() == "पनि" && bar().contains("पानी"))
+            let labels = swipeButtons()
+            check("nepali_swipe_labels", labels.count == 3 && labels.filter(\.selected).map(\.value) == ["पनि"] && labels.allSatisfy { $0.button.accessibilityLabel == "Choose " + $0.value })
+            press("Choose पानी"); waitUntil { text.text == "पानी " }; textIs("nepali_swipe_replaces", "पानी ")
+            let third = keyboard.testSwipeChoices.last { $0.text != "पनि" && $0.text != "पानी" }?.text ?? "?"
+            tapInAll(third); waitUntil { text.text == third + " " }; textIs("nepali_swipe_replaces_twice", third + " ")
+            clear(); swiped("janchu"); tapInAll("janchu"); waitUntil { text.text == "janchu " }; textIs("nepali_swipe_back_to_roman", "janchu ")
+            clear(); swiped("tato")
+            if let other = keyboard.testSwipeChoices.first(where: { $0.roman != "tato" && $0.text != $0.roman }) {
+                tapInAll(other.text); waitUntil { text.text == other.text + " " }
+                write("pani"); let afterSwipe = bar()
+                clear(); write(other.roman); if swipeSelected() == other.text { press("Space") } else { tapInAll(other.text) }
+                write("pani"); check("nepali_swipe_replacement_context", afterSwipe == bar() && afterSwipe.contains("पनि"))
+                check("nepali_swipe_replaced_word_plays_no_part", swipeSelected() != "पानी")
+            } else { check("nepali_swipe_replacement_available", false) }
+            func stop() { press("Numbers and symbols"); press("."); press("Letters") }
+            clear(); write("janchu"); press("Choose जान्छु"); stop(); let tapped = text.text!
+            clear(); swiped("janchu"); stop(); textIs("nepali_swipe_full_stop", tapped); check("nepali_swipe_full_stop_is_purnabiram", tapped == "जान्छु।")
+            clear(); swiped("pani"); keyboard.testEditor = ViewEditor(otherField, documentIdentifier: UUID())
+            press("Choose पानी"); wait(0.2)
+            check("nepali_swipe_replacement_given_up", text.text == "पनि " && otherField.text.isEmpty)
+            keyboard.testEditor = nepaliEditor; keyboard.textDidChange(nil)
+
+            // Learning: a tap is a pick with the choice's own letters, and going on is a use.
+            func reports(_ work: () -> Void) -> [String] { keyboard.testLearnReports = []; work(); return keyboard.testLearnReports }
+            clear(); swiped("pani")
+            check("nepali_swipe_pick", reports { press("Choose पानी"); waitUntil { text.text == "पानी " } } == ["pani पानी pick"])
+            clear(); swiped("pani"); press("Choose पानी"); waitUntil { text.text == "पानी " }
+            clear(); swiped("pani"); textIs("nepali_swipe_learned_word_first", "पानी ")
+            check("nepali_swipe_one_use", reports { swiped("ghar") } == ["pani पानी use"])
+            clear(); swiped("pani")
+            check("nepali_swipe_no_use_after_replacement", reports { press("Choose पनि"); waitUntil { text.text == "पनि " }; press("Space") } == ["pani पनि pick"])
+            clear(); swiped("pani"); check("nepali_swipe_no_use_after_delete", reports { press("Delete"); press("Space") }.isEmpty)
+            clear(); swiped("pani"); keyboard.testLiteralField = true
+            check("nepali_swipe_no_report_where_nothing_is_learned", reports { press("a") }.isEmpty)
+            keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+            keyboard.testReloadLearned(forget: true)
+            size(440); clear(); swiped("janchu"); capture("neptype-native-keyboard-swipe-nepali.png"); size(380)
+            setEnglishMode()
+
             setSwipe(true)
             keyboard.testAutoCapitalization = UITextAutocapitalizationType.none
             keyboard.testAutocorrection = nil
