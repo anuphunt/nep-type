@@ -11,6 +11,8 @@ import UIKit
     private(set) var seen = 0
     /// Offers no text at all.
     var isSilent = false
+    /// Ignores deletes.
+    var keepsText = false
     /// The context stops at this many letters before the caret.
     var shown = Int.max
     /// A web editor that writes other spaces than it was given.
@@ -51,6 +53,7 @@ import UIKit
     }
     /// Like iOS, a letter with Nepali signs goes in pieces, the last sign first.
     func deleteBackward() {
+        if keepsText { return }
         let range = boxes[focus].selection
         if !range.isEmpty { replace(range, ""); return }
         guard range.lowerBound > 0 else { return }

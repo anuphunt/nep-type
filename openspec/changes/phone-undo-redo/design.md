@@ -120,7 +120,9 @@ step is left out and the next `begin` tries again.
 open while Delete is pressed again or held, and `tail` waits. It ends at the next key, at a tap on
 Undo or when the grace period after the last delete is over. Then the text before the cursor is
 read. The place in `tail` where it fits is the new `tail`: the report is all of `tail` up to there,
-or both end in the same 8 or more characters. If it fits at no place or at more than one, forget.
+or both end in the same 8 or more characters. A report of fewer than 8 characters that may not be
+all of the text must fit nowhere further on in `tail` at all: it may be only the end of what is
+there. If it fits at no place or at more than one, forget.
 An empty report fits only if the field is empty and `fromStart` is set.
 
 A next key reads at once and may get old text on iPhone. That is safe: `removed` can only be wrong
@@ -191,7 +193,8 @@ show. At 320 points the bar has 307 points, the gear and the microphone key take
 buttons 88, which leaves 131 for the mode name. "Nepali + EN ⇄" needs more with its margins, so
 the mode button uses the chip's short name when the full name does not fit.
 
-The iPhone bar assumes the microphone key at its right end. That move is a separate change.
+The iPhone bar is laid out for the microphone key at its right end and works without it. That move
+is a separate change.
 
 ### 6. The iPhone trial
 

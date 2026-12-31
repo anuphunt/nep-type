@@ -30,7 +30,7 @@ A mark that takes the place of the space at the end of the latest step SHALL bec
 
 #### Scenario: Double space
 
-- **WHEN** the person writes `म जान्छु`, types Space twice quickly, which gives `म जान्छु। `, and taps Undo
+- **WHEN** the person writes `म घर`, types Space twice quickly, which gives `म घर। `, and taps Undo
 - **THEN** the field reads `म `
 
 #### Scenario: Mark in place of an automatic space

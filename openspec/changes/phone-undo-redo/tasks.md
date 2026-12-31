@@ -17,15 +17,15 @@
 
 ## 3. iPhone
 
-- [ ] 3.1 Add `EditHistory.swift`; a test in `Tests/run-core.sh` runs the shared cases
-- [ ] 3.2 Add the recording editor with `hasText`, and mark where steps begin, end and join, also across `removeText`; simulator host checks for typing, Traditional, choices, swipe, paste, emoji, double space, full-stop swap, Delete and held Delete
-- [ ] 3.3 Record a marked autocorrection at Space; host checks for the next word, the restore chip, Delete into it and the chip going away by itself
-- [ ] 3.4 Move `erase` out of `VoiceKeyboard` for both to use, with success only when the text before the step is confirmed; the existing voice host checks pass, and a new one covers an app that ignores deletes
-- [ ] 3.5 Undo and redo with the check, keys waiting meanwhile, then reset the typing state; host checks for changed text, partial text, one sentence only, no answer, an empty field, an app that ignores or stops accepting deletes, and Space and a full stop right after Undo
-- [ ] 3.6 Forget on cursor moves, field changes, hiding, dictation (phrases, "Insert dictation", its Undo) and literal fields, and compare when the grace period ends; host checks, with Space drag and a cleared field within the grace period, and a pause inside a word in an app that leaves out the marked text
-- [ ] 3.7 Put the buttons in the bar with the short mode name where needed; host checks at 320, 375 and 430 points with and without the microphone key, for staying after a tap and for hiding while a word is open
-- [ ] 3.8 Add the build value; host check that the bar and typing are unchanged with it off
-- [ ] 3.9 Test that undo and redo report nothing to the learned choices
+- [x] 3.1 Add `EditHistory.swift`; a test in `Tests/run-core.sh` runs the shared cases
+- [x] 3.2 Add the recording editor with `hasText`, and mark where steps begin, end and join, also across `removeText`; simulator host checks for typing, Traditional, choices, swipe, paste, emoji, double space, full-stop swap, Delete and held Delete
+- [x] 3.3 Record a marked autocorrection at Space; host checks for the next word, the restore chip, Delete into it and the chip going away by itself
+- [x] 3.4 Move `erase` out of `VoiceKeyboard` for both to use, with success only when the text before the step is confirmed; the existing voice host checks pass, and a new one covers an app that ignores deletes
+- [x] 3.5 Undo and redo with the check, keys waiting meanwhile, then reset the typing state; host checks for changed text, partial text, one sentence only, no answer, an empty field, an app that ignores or stops accepting deletes, and Space and a full stop right after Undo
+- [x] 3.6 Forget on cursor moves, field changes, hiding, dictation (phrases, "Insert dictation", its Undo) and literal fields, and compare when the grace period ends; host checks, with Space drag and a cleared field within the grace period, and a pause inside a word in an app that leaves out the marked text
+- [x] 3.7 Put the buttons in the bar with the short mode name where needed; host checks at 320, 375 and 430 points with and without the microphone key, for staying after a tap and for hiding while a word is open
+- [x] 3.8 Add the build value; host check that the bar and typing are unchanged with it off
+- [x] 3.9 Test that undo and redo report nothing to the learned choices
 - [ ] 3.10 Run the simulator host, voice host and iOS builds, with screenshots on iPhone SE and a Pro Max
 
 ## 4. Manual
