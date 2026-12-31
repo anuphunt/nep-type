@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/tests/appearance_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-appearance-test"
+"${TMPDIR:-/tmp}/neptype-windows-appearance-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/installer" "$root/tests/setup_transaction_test.cpp" -o "${TMPDIR:-/tmp}/neptype-windows-setup-transaction-test"
 "${TMPDIR:-/tmp}/neptype-windows-setup-transaction-test"
 clang++ -std=c++17 -Wall -Wextra -Werror -I"$root/include" "$root/composition.cpp" "$root/candidate_adapter.cpp" "$root/tests/keyboard_session_test.cpp" -o "${TMPDIR:-/tmp}/neptype-keyboard-session-test" ${NEPTYPE_TEST_DL_FLAGS:-}

@@ -250,6 +250,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var sliding = false
     /** The word being typed when the slide let it go, and the Roman shown for it, to pick it up again. */
     private var slidWord: Pair<InputSession, String>? = null
+    private var slidEnglish = ""
     private var swipeCaret = -1
     private var swipeBefore = ""
     private var swipeWords = 0
@@ -492,6 +493,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             leaveVoice()
             inputGeneration++
         }
+        val sameField = restarting && identity(editorInfo) == identity(attribute)
         editorInfo = attribute
         val type = attribute?.inputType ?: InputType.TYPE_NULL
         val romanPad = attribute?.packageName == packageName && attribute.privateImeOptions == ROMAN_INPUT_OPTION
@@ -500,6 +502,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         emojiAllowed = allowsEmoji(type, romanPad = romanPad)
         updateKeypadForInput(type, restarting)
         if (restarting) findUnmarkedWord(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
+        when {
+            !restarting || literalField -> history.reset()
+            // Some apps restart the field after every character.
+            sameField && !(history.tail.isNullOrEmpty() && history.marked.isEmpty()) -> checkHistory()
+            else -> history.forget()
+        }
         // A browser calls the move between two fields of a page a restart too.
         if (restarting) voiceTyping?.let { it.restarted(); scheduleVoice(it) }
         if (!restarting) {
@@ -572,6 +580,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         stopCursor()
         releaseComposition()
         releaseEnglishComposition()
+        history.forget()
         super.onFinishInputView(finishingInput)
     }
 
@@ -582,6 +591,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         keyboard?.cancelGlide()
         releaseComposition()
         releaseEnglishComposition()
+        history.reset()
         keypadKind?.let { keypadPage = Keypad.defaultPage(it) }
         lineParity.reset()
         super.onFinishInput()
@@ -630,11 +640,15 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (englishComposition.isNotEmpty() && !grace) {
             val selection = newSelStart != newSelEnd
             if (moved || selection || !englishOwnershipValid()) {
-                clearEnglishCompositionState()
+                dropEnglishComposition()
                 lineParity.reset()
                 forgetTapped()
                 changed = true
             }
+        }
+        // Within the grace period the check at its end decides.
+        if (!grace && !sliding) {
+            if (newSelStart != newSelEnd) history.forget() else if (moved) checkHistory()
         }
         voiceTyping?.let { it.fieldChanged(); scheduleVoice(it) }
         // Our own composing edit already refreshed the bar; skip the duplicate callback pass.
@@ -693,6 +707,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Send, Search and other actions can change the field without an edit of ours. */
     private fun performAction(action: Int) {
         hostSnapshot = null
+        history.forget()
         ic?.performEditorAction(action)
         hostSnapshot = null
     }
@@ -723,9 +738,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
      */
     private var unmarkedWord: InputRestart.Region? = null
 
-    private inline fun edit(operation: (InputConnection) -> Unit): Boolean {
+    /**
+     * Every write goes through here, so Undo of typing knows of it. [typed] is text a key writes
+     * straight into the field, and [deletes] is a Delete.
+     */
+    private inline fun edit(typed: String? = null, deletes: Boolean = false, operation: (InputConnection) -> Unit): Boolean {
         hostSnapshot = null
-        val connection = ic ?: return false
+        val connection = beginRecording(ic ?: return false, typed, deletes)
         val unmarked = unmarkedWord
         unmarkedWord = null
         if (unmarked != null) {
@@ -736,13 +755,81 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (unmarked != null) connection.endBatchEdit()
         hostSnapshot = null
         lastOwnEdit = SystemClock.uptimeMillis()
+        endRecording()
         return true
     }
 
-    private val withinOwnEditGrace get() = SystemClock.uptimeMillis() - lastOwnEdit < 400
+    private val withinOwnEditGrace get() = SystemClock.uptimeMillis() - lastOwnEdit < OWN_EDIT_GRACE_MS
 
-    private fun insert(text: String) = edit { connection ->
+    private fun insert(text: String) = edit(typed = text) { connection ->
         if (rawKeyField) text.forEach { sendKeyChar(it) } else connection.commitText(text, 1)
+    }
+
+    // MARK: - Undo and redo of typing
+
+    private val history = EditHistory()
+    /** An edit can write through another one, as when a word is taken up again. */
+    private var editDepth = 0
+    /** Undo or Redo was tapped last: the buttons stay until the next key. */
+    private var historyStays = false
+    private val historyCheck = Runnable { checkHistory(pause = true) }
+
+    private fun beginRecording(connection: InputConnection, typed: String?, deletes: Boolean): InputConnection {
+        if (literalField || rawKeyField) return connection.also { editDepth++ }
+        if (editDepth++ == 0) {
+            historyStays = false
+            if (!deletes) settleDeletes()
+            if (!history.known && history.marked.isEmpty()) HistoryEditor.read(connection, history)?.let(history::start)
+            history.prepare(typed, deletes)
+        }
+        return RecordingConnection(connection, history, sliding)
+    }
+
+    private fun endRecording() {
+        if (--editDepth > 0) return
+        history.close()
+        handler.removeCallbacks(historyCheck)
+        if (history.known) handler.postDelayed(historyCheck, OWN_EDIT_GRACE_MS)
+    }
+
+    /** What a run of Delete took is up to the app, so it is read before anything else happens. */
+    private fun settleDeletes() { if (history.deleting) history.settle(HistoryEditor.read(ic, history)) }
+
+    private fun endStep() { settleDeletes(); history.end() }
+
+    /** The mark about to be typed takes the place of the space that ends the last step. */
+    private fun joinStep() { settleDeletes(); history.join() }
+
+    /** Forgets the history when the app's text is no longer what the keyboard left there. */
+    private fun checkHistory(pause: Boolean = false) {
+        if (!history.known || sliding) return
+        val shown = history.canUndo to history.canRedo
+        history.settle(HistoryEditor.read(ic, history), pause)
+        if (shown != history.canUndo to history.canRedo) updateKeyboard()
+    }
+
+    override fun onHistoryTap(undo: Boolean) = afterCursorSteps {
+        if (!literalField && !isComposing && englishComposition.isEmpty()) {
+            hostSnapshot = null
+            if (HistoryEditor.change(undo, ic, history)) {
+                lastOwnEdit = SystemClock.uptimeMillis()
+                handler.removeCallbacks(historyCheck)
+                handler.postDelayed(historyCheck, OWN_EDIT_GRACE_MS)
+                historyStays = true
+                // The next key acts on the text as it is now, as after a paste.
+                dropSwipe()
+                session.reset()
+                lineParity.reset()
+                automaticSpace = false
+                lastSpaceTap = 0
+                forgetTapped()
+                pendingCorrection = null
+                englishWord = null
+                caretWord = null
+                if (shift != Shift.LOCKED) shift = Shift.AUTOMATIC
+            }
+            updateKeyboard()
+        }
     }
 
     // MARK: - Updating views
@@ -918,6 +1005,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             autoCorrectRestore = restoreTyped,
             voiceRestore = voiceRestore,
             emojiOnly = if (restoreTyped == null && !voiceRestore && pending == null && !swipeActive) suggestedEmoji else null,
+            undoRedo = if (history.canUndo || history.canRedo) BarContent.UndoRedo(history.canUndo, history.canRedo) else null,
+            undoRedoStays = historyStays,
             pastePreview = pastePreview,
             pasteSensitive = pasteOffer.sensitive,
             updateAvailable = updateNotice.isActive,
@@ -977,7 +1066,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         setPasteAside()
         if (!text.isNullOrEmpty()) {
             commitOwnedEnglishForInsertion()
-            insert(text)
+            endStep()
+            edit { it.commitText(text, 1) }
+            history.endPaste()
             if (session.context.isNotEmpty()) session.reset()
             lineParity.reset()
             automaticSpace = false
@@ -1211,6 +1302,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     override fun onMicTap() {
         if (voiceUnavailable != null || panelOpen) return
         val voice = voiceTyping ?: makeVoiceTyping().also { voiceTyping = it }
+        history.forget()
         voice.tap(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED, VoiceSupport.shortOfMemory(this))
     }
 
@@ -1235,11 +1327,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
     }
 
+    /** What tells the fields of a page apart. */
+    private fun identity(info: EditorInfo?) = info?.let {
+        listOf(it.packageName, it.fieldId, it.fieldName, it.inputType, it.privateImeOptions, it.hintText?.toString())
+    }
+
     private val voiceHost = object : VoiceTyping.Host {
         override val field get() = inputGeneration
-        override val identity get() = editorInfo?.let {
-            listOf(it.packageName, it.fieldId, it.fieldName, it.inputType, it.privateImeOptions, it.hintText?.toString())
-        }
+        override val identity get() = identity(editorInfo)
         override val writable get() = ic != null && !literalField && !VoiceAvailability.hostOptsOut(editorInfo?.privateImeOptions)
         // Another app's text can have changed at any moment, so each phrase reads it again.
         override fun before(count: Int): String { hostSnapshot = null; return this@NepTypeInputMethodService.before(count) }
@@ -1253,6 +1348,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 connection.commitText(text, 1)
                 connection.endBatchEdit()
             }
+            history.forget() // dictation has its own Undo
             if (session.context.isNotEmpty()) session.reset()
             forgetTapped()
             lineParity.reset()
@@ -1283,6 +1379,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         lastSpaceTap = 0
         commitOwnedEnglishForInsertion()
         commitAccepted(keepContext = false)
+        history.forget()
         forgetTapped()
         lineParity.reset()
     }
@@ -2014,9 +2111,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun joinWords(after: String, value: String) {
         val before = session.roman
         val rest = typedRoman[after] ?: if (after.all { it.code < 128 }) after else WordAtCaret.romanize(after)
-        releaseComposition()
-        if (!before(before.length).endsWith(before) || !after(after.length).startsWith(after)) { updateKeyboard(); return }
-        replaceText(before, after, value, before + rest)
+        edit { // both edits are one step
+            releaseComposition()
+            if (before(before.length).endsWith(before) && after(after.length).startsWith(after)) replaceText(before, after, value, before + rest)
+        }
+        updateKeyboard()
     }
 
     /**
@@ -2184,6 +2283,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Finishes the word being typed, if there is one, and writes the swiped word and a space. */
     private fun applySwipe(choices: List<SwipeChoice>) {
         val connection = ic ?: return
+        endStep()
         connection.beginBatchEdit()
         try {
             val finished = englishComposition.isNotEmpty() || isComposing
@@ -2225,9 +2325,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!edit { connection ->
             connection.beginBatchEdit()
             // Marked and replaced in one edit where the app would drop a second one.
-            if (replacing > 0 && caret != null) connection.setComposingRegion(caret - replacing, caret)
+            if (replacing > 0 && caret != null) connection.replaceBefore(caret, replacing)
             else if (replacing > 0) connection.deleteSurroundingText(replacing, 0)
-            connection.commitText(finished + text, 1)
+            connection.commitWords(finished, text)
             connection.endBatchEdit()
         }) return false
         if (before != null) {
@@ -2403,7 +2503,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val pending = pendingCorrection?.takeIf { it.typed == english.word && session.language == TypingLanguage.ENGLISH }
         if (englishComposition.isNotEmpty()) {
             if (!englishOwnershipValid() || englishComposition != english.word || after(1).firstOrNull()?.isLetterOrDigit() == true) {
-                clearEnglishCompositionState()
+                dropEnglishComposition()
                 updateKeyboard()
                 return
             }
@@ -2492,7 +2592,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             else if (tail > 0) {
                 // The caret stays where the letter was typed, inside the word.
                 val caret = connection.getExtractedText(ExtractedTextRequest(), 0)?.let { it.startOffset + it.selectionEnd }
-                if (caret != null) connection.setSelection(caret - tail, caret - tail)
+                if (caret != null) { connection.setSelection(caret - tail, caret - tail); history.cursorInMarked(tail) }
             }
         }
     }
@@ -2574,7 +2674,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Called before every edit: is the word still the one we are composing? */
     private fun confirmOwnership(): Boolean {
         if (!isComposing) return true
-        if (compositionGeneration != inputGeneration) { forgetComposition(); return false }
+        if (compositionGeneration != inputGeneration) { forgetComposition(); history.forget(); return false }
         // Reads are answered after our earlier edits, so this sees the editor as it is.
         val composingPrefix = shownText.dropLast(convertedSession.tail)
         if (!before(composingPrefix.length + 1).endsWith(composingPrefix) || hasSelection()) {
@@ -2607,6 +2707,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         return host == expected
     }
 
+    /** The word is no longer where it was typed. */
+    private fun dropEnglishComposition() {
+        clearEnglishCompositionState()
+        history.forget()
+    }
+
     private fun clearEnglishCompositionState() {
         unmarkedWord = null
         englishComposition = ""
@@ -2627,7 +2733,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun appendEnglish(value: String) {
-        if (englishComposition.isNotEmpty() && !englishOwnershipValid()) clearEnglishCompositionState()
+        if (englishComposition.isNotEmpty() && !englishOwnershipValid()) dropEnglishComposition()
         if (englishComposition.isEmpty()) {
             englishBaseBefore = before(OwnedWordContext.AFTER_CAP)
         }
@@ -2642,7 +2748,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val word = englishComposition
         if (word.isEmpty()) return false
         if (!englishOwnershipValid()) {
-            clearEnglishCompositionState()
+            dropEnglishComposition()
             lineParity.reset()
             return false
         }
@@ -2661,7 +2767,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val word = englishComposition
         if (word.isEmpty()) { insert(value); return }
         if (!englishOwnershipValid()) {
-            clearEnglishCompositionState()
+            dropEnglishComposition()
             lineParity.reset()
             return
         }
@@ -2702,7 +2808,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val language = convertedSession.language
         if (language == TypingLanguage.ENGLISH) {
             if (englishComposition.isEmpty() || !englishOwnershipValid() || englishComposition != pendingWord.typed) {
-                clearEnglishCompositionState()
+                dropEnglishComposition()
                 lineParity.reset()
                 return true
             }
@@ -2737,7 +2843,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         when (choice) {
             is AutocorrectReturn.Choice.EditorAction -> performAction(choice.action)
             is AutocorrectReturn.Choice.CustomAction -> choice.actionId?.let { performAction(it) }
-            is AutocorrectReturn.Choice.RawKey -> edit { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+            is AutocorrectReturn.Choice.RawKey -> edit { history.forget(); sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
             is AutocorrectReturn.Choice.Newline -> Unit
         }
     }
@@ -2769,6 +2875,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         id.singleOrNull()?.takeIf { it in '0'..'9' }?.let { it - '0' }
 
     private fun pressed(key: Key) {
+        historyStays = false
         lastKeyAt = SystemClock.uptimeMillis()
         when (key.id) {
             "shift" -> toggleShift()
@@ -2837,10 +2944,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // A mark takes the place of the space a suggestion added. The engine was asked with it there.
         if (automaticSpace) {
             automaticSpace = false
-            if (stop == null && value in listOf(".", ",", "?", "!", ";", ":", ")", "।") && before(1) == " ") edit { it.deleteSurroundingText(1, 0) }
+            if (stop == null && value in listOf(".", ",", "?", "!", ";", ":", ")", "।") && before(1) == " ") { joinStep(); edit { it.deleteSurroundingText(1, 0) } }
         }
         if (stop != null) {
-            if (stop.replacesSpace) edit { it.deleteSurroundingText(1, 0) }
+            if (stop.replacesSpace) { joinStep(); edit { it.deleteSurroundingText(1, 0) } }
             value = stop.mark
         }
         if (EnglishField.englishCompositionAllowed(autoCorrectEnglish, language, literalField, type) &&
@@ -2882,7 +2989,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         ensureLineState()
         forgetTapped()
         val stop = if (text == "।") engine.purnabiram(before(48), session.language) else null
-        if (stop?.replacesSpace == true) edit { it.deleteSurroundingText(1, 0) }
+        if (stop?.replacesSpace == true) { joinStep(); edit { it.deleteSurroundingText(1, 0) } }
         val value = stop?.mark ?: text
         automaticSpace = false
         lastSpaceTap = 0
@@ -2947,6 +3054,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!session.isComposing && !literalField && now - lastSpaceTap < 500 && context.endsWith(" ") && previous != null &&
             (previous.isLetterOrDigit() || previous in ")\"'")) {
             val nepali = previous.code in 0x0900..0x097F
+            joinStep()
             edit { it.deleteSurroundingText(1, 0) }
             insert((if (nepali) engine.purnabiram(context, session.language)?.mark ?: "।" else ".") + " ")
             session.reset()
@@ -2996,7 +3104,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             }
             is AutocorrectReturn.Choice.RawKey -> {
                 commitAccepted(keepContext = false)
-                edit { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+                edit { history.forget(); sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
             }
             is AutocorrectReturn.Choice.Newline -> {
                 commitAccepted("\n", keepContext = false)
@@ -3026,7 +3134,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             val afterText = after(1)
             if (restore.boundaryPresent(beforeText, afterText) && restore.written(beforeText, afterText) != null) {
                 val removed = restore.boundary.lastOrNull()
-                edit { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
+                edit(deletes = true) { history.deleteKey(); sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
                 lineParity.backspace(removed)
                 updateKeyboard()
                 return
@@ -3035,7 +3143,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         if (englishComposition.isNotEmpty() && convertedSession.language == TypingLanguage.ENGLISH && !literalField) {
             if (!englishOwnershipValid()) {
-                clearEnglishCompositionState()
+                dropEnglishComposition()
                 lineParity.reset()
                 updateKeyboard()
                 return
@@ -3070,7 +3178,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 if (!session.isComposing) endComposition()
             } else {
                 releaseComposition() // the caret is at the start of a corrected word
-                edit { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
+                edit(deletes = true) { history.deleteKey(); sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
                 lineParity.backspace(removed)
             }
         }
@@ -3126,7 +3234,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // The word being typed is let go as typed (Roman, not converted), so the selection covers
         // what is on screen. If the slide deletes nothing, the word is picked up again.
         slidWord = if (session.isComposing && session.tail == 0) session.copy() to session.composingText else null
+        slidEnglish = englishComposition
         releaseComposition()
+        releaseEnglishComposition()
+        endStep()
         val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
         // If the editor stops answering now, the slide selects nothing and the lift deletes nothing.
         if (extracted == null || extracted.selectionStart != extracted.selectionEnd || extracted.selectionStart < 0) {
@@ -3153,24 +3264,41 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         dropSwipe()
         stopDeleting() // whatever happened during the slide, nothing repeats after the lift
         if (!sliding) return
-        sliding = false
-        if (swipeCaret < 0) { updateKeyboard(); return } // no word was ever selected: nothing changed
+        if (swipeCaret < 0) { sliding = false; updateKeyboard(); return } // no word was ever selected: nothing changed
         val caret = swipeCaret
-        val selected = swipeWords > 0 && DeleteSwipe.span(swipeBefore, swipeWords) > 0
+        val span = DeleteSwipe.span(swipeBefore, swipeWords)
+        val selected = swipeWords > 0 && span > 0
         swipeCaret = -1
         swipeWords = 0
         swipeBefore = ""
         // A cancelled touch deletes nothing: the selection collapses back to where the caret was.
-        if (selected) edit { if (cancelled) it.setSelection(caret, caret) else it.commitText("", 1) }
+        if (selected) edit(deletes = !cancelled) {
+            if (cancelled) it.setSelection(caret, caret) else { it.commitText("", 1); history.remove(span) }
+        }
+        sliding = false
         session.reset()
         lineParity.reset()
         // Nothing deleted (back at the start, or cancelled): the word being typed carries on in Roman.
-        if (!selected || cancelled) resumeSlidWord() else slidWord = null
+        if (!selected || cancelled) resumeSlidWord() else { slidWord = null; slidEnglish = "" }
         updateKeyboard()
     }
 
     /** Picks up the word the slide let go, if it is still right before the caret as it was shown. */
     private fun resumeSlidWord() {
+        val english = slidEnglish
+        slidEnglish = ""
+        if (english.isNotEmpty() && before(english.length).endsWith(english) && !hasSelection()) {
+            englishBaseBefore = before(OwnedWordContext.AFTER_CAP + english.length).dropLast(english.length)
+            englishComposition = english
+            joinStep()
+            edit { connection ->
+                connection.beginBatchEdit()
+                connection.deleteSurroundingText(english.length, 0)
+                connection.setComposingText(english, 1)
+                connection.endBatchEdit()
+            }
+            return
+        }
         val (typed, shown) = slidWord ?: return
         slidWord = null
         if (shown.isEmpty() || !before(shown.length).endsWith(shown) || hasSelection()) return
@@ -3178,6 +3306,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         compositionGeneration = inputGeneration
         automaticSpace = false
         lineParity.reset()
+        joinStep()
         edit { connection ->
             connection.beginBatchEdit()
             connection.deleteSurroundingText(shown.length, 0)
@@ -3207,6 +3336,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onHeldChoice(key: Key, choice: String) = afterCursorSteps {
         lastKeyAt = SystemClock.uptimeMillis()
+        historyStays = false
         clearSwipeChoice()
         when {
             choice == HeldKeys.SETTINGS -> showSettings()
@@ -3245,7 +3375,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         if (automaticSpace) {
             automaticSpace = false
-            if (value in listOf(".", ",", "?", "!", ";", ":", ")") && before(1) == " ") edit { it.deleteSurroundingText(1, 0) }
+            if (value in listOf(".", ",", "?", "!", ";", ":", ")") && before(1) == " ") { joinStep(); edit { it.deleteSurroundingText(1, 0) } }
         }
         commitAccepted(value, keepContext = false)
         lineParity.typed(value)
@@ -3279,6 +3409,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         keyboard?.cancelGlide()
         if (englishComposition.isNotEmpty()) commitEnglishBoundary("")
         commitAccepted(keepContext = false)
+        endStep()
         forgetTapped()
         pendingCorrection = null
         prefs.edit().putBoolean(ENGLISH, newMode == TypingMode.ENGLISH)
@@ -3319,6 +3450,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Cursor (hold Space and slide)
 
     override fun onCursorStart() {
+        historyStays = false
         dropSwipe()
         // The caret cannot leave a composing word, so finish it first.
         commitAccepted(keepContext = false)
@@ -3383,7 +3515,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun moveCursor(direction: Int) {
         if (session.isComposing || atTextEdge(direction)) return
-        edit { sendDownUpKeyEvents(if (direction < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+        edit { history.forget(); sendDownUpKeyEvents(if (direction < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
         session.reset()
         lineParity.reset()
         forgetTapped()
@@ -3394,7 +3526,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun moveLine(direction: Int) {
         val multiline = (editorInfo?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
         if (session.isComposing || !(multiline || rawKeyField) || atTextEdge(direction)) return
-        edit { sendDownUpKeyEvents(if (direction < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) }
+        edit { history.forget(); sendDownUpKeyEvents(if (direction < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) }
         session.reset()
         lineParity.reset()
         forgetTapped()
@@ -3425,6 +3557,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     companion object {
         private const val PREFS = KeyboardSettings.FILE
         private const val CURSOR_SETTLE_MS = 60L
+        /** Editors report our own edits late; a change within this time may be one of them. */
+        private const val OWN_EDIT_GRACE_MS = 400L
         private const val LEARNED = "neptype.keyboard.learned.v1"
         private const val SPELLINGS = "neptype.keyboard.spellings.v2"
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"

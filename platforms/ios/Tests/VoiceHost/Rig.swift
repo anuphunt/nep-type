@@ -11,8 +11,12 @@ import UIKit
     private(set) var seen = 0
     /// Offers no text at all.
     var isSilent = false
+    /// Ignores deletes.
+    var keepsText = false
     /// The context stops at this many letters before the caret.
     var shown = Int.max
+    /// A web editor that drops the line break of an empty line when text goes in there.
+    var dropsEmptyLine = false
     /// A web editor that writes other spaces than it was given.
     var rewrites: (String) -> String = { $0 }
     /// A busy web page: after an insertion the old text is reported for this many cursor moves more.
@@ -31,6 +35,7 @@ import UIKit
         return isSilent ? nil : String(part(boxes[seen], 0..<boxes[seen].selection.lowerBound).suffix(shown))
     }
     var contextAfter: String? { isSilent ? nil : part(boxes[seen], boxes[seen].selection.upperBound..<boxes[seen].text.count) }
+    var hasText: Bool { isSilent || !boxes[seen].text.isEmpty }
     var hasSelection: Bool { !boxes[seen].selection.isEmpty }
     var selectedText: String? { hasSelection ? part(boxes[seen], boxes[seen].selection) : nil }
     var markedText: String? { "" }
@@ -40,7 +45,9 @@ import UIKit
         if slow > 0 { old = (contextBefore ?? "", moves + slow) }
         onInsert?()
         inserts.append(text)
-        replace(boxes[focus].selection, rewrites(text))
+        var range = boxes[focus].selection
+        if dropsEmptyLine, part(boxes[focus], 0..<range.lowerBound).last == "\n" { range = range.lowerBound - 1..<range.upperBound }
+        replace(range, rewrites(text))
     }
     private func replace(_ range: Range<Int>, _ text: String) {
         var letters = Array(boxes[focus].text)
@@ -51,6 +58,7 @@ import UIKit
     }
     /// Like iOS, a letter with Nepali signs goes in pieces, the last sign first.
     func deleteBackward() {
+        if keepsText { return }
         let range = boxes[focus].selection
         if !range.isEmpty { replace(range, ""); return }
         guard range.lowerBound > 0 else { return }

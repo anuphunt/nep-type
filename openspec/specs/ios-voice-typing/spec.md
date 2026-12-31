@@ -29,15 +29,19 @@ The test on a real iPhone described in `design.md` under "The device experiment"
 
 ### Requirement: Microphone key
 
-The keyboard SHALL show a microphone key in the bottom row, on the letters page and both symbol pages, in portrait and landscape, on iPhone and iPad. Its accessibility label SHALL be "Voice typing, Beta". Return SHALL stay where it is and as wide as it is today.
+The keyboard SHALL show a microphone key at the right end of the bar above the keys, on the letters page and both symbol pages, in portrait and landscape, on iPhone and iPad. Its accessibility label SHALL be "Voice typing, Beta". It SHALL NOT be in the bottom row, where it would be hit by mistake beside Space. The bottom row SHALL be the same with and without the microphone key.
 
-On an iPhone with a home button the key SHALL be where Apple's English keyboard has its microphone: the third key, straight below X, and as wide as a letter key of the Roman layout. The emoji key SHALL follow it with the same width, 123 and the globe SHALL share the space before it equally, and with the Traditional layout the "।" key SHALL also have that width. If the globe is not needed there, the emoji key SHALL take the globe's place.
+The key SHALL be 44 points wide and as high as the bar, and SHALL stay in the same place while suggestions come and go. The gear, the arrow for all suggestions and everything else in the bar SHALL be to its left and SHALL NOT overlap it. The typing mode's name SHALL be in the middle of the bar, moved to the left only as far as it takes not to reach the gear. While the key is shown, the emoji beside three suggestions SHALL be left out if it would leave less than 56 points for each word. This SHALL be decided again when the width of the bar changes.
 
-On an iPhone without a home button and on iPad the key SHALL be between the emoji key and Space, as wide as the emoji key, with Space giving up the width. If Space would be narrower than 64 points, as with the Traditional layout at 320 points, the keys other than Space and Return SHALL share the loss equally so that Space is 64 points wide.
+While the key is shown, the close button of a page over the keys (the keyboard's settings, "Wrong word?" and adding a word) SHALL be directly to the left of the key's place and not in it, so that a second tap on close does not start voice typing. While the key is absent, close SHALL be at the right end as it is today.
+
+"Insert dictation" and its close button SHALL be shown whole before the gear on every iPhone. Undo SHALL be in the middle of the bar where there is room.
+
+A press on the key SHALL first finish a letter that is still held, so that the letter is written and not lost. A press that begins while the cursor is being moved with Space SHALL do nothing.
 
 On every screen Space SHALL be at least 64 points wide, and no key of the row SHALL be narrower than a letter key of the Roman layout on that screen.
 
-The key SHALL be shown only in a field the keyboard can classify as ordinary text: the host reports a keyboard type; the field is not literal for typing (secure, password, one-time code, URL, email, number or phone fields and the NepType app's own Roman input box); it is not the typing practice field of the app's setup guide; its keyboard type is not numbers and punctuation; and its content type is not email address, URL, user name, telephone number, any credit card content type (number, security code or expiry), a postal code or a one-time code. The key SHALL also be absent, with Space taking its width back, in English mode, when the keyboard is not built for arm64, when `voice-model.bin` is not in the app, when voice typing is switched off in the app, and, after the app failed to load the model, until the app has been started again. The rule for which fields are literal for typing SHALL NOT change. While the microphone key is shown, the keyboard SHALL tell iOS that it has its own dictation key (`hasDictationKey`), so that iOS's own microphone below the keyboard is not offered beside it; whenever the key is absent it SHALL NOT, so that iOS's own microphone is there as it is today.
+The key SHALL be shown only in a field the keyboard can classify as ordinary text: the host reports a keyboard type; the field is not literal for typing (secure, password, one-time code, URL, email, number or phone fields and the NepType app's own Roman input box); it is not the typing practice field of the app's setup guide; its keyboard type is not numbers and punctuation; and its content type is not email address, URL, user name, telephone number, any credit card content type (number, security code or expiry), a postal code or a one-time code. The key SHALL also be absent, with the bar taking its width back, in English mode, when the keyboard is not built for arm64, when `voice-model.bin` is not in the app, when voice typing is switched off in the app, and, after the app failed to load the model, until the app has been started again. The rule for which fields are literal for typing SHALL NOT change. While the microphone key is shown, the keyboard SHALL tell iOS that it has its own dictation key (`hasDictationKey`), so that iOS's own microphone below the keyboard is not offered beside it; whenever the key is absent it SHALL NOT, so that iOS's own microphone is there as it is today.
 
 #### Scenario: One microphone
 
@@ -47,17 +51,62 @@ The key SHALL be shown only in a field the keyboard can classify as ordinary tex
 #### Scenario: Ordinary text field
 
 - **WHEN** the keyboard opens in a message field in Nepali + EN or All Nepali mode with voice typing on
-- **THEN** the bottom row reads 123, emoji, microphone, Space, Return, and on an iPhone with a home button and more than one keyboard 123, globe, microphone, emoji, Space, Return
+- **THEN** the microphone is at the right end of the bar with the gear to its left, and the bottom row reads 123, emoji, Space, Return, with the globe after 123 where iOS asks for one
 
-#### Scenario: Same place as Apple's microphone
+#### Scenario: Same place while typing
 
-- **WHEN** a person on an iPhone with a home button switches between Apple's English keyboard and NepType, at 375 points wide
-- **THEN** both microphones start and end within 1 point of each other, about 98.5 and 129.5 points from the left edge
+- **WHEN** the person types a word and suggestions replace the typing mode's name and the gear
+- **THEN** the microphone key has the same place and width as before, and no suggestion is under it
 
-#### Scenario: Return does not move
+#### Scenario: Three suggestions and an emoji on a narrow phone
+
+- **WHEN** three words and an emoji are suggested in Nepali + EN at 320 and 375 points wide with the microphone key shown
+- **THEN** the three words, the arrow for all suggestions and the microphone are shown and the emoji is not, and a word that does not fit its place is shortened
+
+#### Scenario: Three suggestions and an emoji on a wide phone
+
+- **WHEN** three words and an emoji are suggested in Nepali + EN at 430 points wide with the microphone key shown
+- **THEN** the three words, the emoji, the arrow for all suggestions and the microphone are all shown and none overlaps another
+
+#### Scenario: Emoji in an empty place
+
+- **WHEN** one or two words and an emoji are suggested at 320 points wide with the microphone key shown
+- **THEN** the emoji is shown in the empty place beside them
+
+#### Scenario: Turning the phone while typing
+
+- **WHEN** three words and an emoji are suggested in Nepali + EN and the width of the keyboard changes from 430 to 320 points and back
+- **THEN** the emoji goes away at 320 points and is back at 430 points without another key press
+
+#### Scenario: Double tap on close
+
+- **WHEN** the person taps close twice quickly on the keyboard's settings, "Wrong word?" or the page for adding a word, with the microphone key shown
+- **THEN** the page closes and no dictation starts
+
+#### Scenario: Insert dictation on a narrow phone
+
+- **WHEN** "Insert dictation" is offered at 320 points wide with the microphone key shown
+- **THEN** its whole text and its close button are shown and end before the gear
+
+#### Scenario: Letter still held
+
+- **WHEN** the person taps the microphone key while a finger is still on a letter
+- **THEN** the letter is written first, and then the dictation starts
+
+#### Scenario: Microphone while the cursor moves
+
+- **WHEN** the person holds Space to move the cursor and taps the microphone key with another finger
+- **THEN** no dictation starts and the cursor keeps moving
+
+#### Scenario: Typing mode's name on a narrow phone
+
+- **WHEN** the bar is idle at 320 points wide with the microphone key shown
+- **THEN** the whole name of the typing mode is shown and ends before the gear
+
+#### Scenario: Bottom row does not change
 
 - **WHEN** the bottom row is shown with and without the microphone key, on any iPhone and with either layout
-- **THEN** Return has the same place and width
+- **THEN** every key of the row has the same place and width
 
 #### Scenario: Practice field in setup
 
@@ -67,7 +116,7 @@ The key SHALL be shown only in a field the keyboard can classify as ordinary tex
 #### Scenario: Password field
 
 - **WHEN** the keyboard opens in a secure field
-- **THEN** there is no microphone key and Space is as wide as it is today
+- **THEN** there is no microphone key
 
 #### Scenario: Field that cannot be classified
 
@@ -102,7 +151,7 @@ The key SHALL be shown only in a field the keyboard can classify as ordinary tex
 #### Scenario: Narrow and wide screens
 
 - **WHEN** the keyboard is shown at widths of 320, 393 and 430 points and on an iPad
-- **THEN** with either layout Space is at least 64 points wide, no bottom-row key is narrower than a letter key of the Roman layout, no key overlaps another, and the microphone key is present
+- **THEN** with either layout Space is at least 64 points wide, no bottom-row key is narrower than a letter key of the Roman layout, no key overlaps another, and the microphone key is present in the bar
 
 #### Scenario: Traditional layout on a narrow screen
 
@@ -145,12 +194,17 @@ One build value, `NEPTYPE_VOICE`, SHALL decide whether an iPhone build has voice
 
 ### Requirement: Typing is unchanged without voice
 
-For a person who never taps the microphone key, the keyboard SHALL behave as it does today, with or without Full Access. The keyboard extension SHALL NOT contain the speech model or the voice library, SHALL NOT use the microphone and SHALL NOT gain any network code.
+For a person who never taps the microphone key, the keyboard SHALL behave as it does today, with or without Full Access. The one exception is the room the microphone key takes in the bar above the keys while it is shown: suggestions are narrower and can be shortened, the emoji beside three suggestions can be left out, the typing mode's name can move to the left, and close on a page over the keys stands beside the microphone's place, as "Microphone key" says. What is suggested, what a tap on a suggestion writes and what undo does SHALL NOT change. The keyboard extension SHALL NOT contain the speech model or the voice library, SHALL NOT use the microphone and SHALL NOT gain any network code.
 
 #### Scenario: Existing keyboard tests
 
 - **WHEN** the existing simulator host checks run with the microphone key present
 - **THEN** all of them pass without change to what they expect of typing, suggestions and undo
+
+#### Scenario: Only the bar has less room
+
+- **WHEN** a person who never taps the microphone types the same word with the microphone key shown and with voice typing off
+- **THEN** the same words are suggested in the same order, and only their width, the emoji beside three of them and the place of the typing mode's name can differ
 
 #### Scenario: Extension contents
 
@@ -265,7 +319,7 @@ If the microphone is refused, on the page or earlier, the page SHALL show "Micro
 
 ### Requirement: Success page points to the keyboard
 
-The success page SHALL show "It works", the recognised text, "Try again", "Next" ("Done" when opened from the app's settings) and a card "Use it in any app" with a picture of the keyboard's bottom row as it is with the Roman layout on that device (123, emoji, microphone, Space, Return, or on an iPhone with a home button 123, globe, microphone, emoji, Space, Return) and the microphone marked. When the keyboard has not been seen with Full Access since the last trip to Settings, the card SHALL read "Tap the microphone on the NepType keyboard. It needs Allow Full Access, which you turn on in Settings." and the page SHALL have Open Settings. When it has been seen with Full Access, the card SHALL read only "Tap the microphone on the NepType keyboard." and there SHALL be no Open Settings. A trip to Settings from here SHALL count as having been asked for Full Access, so that the haptic feedback page is not shown afterwards.
+The success page SHALL show "It works", the recognised text, "Try again", "Next" ("Done" when opened from the app's settings) and a card "Use it in any app" with a picture of the top of the keyboard (the bar with the typing mode's name, the gear and the microphone, above the first row of letters) and the microphone marked. When the keyboard has not been seen with Full Access since the last trip to Settings, the card SHALL read "Tap the microphone on the NepType keyboard. It needs Allow Full Access, which you turn on in Settings." and the page SHALL have Open Settings. When it has been seen with Full Access, the card SHALL read only "Tap the microphone on the NepType keyboard." and there SHALL be no Open Settings. A trip to Settings from here SHALL count as having been asked for Full Access, so that the haptic feedback page is not shown afterwards.
 
 #### Scenario: Full Access already on
 
@@ -454,7 +508,7 @@ The app's voice screen SHALL open when the microphone key needs the app and from
 
 ### Requirement: Starting a dictation in the keyboard during a session
 
-With a session on, a tap on the microphone key SHALL start a dictation without opening the app. The keyboard SHALL show the listening state only after the app has confirmed that listening began for that dictation; if no confirmation arrives within 1 second, the keyboard SHALL take the hand-off path instead. The listening state SHALL cover the letter keys and show a level indicator, the words of the phrase being spoken when the voice library gives any, Cancel and Done, each with a VoiceOver label, SHALL keep the microphone key in its place in the bottom row in its active color, with Cancel to its left and Done to its right in place of the other keys of that row except the globe, which SHALL stay in its place where the row has one, with Cancel in the place of 123, and SHALL give one haptic tap on start where haptics are on. The words of the phrase being spoken SHALL be drawn only in the keyboard and never in the host's text. No letter, suggestion or emoji key SHALL act while the listening state is shown.
+With a session on, a tap on the microphone key SHALL start a dictation without opening the app. The keyboard SHALL show the listening state only after the app has confirmed that listening began for that dictation; if no confirmation arrives within 1 second, the keyboard SHALL take the hand-off path instead. The listening state SHALL cover the letter keys and show a level indicator, the words of the phrase being spoken when the voice library gives any, Cancel and Done, each with a VoiceOver label, SHALL keep the microphone key in its place at the right end of the bar in its active color, with Cancel at the left and Done at the right in place of the keys of the bottom row except the globe, which SHALL stay in its place where the row has one, with Cancel in the place of 123, and SHALL give one haptic tap on start where haptics are on. The words of the phrase being spoken SHALL be drawn only in the keyboard and never in the host's text. No letter, suggestion or emoji key SHALL act while the listening state is shown.
 
 #### Scenario: Start with a session on
 

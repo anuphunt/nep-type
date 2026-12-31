@@ -14,7 +14,7 @@ mkdir -p "$app" "$work/cache"
 cleanup() { xcrun simctl uninstall "$udid" "$app_id" >/dev/null 2>&1 || true; rm -rf "$work"; }
 trap cleanup EXIT HUP INT TERM
 bash "$project/../../scripts/build-apple-engine.sh" iphonesimulator
-xcrun --sdk iphonesimulator swiftc -O -I "$project/../../shared/include" "$project/../../build/rust-apple/iphonesimulator/libneptype_engine.a" -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator -module-cache-path "$work/cache" -parse-as-library "$project"/NepTypeKeyboard/*.swift "$project"/../../Sources/NepaliCore/*.swift "$project/../../Sources/VoiceDictation/VoicePreferences.swift" "$project/../../Sources/VoiceDictation/VoiceClock.swift" "$project/Tests/SimulatorHost/main.swift" -o "$app/NepTypeHost"
+xcrun --sdk iphonesimulator swiftc -O -I "$project/../../shared/include" "$project/../../build/rust-apple/iphonesimulator/libneptype_engine.a" -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator -module-cache-path "$work/cache" -parse-as-library "$project"/NepTypeKeyboard/*.swift "$project"/../../Sources/NepaliCore/*.swift "$project/../../Sources/VoiceDictation/VoicePreferences.swift" "$project/../../Sources/VoiceDictation/VoiceClock.swift" "$project"/Tests/SimulatorHost/*.swift -o "$app/NepTypeHost"
 python3 "$project/../../scripts/engine-data.py" stage "$app/"
 cp "$project/../../engine/data/neptype.pack" "$project/../../engine/data/translit.model" "$app/"
 cat > "$app/Info.plist" <<'PLIST'

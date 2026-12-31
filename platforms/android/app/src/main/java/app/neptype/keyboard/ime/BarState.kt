@@ -42,6 +42,9 @@ sealed interface BarContent {
     /** English mode with an emoji for the word at the caret and no English suggestions. */
     data class EmojiOnly(val emoji: String) : BarContent
 
+    /** Undo and Redo of typing. One that is not available is dimmed in its place. */
+    data class UndoRedo(val canUndo: Boolean, val canRedo: Boolean) : BarContent
+
     data class Paste(val preview: String, val sensitive: Boolean) : BarContent
 }
 
@@ -90,6 +93,9 @@ data class BarInputs(
     val autoCorrectRestore: String? = null,
     val voiceRestore: Boolean = false,
     val emojiOnly: String? = null,
+    val undoRedo: BarContent.UndoRedo? = null,
+    /** Undo or Redo was just tapped: they stay in place of the word's alternatives until the next key. */
+    val undoRedoStays: Boolean = false,
     val pastePreview: String? = null,
     val pasteSensitive: Boolean = false,
     val updateAvailable: Boolean = false,
@@ -143,6 +149,7 @@ object BarStateComposer {
 
         val content: BarContent = when {
             inputs.composing != null -> suggestion(inputs.composing, inputs.composing.source ?: SuggestionSource.Composing)
+            inputs.undoRedo != null && inputs.undoRedoStays -> inputs.undoRedo
             inputs.swipe != null -> suggestion(inputs.swipe, SuggestionSource.Swipe)
             inputs.fullStop != null -> suggestion(inputs.fullStop, SuggestionSource.FullStop)
             inputs.caretWord != null -> suggestion(inputs.caretWord, SuggestionSource.CaretWord)
@@ -151,6 +158,7 @@ object BarStateComposer {
             inputs.autoCorrectRestore != null -> BarContent.Restore(inputs.autoCorrectRestore)
             inputs.manualRestore != null -> suggestion(inputs.manualRestore, SuggestionSource.Restore)
             inputs.emojiOnly != null -> BarContent.EmojiOnly(inputs.emojiOnly)
+            inputs.undoRedo != null -> inputs.undoRedo
             inputs.pastePreview != null -> BarContent.Paste(inputs.pastePreview, inputs.pasteSensitive)
             else -> BarContent.Empty
         }

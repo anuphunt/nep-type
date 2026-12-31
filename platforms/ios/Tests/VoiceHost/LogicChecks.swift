@@ -354,6 +354,14 @@ private final class LastError: @unchecked Sendable { var code: Int32 = -4 }
             r.keyboard.useAsHeard(); r.wait(3); check("words_as_heard", r.editor.text == words && r.keyboard.bar == .undo(asHeard: nil))
             r.wait(70); check("restored_event", r.surroundings.events.last?["transcript_restored"] == "yes")
         } else { check("words_as_heard_offered", false) }
+        // The app ignores deletes: nothing is written over the phrase.
+        r = Rig("abc "); r.listen(); r.say(spoken); r.keyboard.done(); r.wait(1); r.editor.keepsText = true
+        let there = r.editor.text; r.keyboard.useAsHeard(); r.wait(3)
+        check("ignored_deletes_leave_the_text", r.editor.text == there && r.editor.inserts.count == 1 && r.keyboard.bar == .none)
+        for before in ["abc\n", "\n"] {
+            r = Rig(before); r.editor.dropsEmptyLine = true; r.listen(); r.say(spoken); r.keyboard.done(); r.wait(1); r.keyboard.useAsHeard(); r.wait(3)
+            check("words_as_heard_after_a_dropped_line_break_\(before.count)", r.editor.text == before.dropLast() + r.editor.inserts.last! && r.editor.inserts.count == 2 && r.keyboard.bar == .undo(asHeard: nil))
+        }
         r = Rig(); r.host.flags = 0; r.listen(); r.say(spoken); check("word_rules_off", r.editor.text == spoken + " ")
     }
 

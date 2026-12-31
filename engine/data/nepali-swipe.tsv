@@ -1,4 +1,4 @@
-# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43319, "spellings": 72821, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "05fdb60f77d49e829930151d4d3a7cce755cf515fda77151559604f7a43d842b", "common-spelling-preferences.json": "bc2368511c01d06650736fe4eba545cc867c30bf82988c4d2895c162953b6de7", "english-nepali.tsv": "df395447b252ae16554f32d7717d0cf87ff78991fee548f214e1fca205b46023", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "165b05ce328dd59903fe8b68dd5614ad0ce13d09c2b46f5b658512098827472e"}}
+# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43324, "spellings": 72827, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "05fdb60f77d49e829930151d4d3a7cce755cf515fda77151559604f7a43d842b", "common-spelling-preferences.json": "bc2368511c01d06650736fe4eba545cc867c30bf82988c4d2895c162953b6de7", "english-nepali.tsv": "df395447b252ae16554f32d7717d0cf87ff78991fee548f214e1fca205b46023", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "165b05ce328dd59903fe8b68dd5614ad0ce13d09c2b46f5b658512098827472e"}}
 अँ	17	aan an
 अँगका	0	angka
 अँगार	0	angaar angar
@@ -5537,6 +5537,7 @@
 कटौती	89	katauti
 कट्टर	79	kattar
 कट्टरपन्थी	50	kattarapanthi
+कट्टी	17	katti
 कट्टेल	45	kattel
 कट्स	3	cuts
 कठ	21	kath
@@ -12394,6 +12395,7 @@
 जतिन्द्र	10	jatindra
 जतिबेला	50	jatibela
 जतिसुकै	25	jatisukai
+जती	31	jati
 जत्तिकै	62	jattikai
 जत्तिको	10	jattiko
 जत्रो	32	jatro
@@ -20095,7 +20097,7 @@
 पटनाको	39	patanako patnako
 पटनाबाट	13	patanabat patnabat
 पटनामा	36	patanama patnama
-पटि	16	putty
+पटि	16	pati putty
 पटियाला	52	patiyala
 पटुका	20	patuka
 पटुकी	12	patuki
@@ -20226,6 +20228,7 @@
 पतिव्रता	24	patibrata patiwrata
 पतिसँग	14	patisang
 पत्ता	764	patta
+पत्ती	10	patti
 पत्तो	25	patto
 पत्थर	67	patthar
 पत्थरका	11	pattharka
@@ -30537,6 +30540,7 @@
 मूर्तिहरूमा	34	murtiharuma murtihruma
 मूर्तिहरूलाई	12	murtiharulai
 मूर्तिहरूले	11	murtiharule
+मूर्ती	12	murti
 मूर्धन्य	10	murdhanya
 मूल	1709	mul
 मूलक	20	mulak
@@ -36389,6 +36393,7 @@
 व्याकरणात्मक	15	byakaranatmak byakarnatmak wyakaranatmak wyakarnatmak
 व्याकरणिक	19	byakaranik byakarnik wyakaranik wyakarnik
 व्याकुल	23	byakul wyakul
+व्याक्ति	24	wyakti
 व्याक्तिको	13	byaktiko wyaktiko
 व्याक्तिगत	11	byaktigat wyaktigat
 व्याक्ती	19	wyakti

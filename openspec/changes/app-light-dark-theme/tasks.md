@@ -7,11 +7,11 @@ once the maintainer confirms the decisions listed there.
 
 ## 1. Shared credit and reference assets
 
-- [ ] 1.1 Add the `nepali-theme-toggle` entry to `THIRD_PARTY_NOTICES.md`: Sanam
+- [x] 1.1 Add the `nepali-theme-toggle` entry to `THIRD_PARTY_NOTICES.md`: Sanam
   Pakuwal, Copyright (c) 2026, MIT licence text, source URL, and a note that the
   native apps adapt its sun, moon, System geometry, colours and toggle behaviour.
   (The website has a separate change and notice update.)
-- [ ] 1.2 Record the reference glyph paths/constants and toggle geometry in a small
+- [x] 1.2 Record the reference glyph paths/constants and toggle geometry in a small
   per-platform comment or source reference so each native implementation can be
   checked against the MIT reference without adding the web/Flutter package as a
   dependency.
@@ -103,13 +103,13 @@ once the maintainer confirms the decisions listed there.
 
 ## 5. Windows
 
-- [ ] 5.1 Add resolved light/dark palette tokens (including the required contrast
+- [x] 5.1 Add resolved light/dark palette tokens (including the required contrast
   pairs) and an appearance preference store in `platforms/windows/` using the existing
   `%LOCALAPPDATA%\NepType` state folder key `appearance`; detect existing installs
   from earlier saved files there before first write, default fresh installs to
   System, keep existing installs Dark once, and resolve System from the Windows app
   theme; refresh on `WM_SETTINGCHANGE` / `WM_THEMECHANGED`.
-- [ ] 5.2 Replace fixed `COLORREF`/brush globals in `platforms/windows/main.cpp` with
+- [x] 5.2 Replace fixed `COLORREF`/brush globals in `platforms/windows/main.cpp` with
   theme-selected colours and rebuild brushes on appearance change; theme owner-drawn
   controls, pad/tray menus, dialogs, edit/status controls, banners, word report and
   keyboard setup message boxes' surrounding UI; update the DWM title bar dark/light
@@ -117,13 +117,13 @@ once the maintainer confirms the decisions listed there.
   `platforms/windows/voice/voice_window.cpp` and `voice_app.cpp`. Do not modify the
   TSF keyboard or candidate window styling; preserve draft/caret/undo on appearance
   change.
-- [ ] 5.3 Draw the native segmented Light/System/Dark header control and add an
+- [x] 5.3 Draw the native segmented Light/System/Dark header control and add an
   Appearance submenu (System/Light/Dark radio items with current check mark) to the
   pad and tray menus — Windows has no setup guide or settings dialog; system message
   boxes stay OS-drawn. Include keyboard focus/arrow/Space/Escape support and
   accessibility labels/states; add the ambient atmosphere and dawn/dusk fade where
   practical.
-- [ ] 5.4 Implement Windows high contrast detection (`SPI_GETHIGHCONTRAST`) so system
+- [x] 5.4 Implement Windows high contrast detection (`SPI_GETHIGHCONTRAST`) so system
   colours override the custom palette while the preference stays saved; restore the
   saved appearance when high contrast turns off. Extend C++/CTest checks for
   preference parsing/defaults, token selection, contrast pairs, draft/caret/undo

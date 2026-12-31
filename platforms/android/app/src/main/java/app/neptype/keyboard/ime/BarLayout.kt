@@ -49,6 +49,8 @@ sealed interface BarAction {
     data class EmojiTap(val emoji: String) : BarAction
     data object MicTap : BarAction
     data object VoiceRestore : BarAction
+    data object UndoTap : BarAction
+    data object RedoTap : BarAction
 }
 
 fun suggestionLabel(item: BarSuggestion): String {
@@ -150,6 +152,17 @@ sealed class BarSlot {
         override val action: BarAction = BarAction.MicTap
     }
 
+    /** Undo or Redo of typing; without an action while there is nothing to take back or put back. */
+    data class History(
+        override val bounds: BarBounds,
+        val undo: Boolean,
+        val enabled: Boolean,
+    ) : BarSlot() {
+        override val key = if (undo) "undo" else "redo"
+        override val label = if (undo) "Undo" else "Redo"
+        override val action: BarAction? = if (!enabled) null else if (undo) BarAction.UndoTap else BarAction.RedoTap
+    }
+
     data class Paste(
         override val bounds: BarBounds,
         val pill: BarBounds,
@@ -249,6 +262,12 @@ class BarLayout(
                     val cellWidth = area.width / 3f
                     val middle = BarBounds(area.left + cellWidth, 0f, area.left + 2f * cellWidth, barHeight)
                     slots += BarSlot.Emoji(middle, content.emoji)
+                }
+                is BarContent.UndoRedo -> {
+                    val each = metrics.rightSlotWidth
+                    val left = max(contentLeft, (contentLeft + contentRight) / 2f - each)
+                    slots += BarSlot.History(BarBounds(left, 0f, left + each, barHeight), undo = true, content.canUndo)
+                    slots += BarSlot.History(BarBounds(left + each, 0f, left + 2f * each, barHeight), undo = false, content.canRedo)
                 }
                 is BarContent.Paste -> {
                     val contentWidth = contentRight - contentLeft
