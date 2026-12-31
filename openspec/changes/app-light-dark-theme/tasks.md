@@ -18,7 +18,7 @@ once the maintainer confirms the decisions listed there.
 
 ## 2. Android (first)
 
-- [ ] 2.1 Add resolved `AppTheme` light/dark semantic tokens in
+- [x] 2.1 Add resolved `AppTheme` light/dark semantic tokens in
   `platforms/android/app/src/main/java/app/neptype/keyboard/ui/Theme.kt`
   (background, surfaces, ink, muted, faint `#6F6F69`/`#9A9A9A`, lines,
   accent/onAccent, accentSoft, link, brandBlue, ring, tints, success, warning, chip,
@@ -26,14 +26,14 @@ once the maintainer confirms the decisions listed there.
   matching current Graphite and keep the existing `SetupStyle.blue` and
   `SetupStyle.ring` constants unchanged because the IME keyboard uses them. Add JVM
   tests for token resolution and the required AA contrast pairs in `design.md`.
-- [ ] 2.2 Add `AppearancePreference` (`system`, `light`, `dark`), local
+- [x] 2.2 Add `AppearancePreference` (`system`, `light`, `dark`), local
   SharedPreferences store in the existing `"neptype"` prefs under `appearance`, and a
   resolver that follows `Configuration.UI_MODE_NIGHT_MASK` and reacts to activity
   `uiMode` configuration changes; detect existing installs from pre-existing prefs
   keys or the saved draft file before first write, default fresh installs to System,
   keep existing installs Dark once, fall back on invalid values, and add JVM tests for
   parsing, persistence, default/migration and System resolution.
-- [ ] 2.3 Add the native flag artwork and controls: segmented Light/System/Dark
+- [x] 2.3 Add the native flag artwork and controls: segmented Light/System/Dark
   control for settings/setup (crimson thumb, sun/half-disc/moon glyphs, 450 ms thumb
   slide, focus ring, radio semantics, arrow/Home/End/Space-Enter keys) and the
   reference switch variant for the phone typing pad header (pill track, sliding
@@ -41,7 +41,7 @@ once the maintainer confirms the decisions listed there.
   no appearance sheet or bottom sheet; tapping while System sets the explicit
   opposite resolved appearance). The setup guide header stays clean without a
   switch.
-- [ ] 2.4 Apply the resolved palette across app screens and custom views in
+- [x] 2.4 Apply the resolved palette across app screens and custom views in
   `MainActivity.kt`, `SetupActivity.kt`, `SetupDemo.kt`, `HelpActivity.kt`,
   `KeyboardSetup.kt`, `VoicePracticePage.kt`, `MicPermissionActivity.kt` and shared
   helpers (window/status/navigation bar, panels, suggestions, fields, dialogs,
@@ -50,11 +50,15 @@ once the maintainer confirms the decisions listed there.
   modify `KeyboardColors`, `KeyboardView`, `SettingsPanel`, `VoicePanel`, the IME
   service or keyboard keys. Keep draft, caret/selection, focus and undo/redo intact
   when appearance changes.
-- [ ] 2.5 Add the phone typing pad header switch and the Appearance card/section in
+- [x] 2.5 Add the phone typing pad header switch and the Appearance card/section in
   settings and setup with current-state text; verify
   persistence across process restart, live system-theme changes, TalkBack
   labels/states, keyboard operation on a hardware keyboard, reduced motion,
   draft/caret/undo preservation and both theme screenshots on small and large screens.
+  Verified on the arm64 emulator: switch semantics/labels and radio group
+  descriptions via UI Automator, Ctrl+Z/Ctrl+Shift+Z hardware undo/redo across a
+  theme switch, static ambient layer, and light/dark pad, setup, help, voice
+  practice and microphone screens.
 
 ## 3. iPhone
 

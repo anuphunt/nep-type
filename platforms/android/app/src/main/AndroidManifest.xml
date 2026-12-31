@@ -22,6 +22,7 @@
             android:name=".app.MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:configChanges="uiMode"
             android:windowSoftInputMode="adjustResize|stateHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -31,14 +32,17 @@
         <activity
             android:name=".app.SetupActivity"
             android:exported="false"
+            android:configChanges="uiMode"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".app.HelpActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:configChanges="uiMode" />
         <!-- Not exported: the keyboard hands it a spelling. -->
         <activity
             android:name=".app.MyWordsActivity"
             android:exported="false"
+            android:configChanges="uiMode"
             android:windowSoftInputMode="adjustResize" />
         <!-- Counts a finished share. The system calls it; other apps cannot. -->
         <receiver android:name=".app.ShareReceiver" android:exported="false" />

@@ -1,10 +1,12 @@
 package app.neptype.keyboard.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.util.TypedValue
+import java.io.File
 import kotlin.math.roundToInt
 
 /** The iPhone app's dark palette, value for value. */
@@ -20,15 +22,198 @@ object Graphite {
 
 /** Setup guide colours, as on iPhone. */
 object SetupStyle {
-    val blue = Color.rgb(10, 99, 255)
-    val darkBlue = Color.rgb(23, 56, 110)
-    val ring = Color.rgb(107, 163, 255)
+    val blue = argb(0xFF, 10, 99, 255)
+    val darkBlue = argb(0xFF, 23, 56, 110)
+    val ring = argb(0xFF, 107, 163, 255)
     /** The dark blue behind anything the pictures point at. */
-    val tint = Color.rgb(29, 49, 87)
-    val success = Color.rgb(122, 212, 139)
-    val warning = Color.rgb(240, 180, 91)
-    val promptBackground = gray(48)
-    val promptBorder = gray(90)
+    val tint = argb(0xFF, 29, 49, 87)
+    val success = argb(0xFF, 122, 212, 139)
+    val warning = argb(0xFF, 240, 180, 91)
+    val promptBackground = argb(0xFF, 48, 48, 48)
+    val promptBorder = argb(0xFF, 90, 90, 90)
+}
+
+/**
+ * Resolved app-screen palette. Dark keeps the Graphite values the apps always used; light is the
+ * shared warm neutral companion. Values are plain ARGB ints so contrast tests run on the JVM.
+ */
+data class AppTheme(
+    val isDark: Boolean,
+    val background: Int,
+    val surface: Int,
+    val surface2: Int,
+    val surface3: Int,
+    val ink: Int,
+    val muted: Int,
+    val faint: Int,
+    val line: Int,
+    val lineStrong: Int,
+    val accent: Int,
+    val onAccent: Int,
+    val accentSoft: Int,
+    val link: Int,
+    val brandBlue: Int,
+    val ring: Int,
+    val tint: Int,
+    val tintStrong: Int,
+    val success: Int,
+    val warning: Int,
+    val chipBackground: Int,
+    val segmentedTrack: Int,
+    val segmentedActive: Int,
+    val crimson: Int,
+    val flagBlue: Int,
+    val emblem: Int,
+    val hairline: Int,
+    val promptBackground: Int,
+    val promptBorder: Int,
+    val pressHighlight: Int,
+    val textHighlight: Int,
+) {
+    companion object {
+        val Light = AppTheme(
+            isDark = false,
+            background = argb(0xFF, 0xF4, 0xF4, 0xF2),
+            surface = argb(0xFF, 0xFF, 0xFF, 0xFF),
+            surface2 = argb(0xFF, 0xF8, 0xF8, 0xF6),
+            surface3 = argb(0xFF, 0xEC, 0xEC, 0xE9),
+            ink = argb(0xFF, 0x1D, 0x1D, 0x1C),
+            muted = argb(0xFF, 0x5F, 0x5F, 0x5B),
+            faint = argb(0xFF, 0x6F, 0x6F, 0x69),
+            line = argb(0xFF, 0xD9, 0xD9, 0xD4),
+            lineStrong = argb(0xFF, 0xC6, 0xC6, 0xC0),
+            accent = argb(0xFF, 0x24, 0x24, 0x23),
+            onAccent = argb(0xFF, 0xFB, 0xFB, 0xF9),
+            accentSoft = argb(0xFF, 0xEC, 0xEC, 0xE8),
+            link = argb(0xFF, 0x0A, 0x5B, 0xD7),
+            brandBlue = argb(0xFF, 0x0A, 0x63, 0xFF),
+            ring = argb(0xFF, 0x0A, 0x63, 0xFF),
+            tint = argb(0xFF, 0xEA, 0xF2, 0xFF),
+            tintStrong = argb(0xFF, 0xCF, 0xE0, 0xFF),
+            success = argb(0xFF, 0x1E, 0x7A, 0x3B),
+            warning = argb(0xFF, 0x9A, 0x5B, 0x00),
+            chipBackground = argb(0xFF, 0xFF, 0xFF, 0xFF),
+            segmentedTrack = argb(0xFF, 0xED, 0xED, 0xEA),
+            segmentedActive = argb(0xFF, 0xFF, 0xFF, 0xFF),
+            crimson = argb(0xFF, 0xDC, 0x14, 0x3C),
+            flagBlue = argb(0xFF, 0x00, 0x38, 0x93),
+            emblem = argb(0xFF, 0xFF, 0xFF, 0xFF),
+            hairline = argb(18, 0x18, 0x18, 0x16),
+            promptBackground = argb(0xFF, 0xF8, 0xF8, 0xF6),
+            promptBorder = argb(0xFF, 0xC6, 0xC6, 0xC0),
+            pressHighlight = argb(28, 0x1D, 0x1D, 0x1C),
+            textHighlight = argb(64, 0x0A, 0x63, 0xFF),
+        )
+
+        val Dark = AppTheme(
+            isDark = true,
+            background = argb(0xFF, 0x1E, 0x1E, 0x1E),
+            surface = argb(0xFF, 0x27, 0x27, 0x27),
+            surface2 = argb(0xFF, 0x2E, 0x2E, 0x2E),
+            surface3 = argb(0xFF, 0x38, 0x38, 0x38),
+            ink = argb(0xFF, 0xE8, 0xE8, 0xE8),
+            muted = argb(0xFF, 0xAA, 0xAA, 0xAA),
+            faint = argb(0xFF, 0x9A, 0x9A, 0x9A),
+            line = argb(0xFF, 0x3D, 0x3D, 0x3D),
+            lineStrong = argb(0xFF, 0x55, 0x55, 0x55),
+            accent = argb(0xFF, 0xD7, 0xD7, 0xD7),
+            onAccent = argb(0xFF, 0x22, 0x22, 0x22),
+            accentSoft = argb(0xFF, 0x35, 0x35, 0x35),
+            link = argb(0xFF, 0x8A, 0xB4, 0xFF),
+            brandBlue = argb(0xFF, 0x6B, 0xA3, 0xFF),
+            ring = argb(0xFF, 0x8A, 0xB4, 0xFF),
+            tint = argb(0xFF, 0x1D, 0x31, 0x57),
+            tintStrong = argb(0xFF, 0x29, 0x45, 0x79),
+            success = argb(0xFF, 0x7A, 0xD4, 0x8B),
+            warning = argb(0xFF, 0xF0, 0xB4, 0x5B),
+            chipBackground = argb(0xFF, 0x2B, 0x2B, 0x2B),
+            segmentedTrack = argb(0xFF, 0x2F, 0x2F, 0x2F),
+            segmentedActive = argb(0xFF, 0x3E, 0x3E, 0x3E),
+            crimson = argb(0xFF, 0x7A, 0x11, 0x29),
+            flagBlue = argb(0xFF, 0x00, 0x38, 0x93),
+            emblem = argb(0xFF, 0xF3, 0xE4, 0xE7),
+            hairline = argb(18, 0xFF, 0xFF, 0xFF),
+            promptBackground = argb(0xFF, 0x2E, 0x2E, 0x2E),
+            promptBorder = argb(0xFF, 0x55, 0x55, 0x55),
+            pressHighlight = argb(60, 0xFF, 0xFF, 0xFF),
+            textHighlight = argb(90, 0xD7, 0xD7, 0xD7),
+        )
+
+        fun of(dark: Boolean): AppTheme = if (dark) Dark else Light
+    }
+}
+
+fun argb(a: Int, r: Int, g: Int, b: Int): Int =
+    ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
+
+/** System, Light or Dark, as chosen on this device. */
+enum class AppearancePreference(val raw: String) {
+    SYSTEM("system"), LIGHT("light"), DARK("dark");
+
+    fun resolvedDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+
+    companion object {
+        fun parse(raw: String?): AppearancePreference? = entries.firstOrNull { it.raw == raw }
+    }
+}
+
+/**
+ * Stores the appearance choice in the existing "neptype" SharedPreferences. An existing install
+ * with no appearance key yet keeps Dark once; a fresh install defaults to System. Detection runs
+ * before the new key is written.
+ */
+class AppearanceStore(
+    private val prefs: SharedPreferences,
+    private val hasLegacyDraft: () -> Boolean = { false },
+) {
+    fun read(): AppearancePreference {
+        val stored = runCatching { prefs.getString(KEY, null) }.getOrNull()
+        AppearancePreference.parse(stored)?.let { return it }
+        val fallback = if (isExistingInstall()) AppearancePreference.DARK else AppearancePreference.SYSTEM
+        prefs.edit().putString(KEY, fallback.raw).apply()
+        return fallback
+    }
+
+    fun write(preference: AppearancePreference) {
+        prefs.edit().putString(KEY, preference.raw).apply()
+    }
+
+    fun isExistingInstall(): Boolean =
+        runCatching { prefs.all.keys.any { it != KEY } }.getOrDefault(false) || hasLegacyDraft()
+
+    companion object {
+        const val KEY = "appearance"
+        const val PREFS = "neptype"
+    }
+}
+
+fun Context.appearanceStore(): AppearanceStore {
+    val draft = File(noBackupFilesDir, "draft-v1.json")
+    return AppearanceStore(getSharedPreferences(AppearanceStore.PREFS, Context.MODE_PRIVATE)) { draft.exists() }
+}
+
+/** Beta tag colours: app screens use resolved tokens, the keyboard keeps its original colours. */
+fun betaTagColors(dark: Boolean, keyboard: Boolean): Pair<Int, Int> = if (keyboard) {
+    (if (dark) argb(0xFF, 165, 198, 255) else argb(0xFF, 8, 70, 180)) to
+        (if (dark) argb(0xFF, 29, 49, 87) else argb(0xFF, 217, 230, 255))
+} else {
+    val theme = AppTheme.of(dark)
+    theme.link to theme.tint
+}
+
+fun isSystemDark(configuration: Configuration): Boolean =
+    (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+fun Context.systemIsDark(): Boolean = isSystemDark(resources.configuration)
+
+/** The resolved palette for views built without an explicit Activity theme. */
+object AppThemeState {
+    @Volatile
+    var current: AppTheme = AppTheme.Dark
 }
 
 /**
