@@ -13,7 +13,7 @@ static bool bytes(JNIEnv* env, jbyteArray value, std::vector<char>& out, size_t 
 }
 extern "C" JNIEXPORT jlong JNICALL Java_app_neptype_keyboard_core_SharedEngine_create(JNIEnv* env, jclass, jbyteArray directory) {
     std::vector<char> path;
-    if (neptype_engine_abi_version() < 3 || !bytes(env, directory, path, 32768)) return 0;
+    if (neptype_engine_abi_version() < 6 || !bytes(env, directory, path, 32768)) return 0;
     return static_cast<jlong>(reinterpret_cast<intptr_t>(neptype_engine_create(path.data())));
 }
 extern "C" JNIEXPORT jobjectArray JNICALL Java_app_neptype_keyboard_core_SharedEngine_candidates(JNIEnv* env, jclass, jlong engine, jbyteArray roman, jint mode) {
@@ -46,6 +46,37 @@ extern "C" JNIEXPORT jboolean JNICALL Java_app_neptype_keyboard_core_SharedEngin
 extern "C" JNIEXPORT jstring JNICALL Java_app_neptype_keyboard_core_SharedEngine_dictionaryId(JNIEnv* env, jclass) {
     // The fingerprint is lowercase ASCII hex, safe for JNI modified UTF-8.
     return env->NewStringUTF(neptype_dictionary_id());
+}
+
+// Word updates. The folder is UTF-8; what was downloaded is passed on as it came.
+static bool downloaded(JNIEnv* env, jbyteArray value, std::vector<jbyte>& out) {
+    if (!value) return false;
+    out.resize(static_cast<size_t>(env->GetArrayLength(value)) + 1);
+    env->GetByteArrayRegion(value, 0, static_cast<jsize>(out.size() - 1), out.data());
+    return !env->ExceptionCheck();
+}
+extern "C" JNIEXPORT jint JNICALL Java_app_neptype_keyboard_core_SharedEngine_wordsCompatibility(JNIEnv*, jclass) {
+    return static_cast<jint>(neptype_words_compatibility());
+}
+extern "C" JNIEXPORT jlong JNICALL Java_app_neptype_keyboard_core_SharedEngine_wordsWanted(JNIEnv* env, jclass, jbyteArray folder, jbyteArray latest) {
+    std::vector<char> path;
+    std::vector<jbyte> data;
+    if (!bytes(env, folder, path, 32768) || !downloaded(env, latest, data)) return -1;
+    return neptype_words_wanted(path.data(), reinterpret_cast<const char*>(data.data()), data.size() - 1);
+}
+extern "C" JNIEXPORT jint JNICALL Java_app_neptype_keyboard_core_SharedEngine_wordsSave(JNIEnv* env, jclass, jbyteArray folder, jbyteArray file) {
+    std::vector<char> path;
+    std::vector<jbyte> data;
+    if (!bytes(env, folder, path, 32768)) return 3;
+    if (!downloaded(env, file, data)) return 1;
+    return neptype_words_save(path.data(), reinterpret_cast<const uint8_t*>(data.data()), data.size() - 1);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_app_neptype_keyboard_core_SharedEngine_wordsLoad(JNIEnv* env, jclass, jbyteArray folder) {
+    std::vector<char> path;
+    return neptype_words_load(bytes(env, folder, path, 32768) ? path.data() : nullptr);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_app_neptype_keyboard_core_SharedEngine_wordsRevision(JNIEnv*, jclass) {
+    return neptype_words_revision();
 }
 
 // JSON transport used by the Android adapters, the same requests the Swift

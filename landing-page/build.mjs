@@ -1,4 +1,5 @@
 import {readFile, writeFile, mkdir, copyFile, cp, rm} from 'node:fs/promises';
+import {copyWordUpdates} from './word-updates.mjs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import process from 'node:process';
@@ -249,6 +250,7 @@ else {
   await writeFile(path.join(output, assetPath, engineFiles.wasm.name), wasm);
   await writeFile(path.join(output, assetPath, engineFiles.compressed.name), compressed);
 }
+await copyWordUpdates(path.join(root, '../data/word-updates'), output);
 const dictionary = JSON.parse(await readFile(path.join(root, '../engine/data/manifest.json'), 'utf8'));
 await writeFile(path.join(output, 'engine-config.json'), JSON.stringify(engineConfig({assetPath, cdnBase:cdn?.base, wasmSha256, wasmBytes:wasm.length, compressedBytes:compressed.length, compressedSha256:createHash('sha256').update(compressed).digest('hex'), dictionaryId:dictionary.id})));
 await writeFile(path.join(output, 'assets/neptype-dictionaries.json'), JSON.stringify(dictionary));

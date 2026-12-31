@@ -28,6 +28,11 @@ test('a deleted issue is replaced, other failures are not hidden', async () => {
   const gone = github({commentStatus:410}); await gone.file(word); assert.equal(await gone.file(word), 2);
   const broken = github({commentStatus:500}); await broken.file(word); await assert.rejects(broken.file(word), /500/);
 });
+test('the issue says which word revision was in use', () => {
+  assert.match(issueFor({...word, version:'0.2.0', words:42}).body, /\n\nweb · 0\.2\.0 · word revision 42 · mixed · 2026/);
+  assert.match(issueFor({...word, words:0}).body, /word revision 0/);
+  assert.doesNotMatch(issueFor(word).body, /revision/);
+});
 test('nothing is filed in a public repository', async () => {
   const {calls, file} = github({isPrivate:false});
   await assert.rejects(file(word), /not private/); assert.equal(calls.length, 0);

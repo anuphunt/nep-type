@@ -74,6 +74,28 @@ class BarStateTest {
     }
 
     @Test
+    fun undoAndRedoComeAfterEverythingAboutAWordAndBeforePaste() {
+        val both = BarContent.UndoRedo(canUndo = true, canRedo = true)
+        val waiting = base().copy(undoRedo = both, pastePreview = "x")
+        assertEquals(both, BarStateComposer.compose(waiting).content)
+        assertTrue(BarStateComposer.compose(waiting).settingsEnabled)
+        val word = suggestion("राम", selected = true)
+        for (busy in listOf(
+            waiting.copy(composing = word), waiting.copy(swipe = word), waiting.copy(fullStop = word), waiting.copy(caretWord = word),
+            waiting.copy(english = word), waiting.copy(manualRestore = word), waiting.copy(autoCorrectRestore = "teh"),
+            waiting.copy(voiceRestore = true), waiting.copy(emojiOnly = "🐶"), waiting.copy(literal = true), waiting.copy(barCovered = true),
+        )) assertFalse("$busy", BarStateComposer.compose(busy).content is BarContent.UndoRedo)
+
+        // After a tap on them they stay in place of what the word at the cursor offers, not of a word being typed.
+        val tapped = waiting.copy(undoRedoStays = true)
+        for (offer in listOf(tapped.copy(caretWord = word), tapped.copy(english = word), tapped.copy(fullStop = word), tapped.copy(emojiOnly = "🐶")))
+            assertEquals(both, BarStateComposer.compose(offer).content)
+        assertTrue(BarStateComposer.compose(tapped.copy(composing = word)).content is BarContent.Suggestions)
+        // Nothing to undo or redo reserves nothing.
+        assertEquals(BarContent.Empty, BarStateComposer.compose(base().copy(undoRedoStays = true)).content)
+    }
+
+    @Test
     fun swipeOwnsTheBarWhileActive() {
         val swipe = SuggestionInput(
             listOf(BarSuggestion("world", true, false), BarSuggestion("works", false, false)),

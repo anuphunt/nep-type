@@ -164,6 +164,148 @@ int main() {
     assert(link.find(pani)!=std::string::npos && link.find("&sentence=")!=std::string::npos);
     assert(IsWindowVisible(wrongWordButton) && editorText(source)==L"ma pani");
 
+    // Appearance: stored preference, menu radio checks, header control keyboard and caret/draft preservation.
+    {
+        using neptype::appearance::Preference;
+        const auto read_appearance = [&] {
+            std::ifstream in(stateRoot / L"NepType" / L"appearance");
+            std::string value; in >> value; return value;
+        };
+        assert(appearanceState.preference == Preference::dark && appearanceState.dark);
+        assert(read_appearance() == "dark");
+        HMENU menu = CreatePopupMenu();
+        appendAppearanceMenu(menu);
+        assert(GetMenuItemCount(menu) == 1);
+        wchar_t menuName[64]{};
+        GetMenuStringW(menu, 0, menuName, 64, MF_BYPOSITION);
+        assert(std::wstring(menuName) == L"Appearance");
+        const HMENU sub = GetSubMenu(menu, 0);
+        assert(sub && GetMenuItemCount(sub) == 3);
+        wchar_t systemLabel[64]{};
+        GetMenuStringW(sub, appearanceSystemID, systemLabel, 64, MF_BYCOMMAND);
+        assert(std::wstring(systemLabel) == (appearanceState.system_dark ? L"System (dark now)" : L"System (light now)"));
+        assert((GetMenuState(sub, appearanceDarkID, MF_BYCOMMAND) & MF_CHECKED) != 0);
+        assert((GetMenuState(sub, appearanceLightID, MF_BYCOMMAND) & MF_CHECKED) == 0);
+        DestroyMenu(menu);
+
+        // Tab types a tab in the Roman input and leaves the read-only output; F6 is the keyboard way to the appearance control and back.
+        prepare(L"ma");
+        key(source, VK_TAB);
+        assert(editorText(source) == L"ma\t" && GetFocus() == source);
+        waitFor([] { return candidateView.ready && candidateView.generation == generation; });
+        key(source, 'Z', true); // one undo takes the tab out again
+        assert(editorText(source) == L"ma");
+        key(source, 'Y', true);
+        assert(editorText(source) == L"ma\t");
+        waitFor([] { return candidateView.ready && candidateView.generation == generation; });
+        SetFocus(result);
+        const auto outputBefore = editorText(result);
+        key(result, VK_TAB);
+        assert(editorText(result) == outputBefore && GetFocus() && GetFocus() != result);
+        for (const HWND editor : {source, result}) { // Shift+Tab goes back without typing
+            const auto before = editorText(editor);
+            SetFocus(editor);
+            key(editor, VK_TAB, false, true);
+            assert(editorText(editor) == before && GetFocus() && GetFocus() != editor);
+        }
+        for (const HWND editor : {source, result}) {
+            const auto textBefore = editorText(editor);
+            SetFocus(editor);
+            key(editor, VK_F6, true); // only plain F6 is the shortcut
+            assert(GetFocus() == editor);
+            key(editor, VK_F6);
+            assert(GetFocus() == appearanceControl->hwnd() && editorText(editor) == textBefore);
+            key(appearanceControl->hwnd(), VK_F6, false, false, false, true); // a held key does not bounce back
+            assert(GetFocus() == appearanceControl->hwnd());
+            key(appearanceControl->hwnd(), VK_F6);
+            assert(GetFocus() == source);
+        }
+
+        // UI Automation reads the control as a group; asking for its provider also
+        // exercises the disconnect when the window is destroyed at the end.
+        {
+            auto* root = new neptype::appearance::ui::SegmentedAccessibleRoot(appearanceControl.get());
+            VARIANT type{};
+            assert(root->GetPropertyValue(UIA_LocalizedControlTypePropertyId, &type) == S_OK);
+            assert(type.vt == VT_BSTR && std::wstring(type.bstrVal) == L"group");
+            VariantClear(&type); root->detach(); root->Release();
+            SendMessageW(appearanceControl->hwnd(), WM_GETOBJECT, 0, static_cast<LPARAM>(UiaRootObjectId));
+        }
+
+        // Typed text has an undo buffer we can check after switching appearance.
+        prepare(L"");
+        key(source, 'A'); key(source, 'B');
+        waitFor([] { return editorText(source) == L"ab"; });
+        SendMessageW(source, EM_SETSEL, 1, 1);
+        key(source, 'X');
+        waitFor([] { return editorText(source) == L"axb"; });
+        SendMessageW(source, EM_SETSEL, 1, 1);
+        const auto sourceBefore = editorText(source);
+        key(source, '2', true);
+        waitFor([] { return candidateView.ready; });
+        const auto resultBefore = editorText(result);
+        DWORD selectStart = 0, selectEnd = 0;
+        SendMessageW(source, EM_GETSEL, reinterpret_cast<WPARAM>(&selectStart), reinterpret_cast<LPARAM>(&selectEnd));
+        const auto generationBefore = generation;
+        const bool readyBefore = candidateView.ready;
+        const auto candidatesBefore = shownCandidates;
+        const bool suggestionEnabledBefore = IsWindowEnabled(suggestions[0]) != FALSE;
+        assert(appearanceControl && appearanceControl->hwnd() && IsWindow(appearanceControl->hwnd()));
+        RECT appearanceRect{};
+        GetWindowRect(appearanceControl->hwnd(), &appearanceRect);
+        assert(appearanceRect.right - appearanceRect.left >= MulDiv(96, dpi, 96));
+        assert(appearanceRect.bottom - appearanceRect.top >= MulDiv(32, dpi, 96));
+
+        // Home moves the selected option and applies Light immediately.
+        SendMessageW(appearanceControl->hwnd(), WM_KEYDOWN, VK_HOME, 0);
+        pump();
+        appearanceControl->snap_animation();
+        assert(appearanceState.preference == Preference::light && !appearanceState.dark);
+        assert(background == RGB(0xF4, 0xF4, 0xF2) && surface == RGB(0xFF, 0xFF, 0xFF) && ink == RGB(0x1D, 0x1D, 0x1C));
+        assert(appearanceControl->preference() == Preference::light && !appearanceControl->dark());
+        assert(read_appearance() == "light");
+        assert(editorText(source) == sourceBefore && editorText(result) == resultBefore);
+        assert(generation == generationBefore && candidateView.ready == readyBefore && shownCandidates == candidatesBefore);
+        assert((IsWindowEnabled(suggestions[0]) != FALSE) == suggestionEnabledBefore);
+        DWORD afterStart = 0, afterEnd = 0;
+        SendMessageW(source, EM_GETSEL, reinterpret_cast<WPARAM>(&afterStart), reinterpret_cast<LPARAM>(&afterEnd));
+        assert(afterStart == selectStart && afterEnd == selectEnd);
+        // Undo/redo still walk the typing history after the theme changed.
+        key(source, 'Z', true);
+        waitFor([&] { return editorText(source) == L"ab"; });
+        key(source, 'Y', true);
+        waitFor([&] { return editorText(source) == sourceBefore; });
+        SendMessageW(source, EM_SETSEL, 1, 1);
+
+        // End selects Dark, and the menu command changes it back through the same path.
+        SendMessageW(appearanceControl->hwnd(), WM_KEYDOWN, VK_END, 0);
+        pump();
+        appearanceControl->snap_animation();
+        assert(appearanceState.preference == Preference::dark && appearanceState.dark && read_appearance() == "dark");
+        assert(background == RGB(30, 30, 30) && surface == RGB(39, 39, 39) && ink == RGB(232, 232, 232));
+        SendMessageW(testWindow, WM_COMMAND, appearanceLightID, 0);
+        pump();
+        appearanceControl->snap_animation();
+        assert(appearanceState.preference == Preference::light && appearanceControl->preference() == Preference::light);
+        SendMessageW(testWindow, WM_COMMAND, appearanceLightID, 0); // choosing the same option writes nothing new
+        assert(editorText(source) == sourceBefore && editorText(result) == resultBefore);
+
+        // Space and Enter activate through the real message loop; Escape leaves the control.
+        chooseAppearance(Preference::dark, testWindow, false);
+        SetFocus(appearanceControl->hwnd());
+        const auto activations = appearanceControl->activation_count();
+        for (const auto key : {VK_RETURN, VK_SPACE}) {
+            MSG event{}; event.hwnd = appearanceControl->hwnd(); event.message = WM_KEYDOWN; event.wParam = key; event.lParam = 1;
+            dispatchPadMessage(testWindow, event); pump();
+            assert(appearanceControl->activation_count() == activations + (key == VK_RETURN ? 1u : 2u));
+            assert(GetFocus() == appearanceControl->hwnd());
+        }
+        SendMessageW(appearanceControl->hwnd(), WM_KEYDOWN, VK_ESCAPE, 0);
+        pump();
+        assert(GetFocus() == source);
+        assert(appearanceState.preference == Preference::dark && editorText(source) == sourceBefore);
+    }
+
     DestroyWindow(testWindow); pump();
     DeleteObject(backgroundBrush); DeleteObject(surfaceBrush); FreeLibrary(richEdit);
     std::cout << "Native Rich Edit shortcut, staleness, composition and editing checks passed\n";

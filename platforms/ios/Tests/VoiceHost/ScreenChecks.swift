@@ -13,11 +13,21 @@ private final class ShortBox: UITextField {
     override var inputViewController: UIInputViewController? { keyboard }
 }
 
+private final class HeldTouch: UITouch {
+    var point: CGPoint
+    private let root: UIView
+    init(_ point: CGPoint, in root: UIView) { self.point = point; self.root = root; super.init() }
+    override func location(in view: UIView?) -> CGPoint { root.convert(point, to: view) }
+    override var timestamp: TimeInterval { ProcessInfo.processInfo.systemUptime }
+}
+
 /// The keyboard's row, panel and settings, and the app's screens, drawn for real.
 @MainActor final class ScreenChecks {
     let window: UIWindow, check: (String, Bool) -> Void
     private var globe = false, globeTaps = 0
     private let hello = "नमस्ते", isPad = UIDevice.current.userInterfaceIdiom == .pad
+    /// The bar ends 6.5 points from the edge, which a 3x screen draws half a pixel further right.
+    private let halfPixel = 0.5 / UIScreen.main.scale + 0.01
     private var isSmall: Bool { window.bounds.width == 375 && window.bounds.height == 667 }
     init(_ window: UIWindow, _ check: @escaping (String, Bool) -> Void) { self.window = window; self.check = check }
 
@@ -47,7 +57,7 @@ private final class ShortBox: UITextField {
         let list = class_getInstanceMethod(UIInputViewController.self, #selector(UIInputViewController.handleInputModeList(from:with:)))!
         let tapped: @convention(block) (AnyObject, AnyObject?, AnyObject?) -> Void = { [unowned self] _, _, _ in MainActor.assumeIsolated { self.globeTaps += 1 } }
         method_setImplementation(list, imp_implementationWithBlock(tapped))
-        rows(); keyboard(); fields(); realProxy()
+        rows(); emojiBesideTheWords(); besideTheMicrophone(); undoBesideTheMicrophone(); heldKeys(); keyboard(); fields(); realProxy()
         practice(); guide(); overTheGuide(); afterARestart(); voiceScreen(); card(); large()
     }
 
@@ -77,33 +87,178 @@ private final class ShortBox: UITextField {
         return keys.map { ($0.accessibilityLabel ?? "", $0.convert($0.bounds, to: view)) }.filter { abs($0.1.midY - y) < 1 }.sorted { $0.1.minX < $1.1.minX }
     }
 
+    private func buttons(_ view: UIView) -> [(String, CGRect)] {
+        shown(view).compactMap { $0 as? UIButton }.map { ($0.accessibilityLabel ?? "", $0.convert($0.bounds, to: view)) }
+    }
+    private func buttons(_ view: UIView, letter: String) -> UIButton? { shown(view).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == letter } }
+
+    /// The buttons that can be seen in the bar do not touch each other.
+    private func barIsClear(_ view: UIView) -> Bool {
+        let bar = buttons(view).filter { $0.1.midY < 38 && $0.1.width > 0 }.map { $0.1.insetBy(dx: 0.1, dy: 0.1) }
+        return bar.count > 1 && bar.indices.allSatisfy { one in bar.indices.allSatisfy { one == $0 || !bar[one].intersects(bar[$0]) } }
+    }
+
     private func rows() {
-        for mode in [TypingMode.nepali, .traditional] {
-            UserDefaults.standard.set(mode.rawValue, forKey: KeyboardViewController.nepaliModeKey)
+        for typing in [TypingMode.nepali, .traditional] {
+            UserDefaults.standard.set(typing.rawValue, forKey: KeyboardViewController.nepaliModeKey)
             for (width, home) in [(320, true), (375, true), (320, false), (393, false), (430, false), (820, false), (667, true), (956, false)] as [(CGFloat, Bool)] {
                 for globe in [false, true] {
                     self.globe = globe
-                    let r = Rig(), (keyboard, view) = make(r, home: home, width: width), name = "row_\(mode.rawValue)_\(Int(width))_\(home ? "home" : "tall")_\(globe ? "globe" : "none")"
+                    let r = Rig(), (keyboard, view) = make(r, home: home, width: width), name = "row_\(typing.rawValue)_\(Int(width))_\(home ? "home" : "tall")_\(globe ? "globe" : "none")"
                     let row = bottom(view), letter = (width - 13 - 54) / 10
                     let labels = row.map(\.0)
-                    check(name + "_key", labels.contains("Voice typing, Beta") && keyboard.hasDictationKey)
+                    let voice = find("voice-key", in: view).map { $0.convert($0.bounds, to: view) } ?? .zero
+                    let gear = buttons(view).first { $0.0.hasPrefix("Keyboard settings") }?.1 ?? .zero, mode = buttons(view).first { $0.0 == "Typing mode" }?.1 ?? .zero
+                    check(name + "_key", voice != .zero && !labels.contains("Voice typing, Beta") && keyboard.hasDictationKey)
+                    check(name + "_top_right", voice.width >= 44 && abs(voice.maxX - (width - 6.5)) < halfPixel && voice.maxY < row.first!.1.minY - 100)
+                    check(name + "_beside_the_gear", abs(gear.maxX - voice.minX) < 0.1 && mode.maxX <= gear.minX + 0.1 && mode.minX >= 0)
+                    if let button = shown(view).compactMap({ $0 as? UIButton }).first(where: { $0.accessibilityLabel == "Typing mode" }) {
+                        check(name + "_mode_whole", button.bounds.width >= button.intrinsicContentSize.width - halfPixel)
+                        if width >= 430 { check(name + "_mode_centered", abs(mode.midX - width / 2) < 2 * halfPixel) }
+                    }
                     check(name + "_space", row.first { $0.0 == "Space" }!.1.width >= 63.9)
                     check(name + "_widths", row.allSatisfy { $0.1.width >= letter - 0.1 } && row.first!.1.minX >= 0 && row.last!.1.maxX <= width)
                     check(name + "_no_overlap", zip(row, row.dropFirst()).allSatisfy { $0.1.maxX <= $1.1.minX + 0.1 })
-                    let voice = labels.firstIndex(of: "Voice typing, Beta") ?? 0, emoji = labels.firstIndex(of: "Emoji") ?? 0
-                    if home {
-                        check(name + "_place", voice == 2 && emoji == (globe ? 3 : 1))
-                        if width == 375, globe { let frame = row[voice].1; check(name + "_like_apple", abs(frame.minX - 98.5) <= 1 && abs(frame.maxX - 129.5) <= 1) }
-                    } else { check(name + "_place", emoji == voice - 1 && labels[voice + 1] == "Space") }
-                    let end = row.last!.1
                     keyboard.testVoiceAllowed = false; keyboard.testReset(); view.layoutIfNeeded()
-                    let without = bottom(view)
-                    check(name + "_without", !without.contains { $0.0 == "Voice typing, Beta" } && !keyboard.hasDictationKey && abs(without.last!.1.minX - end.minX) < 0.1 && abs(without.last!.1.width - end.width) < 0.1)
+                    let without = bottom(view), end = buttons(view).first { $0.0.hasPrefix("Keyboard settings") }?.1.maxX ?? 0
+                    check(name + "_without", find("voice-key", in: view) == nil && abs(end - (width - 6.5)) < halfPixel && !keyboard.hasDictationKey && without.map(\.0) == labels && zip(without, row).allSatisfy { $0.1 == $1.1 })
+                    guard typing == .nepali else { continue }
+                    keyboard.testVoiceAllowed = true; keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testReset()
+                    for letter in "mero" { buttons(view, letter: String(letter))?.sendActions(for: .touchUpInside) }
+                    keyboard.testFinishConversion(); view.layoutIfNeeded()
+                    let typed = find("voice-key", in: view).map { $0.convert($0.bounds, to: view) }
+                    check(name + "_stays_while_typing", typed == voice && !buttons(view).contains { $0.0.hasPrefix("Keyboard settings") } && find("all-suggestions-button", in: view) != nil && barIsClear(view))
+                    if width == 320, !globe { shot("keyboard-typing-320-\(home ? "home" : "tall")", view) }
                 }
             }
         }
         settings.forEach(UserDefaults.standard.removeObject)
         globe = false
+    }
+
+    /// Beside the microphone the emoji gives way to three words, but only where they would be too narrow.
+    private func emojiBesideTheWords() {
+        UserDefaults.standard.set(TypingMode.nepali.rawValue, forKey: KeyboardViewController.nepaliModeKey)
+        globe = false
+        var choices: [[String]] = []
+        for (word, count, width, voice, wanted) in [("kukur", 3, 320, true, false), ("kukur", 3, 375, true, false), ("kukur", 3, 430, true, true),
+                                                    ("kukur", 3, 320, false, true), ("namaste", 2, 320, true, true)] as [(String, Int, CGFloat, Bool, Bool)] {
+            let (keyboard, view) = make(Rig(), home: false, width: width)
+            keyboard.testVoiceAllowed = voice; keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testReset()
+            for letter in word { buttons(view, letter: String(letter))?.sendActions(for: .touchUpInside) }
+            keyboard.testFinishConversion(); view.layoutIfNeeded()
+            let words = buttons(view).filter { $0.0.hasPrefix("Choose ") }.sorted { $0.1.minX < $1.1.minX }.map(\.0)
+            if word == "kukur" { choices.append(words) }
+            check("emoji_\(word)_\(Int(width))_\(voice ? "voice" : "none")", words.count == count && (find("emoji-suggestion", in: view) != nil) == wanted && (find("voice-key", in: view) != nil) == voice && (count < 3 || find("all-suggestions-button", in: view) != nil) && barIsClear(view))
+        }
+        check("same_words_beside_the_microphone", choices.allSatisfy { $0 == choices[0] })
+        // The keyboard turns while a word is typed.
+        let (keyboard, view) = make(Rig(), home: false, width: 430)
+        keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testReset()
+        for letter in "kukur" { buttons(view, letter: String(letter))?.sendActions(for: .touchUpInside) }
+        keyboard.testFinishConversion(); view.layoutIfNeeded()
+        for (width, wanted) in [(430, true), (320, false), (430, true)] as [(CGFloat, Bool)] {
+            view.frame.size.width = width; view.setNeedsLayout(); view.layoutIfNeeded()
+            check("emoji_after_turning_\(Int(width))", (find("emoji-suggestion", in: view) != nil) == wanted && barIsClear(view))
+        }
+    }
+
+    /// Close is beside the microphone and not in its place, and what voice typing offers fits before the gear.
+    private func besideTheMicrophone() {
+        func frame(_ found: UIView?, _ view: UIView) -> CGRect { found.map { $0.convert($0.bounds, to: view) } ?? .zero }
+        for width in [320, 430] as [CGFloat] {
+            for page in ["settings", "report", "add"] {
+                let (keyboard, view) = make(Rig(), home: false, width: width), name = "close_\(page)_\(Int(width))"
+                keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testReset()
+                let microphone = frame(find("voice-key", in: view), view)
+                if page == "settings" {
+                    shown(view).compactMap { $0 as? UIButton }.first { $0.accessibilityLabel?.hasPrefix("Keyboard settings") == true }?.sendActions(for: .touchUpInside)
+                } else {
+                    for letter in "jharna" { buttons(view, letter: String(letter))?.sendActions(for: .touchUpInside) }
+                    keyboard.testFinishConversion(); tap("all-suggestions-button", in: view); tap(page == "report" ? "report-word" : "my-word", in: view)
+                }
+                view.layoutIfNeeded()
+                let panel: UIView? = page == "settings" ? keyboard.settingsPanel : page == "report" ? keyboard.reportPanel : keyboard.addWordPanel
+                func close() -> CGRect { frame(panel.flatMap { shown($0).first { $0.accessibilityLabel?.hasPrefix("Close") == true } }, view) }
+                let title = panel.flatMap { shown($0).compactMap { $0 as? UILabel }.first { $0.accessibilityTraits.contains(.header) } }
+                check(name, close().width > 43.9 && abs(close().maxX - microphone.minX) < 0.1)
+                check(name + "_title", title.map { $0.bounds.width >= $0.intrinsicContentSize.width - halfPixel && $0.bounds.height < 60 && $0.convert($0.bounds, to: view).maxX <= close().minX + 0.1 } == true)
+                shot("page-\(page)-\(Int(width))", view)
+                keyboard.testVoiceAllowed = false; keyboard.testReset(); view.layoutIfNeeded()
+                check(name + "_without", abs(close().maxX - (width - 6.5)) < halfPixel)
+            }
+            var r = Rig(), (_, view) = make(r, home: false, width: width)
+            r.listen(); r.library.script(text: hello); r.capture.hear(1); r.keyboard.disappeared(); r.wait(1); r.keyboard.appeared(); r.wait(0.5); view.layoutIfNeeded()
+            func whole(_ id: String) -> Bool { find(id, in: view).map { $0.bounds.width >= $0.intrinsicContentSize.width - halfPixel } == true }
+            func gear() -> CGFloat { buttons(view).first { $0.0.hasPrefix("Keyboard settings") }?.1.minX ?? 0 }
+            let insert = frame(find("voice-insert", in: view), view)
+            check("held_fits_\(Int(width))", whole("voice-insert") && insert.minX >= 6 && whole("voice-bar-close") && frame(find("voice-bar-close", in: view), view).maxX <= gear() + 0.1 && barIsClear(view))
+            shot("bar-held-\(Int(width))", view)
+            r = Rig(); (_, view) = make(r, home: false, width: width)
+            r.listen(); r.say(hello); r.keyboard.done(); r.wait(1); view.layoutIfNeeded()
+            check("undo_in_the_middle_\(Int(width))", whole("voice-undo") && abs(frame(find("voice-undo", in: view), view).midX - width / 2) < 2 * halfPixel && barIsClear(view))
+            shot("bar-undo-\(Int(width))", view)
+            r = Rig(); (_, view) = make(r, home: false, width: width)
+            r.listen(); r.say("म अफिस जान्छु"); r.keyboard.done(); r.wait(1); view.layoutIfNeeded()
+            check("as_heard_fits_\(Int(width))", whole("voice-undo") && (whole("voice-as-heard") || width == 320) && frame(find("voice-as-heard", in: view), view).maxX <= gear() + 0.1 && barIsClear(view))
+            shot("bar-as-heard-\(Int(width))", view)
+        }
+    }
+
+    /// Undo and Redo, the mode's name, the gear and the microphone fit in the bar together.
+    private func undoBesideTheMicrophone() {
+        for typing in TypingMode.allCases where typing != .english {
+            UserDefaults.standard.set(typing.rawValue, forKey: KeyboardViewController.nepaliModeKey)
+            for width in [320, 375, 430] as [CGFloat] {
+                let (keyboard, view) = make(Rig(), home: false, width: width), name = "undo_bar_\(typing.shortName)_\(Int(width))"
+                keyboard.testUndoRedo = true; keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testReset()
+                // A space on its own: the stand-in field shows no word that is still being typed.
+                buttons(view, letter: "Space")?.sendActions(for: .touchUpInside)
+                pass(0.5); view.setNeedsLayout(); view.layoutIfNeeded()
+                let bar = shown(view).compactMap { $0 as? UIButton }.filter { $0.convert($0.bounds, to: view).midY < 38 }
+                let ends = bar.map { ($0.accessibilityLabel ?? "", $0.convert($0.bounds, to: view)) }.sorted { $0.1.minX < $1.1.minX }
+                let mode = bar.first { $0.accessibilityLabel == "Typing mode" }
+                check(name, ends.map(\.0) == ["Undo", "Redo", "Typing mode", "Keyboard settings", "Voice typing, Beta"] && barIsClear(view)
+                    && ends.allSatisfy { $0.1.width >= 43.9 } && abs(ends.last!.1.maxX - (width - 6.5)) < halfPixel)
+                check(name + "_name", mode.map { $0.bounds.width >= $0.intrinsicContentSize.width - halfPixel && $0.accessibilityValue == typing.name } == true)
+                if typing == .nepali { shot("bar-history-\(Int(width))", view) }
+            }
+        }
+        settings.forEach(UserDefaults.standard.removeObject)
+    }
+
+    /// The microphone is outside the grid but keeps its rules for a finger that is still down.
+    private func heldKeys() {
+        func start() -> (Rig, KeyboardViewController, UIView, UIView, UIControl) {
+            let r = Rig(), (keyboard, view) = make(r, home: false, width: 393)
+            keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testReset(); r.startSession()
+            return (r, keyboard, view, views(view).first { String(describing: type(of: $0)).contains("KeyGridView") }!, find("voice-key", in: view) as! UIControl)
+        }
+        func down(_ letter: String, _ view: UIView, _ grid: UIView) -> HeldTouch {
+            let frame = buttons(view).first { $0.0 == letter }!.1, touch = HeldTouch(CGPoint(x: frame.midX, y: frame.midY), in: view)
+            grid.touchesBegan([touch], with: nil); return touch
+        }
+        // Traditional writes each letter at once, so the text shows whether it was lost.
+        UserDefaults.standard.set(TypingMode.traditional.rawValue, forKey: KeyboardViewController.nepaliModeKey)
+        for order in ["before", "after"] {
+            let (r, keyboard, view, grid, key) = start()
+            var finger: HeldTouch?
+            if order == "before" { finger = down("म", view, grid) }
+            key.sendActions(for: .touchDown)
+            if order == "after" { finger = down("म", view, grid) }
+            key.sendActions(for: .touchUpInside); r.wait(0.5)
+            check("letter_held_\(order)_the_microphone", finger != nil && r.isListening && r.editor.text == "म")
+            keyboard.voice.cancel(); r.wait(1)
+        }
+        settings.forEach(UserDefaults.standard.removeObject)
+        let (r, keyboard, view, grid, key) = start(), finger = down("Space", view, grid)
+        // Held, Space moves the cursor. A swipe has no microphone beside it: it is for English only.
+        pass(0.6); key.sendActions(for: .touchDown); grid.touchesEnded([finger], with: nil)
+        key.sendActions(for: .touchUpInside); r.wait(0.5)
+        check("microphone_during_a_cursor_move", r.editor.text.isEmpty && !r.isListening && keyboard.voicePanel == nil)
+        key.sendActions(for: .touchUpInside); r.wait(0.5)
+        check("microphone_after_a_cursor_move", r.isListening)
+        keyboard.voice.cancel(); r.wait(1)
     }
 
     private func keyboard() {
@@ -122,7 +277,8 @@ private final class ShortBox: UITextField {
         check("panel_listening", words(view).contains("आज बिहान म बजार") && find("voice-level", in: view) != nil); shot("panel-listening", view)
         window.overrideUserInterfaceStyle = .light; pass(0.1); shot("panel-listening-light", view); window.overrideUserInterfaceStyle = .dark; pass(0.1)
         let done = find("voice-done", in: view)!, cancel = find("voice-cancel", in: view)!, microphone = find("voice-microphone", in: view)!
-        check("panel_buttons_in_the_row", [done, cancel, microphone].allSatisfy { $0.bounds.width >= 28 && $0.bounds.height >= 34 } && cancel.frame.maxX < microphone.frame.minX && microphone.frame.maxX < done.frame.minX)
+        check("panel_buttons_in_the_row", [done, cancel, microphone].allSatisfy { $0.bounds.width >= 28 && $0.bounds.height >= 34 } && cancel.frame.maxX < done.frame.minX && microphone.frame.maxY < done.frame.minY)
+        check("panel_microphone_place", abs(microphone.frame.maxX - (width - 6.5)) < halfPixel && find("voice-level", in: view).map { !$0.convert($0.bounds, to: view).intersects(microphone.frame) } == true && find("voice-text", in: view).map { !$0.convert($0.bounds, to: view).intersects(microphone.frame) } == true)
         check("panel_globe", shown(keyboard.voicePanel!).contains { $0.accessibilityLabel == "Next keyboard" || ($0 as? UIButton)?.accessibilityLabel?.lowercased().contains("keyboard") == true } == globe)
         check("panel_labels", said("voice-cancel") == "Cancel" && said("voice-done") == "Done" && said("voice-microphone") == "Voice typing, Beta")
         check("panel_covers_the_keys", view.hitTest(CGPoint(x: width / 2, y: 90), with: nil).map { $0.isDescendant(of: keyboard.voicePanel!) } == true)
@@ -333,7 +489,7 @@ private final class ShortBox: UITextField {
         if let halo = find("voice-practice-halo") { check("practice_page_halo", (halo.layer.animationKeys() ?? []).isEmpty == UIAccessibility.isReduceMotionEnabled) } else { check("practice_page_halo", false) }
         page.rig.schedule.runsBackground = false; page.rig.library.script(text: "म आज अफिस जान्छु"); page.rig.capture.hear(2); page.rig.settle(); state("writing", page, ["title", "writing"])
         page.rig.schedule.runsBackground = true; page.rig.settle(); state("success", page, ["success_title", "success_text", "use_title", "try_again", "done", "open_settings"], beta: false)
-        check("practice_page_result", (find("voice-practice-text").map { words($0) } ?? "").contains("office")); check("practice_page_row", find("voice-bottom-row")?.accessibilityLabel?.contains("microphone") == true)
+        check("practice_page_result", (find("voice-practice-text").map { words($0) } ?? "").contains("office")); check("practice_page_row", find("voice-keyboard-top")?.accessibilityLabel?.contains("microphone") == true)
         trips = []; tap("voice-practice-settings"); check("practice_page_trip", trips == [.access])
         page.taps.noteFullAccess(); NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil); pass(); state("success-access-on", page, ["success_title", "use_title", "try_again", "done"], beta: false)
         check("practice_page_no_settings", find("voice-practice-settings") == nil)

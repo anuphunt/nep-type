@@ -13,6 +13,7 @@ final class SettingsPanel: UIView {
     var onPurnabiramSpace: (Bool) -> Void = { _ in }
     var onAutoCorrectEnglish: (Bool) -> Void = { _ in }
     var onSwipeTyping: (Bool) -> Void = { _ in }
+    var onShowLowercaseKeys: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
     /// "Open Settings" on the Full Access page. The keyboard answers with `settingsDidNotOpen`
     /// when iOS refuses, and the written steps are then the way.
@@ -20,6 +21,9 @@ final class SettingsPanel: UIView {
 
     private var mode: TypingMode
     private var modes: [(mode: TypingMode, button: UIButton)] = []
+    /// Set to the microphone key's width while that key is in the bar: the gear is then this far from the end.
+    var closeInset: CGFloat = 0 { didSet { closeTrailing?.constant = -6.5 - closeInset } }
+    private var closeTrailing: NSLayoutConstraint?
     private let barHeight: CGFloat
     private let scroll = UIScrollView()
     private var fullAccess: UIView?
@@ -28,7 +32,7 @@ final class SettingsPanel: UIView {
     static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
 
     /// `update` is the newer version the app found, if any.
-    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true) {
+    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, showLowercaseKeys: Bool = true) {
         self.mode = mode
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -62,6 +66,8 @@ final class SettingsPanel: UIView {
             content.addArrangedSubview(previewRow(keyPreview))
         }
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        content.addArrangedSubview(showLowercaseKeysRow(showLowercaseKeys))
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(purnabiramRow(purnabiramSpace))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(digitsRow(nepaliDigits))
@@ -71,11 +77,15 @@ final class SettingsPanel: UIView {
             content.setCustomSpacing(12, after: row)
         }
         for view in [title, close] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
+        let middle = title.centerXAnchor.constraint(equalTo: centerXAnchor), closeTrailing = close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6.5)
+        middle.priority = .defaultHigh
+        self.closeTrailing = closeTrailing
         NSLayoutConstraint.activate([
-            title.centerXAnchor.constraint(equalTo: centerXAnchor),
+            middle,
+            title.trailingAnchor.constraint(lessThanOrEqualTo: close.leadingAnchor),
             title.topAnchor.constraint(equalTo: topAnchor),
             title.heightAnchor.constraint(equalToConstant: barHeight),
-            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6.5),
+            closeTrailing,
             close.topAnchor.constraint(equalTo: topAnchor),
             close.widthAnchor.constraint(equalToConstant: 44),
             close.heightAnchor.constraint(equalToConstant: barHeight)
@@ -279,6 +289,13 @@ final class SettingsPanel: UIView {
     private func previewRow(_ preview: Bool) -> UIView {
         toggleRow("Key preview", isOn: preview, identifier: "keyboard-key-preview") { [weak self] on, _ in
             self?.onKeyPreview(on)
+        }
+    }
+
+    /// Named as in iOS, where the same choice is under Accessibility.
+    private func showLowercaseKeysRow(_ on: Bool) -> UIView {
+        toggleRow("Show Lowercase Keys", isOn: on, identifier: "keyboard-show-lowercase-keys") { [weak self] on, _ in
+            self?.onShowLowercaseKeys(on)
         }
     }
 

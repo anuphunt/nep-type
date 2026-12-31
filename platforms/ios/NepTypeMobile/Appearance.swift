@@ -448,7 +448,7 @@ final class FlagSwitchControl: UIControl {
         isOpaque = false
         clipsToBounds = false
         isAccessibilityElement = true
-        accessibilityTraits = .button
+        accessibilityTraits = [.button, .toggleButton]
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
         updateAccessibility()
         NotificationCenter.default.addObserver(self, selector: #selector(managerChanged), name: AppearanceManager.changed, object: nil)
@@ -634,6 +634,8 @@ final class AppearanceSegmentedControl: UIView {
             options.append(option)
         }
         isAccessibilityElement = false
+        accessibilityLabel = "Appearance"
+        accessibilityContainerType = interactive ? .semanticGroup : .none
         accessibilityElements = interactive ? options : nil
         NotificationCenter.default.addObserver(self, selector: #selector(managerChanged), name: AppearanceManager.changed, object: nil)
         updateAccessibility()

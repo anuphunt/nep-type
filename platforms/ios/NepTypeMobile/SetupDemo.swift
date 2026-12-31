@@ -411,11 +411,12 @@ final class SetupDemoView: UIView {
     private func drawChips(_ words: [String], picked: String?, from y: CGFloat, inset: CGFloat) -> CGFloat {
         var x = inset, line = y
         for word in words {
-            let label = text(word, word.count > 6 ? 15 : 18)
+            let pickedWord = word == picked
+            let label = text(word, word.count > 6 ? 15 : 18, pickedWord ? palette.onAccent : palette.ink)
             let width = label.bounds.width + 28
             if x + width > Self.width - inset, x > inset { x = inset; line += 48 }
             let frame = CGRect(x: x, y: line, width: width, height: 40)
-            let chip = box(frame, word == picked ? palette.brandBlue : chip, radius: 9)
+            let chip = box(frame, pickedWord ? palette.brandBlue : chip, radius: 9)
             put(label, at: width / 2, 20, in: chip)
             anchors["word:" + word] = touch(frame)
             x += width + 8
@@ -449,7 +450,7 @@ final class SetupDemoView: UIView {
         if report.thanks {
             put(text("धन्यवाद!", 22, weight: .semibold), at: Self.width / 2, top + 88)
             put(text("Open NepType to check it and send it.", 14, muted), at: Self.width / 2, top + 122)
-            put(text("Done", 16, weight: .semibold), at: button.width / 2, 22, in: box(button, palette.accent, radius: 10))
+            put(text("Done", 16, palette.onAccent, weight: .semibold), at: button.width / 2, 22, in: box(button, palette.accent, radius: 10))
             return
         }
         let title = text("Wrong word?", 17, weight: .semibold)
@@ -467,7 +468,7 @@ final class SetupDemoView: UIView {
         drawChips(report.chips, picked: report.picked, from: top + 72, inset: 12)
         let note = text("Nothing is sent from here. You send it in NepType.", 12, muted)
         put(note, at: 12 + note.bounds.width / 2, top + 174)
-        put(text("Save report", 16, weight: .semibold), at: button.width / 2, 22, in: box(button, palette.accent, radius: 10))
+        put(text("Save report", 16, palette.onAccent, weight: .semibold), at: button.width / 2, 22, in: box(button, palette.accent, radius: 10))
         anchors["send"] = touch(button)
     }
 
@@ -479,7 +480,8 @@ final class SetupDemoView: UIView {
         for (index, (title, y, height)) in rows.enumerated() {
             if index == 3, picked { box(CGRect(x: 0, y: y, width: 210, height: height), SetupStyle.blue, in: menu) }
             if index > 0 { box(CGRect(x: 0, y: y, width: 210, height: 0.5), palette.line, in: menu) }
-            let label = index == 0 ? text(title, 12, muted) : text(title, 16)
+            let pickedRow = index == 3 && picked
+            let label = index == 0 ? text(title, 12, muted) : text(title, 16, pickedRow ? palette.onAccent : palette.ink)
             put(label, at: 14 + label.bounds.width / 2, y + height / 2, in: menu)
             if index == 1, !picked { put(symbol("checkmark", 12), at: 190, y + height / 2, in: menu) }
         }

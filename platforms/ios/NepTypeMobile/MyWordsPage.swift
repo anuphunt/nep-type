@@ -35,7 +35,7 @@ final class MyWordsPage: UINavigationController {
         card.axis = .vertical
         card.backgroundColor = AppTheme.surface
         card.layer.cornerRadius = 9
-        card.layer.borderWidth = 1
+        card.themedBorder(AppTheme.line, width: 1)
         card.clipsToBounds = true
         return card
     }

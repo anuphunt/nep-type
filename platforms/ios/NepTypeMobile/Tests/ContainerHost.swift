@@ -72,11 +72,15 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let switchControl = FlagSwitchControl(preference: .system, dark: false) { switchToggled = true }
         switchControl.sendActions(for: .touchUpInside)
         checks["appearance_switch_tap_calls_toggle"] = switchToggled
+        checks["appearance_switch_is_toggle"] = switchControl.accessibilityTraits.contains(.toggleButton)
+            && switchControl.accessibilityValue == "Off"
         let segmented = AppearanceSegmentedControl(preference: .system, initialDark: false)
         segmented.frame = CGRect(x: 0, y: 0, width: 132, height: 48)
         segmented.layoutIfNeeded()
         checks["appearance_segmented_initial_selected"] = segmented.subviews.count == 3
             && segmented.subviews.enumerated().allSatisfy { $0.element.accessibilityTraits.contains(.selected) == ($0.offset == 1) }
+        checks["appearance_segmented_group_labelled"] = segmented.isAccessibilityElement == false
+            && segmented.accessibilityLabel == "Appearance" && segmented.accessibilityContainerType == .semanticGroup
         defaults.removePersistentDomain(forName: suite)
         existingDefaults.removePersistentDomain(forName: "app.neptype.containerhost.appearance.existing")
         draftDefaults.removePersistentDomain(forName: "app.neptype.containerhost.appearance.draft")
@@ -818,14 +822,18 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             let typed = source.text
             let caret = source.selectedRange
             let rendered = field("nepali-output")?.text
-            let other: AppearancePreference = originalPreference == .light ? .dark : .light
-            AppearanceManager.shared.store.write(other)
-            AppearanceManager.shared.apply(to: controller.view.window)
-            controller.view.layoutIfNeeded()
-            checks["appearance_keeps_draft_and_caret"] = source.text == typed && source.selectedRange == caret && field("nepali-output")?.text == rendered
-            let canUndo = source.undoManager?.canUndo == true
-            checks["appearance_keeps_undo_history"] = canUndo && source.text == typed && source.selectedRange == caret
-            checks["appearance_switch_follows_manager"] = appearanceSwitch.preference == other
+            var keepsDraft = true, keepsUndo = true, followsManager = true
+            for next in [AppearancePreference.dark, .light] {
+                AppearanceManager.shared.store.write(next)
+                AppearanceManager.shared.apply(to: controller.view.window)
+                controller.view.layoutIfNeeded()
+                keepsDraft = keepsDraft && source.text == typed && source.selectedRange == caret && field("nepali-output")?.text == rendered
+                keepsUndo = keepsUndo && source.undoManager?.canUndo == true && source.text == typed && source.selectedRange == caret
+                followsManager = followsManager && appearanceSwitch.preference == next
+            }
+            checks["appearance_keeps_draft_and_caret"] = keepsDraft
+            checks["appearance_keeps_undo_history"] = keepsUndo
+            checks["appearance_switch_follows_manager"] = followsManager
             AppearanceManager.shared.store.write(originalPreference)
             AppearanceManager.shared.apply(to: controller.view.window)
             controller.view.layoutIfNeeded()

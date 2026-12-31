@@ -898,7 +898,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         addStep(3, "Come back to NepType", SetupPicture.backLink())
     }
     private func addStep(_ number: Int, _ title: String, _ picture: UIView, gap: CGFloat = 18) {
-        let badge = SetupStyle.label(String(number), .headline, .white, weight: .bold)
+        let badge = SetupStyle.label(String(number), .headline, AppTheme.onAccent, weight: .bold)
         badge.textAlignment = .center
         badge.backgroundColor = SetupStyle.blue
         badge.layer.cornerRadius = 14

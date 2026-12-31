@@ -9,7 +9,7 @@ function block(value) {
 
 export function issueFor(report, {preview = false} = {}) {
   const labels = [report.kind, report.platform, ...(preview ? ['preview'] : [])];
-  const context = [report.platform, report.version, report.mode, report.received].filter(Boolean).join(' · ');
+  const context = [report.platform, report.version, report.words === undefined ? '' : `word revision ${report.words}`, report.mode, report.received].filter(Boolean).join(' · ');
   const parts = report.kind === 'word'
     ? [['Typed', report.typed], ['NepType gave', report.gave], ['Should be', report.expected], ['Sentence', report.sentence], ['Comment', report.comment]]
     : [['What happened', report.comment]];
