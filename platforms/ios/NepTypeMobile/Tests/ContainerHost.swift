@@ -81,6 +81,25 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             && segmented.subviews.enumerated().allSatisfy { $0.element.accessibilityTraits.contains(.selected) == ($0.offset == 1) }
         checks["appearance_segmented_group_labelled"] = segmented.isAccessibilityElement == false
             && segmented.accessibilityLabel == "Appearance" && segmented.accessibilityContainerType == .semanticGroup
+        func hasAnimations(_ layer: CALayer) -> Bool {
+            if !(layer.animationKeys() ?? []).isEmpty { return true }
+            return (layer.sublayers ?? []).contains(where: hasAnimations)
+        }
+        let ambient = AmbientView(frame: CGRect(x: 0, y: 0, width: 200, height: 300))
+        controller.view.addSubview(ambient)
+        ambient.layoutIfNeeded()
+        checks["appearance_background_is_static"] = !hasAnimations(ambient.layer)
+        ambient.removeFromSuperview()
+        let demo = SetupDemoView(.globe)
+        demo.frame = CGRect(x: 0, y: 0, width: 362, height: 400)
+        demo.layoutIfNeeded()
+        demo.showStill()
+        let stillTexts = descendants(demo).compactMap { ($0 as? UILabel)?.text }
+        demo.traitOverrides.userInterfaceStyle = .dark
+        demo.updateTraitsIfNeeded()
+        demo.layoutIfNeeded()
+        checks["appearance_redraws_shown_demo_frame"] = !stillTexts.isEmpty
+            && descendants(demo).compactMap { ($0 as? UILabel)?.text } == stillTexts
         defaults.removePersistentDomain(forName: suite)
         existingDefaults.removePersistentDomain(forName: "app.neptype.containerhost.appearance.existing")
         draftDefaults.removePersistentDomain(forName: "app.neptype.containerhost.appearance.draft")

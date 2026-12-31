@@ -162,6 +162,7 @@ final class SetupDemoView: UIView {
     private let ripple = UIView()
     private var anchors: [String: CGPoint] = [:]
     private var index = 0
+    private var shownIndex = 0
     private var pending: DispatchWorkItem?
     private var top: CGFloat { script.hasField ? 64 : 0 }
     private var canvasSize: CGSize { CGSize(width: Self.width, height: top + Self.keyboardHeight) }
@@ -196,6 +197,7 @@ final class SetupDemoView: UIView {
             NotificationCenter.default.addObserver(self, selector: #selector(restart), name: name, object: nil)
         }
         show(script.frames[script.still], animated: false)
+        shownIndex = script.still
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
@@ -213,7 +215,7 @@ final class SetupDemoView: UIView {
         super.traitCollectionDidChange(previous)
         if previous?.userInterfaceStyle != traitCollection.userInterfaceStyle {
             for view in scene.subviews { view.removeFromSuperview() }
-            draw(script.frames[index])
+            draw(script.frames[shownIndex])
         }
     }
 
@@ -221,6 +223,7 @@ final class SetupDemoView: UIView {
         pending?.cancel()
         guard window != nil else { return }
         if UIAccessibility.isReduceMotionEnabled {
+            shownIndex = script.still
             show(script.frames[script.still], animated: false)
         } else {
             index = 0
@@ -229,6 +232,7 @@ final class SetupDemoView: UIView {
     }
     private func play() {
         let frame = script.frames[index]
+        shownIndex = index
         show(frame, animated: true)
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.window != nil else { return }
@@ -242,6 +246,7 @@ final class SetupDemoView: UIView {
     /// Stops on the frame used when motion is reduced. For tests and pictures.
     func showStill() {
         pending?.cancel()
+        shownIndex = script.still
         show(script.frames[script.still], animated: false)
     }
 

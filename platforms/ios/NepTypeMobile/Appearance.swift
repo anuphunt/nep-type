@@ -917,7 +917,6 @@ final class AmbientView: UIView {
     private var starLayers: [CALayer] = []
     private var builtSize = CGSize.zero
     private var builtDark: Bool?
-    private var hasAnimations = false
     private let imageScale: CGFloat = 2
 
     override init(frame: CGRect) {
@@ -941,18 +940,12 @@ final class AmbientView: UIView {
     }
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil {
-            buildIfNeeded(force: true)
-            updateAnimations()
-        } else {
-            stopAnimations()
-        }
+        if window != nil { buildIfNeeded(force: true) }
     }
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
         guard previous?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
         buildIfNeeded(force: true)
-        updateAnimations()
     }
 
     private func render(_ size: CGSize, opaque: Bool, draw: (CGContext, CGSize) -> Void) -> CGImage? {
@@ -971,7 +964,6 @@ final class AmbientView: UIView {
         if !force, size == builtSize, builtDark == palette.isDark, baseLayer.contents != nil { return }
         builtSize = size
         builtDark = palette.isDark
-        stopAnimations()
         for star in starLayers { star.removeFromSuperlayer() }
         starLayers = []
         CATransaction.begin()
@@ -982,8 +974,6 @@ final class AmbientView: UIView {
         raysLayer.frame = full
         starsLayer.frame = full
         raysLayer.isHidden = palette.isDark
-        raysLayer.removeAllAnimations()
-        glowLayer.removeAllAnimations()
 
         // Static sky wash, rendered once at 1x and stretched smoothly.
         baseLayer.contents = render(size, opaque: true) { ctx, size in
@@ -1089,62 +1079,6 @@ final class AmbientView: UIView {
         CATransaction.commit()
     }
 
-    private func updateAnimations() {
-        guard window != nil, !UIAccessibility.isReduceMotionEnabled else {
-            stopAnimations()
-            return
-        }
-        guard !hasAnimations else { return }
-        hasAnimations = true
-        let breathing = CABasicAnimation(keyPath: "opacity")
-        breathing.fromValue = 0.90
-        breathing.toValue = 1.0
-        breathing.duration = 7
-        breathing.autoreverses = true
-        breathing.repeatCount = .infinity
-        breathing.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        glowLayer.add(breathing, forKey: "glow")
-        if let palette = builtDark, !palette {
-            let sway = CABasicAnimation(keyPath: "transform.rotation.z")
-            sway.fromValue = -3.5 * .pi / 180
-            sway.toValue = 3.5 * .pi / 180
-            sway.duration = 35
-            sway.autoreverses = true
-            sway.repeatCount = .infinity
-            sway.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            raysLayer.add(sway, forKey: "sway")
-            let pulse = CABasicAnimation(keyPath: "opacity")
-            pulse.fromValue = 0.85
-            pulse.toValue = 1.0
-            pulse.duration = 8
-            pulse.autoreverses = true
-            pulse.repeatCount = .infinity
-            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            raysLayer.add(pulse, forKey: "pulse")
-        } else if !starLayers.isEmpty {
-            let now = CACurrentMediaTime()
-            for (index, star) in starLayers.enumerated() {
-                let base = star.opacity
-                let twinkle = CABasicAnimation(keyPath: "opacity")
-                twinkle.fromValue = base
-                twinkle.toValue = base * 0.32
-                twinkle.duration = 4.5 + Double(index % 5) * 0.6
-                twinkle.autoreverses = true
-                twinkle.repeatCount = .infinity
-                twinkle.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                twinkle.beginTime = now + Double((index * 37) % 50) / 10
-                twinkle.fillMode = .both
-                star.add(twinkle, forKey: "twinkle")
-            }
-        }
-    }
-
-    private func stopAnimations() {
-        hasAnimations = false
-        glowLayer.removeAllAnimations()
-        raysLayer.removeAllAnimations()
-        for star in starLayers { star.removeAllAnimations() }
-    }
 }
 
 extension UIView {
