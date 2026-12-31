@@ -208,8 +208,8 @@ show. At 320 points the bar has 307 points, the gear and the microphone key take
 buttons 88, which leaves 131 for the mode name. "Nepali + EN ⇄" needs more with its margins, so
 the mode button uses the chip's short name when the full name does not fit.
 
-The iPhone bar is laid out for the microphone key at its right end and works without it. That move
-is a separate change.
+The microphone key is at the right end of the iPhone bar, beside the gear. The buttons fit beside
+both, and the bar works without the microphone key too, as in English mode.
 
 ### 6. The iPhone trial
 

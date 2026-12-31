@@ -2,7 +2,7 @@ import UIKit
 
 /// Voice typing over the keys, the same size as the keyboard.
 final class VoicePanel: UIView {
-    /// Where the bottom row's keys are, in the panel.
+    /// Where the bottom row's keys and the bar's microphone are, in the panel.
     struct Row: Equatable { var cancel = CGRect.zero, microphone = CGRect.zero, done = CGRect.zero, globe: CGRect? }
 
     var onPress: () -> Void = {}
@@ -111,10 +111,13 @@ final class VoicePanel: UIView {
         if let frame = row.globe { globe.frame = frame }
         let bottom = (row.cancel == .zero ? bounds.height : row.cancel.minY) - 8
         let width = min(480, bounds.width - 32)
+        // Below the microphone in its corner, or beside it on a wide and low screen.
+        let clear = microphone.isHidden || (bounds.width + width) / 2 < row.microphone.minX
+        let top = clear ? 8 : row.microphone.maxY
         for label in [headline, text] { label.preferredMaxLayoutWidth = width }
         let size = page.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
-        let height = min(size.height, bottom - 8)
-        page.frame = CGRect(x: (bounds.width - width) / 2, y: 8 + (bottom - 8 - height) / 2, width: width, height: height)
+        let height = min(size.height, bottom - top)
+        page.frame = CGRect(x: (bounds.width - width) / 2, y: top + (bottom - top - height) / 2, width: width, height: height)
     }
 
     private func key(_ symbol: String, _ label: String, _ action: Selector) -> UIButton {
@@ -177,6 +180,8 @@ final class VoiceBar: UIStackView {
     var onPress: () -> Void = {}
     var onHeld: () -> Void = {}, onDismissHeld: () -> Void = {}, onUndo: () -> Void = {}, onAsHeard: () -> Void = {}, onDismissHint: () -> Void = {}
     private(set) var shown = VoiceKeyboard.Bar.none
+    /// How firmly the space before the bar is kept: less than any words in it, which take it on a narrow phone.
+    static let inset = UILayoutPriority.defaultLow - 10
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -198,18 +203,25 @@ final class VoiceBar: UIStackView {
             add(close("Discard dictation") { $0.onDismissHeld() })
             addArrangedSubview(UIView())
         case .undo(let words):
-            // One space on each side keeps the pills in the middle.
-            let left = UIView(), right = UIView()
-            addArrangedSubview(left)
-            add(pill("Undo", "arrow.uturn.backward", "voice-undo") { $0.onUndo() })
+            // Between two spaces, in the middle of the whole bar where there is room.
+            addArrangedSubview(UIView())
+            let undo = pill("Undo", "arrow.uturn.backward", "voice-undo") { $0.onUndo() }
+            var last = undo
+            add(undo)
             if let words {
                 let heard = pill(words, nil, "voice-as-heard") { $0.onAsHeard() }
                 heard.accessibilityLabel = "Use the words as heard: \(words)"
                 heard.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
                 add(heard)
+                last = heard
             }
-            addArrangedSubview(right)
-            left.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
+            addArrangedSubview(UIView())
+            guard let bar = superview else { return }
+            let pills = UILayoutGuide()
+            undo.addLayoutGuide(pills)
+            let middle = pills.centerXAnchor.constraint(equalTo: bar.centerXAnchor)
+            middle.priority = Self.inset - 1
+            NSLayoutConstraint.activate([pills.leadingAnchor.constraint(equalTo: undo.leadingAnchor), pills.trailingAnchor.constraint(equalTo: last.trailingAnchor), middle])
         case .hint(let words):
             let label = UILabel()
             label.text = words
@@ -219,6 +231,9 @@ final class VoiceBar: UIStackView {
             label.minimumScaleFactor = 0.8
             label.textColor = KeyboardColors.secondaryText
             label.accessibilityIdentifier = "voice-hint"
+            // It has two lines and stays in its place.
+            label.setContentCompressionResistancePriority(.fittingSizeLevel, for: .horizontal)
+            label.setContentHuggingPriority(.fittingSizeLevel, for: .horizontal)
             addArrangedSubview(label)
             add(close("Dismiss") { $0.onDismissHint() })
         }

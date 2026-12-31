@@ -82,7 +82,7 @@ void Indicator::arrange() {
     UINT dpi = 96, same = 96;
     if (FAILED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &same))) dpi = 96;
     MONITORINFO info{}; info.cbSize = sizeof(info); GetMonitorInfoW(monitor, &info);
-    dpi_ = dpi; fonts_.scale(dpi); colours_ = draw::app_colours();
+    dpi_ = dpi; fonts_.scale(dpi); colours_ = draw::current_colours();
     const auto px = [dpi](int size) { return draw::px(size, dpi); };
     const int work = info.rcWork.right - info.rcWork.left;
     const bool asking = view_.face == View::Face::asking, line = view_.face == View::Face::listening || view_.face == View::Face::finishing;
@@ -279,10 +279,10 @@ LRESULT Indicator::handle(UINT message, WPARAM first, LPARAM second) {
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: paint(); return 0;
     case WM_DRAWITEM: draw(*reinterpret_cast<const DRAWITEMSTRUCT*>(second)); return TRUE;
-    case WM_DPICHANGED: case WM_DISPLAYCHANGE: case WM_SETTINGCHANGE: case WM_SYSCOLORCHANGE:
+    case WM_DPICHANGED: case WM_DISPLAYCHANGE: case WM_SETTINGCHANGE: case WM_SYSCOLORCHANGE: case WM_THEMECHANGED:
         // Laid out again after this message: moving the window can cause one.
         if (view_.visible()) SetTimer(window_, 1, 50, nullptr);
-        return 0;
+        return DefWindowProcW(window_, message, first, second);
     case WM_TIMER: KillTimer(window_, 1); if (view_.visible()) arrange(); return 0;
     case WM_CLOSE: return 0;
     case WM_COMMAND:

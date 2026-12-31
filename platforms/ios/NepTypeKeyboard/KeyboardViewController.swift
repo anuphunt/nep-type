@@ -173,7 +173,7 @@ final class KeyboardViewController: UIInputViewController {
     /// The field as voice typing sees it, for hosts without a real proxy.
     var testVoiceAllowed: Bool?
     var testVoiceTraits: String?
-    /// Whether this iPhone has a home button, which decides where the microphone key goes.
+    /// Whether this iPhone has a home button, which decides how the voice panel says to come back.
     var testHomeButton: Bool?
     var testOpenApp: ((URL, @escaping (Bool) -> Void) -> Void)?
     /// Setting either starts the paste offer afresh, as on a new install.
@@ -817,6 +817,7 @@ final class KeyboardViewController: UIInputViewController {
     /// The same emoji in the last suggestion cell, used when no suggestion fills it, so it sits next to the words.
     private let cellEmoji = PredictionButton(type: .custom)
     private var suggestedEmoji: String?
+    private var barWidth: CGFloat = 0
     /// The last word looked up and its emoji, so a redraw does not ask the engine again.
     private var emojiLookup: (word: String, emoji: String?)?
     private(set) var candidatePanel: CandidatePanel?
@@ -825,11 +826,11 @@ final class KeyboardViewController: UIInputViewController {
     private var pages: [Page: [[NativeKeyButton]]] = [:]
     private var bottomRow: [NativeKeyButton] = []
     private var bottomRowHasGlobe: Bool?
-    private var bottomRowHasVoice = false
     private(set) lazy var voice = testVoice ?? VoiceKeyboard(app: VoiceAppPort())
     private(set) var voicePanel: VoicePanel?
     private let voiceBar = VoiceBar()
-    private var voiceKey: NativeKeyButton?
+    /// Last in the bar, away from Space, and in the same place while suggestions come and go.
+    private let voiceKey = NativeKeyButton(type: .custom)
     private lazy var directStopButton = key("।", label: "।", kind: .character, action: #selector(typeDirectStop(_:)))
     private var shownPage: Page?
     private var shownUppercase: Bool?
@@ -899,6 +900,10 @@ final class KeyboardViewController: UIInputViewController {
         use(currentLayout(width: view.bounds.width))
         if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
         updateModeName()
+        if let width = predictions.superview?.bounds.width, width != barWidth {
+            barWidth = width
+            placeEmoji()
+        }
         warmSwipeLayout()
         placeVoicePanel()
     }
@@ -1128,6 +1133,20 @@ final class KeyboardViewController: UIInputViewController {
             updateDot.centerYAnchor.constraint(equalTo: settingsButton.centerYAnchor, constant: -9)
         ])
         bar.addArrangedSubview(settingsButton)
+
+        style(voiceKey, title: "", label: VoiceKeyboard.Text.key)
+        voiceKey.restingFill = .clear
+        voiceKey.layer.shadowOpacity = 0
+        voiceKey.tintColor = KeyboardColors.secondaryText
+        voiceKey.setImage(UIImage(systemName: "mic"), for: .normal)
+        voiceKey.setPreferredSymbolConfiguration(.init(pointSize: 18), forImageIn: .normal)
+        voiceKey.accessibilityIdentifier = "voice-key"
+        voiceKey.addTarget(self, action: #selector(voiceKeyPressed), for: .touchDown)
+        voiceKey.addTarget(self, action: #selector(voiceKeyTapped(_:)), for: .touchUpInside)
+        voiceKey.addTarget(self, action: #selector(voiceKeyLeft), for: [.touchUpOutside, .touchCancel])
+        voiceKey.widthAnchor.constraint(equalToConstant: Self.voiceKeyWidth).isActive = true
+        voiceKey.isHidden = true
+        bar.addArrangedSubview(voiceKey)
         bar.addSubview(modeButton)
 
         pasteButton.titleLabel?.font = .systemFont(ofSize: 16)
@@ -1146,6 +1165,8 @@ final class KeyboardViewController: UIInputViewController {
         pasteButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
         pasteButton.addTarget(self, action: #selector(pasteCopiedText), for: .touchUpInside)
         pasteButton.translatesAutoresizingMaskIntoConstraints = false
+        // Where both do not fit, the mode's name stays whole.
+        pasteButton.setContentCompressionResistancePriority(.defaultHigh - 1, for: .horizontal)
         pasteButton.isHidden = true
         bar.addSubview(pasteButton)
 
@@ -1178,10 +1199,13 @@ final class KeyboardViewController: UIInputViewController {
         voiceBar.onDismissHint = { [weak self] in self?.voice.dismissHint() }
         voiceBar.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(voiceBar)
+        let voiceInset = voiceBar.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 44)
+        voiceInset.priority = VoiceBar.inset
         NSLayoutConstraint.activate([
-            // The same margin at both ends, so Undo is in the middle of the bar. The gear is at the right one.
-            voiceBar.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 44),
-            voiceBar.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -44),
+            // Up to the gear, which the microphone key moves in.
+            voiceInset,
+            voiceBar.leadingAnchor.constraint(greaterThanOrEqualTo: bar.leadingAnchor),
+            voiceBar.trailingAnchor.constraint(equalTo: settingsButton.leadingAnchor),
             voiceBar.topAnchor.constraint(equalTo: bar.topAnchor),
             voiceBar.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
         ])
@@ -1203,24 +1227,28 @@ final class KeyboardViewController: UIInputViewController {
 
         view.addSubview(bar)
         barHeight = bar.heightAnchor.constraint(equalToConstant: 40)
+        // In the middle, unless the gear and the microphone key need the room on a narrow phone.
+        let modeCenter = modeButton.centerXAnchor.constraint(equalTo: bar.centerXAnchor)
+        modeCenter.priority = .defaultHigh
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6.5),
             bar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6.5),
             bar.topAnchor.constraint(equalTo: view.topAnchor),
             barHeight,
-            modeButton.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
+            modeCenter,
+            modeButton.trailingAnchor.constraint(lessThanOrEqualTo: settingsButton.leadingAnchor),
             modeButton.topAnchor.constraint(equalTo: bar.topAnchor),
             modeButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
             // At the start of the bar, never over the centred mode name.
             pasteButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
             pasteButton.topAnchor.constraint(equalTo: bar.topAnchor),
             pasteButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
-            pasteButton.trailingAnchor.constraint(lessThanOrEqualTo: modeButton.leadingAnchor, constant: -4),
+            pasteButton.trailingAnchor.constraint(lessThanOrEqualTo: modeButton.leadingAnchor),
             restoreChip.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
             restoreChip.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             restoreChip.heightAnchor.constraint(equalToConstant: 30),
             restoreChip.leadingAnchor.constraint(greaterThanOrEqualTo: modeChip.trailingAnchor, constant: 6),
-            restoreChip.trailingAnchor.constraint(lessThanOrEqualTo: bar.trailingAnchor, constant: -6)
+            restoreChip.trailingAnchor.constraint(lessThanOrEqualTo: voiceKey.leadingAnchor, constant: -6)
         ])
         grid.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(grid)
@@ -1335,21 +1363,11 @@ final class KeyboardViewController: UIInputViewController {
         return globe
     }
 
-    private func buildBottomRow(globe needsGlobe: Bool, voice hasVoice: Bool) {
+    private func buildBottomRow(globe needsGlobe: Bool) {
         bottomRowHasGlobe = needsGlobe
-        bottomRowHasVoice = hasVoice
         var row: [NativeKeyButton] = [numbersButton]
         if needsGlobe { row.append(buildGlobe()) }
         row.append(emojiButton)
-        voiceKey = nil
-        if hasVoice {
-            let voice = key("", label: VoiceKeyboard.Text.key, kind: .command, action: #selector(voiceKeyTapped(_:)))
-            voice.accessibilityIdentifier = "voice-key"
-            voice.setPreferredSymbolConfiguration(.init(pointSize: 19), forImageIn: .normal)
-            // Third in the row on every iPhone, as on Apple's keyboard.
-            row.insert(voice, at: hasHomeButton ? row.count - (needsGlobe ? 1 : 0) : row.count)
-            voiceKey = voice
-        }
         let space = key("", label: "Space", kind: .space, action: #selector(spaceKey(_:)))
         spaceIndicator.font = .systemFont(ofSize: 10)
         spaceIndicator.textColor = KeyboardColors.secondaryText
@@ -1463,6 +1481,7 @@ final class KeyboardViewController: UIInputViewController {
             // A fixed width that fits the name, ⇄ and the margins, so the stack never shortens the name.
             let text = (indicator as NSString).size(withAttributes: [.font: modeChip.titleLabel?.font ?? .systemFont(ofSize: 15)]).width
             modeChipWidth.constant = ceil(text) + 10 + 4 + 14 + 16
+            placeEmoji()
         }
         if modeChip.accessibilityValue != shownMode.name { modeChip.accessibilityValue = shownMode.name }
     }
@@ -1559,13 +1578,7 @@ final class KeyboardViewController: UIInputViewController {
         suggestedEmoji = emojiWord == nil ? nil : self.emoji(for: emojiWord!)
         let emoji = suggestedEmoji
         let idle = values.isEmpty && emoji == nil
-        let inCell = predictionButtons[2].isHidden
-        for (button, value) in [(emojiSuggestion, inCell ? nil : emoji), (cellEmoji, inCell ? emoji : nil)] where button.value != value {
-            button.show(value, selected: false, original: false)
-            button.titleLabel?.font = .systemFont(ofSize: 22)
-            button.accessibilityLabel = value.map { "Replace with emoji \($0)" }
-            button.accessibilityHint = "Writes this emoji in place of the word."
-        }
+        placeEmoji()
         voiceBar.show(idle && !literal ? voice.bar : .none)
         let voiceHidden = voiceBar.shown == .none
         if voiceBar.isHidden != voiceHidden { voiceBar.isHidden = voiceHidden }
@@ -1614,11 +1627,30 @@ final class KeyboardViewController: UIInputViewController {
         if modeButton.accessibilityValue != shown.name { modeButton.accessibilityValue = shown.name }
     }
 
+    /// Again when the width of the bar or of the mode chip changes, or the microphone key comes or goes.
+    private func placeEmoji() {
+        let inCell = predictionButtons[2].isHidden
+        // Beside the microphone key, an emoji that would leave a word less room than this is left out, as on Android.
+        let wordCell = ((predictions.superview?.bounds.width ?? 0) - modeChipWidth.constant - 3 * 44) / 3
+        let fits = voiceKey.isHidden || wordCell >= 56
+        for (button, value) in [(emojiSuggestion, inCell || !fits ? nil : suggestedEmoji), (cellEmoji, inCell ? suggestedEmoji : nil)] where button.value != value {
+            button.show(value, selected: false, original: false)
+            button.titleLabel?.font = .systemFont(ofSize: 22)
+            button.accessibilityLabel = value.map { "Replace with emoji \($0)" }
+            button.accessibilityHint = "Writes this emoji in place of the word."
+        }
+    }
+
     private func updatePage() {
         let hasVoice = voice.offersKey
-        if bottomRowHasGlobe != needsInputModeSwitchKey || bottomRowHasVoice != hasVoice {
-            buildBottomRow(globe: needsInputModeSwitchKey, voice: hasVoice)
+        if voiceKey.isHidden == hasVoice {
+            voiceKey.isHidden = !hasVoice
             hasDictationKey = hasVoice
+            placeEmoji()
+            placeClose()
+        }
+        if bottomRowHasGlobe != needsInputModeSwitchKey {
+            buildBottomRow(globe: needsInputModeSwitchKey)
             shownPage = nil
         }
         let direct = directPage
@@ -1652,8 +1684,7 @@ final class KeyboardViewController: UIInputViewController {
             bottom.insert(directStopButton, at: bottom.count - 1)
         }
         grid.show(rows: rows, bottom: bottom, directColumns: letters && direct != nil ? 11 : 10,
-                  resolvesReplacedKeys: direct != nil, hasDirectStop: hasDirectStop,
-                  row: .init(globe: bottomRowHasGlobe == true, voice: voiceKey, applePlace: hasHomeButton))
+                  resolvesReplacedKeys: direct != nil, hasDirectStop: hasDirectStop, hasGlobe: bottomRowHasGlobe == true)
     }
 
     private func keyRows(for direct: NepaliKeyLayout.Layer?) -> [[NativeKeyButton]]? {
@@ -1718,19 +1749,36 @@ final class KeyboardViewController: UIInputViewController {
 
     private var hasHomeButton: Bool { testHomeButton ?? UIDevice.current.hasHomeButton }
 
+    static let voiceKeyWidth: CGFloat = 44
+
+    /// The press now on the microphone key began during a swipe or a cursor move, and does nothing.
+    private var voicePressIgnored = false
+
+    /// What a key of the grid does when it is pressed.
+    @objc private func voiceKeyPressed() {
+        voicePressIgnored = !grid.finishHeldKeys()
+        if !voicePressIgnored { grid.onPress() }
+    }
+    @objc private func voiceKeyLeft() { voicePressIgnored = false }
+
+    /// VoiceOver sends this without a press before it.
     @objc private func voiceKeyTapped(_ sender: UIButton) {
-        if holdsKey({ [weak self] in self?.voiceKeyTapped(sender) }) { return }
+        let ignored = voicePressIgnored
+        voicePressIgnored = false
+        // A letter pressed since then is finished too.
+        if !ignored, grid.finishHeldKeys() { startVoice() }
+    }
+    private func startVoice() {
+        if holdsKey({ [weak self] in self?.startVoice() }) { return }
         voice.tapped()
     }
 
     private func updateVoice() {
-        if let voiceKey {
-            let on = voice.sessionOn, symbol = on ? "mic.fill" : "mic"
-            if voiceKey.accessibilityValue != (on ? "On" : "") {
-                voiceKey.accessibilityValue = on ? "On" : ""
-                voiceKey.setImage(UIImage(systemName: symbol), for: .normal)
-                voiceKey.tintColor = on ? SettingsPanel.blue : KeyboardColors.text
-            }
+        let on = voice.sessionOn
+        if voiceKey.accessibilityValue != (on ? "On" : "") {
+            voiceKey.accessibilityValue = on ? "On" : ""
+            voiceKey.setImage(UIImage(systemName: on ? "mic.fill" : "mic"), for: .normal)
+            voiceKey.tintColor = on ? SettingsPanel.blue : KeyboardColors.secondaryText
         }
         let panel = voice.panel
         guard panel != .none else {
@@ -1769,7 +1817,11 @@ final class KeyboardViewController: UIInputViewController {
     private func placeVoicePanel() {
         guard let voicePanel else { return }
         grid.layoutIfNeeded()
-        voicePanel.row = grid.voiceRow(in: view)
+        var row = grid.voiceRow(in: view)
+        if let bar = predictions.superview?.frame {
+            row.microphone = CGRect(x: bar.maxX - Self.voiceKeyWidth, y: bar.minY, width: Self.voiceKeyWidth, height: bar.height).insetBy(dx: 0, dy: 2)
+        }
+        voicePanel.row = row
     }
 
     // MARK: - Settings (the gear in the bar)
@@ -1844,6 +1896,7 @@ final class KeyboardViewController: UIInputViewController {
         ])
         setKeysHidden(true)
         settingsPanel = panel
+        placeClose()
         UIAccessibility.post(notification: .screenChanged, argument: panel)
     }
     /// Reads what the app noted, when the keyboard appears and when its settings open.
@@ -2970,8 +3023,16 @@ final class KeyboardViewController: UIInputViewController {
         setKeysHidden(false)
         updateKeyboard()
     }
+    /// Directly left of the microphone key, so that a second tap on close does not start voice typing.
+    private func placeClose() {
+        let inset = voiceKey.isHidden ? 0 : Self.voiceKeyWidth
+        settingsPanel?.closeInset = inset
+        reportPanel?.closeInset = inset
+        addWordPanel?.closeInset = inset
+    }
     /// Puts a page over the whole keyboard and hides the keys under it.
     private func cover(with panel: UIView) {
+        placeClose()
         panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
         NSLayoutConstraint.activate([
@@ -4660,13 +4721,7 @@ private final class KeyGridView: UIView {
     private var resolvesReplacedKeys = false
     private var columns = 10
     private var hasDirectStop = false
-    struct Row {
-        var globe = false
-        weak var voice: NativeKeyButton?
-        /// The microphone stands where Apple's keyboard has it, straight below X.
-        var applePlace = false
-    }
-    private var row = Row()
+    private var hasGlobe = false
     /// Asked on each tap; see KeyboardViewController.letterContext.
     var letterContext: () -> Substring? = { nil }
     /// Asked on each tap: the letter table of the typing mode.
@@ -4709,9 +4764,9 @@ private final class KeyGridView: UIView {
     }
 
     func show(rows keys: [[NativeKeyButton]], bottom: [NativeKeyButton], directColumns: Int,
-              resolvesReplacedKeys: Bool, hasDirectStop: Bool, row: Row) {
+              resolvesReplacedKeys: Bool, hasDirectStop: Bool, hasGlobe: Bool) {
         self.resolvesReplacedKeys = resolvesReplacedKeys
-        self.row = row
+        self.hasGlobe = hasGlobe
         columns = directColumns
         self.hasDirectStop = hasDirectStop
         // A finger on the page key is still down while its page is replaced.
@@ -4758,32 +4813,14 @@ private final class KeyGridView: UIView {
                 // Page, globe (older iPhones) and emoji keys share the left side.
                 let trailing = hasDirectStop ? 3 : 2
                 let leading = buttons.dropLast(trailing)
-                var small = (width * 0.25 - gap) / 2
-                let end = row.globe ? width * 0.2 : width * 0.24
+                let small = (width * 0.25 - gap) / 2
+                let end = hasGlobe ? width * 0.2 : width * 0.24
                 let spaceEnd = width - end - gap
-                var stop = small, spaceStart: CGFloat = 0
-                if let voice = row.voice, row.applePlace, let position = leading.firstIndex(of: voice) {
-                    // Below X, as wide as a letter key; what stands before it shares the space there.
-                    let letter = (width - 9 * gap) / 10
-                    let start = (width - 7 * letter - 6 * gap) / 2 + letter + gap
-                    let before = (start - CGFloat(position) * gap) / CGFloat(position)
-                    for (offset, button) in leading.enumerated() {
-                        let after = offset - position
-                        if after < 0 { place(button, CGFloat(offset) * (before + gap), before) } else { place(button, start + CGFloat(after) * (letter + gap), letter) }
-                    }
-                    spaceStart = start + CGFloat(leading.count - position) * (letter + gap)
-                    stop = letter
-                } else {
-                    let others = CGFloat(leading.count + (hasDirectStop ? 1 : 0))
-                    // Space keeps a width that a thumb can hit.
-                    if row.voice != nil { small = min(small, (spaceEnd - 64) / others - gap) }
-                    for (offset, button) in leading.enumerated() { place(button, CGFloat(offset) * (small + gap), small) }
-                    spaceStart = CGFloat(leading.count) * (small + gap)
-                    stop = small
-                }
+                for (offset, button) in leading.enumerated() { place(button, CGFloat(offset) * (small + gap), small) }
+                let spaceStart = CGFloat(leading.count) * (small + gap)
                 place(last, width - end, end)
-                if hasDirectStop { place(buttons[buttons.count - 2], spaceEnd - stop, stop) }
-                let stopWidth = hasDirectStop ? stop + gap : 0
+                if hasDirectStop { place(buttons[buttons.count - 2], spaceEnd - small, small) }
+                let stopWidth = hasDirectStop ? small + gap : 0
                 place(buttons[buttons.count - trailing], spaceStart, spaceEnd - stopWidth - spaceStart)
             case 2 where resolvesReplacedKeys:
                 // Like Gboard, the shorter third row reserves wider edge controls.
@@ -4812,17 +4849,16 @@ private final class KeyGridView: UIView {
         }
     }
 
-    /// Where the panel puts Cancel, the microphone and Done: over the keys of the bottom row.
+    /// Where the panel puts Cancel and Done: over the keys of the bottom row.
     func voiceRow(in view: UIView) -> VoicePanel.Row {
-        guard let voice = row.voice, let keys = rows.last, let position = keys.firstIndex(of: voice) else { return .init() }
+        guard let keys = rows.last, let space = keys.firstIndex(where: { $0.kind == .space }) else { return .init() }
         func union(_ keys: ArraySlice<NativeKeyButton>) -> CGRect {
-            keys.filter { $0.kind != .system }.map(\.frame).reduce(CGRect.null) { $0.union($1) }
+            convert(keys.map(\.frame).reduce(CGRect.null) { $0.union($1) }, to: view)
         }
-        let globe = keys.first { $0.kind == .system }
         // With the globe in the row, Cancel has only the place of 123.
-        let before = globe == nil ? keys[..<position] : keys[..<1]
-        return .init(cancel: convert(union(before), to: view), microphone: convert(voice.frame, to: view),
-                     done: convert(union(keys[(position + 1)...]), to: view), globe: globe.map { convert($0.frame, to: view) })
+        let globe = keys.firstIndex { $0.kind == .system }
+        return .init(cancel: union(keys[..<(globe ?? space)]), done: union(keys[(globe.map { $0 + 1 } ?? space)...]),
+                     globe: globe.map { convert(keys[$0].frame, to: view) })
     }
 
     private func intendedKey(at point: CGPoint) -> NativeKeyButton? {
@@ -5015,12 +5051,21 @@ private final class KeyGridView: UIView {
         }
     }
 
+    private var isBusy: Bool { swipeStarted || cursorTouch != nil }
+
+    /// Finishes keys still held, for a new press on the grid or on a key outside it.
+    /// False during a swipe or a cursor move, when a new press does nothing.
+    @discardableResult func finishHeldKeys() -> Bool {
+        guard !isBusy else { return false }
+        for earlier in active.filter({ $0.value.typesOnRelease }).keys { ended(earlier) }
+        return true
+    }
+
     private func began(_ touch: UITouch, at point: CGPoint) {
-        guard !swipeStarted else { return }
-        guard cursorTouch == nil, let firstKey = intendedKey(at: point), firstKey.isEnabled else { return }
+        guard !isBusy, let firstKey = intendedKey(at: point), firstKey.isEnabled else { return }
         let startedOnDirectPage = resolvesReplacedKeys
         // Fast typing overlaps fingers: finish the earlier key first, in order.
-        for earlier in active.filter({ $0.value.typesOnRelease }).keys { ended(earlier) }
+        finishHeldKeys()
         // A one-shot Devanagari Shift can replace the grid as that key finishes.
         // Roman symbols still belong to their original touch even if Space changes the page.
         let key = startedOnDirectPage && resolvesReplacedKeys && firstKey.superview !== self

@@ -35,6 +35,7 @@ import UIKit
         return isSilent ? nil : String(part(boxes[seen], 0..<boxes[seen].selection.lowerBound).suffix(shown))
     }
     var contextAfter: String? { isSilent ? nil : part(boxes[seen], boxes[seen].selection.upperBound..<boxes[seen].text.count) }
+    var hasText: Bool { isSilent || !boxes[seen].text.isEmpty }
     var hasSelection: Bool { !boxes[seen].selection.isEmpty }
     var selectedText: String? { hasSelection ? part(boxes[seen], boxes[seen].selection) : nil }
     var markedText: String? { "" }
