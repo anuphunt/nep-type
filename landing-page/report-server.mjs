@@ -18,6 +18,7 @@ export function reportFrom(input) {
   const report = {kind, platform:platforms.has(input.platform) ? input.platform : 'unknown'};
   if (modes.has(input.mode)) report.mode = input.mode;
   if (typeof input.version === 'string' && /^[0-9A-Za-z.+-]{1,32}$/.test(input.version)) report.version = input.version;
+  if (Number.isInteger(input.words) && input.words >= 0 && input.words <= 999999999) report.words = input.words;
   for (const name of kind === 'word' ? Object.keys(limits) : ['comment']) {
     const value = clean(input[name], limits[name]);
     if (value) report[name] = value;

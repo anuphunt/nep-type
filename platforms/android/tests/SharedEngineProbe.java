@@ -6,7 +6,24 @@ public final class SharedEngineProbe {
         for (byte b : value.getBytes(StandardCharsets.UTF_8)) out.append(String.format(java.util.Locale.ROOT,"%02x",b & 255));
         return out.toString();
     }
-    public static void main(String[] args) {
+    /** Saves a word update and uses it, as words.py checks. */
+    static void words(String folder, String file) throws java.io.IOException {
+        byte[] data = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(file));
+        byte[] latest = "{\"revision\":1}".getBytes(StandardCharsets.UTF_8);
+        long wanted = SharedEngine.wordsWanted(folder, latest);
+        int refused = SharedEngine.wordsSave(folder, new byte[0]), saved = SharedEngine.wordsSave(folder, data);
+        System.out.println(SharedEngine.wordsCompatibility() + " " + wanted + " " + refused + " " + saved + " "
+            + SharedEngine.wordsWanted(folder, latest) + " " + SharedEngine.wordsWanted(folder, new byte[0]));
+        SharedEngine.wordsLoad(folder);
+    }
+    public static void main(String[] args) throws java.io.IOException {
+        if (args[1].equals("--words")) {
+            words(args[2], args[3]);
+            try (SharedEngine engine = new SharedEngine(args[0])) {
+                System.out.println(SharedEngine.wordsRevision() + " " + hex(engine.candidates("qwxqz",0).get(0)));
+            }
+            return;
+        }
         try (SharedEngine engine = new SharedEngine(args[0])) {
             if (args[1].equals("--dictionary-id")) { System.out.println(SharedEngine.dictionaryId()); return; }
             if (args[1].equals("--voice")) { // mode, flags, before, after, then transcripts

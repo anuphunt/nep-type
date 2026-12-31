@@ -1192,6 +1192,9 @@ pub fn candidates(input: &str) -> Vec<String> {
 }
 /// `candidates` by the letters alone, before what `signals` adds.
 pub(crate) fn plain_candidates(input: &str) -> Vec<String> {
+    plain_candidates_with_chat(input, true)
+}
+fn plain_candidates_with_chat(input: &str, chat_rahechha: bool) -> Vec<String> {
     let mut list = listed(input);
     // A far more common spelling of the same word goes before a rare first reading. A
     // letter or syllable typed alone (ka, bhu) keeps its reading; a sentence decides
@@ -1233,7 +1236,273 @@ pub(crate) fn plain_candidates(input: &str) -> Vec<String> {
         let at = sixth.unwrap_or_else(|| list.iter().rposition(|w| native(w)).map_or(0, |i| i + 1));
         list.splice(at..at, nasals);
     }
-    list
+    if chat_rahechha {
+        apply_chat_rahechha(&input.to_lowercase(), &mut list);
+        offer_stem_variants(&input.to_lowercase(), &mut list);
+    }
+    unique(list)
+}
+/// Other readings of the same letters: त/ट and short or long vowels. `kati` is कति first,
+/// and काटि, कटी and काटी stay reachable; katirachha keeps कतिराछ first and also offers
+/// काटिराछ and काटिरहेछ.
+fn loose_stem_readings(stem: &str) -> Vec<String> {
+    if stem.len() < 3 || !stem.bytes().all(|b| b.is_ascii_lowercase()) {
+        return vec![];
+    }
+    let mut keys = vec![stem.to_string()];
+    if let Some(at) = stem.find('a').filter(|&i| !stem[i..].starts_with("aa") && (i == 0 || !matches!(stem.as_bytes()[i - 1], b'a' | b'e' | b'i' | b'o' | b'u'))) {
+        keys.push(format!("{}aa{}", &stem[..at], &stem[at + 1..]));
+    }
+    let want = variant_key(&phonetic(stem));
+    let d = Dictionaries::shared();
+    let mut words = Vec::new();
+    for key in &keys {
+        words.extend(fallback::trusted(key, 8).into_iter().map(|(_, w, _)| w));
+        words.extend(fallback::known(key, 8).into_iter().map(|(_, w)| w));
+        words.extend(fallback::raw(key, 12).into_iter().map(|(_, w)| w));
+        if let Some(reviewed) = d.lexicon.get(key) {
+            words.extend(reviewed.iter().cloned());
+        }
+    }
+    let ordinary = |w: &str| !w.chars().skip(1).any(|c| matches!(c, 'अ' | 'आ' | 'इ' | 'ई' | 'उ' | 'ऊ' | 'ए' | 'ऐ' | 'ओ' | 'औ' | 'ँ' | 'ं'));
+    words.retain(|w| {
+        native(w)
+            && variant_key(w) == want
+            && ordinary(w)
+            && !w.contains(['ऋ', 'ृ'])
+            && !crate::dictionary::non_nepali(w)
+            && (d.frequency(w) > 0 || d.spelled(w) || keys.iter().any(|key| fallback::natural_reading(key, w)))
+    });
+    let mut words = unique(words);
+    words.sort_by(|a, b| d.frequency(b).cmp(&d.frequency(a)).then_with(|| a.cmp(b)));
+    words
+}
+/// Letters Roman typing cannot tell apart for this choice: त/ट and short or long vowels.
+fn variant_key(word: &str) -> String {
+    word.chars()
+        .map(|c| match c {
+            'ट' => 'त',
+            'ठ' => 'थ',
+            'ड' => 'द',
+            'ढ' => 'ध',
+            'ी' => 'ि',
+            'ू' => 'ु',
+            'ई' => 'इ',
+            'ऊ' => 'उ',
+            'आ' => 'अ',
+            'ा' => '\0',
+            other => other,
+        })
+        .filter(|c| *c != '\0')
+        .collect()
+}
+fn split_stem_ending(key: &str) -> Option<(String, Vec<String>)> {
+    if let Some((stem, _, chat, formal)) = parse_chat_rahechha(key).filter(|(stem, ending, _, _)| !stem.is_empty() && !ending.ends_with("aina")) {
+        let mut ends = vec![chat.to_string()];
+        if formal != chat {
+            ends.push(formal.to_string());
+        }
+        return Some((stem.to_string(), ends));
+    }
+    for (roman, dev) in fallback_endings() {
+        if let Some(stem) = key.strip_suffix(roman.as_str()).filter(|s| s.len() >= 3) {
+            return Some((stem.to_string(), vec![dev]));
+        }
+    }
+    let mut best: Option<(u32, String, String)> = None;
+    for (roman, dev) in [("diyo", "दियो"), ("iyo", "ियो"), ("eko", "ेको"), ("era", "ेर"), ("yo", "यो")] {
+        let Some(stem) = key.strip_suffix(roman).filter(|s| s.len() >= 3) else { continue };
+        let score = loose_stem_readings(stem).iter().map(|w| Dictionaries::shared().frequency(w)).max().unwrap_or(0);
+        if best.as_ref().is_none_or(|(best_score, best_stem, _)| score > *best_score || (score == *best_score && stem.len() > best_stem.len())) {
+            best = Some((score, stem.to_string(), dev.to_string()));
+        }
+    }
+    if let Some((_, stem, dev)) = best {
+        return Some((stem, vec![dev]));
+    }
+    (key.len() >= 3).then(|| (key.to_string(), vec![String::new()]))
+}
+fn fallback_endings() -> Vec<(String, String)> {
+    let mut all: Vec<(String, String)> = Vec::new();
+    for roman in ["lai", "laai", "ko", "ka", "maa", "ma", "le", "bata", "sanga", "dekhi", "samma", "haru"] {
+        if let Some(dev) = fallback::ending(roman) {
+            all.push((roman.to_string(), dev.to_string()));
+        }
+    }
+    all.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    all
+}
+fn offer_stem_variants(key: &str, list: &mut Vec<String>) {
+    let d = Dictionaries::shared();
+    if key.len() < 3 || d.english_common(key) || d.stays_english(key) {
+        return;
+    }
+    let Some((stem, endings)) = split_stem_ending(key) else { return };
+    // त/ट and the vowel length that goes with them: kati also काटि and कटी. Other stems stay.
+    if !stem.ends_with('i') || !stem.contains('t') {
+        return;
+    }
+    let stems = loose_stem_readings(&stem);
+    if stems.len() < 2 {
+        return;
+    }
+    let mut extras = Vec::new();
+    for stem_np in &stems {
+        for ending in &endings {
+            let word = format!("{stem_np}{ending}");
+            if !list.iter().any(|c| c == &word) && !extras.iter().any(|c| c == &word) {
+                extras.push(word);
+            }
+        }
+    }
+    if extras.is_empty() {
+        return;
+    }
+    // Keep the first five choices. The other stem readings follow them, before the Roman letters.
+    let native_end = list.iter().rposition(|c| native(c)).map(|i| i + 1).unwrap_or(list.len());
+    let insert_at = list.iter().position(|c| native(c)).map(|first| (first + 5).min(native_end)).unwrap_or(native_end);
+    list.splice(insert_at..insert_at, extras);
+}
+/// Chat contractions of रहेछ, longest first. The chat spelling stays first, as गरिराछ does
+/// for garirachha, and the full रहेछ form is the next choice.
+const CHAT_RAHECHHA: &[(&str, &str, &str)] = &[
+    ("rachhaina", "राछैन", "रहेनछ"),
+    ("rachaina", "राछैन", "रहेनछ"),
+    ("rahechhan", "रहेछन्", "रहेछन्"),
+    ("rahechan", "रहेछन्", "रहेछन्"),
+    ("rahechhau", "रहेछौ", "रहेछौ"),
+    ("rahechau", "रहेछौ", "रहेछौ"),
+    ("rahechhu", "रहेछु", "रहेछु"),
+    ("rahechu", "रहेछु", "रहेछु"),
+    ("rahechha", "रहेछ", "रहेछ"),
+    ("rahecha", "रहेछ", "रहेछ"),
+    ("raichhan", "रैछन्", "रहेछन्"),
+    ("raichan", "रैछन्", "रहेछन्"),
+    ("raichhau", "रैछौ", "रहेछौ"),
+    ("raichau", "रैछौ", "रहेछौ"),
+    ("raichhu", "रैछु", "रहेछु"),
+    ("raichu", "रैछु", "रहेछु"),
+    ("raichha", "रैछ", "रहेछ"),
+    ("raicha", "रैछ", "रहेछ"),
+    ("rachhan", "राछन्", "रहेछन्"),
+    ("rachan", "राछन्", "रहेछन्"),
+    ("rachhau", "राछौ", "रहेछौ"),
+    ("rachau", "राछौ", "रहेछौ"),
+    ("rachhu", "राछु", "रहेछु"),
+    ("rachu", "राछु", "रहेछु"),
+    ("rachha", "राछ", "रहेछ"),
+    ("racha", "राछ", "रहेछ"),
+];
+const RAHECHHA_TAILS: &[&str] = &[
+    "रहेछन्", "रहेछौ", "रहेछु", "रहेछ", "रहेनछ", "राछैन", "राछन्", "राछौ", "राछु", "राछ", "रैछन्", "रैछौ", "रैछु", "रैछ", "रछन्", "रछौ",
+    "रछु", "रछ", "रचा", "रक्षा",
+];
+fn parse_chat_rahechha(key: &str) -> Option<(&str, &'static str, &'static str, &'static str)> {
+    if key.len() < 4 || key.len() > 40 || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    CHAT_RAHECHHA.iter().find(|(ending, _, _)| key.ends_with(ending)).map(|(ending, chat, formal)| {
+        let stem = &key[..key.len() - ending.len()];
+        (stem, *ending, *chat, *formal)
+    })
+}
+fn strip_rahechha_tail(word: &str) -> Option<&str> {
+    RAHECHHA_TAILS.iter().find_map(|tail| word.strip_suffix(tail))
+}
+fn known_stem(stem: &str) -> Option<String> {
+    Dictionaries::shared().lexicon.get(stem).and_then(|v| v.iter().find(|s| native(s)).cloned())
+}
+fn progressive_prefix(stem: &str, prefix: &str, known: Option<&str>) -> bool {
+    if !stem.ends_with('i') || prefix.is_empty() {
+        return false;
+    }
+    let d = Dictionaries::shared();
+    // भइ, गइ, आइ keep their progressive reading. A known word of its own (कति, उनी) does not.
+    // काटिरहेको is not रहेछ, so only a रहेछ form counts.
+    prefix.ends_with('इ')
+        || d.frequency(&format!("{prefix}रहेछ")) > 0
+        || d.frequency(&format!("{prefix}रहेछन्")) > 0
+        || (known.is_none() && prefix.ends_with('ि'))
+}
+fn chat_rahechha_prefix(stem: &str, current: Option<&str>) -> Option<String> {
+    if stem.is_empty() {
+        return Some(String::new());
+    }
+    if stem.len() < 2 {
+        return None;
+    }
+    let known = known_stem(stem);
+    let current_prefix = current.and_then(strip_rahechha_tail).filter(|p| !p.is_empty());
+    if let Some(prefix) = current_prefix {
+        if progressive_prefix(stem, prefix, known.as_deref()) {
+            return Some(prefix.to_string());
+        }
+        if let Some(word) = &known {
+            if word != prefix && Dictionaries::shared().frequency(word) > Dictionaries::shared().frequency(prefix) {
+                return Some(word.clone());
+            }
+        }
+        return Some(prefix.to_string());
+    }
+    known.or_else(|| base(stem).into_iter().find(|c| native(c)))
+}
+/// First choice and the full रहेछ form for a chat spelling of रहेछ.
+fn chat_rahechha_forms(key: &str, current: Option<&str>) -> Option<(String, String)> {
+    let (stem, ending, chat, formal) = parse_chat_rahechha(key)?;
+    let dropped_h = !ending.contains("chh") && !ending.contains("hech");
+    // रहेनछ is the negative, and राछैन already comes first. Leave those as they are.
+    if ending.ends_with("aina") {
+        return None;
+    }
+    if stem.is_empty() {
+        // raicha and rahechha already give रैछ and रहेछ. racha is रचा, not रक्षा.
+        if matches!(key, "raicha" | "raichha" | "rahecha" | "rahechha" | "raichhan" | "raichhau" | "raichhu" | "rahechhan" | "rahechhau") {
+            return None;
+        }
+        if key == "racha" {
+            return Some(("रचा".into(), "रहेछ".into()));
+        }
+        if dropped_h {
+            return None;
+        }
+        return Some((chat.into(), formal.into()));
+    }
+    // A dropped h is ambiguous on its own (parcha is पर्छ). Joined to a known word it is रहेछ.
+    if dropped_h && known_stem(stem).is_none() && current.and_then(strip_rahechha_tail).is_none() {
+        return None;
+    }
+    let prefix = chat_rahechha_prefix(stem, current)?;
+    let d = Dictionaries::shared();
+    let first = d.lexicon.get(key).and_then(|v| v.first().cloned()).unwrap_or_else(|| format!("{prefix}{chat}"));
+    Some((first, format!("{prefix}{formal}")))
+}
+fn chat_rahechha_first(key: &str, current: Option<&str>) -> Option<String> {
+    chat_rahechha_forms(key, current).map(|(first, _)| first)
+}
+fn apply_chat_rahechha(key: &str, list: &mut Vec<String>) {
+    let current = list.iter().find(|c| native(c)).cloned();
+    let Some((first, formal)) = chat_rahechha_forms(key, current.as_deref()) else { return };
+    let reviewed = Dictionaries::shared().lexicon.contains_key(key);
+    if !reviewed {
+        list.retain(|w| w != &first && w != &formal);
+        let at = list.iter().position(|c| native(c)).unwrap_or(0);
+        if formal != first {
+            list.insert(at, formal.clone());
+        }
+        list.insert(at, first.clone());
+    } else if formal != first && !list.iter().any(|w| w == &formal) {
+        let at = list.iter().position(|c| native(c)).map(|i| i + 1).unwrap_or(0);
+        list.insert(at.min(list.len()), formal.clone());
+    }
+    if matches!(key, "rachha" | "racha") {
+        for extra in ["रहेछ", "राछ", "रक्षा"] {
+            if extra != first && extra != formal && !list.iter().any(|w| w == extra) {
+                let at = list.iter().position(|c| c == &first).map(|i| i + 1).unwrap_or(list.len());
+                list.insert(at.min(list.len()), extra.into());
+            }
+        }
+    }
+    *list = unique(list.drain(..));
 }
 /// A Nepali word people write with an English one's letters (an is also अँ, han and haan are
 /// also हँ, moon is मन in loose chat spelling), the full spelling of a word typed the short spoken
@@ -1420,7 +1689,10 @@ fn missing_nasal(key: &str, current: &str) -> Option<String> {
                 counts.iter().filter(|n| **n > 0).count() >= 2 && counts.iter().sum::<u32>() >= VERB_EVIDENCE
             })
         };
-        return candidates(&key.replace('x', "chh")).into_iter().find(|c| native(c)).filter(verb).filter(known);
+        // x is छ. The rewritten chh spelling must not pick up the chat रहेछ rule (garaxa is गरछ).
+        let rewritten = key.replace('x', "chh");
+        let options = signals::applied(&rewritten, plain_candidates_with_chat(&rewritten, false));
+        return options.into_iter().find(|c| native(c)).filter(verb).filter(known);
     }
     // garxaun read letter by letter ends in -छौन, which no word does.
     if let Some(stem) = current.strip_suffix("छौन") {
@@ -2885,6 +3157,16 @@ fn context_until(source: &str, mode: u8, finished: bool) -> Vec<Choice> {
     for choice in choices.iter_mut().filter(|c| !c.token.literal && native(&c.preferred)) {
         choice.preferred = eyelash(&choice.preferred);
     }
+    // Chat रहेछ is decided here so a later common word (रक्षा for rachha) cannot take it back.
+    for choice in choices.iter_mut().filter(|c| !c.token.literal) {
+        let key = choice.token.text.to_lowercase();
+        if let Some(first) = chat_rahechha_first(&key, Some(choice.preferred.as_str())) {
+            if choice.preferred != first {
+                choice.preferred = first;
+                choice.uncertain = true;
+            }
+        }
+    }
     // The person already said which word these are, so no sentence rule changes them.
     for (choice, decided) in choices.iter_mut().zip(decided) {
         if let Some(word) = decided {
@@ -3748,6 +4030,26 @@ impl Composer {
         self.automatic_space = space;
         space.map(|at| at + 1)
     }
+    /// Puts back a word the person chose in a saved draft for `token`, one of [`Self::words`].
+    /// Other words may be loaded now, so the word need not be offered any more, and a name with
+    /// a capital inside may have gone back to staying as typed.
+    pub(crate) fn restore_choice(&mut self, token: &Token, value: &str) {
+        let usable = !value.trim().is_empty() && value.len() <= MOST_RESTORED && !value.chars().any(char::is_control);
+        let open = || !token.literal || takes_saved(&self.current.source.encode_utf16().collect::<Vec<_>>(), token);
+        if self.current.mode == 1
+            || !usable
+            || !open()
+            || self.current.overrides.get(&token.start).is_some_and(|word| word == value)
+            || value == token.text && self.current.voice_words.get(&token.start).is_some_and(|word| word == value)
+        {
+            return;
+        }
+        self.checkpoint();
+        self.automatic_space = None;
+        self.voice_insertion = None;
+        self.current.voice_words.remove(&token.start);
+        self.current.overrides.insert(token.start, value.into());
+    }
     pub fn undo(&mut self) {
         self.automatic_space = None;
         self.voice_insertion = None;
@@ -3787,6 +4089,8 @@ pub(crate) fn ends_word(source: &str, index: usize) -> bool {
 fn replaces_space(mark: char) -> bool {
     matches!(mark, '.' | ',' | '?' | '!' | ';' | ':' | ')' | '।')
 }
+/// Longest chosen word put back from a saved draft, in bytes.
+const MOST_RESTORED: usize = 1024;
 /// Whether My words can write a word of a text: letters only, and not a mention or a hashtag.
 fn takes_saved(text: &[u16], token: &Token) -> bool {
     token.text.bytes().all(|b| b.is_ascii_alphabetic())

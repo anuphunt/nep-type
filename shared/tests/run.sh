@@ -23,4 +23,5 @@ clang++ -std=c++17 -Wall -Wextra -Werror -fPIC $dynamic "$root/shared/cpp/neptyp
 "$JDK_BIN/javac" --release 8 -d "$work/classes" "$root/platforms/android/app/src/main/java/app/neptype/keyboard/core/SharedEngine.java" "$root/platforms/android/tests/SharedEngineProbe.java"
 python3 "$root/shared/tests/parity.py" "$library" "$work/dictionaries" "$work/reference" "$work/cpp-probe" \
     --java "$JDK_BIN/java" --jni-dir "$work" --classes "$work/classes"
+python3 "$root/shared/tests/words.py" "$library" --java-home "$java_root"
 python3 "$root/scripts/check-shared-engine.py"

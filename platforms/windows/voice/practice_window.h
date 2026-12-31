@@ -3,6 +3,7 @@
 // words are only on this screen: not in the draft, a file, the clipboard or the learned words.
 #include "voice_link.h"
 #include "../include/voice_draw.h"
+#include "../include/appearance_paint.h"
 #include "../include/voice_practice_state.h"
 #include <deque>
 #include <functional>
@@ -58,6 +59,7 @@ private:
     HWND controls_[controls]{};
     HBRUSH surface_ = nullptr, panel_ = nullptr;
     draw::Colours colours_{};
+    neptype::appearance::ui::AmbientCache ambient_;
     draw::Fonts fonts_;
     HFONT symbols_ = nullptr;
     UINT dpi_ = 96;

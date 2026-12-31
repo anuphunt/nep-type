@@ -31,13 +31,26 @@
 #include "include/start_with_windows.hpp"
 #include "include/voice_settings.h"
 #include "include/voice_strings.h"
+#include "include/appearance.h"
+#include "include/appearance_control.h"
 #include "voice/practice_window.h"
+#include <dwmapi.h>
+#include <gdiplus.h>
 
 // Standalone Graphite UI. The separate TSF keyboard is installed explicitly.
 namespace {
-constexpr COLORREF background = RGB(30,30,30), surface = RGB(39,39,39);
-constexpr COLORREF ink = RGB(232,232,232), muted = RGB(170,170,170);
-constexpr COLORREF line = RGB(61,61,61), silver = RGB(215,215,215);
+COLORREF background = RGB(30,30,30), surface = RGB(39,39,39);
+COLORREF ink = RGB(232,232,232), muted = RGB(170,170,170);
+COLORREF line = RGB(61,61,61), silver = RGB(215,215,215);
+neptype::appearance::State appearanceState{};
+bool appearanceLoaded = false;
+bool applyingEditorTheme = false;
+std::unique_ptr<neptype::appearance::ui::SegmentedControl> appearanceControl;
+void appendAppearanceMenu(HMENU menu);
+void refreshAppearance(HWND window, bool animate);
+bool chooseAppearance(neptype::appearance::Preference preference, HWND window, bool animate);
+constexpr int appearanceControlID = 320;
+constexpr int appearanceSystemID = 321, appearanceLightID = 322, appearanceDarkID = 323;
 constexpr int inputID = 101, outputID = 102, clearID = 103, copyID = 104;
 constexpr int mixedID = 105, nepaliID = 106, helpID = 107;
 HWND source{}, result{}, sourceLabel{}, resultLabel{}, statusLabel{};
@@ -300,6 +313,7 @@ void showTrayMenu(HWND window) {
     if(neptype::updater::available()) AppendMenuW(menu,MF_STRING,306,L"Check for updates…");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     appendVoiceItems(menu);
+    appendAppearanceMenu(menu);
     // The tray stands for the keyboard, so the item is the choice of its saved Nepali mode.
     const int keyboardMode=neptype::load_keyboard_mode();
     AppendMenuW(menu,MF_STRING|(nepaliDigits(keyboardMode)?MF_CHECKED:MF_UNCHECKED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
@@ -355,7 +369,15 @@ LRESULT CALLBACK EditorProc(HWND editor, UINT message, WPARAM wParam, LPARAM lPa
     bool& composing=editor==source ? sourceComposing : resultComposing;
     if(message==WM_IME_STARTCOMPOSITION) composing=true;
     if(message==WM_IME_ENDCOMPOSITION) composing=false;
-    return DefSubclassProc(editor,message,wParam,lParam);
+    const LRESULT result=DefSubclassProc(editor,message,wParam,lParam);
+    if(message==WM_GETDLGCODE && lParam) {
+        const auto* event=reinterpret_cast<const MSG*>(lParam);
+        // Rich Edit claims Tab but then ignores it here. Let IsDialogMessage move focus
+        // with it; consumeInputTab has already taken the Tab that types in the Roman input.
+        if(event->message==WM_KEYDOWN && event->wParam==VK_TAB)
+            return result & ~static_cast<LRESULT>(DLGC_WANTTAB|DLGC_WANTALLKEYS|DLGC_WANTMESSAGE);
+    }
+    return result;
 }
 bool consumeCandidateShortcut(const MSG& message) {
     if(message.message!=WM_KEYDOWN || (message.hwnd!=source && message.hwnd!=result)
@@ -371,9 +393,30 @@ bool consumeCandidateShortcut(const MSG& message) {
     if(!(message.lParam&(1LL<<30))) chooseCandidate(static_cast<size_t>(index));
     return true;
 }
+// Plain Tab types a tab in the Roman input, as one undoable edit. The Nepali
+// output is read-only, so Tab moves on from it; Shift+Tab moves back from either.
+bool consumeInputTab(const MSG& message) {
+    if(message.message!=WM_KEYDOWN || message.wParam!=VK_TAB || message.hwnd!=source
+        || GetFocus()!=source || sourceComposing) return false;
+    for(const int modifier:{VK_CONTROL,VK_MENU,VK_SHIFT,VK_LWIN,VK_RWIN})
+        if(GetKeyState(modifier)&0x8000) return false;
+    SendMessageW(source,EM_REPLACESEL,TRUE,reinterpret_cast<LPARAM>(L"\t"));
+    return true;
+}
+// Tab types a tab in the Roman input, so F6 is the direct keyboard way to the
+// appearance control. F6 there goes back to the Roman input, as Escape does.
+bool consumeAppearanceShortcut(HWND window, const MSG& message) {
+    if(message.message!=WM_KEYDOWN || message.wParam!=VK_F6 || !IsChild(window,message.hwnd)
+        || !appearanceControl || !appearanceControl->hwnd()) return false;
+    for(const int modifier:{VK_CONTROL,VK_MENU,VK_SHIFT,VK_LWIN,VK_RWIN})
+        if(GetKeyState(modifier)&0x8000) return false;
+    if(!(message.lParam&(1LL<<30))) SetFocus(appearanceControl->focused()?source:appearanceControl->hwnd());
+    return true;
+}
 void dispatchPadMessage(HWND window, MSG& message) {
     if(practice && practice->handles(message)) return;
-    if(!consumeCandidateShortcut(message) && !IsDialogMessageW(window,&message)) {
+    if(!consumeCandidateShortcut(message) && !consumeAppearanceShortcut(window,message) && !consumeInputTab(message)
+        && !IsDialogMessageW(window,&message)) {
         TranslateMessage(&message); DispatchMessageW(&message);
     }
 }
@@ -436,8 +479,13 @@ void layout(HWND window) {
     place(clearButton,width-70,138,44,32);
     place(copyButton,width-66,304,36,32);
     place(wrongWordButton,width-186,304,112,32);
-    place(mixedButton,width-253,16,86,28);
-    place(nepaliButton,width-167,16,76,28);
+    // Header order mirrors the Mac pad: typing mode first, then appearance, then actions.
+    // Future spec idea: on desktop the appearance switcher could live only in settings/menus;
+    // the header is dense (mode + appearance + save/help above the setup row) and mobile is
+    // the place where a one-tap theme switch matters most.
+    place(mixedButton,width-365,16,86,28);
+    place(nepaliButton,width-279,16,76,28);
+    if(appearanceControl && appearanceControl->hwnd()) appearanceControl->place(px(width-199),px(10),px(108),px(36),dpi);
     place(tools[2],width-84,12,30,36);
     place(helpButton,width-46,12,30,36);
     layoutSuggestions(width);
@@ -475,6 +523,261 @@ void configureEditor(HWND editor, HFONT type) {
     SendMessageW(editor,EM_SETCHARFORMAT,SCF_ALL,reinterpret_cast<LPARAM>(&format));
     SendMessageW(editor,EM_SETLIMITTEXT,1024*1024,0);
 }
+void rebuildBrushes() {
+    if(backgroundBrush) DeleteObject(backgroundBrush);
+    if(surfaceBrush) DeleteObject(surfaceBrush);
+    backgroundBrush=CreateSolidBrush(background);
+    surfaceBrush=CreateSolidBrush(surface);
+}
+void applyPaletteColors(const neptype::appearance::Palette& palette) {
+    background=palette.background; surface=palette.surface;
+    ink=palette.ink; muted=palette.muted; line=palette.line; silver=palette.accent;
+}
+void applyTitleBar(HWND window) {
+    if(!window) return;
+    const BOOL dark=appearanceState.palette.is_dark && !appearanceState.palette.high_contrast;
+    if(FAILED(DwmSetWindowAttribute(window,20,&dark,sizeof(dark))))
+        DwmSetWindowAttribute(window,19,&dark,sizeof(dark));
+    const DWORD corners=2; // DWMWCP_ROUND on Windows 11
+    DwmSetWindowAttribute(window,33,&corners,sizeof(corners));
+}
+void drawAppLogo(HDC dc,int x,int y,int size) {
+    neptype::appearance::ui::ensure_gdiplus();
+    HICON icon=static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101),IMAGE_ICON,size,size,LR_DEFAULTCOLOR));
+    if(!icon) return;
+    std::unique_ptr<Gdiplus::Bitmap> bitmap(Gdiplus::Bitmap::FromHICON(icon));
+    DestroyIcon(icon);
+    if(!bitmap || bitmap->GetLastStatus()!=Gdiplus::Ok) return;
+    Gdiplus::Graphics graphics(dc);
+    graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+    graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    const float w=static_cast<float>(size), h=static_cast<float>(size), d=w*0.44f;
+    Gdiplus::GraphicsPath clip;
+    clip.AddArc(static_cast<float>(x),static_cast<float>(y),d,d,180,90);
+    clip.AddArc(static_cast<float>(x)+w-d,static_cast<float>(y),d,d,270,90);
+    clip.AddArc(static_cast<float>(x)+w-d,static_cast<float>(y)+h-d,d,d,0,90);
+    clip.AddArc(static_cast<float>(x),static_cast<float>(y)+h-d,d,d,90,90);
+    clip.CloseFigure();
+    const auto state=graphics.Save();
+    graphics.SetClip(&clip);
+    graphics.DrawImage(bitmap.get(),static_cast<float>(x),static_cast<float>(y),w,h);
+    graphics.Restore(state);
+}
+void applyEditorTheme(HWND editor) {
+    if(!editor) return;
+    DWORD start=0, end=0;
+    SendMessageW(editor,EM_GETSEL,reinterpret_cast<WPARAM>(&start),reinterpret_cast<LPARAM>(&end));
+    const int first=static_cast<int>(SendMessageW(editor,EM_GETFIRSTVISIBLELINE,0,0));
+    SendMessageW(editor,EM_SETBKGNDCOLOR,0,surface);
+    CHARFORMAT2W format{}; format.cbSize=sizeof(format); format.dwMask=CFM_COLOR; format.crTextColor=ink;
+    SendMessageW(editor,EM_SETCHARFORMAT,SCF_ALL,reinterpret_cast<LPARAM>(&format));
+    SendMessageW(editor,EM_SETSEL,start,end);
+    const int now=static_cast<int>(SendMessageW(editor,EM_GETFIRSTVISIBLELINE,0,0));
+    if(first!=now) SendMessageW(editor,EM_LINESCROLL,0,first-now);
+    InvalidateRect(editor,nullptr,TRUE);
+}
+void appendAppearanceMenu(HMENU menu) {
+    HMENU sub=CreatePopupMenu();
+    const std::wstring systemLabel=std::wstring(L"System (")+(appearanceState.system_dark?L"dark":L"light")+L" now)";
+    AppendMenuW(sub,MF_STRING,appearanceSystemID,systemLabel.c_str());
+    AppendMenuW(sub,MF_STRING,appearanceLightID,L"Light");
+    AppendMenuW(sub,MF_STRING,appearanceDarkID,L"Dark");
+    const UINT selected=appearanceState.preference==neptype::appearance::Preference::light?appearanceLightID
+        :appearanceState.preference==neptype::appearance::Preference::dark?appearanceDarkID:appearanceSystemID;
+    CheckMenuRadioItem(sub,appearanceSystemID,appearanceDarkID,selected,MF_BYCOMMAND);
+    AppendMenuW(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(sub),L"Appearance");
+}
+void notifyPracticeAppearance() {
+    if(practice && practice->window()) PostMessageW(practice->window(),WM_THEMECHANGED,0,0);
+    if(HWND indicator=FindWindowW(L"NepTypeVoiceIndicator",nullptr)) PostMessageW(indicator,WM_SETTINGCHANGE,0,0);
+}
+constexpr UINT_PTR appearanceFadeTimer=4;
+struct AppearanceFade {
+    HWND window=nullptr, wash=nullptr;
+    HBITMAP bitmap=nullptr;
+    COLORREF washColour=0;
+    int width=0, height=0;
+    ULONGLONG started=0;
+};
+AppearanceFade appearanceFade;
+neptype::appearance::ui::AmbientCache appearanceAmbient;
+void cancelAppearanceFade(HWND owner) {
+    if(appearanceFade.wash) { HWND wash=appearanceFade.wash; appearanceFade.wash=nullptr; DestroyWindow(wash); }
+    if(appearanceFade.window) { HWND overlay=appearanceFade.window; appearanceFade.window=nullptr; DestroyWindow(overlay); }
+    if(appearanceFade.bitmap) { DeleteObject(appearanceFade.bitmap); appearanceFade.bitmap=nullptr; }
+    appearanceFade.width=appearanceFade.height=0;
+    if(owner) KillTimer(owner,appearanceFadeTimer);
+}
+LRESULT CALLBACK appearanceFadeProc(HWND overlay, UINT message, WPARAM wParam, LPARAM lParam) {
+    switch(message) {
+    case WM_NCDESTROY:
+        if(appearanceFade.window==overlay) appearanceFade.window=nullptr;
+        return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_NCHITTEST: return HTTRANSPARENT;
+    case WM_PAINT: {
+        PAINTSTRUCT paint{}; HDC dc=BeginPaint(overlay,&paint);
+        if(appearanceFade.bitmap) {
+            HDC memory=CreateCompatibleDC(dc);
+            if(memory) {
+                HGDIOBJ old=SelectObject(memory,appearanceFade.bitmap);
+                BitBlt(dc,0,0,appearanceFade.width,appearanceFade.height,memory,0,0,SRCCOPY);
+                SelectObject(memory,old); DeleteDC(memory);
+            }
+        }
+        EndPaint(overlay,&paint); return 0;
+    }
+    default: return DefWindowProcW(overlay,message,wParam,lParam);
+    }
+}
+LRESULT CALLBACK appearanceWashProc(HWND wash, UINT message, WPARAM wParam, LPARAM lParam) {
+    switch(message) {
+    case WM_NCDESTROY:
+        if(appearanceFade.wash==wash) appearanceFade.wash=nullptr;
+        return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_NCHITTEST: return HTTRANSPARENT;
+    case WM_PAINT: {
+        PAINTSTRUCT paint{}; HDC dc=BeginPaint(wash,&paint);
+        RECT area{}; GetClientRect(wash,&area);
+        const HBRUSH brush=CreateSolidBrush(appearanceFade.washColour);
+        if(brush) { FillRect(dc,&area,brush); DeleteObject(brush); }
+        EndPaint(wash,&paint); return 0;
+    }
+    default: return DefWindowProcW(wash,message,wParam,lParam);
+    }
+}
+HBITMAP captureAppearanceSnapshot(HWND window, int width, int height) {
+    HDC screen=GetDC(nullptr);
+    if(!screen) return nullptr;
+    BITMAPINFO info{}; info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth=width; info.bmiHeader.biHeight=-height;
+    info.bmiHeader.biPlanes=1; info.bmiHeader.biBitCount=32; info.bmiHeader.biCompression=BI_RGB;
+    void* bits=nullptr;
+    HBITMAP bitmap=CreateDIBSection(screen,&info,DIB_RGB_COLORS,&bits,nullptr,0);
+    if(!bitmap) { ReleaseDC(nullptr,screen); return nullptr; }
+    HDC memory=CreateCompatibleDC(screen);
+    if(!memory) { DeleteObject(bitmap); ReleaseDC(nullptr,screen); return nullptr; }
+    const HGDIOBJ old=SelectObject(memory,bitmap);
+    POINT origin{0,0}; ClientToScreen(window,&origin);
+    const bool copied=BitBlt(memory,0,0,width,height,screen,origin.x,origin.y,SRCCOPY|CAPTUREBLT)!=FALSE;
+    GdiFlush();
+    SelectObject(memory,old); DeleteDC(memory); ReleaseDC(nullptr,screen);
+    if(!copied) { DeleteObject(bitmap); return nullptr; }
+    return bitmap;
+}
+void applyFadeHole(HWND overlay, POINT origin, int width, int height) {
+    if(!overlay) return;
+    HRGN region=CreateRectRgn(0,0,width,height);
+    if(!region) return;
+    if(appearanceControl && appearanceControl->hwnd() && IsWindowVisible(appearanceControl->hwnd())) {
+        RECT controlRect{}; GetWindowRect(appearanceControl->hwnd(),&controlRect);
+        const RECT outer{0,0,width,height};
+        const RECT hole{controlRect.left-origin.x,controlRect.top-origin.y,controlRect.right-origin.x,controlRect.bottom-origin.y};
+        RECT clipped{};
+        if(IntersectRect(&clipped,&outer,&hole)) {
+            HRGN holeRegion=CreateRectRgn(clipped.left,clipped.top,clipped.right,clipped.bottom);
+            if(holeRegion) { CombineRgn(region,region,holeRegion,RGN_DIFF); DeleteObject(holeRegion); }
+        }
+    }
+    if(!SetWindowRgn(overlay,region,TRUE)) DeleteObject(region);
+}
+void startAppearanceFade(HWND window, bool towardLight) {
+    if(!window || !IsWindowVisible(window) || IsIconic(window)) return;
+    if(!neptype::appearance::animations_enabled()) return;
+    if(GetForegroundWindow()!=window) return; // screen capture needs the pad unobscured
+    cancelAppearanceFade(window);
+    RedrawWindow(window,nullptr,nullptr,RDW_UPDATENOW|RDW_ALLCHILDREN);
+    RECT client{}; GetClientRect(window,&client);
+    const int width=client.right, height=client.bottom; if(width<=0 || height<=0) return;
+    const HBITMAP bitmap=captureAppearanceSnapshot(window,width,height);
+    if(!bitmap) return;
+    static const ATOM fadeAtom=[] {
+        WNDCLASSEXW type{}; type.cbSize=sizeof(type); type.lpfnWndProc=appearanceFadeProc;
+        type.hInstance=GetModuleHandleW(nullptr); type.lpszClassName=L"NepTypeAppearanceFade";
+        type.hCursor=LoadCursorW(nullptr,IDC_ARROW); return RegisterClassExW(&type);
+    }();
+    static const ATOM washAtom=[] {
+        WNDCLASSEXW type{}; type.cbSize=sizeof(type); type.lpfnWndProc=appearanceWashProc;
+        type.hInstance=GetModuleHandleW(nullptr); type.lpszClassName=L"NepTypeAppearanceWash";
+        type.hCursor=LoadCursorW(nullptr,IDC_ARROW); return RegisterClassExW(&type);
+    }();
+    if(!fadeAtom || !washAtom) { DeleteObject(bitmap); return; }
+    POINT origin{0,0}; ClientToScreen(window,&origin);
+    const DWORD ex=WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW;
+    HWND overlay=CreateWindowExW(ex,L"NepTypeAppearanceFade",L"",WS_POPUP,origin.x,origin.y,width,height,window,nullptr,GetModuleHandleW(nullptr),nullptr);
+    HWND wash=overlay?CreateWindowExW(ex,L"NepTypeAppearanceWash",L"",WS_POPUP,origin.x,origin.y,width,height,window,nullptr,GetModuleHandleW(nullptr),nullptr):nullptr;
+    if(!overlay || !wash) {
+        if(wash) DestroyWindow(wash); if(overlay) DestroyWindow(overlay);
+        DeleteObject(bitmap); return;
+    }
+    appearanceFade.window=overlay; appearanceFade.wash=wash; appearanceFade.bitmap=bitmap;
+    appearanceFade.washColour=towardLight?RGB(255,196,92):RGB(190,210,255);
+    appearanceFade.width=width; appearanceFade.height=height; appearanceFade.started=GetTickCount64();
+    applyFadeHole(overlay,origin,width,height);
+    applyFadeHole(wash,origin,width,height);
+    SetLayeredWindowAttributes(overlay,0,255,LWA_ALPHA);
+    SetLayeredWindowAttributes(wash,0,60,LWA_ALPHA);
+    ShowWindow(overlay,SW_SHOWNOACTIVATE);
+    ShowWindow(wash,SW_SHOWNOACTIVATE);
+    SetWindowPos(overlay,HWND_TOP,origin.x,origin.y,width,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    SetWindowPos(wash,HWND_TOP,origin.x,origin.y,width,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    SetTimer(window,appearanceFadeTimer,15,nullptr);
+}
+void stepAppearanceFade(HWND owner) {
+    if(!appearanceFade.window) { KillTimer(owner,appearanceFadeTimer); return; }
+    if(!neptype::appearance::animations_enabled()) { cancelAppearanceFade(owner); return; }
+    const double t=std::clamp(static_cast<double>(GetTickCount64()-appearanceFade.started)/600.0,0.0,1.0);
+    if(t>=1.0) { cancelAppearanceFade(owner); return; }
+    const double eased=1.0-std::pow(1.0-t,3.0);
+    const int alpha=static_cast<int>(std::lround(255.0*(1.0-eased)));
+    SetLayeredWindowAttributes(appearanceFade.window,0,static_cast<BYTE>(std::max(0,alpha)),LWA_ALPHA);
+    if(appearanceFade.wash) {
+        const double wash_t=std::clamp(t*2.2,0.0,1.0);
+        const int washAlpha=static_cast<int>(std::lround(60.0*(1.0-wash_t)*(1.0-wash_t)));
+        if(washAlpha<=0) { HWND wash=appearanceFade.wash; appearanceFade.wash=nullptr; DestroyWindow(wash); }
+        else SetLayeredWindowAttributes(appearanceFade.wash,0,static_cast<BYTE>(washAlpha),LWA_ALPHA);
+    }
+}
+void refreshAppearance(HWND window, bool animate) {
+    using namespace neptype::appearance;
+    const State previous=appearanceState;
+    const bool had=appearanceLoaded;
+    const State next=load_state(stateFolder());
+    const bool paletteChanged=!had || previous.palette!=next.palette;
+    const bool changed=paletteChanged || previous.preference!=next.preference || previous.dark!=next.dark || previous.system_dark!=next.system_dark;
+    if(!changed) return;
+    const bool resolvedChanged=had && previous.dark!=next.dark && !previous.palette.high_contrast && !next.palette.high_contrast;
+    if(animate && resolvedChanged && window) startAppearanceFade(window,!next.dark);
+    appearanceState=next;
+    appearanceLoaded=true;
+    applyPaletteColors(appearanceState.palette);
+    if(paletteChanged) rebuildBrushes();
+    if(!window) return;
+    applyTitleBar(window);
+    if(paletteChanged) {
+        applyingEditorTheme=true;
+        applyEditorTheme(source);
+        applyEditorTheme(result);
+        applyingEditorTheme=false;
+        notifyPracticeAppearance();
+    }
+    if(appearanceControl) appearanceControl->set_state(appearanceState.preference,appearanceState.dark,appearanceState.system_dark,
+        appearanceState.palette.high_contrast,appearanceState.palette,animate && had && previous.palette.high_contrast==appearanceState.palette.high_contrast);
+    if(source || result) {
+        InvalidateRect(window,nullptr,FALSE);
+        RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);
+    }
+}
+bool chooseAppearance(neptype::appearance::Preference preference, HWND window, bool animate) {
+    if(preference==appearanceState.preference) return true;
+    if(!neptype::appearance::write_preference(stateFolder(),preference)) return false;
+    refreshAppearance(window,animate);
+    return true;
+}
 void addTip(HWND parent, HWND target, const wchar_t* label) {
     HWND tooltip = CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,WS_POPUP|TTS_ALWAYSTIP,
                                   CW_USEDEFAULT,CW_USEDEFAULT,CW_USEDEFAULT,CW_USEDEFAULT,parent,nullptr,nullptr,nullptr);
@@ -509,6 +812,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     if(taskbarCreated && message==taskbarCreated && backgroundStart) { addTrayIcon(window); return 0; }
     switch(message) {
     case WM_CREATE: {
+        refreshAppearance(window,false);
         sourceLabel=control(window,L"STATIC",L"Roman input",SS_CENTERIMAGE,108);
         source=control(window,MSFTEDIT_CLASS,L"",WS_TABSTOP|ES_MULTILINE|ES_AUTOVSCROLL|ES_WANTRETURN|WS_VSCROLL,inputID);
         resultLabel=control(window,L"STATIC",L"नेपाली",SS_CENTERIMAGE,109);
@@ -524,6 +828,17 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         mixedButton=control(window,L"BUTTON",L"Nepali + EN",BS_OWNERDRAW,mixedID);
         nepaliButton=control(window,L"BUTTON",L"All Nepali",BS_OWNERDRAW,nepaliID);
         helpButton=control(window,L"BUTTON",L"?",WS_TABSTOP|BS_OWNERDRAW,helpID);
+        appearanceControl=std::make_unique<neptype::appearance::ui::SegmentedControl>();
+        appearanceControl->on_select=[window](neptype::appearance::Preference preference){ chooseAppearance(preference,window,true); };
+        appearanceControl->on_escape=[window]{ SetFocus(source); };
+        if(!appearanceControl->create(window,appearanceControlID)) return -1;
+        addTip(window,appearanceControl->hwnd(),L"Appearance (F6)");
+        appearanceControl->on_paint_background=[window](HDC dc,const RECT& local) {
+            RECT parentClient{}; GetClientRect(window,&parentClient);
+            POINT origin{0,0}; MapWindowPoints(appearanceControl->hwnd(),window,&origin,1);
+            appearanceAmbient.draw(dc,appearanceState.palette,parentClient.right,parentClient.bottom,origin,&local);
+        };
+        appearanceControl->set_state(appearanceState.preference,appearanceState.dark,appearanceState.system_dark,appearanceState.palette.high_contrast,appearanceState.palette,false);
         EnableWindow(copyButton,FALSE);
         for(int i=0;i<static_cast<int>(std::size(suggestions));++i) {
             suggestions[i]=control(window,L"BUTTON",L"",WS_TABSTOP|BS_OWNERDRAW,201+i);
@@ -531,9 +846,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             addTip(window,suggestions[i],suggestionHints[i]);
         }
         const wchar_t* titles[]={L"Keyboard setup",L"Try typing",L"↗",L"More",L"",L""};
-        for(int i=0;i<4;++i){tools[i]=control(window,L"BUTTON",titles[i],WS_TABSTOP|BS_PUSHBUTTON,301+i);SendMessageW(tools[i],WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);}
-        keyboardSetupLink=control(window,L"BUTTON",L"NepType for your Windows keyboard - setup",WS_TABSTOP|BS_PUSHBUTTON,307);
-        keyboardSetupInfo=control(window,L"BUTTON",L"ⓘ",WS_TABSTOP|BS_PUSHBUTTON,308);
+        for(int i=0;i<4;++i){tools[i]=control(window,L"BUTTON",titles[i],WS_TABSTOP|BS_OWNERDRAW,301+i);SendMessageW(tools[i],WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);}
+        keyboardSetupLink=control(window,L"BUTTON",L"NepType for your Windows keyboard - setup",WS_TABSTOP|BS_OWNERDRAW,307);
+        keyboardSetupInfo=control(window,L"BUTTON",L"ⓘ",WS_TABSTOP|BS_OWNERDRAW,308);
         SendMessageW(keyboardSetupLink,WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);
         addTip(window,keyboardSetupInfo,L"How to add a keyboard on Windows");
         SendMessageW(source,EM_SETEVENTMASK,0,ENM_CHANGE|ENM_SELCHANGE);
@@ -550,7 +865,6 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         if(!local->guide_seen){ if(backgroundStart) guidePending=true; else PostMessageW(window,firstRunMessage,0,0); }
         return 0;
     }
-    case WM_SIZE: layout(window); return 0;
     case WM_GETMINMAXINFO: {
         auto info=reinterpret_cast<MINMAXINFO*>(lParam);
         RECT minimum{0,0,px(560),px(490)};
@@ -558,12 +872,15 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         info->ptMinTrackSize={minimum.right-minimum.left,minimum.bottom-minimum.top}; return 0;
     }
     case WM_ERASEBKGND: return 1;
+    case WM_SETTINGCHANGE: case WM_THEMECHANGED: case WM_SYSCOLORCHANGE:
+        refreshAppearance(window,true);
+        return DefWindowProcW(window,message,wParam,lParam);
     case WM_PAINT: {
         PAINTSTRUCT paint{}; HDC dc=BeginPaint(window,&paint);
-        RECT client{}; GetClientRect(window,&client); FillRect(dc,&client,backgroundBrush);
+        RECT client{}; GetClientRect(window,&client);
+        appearanceAmbient.draw(dc,appearanceState.palette,client.right,client.bottom);
         panel(dc,sourceRect); panel(dc,resultRect);
-        DrawIconEx(dc,px(16),px(14),LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101)),
-                   px(32),px(32),0,nullptr,DI_NORMAL);
+        drawAppLogo(dc,px(16),px(14),px(32));
         text(dc,L"NepType",{px(72),px(12),px(132),px(48)},bodyFont,ink);
         EndPaint(window,&paint); return 0;
     }
@@ -576,22 +893,71 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     case WM_DRAWITEM: {
         const auto item=reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
         HDC dc=item->hDC;
-        const bool inPanel=item->CtlID==clearID || item->CtlID==copyID || item->CtlID==wrongWordID;
-        FillRect(dc,&item->rcItem,inPanel?surfaceBrush:backgroundBrush);
-        if(item->CtlID==copyID) {
-            HPEN pen=CreatePen(PS_SOLID,px(1),(item->itemState&ODS_DISABLED)?RGB(105,105,105):muted);
+        const int id=static_cast<int>(item->CtlID);
+        const auto& palette=appearanceState.palette;
+        const bool inPanel=id==clearID || id==copyID || id==wrongWordID;
+        if(inPanel) {
+            FillRect(dc,&item->rcItem,surfaceBrush);
+        } else {
+            RECT parentClient{}; GetClientRect(window,&parentClient);
+            RECT itemWindow{}; GetWindowRect(item->hwndItem,&itemWindow);
+            POINT origin{itemWindow.left,itemWindow.top}; ScreenToClient(window,&origin);
+            const RECT local=item->rcItem;
+            appearanceAmbient.draw(dc,appearanceState.palette,parentClient.right,parentClient.bottom,origin,&local);
+        }
+        const auto rounded=[&](const RECT& area,COLORREF fill,COLORREF border,int radius) {
+            const auto pen=CreatePen(PS_SOLID,std::max(1,px(1)),border);
+            const auto brush=CreateSolidBrush(fill);
+            const auto oldPen=SelectObject(dc,pen), oldBrush=SelectObject(dc,brush);
+            RoundRect(dc,area.left,area.top,area.right,area.bottom,px(radius),px(radius));
+            SelectObject(dc,oldBrush); SelectObject(dc,oldPen); DeleteObject(brush); DeleteObject(pen);
+        };
+        const auto focusRing=[&](const RECT& area) {
+            RECT ring=area; InflateRect(&ring,-px(2),-px(2));
+            const auto pen=CreatePen(PS_SOLID,std::max(1,px(2)),palette.ring);
+            const auto oldPen=SelectObject(dc,pen), oldBrush=SelectObject(dc,GetStockObject(HOLLOW_BRUSH));
+            RoundRect(dc,ring.left,ring.top,ring.right,ring.bottom,px(6),px(6));
+            SelectObject(dc,oldBrush); SelectObject(dc,oldPen); DeleteObject(pen);
+        };
+        const auto buttonTitle=[&] {
+            std::wstring title(static_cast<size_t>(GetWindowTextLengthW(item->hwndItem))+1,L'\0');
+            GetWindowTextW(item->hwndItem,title.data(),static_cast<int>(title.size()));
+            if(!title.empty() && title.back()==L'\0') title.pop_back();
+            return title;
+        };
+        if(id==copyID) {
+            HPEN pen=CreatePen(PS_SOLID,px(1),(item->itemState&ODS_DISABLED)?palette.faint:palette.muted);
             auto oldPen=SelectObject(dc,pen), oldBrush=SelectObject(dc,GetStockObject(HOLLOW_BRUSH));
             const int x=(item->rcItem.right-px(13))/2, y=(item->rcItem.bottom-px(15))/2;
             if(copied) { MoveToEx(dc,x,y+px(8),nullptr); LineTo(dc,x+px(4),y+px(12)); LineTo(dc,x+px(13),y+px(2)); }
             else { Rectangle(dc,x+px(4),y,x+px(13),y+px(11)); Rectangle(dc,x,y+px(4),x+px(9),y+px(15)); }
             SelectObject(dc,oldPen); SelectObject(dc,oldBrush); DeleteObject(pen);
+        } else if(id>=201 && id<201+static_cast<int>(std::size(suggestions))) {
+            const auto title=buttonTitle();
+            if(!title.empty() && IsWindowEnabled(item->hwndItem)) {
+                rounded(item->rcItem,palette.surface,palette.line,6);
+                text(dc,title.c_str(),item->rcItem,smallFont,palette.ink,DT_CENTER);
+            }
+        } else if(id==mixedID || id==nepaliID) {
+            const bool selected=(id==mixedID && outputMode==0) || (id==nepaliID && outputMode==2);
+            if(selected) rounded(item->rcItem,palette.surface,palette.line,5);
+            text(dc,buttonTitle().c_str(),item->rcItem,smallFont,selected?palette.ink:palette.muted,DT_CENTER);
+        } else if(id==clearID || id==wrongWordID) {
+            text(dc,buttonTitle().c_str(),item->rcItem,smallFont,id==clearID?palette.muted:palette.ink,DT_CENTER);
+        } else if(id==helpID || id==308) {
+            text(dc,buttonTitle().c_str(),item->rcItem,smallFont,palette.muted,DT_CENTER);
+        } else if(id==307) {
+            text(dc,buttonTitle().c_str(),item->rcItem,smallFont,palette.link,DT_CENTER);
+        } else if(id==301 || id==302 || id==304) {
+            const bool pressed=(item->itemState&ODS_SELECTED)!=0;
+            rounded(item->rcItem,pressed?palette.surface2:palette.surface,palette.line,6);
+            text(dc,buttonTitle().c_str(),item->rcItem,smallFont,palette.ink,DT_CENTER);
+        } else if(id==303) {
+            text(dc,buttonTitle().c_str(),item->rcItem,smallFont,palette.muted,DT_CENTER);
         } else {
-            std::wstring title(static_cast<size_t>(GetWindowTextLengthW(item->hwndItem))+1,L'\0');
-            GetWindowTextW(item->hwndItem,title.data(),static_cast<int>(title.size()));
-            if((item->CtlID==mixedID && outputMode==0) || (item->CtlID==nepaliID && outputMode==2)) FillRect(dc,&item->rcItem,surfaceBrush);
-            text(dc,title.c_str(),item->rcItem,smallFont,muted,DT_CENTER);
+            text(dc,buttonTitle().c_str(),item->rcItem,smallFont,palette.muted,DT_CENTER);
         }
-        if(item->itemState&ODS_FOCUS) { RECT focus=item->rcItem; InflateRect(&focus,-2,-2); DrawFocusRect(dc,&focus); }
+        if((item->itemState&ODS_FOCUS) && !(item->itemState&ODS_NOFOCUSRECT)) focusRing(item->rcItem);
         return TRUE;
     }
     case engineMessage: {
@@ -610,10 +976,16 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         return 0;
     }
     case WM_NOTIFY:
-        if(reinterpret_cast<NMHDR*>(lParam)->hwndFrom==source && reinterpret_cast<NMHDR*>(lParam)->code==EN_SELCHANGE) updateDocument();
+        if(!applyingEditorTheme && reinterpret_cast<NMHDR*>(lParam)->hwndFrom==source && reinterpret_cast<NMHDR*>(lParam)->code==EN_SELCHANGE) updateDocument();
         return 0;
     case WM_COMMAND:
-        if(LOWORD(wParam)==inputID && HIWORD(wParam)==EN_CHANGE) updateDocument();
+        if(!applyingEditorTheme && LOWORD(wParam)==inputID && HIWORD(wParam)==EN_CHANGE) updateDocument();
+        if(LOWORD(wParam)>=appearanceSystemID && LOWORD(wParam)<=appearanceDarkID) {
+            const auto preference=LOWORD(wParam)==appearanceLightID?neptype::appearance::Preference::light
+                :LOWORD(wParam)==appearanceDarkID?neptype::appearance::Preference::dark:neptype::appearance::Preference::system;
+            chooseAppearance(preference,window,true);
+            return 0;
+        }
         if(LOWORD(wParam)==mixedID) { outputMode=0; InvalidateRect(mixedButton,nullptr,TRUE); InvalidateRect(nepaliButton,nullptr,TRUE); updateDocument(); }
         if(LOWORD(wParam)==nepaliID) { outputMode=2; InvalidateRect(mixedButton,nullptr,TRUE); InvalidateRect(nepaliButton,nullptr,TRUE); updateDocument(); }
         if(LOWORD(wParam)>=201 && LOWORD(wParam)<201+std::size(suggestions)) chooseCandidate(LOWORD(wParam)-201);
@@ -662,6 +1034,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             }
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
             appendVoiceItems(menu);
+            appendAppearanceMenu(menu);
             AppendMenuW(menu,MF_STRING|(nepaliDigits(outputMode)?MF_CHECKED:MF_UNCHECKED),nepaliDigitsID,neptype::kNepaliDigitsLabel);
             const bool purnabiramSpace=neptype::load_purnabiram_space();
             AppendMenuW(menu,MF_STRING|(purnabiramSpace?MF_CHECKED:MF_UNCHECKED),purnabiramSpaceID,neptype::kPurnabiramSpaceLabel);
@@ -671,7 +1044,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             DestroyMenu(menu);
             if(choice==nepaliDigitsID){neptype::save_nepali_digits(outputMode,!nepaliDigits(outputMode));updateDocument();}
             else if(choice==purnabiramSpaceID){neptype::save_purnabiram_space(!purnabiramSpace);updateDocument();}
-            else if(choice==reportID||choice==306||choice==309||choice==startWithWindowsID||(choice>=voiceSwitchID&&choice<=voiceNumbersID))PostMessageW(window,WM_COMMAND,choice,0);
+            else if(choice==reportID||choice==306||choice==309||choice==startWithWindowsID||(choice>=voiceSwitchID&&choice<=voiceNumbersID)||(choice>=appearanceSystemID&&choice<=appearanceDarkID))PostMessageW(window,WM_COMMAND,choice,0);
         }
         if(LOWORD(wParam)==startWithWindowsID && !neptype::startup::set(!neptype::startup::enabled()))
             MessageBoxW(window,L"Start with Windows could not be changed. You can turn NepType on or off in Task Manager > Startup apps.",L"NepType",MB_OK|MB_ICONINFORMATION);
@@ -698,15 +1071,24 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         return 0;
     case neptype::updater::quitMessage: DestroyWindow(window); return 0;
     case WM_CLOSE:
+        cancelAppearanceFade(window);
         // Started at sign-in: keep running in the notification area for update checks.
         if(backgroundStart) { saveDraft(); ShowWindow(window,SW_HIDE); if(practice) practice->close(); return 0; }
         DestroyWindow(window); return 0;
+    case WM_MOVE: case WM_SIZE:
+        cancelAppearanceFade(window);
+        if(message==WM_SIZE) layout(window);
+        return 0;
     case WM_TIMER:
+        if(wParam==appearanceFadeTimer){stepAppearanceFade(window);return 0;}
         if(wParam==trayRetryTimer){KillTimer(window,trayRetryTimer);if(!trayShown)addTrayIcon(window);return 0;}
         if(wParam==2){KillTimer(window,2);if(local){local->source=utf8(editorText(source));local->mode=outputMode;if(!local->save())SetWindowTextW(statusLabel,L"Draft could not be saved - Copy text you need");}return 0;}
         copied=false; KillTimer(window,1); InvalidateRect(copyButton,nullptr,TRUE); return 0;
     case WM_DESTROY: {
+        cancelAppearanceFade(window);
+        appearanceAmbient.reset();
         saveDraft();
+        if(appearanceControl) { appearanceControl->destroy(); appearanceControl.reset(); }
         practice.reset();
         if(trayShown) { Shell_NotifyIconW(NIM_DELETE,&trayIcon); trayShown=false; }
         if(windowAlive) windowAlive->store(false);
@@ -738,25 +1120,18 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR arguments,int show) {
     const auto dc=GetDC(nullptr); dpi=GetDeviceCaps(dc,LOGPIXELSX); ReleaseDC(nullptr,dc);
     HMODULE richEdit=LoadLibraryW(L"Msftedit.dll"); if(!richEdit) return 1;
     INITCOMMONCONTROLSEX common{sizeof(common),ICC_WIN95_CLASSES}; InitCommonControlsEx(&common);
-    backgroundBrush=CreateSolidBrush(background); surfaceBrush=CreateSolidBrush(surface);
+    refreshAppearance(nullptr,false);
     bodyFont=font(13,L"Segoe UI"); smallFont=font(11,L"Segoe UI");
     inputFont=font(18,L"Consolas"); outputFont=font(24,L"Nirmala UI"); brandFont=font(25,L"Nirmala UI");
     WNDCLASSW type{}; type.lpfnWndProc=WindowProc; type.hInstance=instance;
     type.lpszClassName=L"NepTypePrototypeWindow"; type.hCursor=LoadCursor(nullptr,IDC_ARROW);
-    type.hbrBackground=backgroundBrush;
     type.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(101));
     if(!RegisterClassW(&type)) return 1;
     RECT size{0,0,px(680),px(500)}; AdjustWindowRectEx(&size,WS_OVERLAPPEDWINDOW,FALSE,0);
     HWND window=CreateWindowExW(0,type.lpszClassName,L"NepType · Typing pad",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,size.right-size.left,size.bottom-size.top,nullptr,nullptr,instance,nullptr);
     if(!window) return 1;
-    HMODULE dwm=LoadLibraryW(L"dwmapi.dll");
-    if(dwm) {
-        using SetAttribute=HRESULT(WINAPI*)(HWND,DWORD,LPCVOID,DWORD);
-        auto setAttribute=reinterpret_cast<SetAttribute>(GetProcAddress(dwm,"DwmSetWindowAttribute"));
-        const BOOL dark=TRUE; if(setAttribute) setAttribute(window,20,&dark,sizeof(dark));
-        FreeLibrary(dwm);
-    }
+    applyTitleBar(window);
     taskbarCreated=RegisterWindowMessageW(L"TaskbarCreated");
     if(backgroundStart) { trayExplain=neptype::startup::firstBackgroundStart(); addTrayIcon(window); }
     else { ShowWindow(window,show); UpdateWindow(window); }

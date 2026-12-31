@@ -52,7 +52,7 @@ def default_library():
 
 
 class Engine:
-    def __init__(self, library):
+    def __init__(self, library, words=None):
         path = Path(library).resolve()
         if not path.exists():
             raise SystemExit(
@@ -64,6 +64,14 @@ class Engine:
         self.lib.neptype_engine_query.restype = ctypes.c_void_p
         self.lib.neptype_string_destroy.argtypes = [ctypes.c_void_p]
         self.lib.neptype_string_destroy.restype = None
+        if words is not None:
+            # Before any query, which would settle the engine on its built-in words.
+            wanted = json.loads((words / "words.txt").read_bytes().split(b"\n", 1)[1])["revision"]
+            load = self.lib.neptype_words_load
+            load.argtypes, load.restype = [ctypes.c_char_p], ctypes.c_int64
+            used = load(str(words).encode("utf8"))
+            if used != wanted:
+                raise SystemExit(f"The check did not run. The engine uses word revision {used}, not {wanted}")
 
     def query(self, payload):
         request = json.dumps(payload, ensure_ascii=False).encode("utf8")
@@ -115,6 +123,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--cases", type=Path, default=CASES)
     parser.add_argument("--library", type=Path, default=None)
+    parser.add_argument("--words", type=Path, help="use the word update saved in this folder (words.txt)")
+    parser.add_argument("--results", type=Path, help="also write every result, and the skipped sets, to this JSON file")
     parser.add_argument("--show-all", action="store_true", help="print every case result")
     args = parser.parse_args()
 
@@ -124,7 +134,8 @@ def main():
         if counts[category] < minimum:
             raise SystemExit(f"{category}: {counts[category]} cases, need at least {minimum}")
 
-    engine = Engine(args.library or default_library())
+    engine = Engine(args.library or default_library(), args.words)
+    results = []
     stats = {
         category: {
             "total": 0,
@@ -162,6 +173,7 @@ def main():
             row["suggestion_mismatch"] += 1
             suggestion_mismatches.append((case, suggestions))
             mismatch = True
+        results.append({"case": f"{case['input']}|{case['mode']}", "correction": actual, "right": not mismatch})
         if actual is not None and actual == case["input"]:
             identity_changes.append((case, actual))
         if args.show_all:
@@ -226,6 +238,12 @@ def main():
         print(f"nepalipi benchmark words kept: {len(benchmark.get('cases', [])) - len(benchmark_changes)}/{len(benchmark.get('cases', []))} (changed where Nepali first was right: {len(benchmark_changes)})")
         for roman, actual, first in benchmark_changes[:20]:
             print(f"BENCHMARK WRONG CHANGE: {roman!r} first={first!r} correction={actual!r}")
+
+    if args.results:
+        args.results.write_text(json.dumps({
+            "skipped": [] if benchmark_path.exists() else ["nepalipi-words"], "results": results,
+            "benchmark": [[roman, actual] for roman, actual, _ in benchmark_changes],
+        }, ensure_ascii=False), encoding="utf8")
 
     violations = []
     if benchmark_changes:

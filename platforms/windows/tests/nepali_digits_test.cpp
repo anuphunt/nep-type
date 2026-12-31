@@ -1,5 +1,6 @@
 // "Nepali digits (१२३)" for the keyboard and the pad. Pass the shared engine
-// library to also check the engine's defaults, Space after a number and the pad.
+// library to also check the engine's defaults, Space after a number and the pad. Pass a folder
+// with a saved word update as well to check only that it is used (see shared/tests/words.py).
 #include "keyboard_engine.h"
 #include "nepali_digits.h"
 #include "pad_document_worker.hpp"
@@ -50,6 +51,14 @@ int main(int argc, char** argv) {
     assert(std::wstring(nepali_digits_value(kNepaliEn)) == L"NepaliDigitsMixed");
     assert(std::wstring(kNepaliDigitsLabel) == L"Nepali digits (१२३)");
     assert(std::wstring(kPurnabiramSpaceLabel) == L"Space before ।");
+    if (argc > 2) {
+        // The keyboard asks for the digits first, which settles the words for the engine after it.
+        NepaliDigitsDefaults defaults(argv[1], argv[2]);
+        assert(defaults(kAllNepali));
+        Engine engine(argv[1], "", argv[2]);
+        std::cout << engine.words_revision() << " " << engine.candidates("qwxqz", kNepaliEn).at(0) << "\n";
+        return 0;
+    }
     if (argc > 1) {
         NepaliDigitsDefaults defaults(argv[1]);
         assert(defaults(kAllNepali) && !defaults(kNepaliEn) && !defaults(kEnglish) && !defaults(7));

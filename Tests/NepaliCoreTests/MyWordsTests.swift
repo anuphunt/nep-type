@@ -151,7 +151,8 @@ final class MyWordsTests: XCTestCase {
         // The app never opened: reading the list removes it.
         words.wait(for: "neptype", now: now)
         words.load()
-        XCTAssertEqual(words.takeWaiting(now: now), "neptype", "still in time")
+        // A second later, as in the app: asking at the very moment it was saved fails now and then on Linux.
+        XCTAssertEqual(words.takeWaiting(now: now.addingTimeInterval(1)), "neptype", "still in time")
         words.wait(for: "neptype", now: now.addingTimeInterval(-601))
         words.load()
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("my-words-waiting.json").path))

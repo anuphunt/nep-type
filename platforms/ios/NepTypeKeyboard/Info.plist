@@ -4,6 +4,7 @@
 <key>NepTypeKeychainGroup</key><string>$(AppIdentifierPrefix)$(NEPTYPE_APP_BUNDLE_IDENTIFIER)</string>
 <key>NepTypeAppGroup</key><string>group.$(NEPTYPE_APP_BUNDLE_IDENTIFIER)</string>
 <key>NepTypeVoiceDefault</key><string>$(NEPTYPE_VOICE_DEFAULT)</string>
+<key>NepTypeUndoRedo</key><string>$(NEPTYPE_UNDO_REDO)</string>
 <key>CFBundleDisplayName</key><string>NepType</string>
 <key>NSExtension</key><dict>
 <key>NSExtensionPointIdentifier</key><string>com.apple.keyboard-service</string>
