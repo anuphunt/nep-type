@@ -57,7 +57,7 @@ private final class HeldTouch: UITouch {
         let list = class_getInstanceMethod(UIInputViewController.self, #selector(UIInputViewController.handleInputModeList(from:with:)))!
         let tapped: @convention(block) (AnyObject, AnyObject?, AnyObject?) -> Void = { [unowned self] _, _, _ in MainActor.assumeIsolated { self.globeTaps += 1 } }
         method_setImplementation(list, imp_implementationWithBlock(tapped))
-        rows(); emojiBesideTheWords(); besideTheMicrophone(); heldKeys(); keyboard(); fields(); realProxy()
+        rows(); emojiBesideTheWords(); besideTheMicrophone(); undoBesideTheMicrophone(); heldKeys(); keyboard(); fields(); realProxy()
         practice(); guide(); overTheGuide(); afterARestart(); voiceScreen(); card(); large()
     }
 
@@ -203,6 +203,28 @@ private final class HeldTouch: UITouch {
             check("as_heard_fits_\(Int(width))", whole("voice-undo") && (whole("voice-as-heard") || width == 320) && frame(find("voice-as-heard", in: view), view).maxX <= gear() + 0.1 && barIsClear(view))
             shot("bar-as-heard-\(Int(width))", view)
         }
+    }
+
+    /// Undo and Redo, the mode's name, the gear and the microphone fit in the bar together.
+    private func undoBesideTheMicrophone() {
+        for typing in TypingMode.allCases where typing != .english {
+            UserDefaults.standard.set(typing.rawValue, forKey: KeyboardViewController.nepaliModeKey)
+            for width in [320, 375, 430] as [CGFloat] {
+                let (keyboard, view) = make(Rig(), home: false, width: width), name = "undo_bar_\(typing.shortName)_\(Int(width))"
+                keyboard.testUndoRedo = true; keyboard.testAutoCapitalization = UITextAutocapitalizationType.none; keyboard.testReset()
+                // A space on its own: the stand-in field shows no word that is still being typed.
+                buttons(view, letter: "Space")?.sendActions(for: .touchUpInside)
+                pass(0.5); view.setNeedsLayout(); view.layoutIfNeeded()
+                let bar = shown(view).compactMap { $0 as? UIButton }.filter { $0.convert($0.bounds, to: view).midY < 38 }
+                let ends = bar.map { ($0.accessibilityLabel ?? "", $0.convert($0.bounds, to: view)) }.sorted { $0.1.minX < $1.1.minX }
+                let mode = bar.first { $0.accessibilityLabel == "Typing mode" }
+                check(name, ends.map(\.0) == ["Undo", "Redo", "Typing mode", "Keyboard settings", "Voice typing, Beta"] && barIsClear(view)
+                    && ends.allSatisfy { $0.1.width >= 43.9 } && abs(ends.last!.1.maxX - (width - 6.5)) < halfPixel)
+                check(name + "_name", mode.map { $0.bounds.width >= $0.intrinsicContentSize.width - halfPixel && $0.accessibilityValue == typing.name } == true)
+                if typing == .nepali { shot("bar-history-\(Int(width))", view) }
+            }
+        }
+        settings.forEach(UserDefaults.standard.removeObject)
     }
 
     /// The microphone is outside the grid but keeps its rules for a finger that is still down.

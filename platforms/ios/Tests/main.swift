@@ -5,6 +5,7 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) {
 }
 checkKeyLayout()
 checkKeyDecoder()
+checkEditHistory(URL(fileURLWithPath: CommandLine.arguments[1]))
 let start = DispatchTime.now().uptimeNanoseconds
 var session = InputSession()
 require(session.append("namaste"), "accept roman")

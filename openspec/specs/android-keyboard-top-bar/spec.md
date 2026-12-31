@@ -3,7 +3,6 @@
 ## Purpose
 Defines the deterministic state model, layout rules, visibility, interaction and
 accessibility behaviour of the Android NepType keyboard's top bar above the key rows.
-
 ## Requirements
 ### Requirement: Single top bar state and regions
 
@@ -67,9 +66,11 @@ emoji or overflow controls.
 The content area SHALL show at most one content state, chosen in this order:
 (1) composition suggestions, (2) full-stop choices, (3) caret-word alternatives,
 (4) English suggestions including pending correction and emoji, (5) restore typed
-letters or an auto-correct restore chip, (6) emoji-only English, (7) fresh clipboard
-paste, (8) empty. A lower state SHALL NOT displace a higher state; pending corrections
-and restore offers SHALL suppress emoji and paste.
+letters or an auto-correct restore chip, (6) emoji-only English, (7) undo and redo when
+one of them is available (`phone-undo-redo`), (8) fresh clipboard paste, (9) empty.
+A lower state SHALL NOT displace a higher state, except that after a tap on Undo or Redo
+state 7 SHALL come right after state 1 until the next key, cursor move or field change;
+pending corrections and restore offers SHALL suppress emoji and paste.
 
 #### Scenario: Suggestions win over paste offer
 
@@ -98,12 +99,22 @@ and restore offers SHALL suppress emoji and paste.
 
 #### Scenario: Paste appears only when no other content is active
 
-- **WHEN** no composing word, full-stop choice, caret alternative, English suggestion, pending correction, restore offer, emoji-only suggestion or paste offer is active and a fresh clipboard offer exists
+- **WHEN** no composing word, full-stop choice, caret alternative, English suggestion, pending correction, restore offer, emoji-only suggestion or step to undo or redo is active and a fresh clipboard offer exists
 - **THEN** the content area shows the paste chip
+
+#### Scenario: Undo and redo win over paste
+
+- **WHEN** a step can be undone, no higher state is active and a fresh clipboard offer exists
+- **THEN** the content area shows Undo and Redo and not the paste chip
+
+#### Scenario: Undo and redo stay after a tap
+
+- **WHEN** the user taps Undo and the word now at the caret has alternatives
+- **THEN** the content area still shows Undo and Redo until the next key, cursor move or field change
 
 #### Scenario: Empty content area
 
-- **WHEN** no suggestion or paste content is active in a normal field
+- **WHEN** no suggestion, undo or redo, or paste content is active in a normal field
 - **THEN** the content area is empty while the mode chip and right action remain laid out consistently
 
 ### Requirement: Suggestion rendering and paging

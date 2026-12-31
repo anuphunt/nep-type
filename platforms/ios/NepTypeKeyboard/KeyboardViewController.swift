@@ -7,6 +7,8 @@ protocol NepTypeDocumentEditing: AnyObject {
     var contextBefore: String? { get }
     var contextAfter: String? { get }
     var hasSelection: Bool { get }
+    /// Whether the field has any text, also where the contexts show none.
+    var hasText: Bool { get }
     /// The host's marked text, or nil when the host proxy cannot report it.
     var markedText: String? { get }
     /// What is selected, so that Undo can put it back.
@@ -17,7 +19,10 @@ protocol NepTypeDocumentEditing: AnyObject {
     func deleteBackward()
     func adjustTextPosition(byCharacterOffset offset: Int)
 }
-extension NepTypeDocumentEditing { var selectedText: String? { nil } }
+extension NepTypeDocumentEditing {
+    var selectedText: String? { nil }
+    var hasText: Bool { true }
+}
 
 /// What the paste chip asks of the clipboard. `changeCount` and `hasStrings` are read without
 /// iOS asking the user; `string` makes iOS ask, so it is read only when the chip is tapped.
@@ -43,6 +48,7 @@ private final class ProxyEditor: NepTypeDocumentEditing {
     var contextBefore: String? { owner?.textDocumentProxy.documentContextBeforeInput }
     var contextAfter: String? { owner?.textDocumentProxy.documentContextAfterInput }
     var hasSelection: Bool { selectedText?.isEmpty == false }
+    var hasText: Bool { owner?.textDocumentProxy.hasText ?? true }
     var selectedText: String? { owner?.textDocumentProxy.selectedText }
     /// UIKit's proxy exposes no marked-text query. Track the span we set and confirm the
     /// surrounding context has not changed since; nil means it is unconfirmed or lost.
@@ -93,7 +99,15 @@ final class KeyboardViewController: UIInputViewController {
     private enum Shift { case automatic, on, off, locked }
     private enum Page { case letters, symbols, moreSymbols, directPunctuation }
 
+    /// Undo and Redo of typing. Off in a public release until the trial on a real iPhone has passed
+    /// (openspec: phone-undo-redo). With it off no history is kept.
+    static let undoRedoInBuild = (Bundle.main.object(forInfoDictionaryKey: "NepTypeUndoRedo") as? String) == "1"
+    private var undoRedoOn: Bool { testUndoRedo ?? Self.undoRedoInBuild }
+
     // MARK: Test hooks. Test hosts inject an editor without enabling an IME.
+    var testUndoRedo: Bool?
+    /// Whether a history is kept, and what the bar could offer from it.
+    var testHistory: (known: Bool, undo: Bool, redo: Bool) { (recorder.history.known, recorder.history.canUndo, recorder.history.canRedo) }
     var testEditor: NepTypeDocumentEditing?
     var testLiteralField: Bool?
     var testAutoCapitalization: UITextAutocapitalizationType?
@@ -133,7 +147,9 @@ final class KeyboardViewController: UIInputViewController {
         learned = LearnedChoices(key: Self.learnedKey, savedKey: Self.spellingsKey, pendingKey: Self.pendingSpellingsKey)
         InputSession.learned = learned.preferences
     }
+    var testChangingHistory: Bool { replacingWord }
     func testReset() {
+        recorder.history.reset()
         forgetComposition()
         correctionRestore = nil
         englishComposition = ""
@@ -261,6 +277,8 @@ final class KeyboardViewController: UIInputViewController {
     private var toggleAfterReplacing = false
     /// Keys pressed while a finished word is being taken up, in order.
     private var heldKeys: [() -> Void]?
+    /// The same keys once the word is taken up, to run when that edit is over.
+    private var keysAfterReplacing: [() -> Void] = []
     /// The line break of a Return that finished a word, and keys pressed after it, in order.
     private var returnQueue: [() -> Void]?
     /// The field that Return was pressed in.
@@ -337,7 +355,17 @@ final class KeyboardViewController: UIInputViewController {
     /// Whether this host reports the marked word as text before the caret.
     private var contextShowsMark = false
     private lazy var proxyEditor: NepTypeDocumentEditing = ProxyEditor(self)
-    private var editor: NepTypeDocumentEditing { testEditor ?? proxyEditor }
+    private let recorder = EditRecorder()
+    /// One for each editor, as the word being typed is compared by its editor. Only tests have more than one.
+    private var recordingEditors: [RecordingEditor] = []
+    private var editor: NepTypeDocumentEditing {
+        let base = testEditor ?? proxyEditor
+        guard undoRedoOn else { return base }
+        if let known = recordingEditors.first(where: { $0.base === base }) { return known }
+        let made = RecordingEditor(base, recorder)
+        recordingEditors.append(made)
+        return made
+    }
 
     // MARK: English composition and automatic correction
     private struct CorrectionRestore {
@@ -581,7 +609,7 @@ final class KeyboardViewController: UIInputViewController {
         appendTrackedLine(boundary)
         let span = pending.correction + boundary
         correctionRestore = nil
-        edit { editor.setMarkedText(span, selectedRange: NSRange(location: span.utf16.count, length: 0)) }
+        edit(corrects: true) { editor.setMarkedText(span, selectedRange: NSRange(location: span.utf16.count, length: 0)) }
         let restore = CorrectionRestore(original: pending.typed, corrected: pending.correction, boundary: boundary, editor: owner, document: document)
         forgetComposition()
         correctionRestore = restore
@@ -659,7 +687,9 @@ final class KeyboardViewController: UIInputViewController {
         if returnQueue == nil { returnQueue = []; returnField = (editor, editor.documentIdentifier) }
         returnQueue?.insert({ [weak self] in
             guard let self else { return }
-            self.edit { self.editor.insertText("\n") }
+            // The line break belongs to the word it finished.
+            self.joinStep()
+            self.edit(typed: "\n") { self.editor.insertText("\n") }
             self.updateKeyboard()
         }, at: 0)
         updateKeyboard()
@@ -744,7 +774,7 @@ final class KeyboardViewController: UIInputViewController {
         if !englishComposition.isEmpty { clearEnglishComposition() }
         if wasComposing { forgetComposition() }
         appendTrackedLine(value)
-        edit { editor.insertText(value) }
+        edit(typed: value) { editor.insertText(value) }
         tapped = nil
         automaticSpace = false
     }
@@ -770,6 +800,11 @@ final class KeyboardViewController: UIInputViewController {
     private let updateDot = UIView()
     /// "Paste" at the start of the idle bar after something new was copied (#208).
     private let pasteButton = UIButton(type: .custom)
+    /// Undo and Redo of typing, at the start of the idle bar (#389).
+    private let undoButton = NativeKeyButton(type: .custom)
+    private let redoButton = NativeKeyButton(type: .custom)
+    /// The room each mode's full name takes.
+    private var modeNameWidths: [String: CGFloat] = [:]
     private var pasteOffer: PasteOffer?
     /// Something copied lately can be offered; the bar shows it only while idle.
     private var pasteReady = false
@@ -846,6 +881,7 @@ final class KeyboardViewController: UIInputViewController {
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         observedFieldEditor = editor
         observedFieldDocument = editor.documentIdentifier
+        recorder.history.reset()
         swipeRequest += 1
         swiped = nil
         refreshKeyTaps()
@@ -863,6 +899,7 @@ final class KeyboardViewController: UIInputViewController {
         guard viewsReady else { return }
         use(currentLayout(width: view.bounds.width))
         if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
+        updateModeName()
         if let width = predictions.superview?.bounds.width, width != barWidth {
             barWidth = width
             placeEmoji()
@@ -901,6 +938,8 @@ final class KeyboardViewController: UIInputViewController {
         grid.cancelTouches()
         stopCursor()
         releaseComposition()
+        historyCheck?.invalidate()
+        recorder.history.reset()
         super.viewWillDisappear(animated)
     }
 
@@ -1130,6 +1169,27 @@ final class KeyboardViewController: UIInputViewController {
         pasteButton.setContentCompressionResistancePriority(.defaultHigh - 1, for: .horizontal)
         pasteButton.isHidden = true
         bar.addSubview(pasteButton)
+
+        for (button, label, symbol) in [(undoButton, "Undo", "arrow.uturn.backward"), (redoButton, "Redo", "arrow.uturn.forward")] {
+            style(button, title: "", label: label)
+            button.restingFill = .clear
+            button.layer.shadowOpacity = 0
+            button.tintColor = KeyboardColors.secondaryText
+            button.setImage(UIImage(systemName: symbol), for: .normal)
+            button.setPreferredSymbolConfiguration(.init(pointSize: 17), forImageIn: .normal)
+            button.accessibilityIdentifier = "\(label.lowercased())-typing"
+            button.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+            button.addTarget(self, action: #selector(historyTapped(_:)), for: .touchUpInside)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.isHidden = true
+            bar.addSubview(button)
+            NSLayoutConstraint.activate([
+                button.leadingAnchor.constraint(equalTo: button === undoButton ? bar.leadingAnchor : undoButton.trailingAnchor),
+                button.widthAnchor.constraint(equalToConstant: Self.historyButtonWidth),
+                button.topAnchor.constraint(equalTo: bar.topAnchor),
+                button.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
+            ])
+        }
 
         voiceBar.onPress = { [weak self] in self?.keyTaps.tap() }
         voiceBar.onHeld = { [weak self] in self?.voice.insertHeld() }
@@ -1428,11 +1488,14 @@ final class KeyboardViewController: UIInputViewController {
 
     private func updateBar(literal: Bool) {
         reconcileOwnedState()
+        reconcileHistory()
         // Traditional types final text, so its bar never offers a word.
         var undoing = false
         if case .undo = voice.bar { undoing = !isComposing }
-        // After a dictation the bar has Undo and not the word before the caret.
-        let hidden = literal || typesDirectly || undoing
+        let history = recorder.history, hasHistory = undoRedoOn && (history.canUndo || history.canRedo)
+        // After a dictation the bar has Undo and not the word before the caret. After a tap on Undo or
+        // Redo they stay too: that word's other spellings would hide Redo.
+        let hidden = literal || typesDirectly || undoing || historyStays && hasHistory && !isComposing
         updateCaretWord(literal: hidden)
         updateFullStopChoices(literal: hidden)
         updateEnglishWord(literal: hidden)
@@ -1523,7 +1586,12 @@ final class KeyboardViewController: UIInputViewController {
         if modeButton.isHidden != modeHidden { modeButton.isHidden = modeHidden }
         // Typing over the offer sets that copy aside: it does not come back after the word.
         if !pasteButton.isHidden, session.isComposing { setPasteAside() }
-        let pasteHidden = !(idle && !literal && pasteReady && voiceHidden)
+        let historyHidden = !(idle && !literal && hasHistory && voiceHidden)
+        for (button, possible) in [(undoButton, history.canUndo), (redoButton, history.canRedo)] {
+            if button.isHidden != historyHidden { button.isHidden = historyHidden }
+            if button.isEnabled != possible { button.isEnabled = possible; button.alpha = possible ? 1 : 0.35 }
+        }
+        let pasteHidden = !(idle && !literal && pasteReady && voiceHidden && historyHidden)
         if pasteButton.isHidden != pasteHidden { pasteButton.isHidden = pasteHidden }
         let chipHidden = idle || literal
         if modeChip.isHidden != chipHidden { modeChip.isHidden = chipHidden }
@@ -1535,15 +1603,28 @@ final class KeyboardViewController: UIInputViewController {
         // Password, email, link and number fields always type plain letters.
         if settingsButton.isHidden != (literal || !idle) { settingsButton.isHidden = literal || !idle }
         updateAllSuggestions(literal: literal)
-        let name = (literal ? .english : mode).name
-        if modeButton.currentTitle != name {
-            modeButton.setTitle(name, for: .normal)
-            modeButton.accessibilityValue = name
-        }
+        updateModeName(literal: literal)
         if modeButton.isEnabled == literal || modeButton.currentImage == nil {
             modeButton.isEnabled = !literal
             modeButton.setImage(literal ? UIImage() : UIImage(systemName: "arrow.left.arrow.right"), for: .normal)
         }
+    }
+
+    /// The mode's full name in the middle of the bar, or its short one where Undo, Redo and the keys at
+    /// the other end leave too little room.
+    private func updateModeName(literal: Bool? = nil) {
+        let shown = literal ?? literalField ? TypingMode.english : mode
+        var name = shown.name
+        if !undoButton.isHidden, let bar = modeButton.superview?.bounds.width, bar > 0 {
+            if modeNameWidths[name] == nil {
+                modeButton.setTitle(name, for: .normal)
+                modeButton.setImage(UIImage(systemName: "arrow.left.arrow.right"), for: .normal)
+                modeNameWidths[name] = modeButton.intrinsicContentSize.width
+            }
+            if modeNameWidths[name]! > bar - 4 * Self.historyButtonWidth { name = shown.shortName }
+        }
+        if modeButton.currentTitle != name { modeButton.setTitle(name, for: .normal) }
+        if modeButton.accessibilityValue != shown.name { modeButton.accessibilityValue = shown.name }
     }
 
     /// Again when the width of the bar or of the mode chip changes, or the microphone key comes or goes.
@@ -2382,7 +2463,7 @@ final class KeyboardViewController: UIInputViewController {
                 self.invalidateLineState()
             }
             self.updateKeyboard()
-            held.forEach { $0() }
+            self.keysAfterReplacing = held
         }
     }
 
@@ -2393,6 +2474,7 @@ final class KeyboardViewController: UIInputViewController {
     private func beginKeyTouch() {
         swipeRequest += 1
         swiped = nil
+        historyStays = false
         touchEditor = editor
         touchDocument = editor.documentIdentifier
         touchPage = page
@@ -2531,6 +2613,7 @@ final class KeyboardViewController: UIInputViewController {
                                   document: UUID, expectedComposition: String, expectedRestore: Bool) {
         guard editor === targetEditor, editor.documentIdentifier == document,
               !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
+        endStep()
         // Hosts can report context from before our edit for one turn; use the boundary we know.
         let restoreContext = expectedRestore ? correctionRestore.map { $0.corrected + $0.boundary } : nil
         if !expectedComposition.isEmpty {
@@ -2696,7 +2779,7 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         guard value != english.word else {
-            edit { editor.insertText(space) }
+            edit(typed: space) { editor.insertText(space) }
             appendTrackedLine(space)
             finish()
             return
@@ -3027,10 +3110,12 @@ final class KeyboardViewController: UIInputViewController {
         // The text shows the composing text (३ for a typed 3); the Roman is kept for undo.
         let before = session.composingText
         let roman = session.roman + (typedRoman[after] ?? (after.allSatisfy(\.isASCII) ? after : WordAtCaret.romanize(after)))
+        beginRecording() // both edits are one step
         releaseComposition()
         removeText(before: before, after: after, settleFirst: true) { [weak self] removed in
             guard let self else { return }
             if removed { self.insertReplacement(value, roman: roman) }
+            self.endRecording()
             self.updateKeyboard()
         }
     }
@@ -3049,7 +3134,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard word.editable else {
             // Part of an email, a link or code: only the letter goes in.
-            edit { editor.insertText(value) }
+            edit(typed: value) { editor.insertText(value) }
             return true
         }
         var corrected = session
@@ -3074,7 +3159,7 @@ final class KeyboardViewController: UIInputViewController {
                 self.type(value, asNewWord: true)
             }
             self.updateKeyboard()
-            held.forEach { $0() }
+            self.keysAfterReplacing = held
         }
         return true
     }
@@ -3125,9 +3210,20 @@ final class KeyboardViewController: UIInputViewController {
         let scalars = Array((before + after).unicodeScalars)
         func stillOurs() -> Bool { editor === host && editor.documentIdentifier == document && !literalField }
         replacingWord = true
+        // What is removed and what `completion` writes are one step.
+        beginRecording()
+        recorder.removing = true
         func finish(_ removed: Bool) {
+            recorder.removing = false
+            if recorder.records {
+                if removed { recorder.history.include(after); recorder.history.remove((before + after).utf16.count) } else { recorder.history.forget() }
+            }
             replacingWord = false
             completion(removed)
+            endRecording()
+            let held = keysAfterReplacing
+            keysAfterReplacing = []
+            held.forEach { $0() }
             scheduleReturnQueue()
             runHeldToggle()
         }
@@ -3182,8 +3278,10 @@ final class KeyboardViewController: UIInputViewController {
     /// Nepali uses both marks, so the one just written can be swapped for the other.
     private func replaceFullStop(with mark: String) {
         guard !literalField, let written = fullStopChoices.first, mark != written, editor.contextBefore?.hasSuffix(written) == true else { updateKeyboard(); return }
+        beginRecording()
         for _ in written { edit { editor.deleteBackward() } }
         edit { editor.insertText(mark) }
+        endRecording()
         automaticSpace = false
         lastSpaceTap = 0
         updateKeyboard()
@@ -3200,7 +3298,11 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - Editing the host
 
-    private func edit(_ operation: () -> Void) {
+    /// Every write goes through here, so Undo of typing knows of it. `typed` is text a key writes
+    /// straight into the field, `deletes` a press of Delete, and `corrects` marks a finished correction.
+    private func edit(typed: String? = nil, deletes: Bool = false, corrects: Bool = false, _ operation: () -> Void) {
+        beginRecording(typed: typed, deletes: deletes, corrects: corrects)
+        defer { endRecording() }
         let previous = editingDocument
         editingDocument = true
         operation()
@@ -3209,6 +3311,155 @@ final class KeyboardViewController: UIInputViewController {
         if !voiceEditing { voice.typed() }
     }
     private var voiceEditing = false
+
+    // MARK: - Undo and redo of typing (#389)
+
+    private static let historyButtonWidth: CGFloat = 44
+    /// Undo or Redo was tapped last: the buttons stay until the next key.
+    private var historyStays = false
+    private var historyCheck: Timer?
+
+    private func beginRecording(typed: String? = nil, deletes: Bool = false, corrects: Bool = false) {
+        guard undoRedoOn else { return }
+        recorder.depth += 1
+        guard recorder.depth == 1 else { return }
+        historyStays = false
+        historyCheck?.invalidate()
+        // Without an identity nobody can tell this field from the next one. Dictation has its own Undo.
+        guard !literalField, !voiceEditing, let document = editor.documentIdentifier else { recorder.history.reset(); return }
+        if !recorder.belongs(to: editor) { recorder.history.reset(); recorder.field = (ObjectIdentifier(editor), document) }
+        recorder.records = true
+        recorder.deletes = deletes
+        recorder.corrects = corrects
+        if recorder.history.known, editor.hasSelection { recorder.history.forget() }
+        if !deletes { settleDeletes() }
+        // Right after an edit the host may report the text from before it.
+        if !recorder.history.known, recorder.history.marked.isEmpty, !withinOwnEditGrace, let shown = fieldText(beginning: true) { recorder.history.start(shown) }
+        recorder.history.prepare(typed: typed, deletes: deletes)
+    }
+
+    private func endRecording() {
+        guard undoRedoOn else { return }
+        recorder.depth -= 1
+        guard recorder.depth == 0, recorder.records else { return }
+        recorder.records = false
+        recorder.history.close()
+        if recorder.history.known { checkHistory(after: ownEditGrace) }
+    }
+
+    /// What the host shows around the caret; nil with selected text. Only an empty report can be known to
+    /// be all there is: the field is empty, or the host does show the text after the caret.
+    private func fieldText(beginning: Bool = false) -> FieldText? {
+        guard !editor.hasSelection else { return nil }
+        let before = editor.contextBefore ?? "", after = editor.contextAfter ?? ""
+        let whole = before.isEmpty && (!after.isEmpty || !editor.hasText)
+        // A host that gives no text at all is one that Undo could never check.
+        if beginning, before.isEmpty, !whole { return nil }
+        return FieldText(text: before, whole: whole, after: after)
+    }
+
+    /// What a run of Delete took is up to the host, so it is read before anything else happens.
+    private func settleDeletes() { if recorder.history.deleting { recorder.history.settle(fieldText()) } }
+    private func endStep() { guard undoRedoOn else { return }; settleDeletes(); recorder.history.end() }
+    /// The mark about to be typed takes the place of the space that ends the last step.
+    private func joinStep() { guard undoRedoOn else { return }; settleDeletes(); recorder.history.join() }
+
+    /// The word was let go without a write, as after it was found in another state than expected.
+    private func reconcileHistory() {
+        guard undoRedoOn, recorder.depth == 0 else { return }
+        if !recorder.history.marked.isEmpty && !isComposing && englishComposition.isEmpty
+            || !recorder.history.settled.isEmpty && correctionRestore == nil { recorder.history.reset() }
+    }
+
+    /// Once typing pauses, the history is kept only if the host shows the text it knows.
+    private func checkHistory(after wait: TimeInterval, until end: TimeInterval? = nil) {
+        historyCheck?.invalidate()
+        historyCheck = Timer.scheduledTimer(withTimeInterval: max(wait, 0.001), repeats: false) { [weak self] _ in
+            guard let self, self.recorder.history.known, self.recorder.depth == 0 else { return }
+            // Held, or a key still waits: the edit after this one checks again.
+            if self.deleteTimer != nil || self.replacingWord { self.checkHistory(after: 0.1); return }
+            let shown = self.fieldText(), now = ProcessInfo.processInfo.systemUptime, end = end ?? now + 0.5
+            if let shown, !self.recorder.history.fits(shown), now < end { self.checkHistory(after: 0.05, until: end); return }
+            self.settleHistory(shown, pause: true)
+        }
+    }
+    private func settleHistory(_ shown: FieldText?, pause: Bool = false) {
+        let before = testHistory
+        recorder.history.settle(shown, pause: pause)
+        if before != testHistory { updateKeyboard() }
+    }
+
+    @objc private func historyTapped(_ sender: UIButton) {
+        // Now, as Shift can be tapped while the text is still being changed.
+        if shift != .locked { shift = .automatic }
+        changeHistory(undo: sender === undoButton)
+    }
+
+    /// Takes back the last step, or puts it back. A tap or key meanwhile waits for it.
+    private func changeHistory(undo: Bool) {
+        if holdsKey({ [weak self] in self?.changeHistory(undo: undo) }) { return }
+        guard undoRedoOn, recorder.depth == 0, !literalField, !isComposing, englishComposition.isEmpty, correctionRestore == nil,
+              undo ? recorder.history.canUndo : recorder.history.canRedo else { updateKeyboard(); return }
+        let host = editor, document = host.documentIdentifier
+        hideAllSuggestions()
+        historyCheck?.invalidate()
+        replacingWord = true
+        heldKeys = []
+        recorder.depth += 1 // these writes are not a step
+        func stillOurs() -> Bool {
+            editor === host && host.documentIdentifier == document && !literalField && !host.hasSelection && recorder.belongs(to: host)
+        }
+        func finish(_ changed: Bool) {
+            recorder.depth -= 1
+            replacingWord = false
+            if changed {
+                recorder.history.done(undo: undo)
+                historyStays = true
+                // The next key acts on the text as it is now, as after a paste.
+                swipeRequest += 1
+                swiped = nil
+                session.reset()
+                invalidateLineState()
+                automaticSpace = false
+                lastSpaceTap = 0
+                tapped = nil
+                englishWord = nil
+                correctionDismissed = false
+                checkHistory(after: ownEditGrace)
+            } else { recorder.history.forget() }
+            updateKeyboard()
+            let held = heldKeys ?? []
+            heldKeys = nil
+            held.forEach { $0() }
+            scheduleReturnQueue()
+            runHeldToggle()
+        }
+        func change() {
+            guard stillOurs() else { finish(false); return }
+            settleDeletes()
+            recorder.history.end()
+            guard let change = recorder.history.plan(undo: undo, fieldText()) else { finish(false); return }
+            func write() {
+                guard stillOurs() else { finish(false); return }
+                if !change.insert.isEmpty { edit { host.insertText(change.insert) } }
+                finish(true)
+            }
+            if change.remove.isEmpty { write(); return }
+            TextEraser.erase(change.remove, leads: [recorder.history.lead(change)], fromStart: recorder.history.fromStart, in: host) { stillOurs() } edit: { [weak self] in
+                self?.edit($0)
+            } after: { wait, work in
+                Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { _ in MainActor.assumeIsolated(work) }
+            } done: { $0 ? write() : finish(false) }
+        }
+        /// Right after an edit the host reports a guess, so wait until two reads agree.
+        func look(_ last: FieldText?, _ reads: Int) {
+            afterSettling {
+                let shown = self.fieldText()
+                if reads == 16 || !stillOurs() || shown != nil && shown == last && self.recorder.history.fits(shown!) { change() } else { look(shown, reads + 1) }
+            }
+        }
+        if withinOwnEditGrace { look(nil, 0) } else { change() }
+    }
 
     private func refreshMarked() {
         let text = shownText
@@ -3252,7 +3503,7 @@ final class KeyboardViewController: UIInputViewController {
             if first { remember(roman, value: written, picked: false) }
         } else if !boundary.isEmpty {
             appendTrackedLine(boundary)
-            edit { editor.insertText(boundary) }
+            edit(typed: boundary) { editor.insertText(boundary) }
         }
     }
 
@@ -3284,8 +3535,9 @@ final class KeyboardViewController: UIInputViewController {
         edit { editor.unmarkText() }
     }
 
+    private var ownEditGrace: TimeInterval { testOwnEditGrace ?? 0.4 }
     private var withinOwnEditGrace: Bool {
-        ProcessInfo.processInfo.systemUptime - lastOwnEdit < (testOwnEditGrace ?? 0.4)
+        ProcessInfo.processInfo.systemUptime - lastOwnEdit < ownEditGrace
     }
 
     /// Called before every edit: is the word still the one we marked?
@@ -3323,6 +3575,7 @@ final class KeyboardViewController: UIInputViewController {
         if !withinOwnEditGrace || cancelGlide { swipeRequest += 1 }
         if cancelGlide || !withinOwnEditGrace { swiped = nil }
         if cancelGlide { grid.cancelGlide() }
+        if literalField || !recorder.belongs(to: editor) { recorder.history.reset() }
         guard !replacingWord else { return }
         if isComposing {
             let sameField = compositionEditor === editor && compositionDocumentID == editor.documentIdentifier
@@ -3357,6 +3610,8 @@ final class KeyboardViewController: UIInputViewController {
         if !withinOwnEditGrace || editor !== lineStateEditor || editor.documentIdentifier != lineStateDocument {
             invalidateLineState()
         }
+        // Within the grace period the check at its end decides.
+        if !withinOwnEditGrace, recorder.history.known, recorder.depth == 0 { settleHistory(fieldText()) }
         // Text copied while the keyboard is open shows at the next caret move.
         if !isComposing { refreshPasteOffer() }
         if fieldChanged || !withinOwnEditGrace || voice.isListening { voice.fieldChanged() }
@@ -3414,7 +3669,9 @@ final class KeyboardViewController: UIInputViewController {
                       self.editor.documentIdentifier == document, !self.literalField, !self.session.isComposing,
                       self.englishComposition.isEmpty, self.correctionRestore == nil else { return }
                 self.appendTrackedLine(text)
+                self.endStep()
                 self.edit { self.editor.insertText(text) }
+                self.recorder.history.endPaste()
                 if !self.session.context.isEmpty { self.session.reset() }
                 self.automaticSpace = false
                 self.updateKeyboard()
@@ -3628,6 +3885,7 @@ final class KeyboardViewController: UIInputViewController {
                 automaticSpace = false
                 if ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true {
                     ensureLineState()
+                    joinStep()
                     edit { editor.deleteBackward() }
                     backspaceTrackedLine(" ")
                 }
@@ -3683,7 +3941,7 @@ final class KeyboardViewController: UIInputViewController {
         // A mark takes the place of the space a suggestion added. The engine was asked with it there.
         if automaticSpace {
             automaticSpace = false
-            if stop == nil, ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { edit { editor.deleteBackward() } }
+            if stop == nil, ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { joinStep(); edit { editor.deleteBackward() } }
         }
         if let stop {
             makeRoom(for: stop)
@@ -3694,7 +3952,7 @@ final class KeyboardViewController: UIInputViewController {
             edit { editor.insertText(value) }
             appendTrackedLine(value)
         } else if stop != nil {
-            edit { editor.insertText(value) }
+            edit(typed: value) { editor.insertText(value) }
             appendTrackedLine(value)
             if value.hasSuffix("।") { session.reset() } // the sentence ends here
         } else if finishPick(with: value) {
@@ -3735,7 +3993,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Removes the space `stop` takes the place of, and first any selected text the mark replaces.
     private func makeRoom(for stop: FullStop) {
         guard stop.replacesSpace else { return }
-        if editor.hasSelection { edit { editor.deleteBackward() } }
+        if editor.hasSelection { edit { editor.deleteBackward() } } else { joinStep() }
         edit { editor.deleteBackward() }
         backspaceTrackedLine(" ")
     }
@@ -3750,7 +4008,7 @@ final class KeyboardViewController: UIInputViewController {
         automaticSpace = false
         lastSpaceTap = 0
         appendTrackedLine(text)
-        edit { editor.insertText(text) }
+        edit(typed: text) { editor.insertText(text) }
         if shift != .locked { shift = .automatic }
         lastShiftTap = 0
         updateKeyboard()
@@ -3830,9 +4088,10 @@ final class KeyboardViewController: UIInputViewController {
         if !session.isComposing, !literalField, now - lastSpaceTap < 0.5, before.hasSuffix(" "),
            let previous = before.dropLast().last, previous.isLetter || previous.isNumber || ")\"'".contains(previous) {
             let nepali = previous.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) }
+            joinStep()
             edit { editor.deleteBackward() }
             let mark = nepali ? Transliterator().purnabiram(after: String(before.suffix(48)), language: session.language)?.mark ?? "।" : "."
-            edit { editor.insertText(mark + " ") }
+            edit(typed: mark + " ") { editor.insertText(mark + " ") }
             session.reset()
             lastSpaceTap = 0
         } else {
@@ -3907,7 +4166,7 @@ final class KeyboardViewController: UIInputViewController {
                     next.boundary = ""
                     correctionRestore = next
                     backspaceTrackedLine(removed.last)
-                    edit { editor.setMarkedText(next.corrected, selectedRange: NSRange(location: next.corrected.utf16.count, length: 0)) }
+                    edit(deletes: true, corrects: true) { editor.setMarkedText(next.corrected, selectedRange: NSRange(location: next.corrected.utf16.count, length: 0)) }
                     updateKeyboard()
                     return
                 }
@@ -3915,11 +4174,11 @@ final class KeyboardViewController: UIInputViewController {
                 backspaceTrackedLine(restore.corrected.last)
                 let shortened = String(restore.corrected.dropLast())
                 if shortened.isEmpty {
-                    edit { editor.deleteBackward() }
+                    edit(deletes: true) { editor.deleteBackward() }
                 } else {
                     // Replace the intact owned span in one edit; unmarkText followed
                     // by deleteBackward in the same turn can hit a stale host mark.
-                    edit { editor.insertText(shortened) }
+                    edit(deletes: true) { editor.insertText(shortened) }
                 }
                 updateKeyboard()
                 return
@@ -3973,13 +4232,13 @@ final class KeyboardViewController: UIInputViewController {
                 if !session.isComposing { endComposition() }
             } else {
                 releaseComposition()
-                edit { editor.deleteBackward() }
+                edit(deletes: true) { editor.deleteBackward() }
             }
         } else {
             ensureLineState()
             let removed = (editor.contextBefore ?? "").last
             releaseComposition()
-            edit { editor.deleteBackward() }
+            edit(deletes: true) { editor.deleteBackward() }
             backspaceTrackedLine(removed)
         }
         updateKeyboard()
@@ -4046,6 +4305,7 @@ final class KeyboardViewController: UIInputViewController {
             clearEnglishComposition()
         }
         commitAccepted(keepContext: false)
+        endStep()
         englishWord = nil
         tapped = nil
         if newMode != .english { UserDefaults.standard.set(newMode.rawValue, forKey: Self.nepaliModeKey) }
@@ -5065,6 +5325,7 @@ extension KeyboardViewController: VoiceKeyboardHost {
         swipeRequest += 1
         swiped = nil
         releaseComposition()
+        recorder.history.forget()
         tapped = nil
         englishWord = nil
     }

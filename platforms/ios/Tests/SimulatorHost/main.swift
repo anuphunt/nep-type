@@ -23,6 +23,13 @@ final class ViewEditor: NepTypeDocumentEditing {
     var dropMarkedText = false
     /// Models a short/clipped context before the caret.
     var maxBefore: Int?
+    /// The app takes this many deletes more.
+    var deletesLeft = Int.max
+    /// A field with text the app does not show.
+    var saysText = false
+    /// What the app says is before the caret, whatever is there.
+    var shows: String?
+    var hasText: Bool { saysText || !view.text.isEmpty }
     var inserts: [String] = []
     var deletes = 0
     var marks: [String] = []
@@ -40,6 +47,7 @@ final class ViewEditor: NepTypeDocumentEditing {
     }
     var contextBefore: String? {
         if hideContext { return nil }
+        if let shows { return shows }
         var location = view.selectedRange.location
         if excludeMarked, let mark = markedRange { location = min(location, mark.location) }
         let all = (view.text as NSString).substring(to: location)
@@ -75,7 +83,12 @@ final class ViewEditor: NepTypeDocumentEditing {
     }
     func unmarkText() { unmarks += 1; view.unmarkText() }
     func insertText(_ text: String) { inserts.append(text); view.insertText(text); wrote(text) }
-    func deleteBackward() { deletes += 1; view.deleteBackward(); wrote("delete") }
+    func deleteBackward() {
+        deletes += 1
+        guard deletesLeft > 0 else { return }
+        deletesLeft -= 1
+        view.deleteBackward(); wrote("delete")
+    }
     func adjustTextPosition(byCharacterOffset offset: Int) {
         if countsLetters {
             let text = view.text!, caret = String.Index(utf16Offset: NSMaxRange(view.selectedRange), in: text)
@@ -256,6 +269,19 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func tap(_ label: String) { up(down(label)); keyboard.testFinishConversion() }
         func popup() -> UIView? { descendants(view).first { String(describing: type(of: $0)).contains("KeyPopup") && !$0.isHidden } }
         func first(_ word: String) -> String { var s = InputSession(); _ = s.append(word); return s.candidates.first ?? "" }
+
+        /// One finger over the keys of a word.
+        func glide(_ word: String) {
+            let points = word.map { char in rect(find(String(char)) ?? find(char.uppercased())!) }.map { CGPoint(x: $0.midX, y: $0.midY) }
+            let touch = down(points[0])
+            for (from, to) in zip(points, points.dropFirst()) {
+                for step in 1...5 {
+                    touch.point = CGPoint(x: from.x + (to.x - from.x) * CGFloat(step) / 5, y: from.y + (to.y - from.y) * CGFloat(step) / 5)
+                    grid.touchesMoved([touch], with: nil)
+                }
+            }
+            up(touch)
+        }
 
         // Events that arrive while the keyboard is loading
         let original = class_getInstanceMethod(UIInputViewController.self, #selector(getter: UIInputViewController.textDocumentProxy))!
@@ -3421,6 +3447,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         setting(false)
         if find("Letters") != nil { press("Letters") }
         clear()
+        UndoChecks(keyboard: keyboard, text: text, find: { find($0) }, press: press, glide: glide, check: check).run()
         let path = ProcessInfo.processInfo.environment["NEPTYPE_TEST_RESULT"] ?? NSTemporaryDirectory() + "neptype-simulator-host.json"
         let passed = results.values.allSatisfy { $0 }
         let payload: [String: Any] = ["checks": results, "count": results.count, "metrics": metrics, "passed": passed, "note": "UITextView-backed injected editor; not a system keyboard extension host"]

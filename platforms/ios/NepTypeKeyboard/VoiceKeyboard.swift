@@ -56,7 +56,8 @@ import UIKit
     private static let dictatedKey = "voiceDictated", hintShownKey = "voiceEnglishHintShown"
 
     private struct Context: Equatable { var before: String?, after: String? }
-    private struct Inserted { var text: String, asHeard: String?, replaced: String? }
+    /// `before` is what the host showed before it was written.
+    private struct Inserted { var text: String, asHeard: String?, replaced: String?, before: String? }
     private struct Place { var time: Double, traits: String, context: Context }
     private final class Dictation {
         let id: String, document: UUID, traits: String
@@ -498,15 +499,13 @@ import UIKit
         if context.before != nil || context.after != nil { dictation.reports = true }
     }
 
-    /// To compare only: web editors turn a no-break space, as before "।", into an ordinary one, or the other way.
-    private static func letters(_ text: String) -> [Unicode.Scalar] { text.unicodeScalars.map { $0 == "\u{A0}" ? " " : $0 } }
-    private static func plain(_ text: String) -> String { String(String.UnicodeScalarView(letters(text))) }
+    private static func plain(_ text: String) -> String { String(String.UnicodeScalarView(TextEraser.letters(text))) }
 
     /// Hosts report more or less of the same text, so only the shorter part is compared.
     static func agree(_ a: String?, _ b: String?, end: Bool) -> Bool {
         let a = a ?? "", b = b ?? ""
         if a.isEmpty || b.isEmpty { return a.isEmpty && b.isEmpty }
-        let x = letters(a), y = letters(b), count = min(x.count, y.count)
+        let x = TextEraser.letters(a), y = TextEraser.letters(b), count = min(x.count, y.count)
         return end ? x.suffix(count).elementsEqual(y.suffix(count)) : x.prefix(count).elementsEqual(y.prefix(count))
     }
 
@@ -545,7 +544,7 @@ import UIKit
         if !text.isEmpty {
             host.voiceEdit { host.voiceEditor.insertText(text) }
             host.voiceDidEdit()
-            dictation.inserted.append(Inserted(text: text, asHeard: asHeard, replaced: replaced))
+            dictation.inserted.append(Inserted(text: text, asHeard: asHeard, replaced: replaced, before: context.before))
             defaults.set(true, forKey: Self.dictatedKey)
         }
         dictation.taken = phrase.number
@@ -631,12 +630,12 @@ import UIKit
                     return
                 }
                 guard reply != nil, !all.isEmpty else { self.refresh(); return }
-                let replaced = host.voiceEditor.hasSelection ? host.voiceEditor.selectedText : nil
+                let replaced = host.voiceEditor.hasSelection ? host.voiceEditor.selectedText : nil, before = host.voiceEditor.contextBefore
                 host.voiceEdit { host.voiceEditor.insertText(all) }
                 host.voiceDidEdit()
                 self.defaults.set(true, forKey: Self.dictatedKey)
                 self.app.send(.init(op: .ack, id: id, number: last, inserted: true)) { _ in }
-                self.wrote(id, document, [Inserted(text: all, asHeard: nil, replaced: replaced)])
+                self.wrote(id, document, [Inserted(text: all, asHeard: nil, replaced: replaced, before: before)])
             }
         }
         next()
@@ -658,7 +657,7 @@ import UIKit
 
     func undo() {
         guard let phrase = written?.phrases.last, !erasing else { return }
-        erase(phrase.text) { [weak self] gone in
+        erase(phrase) { [weak self] gone in
             guard let self, gone, self.written != nil else { self?.bar = .none; return }
             if let replaced = phrase.replaced { self.write(replaced) }
             self.written?.phrases.removeLast()
@@ -670,10 +669,10 @@ import UIKit
     /// The transcript's own words in place of the phrase.
     func useAsHeard() {
         guard case .undo(let words?) = bar, let phrase = written?.phrases.last, !erasing else { return }
-        erase(phrase.text) { [weak self] gone in
+        erase(phrase) { [weak self] gone in
             guard let self, gone, var next = self.written else { self?.bar = .none; return }
             self.write(words)
-            next.phrases[next.phrases.count - 1] = Inserted(text: words, asHeard: nil, replaced: phrase.replaced)
+            next.phrases[next.phrases.count - 1] = Inserted(text: words, asHeard: nil, replaced: phrase.replaced, before: phrase.before)
             next.all = next.phrases
             next.restored = true
             self.written = next
@@ -692,41 +691,24 @@ import UIKit
         return min(text.count, before.count) >= min(8, text.count)
     }
 
-    /// The proxy removes Nepali letters in pieces and reports a guess right after an edit. So this
-    /// deletes as many times as there are letters left, which cannot reach past the phrase, waits
-    /// until the host's text is steady and sees how much is left.
-    private func erase(_ text: String, _ done: @escaping @MainActor (Bool) -> Void) {
+    private func erase(_ phrase: Inserted, _ done: @escaping @MainActor (Bool) -> Void) {
         guard let host, let document = written?.document, host.voiceEditor.documentIdentifier == document, !host.voiceEditor.hasSelection,
-              Self.endsIn(text, host.voiceEditor.contextBefore) else { done(false); return }
+              Self.endsIn(phrase.text, host.voiceEditor.contextBefore) else { done(false); return }
         erasing = true
-        let scalars = Self.letters(text)
-        func finish(_ gone: Bool) { erasing = false; host.voiceDidEdit(); done(gone) }
-        func remove(_ left: Int, rounds: Int) {
-            if left == 0 { finish(true); return }
-            guard rounds < 40 else { finish(false); return }
-            let letters = String(String.UnicodeScalarView(scalars.prefix(left))).count
-            // In parts, so that the host always shows some of the phrase to check against.
-            let count = min(letters, 40)
-            host.voiceEdit { for _ in 0..<count { host.voiceEditor.deleteBackward() } }
-            settle(nil, reads: 0) { before in
-                let shown = Self.letters(before ?? "")
-                // One delete takes at least a scalar and at most a letter.
-                let least = String(String.UnicodeScalarView(scalars.prefix(left))).dropLast(count).unicodeScalars.count
-                for rest in stride(from: left - count, through: least, by: -1) where rest > 0 {
-                    let part = scalars.prefix(rest), size = min(rest, shown.count)
-                    if size > 0, part.suffix(size).elementsEqual(shown.suffix(size)) { remove(rest, rounds: rounds + 1); return }
-                }
-                if least == 0 { finish(true) } else { finish(false) }
-            }
+        // A web editor can drop the line break of an empty line when the phrase goes in, so the text
+        // before the phrase is also what the app shows there now.
+        let before = phrase.before ?? "", shown = TextEraser.letters(host.voiceEditor.contextBefore ?? ""), count = TextEraser.letters(phrase.text).count
+        var leads = [before]
+        if shown.count > count { leads.append(String(String.UnicodeScalarView(shown.dropLast(count)))) } else if before.allSatisfy(\.isNewline) { leads.append("") }
+        TextEraser.erase(phrase.text, leads: leads, in: host.voiceEditor) { host.voiceEditor.documentIdentifier == document } edit: {
+            host.voiceEdit($0)
+        } after: { [schedule] in
+            _ = schedule.after($0, $1)
+        } done: { [weak self] gone in
+            self?.erasing = false
+            host.voiceDidEdit()
+            done(gone)
         }
-        func settle(_ last: String??, reads: Int, _ then: @escaping @MainActor (String?) -> Void) {
-            _ = schedule.after(0.03) {
-                guard host.voiceEditor.documentIdentifier == document, reads < 16 else { finish(false); return }
-                let before = host.voiceEditor.contextBefore
-                if let last, last == before { then(before) } else { settle(.some(before), reads: reads + 1, then) }
-            }
-        }
-        remove(scalars.count, rounds: 0)
     }
 
     // MARK: The report
