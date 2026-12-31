@@ -482,6 +482,10 @@ def everything(args, work):
     run("icacls", work, "/grant", "*S-1-5-32-545:(OI)(CI)(RX)", "/T", "/Q")
     for tree in trees:
         run("icacls", tree.folder, "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "*S-1-15-2-2:(OI)(CI)(RX)", "/T", "/Q")
+    # The dictionary is a link to the checkout's file, not a new file that takes over the folder's permissions.
+    pack = x64.folder / PACK.name
+    run("icacls", pack, "/grant", "*S-1-5-32-545:(RX)", "*S-1-15-2-1:(RX)", "*S-1-15-2-2:(RX)", "/Q")
+    note("The dictionary's permissions: " + " | ".join(line.strip() for line in run("icacls", pack).decode("utf8", "replace").splitlines() if line.strip()))
     folder = Path(lines(x64.windows, "folder")[0])
     check(folder == Path(os.environ["LOCALAPPDATA"]) / "NepType/words", "The words folder is this account's")
     check(not folder.exists(), "This account has no words yet")
