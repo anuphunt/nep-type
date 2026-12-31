@@ -659,7 +659,45 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); up(down(CGPoint(x: 1, y: rect(find("a")!).midY))); textIs("edge_of_home_row_types_a", "a")
         clear(); up(down(CGPoint(x: rect(find("t")!).midX, y: rect(find("t")!).maxY + 4))); textIs("gap_between_rows_types_nearest", "t")
         clear(); t1 = down("e"); check("popup_shows_letter", popup() != nil && (popup()!.subviews.first as? UILabel)?.text == "e" && rect(popup()!).minY >= 0)
-        up(t1); check("popup_hides", popup() == nil)
+        wait(0.4); up(t1); check("popup_hides", popup() == nil && find("e")?.isHighlighted == false)
+
+        // A quick tap still shows its preview and pressed colour when the touch starts and ends
+        // in one run-loop turn, as iOS can deliver it at the screen edges (#451).
+        func shows(_ label: String) -> Bool { popup().map { ($0.subviews.first as? UILabel)?.text == label } == true }
+        func looksPressed(_ label: String) -> Bool { find(label).map { $0.isHighlighted && $0.backgroundColor == pressedFill } == true }
+        t1 = down("e"); let pressedFill = find("e")?.backgroundColor; up(t1); waitUntil { popup() == nil }
+        check("pressed_fill_differs", pressedFill != nil && pressedFill != find("e")?.backgroundColor)
+        for label in "qwertyuiopasdfghjklzxcvbnm".map(String.init) {
+            clear(); let start = Date(); up(down(label))
+            check("quick_tap_shows_\(label)", shows(label) && looksPressed(label))
+            waitUntil { popup() == nil }
+            check("quick_tap_look_ends_\(label)", popup() == nil && find(label)?.isHighlighted == false && Date().timeIntervalSince(start) >= 0.095)
+        }
+        for label in ["q", "p"] {
+            // Held back: the touch is older than the shortest look by the time the keyboard gets it.
+            clear(); t1 = FakeTouch(CGPoint(x: rect(find(label)!).midX, y: rect(find(label)!).midY), in: view); wait(0.15)
+            grid.touchesBegan([t1], with: nil); up(t1); keyboard.testFinishConversion()
+            check("held_back_tap_shows_\(label)", shows(label) && looksPressed(label)); textIs("held_back_tap_types_\(label)_at_once", label)
+        }
+        for label in ["Shift", "Delete"] {
+            clear(); up(down(label)); check("quick_tap_presses_\(label)", looksPressed(label))
+            waitUntil { find(label)?.isHighlighted == false }; check("quick_tap_releases_\(label)", find(label)?.isHighlighted == false)
+        }
+        tap("Shift"); if find("Shift")?.accessibilityValue != "Off" { tap("Shift") }
+        clear(); for label in ["q", "w", "p"] { up(down(label)) }; keyboard.testFinishConversion()
+        textIs("quick_taps_keep_order", "qwp"); check("quick_taps_preview_newest", shows("p") && ["q", "w", "p"].allSatisfy(looksPressed))
+        waitUntil { popup() == nil }; check("quick_taps_all_release", popup() == nil && ["q", "w", "p"].allSatisfy { find($0)?.isHighlighted == false })
+        clear(); up(down("q")); wait(0.05); t1 = down("q"); wait(0.4)
+        check("second_press_outlives_first_look", shows("q") && looksPressed("q")); up(t1); check("long_press_hides_at_once", popup() == nil && !looksPressed("q"))
+        keyboard.testFinishConversion(); textIs("same_key_twice_types_twice", "qq")
+        clear(); t1 = down("q"); grid.touchesCancelled([t1], with: nil); check("cancelled_touch_hides_at_once", popup() == nil && !looksPressed("q"))
+        clear(); up(down("q")); tap("Numbers and symbols"); let hiddenPageKey = descendants(view).contains { ($0 as? UIButton)?.accessibilityLabel == "q" }
+        waitUntil { popup() == nil }; check("page_switch_ends_preview", !hiddenPageKey && popup() == nil)
+        tap("Letters"); check("page_switch_leaves_key_released", find("q")?.isHighlighted == false && popup() == nil)
+        // Settings open only between words; Space ends the word and leaves the preview of q.
+        clear(); up(down("q")); up(down("Space")); keyboard.testFinishConversion(); let previewLeft = shows("q"); press("Keyboard settings")
+        check("settings_end_preview_at_once", previewLeft && keyboard.settingsPanel != nil && popup() == nil && find("q")?.isHighlighted == false && find("Space")?.isHighlighted == false); press("Close settings")
+        clear(); up(down("q")); keyboard.viewWillDisappear(false); check("hidden_keyboard_ends_preview_at_once", popup() == nil && !looksPressed("q")); keyboard.viewWillAppear(false)
         clear(); t1 = down("w"); grid.touchesCancelled([t1], with: nil); textIs("cancelled_touch_types_nothing", "")
 
         // Shift and caps lock
@@ -1223,7 +1261,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("settings_turn_key_preview_off", !KeyboardViewController.savedKeyPreview)
         press("Close settings")
         clear(); previewTouch = down("a"); check("preview_off_hides_popup", popup() == nil)
-        up(previewTouch); textIs("preview_off_still_types", "a")
+        up(previewTouch); check("preview_off_quick_tap_keeps_colour", popup() == nil && find("a")?.isHighlighted == true); textIs("preview_off_still_types", "a")
         let reloadedPreview = KeyboardViewController(); reloadedPreview.loadViewIfNeeded()
         find("Keyboard settings", in: reloadedPreview.view)?.sendActions(for: .touchUpInside)
         check("reloaded_preview_switch_off", preview(in: reloadedPreview.settingsPanel)?.isOn == false)
