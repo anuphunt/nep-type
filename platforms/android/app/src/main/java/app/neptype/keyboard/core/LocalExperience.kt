@@ -60,10 +60,7 @@ class LocalExperience(private val prefs: SharedPreferences, private val draftFil
         val draft = loadDraft() ?: return false
         composer.setLanguage(TypingLanguage.ofRaw(draft.mode) ?: TypingLanguage.NEPALI)
         composer.setSource(draft.source)
-        for (token in composer.engine.tokens(draft.source)) {
-            if (token.isLiteral) continue
-            draft.choices[token.start]?.let { composer.choose(it, token) }
-        }
+        composer.restoreChoices(draft.choices)
         return true
     }
 }

@@ -46,8 +46,12 @@ final class LearnedChoicesTests: XCTestCase {
         XCTAssertEqual(learned.preferences, ["guNa": "गुना"])
         var composer = Composer()
         composer.setPreferredSpellings(learned.preferences)
-        XCTAssertEqual(composer.orderedCandidates(["गुण", "गुना"], for: "guNa").first, "गुना")
-        XCTAssertEqual(composer.orderedCandidates(["गुण", "गुना"], for: "guna").first, "गुण")
+        composer.setSource("guNa guna")
+        XCTAssertEqual(composer.suggestions(at: 1)?.choices.first, "गुना")
+        var fresh = Composer()
+        fresh.setSource("guNa guna")
+        XCTAssertNotEqual(fresh.suggestions(at: 1)?.choices.first, "गुना")
+        XCTAssertEqual(composer.suggestions(at: 6)?.choices, fresh.suggestions(at: 6)?.choices)
         // Tapping the Roman word counts against it, so it can be undone.
         for _ in 0..<4 { learned.pick("guNa", value: "guNa", language: .nepali, keyboard: true, now: start) }
         XCTAssertNotEqual(learned.preferences["guNa"], "गुना")

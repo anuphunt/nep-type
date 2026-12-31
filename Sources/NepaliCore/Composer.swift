@@ -18,7 +18,6 @@ private final class RustComposerBox: @unchecked Sendable {
 public struct Composer: Sendable {
     private var box = RustComposerBox()
     private var cached: Data?
-    private var preferredSpellings: [String:String] = [:]
     public let engine: Transliterator
     public init(engine: Transliterator = Transliterator()) { self.engine = engine }
     /// A copy with its own document in the engine, to read on another thread without either waiting for the other.
@@ -83,11 +82,20 @@ public struct Composer: Sendable {
     }
     public mutating func redo() { change(["op":"redo"]) }
     public mutating func setPreferredSpellings(_ values: [String:String]) {
-        preferredSpellings = values
         change(["op":"preferences","values":values])
     }
-    public func orderedCandidates(_ values: [String], for roman: String) -> [String] {
-        guard state.language != .english, let value = preferredSpellings[LearnedChoices.spelling(roman)], let index = values.firstIndex(of: value) else { return values }
-        var result = values; result.remove(at: index); result.insert(value, at: 0); return result
+    /// The person's own words, for words typed from now on. Those already in the text stay.
+    public mutating func setMyWords(_ values: [String:String]) { change(["op":"myWords","values":values]) }
+    /// The word at the caret and its suggestions in the order to show them, with learned and
+    /// saved words in their places. Nil where the caret touches no word that can be changed.
+    public func suggestions(at caret: Int) -> (word: WordToken, choices: [String])? {
+        let r = RustEngine.query(["op":"composer","choicesFor":caret,"deferRender":true], composer:box.handle) as! [String:Any]
+        return (r["word"] as? [String:Any]).map { (RustEngine.token($0), r["choices"] as! [String]) }
+    }
+    /// Picks made earlier for the words of this text, by where each starts.
+    public mutating func restoreChoices(_ choices: [Int:String]) {
+        if !isKnownUniquelyReferenced(&box) { box = box.clone() }
+        let values = Dictionary(uniqueKeysWithValues: choices.map { (String($0.key), $0.value) })
+        cached = RustEngine.encode(RustEngine.query(["op":"composer","restoreChoices":values,"deferRender":true], composer:box.handle))
     }
 }

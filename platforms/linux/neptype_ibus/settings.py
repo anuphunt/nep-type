@@ -7,7 +7,8 @@ import json
 import os
 from pathlib import Path
 
-NEPALI_DIGITS = "nepaliDigits"
+# Each Nepali mode has its own choice. All Nepali keeps the key from when it was the only one.
+NEPALI_DIGITS = {"nepali": "nepaliDigitsMixed", "allNepali": "nepaliDigits"}
 PURNABIRAM_SPACE = "purnabiramSpace"
 
 
@@ -29,14 +30,14 @@ def _load(path):
 
 
 def load_nepali_digits(path=None):
-    """True or False once the person has chosen, otherwise None."""
-    value = _load(path or config_path()).get(NEPALI_DIGITS)
-    return value if isinstance(value, bool) else None
+    """The choice in each Nepali mode: True or False, or no entry until the person has chosen."""
+    values = _load(path or config_path())
+    return {language: values[key] for language, key in NEPALI_DIGITS.items() if isinstance(values.get(key), bool)}
 
 
-def save_nepali_digits(on, path=None):
-    """Save the choice, keeping any other settings. Returns False if it could not be written."""
-    return _save(NEPALI_DIGITS, on, path)
+def save_nepali_digits(language, on, path=None):
+    """Save one mode's choice, keeping any other settings. Returns False if it could not be written."""
+    return _save(NEPALI_DIGITS[language], on, path)
 
 
 def load_purnabiram_space(path=None):
@@ -66,6 +67,5 @@ def _save(key, on, path):
 
 
 def effective_nepali_digits(saved, default):
-    """The saved choice, or the mode's default until there is one. Callers and the engine
-    still allow Nepali digits only in All Nepali."""
+    """The mode's saved choice, or its default until there is one."""
     return bool(default) if saved is None else saved

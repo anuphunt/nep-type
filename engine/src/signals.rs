@@ -32,7 +32,7 @@ fn cached<K: Hash + Eq + Clone, V: Clone>(cache: &'static Cache<K, V>, key: &K, 
 
 /// Whether `word` is a reviewed word for the lowercase letters `key`, or a word seen at least
 /// 20 times that the usual reading rules read from them, with or without a nasal mark.
-fn common(key: &str, word: &str) -> bool {
+pub(crate) fn common(key: &str, word: &str) -> bool {
     let d = Dictionaries::shared();
     if !native(word) {
         return false;
@@ -45,7 +45,7 @@ fn common(key: &str, word: &str) -> bool {
         fallback::natural_reading(key, &bare) || fallback::natural_reading(key, &bare.replace(['ँ', 'ं'], ""))
     }
 }
-fn english(key: &str) -> bool {
+pub(crate) fn english(key: &str) -> bool {
     let d = Dictionaries::shared();
     d.english_common(key) || d.common.contains(key) || d.stays_english(key)
 }

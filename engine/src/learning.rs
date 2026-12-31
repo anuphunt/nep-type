@@ -2,6 +2,7 @@
 //!
 //! A frontend stores the table as text on the device and passes it in with the
 //! current time. Nothing here reads a clock, a file or the network.
+use crate::my_words::MyWords;
 use crate::signals::{learned_key, AFTER, BEFORE};
 use serde::Serialize;
 use serde_json::Value;
@@ -249,8 +250,15 @@ impl Table {
     /// A keyboard hands over what was typed and written as they are, so the marks a session
     /// keeps around a word (`(pani,` written `(पानी,`) are taken off both first.
     pub fn pick_in(&mut self, roman: &str, word: &str, mode: u8, picked: bool, now: i64) {
+        self.pick_beside(roman, word, mode, picked, now, &MyWords::default());
+    }
+    /// `pick_in` with the person's own words. A spelling whose saved word comes first learns nothing.
+    pub fn pick_beside(&mut self, roman: &str, word: &str, mode: u8, picked: bool, now: i64, my_words: &MyWords) {
         if mode != 1 {
             let (roman, word) = word_parts(roman, word);
+            if my_words.first(roman, mode, None).is_some() {
+                return;
+            }
             self.pick(roman, word, picked, now, &|roman| own_first(roman, mode));
         }
     }

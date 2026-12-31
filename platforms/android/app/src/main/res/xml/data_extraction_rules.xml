@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- allowBackup is off, but from Android 12 that alone may not stop a copy from phone to phone.
+     My words stays on this phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="device_sharedpref" path="neptype.mywords.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="device_sharedpref" path="neptype.mywords.xml" />
+    </device-transfer>
+</data-extraction-rules>

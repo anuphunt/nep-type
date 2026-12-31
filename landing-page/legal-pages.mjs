@@ -140,6 +140,10 @@ export const legalPages = {
           "The typing pad saves your current draft, typing mode and spelling preferences on your device. Clear removes the current draft. Copy and Share send the displayed text to the clipboard or the destination you choose. Keep a separate copy of text you want to retain."
         ],
         [
+          "My words on the phone apps",
+          "The words you add to My words stay on your phone. NepType does not send them anywhere, and they are not included in phone backups. A new phone starts with an empty list."
+        ],
+        [
           "Optional app analytics",
           "The companion app uses PostHog to understand which features people use and to find performance problems. Analytics is enabled by default. You can turn off “Share anonymous usage analytics” in Help. The keyboard extension remains offline regardless of this setting."
         ],
@@ -241,6 +245,10 @@ export const legalPages = {
         [
           "iPhone र iPad को मुख्य एप",
           "टाइपिङ प्याडले हालको मस्यौदा, लेखाइको मोड र रोजेको हिज्जे उपकरणमै राख्छ। Clear ले हालको मस्यौदा हटाउँछ। Copy र Share ले देखिएको पाठ क्लिपबोर्ड वा तपाईंले रोजेको ठाउँमा पठाउँछन्। राख्नुपर्ने पाठको छुट्टै प्रतिलिपि राख्नुहोस्।"
+        ],
+        [
+          "फोनका एपमा My words",
+          "My words मा तपाईंले थपेका शब्द तपाईंको फोनमै रहन्छन्। NepType ले ती शब्द कतै पठाउँदैन र ती फोनको ब्याकअपमा पनि राखिँदैनन्। नयाँ फोनमा यो सूची खाली हुन्छ।"
         ],
         [
           "एपको वैकल्पिक एनालिटिक्स",

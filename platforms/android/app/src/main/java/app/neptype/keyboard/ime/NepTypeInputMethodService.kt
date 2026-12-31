@@ -31,6 +31,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import app.neptype.keyboard.BuildConfig
 import app.neptype.keyboard.app.MainActivity
+import app.neptype.keyboard.app.MyWordsActivity
 import app.neptype.keyboard.app.MicPermissionActivity
 import app.neptype.keyboard.core.EnglishWord
 import app.neptype.keyboard.core.LineState
@@ -39,6 +40,7 @@ import app.neptype.keyboard.core.SwipeKey
 import app.neptype.keyboard.core.KeyboardDays
 import app.neptype.keyboard.core.KeyboardSettings
 import app.neptype.keyboard.core.LearnedChoices
+import app.neptype.keyboard.core.MyWords
 import app.neptype.keyboard.core.SharedEngine
 import app.neptype.keyboard.core.UpdateNotice
 import app.neptype.keyboard.core.TouchedWord
@@ -104,6 +106,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var shift = Shift.AUTOMATIC
     private var lastShiftTap = 0L
     private var page = Page.LETTERS
+    /** The field the input view last started for, and when a key was last pressed; see [InputRestart]. */
+    private var pageField: InputRestart.Field? = null
+    private var lastKeyAt: Long? = null
     private var orderedCandidates: List<String> = emptyList()
     /** Whole words for the unfinished letters. Only a tap writes one, never Space. */
     private var completions: List<String> = emptyList()
@@ -168,6 +173,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
      * table on the phone. The two older maps are imported once, then removed.
      */
     private lateinit var learned: LearnedChoices
+    /** The person's own words. The app saves to the same list, so the keyboard follows its changes. */
+    private lateinit var myWords: MyWords
+    private lateinit var myWordsPrefs: SharedPreferences
+    private val myWordsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> loadMyWords() }
 
     // Ownership of the composing word
     private var inputGeneration = 0
@@ -218,8 +227,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var candidatePanel: CandidatePanel? = null
     private var emojiPanel: EmojiPanel? = null
     private var settingsPanel: SettingsPanel? = null
+    private var addWordPanel: AddWordPanel? = null
     private var voicePanel: VoicePanel? = null
-    private val panelOpen get() = emojiPanel != null || settingsPanel != null || voicePanel != null
+    private val panelOpen get() = emojiPanel != null || settingsPanel != null || addWordPanel != null || voicePanel != null
     private var deleting = false
     private var deletedWhileHeld = false
     // A slide left from Delete: where the caret was, the text before it, and the words selected
@@ -254,6 +264,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateNotice = UpdateNotice(this)
         learned = LearnedChoices(prefs, LEARNED, savedKey = SPELLINGS, pendingKey = PENDING_SPELLINGS)
         InputSession.learned = learned.preferences
+        myWordsPrefs = MyWords.preferences(this)
+        myWords = MyWords(myWordsPrefs).also { it.load() }
+        myWordsPrefs.registerOnSharedPreferenceChangeListener(myWordsChanged)
         InputSession.purnabiramSpace = KeyboardSettings.purnabiramSpace(prefs)
         useMode(savedMode)
         clipboard = getSystemService(ClipboardManager::class.java)?.also { it.addPrimaryClipChangedListener(clipChanged) }
@@ -469,6 +482,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         literalField = requiresLiteralInput(type) || romanPad
         emojiAllowed = allowsEmoji(type, romanPad = romanPad)
         updateKeypadForInput(type, restarting)
+        if (restarting) findUnmarkedWord(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
         // A browser calls the move between two fields of a page a restart too.
         if (restarting) voiceTyping?.let { it.restarted(); scheduleVoice(it) }
         if (!restarting) {
@@ -507,11 +521,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             keyboard?.colors = palette
             root?.setBackgroundColor(palette.background)
             matchNavigationButtons(isDark)
-            hideAllSuggestions(); hideEmoji(); hideSettings(); leaveVoice()
+            hideAllSuggestions(); hideEmoji(); hideSettings(); hideAddWord(); leaveVoice()
         }
         voiceLocked = voiceDevice.offered && getSystemService(KeyguardManager::class.java).isKeyguardLocked
         voiceUnlocked = voiceDevice.offered && getSystemService(UserManager::class.java).isUserUnlocked
-        page = Page.LETTERS
+        val field = (info ?: editorInfo)?.let { InputRestart.Field.of(it.packageName, it.fieldId, it.inputType) }
+        val sinceKey = lastKeyAt?.let { SystemClock.uptimeMillis() - it }
+        if (!InputRestart.keepsPage(restarting, pageField, field, sinceKey)) page = Page.LETTERS
+        pageField = field
         updateKeypadForInput(info?.inputType ?: editorInfo?.inputType ?: InputType.TYPE_NULL, restarting)
         if (!restarting) useMode(savedMode)
         refreshPasteOffer()
@@ -533,6 +550,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         stopDeleting()
         hideEmoji()
         hideSettings()
+        hideAddWord()
         leaveVoice()
         keyboard?.cancelTouches()
         swiped = null
@@ -558,6 +576,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // The app moved the text after a restart: look for the word again.
+        if (unmarkedWord?.let { newSelStart != newSelEnd || newSelStart != it.caret } == true) findUnmarkedWord(newSelStart, newSelEnd)
         // Editors also report our own edits, sometimes late. Only a change that moved away
         // from our word ends it; typing always continues.
         val moved = oldSelStart != newSelStart || oldSelEnd != newSelEnd
@@ -577,7 +597,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             if (!grace) swiped = null
         }
         if (isComposing) {
-            val showsWord = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd - convertedSession.tail &&
+            val showsWord = unmarkedWord != null || candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd - convertedSession.tail &&
                 candidatesEnd - candidatesStart == convertedSession.roman.length + pending.letters.length
             if (compositionGeneration != inputGeneration || literalField) {
                 forgetComposition(); lineParity.reset(); changed = true
@@ -680,10 +700,25 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         return !ic?.getSelectedText(0).isNullOrEmpty()
     }
 
+    /**
+     * Where the word being typed stands after a restart ended its marked text; see [findUnmarkedWord].
+     * It is marked again only together with the edit that replaces it. Marked earlier, it could stay
+     * marked after the word is let go, when another restart drops our edits, and the next letter
+     * would replace it.
+     */
+    private var unmarkedWord: InputRestart.Region? = null
+
     private inline fun edit(operation: (InputConnection) -> Unit): Boolean {
         hostSnapshot = null
         val connection = ic ?: return false
+        val unmarked = unmarkedWord
+        unmarkedWord = null
+        if (unmarked != null) {
+            connection.beginBatchEdit()
+            connection.setComposingRegion(unmarked.start, unmarked.end)
+        }
         operation(connection)
+        if (unmarked != null) connection.endBatchEdit()
         hostSnapshot = null
         lastOwnEdit = SystemClock.uptimeMillis()
         return true
@@ -717,7 +752,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         view.keypadMode = keypad
         view.previewSuppressed = keypad && numberPasswordField
         if (!emojiAllowed) hideEmoji()
-        if (literal) hideSettings()
+        if (literal) { hideSettings(); hideAddWord() }
         if (emojiKey.enabled != emojiAllowed) {
             emojiKey.enabled = emojiAllowed
             view.notifyAccessibilityChanged()
@@ -811,7 +846,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val all = allSuggestions(literal)
         val allCount = all?.first?.size ?: 0
         candidatePanel?.let { panel ->
-            if (all == null || allCount <= 1) hideAllSuggestions() else panel.show(all.first, all.second, all.third, completionParts())
+            if (all == null || allCount <= 1) hideAllSuggestions()
+            else { panel.show(all.first, all.second, all.third, completionParts()); showRows(panel, literal) }
         }
         val suggestionsOpen = candidatePanel != null
 
@@ -1791,11 +1827,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val view = keyboard ?: return
         val palette = colors ?: return
         view.cancelTouches()
-        val panel = CandidatePanel(this, palette, { choose(it) }, { reportWord() })
+        val panel = CandidatePanel(this, palette, { choose(it) }, { openMyWord() }, { reportWord() })
         val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (view.height - view.gridTop).toInt())
         params.topMargin = view.gridTop.toInt()
         frame.addView(panel, params)
         panel.show(all.first, all.second, all.third, completionParts())
+        showRows(panel, literalField)
         candidatePanel = panel
         view.keysHidden = true
         updateKeyboard()
@@ -1807,6 +1844,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
      */
     private fun reportWord() {
         val (values, gave, typed) = allSuggestions(literalField) ?: return
+        // A word from My words is never reported: the report would carry it.
+        if (savedEntry(literalField) != null) return
         val report = WordReport(typed, gave, values, language = session.language)
         hideAllSuggestions()
         updateKeyboard()
@@ -1818,6 +1857,71 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         root?.removeView(panel)
         candidatePanel = null
         keyboard?.keysHidden = panelOpen
+    }
+
+    // MARK: - My words
+
+    /** The list changed, here or in the app: the word being typed and the one at the caret are looked up again. */
+    private fun loadMyWords() {
+        myWords.load()
+        caretWord = null
+        caretChoices = emptyList()
+        if (session.isComposing) { session.refresh(); refreshCandidates() }
+        updateKeyboard()
+    }
+
+    /** The entry the word in the full list comes from. Asked while that list is open, not on each key. */
+    private fun savedEntry(literal: Boolean): MyWords.Entry? {
+        val shown = if (session.language == TypingLanguage.ENGLISH) null else allSuggestions(literal)
+        if (shown == null) return null
+        if (!session.isComposing) {
+            // The suggestions of a finished word are for the Roman it was looked up by, known or not.
+            val word = caretWord?.text ?: shown.second
+            return myWords.entry(WordRow.finished(caretRoman, word), word, session.language)
+        }
+        // A word taken up again is known by what stands in the text, too.
+        return myWords.entry(session.roman, if (session.continuesNepali) shown.second else "", session.language)
+    }
+    private fun spellingToAdd(literal: Boolean) =
+        WordRow.spelling(session.roman, literal, typesDirectly, session.continuesNepali, session.language)
+
+    private fun showRows(panel: CandidatePanel, literal: Boolean) {
+        val entry = savedEntry(literal)
+        panel.showRows(WordRow.of(entry, spellingToAdd(literal), editorInfo?.imeOptions ?: 0), reports = entry == null)
+    }
+
+    private fun openMyWord() {
+        val entry = savedEntry(literalField)
+        if (entry != null) { hideAllSuggestions(); updateKeyboard(); openMyWords(entry.roman); return }
+        val roman = spellingToAdd(literalField) ?: return
+        val frame = root ?: return
+        val view = keyboard ?: return
+        val palette = colors ?: return
+        // Whole words offered for unfinished letters, and the word after joined to this one, are not spellings of it.
+        val choices = alternatives.filter { it != joinedValue && it.length <= 64 } + roman
+        hideAllSuggestions()
+        view.cancelTouches()
+        swipeRequest++
+        val panel = AddWordPanel(this, palette, view.barHeight.toInt(), roman, choices,
+            onSave = { value -> myWords.change(saving = MyWords.Entry(roman, value))?.message.also { if (it == null) hideAddWord() } },
+            onOther = { hideAddWord(); openMyWords(roman) }, onClose = { hideAddWord() })
+        frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
+        view.keysHidden = true
+        addWordPanel = panel
+        coverBar(view)
+        updateKeyboard()
+    }
+    private fun hideAddWord() {
+        val panel = addWordPanel ?: return
+        root?.removeView(panel)
+        addWordPanel = null
+        keyboard?.keysHidden = false
+        uncoverBar()
+    }
+    /** The form for [roman] in the app. The spelling goes only to NepType's own screen. */
+    private fun openMyWords(roman: String) {
+        // Before the phone is first unlocked the app cannot open, and the keyboard carries on.
+        runCatching { startActivity(MyWordsActivity.intent(this, roman).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     // MARK: - Changing a finished word
@@ -2334,6 +2438,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** Stop tracking the word without writing anything. */
     private fun forgetComposition() {
+        unmarkedWord = null
         pending.clear()
         session.reset()
         automaticSpace = false
@@ -2345,6 +2450,24 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!isComposing) return
         forgetComposition()
         edit { it.finishComposingText() }
+    }
+
+    /**
+     * A restart ends the marked text in the field, so the next letter would write the whole word
+     * again after itself. Remember where the word stands, or leave it as typed if it moved.
+     */
+    private fun findUnmarkedWord(selectionStart: Int, selectionEnd: Int) {
+        val english = englishComposition.isNotEmpty()
+        if (literalField || (!english && !isComposing)) return
+        hostSnapshot = null
+        val word = if (english) englishComposition else shownText
+        val tail = if (english) 0 else convertedSession.tail
+        val region = InputRestart.wordRegion(word, tail, selectionStart, selectionEnd, before(word.length - tail), after(tail))
+        when {
+            region != null -> unmarkedWord = region
+            english -> releaseEnglishComposition()
+            else -> releaseComposition()
+        }
     }
 
     /** Called before every edit: is the word still the one we are composing? */
@@ -2384,6 +2507,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun clearEnglishCompositionState() {
+        unmarkedWord = null
         englishComposition = ""
         englishBaseBefore = ""
         englishWord = null
@@ -2393,6 +2517,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Leaves whatever is in the field as typed and stops tracking the English composition. */
     private fun releaseEnglishComposition() {
         if (englishComposition.isEmpty()) return
+        unmarkedWord = null
         englishComposition = ""
         englishBaseBefore = ""
         englishWord = null
@@ -2543,6 +2668,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         id.singleOrNull()?.takeIf { it in '0'..'9' }?.let { it - '0' }
 
     private fun pressed(key: Key) {
+        lastKeyAt = SystemClock.uptimeMillis()
         when (key.id) {
             "shift" -> toggleShift()
             "numbers" -> { clearSwipeChoice(); page = if (page == Page.LETTERS) Page.SYMBOLS else Page.LETTERS; shift = Shift.AUTOMATIC; updateKeyboard() }
@@ -2778,6 +2904,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun deleteKey() {
+        lastKeyAt = SystemClock.uptimeMillis()
         hostSnapshot = null
         clearSwipeChoice()
         automaticSpace = false
@@ -2975,6 +3102,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onHeldChoice(key: Key, choice: String) = afterCursorSteps {
+        lastKeyAt = SystemClock.uptimeMillis()
         clearSwipeChoice()
         when {
             choice == HeldKeys.SETTINGS -> showSettings()
@@ -3183,6 +3311,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         voiceEngine?.close()
         clipboard?.removePrimaryClipChangedListener(clipChanged)
+        myWordsPrefs.unregisterOnSharedPreferenceChangeListener(myWordsChanged)
         handler.removeCallbacksAndMessages(null)
         pending.clear()
         super.onDestroy()

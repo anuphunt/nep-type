@@ -2812,6 +2812,10 @@
     "manxu": [
       "मान्छु"
     ],
+    "manjula": [
+      "मञ्जुला",
+      "मञ्जुल"
+    ],
     "masu": [
       "मासु"
     ],
@@ -2933,6 +2937,10 @@
     "ni": [
       "नि",
       "नी"
+    ],
+    "niranjana": [
+      "निरञ्जना",
+      "निरञ्जन"
     ],
     "nirmala": [
       "निर्मला"
@@ -3133,6 +3141,10 @@
     ],
     "pakka": [
       "पक्का"
+    ],
+    "panjala": [
+      "पञ्जाला",
+      "पञ्जाल"
     ],
     "panch": [
       "पाँच"
@@ -3392,6 +3404,10 @@
     ],
     "raakhxu": [
       "राख्छु"
+    ],
+    "raiganj": [
+      "रायगञ्ज",
+      "राईगञ्ज"
     ],
     "rajniti": [
       "राजनीति"
@@ -4849,6 +4865,14 @@
       "शेयर",
       "शयर"
     ],
+    "shradda": [
+      "श्रद्धा",
+      "श्राद्ध"
+    ],
+    "shraddako": [
+      "श्रद्धाको",
+      "श्राद्धको"
+    ],
     "si": [
       "सी",
       "सी॰"
@@ -4856,6 +4880,10 @@
     "singh": [
       "सिंह",
       "सिङ"
+    ],
+    "siddama": [
+      "सिद्धमा",
+      "सिद्धम"
     ],
     "tyaagaha": [
       "त्याग",
@@ -4878,6 +4906,10 @@
     ],
     "budi": [
       "बुढी"
+    ],
+    "vyanjan": [
+      "व्यञ्जन",
+      "व्यंजन"
     ],
     "vidhalaya": [
       "विद्यालय"
@@ -6235,9 +6267,200 @@
     ],
     "bishwasila": [
       "विश्वासिला"
+    ],
+    "bacha": [
+      "बच्चा",
+      "बचा",
+      "वाचा",
+      "बाचा"
+    ],
+    "bachaa": [
+      "बच्चा",
+      "बचा",
+      "वाचा"
+    ],
+    "bachha": [
+      "बच्चा",
+      "बाछा"
+    ],
+    "bachako": [
+      "बच्चाको",
+      "वाचाको",
+      "बचाको"
+    ],
+    "bachaako": [
+      "बच्चाको",
+      "वाचाको",
+      "बचाको"
+    ],
+    "bachhako": [
+      "बच्चाको",
+      "बाछाको"
+    ],
+    "bachaki": [
+      "बच्चाकी",
+      "वाचाकी"
+    ],
+    "bachhaki": [
+      "बच्चाकी"
+    ],
+    "bachale": [
+      "बच्चाले",
+      "वाचाले",
+      "बचाले"
+    ],
+    "bachhale": [
+      "बच्चाले",
+      "बाछाले"
+    ],
+    "bachalai": [
+      "बच्चालाई",
+      "वाचालाई",
+      "बचालाई"
+    ],
+    "bachhalai": [
+      "बच्चालाई"
+    ],
+    "bachama": [
+      "बच्चामा",
+      "वाचामा"
+    ],
+    "bachhama": [
+      "बच्चामा",
+      "बाछामा"
+    ],
+    "bachadekhi": [
+      "बच्चादेखि",
+      "वाचादेखि"
+    ],
+    "bachhadekhi": [
+      "बच्चादेखि"
+    ],
+    "bachasanga": [
+      "बच्चासँग",
+      "वाचासँग"
+    ],
+    "bachhasanga": [
+      "बच्चासँग"
+    ],
+    "bachaharu": [
+      "बच्चाहरू",
+      "वाचाहरू",
+      "बचाहरू"
+    ],
+    "bachhaharu": [
+      "बच्चाहरू",
+      "बाछाहरू"
+    ],
+    "bachaharuko": [
+      "बच्चाहरूको",
+      "वाचाहरूको"
+    ],
+    "bachhaharuko": [
+      "बच्चाहरूको"
+    ],
+    "bachaharulai": [
+      "बच्चाहरूलाई",
+      "वाचाहरूलाई"
+    ],
+    "bachhaharulai": [
+      "बच्चाहरूलाई"
+    ],
+    "bachaharuma": [
+      "बच्चाहरूमा",
+      "वाचाहरूमा"
+    ],
+    "bachhaharuma": [
+      "बच्चाहरूमा"
+    ],
+    "bachaharule": [
+      "बच्चाहरूले",
+      "वाचाहरूले"
+    ],
+    "bachhaharule": [
+      "बच्चाहरूले"
+    ],
+    "balbacha": [
+      "बालबच्चा"
+    ],
+    "balbachha": [
+      "बालबच्चा"
+    ],
+    "balbachako": [
+      "बालबच्चाको"
+    ],
+    "balbachhako": [
+      "बालबच्चाको"
+    ],
+    "kacha": [
+      "कच्चा",
+      "काँच",
+      "कच"
+    ],
+    "kachha": [
+      "कच्चा",
+      "कच्छ"
+    ],
+    "kachi": [
+      "कच्ची",
+      "काची"
+    ],
+    "sacha": [
+      "सच्चा",
+      "सच"
+    ],
+    "sachha": [
+      "सच्चा"
+    ],
+    "salah": [
+      "सल्लाह",
+      "सलह"
+    ],
+    "salahko": [
+      "सल्लाहको"
+    ],
+    "dili": [
+      "दिल्ली",
+      "डिली"
+    ],
+    "dilima": [
+      "दिल्लीमा"
+    ],
+    "diliko": [
+      "दिल्लीको"
+    ],
+    "pachhilo": [
+      "पछिल्लो",
+      "पछिलो"
+    ],
+    "mathilo": [
+      "माथिल्लो",
+      "माथिलो"
+    ],
+    "madat": [
+      "मद्दत",
+      "मदत"
+    ],
+    "madatale": [
+      "मद्दतले",
+      "मदतले"
     ]
   },
   "forms": {
+    "khuta": [
+      "खुट्टा",
+      "खुटा"
+    ],
+    "khutako": [
+      "खुट्टाको",
+      "खुटाको"
+    ],
+    "khutale": [
+      "खुट्टाले"
+    ],
+    "khutama": [
+      "खुट्टामा"
+    ],
     "aushadi": [
       "औषधि",
       "औषधी"
@@ -11022,6 +11245,8 @@
     "issues-342-345": "Everyday exclamations the word list lacks, reported from the phones (GitHub issues 342 and 345) with others of the same kind: hait as हैट (हाइट kept second), लौन as the second choice for launa (लाउन, the verb form, stays first), chya, chhya and xya as छ्या (क्षय kept second), dhat as धत्, abui as आबुई, ammai as आम्मै, aiya as ऐया, achha and acha as अच्छा, chhi as छि, wah as वाह, syabas and its variants as स्याबास, hya as ह्या. Awaiting review by a Nepali reader.",
     "pr-337-tan": "तँ, the low-respect you, as the second choice for ta (त stays first, ता third). The article in pull request 337 could not show it because no spelling offered it. Awaiting review by a Nepali reader.",
     "dada-nana-2026-12-30": "dada and daada as दादा, the older brother or grandfather people mean, with दाद kept as a choice. Close forms dadako, dadama, dadamaa, dadakai, dadaji and the same endings on daada go to दादाको, दादामा, दादाकै and दादाजी, with डाँडाको and डाँडामा kept as choices. Place names already listed, such as dadagau and dadabazar, stay डाँडा. nana as नाना, the mother's father, with नन and नान kept after it, and nanakai as नानाकै. The shorter look-alikes had gone first because a typed final a is also the inherent vowel. nanaka stays नानक. Awaiting review by a Nepali reader.",
-    "spelling-guide-words-2026-12-29": "Words and numbers whose first choice was another word or not a word, found by typing the examples of a Nepali spelling guide and their close relatives. The guide's lists are not copied: the entries are single everyday words and project-chosen Roman spellings. Number words from 19 to 48 take the long ई the guide asks for (बाईस, पैँतालीस), with the short form kept as a choice; the nasal stays ँ as elsewhere in NepType. Words built on a root keep its letters (पूर्वेली, विश्वासिलो, विदेशिनु, एकवर्षे). sane is left alone because it is also an English word. गरी, सेट and समाधि stay choices for gori, sete and samdhi. Awaiting review by a Nepali reader."
+    "spelling-guide-words-2026-12-29": "Words and numbers whose first choice was another word or not a word, found by typing the examples of a Nepali spelling guide and their close relatives. The guide's lists are not copied: the entries are single everyday words and project-chosen Roman spellings. Number words from 19 to 48 take the long ई the guide asks for (बाईस, पैँतालीस), with the short form kept as a choice; the nasal stays ँ as elsewhere in NepType. Words built on a root keep its letters (पूर्वेली, विश्वासिलो, विदेशिनु, एकवर्षे). sane is left alone because it is also an English word. गरी, सेट and समाधि stay choices for gori, sete and samdhi. Awaiting review by a Nepali reader.",
+    "bacha-2026-12-30": "bacha and bachha as बच्चा, the child people mean, with the same endings (bachako, bachalai, bachaharu and the bachha forms). बच्चा is the most used word for these letters; the engine had given वाचा for bacha and बछ for bachha, and did not offer बच्चा. बचा, वाचा and बाछा stay as choices. bachcha and baccha already gave बच्चा. vacha stays वाचा. bachaka stays वाचक. The same dropped double consonant, when the plain reading is the same word written once, is handled by the engine: ulekh is उल्लेख, khuta is खुट्टा, pachhilo is पछिल्लो. kacha and kachha are कच्चा (काँच kept for kacha), sacha and sachha are सच्चा, salah is सल्लाह (सलह kept), dili is दिल्ली. khuta is खुट्टा, pachhilo is पछिल्लो, mathilo is माथिल्लो, madat is मद्दत (मदत kept). pata stays पात, paka stays पाक, kaka stays काका, utar stays उतार. Awaiting review by a Nepali reader.",
+    "conjunct-dd-nj-2026-12-30": "Chat spellings that write द्ध as dd and ञ्ज as nj, including shraddanjali and shrddanjali for श्रद्धाञ्जली. A typed final a keeps आ on names and words that already had it: manjula मञ्जुला, niranjana निरञ्जना, panjala पञ्जाला, siddama सिद्धमा. shradda and shraddako stay श्रद्धा and श्रद्धाको, with श्राद्ध kept as a choice. vyanjan is व्यञ्जन, with व्यंजन kept second. Awaiting review by a Nepali reader."
   }
 }

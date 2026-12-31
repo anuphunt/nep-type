@@ -100,7 +100,8 @@ public struct Transliterator: Sendable {
     public func englishSuggestions(before: String, after: String, mode: TypingLanguage, clippedBefore: Bool = false, lineState: LineState? = nil, written: String? = nil) -> EnglishWord? {
         var request: [String: Any] = [
             "op": "englishSuggestions", "before": before, "after": after,
-            "mode": RustEngine.mode(mode), "clippedBefore": clippedBefore
+            "mode": RustEngine.mode(mode), "clippedBefore": clippedBefore,
+            "myWords": MyWords.current
         ]
         if let lineState { request["lineState"] = lineState.json }
         if let written { request["written"] = written }

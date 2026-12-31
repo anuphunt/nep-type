@@ -74,9 +74,9 @@ final class ReviewRequest {
     }
 }
 
-/// Two settings rows: rate the app in the App Store, or report a problem.
+/// Settings rows: My words, rate the app in the App Store, or report a problem.
 final class FeedbackPanel: UIStackView {
-    init(rate: @escaping () -> Void, report: @escaping () -> Void) {
+    init(myWords: @escaping () -> Void, rate: @escaping () -> Void, report: @escaping () -> Void) {
         super.init(frame: .zero)
         axis = .vertical
         backgroundColor = Graphite.surface
@@ -85,18 +85,23 @@ final class FeedbackPanel: UIStackView {
         layer.borderColor = Graphite.line.cgColor
         clipsToBounds = true
         accessibilityIdentifier = "feedback-panel"
-        let line = UIView()
-        line.backgroundColor = Graphite.line
-        line.heightAnchor.constraint(equalToConstant: 1).isActive = true
+        func line() -> UIView {
+            let line = UIView()
+            line.backgroundColor = Graphite.line
+            line.heightAnchor.constraint(equalToConstant: 1).isActive = true
+            return line
+        }
+        addArrangedSubview(Self.row("My words", nil, symbol: "book.closed", leaves: false, hint: nil, id: "my-words-row", action: myWords))
+        addArrangedSubview(line())
         addArrangedSubview(Self.row("Rate NepType", "A rating helps other Nepali speakers find it.", symbol: "star", leaves: true,
                                     hint: "Opens the App Store.", id: "rate-neptype", action: rate))
-        addArrangedSubview(line)
+        addArrangedSubview(line())
         addArrangedSubview(Self.row("Report a typing problem", "Tell us about a wrong word.", symbol: "flag", leaves: false,
                                     hint: "Opens a form.", id: "report-problem", action: report))
     }
-    required init(coder: NSCoder) { fatalError("Use init(rate:report:)") }
+    required init(coder: NSCoder) { fatalError("Use init(myWords:rate:report:)") }
 
-    private static func row(_ title: String, _ detail: String, symbol: String, leaves: Bool, hint: String, id: String, action: @escaping () -> Void) -> UIButton {
+    private static func row(_ title: String, _ detail: String?, symbol: String, leaves: Bool, hint: String?, id: String, action: @escaping () -> Void) -> UIButton {
         func font(_ style: UIFont.TextStyle, _ size: CGFloat, _ weight: UIFont.Weight, _ color: UIColor) -> UIConfigurationTextAttributesTransformer {
             UIConfigurationTextAttributesTransformer { attributes in
                 var changed = attributes
