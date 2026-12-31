@@ -48,7 +48,7 @@
     {
       "url": "https://neptype.com/#try",
       "checked": "2026-12-18",
-      "note": "Digits: the pad's 'Nepali digits (१२३)' switch (landing-page/index.html, web-tool.mjs nepaliDigits()) is on by default in All Nepali (engine op nepaliDigitsDefault returns true for mode 2 only) and disabled in Nepali + EN. Engine checks with nepaliDigits true/false recorded; switch behaviour checked in the locally built pad on 2026-12-18."
+      "note": "Digits: the pad's 'Nepali digits (१२३)' switch (landing-page/index.html, web-tool.mjs nepaliDigits()) is on by default in All Nepali (engine op nepaliDigitsDefault returns true for mode 2 only) and disabled in Nepali + EN. Engine checks with nepaliDigits true/false recorded; switch behaviour checked in the locally built pad on 2026-12-18. Later change: the switch also works in Nepali + EN, off until turned on, with a saved choice for each mode."
     },
     {
       "url": "https://www.w3.org/International/ilreq/devanagari/",
@@ -607,7 +607,7 @@
       ],
       [
         "Numbers in Nepali + EN and in All Nepali",
-        "In Nepali + EN, digits come out as the Western digits you typed, so 9 stays 9. A point between two digits stays a point, and 7.30 is still 7.30. A ticket number and a date written with slashes also came out unchanged. Switching to All Nepali turns on the Nepali digits (१२३) switch next to the mode menu: pasal 9 baje khulchha. gave पसल ९ बजे खुल्छ। and gadi 7.30 baje chhutchha. gave गाडी ७.३० बजे छुट्छ।. To keep 9 in an All Nepali sentence, turn that switch off. In Nepali + EN the switch is greyed out and digits stay Western. Put a space before a number: typed without one, pasal2 stayed pasal2. Nepali digits pasted into the Roman box stay as they are: pasal ९ baje khulchha। came out as पसल ९ बजे खुल्छ।. A web address is kept as well: www.example.com hernu. gave www.example.com हेर्नु।",
+        "In Nepali + EN, digits come out as the Western digits you typed, so 9 stays 9. A point between two digits stays a point, and 7.30 is still 7.30. A ticket number and a date written with slashes also came out unchanged. Switching to All Nepali turns on the Nepali digits (१२३) switch next to the mode menu: pasal 9 baje khulchha. gave पसल ९ बजे खुल्छ। and gadi 7.30 baje chhutchha. gave गाडी ७.३० बजे छुट्छ।. To keep 9 in an All Nepali sentence, turn that switch off. In Nepali + EN the switch starts off; turn it on there to get Nepali digits in that mode too. Each mode remembers its own choice. Put a space before a number: typed without one, pasal2 stayed pasal2. Nepali digits pasted into the Roman box stay as they are: pasal ९ baje khulchha। came out as पसल ९ बजे खुल्छ।. A web address is kept as well: www.example.com hernu. gave www.example.com हेर्नु।",
         {
           "examples": [
             [
@@ -806,7 +806,7 @@
       ],
       [
         "Nepali + EN र All Nepali मा अङ्क",
-        "Nepali + EN मा अङ्क लेखेजस्तै आउँछन्: 9 लेख्दा 9 नै रहन्छ। दुई अङ्कको बीचको बिन्दु पनि बिन्दु नै रहन्छ, त्यसैले 7.30 लेख्दा 7.30 नै आउँछ। टिकट नम्बर र स्ल्यास (/) राखेर लेखेको मिति पनि उस्तै आए। All Nepali रोज्दा मोड मेनुको छेउको Nepali digits (१२३) स्विच आफैँ खुल्छ: pasal 9 baje khulchha. लेख्दा पसल ९ बजे खुल्छ। र gadi 7.30 baje chhutchha. लेख्दा गाडी ७.३० बजे छुट्छ। आयो। All Nepali को वाक्यमा 9 नै राख्न त्यो स्विच बन्द गर्नुहोस्। Nepali + EN मा स्विच धमिलो हुन्छ र अङ्क अंग्रेजीमै रहन्छन्। अङ्कअघि स्पेस राख्नुहोस्: स्पेस नराखी pasal2 लेख्दा pasal2 नै रह्यो। रोमन बाकसमा पेस्ट गरेका नेपाली अङ्क जस्ताको तस्तै रहन्छन्: pasal ९ baje khulchha। लेख्दा पसल ९ बजे खुल्छ। आयो। वेब ठेगाना पनि उस्तै रहन्छ: www.example.com hernu. लेख्दा www.example.com हेर्नु। आयो।",
+        "Nepali + EN मा अङ्क लेखेजस्तै आउँछन्: 9 लेख्दा 9 नै रहन्छ। दुई अङ्कको बीचको बिन्दु पनि बिन्दु नै रहन्छ, त्यसैले 7.30 लेख्दा 7.30 नै आउँछ। टिकट नम्बर र स्ल्यास (/) राखेर लेखेको मिति पनि उस्तै आए। All Nepali रोज्दा मोड मेनुको छेउको Nepali digits (१२३) स्विच आफैँ खुल्छ: pasal 9 baje khulchha. लेख्दा पसल ९ बजे खुल्छ। र gadi 7.30 baje chhutchha. लेख्दा गाडी ७.३० बजे छुट्छ। आयो। All Nepali को वाक्यमा 9 नै राख्न त्यो स्विच बन्द गर्नुहोस्। Nepali + EN मा स्विच सुरुमा बन्द हुन्छ; त्यहाँ पनि नेपाली अङ्क चाहिए खोल्नुहोस्। हरेक मोडले आफ्नै रोजाइ सम्झन्छ। अङ्कअघि स्पेस राख्नुहोस्: स्पेस नराखी pasal2 लेख्दा pasal2 नै रह्यो। रोमन बाकसमा पेस्ट गरेका नेपाली अङ्क जस्ताको तस्तै रहन्छन्: pasal ९ baje khulchha। लेख्दा पसल ९ बजे खुल्छ। आयो। वेब ठेगाना पनि उस्तै रहन्छ: www.example.com hernu. लेख्दा www.example.com हेर्नु। आयो।",
         {
           "examples": [
             [

@@ -15,13 +15,14 @@
 #endif
 
 namespace neptype {
-// "Nepali digits (१२३)": whether numbers are written ०-९. One setting for the
-// keyboard and the typing pad, kept per Windows user as the DWORD NepaliDigits
-// in HKCU\Software\NepType\Keyboard. Only All Nepali writes ०-९: there the
-// saved choice holds, else the engine's default. Nepali + EN and English always type 0-9.
+// "Nepali digits (१२३)": whether numbers are written ०-९. Nepali + EN and All Nepali each
+// have a choice of their own, shared by the keyboard and the typing pad and kept per Windows
+// user as a DWORD in HKCU\Software\NepType\Keyboard. Without one the engine's default for the
+// mode holds. English always types 0-9.
 constexpr const wchar_t* kNepaliDigitsLabel = L"Nepali digits (१२३)";
 constexpr const wchar_t* kKeyboardSettingsKey = L"Software\\NepType\\Keyboard";
-constexpr const wchar_t* kNepaliDigitsValue = L"NepaliDigits";
+// All Nepali keeps the name from when it was the only mode with the choice.
+inline const wchar_t* nepali_digits_value(int mode) { return mode == kAllNepali ? L"NepaliDigits" : L"NepaliDigitsMixed"; }
 // "Space before ।": whether each purnabiram NepType writes has a space before it. Kept in
 // the same place for the keyboard and the pad, and off until the person turns it on.
 constexpr const wchar_t* kPurnabiramSpaceLabel = L"Space before ।";
@@ -33,9 +34,9 @@ inline std::optional<bool> saved_nepali_digits(bool stored, unsigned long value)
     return value != 0;
 }
 
-// What to type in `mode`: in All Nepali the saved choice, else the mode's default.
+// What to type in `mode`: the choice saved for it, else its default. English: 0-9.
 inline bool nepali_digits_for(int mode, std::optional<bool> saved, const std::function<bool(int)>& mode_default) {
-    if (mode != kAllNepali) return false;
+    if (mode == kEnglish) return false;
     if (saved) return *saved;
     try { return mode_default(mode); } catch (...) { return false; }
 }
@@ -104,15 +105,15 @@ public:
 };
 
 #ifdef _WIN32
-inline std::optional<bool> load_nepali_digits() {
+inline std::optional<bool> load_nepali_digits(int mode) {
     DWORD value = 0, size = sizeof(value);
-    const bool stored = RegGetValueW(HKEY_CURRENT_USER, kKeyboardSettingsKey, kNepaliDigitsValue,
+    const bool stored = RegGetValueW(HKEY_CURRENT_USER, kKeyboardSettingsKey, nepali_digits_value(mode),
                                      RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS;
     return saved_nepali_digits(stored, value);
 }
-inline bool save_nepali_digits(bool on) {
+inline bool save_nepali_digits(int mode, bool on) {
     const DWORD value = on ? 1 : 0;
-    return RegSetKeyValueW(HKEY_CURRENT_USER, kKeyboardSettingsKey, kNepaliDigitsValue, REG_DWORD,
+    return RegSetKeyValueW(HKEY_CURRENT_USER, kKeyboardSettingsKey, nepali_digits_value(mode), REG_DWORD,
                            &value, sizeof(value)) == ERROR_SUCCESS;
 }
 inline bool load_purnabiram_space() {

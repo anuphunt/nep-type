@@ -31,7 +31,7 @@ pub fn text(raw: &str, before: &str, after: &str, mode: u8, flags: u32) -> Optio
         words = in_nepali_letters(&words);
     }
     let changed = words != said;
-    if mode == 2 && flags & NEPALI_DIGITS != 0 {
+    if mode != 1 && flags & NEPALI_DIGITS != 0 {
         words = nepali_digits(&words);
     }
     let left = if space_before(before) { " " } else { "" };
@@ -118,6 +118,7 @@ impl Composer {
         };
         self.current.overrides = shift(&self.current.overrides);
         self.current.applied_spellings = shift(&self.current.applied_spellings);
+        self.current.applied_words = shift(&self.current.applied_words);
         self.current.voice_words = shift(&self.current.voice_words);
         let source = &self.current.source;
         self.current.source = format!("{}{text}{}", &source[..byte_at(source, start)], &source[byte_at(source, end)..]);

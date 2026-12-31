@@ -40,6 +40,7 @@ import android.widget.TextView
 import app.neptype.keyboard.R
 import app.neptype.keyboard.core.Composer
 import app.neptype.keyboard.core.LocalExperience
+import app.neptype.keyboard.core.MyWords
 import app.neptype.keyboard.core.TypingLanguage
 import app.neptype.keyboard.core.UpdateNotice
 import app.neptype.keyboard.core.WordReport
@@ -81,6 +82,7 @@ class MainActivity : Activity() {
     private lateinit var experience: LocalExperience
     private lateinit var keyboardSetup: KeyboardSetup
     private val composer = Composer()
+    private val myWords by lazy { MyWords(MyWords.preferences(this)) }
 
     private lateinit var root: FrameLayout
     private lateinit var store: AppearanceStore
@@ -196,6 +198,15 @@ class MainActivity : Activity() {
         super.onResume()
         isShowing = true
         refreshAppearance(animate = false)
+        // The list may have changed on its page or from the keyboard. Words already in the text stay.
+        val words = myWords.entries
+        myWords.load()
+        if (myWords.entries != words) {
+            composer.setMyWords(MyWords.current)
+            // A word learned from a saved one counts again when its entry is back.
+            composer.setPreferredSpellings(experience.spellings)
+            refresh()
+        }
         val size = prefs.getFloat(TEXT_SIZE, 18f).coerceIn(16f, 28f)
         if (size != points) { points = size; applyFonts() }
         // Settings can also be opened from help, with no setup guide to return to.
@@ -632,6 +643,8 @@ class MainActivity : Activity() {
 
     private fun restoreDraft() {
         syncing = true
+        myWords.load()
+        composer.setMyWords(MyWords.current)
         if (experience.restore(composer)) {
             val state = composer.state
             input.setText(state.source)
@@ -690,11 +703,9 @@ class MainActivity : Activity() {
                 val state = snapshot.state
                 val rendered = snapshot.renderedText
                 val result = rendered.text
-                val token = snapshot.engine.activeToken(state.source, caret)
-                val context = snapshot.engine.contextChoices(state.source, state.language).firstOrNull { it.token == token }
-                val baseChoices = context?.let { snapshot.engine.contextualCandidates(it) }
-                    ?: token?.let { snapshot.engine.candidates(it.text) } ?: emptyList()
-                val choices = snapshot.orderedCandidates(baseChoices, token?.text ?: "")
+                val found = snapshot.suggestions(caret)
+                val token = found?.first
+                val choices = found?.second ?: emptyList()
                 val word = token?.let { t -> rendered.words.firstOrNull { it.source == t } }
                 val selected = word?.let { result.substring(it.outputStart, it.outputEnd) }
                 val report = if (token == null || word == null || selected == null) null else WordReport(token.text, selected, choices,
@@ -707,8 +718,10 @@ class MainActivity : Activity() {
                     setEnabled(copy, result.isNotEmpty())
                     setEnabled(share, result.isNotEmpty())
                     shownWord = report
-                    wrongWord.visibility = if (result.isEmpty()) View.GONE else View.VISIBLE
-                    if (token != null) showCandidates(token, choices.filter { it != token.text } + token.text, selected, baseChoices, sourceText, current)
+                    // A report would carry a saved word, so there is none for it.
+                    val saved = token != null && selected != null && myWords.entry(token.text, selected, state.language) != null
+                    wrongWord.visibility = if (result.isEmpty()) View.GONE else if (saved) View.INVISIBLE else View.VISIBLE
+                    if (token != null) showCandidates(token, choices.filter { it != token.text } + token.text, selected, sourceText, current)
                     else clearCandidates()
                 }
             } catch (_: Throwable) {
@@ -724,7 +737,7 @@ class MainActivity : Activity() {
         if (candidates.childCount > 0) candidates.removeAllViews()
     }
 
-    private fun showCandidates(token: WordToken, visible: List<String>, selected: String?, baseChoices: List<String>, sourceText: String, current: Int) {
+    private fun showCandidates(token: WordToken, visible: List<String>, selected: String?, sourceText: String, current: Int) {
         val signature = token.text + "|" + visible.joinToString("|")
         if (signature != candidateSignature) {
             candidateSignature = signature
@@ -767,7 +780,7 @@ class MainActivity : Activity() {
                     choice = if (original) Analytics.Choice.ORIGINAL else Analytics.Choice.SUGGESTION,
                     rank = Analytics.Rank.of(if (original) null else index), changed = !isSelected)
                 composer.choose(value, token)
-                experience.remember(token.text, value, baseChoices + token.text, composer.state.language)
+                experience.remember(token.text, value, visible, composer.state.language)
                 composer.setPreferredSpellings(experience.spellings)
                 scheduleDraftSave()
                 refresh()

@@ -63,9 +63,7 @@ public final class LocalExperience {
         guard let draft = loadDraft() else { return false }
         composer.setLanguage(TypingLanguage(rawValue: draft.mode) ?? .nepali)
         composer.setSource(draft.source)
-        for token in composer.engine.tokens(in: draft.source) where !token.isLiteral {
-            if let choice = draft.choices[token.range.location] { composer.choose(choice, for: token) }
-        }
+        composer.restoreChoices(draft.choices)
         return true
     }
 }

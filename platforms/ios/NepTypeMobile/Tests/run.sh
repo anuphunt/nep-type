@@ -16,7 +16,7 @@ trap cleanup EXIT HUP INT TERM
 bash "$project/../../scripts/build-apple-engine.sh" iphonesimulator
 # An app without voice typing, as its library is the stub and it has no model. Tests/VoiceHost tests voice typing.
 bash "$project/../../scripts/build-apple-voice.sh" iphonesimulator stub
-sources=$(ls "$project"/NepTypeMobile/*.swift "$project"/NepTypeKeyboard/KeyTaps.swift "$project"/NepTypeKeyboard/KeyboardDays.swift "$project"/NepTypeKeyboard/UpdateNotice.swift "$project"/NepTypeKeyboard/ReportMailbox.swift \
+sources=$(ls "$project"/NepTypeMobile/*.swift "$project"/NepTypeKeyboard/KeyTaps.swift "$project"/NepTypeKeyboard/KeyboardDays.swift "$project"/NepTypeKeyboard/UpdateNotice.swift "$project"/NepTypeKeyboard/ReportMailbox.swift "$project"/NepTypeKeyboard/MyWordsStore.swift \
   "$project"/NepTypeKeyboard/VoiceLink.swift "$project"/NepTypeKeyboard/VoiceTime.swift "$project"/NepTypeVoiceActivity/VoiceActivity.swift "$project"/../../Sources/NepaliCore/*.swift \
   "$project"/../../Sources/VoiceDictation/VoiceLibrary.swift "$project"/../../Sources/VoiceDictation/VoiceAudio.swift "$project"/../../Sources/VoiceDictation/VoiceClock.swift "$project"/../../Sources/VoiceDictation/VoicePreferences.swift)
 xcrun --sdk iphonesimulator swiftc -I "$project/../../shared/include" "$project/../../build/rust-apple/iphonesimulator/libneptype_engine.a" "$project/../../build/voice-apple-stub/iphonesimulator/libneptype_voice.a" -lc++ -D NEPTYPE_CONTAINER_TEST -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator -module-cache-path "$work/cache" -parse-as-library $sources "$project/NepTypeMobile/Tests/ContainerHost.swift" -o "$app/ContainerHost"
@@ -32,7 +32,7 @@ result="$container/tmp/neptype-container-check.json"
 xcrun simctl launch --console "$udid" "$app_id" &
 host_pid=$!
 attempt=0
-while [ ! -f "$result" ] && [ "$attempt" -lt 350 ]; do
+while [ ! -f "$result" ] && [ "$attempt" -lt 700 ]; do
   sleep 0.1
   attempt=$((attempt + 1))
 done
@@ -48,5 +48,5 @@ test -f "$result" || { echo "Host produced no result" >&2; exit 1; }
 cp "$result" "$project/NepTypeMobile/Tests/last-results.json"
 mkdir -p "$project/../../evidence/platforms"
 cp "$container/tmp/neptype-iphone-graphite.png" "$project/../../evidence/platforms/iphone.png"
-for shot in keytaps invite notseen practice tip-modes tip-choices tip-report tip-privacy copyprompt settings report saved-report; do cp "$container/tmp/neptype-setup-$shot.png" "$project/../../evidence/platforms/iphone-setup-$shot.png"; done
+for shot in keytaps invite notseen practice tip-modes tip-choices tip-report tip-privacy copyprompt settings report saved-report my-words my-words-edit; do cp "$container/tmp/neptype-setup-$shot.png" "$project/../../evidence/platforms/iphone-setup-$shot.png"; done
 python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); sys.exit(0 if r["passed"] else 1)' "$result"

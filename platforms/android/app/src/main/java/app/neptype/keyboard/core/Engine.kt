@@ -77,6 +77,7 @@ object EnglishSuggestionsJson {
         clippedBefore: Boolean = false,
         lineState: LineState? = null,
         written: String? = null,
+        myWords: Map<String, String> = emptyMap(),
     ): Map<String, Any?> = buildMap {
         put("op", "englishSuggestions")
         put("before", before)
@@ -86,6 +87,7 @@ object EnglishSuggestionsJson {
         if (lineState != null) put("lineState", lineStateJson(lineState))
         // The first choice of the caller's Nepali + EN session for the word; decides nepaliEnglish.
         if (written != null) put("written", written)
+        if (myWords.isNotEmpty()) put("myWords", myWords)
     }
 
     fun requestJson(
@@ -241,7 +243,7 @@ class Transliterator {
         written: String? = null,
     ): EnglishWord? = runCatching {
         EnglishSuggestionsJson.parse(RustEngine.query(
-            EnglishSuggestionsJson.request(before, after, mode, clippedBefore, lineState, written)))
+            EnglishSuggestionsJson.request(before, after, mode, clippedBefore, lineState, written, MyWords.current)))
     }.getOrNull()
 
     /** Typed-language overload for callers that keep a [TypingLanguage]. */
@@ -318,15 +320,15 @@ data class CompositionSnapshot(
  * The typing pad's document. Rust owns the text, choices and undo history.
  * Not thread safe: hand a [copy] to another thread.
  */
-class Composer private constructor(private var handle: Long, private var preferredSpellings: Map<String, String>) : AutoCloseable {
-    constructor() : this(SharedEngine.composerCreate(), emptyMap())
+class Composer private constructor(private var handle: Long) : AutoCloseable {
+    constructor() : this(SharedEngine.composerCreate())
     val engine = Transliterator()
     private var cached: Map<String, Any?>? = null
 
     init { check(handle != 0L) { "Shared engine unavailable" } }
 
     /** An independent document with the same text, choices and history. */
-    fun copy(): Composer = Composer(SharedEngine.composerClone(handle), preferredSpellings).also { it.cached = cached }
+    fun copy(): Composer = Composer(SharedEngine.composerClone(handle)).also { it.cached = cached }
 
     private fun response(): Map<String, Any?> =
         cached ?: RustEngine.obj(RustEngine.composerQuery(handle, mapOf("op" to "composer"))).also { cached = it }
@@ -353,14 +355,21 @@ class Composer private constructor(private var handle: Long, private var preferr
     fun choose(candidate: String, token: WordToken) = change(mapOf("op" to "choose", "token" to RustEngine.token(token), "value" to candidate))
     fun undo() = change(mapOf("op" to "undo"))
     fun redo() = change(mapOf("op" to "redo"))
-    fun setPreferredSpellings(values: Map<String, String>) {
-        preferredSpellings = values
-        change(mapOf("op" to "preferences", "values" to values))
+    fun setPreferredSpellings(values: Map<String, String>) = change(mapOf("op" to "preferences", "values" to values))
+    /** The person's own words, for words typed from now on. Those already in the text stay. */
+    fun setMyWords(values: Map<String, String>) = change(mapOf("op" to "myWords", "values" to values))
+    /**
+     * The word at [caret] and its suggestions in the order to show them, with learned and saved
+     * words in their places. Null where the caret touches no word that can be changed.
+     */
+    fun suggestions(caret: Int): Pair<WordToken, List<String>>? {
+        val reply = RustEngine.obj(RustEngine.composerQuery(handle, mapOf("op" to "composer", "choicesFor" to caret, "deferRender" to true)))
+        return reply["word"]?.let { RustEngine.token(it) to RustEngine.strings(reply["choices"]) }
     }
-    fun orderedCandidates(values: List<String>, roman: String): List<String> {
-        val value = preferredSpellings[LearnedChoices.spelling(roman)]
-        if (state.language == TypingLanguage.ENGLISH || value == null || value !in values) return values
-        return listOf(value) + values.filter { it != value }
+    /** Picks made earlier for the words of this text, by where each starts. */
+    fun restoreChoices(choices: Map<Int, String>) {
+        cached = RustEngine.obj(RustEngine.composerQuery(handle,
+            mapOf("op" to "composer", "restoreChoices" to choices.mapKeys { it.key.toString() }, "deferRender" to true)))
     }
 
     @Synchronized override fun close() {
@@ -391,7 +400,7 @@ class InputSession {
     val isComposing get() = roman.isNotEmpty()
 
     private fun change(action: Map<String, Any?>): Map<String, Any?> {
-        val r = RustEngine.obj(RustEngine.query(mapOf("op" to "session", "state" to payload, "learned" to learned, "purnabiramSpace" to purnabiramSpace, "actions" to listOf(action))))
+        val r = RustEngine.obj(RustEngine.query(mapOf("op" to "session", "state" to payload, "learned" to learned, "myWords" to MyWords.current, "purnabiramSpace" to purnabiramSpace, "actions" to listOf(action))))
         val state = RustEngine.obj(r["state"])
         payload = state
         roman = state["roman"] as String
@@ -441,6 +450,8 @@ class InputSession {
     fun resume(before: String, after: String, typed: String = "") =
         change(mapOf("op" to "resume", "before" to before, "after" to after, "typed" to typed))["accepted"] as Boolean
     fun backspace() = change(mapOf("op" to "backspace"))["accepted"] as Boolean
+    /** Suggestions for the word as it is, by the words learned and saved now. Call after [MyWords.current] changes. */
+    fun refresh() { change(mapOf("op" to "cycle", "delta" to 0)) }
     fun select(value: String) = change(mapOf("op" to "select", "text" to value))["accepted"] as Boolean
     /** Accepts a tapped completion and keeps the sentence. False, with nothing changed, when it was not on offer. */
     fun complete(value: String) = change(mapOf("op" to "complete", "text" to value))["accepted"] as Boolean

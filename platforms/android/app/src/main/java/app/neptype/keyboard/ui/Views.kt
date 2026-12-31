@@ -216,3 +216,33 @@ fun Activity.edgeToEdge(root: View) {
     }
     root.requestApplyInsets()
 }
+
+/** Lays views out like words: the next one moves to a new line when it does not fit. */
+@SuppressLint("ViewConstructor")
+class WrapLayout(context: Context, private val spacing: Int) : ViewGroup(context) {
+    private fun place(width: Int, visit: (View, Int, Int) -> Unit): Int {
+        val room = width - paddingLeft - paddingRight
+        var x = 0; var y = 0; var tallest = 0
+        for (index in 0 until childCount) {
+            val view = getChildAt(index)
+            if (view.visibility == View.GONE) continue
+            if (x > 0 && x + view.measuredWidth > room) { x = 0; y += tallest + spacing; tallest = 0 }
+            visit(view, paddingLeft + x, paddingTop + y)
+            x += view.measuredWidth + spacing
+            tallest = maxOf(tallest, view.measuredHeight)
+        }
+        return y + tallest + paddingTop + paddingBottom
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val room = MeasureSpec.makeMeasureSpec(maxOf(0, width - paddingLeft - paddingRight), MeasureSpec.AT_MOST)
+        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        for (index in 0 until childCount) getChildAt(index).measure(room, any)
+        setMeasuredDimension(width, resolveSize(place(width) { _, _, _ -> }, heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        place(r - l) { view, x, y -> view.layout(x, y, x + view.measuredWidth, y + view.measuredHeight) }
+    }
+}

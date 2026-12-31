@@ -86,21 +86,21 @@ once the maintainer confirms the decisions listed there.
 
 ## 4. Mac
 
-- [ ] 4.1 Add the Mac appearance palette/store to `Sources/NepaliKeyboard/` (new
+- [x] 4.1 Add the Mac appearance palette/store to `Sources/NepaliKeyboard/` (new
   focused file or main.swift): light/dark tokens and contrast pairs,
   `UserDefaults.standard` key `neptypePadAppearance`, existing/fresh detection from
   prior pad keys or LocalExperience draft/learned data, and System resolution from
   `NSApp.effectiveAppearance` with change observation.
-- [ ] 4.2 Replace fixed Graphite constants and forced `.darkAqua` appearances for
+- [x] 4.2 Replace fixed Graphite constants and forced `.darkAqua` appearances for
   the typing pad, guide alerts, settings popover, practice/ready windows,
   `VoicePracticeWindow.swift`, word report and dialogs with resolved tokens; keep the
   input source (`Sources/NepTypeInput`) and candidate/word row unchanged; preserve
   draft/caret/undo when appearance changes.
-- [ ] 4.3 Add the native segmented Light/System/Dark control to the typing pad
+- [x] 4.3 Add the native segmented Light/System/Dark control to the typing pad
   header and an Appearance row in the settings popover/menu with current-state text,
   keyboard focus/arrow/Space-Enter/Escape support; draw the flag sun/System/moon
   glyphs and crimson thumb natively with the reference motion and dim night colours.
-- [ ] 4.4 Add the ambient dawn/dusk layer and fade transition (lifted toggle, reduced
+- [x] 4.4 Add the ambient dawn/dusk layer and fade transition (lifted toggle, reduced
   motion skipped); update smoke tests (`night_shift_appearance` and related) and
   contrast tests to cover light and dark, persistence across restart, live system
   changes, accessibility labels/states and draft/caret/undo preservation; capture

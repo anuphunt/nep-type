@@ -150,6 +150,10 @@ class HelpActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = rounded(theme.surface, dpf(9f), dp(1), theme.line)
             clipToOutline = true
+            addView(feedbackRow(R.drawable.ic_book, "My words", null, R.drawable.ic_chevron_right) {
+                startActivity(Intent(context, MyWordsActivity::class.java))
+            })
+            addView(hairline())
             // Google Play takes ratings only from its own installs.
             if (ReviewRequest.installedFromPlay(context)) { addView(rate); addView(hairline()) }
             addView(report)
@@ -316,22 +320,23 @@ class HelpActivity : Activity() {
         statusCard.addView(card)
     }
 
-    /** A settings row that leaves the app. */
-    private fun feedbackRow(icon: Int, title: String, detail: String, onClick: () -> Unit): View {
+    /** A settings row that leaves the app, or with a chevron, one that opens a page of it. */
+    private fun feedbackRow(icon: Int, title: String, detail: String?, end: Int = R.drawable.ic_arrow_up_right, onClick: () -> Unit): View {
         fun image(drawable: Int, size: Int, tint: Int) = ImageView(this).apply {
             setImageResource(drawable)
             imageTintList = ColorStateList.valueOf(tint)
             layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
         }
-        val words = vertical(dp(3), label(title, 15f, theme.ink).apply { typeface = semibold() }, label(detail, 12f)).apply {
+        val name = label(title, 15f, theme.ink).apply { typeface = semibold() }
+        val words = (if (detail == null) vertical(0, name) else vertical(dp(3), name, label(detail, 12f))).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        return horizontal(dp(13), image(icon, 22, theme.accent), words, image(R.drawable.ic_arrow_up_right, 16, theme.muted)).apply {
+        return horizontal(dp(13), image(icon, 22, theme.accent), words, image(end, 16, theme.muted)).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             minimumHeight = dp(60)
             setPadding(dp(15), dp(10), dp(14), dp(10))
             background = pressable(null, 0f)
-            contentDescription = "$title. $detail"
+            contentDescription = if (detail == null) title else "$title. $detail"
             accessibilityDelegate = buttonRole
             setOnClickListener { onClick() }
         }

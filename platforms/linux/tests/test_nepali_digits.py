@@ -25,18 +25,20 @@ class SettingsFileTests(unittest.TestCase):
         self.path = Path(self.folder.name) / "neptype" / "settings.json"
 
     def test_round_trip_keeps_other_settings(self):
-        self.assertIsNone(settings.load_nepali_digits(self.path))
+        self.assertEqual(settings.load_nepali_digits(self.path), {})
         self.path.parent.mkdir(parents=True); self.path.write_text('{"other": 1}')
-        self.assertIsNone(settings.load_nepali_digits(self.path))  # absent key: mode default
-        self.assertTrue(settings.save_nepali_digits(True, self.path))
-        self.assertIs(settings.load_nepali_digits(self.path), True)
-        self.assertTrue(settings.save_nepali_digits(False, self.path))
-        self.assertIs(settings.load_nepali_digits(self.path), False)
-        self.assertEqual(json.loads(self.path.read_text()), {"other": 1, "nepaliDigits": False})
+        self.assertEqual(settings.load_nepali_digits(self.path), {})  # absent keys: mode defaults
+        self.assertTrue(settings.save_nepali_digits("nepali", True, self.path))
+        self.assertEqual(settings.load_nepali_digits(self.path), {"nepali": True})
+        self.assertTrue(settings.save_nepali_digits("allNepali", False, self.path))
+        self.assertEqual(settings.load_nepali_digits(self.path), {"nepali": True, "allNepali": False})
+        self.assertEqual(json.loads(self.path.read_text()), {"other": 1, "nepaliDigits": False, "nepaliDigitsMixed": True})
+        self.path.write_text('{"nepaliDigits": true}')  # saved by an earlier version
+        self.assertEqual(settings.load_nepali_digits(self.path), {"allNepali": True})
 
     def test_space_before_purnabiram_is_off_until_turned_on(self):
         self.assertIs(settings.load_purnabiram_space(self.path), False)
-        self.assertTrue(settings.save_nepali_digits(True, self.path))
+        self.assertTrue(settings.save_nepali_digits("allNepali", True, self.path))
         self.assertIs(settings.load_purnabiram_space(self.path), False)
         self.assertTrue(settings.save_purnabiram_space(True, self.path))
         self.assertIs(settings.load_purnabiram_space(self.path), True)
@@ -50,7 +52,7 @@ class SettingsFileTests(unittest.TestCase):
         self.path.parent.mkdir(parents=True)
         for text in ("not json", "[]", '{"nepaliDigits": "yes"}', '{"nepaliDigits": 1}'):
             self.path.write_text(text)
-            self.assertIsNone(settings.load_nepali_digits(self.path))
+            self.assertEqual(settings.load_nepali_digits(self.path), {})
 
     def test_config_location(self):
         self.assertEqual(settings.config_path({"XDG_CONFIG_HOME": self.folder.name}),
@@ -132,9 +134,11 @@ class EnginePropertyTests(unittest.TestCase):
         self.assertEqual(e._digits_property().kind, 1)  # a toggle
         e._defaults_ready(dict(DEFAULTS))  # as the engine reports them
         self.assertEqual(self.digits_state(e), 0)  # Nepali + EN: off
-        self.assertFalse(e._digits_property().sensitive)  # and dimmed
+        self.assertTrue(e._digits_property().sensitive)  # but it can be turned on
+        self.assertIn("in Nepali + EN and All Nepali", e._digits_property().tooltip)
         e.do_property_activate("neptype-language", 0)  # English
         self.assertEqual(self.digits_state(e), 0)
+        self.assertFalse(e._digits_property().sensitive)
         e.do_property_activate("neptype-language", 0)  # All Nepali
         self.assertEqual(e.language, "allNepali")
         self.assertEqual(self.digits_state(e), 1)
@@ -142,36 +146,45 @@ class EnginePropertyTests(unittest.TestCase):
         self.assertIn(("update", self.key, 1), e.events)
         e.do_property_activate("neptype-language", 0)  # back to Nepali + EN
         self.assertEqual(self.digits_state(e), 0)
-        self.assertIsNone(e.saved_digits)
+        self.assertEqual(e.saved_digits, {})
         self.assertFalse(self.config.exists())
 
-    def test_saved_choice_counts_only_in_all_nepali_and_survives_restart(self):
+    def test_each_mode_keeps_its_own_choice_across_a_restart(self):
         e = self.Engine(); e._defaults_ready(dict(DEFAULTS))
-        e.do_property_activate(self.key, 1)  # Nepali + EN: the dimmed switch changes nothing
-        self.assertIsNone(e.saved_digits)
-        self.assertEqual(self.digits_state(e), 0)
+        e.language = "english"
+        e.do_property_activate(self.key, 1)  # the dimmed switch changes nothing
+        self.assertEqual((self.digits_state(e), e.saved_digits), (0, {}))
         self.assertFalse(self.config.exists())
-        e.language = "allNepali"
-        e.do_property_activate(self.key, 1)
-        self.assertIs(e.saved_digits, True)
-        self.assertEqual(json.loads(self.config.read_text()), {"nepaliDigits": True})
         e.language = "nepali"
-        self.assertEqual(self.digits_state(e), 0)  # Nepali + EN keeps 0-9 even when saved on
+        e.do_property_activate(self.key, 1)
+        self.assertEqual(self.digits_state(e), 1)
+        self.assertEqual(json.loads(self.config.read_text()), {"nepaliDigitsMixed": True})
         e.language = "allNepali"
-        e.do_property_activate(self.key, 0)  # off in All Nepali, whose default is on
+        self.assertEqual(self.digits_state(e), 1)  # its default
+        e.do_property_activate(self.key, 0)
         self.assertEqual(self.digits_state(e), 0)
         restarted = self.Engine(); restarted._defaults_ready(dict(DEFAULTS))
+        self.assertEqual(self.digits_state(restarted), 1)  # Nepali + EN
         restarted.language = "allNepali"
-        self.assertIs(restarted.saved_digits, False)
         self.assertEqual(self.digits_state(restarted), 0)
+
+    def test_the_composition_gets_the_new_modes_choice(self):
+        e = self.Engine(); worker = RecordingWorker()
+        e.saved_digits = {"nepali": True, "allNepali": False}
+        e.policy = CompositionPolicy(worker, e); e.policy.nepali_digits = True
+        shown = []
+        for _ in range(3):
+            e.do_property_activate("neptype-language", 0)
+            shown.append((e.language, e.policy.nepali_digits))
+        self.assertEqual(shown, [("english", None), ("allNepali", False), ("nepali", True)])
 
     def test_a_choice_saved_elsewhere_applies_on_focus(self):
         e = self.Engine(); e._defaults_ready(dict(DEFAULTS)); e.language = "allNepali"
         self.assertEqual(self.digits_state(e), 1)
         from neptype_ibus import settings
-        settings.save_nepali_digits(False)  # as the typing pad would
+        settings.save_nepali_digits("allNepali", False)  # as the typing pad would
         e.do_focus_in()
-        self.assertIs(e.saved_digits, False)
+        self.assertEqual(e.saved_digits, {"allNepali": False})
         self.assertEqual(self.digits_state(e), 0)
 
     def test_space_before_purnabiram_switch_works_in_every_mode_and_is_shared(self):
@@ -383,11 +396,9 @@ class LiveCoreTests(unittest.TestCase):
         self.core.request("cancel")
         state = self.core.request("append", text="19", nepaliDigits=True, before="`" + "a" * 80 + " ")["state"]
         self.assertEqual(state["composingText"], "19")
-        # Nepali + EN keeps 0-9 even when asked for Nepali digits.
-        state = self.append("3", language="nepali")
-        self.assertEqual((state["composingText"], state["candidates"]), ("3", ["3"]))
-        state = self.append("3")
-        self.assertEqual((state["roman"], state["composingText"], state["candidates"]), ("3", "३", ["३", "3"]))
+        for language in ("nepali", "allNepali"):
+            state = self.append("3", language=language)
+            self.assertEqual((state["roman"], state["composingText"], state["candidates"]), ("3", "३", ["३", "3"]))
         for typed, shown in (("3.5", "३.५"), ("10:30", "१०:३०"), ("2083/08/29", "२०८३/०८/२९"), ("50%", "५०%"), ("$50", "$५०"), ("5?", "५?")):
             state = self.append(typed)
             self.assertEqual((state["roman"], state["composingText"], state["candidates"]), (typed, shown, [shown, typed]))
