@@ -241,7 +241,7 @@ class Tree:
         self.windows, self.tsf = self.folder / "NepTypeWordsWindowsTests.exe", self.folder / "NepTypeWordsTsfTests.exe"
 
     def types(self):
-        """What a newly started app types for a known word and for the tests' word, and the keyboard's start in ms."""
+        """What a newly started app types for a known word and for the tests' word, and the keyboard's start in ms, or -1."""
         known, tested, took = lines(self.tsf, self.keyboard, "type")
         return known, tested, float(took)
 
@@ -307,8 +307,11 @@ def keyboard(tree, folder, files):
     # The start of the keyboard, for the pull request. The first run warms the disk cache.
     for name, data in (("without a saved file", None), ("with one", good)):
         put(data)
-        took = [tree.types()[2] for _ in range(8)][1:]
-        note(f"MEASURED: {tree.name}: the keyboard starts in {statistics.median(took):.0f} ms {name} (median of 7; {min(took):.0f} to {max(took):.0f})")
+        took = [each for each in [tree.types()[2] for _ in range(8)][1:] if each >= 0]
+        if len(took) < 3:
+            note(f"SKIPPED: {tree.name}: the keyboard's start {name}: Windows had turned it on before the clock started")
+            continue
+        note(f"MEASURED: {tree.name}: the keyboard starts in {statistics.median(took):.0f} ms {name} (median of {len(took)}; {min(took):.0f} to {max(took):.0f})")
 
 
 class Registry:

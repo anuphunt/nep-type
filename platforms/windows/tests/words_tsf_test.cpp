@@ -44,9 +44,15 @@ struct Registered { // the keyboard, with a profile of the tests' own in the cur
         if (own) entry("DllUnregisterServer")();
     }
 };
+bool engine_loaded() { // it may take a moment to go
+    for (const auto end = GetTickCount64() + 2000; GetTickCount64() < end; Sleep(10)) {
+        pump(); if (!GetModuleHandleW(sizeof(void*) == 4 ? L"NepTypeEngine32.dll" : L"NepTypeEngine.dll")) return false;
+    }
+    return true;
+}
 // One text field on the calling thread, as a part of an app.
 struct Part {
-    ComRuntime runtime; Store store; LANGID language_id; HKL plain_layout = GetKeyboardLayout(0);
+    ComRuntime runtime; Store store; LANGID language_id; HKL plain_layout = GetKeyboardLayout(0); bool on_at_once = false;
     ComPtr<ITfThreadMgr> thread; TfClientId client = TF_CLIENTID_NULL;
     ComPtr<ITfDocumentMgr> document; ComPtr<ITfContext> context;
     ComPtr<ITfInputProcessorProfileMgr> profiles; ComPtr<ITfKeystrokeMgr> keys;
@@ -61,7 +67,7 @@ struct Part {
         require_hr("Context", document->CreateContext(client, 0, static_cast<ITextStoreACP*>(&store), context.put(), &cookie));
         require_hr("Push", document->Push(context.get()));
         require_hr("Profile manager", CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfileMgr, reinterpret_cast<void**>(profiles.put())));
-        front();
+        front(); on_at_once = active();
     }
     void front() { bring_to_front(store.window); require_hr("Focus", thread->SetFocus(document.get())); pump(); }
     bool active() { CLSID now{}; keys->GetForeground(&now); return now == service_id; }
@@ -84,20 +90,22 @@ struct Part {
         for (const auto end = GetTickCount64() + 5000; !active() && GetTickCount64() < end; Sleep(10)) pump();
         CHECK(active());
     }
-    // The whole app goes to the plain keyboard, as when a person picks another one. Windows can report that NepType
-    // is off and leave it on, so this asks again, and says so.
-    void off() {
+    // The whole app goes to the plain keyboard, as when a person picks another one. False when Windows says that it
+    // did but never told NepType, seen where Windows itself had turned NepType on as the field opened. Only closing
+    // the field ends it then. A NepType that was told and did not let go is a failure.
+    bool off() {
         constexpr GUID none{};
-        for (int round = 1; ; ++round) {
-            const auto away = tried([&] { return profiles->DeactivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, TF_IPPMF_FORPROCESS); });
-            const auto to = tried([&] { return profiles->ActivateProfile(TF_PROFILETYPE_KEYBOARDLAYOUT, LOWORD(plain_layout), none, none, plain_layout, TF_IPPMF_FORPROCESS); });
-            for (const auto end = GetTickCount64() + 1000; active() && GetTickCount64() < end; Sleep(10)) pump();
-            if (!active()) return;
-            TF_INPUTPROCESSORPROFILE now{}; const auto asked = profiles->GetActiveProfile(GUID_TFCAT_TIP_KEYBOARD, &now);
-            std::cerr << "NOTE: still on after switching away " << round << " times: off " << std::hex << away << ", plain keyboard " << to << ", asked " << asked << std::dec
-                      << ", Windows says " << (now.clsid == service_id ? "NepType" : "another keyboard") << " is chosen" << std::endl;
-            CHECK(round < 5);
-        }
+        const auto away = tried([&] { return profiles->DeactivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, TF_IPPMF_FORPROCESS); });
+        const auto to = tried([&] { return profiles->ActivateProfile(TF_PROFILETYPE_KEYBOARDLAYOUT, LOWORD(plain_layout), none, none, plain_layout, TF_IPPMF_FORPROCESS); });
+        for (const auto end = GetTickCount64() + 5000; active() && GetTickCount64() < end; Sleep(10)) pump();
+        if (!active()) return true;
+        std::cerr << "NOTE: still on after switching away: off " << std::hex << away << ", plain keyboard " << to << std::dec
+                  << ", on when the field opened: " << (on_at_once ? "yes" : "no") << std::endl;
+        if (!engine_loaded()) { std::cerr << "NOTE: but NepType had let go of the engine" << std::endl; return true; }
+        // Deactivate stops NepType's typing before anything that can fail.
+        if (type("ghar") != "घर") throw std::runtime_error("NepType was told to stop, but kept the engine");
+        std::cerr << "NOTE: Windows never told NepType: it still types" << std::endl;
+        return false;
     }
     void key(UINT vk) {
         BYTE saved[256]{}, state[256]{}; GetKeyboardState(saved); SetKeyboardState(state);
@@ -122,22 +130,17 @@ struct Part {
         pump(); DestroyWindow(store.window); store.sink.reset();
     }
 };
-bool engine_loaded() { // it may take a moment to go
-    for (const auto end = GetTickCount64() + 2000; GetTickCount64() < end; Sleep(10)) {
-        pump(); if (!GetModuleHandleW(sizeof(void*) == 4 ? L"NepTypeEngine32.dll" : L"NepTypeEngine.dll")) return false;
-    }
-    return true;
-}
 
 void type_in_new_app(LANGID language) {
-    Part part(language);
+    auto part = std::make_unique<Part>(language);
     LARGE_INTEGER rate{}, start{}, end{}; QueryPerformanceFrequency(&rate); QueryPerformanceCounter(&start);
-    require_hr("Switch to NepType", part.profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language, service_id, kTestProfile, nullptr, kApp));
-    while (!part.active()) { CHECK((QueryPerformanceCounter(&end), (end.QuadPart - start.QuadPart) / rate.QuadPart < 10)); pump(); }
+    require_hr("Switch to NepType", part->profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language, service_id, kTestProfile, nullptr, kApp));
+    while (!part->active()) { CHECK((QueryPerformanceCounter(&end), (end.QuadPart - start.QuadPart) / rate.QuadPart < 10)); pump(); }
     QueryPerformanceCounter(&end);
-    const auto known = part.type("ghar"), tested = part.type("qwxqz");
-    std::cout << known << "\n" << tested << "\n" << (end.QuadPart - start.QuadPart) * 1000.0 / rate.QuadPart << std::endl;
-    part.off(); CHECK(!engine_loaded());
+    const auto known = part->type("ghar"), tested = part->type("qwxqz");
+    std::cout << known << "\n" << tested << "\n" << (part->on_at_once ? -1.0 : (end.QuadPart - start.QuadPart) * 1000.0 / rate.QuadPart) << std::endl; // -1: it was on before the clock started
+    if (!part->off()) part.reset();
+    CHECK(!engine_loaded());
 }
 
 // Another part of the app: does one thing at a time on its own thread, and handles messages meanwhile.
@@ -190,9 +193,12 @@ void stay_open(LANGID language, const std::vector<fs::path>& files) {
     auto part = std::make_unique<Part>(language); part->on(kApp); is(*part, first);
     save(1); is(*part, first);
     std::cout << "PASS: an app that stays open keeps its words" << std::endl;
-    part->off(); CHECK(!engine_loaded());
-    part->on(kApp); is(*part, second);
-    std::cout << "PASS: switched away and back, it uses the newer ones" << std::endl;
+    const bool switched = part->off(); if (!switched) part.reset();
+    CHECK(!engine_loaded());
+    if (!part) part = std::make_unique<Part>(language);
+    if (!part->active()) part->on(kApp);
+    is(*part, second);
+    std::cout << "PASS: " << (switched ? "switched away and back" : "closed and opened again") << ", it uses the newer ones" << std::endl;
     {
         Other other(language);
         other.run([&](Part& its) { if (!its.active()) its.on(0); is(its, second); });
@@ -208,9 +214,12 @@ void stay_open(LANGID language, const std::vector<fs::path>& files) {
         other.run([&](Part& its) { its.front(); is(its, second); });
         std::cout << "PASS: while another part of the app uses NepType, both keep the older words" << std::endl;
     }
-    part->front(); part->off();
+    part->front(); if (!part->off()) part.reset();
     CHECK(!engine_loaded());
-    part->on(kApp); is(*part, third); part->off();
+    if (!part) part = std::make_unique<Part>(language);
+    if (!part->active()) part->on(kApp);
+    is(*part, third);
+    if (!part->off()) part.reset();
     std::cout << "PASS: once every part has let go, the newest are used" << std::endl;
 }
 }
