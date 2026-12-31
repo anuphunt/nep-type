@@ -63,8 +63,10 @@ class MyWordsActivity : Activity() {
     private var dark = true
     private var theme = AppTheme.Dark
     private val root by lazy { FrameLayout(this).apply { setBackgroundColor(theme.background) } }
+    private var ambient: AmbientView? = null
     private var form: Form? = null
     private var question: AlertDialog? = null
+    private var questionDestructive = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,32 +117,39 @@ class MyWordsActivity : Activity() {
         if (preference == AppearancePreference.SYSTEM) refreshAppearance()
     }
 
-    /** Rebuilds the page in the resolved palette, preserving an open form's text and the list position. */
+    /** Restyles in place in the resolved palette, preserving an open form, its fields and any question. */
     private fun refreshAppearance(): Boolean {
         val resolved = store.read()
         val resolvedDark = resolved.resolvedDark(systemIsDark())
         if (resolved == preference && resolvedDark == dark) return false
-        val open = form
-        val entry = open?.entry
-        val roman = open?.roman?.text?.toString()
-        val word = open?.word?.text?.toString()
-        val state = list?.onSaveInstanceState()
-        val hadForm = open != null
-        open?.close()
-        form = null
-        question?.dismiss()
-        followBack(false)
         val applied = applyAppearance(store)
         preference = applied.first
         dark = applied.second
         theme = applied.third
         root.setBackgroundColor(theme.background)
-        if (hadForm && roman != null && word != null) showForm(entry, roman, word)
-        else {
+        ambient?.invalidate()
+        val open = form
+        if (open != null) {
+            open.restyle()
+            restyleQuestion()
+        } else {
             showList()
-            state?.let { list?.onRestoreInstanceState(it) }
         }
         return true
+    }
+
+    private fun styleQuestion(dialog: AlertDialog, positiveColor: Int) {
+        dialog.window?.setBackgroundDrawable(InsetDrawable(rounded(theme.promptBackground, dpf(24f)), dp(24)))
+        val titleId = resources.getIdentifier("alertTitle", "id", "android")
+        dialog.findViewById<TextView>(titleId)?.setTextColor(theme.ink)
+        dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(theme.muted)
+        for ((which, tint) in listOf(DialogInterface.BUTTON_POSITIVE to positiveColor, DialogInterface.BUTTON_NEGATIVE to theme.ink))
+            dialog.getButton(which)?.apply { isAllCaps = false; setTextColor(tint) }
+    }
+
+    private fun restyleQuestion() {
+        val dialog = question ?: return
+        styleQuestion(dialog, if (questionDestructive) theme.warning else theme.ink)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -230,7 +239,9 @@ class MyWordsActivity : Activity() {
     /** Fills the page, no wider than is comfortable to read. */
     private fun show(content: View) {
         root.removeAllViews()
-        root.addView(AmbientView(this), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val layer = AmbientView(this)
+        ambient = layer
+        root.addView(layer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(MaxWidthFrame(this, dp(520)).apply { addView(content) },
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
     }
@@ -290,6 +301,8 @@ class MyWordsActivity : Activity() {
             visibility = View.GONE
             addView(choices)
         }
+        private lateinit var romanName: TextView
+        private lateinit var wordName: TextView
         private val message = label("", 15f, theme.warning).apply {
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -300,6 +313,9 @@ class MyWordsActivity : Activity() {
             setPadding(dp(24), 0, dp(24), 0)
             background = pressable(rounded(theme.accent, dpf(22f)), dpf(22f), Color.argb(60, 0, 0, 0))
         }
+        private val deleteButton: Button? = if (entry != null) textButton("Delete", theme.warning) { askToDelete() }.apply { textSize = 15f; setPadding(dp(4), 0, dp(4), 0) } else null
+        private val cancelButton: Button = textButton("Cancel") { closeForm() }.apply { textSize = 15f; setPadding(dp(16), 0, dp(16), 0) }
+        private val headingView: TextView = heading(if (entry == null) "Add" else "Edit").apply { gravity = Gravity.CENTER_VERTICAL; minHeight = dp(56) }
         private val composer = Composer()
         private var lookup = 0
         val view: View
@@ -307,15 +323,15 @@ class MyWordsActivity : Activity() {
         init {
             val buttons = LinearLayout(this@MyWordsActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                if (entry != null) addView(textButton("Delete", theme.warning) { askToDelete() }.apply { textSize = 15f; setPadding(dp(4), 0, dp(4), 0) })
+                deleteButton?.let { addView(it) }
                 addView(spacer())
-                addView(textButton("Cancel") { closeForm() }.apply { textSize = 15f; setPadding(dp(16), 0, dp(16), 0) })
+                addView(cancelButton)
                 addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
             }
             val column = LinearLayout(this@MyWordsActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(20), 0, dp(20), dp(20))
-                addView(heading(if (entry == null) "Add" else "Edit").apply { gravity = Gravity.CENTER_VERTICAL; minHeight = dp(56) })
+                addView(headingView)
                 for (part in listOf(named("Roman", roman), named("Word", word), choiceScroll, message, buttons))
                     addView(part, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
             }
@@ -331,6 +347,31 @@ class MyWordsActivity : Activity() {
             })
             updateSave()
             if (entry == null) showChoices()
+        }
+
+        /** Restyles the form in place so its fields keep focus, selection and native undo history. */
+        fun restyle() {
+            roman.setTextColor(theme.ink)
+            word.setTextColor(theme.ink)
+            roman.background = rounded(theme.surface, dpf(9f), dp(1), theme.faint)
+            word.background = rounded(theme.surface, dpf(9f), dp(1), theme.faint)
+            romanName.setTextColor(theme.muted)
+            wordName.setTextColor(theme.muted)
+            headingView.setTextColor(theme.ink)
+            message.setTextColor(theme.warning)
+            save.setTextColor(theme.onAccent)
+            save.background = pressable(rounded(theme.accent, dpf(22f)), dpf(22f), Color.argb(60, 0, 0, 0))
+            deleteButton?.let {
+                it.setTextColor(theme.warning)
+                it.background = pressable(null, dpf(10f))
+            }
+            cancelButton.setTextColor(theme.ink)
+            cancelButton.background = pressable(null, dpf(10f))
+            for (index in 0 until choices.childCount) {
+                val chip = choices.getChildAt(index) as? Button ?: continue
+                chip.setTextColor(theme.ink)
+                chip.background = pressable(rounded(theme.surface, dpf(9f), dp(1), theme.line), dpf(9f))
+            }
         }
 
         fun close() {
@@ -354,7 +395,9 @@ class MyWordsActivity : Activity() {
         /** The name of a field above it, which screen readers read with it. */
         private fun named(name: String, field: EditText) = LinearLayout(this@MyWordsActivity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label(name, 13f).apply { labelFor = field.id })
+            val label = label(name, 13f).apply { labelFor = field.id }
+            if (field === roman) romanName = label else wordName = label
+            addView(label)
             addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         }
 
@@ -395,13 +438,13 @@ class MyWordsActivity : Activity() {
             val problem = words.change(entry?.roman, MyWords.Entry(roman.text.toString(), word.text.toString()), replacing)
             when (problem) {
                 null -> closeForm()
-                is MyWords.Problem.Exists -> ask("Replace ${problem.present}?", "Replace", theme.ink) { savePressed(replacing = true) }
+                is MyWords.Problem.Exists -> ask("Replace ${problem.present}?", "Replace") { savePressed(replacing = true) }
                 else -> tell(problem)
             }
         }
         private fun askToDelete() {
             val entry = entry ?: return
-            ask("Delete ${entry.roman}?", "Delete", theme.warning) { words.change(removing = entry.roman)?.let(::tell) ?: closeForm() }
+            ask("Delete ${entry.roman}?", "Delete", destructive = true) { words.change(removing = entry.roman)?.let(::tell) ?: closeForm() }
         }
         private fun tell(problem: MyWords.Problem) {
             message.text = problem.message
@@ -409,18 +452,13 @@ class MyWordsActivity : Activity() {
         }
     }
 
-    private fun ask(title: String, yes: String, color: Int, then: () -> Unit) {
+    private fun ask(title: String, yes: String, destructive: Boolean = false, then: () -> Unit) {
         question?.dismiss()
+        questionDestructive = destructive
         val dialog = AlertDialog.Builder(this).setTitle(title)
             .setPositiveButton(yes) { _, _ -> then() }.setNegativeButton("Cancel", null).create()
-        dialog.setOnShowListener {
-            dialog.findViewById<TextView>(resources.getIdentifier("alertTitle", "id", "android"))?.setTextColor(theme.ink)
-            dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(theme.muted)
-        }
-        dialog.window?.setBackgroundDrawable(InsetDrawable(rounded(theme.promptBackground, dpf(24f)), dp(24)))
         dialog.show()
-        for ((which, tint) in listOf(DialogInterface.BUTTON_POSITIVE to color, DialogInterface.BUTTON_NEGATIVE to theme.ink))
-            dialog.getButton(which).apply { isAllCaps = false; setTextColor(tint) }
+        styleQuestion(dialog, if (destructive) theme.warning else theme.ink)
         question = dialog
     }
 

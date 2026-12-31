@@ -100,13 +100,26 @@ class MainActivity : Activity() {
     private lateinit var updateTitle: TextView
     private lateinit var updateDetail: TextView
     private lateinit var updateButton: Button
+    private lateinit var updateCardView: LinearLayout
+    private lateinit var updateIcon: ImageView
+    private lateinit var updateClose: ImageButton
     private lateinit var scrollHost: FrameLayout
     private lateinit var input: PadEditText
     private lateinit var output: TextView
     private lateinit var copy: ImageButton
     private lateinit var share: ImageButton
+    private lateinit var help: ImageButton
+    private lateinit var clear: Button
+    private lateinit var sourcePanel: LinearLayout
+    private lateinit var sourceTitle: TextView
+    private lateinit var sourceDivider: View
+    private lateinit var resultPanel: LinearLayout
+    private lateinit var resultTitle: TextView
+    private lateinit var resultDivider: View
     private lateinit var status: TextView
     private lateinit var wrongWord: Button
+    private lateinit var dock: FrameLayout
+    private lateinit var dockLine: View
     /** The word at the cursor, for "Wrong word?". Null when the cursor is not on a word. */
     private var shownWord: WordReport? = null
     private lateinit var candidates: LinearLayout
@@ -233,9 +246,8 @@ class MainActivity : Activity() {
         refreshAppearance(animate = true)
     }
 
-    /** Re-resolves appearance from the store and rebuilds the pad in place, preserving composer state. */
+    /** Re-resolves appearance from the store and restyles the existing screen in place. */
     private fun refreshAppearance(animate: Boolean) {
-        val oldPreference = preference
         val oldDark = dark
         val resolvedPreference = store.read()
         val resolvedDark = resolvedPreference.resolvedDark(systemIsDark())
@@ -245,7 +257,6 @@ class MainActivity : Activity() {
         val liftBounds = if (animating && oldSwitch != null) ThemeTransition.boundsInWindow(oldSwitch) else null
         val switchHadFocus = oldSwitch?.hasFocus() == true
         val switchHadAccessibilityFocus = oldSwitch?.hasAccessibilityFocusWithin() == true
-        val savedScroll = if (::scroll.isInitialized) scroll.scrollY else 0
         // Lift the old toggle out of the snapshot so only the live copy is seen moving.
         if (animating) oldSwitch?.alpha = 0f
         val snapshot = if (animating) ThemeTransition.capture(root) else null
@@ -253,45 +264,7 @@ class MainActivity : Activity() {
         preference = applied.first
         dark = applied.second
         theme = applied.third
-        val state = composer.state
-        val memo = PadAppearanceMemo(
-            source = state.source,
-            language = state.language,
-            selectionStart = if (::input.isInitialized) input.selectionStart else -1,
-            selectionEnd = if (::input.isInitialized) input.selectionEnd else -1,
-            scrollY = savedScroll,
-            hadFocus = ::input.isInitialized && input.hasFocus(),
-            wasTyping = ::root.isInitialized && typing(),
-            hadCopyPrompt = copyPrompt != null,
-        )
-        copyPrompt = null
-        val hadInput = ::input.isInitialized
-        buildViews()
-        edgeToEdge(root)
-        setContentView(root)
-        syncing = true
-        if (!hadInput || input.text.toString() != memo.source) input.setText(memo.source)
-        lastText = memo.source
-        val (restoredStart, restoredEnd) = memo.restoredSelection(input.text.length)
-        input.setSelection(restoredStart, restoredEnd)
-        mode.selected = if (memo.language == TypingLanguage.ALL_NEPALI) 1 else 0
-        syncing = false
-        ready = true
-        applyFonts()
-        refresh()
-        updateSetupBanner()
-        if (memo.hadCopyPrompt) showCopyPrompt(announce = false)
-        scroll.post { scroll.scrollTo(0, memo.scrollY) }
-        if (memo.hadFocus) {
-            root.post {
-                input.requestFocus()
-                if (memo.wasTyping) getSystemService(InputMethodManager::class.java).showSoftInput(input, 0)
-            }
-        }
-        if (switchHadFocus) appearanceSwitch?.post { appearanceSwitch?.requestFocus() }
-        if (switchHadAccessibilityFocus) appearanceSwitch?.post {
-            appearanceSwitch?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
-        }
+        restyle()
         snapshot?.let { oldFrame ->
             val realSwitch = appearanceSwitch
             realSwitch?.alpha = 0f
@@ -304,6 +277,62 @@ class MainActivity : Activity() {
                 this, oldFrame, towardDark = dark, lifted = clone, liftedBounds = liftBounds,
             ) { realSwitch?.alpha = 1f }
         }
+    }
+
+    /** Repaints the existing views in [theme] without rebuilding the tree or restarting input. */
+    private fun restyle() {
+        root.setBackgroundColor(theme.background)
+        ambient.invalidate()
+        wordmark.setTextColor(theme.ink)
+        mode.refreshTheme()
+        appearanceSwitch?.snapState(preference, dark)
+        help.imageTintList = ColorStateList.valueOf(theme.muted)
+        help.background = pressable(null, dpf(22f))
+        setupLink.setTextColor(theme.link)
+        input.setTextColor(theme.ink)
+        input.setHintTextColor(theme.muted)
+        input.hint = if (input.hasFocus()) null else hint
+        input.highlightColor = theme.textHighlight
+        if (Build.VERSION.SDK_INT >= 29) input.textCursorDrawable = rounded(theme.accent, 0f).apply { setSize(dp(2), dp(20)) }
+        clear.setTextColor(theme.muted)
+        clear.background = pressable(null, dpf(8f))
+        restylePanel(sourcePanel, sourceTitle, sourceDivider)
+        output.setTextColor(theme.ink)
+        output.highlightColor = theme.textHighlight
+        restyleIcon(share)
+        restyleIcon(copy)
+        restylePanel(resultPanel, resultTitle, resultDivider)
+        status.setTextColor(theme.muted)
+        wrongWord.setTextColor(theme.ink)
+        wrongWord.compoundDrawableTintList = ColorStateList.valueOf(theme.ink)
+        wrongWord.background = pressable(null, dpf(8f))
+        updateCardView.background = rounded(theme.surface, dpf(9f), dp(1), theme.tint)
+        updateIcon.imageTintList = ColorStateList.valueOf(theme.ring)
+        updateTitle.setTextColor(theme.ink)
+        updateDetail.setTextColor(theme.muted)
+        updateButton.setTextColor(theme.link)
+        fun pill(color: Int) = InsetDrawable(rounded(color, dpf(17f)), 0, dp(5), 0, dp(5))
+        updateButton.background = RippleDrawable(ColorStateList.valueOf(theme.pressHighlight), pill(theme.tint), pill(Color.WHITE))
+        updateClose.imageTintList = ColorStateList.valueOf(theme.muted)
+        updateClose.background = pressable(null, dpf(22f))
+        dock.setBackgroundColor(theme.surface)
+        dockLine.setBackgroundColor(theme.line)
+        candidateSignature = null
+        clearCandidates()
+        refresh()
+        if (copyPrompt != null) { hideCopyPrompt(); showCopyPrompt(announce = false) }
+        updateSetupBanner()
+    }
+
+    private fun restylePanel(panel: LinearLayout, title: TextView, line: View) {
+        panel.background = rounded(theme.surface, dpf(9f), dp(1), theme.line)
+        title.setTextColor(theme.muted)
+        line.setBackgroundColor(theme.hairline)
+    }
+
+    private fun restyleIcon(button: ImageButton) {
+        button.imageTintList = ColorStateList.valueOf(theme.muted)
+        button.background = pressable(null, dpf(22f))
     }
 
     override fun onPause() {
@@ -364,7 +393,7 @@ class MainActivity : Activity() {
         }
         val appearance = FlagSwitchView(this, preference, dark, fromDark = fromDark, onToggle = { toggleAppearance() })
         appearanceSwitch = appearance
-        val help = iconButton(R.drawable.ic_gear, "Settings and help") { showHelp() }
+        help = iconButton(R.drawable.ic_gear, "Settings and help") { showHelp() }
         val toolbar = horizontal(dp(4), brand, spacer(), mode, appearance, help)
         column.addView(capped(toolbar, 392, dp(44)).also { (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(4) })
 
@@ -426,7 +455,7 @@ class MainActivity : Activity() {
             highlightColor = theme.textHighlight
             if (Build.VERSION.SDK_INT >= 29) textCursorDrawable = rounded(theme.accent, 0f).apply { setSize(dp(2), dp(20)) }
         }
-        val clear = Button(this).apply {
+        clear = Button(this).apply {
             text = "Clear"
             isAllCaps = false
             textSize = 12f
@@ -439,6 +468,9 @@ class MainActivity : Activity() {
             setOnClickListener { clearText() }
         }
         val source = panel(input, "Roman input", clear)
+        sourcePanel = source.root
+        sourceTitle = source.title
+        sourceDivider = source.line
 
         output = TextView(this).apply {
             setTextColor(theme.ink)
@@ -454,6 +486,9 @@ class MainActivity : Activity() {
         setEnabled(copy, false)
         status = label("", 12f).apply { visibility = View.GONE }
         val result = panel(output, "नेपाली", horizontal(0, share, copy), status)
+        resultPanel = result.root
+        resultTitle = result.title
+        resultDivider = result.line
         wrongWord = Button(this).apply {
             text = "Wrong word?"
             isAllCaps = false
@@ -471,15 +506,15 @@ class MainActivity : Activity() {
             visibility = View.GONE
             setOnClickListener { reportWord() }
         }
-        result.addView(wrongWord, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0f).apply { gravity = Gravity.END })
+        result.root.addView(wrongWord, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0f).apply { gravity = Gravity.END })
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // 7 of the button's touch area is clear below the pill, so the pill sits 8 above the box.
             addView(setupBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(1) })
-            addView(source)
-            addView(result)
-            (result.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
+            addView(source.root)
+            addView(result.root)
+            (result.root.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
         }
         val contentFrame = MaxWidthFrame(this, dp(360)).apply { addView(content) }
         val canvas = FrameLayout(this).apply {
@@ -512,13 +547,14 @@ class MainActivity : Activity() {
             isFillViewport = true
             addView(candidates, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        val dock = FrameLayout(this).apply {
+        dockLine = View(this).apply { setBackgroundColor(theme.line) }
+        dock = FrameLayout(this).apply {
             setBackgroundColor(theme.surface)
             addView(MaxWidthFrame(context, dp(392)).apply { addView(candidateScroll) },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL).apply {
                     setMargins(dp(8), 0, dp(8), 0)
                 })
-            addView(View(context).apply { setBackgroundColor(theme.line) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.TOP))
+            addView(dockLine, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.TOP))
         }
         column.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
 
@@ -553,23 +589,25 @@ class MainActivity : Activity() {
             setPadding(dp(16), 0, dp(16), 0)
             setOnClickListener { updateTapped() }
         }
-        val close = iconButton(R.drawable.ic_close, "Not now") {
+        updateClose = iconButton(R.drawable.ic_close, "Not now") {
             stillWorking()
             updates.dismiss()
         }
-        return LinearLayout(this).apply {
+        updateIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_update)
+            imageTintList = ColorStateList.valueOf(theme.ring)
+        }
+        updateCardView = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = rounded(theme.surface, dpf(9f), dp(1), theme.tint)
             setPadding(dp(14), dp(8), dp(2), dp(8))
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_update)
-                imageTintList = ColorStateList.valueOf(theme.ring)
-            }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(14) })
+            addView(updateIcon, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(14) })
             addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(updateButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
-            addView(close)
+            addView(updateClose)
         }
+        return updateCardView
     }
 
     private fun updateTapped() {
@@ -608,7 +646,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun panel(text: TextView, heading: String, action: View, feedback: TextView? = null): LinearLayout {
+    private data class Panel(val root: LinearLayout, val title: TextView, val line: View)
+
+    private fun panel(text: TextView, heading: String, action: View, feedback: TextView? = null): Panel {
         val title = label(heading, 12f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -623,14 +663,16 @@ class MainActivity : Activity() {
             addView(action)
             (action.layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
         }
-        return LinearLayout(this).apply {
+        val line = hairline()
+        val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(theme.surface, dpf(9f), dp(1), theme.line)
             clipToOutline = true
             addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
-            addView(hairline())
+            addView(line)
             addView(text, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        return Panel(panel, title, line)
     }
 
     private fun applyFonts() {
@@ -1070,6 +1112,12 @@ class SegmentedControl(
                 }
             }
         }
+        render()
+    }
+
+    /** Reapplies the resolved palette after an appearance change. */
+    fun refreshTheme() {
+        background = rounded(AppThemeState.current.segmentedTrack, context.dpf(9f))
         render()
     }
 

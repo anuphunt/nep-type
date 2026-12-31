@@ -391,6 +391,22 @@ class FlagSwitchView(
     private fun currentOn(): Float = fromOn + (toOn - fromOn) * easedMove()
     private fun currentColorOn(): Float = colorFrom + (colorTo - colorFrom) * easedColor()
 
+    /** Shows [preference] and [dark] immediately, without animating, after an in-place restyle. */
+    fun snapState(preference: AppearancePreference, dark: Boolean) {
+        animator?.cancel()
+        this.preference = preference
+        this.dark = dark
+        contentDescription = label()
+        val target = if (dark) 1f else 0f
+        fromOn = target
+        toOn = target
+        colorFrom = target
+        colorTo = target
+        fraction = 1f
+        pendingStart = false
+        invalidate()
+    }
+
     fun setState(preference: AppearancePreference, dark: Boolean) {
         val changed = this.preference != preference || this.dark != dark
         this.preference = preference
