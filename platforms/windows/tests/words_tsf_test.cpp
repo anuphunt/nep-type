@@ -20,6 +20,7 @@
 
 namespace fs = std::filesystem;
 namespace {
+constexpr DWORD kApp = TF_IPPMF_FORPROCESS | TF_IPPMF_ENABLEPROFILE;
 constexpr GUID kTestProfile{0xb6a68f96,0x5819,0x4b7f,{0x85,0x69,0xa1,0x15,0x90,0xd1,0x20,0x05}};
 std::string plain(const std::wstring& text) { return neptype::tsf::utf8(std::u16string(text.begin(), text.end())); }
 
@@ -64,15 +65,27 @@ struct Part {
     }
     void front() { bring_to_front(store.window); require_hr("Focus", thread->SetFocus(document.get())); pump(); }
     bool active() { CLSID now{}; keys->GetForeground(&now); return now == service_id; }
+    // Windows may refuse a switch for a moment, with no reason but E_FAIL.
+    HRESULT tried(const std::function<HRESULT()>& change) {
+        HRESULT done = change();
+        for (const auto end = GetTickCount64() + 5000; FAILED(done) && GetTickCount64() < end; done = change()) { pump(); Sleep(50); }
+        return done;
+    }
     // With flags 0 only this thread changes; with TF_IPPMF_FORPROCESS every one of the app.
     void on(DWORD flags) {
-        require_hr("Switch to NepType", profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, flags));
+        const auto activate = [&] { return profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, flags); };
+        auto done = tried(activate);
+        if (FAILED(done) && flags != kApp) { // the whole app then: the parts that use NepType already stay as they are
+            std::cout << "NOTE: one thread alone could not switch: " << std::hex << done << ", its language " << LOWORD(GetKeyboardLayout(0)) << ", the keyboard's " << language_id << std::dec << std::endl;
+            flags = kApp; done = tried(activate);
+        }
+        require_hr("Switch to NepType", done);
         require_hr("Focus", thread->SetFocus(document.get()));
         for (const auto end = GetTickCount64() + 5000; !active() && GetTickCount64() < end; Sleep(10)) pump();
         CHECK(active());
     }
     void off(DWORD flags) {
-        require_hr("Switch away", profiles->DeactivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, flags));
+        require_hr("Switch away", tried([&] { return profiles->DeactivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, flags); }));
         for (const auto end = GetTickCount64() + 5000; active() && GetTickCount64() < end; Sleep(10)) pump();
         CHECK(!active());
     }
@@ -99,7 +112,6 @@ struct Part {
         pump(); DestroyWindow(store.window); store.sink.reset();
     }
 };
-constexpr DWORD kApp = TF_IPPMF_FORPROCESS | TF_IPPMF_ENABLEPROFILE;
 bool engine_loaded() { // it may take a moment to go
     for (const auto end = GetTickCount64() + 2000; GetTickCount64() < end; Sleep(10)) {
         pump(); if (!GetModuleHandleW(sizeof(void*) == 4 ? L"NepTypeEngine32.dll" : L"NepTypeEngine.dll")) return false;

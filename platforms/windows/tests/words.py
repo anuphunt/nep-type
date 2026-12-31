@@ -24,6 +24,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -253,7 +254,7 @@ def sandboxes(tree, folder, files):
         # A restricted container may not even start or load the engine; then nothing is claimed of it.
         output = lines(tree.windows, "in", kind, tree.engine, fails=kind == "restricted")
         if kind == "restricted" and not any(line.split(" ")[0].isdigit() for line in output):
-            note(f"SKIPPED: {tree.name}: a restricted (LPAC) container could not load the engine: {output}")
+            note(f"SKIPPED: {tree.name}: a restricted (LPAC) container found no words folder or could not load the engine: {output}")
             continue
         check(output[:2] == [f"folder {folder}", f"{FIRST} {WORDS[FIRST]}"], f"{tree.name}: a {kind} process finds the folder and uses the saved words")
         answers = dict(line.split(" ", 1) for line in output[2:])
@@ -502,10 +503,18 @@ def everything(args, work):
     shutil.copytree(args.x64[0] / "dictionaries", x64.folder / "dictionaries")
     note(lines(x64.folder / "NepTypeWordUpdatesTests.exe", x64.engine, files[FIRST], files[SECOND], work / "from-checks")[-1])
     note(lines(x64.folder / "NepTypePadShortcutTests.exe", files[FIRST], files[SECOND])[-1])
-    for tree in trees:
-        sandboxes(tree, folder, files)
-        keyboard(tree, folder, files)
-    whole_path(x64, args.pad, folder, files, args.results)
+    # One that fails does not hide what the others find.
+    failed = []
+    for part in [*(lambda tree=tree, what=what: what(tree, folder, files) for tree in trees for what in (sandboxes, keyboard)),
+                 lambda: whole_path(x64, args.pad, folder, files, args.results)]:
+        try:
+            part()
+        except (SystemExit, Exception) as error:
+            failed.append(str(error) or repr(error))
+            note(f"FAILED: {failed[-1]}")
+            traceback.print_exc()
+    if failed:
+        raise SystemExit(f"{len(failed)} of the parts failed; see FAILED above")
 
 
 def main():
