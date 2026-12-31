@@ -3,6 +3,7 @@
     python3 evaluation/verify/verify.py             # compare with the baseline; exit 1 if anything broke
     python3 evaluation/verify/verify.py --update    # accept the current results as the new baseline
     python3 evaluation/verify/verify.py --quick     # one case in ten, for a fast local loop
+    python3 evaluation/verify/verify.py --words DIR # with the word update saved in DIR (words.txt)
 
 Every case is run through the shared engine (build it first with scripts/build-shared-engine.sh)
 in mixed mode (0, the app default) and, where the set has an All Nepali answer, All Nepali mode (2).
@@ -150,12 +151,32 @@ DESCRIPTIONS = {
 
 # ---------------------------------------------------------------- running the engine
 _engine = None
+_problem = None
 
 
-def _start():
-    global _engine
+def words_revision(folder):
+    """The revision of the word update in `folder`, which every process here must use."""
+    return json.loads((folder / "words.txt").read_bytes().split(b"\n", 1)[1])["revision"]
+
+
+def open_engine(words):
+    """An engine with the word update in the folder `words`, or with the built-in words."""
     from neptype_engine import Engine
-    _engine = Engine()
+    if words is None:
+        return Engine()
+    engine, wanted = Engine(words=words), words_revision(words)
+    if engine.words_revision() != wanted:
+        raise RuntimeError(f"The engine uses word revision {engine.words_revision()}, not {wanted}")
+    return engine
+
+
+def _start(words):
+    # A pool starts a failed worker again for ever, so the first job reports the problem instead.
+    global _engine, _problem
+    try:
+        _engine = open_engine(words)
+    except Exception as error:
+        _problem = f"{type(error).__name__}: {error}"
 
 
 def _words(job):
@@ -189,7 +210,7 @@ def available(name):
     return name not in PRIVATE_SETS or all(p.exists() for p in PRIVATE_FILES)
 
 
-def run(quick, workers):
+def run(quick, workers, words=None):
     """{set|mode: {key: (code, got, want)}}"""
     jobs, meta = [], []
     for name, load in WORD_SETS.items():
@@ -211,7 +232,7 @@ def run(quick, workers):
             for i in range(0, len(cases), 20):
                 jobs.append((_sentences, cases[i:i + 20]))
                 meta.append((f"{name}|{MODE_NAMES[mode]}", "sentence", cases[i:i + 20]))
-    with mp.get_context("spawn").Pool(workers, initializer=_start) as pool:
+    with mp.get_context("spawn").Pool(workers, initializer=_start, initargs=(words,)) as pool:
         answers = pool.map(_call, jobs, chunksize=1)
     results = {}
     for (label, kind, cases), answer in zip(meta, answers):
@@ -227,6 +248,8 @@ def run(quick, workers):
 
 
 def _call(job):
+    if _problem:
+        raise RuntimeError(_problem)
     function, cases = job
     return function(cases)
 
@@ -322,18 +345,27 @@ def main():
     parser.add_argument("--update", action="store_true", help="write the current results as the new baseline")
     parser.add_argument("--quick", action="store_true", help="run one case in ten (cannot be used with --update)")
     parser.add_argument("--report", type=Path, help="also write the report to this Markdown file")
+    parser.add_argument("--words", type=Path, help="use the word update saved in this folder")
+    parser.add_argument("--results", type=Path, help="also write every result, and the skipped sets, to this JSON file")
     parser.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 2))
     args = parser.parse_args()
     if args.quick and args.update:
         parser.error("--update needs a full run")
+    if args.words and args.update:
+        parser.error("the baseline is for the built-in words")
 
-    from neptype_engine import Engine
-    probe = Engine()
+    try:
+        probe = open_engine(args.words)
+    except Exception as error:
+        raise SystemExit(f"The check did not run. {type(error).__name__}: {error}")
     engine_id = probe.dictionary_id
     probe.close()
 
     start = time.time()
-    results = run(args.quick, args.workers)
+    try:
+        results = run(args.quick, args.workers, args.words)
+    except RuntimeError as error:
+        raise SystemExit(f"The check did not finish. {error}")
     seconds = time.time() - start
     baseline = load_baseline()
     rows, broken, fixed, dropped = compare(results, baseline)
@@ -341,6 +373,12 @@ def main():
     print(text)
     if args.report:
         args.report.write_text(text, encoding="utf8")
+    if args.results:
+        args.results.write_text(json.dumps({
+            "engine": engine_id, "revision": words_revision(args.words) if args.words else None,
+            "skipped": [name for name in WORD_SETS if not available(name)],
+            "results": {label: {key: [code, got] for key, (code, got, _) in cases.items()} for label, cases in results.items()},
+        }, ensure_ascii=False), encoding="utf8")
 
     if args.update:
         save_baseline(results, engine_id)

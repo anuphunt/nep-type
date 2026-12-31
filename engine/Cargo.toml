@@ -35,6 +35,12 @@ neptype-engine = {path = ".", features = ["checkout-pack"]}
 [build-dependencies]
 sha2 = "0.10"
 
+# Word updates (words.rs): the signature and the spelling form of a downloaded file. The
+# website's typing pad has no word updates, so its build leaves both out.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ed25519-dalek = {version = "2", default-features = false}
+unicode-normalization = {version = "0.1", default-features = false}
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
 

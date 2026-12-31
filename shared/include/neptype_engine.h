@@ -1,11 +1,13 @@
 #ifndef NEPTYPE_ENGINE_H
 #define NEPTYPE_ENGINE_H
+#include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* ABI 5: ABI 4 (neptype_engine_voice_text) and the "Space before the purnabiram" setting:
+/* ABI 6: ABI 5 and word updates (the functions starting neptype_words_). ABI 5: ABI 4
+ * (neptype_engine_voice_text) and the "Space before the purnabiram" setting:
  * neptype_engine_set_purnabiram_space, the two functions ending in _for and
  * NEPTYPE_VOICE_PURNABIRAM_SPACE. All strings are NUL-terminated UTF-8. Inputs must stay valid for
  * the duration of the call. Results own their strings until result_destroy.
@@ -15,7 +17,8 @@ extern "C" {
  * a supplied legacy path must exist. No adapter may substitute its own data.
  * NULL results indicate invalid input or unsupported mode.
  * Modes: 0 mixed Nepali/English, 1 literal English, 2 All Nepali.
- * No function reads/writes the host editor, clipboard, network, clock, or preferences.
+ * No function reads/writes the host editor, clipboard, network, clock, or preferences;
+ * only the neptype_words_ functions use files, in the folder they are given.
  */
 uint32_t neptype_engine_abi_version(void);
 bool neptype_engine_set_preferences(void *engine, const char *json);
@@ -94,6 +97,25 @@ int32_t neptype_engine_load_pack(int32_t fd, int64_t offset, int64_t length);
  * frees with neptype_string_destroy. Builds that embed the data ignore the paths
  * and return NULL. */
 char *neptype_engine_load_data(const char *pack_path, const char *model_path);
+/* Word updates (ABI 6, not in the WebAssembly build): signed word lists that replace the
+ * built-in ones between releases. The frontend downloads them, chooses folder (UTF-8) and never
+ * looks inside a file; the engine checks it when it is saved and again when it is loaded.
+ * compatibility: the word rules this engine understands; 1 reads the files under v1.
+ * wanted: the revision to download, given the length bytes of the published latest.json; 0 when
+ * there is nothing newer than the device has, -1 when latest cannot be read.
+ * save: keeps a downloaded file for the next time the library is loaded. 0 saved, 1 refused,
+ * 2 not newer, 3 could not be written. Any earlier file stays unless the result is 0.
+ * These three never change or settle the words in use, so they can be called at any time.
+ * load: settles the words in use: the saved ones if they are newer than the built-in ones. Only
+ * reads. Call it once, after the pack is loaded and before every other function here; they all
+ * settle on the built-in words when nothing was loaded, and a later load changes nothing.
+ * load and revision return the revision in use, 0 for built-in words from before the first
+ * word update. It stays the same until the library is loaded again. */
+uint32_t neptype_words_compatibility(void);
+int64_t neptype_words_wanted(const char *folder, const char *latest, size_t length);
+int32_t neptype_words_save(const char *folder, const uint8_t *data, size_t length);
+int64_t neptype_words_load(const char *folder);
+int64_t neptype_words_revision(void);
 /* A composer owns private undo history. Clone before mutating a shared value;
  * destroy with neptype_engine_destroy. Responses contain only the current view. */
 /* Learned word choices (ABI 3). The frontend stores table, UTF-8 text it never reads, on

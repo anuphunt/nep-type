@@ -1,3 +1,4 @@
+use crate::words::Words;
 use serde::Deserialize;
 use std::{
     collections::{HashMap, HashSet},
@@ -84,6 +85,8 @@ pub static TRUSTED: &str = include_str!("../data/trusted-words.tsv");
 /// Common English words (SCOWL sizes 10-35), sorted; built by scripts/build-english-common.py.
 pub static ENGLISH_COMMON: &str = include_str!("../data/english-common-words.txt");
 /// Apps, brands, technology and other everyday English words the common list lacks, sorted.
+/// This list, [`ENGLISH_OR_NEPALI`] and [`NON_NEPALI`] are the built-in ones; a word update can
+/// replace them, so the engine asks [`Words`].
 pub static ENGLISH_EVERYDAY: &str = include_str!("../data/english-everyday-words.txt");
 /// Common English words that are also everyday Nepali words (din, man, her), sorted.
 pub static ENGLISH_OR_NEPALI: &str = include_str!("../data/english-or-nepali-words.txt");
@@ -105,9 +108,7 @@ pub static NON_NEPALI: &str = include_str!("../data/non-nepali-words.txt");
 /// not blocked; only longer words are.
 pub fn non_nepali(word: &str) -> bool {
     use unicode_segmentation::UnicodeSegmentation;
-    static WORDS: OnceLock<HashSet<&'static str>> = OnceLock::new();
-    WORDS.get_or_init(|| NON_NEPALI.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).collect()).contains(word)
-        && word.graphemes(true).count() > 1
+    Words::shared().non_nepali(word) && word.graphemes(true).count() > 1
 }
 /// Evaluation only (`--features holdout`): words listed one per line in the file named by
 /// NEPTYPE_HOLDOUT_WORDS are treated as absent from the bundled dictionary. The inventory
@@ -133,13 +134,6 @@ pub fn held_out(word: &str) -> bool {
 #[inline(always)]
 pub fn held_out(_word: &str) -> bool {
     false
-}
-#[derive(Deserialize)]
-struct CommonPreferences {
-    spellings: HashMap<String, Vec<String>>,
-    /// Spellings of word forms, which decide what is typed but are not everyday words that
-    /// completions put forward.
-    forms: HashMap<String, Vec<String>>,
 }
 #[derive(Deserialize)]
 struct Meta {
@@ -192,18 +186,18 @@ impl Dictionaries {
             // Keep the product's established common spellings without loading
             // either retired bulk index. This small, versioned preference set
             // is independent of the unchanged source pack and its audit IDs.
-            let preferences: CommonPreferences = serde_json::from_str(include_str!(
-                "../data/common-spelling-preferences.json"
-            )).expect("Common spelling preferences");
+            // `forms` holds spellings of word forms, which decide what is typed but are not
+            // everyday words that completions put forward.
+            let (spellings, forms) = Words::shared().take_spellings();
             for values in meta.lexicon.values_mut() {
                 values.retain(|v| !held_out(v));
             }
-            let mut everyday: Vec<String> = preferences.spellings.values().flatten().filter(|w| !non_nepali(w)).cloned().collect();
+            let mut everyday: Vec<String> = spellings.values().flatten().filter(|w| !non_nepali(w)).cloned().collect();
             everyday.sort();
             everyday.dedup();
-            let settled = preferences.forms.keys().chain(preferences.spellings.keys()).cloned().collect();
-            meta.lexicon.extend(preferences.forms);
-            meta.lexicon.extend(preferences.spellings);
+            let settled = forms.keys().chain(spellings.keys()).cloned().collect();
+            meta.lexicon.extend(forms);
+            meta.lexicon.extend(spellings);
             // NepType works only with Nepali: drop Hindi spellings from every entry.
             for values in meta.lexicon.values_mut() {
                 values.retain(|v| !non_nepali(v));
@@ -289,14 +283,11 @@ impl Dictionaries {
     /// English word, app, brand or technology word that is not also an everyday Nepali word.
     /// One- and two-letter inputs are letters and syllables, so the context decides those.
     pub fn stays_english(&self, key: &str) -> bool {
-        static EVERYDAY: OnceLock<Vec<&'static str>> = OnceLock::new();
-        let everyday = EVERYDAY.get_or_init(|| ENGLISH_EVERYDAY.lines().filter(|l| !l.starts_with('#')).collect());
-        key.len() > 2 && (everyday.binary_search(&key).is_ok() || (self.english_common(key) && !self.either_language(key)))
+        key.len() > 2 && (Words::shared().english_everyday(key) || (self.english_common(key) && !self.either_language(key)))
     }
     /// Whether `key` is both a common English word and an everyday Nepali word (man, pet, her).
     pub fn either_language(&self, key: &str) -> bool {
-        static EITHER: OnceLock<Vec<&'static str>> = OnceLock::new();
-        EITHER.get_or_init(|| ENGLISH_OR_NEPALI.lines().filter(|l| !l.starts_with('#')).collect()).binary_search(&key).is_ok()
+        Words::shared().english_or_nepali(key)
     }
     /// How often `word` appears in the trusted list; 0 when it is not there.
     pub fn frequency(&self, word: &str) -> u32 {

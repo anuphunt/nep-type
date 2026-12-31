@@ -12,6 +12,34 @@ public final class EngineDictionaries: Sendable {
     public var identifier: String { _ = RustEngine.ready; return String(cString: neptype_dictionary_id()) }
 }
 
+/// Word updates: signed word lists that replace the built-in ones between releases. The engine
+/// checks and chooses; an app only fetches. See neptype_engine.h.
+public enum EngineWords {
+    public enum Saved: Int32, Sendable { case saved = 0, refused, notNewer, notWritten }
+    /// Where a saved word update is read from. Set it before anything else uses the engine;
+    /// later changes do nothing. Without one the built-in words are used.
+    public nonisolated(unsafe) static var folder: URL?
+    /// The word rules this engine understands: 1 reads the word updates under v1.
+    public static var compatibility: Int { Int(neptype_words_compatibility()) }
+    /// The revision to fetch, given the published latest.json: 0 for none, nil if it cannot be read.
+    public static func wanted(_ latest: Data, in folder: URL) -> Int? {
+        let wanted = latest.withUnsafeBytes { bytes in
+            // An empty Data has no address, and the engine takes no missing one.
+            bytes.isEmpty ? -1 : neptype_words_wanted(folder.path, bytes.bindMemory(to: CChar.self).baseAddress, bytes.count)
+        }
+        return wanted < 0 ? nil : Int(wanted)
+    }
+    /// Keeps a downloaded word update for the next time the process starts.
+    public static func save(_ file: Data, in folder: URL) -> Saved {
+        let result = file.withUnsafeBytes { bytes in
+            bytes.isEmpty ? 1 : neptype_words_save(folder.path, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
+        }
+        return Saved(rawValue: result) ?? .notWritten
+    }
+    /// The revision of the words in use. Loads the engine's data, unlike the calls above.
+    public static var revision: Int { _ = RustEngine.ready; return Int(neptype_words_revision()) }
+}
+
 enum RustEngine {
     /// Apple builds ship one copy of the dictionary pack and the transliteration model, in
     /// the app bundle, and the engine maps them from there. Folders are tried in order:
@@ -40,6 +68,7 @@ enum RustEngine {
             neptype_string_destroy(failure)
             preconditionFailure("NepType could not load its dictionary: \(message)")
         }
+        if let words = EngineWords.folder { _ = neptype_words_load(words.path) }
     }()
     static func query(_ request: [String: Any], composer: UnsafeMutableRawPointer? = nil) -> Any {
         _ = ready

@@ -67,7 +67,10 @@ class NepaliDigitsDefaults {
         library_ = nullptr;
     }
 public:
-    explicit NepaliDigitsDefaults(const std::string& library) {
+    // words: the folder with a saved word update, as for Engine. This can be the first use of the
+    // library in the process, which settles the words for every later one.
+    explicit NepaliDigitsDefaults(const std::string& library, const std::string& words = "") {
+        if (words.find('\0') != std::string::npos) throw std::runtime_error("Invalid words folder");
         if (library.find('\0') != std::string::npos || !std::filesystem::u8path(library).is_absolute())
             throw std::runtime_error("Shared engine path must be absolute");
 #ifdef _WIN32
@@ -83,6 +86,11 @@ public:
 #ifdef _WIN32
         try { load_engine_pack(library_, library); } catch (...) { unload(); throw; }
 #endif
+        if (!words.empty()) {
+            const auto load = symbol<decltype(&neptype_words_load)>("neptype_words_load");
+            if (!load) { unload(); throw std::runtime_error("Shared engine symbol unavailable"); }
+            load(words.c_str());
+        }
     }
     ~NepaliDigitsDefaults() { unload(); }
     NepaliDigitsDefaults(const NepaliDigitsDefaults&) = delete;

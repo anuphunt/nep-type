@@ -35,6 +35,8 @@ class Engine {
 #define NEPTYPE_FUNCTION(name) decltype(&neptype_##name) name##_ = nullptr;
     NEPTYPE_FUNCTION(dictionary_id)
     NEPTYPE_FUNCTION(engine_abi_version)
+    NEPTYPE_FUNCTION(words_load)
+    NEPTYPE_FUNCTION(words_revision)
     NEPTYPE_FUNCTION(engine_create)
     NEPTYPE_FUNCTION(engine_destroy)
     NEPTYPE_FUNCTION(engine_candidates)
@@ -99,8 +101,10 @@ class Engine {
         } catch (...) { result_destroy_(result); throw; }
     }
 public:
-    Engine(const std::string& library, const std::string& dictionaries) {
-        validate(library); validate(dictionaries);
+    /* words: the folder with a saved word update (UTF-8), or empty for the built-in words. It
+       counts only for the first use of the library in the process. */
+    Engine(const std::string& library, const std::string& dictionaries, const std::string& words = "") {
+        validate(library); validate(dictionaries); validate(words);
         if (!std::filesystem::u8path(library).is_absolute())
             throw std::runtime_error("Shared engine path must be absolute");
 #ifdef _WIN32
@@ -114,7 +118,9 @@ public:
 #define NEPTYPE_BIND(name) name##_ = symbol<decltype(name##_)>("neptype_" #name);
             NEPTYPE_BIND(dictionary_id)
             NEPTYPE_BIND(engine_abi_version)
-            if (engine_abi_version_() < 5) throw std::runtime_error("Unsupported shared engine ABI");
+            if (engine_abi_version_() < 6) throw std::runtime_error("Unsupported shared engine ABI");
+            NEPTYPE_BIND(words_load)
+            NEPTYPE_BIND(words_revision)
             NEPTYPE_BIND(engine_create)
             NEPTYPE_BIND(engine_destroy)
             NEPTYPE_BIND(engine_candidates)
@@ -142,10 +148,13 @@ public:
 #ifdef _WIN32
             load_engine_pack(library_, library);
 #endif
+            if (!words.empty()) words_load_(words.c_str());
             handle_ = engine_create_(dictionaries.c_str());
             if (!handle_) throw std::runtime_error("Shared dictionaries unavailable");
         } catch (...) { unload(); throw; }
     }
+    /* The revision of the word lists in use. */
+    int64_t words_revision() const { return words_revision_(); }
     std::string dictionary_id() const { return dictionary_id_(); }
     /* Later documents write numbers with ०-९ (true) or 0-9 (false). */
     void set_nepali_digits(bool on) {

@@ -4030,6 +4030,26 @@ impl Composer {
         self.automatic_space = space;
         space.map(|at| at + 1)
     }
+    /// Puts back a word the person chose in a saved draft for `token`, one of [`Self::words`].
+    /// Other words may be loaded now, so the word need not be offered any more, and a name with
+    /// a capital inside may have gone back to staying as typed.
+    pub(crate) fn restore_choice(&mut self, token: &Token, value: &str) {
+        let usable = !value.trim().is_empty() && value.len() <= MOST_RESTORED && !value.chars().any(char::is_control);
+        let open = || !token.literal || takes_saved(&self.current.source.encode_utf16().collect::<Vec<_>>(), token);
+        if self.current.mode == 1
+            || !usable
+            || !open()
+            || self.current.overrides.get(&token.start).is_some_and(|word| word == value)
+            || value == token.text && self.current.voice_words.get(&token.start).is_some_and(|word| word == value)
+        {
+            return;
+        }
+        self.checkpoint();
+        self.automatic_space = None;
+        self.voice_insertion = None;
+        self.current.voice_words.remove(&token.start);
+        self.current.overrides.insert(token.start, value.into());
+    }
     pub fn undo(&mut self) {
         self.automatic_space = None;
         self.voice_insertion = None;
@@ -4069,6 +4089,8 @@ pub(crate) fn ends_word(source: &str, index: usize) -> bool {
 fn replaces_space(mark: char) -> bool {
     matches!(mark, '.' | ',' | '?' | '!' | ';' | ':' | ')' | '।')
 }
+/// Longest chosen word put back from a saved draft, in bytes.
+const MOST_RESTORED: usize = 1024;
 /// Whether My words can write a word of a text: letters only, and not a mention or a hashtag.
 fn takes_saved(text: &[u16], token: &Token) -> bool {
     token.text.bytes().all(|b| b.is_ascii_alphabetic())
