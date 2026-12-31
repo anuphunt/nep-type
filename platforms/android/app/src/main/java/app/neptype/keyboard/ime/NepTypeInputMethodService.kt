@@ -236,6 +236,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var sliding = false
     /** The word being typed when the slide let it go, and the Roman shown for it, to pick it up again. */
     private var slidWord: Pair<InputSession, String>? = null
+    private var slidEnglish = ""
     private var swipeCaret = -1
     private var swipeBefore = ""
     private var swipeWords = 0
@@ -2090,9 +2091,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun joinWords(after: String, value: String) {
         val before = session.roman
         val rest = typedRoman[after] ?: if (after.all { it.code < 128 }) after else WordAtCaret.romanize(after)
-        releaseComposition()
-        if (!before(before.length).endsWith(before) || !after(after.length).startsWith(after)) { updateKeyboard(); return }
-        replaceText(before, after, value, before + rest)
+        edit { // both edits are one step
+            releaseComposition()
+            if (before(before.length).endsWith(before) && after(after.length).startsWith(after)) replaceText(before, after, value, before + rest)
+        }
+        updateKeyboard()
     }
 
     /**
@@ -3127,7 +3130,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // The word being typed is let go as typed (Roman, not converted), so the selection covers
         // what is on screen. If the slide deletes nothing, the word is picked up again.
         slidWord = if (session.isComposing && session.tail == 0) session.copy() to session.composingText else null
+        slidEnglish = englishComposition
         releaseComposition()
+        releaseEnglishComposition()
         endStep()
         val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
         // If the editor stops answering now, the slide selects nothing and the lift deletes nothing.
@@ -3170,12 +3175,26 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         session.reset()
         lineParity.reset()
         // Nothing deleted (back at the start, or cancelled): the word being typed carries on in Roman.
-        if (!selected || cancelled) resumeSlidWord() else slidWord = null
+        if (!selected || cancelled) resumeSlidWord() else { slidWord = null; slidEnglish = "" }
         updateKeyboard()
     }
 
     /** Picks up the word the slide let go, if it is still right before the caret as it was shown. */
     private fun resumeSlidWord() {
+        val english = slidEnglish
+        slidEnglish = ""
+        if (english.isNotEmpty() && before(english.length).endsWith(english) && !hasSelection()) {
+            englishBaseBefore = before(OwnedWordContext.AFTER_CAP + english.length).dropLast(english.length)
+            englishComposition = english
+            joinStep()
+            edit { connection ->
+                connection.beginBatchEdit()
+                connection.deleteSurroundingText(english.length, 0)
+                connection.setComposingText(english, 1)
+                connection.endBatchEdit()
+            }
+            return
+        }
         val (typed, shown) = slidWord ?: return
         slidWord = null
         if (shown.isEmpty() || !before(shown.length).endsWith(shown) || hasSelection()) return

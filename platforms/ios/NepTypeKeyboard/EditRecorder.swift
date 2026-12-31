@@ -70,14 +70,15 @@ final class RecordingEditor: NepTypeDocumentEditing {
     /// deletes as many times as there are letters left, which cannot reach past `text`, waits until
     /// the app's text has changed and is steady, and sees how much is left.
     ///
-    /// `lead` is the text before it, as far as it is known, and `fromStart` says that this is all.
-    /// `done(true)` only when the app shows that text and nothing of `text` after it.
-    static func erase(_ text: String, lead: String, fromStart: Bool = false, in editor: NepTypeDocumentEditing,
+    /// `leads` is the text before it, as far as it is known, in each way the app may show it, and
+    /// `fromStart` says that this is all. `done(true)` only when the app shows that text and nothing
+    /// of `text` after it.
+    static func erase(_ text: String, leads: [String], fromStart: Bool = false, in editor: NepTypeDocumentEditing,
                       while isOurs: @escaping @MainActor () -> Bool, edit: @escaping @MainActor (() -> Void) -> Void,
                       after: @escaping @MainActor (Double, @escaping @MainActor @Sendable () -> Void) -> Void, done: @escaping @MainActor (Bool) -> Void) {
-        let scalars = letters(text), lead = letters(lead)
-        func fits(_ rest: Int, _ shown: [Unicode.Scalar]) -> Bool {
-            let known = lead + scalars.prefix(rest)
+        let scalars = letters(text), leads = leads.map(letters)
+        func fits(_ rest: Int, _ shown: [Unicode.Scalar]) -> Bool { leads.contains { agrees($0 + scalars.prefix(rest), shown) } }
+        func agrees(_ known: [Unicode.Scalar], _ shown: [Unicode.Scalar]) -> Bool {
             if shown.isEmpty || known.isEmpty { return known.isEmpty && (shown.isEmpty || !fromStart) }
             if fromStart, shown.count > known.count { return false }
             let both = min(known.count, shown.count)
@@ -95,7 +96,7 @@ final class RecordingEditor: NepTypeDocumentEditing {
             settle(old, nil, 0) { shown in
                 let places = (least...max(least, left - count)).filter { fits($0, shown) }
                 // Text that repeats can fit in two places: then nobody knows what is left.
-                let clear = places.count > 1 && lead.isEmpty ? places.filter { $0 > 0 } : places
+                let clear = places.count > 1 && leads.contains([]) ? places.filter { $0 > 0 } : places
                 if clear.count == 1 { remove(clear[0], rounds + 1) } else { done(false) }
             }
         }

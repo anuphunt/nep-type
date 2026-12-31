@@ -695,7 +695,12 @@ import UIKit
         guard let host, let document = written?.document, host.voiceEditor.documentIdentifier == document, !host.voiceEditor.hasSelection,
               Self.endsIn(phrase.text, host.voiceEditor.contextBefore) else { done(false); return }
         erasing = true
-        TextEraser.erase(phrase.text, lead: phrase.before ?? "", in: host.voiceEditor) { host.voiceEditor.documentIdentifier == document } edit: {
+        // A web editor can drop the line break of an empty line when the phrase goes in, so the text
+        // before the phrase is also what the app shows there now.
+        let before = phrase.before ?? "", shown = TextEraser.letters(host.voiceEditor.contextBefore ?? ""), count = TextEraser.letters(phrase.text).count
+        var leads = [before]
+        if shown.count > count { leads.append(String(String.UnicodeScalarView(shown.dropLast(count)))) } else if before.allSatisfy(\.isNewline) { leads.append("") }
+        TextEraser.erase(phrase.text, leads: leads, in: host.voiceEditor) { host.voiceEditor.documentIdentifier == document } edit: {
             host.voiceEdit($0)
         } after: { [schedule] in
             _ = schedule.after($0, $1)

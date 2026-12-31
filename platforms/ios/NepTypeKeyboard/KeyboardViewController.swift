@@ -3286,14 +3286,15 @@ final class KeyboardViewController: UIInputViewController {
         if recorder.history.known { checkHistory(after: ownEditGrace) }
     }
 
-    /// What the host shows before the caret; nil with selected text. Only an empty report can be known to
-    /// be all there is.
+    /// What the host shows around the caret; nil with selected text. Only an empty report can be known to
+    /// be all there is: the field is empty, or the host does show the text after the caret.
     private func fieldText(beginning: Bool = false) -> FieldText? {
         guard !editor.hasSelection else { return nil }
-        let before = editor.contextBefore ?? "", whole = before.isEmpty && !editor.hasText
+        let before = editor.contextBefore ?? "", after = editor.contextAfter ?? ""
+        let whole = before.isEmpty && (!after.isEmpty || !editor.hasText)
         // A host that gives no text at all is one that Undo could never check.
-        if beginning, before.isEmpty, !whole, (editor.contextAfter ?? "").isEmpty { return nil }
-        return FieldText(text: before, whole: whole)
+        if beginning, before.isEmpty, !whole { return nil }
+        return FieldText(text: before, whole: whole, after: after)
     }
 
     /// What a run of Delete took is up to the host, so it is read before anything else happens.
@@ -3327,7 +3328,11 @@ final class KeyboardViewController: UIInputViewController {
         if before != testHistory { updateKeyboard() }
     }
 
-    @objc private func historyTapped(_ sender: UIButton) { changeHistory(undo: sender === undoButton) }
+    @objc private func historyTapped(_ sender: UIButton) {
+        // Now, as Shift can be tapped while the text is still being changed.
+        if shift != .locked { shift = .automatic }
+        changeHistory(undo: sender === undoButton)
+    }
 
     /// Takes back the last step, or puts it back. A tap or key meanwhile waits for it.
     private func changeHistory(undo: Bool) {
@@ -3359,7 +3364,6 @@ final class KeyboardViewController: UIInputViewController {
                 tapped = nil
                 englishWord = nil
                 correctionDismissed = false
-                if shift != .locked { shift = .automatic }
                 checkHistory(after: ownEditGrace)
             } else { recorder.history.forget() }
             updateKeyboard()
@@ -3380,7 +3384,7 @@ final class KeyboardViewController: UIInputViewController {
                 finish(true)
             }
             if change.remove.isEmpty { write(); return }
-            TextEraser.erase(change.remove, lead: recorder.history.lead(change), fromStart: recorder.history.fromStart, in: host) { stillOurs() } edit: { [weak self] in
+            TextEraser.erase(change.remove, leads: [recorder.history.lead(change)], fromStart: recorder.history.fromStart, in: host) { stillOurs() } edit: { [weak self] in
                 self?.edit($0)
             } after: { wait, work in
                 Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { _ in MainActor.assumeIsolated(work) }

@@ -66,6 +66,8 @@ import UIKit
         // A key pressed while the text is being taken back comes after it.
         clear(); words("ma", "ghar"); find("Undo")?.sendActions(for: .touchUpInside); write("ma"); wait(0.5); press("Space"); wait()
         same("key_during_undo", "म म ")
+        clear("abc "); words("ma"); find("Undo")?.sendActions(for: .touchUpInside); press("Shift"); let shifted = find("Shift")?.accessibilityValue; wait(0.5)
+        check("undo_keeps_shift_tapped_meanwhile", now == "abc " && shifted == "On" && find("Shift")?.accessibilityValue == "On"); press("Shift")
         clear(mode: "English"); words("one", "two"); tap("Undo"); same("english", "one "); tap("Undo"); same("english_all", "")
         clear(mode: "All Nepali"); words("ma", "ghar"); tap("Undo"); same("nepali_mode", "म ")
         clear(mode: "Traditional"); press("क"); press("म"); press("Space"); press("म"); press("Space"); tap("Undo"); same("traditional", "कम "); tap("Undo"); same("traditional_all", "")
@@ -88,6 +90,12 @@ import UIKit
         tap("Undo"); same("chosen_suggestion", "म "); tap("Redo"); same("chosen_redo", "म ghar ")
         // A different spelling of a finished word: its alternatives show first, then Undo takes back only that.
         clear("घर "); words("ma"); tap("Undo"); same("text_from_before_stays", "घर ")
+        // The same with another spelling of a finished word: right after it, and with the caret inside it.
+        for (name, caret) in [("after", 5), ("inside", 3)] {
+            clear("म ram"); text.selectedRange = NSRange(location: caret, length: 0); keyboard.selectionDidChange(nil); wait()
+            press("Choose राम"); wait(0.3); press("Space"); wait(); same("other_spelling_\(name)_text", "म राम "); tap("Undo"); same("other_spelling_\(name)", "म ram")
+            check("undo_other_spelling_caret_\(name)", text.selectedRange.location == 5)
+        }
         // A mark takes the place of the space after a chosen word.
         clear("घर "); write("ma"); press("Choose म"); press("Numbers and symbols"); press(","); press("Letters"); press("Space"); wait(); same("chosen_and_comma", "घर म, "); tap("Undo"); same("comma_joins_word", "घर ")
         // Undo and Redo teach the keyboard nothing.
@@ -157,6 +165,13 @@ import UIKit
         check("undo_none_in_literal_field", !keyboard.testHistory.known && !isShown("Undo")); keyboard.testLiteralField = false
         clear(); words("ma"); keyboard.testEditor = ViewEditor(text); keyboard.textDidChange(nil); wait()
         check("undo_forgets_other_field", !keyboard.testHistory.undo && !isShown("Undo"))
+        // The text before the caret still ends as it did.
+        for (name, caret) in [("repeated", 3), ("start", 0)] {
+            clear(); words("ghar", "ghar", "ghar"); wait(); text.selectedRange = NSRange(location: caret, length: 0); keyboard.selectionDidChange(nil); wait()
+            check("undo_forgets_caret_\(name)", !keyboard.testHistory.known && !isShown("Undo") && now == "घर घर घर ")
+        }
+        clear(" घर"); text.selectedRange = NSRange(location: 0, length: 0); words("ma"); tap("Undo"); same("before_other_text", " घर"); tap("Redo"); same("redo_before_other_text", "म  घर")
+        dictation()
         clear("abc "); words("ma", "ghar"); wait(); text.selectedRange = NSRange(location: 2, length: 0); keyboard.selectionDidChange(nil); wait()
         check("undo_forgets_moved_caret", !keyboard.testHistory.known && now == "abc म घर ")
         // Within the time in which the app may still be late.
@@ -170,6 +185,16 @@ import UIKit
         clear("abc "); words("ma"); wait(); text.selectedRange = NSRange(location: 0, length: 3); keyboard.selectionDidChange(nil); wait()
         check("undo_forgets_selection", !keyboard.testHistory.known)
         clear(); words("ma"); keyboard.viewWillDisappear(false); check("undo_forgets_when_hidden", !keyboard.testHistory.known); keyboard.viewWillAppear(false)
+    }
+
+    /// Everything dictation writes and takes back goes through these calls of the keyboard.
+    private func dictation() {
+        clear("abc "); words("ma"); keyboard.voiceWillListen(); wait(); check("undo_forgets_when_dictation_starts", !keyboard.testHistory.known)
+        for (name, write, left) in [("phrase", { editor.insertText("घर ") }, "abc म घर "), ("own_undo", { editor.deleteBackward() }, "abc म")] {
+            clear("abc "); words("ma"); keyboard.voiceEdit(write); keyboard.voiceDidEdit(); wait()
+            check("undo_forgets_dictation_\(name)", !keyboard.testHistory.known && !isShown("Undo") && now == left)
+            press("Space"); wait(); tap("Undo"); same("dictation_\(name)_stays", left); check("undo_ends_at_dictation_\(name)", !keyboard.testHistory.undo)
+        }
     }
 
     private func safety() {

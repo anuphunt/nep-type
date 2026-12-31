@@ -11,7 +11,7 @@ The iPhone and Android keyboards SHALL keep a history of steps for the current f
 - one paste from the paste chip;
 - a run of Delete presses, a held Delete or one Delete slide, with no other edit in between.
 
-A mark that takes the place of the space at the end of the latest step SHALL become part of that step, and so SHALL the first space typed right after a finished word or chosen suggestion that does not end in one. A word still being typed SHALL NOT be a step until it is finished, also where its letters go straight into the text. Deleting letters of a word still being typed SHALL NOT be a step. The history SHALL keep the latest 20 steps, and only those that lie within about the last 1,000 characters before the cursor; a longer paste SHALL NOT be a step and SHALL end the history before it.
+A mark that takes the place of the space at the end of the latest step SHALL become part of that step, and so SHALL the first space typed right after a finished word or chosen suggestion that does not end in one. A word still being typed SHALL NOT be a step until it is finished, also where its letters go straight into the text. Deleting letters of a word still being typed SHALL NOT be a step. The history SHALL keep the latest 20 steps, and only those that lie within about the last 1,000 characters before the cursor; a longer paste SHALL NOT be a step and SHALL end the history before it. A replacement that includes text after the cursor SHALL be a step and SHALL also end the history before it, because its Undo leaves the cursor after that text. Delete where nothing is before the cursor in the field SHALL NOT be a step and SHALL leave the history as it is.
 
 #### Scenario: Word with its space
 
@@ -26,7 +26,7 @@ A mark that takes the place of the space at the end of the latest step SHALL bec
 #### Scenario: Suggestion with the cursor inside the word
 
 - **WHEN** the cursor is inside a written word, a tapped suggestion replaces all of it, and the person types Space and taps Undo
-- **THEN** the whole earlier word is back and the cursor is after it
+- **THEN** the whole earlier word is back, the cursor is after it, and steps from before the replacement cannot be undone
 
 #### Scenario: Double space
 
@@ -109,7 +109,7 @@ Undo SHALL take back the latest step and Redo SHALL put back the step undone las
 
 ### Requirement: Only text the keyboard still knows
 
-Before each undo or redo the keyboard SHALL check that nothing is selected, that the field is the one the history belongs to, and that the text before the cursor ends with exactly what the history says is there. This SHALL also be checked when the step removes nothing. On Android it SHALL compare all of the text the history knows before the cursor, and SHALL make the change as one batch edit. On iPhone, where the app may report only part of the text, the part reported SHALL agree and SHALL be at least 8 characters, all the text the step would remove, or all the text the history knows; if the step also writes text, the part reported SHALL reach past the text to remove unless the field starts there. When the history says that nothing is before the cursor, the check SHALL pass only if the app reports an empty text there and, on iPhone, that the field has no text. If a check fails or the app does not answer, the keyboard SHALL change nothing, forget the history and hide the buttons.
+Before each undo or redo the keyboard SHALL check that nothing is selected, that the field is the one the history belongs to, and that the text before the cursor ends with exactly what the history says is there. This SHALL also be checked when the step removes nothing. On Android it SHALL compare all of the text the history knows before the cursor, and SHALL make the change as one batch edit. On iPhone, where the app may report only part of the text, the part reported SHALL agree and SHALL be at least 8 characters, all the text the step would remove, or all the text the history knows; if the step also writes text, the part reported SHALL reach past the text to remove unless the field starts there. On iPhone the text the app reports after the cursor SHALL also agree with what it reported when the history began, less what a step replaced; more or less of the same text, other spaces and missing line breaks agree. When the history says that nothing is before the cursor, the check SHALL pass only if the app reports an empty text there and, on iPhone, either text after the cursor or that the field has no text. If a check fails or the app does not answer, the keyboard SHALL change nothing, forget the history and hide the buttons.
 
 An undo or redo SHALL never remove a character outside the text of its step. If on iPhone the app stops accepting the change part way, the keyboard SHALL stop, SHALL NOT insert the other half of the step and SHALL forget the history.
 
@@ -127,6 +127,11 @@ An undo or redo SHALL never remove a character outside the text of its step. If 
 
 - **WHEN** the person writes two words in an empty field, undoes both and redoes both, or deletes the only word and taps Undo
 - **THEN** the words are back exactly as written
+
+#### Scenario: Back to the start of a field with text
+
+- **WHEN** the field has text, the cursor is at its start, and the person writes a word, taps Undo and then Redo
+- **THEN** the word is back at the start and the other text is unchanged
 
 #### Scenario: Nothing to remove but the text has changed
 
@@ -156,6 +161,11 @@ The keyboard SHALL forget the whole history when the cursor moves other than by 
 
 - **WHEN** the person writes two words and taps in the middle of the first
 - **THEN** neither button is shown
+
+#### Scenario: Cursor moved where the text repeats
+
+- **WHEN** the person writes `घर घर घर ` and taps after the first `घर ` or at the start
+- **THEN** neither button is shown and no text changes
 
 #### Scenario: Cursor moved with the space bar
 

@@ -205,9 +205,15 @@ class EditHistory {
         else if (open?.kind == Kind.WORD) open?.kind = Kind.DELETE
     }
 
-    /** Text after the cursor that is about to be replaced with the word before it. */
+    /**
+     * Text after the cursor that is about to be replaced with the word before it. Undo leaves the
+     * cursor after that text, where no earlier step was made, so those are forgotten.
+     */
     fun include(after: String) {
         val now = tail ?: return
+        if (after.isEmpty()) return
+        steps = emptyList()
+        position = 0
         tail = now + after
         open?.let { it.start += after }
     }
@@ -224,6 +230,7 @@ class EditHistory {
         if (marked.isNotEmpty()) return forget()
         val step = open ?: return
         if (step.kind == Kind.WORD && step.start == tail) step.kind = Kind.DELETE
+        if (tail.isNullOrEmpty() && fromStart) return // nothing is there to delete
         deleting = true
     }
 

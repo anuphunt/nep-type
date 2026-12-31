@@ -15,6 +15,8 @@ import UIKit
     var keepsText = false
     /// The context stops at this many letters before the caret.
     var shown = Int.max
+    /// A web editor that drops the line break of an empty line when text goes in there.
+    var dropsEmptyLine = false
     /// A web editor that writes other spaces than it was given.
     var rewrites: (String) -> String = { $0 }
     /// A busy web page: after an insertion the old text is reported for this many cursor moves more.
@@ -42,7 +44,9 @@ import UIKit
         if slow > 0 { old = (contextBefore ?? "", moves + slow) }
         onInsert?()
         inserts.append(text)
-        replace(boxes[focus].selection, rewrites(text))
+        var range = boxes[focus].selection
+        if dropsEmptyLine, part(boxes[focus], 0..<range.lowerBound).last == "\n" { range = range.lowerBound - 1..<range.upperBound }
+        replace(range, rewrites(text))
     }
     private func replace(_ range: Range<Int>, _ text: String) {
         var letters = Array(boxes[focus].text)

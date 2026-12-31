@@ -4,6 +4,9 @@ import Foundation
 struct FieldText: Equatable {
     let text: String
     let whole: Bool
+    /// The text after the caret, where it is compared too. Android knows more of the text before it
+    /// and does not need this.
+    var after: String?
 }
 
 /// What Undo and Redo of typing know: the text right before the caret and the steps that made it.
@@ -28,6 +31,8 @@ struct EditHistory {
     private(set) var tail: Units?
     /// Nothing is before `tail` in the field.
     private(set) var fromStart = false
+    /// The text after the caret, as far as the app showed it when the history began. Only on iPhone.
+    private var after: String?
     /// The word shown as marked text, and how much of it is after the caret.
     private(set) var marked: Units = []
     private var markedAfter = 0
@@ -56,6 +61,7 @@ struct EditHistory {
     mutating func forget() {
         tail = nil
         fromStart = false
+        after = nil
         settled = []
         steps = []
         position = 0
@@ -80,6 +86,7 @@ struct EditHistory {
         let cut = from == 0 && shown.whole ? 0 : Self.firstWhole(text, from)
         tail = Units(text[cut...])
         fromStart = shown.whole && cut == 0
+        after = shown.after
     }
 
     // MARK: - Where steps begin and end
@@ -217,11 +224,18 @@ struct EditHistory {
         else if open?.kind == .word { open?.kind = .delete }
     }
 
-    /// Text after the caret that is about to be replaced with the word before it.
-    mutating func include(_ after: String) {
-        guard known else { return }
-        tail?.append(contentsOf: after.utf16)
-        open?.start.append(contentsOf: after.utf16)
+    /// Text after the caret that is about to be replaced with the word before it. Undo leaves the
+    /// caret after that text, where no earlier step was made, so those are forgotten.
+    mutating func include(_ text: String) {
+        guard known, !text.isEmpty else { return }
+        if let all = after?.unicodeScalars {
+            guard all.starts(with: text.unicodeScalars) else { forget(); return }
+            after = String(all.dropFirst(text.unicodeScalars.count))
+        }
+        steps = []
+        position = 0
+        tail?.append(contentsOf: text.utf16)
+        open?.start.append(contentsOf: text.utf16)
     }
 
     mutating func remove(_ count: Int) {
@@ -237,6 +251,7 @@ struct EditHistory {
         settled = []
         guard let step = open else { return }
         if step.kind == .word, step.start == tail { open?.kind = .delete }
+        if tail?.isEmpty == true, fromStart { return } // nothing is there to delete
         deleting = true
     }
 
@@ -258,11 +273,31 @@ struct EditHistory {
 
     /// Whether `settle` would keep the history.
     func fits(_ shown: FieldText) -> Bool {
-        guard let now = tail else { return false }
+        guard let now = tail, sameAfter(shown) else { return false }
         if deleting { return place(now, shown) != nil }
         // Apps report the marked word before the caret or leave it out, and some put the caret after it.
         return agrees(now, shown) || agrees(now + marked.dropLast(markedAfter), shown) || agrees(now + marked, shown)
             || !settled.isEmpty && agrees(now.dropLast(settled.count), shown)
+    }
+
+    /// Whether the text after the caret is still what it was: only a move of the caret or the app changes it.
+    private func sameAfter(_ shown: FieldText) -> Bool {
+        guard let after, let now = shown.after else { return true }
+        // An app that shows nothing at all is judged when Undo is tapped.
+        if shown.text.isEmpty, now.isEmpty, !shown.whole { return true }
+        // Some apps count the end of the marked word, with the caret inside it, as after the caret.
+        return Self.follows(after, now) || markedAfter > 0 && Self.follows(Self.string(marked.suffix(markedAfter)) + after, now)
+    }
+
+    /// Apps show more or less of the same text, and web editors change spaces and drop line breaks.
+    private static func follows(_ known: String, _ shown: String) -> Bool {
+        func plain(_ text: String) -> [Unicode.Scalar] {
+            text.unicodeScalars.filter { !Character($0).isNewline }.map { $0 == "\u{A0}" ? " " : $0 }
+        }
+        let a = plain(known), b = plain(shown), both = min(a.count, b.count)
+        guard a.prefix(both).elementsEqual(b.prefix(both)) else { return false }
+        // The shorter one is also the end of the longer: the caret may as well have moved.
+        return a.count == b.count || !a.suffix(both).elementsEqual(b.suffix(both))
     }
 
     /// The one place in `now` where the text shown ends, or nil.
@@ -290,7 +325,7 @@ struct EditHistory {
     func plan(undo: Bool, _ shown: FieldText?) -> Change? {
         guard let now = tail, let shown, let step = step(undo) else { return nil }
         let remove = undo ? step.inserted : step.removed, insert = undo ? step.removed : step.inserted
-        guard open == nil, marked.isEmpty, settled.isEmpty, Self.ends(now, remove) else { return nil }
+        guard open == nil, marked.isEmpty, settled.isEmpty, Self.ends(now, remove), sameAfter(shown) else { return nil }
         let change = Change(remove: Self.string(remove), insert: Self.string(insert)), seen = shown.text.utf16.count
         if now.isEmpty { return fromStart && shown.whole && seen == 0 ? change : nil }
         if seen == 0 || !agrees(now, shown) { return nil }

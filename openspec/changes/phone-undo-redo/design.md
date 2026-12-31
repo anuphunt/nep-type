@@ -31,8 +31,10 @@ no change to what the existing call sites write.
 ### 1. One text, `tail`, is all the history knows
 
 `tail` is the text the keyboard knows is right before the cursor: first what the app reported when
-the history began (at most 1,000 characters), then changed by each edit. `fromStart` says that nothing is before it in the field: on Android the read came
-back shorter than asked, on iPhone the field was empty.
+the history began (at most 1,000 characters), then changed by each edit. `fromStart` says that
+nothing is before it in the field: on Android the read came back shorter than asked, on iPhone the
+text before the cursor was empty and either the field had no text or the app showed text after the
+cursor.
 
 A recorder between the call sites and the editor keeps `tail`: a wrapper of `NepTypeDocumentEditing`
 on iPhone and an `InputConnectionWrapper` on Android. With about 50 call sites, one that forgot to
@@ -58,7 +60,7 @@ Raw key fields (`TYPE_NULL`) keep no history.
 **Text after the cursor.** When a word is replaced with the cursor inside it, the part after the
 cursor is read first and counted as if the cursor had moved past it: it is added to `tail` and to
 the start of the open step, and then deleted. Undo so brings back the whole word, with the cursor
-after it.
+after it. Steps made before were made at another place, so they are dropped.
 
 **Autocorrection on iPhone.** Space leaves `the ` as marked text. The recorder moves it into `tail`
 at once and remembers it as settled. Writing the same text or `unmarkText` later changes nothing;
@@ -112,6 +114,15 @@ cursor, or with `tail` alone. For an autocorrection that is still marked on iPho
 in `tail`, that is `tail` with or without it. A cursor that really moved out of the word lets the
 word go, as today; the word then joins `tail`, and the next comparison needs all of it.
 
+**The text after the cursor on iPhone.** The text before the cursor can end the same at another place:
+in `घर घर ` after the first word too, and at the start of the field nothing is shown at all. So the
+history also keeps the text after the cursor as the app showed it at the beginning. Own edits do not
+change it, except that a replacement takes its part off the front. In each comparison the shorter of
+the two must begin the longer, without line breaks and with all spaces alike, as web editors change
+those. If it also ends the longer one, or is empty, the cursor may have moved, and the history is
+forgotten. An app that shows no text on either side while its field has some is judged only at a tap.
+Android does not need this: it reads all of `tail`, and more if there is more.
+
 **Beginning.** If there is no history, `begin` reads the text before the cursor. If text is
 selected, the app does not answer, or on iPhone the last own edit was less than 400 ms ago, that
 step is left out and the next `begin` tries again.
@@ -128,7 +139,8 @@ An empty report fits only if the field is empty and `fromStart` is set.
 A next key reads at once and may get old text on iPhone. That is safe: `removed` can only be wrong
 if `tail` is wrong too, and `tail` is compared again before anything is changed.
 
-A Delete slide needs no read: the slide already holds the text it selected.
+A Delete slide needs no read: the slide already holds the text it selected. The word being typed is let
+go first, Nepali or English, and taken up again if the slide deletes nothing.
 
 **When the grace period ends.** Once, 400 ms after the last own edit, the text before the cursor is
 compared. If it does not agree or text is selected, forget. iPhone reads
@@ -144,21 +156,24 @@ not judged here; the check at a tap stops it.
   to remove, unless that is where the field starts. Otherwise the end of the deletion could not be
   seen and the other half would be lost.
 - An empty `tail` agrees only with an empty start: `fromStart` is set and Android reports empty text
-  (not null), or iPhone reports nothing on either side and `hasText` is false. `hasText` is added to
-  `NepTypeDocumentEditing`.
+  (not null), or iPhone reports nothing before the cursor and either text after it or `hasText` false.
+  `hasText` is added to `NepTypeDocumentEditing`.
 
 Android then calls `deleteSurroundingText` and `commitText` in one batch. iPhone deletes with a
 helper taken from `VoiceKeyboard.erase`, which both use, with one correction. Today it reports
 success when every letter fitted in one batch, even if the app ignored the deletes. The helper is
 given the text before the step, as `removeText` does with `lead`, and reports success only when the
 app shows that text and nothing of the step after it. An unchanged report is read again until the
-limit and then is a failure. Dictation gives it what the app showed before the phrase; if that was
-nothing, the report must have changed and show nothing of the phrase. While it runs, keys wait in
+limit and then is a failure. Dictation gives it what the app showed before the phrase went in, and
+also what it shows before the phrase now, as a web editor can drop the line break of an empty line;
+either may be there at the end. If that is nothing, the report must have changed and show nothing of
+the phrase. While it runs, keys wait in
 `holdsKey`'s queue and the buttons are disabled.
 
 **After undo or redo** the typing state is reset as after a paste: session context, line state,
 `automaticSpace`, `lastSpaceTap`, `tapped`, `swiped` and any pending correction. Otherwise the next
-Space could be swallowed or become a full stop.
+Space could be swallowed or become a full stop. Shift is reset at the tap, so that one tapped while
+iPhone still changes the text counts.
 
 ### 4. Forgetting
 

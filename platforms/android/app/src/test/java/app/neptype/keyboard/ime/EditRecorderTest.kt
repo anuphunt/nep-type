@@ -93,6 +93,32 @@ class EditRecorderTest {
         assertEquals("म ram", field.before)
     }
 
+    /** What the service writes when the word being typed and the next one become one. */
+    @Test
+    fun joiningTwoWordsIsOneStep() {
+        val field = Field("rama", cursor = 0)
+        field.edit { it.setComposingText("ma", 1) }
+        field.edit { it.finishComposingText(); it.deleteSurroundingText(2, 4); it.commitText("मरम", 1) }
+        assertEquals("मरम", field.text); field.agrees()
+        assertTrue(HistoryEditor.change(true, field.connection, history))
+        assertEquals("rama", field.text)
+        assertFalse(history.canUndo)
+    }
+
+    @Test
+    fun aDeleteSlideOverTheWordBeingTypedKeepsTheHistory() {
+        val field = Field()
+        field.word("one ")
+        field.edit { it.setComposingText("two", 1) }
+        field.edit(sliding = true) { it.finishComposingText() }
+        history.end()
+        field.edit(sliding = true) { it.setSelection(4, 7) }
+        field.edit(deletes = true, sliding = true) { it.commitText("", 1); history.remove(3) }
+        assertEquals("one ", field.text); field.agrees()
+        assertTrue(HistoryEditor.change(true, field.connection, history))
+        assertEquals("one two", field.text)
+    }
+
     @Test
     fun aMarkedWordIsMarkedAgainOnlyWhereItIs() {
         val field = Field()

@@ -18,16 +18,17 @@ private struct HistoryRunner {
     var history = EditHistory()
     /// What the app has before the caret, without the word being typed.
     var field = "", settled = "", known = true
+    var after: String?
 
     private func text(_ value: Any) -> String {
         if let value = value as? [String: Any] { return String(repeating: value["repeat"] as! String, count: value["times"] as! Int) }
         return value as! String
     }
     private var marked: String { String(decoding: history.marked, as: UTF16.self) }
-    private var now: FieldText { FieldText(text: field, whole: known) }
+    private var now: FieldText { FieldText(text: field, whole: known, after: after) }
     private func shown(_ op: [Any], _ at: Int) -> FieldText? {
         if op.count <= at { return now }
-        return op[at] is NSNull ? nil : FieldText(text: text(op[at]), whole: op[at + 1] as! Bool)
+        return op[at] is NSNull ? nil : FieldText(text: text(op[at]), whole: op[at + 1] as! Bool, after: after)
     }
     /// Units, not letters: a letter can go in pieces.
     private mutating func cut(_ count: Int) { field = String(decoding: Array(field.utf16).dropLast(count), as: UTF16.self) }
@@ -46,6 +47,7 @@ private struct HistoryRunner {
             field = text(op[1])
             known = op.count > 2 ? op[2] as! Bool : true
             history.start(now)
+        case "after": after = (op[1] as! String)
         case "app": field = text(op[1])
         case "type": type(text(op[1]))
         case "mark": edit { $0.mark(op[1] as! String) }; dropSettled()
@@ -56,13 +58,14 @@ private struct HistoryRunner {
         case "unmark": field += marked; settled = ""; edit { $0.unmark() }
         case "write": let value = text(op[1]); edit { $0.insert(value) }; dropSettled(); field += value
         case "replace", "remark":
-            let count = op[1] as! Int, after = op[2] as! String, value = op[3] as! String
+            let count = op[1] as! Int, taken = op[2] as! String, value = op[3] as! String
             edit {
-                $0.include(after)
-                $0.remove(count + after.utf16.count)
+                $0.include(taken)
+                $0.remove(count + taken.utf16.count)
                 if op[0] as! String == "remark" { $0.mark(value, after: op[4] as! Int) } else { $0.insert(value) }
             }
             cut(count)
+            after = after.map { String($0.dropFirst(taken.count)) }
             if op[0] as! String == "replace" { field += value }
         case "swap":
             history.join()
@@ -82,7 +85,7 @@ private struct HistoryRunner {
         case "delete": edit(deletes: true) { $0.deleteKey() }; cut(op[1] as! Int)
         case "press": edit(deletes: true) { $0.deleteKey() }
         case "slide": edit(deletes: true) { $0.insert(""); $0.remove(op[1] as! Int) }; cut(op[1] as! Int)
-        case "pause": history.settle(FieldText(text: field + (op.count > 1 ? marked : ""), whole: known), pause: true)
+        case "pause": history.settle(FieldText(text: field + (op.count > 1 ? marked : ""), whole: known, after: after), pause: true)
         case "show": history.settle(shown(op, 1), pause: true)
         case "undo", "redo":
             let undo = op[0] as! String == "undo"
