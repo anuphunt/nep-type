@@ -1,5 +1,6 @@
 package app.neptype.keyboard.core
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 
@@ -22,10 +23,12 @@ class VoiceDictationNotes(context: Context) {
     /** Notes that have not been sent yet, the oldest first. */
     val waiting: List<Map<String, String>> get() = parse(prefs.getString(WAITING, "").orEmpty())
 
+    /** On disk when it returns, as in [KeyboardDays.remove]. */
+    @SuppressLint("ApplySharedPref")
     fun remove(sent: List<Map<String, String>>) = synchronized(LOCK) {
         val left = waiting.toMutableList()
         sent.forEach(left::remove)
-        prefs.edit().putString(WAITING, left.joinToString("\n", transform = ::line)).apply()
+        prefs.edit().putString(WAITING, left.joinToString("\n", transform = ::line)).commit()
     }
 
     fun clear() = synchronized(LOCK) { prefs.edit().clear().apply() }

@@ -1,5 +1,6 @@
 package app.neptype.keyboard.core
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 
@@ -27,8 +28,10 @@ class KeyboardDays(context: Context) {
     /** Noted days that have not been sent yet. */
     val waiting: List<Long> get() = parse(prefs.getString(WAITING, "").orEmpty())
 
+    /** On disk when it returns, so that days are not sent twice if the process ends then. Not for the main thread. */
+    @SuppressLint("ApplySharedPref")
     fun remove(days: List<Long>) {
-        prefs.edit().putString(WAITING, (waiting - days.toSet()).joinToString(",")).apply()
+        prefs.edit().putString(WAITING, (waiting - days.toSet()).joinToString(",")).commit()
     }
 
     /** Follows the app's usage switch. Off also deletes the days still waiting. */

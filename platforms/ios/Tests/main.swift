@@ -4,6 +4,7 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() { fputs("FAIL: \(message)\n", stderr); exit(1) }
 }
 checkKeyLayout()
+checkOneHanded()
 checkKeyDecoder()
 checkEditHistory(URL(fileURLWithPath: CommandLine.arguments[1]))
 let start = DispatchTime.now().uptimeNanoseconds

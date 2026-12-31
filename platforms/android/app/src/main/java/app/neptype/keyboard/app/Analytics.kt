@@ -104,7 +104,7 @@ class Analytics private constructor(context: Context) {
     }
 
     /** Sends one event for each noted keyboard day and dictation, then anything still queued. */
-    fun sendKeyboardNotes(done: () -> Unit = {}) = worker.execute {
+    fun sendKeyboardNotes(done: () -> Unit = {}) = RunningWork.shared.on(worker) {
         try {
             if (active) {
                 val days = keyboardDays.waiting

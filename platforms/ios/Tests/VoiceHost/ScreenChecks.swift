@@ -57,7 +57,7 @@ private final class HeldTouch: UITouch {
         let list = class_getInstanceMethod(UIInputViewController.self, #selector(UIInputViewController.handleInputModeList(from:with:)))!
         let tapped: @convention(block) (AnyObject, AnyObject?, AnyObject?) -> Void = { [unowned self] _, _, _ in MainActor.assumeIsolated { self.globeTaps += 1 } }
         method_setImplementation(list, imp_implementationWithBlock(tapped))
-        rows(); emojiBesideTheWords(); besideTheMicrophone(); undoBesideTheMicrophone(); heldKeys(); keyboard(); fields(); realProxy()
+        rows(); emojiBesideTheWords(); besideTheMicrophone(); undoBesideTheMicrophone(); heldKeys(); besideOneHandedKeys(); keyboard(); fields(); realProxy()
         practice(); guide(); overTheGuide(); afterARestart(); voiceScreen(); card(); large()
     }
 
@@ -259,6 +259,36 @@ private final class HeldTouch: UITouch {
         key.sendActions(for: .touchUpInside); r.wait(0.5)
         check("microphone_after_a_cursor_move", r.isListening)
         keyboard.voice.cancel(); r.wait(1)
+    }
+
+    /// With the keys at one side (#421) the panel is full width, and Cancel and Done stay over the same keys.
+    private func besideOneHandedKeys() {
+        guard !isPad, OneHanded.fits(screen: window.bounds.size) else { return }
+        let width = min(window.bounds.width, window.bounds.height)
+        for side in [OneHanded.left, .right] {
+            for hasGlobe in [false, true] {
+                globe = hasGlobe; side.save()
+                let r = Rig(), (keyboard, view) = make(r, home: false, width: width), name = "voice_one_handed_\(side.rawValue)_\(hasGlobe ? "globe" : "none")"
+                view.setNeedsLayout(); view.layoutIfNeeded()
+                let keys = bottom(view).map(\.1), left = side == .left ? 0 : width - 320
+                r.listen(); view.layoutIfNeeded()
+                func frame(_ id: String) -> CGRect { find(id, in: view).map { $0.convert($0.bounds, to: view) } ?? .zero }
+                let cancel = frame("voice-cancel"), done = frame("voice-done")
+                check(name + "_page", keyboard.voicePanel?.frame.width == width && find("full-width-keyboard", in: view) == nil)
+                check(name + "_buttons", keys.count > 3 && abs(cancel.minX - keys.first!.minX) < 0.5 && abs(done.maxX - keys.last!.maxX) < 0.5 && abs(cancel.maxX - keys[hasGlobe ? 0 : 1].maxX) < 0.5 && abs(done.minX - keys[2].minX) < 0.5
+                    && cancel.minX >= left && done.maxX <= left + 320 && abs(cancel.midY - keys.first!.midY) < 1)
+                if !hasGlobe { shot("one-handed-\(side.rawValue)", view) }
+                tap("voice-cancel", in: view); r.wait(1); pass(); view.layoutIfNeeded()
+                check(name + "_after", keyboard.voicePanel == nil && find("full-width-keyboard", in: view) != nil && zip(bottom(view), keys).allSatisfy { $0.1 == $1 })
+                guard !hasGlobe else { continue }
+                // Unlike a key press, the arrow leaves the offer to undo.
+                r.listen(); r.say("म अफिस जान्छु"); tap("voice-microphone", in: view); r.wait(1); view.layoutIfNeeded()
+                let offered = find("voice-undo", in: view) != nil, arrow = find("full-width-keyboard", in: view) as? UIControl
+                arrow?.sendActions(for: .touchDown); arrow?.sendActions(for: .touchUpInside); pass(0.1); view.layoutIfNeeded()
+                check(name + "_arrow_keeps_undo", offered && arrow != nil && OneHanded.saved() == .off && find("voice-undo", in: view) != nil)
+            }
+        }
+        OneHanded.off.save(); globe = false
     }
 
     private func keyboard() {
