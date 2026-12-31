@@ -546,7 +546,7 @@
       "status": "published",
       "query": "how to type double letters in Nepali (बच्चा, शुद्ध, श्रद्धाञ्जली)",
       "title": "How to type double letters in Nepali: बच्चा, खुट्टा, शुद्ध and श्रद्धाञ्जली",
-      "intent": "Get a doubled or closely joined consonant right in a Nepali word typed in Roman letters (बच्चा, खुट्टा, शुद्ध, सञ्जाल, श्रद्धाञ्जली), know when one letter is enough and when it gives another word (पाक, छुटी, श्राद्ध), and repair the word when that happens.",
+      "intent": "Get a doubled or closely joined consonant right in a Nepali word typed in Roman letters (बच्चा, खुट्टा, शुद्ध, सञ्जाल, श्रद्धाञ्जली), know when one letter is enough and when it gives another word (पाक, पात, श्राद्ध), and repair the word when that happens.",
       "angle": "Engine-checked doubled consonants, द्ध, श्रद्धा against श्राद्ध, and ञ्ज or न्ज, with the words where one letter gives another word.",
       "overlapBoundary": "Doubled consonants, द्ध, च्छ and ञ्ज/ञ्च inside words. General conjuncts, joined र and dental against retroflex letters stay on their own pages.",
       "keywordEvidence": [],

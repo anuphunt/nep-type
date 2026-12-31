@@ -4,8 +4,8 @@
   "status": "published",
   "published": "2026-12-31",
   "primaryQuery": "how to type double letters in Nepali (बच्चा, शुद्ध, श्रद्धाञ्जली)",
-  "searchIntent": "Get a doubled or closely joined consonant right in a Nepali word typed in Roman letters (बच्चा, खुट्टा, शुद्ध, सञ्जाल, श्रद्धाञ्जली), know when one letter is enough and when it gives another word (पाक, छुटी, श्राद्ध), and repair the word when that happens.",
-  "originalValue": "Current-engine results (origin/main 26a89846): doubled consonants typed once and twice, with the words where one letter gives another word (paka, chhuti, utar, pata) set beside those where it does not (bacha, khuta, madat, dili); द्ध from ddh, dd and dh with the exceptions sudha and budha; श्रद्धा against श्राद्ध; and which words take ञ्ज or न्ज, compared with Schmidt's dictionary.",
+  "searchIntent": "Get a doubled or closely joined consonant right in a Nepali word typed in Roman letters (बच्चा, खुट्टा, शुद्ध, सञ्जाल, श्रद्धाञ्जली), know when one letter is enough and when it gives another word (पाक, पात, श्राद्ध), and repair the word when that happens.",
+  "originalValue": "Current-engine results (origin/main 26a89846): doubled consonants typed once and twice, with the words where one letter gives another word (paka, utar, pata) or the wrong spelling (chhuti) set beside those where it does not (bacha, khuta, madat, dili); द्ध from ddh, dd and dh with the exceptions sudha and budha; श्रद्धा against श्राद्ध; and which words take ञ्ज or न्ज, compared with Schmidt's dictionary.",
   "overlapReview": "The half letters page explains conjuncts in general (पुस्तक, प्रश्न, क्षेत्र), the stored halant and a bare half letter; it has no word with a doubled consonant, द्ध or ञ्ज, and is linked. The half ra page owns joined र. The ट/ठ/ड/ढ/ण page owns the choice between dental and retroflex letters and is linked. The श/ष/स page has no श्रद्धा words. The आ page covers doubling vowels, not consonants.",
   "keywordEvidence": {
     "measured": false,
@@ -31,7 +31,7 @@
     {
       "url": "https://dsal.uchicago.edu/dictionaries/schmidt/",
       "checked": "2026-12-31",
-      "note": "Headword searches in the online edition: शुद्ध (p. 595, pronounced sudda, alternatively suddha), श्रद्धा (p. 597, reverence), उद्देश्य (p. 58) with no entry for उदेश्य, पन्जा (p. 366) and सन्चो (p. 607) with न and no entries for पञ्जा or सञ्चो."
+      "note": "Headword searches in the online edition: शुद्ध (p. 595, pronounced sudda, alternatively suddha), श्रद्धा (p. 597, reverence), उद्देश्य (p. 58) with no entry for उदेश्य, पन्जा (p. 366) and सन्चो (p. 607) with न and no entries for पञ्जा or सञ्चो. फूल (p. 412) is flower, with फूल चढाउनु for offering flowers; फुल (p. 411) is egg first. श्रद्धाञ्जली and श्रद्धाञ्जलि are both absent, but its headword is अञ्जली (p. 7) with a long ी, so the article does not call either spelling the correct one."
     },
     {
       "url": "https://neptype.com/",
@@ -217,10 +217,10 @@
     {
       "request": {
         "op": "render",
-        "source": "shraddhako ful chadhaye.",
+        "source": "shraddhako phool chadhaye.",
         "mode": 0
       },
-      "expectedText": "श्रद्धाको फुल चढाए।"
+      "expectedText": "श्रद्धाको फूल चढाए।"
     },
     {
       "request": {
@@ -668,7 +668,7 @@
       "en",
       "ne"
     ],
-    "pass": "Humanizer pass on 2026-12-31 over the first draft of both languages (draft kept in the run scratch folder). English: the ambiguous link \"In other words\", the staged warning \"Take care with the shorter word\", \"less certain\" and the unsupported \"usual pronunciation\" were rewritten; an unsupported remark that the word also appears with a short i was cut to what the suggestions show; \"yearly\" was removed from the description of the rite. Nepali: the same pronunciation claim, short-i remark and warning were rewritten, and the awkward sentence about a single d was shortened. Examples, outputs, links and dates are unchanged. AI editorial pass, not human or expert review."
+    "pass": "Humanizer pass on 2026-12-31 over the first draft of both languages (draft kept in the run scratch folder). English: the ambiguous link \"In other words\", the staged warning \"Take care with the shorter word\", \"less certain\" and the unsupported \"usual pronunciation\" were rewritten; an unsupported remark that the word also appears with a short i was cut to what the suggestions show; \"yearly\" was removed from the description of the rite. Nepali: the same pronunciation claim, short-i remark and warning were rewritten, and the awkward sentence about a single d was shortened. Examples, outputs, links and dates are unchanged. A later correction on the same day changed the flower example from ful (फुल) to phool (फूल), and reworded the satta and chhuti sentences in both languages. AI editorial pass, not human or expert review."
   },
   "en": {
     "title": "Type double letters in Nepali: बच्चा, शुद्ध, श्रद्धाञ्जली | NepType",
@@ -707,7 +707,7 @@
       ],
       [
         "Double letters to try",
-        "Each of these came out right on the first try in our check. The Roman letters tt can stand for ट्ट or त्त, and dd for ड्ड or द्द, and the pad chooses from the word. satta gives सत्ता (power) first and सट्टा second.",
+        "Each of these came out right on the first try in our check. The Roman letters tt can stand for ट्ट or त्त, and dd for ड्ड or द्द, and the pad chooses from the word. satta gives सत्ता (power), and सट्टा is among the suggestions.",
         {
           "steps": [
             "क्क and च्च: dhakka gives धक्का (a push), kachcha gives कच्चा (raw)",
@@ -744,7 +744,7 @@
       ],
       [
         "When one letter is not enough",
-        "Some common words come out doubled even if you type the letter once: bacha gives बच्चा, khuta gives खुट्टा, madat gives मद्दत and dili gives दिल्ली. In others, one letter gives a different word. paka gives पाक, chhuti gives छुटी, utar gives उतार and pata gives पात (leaf), so पत्ता लागेन (could not find out) turns into a sentence about a leaf. Retype the word with both letters. A doubled spelling can miss too: palla gave पाल. Click that word and pick पल्ला from the suggestions.",
+        "Some common words come out doubled even if you type the letter once: bacha gives बच्चा, khuta gives खुट्टा, madat gives मद्दत and dili gives दिल्ली. In others, one letter gives a different word. paka gives पाक, utar gives उतार and pata gives पात (leaf), so पत्ता लागेन (could not find out) turns into a sentence about a leaf. chhuti gives छुटी, which is not how छुट्टी (holiday) is spelled. Retype the word with both letters. A doubled spelling can miss too: palla gave पाल. Click that word and pick पल्ला from the suggestions.",
         {
           "examples": [
             [
@@ -828,8 +828,8 @@
               "हजुरबुवाको श्राद्ध भोलि हो।"
             ],
             [
-              "shraddhako ful chadhaye.",
-              "श्रद्धाको फुल चढाए।"
+              "shraddhako phool chadhaye.",
+              "श्रद्धाको फूल चढाए।"
             ]
           ]
         }
@@ -905,7 +905,7 @@
       ],
       [
         "दोहोरो अक्षर भएका केही शब्द",
-        "तलका सबै शब्द हाम्रो जाँचमा पहिलो पटकमै ठीक आए। रोमनको tt बाट ट्ट वा त्त, र dd बाट ड्ड वा द्द बन्न सक्छ। कुन राख्ने भन्ने प्याडले शब्द हेरेर छान्छ। satta लेख्दा पहिले सत्ता आउँछ, सट्टा दोस्रो सुझावमा हुन्छ।",
+        "तलका सबै शब्द हाम्रो जाँचमा पहिलो पटकमै ठीक आए। रोमनको tt बाट ट्ट वा त्त, र dd बाट ड्ड वा द्द बन्न सक्छ। कुन राख्ने भन्ने प्याडले शब्द हेरेर छान्छ। satta लेख्दा सत्ता आउँछ, सट्टा सुझावमा भेटिन्छ।",
         {
           "steps": [
             "क्क र च्च: dhakka लेख्दा धक्का, kachcha लेख्दा कच्चा",
@@ -942,7 +942,7 @@
       ],
       [
         "एउटै अक्षरले नपुग्ने शब्द",
-        "केही प्रचलित शब्दमा अक्षर एक पटक लेखे पनि दोहोरो नै आउँछ: bacha बाट बच्चा, khuta बाट खुट्टा, madat बाट मद्दत र dili बाट दिल्ली। अरू शब्दमा भने अर्कै शब्द बन्छ। paka बाट पाक, chhuti बाट छुटी, utar बाट उतार र pata बाट पात आउँछ। पत्ता लागेन भन्न खोज्दा पात लागेन भइदिन्छ। यस्तो बेला दुवै अक्षर राखेर शब्द फेरि लेख्नुहोस्। दुई पटक लेख्दा पनि कहिलेकाहीँ मिल्दैन: palla लेख्दा पाल आयो। त्यो शब्दमा थिचेर सुझावबाट पल्ला छान्नुहोस्।",
+        "केही प्रचलित शब्दमा अक्षर एक पटक लेखे पनि दोहोरो नै आउँछ: bacha बाट बच्चा, khuta बाट खुट्टा, madat बाट मद्दत र dili बाट दिल्ली। अरू शब्दमा भने अर्कै शब्द बन्छ। paka बाट पाक, utar बाट उतार र pata बाट पात आउँछ। पत्ता लागेन भन्न खोज्दा पात लागेन भइदिन्छ। chhuti लेख्दा छुटी आउँछ, तर बिदा जनाउने शब्दको हिज्जे छुट्टी हो। यस्तो बेला दुवै अक्षर राखेर शब्द फेरि लेख्नुहोस्। दुई पटक लेख्दा पनि कहिलेकाहीँ मिल्दैन: palla लेख्दा पाल आयो। त्यो शब्दमा थिचेर सुझावबाट पल्ला छान्नुहोस्।",
         {
           "examples": [
             [
@@ -1026,8 +1026,8 @@
               "हजुरबुवाको श्राद्ध भोलि हो।"
             ],
             [
-              "shraddhako ful chadhaye.",
-              "श्रद्धाको फुल चढाए।"
+              "shraddhako phool chadhaye.",
+              "श्रद्धाको फूल चढाए।"
             ]
           ]
         }
