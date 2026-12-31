@@ -46,7 +46,7 @@ struct Registered { // the keyboard, with a profile of the tests' own in the cur
 };
 // One text field on the calling thread, as a part of an app.
 struct Part {
-    ComRuntime runtime; Store store; LANGID language_id;
+    ComRuntime runtime; Store store; LANGID language_id; HKL plain_layout = GetKeyboardLayout(0);
     ComPtr<ITfThreadMgr> thread; TfClientId client = TF_CLIENTID_NULL;
     ComPtr<ITfDocumentMgr> document; ComPtr<ITfContext> context;
     ComPtr<ITfInputProcessorProfileMgr> profiles; ComPtr<ITfKeystrokeMgr> keys;
@@ -76,7 +76,7 @@ struct Part {
         const auto activate = [&] { return profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, flags); };
         auto done = tried(activate);
         if (FAILED(done) && flags != kApp) { // the whole app then: the parts that use NepType already stay as they are
-            std::cout << "NOTE: one thread alone could not switch: " << std::hex << done << ", its language " << LOWORD(GetKeyboardLayout(0)) << ", the keyboard's " << language_id << std::dec << std::endl;
+            std::cerr << "NOTE: one thread alone could not switch: " << std::hex << done << ", its language " << LOWORD(GetKeyboardLayout(0)) << ", the keyboard's " << language_id << std::dec << std::endl;
             flags = kApp; done = tried(activate);
         }
         require_hr("Switch to NepType", done);
@@ -84,10 +84,20 @@ struct Part {
         for (const auto end = GetTickCount64() + 5000; !active() && GetTickCount64() < end; Sleep(10)) pump();
         CHECK(active());
     }
-    void off(DWORD flags) {
-        require_hr("Switch away", tried([&] { return profiles->DeactivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, flags); }));
-        for (const auto end = GetTickCount64() + 5000; active() && GetTickCount64() < end; Sleep(10)) pump();
-        CHECK(!active());
+    // The whole app goes to the plain keyboard, as when a person picks another one. Windows can report that NepType
+    // is off and leave it on, so this asks again, and says so.
+    void off() {
+        constexpr GUID none{};
+        for (int round = 1; ; ++round) {
+            const auto away = tried([&] { return profiles->DeactivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, language_id, service_id, kTestProfile, nullptr, TF_IPPMF_FORPROCESS); });
+            const auto to = tried([&] { return profiles->ActivateProfile(TF_PROFILETYPE_KEYBOARDLAYOUT, LOWORD(plain_layout), none, none, plain_layout, TF_IPPMF_FORPROCESS); });
+            for (const auto end = GetTickCount64() + 1000; active() && GetTickCount64() < end; Sleep(10)) pump();
+            if (!active()) return;
+            TF_INPUTPROCESSORPROFILE now{}; const auto asked = profiles->GetActiveProfile(GUID_TFCAT_TIP_KEYBOARD, &now);
+            std::cerr << "NOTE: still on after switching away " << round << " times: off " << std::hex << away << ", plain keyboard " << to << ", asked " << asked << std::dec
+                      << ", Windows says " << (now.clsid == service_id ? "NepType" : "another keyboard") << " is chosen" << std::endl;
+            CHECK(round < 5);
+        }
     }
     void key(UINT vk) {
         BYTE saved[256]{}, state[256]{}; GetKeyboardState(saved); SetKeyboardState(state);
@@ -127,7 +137,7 @@ void type_in_new_app(LANGID language) {
     QueryPerformanceCounter(&end);
     const auto known = part.type("ghar"), tested = part.type("qwxqz");
     std::cout << known << "\n" << tested << "\n" << (end.QuadPart - start.QuadPart) * 1000.0 / rate.QuadPart << std::endl;
-    part.off(TF_IPPMF_FORPROCESS);
+    part.off(); CHECK(!engine_loaded());
 }
 
 // Another part of the app: does one thing at a time on its own thread, and handles messages meanwhile.
@@ -180,7 +190,7 @@ void stay_open(LANGID language, const std::vector<fs::path>& files) {
     auto part = std::make_unique<Part>(language); part->on(kApp); is(*part, first);
     save(1); is(*part, first);
     std::cout << "PASS: an app that stays open keeps its words" << std::endl;
-    part->off(TF_IPPMF_FORPROCESS); CHECK(!engine_loaded());
+    part->off(); CHECK(!engine_loaded());
     part->on(kApp); is(*part, second);
     std::cout << "PASS: switched away and back, it uses the newer ones" << std::endl;
     {
@@ -198,9 +208,9 @@ void stay_open(LANGID language, const std::vector<fs::path>& files) {
         other.run([&](Part& its) { its.front(); is(its, second); });
         std::cout << "PASS: while another part of the app uses NepType, both keep the older words" << std::endl;
     }
-    part->front(); part->off(TF_IPPMF_FORPROCESS);
+    part->front(); part->off();
     CHECK(!engine_loaded());
-    part->on(kApp); is(*part, third); part->off(TF_IPPMF_FORPROCESS);
+    part->on(kApp); is(*part, third); part->off();
     std::cout << "PASS: once every part has let go, the newest are used" << std::endl;
 }
 }

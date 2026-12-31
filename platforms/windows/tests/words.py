@@ -57,6 +57,9 @@ def run(*command, seconds=120, data=None, fails=False):
     done = subprocess.run([str(part) for part in command], input=data, capture_output=True, timeout=seconds)
     if done.returncode and not fails:
         raise SystemExit(f"{command[0]} {command[1:]} ended with {done.returncode}:\n{done.stdout.decode('utf8', 'replace')}{done.stderr.decode('utf8', 'replace')}")
+    for line in done.stderr.decode("utf8", "replace").splitlines():
+        if line.startswith("NOTE: "):
+            note(line)
     return done.stdout
 
 
