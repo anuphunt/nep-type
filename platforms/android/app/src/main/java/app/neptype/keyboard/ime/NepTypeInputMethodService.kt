@@ -38,6 +38,7 @@ import app.neptype.keyboard.core.LineState
 import app.neptype.keyboard.core.InputSession
 import app.neptype.keyboard.core.SwipeKey
 import app.neptype.keyboard.core.KeyboardDays
+import app.neptype.keyboard.core.KeyboardUse
 import app.neptype.keyboard.core.KeyboardSettings
 import app.neptype.keyboard.core.LearnedChoices
 import app.neptype.keyboard.core.MyWords
@@ -517,6 +518,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        KeyboardUse.isShowing = true
         swipeRequest++
         swiped = null
         keyboard?.cancelGlide()
@@ -568,6 +570,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         releaseEnglishComposition()
         history.forget()
         super.onFinishInputView(finishingInput)
+        KeyboardUse.isShowing = false
     }
 
     override fun onFinishInput() {
@@ -3436,6 +3439,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onDestroy() {
+        KeyboardUse.isShowing = false
         leaveVoice()
         if (voiceTyping != null) {
             VoiceProcess.get(this).release()
