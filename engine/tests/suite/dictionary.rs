@@ -37,7 +37,9 @@ fn every_packed_row_matches_its_source() {
             // Exercise the production binary-search path across the entire index,
             // including block starts/ends and high-collision keys.
             if count % 16384 < 2 || count % 16384 == 63 || values.len() > 64 {
-                assert_eq!(if typos { d.typos(key) } else { d.intentional(key) }, values);
+                // The pack still holds words that are never suggested; a lookup leaves them out.
+                let offered: Vec<_> = values.iter().filter(|v| !neptype_engine::dictionary::non_nepali(v)).cloned().collect();
+                assert_eq!(if typos { d.typos(key) } else { d.intentional(key) }, offered);
             }
             count += 1;
         });

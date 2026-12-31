@@ -1,4 +1,4 @@
-# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43324, "spellings": 72827, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "05fdb60f77d49e829930151d4d3a7cce755cf515fda77151559604f7a43d842b", "common-spelling-preferences.json": "bc2368511c01d06650736fe4eba545cc867c30bf82988c4d2895c162953b6de7", "english-nepali.tsv": "df395447b252ae16554f32d7717d0cf87ff78991fee548f214e1fca205b46023", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "165b05ce328dd59903fe8b68dd5614ad0ce13d09c2b46f5b658512098827472e"}}
+# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43295, "spellings": 72792, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "74df0ca875ee08c281cbfc9790ba59708338ec22abf325649e5616aa277aec35", "english-nepali.tsv": "1d5da991f9664f516a1694e086ad5d20a099d010a6b1b4bb4bb8ad08c6873678", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
 अँ	17	aan an
 अँगका	0	angka
 अँगार	0	angaar angar
@@ -1009,7 +1009,6 @@
 अपडेट	23	apadet apdet update
 अपदस्त	23	apadasta
 अपदस्थ	46	apadastha
-अपना	26	apana apna
 अपनाइएका	14	apanaieka apnaieka
 अपनाइएको	80	apanaieko apnaieko
 अपनाइने	14	apanaine apnaine
@@ -4019,8 +4018,7 @@
 उनका	4745	unka
 उनकि	12	unaki unki
 उनकी	1073	unki
-उनके	14	unake unke
-उनकै	293	unakai unkai
+उनकै	293	unke unakai unkai
 उनको	13707	unko
 उनन्चालिस	0	unanchalis unanchaalis
 उनन्चालीस	0	unanchalis unanchaalis
@@ -5751,7 +5749,6 @@
 कभर	50	kabhar cover
 कभरेज	21	kabharej kabhrej
 कभर्ड	7	covered
-कभी	58	kabhi
 कम	3516	kam
 कमका	10	kamka
 कमको	25	kamko
@@ -5903,9 +5900,6 @@
 करण	92	karan
 करणको	10	karanko
 करणी	43	karani karni
-करता	10	karata karta
-करती	10	karati karti
-करते	11	karate karte
 करदाता	11	karadata kardata
 करन	23	karan
 करनाल	16	karanal karnal
@@ -5955,7 +5949,6 @@
 करेलाको	10	karelako
 करैया	15	karaiya
 करैयामाई	14	karaiyamai
-करो	16	karo
 करोड	1620	karod
 करोडको	71	karodko
 करोडपति	23	karodapati karodapti
@@ -6326,6 +6319,7 @@
 काई	70	kai
 काईके	15	kaike
 काईले	11	kaile
+काउँ	0	kaun
 काउटिन्हो	11	kautinho
 काउटिन्होले	10	kautinhole
 काउन्ट	12	kaunta count
@@ -7081,7 +7075,6 @@
 किसिमबाट	19	kisimbat
 किसिमले	102	kisimle
 किसिमहरू	15	kisimharu
-किसी	14	kisi
 किस्ता	19	kista
 किस्पाङ	11	kispang
 किस्मत	14	kismat
@@ -7860,7 +7853,6 @@
 कौडी	22	kaudi
 कौडीको	21	kaudiko
 कौडेना	10	kaudena
-कौन	16	kaun
 कौमारी	17	kaumari
 कौमी	21	kaumi
 कौमुदी	11	kaumudi
@@ -11094,7 +11086,6 @@
 चलचित्रहरूमा	486	chalachitraharuma chalachitrahruma chalchitraharuma chalchitrahruma
 चलचित्रहरूलाई	20	chalachitraharulai chalchitraharulai
 चलचित्रहरूले	24	chalachitraharule chalchitraharule
-चलता	11	chalata chalta
 चलती	15	chalati chalti
 चलते	15	chalate chalte
 चलन	913	chalan
@@ -12956,8 +12947,6 @@
 जाऊ	33	jau
 जाऊली	0	jauli
 जाए	43	jae
-जाएगा	12	jaega
-जाएगी	12	jaegi
 जाएर	15	jaer
 जाओस्	15	jaos
 जाक	14	jak
@@ -15993,7 +15982,6 @@
 तेमाल	19	temal
 तेरा	50	tera
 तेरी	26	teri
-तेरे	26	tere
 तेरो	28	tero
 तेर्सो	51	terso
 तेल	857	tel
@@ -17543,7 +17531,6 @@
 देङको	10	dengko
 देङले	12	dengle
 देछेन	12	dechen dechhen
-देती	11	deti
 देन	75	den then
 देबि	17	debi
 देबी	20	debi
@@ -18709,7 +18696,6 @@
 नहरलाई	10	naharlai
 नहरहरू	68	naharharu
 नहिँड	0	nahid nahind
-नही	12	nahi
 नहुँदा	70	nahunda
 नहुँदासम्म	14	nahundasamma
 नहुँदै	17	nahundai
@@ -20963,7 +20949,6 @@
 पहलवी	19	pahalabi pahalawi pahalbi pahalwi
 पहलहरू	27	pahalharu
 पहली	19	pahali pahli
-पहले	24	pahle
 पहलो	24	pahalo pahlo
 पहाड	455	pahad
 पहाडका	56	pahadka
@@ -21003,7 +20988,7 @@
 पहिलादेखि	16	pahiladekhi
 पहिलानै	10	pahilanai
 पहिली	13	pahili
-पहिले	2376	pahile
+पहिले	2376	pahle pahile
 पहिलेका	107	pahileka
 पहिलेको	185	pahileko
 पहिलेदेखि	56	pahiledekhi
@@ -30349,7 +30334,6 @@
 मुजिबुर	124	mujibur
 मुजीवुर	14	mujibur mujiwur
 मुजुरा	17	mujura
-मुझे	23	mujhe
 मुटु	152	mutu
 मुटुका	19	mutuka
 मुटुको	118	mutuko
@@ -30707,7 +30691,6 @@
 मेरु	34	meru
 मेरुदण्ड	39	merudanda
 मेरुदण्डको	22	merudandako
-मेरे	45	mere
 मेरै	13	merai
 मेरो	831	mero marrow
 मेल	297	mel mail male
@@ -34259,7 +34242,6 @@
 लेकबेशी	10	lekabeshi lekabesi lekbeshi lekbesi
 लेकम	14	lekam
 लेकमा	12	lekma
-लेकर	8	lacquer
 लेकाली	76	lekali
 लेक्चर	7	lecture
 लेक्चरर	8	lecturer
@@ -37760,8 +37742,6 @@
 संहिताहरू	21	sanhitaharu
 सउदी	18	saudi
 सक	9	sock suck
-सकती	15	sakati sakti
-सकते	20	sakate sakte
 सकभर	15	sakabhar
 सकर	28	soccer sakar succor sucker
 सकरात्मक	13	sakaratmak sakratmak
@@ -38403,7 +38383,6 @@
 सबल	47	sabal
 सबलाई	4	sablai sablaai
 सबवे	3	subway
-सबसे	19	sabase sabse
 सबा	10	saba
 सबिता	0	sabita
 सबेरै	26	saberai
@@ -42077,7 +42056,6 @@
 हजारी	21	hajari
 हजारीबाग	24	hajaribag
 हजारे	13	hajare
-हजारों	10	hajaron
 हजारौ	39	hajarau
 हजारौँ	199	hajarau hajaraun
 हजारौँको	11	hajarauko hajaraunko
@@ -42219,8 +42197,6 @@
 हमला	273	hamala hamla
 हमलाको	28	hamalako hamlako
 हमलामा	33	hamalama hamlama
-हमारा	17	hamara
-हमारी	16	hamari
 हमाल	90	hamal
 हमास	20	hamas
 हमासको	21	hamasko
@@ -42573,7 +42549,7 @@
 हामीहरू	15	hamiharu
 हामेस	11	hames
 हामेसले	35	hamesle
-हाम्रा	192	hamra
+हाम्रा	192	hamara hamra
 हाम्रै	14	hamrai
 हाम्रो	864	hamro
 हाय	11	hay
@@ -42912,7 +42888,6 @@
 हुंदैन	29	hundain
 हुआन	12	huan
 हुइँकिनु	0	huikinu
-हुए	16	hue
 हुक	8	hook
 हुकुम	34	hukum
 हुक्का	46	hukka
@@ -43214,7 +43189,6 @@
 होओस्	8	hoos
 होक्काइडो	13	hokkaido
 होगन	15	hogan
-होगा	12	hoga
 होङ	10	hong
 होचा	20	hocha
 होचो	89	hocho
@@ -43224,9 +43198,6 @@
 होटलमा	40	hotalma
 होटलहरू	24	hotalharu
 होटेल	29	hotel
-होती	14	hoti
-होते	11	hote
-होने	23	hone
 होन्डा	15	honda
 होन्डुरस	24	honduras
 होन्शु	24	honshu honsu
