@@ -1,0 +1,2 @@
+# Reviewed cases where a released app writes a word differently from the current engine with the same
+# word update, which scripts/word-update.py publish then accepts. Columns: release, list, entry, reason.

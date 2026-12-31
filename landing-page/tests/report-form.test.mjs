@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {reportFromHash, sentenceAround} from '../report-form.mjs';
+import {reportFromHash, reportToSend, sentenceAround} from '../report-form.mjs';
+import {reportFrom} from '../report-server.mjs';
 import {analyticsPage, safeEvents} from '../analytics-policy.mjs';
 
 test('an app can fill the form from the part of the link that is never sent', () => {
@@ -9,6 +10,13 @@ test('an app can fill the form from the part of the link that is never sent', ()
   assert.deepEqual(reportFromHash(hash), {typed:'jharna', gave:'झर्न', sentence:'', choices:['झरना'], platform:'android', mode:'mixed', version:'0.1.0'});
   assert.equal(reportFromHash('').platform, 'web');
   assert.equal(analyticsPage('https://neptype.com/report/' + hash, ['/report/']), 'https://neptype.com/report/');
+});
+test('the word revision in a link reaches the sent report, and a bad one does not', () => {
+  const stored = hash => reportFrom(JSON.parse(JSON.stringify(reportToSend('word', reportFromHash(hash), {typed:'jharna'}, ''))));
+  assert.equal(stored('#typed=jharna&platform=ios&words=42').words, 42);
+  assert.equal(stored('#typed=jharna&platform=ios&words=0').words, 0);
+  for (const bad of ['', '&words=', '&words=new', '&words=-1', '&words=1.5', '&words=1000000000'])
+    assert.deepEqual(stored('#typed=jharna&platform=ios' + bad), {kind:'word', platform:'ios', typed:'jharna'});
 });
 test('only the sentence around the word is offered', () => {
   const text = 'मेरो पिन १२३४ हो। हामी झर्न हेर्न जाने? भोलि भेटौँ।', start = text.indexOf('झर्न');

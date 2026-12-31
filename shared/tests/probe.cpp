@@ -9,6 +9,10 @@ static std::string hex(const std::string& s) {
 }
 int main(int argc,char** argv) {
     if(argc<4) return 2;
+    if (std::string(argv[3])=="--words") { // see words.py
+        neptype::Engine engine(argv[1],argv[2],argv[4]);
+        std::cout<<engine.words_revision()<<" "<<engine.candidates("qwxqz",0).at(0)<<"\n"; return 0;
+    }
     neptype::Engine engine(argv[1],argv[2]);
     if (std::string(argv[3])=="--dictionary-id") { std::cout<<engine.dictionary_id()<<"\n"; return 0; }
     for(int i=4;i<argc;++i) {

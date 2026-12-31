@@ -13,6 +13,7 @@ final class SettingsPanel: UIView {
     var onPurnabiramSpace: (Bool) -> Void = { _ in }
     var onAutoCorrectEnglish: (Bool) -> Void = { _ in }
     var onSwipeTyping: (Bool) -> Void = { _ in }
+    var onShowLowercaseKeys: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
     /// "Open Settings" on the Full Access page. The keyboard answers with `settingsDidNotOpen`
     /// when iOS refuses, and the written steps are then the way.
@@ -31,7 +32,7 @@ final class SettingsPanel: UIView {
     static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
 
     /// `update` is the newer version the app found, if any.
-    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true) {
+    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, showLowercaseKeys: Bool = true) {
         self.mode = mode
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -64,6 +65,8 @@ final class SettingsPanel: UIView {
             content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
             content.addArrangedSubview(previewRow(keyPreview))
         }
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        content.addArrangedSubview(showLowercaseKeysRow(showLowercaseKeys))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(purnabiramRow(purnabiramSpace))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
@@ -286,6 +289,13 @@ final class SettingsPanel: UIView {
     private func previewRow(_ preview: Bool) -> UIView {
         toggleRow("Key preview", isOn: preview, identifier: "keyboard-key-preview") { [weak self] on, _ in
             self?.onKeyPreview(on)
+        }
+    }
+
+    /// Named as in iOS, where the same choice is under Accessibility.
+    private func showLowercaseKeysRow(_ on: Bool) -> UIView {
+        toggleRow("Show Lowercase Keys", isOn: on, identifier: "keyboard-show-lowercase-keys") { [weak self] on, _ in
+            self?.onShowLowercaseKeys(on)
         }
     }
 

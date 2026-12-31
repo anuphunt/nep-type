@@ -42,16 +42,16 @@ private:
     std::thread thread_;
 public:
     using Deliver = std::function<void(uint64_t, Document, bool)>;
-    PadDocumentWorker(std::string library, std::string dictionaries, Deliver deliver, Learning learning = {}) {
+    PadDocumentWorker(std::string library, std::string dictionaries, Deliver deliver, Learning learning = {}, std::string words = "") {
         thread_ = std::thread([this, library=std::move(library), dictionaries=std::move(dictionaries), deliver=std::move(deliver),
-                               learning=std::move(learning)] {
+                               learning=std::move(learning), words=std::move(words)] {
             std::unique_ptr<Engine> engine;
             std::unique_ptr<LearnedStore<Engine>> learned;
             std::string previousPreferences;
             std::optional<bool> previousDigits;
             bool previousSpace = false;
             std::unique_ptr<NepaliDigitsDefaults> defaults;
-            try { engine = std::make_unique<Engine>(library, dictionaries); } catch (...) {}
+            try { engine = std::make_unique<Engine>(library, dictionaries, words); } catch (...) {}
             if (engine && learning.read && learning.write) {
                 try {
                     learned = std::make_unique<LearnedStore<Engine>>(*engine, learning.read, learning.write);
@@ -61,7 +61,7 @@ public:
                 } catch (...) { learned.reset(); }
             }
             try {
-                defaults = std::make_unique<NepaliDigitsDefaults>(library);
+                defaults = std::make_unique<NepaliDigitsDefaults>(library, words);
                 for (int mode = 0; mode < 3; ++mode) {
                     const bool value = (*defaults)(mode);
                     std::lock_guard<std::mutex> lock(mutex_);

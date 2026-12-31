@@ -333,6 +333,12 @@ final class KeyboardViewController: UIInputViewController {
     static var savedKeyPreview: Bool {
         (UserDefaults.standard.object(forKey: keyPreviewKey) as? Bool) ?? true
     }
+    /// iOS's own Show Lowercase Keys, which keyboards cannot read. Off keeps capitals drawn on the
+    /// letter keys (issue #316); what they type still follows Shift.
+    static let showLowercaseKeysKey = "neptype.keyboard.showLowercaseKeys"
+    static var savedShowLowercaseKeys: Bool {
+        (UserDefaults.standard.object(forKey: showLowercaseKeysKey) as? Bool) ?? true
+    }
     /// Automatic English correction in English and Nepali + EN; absent reads on.
     static let autoCorrectEnglishKey = "neptype.keyboard.autoCorrectEnglish"
     static var savedAutoCorrectEnglish: Bool {
@@ -841,7 +847,10 @@ final class KeyboardViewController: UIInputViewController {
     private let voiceKey = NativeKeyButton(type: .custom)
     private lazy var directStopButton = key("।", label: "।", kind: .character, action: #selector(typeDirectStop(_:)))
     private var shownPage: Page?
+    /// The case drawn on the letter keys, and the case they type, which is what Shift shows.
     private var shownUppercase: Bool?
+    private var typesUppercase = false
+    private var showLowercaseKeys = KeyboardViewController.savedShowLowercaseKeys
     private var numbersButton: NativeKeyButton!
     private weak var shiftButton: NativeKeyButton?
     private var deleteTimer: Timer?
@@ -885,8 +894,9 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         loadMyWords()
-        // The switch may have been flipped in another app's copy of the keyboard.
+        // The switches may have been flipped in another app's copy of the keyboard.
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
+        showLowercaseKeys = Self.savedShowLowercaseKeys
         observedFieldEditor = editor
         observedFieldDocument = editor.documentIdentifier
         recorder.history.reset()
@@ -1732,14 +1742,20 @@ final class KeyboardViewController: UIInputViewController {
             shiftKey?.setImage(UIImage(systemName: symbol), for: .normal)
             shiftKey?.accessibilityValue = shift == .locked ? (typesDirectly ? "Alternate letters locked" : "Caps lock") : (upper ? "On" : "Off")
         }
-        guard !typesDirectly, shownUppercase != upper else { return }
-        shownUppercase = upper
+        // With capitals always drawn, only Shift tells whether the next letter is one.
+        let fill = upper && !showLowercaseKeys && !typesDirectly ? KeyboardColors.activeShift : KeyboardColors.key
+        if let shiftKey, shiftKey.restingFill != fill { shiftKey.restingFill = fill }
+        guard !typesDirectly else { return }
+        typesUppercase = upper
+        let drawn = upper || !showLowercaseKeys
+        guard shownUppercase != drawn else { return }
+        shownUppercase = drawn
         for button in (pages[.letters] ?? []).joined() where button.kind == .character {
             guard let title = button.currentTitle else { continue }
-            let value = upper ? title.uppercased() : title.lowercased()
+            let value = drawn ? title.uppercased() : title.lowercased()
             button.setTitle(value, for: .normal)
-            button.titleLabel?.font = .systemFont(ofSize: Self.letterSize(uppercase: upper))
-            button.titleLift = Self.letterLift(uppercase: upper)
+            button.titleLabel?.font = .systemFont(ofSize: Self.letterSize(uppercase: drawn))
+            button.titleLift = Self.letterLift(uppercase: drawn)
             button.accessibilityLabel = value
         }
     }
@@ -1847,7 +1863,7 @@ final class KeyboardViewController: UIInputViewController {
         grid.cancelTouches()
         let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, mode: mode, haptics: haptics, keyPreview: grid.showsPreview,
                                   nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
-                                  swipeTyping: Self.savedSwipeTyping)
+                                  swipeTyping: Self.savedSwipeTyping, showLowercaseKeys: Self.savedShowLowercaseKeys)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
         panel.onMode = { [weak self] in self?.setMode($0); self?.hideSettings() }
@@ -1868,6 +1884,11 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             UserDefaults.standard.set(on, forKey: Self.keyPreviewKey)
             self.grid.showsPreview = on
+        }
+        panel.onShowLowercaseKeys = { [weak self] on in
+            UserDefaults.standard.set(on, forKey: Self.showLowercaseKeysKey)
+            self?.showLowercaseKeys = on
+            self?.updateKeyboard()
         }
         panel.onNepaliDigits = { on in UserDefaults.standard.set(on, forKey: Self.nepaliDigitsKey) }
         panel.onPurnabiramSpace = { [weak self] on in
@@ -3746,6 +3767,10 @@ final class KeyboardViewController: UIInputViewController {
             type(String(index), digitIndex: index)
             return
         }
+        if sender.directText == nil, let letter = sender.letter {
+            type(typesUppercase ? letter.uppercased() : String(letter))
+            return
+        }
         guard let text = sender.directText ?? sender.currentTitle else { return }
         type(text)
     }
@@ -4502,6 +4527,8 @@ enum KeyboardColors {
     /// Behind the three typing modes in the settings panel.
     static let settingsTrack = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 43/255, alpha: 1) : UIColor(white: 0.74, alpha: 1) }
     static let popup = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.36, alpha: 1) : .white }
+    /// Shift while the next letter is a capital and the keys always show capitals.
+    static let activeShift = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.53, alpha: 1) : UIColor(white: 0.56, alpha: 1) }
     static let pressed = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.48, alpha: 1) : UIColor(white: 0.9, alpha: 1) }
 }
 
@@ -4773,6 +4800,17 @@ private final class KeyGridView: UIView {
     private var targets: [NativeKeyButton] = []
     private var targetKeys: [KeyDecoder.Key] = []
     private var active: [UITouch: NativeKeyButton] = [:]
+    /// The least time a tapped key looks pressed. A touch's start and end can arrive together,
+    /// and without it the key would go back before a frame shows it (#451).
+    private static let minimumPressedTime: TimeInterval = 0.1
+    private final class PressedLook {
+        /// When the work of the key press was done, so the screen could show the key. Not the touch's own time, which can be older.
+        var since: TimeInterval?
+        var lifted = false
+        var timer: Timer?
+    }
+    /// The keys that look pressed, some of them for a moment after the finger lifted.
+    private var looks: [NativeKeyButton: PressedLook] = [:]
     private let popup = KeyPopup()
     private let alternatePopup = DirectAlternatePopup()
     private var alternateTimer: Timer?
@@ -4951,6 +4989,7 @@ private final class KeyGridView: UIView {
     func cancelTouches() {
         clearSwipe()
         for touch in Array(active.keys) { release(touch) }
+        for key in Array(looks.keys) { showReleased(key) }
     }
 
     func cancelGlide() {
@@ -4977,10 +5016,7 @@ private final class KeyGridView: UIView {
         }
         if !swipeStarted, swipeLength >= swipeThreshold, !swipeStartFrame.contains(point) {
             swipeStarted = true
-            if let key = swipeTouch.flatMap({ active[$0] }) {
-                key.isHighlighted = false
-                if popup.key === key { popup.hide() }
-            }
+            if let key = swipeTouch.flatMap({ active[$0] }) { showReleased(key) }
             onSwipeStart()
             startTrailTimer()
             updateTrailDisplay()
@@ -5117,7 +5153,7 @@ private final class KeyGridView: UIView {
         guard let key, key.isEnabled else { return }
         onKeyTouchDown()
         active[touch] = key
-        key.isHighlighted = true
+        showPressed(key)
         onPress()
         if key.kind == .character, key.letter != nil, swipeEnabled() {
             swipeTouch = touch
@@ -5154,8 +5190,8 @@ private final class KeyGridView: UIView {
         }
         guard let key = active[touch], key.kind == .character, distance(key.frame, point) > 64,
               let next = nearestKey(to: point), next !== key, next.kind == .character else { return }
-        key.isHighlighted = false
-        next.isHighlighted = true
+        showReleased(key)
+        showPressed(next)
         active[touch] = next
         showPopup(next)
         waitForAlternates(touch, key: next)
@@ -5178,7 +5214,7 @@ private final class KeyGridView: UIView {
         let movedCursor = cursorTouch === touch
         let choosingAlternate = alternateTouch === touch && !alternatePopup.isHidden
         let alternate = alternatePopup.selectedValue
-        release(touch)
+        release(touch, lingers: true)
         if choosingAlternate {
             if let alternate { onDirectAlternate(key, alternate) }
             return
@@ -5187,9 +5223,38 @@ private final class KeyGridView: UIView {
         if key.typesOnRelease { key.sendActions(for: .touchUpInside) }
     }
 
-    private func release(_ touch: UITouch) {
-        guard let key = active.removeValue(forKey: touch) else { return }
+    private func showPressed(_ key: NativeKeyButton) {
+        looks[key]?.timer?.invalidate()
+        let look = PressedLook()
+        looks[key] = look
+        key.isHighlighted = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.looks[key] === look else { return }
+            look.since = ProcessInfo.processInfo.systemUptime
+            self.finishLook(key)
+        }
+    }
+
+    /// Ends the look of a key whose finger has lifted, once it has shown for long enough.
+    private func finishLook(_ key: NativeKeyButton) {
+        guard let look = looks[key], look.lifted, let since = look.since else { return }
+        let left = since + Self.minimumPressedTime - ProcessInfo.processInfo.systemUptime
+        guard left > 0 else { return showReleased(key) }
+        let timer = Timer(timeInterval: left, repeats: false) { [weak self] _ in self?.showReleased(key) }
+        look.timer?.invalidate()
+        look.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func showReleased(_ key: NativeKeyButton) {
+        looks.removeValue(forKey: key)?.timer?.invalidate()
         key.isHighlighted = false
+        if popup.key === key { popup.hide() }
+    }
+
+    /// Lets go of the key at once. With `lingers`, only its look may stay a moment longer.
+    private func release(_ touch: UITouch, lingers: Bool = false) {
+        guard let key = active.removeValue(forKey: touch) else { return }
         if key.kind == .delete { onDeleteUp() }
         if key.kind == .space { endCursorHold(touch) }
         if alternateTouch === touch {
@@ -5198,7 +5263,9 @@ private final class KeyGridView: UIView {
             alternateTouch = nil
             alternatePopup.isHidden = true
         }
-        if popup.key === key { popup.hide() }
+        guard lingers, let look = looks[key] else { return showReleased(key) }
+        look.lifted = true
+        finishLook(key)
     }
 
     private func waitForAlternates(_ touch: UITouch, key: NativeKeyButton) {

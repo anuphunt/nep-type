@@ -5,7 +5,7 @@ const copy = {
     expected:'What should it be?', optional:'Optional', none:'None of these', expectedHint:'Type the right word',
     add:'Add the sentence I was typing', sentence:'Your sentence', remove:'Remove', comment:'Anything else?', commentHint:'Tell us more, in Nepali or English',
     otherTitle:'Report a problem', otherIntro:'Tell us what went wrong with NepType.', problem:'What happened?',
-    privacy:'Only what you see here is sent, with the app version, platform and typing mode. No name, no account.',
+    privacy:'Only what you see here is sent, with the app and word list versions, platform and typing mode. No name, no account.',
     send:'Send report', sending:'Sending…', cancel:'Cancel', toOther:'Not about a word? Report another problem', toWord:'Report a wrong word instead',
     thanks:'धन्यवाद!', done:'Thank you! We got your report.', wordDone:'Thank you! We’ll fix this word in the next release.', close:'Done',
     failed:'Your report was not sent. Check your connection and try again.', busy:'Too many reports at once. Try again in a minute.'
@@ -15,7 +15,7 @@ const copy = {
     expected:'कुन शब्द हुनुपर्थ्यो?', optional:'ऐच्छिक', none:'यीमध्ये कुनै होइन', expectedHint:'सही शब्द लेख्नुहोस्',
     add:'मैले लेखिरहेको वाक्य थप्नुहोस्', sentence:'तपाईंको वाक्य', remove:'हटाउनुहोस्', comment:'अरू केही?', commentHint:'नेपाली वा अंग्रेजीमा लेख्नुहोस्',
     otherTitle:'समस्या पठाउनुहोस्', otherIntro:'NepType मा के समस्या आयो, हामीलाई भन्नुहोस्।', problem:'के भयो?',
-    privacy:'यहाँ देखिएको कुरा, एपको संस्करण, प्लेटफर्म र लेखाइको मोड मात्र पठाइन्छ। नाम वा खाता चाहिँदैन।',
+    privacy:'यहाँ देखिएको कुरा, एप र शब्द सूचीको संस्करण, प्लेटफर्म र लेखाइको मोड मात्र पठाइन्छ। नाम वा खाता चाहिँदैन।',
     send:'पठाउनुहोस्', sending:'पठाउँदै…', cancel:'रद्द गर्नुहोस्', toOther:'शब्दको कुरा होइन? अर्को समस्या पठाउनुहोस्', toWord:'नमिलेको शब्द पठाउनुहोस्',
     thanks:'धन्यवाद!', done:'तपाईंको रिपोर्ट आइपुग्यो।', close:'ठिक छ',
     failed:'रिपोर्ट पठाउन सकिएन। इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।', busy:'एकैपटक धेरै रिपोर्ट आए। एक मिनेटपछि फेरि प्रयास गर्नुहोस्।'
@@ -29,8 +29,16 @@ export function reportFromHash(hash) {
   return {
     typed:read('typed').slice(0, 64), gave:read('gave').slice(0, 64), sentence:read('sentence').slice(0, 300),
     choices:values.getAll('choice').map(value => value.trim().slice(0, 64)).filter(Boolean).slice(0, 5),
-    platform:read('platform') || 'web', mode:read('mode'), version:read('version')
+    platform:read('platform') || 'web', mode:read('mode'), version:read('version'),
+    // The app's word update; the server drops anything that is not one.
+    ...(/^\d{1,9}$/.test(read('words')) ? {words:Number(read('words'))} : {})
   };
+}
+
+/** What Send posts: what the form shows, with where it happened. */
+export function reportToSend(kind, details, values, website) {
+  return {kind, platform:details.platform || 'web', mode:details.mode, version:details.version, words:details.words, website,
+    ...(kind === 'word' ? values : {comment:values.comment})};
 }
 
 /** The sentence around a word in the Nepali output, so a long draft is never offered whole. */
@@ -138,8 +146,7 @@ export function mountReport(container, details, {onClose, send = fetch} = {}) {
       event.preventDefault();
       if (submit.disabled) return;
       submit.disabled = true; submit.textContent = words.sending; error.hidden = true;
-      const report = {kind, platform:details.platform || 'web', mode:details.mode, version:details.version, website:trap.value,
-        ...(kind === 'word' ? values : {comment:values.comment})};
+      const report = reportToSend(kind, details, values, trap.value);
       let status = 0;
       try { status = (await send('/api/report', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(report), credentials:'omit', referrerPolicy:'no-referrer'})).status; } catch {}
       if (status === 200) return finish();

@@ -1,0 +1,2 @@
+# How words of non-nepali-words.txt are typed in Roman letters, so scripts/word-update.py publish can
+# test one that is added or removed. Columns: word, then one or more Roman spellings.

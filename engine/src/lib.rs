@@ -13,6 +13,7 @@ pub mod translit;
 pub mod verb_forms;
 pub mod voice;
 pub mod voice_words;
+pub mod words;
 mod ffi;
 #[cfg(any(feature = "external-pack", feature = "external-model", all(feature = "checkout-pack", unix)))]
 mod mapped;
@@ -357,9 +358,9 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
         return Err("Unknown composer request".into());
     }
     if let Some(values) = request.get("restoreChoices").and_then(Value::as_object) {
-        for token in c.words().into_iter().filter(|t| !t.literal) {
+        for token in c.words() {
             if let Some(value) = values.get(&token.start.to_string()).and_then(Value::as_str) {
-                c.choose(&token, value.into());
+                c.restore_choice(&token, value);
             }
         }
     }
