@@ -49,7 +49,7 @@ fn result(
 }
 #[no_mangle]
 pub extern "C" fn neptype_engine_abi_version() -> u32 {
-    5
+    6
 }
 #[no_mangle]
 pub unsafe extern "C" fn neptype_engine_create(directory: *const c_char) -> *mut c_void {
@@ -548,6 +548,73 @@ pub unsafe extern "C" fn neptype_engine_load_data(pack_path: *const c_char, mode
         Ok(()) => std::ptr::null_mut(),
         Err(message) => cstring(message).into_raw(),
     }
+}
+/// The folder a platform keeps word updates in; None for no path or one that is not UTF-8.
+#[cfg(not(target_arch = "wasm32"))]
+unsafe fn words_folder<'a>(folder: *const c_char) -> Option<&'a std::path::Path> {
+    input(folder, 32768).filter(|path| !path.is_empty()).map(std::path::Path::new)
+}
+/// Runs `work` and gives `failed` when it panics, so a word update can never end the app or
+/// keyboard that asked.
+#[cfg(not(target_arch = "wasm32"))]
+fn caught<T>(failed: T, work: impl FnOnce() -> T) -> T {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or(failed)
+}
+/// The word rules this engine understands: 1 for files under `v1`. Does not settle the words
+/// in use. ABI 6, like the other neptype_words functions.
+#[cfg(not(target_arch = "wasm32"))]
+#[no_mangle]
+pub extern "C" fn neptype_words_compatibility() -> u32 {
+    caught(0, crate::words::compatibility)
+}
+/// The revision to download, given the `length` bytes of the published latest.json: 0 when
+/// there is nothing newer, -1 when they cannot be read. Does not settle the words in use.
+#[cfg(not(target_arch = "wasm32"))]
+#[no_mangle]
+pub unsafe extern "C" fn neptype_words_wanted(folder: *const c_char, latest: *const c_char, length: usize) -> i64 {
+    let Some(folder) = words_folder(folder) else { return -1 };
+    if latest.is_null() || length > crate::words::MOST_LATEST_BYTES {
+        return -1;
+    }
+    let latest = std::slice::from_raw_parts(latest.cast(), length);
+    caught(-1, || crate::words::wanted(folder, latest).map_or(-1, i64::from))
+}
+/// Saves a downloaded word file for the next time the engine is loaded. Returns 0 when it is
+/// saved, 1 when it is refused, 2 when it is not newer, 3 when it cannot be written. Does not
+/// change or settle the words in use.
+#[cfg(not(target_arch = "wasm32"))]
+#[no_mangle]
+pub unsafe extern "C" fn neptype_words_save(folder: *const c_char, data: *const u8, length: usize) -> i32 {
+    use crate::words::Saved;
+    if data.is_null() || length > crate::words::MOST_BYTES {
+        return 1;
+    }
+    let Some(folder) = words_folder(folder) else { return 3 };
+    let data = std::slice::from_raw_parts(data, length);
+    match caught(Saved::NotWritten, || crate::words::save(folder, data)) {
+        Saved::Saved => 0,
+        Saved::Refused => 1,
+        Saved::NotNewer => 2,
+        Saved::NotWritten => 3,
+    }
+}
+/// Settles the words in use: the word update saved in `folder` when it is newer than the
+/// built-in words, otherwise those. Call it once, after the pack is loaded and before
+/// anything else; later calls change nothing. Returns the revision in use.
+#[cfg(not(target_arch = "wasm32"))]
+#[no_mangle]
+pub unsafe extern "C" fn neptype_words_load(folder: *const c_char) -> i64 {
+    match words_folder(folder) {
+        Some(folder) => caught(None, || Some(crate::words::load(folder))).map_or_else(|| neptype_words_revision(), i64::from),
+        None => neptype_words_revision(),
+    }
+}
+/// The revision of the words in use, which settles them on the built-in words when nothing
+/// was loaded.
+#[cfg(not(target_arch = "wasm32"))]
+#[no_mangle]
+pub extern "C" fn neptype_words_revision() -> i64 {
+    caught(0, || i64::from(crate::words::Words::shared().revision()))
 }
 #[no_mangle]
 pub extern "C" fn neptype_dictionary_id() -> *const c_char {

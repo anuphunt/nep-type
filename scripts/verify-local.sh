@@ -44,6 +44,8 @@ else
   printf '\n%s\n' 'SKIP: Android keyboard unit tests (set ANDROID_HOME and put gradle on PATH)'
 fi
 run "Canonical dictionary hashes" python3 "$root/scripts/engine-data.py" check
+run "Word updates" python3 "$root/scripts/word-update.py" check
+run "Word update publishing" python3 -m unittest "$root/scripts/tests/test_word_update.py"
 run "Shared engine binding parity" bash "$root/shared/tests/run.sh"
 run "Website WebAssembly and SEO" npm --prefix "$root/landing-page" test
 run "iOS shared-source consistency" "$root/platforms/ios/sync-core.sh" --check "$root"

@@ -1,4 +1,4 @@
-"""Thin ctypes binding to ABI 5 and newer, which only add functions. All language decisions stay in Rust."""
+"""Thin ctypes binding to ABI 6 and newer, which only add functions. All language decisions stay in Rust."""
 import ctypes as C
 import os
 import sys
@@ -9,19 +9,57 @@ from pathlib import Path
 class EngineError(RuntimeError):
     pass
 
+def _open(library):
+    suffix = ".dylib" if sys.platform == "darwin" else ".so"
+    library = library or os.environ.get("NEPTYPE_ENGINE_LIBRARY") or Path(__file__).resolve().parents[2] / ("build/shared-engine/libNepTypeEngine" + suffix)
+    lib = C.CDLL(str(Path(library).resolve()))
+    version = lib.neptype_engine_abi_version
+    version.restype, version.argtypes = C.c_uint32, []
+    if version() < 6: raise EngineError("Unsupported shared engine ABI")
+    for name, returns, args in (
+        ("compatibility", C.c_uint32, []),
+        ("wanted", C.c_int64, [C.c_char_p, C.c_char_p, C.c_size_t]),
+        ("save", C.c_int32, [C.c_char_p, C.c_char_p, C.c_size_t]),
+        ("load", C.c_int64, [C.c_char_p]),
+        ("revision", C.c_int64, []),
+    ):
+        function = getattr(lib, "neptype_words_" + name)
+        function.restype, function.argtypes = returns, args
+    return lib
+
+class Words:
+    """Word updates without an Engine. compatibility, wanted and save leave the words in use
+    alone; load and revision settle them, and need the pack loaded first where the library
+    does not embed it. See neptype_engine.h."""
+    SAVED, REFUSED, NOT_NEWER, NOT_WRITTEN = range(4)
+    def __init__(self, library=None):
+        try:
+            self._lib = _open(library)
+        except (OSError, AttributeError) as error:
+            raise EngineError("Shared engine library is unavailable") from error
+    def compatibility(self):
+        return self._lib.neptype_words_compatibility()
+    def wanted(self, folder, latest):
+        """The revision to fetch, given the bytes of latest.json; 0 for none, None if unreadable."""
+        wanted = self._lib.neptype_words_wanted(Engine._bytes(str(folder)), latest, len(latest))
+        return None if wanted < 0 else wanted
+    def save(self, folder, data):
+        return self._lib.neptype_words_save(Engine._bytes(str(folder)), data, len(data))
+    def load(self, folder):
+        return self._lib.neptype_words_load(Engine._bytes(str(folder)))
+    def revision(self):
+        return self._lib.neptype_words_revision()
+
 class Engine:
-    def __init__(self, library=None, dictionaries=None):
+    def __init__(self, library=None, dictionaries=None, words=None):
+        """words: the folder with a saved word update; without one the built-in words are used.
+        It counts only for the first use of the library in the process."""
         root = Path(__file__).resolve().parents[2]
-        suffix = ".dylib" if sys.platform == "darwin" else ".so"
-        library = library or os.environ.get("NEPTYPE_ENGINE_LIBRARY") or root / ("build/shared-engine/libNepTypeEngine" + suffix)
         dictionaries = dictionaries or os.environ.get("NEPTYPE_DICTIONARY_DIR") or root / "build/shared-engine/dictionaries"
         self._lock = threading.Lock()
         self._handle = None
         try:
-            self._lib = C.CDLL(str(Path(library).resolve()))
-            version = self._lib.neptype_engine_abi_version
-            version.restype, version.argtypes = C.c_uint32, []
-            if version() < 5: raise EngineError("Unsupported shared engine ABI")
+            self._lib = _open(library)
             api = {
                 "create": (C.c_void_p, [C.c_char_p]), "destroy": (None, [C.c_void_p]),
                 "candidates": (C.c_void_p, [C.c_void_p, C.c_char_p, C.c_int32]),
@@ -54,6 +92,8 @@ class Engine:
                 self._lib.neptype_string_destroy.argtypes = [C.c_void_p]
                 self._lib.neptype_string_destroy(failure)
                 raise EngineError(message)
+            if words is not None:
+                self._lib.neptype_words_load(self._bytes(str(words)))
             self._lib.neptype_dictionary_id.restype, self._lib.neptype_dictionary_id.argtypes = C.c_char_p, []
             self.dictionary_id = self._lib.neptype_dictionary_id().decode("ascii")
             self._handle = self._lib.neptype_engine_create(self._bytes(str(Path(dictionaries).resolve())))
@@ -88,6 +128,10 @@ class Engine:
         with self._lock:
             if not self._handle: raise EngineError("Engine is closed")
             return self._read(self._lib.neptype_engine_candidates(self._handle, self._bytes(roman), mode))["candidates"]
+
+    def words_revision(self):
+        """The revision of the word lists in use."""
+        return self._lib.neptype_words_revision()
 
     def set_preferences(self, preferences):
         with self._lock:

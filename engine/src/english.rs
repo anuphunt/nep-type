@@ -19,7 +19,8 @@ use std::{
 /// The words English mode suggests and how common each is; built by
 /// scripts/build-english-suggestions.py, sorted by [`key`].
 pub static WORDS: &str = include_str!("../data/english-suggestions.tsv");
-/// Project-authored Nepali keep words; built by scripts/build-nepali-keep-words.py.
+/// Project-authored Nepali keep words; built by scripts/build-nepali-keep-words.py. The
+/// built-in list, which a word update can replace; see [`is_nepali_keep_word`].
 pub static NEPALI_KEEP_WORDS: &str = include_str!("../data/nepali-keep-words.txt");
 
 /// Most suggestions returned; a keyboard bar shows the typed word and the first two.
@@ -414,14 +415,7 @@ fn choose_correction(word: &str, plain: &str, typed: &str, case: Case, ranked: &
 
 /// Sorted project-authored Nepali keep list membership.
 pub fn is_nepali_keep_word(word: &str) -> bool {
-    static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
-    let words = WORDS.get_or_init(|| {
-        NEPALI_KEEP_WORDS
-            .lines()
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .collect()
-    });
-    words.binary_search(&word).is_ok()
+    crate::words::Words::shared().nepali_keep(word)
 }
 
 /// Counters for tests to observe the guard path without timing assertions. They are

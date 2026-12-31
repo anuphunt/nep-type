@@ -9,6 +9,22 @@ public final class SharedEngine implements AutoCloseable {
     public static native String dictionaryId();
     /** Android: map the dictionary pack (length bytes at offset in fd) before any other call. */
     public static native boolean loadPack(int fd, long offset, long length);
+    /** Results of {@link #wordsSave}. */
+    public static final int WORDS_SAVED = 0, WORDS_REFUSED = 1, WORDS_NOT_NEWER = 2, WORDS_NOT_WRITTEN = 3;
+    /** The word rules this engine understands: 1 reads the word updates under v1. */
+    public static native int wordsCompatibility();
+    /** The word revision to fetch, given the published latest.json: 0 for none, -1 if it cannot be read. */
+    public static long wordsWanted(String folder, byte[] latest) { return wordsWanted(folder.getBytes(StandardCharsets.UTF_8), latest); }
+    /** Keeps a word update for the next time the process starts. The words in use stay. */
+    public static int wordsSave(String folder, byte[] file) { return wordsSave(folder.getBytes(StandardCharsets.UTF_8), file); }
+    /** Uses the saved word update from now on if it is newer than the built-in words. Call it once,
+     *  right after the pack is loaded; later calls change nothing. Returns the revision in use. */
+    public static long wordsLoad(String folder) { return wordsLoad(folder.getBytes(StandardCharsets.UTF_8)); }
+    /** The revision of the words in use. */
+    public static native long wordsRevision();
+    private static native long wordsWanted(byte[] folder, byte[] latest);
+    private static native int wordsSave(byte[] folder, byte[] file);
+    private static native long wordsLoad(byte[] folder);
     private long handle;
     public SharedEngine(String directory) {
         if (directory.indexOf('\0') >= 0) throw new IllegalArgumentException("Invalid directory");
