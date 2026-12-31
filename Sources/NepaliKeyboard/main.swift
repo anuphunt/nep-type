@@ -71,11 +71,15 @@ final class InteractiveOutputTextView: CandidateShortcutTextView {
         }
         wantsLayer = true
         let highlight = CAShapeLayer(); highlight.frame = bounds; highlight.path = path
-        highlight.fillColor = NSColor(srgbRed: 215/255, green: 215/255, blue: 215/255, alpha: 0.14).cgColor
+        highlight.fillColor = AppTheme.palette(effectiveAppearance).accent.withAlphaComponent(0.14).cgColor
         highlight.isGeometryFlipped = false
         layer?.addSublayer(highlight); hoverLayer = highlight
         let fade = CABasicAnimation(keyPath: "opacity"); fade.fromValue = 0; fade.toValue = 1; fade.duration = 0.15
         highlight.add(fade, forKey: "hoverFade")
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if let hoverWord { let word = hoverWord; self.hoverWord = nil; updateHover(word) }
     }
 }
 
@@ -87,6 +91,7 @@ final class CopyIconButton: NSButton {
     private var feedbackGeneration = 0
     private var restingImage: NSImage?
     private var restingToolTip: String?
+    private var hovering = false
     override func updateTrackingAreas() {
         if let hoverTracking { removeTrackingArea(hoverTracking) }
         let tracking = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
@@ -100,13 +105,21 @@ final class CopyIconButton: NSButton {
     override func cursorUpdate(with event: NSEvent) { (isEnabled ? NSCursor.pointingHand : NSCursor.arrow).set() }
     override func mouseEntered(with event: NSEvent) {
         guard isEnabled else { return }
+        hovering = true
         wantsLayer = true; layer?.cornerRadius = 6
-        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.08).cgColor
+        layer?.backgroundColor = AppTheme.palette(effectiveAppearance).ink.withAlphaComponent(0.08).cgColor
         NSCursor.pointingHand.set()
     }
     override func mouseExited(with event: NSEvent) {
+        hovering = false
         layer?.backgroundColor = NSColor.clear.cgColor
         NSCursor.arrow.set()
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if hovering, isEnabled, let layer {
+            layer.backgroundColor = AppTheme.palette(effectiveAppearance).ink.withAlphaComponent(0.08).cgColor
+        }
     }
     func resetFeedback() {
         feedbackGeneration &+= 1
@@ -148,11 +161,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     /// Where the digits choice is saved; nil in test runs until a test suite is set.
     /// Shared with the input method, so a choice made in either applies to both.
     var digitsPreferences: MacNepaliDigits? = MacNepaliDigits.shared(legacyKey: nepaliDigitsKey)
-    /// The person's choice; nil until they pick it, while the mode decides.
-    var savedNepaliDigits: Bool?
+    /// The person's choice in each mode; no entry until they pick it there, while the mode decides.
+    var savedNepaliDigits: [TypingLanguage: Bool] = [:]
     /// "Space before ।" in the same three places, saved and shared the same way. Off until picked.
     var settingsPurnabiram: NSButton?
     var purnabiramMenuItems: [NSMenuItem] = []
+    /// Appearance preference, window appearance and cross-fade coordination.
+    var appearance: AppearanceManager!
+    var appearanceControl: AppearanceSegmentedControl!
+    var appearanceSettingsEntry: AppearanceSettingsEntry?
+    var ambient: AmbientView?
+    var sourceScroll: NSScrollView?
+    var resultScroll: NSScrollView?
+    var appearanceTestDefaults: UserDefaults?
+    var appearanceTestSuiteName: String?
+    weak var activeGuideAlert: NSAlert?
     var purnabiramPreferences = MacPurnabiramSpace.shared()
     var purnabiramSpace = false
     var statusItem: NSStatusItem?
@@ -215,14 +238,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var choices: [String] = []
     var refreshing = false
     var padTextSize: CGFloat = 18
-    // Graphite: neutral gray surfaces and silver controls, without colored chrome.
-    let ink = NSColor(srgbRed: 232/255, green: 232/255, blue: 232/255, alpha: 1)
-    let muted = NSColor(srgbRed: 170/255, green: 170/255, blue: 170/255, alpha: 1)
-    let accent = NSColor(srgbRed: 215/255, green: 215/255, blue: 215/255, alpha: 1)
-    let onAccent = NSColor(srgbRed: 34/255, green: 34/255, blue: 34/255, alpha: 1)
-    let background = NSColor(srgbRed: 30/255, green: 30/255, blue: 30/255, alpha: 1)
-    let surface = NSColor(srgbRed: 39/255, green: 39/255, blue: 39/255, alpha: 1)
-    let hairline = NSColor(srgbRed: 61/255, green: 61/255, blue: 61/255, alpha: 1)
+    // Graphite tokens resolve for light or dark from the window's effective appearance.
+    var ink: NSColor { AppTheme.ink }
+    var muted: NSColor { AppTheme.muted }
+    var accent: NSColor { AppTheme.accent }
+    var onAccent: NSColor { AppTheme.onAccent }
+    var background: NSColor { AppTheme.background }
+    var surface: NSColor { AppTheme.surface }
+    var hairline: NSColor { AppTheme.line }
 
     // Calculate WCAG relative contrast in sRGB for the app's opaque colors.
     func contrastRatio(_ foreground: NSColor, _ background: NSColor) -> CGFloat {
@@ -237,6 +260,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let testRun = ["--smoke-test", "--shortcut-test", "--benchmark-startup"].contains { CommandLine.arguments.contains($0) }
+        if testRun {
+            let suite = "local.neptype.app-test.\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: suite)!
+            defaults.set(AppearancePreference.dark.rawValue, forKey: AppearanceStore.key)
+            appearanceTestSuiteName = suite
+            appearanceTestDefaults = defaults
+            appearance = AppearanceManager(store: AppearanceStore(defaults: defaults, sharedDefaults: nil, hasLegacyData: { false }))
+        } else {
+            appearance = AppearanceManager()
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(appearanceDidChange(_:)), name: AppearanceManager.changed, object: appearance)
         padUpdatesAtOnce = testRun
         // Opened by macOS at sign-in: stay in the menu bar, no window or Dock icon.
         let quietStart = !testRun && LoginItem.launchedAtLogin
@@ -254,7 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         // Preview/test runs stay deterministic and do not alter preferences.
         if CommandLine.arguments.contains("--smoke-test") || CommandLine.arguments.contains("--shortcut-test") || CommandLine.arguments.contains("--benchmark-startup") { modePersistence = nil }
         if modePersistence == nil { experience = LocalExperience(persistent: false); digitsPreferences = nil; purnabiramPreferences = nil }
-        savedNepaliDigits = digitsPreferences?.saved
+        savedNepaliDigits = digitsPreferences?.saved ?? [:]
         purnabiramSpace = purnabiramPreferences?.isOn ?? false
         let startupMode = modePersistence.map { preferredStartupLanguage($0) } ?? .nepali
         composer.setLanguage(startupMode)
@@ -377,13 +411,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     /// Where the pad kept the choice before it was shared with the input method.
     static let nepaliDigitsKey = "neptypePadNepaliDigits"
-    func preferredNepaliDigits(_ defaults: UserDefaults) -> Bool? { MacNepaliDigits(defaults).saved }
+    func preferredNepaliDigits(_ defaults: UserDefaults) -> [TypingLanguage: Bool] { MacNepaliDigits(defaults).saved }
 
-    /// Numbers in the output use ०–९ only in All Nepali: the saved choice, or the engine's default.
-    /// Nepali + EN always keeps 0–9.
+    /// Whether numbers in the output use ०–९: the mode's saved choice, or the engine's default for it.
     var nepaliDigits: Bool {
-        composer.state.language == .allNepali
-            && (savedNepaliDigits ?? InputSession.nepaliDigitsDefault(composer.state.language))
+        composer.state.language != .english
+            && (savedNepaliDigits[composer.state.language] ?? InputSession.nepaliDigitsDefault(composer.state.language))
     }
 
     func storeStartupLanguage(_ language: TypingLanguage, defaults: UserDefaults = .standard) {
@@ -457,12 +490,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func editorPanel(_ scroll: NSScrollView, heading: String, action: NSView, primary: Bool = false) -> NSView {
-        let panel = NSView()
-        panel.wantsLayer = true
-        panel.layer?.backgroundColor = surface.cgColor
-        panel.layer?.cornerRadius = 9
-        panel.layer?.borderWidth = 1
-        panel.layer?.borderColor = hairline.cgColor
+        let panel = ThemedLayerView()
+        panel.style = { palette, layer in
+            layer.backgroundColor = palette.surface.cgColor
+            layer.cornerRadius = 9
+            layer.borderWidth = 1
+            layer.borderColor = palette.line.cgColor
+        }
         panel.translatesAutoresizingMaskIntoConstraints = false
         let title = label(heading, size: 11, color: primary ? ink : muted)
         var headerViews: [NSView] = [title, flexible()]
@@ -477,9 +511,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let header = stack(headerViews, vertical: false, spacing: 8)
         header.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 10)
         header.heightAnchor.constraint(equalToConstant: 35).isActive = true
-        let line = NSView()
-        line.wantsLayer = true
-        line.layer?.backgroundColor = hairline.cgColor
+        let line = ThemedLayerView()
+        line.style = { palette, layer in layer.backgroundColor = palette.line.cgColor }
         line.translatesAutoresizingMaskIntoConstraints = false
         line.heightAnchor.constraint(equalToConstant: 1).isActive = true
         let contents = stack([header, line, scroll], spacing: 0)
@@ -498,12 +531,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         window.contentMinSize = NSSize(width: 520, height: 398)
         window.delegate = self
         window.center()
-        window.backgroundColor = background
-        window.appearance = NSAppearance(named: .darkAqua)
-        let root = NSView()
-        root.wantsLayer = true
-        root.layer?.backgroundColor = background.cgColor
+        window.backgroundColor = appearance.palette.background
+        window.appearance = appearance.windowAppearance
+        let root = ThemedLayerView()
+        root.style = { palette, layer in layer.backgroundColor = palette.background.cgColor }
         window.contentView = root
+        let ambient = AmbientView(frame: .zero)
+        ambient.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(ambient)
+        NSLayoutConstraint.activate([
+            ambient.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            ambient.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            ambient.topAnchor.constraint(equalTo: root.topAnchor),
+            ambient.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        ])
+        self.ambient = ambient
 
         let glyph = NSImageView()
         if let url = Bundle.main.url(forResource: "NepTypeMark", withExtension: "png") {
@@ -511,6 +553,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
         glyph.imageScaling = .scaleProportionallyUpOrDown
         glyph.setAccessibilityLabel("NepType logo")
+        glyph.wantsLayer = true
+        glyph.layer?.cornerRadius = 7
+        glyph.layer?.cornerCurve = .continuous
+        glyph.layer?.masksToBounds = true
         glyph.widthAnchor.constraint(equalToConstant: 32).isActive = true
         glyph.heightAnchor.constraint(equalToConstant: 32).isActive = true
         let name = label("NepType", size: 13, weight: .medium)
@@ -533,6 +579,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         info.widthAnchor.constraint(equalToConstant: 24).isActive = true
         info.heightAnchor.constraint(equalToConstant: 28).isActive = true
         modeInfo = info
+        let appearanceControl = AppearanceSegmentedControl(manager: appearance, preference: appearance.preference, initialDark: appearance.resolvedDark)
+        appearanceControl.setAccessibilityIdentifier("appearance-control")
+        appearanceControl.toolTip = "Appearance"
+        appearanceControl.onSelect = { [weak self] next in
+            guard let self, let control = self.appearanceControl else { return }
+            self.changeAppearance(next, from: control)
+        }
+        appearanceControl.onCancel = { [weak self] in
+            guard let self else { return }
+            self.window.makeFirstResponder(self.input)
+        }
+        appearanceControl.widthAnchor.constraint(equalToConstant: 108).isActive = true
+        appearanceControl.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        self.appearanceControl = appearanceControl
         let share = NSButton(image: NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share output") ?? NSImage(), target: self, action: #selector(shareAction(_:)))
         share.isBordered = false
         share.contentTintColor = muted
@@ -540,7 +600,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         share.setAccessibilityIdentifier("share-output")
         share.widthAnchor.constraint(equalToConstant: 28).isActive = true
         shareButton = share
-        let toolbar = stack([glyph, name, flexible(), mode!, share, info], vertical: false, spacing: 10)
+        let toolbar = stack([glyph, name, flexible(), mode!, appearanceControl, share, info], vertical: false, spacing: 8)
         toolbar.heightAnchor.constraint(equalToConstant: 32).isActive = true
 
         // Settings live behind the help control instead of occupying the pad.
@@ -565,6 +625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         clear.font = NSFont.systemFont(ofSize: 11)
         clear.contentTintColor = muted
         let (sourceScroll, sourceText) = textArea(editable: true, id: "roman-input")
+        self.sourceScroll = sourceScroll
         input = sourceText
         input.delegate = self
         let sourcePanel = editorPanel(sourceScroll, heading: "Roman input", action: clear)
@@ -602,9 +663,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
 
         let (resultScroll, resultText) = textArea(editable: false, id: "nepali-output")
+        self.resultScroll = resultScroll
         output = resultText as? InteractiveOutputTextView
         output.delegate = self
-        output.selectedTextAttributes = [.backgroundColor: accent.withAlphaComponent(0.2), .foregroundColor: ink]
+        let initialPalette = appearance.palette
+        output.selectedTextAttributes = [.backgroundColor: initialPalette.accent.withAlphaComponent(0.2), .foregroundColor: initialPalette.ink]
         output.onWordClick = { [weak self] word in self?.selectOutputWord(word) }
         padTextSize = preferredPadTextSize()
         applyPadFonts()
@@ -746,6 +809,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     // Catch changes made in System Settings › Login Items while NepType was in the background.
     func applicationDidBecomeActive(_ notification: Notification) {
+        appearance?.systemAppearanceMayHaveChanged()
         refreshOpenAtLoginShown()
         // Choices made in the input method's menu apply here too.
         let digits = digitsPreferences.map(\.saved) ?? savedNepaliDigits, space = purnabiramPreferences?.isOn ?? purnabiramSpace
@@ -762,6 +826,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             try LoginItem.set(enabled)
             if enabled, LoginItem.needsApproval {
                 let alert = NSAlert()
+                alert.window.appearance = appearance.windowAppearance
                 alert.messageText = "Allow NepType in Login Items"
                 alert.informativeText = "macOS has NepType switched off in Login Items. Turn it on there so NepType can keep your keyboard up to date."
                 alert.addButton(withTitle: "Open Login Items")
@@ -770,6 +835,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             }
         } catch {
             let alert = NSAlert()
+            alert.window.appearance = appearance.windowAppearance
             alert.messageText = enabled ? "Couldn't turn on Open at Login" : "Couldn't turn off Open at Login"
             alert.informativeText = error.localizedDescription + "\n\nYou can change it in System Settings › General › Login Items."
             alert.addButton(withTitle: "OK")
@@ -821,12 +887,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         status.stringValue = composer.state.language == .allNepali ? "All Nepali" : "Nepali + EN"
     }
 
-    /// Saves the opposite of what is shown. Only All Nepali offers the choice.
+    /// Saves the opposite of what is shown, for the current mode. English offers no choice.
     @objc func nepaliDigitsChanged(_ sender: Any?) {
-        guard composer.state.language == .allNepali else { refresh(syncInput: false); return }
+        let language = composer.state.language
+        guard language != .english else { refresh(syncInput: false); return }
         let on = (sender as? NSButton).map { $0.state == .on } ?? !nepaliDigits
-        savedNepaliDigits = on
-        digitsPreferences?.saved = on
+        savedNepaliDigits[language] = on
+        digitsPreferences?[language] = on
         refresh(syncInput: false)
         status.stringValue = on ? "Nepali digits on · ३ बजे" : "Nepali digits off · 3 बजे"
     }
@@ -863,40 +930,129 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         status.stringValue = "Pad settings reset · Your text and current language remain unchanged"
     }
 
+    @objc private func appearanceDidChange(_ note: Notification) {
+        if let systemChange = note.userInfo?[AppearanceManager.systemChangeKey] as? Bool, systemChange,
+           let oldDark = note.userInfo?[AppearanceManager.oldDarkKey] as? Bool,
+           let newDark = note.userInfo?[AppearanceManager.newDarkKey] as? Bool, oldDark != newDark {
+            let windows = fadeWindowsForAppearance()
+            // The OS has already switched System appearance by the time this notification arrives.
+            // Pin the windows to the previous appearance so the snapshot really holds the old theme.
+            let oldStyle = NSAppearance(named: oldDark ? .darkAqua : .aqua)
+            for window in windows { window.appearance = oldStyle }
+            let snapshots = appearance.prepareFade(in: windows)
+            applyAppearance()
+            appearance.startFade(snapshots, toDark: newDark)
+            return
+        }
+        applyAppearance()
+    }
+
+    private func fadeWindowsForAppearance() -> [NSWindow] {
+        var windows: [NSWindow] = []
+        if let window { windows.append(window) }
+        #if NEPTYPE_VOICE
+        if let practice = voicePractice, practice.window.isVisible { windows.append(practice.window) }
+        #endif
+        return windows
+    }
+
+    /// Repaints in place after a preference or live System change; text, caret and undo state are untouched.
+    func applyAppearance() {
+        guard let appearance else { return }
+        let palette = appearance.palette
+        appearance.apply(to: window)
+        window.backgroundColor = palette.background
+        activeGuideAlert?.window.appearance = appearance.windowAppearance
+        activeGuideAlert?.window.contentView?.needsDisplay = true
+        modeInfoPopover?.contentViewController?.view.appearance = appearance.windowAppearance
+        modeInfoPopover?.contentViewController?.view.needsDisplay = true
+        appearanceSettingsEntry?.updateState()
+        #if NEPTYPE_VOICE
+        voicePractice?.window.appearance = appearance.windowAppearance
+        voicePractice?.window.backgroundColor = palette.background
+        #endif
+        input?.textColor = palette.ink
+        input?.insertionPointColor = palette.accent
+        input?.backgroundColor = palette.surface
+        output?.textColor = palette.ink
+        output?.insertionPointColor = palette.accent
+        output?.backgroundColor = palette.surface
+        output?.selectedTextAttributes = [.backgroundColor: palette.accent.withAlphaComponent(0.2), .foregroundColor: palette.ink]
+        sourceScroll?.backgroundColor = palette.surface
+        resultScroll?.backgroundColor = palette.surface
+        window.contentView?.needsDisplay = true
+        window.contentView?.subviews.forEach { $0.needsDisplay = true }
+        let focusedCandidate = (window.firstResponder as? CandidateChoiceButton).flatMap { button in
+            candidateRow.arrangedSubviews.firstIndex { $0 === button }.map { (index: $0, value: button.candidateValue) }
+        }
+        if !candidateRow.arrangedSubviews.isEmpty || active != nil { refreshCandidates() }
+        if let focusedCandidate {
+            let matches = candidateRow.arrangedSubviews.compactMap { $0 as? CandidateChoiceButton }
+            let restored = matches.first { $0.candidateValue == focusedCandidate.value }
+                ?? (focusedCandidate.index < matches.count ? matches[focusedCandidate.index] : nil)
+            if let restored { window.makeFirstResponder(restored) } else { window.makeFirstResponder(input) }
+        }
+        window.displayIfNeeded()
+    }
+
+    /// Applies a header/Appearance-row selection. Same resolved theme slides the pill only;
+    /// a resolved theme change fades the window and lifts the pressed control above the fade.
+    func changeAppearance(_ next: AppearancePreference, from control: AppearanceSegmentedControl) {
+        let oldDark = appearance.resolvedDark
+        let newDark = next.resolvedDark(systemDark: appearance.systemDark)
+        if oldDark == newDark {
+            appearance.set(next, in: window)
+            return
+        }
+        let sameWindow = control.window === window
+        let extra = fadeWindowsForAppearance().filter { $0 !== window }
+        appearance.set(next, in: window, extraWindows: extra, lifted: sameWindow ? control : nil) { oldDark, newDark, oldPreference, newPreference in
+            guard sameWindow else { return nil }
+            return AppearanceSegmentedControl(manager: nil, preference: newPreference, fromPreference: oldPreference,
+                                              initialDark: newDark, fromDark: oldDark, interactive: false)
+        }
+    }
+
     @objc func showModeInfo(_ sender: NSButton) {
         if modeInfoPopover?.isShown == true { modeInfoPopover?.performClose(nil); return }
         if modeInfoPopover == nil {
             let text = label("Nepali + EN keeps recognized English words.\nAll Nepali writes every word in Nepali letters.", size: 12, color: muted)
             text.preferredMaxLayoutWidth = 268
             let content = NSViewController()
-            content.view = NSView(frame: NSRect(x: 0, y: 0, width: 304, height: 300))
-            content.view.appearance = NSAppearance(named: .darkAqua)
-            content.view.wantsLayer = true
-            content.view.layer?.backgroundColor = surface.cgColor
-            content.view.layer?.cornerRadius = 10
+            let background = ThemedLayerView(frame: NSRect(x: 0, y: 0, width: 304, height: 300))
+            background.style = { palette, layer in
+                layer.backgroundColor = palette.surface.cgColor
+                layer.cornerRadius = 10
+            }
+            background.appearance = appearance.windowAppearance
+            content.view = background
             let guide = button("Quick guide", action: #selector(guideAction(_:)), id: "quick-guide")
             guide.controlSize = .small
+            let appearanceEntry = AppearanceSettingsEntry(manager: appearance, width: 268) { [weak self] control, next in
+                self?.changeAppearance(next, from: control)
+            }
+            appearanceEntry.setAccessibilityIdentifier("appearance-settings")
+            appearanceEntry.control.onCancel = { [weak self] in self?.modeInfoPopover?.performClose(nil) }
+            appearanceSettingsEntry = appearanceEntry
             let contents = stack([label("Typing settings", size: 14, weight: .medium), text,
-                                  settingsDigits!, settingsPurnabiram!, label("Text size", size: 11, color: muted), settingsTextSize!, settingsReset!, guide], spacing: 12)
+                                  settingsDigits!, settingsPurnabiram!, appearanceEntry, label("Text size", size: 11, color: muted), settingsTextSize!, settingsReset!, guide], spacing: 12)
             #if NEPTYPE_VOICE
             if voiceCanRun {
                 let entry = VoiceSettingsEntry(isOn: voiceSwitch?.isOn ?? true, width: 268, target: self, action: #selector(practiceVoiceTyping(_:))) { [weak self] on in
                     self?.voiceSwitch?.isOn = on
                     self?.fitModeInfo()
                 }
-                contents.insertArrangedSubview(entry, at: 4) // after the two typing switches
+                contents.insertArrangedSubview(entry, at: 5) // after the two typing switches and appearance
                 voiceEntry = entry
             }
             #endif
-            pin(contents, inside: content.view, inset: 18)
-            for view in [text, settingsTextSize!] { view.widthAnchor.constraint(equalTo: contents.widthAnchor).isActive = true }
+            pin(contents, inside: background, inset: 18)
+            for view in [text, settingsTextSize!, appearanceEntry] { view.widthAnchor.constraint(equalTo: contents.widthAnchor).isActive = true }
             let popover = NSPopover()
             popover.contentViewController = content
             popover.behavior = .transient
             modeInfoPopover = popover
-            #if NEPTYPE_VOICE
             fitModeInfo()
-            #endif
         }
         modeInfoPopover?.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
     }
@@ -907,12 +1063,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     @objc func guideAction(_ sender: Any?) {
+        let guide = makeGuideAlert()
+        activeGuideAlert = guide
+        guide.runModal()
+        activeGuideAlert = nil
+        showPad(nil)
+    }
+
+    /// The first-run / Quick guide alert, including the Appearance section.
+    func makeGuideAlert() -> NSAlert {
         let guide = NSAlert()
+        guide.window.appearance = appearance.windowAppearance
         guide.messageText = "Get started with NepType"
         guide.informativeText = "1. Type Roman Nepali, such as ma office janchu.\n2. Press ⌘1–5 to choose a visible spelling, or ⌘⇧O to keep the Roman word.\n3. Copy or share your Nepali message.\n\nYour draft is saved locally; Clear deletes it. NepType works offline. Keyboard setup offers the experimental Mac input source; host-app compatibility still needs testing."
+        guide.accessoryView = guideAppearanceView()
         guide.addButton(withTitle: "Start typing")
-        guide.runModal()
-        showPad(nil)
+        return guide
+    }
+
+    private func guideAppearanceView() -> NSView {
+        let entry = AppearanceSettingsEntry(manager: appearance, width: 360) { [weak self] control, next in
+            self?.changeAppearance(next, from: control)
+        }
+        entry.setAccessibilityIdentifier("guide-appearance")
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 80))
+        entry.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(entry)
+        NSLayoutConstraint.activate([
+            entry.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            entry.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            entry.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
+            entry.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+        container.layoutSubtreeIfNeeded()
+        let height = entry.fittingSize.height + 8
+        container.frame = NSRect(x: 0, y: 0, width: 360, height: max(64, height))
+        return container
     }
 
     /// Separate wrapping rows give every step room at the alert's actual width.
@@ -943,7 +1129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func keyboardSetupAlert(installed: Bool = false, needsSignIn: Bool = false) -> NSAlert {
         let guide = NSAlert()
-        guide.window.appearance = NSAppearance(named: .darkAqua)
+        guide.window.appearance = appearance.windowAppearance
         guide.messageText = installed ? "NepType keyboard installed" : "Add NepType to your Mac keyboard"
         if !installed {
             guide.accessoryView = instructionList(["Click Install Keyboard below.", "NepType adds itself to your keyboards and switches to it. If macOS asks, allow it."], note: "Prefer to do it yourself? Open Keyboard Settings, click Edit under Text Input, then + → Nepali → NepType Nepali.\n\nTo switch back, choose your usual keyboard from the input menu.")
@@ -1004,6 +1190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 }
             } catch {
                 let failure = NSAlert()
+                failure.window.appearance = appearance.windowAppearance
                 failure.messageText = "Keyboard installation"
                 failure.informativeText = error.localizedDescription
                 failure.addButton(withTitle: "OK")
@@ -1016,6 +1203,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     static var carriedInputMethod: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Input Methods/NepType Input.app") }
+
+    /// The popover is as high as what it shows.
+    func fitModeInfo() {
+        guard let content = modeInfoPopover?.contentViewController?.view, let contents = content.subviews.first else { return }
+        contents.layoutSubtreeIfNeeded()
+        modeInfoPopover?.contentSize = NSSize(width: 304, height: contents.fittingSize.height + 36)
+    }
 
     #if NEPTYPE_VOICE
     func voiceCanRun(in inputMethod: URL) -> Bool {
@@ -1045,23 +1239,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         if let voicePractice { voicePractice.open(); return }
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         voiceOffer?.shown()
-        let practice = VoicePracticeWindow(link: makePracticeLink(), schedule: PracticeSchedule(), inSetup: inSetup, openSettings: {
+        let practice = VoicePracticeWindow(link: makePracticeLink(), schedule: PracticeSchedule(), inSetup: inSetup, appearance: appearance, openSettings: {
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") { NSWorkspace.shared.open(url) }
         }, closed: { [weak self] in self?.voicePractice = nil })
         voicePractice = practice
         practice.open()
     }
-    /// The popover is as high as what it shows.
-    func fitModeInfo() {
-        guard let content = modeInfoPopover?.contentViewController?.view, let contents = content.subviews.first else { return }
-        contents.layoutSubtreeIfNeeded()
-        modeInfoPopover?.contentSize = NSSize(width: 304, height: contents.fittingSize.height + 36)
-    }
     #endif
 
     func keyboardReadyAlert(selected: Bool) -> NSAlert {
         let ready = NSAlert()
-        ready.window.appearance = NSAppearance(named: .darkAqua)
+        ready.window.appearance = appearance.windowAppearance
         ready.messageText = selected ? "NepType keyboard is on" : "NepType keyboard added"
         let steps = selected
             ? ["You can type Roman Nepali in any app now.", "Switch keyboards from the input menu in the menu bar, or press Control-Space or the Globe key."]
@@ -1086,6 +1274,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         #if NEPTYPE_VOICE
         voicePractice?.window.close()
         #endif
+        NotificationCenter.default.removeObserver(self, name: AppearanceManager.changed, object: nil)
+        if let suite = appearanceTestSuiteName {
+            appearanceTestDefaults?.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences/\(suite).plist"))
+        }
         draftSave?.cancel()
         if modePersistence != nil { _ = experience.saveDraft(composer.state) }
     }
@@ -1247,7 +1440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         settingsPurnabiram?.state = purnabiramSpace ? .on : .off
         for item in purnabiramMenuItems { item.state = purnabiramSpace ? .on : .off }
         settingsDigits?.state = nepaliDigits ? .on : .off
-        settingsDigits?.isEnabled = composer.state.language == .allNepali
+        settingsDigits?.isEnabled = composer.state.language != .english
         for item in digitsMenuItems { item.state = nepaliDigits ? .on : .off }
         let rendered = prepared?.rendered ?? composer.renderedText
         if modePersistence != nil {
@@ -1329,6 +1522,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         candidateNext.isHidden = pageCount == 1
         candidatePageLabel.isHidden = pageCount == 1
         let selected = composer.state.overrides[word.range.location] ?? context?.preferred ?? all.first
+        let palette = appearance?.palette ?? AppTheme.palette(window?.effectiveAppearance ?? NSApp.effectiveAppearance)
         for (index, choice) in choices.enumerated() {
             let marker = marker(choice, first: start + index == 0)
             let item = CandidateChoiceButton(title: "\(choice)\(marker)  ⌘\(index + 1)", target: self, action: #selector(candidateAction(_:)))
@@ -1337,17 +1531,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item.wantsLayer = true
             item.layer?.cornerRadius = 6
             item.layer?.borderWidth = 1
-            item.layer?.borderColor = (choice == selected ? accent : hairline).cgColor
-            item.layer?.backgroundColor = (choice == selected ? accent : surface).cgColor
+            item.layer?.borderColor = (choice == selected ? palette.accent : palette.line).cgColor
+            item.layer?.backgroundColor = (choice == selected ? palette.accent : palette.surface).cgColor
             item.heightAnchor.constraint(equalToConstant: 32).isActive = true
             item.cell?.lineBreakMode = .byTruncatingTail
             item.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             item.setAccessibilityIdentifier("candidate-\(index + 1)")
             item.candidateGeneration = candidateGeneration; item.candidateWord = word; item.candidateValue = choice
             item.font = NSFont.systemFont(ofSize: 14, weight: .regular)
-            item.attributedTitle = NSAttributedString(string: item.title, attributes: [.font: item.font!, .foregroundColor: choice == selected ? onAccent : ink])
+            item.attributedTitle = NSAttributedString(string: item.title, attributes: [.font: item.font!, .foregroundColor: choice == selected ? palette.onAccent : palette.ink])
             item.tag = index
-            item.contentTintColor = choice == selected ? accent : ink
+            item.contentTintColor = choice == selected ? palette.accent : palette.ink
             let source = marker == " †" ? " · Dictionary suggestion" : (marker == " ·" ? " · Typo suggestion" : "")
             item.toolTip = (choice == word.text ? "Keep original · Command \(index + 1)" : "Choose \(choice) · Command \(index + 1)") + source
             item.setAccessibilityLabel(choice == word.text ? "Keep original word \(choice)" : "Choose suggestion \(choice)")
@@ -1421,7 +1615,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        if item.action == #selector(nepaliDigitsChanged(_:)) { return composer.state.language == .allNepali }
+        if item.action == #selector(nepaliDigitsChanged(_:)) { return composer.state.language != .english }
         if item.action == #selector(toggleOpenAtLogin(_:)) {
             item.state = openAtLoginShown ? .on : .off
             return true
@@ -1530,6 +1724,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     @objc func aboutAction(_ sender: Any?) {
         let alert = NSAlert()
+        alert.window.appearance = appearance.windowAppearance
         alert.messageText = "NepType"
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
         var voice = false
@@ -1548,13 +1743,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func smokeTest(destination: String) {
         var checks: [String: Bool] = [:]
         func check(_ name: String, _ value: Bool) { checks[name] = value }
-        print("Contrast ratios:", contrastRatio(muted, surface), contrastRatio(muted, background), contrastRatio(accent, surface))
-        check("muted_text_contrast_editor", contrastRatio(muted, surface) >= 4.5)
-        check("muted_text_contrast_main", contrastRatio(muted, background) >= 4.5)
-        check("accent_text_contrast_editor", contrastRatio(accent, surface) >= 4.5)
-        check("selected_candidate_contrast", contrastRatio(onAccent, accent) >= 4.5)
+        let light = ThemePalette.light, dark = ThemePalette.dark
+        print("Light contrast ratios:", contrastRatio(light.muted, light.surface), contrastRatio(light.ink, light.background), contrastRatio(light.accent, light.surface))
+        print("Dark contrast ratios:", contrastRatio(dark.muted, dark.surface), contrastRatio(dark.ink, dark.background), contrastRatio(dark.accent, dark.surface))
+        check("light_muted_text_contrast_editor", contrastRatio(light.muted, light.surface) >= 4.5)
+        check("light_muted_text_contrast_main", contrastRatio(light.muted, light.background) >= 4.5)
+        check("light_accent_text_contrast_editor", contrastRatio(light.accent, light.surface) >= 4.5)
+        check("light_selected_candidate_contrast", contrastRatio(light.onAccent, light.accent) >= 4.5)
+        check("dark_muted_text_contrast_editor", contrastRatio(dark.muted, dark.surface) >= 4.5)
+        check("dark_muted_text_contrast_main", contrastRatio(dark.muted, dark.background) >= 4.5)
+        check("dark_accent_text_contrast_editor", contrastRatio(dark.accent, dark.surface) >= 4.5)
+        check("dark_selected_candidate_contrast", contrastRatio(dark.onAccent, dark.accent) >= 4.5)
+        func contrastPairs(_ palette: ThemePalette) -> Bool {
+            contrastRatio(palette.ink, palette.background) >= 4.5 && contrastRatio(palette.ink, palette.surface) >= 4.5
+                && contrastRatio(palette.muted, palette.background) >= 4.5 && contrastRatio(palette.muted, palette.surface) >= 4.5
+                && contrastRatio(palette.faint, palette.background) >= 4.5 && contrastRatio(palette.faint, palette.surface) >= 4.5
+                && contrastRatio(palette.link, palette.background) >= 4.5 && contrastRatio(palette.link, palette.surface) >= 4.5
+                && contrastRatio(palette.onAccent, palette.accent) >= 4.5
+                && contrastRatio(palette.success, palette.background) >= 4.5 && contrastRatio(palette.success, palette.surface) >= 4.5
+                && contrastRatio(palette.warning, palette.background) >= 4.5 && contrastRatio(palette.warning, palette.surface) >= 4.5
+        }
+        func nonTextPairs(_ palette: ThemePalette, requireCrimson: Bool) -> Bool {
+            let crimson = contrastRatio(palette.emblem, palette.crimson) >= 3
+            return crimson && contrastRatio(palette.ring, palette.background) >= 3 && contrastRatio(palette.ring, palette.surface) >= 3
+                && contrastRatio(palette.brandBlue, palette.background) >= 3 && contrastRatio(palette.brandBlue, palette.surface) >= 3
+                && contrastRatio(palette.accent, palette.surface) >= 3
+                && (!requireCrimson || contrastRatio(palette.crimson, palette.background) >= 3)
+        }
+        check("appearance_light_contrast_pairs", contrastPairs(light) && nonTextPairs(light, requireCrimson: true))
+        check("appearance_dark_contrast_pairs", contrastPairs(dark) && nonTextPairs(dark, requireCrimson: false))
+        let aqua = NSAppearance(named: .aqua)!, darkAqua = NSAppearance(named: .darkAqua)!
+        check("appearance_dynamic_colors_follow_traits",
+              AppTheme.background.resolved(for: aqua).isSameRGB(light.background) && AppTheme.background.resolved(for: darkAqua).isSameRGB(dark.background)
+              && AppTheme.ink.resolved(for: aqua).isSameRGB(light.ink) && AppTheme.ink.resolved(for: darkAqua).isSameRGB(dark.ink))
+        check("appearance_dim_night_colours", dark.crimson.isSameRGB(NSColor(hex: 0x7A1129)) && dark.emblem.isSameRGB(NSColor(hex: 0xF3E4E7)))
         check("larger_default_window", window.contentView!.bounds.width == 720 && window.contentView!.bounds.height == 540)
-        check("night_shift_appearance", window.appearance?.name == .darkAqua)
+        check("night_shift_appearance", window.appearance?.name == .darkAqua && appearance.preference == .dark && appearance.resolvedDark)
+        appearanceChecks(check: check)
         input.string = "ma office janchu"
         input.setSelectedRange(NSRange(location: (input.string as NSString).length, length: 0))
         textDidChange(Notification(name: NSText.didChangeNotification, object: input))
@@ -1589,7 +1814,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         check("settings_text_size", input.font?.pointSize == 26 && output.font?.pointSize == 32)
         let testSuiteName = "local.neptype.pad-test.\(UUID().uuidString)"
         if let testDefaults = UserDefaults(suiteName: testSuiteName) {
-            // Nepali digits (१२३): the mode decides until the person picks it, then the choice holds.
+            // Nepali digits (१२३): the mode decides until the person picks it there, then that mode's choice holds.
             let digitsText = input.string
             func typeDigits(_ text: String) {
                 input.string = text
@@ -1597,19 +1822,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                 textDidChange(Notification(name: NSText.didChangeNotification, object: input))
             }
             func setMode(_ segment: Int) { mode.selectedSegment = segment; modeChanged(nil) }
-            digitsPreferences = MacNepaliDigits(testDefaults); savedNepaliDigits = nil
+            digitsPreferences = MacNepaliDigits(testDefaults); savedNepaliDigits = [:]
             setMode(0); typeDigits("3 baje")
             check("digits_default_off_mixed", output.string == "3 बजे" && settingsDigits?.state == .off && digitsMenuItems.allSatisfy { $0.state == .off })
-            check("digits_dimmed_in_mixed", settingsDigits?.isEnabled == false && digitsMenuItems.allSatisfy { !validateMenuItem($0) })
-            nepaliDigitsChanged(digitsMenuItems.first)
-            check("digits_choice_ignored_in_mixed", output.string == "3 बजे" && preferredNepaliDigits(testDefaults) == nil)
+            check("digits_offered_in_mixed", settingsDigits?.isEnabled == true && digitsMenuItems.allSatisfy { validateMenuItem($0) })
             setMode(1)
             check("digits_default_on_all_nepali", output.string == "३ बजे" && settingsDigits?.state == .on && settingsDigits?.isEnabled == true
-                  && digitsMenuItems.allSatisfy { validateMenuItem($0) } && preferredNepaliDigits(testDefaults) == nil)
+                  && digitsMenuItems.allSatisfy { validateMenuItem($0) } && preferredNepaliDigits(testDefaults).isEmpty)
             typeDigits("5kg 4G covid19 ram123@gmail.com `12` 3.5 10:30 2083/08/29 50%")
             check("digits_keep_words_as_typed", output.string.hasPrefix("5kg 4G covid19 ram123@gmail.com `12` ") && output.string.hasSuffix(" ३.५ १०:३० २०८३/०८/२९ ५०%") && input.string.hasSuffix("2083/08/29 50%"))
             setMode(0)
-            check("digits_mode_change_saves_nothing", output.string.hasSuffix(" 3.5 10:30 2083/08/29 50%") && preferredNepaliDigits(testDefaults) == nil)
+            check("digits_mode_change_saves_nothing", output.string.hasSuffix(" 3.5 10:30 2083/08/29 50%") && preferredNepaliDigits(testDefaults).isEmpty)
             setMode(1)
             typeDigits("aaja 3 baje meeting cha. 2083/08/29 ma bhetau")
             settingsAction(nil)
@@ -1629,15 +1852,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             typeDigits("3 baje")
             settingsDigits?.state = .off
             if let settingsDigits { nepaliDigitsChanged(settingsDigits) }
-            check("digits_toggle_saved", output.string == "3 बजे" && preferredNepaliDigits(testDefaults) == false && savedNepaliDigits == false)
+            check("digits_toggle_saved", output.string == "3 बजे" && preferredNepaliDigits(testDefaults) == [.allNepali: false] && savedNepaliDigits == [.allNepali: false])
             setMode(0)
             let offInMixed = output.string == "3 बजे"
             setMode(1)
             check("digits_off_held_across_modes", offInMixed && output.string == "3 बजे" && settingsDigits?.state == .off)
             nepaliDigitsChanged(digitsMenuItems.first)
-            check("digits_menu_toggle_saved", output.string == "३ बजे" && preferredNepaliDigits(testDefaults) == true && digitsMenuItems.count == 2 && digitsMenuItems.allSatisfy { $0.state == .on })
+            check("digits_menu_toggle_saved", output.string == "३ बजे" && preferredNepaliDigits(testDefaults) == [.allNepali: true] && digitsMenuItems.count == 2 && digitsMenuItems.allSatisfy { $0.state == .on })
             setMode(0)
-            check("digits_ascii_in_mixed_when_on", output.string == "3 बजे" && settingsDigits?.state == .off && preferredNepaliDigits(testDefaults) == true)
+            check("digits_all_nepali_choice_leaves_mixed_off", output.string == "3 बजे" && settingsDigits?.state == .off)
+            nepaliDigitsChanged(digitsMenuItems.first)
+            check("digits_on_in_mixed", output.string == "३ बजे" && input.string == "3 baje" && settingsDigits?.state == .on
+                  && preferredNepaliDigits(testDefaults) == [.nepali: true, .allNepali: true])
+            typeDigits("office 9 baje 5kg")
+            check("digits_mixed_keeps_english", output.string == "office ९ बजे 5kg")
+            settingsAction(nil)
+            window.contentView?.layoutSubtreeIfNeeded()
+            captureDigits(window.contentView, "nepali-digits-nepali-en.png")
+            captureDigits(modeInfoPopover?.contentViewController?.view, "nepali-digits-settings-nepali-en.png")
+            modeInfoPopover?.performClose(nil)
+            typeDigits("3 baje")
+            // A choice made in the input method's menu applies when the pad is opened again.
+            MacNepaliDigits(testDefaults)[.nepali] = false
+            applicationDidBecomeActive(Notification(name: NSApplication.didBecomeActiveNotification))
+            check("digits_mixed_choice_from_input_method", output.string == "3 बजे" && settingsDigits?.state == .off)
             setMode(1)
             check("digits_on_held_in_all_nepali", output.string == "३ बजे" && settingsDigits?.state == .on)
             typeDigits("5kg")
@@ -1645,7 +1883,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             check("digits_copy_output", composer.output == "5kg")
             typeDigits("3")
             check("digits_copy_output_nepali", composer.output == "३" && composer.state.source == "3")
-            savedNepaliDigits = nil; digitsPreferences = nil
+            savedNepaliDigits = [:]; digitsPreferences = nil
 
             // Space before ।: off until it is picked, one saved value with the input method.
             let shared = MacPurnabiramSpace(testDefaults)
@@ -1695,8 +1933,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             storeStartupLanguage(.allNepali, defaults: testDefaults)
             testDefaults.set(true, forKey: "neptypePadGuideSeen")
             testDefaults.set("keep", forKey: "unrelatedPreference")
+            testDefaults.set("light", forKey: AppearanceStore.key)
             resetPadPreferences(testDefaults)
-            check("reset_pad_owned_preferences", testDefaults.object(forKey: "neptypePadTextSize") == nil && preferredStartupLanguage(testDefaults) == .allNepali && testDefaults.object(forKey: "neptypePadGuideSeen") == nil && testDefaults.string(forKey: "unrelatedPreference") == "keep")
+            check("reset_pad_owned_preferences", testDefaults.object(forKey: "neptypePadTextSize") == nil && preferredStartupLanguage(testDefaults) == .allNepali && testDefaults.object(forKey: "neptypePadGuideSeen") == nil && testDefaults.string(forKey: "unrelatedPreference") == "keep" && testDefaults.string(forKey: AppearanceStore.key) == "light")
             testDefaults.removePersistentDomain(forName: testSuiteName)
         } else {
             check("settings_saved_size", false)
@@ -2111,23 +2350,111 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
                     }
                 }
             }
-            voiceSmokeChecks(destination: destination, check: check, capture: capture)
-            for (installed, needsSignIn) in [(false, false), (true, false), (true, true)] {
-                let guide = keyboardSetupAlert(installed: installed, needsSignIn: needsSignIn)
-                guide.layout()
-                guide.window.makeKeyAndOrderFront(nil)
-                guide.window.contentView?.layoutSubtreeIfNeeded()
-                if let instructions = guide.accessoryView as? NSStackView {
-                    let rows = instructions.arrangedSubviews
-                    let name = installed ? (needsSignIn ? "sign_in" : "installed") : "setup"
-                    check(name + "_instructions_fit",
-                          rows.allSatisfy { instructions.bounds.insetBy(dx: -1, dy: -1).contains($0.alignmentRect(forFrame: $0.frame)) && $0.frame.height > 10 })
-                    check(name + "_steps_spaced", instructions.spacing >= 14)
-                    check(name + "_bullet_count", rows.count == (installed ? 4 : 3))
-                }
-                capture(guide.window.contentView!, installed ? (needsSignIn ? "keyboard-needs-sign-in.png" : "keyboard-installed.png") : "keyboard-setup.png")
-                guide.window.close()
+            // Switching appearance mid-typing keeps draft, output, caret, focus, choices and undo/redo.
+            let savedMotion = AppearanceMotion.overrideForTesting
+            AppearanceMotion.overrideForTesting = true
+            let preservedSource = input.string, preservedOutput = output.string
+            let preservedSelection = input.selectedRange(), preservedOutputSelection = output.selectedRange()
+            let preservedChoices = choices, preservedActive = active?.text, preservedLanguage = composer.state.language
+            let preservedFocus = window.firstResponder === input
+            appearance.set(.dark, in: window, animated: false)
+            window.makeFirstResponder(input)
+            changeAppearance(.light, from: appearanceControl)
+            changeAppearance(.dark, from: appearanceControl)
+            check("appearance_switch_preserves_draft", input.string == preservedSource && output.string == preservedOutput)
+            check("appearance_switch_preserves_selection_and_focus", input.selectedRange() == preservedSelection
+                  && output.selectedRange() == preservedOutputSelection && active?.text == preservedActive
+                  && choices == preservedChoices && composer.state.language == preservedLanguage && window.firstResponder === input && preservedFocus)
+            if let candidate = candidateRow.arrangedSubviews.compactMap({ $0 as? CandidateChoiceButton }).first {
+                let value = candidate.candidateValue
+                window.makeFirstResponder(candidate)
+                changeAppearance(.light, from: appearanceControl)
+                changeAppearance(.dark, from: appearanceControl)
+                let restored = window.firstResponder as? CandidateChoiceButton
+                check("appearance_switch_preserves_candidate_focus", restored?.candidateValue == value)
+                window.makeFirstResponder(input)
+            } else {
+                check("appearance_switch_preserves_candidate_focus", false)
             }
+            let beforeUndo = input.string + "\u{1F}" + output.string
+            undoAction(nil)
+            let undone = beforeUndo != input.string + "\u{1F}" + output.string
+            redoAction(nil)
+            check("appearance_switch_preserves_undo_redo", undone && input.string == preservedSource && output.string == preservedOutput)
+            // Reset to a clean sample card for the light/dark screenshots.
+            input.string = preservedSource
+            input.setSelectedRange(preservedSelection)
+            textDidChange(Notification(name: NSText.didChangeNotification, object: input))
+            refreshCandidates()
+            window.makeFirstResponder(input)
+
+            func setThemeForCapture(_ theme: AppearancePreference) {
+                AppearanceMotion.overrideForTesting = true
+                appearance.set(theme, in: window, animated: false)
+                window.contentView?.layoutSubtreeIfNeeded()
+                window.contentView?.displayIfNeeded()
+            }
+            let savedFrame = window.frame
+            let defaultContent = window.contentView?.bounds.size ?? .zero
+            for theme in [AppearancePreference.dark, .light] {
+                setThemeForCapture(theme)
+                let suffix = theme == .dark ? "dark" : "light"
+                for (width, height, sizeName) in [(520.0, 398.0, "small"), (1280.0, 800.0, "large"), (1920.0, 1080.0, "wide")] {
+                    window.setContentSize(NSSize(width: width, height: height))
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+                    // The suggestions refit just after the resize; a capture before that shows them squeezed.
+                    let refitDeadline = Date().addingTimeInterval(2)
+                    while candidatePageLayout() != candidatePageStarts && Date() < refitDeadline {
+                        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                    }
+                    check("candidates_refit_\(sizeName)_\(suffix)", candidatePageLayout() == candidatePageStarts
+                          && candidateNext.isHidden == (candidatePageStarts.count == 1))
+                    capture(window.contentView!, "pad-\(sizeName)-\(suffix).png")
+                }
+                window.setContentSize(defaultContent)
+                window.contentView?.layoutSubtreeIfNeeded()
+            }
+            // Settings popover in both appearances.
+            setThemeForCapture(.dark)
+            settingsAction(nil)
+            if let settingsView = modeInfoPopover?.contentViewController?.view {
+                settingsView.layoutSubtreeIfNeeded()
+                capture(settingsView, "settings-dark.png")
+                setThemeForCapture(.light)
+                settingsView.layoutSubtreeIfNeeded()
+                capture(settingsView, "settings-light.png")
+                modeInfoPopover?.performClose(nil)
+            }
+            setThemeForCapture(.dark)
+            window.setFrame(savedFrame, display: true)
+            AppearanceMotion.overrideForTesting = savedMotion
+
+            voiceSmokeChecks(destination: destination, check: check, capture: capture)
+            for theme in [AppearancePreference.dark, .light] {
+                AppearanceMotion.overrideForTesting = true
+                appearance.set(theme, in: window, animated: false)
+                for (installed, needsSignIn) in [(false, false), (true, false), (true, true)] {
+                    let guide = keyboardSetupAlert(installed: installed, needsSignIn: needsSignIn)
+                    guide.layout()
+                    guide.window.makeKeyAndOrderFront(nil)
+                    guide.window.contentView?.layoutSubtreeIfNeeded()
+                    if let instructions = guide.accessoryView as? NSStackView {
+                        let rows = instructions.arrangedSubviews
+                        let name = installed ? (needsSignIn ? "sign_in" : "installed") : "setup"
+                        check(name + "_instructions_fit",
+                              rows.allSatisfy { instructions.bounds.insetBy(dx: -1, dy: -1).contains($0.alignmentRect(forFrame: $0.frame)) && $0.frame.height > 10 })
+                        check(name + "_steps_spaced", instructions.spacing >= 14)
+                        check(name + "_bullet_count", rows.count == (installed ? 4 : 3))
+                    }
+                    let base = installed ? (needsSignIn ? "keyboard-needs-sign-in" : "keyboard-installed") : "keyboard-setup"
+                    check(base + "_alert_follows_appearance", guide.window.appearance?.name == appearance.windowAppearance?.name)
+                    capture(guide.window.contentView!, base + (theme == .dark ? "" : "-light") + ".png")
+                    guide.window.close()
+                }
+            }
+            AppearanceMotion.overrideForTesting = savedMotion
+            setThemeForCapture(.dark)
             let payload: [String: Any] = ["checks": checks, "passed": checks.values.allSatisfy { $0 }, "output": output.string, "source": input.string, "edit_timing": editPerformance]
             let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
             try data.write(to: URL(fileURLWithPath: destination).appendingPathComponent("ui-smoke-test.json"))

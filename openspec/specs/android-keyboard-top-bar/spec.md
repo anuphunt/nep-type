@@ -26,7 +26,7 @@ Changing state SHALL leave no control from the previous state tappable or access
 ### Requirement: Persistent mode chip in normal fields
 
 In non-literal fields the left side SHALL show a compact, tappable mode chip with the
-short mode label (`EN`, `ने+EN` or `ने`) and the swap indicator at all times,
+short mode label (`EN`, `ने+EN`, `ने` or `कख`) and the swap indicator at all times,
 regardless of whether the content area is empty, shows suggestions or shows a paste
 chip.
 
@@ -38,7 +38,7 @@ chip.
 #### Scenario: Tapping mode chip cycles modes
 
 - **WHEN** the user taps the mode chip in a normal field
-- **THEN** the typing mode advances in the existing cycle and the chip label and space indicator update immediately
+- **THEN** the typing mode advances to the next of English, Nepali + EN, All Nepali and Traditional, then English again, and the chip label and space indicator update immediately
 
 #### Scenario: Full mode name is not the persistent bar title
 

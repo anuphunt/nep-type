@@ -53,7 +53,7 @@ private final class ShortBox: UITextField {
 
     // MARK: The keyboard
 
-    private let settings = [KeyboardViewController.nepaliLayoutKey, KeyboardViewController.nepaliModeKey, KeyboardViewController.englishKey,
+    private let settings = [KeyboardViewController.nepaliModeKey, KeyboardViewController.englishKey,
                             KeyboardViewController.nepaliDigitsKey, KeyboardViewController.purnabiramSpaceKey, "voiceEnglishWords", "voiceNumbersAsDigits"]
     private func make(_ r: Rig, home: Bool, width: CGFloat) -> (KeyboardViewController, UIView) {
         let host = UIViewController(), keyboard = KeyboardViewController()
@@ -78,12 +78,12 @@ private final class ShortBox: UITextField {
     }
 
     private func rows() {
-        for layout in ["roman", "traditional"] {
-            UserDefaults.standard.set(layout, forKey: KeyboardViewController.nepaliLayoutKey)
+        for mode in [TypingMode.nepali, .traditional] {
+            UserDefaults.standard.set(mode.rawValue, forKey: KeyboardViewController.nepaliModeKey)
             for (width, home) in [(320, true), (375, true), (320, false), (393, false), (430, false), (820, false), (667, true), (956, false)] as [(CGFloat, Bool)] {
                 for globe in [false, true] {
                     self.globe = globe
-                    let r = Rig(), (keyboard, view) = make(r, home: home, width: width), name = "row_\(layout)_\(Int(width))_\(home ? "home" : "tall")_\(globe ? "globe" : "none")"
+                    let r = Rig(), (keyboard, view) = make(r, home: home, width: width), name = "row_\(mode.rawValue)_\(Int(width))_\(home ? "home" : "tall")_\(globe ? "globe" : "none")"
                     let row = bottom(view), letter = (width - 13 - 54) / 10
                     let labels = row.map(\.0)
                     check(name + "_key", labels.contains("Voice typing, Beta") && keyboard.hasDictationKey)
@@ -181,11 +181,11 @@ private final class ShortBox: UITextField {
             let r = Rig(), (keyboard, _) = at(r)
             return keyboard.voiceFlags
         }
-        let all = TypingLanguage.allNepali.rawValue, digits = KeyboardViewController.nepaliDigitsKey
+        let all = TypingMode.allNepali.rawValue, digits = KeyboardViewController.nepaliDigitsKey
         check("flags_default", flags(nil, [:]) == 3)
         check("flags_one_off", flags(nil, ["voiceNumbersAsDigits": false]) == 1 && flags(nil, ["voiceEnglishWords": false]) == 2 && flags(nil, ["voiceNumbersAsDigits": false, "voiceEnglishWords": false]) == 0)
         check("flags_nepali_digits", flags(all, [digits: true]) == 7 && flags(all, [digits: false]) == 3 && flags(nil, [digits: true]) == 3)
-        check("flags_traditional", flags(all, [digits: false, KeyboardViewController.nepaliLayoutKey: "traditional"]) == 7)
+        check("flags_traditional", flags(TypingMode.traditional.rawValue, [digits: false]) == 7)
         check("flags_full_stop", flags(nil, [KeyboardViewController.purnabiramSpaceKey: true]) == 11)
         settings.forEach(UserDefaults.standard.removeObject)
         InputSession.purnabiramSpace = false

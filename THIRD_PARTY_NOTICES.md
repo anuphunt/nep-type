@@ -225,25 +225,30 @@ OpenSpec Contributors, under the MIT License. The full license text is in
 [`.claude/skills/OPENSPEC_LICENSE.txt`](.claude/skills/OPENSPEC_LICENSE.txt).
 They are development tools and are not included in the NepType apps or website.
 
-## iOS direct Nepali keyboard layout
+## iPhone and Android Traditional keyboard layout
 
 The Traditional key positions in `platforms/ios/NepTypeKeyboard/NepaliKeyLayout.swift`
-adapt the MIT-licensed [Nepali MPP Traditional](https://keyman.com/en/keyboards/nepali_mpp_traditional)
-phone layout as the documented basis. The optional iOS layout uses the Gboard
+and `platforms/android/app/src/main/java/app/neptype/keyboard/ime/NepaliKeyLayout.kt` adapt the MIT-licensed [Nepali MPP Traditional](https://keyman.com/en/keyboards/nepali_mpp_traditional)
+phone layout as the documented basis. The Traditional mode uses the Gboard
 Nepali (Nepal) visible key positions documented in the upstream review of
 [PR #183](https://github.com/anuphunt/nep-type/pull/183#issuecomment-7815826842).
 No Gboard software or assets are included.
 
 [MIT license for the layout](platforms/ios/NepTypeKeyboard/NepaliLayouts-LICENSE.txt).
 
-## Nepali Theme Toggle (theme control artwork and interaction)
+## Nepali Theme Toggle (website theme package)
+
+The public website uses the published
+[nepali-theme-toggle](https://www.npmjs.com/package/nepali-theme-toggle) package
+(version 1.2.0) directly for the Light/System/Dark theme control, the no-flash head
+script, the local theme preference and the fade page transition. The package
+is from [nepali-theme-toggle](https://github.com/sanamhub/nepali-theme-toggle) by
+Sanam Pakuwal, <https://nepali-theme-toggle.sanam.me>.
 
 The sun, moon and System glyph geometry, flag toggle colours, track/knob sizing,
 sliding and sun/moon animation behaviour, and light/dark toggle interaction in the
-NepType apps are adapted natively from
-[nepali-theme-toggle](https://github.com/sanamhub/nepali-theme-toggle) by Sanam
-Pakuwal, <https://nepali-theme-toggle.sanam.me>. No web or Flutter package is bundled
-in the native apps.
+NepType apps are adapted natively from the same project. No web or Flutter package is
+bundled in the native apps.
 
 MIT License
 

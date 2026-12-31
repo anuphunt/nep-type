@@ -6,8 +6,7 @@ final class SettingsPanel: UIView {
     enum Haptics { case on, off, needsFullAccess, unavailable }
 
     var onPress: () -> Void = {}
-    var onLanguage: (TypingLanguage) -> Void = { _ in }
-    var onNepaliLayout: (NepaliKeyLayout) -> Void = { _ in }
+    var onMode: (TypingMode) -> Void = { _ in }
     var onHaptics: (Bool) -> Void = { _ in }
     var onKeyPreview: (Bool) -> Void = { _ in }
     var onNepaliDigits: (Bool) -> Void = { _ in }
@@ -19,20 +18,18 @@ final class SettingsPanel: UIView {
     /// when iOS refuses, and the written steps are then the way.
     var onOpenSettings: () -> Void = {}
 
-    private var language: TypingLanguage
-    private var modes: [(language: TypingLanguage, button: UIButton)] = []
+    private var mode: TypingMode
+    private var modes: [(mode: TypingMode, button: UIButton)] = []
     private let barHeight: CGFloat
     private let scroll = UIScrollView()
-    /// Only for the Roman layout: Traditional always types ०–९.
-    private weak var digits: UIView?
     private var fullAccess: UIView?
     private var fullAccessSteps: UILabel?
 
     static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
 
     /// `update` is the newer version the app found, if any.
-    init(update: String? = nil, barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, nepaliLayout: NepaliKeyLayout = .roman) {
-        self.language = language
+    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true) {
+        self.mode = mode
         self.barHeight = barHeight
         super.init(frame: .zero)
         // The keys under it are hidden while it is open, so iOS's own rounded panel shows through.
@@ -67,14 +64,7 @@ final class SettingsPanel: UIView {
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(purnabiramRow(purnabiramSpace))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
-        content.addArrangedSubview(label("Nepali layout", size: 13, color: KeyboardColors.secondaryText))
-        content.addArrangedSubview(layoutPicker(nepaliLayout))
-        // Under the picker, so choosing a layout does not move the picker.
-        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
-        let digits = digitsRow(nepaliDigits)
-        digits.isHidden = nepaliLayout != .roman
-        self.digits = digits
-        content.addArrangedSubview(digits)
+        content.addArrangedSubview(digitsRow(nepaliDigits))
         if let update {
             let row = updateRow(update)
             content.insertArrangedSubview(row, at: 0)
@@ -226,11 +216,12 @@ final class SettingsPanel: UIView {
         row.isLayoutMarginsRelativeArrangement = true
         row.directionalLayoutMargins = .init(top: 3, leading: 3, bottom: 3, trailing: 3)
         row.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        for mode in [TypingLanguage.english, .nepali, .allNepali] {
+        for mode in TypingMode.allCases {
             let button = UIButton(type: .custom)
-            button.setTitle(KeyboardViewController.modeName(mode), for: .normal)
+            button.setTitle(mode.name, for: .normal)
             button.setTitleColor(KeyboardColors.text, for: .normal)
             button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.7
             button.layer.cornerRadius = 8
             button.addTarget(self, action: #selector(pressed), for: .touchDown)
             button.addAction(UIAction { [weak self] _ in self?.choose(mode) }, for: .touchUpInside)
@@ -240,32 +231,15 @@ final class SettingsPanel: UIView {
         showMode()
         return row
     }
-    private func layoutPicker(_ layout: NepaliKeyLayout) -> UIView {
-        let choices = NepaliKeyLayout.allCases
-        let picker = UISegmentedControl(items: choices.map(\.title))
-        picker.accessibilityIdentifier = "keyboard-nepali-layout"
-        picker.accessibilityLabel = "Nepali layout"
-        picker.accessibilityHint = "Applies when typing Nepali. Traditional types Nepali letters directly."
-        picker.selectedSegmentIndex = choices.firstIndex(of: layout) ?? 0
-        picker.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        picker.addAction(UIAction { [weak self, weak picker] _ in
-            guard let index = picker?.selectedSegmentIndex, choices.indices.contains(index) else { return }
-            self?.onPress()
-            self?.digits?.isHidden = choices[index] != .roman
-            self?.onNepaliLayout(choices[index])
-        }, for: .valueChanged)
-        return picker
-    }
-
-    private func choose(_ mode: TypingLanguage) {
-        guard mode != language else { return }
-        language = mode
+    private func choose(_ newMode: TypingMode) {
+        guard newMode != mode else { return }
+        mode = newMode
         showMode()
-        onLanguage(mode)
+        onMode(newMode)
     }
     private func showMode() {
-        for (mode, button) in modes {
-            let on = mode == language
+        for (choice, button) in modes {
+            let on = choice == mode
             button.backgroundColor = on ? KeyboardColors.popup : .clear
             button.titleLabel?.font = .systemFont(ofSize: 14, weight: on ? .medium : .regular)
             button.accessibilityTraits = on ? [.button, .selected] : .button
@@ -322,16 +296,17 @@ final class SettingsPanel: UIView {
         }
     }
 
-    /// Only All Nepali types ०–९ on a tap. In the other modes the switch is off and cannot be
-    /// flipped, and the saved choice stays. Choosing a mode closes the panel, so this is set once.
+    /// The choice applies in All Nepali. Traditional always types ०–९ and the other modes never do, so
+    /// there the switch shows that, cannot be flipped, and leaves the saved choice. Choosing a mode
+    /// closes the panel, so this is set once.
     private func digitsRow(_ nepaliDigits: Bool) -> UIView {
-        let applies = language == .allNepali
-        return toggleRow("Nepali digits (१२३)", isOn: applies && nepaliDigits, identifier: "keyboard-nepali-digits", inactive: !applies) { [weak self] on, _ in
+        let applies = mode == .allNepali
+        return toggleRow("Nepali digits (१२३)", isOn: mode == .traditional || (applies && nepaliDigits), identifier: "keyboard-nepali-digits", inactive: !applies) { [weak self] on, _ in
             self?.onNepaliDigits(on)
         }
     }
 
-    /// Applies in both Nepali modes and both layouts.
+    /// Applies in every mode that types Nepali.
     private func purnabiramRow(_ on: Bool) -> UIView {
         toggleRow("Space before ।", isOn: on, identifier: "keyboard-purnabiram-space") { [weak self] on, _ in
             self?.onPurnabiramSpace(on)

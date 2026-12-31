@@ -528,6 +528,18 @@
       "overlapBoundary": "Only the mark ः. Chandrabindu and anusvara, single letters and fixed layouts stay on their own pages.",
       "keywordEvidence": [],
       "evidenceNote": "Qualitative. The primary query is our wording of a reader problem and is unmeasured. No visarga query appears in the Search Console rows read on 2026-12-28. The basis is two GitHub issues: 177 (momo should give मःमः, reported from an iPhone and again from a Mac) and 54 (praya and puna without the mark, found by the project's own accuracy run, not by a reader)."
+    },
+    {
+      "id": "nepali-sha-ssa-sa",
+      "status": "published",
+      "query": "how to type श ष स in Nepali words",
+      "title": "How to type श, ष and स in Nepali words with Roman letters",
+      "intent": "Get श, ष or स right inside a Nepali word typed in Roman letters, know when s and sh give two spellings of one word (सहर, शहर) or two different words (कस्ता, कष्ट), and repair the word when another one comes out.",
+      "angle": "Engine-checked words from sh and s, pairs where the two differ, the name Manish, and ष by itself.",
+      "overlapBoundary": "श, ष and स inside words only. Alphabet charts, conjuncts and ट/ठ/ड/ढ/ण stay on their own pages.",
+      "keywordEvidence": [],
+      "evidenceNote": "Added and validated 2026-12-30. Qualitative. The primary query is our wording of a reader problem and is unmeasured. The basis is GitHub issue 8, where a reader asks for the right letter in look-alike pairs and names श and ष. Search Console (November 30 to December 27, 2026) has only loosely related rows: \"spelling in nepali\" 10 impressions at 8.7 and \"nepali spelling\" 4 at 9.2.",
+      "articleSlug": "type-nepali-sha-sa-letters-roman-input"
     }
   ],
   "researchFile": "research/2026-12-02-keywords.json",

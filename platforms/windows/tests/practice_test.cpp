@@ -89,7 +89,7 @@ std::vector<std::pair<std::wstring,UINT>> menuItems() {
     for(int i=0;i<GetMenuItemCount(menu);++i) { wchar_t name[200]{}; GetMenuStringW(menu,static_cast<UINT>(i),name,200,MF_BYPOSITION); if(name[0]) items.push_back({name,GetMenuState(menu,static_cast<UINT>(i),MF_BYPOSITION)&(MF_CHECKED|MF_GRAYED)}); }
     DestroyMenu(menu); return items;
 }
-void clearChoices() { for(const auto* name:{voice::kSwitchValue,voice::kEnglishWordsValue,voice::kDigitsValue}) RegDeleteKeyValueW(HKEY_CURRENT_USER,voice::kSettingsKey,name); }
+void clearChoices() { for(const auto* name:{voice::kSwitchValue,voice::kEnglishWordsValue,voice::kDigitsValue}) RegDeleteKeyValueW(HKEY_CURRENT_USER,voice::kSettingsKey,name); for(const int mode:{neptype::kNepaliEn,neptype::kAllNepali}) RegDeleteKeyValueW(HKEY_CURRENT_USER,neptype::kKeyboardSettingsKey,neptype::nepali_digits_value(mode)); }
 
 // A window as it is on the screen, with what is over it.
 void picture(const fs::path& folder, const wchar_t* name, HWND window, bool desktop=false) {
@@ -193,6 +193,13 @@ int app(const fs::path& folder, const fs::path& shots) {
         press(VK_RETURN); CHECK(!practising() && GetFocus()==source);
         saveDraft(); CHECK(pad.files()==files && outputMode==2 && editorText(source)==L"mero ghar" && editorText(result)==shownBefore); CHECK(GetClipboardSequenceNumber()==clipboard);
         SendMessageW(padWindow,WM_COMMAND,practiceID,0); CHECK(until(practising,3000)); CHECK(practice->screen()==Practice::start && reads(PracticeWindow::box)==voice::text::text_box);
+    }
+    step("Nepali digits: practice follows the Nepali + EN choice, not the All Nepali one");
+    {
+        CHECK(neptype::save_nepali_digits(neptype::kNepaliEn,true) && neptype::save_nepali_digits(neptype::kAllNepali,false));
+        Pad pad(true); CHECK(until([]{return candidateView.ready;},10000)); Helper helper("म 5 बजे आउँछु\n"); openPractice(padWindow,false);
+        click(PracticeWindow::microphone); CHECK(comes(Practice::success)); CHECK(reads(PracticeWindow::box)==L"म ५ बजे आउँछु ");
+        clearChoices();
     }
     step("after the first run the last button is Next");
     { Helper helper(phrase); Pad pad(false); CHECK(until(practising,8000)); click(PracticeWindow::microphone); CHECK(comes(Practice::success)); CHECK(reads(PracticeWindow::leave)==voice::text::next); }

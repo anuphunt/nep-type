@@ -9,11 +9,13 @@
     "articles:next": "node scripts/article-next.mjs",
     "downloads:verify-browser": "node scripts/verify-downloads-browser.mjs",
     "articles:verify-browser": "node scripts/verify-articles-browser.mjs",
-    "homepage:verify-browser": "node scripts/verify-homepage-browser.mjs"
+    "homepage:verify-browser": "node scripts/verify-homepage-browser.mjs",
+    "theme:verify-browser": "node scripts/verify-theme-browser.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "11.1.13",
     "esbuild": "0.28.2",
+    "nepali-theme-toggle": "1.2.0",
     "posthog-js": "1.444.0"
   },
   "devDependencies": {

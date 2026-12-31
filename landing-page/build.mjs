@@ -15,6 +15,7 @@ import {downloadPage, releaseFacts, renderDownloadPage, renderHomeDownloads} fro
 import {homeHelp, typingGuide} from './typing-guide.mjs';
 import {macAppcast, macAppcastPath} from './mac-appcast.mjs';
 import {loadArticles, articlePages, articleLocales} from './article-content.mjs';
+import {renderToggle, themeScriptTag} from 'nepali-theme-toggle';
 const articles = await loadArticles();
 Object.assign(pages, articlePages(articles));
 pages['typing-guide'] = typingGuide;
@@ -41,7 +42,12 @@ if (downloadUrl && new URL(downloadUrl).protocol !== 'https:') throw Error('APP_
 const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const route = (locale, slug = '') => `${locale === 'ne' ? '/ne' : ''}/${slug ? slug + '/' : ''}`;
 const canonical = (locale, slug) => origin + route(locale, slug);
-const template = await readFile(path.join(root, 'index.html'), 'utf8');
+const themeOptions = {attribute:'data-theme', storageKey:'theme', defaultPreference:'system'};
+const themeHead = `${themeScriptTag(themeOptions)}\n  <link rel="stylesheet" href="/theme-toggle.css"><link rel="modulepreload" href="/theme-toggle.js"><script type="module" src="/theme.js"></script>`;
+const renderThemeToggle = labels => renderToggle({variant:'segmented', transition:'fade', night:'dim', ...labels, ...themeOptions});
+const themeToggle = renderThemeToggle({label:'Appearance', light:'Light', system:'System', dark:'Dark'});
+const nepaliThemeToggle = renderThemeToggle({label:'थिम', light:'लाइट', system:'सिस्टम', dark:'डार्क'});
+const template = (await readFile(path.join(root, 'index.html'), 'utf8')).replace('<!-- THEME_HEAD -->', themeHead).replace('<!-- THEME_TOGGLE -->', themeToggle);
 const header = template.match(/<a class="app-bar"[\s\S]*?<\/header>/)[0];
 const footer = template.match(/<footer class="site-footer">[\s\S]*?<\/footer>/)[0];
 
@@ -52,6 +58,7 @@ function localize(html, locale, slug = '') {
   const languageLink = `<a class="language" href="${route(locale === 'ne' ? 'en' : 'ne', hasNepali(slug) ? slug : 'articles')}" lang="${locale === 'ne' ? 'en' : 'ne'}" hreflang="${locale === 'ne' ? 'en' : 'ne'}" aria-label="${locale === 'ne' ? 'Read in English' : 'नेपालीमा पढ्नुहोस्'}">${locale === 'ne' ? 'ने' : 'EN'} <span>⌄</span></a>`;
   html = html.replace(/<a class="language"[^>]*>[\s\S]*?<\/a>/, '<!-- LANGUAGE_SWITCH -->');
   if (locale !== 'ne') return html.replace('<!-- LANGUAGE_SWITCH -->', languageLink);
+  html = html.replace(themeToggle, () => nepaliThemeToggle);
   html = html.replace(/(<([a-z0-9]+)\b[^>]*data-copy="([^"]+)"[^>]*>)[\s\S]*?(<\/\2>)/g,
     (match, start, tag, key, end) => nepaliCopy[key] ? start + nepaliCopy[key] + end : match);
   for (const [english, nepali] of Object.entries(labels)) {
@@ -211,7 +218,14 @@ for (const asset of ['neptype-icon.png', 'neptype-mac.png', 'neptype-web-en.png'
 }
 for (const directory of ['fonts', 'articles']) await cp(path.join(root, 'assets', directory), path.join(output, 'assets', directory), {recursive: true});
 // Only production assets are published; design variations and evidence stay in the repo.
-for (const asset of ['site.js', 'platform.mjs', 'final.css', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'report-form.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
+for (const asset of ['site.js', 'theme.js', 'platform.mjs', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'report-form.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
+// Without JavaScript nothing sets data-theme, so repeat the light tokens for a light system.
+const finalCss = await readFile(path.join(root, 'final.css'), 'utf8');
+const lightTokens = finalCss.match(/html\.final-site\[data-theme="light"\](\{[^}]*\})/)[1];
+await writeFile(path.join(output, 'final.css'), `${finalCss}\n@media(prefers-color-scheme:light){html.final-site:not([data-theme])${lightTokens}}\n`);
+const themePackage = path.dirname(fileURLToPath(import.meta.resolve('nepali-theme-toggle/package.json')));
+await copyFile(path.join(themePackage, 'dist', 'nepali-theme-toggle.js'), path.join(output, 'theme-toggle.js'));
+await copyFile(path.join(themePackage, 'dist', 'styles.css'), path.join(output, 'theme-toggle.css'));
 // Build the same Rust engine and embedded dictionary used by native adapters.
 execFileSync('bash', [path.join(root, '../scripts/build-web-engine.sh')], {stdio:'inherit'});
 const wasm = await readFile(path.join(root, 'engine-build/neptype_engine_bg.wasm'));
@@ -268,7 +282,7 @@ for (const locale of ['en', 'ne']) {
     const pageAction = (linkText ? `<p><a class="button" href="${escape(linkUrl)}" data-analytics-event="${linkEvent}" data-placement="${slug}"${slug === 'windows' ? ' data-platform="Windows"' : ''}${nativeDownload ? '' : ' target="_blank" rel="noopener noreferrer"'}>${escape(linkText)}</a></p>` : '');
     const nativePage = slug === 'mac' || slug === 'windows';
     const body = slug === 'download' ? renderDownloadPage(locale, releases, escape) : content.kind === 'report' ? renderReportPage(locale, content) : `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><h1>${escape(content.heading)}</h1>${byline}${content.image ? `<figure>${renderImage(content.image, 'eager')}</figure>` : ''}${nativePage ? pageAction + (nativeDownload ? `<p>${locale === 'ne' ? 'निःशुल्क डाउनलोड' : 'Free download'}${(facts => facts ? ' · ' + escape(facts) : '')(releaseFacts(locale, slug === 'mac' ? releases.macInfo : releases.windowsInfo))}${locale === 'ne' ? '।' : '.'}</p>` : '') : ''}${sections}${renderArticleList(content,locale)}${related}${nativePage ? '' : pageAction}${privacyControl}</main>`;
-    let html = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title><link rel="icon" href="/assets/neptype-icon.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"><script src="/analytics.js" defer></script><script type="module" src="/site.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${slug === 'download' ? header.replace(/<a class="app-bar"[\s\S]*?<\/a>/, '') : header}${body}${footer}</body></html>`;
+    let html = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title>${themeHead}<link rel="icon" href="/assets/neptype-icon.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"><script src="/analytics.js" defer></script><script type="module" src="/site.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${slug === 'download' ? header.replace(/<a class="app-bar"[\s\S]*?<\/a>/, '') : header}${body}${footer}</body></html>`;
     html = localize(html, locale, slug).replaceAll('href="#features"', `href="${route(locale)}#features"`).replaceAll('href="#platforms"', `href="${route(locale)}#platforms"`).replaceAll('href="#try"', `href="${route(locale)}#try"`);
     html = finish(html, locale, slug, content.title, content.description);
     const pageDirectory = path.join(output, route(locale, slug));
@@ -299,6 +313,7 @@ if (windowsFeed) {
 // Crawlers must be allowed to fetch previews to see their noindex directive.
 await writeFile(path.join(output, 'robots.txt'), `User-agent: *\nAllow: /\n${production ? `Sitemap: ${origin}/sitemap.xml\n` : ''}`);
 if (!production) await writeFile(path.join(output, '_headers'), '/*\n  X-Robots-Tag: noindex, follow\n');
-const notFound = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | NepType</title><meta name="robots" content="noindex"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"></head><body><main class="document-page container"><h1>Page not found.</h1><p><a href="/">Back to NepType</a></p></main></body></html>`;
+const notFoundHeader = header.replaceAll('href="#try"', 'href="/#try"');
+const notFound = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | NepType</title><meta name="robots" content="noindex">${themeHead}<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"><script type="module" src="/site.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${notFoundHeader}<main id="main" class="document-page container"><h1>Page not found.</h1><p><a href="/">Back to NepType</a></p></main></body></html>`;
 await writeFile(path.join(output, '404.html'), notFound);
 console.log(`Built ${urls.length} static pages for ${origin} (${production ? 'indexable production' : 'noindex preview'}).`);

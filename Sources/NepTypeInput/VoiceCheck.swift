@@ -717,11 +717,16 @@ import VoiceDictation
 
     private func settings(_ defaults: UserDefaults) {
         func flags(_ mode: TypingLanguage) -> UInt32? { let desk = Desk(mode: mode); desk.optionV(); desk.say("घर"); return desk.calls.first?.flags }
-        NepaliDigitsPreference.shared.saved = nil
+        let digits = NepaliDigitsPreference.shared
         check("3 in Nepali + EN, 7 in All Nepali") { flags(.nepali) == 3 && flags(.allNepali) == 7 }
-        NepaliDigitsPreference.shared.saved = false
-        check("3 in All Nepali without Nepali digits") { flags(.allNepali) == 3 }
-        NepaliDigitsPreference.shared.saved = nil
+        digits[.nepali] = true; digits[.allNepali] = false
+        check("3 in All Nepali without Nepali digits, 7 in Nepali + EN with them") { flags(.allNepali) == 3 && flags(.nepali) == 7 }
+        check("practice uses the Nepali + EN choice") {
+            let practice = Practice(mode: .allNepali)
+            practice.click(); practice.desk.say("5 जना")
+            return practice.desk.calls.first?.flags == 7
+        }
+        digits[.nepali] = nil; digits[.allNepali] = nil
         PurnabiramSpacePreference.shared.isOn = true
         check("11 in Nepali + EN with a space before the purnabiram") { flags(.nepali) == 11 && Desk().item("Space before ।")?.state == .on }
         PurnabiramSpacePreference.shared.isOn = false

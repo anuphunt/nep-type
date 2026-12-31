@@ -4,18 +4,47 @@
 // Copyright © 2026 Language Technology Kendra / Madan Puraskar Pustakalaya.
 // See THIRD_PARTY_NOTICES.md for the source and license.
 
-/// The Nepali letter grid, independent of the engine's Roman typing mode.
-enum NepaliKeyLayout: String, CaseIterable {
-    case roman, traditional
+/// The typing modes, in the order the mode button steps through them.
+enum TypingMode: String, CaseIterable {
+    case english, nepali, allNepali, traditional
 
-    var title: String {
+    var name: String {
         switch self {
-        case .roman: "Roman"
+        case .english: "English"
+        case .nepali: "Nepali + EN"
+        case .allNepali: "All Nepali"
         case .traditional: "Traditional"
         }
     }
+    /// Shown on Space, and in the bar while it has words.
+    var shortName: String {
+        switch self {
+        case .english: "EN"
+        case .nepali: "ने+EN"
+        case .allNepali: "ने"
+        case .traditional: "कख"
+        }
+    }
+    /// What the engine works in. Traditional never converts, but its marks and digits follow All Nepali.
+    var language: TypingLanguage {
+        switch self {
+        case .english: .english
+        case .nepali: .nepali
+        case .allNepali, .traditional: .allNepali
+        }
+    }
+    var next: TypingMode {
+        switch self {
+        case .english: .nepali
+        case .nepali: .allNepali
+        case .allNepali: .traditional
+        case .traditional: .english
+        }
+    }
+}
 
-    /// The pages of the Traditional layout.
+/// The keys of the Traditional mode, which type Nepali letters directly.
+enum NepaliKeyLayout {
     enum Layer: Hashable { case letters, shifted, symbols, supplemental }
 
     /// Space separates keys, not characters: a conjunct such as क्ष is one key.
