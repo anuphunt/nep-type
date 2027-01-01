@@ -1,0 +1,444 @@
+# Experimental: compact offline transliteration (287 MB toward 40 MB)
+
+**Status:** experimental research draft — **no production code, pack, model, baseline or
+frontend has been changed.** This document records the architecture investigation and asks
+for direction before turning any of it into a spec or production change.
+
+## Goal
+
+Shrink the offline Nepali transliteration engine from today's **287.29 MB dictionary pack +
+17.59 MB character model (~304.9 MB)** toward **~40 MB**, optionally with smaller
+10–20 MB profile variants. Quality is a hard constraint: no measured regression on the
+public verification suite or on words previously fixed from GitHub issues. Everything must
+stay offline, Nepali-only, with no accounts, no downloads, and no typed text leaving the
+device.
+
+This experiment explored two questions separately:
+
+1. How much of the 287 MB exact alias table can be removed while keeping the existing
+   engine's behaviour **byte-for-byte equivalent on every regression check**?
+2. Can a stronger/rebuilt character-level generator plus a word n-gram LM and reranker
+   replace the removed long-tail coverage, so the final engine is smaller **and** better
+   than today's full engine (and Hamro Keyboard 6.0.1)?
+
+---
+
+## 1. How the current engine works
+
+The shared Rust engine (`engine/src`) is the only production implementation; platform
+frontends are thin bindings.
+
+For a Roman word, the current engine combines:
+
+- **Dictionary pack** (`engine/data/neptype.pack`, schema 3, 287,286,998 bytes):
+  - `meta` (3.26 MB): reviewed spellings, common words, spelling preferences and
+    frequency/trusted metadata as JSON.
+  - `english` (0.99 MB): 117,493 English forms used for English/Nepali classification and
+    English-kept mode.
+  - `pool` (23.89 MB): 2,398,677 shared Devanagari spellings, front-coded/front-compressed.
+  - `typos` (171.9 MB): 19,664,004 rows / 21,566,450 pairs of typo/alias mappings.
+  - `intentional` (87.3 MB): 9,498,358 rows / 10,311,986 pairs of Roman → Nepali mappings
+    (Aksharantar-derived and authored/aliased rows).
+  - All rows use sorted front-coded blocks and a block index for binary search.
+- **Deterministic rules** (`core.rs`, `fallback.rs`, `signals.rs`): tokenisation, English
+  and Nepali classification, phonetic base readings, aspiration/retroflex/vowel/verb
+  rules, stem/ending handling, context choices, and protected English/name behaviour.
+- **Character model** (`engine/data/translit.model`, 17,593,873 bytes): a learned unit-chain
+  model (`NTXLIT1`, order 4) used for words no list covers and lower-ranked spare
+  suggestions. Roman/Nepali letter pairs are units (up to 2 Roman letters / 2 Nepali
+  characters); it stores quantised log-probability n-gram scores in an open-addressed hash
+  table. It was trained from the dictionary's train split
+  (`engine/examples/translit_train.rs`), not from validation/test splits.
+- **Context and ranking**: nearby-word evidence and rules choose or reorder candidates;
+  the original Roman word is always retained as a choice. `All Nepali` (mode 2) lists
+  Nepali spellings before Roman; `Nepali + EN` (mode 0) keeps English words in Roman
+  letters when appropriate.
+
+### Verification gate
+
+`evaluation/verify/verify.py` runs the shared engine over **101,366 public cases**:
+`nepalipi-words` (4,092 in both modes), `nepalipi-sentences` (2,569 in both modes),
+`realtext` (2,736 in both modes), `english-kept` (40,196 mixed), and `english-in-nepali`
+(42,376 all-Nepali). It records each result as:
+
+- `1` = expected word is the first choice;
+- `2`–`5` / `t` = expected word is in the top five;
+- `0` = not in the top five.
+
+A change fails if a former `1` stops being `1`, or if a former top-five result falls out.
+Private `reviewed`, `variants` and `typos` sets come from non-Git `data/compiled/` exports;
+they were not available on this machine, so this audit skipped them.
+
+The engine test suite under `engine/tests` also encodes words reported in GitHub issues
+(especially `suite/reported_words.rs`), plus aspiration, verb, vowel-glide, English/Nepali
+and composition behaviour. Any production integration must keep both gates passing.
+
+---
+
+## 2. What the 287 MB contains and why compression alone is not enough
+
+| Section | Size | Rows / count |
+|---|---:|---:|
+| `meta` | 3.26 MB | 61,964 reviewed keys |
+| `english` | 0.99 MB | 117,493 English forms |
+| `pool` | 23.89 MB | 2,398,677 spellings |
+| `typos` | 171.9 MB | 19,664,004 rows / 21,566,450 pairs |
+| `intentional` | 87.3 MB | 9,498,358 rows / 10,311,986 pairs |
+| **Total pack** | **287.29 MB** | **29,162,362 rows / 31,878,436 pairs** |
+
+- Only about **874k (3.0%)** rows have any candidate in the 109,676-word trusted list;
+  the rest are long-tail names, inflections, aliases and typo rows.
+- Generic compression of the whole pack only reaches ~126 MB zlib / ~90 MB LZMA — far from
+  40 MB. A real architectural change is required.
+- Dropping the entire **typo section** (171.9 MB) produced **0 top-1 breaks and only 2
+  top-5 drops** on the 101,366 public verify cases (the two drops were `इन्द्रिय` in both
+  modes). The typo table is the largest low-value block in the current pack.
+
+---
+
+## 3. How the architecture changes (proposed)
+
+### Today
+
+```
+Roman input
+   │
+   ├─ deterministic phonetic rules + context/English decisions
+   ├─ huge exact alias table lookup (30M rows, 287 MB pack)
+   ├─ 17.6 MB character n-gram model fallback/spares
+   └─ ranking / context arbitration → Nepali output
+```
+
+### Proposed compact architecture
+
+```
+Roman input
+   │
+   ├─ regression-guarded compact lexicon  (~11 MB raw / ~3.4 MB zlib)
+   │    trusted/reviewed core + full rows/pool for every protected regression lookup
+   │
+   ├─ character-level WFST / n-gram generator  (~22.4 MB for best order-4 model)
+   │    top-K Nepali candidate generation for OOV / long-tail words
+   │
+   ├─ word bigram/trigram LM  (target ~6–10 MB quantised; to be integrated)
+   │    context-aware candidate scoring on held-out conversational text
+   │
+   ├─ compact speller (replacing the 172 MB typo table)
+   │
+   ├─ protected overrides: trusted/reviewed/English/issue-test cases
+   │
+   └─ joint pairwise reranker / decoder → final ranked candidates
+```
+
+### What the 40 MB profile could contain
+
+| Component | Measured / target size |
+|---|---:|
+| Regression-guarded compact lexicon | **11.00 MB raw / 3.40 MB zlib** (measured) |
+| Best new character generator (order 4, min3=1, min4=2) | **22.4 MB** (measured) |
+| Remaining for quantised word LM + speller + headers | **~6.6 MB** under a 40 MB raw budget |
+| If pack is stored compressed instead of raw | ~14 MB remains |
+
+A 10 MB (`Lite`) profile would require a smaller character model (e.g. the int8 student
+prototype below) and a more compact/block-compressed pack; a 20 MB (`Standard`) profile
+could keep the 17.6 MB shipped model plus ~2–3 MB of guarded data. These are proposals, not
+implemented formats yet.
+
+---
+
+## 4. Regression-guarded compact lexicon
+
+### 4.1 Earlier compact variants and the regression problem
+
+A first compact pack (`core_plus_trim`, **8.04 MB raw / 2.29 MB zlib**) kept only rows with
+at least one value in the trusted/reviewed/English-loan/preference inventories (155,311
+allowed values; 93,066 pool spellings) and dropped the typo table. It looked almost
+identical in casual manual tests, and benchmark top-1 only moved from 70.92% to 68.06%,
+but it was **not regression-equivalent**:
+
+| Variant | Size | Public verify top-1 breaks | Public verify top-5 drops |
+|---|---:|---:|---:|
+| `full` (production) | 287.29 MB | 0 (reference) | 0 |
+| `no_typos` | 115.38 MB | 0 | 2 |
+| `core_all` | 10.96 MB | 388 | 513 |
+| `core_all_no_typos` | 7.25 MB | 387 | 513 |
+| `core_any_trim` | 13.24 MB | 364 | 516 |
+| `core_plus_no_typos` | 7.35 MB | 382 | 512 |
+| `core_plus_trim` | 8.04 MB | **360** | **518** |
+
+On the engine issue regression tests, `core_plus_trim` broke **13 top-1 expectations
+(12 unique words)** and dropped 1 from the top five:
+
+| Test | Typed | Expected | Full | 8 MB core |
+|---|---|---|---|---|
+| `aspiration_k.rs:93` | `chaknu` | चाख्नु | चाख्नु | चक्नु (not in top 5) |
+| `aspiration_k.rs:94` | `chakyo` | चाख्यो | चाख्यो | चाक्यो (not in top 5) |
+| `aspiration_k.rs:95` | `joknu` | जोख्नु | जोख्नु | जोक्नु (not in top 5) |
+| `present_verbs.rs:73` | `handa` | ह्यान्ड | ह्यान्ड | हान्दा |
+| `reported_words.rs:429` / `verb_choices.rs:149` | `sataun` | सातौँ | सातौँ | सताउन |
+| `reported_words.rs:551` | `aimaiko` | आइमाईको | आइमाईको | आइमाइको |
+| `reported_words.rs:722` | `nanako` | नानाको | नानाको | नानको |
+| `reported_words.rs:1054` | `malako` | मलको | मलको | मालाको |
+| `reported_words.rs:1055` | `satako` | सातको | सातको | साताको |
+| `typed_signals.rs:56` | `gaNeko` | गणेको | गणेको | गनेको |
+| `verb_choices.rs:146` | `kaun` | काउँ | काउँ | कौन |
+| `verb_choices.rs:148` | `basaaun` | बसाउँ | बसाउँ | बसाउन |
+| `future_verbs.rs:95` | `najana` | नजान | नजान (rank 2) | dropped from top 5 |
+
+This was the key lesson: preserving only the *literally typed* regression inputs is not
+enough. The engine also looks up derived keys (for example `chaknu` triggers an aspiration
+lookup on `chakhnu`), and it calls the spelling inventory (`spelled`, `spelling_starts`)
+which depends on the **pool**, not only the row table. Missing those lookups caused
+remaining breaks after the first guard attempt.
+
+### 4.2 How the guard was built (zero regression by construction on the tested gates)
+
+All work was done in an **isolated temporary copy** of the engine, with an
+experiment-only change in `dictionary.rs` to select a pack by environment variables and to
+log pack lookups/inventory queries. Production source was untouched.
+
+Process:
+
+1. Build a shadow engine and add temporary logging for:
+   - every `intentional(key)` / `typos(key)` lookup key;
+   - every successful pool query (`spelled(word)` exact hit and `spelling_starts(prefix)`
+     matching spelling).
+2. Run the **full production pack** through:
+   - all 101,366 public verify cases (both modes where applicable, sentences through
+     `document`);
+   - all 1,435 typed→expected pairs extracted from `engine/tests` (both candidate modes);
+   - the full Rust test suite (`cargo test --release --tests`, 362 behavioural tests).
+3. Keep the union of:
+   - **112,509 protected lookup keys**; and
+   - **268,240 required inventory spellings** (from true pool hits/prefix matches).
+4. Rebuild the compact pack from the full pack:
+   - for protected lookup keys: preserve the **full** row exactly (all candidate values,
+     full order) from both `intentional` and `typos`;
+   - for all other keys: keep only values in the core allowed inventory, as in the old
+     compact build;
+   - spelling pool = core allowed values **plus** all required inventory spellings;
+   - `meta` and `english` sections unchanged from production.
+
+### 4.3 Final guarded pack result
+
+- File: `core_guarded_exact2.pack`
+- **Size: 11,001,534 bytes raw (11.00 MB) · 3,401,323 bytes zlib -9**
+- Sections: meta 3,261,597 B; English 987,316 B; pool 3,643,248 B (352,412 spellings);
+  typos 132,993 B (12,868 rows / 18,407 pairs); intentional 2,976,320 B (344,750 rows /
+  365,377 pairs).
+- Protected keys: 112,509.
+
+Validation against the original full engine:
+
+| Check | Result |
+|---|---:|
+| Public verify suite (101,366 cases) top-1 breaks | **0** |
+| Public verify suite top-5 drops | **0** |
+| Exact first-suggestion result differences across all 101,366 cases | **0** |
+| Issue/regression pairs differing (1,435 pairs, modes 0 and 2) | **0** |
+| Rust behavioural tests (`cargo test --release --tests`) | **362 passed** |
+
+The one Rust test that fails with the compact pack is
+`dictionary::every_packed_row_matches_its_source`, which checks that the pack contains
+every source row key/value and matches decoded source checksums. That test is
+intentionally inapplicable to a pruned experimental pack; it is not a behavioural test.
+(One test is ignored by the suite as before.)
+
+This is **+2.96 MB raw** over the old 8.04 MB core (+1.11 MB zlib) in exchange for
+zero measured regressions on every available regression gate.
+
+---
+
+## 5. Character model work
+
+### 5.1 Correcting the leakage question
+
+An earlier comparison suggested the shipped 17.6 MB model might be trained with exposure
+to evaluation data. That suspicion was **wrong**:
+
+- Rebuilding from the official **Aksharantar Nepali train split** (2,397,414 pairs; test
+  and validation untouched) gives 1,747 units, 1,867,699 sequences and a
+  **17,594,097-byte** model — essentially identical to the shipped 17,593,873-byte model.
+- It reproduces the shipped model's public benchmark scores exactly.
+- The earlier contradiction came from evaluating on random pack dev pairs that had been
+  included in retraining; once dev keys were excluded, the comparison was fair:
+  on 3,000 held-out pack pairs the old model gets 35.27% top-1 / 58.10% top-5, while a
+  retrained holdout model gets 74.23% / 94.63%. The old model simply looks weak on random
+  long-tail pack rows but is strong in the benchmark/common-word domain.
+
+### 5.2 Candidate-generator variants trained on the official train split
+
+| Model | Size | Public-full top-1 | Public-full top-5 | Union top-5 with full engine | New refs vs full |
+|---|---:|---:|---:|---:|---:|
+| Shipped: order 4, min3=2, min4=2 | 17.6 MB | 64.86% | 83.06% | 92.52% | +48 |
+| **Order 4, min3=1, min4=2** | **22.4 MB** | **65.22%** | **83.60%** | **92.62%** | **+52** |
+| Order 4, min3=2, min4=1 | 40.2 MB | 65.13% | 83.80% | — | — |
+| Order 4, min3=1, min4=1 | 38.8 MB | 65.35% | 83.85% | — | — |
+| Order 5, min3=2, min4=2 | 30.3 MB | 63.69% | 82.06% | 92.42% | +44 |
+
+Other suites for the 22.4 MB model:
+
+- balanced-2000: top-1 **66.95%**, top-5 **84.65%**, union top-5 **93.15%**
+- entities-2000: top-1 **48.0%**, top-5 **73.3%**, union top-5 **88.25%**
+- frequent-2000: top-1 **82.05%**, top-5 **93.7%**, union top-5 **97.0%**
+- Union oracle top-1 with full engine on public-full: **77.39%** (oracle = perfect
+  reranker choosing from candidates; not an achieved score)
+
+Going to 38–40 MB adds only ~+0.1–0.25 pt top-5 over the 22.4 MB model, so **22.4 MB is
+the current size/quality sweet spot**. The char generator is a candidate generator only;
+without a reranker it does not turn union coverage into actual top-1.
+
+Other training-data variants tried (order 4, sample size/cutoffs):
+1M sampled pairs (10.35 MB) union 91.54%; all first-value pairs (9.495M, 41.37 MB) union
+91.57%; all intentional values (10.307M, 43.30 MB) union 91.54%; pruned all-first (22.70
+MB) union 91.50%; short-key-only 1.2M pairs (11.56 MB) union 91.5% and did not close the
+benchmark gap. None beat the 22.4 MB variant above.
+
+### 5.3 Student neural prototype (for smaller profiles)
+
+A separate compact sequence-to-sequence student was trained:
+
+- Transformer, 2 encoder + 2 decoder layers, width 192, 1.73M parameters, int8 ~1.73 MB.
+- Trained on 982,726 pairs from intentional/typo rows excluding all evaluation tokens.
+- Held-out dev/test exact match: 62.4% / 65.1% (a 350k-pair version was 48.3% / 50.6%).
+- Recovers only 38/119 mixed core-broken eval words at top-1 (43/137 all-Nepali), so it is
+  not a replacement for the char generator yet — possibly useful for a Lite profile or as
+  an extra candidate/reranker feature.
+
+---
+
+## 6. Word LM, speller and reranker status (not integrated yet)
+
+### 6.1 LM corpus and counts
+
+- Corpus: Nepali Wikipedia + Nepali-Flow-Colloquial = **8.23M tokens**, 482k vocabulary.
+- Count thresholds ≥2: **652k bigrams**, **404k trigrams** (`lm_counts.pkl`).
+- Planned use: quantised word bigram/trigram LM in the joint decoder; not yet aligned to
+  the final vocabulary or integrated into Rust.
+
+### 6.2 Reranker experiments (all rejected as standalone solutions)
+
+- Naive LM unigram/trigram reranking hurt real-text word dev top-1 (94.4% → 92.1%) and
+  sentence WER (10.97% → 11.81%).
+- Generic logistic reranker over engine/char candidates trained on random pack dev looked
+  good on dev (85.2% val top-1) but collapsed on the Nepalipi benchmark to **44.89% top-1**
+  (it changed 1,326 top-1 choices) because pack-dev random long-tail distribution does not
+  transfer to common conversational/benchmark words.
+- Simple lexicon composition and trusted/reviewed-only gating also did not improve.
+
+What is needed instead:
+
+- pairwise/joint reranker over `engine.top5 ∪ char_model.topK ∪ guarded lexicon` with a
+  **protected base override** (trusted/reviewed/issue cases must never move down);
+- trained/calibrated on **in-domain held-out conversational data**, not random pack rows;
+- calibrated confidence threshold so it only overrides when it is clearly better;
+- include context (bigram/trigram LM) and candidate-source features in a joint decoder.
+
+Until that works, the full/guarded lexicon top-1 stays the baseline; the char union numbers
+above are coverage ceilings, not achieved top-1.
+
+---
+
+## 7. Benchmark context: full engine vs old core vs Hamro 6.0.1
+
+Official Nepalipi benchmark v1.1.0 scorers, all-Nepali mode unless noted; Hamro 6.0.1 was
+run on the user's installed app through its native C API (`hamro_engine_suggest`) for
+behaviour comparison only. No Hamro code or data was copied into this project.
+
+| Metric | Hamro 6.0.1 | Full engine | Old 8 MB core | Guarded 11 MB core | New 22.4 MB char model alone |
+|---|---:|---:|---:|---:|---:|
+| balanced-2000 top-1 | **73.60%** | 71.15% | 68.95% | 71.15% | 66.95% |
+| balanced-2000 top-5 | 89.80% | **91.80%** | 85.00% | **91.80%** | 84.65% |
+| public-full top-1 | **72.17%** | 70.92% | 68.06% | 70.92% | 65.22% |
+| public-full top-5 | 88.76% | **91.32%** | 84.80% | **91.32%** | 83.60% |
+| public-full word CER | **6.95%** | 8.06% | 8.61% | 8.06% | — |
+| long-sentence WER | 12.34% | **10.97%** | 10.97% | **10.97%** | — |
+| long-sentence CER | 2.38% | **1.97%** | 2.02% | **1.97%** | — |
+| long-sentence exact (of 120) | 19 | **21** | — | **21** | — |
+
+The guarded 11 MB core matches the full engine on every public verify result, so its
+benchmark numbers are identical to the full engine. Hamro remains ahead on word top-1 and
+word CER; our engine leads on top-5 coverage and long-sentence WER/CER. The new char
+generator raises candidate coverage to 92.62% top-5 / 77.39% oracle top-1, but the reranker
+is the missing piece to convert that into actual top-1.
+
+---
+
+## 8. What is still missing / limitations
+
+- **No production integration yet:** no Swift/Java/Kotlin/Python/JS/Wasm changes, no pack
+  format change, no baseline updates. All experiments live in temporary directories and
+  ignored `build/reports/`; `engine/src`, `engine/data`, `data/` and evaluation baselines
+  are untouched.
+- **Reranker and quantised LM are not built/integrated.** Union top-5/oracle numbers are
+  ceilings, not end-to-end quality.
+- **Private verify sets were skipped** (`reviewed`, `variants`, `typos`) because their
+  exports are not on this machine. The guarded core should be re-audited with them when
+  available.
+- **Pack format is still raw** in this prototype. The 11 MB pack is measured raw and zlib;
+  block compression/random access would need a format spec and engine changes.
+- **No performance/memory benchmark yet** for the guarded pack, char model + reranker path.
+- **Licensing:** Aksharantar, Wikipedia and Nepali-Flow-Colloquial data have their own
+  terms; Aksharantar commercial redistribution was already flagged as unresolved in
+  existing project notices and must be reviewed before distribution. The Hamro comparison
+  used the installed app's public engine API and copied no proprietary code or data.
+- **Public benchmark caveat:** the official benchmark's word cases come from Aksharantar's
+  test split (already observed in earlier project work), so it is not a blind set; future
+  reranker/LM work should also be evaluated on zero-leak held-out conversational data.
+
+---
+
+## 9. Questions for review
+
+1. Does this direction make sense as the next architecture step, and is **40 MB** still
+   the right overall budget (or do you want 10/20/40 MB profiles prioritised)?
+2. Is the **11 MB regression-guarded core** an acceptable compact-lexicon baseline before
+   investing in a compressed pack format (3.40 MB zlib) and reranker?
+3. Should the next PR be a **spec** for the compact pack + regression-gate format, or a
+   prototype PR for the **reranker/LM** on top of the guarded core? (Per contributing
+   guidance, a change of this size probably needs a spec first.)
+4. Is it acceptable to use the public verify suite + engine issue tests as the hard
+   regression gate, with private sets added when available?
+5. Which model path do you prefer for the character generator: the **22.4 MB order-4
+   n-gram/WFST model** (strongest measured candidate coverage) or a smaller neural student
+   (~1.7 MB int8) plus a stronger reranker? Could support both as size profiles.
+6. How should word updates and dictionary fingerprints work if the pack becomes compacted
+   and/or compressed? (Current fingerprint/manifest checks expect the full pack bytes.)
+7. Is there anything in the old 287 MB rows or eval assumptions that must be considered
+   before pruning (e.g. stored long-tail keys that users type even though public verify
+   does not cover them)?
+
+---
+
+## 10. Artifacts and reproduction
+
+All experiment files are under the temporary workspace
+`/private/var/folders/4s/x8hb_cgs7l59_x27bn3s3dwc0000gn/T/opencode/`:
+
+- `shadow-audit/data/*.pack` — shadow pack variants, including `core_guarded_exact2.pack`
+  (11,001,534 bytes); `summary.json` has section sizes and fingerprints.
+- `shadow-audit/results/verify-*.json|md` — raw verify results for variants.
+- `shadow-audit/build_core_guarded_exact2.py` — guarded-pack builder; logging/instrumented
+  shadow engine source copy is in `shadow-audit/src/` (temporary only).
+- `gboard/` — char-model training pairs (`data/full_train_pairs.tsv`,
+  `allintent_pairs.tsv`, `train_holdout.tsv`), LM counts (`data/lm_counts.pkl`), char
+  model files (`translit_ak_m1_2.model` 22.4 MB, etc.), candidate TSVs, reranker scripts
+  and regression audit logs.
+- `nepalipi-benchmark/` — official benchmark repo/scorers used for comparison;
+  `hamro-analysis/` + `hamro-probe/` — Hamro 6.0.1 native comparison outputs.
+- `build/reports/nepali-comparison.html` + `start-comparison.command` — local live
+  comparison studio (original 287 MB engine vs regression-guarded 11 MB core, plus
+  per-word candidates from new/shipped char models). Ignored by Git and not portable
+  without the local packs/models.
+
+Reproduction sketch (shadow environment only):
+
+```sh
+# run public verify against the guarded pack (shadow library with env pack override)
+python3 evaluation/verify/verify.py --results verify-core_guarded_exact2.json
+# build/extract engine issue test pairs and compare both modes against full pack
+# (see gboard/test_cases.json and gboard/run_tests_pack.py)
+```
+
+Because the full packs, retrained models and shadow logs are large/temporary, the PR
+commits only this report; an artifact bundle can be shared separately if useful for review.
