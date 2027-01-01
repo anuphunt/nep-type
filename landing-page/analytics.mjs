@@ -1,4 +1,3 @@
-import posthog from 'posthog-js';
 import {readConsent,consentKey,legacyOptOutKey,analyticsPage,analyticsReferrer,safeEvents,coarseProperties} from './analytics-policy.mjs';
 import {googleAnalytics} from './google-analytics.mjs';
 const key=__POSTHOG_KEY__,host=__POSTHOG_HOST__,gaId=__GA_MEASUREMENT_ID__;
@@ -7,18 +6,28 @@ const test=new URLSearchParams(location.search).get('analytics_test')==='1';
 const configured=__PRODUCTION__&&Boolean((key&&host)||gaId);
 let storage;
 try{storage=window.localStorage;}catch{storage={getItem:()=>null,setItem(){},removeItem(){}};}
-let consent=readConsent(storage),ready=false,initialized=false;
+let consent=readConsent(storage),ready=false,initialized=false,loaded=document.readyState==='complete',generation=0,posthog,library;
 const allowed=()=>configured&&!test&&!privacySignal&&consent!=='denied';
 const page=analyticsPage(location.href,__PUBLIC_PATHS__),referrer=analyticsReferrer(document.referrer);
 const google=googleAnalytics({id:gaId,page,referrer,allowed});
+function loadLibrary(){
+  if(!library)library=import('posthog-js').then(module=>module.default).catch(error=>{library=undefined;throw error;});
+  return library;
+}
 function capture(event,input={}) {
   if(!ready||!allowed()||!safeEvents.has(event))return;
   posthog.capture(event,{app:'neptype',language:document.documentElement.lang,is_test:false,...coarseProperties(input)},{transport:'sendBeacon',send_instantly:true});
 }
 window.NepTypeAnalytics={capture};
-function start() {
-  if(!allowed())return;
+async function start() {
+  if(!loaded||!allowed())return;
+  const token=++generation;
+  void google.start();
   if(key&&host){
+    let provider;
+    try{provider=await loadLibrary();}catch{return;}
+    if(token!==generation||!allowed())return;
+    posthog=provider;
     if(!initialized){
       posthog.init(key,{
         api_host:host,autocapture:false,capture_pageview:false,capture_pageleave:false,
@@ -39,9 +48,8 @@ function start() {
     }else posthog.opt_in_capturing({captureEventName:false});
     ready=true;capture('neptype_pageview');
   }
-  void google.start();
 }
-function stop(){ready=false;google.stop();if(initialized)posthog.opt_out_capturing();}
+function stop(){generation++;ready=false;google.stop();if(initialized)posthog?.opt_out_capturing();}
 function choose(value){
   consent=value;
   try{storage.setItem(consentKey,value);if(value==='granted')storage.removeItem(legacyOptOutKey);else storage.setItem(legacyOptOutKey,'true');}catch{/* Choice applies to this page if storage is unavailable. */}
@@ -102,4 +110,5 @@ window.addEventListener('storage',event=>{
     if(!allowed())stop();else if(!wasAllowed)start();update();
   }
 });
-start();
+function onLoad(){if(loaded)return;loaded=true;start();}
+if(loaded)start();else window.addEventListener('load',onLoad,{once:true});
