@@ -1169,3 +1169,65 @@ fn chat_rahechha_and_run_together_kati() {
         ("mancheraxa", "मान्छेराछ"),
     ]);
 }
+
+#[test]
+fn chat_x_between_vowels_is_chha() {
+    // Chat writes छ as x even between vowels: raixa is रैछ, as raichha already is.
+    // The same letters with chh already give the छ form; x should follow that reading.
+    first(&[
+        ("raixa", "रैछ"),
+        ("raixan", "रैछन्"),
+        ("raixau", "रैछौ"),
+        ("raixu", "रैछु"),
+        ("raixaina", "रैछैन"),
+        ("garexa", "गरेछ"),
+        ("garexu", "गरेछु"),
+        ("garexan", "गरेछन्"),
+        ("garexau", "गरेछौ"),
+        ("bhayexa", "भएछ"),
+        ("bhayexan", "भयेछन्"),
+        ("aaixa", "आइछ"),
+        ("khaixa", "खाइछ"),
+        ("khaixan", "खाइछन्"),
+        ("bhanexa", "भनेछ"),
+        ("sunexa", "सुनेछ"),
+        ("liexa", "लिएछ"),
+        ("piexa", "पिएछ"),
+        ("lekhexa", "लेखेछ"),
+        ("padhexa", "पढेछ"),
+        ("sutexa", "सुतेछ"),
+        ("jaaixa", "जाइछ"),
+        ("kataixa", "कतैछ"),
+        ("katiraixa", "कतिरैछ"),
+        ("bhairaixa", "भाइरैछ"),
+        ("gayexa", "गयेछ"),
+        ("aayexa", "आएछ"),
+    ]);
+    assert_eq!(core::candidates("raixa")[1], "रहेछ");
+    assert!(core::candidates("raixa").iter().any(|c| c == "रेक्सा"));
+    let mixed = |s: &str| core::render(s, 0, &Default::default()).text;
+    assert_eq!(mixed("hijo raixa"), "हिजो रैछ");
+    assert_eq!(mixed("tyo garexa"), "त्यो गरेछ");
+    assert_eq!(mixed("maile khaixa"), "मैले खाइछ");
+    assert_eq!(mixed("kati raixa"), "कति रैछ");
+    // क्ष, क्स loanwords and English stay as they were.
+    first(&[
+        ("raxa", "रक्षा"),
+        ("diexa", "दीक्षा"),
+        ("ixa", "इच्छा"),
+        ("nexa", "नक्सा"),
+        ("rexa", "रेक्सा"),
+        ("vixa", "भिक्षा"),
+        ("moxa", "मोक्ष"),
+        ("garxa", "गर्छ"),
+        ("jadaixa", "जाँदैछ"),
+        ("aauxa", "आउँछ"),
+        ("lenexa", "lenexa"),
+    ]);
+    let mixed_first = |w: &str| core::Session { roman: w.into(), mode: 0, ..Default::default() }.candidates()[0].clone();
+    assert_eq!(mixed_first("taxi"), "taxi");
+    assert_eq!(mixed_first("extra"), "extra");
+    assert_eq!(mixed_first("alexa"), "alexa");
+    assert_eq!(mixed_first("lenexa"), "lenexa");
+    assert_eq!(mixed("taxi aayo"), "taxi आयो");
+}
