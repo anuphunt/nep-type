@@ -23,9 +23,31 @@ Source report: [`docs/TRANSLITERATION_COMPRESSION_EXPERIMENT.md`](../../../TRANS
 | `verify-core_guarded_exact2.json.gz` | 645 KB | `ea503a3afe478c5da74cab8d475a4d33f740ab1d3435972d32461f3aec9820ca` | Full per-case public verify results (all 101,366 cases). |
 | `report.html` | 22 KB | `639e6e9d6d028f1c4ba1e86035045eb3dc33b3d2068671e277a94f48c356dec6` | Static evidence dashboard (architecture, pack breakdown, regression tables, benchmark context). |
 | `comparison-snapshot.html` | 50 KB | `3301e9690bea67db033816317db1e9f5f5a2b6c491216f41c2f5206b282922ed` | Static snapshot of the local comparison studio with precomputed full-vs-guarded outputs and char-model candidates; no server required. |
+| `typing-demo/` | scripts + HTML | — | **Runnable local typing pad**: `start.sh` / `start.command` builds a throwaway shadow engine with the guarded pack and serves a full typing UI at `http://127.0.0.1:8793/`. |
+| `typing-demo-preview.png` | 252 KB | — | Screenshot of the runnable typing pad. |
 
 Checksums can be verified with `sha256sum core_guarded_exact2.pack` (macOS:
 `shasum -a 256 core_guarded_exact2.pack`).
+
+## Run the full typing pad locally
+
+The actual runnable typing experience is in [`typing-demo/`](typing-demo/):
+
+```sh
+# from the PR checkout (needs Rust + Python 3; macOS or Linux)
+docs/artifacts/transliteration-compression/typing-demo/start.sh
+# macOS: or double-click start.command
+```
+
+It builds a **throwaway shadow engine** under `${TMPDIR:-/tmp}` with
+`shadow-instrumentation.patch` and `external-pack,external-model` features, points it at the
+committed `core_guarded_exact2.pack` + `engine/data/translit.model`, and starts a local web
+pad at **http://127.0.0.1:8793/** (opens in the browser; `NEPTYPE_DEMO_PORT=...` overrides
+the port). It uses the real Rust document engine for live Roman→Nepali conversion,
+Nepali + EN / All Nepali modes, current-word candidate chips, and copy output. Nothing is
+written to production files, and no text leaves localhost.
+
+![Typing pad preview](typing-demo-preview.png)
 
 ## How the guarded core was built
 
