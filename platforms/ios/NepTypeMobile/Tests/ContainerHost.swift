@@ -66,6 +66,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["appearance_dynamic_colors_follow_traits"] = AppTheme.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)) == light.background
             && AppTheme.background.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)) == dark.background
         checks["appearance_dim_night_colours"] = dark.crimson == UIColor(hex: 0x7A1129) && dark.emblem == UIColor(hex: 0xF3E4E7)
+        checks["appearance_delete_colour"] = MyWordsStyle.delete.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+            == UIColor(red: 1, green: 122/255, blue: 112/255, alpha: 1)
+            && MyWordsStyle.delete.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)) == light.crimson
         checks["appearance_system_tap_flips_resolved"] = AppearancePreference.tapped(resolvedDark: false) == .dark
             && AppearancePreference.tapped(resolvedDark: true) == .light
         var switchToggled = false
@@ -927,12 +930,19 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
     }
     func checkLayoutAndHelp() {
         let root = controller.view!
+        let mode = descendants(controller.view).first { $0.accessibilityIdentifier == "language-switch" } as! UISegmentedControl
         let original = root.frame
         for (width, height) in [(320, 667), (393, 812), (430, 874), (700, 430)] {
             for inset in [CGFloat(0), CGFloat(300)] {
                 root.frame = CGRect(x: 0, y: 0, width: width, height: height)
                 controller.additionalSafeAreaInsets.bottom = inset
                 root.setNeedsLayout(); root.layoutIfNeeded()
+                if width == 320 && inset == 0 {
+                    let labels = (mode.accessibilityElements ?? []).compactMap { ($0 as? NSObject)?.value(forKey: "accessibilityLabel") as? String }
+                    checks["mode_narrow_titles_and_labels"] = mode.titleForSegment(at: 0) == "ने+EN"
+                        && mode.titleForSegment(at: 1) == "ने"
+                        && labels == ["Nepali + EN", "All Nepali"]
+                }
                 let all = descendants(root)
                 let outer = all.first { $0.accessibilityIdentifier == "typing-pad-scroll" } as! UIScrollView
                 let document = all.first { $0.accessibilityIdentifier == "document-stack" }!
@@ -967,6 +977,10 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         }
         controller.additionalSafeAreaInsets = .zero
         root.frame = original; root.setNeedsLayout(); root.layoutIfNeeded()
+        let wideLabels = (mode.accessibilityElements ?? []).compactMap { ($0 as? NSObject)?.value(forKey: "accessibilityLabel") as? String }
+        checks["mode_wide_titles_and_labels"] = mode.titleForSegment(at: 0) == "Nepali + EN"
+            && mode.titleForSegment(at: 1) == "All Nepali"
+            && wideLabels == ["Nepali + EN", "All Nepali"]
         button("typing-help")?.sendActions(for: .touchUpInside)
         waitFor("help_available", { self.controller.presentedViewController?.viewIfLoaded != nil }) {
             let help = self.controller.presentedViewController!

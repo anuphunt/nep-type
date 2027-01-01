@@ -182,8 +182,8 @@ final class SetupDemoView: UIView {
         scene.frame = canvas.bounds
         ripple.bounds = CGRect(x: 0, y: 0, width: 26, height: 26)
         ripple.layer.cornerRadius = 13
-        ripple.backgroundColor = UIColor(white: 1, alpha: 0.3)
-        finger.tintColor = .white
+        ripple.backgroundColor = UIColor { traits in AppTheme.palette(traits).ink.withAlphaComponent(0.3) }
+        finger.tintColor = AppTheme.ink
         finger.preferredSymbolConfiguration = .init(pointSize: 26)
         finger.sizeToFit()
         finger.layer.shadowOpacity = 0.7

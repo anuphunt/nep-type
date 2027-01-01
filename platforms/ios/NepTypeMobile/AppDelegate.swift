@@ -507,6 +507,18 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                 for (i, title) in titles.enumerated() { mode.insertSegment(withTitle: title, at: i, animated: false) }
                 mode.selectedSegmentIndex = composer.state.language == .allNepali ? 1 : 0
                 modeWidth?.constant = narrow ? 112 : 166
+                // The narrow visible titles are abbreviations; VoiceOver always hears the full names.
+                if narrow { labelModeSegments() }
+            }
+        }
+    }
+    private func labelModeSegments() {
+        let labels = ["Nepali + EN", "All Nepali"]
+        for (index, segment) in (mode.accessibilityElements ?? []).enumerated() where index < labels.count {
+            if let element = segment as? UIAccessibilityElement {
+                element.accessibilityLabel = labels[index]
+            } else if let object = segment as? NSObject {
+                object.setValue(labels[index], forKey: "accessibilityLabel")
             }
         }
     }
