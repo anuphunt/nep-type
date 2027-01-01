@@ -93,11 +93,21 @@ character, so the page needs no key handling, only a complete table:
 | 0231 `ç` | ॐ |
 | 0247 `÷` | / |
 
-- `‘` is drawn as a small curve in the font, but Word changes the `ु` key to `‘` or `’`, so
-  both become `ु`. In the same way `“` and `”` become `ू`.
+The table also converts five characters that this font file does not draw:
+
+| Alt code and character | Result |
+| --- | --- |
+| 0140 `Œ` | त्त् |
+| 0146 `’` | ु |
+| 0147 `“` | ू |
+| 0148 `”` | ू |
+| 0187 `»` | ्र |
+
+- Word changes the `ु` key to `‘` or `’` and the `ू` key to `“` or `”`, so these become the
+  vowel signs. This includes `‘`, which the font draws as a small curve.
 - `Ò` is drawn as three raised dots with no clear meaning, so it is not guessed.
-- The contributor's table also has `»` and `Œ`, which this font file does not draw. They
-  stay, because other copies of the font use them.
+- `»` and `Œ` come from the contributor's table and stay, because other copies of the font
+  use them.
 
 ### 5. Page
 

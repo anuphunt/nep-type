@@ -11,11 +11,13 @@
 ## 2. Converter tests (`landing-page/tests/preeti.test.mjs`)
 
 - [ ] 2.1 Test the contributor's 31 word pairs, every example in "Convert Preeti text to
-  Unicode Nepali" and "Convert characters typed with Alt codes", and every row of the
-  Alt code table.
+  Unicode Nepali" and "Convert characters typed with Alt codes", and every row of both
+  tables in design decision 4.
 - [ ] 2.2 Test mixed Unicode and Preeti, an unattached hook, white space and unknown
   characters.
-- [ ] 2.3 Test that 20,000 half letters in a row convert without a long delay.
+- [ ] 2.3 Test that 20,000 half letters in a row convert without a long delay, that all
+  20,000 are in the result, and that the result is NFC.
+- [ ] 2.4 Test that an empty input gives an empty result.
 
 ## 3. Pages
 
@@ -42,12 +44,16 @@
 
 - [ ] 5.1 Update the page count in `tests/seo.test.mjs`. In both languages, test the titles,
   the JavaScript message, the "Preeti only", "English is read as Preeti" and "check the
-  result" text, and the links from the FAQ, the guide and the two articles. Test that the old sentences saying
-  NepType does not convert Preeti are gone.
-- [ ] 5.2 Add `scripts/verify-preeti-browser.mjs` and its `package.json` script: paste,
+  result" text, and the links from the FAQ, the guide and the two articles. Test that the
+  old sentences saying NepType does not convert Preeti are gone.
+- [ ] 5.2 Add `landing-page/tests/preeti-tool.test.mjs`, which runs `preeti-tool.mjs` in a
+  simulated page, as `web-tool-async-choice.test.mjs` does for the typing pad. Test that
+  converting, clearing and copying use no analytics, `fetch`, other network API, storage
+  or cookie, and that an empty input gives an empty result with Copy and Clear disabled.
+- [ ] 5.3 Add `scripts/verify-preeti-browser.mjs` and its `package.json` script: paste,
   copy, blocked clipboard, Clear, keyboard use, 320 px width, no network
   request while converting, and nothing stored.
-- [ ] 5.3 Run `npm --prefix landing-page test` and the new browser check.
+- [ ] 5.4 Run `npm --prefix landing-page test` and the new browser check.
 
 ## 6. Manual checks
 

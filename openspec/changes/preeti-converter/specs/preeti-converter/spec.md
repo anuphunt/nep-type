@@ -30,13 +30,13 @@ punctuation. Text converted from Preeti SHALL be in Unicode NFC.
 
 #### Scenario: Digits and punctuation
 
-- **WHEN** the input is `5÷!)÷@)*!` or `d g]kfnL x'F .`
-- **THEN** the result is छ/१०/२०८१ or म नेपाली हुँ ।
+- **WHEN** the input is `%÷!)÷@)*!` or `d g]kfnL x'F .`
+- **THEN** the result is ५/१०/२०८१ or म नेपाली हुँ ।
 
 ### Requirement: Convert characters typed with Alt codes
 
 The converter SHALL convert every character that the Preeti font draws outside the
-normal keyboard keys, as listed in `design.md`, both when it is pasted and when it is
+normal keyboard keys, and the other characters listed in `design.md`, both when it is pasted and when it is
 typed in the input with its Windows Alt code. The page SHALL NOT block or change Alt key
 input.
 
@@ -44,6 +44,16 @@ input.
 
 - **WHEN** the input is `•`, `°`, `‹`, `›`, `„`, `´`, `‰`, `¡` or `ç`
 - **THEN** the result is ड्ड, ड्ढ, ङ्घ, द्र, ध्र, झ, झ्, ज्ञ् or ॐ
+
+#### Scenario: Smart quotes from Word
+
+- **WHEN** the input is `s’s’/` or `;”rgf`
+- **THEN** the result is कुकुर or सूचना
+
+#### Scenario: Characters from other copies of the font
+
+- **WHEN** the input is `»` or `Œ`
+- **THEN** the result is ्र or त्त्
 
 #### Scenario: Word with Alt code characters
 
