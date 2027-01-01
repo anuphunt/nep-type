@@ -83,17 +83,28 @@ class CandidatePanel(context: Context, private val colors: KeyboardColors, priva
         }?.also { addView(it, indexOfChild(line), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
     }
 
-    private fun row(icon: Int, title: String, spoken: String, nepali: String?, onClick: () -> Unit) = LinearLayout(context).apply {
+    private fun row(icon: Int, title: String, spoken: String, nepali: String?, onClick: () -> Unit) = object : LinearLayout(context) {
+        val name = context.label(title, 16f, colors.text).apply { maxLines = 1 }
+        val note = nepali?.let { context.label(it, 14f, colors.secondaryText).apply { maxLines = 1 } }
+
+        /** The page beside the round buttons of a narrow phone has no room for the note: leave it out, not cut off. */
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            if (note == null) return
+            val room = measuredWidth - paddingLeft - paddingRight - context.dp(28) - name.measuredWidth
+            note.visibility = if (note.paint.measureText(note.text.toString()) + context.dp(8) <= room) VISIBLE else INVISIBLE
+        }
+    }.apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(context.dp(22), 0, context.dp(22), 0)
         addView(ImageView(context).apply {
             setImageResource(icon)
             imageTintList = ColorStateList.valueOf(colors.text)
         }, LayoutParams(context.dp(18), context.dp(18)).apply { marginEnd = context.dp(10) })
-        addView(context.label(title, 16f, colors.text).apply { maxLines = 1 })
-        if (nepali != null) {
+        addView(name)
+        if (note != null) {
             addView(context.spacer())
-            addView(context.label(nepali, 14f, colors.secondaryText).apply { maxLines = 1 })
+            addView(note)
         }
         background = pressable(null, 0f, colors.pressed)
         contentDescription = spoken
@@ -302,6 +313,7 @@ class EmojiPanel(
         val w = right - left; val h = bottom - top
         scroll.layout(0, 0, w, max(0, h - footerHeight))
         footer.layout(context.dp(4), h - footerHeight, w - context.dp(4), h)
+        grid.keepPlace()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -350,7 +362,9 @@ class EmojiPanel(
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
-            columns = max(1, floor(width / context.dpf(46f)).toInt())
+            val fitting = max(1, floor(width / context.dpf(46f)).toInt())
+            if (fitting != columns && place == null) place = placeAt(scroll.scrollY)
+            columns = fitting
             cellWidth = width.toFloat() / columns
             sectionTops = FloatArray(groups.size)
             var y = 0f
@@ -359,6 +373,22 @@ class EmojiPanel(
                 y += header + ceil(group.emoji.size / columns.toFloat()) * cellHeight
             }
             setMeasuredDimension(width, y.toInt())
+        }
+
+        /** The emoji at the top when a new width changes the columns: its section, its number, and how far past its top. */
+        private var place: Triple<Int, Int, Float>? = null
+
+        private fun placeAt(y: Int): Triple<Int, Int, Float>? {
+            val section = sectionAt(y) ?: return null
+            val item = max(0, floor((y - sectionTops[section] - header) / cellHeight).toInt()) * columns
+            return Triple(section, item, y - cellRect(section, item).top)
+        }
+
+        fun keepPlace() {
+            val (section, item, past) = place ?: return
+            place = null
+            scroll.scrollTo(0, (cellRect(section, item).top + past).toInt())
+            sectionAt(scroll.scrollY + context.dp(40))?.let { footer.select(it) }
         }
 
         fun sectionAt(y: Int): Int? = sectionTops.indices.lastOrNull { sectionTops[it] <= y }
