@@ -48,6 +48,6 @@ def main():
   (out/'neptype-dictionaries.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n')
   shutil.copyfile(ROOT/'data/compiled/roman-nepali.manifest.json',out/'ROMAN-NEPALI-PROVENANCE.json')
   shutil.copyfile(ROOT/'engine/data/RUST-LICENSES.txt',out/'RUST-LICENSES.txt')
-  for name in ['CMUDICT-LICENSE.txt','GOOGLE-NE-ATTRIBUTION.txt','AKSHARANTAR-ATTRIBUTION.txt']: shutil.copyfile(ROOT/'data/sources'/name,out/name)
+  for name in ['CMUDICT-LICENSE.txt','GOOGLE-NE-ATTRIBUTION.txt','AKSHARANTAR-ATTRIBUTION.txt','SAMBAT-ATTRIBUTION.txt']: shutil.copyfile(ROOT/'data/sources'/name,out/name)
  print('Embedded dictionary:',manifest['id'])
 if __name__=='__main__':main()

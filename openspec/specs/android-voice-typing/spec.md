@@ -57,7 +57,7 @@ shown in literal fields or in `EN` mode.
 #### Scenario: Literal field has no mic key
 
 - **WHEN** a password, email, URL, number or other literal field is focused
-- **THEN** the bar shows only the static `English` label, centred as today, with no mic key and no gear
+- **THEN** the bar shows the static `English` label, and in an email or link field the saved shortcuts, with no mic key and no gear
 
 #### Scenario: English mode has no mic key
 

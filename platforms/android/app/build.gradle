@@ -23,6 +23,14 @@ def voiceTyping = voiceChoice == '1'
 def voiceManifest = new groovy.json.JsonSlurper().parse(rootProject.file('../../voice/vendor/manifest.json'))
 def voiceAbis = ['aarch64-linux-android': 'arm64-v8a', 'armv7-linux-androideabi': 'armeabi-v7a', 'x86_64-linux-android': 'x86_64']
     .findAll { voiceManifest.runtime.targets.containsKey(it.key) }.values().join(',')
+// For trying word updates: -Pneptype.wordsServer=http://10.0.2.2:8000 makes a debug build fetch them
+// there and accept the test key. It needs build-android-engine.py --test-key.
+def wordsServer = providers.gradleProperty('neptype.wordsServer').getOrNull()
+def engineJni = wordsServer ? 'test-key-jni' : 'shared-jni'
+gradle.taskGraph.whenReady { graph ->
+    if (wordsServer && graph.allTasks.any { it.project == project && it.name.contains('Release') })
+        throw new GradleException('neptype.wordsServer is only for debug builds.')
+}
 def quoted = { String value -> '"' + (value ?: '').replace('\\', '\\\\').replace('"', '\\"') + '"' }
 
 android {
@@ -36,7 +44,7 @@ android {
         versionCode 6
         versionName '0.1.5'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
-        externalNativeBuild { cmake { cppFlags '-std=c++17'; arguments "-DNEPTYPE_VOICE=${voiceTyping ? 'ON' : 'OFF'}" } }
+        externalNativeBuild { cmake { cppFlags '-std=c++17'; arguments "-DNEPTYPE_VOICE=${voiceTyping ? 'ON' : 'OFF'}", "-DNEPTYPE_ENGINE_JNI=${engineJni}" } }
         buildConfigField 'boolean', 'VOICE_TYPING_ENABLED', voiceTyping.toString()
         buildConfigField 'String', 'POSTHOG_KEY', quoted(analytics.getProperty('posthog.key'))
         buildConfigField 'String', 'POSTHOG_HOST', quoted(analytics.getProperty('posthog.host'))
@@ -59,7 +67,13 @@ android {
     assetPacks = voiceTyping ? [':dictionary', ':voicemodel'] : [':dictionary']
     androidResources { noCompress += ['pack', 'voice-model.bin'] }
     buildTypes {
+        debug {
+            buildConfigField 'String', 'WORDS_SERVER', quoted(wordsServer ?: 'https://neptype.com')
+            manifestPlaceholders = [cleartext: (wordsServer != null).toString()]
+        }
         release {
+            buildConfigField 'String', 'WORDS_SERVER', quoted('https://neptype.com')
+            manifestPlaceholders = [cleartext: 'false']
             if (signingFile.exists()) signingConfig signingConfigs.upload
             minifyEnabled true
             shrinkResources true
@@ -75,7 +89,7 @@ android {
     sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('generated/shared-assets').get().asFile, layout.buildDirectory.dir('generated/licenses').get().asFile]
     // Debug APKs built without bundletool also carry the pack, so `gradle installDebug` works.
     sourceSets.debug.assets.srcDirs += [project(':dictionary').file('src/main/assets')]
-    sourceSets.main.jniLibs.srcDirs = [layout.buildDirectory.dir('generated/shared-jni').get().asFile]
+    sourceSets.main.jniLibs.srcDirs = [layout.buildDirectory.dir("generated/${engineJni}").get().asFile]
     // The voice library and the manifest entries for the microphone and the voice process.
     if (voiceTyping) {
         sourceSets.debug.assets.srcDirs += [project(':voicemodel').file('src/main/assets')]

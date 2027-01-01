@@ -12,8 +12,16 @@ final class MyWordsPage: UINavigationController {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
-@MainActor private enum MyWordsStyle {
-    static var delete: UIColor { AppTheme.warning }
+/// Also the look of the Shortcuts page.
+@MainActor enum MyWordsStyle {
+    /// The red used for destructive actions, readable on both appearances.
+    static var delete: UIColor {
+        UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 1, green: 122/255, blue: 112/255, alpha: 1)
+                : AppTheme.palette(traits).crimson
+        }
+    }
 
     static func apply(to page: UINavigationController) {
         page.modalPresentationStyle = .pageSheet

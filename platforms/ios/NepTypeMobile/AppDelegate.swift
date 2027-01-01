@@ -147,6 +147,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     /// My words was asked for before the pad was on screen.
     private var myWordsWaits = false
     private let myWords: MyWords
+    private let shortcuts: Shortcuts
     /// Reports saved in the keyboard, each opened once in the form.
     private let savedReports: () -> [(id: String, report: [String: String])]
     private let removeSavedReport: (String) -> Void
@@ -156,9 +157,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
          updates: UpdateCheck? = nil, reviewRequest: ReviewRequest? = nil, reviewDelay: TimeInterval = 2,
          showReviewPrompt: @escaping @MainActor (UIWindowScene) -> Void = ReviewRequest.showSystemPrompt,
          savedReports: @escaping () -> [(id: String, report: [String: String])] = { ReportMailbox().waiting() },
-         removeSavedReport: @escaping (String) -> Void = { ReportMailbox().remove($0) }, myWords: MyWords = .shared()) {
+         removeSavedReport: @escaping (String) -> Void = { ReportMailbox().remove($0) }, myWords: MyWords = .shared(), shortcuts: Shortcuts = .shared()) {
         self.setupDefaults = setupDefaults
         self.myWords = myWords
+        self.shortcuts = shortcuts
         self.savedReports = savedReports
         self.removeSavedReport = removeSavedReport
         self.keyboardSetup = keyboardSetup ?? KeyboardSetup(defaults: setupDefaults)
@@ -186,6 +188,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         savedReports = { ReportMailbox().waiting() }
         removeSavedReport = { ReportMailbox().remove($0) }
         myWords = .shared()
+        shortcuts = .shared()
         super.init(coder: coder)
     }
 
@@ -1156,7 +1159,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
         let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: AppTheme.ink), UIView(), analytics], spacing: 12)
         let privacy = label("What you type never leaves your phone, even with this on.", size: 12)
-        let feedback = FeedbackPanel(myWords: { [weak self, weak help] in
+        let feedback = FeedbackPanel(shortcuts: { [weak self, weak help] in
+            guard let self, let help, help.presentedViewController == nil else { return }
+            help.present(ShortcutsPage(shortcuts: self.shortcuts), animated: true)
+        }, myWords: { [weak self, weak help] in
             guard let self, let help, help.presentedViewController == nil else { return }
             help.present(self.myWordsPage(), animated: true)
         }, rate: { [weak self] in self?.openStoreReview() }, report: { [weak self, weak help] in

@@ -78,6 +78,25 @@ public struct InputSession: Sendable {
     /// Accepts a tapped completion and keeps the sentence. False, with nothing changed, when it was not on offer.
     public mutating func complete(_ value: String) -> Bool { change(["op":"complete","text":value])["accepted"] as! Bool }
     public mutating func commit(keepContext: Bool = false, keepLiteralState: Bool = false) -> String? { change(["op":"commit","keepContext":keepContext,"keepLiteralState":keepLiteralState])["result"] as? String }
+    /// What a swipe over the letter keys may mean here in Nepali + EN or All Nepali, the word to
+    /// write first. A word still being typed counts as the word before. Empty when nothing fits.
+    public func swipe(points: [[Double]], keys: [SwipeKey], letterCase: String) -> [SwipeChoice] {
+        guard var request = Transliterator.swipeRequest(points: points, keys: keys, letterCase: letterCase) else { return [] }
+        request["mode"] = RustEngine.mode(language)
+        request["state"] = RustEngine.decode(payload)
+        request["learned"] = Self.learned
+        request["myWords"] = MyWords.current
+        return Self.swipeChoices(RustEngine.queryIfAvailable(request))
+    }
+    static func swipeChoices(_ answer: Any?) -> [SwipeChoice] {
+        guard let choices = (answer as? [String: Any])?["choices"] as? [[String: Any]] else { return [] }
+        return choices.compactMap { choice in
+            guard let text = choice["text"] as? String, let roman = choice["roman"] as? String else { return nil }
+            return SwipeChoice(text: text, roman: roman)
+        }
+    }
+    /// Keeps the sentence after a swipe wrote `choice`. False, with nothing changed, while a word is typed.
+    public mutating func swiped(_ choice: SwipeChoice) -> Bool { change(["op":"swiped","text":choice.text,"roman":choice.roman])["accepted"] as! Bool }
     public mutating func cancel() -> String? { change(["op":"cancel"])["result"] as? String }
     public mutating func reset() { _ = change(["op":"reset"]) }
     public mutating func setLanguage(_ value: TypingLanguage) { _ = change(["op":"setMode","mode":RustEngine.mode(value)]) }

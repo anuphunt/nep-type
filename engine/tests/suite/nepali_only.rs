@@ -36,6 +36,29 @@ fn hindi_words_are_never_suggested() {
 }
 
 #[test]
+fn hindi_grammar_words_are_left_out_and_nepali_look_alikes_stay() {
+    for (roman, hindi) in [("mujhe", "मुझे"), ("sabse", "सबसे"), ("pahle", "पहले"), ("hote", "होते"), ("karte", "करते"),
+                           ("kabhi", "कभी"), ("kisi", "किसी"), ("hamara", "हमारा"), ("apna", "अपना"), ("laker", "लेकर"), ("kaun", "कौन")] {
+        for mode in [0, 2] {
+            let all = core::Session { roman: roman.into(), mode, ..Default::default() }.candidates();
+            assert!(!all.contains(&hindi.to_string()), "{roman}: {all:?}");
+            assert!(all.contains(&roman.to_string()), "{roman}: {all:?}");
+        }
+    }
+    for (roman, nepali) in [("tera", "तेरा"), ("teri", "तेरी"), ("uska", "उसका"), ("uski", "उसकी"), ("sirfa", "सिर्फ"),
+                            ("chahie", "चाहिए"), ("phir", "फिर"), ("bahut", "बहुत"), ("lete", "लेते")] {
+        let all = core::Session { roman: roman.into(), mode: 2, ..Default::default() }.candidates();
+        assert!(all.contains(&nepali.to_string()), "{roman}: {all:?}");
+    }
+    // Where the Hindi word came first, the Nepali word meant by the spelling does now.
+    for (roman, nepali) in [("unke", "उनकै"), ("pahle", "पहिले"), ("hamara", "हाम्रा")] {
+        for mode in [0, 2] {
+            assert_eq!(first_nepali(roman, mode), nepali, "{roman} in mode {mode}");
+        }
+    }
+}
+
+#[test]
 fn common_sha_words_use_the_retroflex_letter() {
     for (roman, nepali) in [("santosh", "सन्तोष"), ("dosh", "दोष"), ("manushya", "मनुष्य"), ("vishesh", "विशेष"), ("pushpa", "पुष्प")] {
         for mode in [0, 2] {

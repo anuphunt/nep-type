@@ -62,11 +62,15 @@ data class BarState(
     val updateAvailable: Boolean,
     /** The mic key at the far right end. */
     val mic: Boolean = false,
+    /** The labels of the saved shortcuts, in the space the content leaves. */
+    val shortcuts: List<String> = emptyList(),
+    /** Which list [shortcuts] is of; see [app.neptype.keyboard.core.Shortcuts.version]. */
+    val shortcutsVersion: Int = 0,
 ) {
     val settingsEnabled: Boolean get() = _settingsEnabled
 
     /** The same display state with no visible bar, used while a panel covers it. */
-    fun hidden(): BarState = copy(visible = false, content = BarContent.Empty, mic = false)
+    fun hidden(): BarState = copy(visible = false, content = BarContent.Empty, mic = false, shortcuts = emptyList())
 }
 
 /** A prepared suggestion source; the composer decides which source wins. */
@@ -103,6 +107,10 @@ data class BarInputs(
     val allSuggestionsPanelOpen: Boolean = false,
     /** Voice typing can be used in this field now; see [VoiceAvailability]. */
     val micAvailable: Boolean = false,
+    /** Shortcuts may be typed in this field. */
+    val shortcutsAllowed: Boolean = false,
+    val shortcuts: List<String> = emptyList(),
+    val shortcutsVersion: Int = 0,
 )
 
 /** Pure state selection: precedence, derived settings availability and display flags. */
@@ -121,6 +129,7 @@ object BarStateComposer {
                 updateAvailable = inputs.updateAvailable,
             )
         }
+        val shortcuts = if (inputs.shortcutsAllowed && !inputs.composingActive) inputs.shortcuts else emptyList()
         if (inputs.literal) {
             return BarState(
                 visible = true,
@@ -128,6 +137,8 @@ object BarStateComposer {
                 content = BarContent.Empty,
                 _settingsEnabled = false,
                 updateAvailable = inputs.updateAvailable,
+                shortcuts = shortcuts,
+                shortcutsVersion = inputs.shortcutsVersion,
             )
         }
         val mode = BarMode.Switchable(inputs.modeShort, inputs.modeFull)
@@ -169,6 +180,8 @@ object BarStateComposer {
             _settingsEnabled = settingsEnabled,
             updateAvailable = inputs.updateAvailable,
             mic = inputs.micAvailable,
+            shortcuts = if (content == BarContent.Empty || content is BarContent.UndoRedo) shortcuts else emptyList(),
+            shortcutsVersion = inputs.shortcutsVersion,
         )
     }
 

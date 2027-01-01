@@ -1090,10 +1090,145 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                     form.dismiss(animated: false) {
                         self.controller = original
                         self.window?.rootViewController = original
-                        self.checkMyWords { self.checkUpdates { self.checkSoftwareKeyboard() } }
+                        self.checkMyWords { self.checkShortcuts { self.checkUpdates { self.checkSoftwareKeyboard() } } }
                     }
                 }
             }
+        }
+    }
+    /// Shortcuts: the page and form with each kind, the order, every message and the keyboard's list.
+    func checkShortcuts(then next: @escaping () -> Void) {
+        let original = controller!, defaults = setupDefaults
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Shortcuts-container"), file = folder.appendingPathComponent("shortcuts.json")
+        try? FileManager.default.removeItem(at: folder)
+        let shortcuts = Shortcuts(folder: folder)
+        func day(_ year: Int, _ month: Int, _ day: Int) -> Date { Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
+        ShortcutsPage.now = { day(2026, 12, 26) }
+        controller = WelcomeViewController(setupDefaults: defaults, keyboardSetup: quietSetup(defaults), openPrompts: false, shortcuts: shortcuts)
+        window?.rootViewController = controller
+        func settle(_ seconds: Double = 0.1) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9)) }
+        func check(_ name: String, _ passed: Bool) { checks["shortcuts_" + name] = passed; if !passed { print("CHECK FAIL shortcuts_\(name)") } }
+        func until(_ name: String, _ condition: () -> Bool) async {
+            for _ in 0..<80 where !condition() { await settle(0.05) }
+            check(name, condition())
+        }
+        func top() -> UIViewController { var top: UIViewController = controller; while let more = top.presentedViewController { top = more }; return top }
+        func page() -> ShortcutsPage? { sequence(first: controller as UIViewController, next: \.presentedViewController).compactMap { $0 as? ShortcutsPage }.first }
+        func form() -> ShortcutForm? { (page()?.list.presentedViewController as? UINavigationController)?.viewControllers.first as? ShortcutForm }
+        func texts(_ view: UIView) -> [String] { descendants(view).filter { view in !sequence(first: view, next: \.superview).contains { $0.isHidden } }.compactMap { ($0 as? UILabel)?.text }.filter { !$0.isEmpty } }
+        func part<T: UIView>(_ id: String) -> T? { form().flatMap { descendants($0.view).first { $0.accessibilityIdentifier == id } as? T } }
+        func tap(_ item: UIBarButtonItem?) {
+            guard let item, item.isEnabled, let action = item.primaryAction else { return }
+            let control = UIControl(); control.addAction(action, for: .touchUpInside); control.sendActions(for: .touchUpInside)
+        }
+        func shot(_ name: String) {
+            guard let window else { return }
+            try? UIGraphicsImageRenderer(size: window.bounds.size).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }.pngData()?
+                .write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-\(name).png"))
+        }
+        func items() -> [Shortcuts.Item] { let list = Shortcuts(folder: folder); list.load(); return list.entries.map(\.item) }
+        func labels() -> [String] { items().map(\.label) }
+        func open(_ row: Int?) async {
+            if let row { page()!.list.tableView(page()!.list.tableView, didSelectRowAt: IndexPath(row: row, section: 0)) } else { tap(page()!.list.navigationItem.rightBarButtonItem) }
+            await until("form_opens") { form()?.viewIfLoaded?.window != nil && form()?.navigationController?.isBeingPresented == false }
+            await settle(0.3)
+        }
+        func label(_ value: String) { let field: UITextField? = part("shortcuts-label"); field?.text = value; field?.sendActions(for: .editingChanged) }
+        /// As the keyboard or a paste does it: the form may refuse it.
+        func enter(_ value: String) {
+            guard let box: UITextView = part("shortcuts-text") else { return check("has_a_text_box", false) }
+            box.text = ""
+            if box.delegate?.textView?(box, shouldChangeTextIn: NSRange(location: 0, length: 0), replacementText: value) != false { box.insertText(value) }
+        }
+        func kind(_ index: Int) { let kinds: UISegmentedControl? = part("shortcuts-kind"); kinds?.selectedSegmentIndex = index; kinds?.sendActions(for: .valueChanged); form()?.view.layoutIfNeeded() }
+        func save() async { tap(form()?.navigationItem.rightBarButtonItem); await settle() }
+        func message() -> String? { (part("shortcuts-message") as UILabel?).flatMap { $0.isHidden ? nil : $0.text } }
+        Task { @MainActor in
+            await until("pad_ready") { controller.viewIfLoaded?.window != nil }
+            button("typing-help")?.sendActions(for: .touchUpInside)
+            await until("settings_open") { controller.presentedViewController?.viewIfLoaded?.window != nil }
+            let help = controller.presentedViewController!; help.view.layoutIfNeeded()
+            let rows = ["shortcuts-row", "my-words-row"].compactMap { id in descendants(help.view).first { $0.accessibilityIdentifier == id } as? UIButton }
+            check("row_beside_my_words", rows.count == 2 && rows[0].convert(rows[0].bounds, to: help.view).maxY <= rows[1].convert(rows[1].bounds, to: help.view).minY + 1.5 && rows[0].accessibilityLabel == "Shortcuts" && rows[0].bounds.height >= 44)
+            rows.first?.sendActions(for: .touchUpInside)
+            await until("page_opens") { page()?.viewIfLoaded?.window != nil && page()?.isBeingPresented == false }
+            check("empty_page", Set(texts(page()!.view)) == ["Shortcuts", "Add"])
+            await open(nil)
+            check("form_is_not_swiped_away", form()?.navigationController?.isModalInPresentation == true)
+            await save(); check("needs_a_label", message() == "Add a label")
+            label("Name"); check("typing_clears_the_message", message() == nil)
+            await save(); check("needs_a_text", message() == "Add a text")
+            enter("one\ntwo"); await save()
+            check("two_pasted_lines", message() == "One line only" && (part("shortcuts-text") as UITextView?)?.text == "one\ntwo" && items().isEmpty)
+            enter(String(repeating: "a", count: 501)); await save(); check("long_text", message() == "Too long")
+            enter("Ram"); label(String(repeating: "a", count: 17)); await save(); check("long_label", message() == "Too long" && items().isEmpty)
+            label("Name"); enter(" Ram "); enter("\n"); check("return_adds_no_line", (part("shortcuts-text") as UITextView?)?.text == "")
+            enter(" Ram "); await save()
+            await until("text_saved") { form() == nil && items() == [.init(label: "Name", content: .text(" Ram "))] }
+            // Dates: the kind brings a label and today's date in each format.
+            await open(nil); kind(1)
+            let formats = Shortcuts.dateFormats(now: day(2026, 12, 26)), nepali = formats.filter(\.nepali), english = formats.filter { !$0.nepali }
+            check("date_label", (part("shortcuts-label") as UITextField?)?.text == "मिति")
+            check("nepali_formats", nepali.first?.now == "२०८३ पुस ११" && nepali.allSatisfy { format in (part("shortcuts-\(format.name)") as UIButton?)?.configuration?.title == format.now } && (part("shortcuts-bs-words") as UIButton?)?.accessibilityTraits.contains(.selected) == true)
+            (part("shortcuts-bs-numbers") as UIButton?)?.sendActions(for: .touchUpInside)
+            check("format_chosen", (part("shortcuts-bs-numbers") as UIButton?)?.accessibilityTraits.contains(.selected) == true && (part("shortcuts-bs-words") as UIButton?)?.accessibilityTraits.contains(.selected) == false)
+            await save(); await until("nepali_date_saved") { form() == nil && items().last?.label == "मिति" }
+            await open(nil); kind(2)
+            check("english_formats", (part("shortcuts-label") as UITextField?)?.text == "Date" && english.allSatisfy { format in (part("shortcuts-\(format.name)") as UIButton?)?.configuration?.title == format.now })
+            label("Today"); kind(1); check("own_label_stays", (part("shortcuts-label") as UITextField?)?.text == "Today"); kind(2); await save()
+            await until("english_date_saved") { form() == nil && items().last == .init(label: "Today", content: .date("ad-words")) }
+            // A saved one keeps its label when its kind changes.
+            await open(1); kind(2); check("saved_label_stays", (part("shortcuts-label") as UITextField?)?.text == "मिति"); kind(0); check("saved_label_stays_with_text", (part("shortcuts-label") as UITextField?)?.text == "मिति")
+            tap(form()?.navigationItem.leftBarButtonItem); await until("kind_not_changed") { form() == nil && items()[1].content == .date("bs-numbers") }
+            // After the last day of the table a new Nepali date cannot be saved, and an old one can still be renamed.
+            ShortcutsPage.now = { day(2027, 4, 14) }
+            await open(nil); kind(1)
+            check("no_new_date_after_the_table", message() == "Update NepType" && form()?.navigationItem.rightBarButtonItem?.isEnabled == false)
+            kind(2); check("english_date_after_the_table", message() == nil && form()?.navigationItem.rightBarButtonItem?.isEnabled == true)
+            tap(form()?.navigationItem.leftBarButtonItem); await until("table_form_closed") { form() == nil }
+            await open(1); check("old_date_after_the_table", message() == "Update NepType" && form()?.navigationItem.rightBarButtonItem?.isEnabled == true)
+            tap(form()?.navigationItem.leftBarButtonItem); await until("old_date_closed") { form() == nil }
+            ShortcutsPage.now = { day(2026, 12, 26) }; page()!.list.reload()
+            // The order.
+            let table = page()!.list.tableView!
+            table.layoutIfNeeded(); await settle(0.3); shot("shortcuts")
+            check("rows_can_move", table.isEditing && page()!.list.tableView(table, canMoveRowAt: IndexPath(row: 0, section: 0)) && page()!.list.tableView(table, editingStyleForRowAt: IndexPath(row: 0, section: 0)) == .none)
+            page()!.list.tableView(table, moveRowAt: IndexPath(row: 2, section: 0), to: IndexPath(row: 0, section: 0)); page()!.list.reload()
+            check("moved", labels() == ["Today", "Name", "मिति"])
+            // Edit and delete.
+            await open(1); check("edit_is_filled", (part("shortcuts-label") as UITextField?)?.text == "Name" && (part("shortcuts-text") as UITextView?)?.text == " Ram " && (part("shortcuts-kind") as UISegmentedControl?)?.selectedSegmentIndex == 0)
+            shot("shortcuts-edit")
+            enter("Sita"); tap(form()?.navigationItem.leftBarButtonItem); await until("cancelled") { form() == nil && items()[1].content == .text(" Ram ") }
+            await open(2); check("edit_date_is_filled", (part("shortcuts-kind") as UISegmentedControl?)?.selectedSegmentIndex == 1); shot("shortcuts-date")
+            form()!.navigationController!.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge; await settle(0.3)
+            for (tag, width, height) in [("portrait", CGFloat(320), CGFloat(568)), ("landscape", 667, 375)] {
+                let view = form()!.view!, before = view.frame
+                view.frame = CGRect(x: 0, y: 0, width: width, height: height); view.setNeedsLayout(); view.layoutIfNeeded()
+                let parts = descendants(view).filter { $0 is UIControl && $0.accessibilityIdentifier != nil && $0.bounds.width > 0 }
+                check("largest_text_fits_\(tag)", parts.allSatisfy { let r = $0.convert($0.bounds, to: view); return r.minX >= 0 && r.maxX <= width + 0.5 && r.height >= 32 })
+                view.frame = before; view.setNeedsLayout(); view.layoutIfNeeded()
+            }
+            (part("shortcuts-delete") as UIButton?)?.sendActions(for: .touchUpInside)
+            await until("delete_question") { (top() as? UIAlertController)?.title == "Delete मिति?" }; await settle(0.4)
+            if let alert = top() as? UIAlertController, let action = alert.actions.last, let handler = action.value(forKey: "handler") {
+                typealias Handler = @convention(block) (UIAlertAction) -> Void
+                let run = unsafeBitCast(handler as AnyObject, to: Handler.self); alert.dismiss(animated: false) { run(action) }
+            }
+            await until("deleted") { form() == nil && labels() == ["Today", "Name"] }
+            // A full list, a file that cannot be read, and a list from a newer NepType.
+            while shortcuts.change(.add(.init(label: "a", content: .text("b")))) == nil {}
+            page()!.list.reload(); await open(nil); label("a"); enter("b"); await save(); check("full", message() == "List full" && items().count == 20)
+            try? FileManager.default.removeItem(at: file); try? FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+            await save(); check("not_saved", message() == "Not saved")
+            tap(form()?.navigationItem.leftBarButtonItem); await until("closed") { form() == nil }
+            try? FileManager.default.removeItem(at: file); try? Data(#"{"v":2,"items":[]}"#.utf8).write(to: file)
+            page()!.list.reload(); await settle()
+            check("newer", texts(page()!.view).contains("Update NepType") && page()!.list.navigationItem.rightBarButtonItem?.isEnabled == false && (try? String(contentsOf: file, encoding: .utf8)) == #"{"v":2,"items":[]}"#)
+            controller.dismiss(animated: false)
+            try? FileManager.default.removeItem(at: folder)
+            ShortcutsPage.now = { Date() }
+            controller = original; window?.rootViewController = original
+            next()
         }
     }
     /// My words: its row, the page and form, the link from the keyboard, and the pad typing with it.
@@ -1141,7 +1276,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         func rows() -> [String] { words.entries.map { $0.roman + "=" + $0.word } }
         Task { @MainActor in
             await until("my_words_pad_ready") { controller.viewIfLoaded?.window != nil }
-            // The row is first, above Rate and Report, with one line.
+            // The row is above Rate and Report, with one line.
             button("typing-help")?.sendActions(for: .touchUpInside)
             await until("my_words_settings_open") { controller.presentedViewController?.viewIfLoaded?.window != nil }
             let help = controller.presentedViewController!

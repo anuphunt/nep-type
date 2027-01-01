@@ -18,7 +18,7 @@ data class BarBounds(
     fun contains(x: Float, y: Float): Boolean = x >= left && x <= right && y >= top && y <= bottom
 }
 
-enum class BarTextStyle { ModeChip, Literal, Suggestion, PastePreview, RestoreWord }
+enum class BarTextStyle { ModeChip, Literal, Suggestion, PastePreview, RestoreWord, Shortcut }
 
 /** Density-scaled measurements in pixels; pure tests pass their own numbers. */
 data class BarMetrics(
@@ -38,6 +38,10 @@ data class BarMetrics(
     val restoreIconGap: Float,
     /** Beside the mic key, an emoji that would make a word's cell narrower than this is left out. */
     val minWordCell: Float,
+    /** The space beside a shortcut's pill, inside its slot. */
+    val shortcutGap: Float,
+    /** What a screen reader gets of a shortcut that is scrolled out: it passes over anything narrower. */
+    val shortcutPlace: Float,
 )
 
 sealed interface BarAction {
@@ -51,6 +55,7 @@ sealed interface BarAction {
     data object VoiceRestore : BarAction
     data object UndoTap : BarAction
     data object RedoTap : BarAction
+    data class ShortcutTap(val version: Int, val index: Int) : BarAction
 }
 
 fun suggestionLabel(item: BarSuggestion): String {
@@ -163,6 +168,23 @@ sealed class BarSlot {
         override val action: BarAction? = if (!enabled) null else if (undo) BarAction.UndoTap else BarAction.RedoTap
     }
 
+    /** A saved shortcut. [bounds] is what the strip shows of it, with no width when it is scrolled out. */
+    data class Shortcut(
+        override val bounds: BarBounds,
+        /** The whole pill, also where the strip cuts it. */
+        val pill: BarBounds,
+        /** Where a screen reader finds it, always inside the strip. */
+        val place: BarBounds,
+        val name: String,
+        val display: String,
+        val index: Int,
+        val version: Int,
+    ) : BarSlot() {
+        override val key = "shortcut:$version:$index"
+        override val label = "Shortcut, $name"
+        override val action: BarAction = BarAction.ShortcutTap(version, index)
+    }
+
     data class Paste(
         override val bounds: BarBounds,
         val pill: BarBounds,
@@ -179,13 +201,17 @@ sealed interface BarRegion {
     data class SuggestionArea(val bounds: BarBounds) : BarRegion
 }
 
+/** The part of the bar with the shortcuts, and how far they scroll in it. */
+data class ShortcutStrip(val bounds: BarBounds, val maxScroll: Float)
+
 /** The complete pure result of laying out one [BarState]. */
 class BarLayout(
     val slots: List<BarSlot>,
     val suggestionArea: BarBounds?,
+    val shortcutStrip: ShortcutStrip? = null,
 ) {
     fun slotAt(x: Float, y: Float): BarSlot? =
-        slots.firstOrNull { it.action != null && it.bounds.contains(x, y) }
+        slots.firstOrNull { it.action != null && it.bounds.width > 0f && it.bounds.contains(x, y) }
 
     fun regionAt(x: Float, y: Float): BarRegion? {
         val slot = slotAt(x, y)
@@ -195,25 +221,66 @@ class BarLayout(
     }
 
     companion object {
+        /** The shortcuts of [state] between [left] and [right], or null when there are none or no room for one. */
+        private fun shortcuts(
+            state: BarState,
+            left: Float,
+            right: Float,
+            barHeight: Float,
+            scroll: Float,
+            metrics: BarMetrics,
+            measure: (String, BarTextStyle) -> Float,
+        ): Pair<ShortcutStrip, List<BarSlot>>? {
+            val strip = BarBounds(left, 0f, right, barHeight)
+            if (state.shortcuts.isEmpty() || strip.width < metrics.rightSlotWidth) return null
+            val around = 2f * (metrics.shortcutGap + metrics.pastePadding)
+            val fitted = state.shortcuts.map { name ->
+                PasteOffer.fit(name, strip.width - around) { measure(it, BarTextStyle.Shortcut) }
+                    .ifEmpty { name.take((1..name.length).first { PasteOffer.isLetterBoundary(name, it) }) }
+            }
+            val widths = fitted.map {
+                (measure(it, BarTextStyle.Shortcut) + around).coerceIn(metrics.rightSlotWidth, strip.width)
+            }
+            val maxScroll = max(0f, widths.sum() - strip.width)
+            var start = strip.left - scroll.coerceIn(0f, maxScroll)
+            val slots = fitted.mapIndexed { index, display ->
+                val end = start + widths[index]
+                val shown = BarBounds(start.coerceIn(left, right), 0f, end.coerceIn(left, right), barHeight)
+                val placeLeft = shown.left.coerceIn(left, right - metrics.shortcutPlace)
+                BarSlot.Shortcut(
+                    shown,
+                    BarBounds(start + metrics.shortcutGap, metrics.pasteVerticalInset, end - metrics.shortcutGap, barHeight - metrics.pasteVerticalInset),
+                    BarBounds(placeLeft, 0f, max(shown.right, placeLeft + metrics.shortcutPlace), barHeight),
+                    state.shortcuts[index], display, index, state.shortcutsVersion,
+                ).also { start = end }
+            }
+            return ShortcutStrip(strip, maxScroll) to slots
+        }
+
+        /** [shortcutScroll] is how far the shortcuts are scrolled to the left. */
         fun compute(
             state: BarState,
             width: Float,
             barHeight: Float,
             metrics: BarMetrics,
+            shortcutScroll: Float = 0f,
             measure: (String, BarTextStyle) -> Float,
         ): BarLayout {
             if (!state.visible || width <= 0f || barHeight <= 0f) return BarLayout(emptyList(), null)
             val slots = ArrayList<BarSlot>()
             val mode = state.mode
             if (mode is BarMode.Static) {
-                // Literal fields keep today's centred static label with no interactive controls.
+                // Literal fields have a static label, centred when it is alone, and no controls but shortcuts.
                 val textWidth = measure(mode.label, BarTextStyle.Literal)
-                val left = (width - textWidth) / 2f
+                val start = metrics.sideInset + metrics.modePadding
+                val shortcuts = shortcuts(state, start + textWidth + metrics.modePadding, width - metrics.sideInset,
+                    barHeight, shortcutScroll, metrics, measure)
+                val left = if (shortcuts != null) start else (width - textWidth) / 2f
                 slots += BarSlot.StaticLabel(
                     BarBounds(left, 0f, left + textWidth, barHeight),
                     mode.label,
                 )
-                return BarLayout(slots, null)
+                return BarLayout(slots + shortcuts?.second.orEmpty(), null, shortcuts?.first)
             }
             require(mode is BarMode.Switchable)
             val modeText = measure(mode.shortLabel, BarTextStyle.ModeChip)
@@ -232,6 +299,8 @@ class BarLayout(
             var suggestionArea: BarBounds? = null
 
             val content = state.content
+            val history = if (content is BarContent.UndoRedo) 2f * metrics.rightSlotWidth else 0f
+            val shortcuts = shortcuts(state, contentLeft + history, contentRight, barHeight, shortcutScroll, metrics, measure)
             when (content) {
                 BarContent.Empty -> Unit
                 is BarContent.Restore, BarContent.VoiceRestore -> {
@@ -265,7 +334,7 @@ class BarLayout(
                 }
                 is BarContent.UndoRedo -> {
                     val each = metrics.rightSlotWidth
-                    val left = max(contentLeft, (contentLeft + contentRight) / 2f - each)
+                    val left = if (shortcuts != null) contentLeft else max(contentLeft, (contentLeft + contentRight) / 2f - each)
                     slots += BarSlot.History(BarBounds(left, 0f, left + each, barHeight), undo = true, content.canUndo)
                     slots += BarSlot.History(BarBounds(left + each, 0f, left + 2f * each, barHeight), undo = false, content.canRedo)
                 }
@@ -326,6 +395,7 @@ class BarLayout(
                 }
             }
 
+            slots += shortcuts?.second.orEmpty()
             when {
                 content is BarContent.Suggestions && content.overflow -> {
                     slots += BarSlot.Overflow(right, content.panelOpen, content.totalCount)
@@ -335,7 +405,7 @@ class BarLayout(
                 }
             }
             if (state.mic) slots += BarSlot.Mic(BarBounds(controlsEnd, 0f, barEnd, barHeight))
-            return BarLayout(slots, suggestionArea)
+            return BarLayout(slots, suggestionArea, shortcuts?.first)
         }
     }
 }
@@ -343,7 +413,8 @@ class BarLayout(
 /**
  * Pure press/swipe tracker. A pointerdown records the pressed slot (if any) and whether the
  * gesture began in the suggestion paging area (including an empty cell); pointerup returns
- * the pressed slot only when the same slot still occupies the release point.
+ * the pressed slot only when the same slot still occupies the release point. A drag that began
+ * on the shortcuts scrolls them and taps nothing.
  */
 class BarTouchTracker {
     private var downSlot: BarSlot? = null
@@ -351,10 +422,17 @@ class BarTouchTracker {
     private var inSuggestionArea = false
     private var paging = false
     private var cancelled = false
+    private var inShortcuts = false
+    private var scrolledTo = 0f
+    var scrolling = false
+        private set
 
     val pressedKey: String? get() = if (cancelled || paging) null else downSlot?.key
 
-    fun down(slot: BarSlot?, inSuggestionArea: Boolean, x: Float) {
+    fun down(slot: BarSlot?, inSuggestionArea: Boolean, x: Float, inShortcuts: Boolean = false) {
+        this.inShortcuts = inShortcuts
+        scrolledTo = x
+        scrolling = false
         downSlot = slot
         this.inSuggestionArea = inSuggestionArea
         downX = x
@@ -379,6 +457,14 @@ class BarTouchTracker {
         return false
     }
 
+    /** How far the finger has dragged the shortcuts since the last call, to the left. */
+    fun scroll(x: Float, slop: Float): Float {
+        if (!inShortcuts || !scrolling && abs(x - downX) <= slop) return 0f
+        scrolling = true
+        cancelled = true
+        return (scrolledTo - x).also { scrolledTo = x }
+    }
+
     fun up(x: Float, slotAtRelease: BarSlot?): BarSlot? {
         val pressed = downSlot
         val wasPaging = paging
@@ -395,5 +481,7 @@ class BarTouchTracker {
         inSuggestionArea = false
         paging = false
         cancelled = false
+        inShortcuts = false
+        scrolling = false
     }
 }

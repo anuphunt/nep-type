@@ -131,9 +131,17 @@ final class KeyboardViewController: UIInputViewController {
     var testSwipeFails = false
     /// Set before the view loads: a list of words of its own.
     var testMyWords: MyWords?
+    /// A list of shortcuts of its own.
+    var testShortcuts: Shortcuts? { didSet { shortcuts = testShortcuts ?? .shared(); loadShortcuts(); updateKeyboard() } }
+    var testShortcutsAllowed: Bool?
+    /// The day the dates of shortcuts are for.
+    var testNow: Date?
     private(set) var testSwipeWarmCount = 0
     private(set) var testSwipeDecodeCount = 0
-    var testSwipedWord: String? { swiped?.word }
+    var testSwipedWord: String? { swiped?.choice.text }
+    var testSwipeChoices: [SwipeChoice] { swiped.map { [$0.choice] + $0.others } ?? [] }
+    /// What the learned words were told, as "roman value pick" or "roman value use".
+    var testLearnReports: [String] = []
     var testSwipeEligible: Bool { swipeEligible }
     /// Takes the place of the mailbox, and says whether the report was saved.
     var testSaveReport: (([String: String]) -> Bool)?
@@ -160,6 +168,7 @@ final class KeyboardViewController: UIInputViewController {
         tapped = nil
         englishWord = nil
         swiped = nil
+        swipedUse = nil
         swipeRequest += 1
         invalidateLineState()
         stopCursor()
@@ -175,6 +184,8 @@ final class KeyboardViewController: UIInputViewController {
     var testVoiceTraits: String?
     /// Whether this iPhone has a home button, which decides how the voice panel says to come back.
     var testHomeButton: Bool?
+    /// The size iOS gives for the whole screen, which does not turn with the phone.
+    var testScreen: CGSize?
     var testOpenApp: ((URL, @escaping (Bool) -> Void) -> Void)?
     /// Setting either starts the paste offer afresh, as on a new install.
     var testClipboard: NepTypeClipboard? { didSet { pasteOffer = nil } }
@@ -247,27 +258,44 @@ final class KeyboardViewController: UIInputViewController {
     private var caretChoices: [String] = []
     /// "।", with any space before it, and "." while the caret is right after one of them, the written one first.
     private var fullStopChoices: [String] = []
+    /// Set while the text before the caret ends with a shortcut just typed: that text stays as it was
+    /// saved, so nothing takes a word of it back or offers another spelling for it.
+    private struct ShortcutEnd {
+        let tail: String
+        let editor: NepTypeDocumentEditing
+        let document: UUID?
+        /// The text after the caret, once the host has reported the shortcut: for a moment after an edit
+        /// it reports older text.
+        var after: String?
+    }
+    private var shortcutEnd: ShortcutEnd?
+    /// The word being typed began right at the end of a shortcut.
+    private var wordFollowsShortcut = false
     /// English mode: the word right before the caret and words to replace it with.
     private var englishWord: EnglishWord?
     /// A word inserted by a swipe, with alternatives while the caret stays right after it.
-    private struct SwipeChoice {
-        let word: String
-        let alternatives: [String]
+    private struct SwipedWord {
+        let choice: SwipeChoice
+        let others: [SwipeChoice]
         let editor: NepTypeDocumentEditing
         let document: UUID
+        /// The session right before the word, for another choice in its place. Nil in English mode.
+        let before: InputSession?
         var seen: Bool
         var page: Int
     }
-    private var swiped: SwipeChoice?
+    private var swiped: SwipedWord?
+    /// A word a swipe wrote by itself. Going on to the next key or swipe says it was right.
+    private var swipedUse: (choice: SwipeChoice, editor: NepTypeDocumentEditing, document: UUID)?
     private var swipeRequest = 0
     private var swipeEligible = false
     private var selectionActive = false
-    private var swipeWarmed = false
-    private var swipeWarmPending = false
+    private var swipeWarmed: Set<TypingLanguage> = []
+    private var swipeWarmPending: Set<TypingLanguage> = []
     private var touchEditor: NepTypeDocumentEditing?
     private var touchDocument: UUID?
     private var touchPage: Page?
-    private var touchLanguage: TypingLanguage?
+    private var touchMode: TypingMode?
     private var observedFieldEditor: NepTypeDocumentEditing?
     private var observedFieldDocument: UUID?
     private static let swipeQueue = DispatchQueue(label: "app.neptype.swipe", qos: .userInteractive)
@@ -306,6 +334,7 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var learned = LearnedChoices(key: Self.learnedKey, savedKey: Self.spellingsKey, pendingKey: Self.pendingSpellingsKey)
     /// The person's own words, read each time the keyboard appears.
     private lazy var myWords = testMyWords ?? MyWords.shared()
+    private lazy var shortcuts = Shortcuts.shared()
     /// Counts changes to the list, so an English lookup from before one is not used after it.
     private var myWordsVersion = 0
     static let learnedKey = "neptype.keyboard.learned.v1"
@@ -336,7 +365,7 @@ final class KeyboardViewController: UIInputViewController {
     static var savedAutoCorrectEnglish: Bool {
         (UserDefaults.standard.object(forKey: autoCorrectEnglishKey) as? Bool) ?? true
     }
-    /// Local English glide-typing switch, on by default.
+    /// Local glide-typing switch for every mode except Traditional, on by default.
     static let swipeTypingKey = "neptype.keyboard.swipeTyping"
     static var savedSwipeTyping: Bool {
         (UserDefaults.standard.object(forKey: swipeTypingKey) as? Bool) ?? true
@@ -567,6 +596,9 @@ final class KeyboardViewController: UIInputViewController {
             let prefix = String(shownText.dropLast(convertedSession.tail))
             before = convertedSession.context.joined(separator: " ") + (prefix.isEmpty ? "" : " " + prefix)
         }
+        // A word typed right after a shortcut is a word of its own.
+        let own = language == .english ? englishComposition : String(shownText.dropLast(convertedSession.tail))
+        if wordFollowsShortcut, !own.isEmpty, before.hasSuffix(own) { before = before.dropLast(own.count) + " " + own }
         // Preserve freshly seeded visible parity when Roman context replaces host text.
         let engineLine = substitutedRomanContext && !line.startKnown ? LineState(startKnown: true, inside: line.inside) : line
         // What this session writes for the word: the engine offers English beside it only when that is the word itself.
@@ -809,6 +841,13 @@ final class KeyboardViewController: UIInputViewController {
     /// Undo and Redo of typing, at the start of the idle bar (#389).
     private let undoButton = NativeKeyButton(type: .custom)
     private let redoButton = NativeKeyButton(type: .custom)
+    private let shortcutStrip = ShortcutStrip()
+    /// Where the shortcuts begin: after the mode chip, after Redo, or after the word English of a literal field.
+    private var stripStarts: [NSLayoutConstraint] = []
+    private var stripEnds: [NSLayoutConstraint] = []
+    /// Undo is at the start of the bar, or after the mode chip while the shortcuts are shown.
+    private var historyStarts: [NSLayoutConstraint] = []
+    private var modeAtStart: NSLayoutConstraint!
     /// The room each mode's full name takes.
     private var modeNameWidths: [String: CGFloat] = [:]
     private var pasteOffer: PasteOffer?
@@ -829,6 +868,12 @@ final class KeyboardViewController: UIInputViewController {
     private(set) var candidatePanel: CandidatePanel?
     private let spaceIndicator = UILabel()
     private let grid = KeyGridView()
+    private var oneHanded = OneHanded.saved()
+    private lazy var gridLeading = grid.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+    private lazy var gridTrailing = grid.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+    /// In the empty space beside one-handed keys.
+    private let fullWidthButton = UIButton(type: .custom)
+    private var keysHidden = false
     private var pages: [Page: [[NativeKeyButton]]] = [:]
     private var bottomRow: [NativeKeyButton] = []
     private var bottomRowHasGlobe: Bool?
@@ -859,6 +904,7 @@ final class KeyboardViewController: UIInputViewController {
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         InputSession.learned = learned.preferences
         loadMyWords()
+        loadShortcuts()
         DispatchQueue.global(qos: .userInitiated).async { var warm = InputSession(); _ = warm.append("namaste") }
         // Build everything first. Asking UIKit for the host's traits or sizing
         // can lay out this view or deliver a host change before this returns.
@@ -886,14 +932,19 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         loadMyWords()
+        loadShortcuts()
+        shortcutStrip.toStart()
         // The switches may have been flipped in another app's copy of the keyboard.
         InputSession.purnabiramSpace = Self.savedPurnabiramSpace
         showLowercaseKeys = Self.savedShowLowercaseKeys
+        oneHanded = .saved()
+        placeKeys()
         observedFieldEditor = editor
         observedFieldDocument = editor.documentIdentifier
         recorder.history.reset()
         swipeRequest += 1
         swiped = nil
+        swipedUse = nil
         refreshKeyTaps()
         refreshUpdateNotice()
         refreshPasteOffer()
@@ -908,11 +959,13 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidLayoutSubviews()
         guard viewsReady else { return }
         use(currentLayout(width: view.bounds.width))
+        placeKeys()
         if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
         updateModeName()
         if let width = predictions.superview?.bounds.width, width != barWidth {
             barWidth = width
             placeEmoji()
+            if !shortcutStrip.items.isEmpty { updateBar(literal: literalField) }
         }
         warmSwipeLayout()
         placeVoicePanel()
@@ -921,7 +974,7 @@ final class KeyboardViewController: UIInputViewController {
     private func currentLayout(width: CGFloat) -> KeyLayout {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return .standard }
         if width > 600 { return .landscape }
-        let screen = UIScreen.main.bounds.size
+        let screen = screenSize
         // On its side with Display Zoom, an iPhone can be under 600 wide. UIScreen does not turn with the keyboard.
         if width > min(screen.width, screen.height) + 1 { return .standard }
         return .portrait(screen: screen, iOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
@@ -933,10 +986,53 @@ final class KeyboardViewController: UIInputViewController {
         barHeight.constant = layout.bar
         grid.keyLayout = layout
     }
+    private var screenSize: CGSize { testScreen ?? UIScreen.main.bounds.size }
+
+    // MARK: - One-handed keys (#421)
+
+    /// Only the keys move. The bar and the pages over the keys stay as wide as the keyboard.
+    private func placeKeys() {
+        let upright = !keyLayout.stretches // iPads, phones on their side and opened folding iPhones stretch
+        let space = upright ? oneHanded.space(in: view.bounds.width) : 0
+        gridLeading.constant = oneHanded == .right ? space : 0
+        gridTrailing.constant = oneHanded == .left ? -space : 0
+        grid.slack = (space > 0 && oneHanded == .right ? OneHanded.slack : 0, space > 0 && oneHanded == .left ? OneHanded.slack : 0)
+        grid.margins = (space > 0 ? oneHanded : .off).margins
+        settingsPanel?.oneHandedApplies = upright
+        fullWidthButton.isHidden = keysHidden || space == 0
+        guard space > 0 else { return }
+        fullWidthButton.setImage(UIImage(systemName: oneHanded == .left ? "chevron.right" : "chevron.left"), for: .normal)
+        let width = space - OneHanded.slack, height: CGFloat = 88
+        fullWidthButton.frame = CGRect(x: oneHanded == .left ? view.bounds.width - width : 0,
+                                       y: (barHeight.constant + view.bounds.height - height) / 2, width: width, height: height)
+    }
+    /// Text, the word being typed and a swipe still being worked out stay as they are.
+    private func setOneHanded(_ side: OneHanded) {
+        oneHanded = side
+        side.save()
+        placeKeys()
+    }
+    /// The press now on the arrow began during a swipe or a cursor move, and does nothing.
+    private var fullWidthPressIgnored = false
+    /// Not a key: the last steps of a cursor move and the offer to undo a dictation go on.
+    @objc private func fullWidthPressed() {
+        fullWidthPressIgnored = !grid.finishHeldKeys()
+        if !fullWidthPressIgnored { keyTaps.tap() }
+    }
+    @objc private func fullWidthLeft() { fullWidthPressIgnored = false }
+    /// VoiceOver sends this without a press before it.
+    @objc private func fullWidthTapped() {
+        let ignored = fullWidthPressIgnored
+        fullWidthPressIgnored = false
+        guard !ignored, grid.finishHeldKeys() else { return }
+        setOneHanded(.off)
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
 
     override func viewWillDisappear(_ animated: Bool) {
         swipeRequest += 1
         swiped = nil
+        swipedUse = nil
         pasteExpiry?.cancel()
         voice.disappeared()
         hideAllSuggestions()
@@ -1066,6 +1162,8 @@ final class KeyboardViewController: UIInputViewController {
         modeButton.accessibilityLabel = "Typing mode"
         modeButton.accessibilityHint = "Steps through English, Nepali + EN, All Nepali and Traditional."
         modeButton.accessibilityIdentifier = "typing-mode"
+        // It does not grow to reach the middle: in an email field that would take the shortcuts' room.
+        modeButton.setContentHuggingPriority(.required, for: .horizontal)
         modeButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
         modeButton.addTarget(self, action: #selector(changeMode(_:)), for: .touchUpInside)
         modeButton.translatesAutoresizingMaskIntoConstraints = false
@@ -1193,13 +1291,32 @@ final class KeyboardViewController: UIInputViewController {
             button.translatesAutoresizingMaskIntoConstraints = false
             button.isHidden = true
             bar.addSubview(button)
+            if button === redoButton { button.leadingAnchor.constraint(equalTo: undoButton.trailingAnchor).isActive = true }
             NSLayoutConstraint.activate([
-                button.leadingAnchor.constraint(equalTo: button === undoButton ? bar.leadingAnchor : undoButton.trailingAnchor),
                 button.widthAnchor.constraint(equalToConstant: Self.historyButtonWidth),
                 button.topAnchor.constraint(equalTo: bar.topAnchor),
                 button.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
             ])
         }
+
+        historyStarts = [undoButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor), undoButton.leadingAnchor.constraint(equalTo: modeChip.trailingAnchor)]
+        historyStarts[0].isActive = true
+
+        shortcutStrip.onPress = { [weak self] in self?.keyTaps.tap() }
+        shortcutStrip.onTap = { [weak self] in self?.typeShortcut($0) }
+        shortcutStrip.translatesAutoresizingMaskIntoConstraints = false
+        shortcutStrip.isHidden = true
+        bar.addSubview(shortcutStrip)
+        stripStarts = [modeChip, redoButton, modeButton].map { shortcutStrip.leadingAnchor.constraint(equalTo: $0.trailingAnchor) }
+        stripStarts[0].isActive = true
+        modeAtStart = modeButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor)
+        // A literal field has no gear and no microphone key.
+        stripEnds = [settingsButton.leadingAnchor, bar.trailingAnchor].map { shortcutStrip.trailingAnchor.constraint(equalTo: $0) }
+        stripEnds[0].isActive = true
+        NSLayoutConstraint.activate([
+            shortcutStrip.topAnchor.constraint(equalTo: bar.topAnchor),
+            shortcutStrip.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
+        ])
 
         voiceBar.onPress = { [weak self] in self?.keyTaps.tap() }
         voiceBar.onHeld = { [weak self] in self?.voice.insertHeld() }
@@ -1263,11 +1380,20 @@ final class KeyboardViewController: UIInputViewController {
         grid.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(grid)
         NSLayoutConstraint.activate([
-            grid.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            grid.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            gridLeading,
+            gridTrailing,
             grid.topAnchor.constraint(equalTo: bar.bottomAnchor),
             grid.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        fullWidthButton.tintColor = KeyboardColors.secondaryText
+        fullWidthButton.setPreferredSymbolConfiguration(.init(pointSize: 24, weight: .medium), forImageIn: .normal)
+        fullWidthButton.accessibilityLabel = "Full-width keyboard"
+        fullWidthButton.accessibilityIdentifier = "full-width-keyboard"
+        fullWidthButton.isHidden = true
+        fullWidthButton.addTarget(self, action: #selector(fullWidthPressed), for: .touchDown)
+        fullWidthButton.addTarget(self, action: #selector(fullWidthTapped), for: .touchUpInside)
+        fullWidthButton.addTarget(self, action: #selector(fullWidthLeft), for: [.touchUpOutside, .touchCancel])
+        view.addSubview(fullWidthButton)
     }
 
     private func buildGrid() {
@@ -1283,6 +1409,7 @@ final class KeyboardViewController: UIInputViewController {
         grid.onDeleteUp = { [weak self] in self?.stopDeleting() }
         grid.onCursorStart = { [weak self] in
             guard let self else { return }
+            self.swipedUse = nil
             // The caret cannot leave a marked word, so finish it first.
             if self.correctionRestore != nil { self.clearRestore() }
             if !self.englishComposition.isEmpty {
@@ -1462,8 +1589,9 @@ final class KeyboardViewController: UIInputViewController {
         if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
         // While letters are being converted the bar waits; `showConversion` brings it up to date.
         if pendingLetters.isEmpty || literal { updateBar(literal: literal) }
+        // With the caret inside a word taken up again, a drag still slides from key to key.
         swipeEligible = Self.savedSwipeTyping && !literal && page == .letters
-            && convertedSession.language == .english && !isComposing && !replacingWord
+            && !typesDirectly && convertedSession.tail == 0 && !replacingWord
             && !selectionActive && editor.documentIdentifier != nil && englishSuggestionsEnabled
         warmSwipeLayout()
         if page == .symbols, directPage == nil {
@@ -1499,6 +1627,7 @@ final class KeyboardViewController: UIInputViewController {
     private func updateBar(literal: Bool) {
         reconcileOwnedState()
         reconcileHistory()
+        if !isComposing, englishComposition.isEmpty { wordFollowsShortcut = false }
         // Traditional types final text, so its bar never offers a word.
         var undoing = false
         if case .undo = voice.bar { undoing = !isComposing }
@@ -1506,9 +1635,10 @@ final class KeyboardViewController: UIInputViewController {
         // After a dictation the bar has Undo and not the word before the caret. After a tap on Undo or
         // Redo they stay too: that word's other spellings would hide Redo.
         let hidden = literal || typesDirectly || undoing || historyStays && hasHistory && !isComposing
-        updateCaretWord(literal: hidden)
-        updateFullStopChoices(literal: hidden)
-        updateEnglishWord(literal: hidden)
+        let afterShortcut = caretAfterShortcut()
+        updateCaretWord(literal: hidden || afterShortcut)
+        updateFullStopChoices(literal: hidden || afterShortcut)
+        updateEnglishWord(literal: hidden || afterShortcut)
         let swipe = hidden ? [] : swipePage()
         let swipeActive = !swipe.isEmpty
         let restore = swipeActive ? nil : correctionRestore
@@ -1524,7 +1654,7 @@ final class KeyboardViewController: UIInputViewController {
             original = ""
         } else if swipeActive {
             values = swipe
-            accepted = swiped?.word ?? ""
+            accepted = swiped?.choice.text ?? ""
             original = ""
         } else if let restore {
             values = [restore.original]
@@ -1592,7 +1722,8 @@ final class KeyboardViewController: UIInputViewController {
         voiceBar.show(idle && !literal ? voice.bar : .none)
         let voiceHidden = voiceBar.shown == .none
         if voiceBar.isHidden != voiceHidden { voiceBar.isHidden = voiceHidden }
-        let modeHidden = !idle || !voiceHidden
+        let strip = showsShortcuts(idle: idle && voiceHidden, literal: literal, history: hasHistory)
+        let modeHidden = !idle || !voiceHidden || strip && !literal
         if modeButton.isHidden != modeHidden { modeButton.isHidden = modeHidden }
         // Typing over the offer sets that copy aside: it does not come back after the word.
         if !pasteButton.isHidden, session.isComposing { setPasteAside() }
@@ -1601,9 +1732,10 @@ final class KeyboardViewController: UIInputViewController {
             if button.isHidden != historyHidden { button.isHidden = historyHidden }
             if button.isEnabled != possible { button.isEnabled = possible; button.alpha = possible ? 1 : 0.35 }
         }
+        placeShortcuts(shown: strip, literal: literal, history: !historyHidden)
         let pasteHidden = !(idle && !literal && pasteReady && voiceHidden && historyHidden)
         if pasteButton.isHidden != pasteHidden { pasteButton.isHidden = pasteHidden }
-        let chipHidden = idle || literal
+        let chipHidden = idle && !strip || literal
         if modeChip.isHidden != chipHidden { modeChip.isHidden = chipHidden }
         if modeChip.isEnabled == literal { modeChip.isEnabled = !literal }
         for (index, line) in dividers.enumerated() {
@@ -1618,6 +1750,82 @@ final class KeyboardViewController: UIInputViewController {
             modeButton.isEnabled = !literal
             modeButton.setImage(literal ? UIImage() : UIImage(systemName: "arrow.left.arrow.right"), for: .normal)
         }
+    }
+
+    // MARK: - Shortcuts
+
+    private var shortcutsAllowed: Bool {
+        if let testShortcutsAllowed { return testShortcutsAllowed }
+        let proxy = textDocumentProxy
+        return Shortcuts.allowed(secure: proxy.isSecureTextEntry == true, content: proxy.textContentType ?? nil, keyboard: proxy.keyboardType)
+    }
+    private func loadShortcuts() {
+        shortcuts.load(now: testNow ?? Date())
+        shortcutStrip.show(shortcuts.entries)
+    }
+
+    /// The shortcuts come last: only where the bar has nothing else but Undo and Redo.
+    private func showsShortcuts(idle: Bool, literal: Bool, history: Bool) -> Bool {
+        // While a word is taken up or replaced it is not known what the bar will have.
+        if replacingWord { return !shortcutStrip.isHidden && idle && shortcutsAllowed }
+        guard idle, !shortcutStrip.items.isEmpty, !isComposing, englishComposition.isEmpty, correctionRestore == nil,
+              literal || history || !pasteReady, shortcutsAllowed else { return false }
+        guard let bar = shortcutStrip.superview?.bounds.width, bar > 0 else { return true }
+        if literal { return bar - modeButton.intrinsicContentSize.width >= ShortcutStrip.least }
+        let keys = 44 + (voiceKey.isHidden ? 0 : Self.voiceKeyWidth)
+        return bar - modeChipWidth.constant - (history ? 2 * Self.historyButtonWidth : 0) - keys >= ShortcutStrip.least
+    }
+    private func placeShortcuts(shown: Bool, literal: Bool, history: Bool) {
+        func use(_ index: Int, of constraints: [NSLayoutConstraint]) {
+            guard !constraints[index].isActive else { return }
+            NSLayoutConstraint.deactivate(constraints)
+            constraints[index].isActive = true
+        }
+        use(shown && !literal ? 1 : 0, of: historyStarts)
+        if modeAtStart.isActive != (shown && literal) { modeAtStart.isActive = shown && literal }
+        if shown {
+            use(literal ? 2 : history ? 1 : 0, of: stripStarts)
+            use(literal ? 1 : 0, of: stripEnds)
+        }
+        if shortcutStrip.isHidden == shown { shortcutStrip.isHidden = !shown }
+    }
+
+    /// Writes the text of a shortcut as it was saved, after the word still being typed.
+    private func typeShortcut(_ index: Int) {
+        guard !replacingWord, !shortcutStrip.isHidden, shortcutsAllowed, shortcutStrip.items.indices.contains(index) else { return }
+        // The list may have changed in the app, and the day at midnight.
+        let drawn = shortcutStrip.items[index]
+        loadShortcuts()
+        guard shortcuts.entries.indices.contains(drawn.place), shortcuts.entries[drawn.place].item == drawn.item,
+              let text = shortcuts.entries[drawn.place].now else { updateKeyboard(); return }
+        swipeRequest += 1
+        swiped = nil
+        voice.keyPressed()
+        automaticSpace = false
+        lastSpaceTap = 0
+        if editor.hasSelection { forgetComposition() }
+        commitOwnedEnglishForInsertion()
+        commitAccepted(keepContext: false)
+        appendTrackedLine(text)
+        endStep()
+        edit { editor.insertText(text) }
+        recorder.history.endPaste()
+        session.reset()
+        if !literalField { shortcutEnd = ShortcutEnd(tail: String(text.suffix(32)), editor: editor, document: editor.documentIdentifier) }
+        if shift != .locked { shift = .automatic }
+        updateKeyboard()
+    }
+
+    /// Whether the caret is still at the end of the shortcut typed last. The next edit ends it too.
+    private func caretAfterShortcut() -> Bool {
+        guard let end = shortcutEnd else { return false }
+        let before = editor.contextBefore ?? "", after = editor.contextAfter ?? ""
+        // An app may show only the last sentence.
+        let there = before.hasSuffix(end.tail) || !before.isEmpty && end.tail.hasSuffix(before)
+        if there, end.after == nil { shortcutEnd?.after = after }
+        if literalField || editor.hasSelection || editor !== end.editor || editor.documentIdentifier != end.document
+            || (end.after == nil ? !there && !withinOwnEditGrace : !there || after != end.after) { shortcutEnd = nil }
+        return shortcutEnd != nil
     }
 
     /// The mode's full name in the middle of the bar, or its short one where Undo, Redo and the keys at
@@ -1851,7 +2059,10 @@ final class KeyboardViewController: UIInputViewController {
         grid.cancelTouches()
         let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, mode: mode, haptics: haptics, keyPreview: grid.showsPreview,
                                   nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
-                                  swipeTyping: Self.savedSwipeTyping, showLowercaseKeys: Self.savedShowLowercaseKeys)
+                                  swipeTyping: Self.savedSwipeTyping, showLowercaseKeys: Self.savedShowLowercaseKeys,
+                                  oneHanded: UIDevice.current.userInterfaceIdiom == .phone && OneHanded.fits(screen: screenSize) ? oneHanded : nil)
+        // Back to the keys right away, as with a mode, so the person sees where they are now.
+        panel.onOneHanded = { [weak self] in self?.setOneHanded($0); self?.hideSettings() }
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         // Back to the keys right away, so the new mode is what the person sees next.
         panel.onMode = { [weak self] in self?.setMode($0); self?.hideSettings() }
@@ -1894,8 +2105,9 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             self.swipeRequest += 1
             self.swiped = nil
-            self.swipeWarmed = false
-            self.swipeWarmPending = false
+            self.swipedUse = nil
+            self.swipeWarmed = []
+            self.swipeWarmPending = []
             self.grid.cancelTouches()
             self.updateKeyboard()
             if on { self.warmSwipeLayout() }
@@ -1998,6 +2210,8 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
     private func setKeysHidden(_ hidden: Bool) {
+        keysHidden = hidden
+        placeKeys()
         grid.isHidden = hidden
         predictions.superview?.isHidden = hidden
     }
@@ -2024,6 +2238,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func insertEmoji(_ emoji: String) {
+        useSwiped()
         swipeRequest += 1
         swiped = nil
         guard !replacingWord else { return }
@@ -2294,7 +2509,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func changeCandidatePage(by offset: Int) {
         if !session.isComposing, !literalField, let last = swiped, swipeAtCaret(literal: literalField) != nil {
-            let count = Completions.pageCount(spellings: last.alternatives.count, completions: 0)
+            let count = Completions.pageCount(spellings: last.others.count, completions: 0)
             swiped?.page = (last.page + offset + count) % count
             updateKeyboard()
             return
@@ -2360,7 +2575,7 @@ final class KeyboardViewController: UIInputViewController {
         guard !replacingWord else { return }
         hideAllSuggestions()
         if !session.isComposing, let last = swipeAtCaret(literal: literalField),
-           value == last.word || last.alternatives.contains(value) {
+           value == last.choice.text || last.others.contains(where: { $0.text == value }) {
             chooseSwipe(value)
             return
         }
@@ -2499,7 +2714,7 @@ final class KeyboardViewController: UIInputViewController {
         touchEditor = editor
         touchDocument = editor.documentIdentifier
         touchPage = page
-        touchLanguage = convertedSession.language
+        touchMode = mode
     }
 
     private func swipeKeys(from keys: [(Character, CGRect)]) -> [SwipeKey] {
@@ -2522,30 +2737,31 @@ final class KeyboardViewController: UIInputViewController {
         return !previous.isWhitespace && !Self.swipeOpeningDelimiters.contains(previous)
     }
 
-    /// Build the shared swipe index once in the background when eligible English is ready.
+    /// Prepares the word lists of the typing mode once, in the background.
     private func warmSwipeLayout() {
-        guard swipeEligible, !swipeWarmed, !swipeWarmPending, page == .letters else { return }
+        let language = convertedSession.language
+        guard swipeEligible, !swipeWarmed.contains(language), !swipeWarmPending.contains(language), page == .letters else { return }
         let keys = grid.letterKeys()
         guard !keys.isEmpty else { return }
         let layout = swipeKeys(from: keys)
-        swipeWarmPending = true
+        swipeWarmPending.insert(language)
         testSwipeWarmCount += 1
         Self.swipeQueue.async { [weak self] in
             let start = ProcessInfo.processInfo.systemUptime
-            let ready = Transliterator().swipeWarm(keys: layout)
+            let ready = Transliterator().swipeWarm(keys: layout, mode: language)
             let ms = (ProcessInfo.processInfo.systemUptime - start) * 1000
             Self.swipeLog.debug("warm \(ms, format: .fixed(precision: 2)) ms ready=\(ready, privacy: .public)")
             DispatchQueue.main.async {
-                self?.swipeWarmPending = false
-                if ready { self?.swipeWarmed = true }
+                self?.swipeWarmPending.remove(language)
+                if ready { self?.swipeWarmed.insert(language) }
             }
         }
     }
 
     /// The swiped word while the caret is still right after the word and space we inserted.
-    private func swipeAtCaret(literal: Bool) -> (word: String, alternatives: [String])? {
+    private func swipeAtCaret(literal: Bool) -> SwipedWord? {
         guard let last = swiped, !replacingWord else { return nil }
-        let tail = last.word + " "
+        let tail = last.choice.text + " "
         let there = (editor.contextBefore ?? "").hasSuffix(tail)
         if there { swiped?.seen = true }
         if literal || page != .letters || isComposing || editor.hasSelection || !englishSuggestionsEnabled
@@ -2554,12 +2770,12 @@ final class KeyboardViewController: UIInputViewController {
             swiped = nil
             return nil
         }
-        return (last.word, last.alternatives)
+        return swiped
     }
 
     private func swipePage() -> [String] {
-        guard let last = swipeAtCaret(literal: literalField), let full = swiped else { return [] }
-        return Completions.page(last.word, spellings: last.alternatives, completions: [], page: full.page)
+        guard let last = swipeAtCaret(literal: literalField) else { return [] }
+        return Completions.page(last.choice.text, spellings: last.others.map(\.text), completions: [], page: last.page)
     }
 
     private func swipeLetterCase(hasTypedComposition: Bool) -> String {
@@ -2568,26 +2784,41 @@ final class KeyboardViewController: UIInputViewController {
         return uppercase ? "title" : "lower"
     }
 
+    /// Whether a swipe may be decoded and written here now.
+    private var maySwipe: Bool {
+        Self.savedSwipeTyping && !literalField && !typesDirectly && !replacingWord && !editor.hasSelection
+            && page == .letters && convertedSession.tail == 0 && englishSuggestionsEnabled
+    }
+
+    /// What a swipe writes for the Nepali + EN or All Nepali word being typed: the choice Space
+    /// would write, but never an English correction, as when the person taps their own word.
+    private var wordBeforeSwipe: String {
+        guard isComposing else { return "" }
+        return pendingCorrection(validateMark: false) == nil ? acceptedText : session.roman
+    }
+
     private func finishSwipe(points: [CGPoint], keys: [(Character, CGRect)]) {
         guard let startEditor = touchEditor, let startDocument = touchDocument,
-              let startPage = touchPage, let startLanguage = touchLanguage,
               editor === startEditor, editor.documentIdentifier == startDocument,
-              page == startPage, convertedSession.language == startLanguage else { return }
-        guard Self.savedSwipeTyping, !literalField, !replacingWord, !isComposing,
-              !editor.hasSelection, page == .letters, convertedSession.language == .english,
-              englishSuggestionsEnabled, let document = editor.documentIdentifier else { return }
-        let targetEditor = editor
+              page == touchPage, mode == touchMode, maySwipe else { return }
+        showConversion() // the swipe follows every letter typed before it
+        let targetEditor = editor, document = startDocument
         swipeRequest += 1
         let request = swipeRequest
+        let startMode = mode
+        let expectedWord = (session.roman, wordBeforeSwipe)
         let expectedComposition = englishComposition
         let expectedCompositionEditor = englishCompositionEditor
         let expectedCompositionDocument = englishCompositionDocument
         let expectedRestore = correctionRestore != nil
         let expectedBefore = targetEditor.contextBefore
         let expectedAfter = targetEditor.contextAfter
-        let letterCase = swipeLetterCase(hasTypedComposition: !expectedComposition.isEmpty)
+        let letterCase = swipeLetterCase(hasTypedComposition: isComposing || !expectedComposition.isEmpty)
         let path = points.map { [Double($0.x), Double($0.y)] }
         let layout = swipeKeys(from: keys)
+        var sentence = session
+        if isComposing { _ = sentence.select(expectedWord.1) }
+        let state = sentence
         let delay = testSwipeDelay
         let override = testSwipeOverride
         let fail = testSwipeFails
@@ -2595,76 +2826,78 @@ final class KeyboardViewController: UIInputViewController {
         Self.swipeQueue.async { [weak self] in
             if delay > 0 { Thread.sleep(forTimeInterval: delay) }
             let start = ProcessInfo.processInfo.systemUptime
-            let candidates: [String]?
+            let choices: [SwipeChoice]
             if fail {
-                candidates = nil
-            } else if let override {
-                candidates = override(points, layout, letterCase)
+                choices = []
+            } else if state.language != .english, override == nil {
+                choices = state.swipe(points: path, keys: layout, letterCase: letterCase)
             } else {
-                candidates = Transliterator().swipe(points: path, keys: layout, letterCase: letterCase)
+                let words = override?(points, layout, letterCase) ?? Transliterator().swipe(points: path, keys: layout, letterCase: letterCase)
+                choices = words.map { SwipeChoice(text: $0, roman: $0) }
             }
             let ms = (ProcessInfo.processInfo.systemUptime - start) * 1000
-            Self.swipeLog.debug("decode \(ms, format: .fixed(precision: 2)) ms ok=\(candidates != nil, privacy: .public)")
-            guard let candidates, let best = candidates.first else { return }
+            Self.swipeLog.debug("decode \(ms, format: .fixed(precision: 2)) ms ok=\(!choices.isEmpty, privacy: .public)")
+            guard !choices.isEmpty else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.swipeRequest == request,
                       self.editor === targetEditor, self.editor.documentIdentifier == document,
-                      !self.literalField, !self.replacingWord, !self.isComposing, !self.editor.hasSelection,
-                      self.page == .letters, self.convertedSession.language == .english,
-                      Self.savedSwipeTyping, self.englishSuggestionsEnabled,
+                      self.mode == startMode, self.maySwipe,
                       self.editor.contextBefore == expectedBefore, self.editor.contextAfter == expectedAfter,
+                      (self.session.roman, self.wordBeforeSwipe) == expectedWord,
                       self.englishComposition == expectedComposition,
                       self.englishCompositionEditor === expectedCompositionEditor,
                       self.englishCompositionDocument == expectedCompositionDocument,
                       (self.correctionRestore != nil) == expectedRestore else { return }
-                if !expectedComposition.isEmpty {
-                    guard self.englishMarkState() == .intact else { return }
-                }
-                if expectedRestore {
-                    guard self.correctionRestore != nil, self.restoreMarkState() == .intact else { return }
-                }
-                self.applySwipeResult(best: best, alternatives: Array(candidates.dropFirst()),
-                                      targetEditor: targetEditor, document: document,
-                                      expectedComposition: expectedComposition, expectedRestore: expectedRestore)
+                self.applySwipeResult(choices, targetEditor: targetEditor, document: document)
             }
         }
     }
 
-    private func applySwipeResult(best: String, alternatives: [String], targetEditor: NepTypeDocumentEditing,
-                                  document: UUID, expectedComposition: String, expectedRestore: Bool) {
-        guard editor === targetEditor, editor.documentIdentifier == document,
-              !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
+    /// Finishes the word being typed, if there is one, and writes the swiped word and a space.
+    private func applySwipeResult(_ choices: [SwipeChoice], targetEditor: NepTypeDocumentEditing, document: UUID) {
+        guard let best = choices.first else { return }
         endStep()
         // Hosts can report context from before our edit for one turn; use the boundary we know.
-        let restoreContext = expectedRestore ? correctionRestore.map { $0.corrected + $0.boundary } : nil
-        if !expectedComposition.isEmpty {
-            guard !englishComposition.isEmpty, englishComposition == expectedComposition,
-                  englishCompositionEditor === targetEditor, englishCompositionDocument == document,
-                  englishMarkState() == .intact else { return }
+        let ahead: String?
+        if !englishComposition.isEmpty {
+            guard englishMarkState() == .intact else { return }
             // Commit the typed word as typed plus one space, never its pending correction.
             commitEnglishComposition(boundary: " ")
-        } else if expectedRestore {
-            guard correctionRestore != nil, restoreMarkState() == .intact else { return }
+            ahead = " "
+        } else if let restore = correctionRestore {
             // Commit the restore span before inserting the swiped word in the same turn.
-            guard releaseRestoreForBoundary() else { return }
+            guard restoreMarkState() == .intact, releaseRestoreForBoundary() else { return }
+            ahead = restore.corrected + restore.boundary
+        } else if isComposing {
+            confirmOwnership()
+            guard isComposing else { updateKeyboard(); return }
+            let word = wordBeforeSwipe
+            let text = String((contextBeforeIncludingOwned() ?? shownText).dropLast(shownText.count)) + word
+            let space = swipeNeedsLeadingSpace(before: text) ? " " : ""
+            if word == acceptedText { commitAccepted(adding: space, keepContext: true) }
+            else { commit(word, adding: space, keepContext: true) }
+            ahead = text + space
         } else {
-            guard englishComposition.isEmpty, correctionRestore == nil else { return }
+            ahead = editor.contextBefore
         }
-        guard editor === targetEditor, editor.documentIdentifier == document,
-              !literalField, !replacingWord, !editor.hasSelection, englishSuggestionsEnabled else { return }
-        let needsSpace: Bool
-        if !expectedComposition.isEmpty {
-            // The typed word and its trailing space were just committed in one edit.
-            needsSpace = false
-        } else if expectedRestore, let restoreContext {
-            needsSpace = swipeNeedsLeadingSpace(before: restoreContext)
-        } else {
-            needsSpace = swipeNeedsLeadingSpace(before: editor.contextBefore)
-        }
-        let prefix = needsSpace ? " " : ""
-        let text = prefix + best + " "
+        guard editor === targetEditor, editor.documentIdentifier == document, maySwipe else { updateKeyboard(); return }
+        useSwiped()
+        writeSwiped(best, others: Array(choices.dropFirst()), after: swipeNeedsLeadingSpace(before: ahead) ? " " : "",
+                    in: targetEditor, document: document, before: convertedSession.language == .english ? nil : session)
+        if convertedSession.language != .english { swipedUse = (best, targetEditor, document) }
+    }
+
+    /// Writes a swiped word and its space, and gives the next word the same sentence as if it had been typed.
+    private func writeSwiped(_ choice: SwipeChoice, others: [SwipeChoice], after space: String,
+                             in targetEditor: NepTypeDocumentEditing, document: UUID, before: InputSession?) {
+        let text = space + choice.text + " "
         appendTrackedLine(text)
         edit { editor.insertText(text) }
+        if var sentence = before {
+            _ = sentence.swiped(choice)
+            session = sentence
+            if choice.text != choice.roman, typedRoman.count < 400 { typedRoman[choice.text] = choice.roman }
+        }
         englishWord = nil
         tapped = nil
         correctionDismissed = false
@@ -2672,46 +2905,42 @@ final class KeyboardViewController: UIInputViewController {
         lastSpaceTap = 0
         shift = shift == .locked ? .locked : .automatic
         lastShiftTap = 0
-        swiped = SwipeChoice(word: best, alternatives: alternatives, editor: targetEditor,
-                             document: document, seen: false, page: 0)
+        swiped = SwipedWord(choice: choice, others: others, editor: targetEditor, document: document,
+                            before: before, seen: false, page: 0)
         updateKeyboard()
+    }
+
+    /// The person went on after a swipe, so a learned word it wrote counts as used.
+    private func useSwiped() {
+        guard let use = swipedUse else { return }
+        swipedUse = nil
+        guard editor === use.editor, editor.documentIdentifier == use.document else { return }
+        remember(use.choice.roman, value: use.choice.text, picked: false)
     }
 
     /// Tapping an alternative replaces the swiped word and its space through the safe removal path.
     private func chooseSwipe(_ value: String) {
-        guard !literalField, !replacingWord, englishSuggestionsEnabled, let last = swipeAtCaret(literal: literalField),
-              value != last.word, last.alternatives.contains(value),
-              let document = editor.documentIdentifier, let stored = swiped,
-              editor === stored.editor, editor.documentIdentifier == stored.document,
-              (editor.contextBefore ?? "").hasSuffix(last.word + " "),
+        guard maySwipe, let last = swipeAtCaret(literal: literalField),
+              value != last.choice.text, let choice = last.others.first(where: { $0.text == value }),
+              editor === last.editor, editor.documentIdentifier == last.document,
+              (editor.contextBefore ?? "").hasSuffix(last.choice.text + " "),
               contextAfterIncludingOwned().first.map({ $0.isLetter || $0.isNumber }) != true else {
             updateKeyboard()
             return
         }
-        let targetEditor = editor
-        let previous = last
-        let previousAlternatives = stored.alternatives
         swipeRequest += 1
-        removeText(before: previous.word + " ", after: "") { [weak self] removed in
+        swipedUse = nil
+        removeText(before: last.choice.text + " ", after: "") { [weak self] removed in
             guard let self else { return }
-            guard removed, self.editor === targetEditor, self.editor.documentIdentifier == document,
+            guard removed, self.editor === last.editor, self.editor.documentIdentifier == last.document,
                   !self.literalField, !self.editor.hasSelection else {
                 self.updateKeyboard()
                 return
             }
-            self.edit { self.editor.insertText(value + " ") }
-            let rest = [previous.word] + previousAlternatives.filter { $0 != value && $0 != previous.word }
-            self.swiped = SwipeChoice(word: value, alternatives: rest, editor: targetEditor,
-                                      document: document, seen: false, page: 0)
-            self.englishWord = nil
-            self.tapped = nil
-            self.correctionDismissed = false
-            self.automaticSpace = true
-            self.lastSpaceTap = 0
-            self.shift = self.shift == .locked ? .locked : .automatic
-            self.lastShiftTap = 0
             self.invalidateLineState()
-            self.updateKeyboard()
+            self.writeSwiped(choice, others: [last.choice] + last.others.filter { $0 != choice }, after: "",
+                             in: last.editor, document: last.document, before: last.before)
+            if last.before != nil { self.remember(choice.roman, value: choice.text) }
         }
         updateKeyboard()
     }
@@ -2825,7 +3054,7 @@ final class KeyboardViewController: UIInputViewController {
     private func allSuggestions(literal: Bool) -> (values: [String], selected: String, original: String)? {
         guard !literal, !typesDirectly else { return nil }
         if let last = swipeAtCaret(literal: literal) {
-            return ([last.word] + last.alternatives, last.word, "")
+            return ([last.choice.text] + last.others.map(\.text), last.choice.text, "")
         }
         if let pending = pendingCorrection() {
             var values = [pending.typed, pending.correction]
@@ -2859,7 +3088,9 @@ final class KeyboardViewController: UIInputViewController {
     /// The word to report: how it was typed, and what it became. A finished word typed before
     /// this keyboard opened has no known Roman, so it cannot be reported from here.
     private func wordToReport(literal: Bool) -> (typed: String, gave: String, choices: [String])? {
-        guard session.language != .english, let all = allSuggestions(literal: literal), all.values.count > 1 else { return nil }
+        // The letters a swipe was read as were not typed, so a swiped word is not reported.
+        guard session.language != .english, swipeAtCaret(literal: literal) == nil,
+              let all = allSuggestions(literal: literal), all.values.count > 1 else { return nil }
         let typed = session.isComposing ? session.roman : caretRoman
         guard !typed.isEmpty, typed.count <= 64, all.selected.count <= 64 else { return nil }
         // Whole words offered for unfinished letters are guesses, not spellings of it.
@@ -2967,6 +3198,13 @@ final class KeyboardViewController: UIInputViewController {
     /// The entry the word in the full list comes from. Asked while that list is open, not on each key.
     private func savedEntry(literal: Bool) -> MyWords.Entry? {
         guard session.language != .english, let all = allSuggestions(literal: literal) else { return nil }
+        if let last = swipeAtCaret(literal: literal) {
+            // The other choices may hold a saved word too, from another spelling of the same path.
+            return myWords.entry(typed: last.choice.roman, written: last.choice.text, language: session.language)
+                ?? last.others.lazy.compactMap { [self] other in
+                    myWords.entry(typed: other.roman, written: other.text, language: session.language).flatMap { other.text.contains($0.word) ? $0 : nil }
+                }.first
+        }
         guard session.isComposing else {
             // The suggestions of a finished word are for the Roman it was looked up by, known or not.
             let word = caretWord?.text ?? all.selected
@@ -3312,6 +3550,7 @@ final class KeyboardViewController: UIInputViewController {
     /// first suggestion was written without a tap.
     private func remember(_ roman: String, value: String, picked: Bool = true) {
         guard LearnedChoices.mayLearn(literal: literalField, secure: textDocumentProxy.isSecureTextEntry == true) else { return }
+        testLearnReports.append("\(roman) \(value) \(picked ? "pick" : "use")")
         if picked { learned.pick(roman, value: value, language: session.language, keyboard: true) }
         else { learned.use(roman, value: value, language: session.language) }
         InputSession.learned = learned.preferences
@@ -3324,6 +3563,7 @@ final class KeyboardViewController: UIInputViewController {
     private func edit(typed: String? = nil, deletes: Bool = false, corrects: Bool = false, _ operation: () -> Void) {
         beginRecording(typed: typed, deletes: deletes, corrects: corrects)
         defer { endRecording() }
+        shortcutEnd = nil
         let previous = editingDocument
         editingDocument = true
         operation()
@@ -3439,6 +3679,7 @@ final class KeyboardViewController: UIInputViewController {
                 // The next key acts on the text as it is now, as after a paste.
                 swipeRequest += 1
                 swiped = nil
+                swipedUse = nil
                 session.reset()
                 invalidateLineState()
                 automaticSpace = false
@@ -3592,9 +3833,10 @@ final class KeyboardViewController: UIInputViewController {
             && (observedFieldEditor !== editor || observedFieldDocument != fieldDocument)
         observedFieldEditor = editor
         observedFieldDocument = fieldDocument
+        if fieldChanged { shortcutStrip.toStart() }
         let cancelGlide = fieldChanged || editor.hasSelection || literalField || !englishSuggestionsEnabled
         if !withinOwnEditGrace || cancelGlide { swipeRequest += 1 }
-        if cancelGlide || !withinOwnEditGrace { swiped = nil }
+        if cancelGlide || !withinOwnEditGrace { swiped = nil; swipedUse = nil }
         if cancelGlide { grid.cancelGlide() }
         if literalField || !recorder.belongs(to: editor) { recorder.history.reset() }
         guard !replacingWord else { return }
@@ -3895,9 +4137,12 @@ final class KeyboardViewController: UIInputViewController {
 
     private func type(_ title: String, asNewWord: Bool = false, digitIndex: Int? = nil, asWritten: Bool = false) {
         if holdsKey({ [weak self] in self?.type(title, asNewWord: asNewWord, digitIndex: digitIndex, asWritten: asWritten) }) { return }
+        useSwiped()
         swipeRequest += 1
         swiped = nil
         keyboardDays?.note()
+        let afterShortcut = caretAfterShortcut()
+        if afterShortcut { wordFollowsShortcut = true }
         if typesDirectly {
             typeDirect(title)
             return
@@ -3969,8 +4214,13 @@ final class KeyboardViewController: UIInputViewController {
             if stop == nil, ".,?!;:)।".contains(value), editor.contextBefore?.hasSuffix(" ") == true { joinStep(); edit { editor.deleteBackward() } }
         }
         if let stop {
-            makeRoom(for: stop)
-            value = stop.mark
+            // The space at the end of a shortcut is part of it: the mark comes after it.
+            if afterShortcut, stop.replacesSpace {
+                value = String(stop.mark.drop { $0 == " " || $0 == "\u{a0}" })
+            } else {
+                makeRoom(for: stop)
+                value = stop.mark
+            }
         }
         if literalField {
             forgetComposition()
@@ -3988,7 +4238,7 @@ final class KeyboardViewController: UIInputViewController {
         } else if asWritten {
             // A held digit in the other script never joins the word being typed.
             commitAccepted(adding: value, keepContext: false)
-        } else if !asNewWord, correctTouchedWord(typing: value) {
+        } else if !asNewWord, !afterShortcut, correctTouchedWord(typing: value) {
             // The word at the caret takes the letter.
         } else if !isComposing && editor.documentIdentifier == nil {
             // No document identity: literal typing avoids an unbound mark.
@@ -4026,7 +4276,8 @@ final class KeyboardViewController: UIInputViewController {
     /// These keys already contain the final text, so never start a Roman composition.
     private func typeDirect(_ title: String) {
         var text = title
-        if text == "।", !literalField, let stop = Transliterator().purnabiram(after: String((editor.contextBefore ?? "").suffix(48)), language: session.language) {
+        if text == "।", !literalField, let stop = Transliterator().purnabiram(after: String((editor.contextBefore ?? "").suffix(48)), language: session.language),
+           !(stop.replacesSpace && caretAfterShortcut()) {
             makeRoom(for: stop)
             text = stop.mark
         }
@@ -4061,6 +4312,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func spaceKey(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.spaceKey(sender) }) { return }
+        useSwiped()
         swipeRequest += 1
         swiped = nil
         let now = ProcessInfo.processInfo.systemUptime
@@ -4130,6 +4382,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func returnKey(_ sender: UIButton) {
         if holdsKey({ [weak self] in self?.returnKey(sender) }) { return }
+        useSwiped()
         swipeRequest += 1
         swiped = nil
         automaticSpace = false
@@ -4175,6 +4428,7 @@ final class KeyboardViewController: UIInputViewController {
         voice.keyPressed(delete: true)
         swipeRequest += 1
         swiped = nil
+        swipedUse = nil
         automaticSpace = false
         if editor.hasSelection {
             forgetComposition()
@@ -4324,6 +4578,7 @@ final class KeyboardViewController: UIInputViewController {
         guard !literalField else { return }
         swipeRequest += 1
         swiped = nil
+        swipedUse = nil
         if correctionRestore != nil { clearRestore() }
         if !englishComposition.isEmpty {
             if englishMarkState() == .intact { edit { editor.unmarkText() } }
@@ -4380,7 +4635,7 @@ final class KeyboardViewController: UIInputViewController {
         if lineMove == nil, pendingLines != 0 {
             let direction = pendingLines.signum()
             pendingLines -= direction
-            lineMove = LineMove(direction, column: lineColumn, width: grid.bounds.width * 0.8)
+            lineMove = LineMove(direction, column: lineColumn, width: view.bounds.width * 0.8)
         }
         if lineMove != nil {
             continueLineMove()
@@ -4829,8 +5084,8 @@ private final class KeyGridView: UIView {
             onLayout()
         }
         guard !rows.isEmpty else { return }
-        let inset: CGFloat = 6.5, gap: CGFloat = 6
-        let width = bounds.width - 2 * inset
+        let gap: CGFloat = 6
+        let width = bounds.width - margins.left - margins.right
         let keyWidth = max(1, (width - CGFloat(columns - 1) * gap) / CGFloat(columns))
         let places = keyLayout.rows(rows.count, in: bounds.height)
         if columns == 11 {
@@ -4843,7 +5098,7 @@ private final class KeyGridView: UIView {
         for (index, buttons) in rows.enumerated() {
             let y = places[index].y, height = places[index].height
             func place(_ button: UIButton, _ x: CGFloat, _ keyWidth: CGFloat) {
-                button.frame = CGRect(x: inset + x, y: y, width: max(1, keyWidth), height: height)
+                button.frame = CGRect(x: margins.left + x, y: y, width: max(1, keyWidth), height: height)
             }
             guard let first = buttons.first, let last = buttons.last else { continue }
             switch index {
@@ -4911,6 +5166,14 @@ private final class KeyGridView: UIView {
         let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
         let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
         return dx * dx + dy * dy
+    }
+
+    /// Outside the longest key row.
+    var margins = OneHanded.off.margins { didSet { if margins != oldValue { setNeedsLayout() } } }
+    /// How far past its left and right edges a tap still goes to the nearest key.
+    var slack: (left: CGFloat, right: CGFloat) = (0, 0)
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.inset(by: UIEdgeInsets(top: 0, left: -slack.left, bottom: 0, right: -slack.right)).contains(point)
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -5391,6 +5654,7 @@ extension KeyboardViewController: VoiceKeyboardHost {
     func voiceWillListen() {
         swipeRequest += 1
         swiped = nil
+        swipedUse = nil
         releaseComposition()
         recorder.history.forget()
         tapped = nil

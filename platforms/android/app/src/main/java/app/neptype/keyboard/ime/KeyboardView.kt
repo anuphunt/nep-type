@@ -21,6 +21,7 @@ import android.text.TextPaint
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -167,7 +168,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onSwipeStart()
         /** A glide over the letter keys ended; [keys] are the letter-key frames in view pixels. */
         fun onSwipe(points: List<Pair<Float, Float>>, keys: List<SwipeKey>)
-        /** True when a glide may start: Swipe typing on, English mode, not literal/Nepali composing. */
+        /** True when a glide may start: Swipe typing on, not Traditional, a literal field or a caret inside a word. */
         fun canSwipe(): Boolean
         fun onMoreTap()
         fun onModeTap()
@@ -177,6 +178,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         /** Undo of typing, or Redo. */
         fun onHistoryTap(undo: Boolean)
         fun onPasteTap()
+        /** The shortcut at [index] of the list that was drawn, which [version] names. */
+        fun onShortcutTap(version: Int, index: Int)
         fun onGlobeHold()
         fun letterContext(): CharSequence?
         /** The letter table of the typing mode. */
@@ -196,6 +199,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     )
     private var barLayout = BarLayout(emptyList(), null)
     val currentBarState get() = barState
+    /** How far the shortcuts are scrolled. It stays while something else is in their place. */
+    private var shortcutScroll = 0f
+    /** The place in the list of the shortcut a screen reader is on, or -1. */
+    private var focusedShortcut = -1
     /** The short mode name (EN, ने+EN, ने, कख) drawn on the Space key. */
     var spaceIndicator = ""; set(value) { if (field != value) { field = value; invalidate() } }
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
@@ -246,6 +253,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val trailFadeTimes = ArrayList<Long>()
     private var trailFadeStarted = 0L
     private var swipeThreshold = 0f
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var barPointer = -1
     private var barDownX = 0f
     private var barPressedKey: String? = null
@@ -303,6 +311,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (state == barState) return
         barState = state
         layoutBar(notifyChanges = false)
+        if (barTouch.scrolling && barLayout.shortcutStrip == null) {
+            barPointer = -1
+            barTouch.cancel()
+        }
         if (barPressedKey != null && (!state.visible || barLayout.slots.none { it.key == barPressedKey && it.action != null })) {
             barPointer = -1
             barPressedKey = null
@@ -313,6 +325,23 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     fun refreshKeys() { invalidate() }
+
+    /** Shows the shortcuts from their start: another field opened. */
+    fun resetShortcutScroll() = scrollShortcuts(-shortcutScroll)
+
+    private fun showWhole(slot: BarSlot.Shortcut) {
+        val strip = barLayout.shortcutStrip?.bounds ?: return
+        scrollShortcuts(min(0f, slot.pill.left - strip.left) + max(0f, slot.pill.right - strip.right))
+    }
+
+    private fun scrollShortcuts(distance: Float) {
+        val before = shortcutScroll
+        shortcutScroll = (before + distance).coerceIn(0f, barLayout.shortcutStrip?.maxScroll ?: before)
+        if (shortcutScroll == before) return
+        layoutBar()
+        invalidate()
+        notifyAccessibilityChanged()
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -342,7 +371,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             return
         }
         val previous = barLayout.slots.map { it.key to it.bounds }
-        barLayout = BarLayout.compute(barState, w, barHeight, barMetrics(), ::measureBarText)
+        barLayout = BarLayout.compute(barState, w, barHeight, barMetrics(), shortcutScroll, ::measureBarText)
+        barLayout.shortcutStrip?.let { shortcutScroll = shortcutScroll.coerceIn(0f, it.maxScroll) }
         val updated = barLayout.slots.map { it.key to it.bounds }
         if (notifyChanges && previous.isNotEmpty() && previous != updated) notifyAccessibilityChanged()
     }
@@ -363,6 +393,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         restoreIconSize = context.dpf(RestoreChip.ICON_SIZE_DP),
         restoreIconGap = context.dpf(RestoreChip.ICON_GAP_DP),
         minWordCell = context.dpf(56f),
+        shortcutGap = context.dpf(2f),
+        shortcutPlace = context.dpf(12f),
     )
 
     private fun measureBarText(value: String, style: BarTextStyle): Float {
@@ -374,7 +406,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             BarTextStyle.ModeChip -> 15f
             BarTextStyle.Literal -> 16f
             BarTextStyle.Suggestion -> 17f
-            BarTextStyle.PastePreview -> 15f
+            BarTextStyle.PastePreview, BarTextStyle.Shortcut -> 15f
             BarTextStyle.RestoreWord -> 17f
         })
         return measurePaint.measureText(value)
@@ -570,8 +602,23 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                     IconPainter.draw(canvas, if (slot.undo) Icon.UNDO else Icon.REDO, rect, context.dpf(22f), color)
                 }
                 is BarSlot.Paste -> drawPasteChip(canvas, slot)
+                is BarSlot.Shortcut -> if (slot.bounds.width > 0f) drawShortcut(canvas, slot)
             }
         }
+    }
+
+    private fun drawShortcut(canvas: Canvas, slot: BarSlot.Shortcut) {
+        canvas.save()
+        canvas.clipRect(boundsRect(slot.bounds))
+        val pill = boundsRect(slot.pill)
+        fill.color = if (barPressedKey == slot.key) colors.pressed else colors.key
+        canvas.drawRoundRect(pill, pill.height() / 2f, pill.height() / 2f, fill)
+        text.typeface = Typeface.DEFAULT
+        text.textAlign = Paint.Align.CENTER
+        text.textSize = context.dpf(15f)
+        text.color = colors.text
+        canvas.drawText(slot.display, pill.centerX(), baseline(pill), text)
+        canvas.restore()
     }
 
     private fun drawLiteralLabel(canvas: Canvas, slot: BarSlot.StaticLabel) {
@@ -867,7 +914,12 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     private fun moved(id: Int, x: Float, y: Float) {
         if (id == barPointer) {
-            if (barTouch.move(x, context.dpf(30f))) {
+            val scrolled = barTouch.scroll(x, touchSlop)
+            if (barTouch.scrolling) {
+                barPressedKey = null
+                scrollShortcuts(scrolled)
+                invalidate()
+            } else if (barTouch.move(x, context.dpf(30f))) {
                 barPressedKey = null
                 listener?.onSwipePredictions(if (x < barDownX) 1 else -1)
             } else if (barPressedKey != null && barTouch.pressedKey == null) {
@@ -1159,7 +1211,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val region = barLayout.regionAt(x, barHeight / 2f)
         val slot = (region as? BarRegion.Slot)?.slot
         val inSuggestionArea = slot is BarSlot.Suggestion || region is BarRegion.SuggestionArea
-        barTouch.down(slot, inSuggestionArea, x)
+        barTouch.down(slot, inSuggestionArea, x, inShortcuts = barLayout.shortcutStrip?.bounds?.contains(x, barHeight / 2f) == true)
         barPressedKey = slot?.key
         if (slot?.action != null) tapFeedback()
         invalidate()
@@ -1188,6 +1240,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             BarAction.VoiceRestore -> listener?.onVoiceRestore()
             BarAction.UndoTap -> listener?.onHistoryTap(undo = true)
             BarAction.RedoTap -> listener?.onHistoryTap(undo = false)
+            is BarAction.ShortcutTap -> listener?.onShortcutTap(action.version, action.index)
             null -> Unit
         }
     }
@@ -1196,7 +1249,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     private sealed class Node(val bounds: RectF, val label: String) {
         class KeyNode(val key: Key) : Node(key.frame, key.description)
-        class Bar(rect: RectF, label: String, val enabled: Boolean = true, val action: () -> Unit) : Node(rect, label)
+        class Bar(rect: RectF, label: String, val enabled: Boolean = true, val shortcut: BarSlot.Shortcut? = null, val action: () -> Unit) : Node(rect, label)
     }
 
     private fun nodes(): List<Node> {
@@ -1205,7 +1258,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             for (slot in barLayout.slots) {
                 val action = slot.action
                 if (action == null && slot !is BarSlot.History) continue
-                list += Node.Bar(boundsRect(slot.bounds), slot.label, enabled = action != null) { dispatchBarAction(action) }
+                val shortcut = slot as? BarSlot.Shortcut
+                list += Node.Bar(boundsRect(shortcut?.place ?: slot.bounds), slot.label, enabled = action != null, shortcut) { dispatchBarAction(action) }
             }
         }
         if (!keysHidden) keys.forEach { list += Node.KeyNode(it) }
@@ -1243,13 +1297,34 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             info.isVisibleToUser = true
             info.isClickable = enabled
             if (enabled) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            (node as? Node.Bar)?.shortcut?.let {
+                val focused = it.index == focusedShortcut
+                info.isAccessibilityFocused = focused
+                info.addAction(if (focused) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
+                    else AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS)
+                // Those scrolled out share the edge of the strip, so their places do not give their order.
+                if (it.index > 0) info.setTraversalAfter(this@KeyboardView, virtualViewId - 1)
+            }
             return info
         }
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
             if (virtualViewId == HOST_VIEW_ID) return performAccessibilityAction(action, arguments)
-            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
             val node = nodes().getOrNull(virtualViewId) ?: return false
+            val shortcut = (node as? Node.Bar)?.shortcut
+            if (shortcut != null && action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) {
+                focusedShortcut = shortcut.index
+                showWhole(shortcut)
+                sendAccessibilityEventForVirtual(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                return true
+            }
+            if (shortcut != null && action == AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS) {
+                if (focusedShortcut != shortcut.index) return false
+                focusedShortcut = -1
+                sendAccessibilityEventForVirtual(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                return true
+            }
+            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
             val enabled = when (node) { is Node.KeyNode -> node.key.enabled; is Node.Bar -> node.enabled }
             if (!enabled) return false
             when (node) {
@@ -1264,8 +1339,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         }
     }
 
-    private fun sendAccessibilityEventForVirtual(id: Int) {
-        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_VIEW_CLICKED)
+    private fun sendAccessibilityEventForVirtual(id: Int, type: Int = AccessibilityEvent.TYPE_VIEW_CLICKED) {
+        val event = AccessibilityEvent.obtain(type)
         event.setSource(this, id)
         event.packageName = context.packageName
         parent?.requestSendAccessibilityEvent(this, event)
