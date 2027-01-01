@@ -1,12 +1,15 @@
-//! Offline swipe/glide decoding for English words.
+//! Offline swipe/glide decoding.
 //!
-//! The decoder is a small layout-agnostic SHARK2-style template matcher over the existing
-//! English suggestion vocabulary. Native keyboards pass the touch path and their actual
-//! letter-key frames; this module returns ranked words and makes every language decision.
+//! The decoder is a small layout-agnostic SHARK2-style template matcher. Native keyboards pass
+//! the touch path and their actual letter-key frames; this module returns ranked words and makes
+//! every language decision. English mode ranks the English suggestion vocabulary here; the two
+//! Nepali modes are in `nepali`.
 use crate::english;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::OnceLock;
+
+mod nepali;
 
 const SAMPLES: usize = 32;
 const MAX_RESULTS: usize = 10;
@@ -83,6 +86,8 @@ struct LayoutIndex {
 
 /// One shared, layout-independent word index built once per process.
 fn layout_index() -> &'static LayoutIndex {
+    #[cfg(test)]
+    nepali::tests::ENGLISH_LIST.with(|c| c.set(true));
     static INDEX: OnceLock<LayoutIndex> = OnceLock::new();
     INDEX.get_or_init(build_layout)
 }
@@ -321,12 +326,13 @@ fn location_distance(gesture: &[[f64; 2]], template: &[[f64; 2]]) -> f64 {
     weighted / total.max(1.0)
 }
 
-fn score_word(
-    gesture: &[[f64; 2]],
-    gesture_len: f64,
-    template: &[[f64; 2]],
-    entry: &LexEntry,
-) -> f64 {
+/// What a frequency score, ten times a base ten logarithm, adds to a word.
+fn prior(score: f64) -> f64 {
+    0.16 * score * LN_10 / 10.0
+}
+
+/// How well the gesture follows the template, on top of `prior`.
+fn score_path(gesture: &[[f64; 2]], gesture_len: f64, template: &[[f64; 2]], prior: f64) -> f64 {
     let template_len = path_length(template);
     if template_len <= 1e-6 {
         return f64::NEG_INFINITY;
@@ -337,7 +343,6 @@ fn score_word(
     let sigma_shape = 0.30;
     let sigma_location = 0.50;
     let ratio = (gesture_len / template_len).max(1e-3).ln();
-    let prior = 0.16 * entry.score * LN_10 / 10.0;
     prior
         - 0.5 * (shape / sigma_shape).powi(2)
         - 0.5 * (location / sigma_location).powi(2)
@@ -352,71 +357,112 @@ fn parse_case(request: &Value) -> english::Case {
     }
 }
 
-
-/// Build the shared word index before the first swipe so the first decode stays quick.
-pub fn warm(request: &Value) -> Value {
-    let Some((_keys, kw)) = parse_layout(request) else { return json!({"ready": false}) };
-    if kw <= 0.0 {
-        return json!({"ready": false});
+/// The typing mode a swipe request is for: 0 Nepali + EN, 1 English, 2 All Nepali. A request
+/// without one is English, as before the Nepali modes could swipe; any other value is None.
+fn swipe_mode(request: &Value) -> Option<u8> {
+    match request.get("mode") {
+        None => Some(1),
+        Some(mode) => mode.as_u64().filter(|m| *m <= 2).map(|m| m as u8),
     }
-    let layout = layout_index();
-    json!({"ready": true, "words": layout.entries.len()})
 }
 
-/// Decode a swipe path against the active layout and the English word list.
+/// Build the word lists of the mode before the first swipe so the first decode stays quick.
+pub fn warm(request: &Value) -> Value {
+    let Some((_keys, kw)) = parse_layout(request) else { return json!({"ready": false}) };
+    let Some(mode) = swipe_mode(request).filter(|_| kw > 0.0) else { return json!({"ready": false}) };
+    if mode != 2 {
+        layout_index();
+    }
+    if mode != 1 {
+        let (words, bytes) = nepali::warm();
+        return json!({"ready": true, "words": words, "indexBytes": bytes});
+    }
+    json!({"ready": true, "words": layout_index().entries.len()})
+}
+
+/// A touch path ready to be compared with words, in key-width units.
+struct Gesture {
+    sampled: Vec<[f64; 2]>,
+    length: f64,
+    centers: [[f64; 2]; 26],
+    start_keys: Vec<u8>,
+    end_keys: Vec<u8>,
+}
+
+impl Gesture {
+    /// None for a malformed layout and for a path too short to be a glide.
+    fn parse(request: &Value) -> Option<Gesture> {
+        let (keys, kw) = parse_layout(request).filter(|(_, kw)| *kw > 0.0)?;
+        let raw = parse_points(request);
+        if raw.len() < 2 {
+            return None;
+        }
+        let length = path_length(&raw) / kw;
+        if length < 0.75 {
+            return None;
+        }
+        // Convert the touch path to key-width units; the template centres use the same units.
+        let points: Vec<[f64; 2]> = raw.iter().map(|p| [p[0] / kw, p[1] / kw]).collect();
+        let mut centers = [[0.0; 2]; 26];
+        for (i, key) in keys.iter().enumerate() {
+            centers[i] = [key.center[0] / kw, key.center[1] / kw];
+        }
+        Some(Gesture {
+            sampled: resample(&points, SAMPLES),
+            length,
+            start_keys: nearest_keys(points[0], &centers, NEAR_KEYS),
+            end_keys: nearest_keys(*points.last().unwrap(), &centers, NEAR_KEYS),
+            centers,
+        })
+    }
+    /// The first and last key pairs a word may have, as places in a bucket list.
+    fn buckets(&self) -> impl Iterator<Item = usize> + '_ {
+        self.start_keys.iter().flat_map(|&start| self.end_keys.iter().map(move |&end| start as usize * 26 + end as usize))
+    }
+    /// The best score for a word written with `key`; `double` when a letter repeats in it.
+    fn score(&self, key: &str, double: bool, prior: f64) -> f64 {
+        let collapsed = template_path(key, &self.centers, false);
+        let mut best = f64::NEG_INFINITY.max(score_path(&self.sampled, self.length, &collapsed, prior));
+        if double {
+            let looped = template_path(key, &self.centers, true);
+            best = best.max(score_path(&self.sampled, self.length, &looped, prior));
+        }
+        best
+    }
+    /// Every English word that starts and ends near the gesture, best first.
+    fn english(&self) -> Vec<(f64, &'static LexEntry)> {
+        let layout = layout_index();
+        let mut candidates: Vec<u32> = self.buckets().flat_map(|b| layout.buckets[b].iter().copied()).collect();
+        candidates.sort_unstable();
+        candidates.dedup();
+        let lex = lexicon();
+        let mut ranked: Vec<(f64, &'static LexEntry)> = Vec::with_capacity(candidates.len());
+        for id in candidates {
+            let meta = &layout.entries[id as usize];
+            let entry = &lex[meta.lex as usize];
+            let score = self.score(&entry.key, meta.double, prior(entry.score));
+            if score.is_finite() {
+                ranked.push((score, entry));
+            }
+        }
+        ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.form.cmp(b.1.form)));
+        ranked
+    }
+}
+
+/// Decode a swipe path against the active layout: `candidates` in English mode, `choices` with
+/// the Roman spelling of each in the Nepali modes. Anything unusable gives an empty list.
 pub fn decode(request: &Value) -> Value {
-    let empty = json!({"candidates": []});
-    let Some((keys, kw)) = parse_layout(request) else { return empty };
-    if kw <= 0.0 {
-        return empty;
+    match swipe_mode(request) {
+        Some(1) => {}
+        Some(mode) => return json!({"choices": nepali::decode(request, mode)}),
+        None => return json!({"candidates": [], "choices": []}),
     }
-    let raw = parse_points(request);
-    if raw.len() < 2 {
-        return empty;
-    }
-    let gesture_len = path_length(&raw) / kw;
-    if gesture_len < 0.75 {
-        return empty;
-    }
-    // Convert the touch path to key-width units; the template centres use the same units.
-    let points: Vec<[f64; 2]> = raw.iter().map(|p| [p[0] / kw, p[1] / kw]).collect();
-    let sampled = resample(&points, SAMPLES);
-    let mut centers = [[0.0; 2]; 26];
-    for (i, key) in keys.iter().enumerate() {
-        centers[i] = [key.center[0] / kw, key.center[1] / kw];
-    }
-    let start_keys = nearest_keys(points[0], &centers, NEAR_KEYS);
-    let end_keys = nearest_keys(*points.last().unwrap(), &centers, NEAR_KEYS);
-    let layout = layout_index();
-    let mut candidates: Vec<u32> = Vec::new();
-    for &start in &start_keys {
-        for &end in &end_keys {
-            candidates.extend_from_slice(&layout.buckets[start as usize * 26 + end as usize]);
-        }
-    }
-    candidates.sort_unstable();
-    candidates.dedup();
-    let lex = lexicon();
+    let Some(gesture) = Gesture::parse(request) else { return json!({"candidates": []}) };
     let case = parse_case(request);
-    let mut ranked: Vec<(f64, &'static str)> = Vec::with_capacity(candidates.len());
-    for id in candidates {
-        let meta = &layout.entries[id as usize];
-        let entry = &lex[meta.lex as usize];
-        let mut best = f64::NEG_INFINITY;
-        let collapsed = template_path(&entry.key, &centers, false);
-        best = best.max(score_word(&sampled, gesture_len, &collapsed, entry));
-        if meta.double {
-            let looped = template_path(&entry.key, &centers, true);
-            best = best.max(score_word(&sampled, gesture_len, &looped, entry));
-        }
-        if best.is_finite() {
-            ranked.push((best, entry.form));
-        }
-    }
-    ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(b.1)));
     let mut out: Vec<String> = Vec::new();
-    for (_, form) in ranked {
-        let value = english::written(form, case);
+    for (_, entry) in gesture.english() {
+        let value = english::written(entry.form, case);
         if !out.contains(&value) {
             out.push(value);
             if out.len() == MAX_RESULTS {
@@ -450,7 +496,7 @@ mod tests {
         json!({"keys": keys, "case": "lower"})
     }
 
-    fn center(request: &Value, letter: char) -> [f64; 2] {
+    pub(super) fn center(request: &Value, letter: char) -> [f64; 2] {
         for key in request["keys"].as_array().unwrap() {
             if key["letter"].as_str() == Some(&letter.to_string()) {
                 let x = key["x"].as_f64().unwrap() + key["width"].as_f64().unwrap() / 2.0;
@@ -483,6 +529,19 @@ mod tests {
         }
         request["points"] = json!(points);
         decode(&request)["candidates"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect()
+    }
+
+    /// tests/fixtures/english-swipe.json was recorded before the Nepali modes could swipe.
+    #[test]
+    fn english_mode_answers_as_before() {
+        let recorded: Value = serde_json::from_str(include_str!("../tests/fixtures/english-swipe.json")).unwrap();
+        for swipe in recorded["swipes"].as_array().unwrap() {
+            let mut request = json!({"keys": recorded["keys"], "points": swipe["points"], "case": swipe["case"]});
+            let expected = json!({"candidates": swipe["candidates"]});
+            assert_eq!(decode(&request), expected);
+            request["mode"] = json!(1);
+            assert_eq!(decode(&request), expected);
+        }
     }
 
     #[test]

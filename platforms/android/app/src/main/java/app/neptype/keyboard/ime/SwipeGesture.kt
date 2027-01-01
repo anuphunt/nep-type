@@ -123,9 +123,9 @@ class SwipeGesture {
 object SwipeRules {
     private const val OPENING = "([{<“‘«「『（《〈"
 
-    fun canStart(settingOn: Boolean, literal: Boolean, lettersPage: Boolean, english: Boolean,
-                 composing: Boolean, selection: Boolean, suggestions: Boolean): Boolean =
-        settingOn && !literal && lettersPage && english && !composing && !selection && suggestions
+    fun canStart(settingOn: Boolean, literal: Boolean, lettersPage: Boolean, typesDirectly: Boolean,
+                 insideWord: Boolean, selection: Boolean, suggestions: Boolean): Boolean =
+        settingOn && !literal && lettersPage && !typesDirectly && !insideWord && !selection && suggestions
 
     /**
      * One leading space is needed before a swiped word after non-whitespace text, except after
@@ -148,15 +148,15 @@ object SwipeRules {
     }
 
     /** Why a decoded result must be dropped, or null when it may apply. */
-    fun dropReason(requestStale: Boolean, literal: Boolean, composing: Boolean, selection: Boolean,
-                   lettersPage: Boolean, english: Boolean, settingOn: Boolean, suggestions: Boolean,
+    fun dropReason(requestStale: Boolean, literal: Boolean, insideWord: Boolean, selection: Boolean,
+                   lettersPage: Boolean, sameMode: Boolean, settingOn: Boolean, suggestions: Boolean,
                    generationChanged: Boolean, compositionChanged: Boolean, compositionOwnerInvalid: Boolean): String? = when {
         requestStale -> "request"
         literal -> "literal"
-        composing -> "composing"
+        insideWord -> "inside-word"
         selection -> "selection"
         !lettersPage -> "page"
-        !english -> "language"
+        !sameMode -> "mode"
         !settingOn -> "setting"
         !suggestions -> "suggestions"
         generationChanged -> "generation"
@@ -169,6 +169,6 @@ object SwipeRules {
     fun selectionEchoInvalidates(moved: Boolean, ownEcho: Boolean): Boolean = moved && !ownEcho
 
     /** The previous swiped word joins the alternatives after a replacement. */
-    fun alternativesAfterReplace(previousWord: String, alternatives: List<String>, value: String): List<String> =
+    fun <T> alternativesAfterReplace(previousWord: T, alternatives: List<T>, value: T): List<T> =
         listOf(previousWord) + alternatives.filter { it != value && it != previousWord }
 }

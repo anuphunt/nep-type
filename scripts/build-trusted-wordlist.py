@@ -48,6 +48,19 @@ REMOVE = [
 HINDI_ONLY = frozenset(
     "कोई नहीं में भी क्या कुछ मैं तुम लेकिन क्योंकि किया करना होता अपने जाता हूँ हुआ हुई था थी "
     "सकता यह वह और हैं गया रहा".split())
+# More Hindi grammar words that Nepali does not have, found in machine-translated articles and film
+# titles. They are never kept either, but do not mark a line, so the other counts stay the same.
+# Left out because Nepali has them too: तेरा, तेरी, उसका, उसकी, सिर्फ, फिर, बहुत, चाहिए ("चाहिए भन")
+# and लेते (Lete, a village in Mustang).
+HINDI_NEVER_KEPT = frozenset(
+    "मुझे मुझसे मेरे तेरे हमारा हमारी हमारे हमको तुम्हारी तुम्हारे आपको अपना अपनी "
+    "उनके उन्होंने इन्होंने उसने उसके उससे इसका इसकी इसमें इसे इसी इनके जिसके जिसमें जिसे किसी किसने "
+    "सबसे सभी दूसरा दूसरे दूसरी पहले कभी अभी तभी क्यों नही हजारों "
+    "इतना इतने इतनी कितने कितनी जितने ऐसा ऐसे ऐसी जैसा जैसे कैसे कैसी अच्छे "
+    "होने होते होती होगा होगी होकर हुए सकते सकती करने करते करता करती करेगा करोगी करो करें किये "
+    "कहते कहती कहता रहता रहती जाते जाएगा आते देता देते देती लेता लेती लेकर चाहता चाहते "
+    "लगता लगते मिलता मिलते सुनो देखो कौन जिनके चलता पडता रखते समझते "
+    "जाएगी जायेगी जायेंगे आएगा आएगी बनेगा बनेगी मिलेगी रहेगा".split())
 # Hindi uses these constantly, but Nepali has them too (सरोकारवाला, घरवाली, चिया वाला):
 # they help mark a Hindi line and are kept as words in every other line.
 SHARED_WITH_HINDI = frozenset("वाला वाली वाले".split())
@@ -57,6 +70,7 @@ OTHER_ONLY = frozenset(
     "अछि छैक छथि अपन हमर तोहर आओर सभकेँ रहल बाटे बाड़े हमनी तोहार गइल कइले "
     "आहे आणि आहेत नाही मध्ये झाला केला".split())
 SANSKRIT_MARKERS = frozenset("इति च एव तस्य यः सः नमः भवति स्मृतम् तत् अहम् त्वम्".split())
+NEVER_KEPT = HINDI_ONLY | HINDI_NEVER_KEPT | OTHER_ONLY
 HINDI_MARKERS = HINDI_ONLY | SHARED_WITH_HINDI | OTHER_ONLY | SANSKRIT_MARKERS | {"है", "सभ"}
 NEPALI_MARKERS = frozenset(
     "छ छन् छु छौ छैन थियो थिए हो हुन् हुन्छ मा को का ले लाई पनि र भएको गरेको यो त्यो उनी".split())
@@ -139,7 +153,7 @@ def main():
             # Sentence pieces: split at danda and other punctuation so pairs stay inside a clause.
             for piece in re.split(r"[।॥.,;:!?()\[\]\"'|=*#]", line):
                 words = [normalize(w) for w in WORD.findall(piece)]
-                words = [w for w in words if valid(w) and w not in HINDI_ONLY and w not in OTHER_ONLY]
+                words = [w for w in words if valid(w) and w not in NEVER_KEPT]
                 counts.update(words)
                 if args.bigrams:
                     pairs.update(zip(words, words[1:]))
@@ -165,7 +179,7 @@ def main():
     blocked = args.out.parent / "non-nepali-words.txt"
     blocked.write_text("# Hindi, Maithili, Bhojpuri and Marathi words that are not Nepali; NepType never "
                        "suggests them. Written by scripts/build-trusted-wordlist.py.\n"
-                       + "\n".join(sorted(HINDI_ONLY | OTHER_ONLY, key=lambda w: w.encode("utf8"))) + "\n",
+                       + "\n".join(sorted(NEVER_KEPT, key=lambda w: w.encode("utf8"))) + "\n",
                        encoding="utf8")
     if args.bigrams:
         with args.bigrams.open("w", encoding="utf8") as out:

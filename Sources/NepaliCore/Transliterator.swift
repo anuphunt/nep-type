@@ -32,6 +32,14 @@ public struct SwipeKey: Equatable, Sendable {
     }
 }
 
+/// One word a swipe offers in Nepali + EN or All Nepali.
+public struct SwipeChoice: Equatable, Sendable {
+    public let text: String
+    /// The Roman spelling the choice belongs to; for a word in Roman letters, the text itself.
+    public let roman: String
+    public init(text: String, roman: String) { self.text = text; self.roman = roman }
+}
+
 /// Backtick parity for the current line, tracked by the engine across keyboard edits.
 public struct LineState: Equatable, Sendable {
     public let startKnown: Bool
@@ -65,25 +73,29 @@ public struct Transliterator: Sendable {
         keys.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.width.isFinite && $0.height.isFinite }
     }
 
-    /// Ranked English words for a swipe path over the given letter-key geometry.
-    public func swipe(points: [[Double]], keys: [SwipeKey], letterCase: String) -> [String] {
-        guard points.allSatisfy({ $0.count >= 2 && $0[0].isFinite && $0[1].isFinite }),
-              Self.finite(keys) else { return [] }
-        let request: [String: Any] = [
+    static func swipeRequest(points: [[Double]], keys: [SwipeKey], letterCase: String) -> [String: Any]? {
+        guard points.allSatisfy({ $0.count >= 2 && $0[0].isFinite && $0[1].isFinite }), finite(keys) else { return nil }
+        return [
             "op": "swipe",
             "points": points,
             "keys": keys.map { ["letter": $0.letter, "x": $0.x, "y": $0.y, "width": $0.width, "height": $0.height] },
             "case": letterCase
         ]
+    }
+
+    /// Ranked English words for a swipe path over the given letter-key geometry.
+    public func swipe(points: [[Double]], keys: [SwipeKey], letterCase: String) -> [String] {
+        guard let request = Self.swipeRequest(points: points, keys: keys, letterCase: letterCase) else { return [] }
         return (RustEngine.queryIfAvailable(request) as? [String: Any])?["candidates"] as? [String] ?? []
     }
 
-    /// Build or reuse the layout index before the first swipe on this layout.
+    /// Build or reuse the word lists of `mode` before the first swipe on this layout.
     @discardableResult
-    public func swipeWarm(keys: [SwipeKey]) -> Bool {
+    public func swipeWarm(keys: [SwipeKey], mode: TypingLanguage = .english) -> Bool {
         guard Self.finite(keys) else { return false }
         let request: [String: Any] = [
             "op": "swipeWarm",
+            "mode": RustEngine.mode(mode),
             "keys": keys.map { ["letter": $0.letter, "x": $0.x, "y": $0.y, "width": $0.width, "height": $0.height] }
         ]
         return (RustEngine.queryIfAvailable(request) as? [String: Any])?["ready"] as? Bool ?? false

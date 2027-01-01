@@ -66,6 +66,12 @@ data class EnglishWord(
 data class SwipeKey(val letter: String, val x: Float, val y: Float, val width: Float, val height: Float)
 
 /**
+ * One word a swipe offers in Nepali + EN or All Nepali. [roman] is the Roman spelling it
+ * belongs to; for a word in Roman letters, the text itself.
+ */
+data class SwipeChoice(val text: String, val roman: String)
+
+/**
  * Pure JSON request/response codec for `englishSuggestions` and `lineState`.
  * Kept separate from the JNI transport so it can be tested on the JVM and shared by adapters.
  */
@@ -147,7 +153,20 @@ object SwipeJson {
         "keys" to keysPayload(keys),
         "case" to letterCase,
     )
-    fun warmRequest(keys: List<SwipeKey>): Map<String, Any?> = mapOf("op" to "swipeWarm", "keys" to keysPayload(keys))
+    /** A swipe in Nepali + EN or All Nepali, written from the session's [state]. */
+    fun nepaliRequest(
+        points: List<Pair<Float, Float>>, keys: List<SwipeKey>, letterCase: String,
+        mode: Int, state: Any?, learned: Map<String, String>, myWords: Map<String, String>,
+    ): Map<String, Any?> = request(points, keys, letterCase) + mapOf("mode" to mode, "state" to state, "learned" to learned, "myWords" to myWords)
+    fun warmRequest(keys: List<SwipeKey>, mode: Int = TypingLanguage.ENGLISH.mode): Map<String, Any?> =
+        mapOf("op" to "swipeWarm", "mode" to mode, "keys" to keysPayload(keys))
+    fun parseChoices(value: Any?): List<SwipeChoice> = runCatching {
+        RustEngine.list(RustEngine.obj(value)["choices"]).map {
+            val choice = RustEngine.obj(it)
+            SwipeChoice(choice["text"] as String, choice["roman"] as String)
+        }
+    }.getOrDefault(emptyList())
+    fun decodeChoices(json: String): List<SwipeChoice> = runCatching { parseChoices(RustEngine.decode(json)) }.getOrDefault(emptyList())
     fun parse(value: Any?): List<String> = runCatching {
         val map = value as Map<*, *>
         val list = map["candidates"] as? List<*> ?: return emptyList()
@@ -280,9 +299,9 @@ class Transliterator {
     fun swipe(points: List<Pair<Float, Float>>, keys: List<SwipeKey>, letterCase: String): List<String> =
         runCatching { SwipeJson.parse(RustEngine.query(SwipeJson.request(points, keys, letterCase))) }.getOrDefault(emptyList())
 
-    /** Build the swipe layout index while idle so the first glide does not pay for it. */
-    fun swipeWarm(keys: List<SwipeKey>): Boolean =
-        runCatching { SwipeJson.parseWarm(RustEngine.query(SwipeJson.warmRequest(keys))) }.getOrDefault(false)
+    /** Build the word lists of [mode] while idle so the first glide does not pay for them. */
+    fun swipeWarm(keys: List<SwipeKey>, mode: TypingLanguage = TypingLanguage.ENGLISH): Boolean =
+        runCatching { SwipeJson.parseWarm(RustEngine.query(SwipeJson.warmRequest(keys, mode.mode))) }.getOrDefault(false)
 
     fun contextChoices(source: String, language: TypingLanguage): List<ContextChoice> =
         RustEngine.list(call("context", source, mapOf("mode" to language.mode))).map {
@@ -457,6 +476,16 @@ class InputSession {
     fun complete(value: String) = change(mapOf("op" to "complete", "text" to value))["accepted"] as Boolean
     fun commit(keepContext: Boolean = false, keepLiteralState: Boolean = false) =
         change(mapOf("op" to "commit", "keepContext" to keepContext, "keepLiteralState" to keepLiteralState))["result"] as? String
+    /**
+     * What a swipe over the letter keys may mean here in Nepali + EN or All Nepali, the word to
+     * write first. A word still being typed counts as the word before. Empty when nothing fits.
+     */
+    fun swipe(points: List<Pair<Float, Float>>, keys: List<SwipeKey>, letterCase: String): List<SwipeChoice> = runCatching {
+        SwipeJson.parseChoices(RustEngine.query(SwipeJson.nepaliRequest(points, keys, letterCase, language.mode, payload, learned, MyWords.current)))
+    }.getOrDefault(emptyList())
+    /** Keeps the sentence after a swipe wrote [choice]. False, with nothing changed, while a word is typed. */
+    fun swiped(choice: SwipeChoice) =
+        change(mapOf("op" to "swiped", "text" to choice.text, "roman" to choice.roman))["accepted"] as Boolean
     fun cancel() = change(mapOf("op" to "cancel"))["result"] as? String
     fun reset() { change(mapOf("op" to "reset")) }
     fun setLanguage(value: TypingLanguage) { change(mapOf("op" to "setMode", "mode" to value.mode)) }

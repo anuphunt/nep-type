@@ -105,6 +105,33 @@ class EditRecorderTest {
         assertFalse(history.canUndo)
     }
 
+    /** The service writes the word being typed and the swiped one in one edit. */
+    @Test
+    fun aSwipeAfterAWordBeingTypedIsAStepOfItsOwn() {
+        val field = Field()
+        field.edit { it.setComposingText("ma", 1) }
+        field.edit { it.commitWords("म ", "घर ") }
+        assertEquals("म घर ", field.text); field.agrees()
+        assertTrue(HistoryEditor.change(true, field.connection, history))
+        assertEquals("म ", field.text)
+        assertTrue(HistoryEditor.change(true, field.connection, history))
+        assertEquals("", field.text)
+        repeat(2) { assertTrue(HistoryEditor.change(false, field.connection, history)) }
+        assertEquals("म घर ", field.text)
+    }
+
+    @Test
+    fun anotherChoiceForASwipeIsOneStepWhereTheAppRestartsItsField() {
+        val field = Field()
+        field.edit { it.commitWords("", "पनि ") }
+        field.edit { it.replaceBefore(4, 4); it.commitText("पानी ", 1) }
+        assertEquals("पानी ", field.text); field.agrees()
+        assertTrue(HistoryEditor.change(true, field.connection, history))
+        assertEquals("पनि ", field.text)
+        assertTrue(HistoryEditor.change(true, field.connection, history))
+        assertEquals("", field.text)
+    }
+
     @Test
     fun aDeleteSlideOverTheWordBeingTypedKeepsTheHistory() {
         val field = Field()

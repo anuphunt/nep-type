@@ -18,7 +18,7 @@ object KeyboardSettings {
         prefs.edit().putBoolean(AUTO_CORRECT_ENGLISH, on).apply()
     }
 
-    /** Local English glide-typing switch, on by default. */
+    /** Local glide-typing switch for every mode except Traditional, on by default. */
     fun swipeTyping(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(SWIPE_TYPING, true)
 

@@ -60,7 +60,7 @@ const androidVoice = {
 
 // The same for voice typing on iPhone and iPad. Its sentences change those of Android, so it is
 // published together with Android or after it, never before.
-export const iosVoicePublished = false;
+export const iosVoicePublished = true;
 
 const iosVoice = {
   en: {
@@ -206,7 +206,7 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "Updated December 30, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
+          "Updated December 31, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
         ],
         [
           "Your typing",
@@ -317,7 +317,7 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "अद्यावधिक: ३० डिसेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
+          "अद्यावधिक: ३१ डिसेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
         ],
         [
           "तपाईंको लेखाइ",

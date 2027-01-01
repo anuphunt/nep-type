@@ -17,6 +17,21 @@ class RecordingConnection(
         return editor.commitText(text, newCursorPosition)
     }
 
+    /** Writes both in one edit, as some apps drop a second one, but Undo takes them back one at a time. */
+    fun commitSteps(first: String, second: String): Boolean {
+        history.insert(first)
+        history.close()
+        history.prepare()
+        history.insert(second)
+        return editor.commitText(first + second, 1)
+    }
+
+    /** Marks the last [count] characters before [caret], for the next commit to replace. */
+    fun markBefore(caret: Int, count: Int): Boolean {
+        history.remove(count)
+        return editor.setComposingRegion(caret - count, caret)
+    }
+
     override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
         history.mark(text.toString())
         return editor.setComposingText(text, newCursorPosition)
@@ -51,6 +66,13 @@ class RecordingConnection(
         return editor.performEditorAction(editorAction)
     }
 }
+
+/** [first], when there is one, is the typed word that [second] follows. */
+fun InputConnection.commitWords(first: String, second: String): Boolean =
+    if (this is RecordingConnection && first.isNotEmpty()) commitSteps(first, second) else commitText(first + second, 1)
+
+fun InputConnection.replaceBefore(caret: Int, count: Int): Boolean =
+    if (this is RecordingConnection) markBefore(caret, count) else setComposingRegion(caret - count, caret)
 
 /** Reads the app's text for [EditHistory] and makes its changes, in one batch each. */
 object HistoryEditor {

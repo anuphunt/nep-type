@@ -72,15 +72,34 @@ class SwipeGestureTest {
     }
 
     @Test
-    fun eligibilityRequiresSwipeEnglishLettersNoCompositionOrSelection() {
-        assertTrue(SwipeRules.canStart(true, false, true, true, false, false, true))
-        assertFalse(SwipeRules.canStart(false, false, true, true, false, false, true))
-        assertFalse(SwipeRules.canStart(true, true, true, true, false, false, true))
-        assertFalse(SwipeRules.canStart(true, false, false, true, false, false, true))
-        assertFalse(SwipeRules.canStart(true, false, true, false, false, false, true))
-        assertFalse(SwipeRules.canStart(true, false, true, true, true, false, true))
-        assertFalse(SwipeRules.canStart(true, false, true, true, false, true, true))
-        assertFalse(SwipeRules.canStart(true, false, true, true, false, false, false))
+    fun eligibilityCoversEveryRomanModeAndAWordBeingTyped() {
+        fun canStart(settingOn: Boolean = true, literal: Boolean = false, lettersPage: Boolean = true, typesDirectly: Boolean = false,
+                     insideWord: Boolean = false, selection: Boolean = false, suggestions: Boolean = true) =
+            SwipeRules.canStart(settingOn, literal, lettersPage, typesDirectly, insideWord, selection, suggestions)
+        for (mode in TypingMode.entries) assertEquals(mode.name, mode != TypingMode.TRADITIONAL, canStart(typesDirectly = mode == TypingMode.TRADITIONAL))
+        assertFalse(canStart(settingOn = false))
+        assertFalse(canStart(literal = true))
+        assertFalse(canStart(lettersPage = false))
+        assertFalse(canStart(insideWord = true))
+        assertFalse(canStart(selection = true))
+        assertFalse(canStart(suggestions = false))
+    }
+
+    /** Key centres on a phone, in dp: ten keys across 360, rows 54 apart. */
+    @Test
+    fun shortNepaliWordsPassTheThreshold() {
+        fun centre(letter: Char): SwipePoint {
+            val row = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").indexOfFirst { letter in it }
+            val left = listOf(0f, 18f, 54f)[row]
+            return SwipePoint(left + 36f * listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")[row].indexOf(letter) + 18f, 54f * row + 27f)
+        }
+        for (word in listOf("ma", "ho", "cha", "le", "ra")) {
+            val gesture = SwipeGesture()
+            val first = centre(word[0])
+            gesture.begin(1, first.x, first.y, 0L, trace = true, left = first.x - 18f, top = first.y - 27f, right = first.x + 18f, bottom = first.y + 27f)
+            word.drop(1).forEachIndexed { i, letter -> centre(letter).let { gesture.move(1, it.x, it.y, 50L * (i + 1), threshold = maxOf(40f, 36f * 1.4f)) } }
+            assertTrue(word, gesture.isActive)
+        }
     }
 
     @Test
@@ -92,20 +111,42 @@ class SwipeGestureTest {
         assertEquals("lower", SwipeRules.letterCase(shiftLocked = false, shiftOn = false, hasTypedComposition = false, uppercase = false))
     }
 
+    private fun dropReason(requestStale: Boolean = false, literal: Boolean = false, insideWord: Boolean = false, selection: Boolean = false,
+                           lettersPage: Boolean = true, sameMode: Boolean = true, settingOn: Boolean = true, suggestions: Boolean = true,
+                           generationChanged: Boolean = false, compositionChanged: Boolean = false, compositionOwnerInvalid: Boolean = false) =
+        SwipeRules.dropReason(requestStale, literal, insideWord, selection, lettersPage, sameMode, settingOn, suggestions,
+            generationChanged, compositionChanged, compositionOwnerInvalid)
+
     @Test
-    fun resultDropOrderCoversEveryGuard() {
-        assertNull(SwipeRules.dropReason(false, false, false, false, true, true, true, true, false, false, false))
+    fun resultDropCoversEveryGuard() {
+        assertNull(dropReason())
         assertEquals("request", SwipeRules.dropReason(true, true, true, true, false, false, false, false, true, true, true))
-        assertEquals("literal", SwipeRules.dropReason(false, true, false, false, true, true, true, true, false, false, false))
-        assertEquals("composing", SwipeRules.dropReason(false, false, true, false, true, true, true, true, false, false, false))
-        assertEquals("selection", SwipeRules.dropReason(false, false, false, true, true, true, true, true, false, false, false))
-        assertEquals("page", SwipeRules.dropReason(false, false, false, false, false, true, true, true, false, false, false))
-        assertEquals("language", SwipeRules.dropReason(false, false, false, false, true, false, true, true, false, false, false))
-        assertEquals("setting", SwipeRules.dropReason(false, false, false, false, true, true, false, true, false, false, false))
-        assertEquals("suggestions", SwipeRules.dropReason(false, false, false, false, true, true, true, false, false, false, false))
-        assertEquals("generation", SwipeRules.dropReason(false, false, false, false, true, true, true, true, true, false, false))
-        assertEquals("composition", SwipeRules.dropReason(false, false, false, false, true, true, true, true, false, true, false))
-        assertEquals("composition-owner", SwipeRules.dropReason(false, false, false, false, true, true, true, true, false, false, true))
+        assertEquals("literal", dropReason(literal = true))
+        assertEquals("inside-word", dropReason(insideWord = true))
+        assertEquals("selection", dropReason(selection = true))
+        assertEquals("page", dropReason(lettersPage = false))
+        assertEquals("setting", dropReason(settingOn = false))
+        assertEquals("suggestions", dropReason(suggestions = false))
+        assertEquals("composition-owner", dropReason(compositionOwnerInvalid = true))
+    }
+
+    @Test
+    fun aModeChangeDropsTheResult() = assertEquals("mode", dropReason(sameMode = false))
+
+    @Test
+    fun aChangeOfTheTypedWordDropsTheResult() = assertEquals("composition", dropReason(compositionChanged = true))
+
+    @Test
+    fun aChangeOfFieldDropsTheResult() = assertEquals("generation", dropReason(generationChanged = true))
+
+    @Test
+    fun aCaretMoveWhileAWordIsTypedDropsTheResult() {
+        // "mero" is composing at 0..4. The report puts the caret at 1, which is not our edit.
+        val snapshot = HostSnapshot("mero", "", 64, 64, false, absoluteSelectionStart = 4, absoluteSelectionEnd = 4)
+        fun stale(caret: Int) = SwipeRules.selectionEchoInvalidates(
+            moved = true, ownEcho = HostEcho.confirms(snapshot, true, caret, caret, 0, 4, composingLength = 4))
+        assertEquals("request", dropReason(requestStale = stale(1)))
+        assertNull(dropReason(requestStale = stale(4)))
     }
 
     @Test

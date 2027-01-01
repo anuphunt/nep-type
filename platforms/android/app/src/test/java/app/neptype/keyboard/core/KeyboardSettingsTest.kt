@@ -46,6 +46,11 @@ class KeyboardSettingsTest {
         assertEquals(true, stored[KeyboardSettings.SWIPE_TYPING])
     }
 
+    /** Turned off when only English could be swiped, it stays off for the Nepali modes. */
+    @Test
+    fun swipeTypingSavedOffStaysOff() =
+        assertFalse(KeyboardSettings.swipeTyping(memoryPreferences(mutableMapOf("neptype.keyboard.swipeTyping" to false))))
+
     @Test
     fun spaceBeforePurnabiramAbsentKeyReadsOffAndPersists() {
         val stored = mutableMapOf<String, Any?>()
