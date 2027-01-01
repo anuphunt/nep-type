@@ -265,6 +265,14 @@ No Gboard software or assets are included.
 
 [MIT license for the layout](platforms/ios/NepTypeKeyboard/NepaliLayouts-LICENSE.txt).
 
+## Simple Icons (Linux Tux glyph)
+
+The Linux platform icon on the public website is the Linux/Tux glyph from
+[Simple Icons](https://simpleicons.org/icons/linux), package version 16.42.0
+(<https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/linux.svg>).
+Simple Icons is released under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/);
+the glyph is drawn with `currentColor` so it follows each theme's Linux brand token.
+
 ## Nepali Theme Toggle (website theme package)
 
 The public website uses the published
