@@ -1,4 +1,4 @@
-# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43295, "spellings": 72792, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "74df0ca875ee08c281cbfc9790ba59708338ec22abf325649e5616aa277aec35", "english-nepali.tsv": "1d5da991f9664f516a1694e086ad5d20a099d010a6b1b4bb4bb8ad08c6873678", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
+# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43338, "spellings": 72839, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "2b1300cc67efeecc9a482a691b04b38a24869b7aebdc4a4f9aecba7a599e03cf", "english-nepali.tsv": "1d5da991f9664f516a1694e086ad5d20a099d010a6b1b4bb4bb8ad08c6873678", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
 अँ	17	aan an
 अँगका	0	angka
 अँगार	0	angaar angar
@@ -80,6 +80,7 @@
 अकबरको	63	akabarko
 अकबरले	25	akabarle
 अकर्ममा	0	akarma akarmaa
+अकलामाई	0	akalamai
 अकल्पनीय	15	akalpaniy
 अकस्मात	19	akasmat
 अकस्मात्	10	akasmat
@@ -89,6 +90,7 @@
 अकारमा	0	akaarma akarma akarmaa akarama
 अकाल	49	akal
 अकालमा	12	akalma
+अकालमै	8	akalamai
 अकिरा	19	akira
 अको	4	arko
 अकोला	22	akola
@@ -6235,7 +6237,7 @@
 कहि	23	kahi
 कहिँ	13	kahin
 कहिं	18	kahin
-कहिले	525	kahile kaile
+कहिले	525	kahile kahilai kaile
 कहिलेकाँही	136	kahilekaahi kahilekanhi
 कहिलेकाहिँ	18	kahilekahin
 कहिलेकाही	38	kahilekahi
@@ -8502,8 +8504,10 @@
 खांची	16	khanchi
 खाइ	16	khai
 खाइँदैन	3	khaidain
+खाइको	0	khaiko
 खाइने	25	khaine
 खाइन्छ	146	khaincha khainchha
+खाइमा	0	khaima
 खाइरहेको	10	khairaheko khairheko
 खाइराको	0	khairako
 खाइराछ	0	khairacha khairachha khairaxa
@@ -8511,7 +8515,12 @@
 खाइराछु	0	khairachu khairachhu khairaxu
 खाइराछैन	0	khairachaina khairachhaina khairaxaina
 खाइराछौ	0	khairachau khairachhau khairaxau
+खाइले	0	khaile
 खाई	40	khai
+खाईको	0	khaiko
+खाईमा	0	khaima
+खाईलाई	0	khailai
+खाईले	0	khaile
 खाउँला	3	khaaulaa
 खाए	69	khaye khae
 खाएँ	0	khaye khayen
@@ -8835,12 +8844,16 @@
 खेसर	11	khesar
 खै	15	khai
 खैँजडी	19	khainjadi
+खैको	0	khaiko
 खैनी	76	khaini
 खैबर	91	khaibar
+खैमा	0	khaima
 खैमाह	10	khaimah
 खैरहनी	23	khairahani khairahni
 खैरा	19	khaira
 खैरो	724	khairo
+खैलाई	0	khailai
+खैले	0	khaile
 खो	35	kho
 खोंच	22	khonch
 खोकना	20	khokana khokna
@@ -11016,6 +11029,7 @@
 चरणहरूको	15	charanharuko
 चरणहरूमा	63	charanaharuma charanahruma
 चरन	47	charan
+चरबताई	0	charabtai
 चरम	217	charam
 चरममा	14	charamma
 चरमोत्कर्षमा	14	charamotkarshama charamotkarsama charmotkarshama charmotkarsama
@@ -11256,7 +11270,7 @@
 चारदेखि	13	chardekhi
 चारपाटा	11	charapata charpata
 चारवटा	287	charabata charawata charabta charawta
-चारवटै	12	charabatai charawatai charabtai charawtai
+चारवटै	12	charabtai charabatai charawatai charawtai
 चारहरू	22	charharu
 चारित्रिक	10	charitrik
 चारु	20	charu
@@ -11610,6 +11624,7 @@
 चुच्चो	117	chuchcho
 चुच्चोको	21	chuchchoko
 चुच्चोले	11	chuchchole
+चुटाइ	0	chutai
 चुट्किला	12	chutkila
 चुडामणि	12	chudamani chudamni
 चुड्का	40	chudka
@@ -12105,6 +12120,7 @@
 छुचुन्द्रो	27	chuchundro chhuchundro
 छुट	59	chut chhut
 छुटकारा	60	chutakara chutkara chhutakara chhutkara
+छुटाइ	0	chutai
 छुटे	16	chute chhute
 छुटेको	12	chuteko chhuteko
 छुटेपछि	17	chutepachi chutepachhi chutepchi chutepchhi chhutepachi chhutepachhi chhutepchi chhutepchhi
@@ -14513,6 +14529,7 @@
 ठगुन्ना	13	thagunna
 ठटाल	12	thatal
 ठट्टा	29	thatta
+ठडाई	0	thadai
 ठण्डा	39	thanda
 ठप्प	18	thappa
 ठमेल	36	thamel
@@ -14555,6 +14572,7 @@
 ठाकुरले	43	thakurle
 ठाडा	25	thada
 ठाडी	14	thadi
+ठाडै	7	thadai
 ठाडो	169	thado
 ठाना	12	thana
 ठानिएको	17	thanieko
@@ -15577,6 +15595,7 @@
 तान्दै	12	tandai
 तान्न	24	tanna
 तान्ने	164	tanne
+तान्नै	0	tannai
 ताप	348	tap
 तापका	11	tapka
 तापको	63	tapko
@@ -16080,9 +16099,11 @@
 त्यतिखेर	69	tyatikher
 त्यतिनै	11	tyatinai
 त्यतिबेला	368	tyatibela
+त्यतिबेलाई	0	tyatibelai
 त्यतिबेलाका	23	tyatibelaka
 त्यतिबेलाको	38	tyatibelako
 त्यतिबेलासम्म	15	tyatibelasamma
+त्यतिबेलै	7	tyatibelai
 त्यती	34	tyati
 त्यतीबेला	11	tyatibela
 त्यतै	16	tetai tyatai
@@ -16308,6 +16329,7 @@
 थाइ	16	thai thigh
 थाइराइड	31	thairaid
 थाइरोइड	25	thairoid thyroid
+थाइला	0	thaila thailaa
 थाइल्याण्ड	157	thailyanda
 थाइल्याण्डको	26	thailyandako
 थाइल्याण्डमा	28	thailyandama
@@ -16452,6 +16474,7 @@
 थेरापि	12	therapi
 थेरापिस्ट	5	therapist
 थेरापी	31	therapi therapy
+थैला	4	thaila thailaa
 थैली	51	thaili
 थैलीको	10	thailiko
 थैलीमा	14	thailima
@@ -17196,12 +17219,13 @@
 दुईदुई	10	duidui
 दुईदेखि	21	duidekhi
 दुईपटक	65	duipatak
+दुईबताई	0	duibtai
 दुईभन्दा	33	duibhanda
 दुईमा	23	duima
 दुईलाई	10	duilai
 दुईले	13	duile
 दुईवटा	592	duibata duiwata duibta duiwta
-दुईवटै	10	duibatai duiwatai duibtai duiwtai
+दुईवटै	10	duibtai duibatai duiwatai duiwtai
 दुईवर्षे	4	duibarse duibarshe
 दुख	72	dukh
 दुखको	10	dukhko
@@ -19664,6 +19688,7 @@
 नेपालसँग	65	nepalsang
 नेपालसँगको	11	nepalasangko
 नेपालस्थित	15	nepalasthit
+नेपालाई	0	nepalai
 नेपालि	28	nepali
 नेपाली	10679	nepali
 नेपालीका	31	nepalika
@@ -19678,6 +19703,7 @@
 नेपालीहरूलाई	28	nepaliharulai
 नेपालीहरूले	70	nepaliharule
 नेपाले	10	nepale
+नेपालै	5	nepalai
 नेपिडो	14	nepido
 नेपियर	38	nepiyar
 नेपोलियन	99	nepoliyan
@@ -20051,6 +20077,7 @@
 पञ्चमुखी	13	panchamukhi
 पञ्चवर्षीय	39	panchawarshiy
 पञ्चाक्षर	15	panchakshar panchaksar
+पञ्चाबताई	0	panchabtai
 पञ्चायत	330	panchayat
 पञ्चायतका	34	panchayatka
 पञ्चायतकालमा	25	panchayatakalma panchayatkalma
@@ -21029,7 +21056,7 @@
 पाँचबिबि	17	panchabibi
 पाँचमा	15	panchma
 पाँचवटा	135	panchabata panchawata panchabta panchawta
-पाँचवटै	11	pachwatai panchabatai panchawatai panchabtai panchawtai
+पाँचवटै	11	panchabtai pachwatai panchabatai panchawatai panchawtai
 पाँचवर्षे	0	pachbarse pachbarshe panchbarse panchbarshe
 पाँचसय	12	pachsaya panchasay
 पाँचै	29	panchai
@@ -25049,6 +25076,9 @@
 बर्ष	106	barsha barsa
 बर्षको	43	barshako barsako
 बर्षमा	16	barshama barsama
+बर्षाई	0	barshai
+बर्षै	0	barsai barshai
+बर्साइ	0	barsai
 बर्सेनि	20	barseni
 बल	870	bal
 बलका	75	balka
@@ -25451,7 +25481,9 @@
 बाकी	51	baki
 बाकु	21	baku
 बाक्ला	12	bakla
+बाक्लाई	0	baklai
 बाक्लिँदै	3	baklidai baklindai
+बाक्लै	6	baklai
 बाक्लो	267	baklo
 बाख्रा	78	bakhra
 बाख्राको	33	bakhrako
@@ -34853,7 +34885,7 @@
 वर्षे	309	barshe barse warshe warse
 वर्षेनि	14	barsheni warsheni warseni
 वर्षेनी	65	barsheni barseni warsheni warseni
-वर्षै	14	barshai barsai warshai warsai
+वर्षै	14	barsai barshai warshai warsai
 वर्षो	13	barsho barso warsho warso
 वर्षौ	9	varshau warsau warshau
 वर्षौँ	3	barsaun barshau barshaun varshau warsau warshau
@@ -38996,9 +39028,16 @@
 सरस्वतीले	31	sarasbatile saraswatile
 सरह	133	sarah
 सरहको	23	sarahko
+सराइ	9	sarai
 सराइकिस्तान	10	saraikistan
 सराइकी	37	saraiki
+सराइको	0	saraiko
+सराइमा	0	saraima
+सराइलाई	0	sarailai
 सराई	37	sarai
+सराईको	3	saraiko
+सराईमा	0	saraima
+सराईलाई	0	sarailai
 सराय	10	saray
 सरावल	22	sarabal sarawal
 सराह	11	sarah
@@ -39514,8 +39553,9 @@
 साढे	159	sadhe
 सात	1213	sat
 सातखीरा	37	satakhira satkhira
+सातबताई	0	satabtai
 सातवटा	93	satabata satawata satabta satawta
-सातवटै	13	satabatai satawatai satabtai satawtai
+सातवटै	13	satabtai satabatai satawatai satawtai
 सातवाहन	40	satabahan satawahan satbahan satwahan
 साता	26	sata
 साताको	11	satako
@@ -39753,6 +39793,9 @@
 सारेको	47	sareko
 सारेर	19	sarer
 सारै	20	sarai
+सारैको	0	saraiko
+सारैमा	0	saraima
+सारैलाई	0	sarailai
 सारो	5	sorrow
 सारौं	10	saraun
 सार्क	119	sarka shark
