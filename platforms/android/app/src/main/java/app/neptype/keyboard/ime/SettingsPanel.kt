@@ -47,6 +47,7 @@ class SettingsPanel(
     private val autoCorrectEnglishOn: Boolean,
     private val swipeTypingOn: Boolean,
     private val purnabiramSpaceOn: Boolean,
+    private val doubleSpacePurnabiramOn: Boolean,
     /** Whether the digit keys type ०–९ in a typing mode. */
     private val nepaliDigitsOn: (TypingMode) -> Boolean,
     /** The three voice typing choices, or null where voice typing cannot run. */
@@ -60,6 +61,7 @@ class SettingsPanel(
         fun onSwipeTyping(on: Boolean)
         fun onDevanagariDigits(on: Boolean)
         fun onPurnabiramSpace(on: Boolean)
+        fun onDoubleSpacePurnabiram(on: Boolean)
         /** [key] is one of the voice settings of [KeyboardSettings]. */
         fun onVoice(key: String, on: Boolean)
         fun onSwitchKeyboard()
@@ -198,6 +200,8 @@ class SettingsPanel(
         addView(switch("Nepali digits (१२३)", nepaliDigitsOn(mode)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it; showDigits() })
         addView(divider())
         addView(switch("Space before ।", purnabiramSpaceOn) { listener.onPurnabiramSpace(it) })
+        addView(divider())
+        addView(switch("Double-space ।", doubleSpacePurnabiramOn) { listener.onDoubleSpacePurnabiram(it) })
         addView(divider())
         voice?.let { addVoice(it) }
         addView(link("Switch keyboard") { listener.onSwitchKeyboard() })

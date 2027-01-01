@@ -12,6 +12,7 @@ final class SettingsPanel: UIView {
     var onKeyPreview: (Bool) -> Void = { _ in }
     var onNepaliDigits: (Bool) -> Void = { _ in }
     var onPurnabiramSpace: (Bool) -> Void = { _ in }
+    var onDoubleSpacePurnabiram: (Bool) -> Void = { _ in }
     var onAutoCorrectEnglish: (Bool) -> Void = { _ in }
     var onSwipeTyping: (Bool) -> Void = { _ in }
     var onShowLowercaseKeys: (Bool) -> Void = { _ in }
@@ -46,7 +47,7 @@ final class SettingsPanel: UIView {
     static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
 
     /// `update` is the newer version the app found, if any. Without `oneHanded` its row is not shown.
-    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, showLowercaseKeys: Bool = true, oneHanded: OneHanded? = nil) {
+    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, doubleSpacePurnabiram: Bool = true, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, showLowercaseKeys: Bool = true, oneHanded: OneHanded? = nil) {
         self.mode = mode
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -87,6 +88,8 @@ final class SettingsPanel: UIView {
         content.addArrangedSubview(showLowercaseKeysRow(showLowercaseKeys))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(purnabiramRow(purnabiramSpace))
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        content.addArrangedSubview(doubleSpaceRow(doubleSpacePurnabiram))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(digitsRow(nepaliDigits))
         if let update {
@@ -370,6 +373,13 @@ final class SettingsPanel: UIView {
     private func purnabiramRow(_ on: Bool) -> UIView {
         toggleRow("Space before ।", isOn: on, identifier: "keyboard-purnabiram-space") { [weak self] on, _ in
             self?.onPurnabiramSpace(on)
+        }
+    }
+
+    /// Two Space taps write । after a Nepali word, or . after an English word.
+    private func doubleSpaceRow(_ on: Bool) -> UIView {
+        toggleRow("Double-space ।", isOn: on, identifier: "keyboard-double-space-purnabiram") { [weak self] on, _ in
+            self?.onDoubleSpacePurnabiram(on)
         }
     }
 

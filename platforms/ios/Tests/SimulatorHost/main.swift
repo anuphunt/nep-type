@@ -714,9 +714,23 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         // Double space
         clear(); write("ma"); press("Space"); press("Space"); textIs("double_space_nepali_full_stop", first("ma") + "। ")
+        clear(); write("namaste"); press("Space"); press("Space"); textIs("double_space_nepali_vowel_sign", first("namaste") + "। ")
         clear(); selectMode("English"); write("ok"); press("Space"); press("Space"); textIs("double_space_english_full_stop", "ok. ")
         check("language_english", find("Typing mode")?.accessibilityValue == "English")
         press("Delete"); press("Delete"); textIs("english_delete", "ok"); press("Typing mode")
+        clear(); press("Numbers and symbols"); press("5"); press("Space"); press("Space"); textIs("double_space_skips_number", "5  ")
+        selectMode("All Nepali"); clear(); press("Numbers and symbols"); press("३"); press("Space"); press("Space"); textIs("double_space_skips_nepali_number", "३  ")
+        selectMode("Nepali + EN")
+        press("Keyboard settings")
+        func doubleSpaceSwitch() -> UISwitch? { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-double-space-purnabiram" } } }
+        check("double_space_starts_on", doubleSpaceSwitch()?.isOn == true && doubleSpaceSwitch()?.accessibilityLabel == "Double-space ।" && KeyboardViewController.savedDoubleSpacePurnabiram)
+        doubleSpaceSwitch()?.isOn = false; doubleSpaceSwitch()?.sendActions(for: .valueChanged); press("Close settings")
+        check("double_space_saved_off", !KeyboardViewController.savedDoubleSpacePurnabiram)
+        clear(); write("ma"); press("Space"); press("Space"); textIs("double_space_off_keeps_spaces", first("ma") + "  ")
+        press("Keyboard settings"); doubleSpaceSwitch()?.isOn = true; doubleSpaceSwitch()?.sendActions(for: .valueChanged); press("Close settings")
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.doubleSpacePurnabiramKey)
+        keyboard.viewWillAppear(false); check("double_space_absent_reads_on", KeyboardViewController.savedDoubleSpacePurnabiram)
+        clear(); write("ghar"); press("Choose " + first("ghar")); press("Space"); press("Space"); textIs("double_space_after_suggestion", first("ghar") + "। ")
 
         // Delete, stale suggestion, paging
         clear(); write("ma"); press("Delete"); textIs("delete_one_letter", "m"); press("Delete"); textIs("delete_whole_word", ""); check("composition_ended", !keyboard.testHasComposition)

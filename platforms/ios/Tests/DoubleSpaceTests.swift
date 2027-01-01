@@ -1,0 +1,35 @@
+import Foundation
+
+func checkDoubleSpace() {
+    func decide(_ before: String, enabled: Bool = true, composing: Bool = false, literal: Bool = false, elapsed: TimeInterval = 0.1) -> DoubleSpace.Mark? {
+        DoubleSpace.decide(before: before, enabled: enabled, composing: composing, literalField: literal, elapsed: elapsed)
+    }
+    require(decide("घर ") == .purnabiram, "letter ending")
+    require(decide("नमस्ते ") == .purnabiram, "vowel sign ending")
+    require(decide("छन् ") == .purnabiram, "virama ending")
+    require(decide("हो ") == .purnabiram, "ो ending")
+    require(decide("घर\u{a0}") == .purnabiram, "no-break space")
+    require(DoubleSpace.replaced("घर ", mark: "।") == "घर। ", "replace Nepali space")
+    require(decide("ok ") == .fullStop, "English word")
+    require(decide("म office ") == .fullStop, "English word in mixed text")
+    require(DoubleSpace.replaced("ok ", mark: ".") == "ok. ", "replace English space")
+    require(decide("३ ") == nil, "Nepali digit")
+    require(decide("5 ") == nil, "ASCII digit")
+    require(decide("घर। ") == nil, "after purnabiram")
+    require(decide("ok. ") == nil, "after full stop")
+    require(decide("घर, ") == nil, "after comma")
+    require(decide("ok) ") == nil, "after closing parenthesis")
+    require(decide("ok\" ") == nil, "after quote")
+    require(decide("घर  ") == nil, "two spaces")
+    require(decide("") == nil, "start of text")
+    require(decide(" ") == nil, "only a space")
+    require(decide("घर") == nil, "no trailing space")
+    require(decide("घर ", enabled: false) == nil, "setting off")
+    require(decide("घर ", composing: true) == nil, "still composing")
+    require(decide("घर ", literal: true) == nil, "literal field")
+    require(decide("घर ", elapsed: 0.5) == nil, "slow second tap")
+    require(decide("घर ", elapsed: -1) == nil, "no previous tap")
+    require(decide("घर ", elapsed: 0.08) == .purnabiram, "swallowed suggestion space then convert")
+    require(decide("ok ", elapsed: 0.08) == .fullStop, "swallowed English suggestion space then convert")
+    print("PASS: double Space converts after Nepali marks and English letters, and stays a space otherwise")
+}

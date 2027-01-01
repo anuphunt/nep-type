@@ -1257,7 +1257,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         swipeRequest++
         swiped = null
         val panel = SettingsPanel(this, palette, view.barHeight.toInt(), mode, savedNumberRow,
-            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), KeyboardSettings.purnabiramSpace(prefs), ::nepaliDigits,
+            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), KeyboardSettings.purnabiramSpace(prefs), KeyboardSettings.doubleSpacePurnabiram(prefs), ::nepaliDigits,
             if (voiceDevice.offered) SettingsPanel.VoiceChoices(KeyboardSettings.voiceTyping(prefs), KeyboardSettings.voiceLoanwords(prefs),
                 KeyboardSettings.voiceDigits(prefs)) else null, object : SettingsPanel.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
@@ -1282,6 +1282,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 KeyboardSettings.setPurnabiramSpace(prefs, on)
                 InputSession.purnabiramSpace = on
                 updateKeyboard()
+            }
+            override fun onDoubleSpacePurnabiram(on: Boolean) {
+                KeyboardSettings.setDoubleSpacePurnabiram(prefs, on)
             }
             override fun onVoice(key: String, on: Boolean) { KeyboardSettings.setVoice(prefs, key, on); updateKeyboard() }
             override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
@@ -3116,7 +3119,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (automaticSpace) {
             // The suggestion already added this space.
             automaticSpace = false
-            if (before(1) == " ") { updateKeyboard(); return }
+            if (DoubleSpace.endsWithSpace(before(1))) {
+                lastSpaceTap = now
+                updateKeyboard()
+                return
+            }
         }
         confirmOwnership()
         ensureLineState()
@@ -3135,14 +3142,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             updateKeyboard()
             return
         }
-        val context = before(3)
-        val previous = context.dropLast(1).lastOrNull()
-        if (!session.isComposing && !literalField && now - lastSpaceTap < 500 && context.endsWith(" ") && previous != null &&
-            (previous.isLetterOrDigit() || previous in ")\"'")) {
-            val nepali = previous.code in 0x0900..0x097F
+        val context = before(48)
+        val mark = DoubleSpace.decide(
+            context, KeyboardSettings.doubleSpacePurnabiram(prefs), session.isComposing, literalField,
+            if (lastSpaceTap == 0L) -1L else now - lastSpaceTap,
+        )
+        if (mark != null) {
             joinStep()
             edit { it.deleteSurroundingText(1, 0) }
-            insert((if (nepali) engine.purnabiram(context, session.language)?.mark ?: "।" else ".") + " ")
+            val written = if (mark == DoubleSpace.Mark.PURNABIRAM) engine.purnabiram(context, session.language)?.mark ?: "।" else "."
+            insert(written + " ")
             session.reset()
             lastSpaceTap = 0
         } else {

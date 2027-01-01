@@ -373,6 +373,9 @@ final class KeyboardViewController: UIInputViewController {
     /// "Space before ।", off until the person turns it on.
     static let purnabiramSpaceKey = "neptype.keyboard.purnabiramSpace"
     static var savedPurnabiramSpace: Bool { UserDefaults.standard.object(forKey: purnabiramSpaceKey) as? Bool ?? false }
+    /// "Double-space ।", on until the person turns it off.
+    static let doubleSpacePurnabiramKey = "neptype.keyboard.doubleSpacePurnabiram"
+    static var savedDoubleSpacePurnabiram: Bool { UserDefaults.standard.object(forKey: doubleSpacePurnabiramKey) as? Bool ?? true }
     /// Whether 0–9 types ०–९ in All Nepali. Nil until the person flips the switch, which any mode can do.
     static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
     static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
@@ -2058,7 +2061,7 @@ final class KeyboardViewController: UIInputViewController {
         hideAllSuggestions()
         grid.cancelTouches()
         let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, mode: mode, haptics: haptics, keyPreview: grid.showsPreview,
-                                  nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
+                                  nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, doubleSpacePurnabiram: Self.savedDoubleSpacePurnabiram, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
                                   swipeTyping: Self.savedSwipeTyping, showLowercaseKeys: Self.savedShowLowercaseKeys,
                                   oneHanded: UIDevice.current.userInterfaceIdiom == .phone && OneHanded.fits(screen: screenSize) ? oneHanded : nil)
         // Back to the keys right away, as with a mode, so the person sees where they are now.
@@ -2094,6 +2097,9 @@ final class KeyboardViewController: UIInputViewController {
             UserDefaults.standard.set(on, forKey: Self.purnabiramSpaceKey)
             InputSession.purnabiramSpace = on
             self?.updateKeyboard()
+        }
+        panel.onDoubleSpacePurnabiram = { on in
+            UserDefaults.standard.set(on, forKey: Self.doubleSpacePurnabiramKey)
         }
         panel.onAutoCorrectEnglish = { [weak self] on in
             UserDefaults.standard.set(on, forKey: Self.autoCorrectEnglishKey)
@@ -4319,7 +4325,11 @@ final class KeyboardViewController: UIInputViewController {
         if automaticSpace {
             // The suggestion already added this space.
             automaticSpace = false
-            if editor.contextBefore?.hasSuffix(" ") == true { updateKeyboard(); return }
+            if DoubleSpace.endsWithSpace(editor.contextBefore ?? "") {
+                lastSpaceTap = now
+                updateKeyboard()
+                return
+            }
         }
         if editor.hasSelection { forgetComposition() }
         if correctionRestore != nil {
@@ -4362,12 +4372,10 @@ final class KeyboardViewController: UIInputViewController {
         }
         confirmOwnership()
         let before = editor.contextBefore ?? ""
-        if !session.isComposing, !literalField, now - lastSpaceTap < 0.5, before.hasSuffix(" "),
-           let previous = before.dropLast().last, previous.isLetter || previous.isNumber || ")\"'".contains(previous) {
-            let nepali = previous.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) }
+        if let decided = DoubleSpace.decide(before: before, enabled: Self.savedDoubleSpacePurnabiram, composing: session.isComposing, literalField: literalField, elapsed: lastSpaceTap == 0 ? -1 : now - lastSpaceTap) {
             joinStep()
             edit { editor.deleteBackward() }
-            let mark = nepali ? Transliterator().purnabiram(after: String(before.suffix(48)), language: session.language)?.mark ?? "।" : "."
+            let mark = decided == .purnabiram ? Transliterator().purnabiram(after: String(before.suffix(48)), language: session.language)?.mark ?? "।" : "."
             edit(typed: mark + " ") { editor.insertText(mark + " ") }
             session.reset()
             lastSpaceTap = 0
