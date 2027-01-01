@@ -30,11 +30,11 @@ MOST_KEYBOARD = 300_000
 
 # Written so that a sentence in a comment does not match.
 NETWORK = re.compile(r"\b(?:URLSession|URLRequest|URLConnection|NSURLSession|NWConnection|NWListener|NWBrowser|NWPathMonitor|CFHTTP\w*|CFSocket\w*|"
-                     r"CFStreamCreatePair\w*|CFNetwork|WKWebView|SFSafariViewController|MultipeerConnectivity|getaddrinfo|PostHog\w*|AppAnalytics)\b"
-                     r"|\b(?:socket|connect|sendto)\(|^\s*import\s+(?:Network|CFNetwork|WebKit)\b", re.M)
-NETWORK_SYMBOL = re.compile(r"_(?:OBJC_CLASS_\$_(?:NSURL(?:Session|Connection|Request|Download)\w*|NSMutableURLRequest|WKWebView|PH\w+|PostHog\w*)|"
+                     r"CFStreamCreatePair\w*|CFNetwork|WKWebView|SFSafariViewController|MultipeerConnectivity|getaddrinfo|PostHog\w*|AppAnalytics|WordUpdates|BGTaskScheduler)\b"
+                     r"|\b(?:socket|connect|sendto)\(|^\s*import\s+(?:Network|CFNetwork|WebKit|BackgroundTasks)\b", re.M)
+NETWORK_SYMBOL = re.compile(r"_(?:OBJC_CLASS_\$_(?:NSURL(?:Session|Connection|Request|Download)\w*|NSMutableURLRequest|WKWebView|BG\w*Task\w*|PH\w+|PostHog\w*)|"
                             r"socket|connect|sendto|sendmsg|getaddrinfo|gethostbyname\w*|nw_\w+|CFHTTP\w+|CFSocket\w+|CFReadStreamCreateForHTTP\w+|CFStreamCreatePair\w+)")
-NETWORK_LIBRARY = re.compile(r"/(?:CFNetwork|Network|WebKit|SafariServices|MultipeerConnectivity)\.framework/|PostHog")
+NETWORK_LIBRARY = re.compile(r"/(?:CFNetwork|Network|WebKit|SafariServices|MultipeerConnectivity|BackgroundTasks)\.framework/|PostHog")
 # Voice code hands its text to the text field and to nothing else.
 KEEPS_TEXT = re.compile(r"\b(?:print|debugPrint|dump|NSLog|os_log|os_signpost|Logger|OSLog|FileHandle|NSKeyedArchiver|UIPasteboard|AVAudioRecorder|AVAudioFile)\b\s*[(.]"
                         r"|\.write\(to|\.createFile\(|\bfopen\(|^\s*import\s+(?:os|OSLog|CoreData|SwiftData)\b", re.M)
@@ -61,6 +61,13 @@ def found(pattern, paths):
     return [f"{path.name}: {match.group(0).strip()}" for path in paths for match in pattern.finditer(code_only(path.read_text(encoding="utf8")))]
 
 
+def check_background(app, keyboard, identifier):
+    """What iOS may start the app for: a voice session, and the word check about once a day."""
+    need(app.get("UIBackgroundModes") == ["audio", "fetch"], f"the app's background modes are {app.get('UIBackgroundModes')}, not audio and fetch")
+    need(app.get("BGTaskSchedulerPermittedIdentifiers") == [identifier + ".words"], "the app's only background task is not the word check")
+    need(not {"UIBackgroundModes", "BGTaskSchedulerPermittedIdentifiers"} & set(keyboard), "the keyboard has a background mode or task")
+
+
 # The sources
 
 def compiled(project):
@@ -84,6 +91,8 @@ def check_source(ios=IOS):
     need(shared["VoiceLibrary.swift"] in app and shared["VoiceAudio.swift"] in app, "the app does not compile the shared voice library code")
     need(shared["VoicePreferences.swift"] in keyboard, "the keyboard does not compile the shared voice settings")
     need(not {Path(path).name for path in keyboard} & {"VoiceLibrary.swift", "VoiceAudio.swift"}, "the keyboard compiles the voice library's code")
+    # Only the app fetches word updates. The keyboard reads the saved file.
+    need("WordUpdates.swift" in app and "WordUpdates.swift" not in keyboard, "WordUpdates.swift belongs to the app and to nothing else")
     copies = [path.name for path in ios.rglob("*.swift") if path.name in shared]
     need(not copies, f"copies of the shared voice code: {copies}")
 
@@ -92,6 +101,11 @@ def check_source(ios=IOS):
     need(len(values) == 2 and len(set(values)) == 1, f"NEPTYPE_VOICE_DEFAULT is set to {values}; Debug and Release each set it once, for both targets")
     for part in ("NepTypeMobile", "NepTypeKeyboard"):
         need(plistlib.loads((ios / part / "Info.plist").read_bytes()).get("NepTypeVoiceDefault") == "$(NEPTYPE_VOICE_DEFAULT)", f"{part} does not read the default of the build")
+
+    check_background(*(plistlib.loads((ios / part / "Info.plist").read_bytes()) for part in ("NepTypeMobile", "NepTypeKeyboard")), "$(NEPTYPE_APP_BUNDLE_IDENTIFIER)")
+
+    # The engine for tests accepts words signed with a key anyone can have.
+    need("test-key" not in project, "the project uses the engine that accepts the test key")
 
     # Which model it is, only core's manifest says.
     for path in ios.rglob("*"):
@@ -194,9 +208,10 @@ def check_app(app, without, compare, before):
         check_reasons(bundle)
         check_entitlements(bundle)
     main, other = (plistlib.loads((bundle / "Info.plist").read_bytes()) for bundle in (app, keyboard))
-    need(main["NSMicrophoneUsageDescription"] and main["UIBackgroundModes"] == ["audio"] and main["NSSupportsLiveActivities"] is True, "the app's Info.plist lacks a voice typing entry")
+    check_background(main, other, main["CFBundleIdentifier"])
+    need(main["NSMicrophoneUsageDescription"] and main["NSSupportsLiveActivities"] is True, "the app's Info.plist lacks a voice typing entry")
     need([scheme for kind in main["CFBundleURLTypes"] for scheme in kind["CFBundleURLSchemes"]] == ["neptype"], "the app does not answer to neptype:")
-    need(not {"NSMicrophoneUsageDescription", "UIBackgroundModes", "NSSupportsLiveActivities", "CFBundleURLTypes", "NSAppTransportSecurity"} & set(other), "the keyboard's Info.plist has an entry of the app")
+    need(not {"NSMicrophoneUsageDescription", "NSSupportsLiveActivities", "CFBundleURLTypes", "NSAppTransportSecurity"} & set(other), "the keyboard's Info.plist has an entry of the app")
     need(main["NepTypeVoiceDefault"] == other["NepTypeVoiceDefault"] in ("0", "1"), "the app and the keyboard have different defaults")
     need(activity.is_dir(), "the Live Activity is missing")
     if compare:

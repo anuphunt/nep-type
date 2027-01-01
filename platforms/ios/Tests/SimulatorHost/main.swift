@@ -345,7 +345,13 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("top_suggestion_is_nepali", first("namaste") == "नमस्ते")
         write("mero"); press("Choose mero"); textIs("roman_is_one_tap", "नमस्ते mero ")
         press("Space"); textIs("space_after_tapped_suggestion_not_doubled", "नमस्ते mero ")
-        clear(); write("ma"); press("Return"); RunLoop.main.run(until: Date().addingTimeInterval(0.05)); textIs("return_inserts_top_suggestion", first("ma") + "\n")
+        // Keys after a Return wait for a later turn of the main queue, which a busy Mac can take longer to
+        // reach than any fixed wait. Typing on before it holds back every key of the checks below.
+        clear(); write("ma"); press("Return")
+        let returnEnd = Date().addingTimeInterval(5)
+        while keyboard.testChangingHistory && Date() < returnEnd { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        check("return_lets_go_of_the_next_keys", !keyboard.testChangingHistory)
+        textIs("return_inserts_top_suggestion", first("ma") + "\n")
         clear(); write("office"); press("Space"); textIs("engine_default_kept_for_english", first("office") + " ")
         clear(); write("namaste"); press("Choose नमस्ते"); press("Numbers and symbols"); press("?")
         textIs("punctuation_replaces_automatic_space", "नमस्ते?")
@@ -407,7 +413,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             tap(other); check("report_waits_for_send", saved.isEmpty)
             tap("Save report")
             var fields = saved.last ?? [:]; fields["version"] = nil
-            check("report_saves_only_what_it_shows", saved.count == 1 && fields == ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": top, "expected": other, "choices": fields["choices"] ?? ""])
+            check("report_saves_only_what_it_shows", saved.count == 1 && fields == ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": top, "expected": other, "choices": fields["choices"] ?? "", "words": String(EngineWords.revision)])
             check("report_keeps_the_choices", (fields["choices"] ?? "").split(separator: "\n").map(String.init).contains(other))
             check("report_thanks", label("Open the NepType app to check your report and send it."))
             size(390); capture("neptype-native-keyboard-report-thanks.png"); size(380)

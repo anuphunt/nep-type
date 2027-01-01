@@ -863,6 +863,10 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             let all = self.descendants(help.view)
             let labels = all.compactMap { ($0 as? UILabel)?.text }
             self.checks["key_taps_switch_in_settings"] = all.contains { $0.accessibilityIdentifier == "key-taps" }
+            // Under the analytics note and apart from it, with no switch of its own.
+            let words = all.first { $0.accessibilityIdentifier == "word-fixes" } as? UILabel, usage = all.first { $0.accessibilityIdentifier == "usage-analytics" }
+            self.checks["word_check_told_in_settings"] = words?.text == "NepType looks for word fixes on neptype.com about once a day. This sends nothing you type."
+                && usage.map { words!.convert(words!.bounds, to: help.view).minY > $0.convert($0.bounds, to: help.view).maxY && !words!.isDescendant(of: $0.superview!.superview!) } == true
             self.checks["setup_available_in_settings"] = all.contains { $0.accessibilityIdentifier == "help-keyboard-setup" }
             try? UIGraphicsImageRenderer(size: help.view.bounds.size).image { _ in help.view.drawHierarchy(in: help.view.bounds, afterScreenUpdates: true) }.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-settings.png"))
             let feedbackRows = ["rate-neptype", "report-problem"].compactMap { id in all.first { $0.accessibilityIdentifier == id } as? UIButton }
@@ -905,14 +909,14 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         wrongWord?.sendActions(for: .touchUpInside)
         waitFor("wrong_word_opens_form", { (self.controller.presentedViewController as? UIHostingController<WordReportForm>)?.viewIfLoaded?.window != nil }) {
             let form = self.controller.presentedViewController as! UIHostingController<WordReportForm>
-            let report = form.rootView.model.report
+            let opened = form.rootView.model, report = opened.report
             self.checks["report_has_word_at_cursor"] = report.typed == "bhetau" && report.gave == "भेटौँ" && report.mode == "mixed"
             self.checks["report_offers_only_its_sentence"] = report.sentence == "भोलि meeting पछि भेटौँ"
             self.checks["report_choices_leave_out_the_word"] = !form.rootView.model.choices.contains(report.gave) && !form.rootView.model.choices.contains(report.typed)
             var requests: [URLRequest] = [], answer = 500
             let model = WordReportModel(WordReport(typed: "jharna", gave: "झर्न", choices: ["झर्न", "झरना", "झर्ना", "झरन", "jharna"], sentence: "हामी झर्न हेर्न जाने", mode: "mixed"),
-                                        version: "1.2") { requests.append($0); return answer }
-            func sent() -> [String: String] { (requests.last?.httpBody).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] } ?? [:] }
+                                        version: "1.2", words: 42) { requests.append($0); return answer }
+            func sent() -> NSDictionary { (requests.last?.httpBody).flatMap { try? JSONSerialization.jsonObject(with: $0) as? NSDictionary } ?? [:] }
             form.rootView = WordReportForm(model: model) {}
             self.checks["report_choices"] = model.choices == ["झरना", "झर्ना", "झरन"]
             self.checks["report_sentence_off_until_added"] = model.body["sentence"] == nil && requests.isEmpty
@@ -922,8 +926,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 try? picture.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-report.png"))
                 Task { @MainActor in
                     await model.submit()
-                    self.checks["report_fields"] = sent() == ["kind": "word", "platform": "ios", "version": "1.2", "mode": "mixed",
+                    self.checks["report_fields"] = sent() == ["kind": "word", "platform": "ios", "version": "1.2", "words": 42, "mode": "mixed",
                                                               "typed": "jharna", "gave": "झर्न", "expected": "झरना"]
+                    self.checks["report_sends_the_word_list_as_a_number"] = String(data: requests.last?.httpBody ?? Data(), encoding: .utf8)?.contains(#""words":42"#) == true
                     self.checks["report_goes_to_neptype"] = requests.last?.url?.absoluteString == "https://neptype.com/api/report" && requests.last?.httpMethod == "POST"
                     self.checks["failed_report_keeps_the_form"] = model.stage == .failed && model.expected == "झरना"
                     model.pick("झरना"); self.checks["choice_can_be_cleared"] = model.expected.isEmpty
@@ -931,11 +936,17 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                     model.comment = String(repeating: "क", count: 1200); answer = 429
                     await model.submit()
                     self.checks["busy_report_says_so"] = model.stage == .busy
-                    self.checks["added_details_are_sent"] = sent()["expected"] == "झरनाः" && sent()["sentence"] == "हामी झर्न हेर्न जाने" && sent()["comment"]?.unicodeScalars.count == 1000
+                    self.checks["added_details_are_sent"] = sent()["expected"] as? String == "झरनाः" && sent()["sentence"] as? String == "हामी झर्न हेर्न जाने" && (sent()["comment"] as? String)?.unicodeScalars.count == 1000
                     model.kind = .other; model.comment = "Crash"; answer = 200
                     await model.submit()
-                    self.checks["other_problem_leaves_the_word_out"] = sent() == ["kind": "other", "platform": "ios", "version": "1.2", "mode": "mixed", "comment": "Crash"]
+                    self.checks["other_problem_leaves_the_word_out"] = sent() == ["kind": "other", "platform": "ios", "version": "1.2", "words": 42, "mode": "mixed", "comment": "Crash"]
                     self.checks["report_thanks"] = model.stage == .sent
+                    let device = DeviceCopy.name
+                    @MainActor func says(_ words: Int?) -> String { WordReportForm(model: WordReportModel(WordReport(mode: "mixed"), version: "0.1.9", words: words)) {}.details }
+                    self.checks["form_names_the_word_list"] = says(42) == "with your app version and word list number (\(device), 0.1.9, word list 42, Nepali + EN)"
+                    self.checks["form_names_the_built_in_word_list"] = says(0) == "with your app version and word list number (\(device), 0.1.9, word list 0, Nepali + EN)"
+                    self.checks["form_without_a_word_list"] = says(nil) == "with your app version (\(device), 0.1.9, Nepali + EN)"
+                    self.checks["pad_report_has_the_apps_word_list"] = opened.words == EngineWords.revision && opened.version == WordReportModel(report).version
                     let empty = WordReportModel(WordReport()) { requests.append($0); return 200 }
                     let before = requests.count
                     await empty.submit()
@@ -951,7 +962,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
     func checkSavedReport() {
         let original = controller!
         var saved = [(id: "1", report: ["kind": "word", "platform": "ios", "mode": "mixed", "typed": "jharna", "gave": "झर्न",
-                                        "choices": "झर्न\nझरना\nझर्ना\nझरन", "expected": "झर्ना", "version": "1.0"]),
+                                        "choices": "झर्न\nझरना\nझर्ना\nझरन", "expected": "झर्ना", "version": "1.0", "words": "41"]),
                      (id: "2", report: ["kind": "word", "typed": "sathi", "gave": "साथी", "comment": "None of the suggestions"])]
         controller = WelcomeViewController(setupDefaults: setupDefaults, keyboardSetup: quietSetup(setupDefaults), openPrompts: false,
                                            savedReports: { saved }, removeSavedReport: { id in saved.removeAll { $0.id == id } })
@@ -965,10 +976,12 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 self.checks["saved_report_has_the_choices"] = model.choices == ["झरना", "झर्ना", "झरन"] && model.expected == "झर्ना" && !model.typesExpected
                 self.checks["saved_report_opens_once"] = saved.map { $0.id } == ["2"]
                 self.checks["saved_report_waits_for_send"] = model.stage == .editing
-                self.checks["saved_report_sends_no_choices"] = Set(model.body.keys) == ["kind", "platform", "version", "mode", "typed", "gave", "expected"]
+                self.checks["saved_report_sends_no_choices"] = Set(model.body.keys) == ["kind", "platform", "version", "words", "mode", "typed", "gave", "expected"]
+                self.checks["saved_report_keeps_the_keyboards_version_and_words"] = model.version == "1.0" && model.words == 41 && model.body["words"] as? Int == 41
                 self.controller.openSavedReport()
                 self.checks["one_saved_report_at_a_time"] = saved.count == 1
                 let none = WordReportModel(saved: saved[0].report)
+                self.checks["report_saved_without_a_word_list_has_none"] = none.words == nil && none.body["words"] == nil
                 self.checks["saved_none_of_these_asks_for_the_word"] = none.typesExpected && none.expected.isEmpty && none.comment.isEmpty
                 let typed = WordReportModel(saved: ["typed": "jharna", "gave": "झर्न", "expected": "झर्नाहरू"])
                 self.checks["saved_word_outside_choices_is_typed"] = typed.typesExpected && typed.expected == "झर्नाहरू"

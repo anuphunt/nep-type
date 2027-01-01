@@ -3136,7 +3136,8 @@ final class KeyboardViewController: UIInputViewController {
         panel.onSend = { [weak self] expected, noneOfThese in
             // The suggestions go too, so the app can show the same choices; they are never sent.
             var report = ["kind": "word", "platform": "ios", "mode": mode, "typed": word.typed, "gave": word.gave, "choices": word.choices.joined(separator: "\n"),
-                          "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""]
+                          "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+                          "words": String(EngineWords.revision)]
             if let expected { report["expected"] = expected }
             if noneOfThese { report["comment"] = "None of the suggestions" }
             return self?.testSaveReport?(report) ?? ReportMailbox().add(report)

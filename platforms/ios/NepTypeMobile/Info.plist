@@ -7,7 +7,8 @@
 <key>NepTypeAppGroup</key><string>group.$(NEPTYPE_APP_BUNDLE_IDENTIFIER)</string>
 <key>NepTypeVoiceDefault</key><string>$(NEPTYPE_VOICE_DEFAULT)</string>
 <key>NSMicrophoneUsageDescription</key><string>NepType listens only while voice typing is on and turns your speech into text on this device. No sound is saved or sent.</string>
-<key>UIBackgroundModes</key><array><string>audio</string></array>
+<key>UIBackgroundModes</key><array><string>audio</string><string>fetch</string></array>
+<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(NEPTYPE_APP_BUNDLE_IDENTIFIER).words</string></array>
 <key>NSSupportsLiveActivities</key><true/>
 <key>CFBundleURLTypes</key><array><dict>
 <key>CFBundleURLName</key><string>$(NEPTYPE_APP_BUNDLE_IDENTIFIER).voice</string>

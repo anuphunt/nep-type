@@ -18,7 +18,18 @@ public enum EngineWords {
     public enum Saved: Int32, Sendable { case saved = 0, refused, notNewer, notWritten }
     /// Where a saved word update is read from. Set it before anything else uses the engine;
     /// later changes do nothing. Without one the built-in words are used.
-    public nonisolated(unsafe) static var folder: URL?
+    /// The iPhone app and its keyboard share theirs, found on first use, because the keyboard's
+    /// first engine call comes before any of its own code could set it.
+    public nonisolated(unsafe) static var folder: URL? = shared()
+    private static func shared() -> URL? {
+        #if os(iOS)
+        let group = Bundle.main.object(forInfoDictionaryKey: "NepTypeAppGroup") as? String
+        return group.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }?
+            .appendingPathComponent("Words", isDirectory: true)
+        #else
+        return nil
+        #endif
+    }
     /// The word rules this engine understands: 1 reads the word updates under v1.
     public static var compatibility: Int { Int(neptype_words_compatibility()) }
     /// The revision to fetch, given the published latest.json: 0 for none, nil if it cannot be read.

@@ -31,6 +31,8 @@ struct WordReport: Equatable {
     let report: WordReport
     let choices: [String]
     let version: String
+    /// The word list that gave the word. Nil when a keyboard saved the report without one.
+    let words: Int?
     @Published var kind = Kind.word
     @Published var typed: String
     @Published var gave: String
@@ -44,9 +46,10 @@ struct WordReport: Equatable {
     private let sender: Sender
 
     init(_ report: WordReport, version: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-         sender: @escaping Sender = WordReportModel.post) {
+         words: Int? = EngineWords.revision, sender: @escaping Sender = WordReportModel.post) {
         self.report = report
         self.version = version
+        self.words = words
         self.sender = sender
         var seen = Set([report.typed, report.gave, ""])
         choices = Array(report.choices.filter { seen.insert($0).inserted }.prefix(5))
@@ -69,8 +72,9 @@ struct WordReport: Equatable {
         expected = ""
     }
 
-    var body: [String: String] {
-        var body = ["kind": kind.rawValue, "platform": "ios", "version": version]
+    var body: [String: Any] {
+        var body: [String: Any] = ["kind": kind.rawValue, "platform": "ios", "version": version]
+        if let words { body["words"] = words }
         if !report.mode.isEmpty { body["mode"] = report.mode }
         var fields = ["comment": (comment, 1000)]
         if kind == .word {
@@ -93,7 +97,7 @@ struct WordReport: Equatable {
         stage = status == 200 ? .sent : status == 429 ? .busy : .failed
     }
 
-    private static func request(_ body: [String: String]) -> URLRequest {
+    private static func request(_ body: [String: Any]) -> URLRequest {
         var request = URLRequest(url: URL(string: "https://neptype.com/api/report")!, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -111,11 +115,13 @@ struct WordReport: Equatable {
 
 extension WordReportModel {
     /// A report saved in the keyboard, which never goes online, opened in the form as it was
-    /// left there: the same words, the same choices and the right word picked. Nothing is sent
-    /// until the form's Send report.
+    /// left there: the same words, the same choices and the right word picked. Its version and word
+    /// list are the keyboard's too, which may be older than the app's. Nothing is sent until the
+    /// form's Send report.
     convenience init(saved: [String: String], sender: @escaping Sender = WordReportModel.post) {
         let choices = (saved["choices"] ?? "").split(separator: "\n").map(String.init)
-        self.init(WordReport(typed: saved["typed"] ?? "", gave: saved["gave"] ?? "", choices: choices, mode: saved["mode"] ?? ""), sender: sender)
+        self.init(WordReport(typed: saved["typed"] ?? "", gave: saved["gave"] ?? "", choices: choices, mode: saved["mode"] ?? ""),
+                  version: saved["version"] ?? "", words: saved["words"].flatMap { Int($0) }, sender: sender)
         if let picked = saved["expected"], !picked.isEmpty {
             if self.choices.contains(picked) { pick(picked) } else { typesExpected = true; expected = picked }
         } else if saved["comment"] == "None of the suggestions" {
@@ -161,7 +167,7 @@ struct WordReportForm: View {
                 model.kind == .word ? heading("Anything else?", optional: true) : heading("What happened?")
                 box("Tell us more, in Nepali or English", $model.comment, .comment, lines: model.kind == .word ? 2 : 4)
             }
-            Text("Only what you see here is sent, with your app version (\(details)). No name, no account.")
+            Text("Only what you see here is sent, \(details). No name, no account.")
                 .font(.caption).foregroundStyle(muted)
             if model.stage == .failed || model.stage == .busy {
                 Text(model.stage == .busy ? "Too many reports at once. Try again in a minute." : "Your report was not sent. Check your connection and try again.")
@@ -184,9 +190,11 @@ struct WordReportForm: View {
         .disabled(model.stage == .sending)
     }
 
-    private var details: String {
+    var details: String {
         let mode = ["mixed": "Nepali + EN", "all": "All Nepali"][model.report.mode]
-        return ([DeviceCopy.name, model.version] + [mode].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: ", ")
+        let list = model.words.map { "word list \($0)" }
+        return "with your app version\(list == nil ? "" : " and word list number") ("
+            + [DeviceCopy.name, model.version, list, mode].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ") + ")"
     }
 
     private var knownWord: some View {

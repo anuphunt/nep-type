@@ -148,6 +148,44 @@ export const withWordUpdates = (locale, sections, published = androidWordUpdates
   });
 };
 
+// Word fixes on iPhone and iPad, from the first public release whose app looks for them. The policy
+// must be online before that release is.
+export const iosWordUpdatesPublished = false;
+
+const iosWordUpdates = {
+  en: {
+    after: "Checking for a new version",
+    heading: "Checking for word fixes",
+    text: "The iPhone and iPad app checks neptype.com about once a day for corrected words and downloads them when there are new ones. This happens in the background or when you open the app, and does not depend on the analytics setting. iOS decides when the background check runs, and you can turn that part off under Background App Refresh in Settings. The request contains no typed text, no app version and nothing that identifies you or your device. As with any web request, the server receives your IP address. The keyboard never makes this request. It only reads the words the app saved on your device.",
+    reworded: [
+      [/Netlify serves this website(?: and|,) its fonts[^.]*\./, "Netlify serves this website, its fonts and word fixes for the NepType apps."],
+      ["app version when known, and", "app version and word list number when known, and"]
+    ]
+  },
+  ne: {
+    after: "नयाँ संस्करण आएको छ कि भनेर हेर्ने",
+    heading: "शब्द सुधार आएको छ कि भनेर हेर्ने",
+    text: "iPhone र iPad को एपले दिनको करिब एक पटक neptype.com मा सच्याइएका शब्द आएका छन् कि छैनन् भनेर हेर्छ र नयाँ भए डाउनलोड गर्छ। यो पृष्ठभूमिमा वा एप खोल्दा हुन्छ र एनालिटिक्सको सेटिङमा भर पर्दैन। पृष्ठभूमिमा कहिले हेर्ने भन्ने iOS ले तय गर्छ, र Settings को Background App Refresh बाट त्यो भाग बन्द गर्न सकिन्छ। यो अनुरोधमा लेखेको पाठ, एपको संस्करण वा तपाईं र तपाईंको उपकरण चिनाउने कुनै कुरा हुँदैन। अन्य वेब अनुरोधमा जस्तै सर्भरले तपाईंको IP ठेगाना पाउँछ। किबोर्डले यो अनुरोध कहिल्यै गर्दैन। एपले उपकरणमा राखेका शब्द मात्र पढ्छ।",
+    reworded: [
+      [/यो वेबसाइट(?: र|,) फन्ट[^।]* Netlify बाट उपलब्ध हुन्छन्।/, "यो वेबसाइट, फन्ट र NepType एपका शब्द सुधार Netlify बाट उपलब्ध हुन्छन्।"],
+      ["थाहा भएमा एपको संस्करण र समय पनि", "थाहा भएमा एपको संस्करण र शब्द सूचीको नम्बर, र समय पनि"]
+    ]
+  }
+};
+
+/** A privacy page's sections, with the daily check for word fixes on iPhone and iPad where it is
+    published: in the section of that name if another app has one, or in a new one. */
+export const withIosWordUpdates = (locale, sections, published = iosWordUpdatesPublished) => {
+  if (!published) return sections;
+  const {after, heading, text, reworded} = iosWordUpdates[locale];
+  const there = sections.some(section => section[0] === heading);
+  return sections.flatMap(section => {
+    const now = reworded.reduce((parts, [before, then]) => parts.map(part => typeof part === "string" ? part.replace(before, then) : part), section);
+    if (section[0] === heading) return [[now[0], now[1], {...now[2], blocks: [...(now[2]?.blocks ?? []), text]}]];
+    return section[0] === after && !there ? [now, [heading, text]] : [now];
+  });
+};
+
 /** A privacy page's sections, with voice typing after the desktop apps where it is published. */
 export const privacySections = (locale, sections, macPublished = macVoicePublished, androidPublished = androidVoicePublished, iosPublished = iosVoicePublished) => {
   if (iosPublished && !androidPublished) throw new Error("voice typing on iPhone is published before Android");
@@ -554,4 +592,9 @@ export const legalPages = {
   }
 };
 
-for (const [locale, page] of Object.entries(legalPages.privacy)) page.sections = withWordUpdates(locale, privacySections(locale, page.sections));
+/** The privacy page's sections before either app's word fixes, for the tests: the same whatever is published. */
+export const privacyBeforeWordFixes = {};
+for (const [locale, page] of Object.entries(legalPages.privacy)) {
+  privacyBeforeWordFixes[locale] = privacySections(locale, page.sections);
+  page.sections = withIosWordUpdates(locale, withWordUpdates(locale, privacyBeforeWordFixes[locale]));
+}
