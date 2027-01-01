@@ -17,6 +17,7 @@ import {homeHelp, typingGuide} from './typing-guide.mjs';
 import {macAppcast, macAppcastPath} from './mac-appcast.mjs';
 import {loadArticles, articlePages, articleLocales} from './article-content.mjs';
 import {renderToggle, themeScriptTag} from 'nepali-theme-toggle';
+import {androidAppUrl, iosAppUrl} from './platform.mjs';
 const articles = await loadArticles();
 Object.assign(pages, articlePages(articles));
 pages['typing-guide'] = typingGuide;
@@ -43,6 +44,10 @@ if (downloadUrl && new URL(downloadUrl).protocol !== 'https:') throw Error('APP_
 const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const route = (locale, slug = '') => `${locale === 'ne' ? '/ne' : ''}/${slug ? slug + '/' : ''}`;
 const canonical = (locale, slug) => origin + route(locale, slug);
+const mobileApps = {
+  iphone: {id: origin + '/#iphone-app', name: 'NepType for iPhone', operatingSystem: 'iOS 17 or later', installUrl: iosAppUrl, screenshot: origin + '/assets/neptype-iphone.png'},
+  android: {id: origin + '/#android-app', name: 'NepType for Android', operatingSystem: 'Android 9 or later', installUrl: androidAppUrl, screenshot: origin + '/assets/neptype-android.png'}
+};
 const themeOptions = {attribute:'data-theme', storageKey:'theme', defaultPreference:'system'};
 const themeHead = `${themeScriptTag(themeOptions)}\n  <link rel="stylesheet" href="/theme-toggle.css"><link rel="modulepreload" href="/theme-toggle.js"><script type="module" src="/theme.js"></script>`;
 const renderThemeToggle = labels => renderToggle({variant:'segmented', transition:'fade', night:'dim', ...labels, ...themeOptions});
@@ -107,12 +112,13 @@ function metadata(locale, slug, title, description) {
   const appId = origin + '/#mac-app';
   const windowsAppId = origin + '/#windows-app';
   const publisherId = origin + '/#organization';
-  const mainEntityId = content?.kind === 'article' ? url + '#article' : !slug ? webappId : slug === 'mac' ? appId : slug === 'windows' && windowsRelease ? windowsAppId : null;
+  const mobileApp = mobileApps[slug];
+  const mainEntityId = content?.kind === 'article' ? url + '#article' : !slug ? webappId : slug === 'mac' ? appId : slug === 'windows' && windowsRelease ? windowsAppId : mobileApp ? mobileApp.id : null;
   const articleImage = content?.kind === 'article' && content.image;
   const socialImage = articleImage ? {file:articleImage.src.replace('/assets/', ''),width:articleImage.width,height:articleImage.height,alt:escape(articleImage.alt)} : slug === 'mac' ? {file:'neptype-mac.png',width:720,height:540,alt:locale === 'ne' ? 'Mac मा NepType नेपाली टाइपिङ एप' : 'NepType Nepali typing app on Mac'}
     : {file:`neptype-web-${locale}.png`,width:1200,height:630,alt:locale === 'ne' ? 'NepType अनलाइन प्याडमा रोमन लेखाइ र नेपाली युनिकोड नतिजा' : 'NepType online typing pad with Roman input and Nepali Unicode output'};
   const graph = [
-    {'@type': 'Organization', '@id': publisherId, name: 'NepType', url: origin + '/about/', logo: origin + '/assets/neptype-icon.png'},
+    {'@type': 'Organization', '@id': publisherId, name: 'NepType', url: origin + '/about/', logo: origin + '/assets/neptype-icon.png', sameAs: [repository, iosAppUrl, androidAppUrl]},
     {'@type': 'WebSite', '@id': origin + '/#website', name: 'NepType', url: origin + '/', inLanguage: ['en', 'ne'], publisher: {'@id': publisherId}},
     {'@type': content?.kind === 'collection' ? 'CollectionPage' : 'WebPage', '@id': url + '#page', url, name: title, description, inLanguage: locale, isPartOf: {'@id': origin + '/#website'},
       ...(mainEntityId ? {mainEntity: {'@id': mainEntityId}} : {}),
@@ -128,6 +134,7 @@ function metadata(locale, slug, title, description) {
   if (!slug) graph.push({'@type': 'WebApplication', '@id': webappId, name: 'NepType Online Typing Pad', url: canonical(locale, '') + '#try', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript and an initial network connection', isAccessibleForFree: true, offers: {'@type': 'Offer', price: 0, priceCurrency: 'USD', url: url + '#try'}, description: homeDescriptions[locale], inLanguage: ['en', 'ne'], sameAs: repository});
   if (slug === 'mac') graph.push({'@type': 'SoftwareApplication', '@id': appId, name: 'NepType for Mac', url, applicationCategory: 'UtilitiesApplication', operatingSystem: 'macOS', description, isAccessibleForFree: true, ...(downloadUrl ? {offers: {'@type': 'Offer', price: 0, priceCurrency: 'USD', url}} : {}), image: origin + '/assets/neptype-icon.png', screenshot: origin + '/assets/neptype-mac.png', sameAs: repository, ...(downloadUrl ? {downloadUrl, softwareVersion:macRelease.version, softwareRequirements:'macOS 13 or later; Apple silicon or Intel'} : {})});
   if (slug === 'windows' && windowsRelease) graph.push({'@type':'SoftwareApplication', '@id':windowsAppId, name:'NepType for Windows', url, applicationCategory:'UtilitiesApplication', operatingSystem:'Windows 10 or 11 (x64)', description, isAccessibleForFree:true, offers:{'@type':'Offer',price:0,priceCurrency:'USD',url}, downloadUrl:windowsRelease.url, softwareVersion:windowsRelease.version, sameAs:repository});
+  if (mobileApp) graph.push({'@type': 'MobileApplication', '@id': mobileApp.id, name: mobileApp.name, url, applicationCategory: 'UtilitiesApplication', operatingSystem: mobileApp.operatingSystem, description, isAccessibleForFree: true, offers: {'@type': 'Offer', price: 0, priceCurrency: 'USD', url: mobileApp.installUrl}, installUrl: mobileApp.installUrl, inLanguage: locale, image: origin + '/assets/neptype-icon.png', screenshot: mobileApp.screenshot, sameAs: repository});
   if (slug) graph.push({'@type': 'BreadcrumbList', '@id': url + '#breadcrumb', itemListElement: [
     {'@type': 'ListItem', position: 1, name: 'NepType', item: canonical(locale, '')},
     ...(slug.startsWith('articles/') ? [{'@type':'ListItem',position:2,name:locale === 'ne' ? 'लेखहरू' : 'Articles',item:canonical(locale,'articles')}] : []),
@@ -214,7 +221,7 @@ function finish(html, locale, slug, title, description) {
 
 await rm(output, {recursive: true, force: true});
 await mkdir(path.join(output, 'assets'), {recursive: true});
-for (const asset of ['neptype-icon.png', 'neptype-mac.png', 'neptype-web-en.png', 'neptype-web-ne.png']) {
+for (const asset of ['neptype-icon.png', 'neptype-mac.png', 'neptype-web-en.png', 'neptype-web-ne.png', 'neptype-iphone.png', 'neptype-android.png']) {
   await copyFile(path.join(root, 'assets', asset), path.join(output, 'assets', asset));
 }
 for (const directory of ['fonts', 'articles']) await cp(path.join(root, 'assets', directory), path.join(output, 'assets', directory), {recursive: true});
@@ -277,11 +284,13 @@ for (const locale of ['en', 'ne']) {
     const byline = content.kind === 'article' ? `<p class="article-byline">${locale === 'ne' ? 'लेखन: ' : 'By '}<a href="${route(locale, 'about')}">${locale === 'ne' ? 'NepType परियोजना' : 'NepType project'}</a> · <time datetime="${content.published}">${escape(displayDate(content.published,locale))}</time></p>` : '';
     const related = `<p class="page-tool-link"><a href="${route(locale)}#try">${locale === 'ne' ? 'अनलाइन नेपाली टाइपिङ प्याड खोल्नुहोस्' : 'Open the online Nepali typing pad'} →</a></p>`;
     const nativeDownload = slug === 'mac' ? downloadUrl : slug === 'windows' ? windowsRelease?.url : null;
-    const linkUrl = nativeDownload || repository;
+    const storeUrl = slug === 'iphone' ? iosAppUrl : slug === 'android' ? androidAppUrl : null;
+    const linkUrl = nativeDownload || storeUrl || repository;
     const linkText = nativeDownload ? (slug === 'windows' ? (locale === 'ne' ? 'Windows का लागि डाउनलोड गर्नुहोस्' : 'Download for Windows') : (locale === 'ne' ? 'Mac का लागि डाउनलोड गर्नुहोस् (.dmg)' : 'Download for Mac (.dmg)')) : content.link;
-    const linkEvent = nativeDownload ? 'neptype_download_clicked' : 'neptype_source_opened';
+    const linkEvent = nativeDownload || storeUrl ? 'neptype_download_clicked' : 'neptype_source_opened';
+    const platformName = slug === 'windows' ? 'Windows' : slug === 'iphone' ? 'iPhone' : slug === 'android' ? 'Android' : '';
     const privacyControl = slug === 'privacy' ? `<p id="analytics"><button class="button" id="analytics-toggle" type="button" hidden>${locale === 'ne' ? 'एनालिटिक्स सेटिङ' : 'Analytics settings'}</button></p>` : '';
-    const pageAction = (linkText ? `<p><a class="button" href="${escape(linkUrl)}" data-analytics-event="${linkEvent}" data-placement="${slug}"${slug === 'windows' ? ' data-platform="Windows"' : ''}${nativeDownload ? '' : ' target="_blank" rel="noopener noreferrer"'}>${escape(linkText)}</a></p>` : '');
+    const pageAction = (linkText ? `<p><a class="button" href="${escape(linkUrl)}" data-analytics-event="${linkEvent}" data-placement="${slug}"${platformName ? ` data-platform="${platformName}"` : ''}${nativeDownload ? '' : ' target="_blank" rel="noopener noreferrer"'}>${escape(linkText)}</a></p>` : '');
     const nativePage = slug === 'mac' || slug === 'windows';
     const body = slug === 'download' ? renderDownloadPage(locale, releases, escape) : content.kind === 'report' ? renderReportPage(locale, content) : `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><h1>${escape(content.heading)}</h1>${byline}${content.image ? `<figure>${renderImage(content.image, 'eager')}</figure>` : ''}${nativePage ? pageAction + (nativeDownload ? `<p>${locale === 'ne' ? 'निःशुल्क डाउनलोड' : 'Free download'}${(facts => facts ? ' · ' + escape(facts) : '')(releaseFacts(locale, slug === 'mac' ? releases.macInfo : releases.windowsInfo))}${locale === 'ne' ? '।' : '.'}</p>` : '') : ''}${sections}${renderArticleList(content,locale)}${related}${nativePage ? '' : pageAction}${privacyControl}</main>`;
     let html = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title>${themeHead}<link rel="icon" href="/assets/neptype-icon.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"><script type="module" src="/analytics.js"></script><script type="module" src="/site.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${slug === 'download' ? header.replace(/<a class="app-bar"[\s\S]*?<\/a>/, '') : header}${body}${footer}</body></html>`;

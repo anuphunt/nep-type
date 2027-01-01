@@ -40,7 +40,7 @@ test('production pages expose unique crawlable content, correct locales and vali
   const urls = matches(sitemap, /<loc>(.*?)<\/loc>/g).map(match => match[1]);
   const articles = await loadArticles();
   const englishOnly = new Set(articles.filter(article => article.englishOnly).map(article => `/articles/${article.slug}/`));
-  assert.equal(urls.length, 24 + articles.flatMap(articleLocales).length);
+  assert.equal(urls.length, 28 + articles.flatMap(articleLocales).length);
   assert.equal(new Set(urls).size, urls.length);
   const titles = new Set(), descriptions = new Set(), documents = new Map();
   for (const url of urls) {
@@ -88,6 +88,7 @@ test('production pages expose unique crawlable content, correct locales and vali
       assert.equal(app.isAccessibleForFree, true);
       assert.match(html, /free|निःशुल्क|नि:शुल्क|निशुल्क/i);
       if (app.downloadUrl) assert.ok(html.includes(`href="${app.downloadUrl}"`));
+      if (app.installUrl) assert.ok(html.includes(`href="${app.installUrl}"`));
       assert.equal(app.aggregateRating, undefined);
       assert.equal(app.review, undefined);
     }
@@ -163,6 +164,33 @@ test('production pages expose unique crawlable content, correct locales and vali
   assert.ok(graph(home).some(entity => entity['@type'] === 'WebApplication'));
   assert.ok(!graph(documents.get('/privacy/')).some(entity => /Application$/.test(entity['@type'])));
   assert.ok(graph(documents.get('/mac/')).some(entity => entity['@type'] === 'SoftwareApplication' && entity.operatingSystem === 'macOS'));
+  const organization = graph(documents.get('/')).find(entity => entity['@type'] === 'Organization');
+  assert.deepEqual(organization.sameAs, ['https://github.com/anuphunt/nep-type', 'https://apps.apple.com/app/id6829130224', 'https://play.google.com/store/apps/details?id=app.neptype']);
+  for (const [slug, name, operatingSystem, installUrl, screenshot] of [
+    ['iphone', 'NepType for iPhone', 'iOS 17 or later', 'https://apps.apple.com/app/id6829130224', 'https://neptype.com/assets/neptype-iphone.png'],
+    ['android', 'NepType for Android', 'Android 9 or later', 'https://play.google.com/store/apps/details?id=app.neptype', 'https://neptype.com/assets/neptype-android.png']
+  ]) for (const [locale, prefix] of [['en', ''], ['ne', 'ne/']]) {
+    const path = `/${prefix}${slug}/`, html = documents.get(path);
+    assert.ok(html, path);
+    const apps = graph(html).filter(entity => entity['@type'] === 'MobileApplication');
+    assert.equal(apps.length, 1, path);
+    const app = apps[0];
+    assert.equal(app.name, name, path);
+    assert.equal(app.operatingSystem, operatingSystem, path);
+    assert.equal(app.installUrl, installUrl, path);
+    assert.equal(app.offers.price, 0, path);
+    assert.equal(app.offers.priceCurrency, 'USD', path);
+    assert.equal(app.offers.url, installUrl, path);
+    assert.equal(app.isAccessibleForFree, true, path);
+    assert.equal(app.inLanguage, locale, path);
+    assert.equal(app.screenshot, screenshot, path);
+    assert.equal(app.image, 'https://neptype.com/assets/neptype-icon.png', path);
+    assert.equal(app.aggregateRating, undefined, path);
+    assert.equal(app.review, undefined, path);
+    assert.equal(app.sameAs, 'https://github.com/anuphunt/nep-type', path);
+    assert.ok(html.includes(`href="${installUrl}"`), `${path}: store link`);
+    assert.ok(html.includes(`src="/assets/neptype-${slug}.png"`), `${path}: screenshot`);
+  }
   for (const path of ['/typing-guide/', '/ne/typing-guide/']) {
     const article = graph(documents.get(path)).find(entity => entity['@type'] === 'Article');
     assert.equal(article.datePublished, '2026-11-01');
@@ -179,7 +207,7 @@ test('production pages expose unique crawlable content, correct locales and vali
   for (const file of ['concept.html','designs.html','previews/graphite.png']) await assert.rejects(access(new URL(file, dist)), file);
   assert.ok((await read('theme-toggle.js')).includes('nepali-theme-toggle'));
   assert.ok((await read('theme-toggle.css')).includes(':not(:defined)'));
-  for (const asset of ['neptype-mac.png','neptype-web-en.png','neptype-web-ne.png']) {
+  for (const asset of ['neptype-mac.png','neptype-web-en.png','neptype-web-ne.png','neptype-iphone.png','neptype-android.png']) {
     const digest = async file => createHash('sha256').update(await readFile(file)).digest('hex');
     assert.equal(await digest(new URL('assets/' + asset, dist)), await digest(new URL('../assets/' + asset, import.meta.url)), asset);
   }

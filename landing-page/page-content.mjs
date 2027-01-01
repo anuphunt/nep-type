@@ -1,4 +1,5 @@
 import {legalPages} from './legal-pages.mjs';
+import {androidAppUrl, iosAppUrl} from './platform.mjs';
 
 export const repository = 'https://github.com/anuphunt/nep-type';
 export const homeDescription = 'Type Nepali with English letters and get Nepali Unicode. Free in any browser, with keyboard apps for iPhone, Android, Mac and Windows.';
@@ -79,6 +80,50 @@ export const pages = {
         ['अरू एपमा सिधै टाइप गर्न मिल्छ?', 'Mac प्याडमा लेखेको पाठ कपी गरेर अन्य एपमा पेस्ट गर्न मिल्छ। अरू एपमा सिधै टाइप गर्न वैकल्पिक Mac सिस्टम किबोर्ड पनि समावेश छ। NepType को Keyboard setup बाट इन्स्टल गरेपछि macOS Keyboard settings मा थप्नुहोस्। प्याड इन्स्टल गर्दा किबोर्ड आफैँ सक्रिय हुँदैन। विभिन्न एपसँगको अनुकूलता अझै जाँचिँदैछ।', {links: [['Mac किबोर्ड सेटअप', '/mac/']]}],
         ['शब्द गलत भए के गर्ने?', 'सुझावबाट अर्को हिज्जे रोज्नुहोस् वा मूल शब्द राख्नुहोस्। नाम र अस्पष्ट शब्द सच्याउनुपर्ने हुन सक्छ।']
       ]
+    }
+  },
+  iphone: {
+    en: {
+      title: 'Nepali Keyboard for iPhone | NepType', heading: 'Type Nepali on iPhone.',
+      description: 'Install NepType, a free Nepali keyboard for iPhone. Add it in Keyboard settings, then type Roman letters and get Nepali.',
+      image: {src: '/assets/neptype-iphone.png', width: 1320, height: 759, alt: 'NepType Nepali keyboard on iPhone suggesting नमस्ते for namaste'},
+      sections: [
+        ['Install NepType', 'Download NepType from the App Store. Then open Settings > General > Keyboard > Keyboards > Add New Keyboard and choose NepType.', {steps: ['Download NepType from the App Store.', 'Open Settings > General > Keyboard > Keyboards > Add New Keyboard and choose NepType.', 'Open any text field, tap the keyboard switcher and choose NepType.'], links: [['Get NepType on the App Store', iosAppUrl]]}],
+        ['Write in Nepali', 'Type Roman letters and tap the Nepali spelling you mean. Nepali + EN keeps recognized English words, and All Nepali writes in Nepali letters.'],
+        ['Works on your phone', 'NepType is free for iPhone on iOS 17 or later. The keyboard works on the device and sends no typed text.']
+      ], link: 'Get NepType on the App Store'
+    },
+    ne: {
+      title: 'iPhone मा नेपाली किबोर्ड | NepType', heading: 'iPhone मा नेपाली टाइप गर्नुहोस्।',
+      description: 'NepType निःशुल्क नेपाली किबोर्ड iPhone मा इन्स्टल गर्नुहोस्, Keyboard settings मा थप्नुहोस् र रोमन अक्षरबाट नेपाली लेख्नुहोस्।',
+      image: {src: '/assets/neptype-iphone.png', width: 1320, height: 759, alt: 'iPhone मा NepType नेपाली किबोर्डले namaste का लागि नमस्ते सुझाउँदै'},
+      sections: [
+        ['NepType इन्स्टल गर्नुहोस्', 'App Store बाट NepType डाउनलोड गर्नुहोस्। त्यसपछि Settings > General > Keyboard > Keyboards > Add New Keyboard खोलेर NepType रोज्नुहोस्।', {steps: ['App Store बाट NepType डाउनलोड गर्नुहोस्।', 'Settings > General > Keyboard > Keyboards > Add New Keyboard खोलेर NepType रोज्नुहोस्।', 'कुनै पाठ फाँट खोलेर किबोर्ड बदल्ने बटन थिच्नुहोस् र NepType रोज्नुहोस्।'], links: [['App Store मा NepType हेर्नुहोस्', iosAppUrl]]}],
+        ['नेपालीमा लेख्नुहोस्', 'रोमन अक्षर टाइप गरेर चाहेको नेपाली हिज्जे थिच्नुहोस्। Nepali + EN ले चिनेका अंग्रेजी शब्द राख्छ, र All Nepali ले नेपाली अक्षरमै लेख्छ।'],
+        ['फोनमै चल्छ', 'NepType iPhone मा iOS 17 वा पछिल्लो संस्करणका लागि निःशुल्क छ। किबोर्ड उपकरणमै चल्छ र लेखेको पाठ कतै पठाउँदैन।']
+      ], link: 'App Store मा NepType हेर्नुहोस्'
+    }
+  },
+  android: {
+    en: {
+      title: 'Nepali Keyboard for Android | NepType', heading: 'Type Nepali on Android.',
+      description: 'Install NepType, a free Nepali keyboard for Android. Turn it on in keyboard settings, then type Roman letters and get Nepali.',
+      image: {src: '/assets/neptype-android.png', width: 1080, height: 2400, alt: 'NepType Nepali keyboard on Android with the number row and Nepali + EN mode'},
+      sections: [
+        ['Install NepType', 'Download NepType from Google Play. Then open Settings > System > Languages & input > On-screen keyboard > Manage on-screen keyboards and turn on NepType.', {steps: ['Download NepType from Google Play.', 'Open Settings > System > Languages & input > On-screen keyboard > Manage on-screen keyboards and turn on NepType.', 'Open any text field, tap the keyboard switcher and choose NepType.'], links: [['Get it on Google Play', androidAppUrl]]}],
+        ['Write in Nepali', 'Type Roman letters and tap the Nepali spelling you mean. Nepali + EN keeps recognized English words, and All Nepali writes in Nepali letters.'],
+        ['Works on your phone', 'NepType is free for Android on Android 9 or later. The keyboard works on the device and sends no typed text.']
+      ], link: 'Get it on Google Play'
+    },
+    ne: {
+      title: 'Android मा नेपाली किबोर्ड | NepType', heading: 'Android मा नेपाली टाइप गर्नुहोस्।',
+      description: 'NepType निःशुल्क नेपाली किबोर्ड Android मा इन्स्टल गर्नुहोस्, किबोर्ड सेटिङमा सक्रिय गर्नुहोस् र रोमन अक्षरबाट नेपाली लेख्नुहोस्।',
+      image: {src: '/assets/neptype-android.png', width: 1080, height: 2400, alt: 'Android मा NepType नेपाली किबोर्ड, number row र Nepali + EN मोडसहित'},
+      sections: [
+        ['NepType इन्स्टल गर्नुहोस्', 'Google Play बाट NepType डाउनलोड गर्नुहोस्। त्यसपछि Settings > System > Languages & input > On-screen keyboard > Manage on-screen keyboards खोलेर NepType सक्रिय गर्नुहोस्।', {steps: ['Google Play बाट NepType डाउनलोड गर्नुहोस्।', 'Settings > System > Languages & input > On-screen keyboard > Manage on-screen keyboards खोलेर NepType सक्रिय गर्नुहोस्।', 'कुनै पाठ फाँट खोलेर किबोर्ड बदल्ने बटन थिच्नुहोस् र NepType रोज्नुहोस्।'], links: [['Google Play मा NepType हेर्नुहोस्', androidAppUrl]]}],
+        ['नेपालीमा लेख्नुहोस्', 'रोमन अक्षर टाइप गरेर चाहेको नेपाली हिज्जे थिच्नुहोस्। Nepali + EN ले चिनेका अंग्रेजी शब्द राख्छ, र All Nepali ले नेपाली अक्षरमै लेख्छ।'],
+        ['फोनमै चल्छ', 'NepType Android 9 वा पछिल्लो संस्करणका लागि निःशुल्क छ। किबोर्ड उपकरणमै चल्छ र लेखेको पाठ कतै पठाउँदैन।']
+      ], link: 'Google Play मा NepType हेर्नुहोस्'
     }
   },
   mac: {
