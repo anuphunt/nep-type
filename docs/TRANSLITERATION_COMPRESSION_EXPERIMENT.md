@@ -412,7 +412,38 @@ is the missing piece to convert that into actual top-1.
 
 ## 10. Artifacts and reproduction
 
-All experiment files are under the temporary workspace
+### Committed experimental artifacts
+
+The actual core pack, candidate-generator model, builder, verification results and static
+HTML reports are committed in this draft PR under
+[`docs/artifacts/transliteration-compression/`](artifacts/transliteration-compression/README.md):
+
+- [`core_guarded_exact2.pack`](artifacts/transliteration-compression/core_guarded_exact2.pack)
+  — the actual 11,001,534-byte regression-guarded core pack
+  (SHA-256 `8d8cbc2960699d79a23a9f9f3bf9490f60a56dc844d637cbdd7fd5d7351e5f53`).
+- [`translit_ak_m1_2.model`](artifacts/transliteration-compression/translit_ak_m1_2.model)
+  — the 22,369,905-byte new order-4 character generator.
+- [`build_guarded_core.py`](artifacts/transliteration-compression/build_guarded_core.py)
+  — rebuilds the pack bit-for-bit from the production pack; inputs and checksums are in
+  the artifact README.
+- [`shadow-instrumentation.patch`](artifacts/transliteration-compression/shadow-instrumentation.patch)
+  — temporary shadow-engine patch used to run an experimental pack and derive the
+  protected lookup/spelling lists; not for production.
+- [`verify-core_guarded_exact2.md`](artifacts/transliteration-compression/verify-core_guarded_exact2.md)
+  + `verify-core_guarded_exact2.json.gz` — public verify evidence (0 broken, 0 top-5 drops).
+- [`report.html`](artifacts/transliteration-compression/report.html) and
+  [`comparison-snapshot.html`](artifacts/transliteration-compression/comparison-snapshot.html)
+  — self-contained static HTML evidence dashboard and precomputed full-vs-guarded
+  comparison snapshot.
+- See the artifact
+  [README](artifacts/transliteration-compression/README.md) for exact checksums and
+  commands to run the guarded core against `evaluation/verify/verify.py` in a temporary
+  checkout.
+
+### Temporary workspace artifacts
+
+The rest of the experiment workspace is under
+`/private/var/folders/4s/x8hb_cgs7l59_x27bn3s3dwc0000gn/T/opencode/`:
 `/private/var/folders/4s/x8hb_cgs7l59_x27bn3s3dwc0000gn/T/opencode/`:
 
 - `shadow-audit/data/*.pack` — shadow pack variants, including `core_guarded_exact2.pack`
@@ -440,5 +471,6 @@ python3 evaluation/verify/verify.py --results verify-core_guarded_exact2.json
 # (see gboard/test_cases.json and gboard/run_tests_pack.py)
 ```
 
-Because the full packs, retrained models and shadow logs are large/temporary, the PR
-commits only this report; an artifact bundle can be shared separately if useful for review.
+The actual tested core pack, new character model, builder, verification results and HTML
+artifacts are committed under `docs/artifacts/transliteration-compression/` for review.
+The remaining large training/log workspace files stay temporary and are not committed.
