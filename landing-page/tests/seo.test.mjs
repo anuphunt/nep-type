@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile, access} from 'node:fs/promises';
+import {readFile, access, readdir} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -13,6 +13,12 @@ await initRust({module_or_path:await readFile(new URL('../engine-build/neptype_e
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = new URL('../dist/', import.meta.url);
 const read = name => readFile(new URL(name, dist), 'utf8');
+const hashedAsset = /^([a-z0-9-]+)\.([0-9a-f]{12})\.(css|js|mjs|woff2)$/;
+const readHashed = async pattern => {
+  const [file] = (await readdir(dist)).filter(name => pattern.test(name));
+  assert.ok(file, `missing built asset ${pattern}`);
+  return read(file);
+};
 // ENGINE_CDN_BASE stays empty: Netlify runs these tests with the real R2 keys, and a production
 // build with them set deletes old engines from the live bucket.
 function build(context) {
@@ -104,15 +110,19 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(html.includes(`href="${ne ? '/ne' : ''}/terms/"`), `${pathname}: terms footer link`);
     assert.ok(!html.includes('Playfair'));
     assert.ok(!html.includes('fonts.googleapis.com'));
-    assert.ok(html.includes('rel="preload" href="/assets/fonts/'));
+    assert.match(html, /rel="preload" href="\/assets\/fonts\/[a-z-]+\.[0-9a-f]{12}\.woff2"/);
+    assert.match(html, new RegExp(`rel="preload" href="/assets/fonts/${ne ? 'noto-sans-devanagari' : 'dm-sans-latin'}\\.[0-9a-f]{12}\\.woff2" as="font" type="font/woff2" crossorigin>`), `${pathname}: preloads its own hashed font`);
     assert.ok(!html.includes('fonts.gstatic.com'));
-    // Appearance: no-flash head script before stylesheets, one server-rendered Light/System/Dark control.
+    // Appearance: no-flash head script before the stylesheet, one server-rendered Light/System/Dark control.
     assert.equal(matches(html, /<script>\(function\(\)\{var d=document\.documentElement,p;try\{p=localStorage\.getItem\("theme"\)/g).length, 1, `${pathname}: inline theme script`);
     const themeScriptAt = html.indexOf('localStorage.getItem("theme")');
     const firstStyleAt = html.indexOf('<link rel="stylesheet"');
     assert.ok(themeScriptAt > 0 && firstStyleAt > themeScriptAt, `${pathname}: theme script before stylesheets`);
-    assert.ok(html.indexOf('/theme-toggle.css') < html.indexOf('/styles.css'), `${pathname}: toggle styles before main styles`);
-    assert.ok(html.indexOf('src="/theme.js"') > 0, `${pathname}: toggle element module`);
+    const stylesheets = matches(html, /<link rel="stylesheet" href="([^"]+)">/g).map(match => match[1]);
+    assert.equal(stylesheets.length, 1, `${pathname}: stylesheets combined into one`);
+    assert.match(stylesheets[0], /^\/styles\.[0-9a-f]{12}\.css$/, `${pathname}: hashed stylesheet`);
+    assert.match(html, /<link rel="modulepreload" href="\/theme-toggle\.[0-9a-f]{12}\.js">/, `${pathname}: hashed toggle module preload`);
+    assert.match(html, /<script type="module" src="\/theme\.[0-9a-f]{12}\.js"><\/script>/, `${pathname}: hashed toggle element module`);
     assert.equal(matches(html, /<nepali-theme-toggle\b/g).length, 1, `${pathname}: one header toggle`);
     const [group, light, system, dark] = ne ? ['थिम', 'लाइट', 'सिस्टम', 'डार्क'] : ['Appearance', 'Light', 'System', 'Dark'];
     assert.ok(html.includes(`<nepali-theme-toggle variant="segmented" transition="fade" night="dim" storage-key="theme" attribute="data-theme" default-preference="system" label="${group}" label-light="${light}" label-system="${system}" label-dark="${dark}"`), `${pathname}: toggle options`);
@@ -175,12 +185,51 @@ test('production pages expose unique crawlable content, correct locales and vali
   assert.ok(notFoundPage.indexOf('localStorage.getItem("theme")') > 0 && notFoundPage.indexOf('localStorage.getItem("theme")') < notFoundPage.indexOf('<link rel="stylesheet"'));
   assert.equal(matches(notFoundPage, /<nepali-theme-toggle\b/g).length, 1, '404: one header toggle');
   assert.ok(notFoundPage.includes('role="radiogroup" aria-label="Appearance"'), '404: control markup');
-  assert.ok(!(await read('styles.css')).includes('@import'));
   for (const file of ['concept.html','designs.html','previews/graphite.png']) await assert.rejects(access(new URL(file, dist)), file);
-  assert.ok((await read('theme-toggle.js')).includes('nepali-theme-toggle'));
-  assert.ok((await read('theme-toggle.css')).includes(':not(:defined)'));
+  const digest = async file => createHash('sha256').update(await readFile(file)).digest('hex');
+  const builtFiles = (await readdir(dist)).filter(name => /\.(?:css|js|mjs)$/.test(name)).sort();
+  assert.deepEqual(builtFiles.map(file => file.match(hashedAsset)?.[1]).sort(), ['analytics','chunk','engine-worker','module','platform','report-form','site','styles','suggestion-shortcuts','theme','theme-toggle','web-engine','web-tool']);
+  for (const file of builtFiles) {
+    const [, , hash] = file.match(hashedAsset);
+    assert.equal((await digest(new URL(file, dist))).slice(0, 12), hash, `${file}: filename matches content`);
+  }
+  const fontFiles = (await readdir(new URL('assets/fonts/', dist))).filter(name => name.endsWith('.woff2'));
+  assert.equal(fontFiles.length, 5);
+  for (const file of fontFiles) {
+    const [, , hash] = file.match(hashedAsset);
+    assert.equal((await digest(new URL('assets/fonts/' + file, dist))).slice(0, 12), hash, `${file}: filename matches content`);
+  }
+  const combinedCss = await readHashed(/^styles\.[0-9a-f]{12}\.css$/);
+  assert.ok(!combinedCss.includes('@import'));
+  assert.ok(!combinedCss.includes('fonts.gstatic.com'));
+  assert.ok(combinedCss.includes(':not(:defined)'));
+  const cascade = ['nepali-theme-toggle:not(:defined)', '/* Google Fonts variable subsets;', ':root{--bg:#1e1e1e', '/* Selected Graphite direction.', '@media(prefers-color-scheme:light){html.final-site:not([data-theme])'];
+  for (const marker of cascade) assert.ok(combinedCss.includes(marker), marker);
+  for (let index = 1; index < cascade.length; index++) assert.ok(combinedCss.indexOf(cascade[index - 1]) < combinedCss.indexOf(cascade[index]), `${cascade[index - 1]} before ${cascade[index]}`);
+  const cssFonts = matches(combinedCss, /url\((\/assets\/fonts\/[^)]+)\)/g).map(match => match[1]);
+  assert.equal(cssFonts.length, 5);
+  for (const ref of cssFonts) {
+    assert.match(ref, /^\/assets\/fonts\/[a-z0-9-]+\.[0-9a-f]{12}\.woff2$/);
+    await assert.doesNotReject(access(new URL(ref.slice(1), dist)), `CSS font ${ref}`);
+  }
+  for (const file of builtFiles.filter(file => /\.m?js$/.test(file))) {
+    const source = await read(file);
+    for (const match of source.matchAll(/(['"`]\.\/)([A-Za-z0-9_.-]+\.(?:mjs|js))(['"`])/g)) {
+      assert.match(match[2], /^[a-z0-9-]+\.[0-9a-f]{12}\.(?:js|mjs)$/, `${file} -> ${match[2]}`);
+      await assert.doesNotReject(access(new URL(match[2], dist)), `${file}: missing module ${match[2]}`);
+    }
+  }
+  assert.ok((await readHashed(/^theme-toggle\.[0-9a-f]{12}\.js$/)).includes('nepali-theme-toggle'));
+  const netlify = await readFile(new URL('../../netlify.toml', import.meta.url), 'utf8');
+  const rules = [...netlify.matchAll(/\[\[headers\]\]\s+for = "([^"]+)"\s+\[headers\.values\]([^[]*)/g)].map(([, pattern, values]) => ({
+    pattern:new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/:\w+/g, '[^/]+').replaceAll('*', '.*')}$`), cache:values.match(/Cache-Control = "([^"]+)"/)?.[1]}));
+  const cache = address => rules.filter(rule => rule.cache && rule.pattern.test(address)).map(rule => rule.cache);
+  const immutable = 'public, max-age=31536000, immutable', revalidate = 'public, max-age=0, must-revalidate';
+  for (const file of builtFiles) assert.deepEqual(cache('/' + file), [immutable], file);
+  for (const file of fontFiles) assert.deepEqual(cache('/assets/fonts/' + file), [immutable], file);
+  for (const pathname of urls.map(url => new URL(url).pathname).concat('/404.html')) assert.deepEqual(cache(pathname), [revalidate], pathname);
+  assert.deepEqual(cache('/assets/fonts/NOTICE.txt'), []);
   for (const asset of ['neptype-mac.png','neptype-web-en.png','neptype-web-ne.png']) {
-    const digest = async file => createHash('sha256').update(await readFile(file)).digest('hex');
     assert.equal(await digest(new URL('assets/' + asset, dist)), await digest(new URL('../assets/' + asset, import.meta.url)), asset);
   }
   for (const path of ['/articles/','/ne/articles/','/articles/type-nepali-and-english-together/','/ne/articles/type-nepali-and-english-together/']) assert.ok(documents.has(path), path);
@@ -195,7 +244,6 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.deepEqual(items, newest.map(({slug}) => `https://neptype.com/${prefix}articles/${slug}/`));
   }
   assert.ok(!urls.some(url => url.endsWith('.xml')));
-  assert.ok(!(await read('styles.css')).includes('fonts.gstatic.com'));
   for (const file of ['dmsans-OFL.txt','notosansdevanagari-OFL.txt','NOTICE.txt']) assert.ok((await read('assets/fonts/' + file)).length > 100);
   await assert.rejects(access(new URL('_headers', dist)));
 });
