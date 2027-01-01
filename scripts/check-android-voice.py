@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the voice typing parts of an Android release bundle and what a phone downloads.
+"""Checks the libraries and voice typing parts of an Android release bundle and what a phone downloads.
 
     (cd platforms/android && gradle bundleRelease bundletoolJars)
     python3 scripts/check-android-voice.py
@@ -41,6 +41,15 @@ def alignments(elf):
     return [segment[7] for segment in segments if segment[0] == 1]
 
 
+def check_page_size(bundle):
+    """Google Play refuses an app with any 64-bit library that does not work with 16 KB pages."""
+    libraries = [name for name in bundle.namelist() if name.endswith(".so") and "64" in name.split("/")[-2]]
+    need(libraries, "the bundle has no 64-bit libraries")
+    small = [name for name in libraries if min(alignments(bundle.read(name))) < 16384]
+    need(not small, f"these do not work with 16 KB pages: {small}")
+    print(f"{len(libraries)} 64-bit libraries work with 16 KB pages")
+
+
 def check_contents(bundle, folder):
     names = bundle.namelist()
     need(not [name for name in names if "libcactus" in name], "a speech runtime library is packaged on its own")
@@ -49,9 +58,7 @@ def check_contents(bundle, folder):
         for library in LIBRARIES:
             path = f"base/lib/{abi}/{library}"
             need(path in names, f"{path} is missing")
-            data = bundle.read(path)
-            total += len(data)
-            need("64" not in abi or min(alignments(data)) >= 16384, f"{path} does not work with 16 KB pages")
+            total += bundle.getinfo(path).file_size
         voice = Path(folder) / f"{abi}.so"
         voice.write_bytes(bundle.read(f"base/lib/{abi}/libneptype_voice.so"))
         real = target in MANIFEST["runtime"]["targets"]
@@ -100,6 +107,7 @@ def main():
     parser.add_argument("--without", action="store_true")
     args = parser.parse_args()
     with zipfile.ZipFile(args.bundle) as bundle, tempfile.TemporaryDirectory() as folder:
+        check_page_size(bundle)
         manifest = bundle.read("base/manifest/AndroidManifest.xml")
         declared = [name for name in IN_MANIFEST if name.encode() in manifest]
         if args.without:

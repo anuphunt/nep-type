@@ -7,6 +7,7 @@ Reads only: it builds, changes, publishes and starts nothing. It never prints a 
 a certificate name or an account name. Exit status 1 means something under BLOCKED must be
 settled first; UNSIGNED means the platform can be built, but not as a release file."""
 import argparse
+import html
 import json
 import os
 import platform
@@ -19,6 +20,7 @@ from pathlib import Path
 PLATFORMS = ("mac", "windows", "android", "ios", "linux")
 REPOSITORY = "anuphunt/nep-type"
 REQUIRED_CHECK = "All tests pass"
+WEBSITE = "https://neptype.com"
 APP_STORE_ID = "6829130224"
 CLIPS = Path.home() / "neptype-voice-recordings/clips"
 found = {"BLOCKED": [], "UNSIGNED": []}
@@ -95,6 +97,44 @@ def source(root):
     free = shutil.disk_usage(root).free / 1e9
     say("ok" if free > 40 else "CHECK", "source", f"{free:.0f} GB free (each platform's engine build uses several)")
     return head, tip
+
+
+def read(address):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(address, headers={"User-Agent": "NepType"}), timeout=30) as answer:
+            return answer.read().decode("utf8")
+    except (OSError, ValueError):
+        return None
+
+
+def word_updates(root, area):
+    """An app that downloads word fixes needs their keys, their file and its privacy text online first.
+    Such an app has its own switch for that text in the website."""
+    text = (root / "landing-page/legal-pages.mjs").read_text(encoding="utf8")
+    switch = re.search(rf"export const {area}WordUpdatesPublished = (true|false);", text)
+    if not switch:
+        return
+    lines = (root / "engine/data/word-update-keys.txt").read_text(encoding="utf8").splitlines()
+    keys = [line for line in lines if line.strip() and not line.startswith("#")]
+    say("ok" if len(keys) == 2 else "BLOCKED", area, "word updates: the main and the backup public key are here" if len(keys) == 2
+        else f"word updates: engine/data/word-update-keys.txt has {len(keys)} public keys, not the main and the backup one. The maintainer makes them")
+    if switch.group(1) == "false":
+        say("BLOCKED", area, f"word updates: the privacy text is off. Turn on {area}WordUpdatesPublished and put the website online first")
+    else:
+        own = text.split(f"const {area}WordUpdates = {{", 1)[-1]
+        sentence = re.search(r'"([^"]*? about once a day for corrected words)', own)
+        live = sentence and sentence.group(1) in html.unescape(read(f"{WEBSITE}/privacy/") or "")
+        say("ok" if live else "BLOCKED", area, "word updates: the privacy text is online" if live
+            else f"word updates: the privacy text was not found on {WEBSITE}/privacy/. Put the website online first")
+    number = json.loads((root / "engine/data/word-update.json").read_text())["compatibility"]
+    address = f"{WEBSITE}/updates/words/v{number}/latest.json"
+    try:
+        revision = json.loads(read(address) or "null")["revision"]
+    except (ValueError, TypeError, KeyError):
+        revision = None
+    good = type(revision) is int and revision >= 0
+    say("ok" if good else "BLOCKED", area, f"word updates: revision {revision} is online" if good
+        else f"word updates: {address} cannot be read, so apps would ask every hour")
 
 
 def tool(area, name, state="BLOCKED", hint=""):
@@ -258,6 +298,7 @@ def main():
             print(f"\n{name}")
             try:
                 globals()[name](root, head, tip)
+                word_updates(root, name)
             except Exception as problem:  # one platform's fault must not hide the others
                 say("BLOCKED", name, f"this check itself failed: {type(problem).__name__}: {problem}")
     for state, lines in found.items():
