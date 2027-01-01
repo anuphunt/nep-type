@@ -3779,6 +3779,18 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             metrics.merge(["\(name)_ms_median": result.median, "\(name)_ms_p95": result.p95, "\(name)_ms_max": result.max]) { $1 }
             return result
         }
+        /// Off and on in turns: a busy machine can slow one whole round by more than the 1 ms allowed between them.
+        func measureInTurns(_ words: [String]) -> (off: [Double], on: [Double]) {
+            var off: [Double] = [], on: [Double] = []
+            for round in 0..<6 {
+                for turn in round % 2 == 0 ? [false, true] : [true, false] {
+                    setting(turn)
+                    if turn { on += measureKeys(words) } else { off += measureKeys(words) }
+                }
+            }
+            setting(true)
+            return (off, on)
+        }
         func withinBudget(_ samples: [Double], extraDelay: Double = 0) -> Bool {
             let result = timing(samples)
             return result.median + extraDelay < keyBudget && result.p95 + extraDelay < keyBudget
@@ -3786,10 +3798,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         let englishWords = ["see", "you", "tomorrow", "teh", "dont", "definately", "becuase", "thanks", "whatsapp", "everyone", "hello", "world", "keyboard", "typing", "morning", "message", "because", "definitely", "people", "should", "today"]
         let nepaliEnWords = ["ma", "ghar", "kathmandu", "namaste", "teh", "office", "sita", "janchu"]
         modeForTiming("English")
-        setting(false)
-        let englishOff = record("english_off", measureKeys(englishWords))
-        setting(true)
-        let englishOn = record("english_on", measureKeys(englishWords))
+        let english = measureInTurns(englishWords)
+        let englishOff = record("english_off", english.off), englishOn = record("english_on", english.on)
         metrics.merge(["english_key_ms_median": englishOn.median, "english_key_ms_p95": englishOn.p95, "english_key_ms_max": englishOn.max]) { $1 }
         check("english_off_median_within_budget", englishOff.median < keyBudget)
         check("english_off_p95_within_budget", englishOff.p95 < keyBudget)
@@ -3798,10 +3808,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("english_on_median_within_1ms_of_off", englishOn.median - englishOff.median <= 1.0)
         check("english_median_key_within_budget", englishOn.median < keyBudget)
         modeForTiming("Nepali + EN")
-        setting(false)
-        let nepaliEnOff = record("nepali_en_off", measureKeys(nepaliEnWords))
-        setting(true)
-        let nepaliEnOn = record("nepali_en_on", measureKeys(nepaliEnWords))
+        let nepaliEn = measureInTurns(nepaliEnWords)
+        let nepaliEnOff = record("nepali_en_off", nepaliEn.off), nepaliEnOn = record("nepali_en_on", nepaliEn.on)
         check("nepali_en_off_median_within_budget", nepaliEnOff.median < keyBudget)
         check("nepali_en_off_p95_within_budget", nepaliEnOff.p95 < keyBudget)
         check("nepali_en_on_median_within_budget", nepaliEnOn.median < keyBudget)
