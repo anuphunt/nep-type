@@ -81,9 +81,8 @@ built with the test key (task 1.3). Phone tests need the maintainer's signed tri
 - [x] 5.3 Measure the first keyboard's start and peak memory with and without a saved file, on a release build, against the limits in design decision 8.
   In the simulator, with an optimized test host: about 25 ms more until the keyboard's view is made (170 and 193 ms, median of 5),
   and no more memory (45.4 and 45.5 MB at most). The oldest phone is in 6.1.
-- [ ] 5.4 Run the iOS test scripts, `swift test`, the website tests and `scripts/verify-local.sh`, and record
+- [x] 5.4 Run the iOS test scripts, `swift test`, the website tests and `scripts/verify-local.sh`, and record
   the results in the pull request.
-  Open: all were run on this change before the newest main was merged in. Run them again after that merge, and record them there.
   Not passing, and the same on main without this change: `popup_hides` in `Tests/SimulatorHost`, `live_document_above_keyboard` and
   `live_document_centered` in the app's tests on an iPhone SE, and "Bundled index shape" in `verify-local.sh`, whose input file
   is not in the repository.
