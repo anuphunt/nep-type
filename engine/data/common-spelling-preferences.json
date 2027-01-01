@@ -222,6 +222,10 @@
     "aja": [
       "आज"
     ],
+    "akalamai": [
+      "अकालमै",
+      "अकलामाई"
+    ],
     "ali": [
       "अलि"
     ],
@@ -359,6 +363,10 @@
     "bajar": [
       "बजार"
     ],
+    "baklai": [
+      "बाक्लै",
+      "बाक्लाई"
+    ],
     "banaucha": [
       "बनाउँछ"
     ],
@@ -435,9 +443,19 @@
     "barsa": [
       "वर्ष"
     ],
+    "barsai": [
+      "वर्षै",
+      "बर्षै",
+      "बर्साइ"
+    ],
     "barsha": [
       "वर्षा",
       "वर्ष"
+    ],
+    "barshai": [
+      "वर्षै",
+      "बर्षै",
+      "बर्षाई"
     ],
     "basa": [
       "बस"
@@ -1011,6 +1029,10 @@
     "chara": [
       "चरा"
     ],
+    "charabtai": [
+      "चारवटै",
+      "चरबताई"
+    ],
     "chau": [
       "छौ"
     ],
@@ -1082,6 +1104,11 @@
     ],
     "chu": [
       "छु"
+    ],
+    "chutai": [
+      "छुटै",
+      "छुटाइ",
+      "चुटाइ"
     ],
     "confirm": [
       "कन्फर्म"
@@ -1314,6 +1341,10 @@
     ],
     "dui": [
       "दुई"
+    ],
+    "duibtai": [
+      "दुईवटै",
+      "दुईबताई"
     ],
     "dukhi": [
       "दुःखी",
@@ -2015,6 +2046,10 @@
     "kahile": [
       "कहिले"
     ],
+    "kahilai": [
+      "कहिलै",
+      "कहिले"
+    ],
     "kahilekahi": [
       "कहिलेकाहीँ",
       "कहिलेकाहीं"
@@ -2083,6 +2118,11 @@
     ],
     "keta": [
       "केटा"
+    ],
+    "khai": [
+      "खै",
+      "खाई",
+      "खाइ"
     ],
     "khairacha": [
       "खाइराछ"
@@ -2937,6 +2977,10 @@
     "nepalimai": [
       "नेपालीमै"
     ],
+    "nepalai": [
+      "नेपालै",
+      "नेपालाई"
+    ],
     "neptype": [
       "नेप्टाइप"
     ],
@@ -3150,6 +3194,10 @@
     ],
     "pakka": [
       "पक्का"
+    ],
+    "panchabtai": [
+      "पाँचवटै",
+      "पञ्चाबताई"
     ],
     "panjala": [
       "पञ्जाला",
@@ -3645,8 +3693,17 @@
     "sapana": [
       "सपना"
     ],
+    "sarai": [
+      "सारै",
+      "सराई",
+      "सराइ"
+    ],
     "sarkar": [
       "सरकार"
+    ],
+    "satabtai": [
+      "सातवटै",
+      "सातबताई"
     ],
     "sathi": [
       "साथी"
@@ -4055,6 +4112,10 @@
     "tan": [
       "तन"
     ],
+    "tannai": [
+      "टन्नै",
+      "तान्नै"
+    ],
     "tapai": [
       "तपाईं",
       "तपाई"
@@ -4099,6 +4160,18 @@
     ],
     "thaxa": [
       "थाछ"
+    ],
+    "thadai": [
+      "ठाडै",
+      "ठडाई"
+    ],
+    "thaila": [
+      "थैला",
+      "थाइला"
+    ],
+    "thailaa": [
+      "थैला",
+      "थाइला"
     ],
     "thik": [
       "ठीक",
@@ -4146,6 +4219,10 @@
     ],
     "tyatikai": [
       "त्यत्तिकै"
+    ],
+    "tyatibelai": [
+      "त्यतिबेलै",
+      "त्यतिबेलाई"
     ],
     "tyeta": [
       "त्यता"
@@ -6459,6 +6536,29 @@
     ]
   },
   "forms": {
+    "dubaima": [
+      "दुबैमा",
+      "दुबईमा"
+    ],
+    "khaiko": [
+      "खाईको",
+      "खैको",
+      "खाइको"
+    ],
+    "khailai": [
+      "खाईलाई",
+      "खैलाई"
+    ],
+    "khaile": [
+      "खाईले",
+      "खैले",
+      "खाइले"
+    ],
+    "khaima": [
+      "खाईमा",
+      "खैमा",
+      "खाइमा"
+    ],
     "khuta": [
       "खुट्टा",
       "खुटा"
@@ -6480,6 +6580,21 @@
     "ausadi": [
       "औषधि",
       "औषधी"
+    ],
+    "saraiko": [
+      "सराईको",
+      "सारैको",
+      "सराइको"
+    ],
+    "sarailai": [
+      "सराईलाई",
+      "सारैलाई",
+      "सराइलाई"
+    ],
+    "saraima": [
+      "सराईमा",
+      "सारैमा",
+      "सराइमा"
     ],
     "stithi": [
       "स्थिति"
@@ -11259,6 +11374,7 @@
     "dada-nana-2026-12-30": "dada and daada as दादा, the older brother or grandfather people mean, with दाद kept as a choice. Close forms dadako, dadama, dadamaa, dadakai, dadaji and the same endings on daada go to दादाको, दादामा, दादाकै and दादाजी, with डाँडाको and डाँडामा kept as choices. Place names already listed, such as dadagau and dadabazar, stay डाँडा. nana as नाना, the mother's father, with नन and नान kept after it, and nanakai as नानाकै. The shorter look-alikes had gone first because a typed final a is also the inherent vowel. nanaka stays नानक. Awaiting review by a Nepali reader.",
     "spelling-guide-words-2026-12-29": "Words and numbers whose first choice was another word or not a word, found by typing the examples of a Nepali spelling guide and their close relatives. The guide's lists are not copied: the entries are single everyday words and project-chosen Roman spellings. Number words from 19 to 48 take the long ई the guide asks for (बाईस, पैँतालीस), with the short form kept as a choice; the nasal stays ँ as elsewhere in NepType. Words built on a root keep its letters (पूर्वेली, विश्वासिलो, विदेशिनु, एकवर्षे). sane is left alone because it is also an English word. गरी, सेट and समाधि stay choices for gori, sete and samdhi. Awaiting review by a Nepali reader.",
     "bacha-2026-12-30": "bacha and bachha as बच्चा, the child people mean, with the same endings (bachako, bachalai, bachaharu and the bachha forms). बच्चा is the most used word for these letters; the engine had given वाचा for bacha and बछ for bachha, and did not offer बच्चा. बचा, वाचा and बाछा stay as choices. bachcha and baccha already gave बच्चा. vacha stays वाचा. bachaka stays वाचक. The same dropped double consonant, when the plain reading is the same word written once, is handled by the engine: ulekh is उल्लेख, khuta is खुट्टा, pachhilo is पछिल्लो. kacha and kachha are कच्चा (काँच kept for kacha), sacha and sachha are सच्चा, salah is सल्लाह (सलह kept), dili is दिल्ली. khuta is खुट्टा, pachhilo is पछिल्लो, mathilo is माथिल्लो, madat is मद्दत (मदत kept). pata stays पात, paka stays पाक, kaka stays काका, utar stays उतार. Awaiting review by a Nepali reader.",
-    "conjunct-dd-nj-2026-12-30": "Chat spellings that write द्ध as dd and ञ्ज as nj, including shraddanjali and shrddanjali for श्रद्धाञ्जली. A typed final a keeps आ on names and words that already had it: manjula मञ्जुला, niranjana निरञ्जना, panjala पञ्जाला, siddama सिद्धमा. shradda and shraddako stay श्रद्धा and श्रद्धाको, with श्राद्ध kept as a choice. vyanjan is व्यञ्जन, with व्यंजन kept second. Awaiting review by a Nepali reader."
+    "conjunct-dd-nj-2026-12-30": "Chat spellings that write द्ध as dd and ञ्ज as nj, including shraddanjali and shrddanjali for श्रद्धाञ्जली. A typed final a keeps आ on names and words that already had it: manjula मञ्जुला, niranjana निरञ्जना, panjala पञ्जाला, siddama सिद्धमा. shradda and shraddako stay श्रद्धा and श्रद्धाको, with श्राद्ध kept as a choice. vyanjan is व्यञ्जन, with व्यंजन kept second. Awaiting review by a Nepali reader.",
+    "khai-ai-2027-01-01": "Public X report: khai as खै, the colloquial don't-know / where word, with खाई kept as a choice. The same final ai read as ै on other everyday words that had gone to ाई or ाइ: sarai सारै (सराई kept), thaila and thailaa थैला (थाइला kept), chutai छुटै as chhutai already gives, barsai and barshai वर्षै as warsai already gives, kahilai कहिलै, tannai टन्नै, thadai ठाडै, dubaima दुबैमा as dubai already gives दुबै (दुबईमा kept), nepalai नेपालै, tyatibelai त्यतिबेलै, akalamai अकालमै, baklai बाक्लै, and the -watai numbers satabtai, charabtai, panchabtai and duibtai. Protected as they were: bhai भाइ, dai दाइ, lai लाई, malai मलाई, tapai तपाईं, gai गाई, aai आइ, khaai and khayi and nakhai खाई forms, kamai कमाइ, declined खाई forms such as khaiko and khaima, declined सराई forms such as saraiko, and English words in Nepali + EN. Awaiting review by a Nepali reader."
   }
 }

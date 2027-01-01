@@ -1169,3 +1169,95 @@ fn chat_rahechha_and_run_together_kati() {
         ("mancheraxa", "मान्छेराछ"),
     ]);
 }
+
+#[test]
+fn khai_and_other_final_ai_as_ai_vowel() {
+    // Public X report: khai is खै, not खाई. The same final ai is the ै vowel on other
+    // everyday words that had gone to ाई or ाइ. The old first choice stays a later one.
+    first(&[
+        ("khai", "खै"),
+        ("Khai", "खै"),
+        ("sarai", "सारै"),
+        ("thaila", "थैला"),
+        ("thailaa", "थैला"),
+        ("chutai", "छुटै"),
+        ("chhutai", "छुटै"),
+        ("barsai", "वर्षै"),
+        ("barshai", "वर्षै"),
+        ("kahilai", "कहिलै"),
+        ("tannai", "टन्नै"),
+        ("thadai", "ठाडै"),
+        ("dubaima", "दुबैमा"),
+        ("nepalai", "नेपालै"),
+        ("tyatibelai", "त्यतिबेलै"),
+        ("akalamai", "अकालमै"),
+        ("baklai", "बाक्लै"),
+        ("satabtai", "सातवटै"),
+        ("charabtai", "चारवटै"),
+        ("panchabtai", "पाँचवटै"),
+        ("duibtai", "दुईवटै"),
+    ]);
+    assert!(core::candidates("khai").iter().any(|c| c == "खाई"));
+    assert!(core::candidates("khai").iter().any(|c| c == "खाइ"));
+    assert!(core::candidates("sarai").iter().any(|c| c == "सराई"));
+    assert!(core::candidates("thaila").iter().any(|c| c == "थाइला"));
+    assert!(core::candidates("dubaima").iter().any(|c| c == "दुबईमा"));
+    // Declined खाई and सराई stay first: khaiko is खाईको, saraiko is सराईको.
+    first(&[
+        ("khaiko", "खाईको"),
+        ("khaima", "खाईमा"),
+        ("khaile", "खाईले"),
+        ("khailai", "खाईलाई"),
+        ("saraiko", "सराईको"),
+        ("saraima", "सराईमा"),
+        ("sarailai", "सराईलाई"),
+    ]);
+    // Words that already used ाई or ाइ, or already used ै, stay as they were.
+    first(&[
+        ("bhai", "भाइ"),
+        ("dai", "दाइ"),
+        ("lai", "लाई"),
+        ("malai", "मलाई"),
+        ("tapai", "तपाईं"),
+        ("gai", "गाई"),
+        ("aai", "आइ"),
+        ("khaai", "खाई"),
+        ("khayi", "खाई"),
+        ("nakhai", "नखाई"),
+        ("khaina", "खाइनँ"),
+        ("kamai", "कमाइ"),
+        ("banai", "बनाई"),
+        ("padhai", "पढाइ"),
+        ("garai", "गराई"),
+        ("pakai", "पकाई"),
+        ("nai", "नै"),
+        ("hai", "है"),
+        ("chai", "चाहिँ"),
+        ("chahi", "चाहिँ"),
+        ("sabai", "सबै"),
+        ("kaile", "कहिले"),
+        ("pailo", "पहिलो"),
+        ("baisakh", "बैशाख"),
+        ("paisa", "पैसा"),
+        ("gaina", "गइनँ"),
+        ("khairo", "खैरो"),
+        ("kasai", "कसै"),
+        ("katai", "कतै"),
+        ("dherai", "धेरै"),
+        ("jaidai", "जैदै"),
+    ]);
+    assert!(core::candidates("aai").iter().any(|c| c == "आई"));
+    // kai, mai and pai are also English, so the letters stay first in the bare candidate
+    // list; All Nepali still gives the Nepali word.
+    let mixed = |w: &str| core::Session { roman: w.into(), mode: 0, ..Default::default() }.candidates()[0].clone();
+    let all = |w: &str| core::Session { roman: w.into(), mode: 2, ..Default::default() }.candidates()[0].clone();
+    assert_eq!(all("kai"), "कै");
+    assert_eq!(all("mai"), "मै");
+    assert_eq!(all("pai"), "पाई");
+    assert_eq!(all("dubai"), "दुबै");
+    assert_eq!(mixed("dubai"), "दुबै");
+    assert_eq!(mixed("khai"), "खै");
+    assert_eq!(mixed("mail"), "mail");
+    assert_eq!(all("khai"), "खै");
+    assert_eq!(all("mail"), "मेल");
+}
