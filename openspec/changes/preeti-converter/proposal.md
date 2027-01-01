@@ -11,8 +11,9 @@ sites. NepType's article explains the difference but cannot convert the text
 - **Converter pages.** Add `/preeti-to-unicode/` and `/ne/preeti-to-unicode/`. The
   visitor pastes Preeti text, sees Unicode Nepali at once and copies it. The text stays
   in the browser.
-- **Converter module.** Add one plain JavaScript module to `landing-page/`, based on the
-  contributor's own converter, with these corrections:
+- **Converter module.** Add one plain JavaScript module to `landing-page/`, with a new
+  character table read from the Preeti font and the contributor's conversion rules, with
+  these corrections:
   - `ि` typed after `ं` or `ँ` goes to the correct letter (`;+ljwfg` → संविधान).
   - All characters that people type with Alt codes are converted, and `•` becomes ड्ड.
   - Text that is already Unicode Nepali is not changed.
@@ -62,5 +63,5 @@ None.
   `final.css`, two articles, `content/topic-queue.json`, `package.json`,
   `tests/seo.test.mjs`.
 - No new dependency. No engine, dictionary, app or analytics change.
-- The character table is the contributor's own work, given under this project's MIT
-  license. No Preeti font file is added to the repository or the website.
+- The character table is new and was read from the glyphs of the Preeti font, not from
+  another converter. It is given under this project's MIT license. No Preeti font file is added to the repository or the website.

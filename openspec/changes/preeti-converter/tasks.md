@@ -2,16 +2,15 @@
 
 ## 1. Converter
 
-- [ ] 1.1 Add `landing-page/preeti.mjs` from the contributor's converter, Preeti to
-  Unicode only, with the rule corrections in design decision 3 and the table in
-  decision 4.
+- [ ] 1.1 Add `landing-page/preeti.mjs` with the table in design decision 4 and the
+  contributor's Preeti to Unicode rules, corrected as in decision 3.
 - [ ] 1.2 Convert Preeti runs only, so that Unicode Nepali, white space and unknown
   characters stay as they are.
 
 ## 2. Converter tests (`landing-page/tests/preeti.test.mjs`)
 
 - [ ] 2.1 Test the contributor's 31 word pairs, every example in "Convert Preeti text to
-  Unicode Nepali" and "Convert characters typed with Alt codes", and every row of both
+  Unicode Nepali" and "Convert characters typed with Alt codes", and every entry of the
   tables in design decision 4.
 - [ ] 2.2 Test mixed Unicode and Preeti, an unattached hook, white space and unknown
   characters.
@@ -57,8 +56,8 @@
 
 ## 6. Manual checks
 
-- [ ] 6.1 (Manual) A Nepali reader checks the Nepali page text and the Alt code table
-  against the Preeti font.
+- [ ] 6.1 (Manual) A Nepali reader checks the Nepali page text and the character
+  tables against the Preeti font.
 - [ ] 6.2 (Manual) Convert a real Preeti document with no private data and compare it with
   the original.
 - [ ] 6.3 (Manual) On Windows, type `°` and `«` in the input with their Alt codes and check

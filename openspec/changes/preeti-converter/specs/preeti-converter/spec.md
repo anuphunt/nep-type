@@ -36,8 +36,9 @@ punctuation. Text converted from Preeti SHALL be in Unicode NFC.
 ### Requirement: Convert characters typed with Alt codes
 
 The converter SHALL convert every character that the Preeti font draws outside the
-normal keyboard keys, and the other characters listed in `design.md`, both when it is pasted and when it is
-typed in the input with its Windows Alt code. The page SHALL NOT block or change Alt key
+normal keyboard keys, and the smart quotes that Word puts in their place, as listed in
+`design.md`. This SHALL work both when a character is pasted and when it is typed in the
+input with its Windows Alt code. The page SHALL NOT block or change Alt key
 input.
 
 #### Scenario: Pasted Alt code characters
@@ -50,10 +51,10 @@ input.
 - **WHEN** the input is `s’s’/` or `;”rgf`
 - **THEN** the result is कुकुर or सूचना
 
-#### Scenario: Characters from other copies of the font
+#### Scenario: Characters that the font does not draw
 
 - **WHEN** the input is `»` or `Œ`
-- **THEN** the result is ्र or त्त्
+- **THEN** the result is the same as the input
 
 #### Scenario: Word with Alt code characters
 

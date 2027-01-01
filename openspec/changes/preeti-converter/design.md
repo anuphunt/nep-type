@@ -14,8 +14,8 @@ Checks on that converter before this spec:
   nasal sign correction 233 differ. In a sample, those are mostly source words with
   misspelled or badly ordered characters, or errors in the Unicode to Preeti direction,
   which this change does not ship.
-- The table was compared by eye with the glyphs of the Preeti font from the Education
-  Training Center page that the existing article cites.
+- Its table gives the same value as the new table in decision 4 for all 94 keyboard
+  characters. Some Alt code characters were missing or wrong.
 
 ## Decisions
 
@@ -42,7 +42,28 @@ runs. Table and rules run only on the text between them.
   second on 20,000 half letters in a row. Normal text converts at about 1 MB in 0.2 s, so
   conversion can run on every input event.
 
-### 4. Alt code characters
+### 4. Character table
+
+The table is new. Each value was read from a drawing of the character in the Preeti font
+file from the Education Training Center (SHA-256
+`1ae9cb725956cc84c08e53b7880eda51258812338525405ae93c054a7c3c6b3b`). It is not taken from
+another converter.
+
+Keyboard characters, all 94:
+
+| Keys | Results |
+| --- | --- |
+| Digits | `!` १ · `@` २ · `#` ३ · `$` ४ · `%` ५ · `^` ६ · `&` ७ · `*` ८ · `(` ९ · `)` ० |
+| Digit keys | `0` ण् · `1` ज्ञ · `2` द्द · `3` घ · `4` द्ध · `5` छ · `6` ट · `7` ठ · `8` ड · `9` ढ |
+| Lowercase a–m | `a` ब · `b` द · `c` अ · `d` म · `e` भ · `f` ा · `g` न · `h` ज · `i` ष् · `j` व · `k` प · `l` ि · `m` hook |
+| Lowercase n–z | `n` ल · `o` य · `p` उ · `q` त्र · `r` च · `s` क · `t` त · `u` ग · `v` ख · `w` ध · `x` ह · `y` थ · `z` श |
+| Capitals A–M | `A` ब् · `B` द्य · `C` ऋ · `D` म् · `E` भ् · `F` ँ · `G` न् · `H` ज् · `I` क्ष् · `J` व् · `K` प् · `L` ी · `M` ः |
+| Capitals N–Z | `N` ल् · `O` इ · `P` ए · `Q` त्त · `R` च् · `S` क् · `T` त् · `U` ग् · `V` ख् · `W` ध् · `X` ह् · `Y` थ् · `Z` श् |
+| Signs and letters | `'` ु · `"` ू · `[` ृ · `]` े · `{` reph · `}` ै · `\` ् · `\|` ्र · `+` ं · `` ` `` ञ · `~` ञ् · `;` स · `:` स् · `/` र · `>` श्र · `?` रु |
+| Punctuation | `,` , · `.` । · `-` ( · `_` ) · `=` . · `<` ? |
+
+The reph goes before the syllable that it follows. The hook changes the letter before it:
+प to फ, भ to झ, उ to ऊ, त्र to क्र and त्त to क्त.
 
 On Windows, people type the letters that have no key by holding Alt and typing a number.
 The font file has 43 visible characters of this kind. The browser itself inserts the
@@ -93,21 +114,20 @@ character, so the page needs no key handling, only a complete table:
 | 0231 `ç` | ॐ |
 | 0247 `÷` | / |
 
-The table also converts five characters that this font file does not draw:
+Five more characters are not drawn by this font file, but can be in pasted text:
 
 | Alt code and character | Result |
 | --- | --- |
-| 0140 `Œ` | त्त् |
+| 0140 `Œ` | unchanged |
 | 0146 `’` | ु |
 | 0147 `“` | ू |
 | 0148 `”` | ू |
-| 0187 `»` | ्र |
+| 0187 `»` | unchanged |
 
 - Word changes the `ु` key to `‘` or `’` and the `ू` key to `“` or `”`, so these become the
   vowel signs. This includes `‘`, which the font draws as a small curve.
 - `Ò` is drawn as three raised dots with no clear meaning, so it is not guessed.
-- `»` and `Œ` come from the contributor's table and stay, because other copies of the font
-  use them.
+- `»` and `Œ` have no meaning that this font file can confirm, so they are not guessed.
 
 ### 5. Page
 
