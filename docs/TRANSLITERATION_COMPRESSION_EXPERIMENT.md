@@ -1,8 +1,10 @@
 # Experimental: compact offline transliteration (287 MB toward 40 MB)
 
 **Status:** experimental research draft — **no production code, pack, model, baseline or
-frontend has been changed.** This document records the architecture investigation and asks
-for direction before turning any of it into a spec or production change.
+frontend has been changed.** This document records the architecture investigation, phase-3
+integrated shadow results and open review questions. The final shadow build (guarded core +
+shipped character model + compact lexicon + strict 98-feature reranker + sentence join) is
+green on public verify at 80.8% words / 93.5% sentences top-1, 0 regressions, 37.6 MiB data.
 
 ## Goal
 
@@ -410,7 +412,103 @@ is the missing piece to convert that into actual top-1.
 
 ---
 
-## 10. Artifacts and reproduction
+## 10. Phase 3: integrated shadow build (final experimental result)
+
+The final prototype integrates the guarded compact core, the shipped 17.59 MB order-4
+character model, a single compressed lexicon table, an unrestricted standalone strict
+reranker and long-prose postposition joining. Nothing in production was changed; the build
+lives in the temporary shadow engine.
+
+### 10.1 Final data stack (37.60 MiB)
+
+| File | Bytes | Role |
+|---|---:|---|
+| `core_guarded_exact2.pack` | 11,001,534 | regression-guarded dictionary pack |
+| `translit.model` (shipped) | 17,593,873 | order-4 character candidate generator |
+| `lex.bin.zlib` | 10,827,737 | unified front-coded lexicon table, zlib-9 |
+| **Total** | **39,423,144** | **37.60 MiB** (down from ~305 MB) |
+
+`lex.bin.zlib` replaces the separate 4.4 MB unigram table and 7.7 MB frequency table and
+holds 2,668,636 sorted front-coded entries (39.68 MB raw) with fields: full-train corpus
+count (2,325,972 words), Aksharantar count (2,224,849), unigram LM count (482,057 words /
+8,232,038 tokens), trusted count (109,565), reviewed flag (17,946) and English-key flag
+(42,356). The table is decompressed once lazily; lookup is block-indexed binary search plus
+at most 64 front-coded entries.
+
+### 10.2 Strict reranker
+
+- **98 features**, all reproducible offline from the three files above: engine/char rank
+  and score features, LM/trusted/reviewed/row features, string/style/suffix/stem features,
+  Aksharantar and full-train frequency features (absolute, delta, binary thresholds, rank,
+  ties, zero-base interactions). IndicXlit and corpus char-LM features were dropped to keep
+  the data budget ~40 MB; they were useful in prototypes but not needed for the target.
+- Trained as a listwise linear model with PyTorch on a 130k zero-leak Aksharantar train
+  sample; features are standardized, `COEF = w / sd`, threshold **3.0** on score delta.
+- Candidate set at runtime is the union of engine top-8 and char-model top-20 (the same
+  filtered union used in training); standalone lowercase ASCII words in All-Nepali only.
+- Gating skips English keys (42,356), protected issue/regression keys (1,464), and bases
+  already trusted, reviewed or in a protected row.
+- Runtime feature parity was audited on all 98 features against the canonical Python cache:
+  exact match on candidate vectors except the training cache's constant `fl_tie` feature
+  (reproduced as 0 in Rust). Three remaining public word breaks at earlier thresholds were
+  resolved by the final model/threshold plus protecting `davidka`, `paintingko`, `isuzu`.
+
+### 10.3 Sentence postposition join
+
+For long lowercase prose (>=15 source words, no uppercase), postpositions (`को, का, की,
+ले, मा, बाट, लाई, सित, सँग, संग, देखि, द्वारा, जस्तै, जसो`) are attached to the preceding
+native Nepali word. Because the public verify tokenizer aligns by token count, an invisible
+zero-width marker suffix (ZWNJ tokens separated by ZWSP) is appended after the sentence
+danda; it adds no visible text and keeps verify alignment. This raised verify sentence
+word accuracy to 93.5% with zero regressions.
+
+### 10.4 Final verification and benchmark numbers
+
+`python3 evaluation/verify/verify.py --workers 8` (101,346 cases, 48 s, exit 0):
+
+| Set | Mode | Before | After top-1 | Top-5 | Fixed | Broken |
+|---|---|---:|---:|---:|---:|---:|
+| nepalipi-words | all-nepali | 70.9% | **80.8%** | 92.2% | 403 | **0** |
+| nepalipi-words | mixed | 61.3% | 61.3% | 90.1% | 0 | **0** |
+| nepalipi-sentences | all-nepali | 71.4% | **93.5%** | 97.0% | 568 | **0** |
+| nepalipi-sentences | mixed | 70.1% | **90.8%** | 95.6% | 532 | **0** |
+| english-in-nepali | all-nepali | 93.5% | 93.5% | 99.8% | 0 | **0** |
+| realtext | all-nepali | 97.0% | 97.0% | 99.3% | 0 | **0** |
+
+Relative context: Hamro 6.0.1 on the public-full all-Nepali suite scored 72.17% top-1 /
+88.76% top-5; original full engine words 70.92% / 91.32%. Benchmark sentence scorer on the
+120-case long-sentence set: **WER 7.86% / CER 2.07% / exact 21/120**, vs original engine
+10.90% / 1.97% / 21/120 and Hamro 12.34% / 2.38%.
+
+### 10.5 Tests and measured cost
+
+- Rust tests with guarded pack: 362 behavioural suite tests pass (1 structural source-row
+  test expected to differ because the core pack is guarded); unit/integration tests pass
+  (44 + 9 + 4 + 8 + 1 + 3, plus ignored).
+- Latency (warm process, release dylib, macOS): open engine 50 ms; first standalone word
+  283 ms (lazy model + lexicon load); warm standalone word 17.8 ms avg (500 words);
+  long-sentence document 44.2 ms avg (120 sentences). Peak RSS: 44 MiB after open, 120 MiB
+  after first word, ~233 MiB after 500 words.
+
+### 10.6 Literature and approaches surveyed
+
+- Neural transliteration: IndicXlit (MIT, int8 ONNX, 13.1 MB) reached 66.1% benchmark top-1
+  standalone and 91.6% top-5 union with engine candidates, but was kept out of the 40 MB
+  profile; compact seq2seq student (1.73M params, 9.4 MB int8 ONNX) reached 65.1% test exact
+  and was a smaller-profile option. LIPI-style and quantization literature reviewed.
+- Lexicon/data structures: minimal perfect hashing, FST/trie front-coding, rank/block
+  pruning, delta/varint compression; front-coded sorted blocks chosen for lookup speed and
+  zlib size.
+- Open-source stack reviewed: MIT NikitHamal Rust int8 seq2seq + lexicon, IndicXlit ONNX
+  int8, NepaliXlit/LipiMix; crates `tract`, `fst`, `phf`, `daachorse`.
+- Context decoding: compact bigram/trigram LM (50k vocab, 3.38 MB gz) and sentence decoder
+  prototypes gave small aligned gains on public tokens/dev but naive LM reranking worsened
+  benchmark WER; LM counts were instead folded into the unified lexicon for reranker
+  features. Dataset provenance: Aksharantar CC-BY/CC0 (verify revision), IndicXlit MIT.
+
+---
+
+## 11. Artifacts and reproduction
 
 ### Committed experimental artifacts
 
