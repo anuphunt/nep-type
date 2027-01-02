@@ -3,11 +3,9 @@
 ## Purpose
 
 The "Nepali digits (१२३)" switch on the website and the Mac, Windows and Linux apps: where it can be used, its default in each typing mode, how each mode's choice is saved, and which numbers it changes.
-
 ## Requirements
-
 ### Requirement: The switch works in both Nepali modes on computers and the website
-On the website, the Mac input method and typing pad, the Windows keyboard and typing pad, and the Linux keyboard and typing pad, the "Nepali digits (१२३)" switch SHALL be available in Nepali + EN and in All Nepali. It SHALL show the choice in effect for the current mode. In English it SHALL be shown off and dimmed, SHALL NOT be changeable, and digits SHALL stay 0–9. The Windows tray menu is the exception: English on Windows is kept per app, so the tray's item SHALL always be available and SHALL show and change the choice of the keyboard's saved Nepali mode, while digits typed in an app in English stay 0–9. iPhone and Android SHALL keep their own rules, given in `digit-keys`.
+On the website, the Mac input method and typing pad, the Windows keyboard and typing pad, and the Linux keyboard and typing pad, the "Nepali digits (१२३)" switch SHALL be available in Nepali + EN and in All Nepali. It SHALL show the choice in effect for the current mode. In English it SHALL be shown off and dimmed, SHALL NOT be changeable, and digits SHALL stay 0–9. The Windows tray menu is the exception: English on Windows is kept per app, so the tray's item SHALL always be available and SHALL show and change the choice of the keyboard's saved Nepali mode, while digits typed in an app in English stay 0–9. The iPhone and Android keyboards SHALL NOT have the switch: there the typing mode decides, as `digit-keys` says.
 
 #### Scenario: Available in Nepali + EN
 - **WHEN** the mode is Nepali + EN and the person opens the place where the switch is shown
@@ -39,7 +37,7 @@ On the website, the Mac input method and typing pad, the Windows keyboard and ty
 
 #### Scenario: Phones
 - **WHEN** the mode is Nepali + EN on iPhone or Android and the person taps `3`
-- **THEN** `3` is typed, whatever is saved for Nepali digits
+- **THEN** `3` is typed, and the keyboard settings have no Nepali digits switch
 
 ### Requirement: Each mode has its own default
 Until the person makes a choice in a mode, the switch SHALL be off in Nepali + EN and on in All Nepali. Showing the switch, changing the mode and typing SHALL NOT save a choice.
@@ -97,3 +95,4 @@ With the switch on, a number SHALL be written with ०–९ in Nepali + EN unde
 #### Scenario: Number right after letters already in the document
 - **WHEN** the switch is on in Nepali + EN, the caret is right after `covid` in the document and the person types `19` with a keyboard
 - **THEN** the text is `covid19`
+

@@ -1406,3 +1406,208 @@ fn jatha_keeps_the_typed_a() {
     assert!(core::candidates("katha").iter().any(|c| c == "कथा"));
     assert_eq!(mixed("katha")[0], "कथा");
 }
+
+#[test]
+fn final_ai_as_ai_vowel() {
+    // The final ai is the ै vowel on everyday words that had gone to ाई or ाइ. The old first
+    // choice stays a later one. khai itself stays खाई: khai_is_the_verb_first.
+    first(&[
+        ("khai", "खाई"),
+        ("Khai", "खाई"),
+        ("sarai", "साह्रै"),
+        ("saarai", "साह्रै"),
+        ("thaila", "थैला"),
+        ("thailaa", "थैला"),
+        ("chutai", "छुट्टै"),
+        ("chhutai", "छुट्टै"),
+        ("xutai", "छुट्टै"),
+        ("barsai", "वर्षै"),
+        ("barshai", "वर्षै"),
+        ("kahilai", "कहिल्यै"),
+        ("kailai", "कहिल्यै"),
+        ("ahilai", "अहिल्यै"),
+        ("jahilai", "जहिल्यै"),
+        ("pahilai", "पहिल्यै"),
+        ("tannai", "टन्नै"),
+        ("thadai", "ठाडै"),
+        ("dubaima", "दुबईमा"),
+        ("nepalai", "नेपालै"),
+        ("tyatibelai", "त्यतिबेलै"),
+        ("akalamai", "अकालमै"),
+        ("baklai", "बाक्लै"),
+        ("satabtai", "सातवटै"),
+        ("charabtai", "चारवटै"),
+        ("panchabtai", "पाँचवटै"),
+        ("duibtai", "दुईवटै"),
+    ]);
+    assert!(core::candidates("khai").iter().any(|c| c == "खै"));
+    assert!(core::candidates("khai").iter().any(|c| c == "खाइ"));
+    assert!(core::candidates("sarai").iter().any(|c| c == "सराई"));
+    for (typed, later) in [
+        ("sarai", "सारै"),
+        ("chutai", "छुटै"),
+        ("chutai", "चुटाइ"),
+        ("chhutai", "छुटै"),
+        ("kahilai", "कहिलै"),
+        ("kahilai", "कहिले"),
+        ("ahilai", "अहिले"),
+        ("pahilai", "पहिलै"),
+        ("garnai", "गर्ने"),
+    ] {
+        assert!(core::candidates(typed).iter().any(|c| c == later), "{typed} keeps {later}");
+    }
+    // Declined खाई and सराई stay first: khaiko is खाईको, saraiko is सराईको.
+    first(&[
+        ("khaiko", "खाईको"),
+        ("khaima", "खाईमा"),
+        ("khaile", "खाईले"),
+        ("khailai", "खाईलाई"),
+        ("saraiko", "सराईको"),
+        ("saraima", "सराईमा"),
+        ("sarailai", "सराईलाई"),
+    ]);
+    // Words that already used ाई or ाइ, or already used ै, stay as they were.
+    first(&[
+        ("bhai", "भाइ"),
+        ("dai", "दाइ"),
+        ("lai", "लाई"),
+        ("malai", "मलाई"),
+        ("tapai", "तपाईं"),
+        ("gai", "गाई"),
+        ("aai", "आइ"),
+        ("khaai", "खाई"),
+        ("khayi", "खाई"),
+        ("nakhai", "नखाई"),
+        ("khaina", "खाइनँ"),
+        ("kamai", "कमाइ"),
+        ("banai", "बनाई"),
+        ("padhai", "पढाइ"),
+        ("garai", "गराई"),
+        ("pakai", "पकाई"),
+        ("nai", "नै"),
+        ("hai", "है"),
+        ("chai", "चाहिँ"),
+        ("chahi", "चाहिँ"),
+        ("sabai", "सबै"),
+        ("kaile", "कहिले"),
+        ("pailo", "पहिलो"),
+        ("baisakh", "बैशाख"),
+        ("paisa", "पैसा"),
+        ("gaina", "गइनँ"),
+        ("khairo", "खैरो"),
+        ("kasai", "कसै"),
+        ("katai", "कतै"),
+        ("dherai", "धेरै"),
+        ("jaidai", "जैदै"),
+    ]);
+    assert!(core::candidates("aai").iter().any(|c| c == "आई"));
+    // kai, mai and pai are also English, so the letters stay first in the bare candidate
+    // list; All Nepali still gives the Nepali word.
+    let mixed = |w: &str| core::Session { roman: w.into(), mode: 0, ..Default::default() }.candidates()[0].clone();
+    let all = |w: &str| core::Session { roman: w.into(), mode: 2, ..Default::default() }.candidates()[0].clone();
+    assert_eq!(all("kai"), "कै");
+    assert_eq!(all("mai"), "मै");
+    assert_eq!(all("pai"), "पाई");
+    assert_eq!(all("dubai"), "दुबै");
+    assert_eq!(mixed("dubai"), "दुबै");
+    assert_eq!(mixed("khai"), "खाई");
+    assert_eq!(mixed("mail"), "mail");
+    assert_eq!(all("khai"), "खाई");
+    assert_eq!(all("mail"), "मेल");
+}
+
+#[test]
+fn khai_is_the_verb_first() {
+    // khai sakyo is खाई (having eaten). A keyboard inserts khai before the verb is typed, so खाई
+    // comes first everywhere and खै (where, who knows) is the next choice.
+    for mode in [0, 2] {
+        for (typed, written) in [
+            ("khai", "खाई"),
+            ("khai sakyo", "खाई सक्यो"),
+            ("khai halyo", "खाई हाल्यो"),
+            ("khai sakeko", "खाई सकेको"),
+            ("khai sakepachhi", "खाई सकेपछि"),
+            ("khai rahyo", "खाई रह्यो"),
+            ("khai diyo", "खाई दियो"),
+            ("khana khai sakyo", "खाना खाई सक्यो"),
+            ("bhat khai", "भात खाई"),
+            ("khai k bhayo", "खाई के भयो"),
+            ("khai tha chaina", "खाई थ छैन"),
+        ] {
+            assert_eq!(core::render(typed, mode, &Default::default()).text, written, "{typed} in mode {mode}");
+            let mut session = core::Session { mode, ..Default::default() };
+            let words: Vec<String> = typed
+                .split(' ')
+                .map(|word| {
+                    session.append(word);
+                    if word == "khai" {
+                        assert_eq!(session.candidates()[..2], ["खाई", "खै"], "{typed} in mode {mode}");
+                    }
+                    session.commit(true, false).unwrap()
+                })
+                .collect();
+            assert_eq!(words.join(" "), written, "{typed} word by word in mode {mode}");
+        }
+    }
+}
+
+#[test]
+fn final_ai_across_everyday_words() {
+    // Found by typing every Nepali Wikipedia word in ै, ाइ, ाई or ्यै in its usual spellings.
+    first(&[
+        // -belai words and the वटै numbers, with b, v or w.
+        ("yatibelai", "यतिबेलै"),
+        ("katibelai", "कतिबेलै"),
+        ("jatibelai", "जतिबेलै"),
+        ("tinbtai", "तीनवटै"),
+        ("charvatai", "चारवटै"),
+        ("charawatai", "चारवटै"),
+        ("satabatai", "सातवटै"),
+        ("chhawatai", "छवटै"),
+        ("aathwatai", "आठवटै"),
+        ("athwatai", "आठवटै"),
+        ("daswatai", "दसवटै"),
+        ("tinwatai", "तीनवटै"),
+        // Emphatic words.
+        ("sangei", "सँगै"),
+        ("testei", "त्यस्तै"),
+        ("kehai", "केही"),
+        ("tyahai", "त्यही"),
+        ("adhurai", "अधुरै"),
+        ("barabarai", "बराबरै"),
+        ("gahrai", "गाह्रै"),
+        ("hindai", "हिँड्दै"),
+        ("spastai", "स्पष्टै"),
+        ("paidalai", "पैदलै"),
+        ("chhetramai", "क्षेत्रमै"),
+        ("jillamai", "जिल्लामै"),
+        ("ekchinmai", "एकछिनमै"),
+        ("ekdamai", "एकदमै"),
+        ("tyattikai", "त्यत्तिकै"),
+        ("kehi", "केही"),
+        ("tyahi", "त्यही"),
+        ("sabaiko", "सबैको"),
+        ("kasaile", "कसैले"),
+        // Nouns and verbs in ाइ or ाई.
+        ("sinchai", "सिँचाइ"),
+        ("dhilai", "ढिलाइ"),
+        ("sarasafai", "सरसफाइ"),
+        ("aguwai", "अगुवाइ"),
+        ("sathibhai", "साथीभाइ"),
+        ("khelai", "खेलाई"),
+        ("khuwai", "खुवाई"),
+        ("chorai", "चोराई"),
+        ("lekhai", "लेखाइ"),
+        ("lekhaiko", "लेखाइको"),
+        ("timilai", "तिमीलाई"),
+        ("bhaiko", "भाइको"),
+        ("jai", "जय"),
+        // A typed nai is the emphatic नै; ne is still ने.
+        ("garnai", "गर्नै"),
+        ("hunai", "हुनै"),
+        ("parnai", "पर्नै"),
+        ("garne", "गर्ने"),
+        ("hune", "हुने"),
+        ("kinabhanai", "किनभने"),
+    ]);
+}

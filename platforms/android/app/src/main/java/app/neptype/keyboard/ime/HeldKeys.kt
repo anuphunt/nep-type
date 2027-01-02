@@ -33,11 +33,11 @@ object HeldKeys {
 
     /**
      * A held digit key offers the digit it [shows] in the other script, so ०–९ can be typed
-     * in Nepali + EN and 0–9 in All Nepali without changing the mode. English typing, and
-     * fields that must stay 0–9, offer nothing.
+     * in English and Nepali + EN, and 0–9 in the other modes, without changing the mode.
+     * A [literal] field, which must stay 0–9, offers nothing.
      */
-    fun digit(shows: String, nepaliTyping: Boolean): HeldMenu? =
-        if (nepaliTyping) otherScript(shows)?.let { HeldMenu(listOf(it), 0) } else null
+    fun digit(shows: String, literal: Boolean): HeldMenu? =
+        if (literal) null else otherScript(shows)?.let { HeldMenu(listOf(it), 0) }
 
     /**
      * Whether a digit chosen from a held key is the one its key types now. That one goes through

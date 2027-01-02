@@ -130,8 +130,8 @@ struct WordReportForm: View {
     @FocusState private var focus: Field?
     private enum Field { case typed, expected, sentence, comment }
 
-    private let ink = Color(Graphite.ink), muted = Color(Graphite.muted), line = Color(Graphite.line)
-    private let surface = Color(Graphite.surface), accent = Color(Graphite.accent), onAccent = Color(Graphite.onAccent)
+    private let ink = Color(AppTheme.ink), muted = Color(AppTheme.muted), line = Color(AppTheme.line)
+    private let surface = Color(AppTheme.surface), accent = Color(AppTheme.accent), onAccent = Color(AppTheme.onAccent)
 
     var body: some View {
         ScrollView {
@@ -139,8 +139,8 @@ struct WordReportForm: View {
                 .frame(maxWidth: 440).padding(20).frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(Graphite.background).ignoresSafeArea())
-        .foregroundStyle(ink).tint(accent).preferredColorScheme(.dark)
+        .background(Color(AppTheme.background).ignoresSafeArea())
+        .foregroundStyle(ink).tint(accent)
     }
 
     private var form: some View {
@@ -165,7 +165,7 @@ struct WordReportForm: View {
                 .font(.caption).foregroundStyle(muted)
             if model.stage == .failed || model.stage == .busy {
                 Text(model.stage == .busy ? "Too many reports at once. Try again in a minute." : "Your report was not sent. Check your connection and try again.")
-                    .font(.subheadline).foregroundStyle(Color(SetupStyle.warning)).accessibilityIdentifier("report-error")
+                    .font(.subheadline).foregroundStyle(Color(AppTheme.warning)).accessibilityIdentifier("report-error")
             }
             HStack(spacing: 10) {
                 Button("Cancel", action: close).buttonStyle(Plate(fill: .clear, stroke: line, text: ink))
@@ -256,7 +256,7 @@ struct WordReportForm: View {
 
     private var thanks: some View {
         VStack(spacing: 14) {
-            Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(Color(SetupStyle.success)).accessibilityHidden(true)
+            Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(Color(AppTheme.success)).accessibilityHidden(true)
             Text("धन्यवाद!").font(.title.bold())
             Text("Thank you. We got your report.").foregroundStyle(muted)
             Button("Done", action: close).buttonStyle(Plate(fill: accent, stroke: .clear, text: onAccent)).padding(.top, 8)
@@ -274,7 +274,7 @@ struct WordReportForm: View {
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .focused($focus, equals: field)
             .padding(12).frame(minHeight: 46)
-            .background(Color(Graphite.background)).clipShape(RoundedRectangle(cornerRadius: 10))
+            .background(Color(AppTheme.background)).clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(line))
             .accessibilityLabel(hint)
     }

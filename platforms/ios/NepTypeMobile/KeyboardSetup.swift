@@ -217,14 +217,14 @@ final class KeyboardSetup {
 }
 
 enum SetupStyle {
-    static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
-    static let ring = UIColor(red: 107/255, green: 163/255, blue: 1, alpha: 1)
-    static let success = UIColor(red: 122/255, green: 212/255, blue: 139/255, alpha: 1)
-    static let warning = UIColor(red: 240/255, green: 180/255, blue: 91/255, alpha: 1)
-    /// The dark blue behind anything the pictures point at.
-    static let tint = UIColor(red: 29/255, green: 49/255, blue: 87/255, alpha: 1)
+    static let blue = AppTheme.brandBlue
+    static let ring = AppTheme.ring
+    static let success = AppTheme.success
+    static let warning = AppTheme.warning
+    /// The light/dark tint behind anything the pictures point at.
+    static let tint = AppTheme.tint
 
-    static func label(_ text: String, _ style: UIFont.TextStyle, _ color: UIColor = Graphite.muted, weight: UIFont.Weight = .regular, nepali: Bool = false) -> UILabel {
+    static func label(_ text: String, _ style: UIFont.TextStyle, _ color: UIColor = AppTheme.muted, weight: UIFont.Weight = .regular, nepali: Bool = false) -> UILabel {
         let label = UILabel()
         label.text = text
         label.font = UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize, weight: weight))
@@ -240,8 +240,8 @@ enum SetupStyle {
         style.title = english
         style.subtitle = nepali
         style.titleAlignment = .center
-        style.baseBackgroundColor = blue
-        style.baseForegroundColor = .white
+        style.baseBackgroundColor = AppTheme.accent
+        style.baseForegroundColor = AppTheme.onAccent
         style.background.cornerRadius = 13
         style.contentInsets = NSDirectionalEdgeInsets(top: 11, leading: 16, bottom: 11, trailing: 16)
         style.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
@@ -259,7 +259,7 @@ enum SetupStyle {
         let button = UIButton(type: .system)
         var style = UIButton.Configuration.plain()
         style.title = title
-        style.baseForegroundColor = Graphite.muted
+        style.baseForegroundColor = AppTheme.muted
         button.configuration = style
         button.accessibilityIdentifier = id
         button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
@@ -356,12 +356,12 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        overrideUserInterfaceStyle = .dark
-        view.backgroundColor = Graphite.background
+        view.backgroundColor = AppTheme.background
+        view.addAmbientBackground()
         view.accessibilityIdentifier = "keyboard-setup-guide"
         for (button, symbol, label, id) in [(back, "chevron.left", "Back", "keyboard-setup-back"), (forward, "chevron.right", "Next", "keyboard-setup-forward")] {
             button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)), for: .normal)
-            button.tintColor = Graphite.ink
+            button.tintColor = AppTheme.ink
             button.accessibilityLabel = label
             button.accessibilityIdentifier = id
             NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: 34), button.heightAnchor.constraint(equalToConstant: 44)])
@@ -517,7 +517,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     }
     private func updateHeader() {
         let page = page(stage)
-        for (index, part) in progress.arrangedSubviews.enumerated() { part.backgroundColor = index < page ? SetupStyle.blue : Graphite.line }
+        for (index, part) in progress.arrangedSubviews.enumerated() { part.backgroundColor = index < page ? SetupStyle.blue : AppTheme.line }
         progress.accessibilityLabel = "Page \(page) of \(pageCount)"
         // The arrows keep their places when hidden, so the bar does not jump between pages.
         let extra = stage == .keyTaps
@@ -555,7 +555,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func heading(_ text: String, _ detail: String? = nil, gap: CGFloat = 16) {
-        let title = SetupStyle.label(text, .title1, Graphite.ink, weight: .bold)
+        let title = SetupStyle.label(text, .title1, AppTheme.ink, weight: .bold)
         title.accessibilityTraits.insert(.header)
         title.textAlignment = .center
         content.addArrangedSubview(title)
@@ -622,7 +622,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private func showNotSeen() {
         heading("Not on yet", "Follow these steps. If you already turned it on, choose It's already on.")
         addSteps()
-        let path = SetupStyle.label("Or open the Settings app and go to Settings → General → Keyboard → Keyboards → Add New Keyboard, then choose NepType.", .callout, Graphite.ink)
+        let path = SetupStyle.label("Or open the Settings app and go to Settings → General → Keyboard → Keyboards → Add New Keyboard, then choose NepType.", .callout, AppTheme.ink)
         path.accessibilityIdentifier = "keyboard-setup-long-path"
         path.isHidden = !showsLongPath
         content.addArrangedSubview(path)
@@ -687,14 +687,13 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         let demoRow = SetupStyle.stack([demo, UIView()], spacing: 0, axis: .horizontal)
         addStep(1, "Switch to NepType", inset(demoRow), gap: 12)
         let field = UITextField()
-        field.attributedPlaceholder = NSAttributedString(string: "namaste", attributes: [.foregroundColor: Graphite.muted])
+        field.attributedPlaceholder = NSAttributedString(string: "namaste", attributes: [.foregroundColor: AppTheme.muted])
         field.font = .preferredFont(forTextStyle: .title3)
         field.adjustsFontForContentSizeCategory = true
-        field.textColor = Graphite.ink
-        field.backgroundColor = Graphite.surface
+        field.textColor = AppTheme.ink
+        field.backgroundColor = AppTheme.surface
         field.layer.cornerRadius = 12
-        field.layer.borderWidth = 1.5
-        field.layer.borderColor = SetupStyle.ring.cgColor
+        field.themedBorder(SetupStyle.ring, width: 1.5)
         field.autocorrectionType = .no
         field.autocapitalizationType = .none
         field.spellCheckingType = .no
@@ -758,14 +757,14 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         content.setCustomSpacing(14, after: demo)
         let rows = [("Nepali + EN", "Nepali, but English words stay English"), ("All Nepali", "Every word in Nepali letters"),
                     ("English", "Plain English, nothing is changed")].map { name, detail -> UIView in
-            let title = SetupStyle.label(name, .callout, Graphite.ink, weight: .semibold)
+            let title = SetupStyle.label(name, .callout, AppTheme.ink, weight: .semibold)
             title.widthAnchor.constraint(equalToConstant: 112).isActive = true
             let row = SetupStyle.stack([title, SetupStyle.label(detail, .footnote)], spacing: 12, axis: .horizontal)
             row.alignment = .center
             row.isLayoutMarginsRelativeArrangement = true
             row.layoutMargins = UIEdgeInsets(top: 9, left: 12, bottom: 9, right: 12)
             row.layer.cornerRadius = 12
-            row.layer.borderColor = SetupStyle.ring.cgColor
+            row.themedBorder(SetupStyle.ring, width: 0)
             row.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
             row.isAccessibilityElement = true
             row.accessibilityLabel = "\(name): \(detail)"
@@ -807,12 +806,18 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
     private func showPrivacy() {
         setup.markTipsSeen()
         heading("Free, open source and private")
+        let appearanceCard = AppearanceCardView { [weak self] next, control in
+            requestAppearanceChange(next, from: control, in: self?.view.window)
+        }
+        appearanceCard.accessibilityIdentifier = "appearance-card"
+        content.addArrangedSubview(appearanceCard)
+        content.setCustomSpacing(18, after: appearanceCard)
         let shield = UIImageView(image: UIImage(systemName: "lock.shield.fill"))
         shield.tintColor = SetupStyle.blue
         shield.contentMode = .center
         shield.preferredSymbolConfiguration = .init(pointSize: 110)
         shield.accessibilityElementsHidden = true
-        let promise = SetupStyle.label("Words you type never leave your device.", .title2, Graphite.ink, weight: .semibold)
+        let promise = SetupStyle.label("Words you type never leave your device.", .title2, AppTheme.ink, weight: .semibold)
         promise.textAlignment = .center
         content.addArrangedSubview(shield)
         content.setCustomSpacing(18, after: shield)
@@ -828,12 +833,12 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
             icon.backgroundColor = SetupStyle.tint
             icon.layer.cornerRadius = 20
             NSLayoutConstraint.activate([icon.widthAnchor.constraint(equalToConstant: 40), icon.heightAnchor.constraint(equalToConstant: 40)])
-            let texts = SetupStyle.stack([SetupStyle.label(name, .headline, Graphite.ink, weight: .semibold), SetupStyle.label(detail, .subheadline)], spacing: 1)
+            let texts = SetupStyle.stack([SetupStyle.label(name, .headline, AppTheme.ink, weight: .semibold), SetupStyle.label(detail, .subheadline)], spacing: 1)
             let row = SetupStyle.stack([icon, texts], spacing: 14, axis: .horizontal)
             row.alignment = .center
             row.isLayoutMarginsRelativeArrangement = true
             row.layoutMargins = UIEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
-            row.backgroundColor = Graphite.surface
+            row.backgroundColor = AppTheme.surface
             row.layer.cornerRadius = 14
             row.isAccessibilityElement = true
             row.accessibilityLabel = "\(name). \(detail)."
@@ -893,13 +898,13 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
         addStep(3, "Come back to NepType", SetupPicture.backLink())
     }
     private func addStep(_ number: Int, _ title: String, _ picture: UIView, gap: CGFloat = 18) {
-        let badge = SetupStyle.label(String(number), .headline, .white, weight: .bold)
+        let badge = SetupStyle.label(String(number), .headline, AppTheme.onAccent, weight: .bold)
         badge.textAlignment = .center
         badge.backgroundColor = SetupStyle.blue
         badge.layer.cornerRadius = 14
         badge.clipsToBounds = true
         NSLayoutConstraint.activate([badge.widthAnchor.constraint(equalToConstant: 28), badge.heightAnchor.constraint(equalToConstant: 28)])
-        let line = SetupStyle.stack([badge, SetupStyle.label(title, .headline, Graphite.ink, weight: .semibold)], spacing: 12, axis: .horizontal)
+        let line = SetupStyle.stack([badge, SetupStyle.label(title, .headline, AppTheme.ink, weight: .semibold)], spacing: 12, axis: .horizontal)
         line.alignment = .center
         line.isAccessibilityElement = true
         line.accessibilityLabel = "Step \(number). \(title)."
@@ -970,7 +975,7 @@ final class KeyTapsRow: UIStackView {
         toggle.accessibilityIdentifier = "key-taps"
         toggle.addAction(UIAction { [weak self] _ in self?.changed() }, for: .valueChanged)
         status.accessibilityIdentifier = "key-taps-status"
-        let line = SetupStyle.stack([SetupStyle.label("Haptic feedback", .subheadline, Graphite.ink), UIView(), toggle], spacing: 12, axis: .horizontal)
+        let line = SetupStyle.stack([SetupStyle.label("Haptic feedback", .subheadline, AppTheme.ink), UIView(), toggle], spacing: 12, axis: .horizontal)
         line.alignment = .center
         addArrangedSubview(line)
         addArrangedSubview(status)
@@ -997,15 +1002,15 @@ final class CopyPromptView: UIView {
     init(turnOn: @escaping () -> Void, dismiss: @escaping () -> Void) {
         super.init(frame: .zero)
         accessibilityIdentifier = "copy-prompt"
-        backgroundColor = UIColor(white: 48/255, alpha: 1)
+        backgroundColor = AppTheme.promptBackground
         layer.cornerRadius = 16
         layer.borderWidth = 1
-        layer.borderColor = UIColor(white: 90/255, alpha: 1).cgColor
+        themedBorder(AppTheme.promptBorder, width: 1)
         let button = SetupStyle.primary("Turn on keyboard", nil, id: "copy-prompt-turn-on")
         button.addAction(UIAction { _ in turnOn() }, for: .touchUpInside)
         let notNow = SetupStyle.link("Not now", id: "copy-prompt-not-now")
         notNow.addAction(UIAction { _ in dismiss() }, for: .touchUpInside)
-        let title = SetupStyle.label("Skip copying next time", .headline, Graphite.ink, weight: .semibold)
+        let title = SetupStyle.label("Skip copying next time", .headline, AppTheme.ink, weight: .semibold)
         title.accessibilityTraits.insert(.header)
         let stack = SetupStyle.stack([title, SetupStyle.label("Type Nepali right inside your other apps.", .callout), button, notNow])
         stack.setCustomSpacing(12, after: stack.arrangedSubviews[1])
@@ -1023,11 +1028,11 @@ final class CopyPromptView: UIView {
 /// than captured, so they stay sharp and do not go stale with each iOS version.
 /// Hidden from VoiceOver, which reads the step text instead.
 enum SetupPicture {
-    private static let group = UIColor(white: 28/255, alpha: 1)
+    private static var group: UIColor { AppTheme.surface2 }
 
     static func keyboardsRow() -> UIView {
         let icon = UIImageView(image: UIImage(systemName: "keyboard"))
-        icon.tintColor = .white
+        icon.tintColor = AppTheme.onAccent
         icon.contentMode = .center
         icon.preferredSymbolConfiguration = .init(pointSize: 13)
         icon.backgroundColor = UIColor(white: 142/255, alpha: 1)
@@ -1053,7 +1058,7 @@ enum SetupPicture {
     }
     /// The top of the Settings screen, with the link iOS adds back to the app it was opened from.
     static func backLink() -> UIView {
-        let link = SetupStyle.label("◀ NepType", .subheadline, UIColor(red: 76/255, green: 141/255, blue: 1, alpha: 1), weight: .semibold)
+        let link = SetupStyle.label("◀ NepType", .subheadline, AppTheme.brandBlue, weight: .semibold)
         link.numberOfLines = 1
         let pill = SetupStyle.stack([link])
         pill.isLayoutMarginsRelativeArrangement = true
@@ -1064,7 +1069,7 @@ enum SetupPicture {
         let island = UIView(), battery = UIView()
         island.backgroundColor = .black
         island.layer.cornerRadius = 13
-        battery.backgroundColor = Graphite.ink
+        battery.backgroundColor = AppTheme.ink
         battery.layer.cornerRadius = 3
         NSLayoutConstraint.activate([island.widthAnchor.constraint(equalToConstant: 90), island.heightAnchor.constraint(equalToConstant: 26),
                                      battery.widthAnchor.constraint(equalToConstant: 26), battery.heightAnchor.constraint(equalToConstant: 12)])
@@ -1088,7 +1093,7 @@ enum SetupPicture {
             inner.layer.cornerRadius = 10
         }
         let stack = SetupStyle.stack([inner])
-        stack.backgroundColor = .black
+        stack.backgroundColor = AppTheme.background
         stack.layer.cornerRadius = 14
         stack.isLayoutMarginsRelativeArrangement = true
         stack.layoutMargins = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
@@ -1096,7 +1101,7 @@ enum SetupPicture {
         return stack
     }
     private static func row(_ title: String, icon: UIView?, accessory: UIView?, target: Bool) -> UIView {
-        let label = SetupStyle.label(title, .callout, Graphite.ink)
+        let label = SetupStyle.label(title, .callout, AppTheme.ink)
         var views: [UIView] = []
         if let icon { views.append(icon) }
         views += [label, UIView()]
@@ -1114,8 +1119,7 @@ enum SetupPicture {
         return row
     }
     private static func ring(_ view: UIView) {
-        view.layer.borderWidth = 2
-        view.layer.borderColor = SetupStyle.ring.cgColor
+        view.themedBorder(SetupStyle.ring, width: 2)
     }
 }
 
@@ -1165,10 +1169,9 @@ final class AcquisitionSurveyViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        overrideUserInterfaceStyle = .dark
-        view.backgroundColor = Graphite.background
+        view.backgroundColor = AppTheme.background
         view.accessibilityIdentifier = "acquisition-survey"
-        let title = SetupStyle.label("How did you hear about NepType?", .title2, Graphite.ink, weight: .bold)
+        let title = SetupStyle.label("How did you hear about NepType?", .title2, AppTheme.ink, weight: .bold)
         title.accessibilityTraits.insert(.header)
         let detail = SetupStyle.label("One tap. It helps us reach more Nepali speakers.", .callout)
         var rows: [UIView] = []
@@ -1206,9 +1209,9 @@ final class AcquisitionSurveyViewController: UIViewController {
     private func option(source: AppAnalytics.AcquisitionSource, title: String) -> UIButton {
         var style = UIButton.Configuration.gray()
         style.title = title
-        style.baseBackgroundColor = Graphite.surface
-        style.baseForegroundColor = Graphite.ink
-        style.background.strokeColor = Graphite.line
+        style.baseBackgroundColor = AppTheme.surface
+        style.baseForegroundColor = AppTheme.ink
+        style.background.strokeColor = AppTheme.line
         style.background.strokeWidth = 1
         style.background.cornerRadius = 12
         style.titleLineBreakMode = .byWordWrapping

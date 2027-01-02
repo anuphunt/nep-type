@@ -15,6 +15,8 @@ test('arbitrary URLs, campaign/query/hash data and event properties are excluded
   assert.equal(analyticsReferrer('https://www.google.com/search?q=PRIVATE#PRIVATE'),'https://google.com/');
   assert.equal(analyticsReferrer('https://private.example/PRIVATE?q=PRIVATE'),'');
   assert.equal(analyticsReferrer('https://google.com.evil.example/?q=PRIVATE'),'');
+  for (const [placement, platform] of [['iphone','iOS'],['android','Android']]) assert.deepEqual(coarseProperties({placement,platform}),{placement,platform});
+  assert.deepEqual(coarseProperties({placement:'iphone',platform:'iPhone'}),{placement:'iphone'});
   assert.deepEqual(coarseProperties({mode:'PRIVATE',input:'PRIVATE',user_id:'PRIVATE',platform:'web'}),{platform:'web'});
 });
 test('revoking while the Google tag loads prevents initialization; opt-in can resume',async()=>{

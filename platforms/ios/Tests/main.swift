@@ -7,6 +7,7 @@ checkKeyLayout()
 checkOneHanded()
 checkKeyDecoder()
 checkEditHistory(URL(fileURLWithPath: CommandLine.arguments[1]))
+checkDoubleSpace()
 let start = DispatchTime.now().uptimeNanoseconds
 var session = InputSession()
 require(session.append("namaste"), "accept roman")

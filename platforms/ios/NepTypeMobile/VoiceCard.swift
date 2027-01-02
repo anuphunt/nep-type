@@ -12,7 +12,7 @@ final class VoiceCard: UIView {
             style.image = UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote))
             style.imagePlacement = .trailing
             style.imagePadding = 8
-            style.baseForegroundColor = SetupStyle.ring
+            style.baseForegroundColor = AppTheme.link
             style.contentInsets = .zero
             let button = UIButton(configuration: style)
             button.contentHorizontalAlignment = .leading
@@ -24,7 +24,7 @@ final class VoiceCard: UIView {
         rows = [row(texts["settings_practice"], "voice-practice-open", practice), row(texts["start_label"], "voice-start-open", start)]
         super.init(frame: .zero)
         accessibilityIdentifier = "voice-card"
-        backgroundColor = Graphite.surface
+        backgroundColor = AppTheme.surface
         layer.cornerRadius = 16
         let toggle = UISwitch()
         toggle.isOn = shared.isOn
@@ -35,7 +35,7 @@ final class VoiceCard: UIView {
             changed()
             self?.update(shared.isOn)
         }, for: .valueChanged)
-        let title = SetupStyle.label(texts["settings_title"], .headline, Graphite.ink, weight: .semibold)
+        let title = SetupStyle.label(texts["settings_title"], .headline, AppTheme.ink, weight: .semibold)
         title.setContentCompressionResistancePriority(.required, for: .horizontal)
         let top = SetupStyle.stack([title, VoiceStyle.beta(), UIView(), toggle], spacing: 8, axis: .horizontal)
         top.alignment = .center
@@ -57,11 +57,10 @@ final class VoiceNoticesViewController: UIViewController {
     static let files = ["VOICE-MODEL-NOTICE", "VOICE-MODEL-LICENSE", "VOICE-RUNTIME-LICENSE"]
     override func viewDidLoad() {
         super.viewDidLoad()
-        overrideUserInterfaceStyle = .dark
         let text = UITextView()
         text.isEditable = false
-        text.backgroundColor = Graphite.background
-        text.textColor = Graphite.ink
+        text.backgroundColor = AppTheme.background
+        text.textColor = AppTheme.ink
         text.font = .preferredFont(forTextStyle: .footnote)
         text.adjustsFontForContentSizeCategory = true
         text.textContainerInset = UIEdgeInsets(top: 24, left: 16, bottom: 24, right: 16)

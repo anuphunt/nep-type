@@ -38,7 +38,7 @@ final class VoiceScreen: UIViewController {
         }
         let close = UIButton(type: .system)
         close.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)), for: .normal)
-        close.tintColor = Graphite.muted
+        close.tintColor = AppTheme.muted
         close.accessibilityLabel = "Close"
         close.accessibilityIdentifier = "voice-close"
         close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
@@ -61,7 +61,7 @@ final class VoiceScreen: UIViewController {
         fullHeight?.isActive = false
         for stack in [content, footer] { stack.arrangedSubviews.forEach { $0.removeFromSuperview() } }
         // Beta stands beside the name on every step.
-        let name = SetupStyle.stack([SetupStyle.label(Text.title, .subheadline, Graphite.muted, weight: .semibold), VoiceStyle.beta()], spacing: 8, axis: .horizontal)
+        let name = SetupStyle.stack([SetupStyle.label(Text.title, .subheadline, AppTheme.muted, weight: .semibold), VoiceStyle.beta()], spacing: 8, axis: .horizontal)
         name.alignment = .center
         let centred = SetupStyle.stack([name])
         centred.alignment = .center
@@ -90,7 +90,7 @@ final class VoiceScreen: UIViewController {
             main("Try again", "voice-start") { [session] in session.start() }
         case .starting:
             let spinner = UIActivityIndicatorView(style: .large)
-            spinner.color = Graphite.ink
+            spinner.color = AppTheme.ink
             spinner.startAnimating()
             add(spinner, 18)
             title(VoiceTexts()["getting_ready"])
@@ -100,7 +100,7 @@ final class VoiceScreen: UIViewController {
             head("mic.fill", Text.listening)
             if session.fromKeyboard {
                 // Going back is the only step here; the time without use is chosen under Start voice typing.
-                let line = SetupStyle.label(Text.speak, .body, Graphite.ink)
+                let line = SetupStyle.label(Text.speak, .body, AppTheme.ink)
                 line.textAlignment = .center
                 line.accessibilityIdentifier = "voice-speak"
                 add(line, 0)
@@ -162,7 +162,7 @@ final class VoiceScreen: UIViewController {
         title(words)
     }
     private func title(_ words: String) {
-        let label = SetupStyle.label(words, .title1, Graphite.ink, weight: .bold)
+        let label = SetupStyle.label(words, .title1, AppTheme.ink, weight: .bold)
         label.textAlignment = .center
         label.accessibilityTraits.insert(.header)
         label.accessibilityIdentifier = "voice-title"
@@ -180,10 +180,10 @@ final class VoiceScreen: UIViewController {
     }
     private func addLength() {
         if session.noPasscode {
-            add(VoiceStyle.panel(SetupStyle.label(Text.noPasscode, .subheadline, Graphite.ink), padding: 14), 14)
+            add(VoiceStyle.panel(SetupStyle.label(Text.noPasscode, .subheadline, AppTheme.ink), padding: 14), 14)
             return
         }
-        let label = SetupStyle.label(Text.length, .subheadline, Graphite.ink)
+        let label = SetupStyle.label(Text.length, .subheadline, AppTheme.ink)
         let choices = UISegmentedControl(items: VoiceSessionModel.lengths.map { $0 == 60 ? "1 hour" : "\($0) minutes" })
         choices.selectedSegmentIndex = VoiceSessionModel.lengths.firstIndex(of: session.minutes) ?? 2
         choices.accessibilityIdentifier = "voice-length"

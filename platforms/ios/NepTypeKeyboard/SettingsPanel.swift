@@ -10,10 +10,10 @@ final class SettingsPanel: UIView {
     var onOneHanded: (OneHanded) -> Void = { _ in }
     var onHaptics: (Bool) -> Void = { _ in }
     var onKeyPreview: (Bool) -> Void = { _ in }
-    var onNepaliDigits: (Bool) -> Void = { _ in }
     var onPurnabiramSpace: (Bool) -> Void = { _ in }
     var onAutoCorrectEnglish: (Bool) -> Void = { _ in }
     var onSwipeTyping: (Bool) -> Void = { _ in }
+    var onNumberRow: (Bool) -> Void = { _ in }
     var onShowLowercaseKeys: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
     /// "Open Settings" on the Full Access page. The keyboard answers with `settingsDidNotOpen`
@@ -46,7 +46,7 @@ final class SettingsPanel: UIView {
     static let blue = UIColor(red: 10/255, green: 99/255, blue: 1, alpha: 1)
 
     /// `update` is the newer version the app found, if any. Without `oneHanded` its row is not shown.
-    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, nepaliDigits: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, showLowercaseKeys: Bool = true, oneHanded: OneHanded? = nil) {
+    init(update: String? = nil, barHeight: CGFloat, mode: TypingMode, haptics: Haptics, keyPreview: Bool, purnabiramSpace: Bool = false, autoCorrectEnglish: Bool = true, swipeTyping: Bool = true, numberRow: Bool = false, showLowercaseKeys: Bool = true, oneHanded: OneHanded? = nil) {
         self.mode = mode
         self.barHeight = barHeight
         super.init(frame: .zero)
@@ -72,6 +72,8 @@ final class SettingsPanel: UIView {
         content.addArrangedSubview(autoCorrectRow(autoCorrectEnglish))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(swipeTypingRow(swipeTyping))
+        content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
+        content.addArrangedSubview(numberRowToggle(numberRow))
         // iPads get neither row: iOS plays no keyboard haptics there, and the popup is phone-only.
         if haptics != .unavailable {
             content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
@@ -88,7 +90,6 @@ final class SettingsPanel: UIView {
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
         content.addArrangedSubview(purnabiramRow(purnabiramSpace))
         content.setCustomSpacing(12, after: content.arrangedSubviews.last!)
-        content.addArrangedSubview(digitsRow(nepaliDigits))
         if let update {
             let row = updateRow(update)
             content.insertArrangedSubview(row, at: 0)
@@ -356,13 +357,10 @@ final class SettingsPanel: UIView {
         }
     }
 
-    /// The choice applies in All Nepali. Traditional always types ०–९ and the other modes never do, so
-    /// there the switch shows that, cannot be flipped, and leaves the saved choice. Choosing a mode
-    /// closes the panel, so this is set once.
-    private func digitsRow(_ nepaliDigits: Bool) -> UIView {
-        let applies = mode == .allNepali
-        return toggleRow("Nepali digits (१२३)", isOn: mode == .traditional || (applies && nepaliDigits), identifier: "keyboard-nepali-digits", inactive: !applies) { [weak self] on, _ in
-            self?.onNepaliDigits(on)
+    /// Digit keys above the letters, off by default.
+    private func numberRowToggle(_ on: Bool) -> UIView {
+        toggleRow("Number row", isOn: on, identifier: "keyboard-number-row") { [weak self] on, _ in
+            self?.onNumberRow(on)
         }
     }
 
@@ -374,8 +372,7 @@ final class SettingsPanel: UIView {
     }
 
     /// A settings card with a name and a switch.
-    /// An `inactive` switch does nothing here: it is dimmed and disabled.
-    private func toggleRow(_ title: String, isOn: Bool, identifier: String, inactive: Bool = false, change: @escaping (Bool, UISwitch) -> Void) -> UIView {
+    private func toggleRow(_ title: String, isOn: Bool, identifier: String, change: @escaping (Bool, UISwitch) -> Void) -> UIView {
         let name = label(title, size: 16, color: KeyboardColors.text)
         let row = UIStackView(arrangedSubviews: [name])
         row.alignment = .center
@@ -390,12 +387,8 @@ final class SettingsPanel: UIView {
         toggle.isOn = isOn
         toggle.accessibilityLabel = title
         toggle.accessibilityIdentifier = identifier
-        toggle.addAction(UIAction { [weak toggle] _ in if let toggle, toggle.isEnabled { change(toggle.isOn, toggle) } }, for: .valueChanged)
+        toggle.addAction(UIAction { [weak toggle] _ in if let toggle { change(toggle.isOn, toggle) } }, for: .valueChanged)
         row.addArrangedSubview(toggle)
-        if inactive {
-            name.alpha = 0.4
-            toggle.isEnabled = false
-        }
         return row
     }
 

@@ -1065,7 +1065,9 @@ fn short_before_i(word: &str, other: &str) -> bool {
 /// the ending is the usual chat spelling of छ, except where `generated_choices` corrects an
 /// unseen -चे to -छे (garche).
 fn promoted_word(key: &str) -> Option<String> {
-    let word = trusted_word(key);
+    // A typed nai is the emphatic नै (garnai parcha is गर्नै पर्छ), not the far more common गर्ने.
+    let emphatic = |w: &String| key.ends_with("nai") && w.ends_with("ने") && phonetic(key).ends_with("नै");
+    let word = trusted_word(key).filter(|w| !emphatic(w));
     if !word.as_ref().is_some_and(|w| w.ends_with('छ')) {
         return word;
     }

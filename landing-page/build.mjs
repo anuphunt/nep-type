@@ -1,4 +1,4 @@
-import {readFile, writeFile, mkdir, copyFile, cp, rm} from 'node:fs/promises';
+import {readFile, writeFile, mkdir, copyFile, cp, rm, readdir} from 'node:fs/promises';
 import {copyWordUpdates} from './word-updates.mjs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
@@ -17,6 +17,7 @@ import {homeHelp, typingGuide} from './typing-guide.mjs';
 import {macAppcast, macAppcastPath} from './mac-appcast.mjs';
 import {loadArticles, articlePages, articleLocales} from './article-content.mjs';
 import {renderToggle, themeScriptTag} from 'nepali-theme-toggle';
+import {androidAppUrl, iosAppUrl} from './platform.mjs';
 const articles = await loadArticles();
 Object.assign(pages, articlePages(articles));
 pages['typing-guide'] = typingGuide;
@@ -43,12 +44,121 @@ if (downloadUrl && new URL(downloadUrl).protocol !== 'https:') throw Error('APP_
 const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const route = (locale, slug = '') => `${locale === 'ne' ? '/ne' : ''}/${slug ? slug + '/' : ''}`;
 const canonical = (locale, slug) => origin + route(locale, slug);
+const mobileApps = {
+  iphone: {id: origin + '/#iphone-app', name: 'NepType for iPhone', operatingSystem: 'iOS 17 or later', installUrl: iosAppUrl},
+  android: {id: origin + '/#android-app', name: 'NepType for Android', operatingSystem: 'Android 9 or later', installUrl: androidAppUrl}
+};
 const themeOptions = {attribute:'data-theme', storageKey:'theme', defaultPreference:'system'};
-const themeHead = `${themeScriptTag(themeOptions)}\n  <link rel="stylesheet" href="/theme-toggle.css"><link rel="modulepreload" href="/theme-toggle.js"><script type="module" src="/theme.js"></script>`;
+const themePackage = path.dirname(fileURLToPath(import.meta.resolve('nepali-theme-toggle/package.json')));
+const contentHash = data => createHash('sha256').update(data).digest('hex').slice(0, 12);
+const hashedName = (name, content) => {
+  const extension = path.extname(name);
+  return `${name.slice(0, -extension.length)}.${contentHash(content)}${extension}`;
+};
+// Fonts, scripts and styles get content hashes so returning visitors can keep them (issue 431).
+const fontDirectory = path.join(root, 'assets', 'fonts');
+const fonts = new Map();
+for (const name of (await readdir(fontDirectory)).sort()) {
+  if (!name.endsWith('.woff2')) continue;
+  const data = await readFile(path.join(fontDirectory, name));
+  const file = hashedName(name, data);
+  fonts.set(name, {file, data, url:`/assets/fonts/${file}`});
+}
+const fontUrl = name => {
+  const font = fonts.get(name);
+  if (!font) throw Error(`Missing font ${name}`);
+  return font.url;
+};
+// One stylesheet in the same cascade order as the old links: theme toggle, fonts, styles, final overrides.
+const finalCss = await readFile(path.join(root, 'final.css'), 'utf8');
+const lightTokens = finalCss.match(/html\.final-site\[data-theme="light"\](\{[^}]*\})/)[1];
+const stylesCss = (await readFile(path.join(root, 'styles.css'), 'utf8')).replace(/^@import url\([^\n]+\);\n/, '');
+const fontsCss = (await readFile(path.join(root, 'fonts.css'), 'utf8'))
+  .replace(/url\(\s*(['"]?)(\/assets\/fonts\/([^)'"\s]+\.woff2))\1\s*\)/g, (match, quote, url, name) => `url(${quote}${fontUrl(name)}${quote})`);
+const themeCss = await readFile(path.join(themePackage, 'dist', 'styles.css'), 'utf8');
+// Without JavaScript nothing sets data-theme, so repeat the light tokens for a light system.
+const combinedCss = themeCss + '\n' + fontsCss + '\n' + stylesCss + '\n' +
+  `${finalCss}\n@media(prefers-color-scheme:light){html.final-site:not([data-theme])${lightTokens}}\n`;
+const cssFile = hashedName('styles.css', combinedCss);
+const cssUrl = `/${cssFile}`;
+// Modules stay readable but every relative import and worker URL points to the dependency's hashed file.
+const jsSources = new Map([
+  ['theme-toggle.js', await readFile(path.join(themePackage, 'dist', 'nepali-theme-toggle.js'), 'utf8')],
+  ['theme.js', await readFile(path.join(root, 'theme.js'), 'utf8')],
+  ['site.js', await readFile(path.join(root, 'site.js'), 'utf8')],
+  ['platform.mjs', await readFile(path.join(root, 'platform.mjs'), 'utf8')],
+  ['web-engine.mjs', await readFile(path.join(root, 'web-engine.mjs'), 'utf8')],
+  ['engine-worker.mjs', await readFile(path.join(root, 'engine-worker.mjs'), 'utf8')],
+  ['web-tool.mjs', await readFile(path.join(root, 'web-tool.mjs'), 'utf8')],
+  ['suggestion-shortcuts.mjs', await readFile(path.join(root, 'suggestion-shortcuts.mjs'), 'utf8')],
+  ['report-form.mjs', await readFile(path.join(root, 'report-form.mjs'), 'utf8')]
+]);
+const jsFiles = new Map();
+function resolveModule(from, specifier) {
+  const [, rawPath, suffix = ''] = specifier.match(/^([^?#]+)([?#].*)?$/);
+  const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(from), rawPath));
+  const dependency = [resolved, `${resolved}.mjs`, `${resolved}.js`].find(candidate => jsSources.has(candidate));
+  if (!dependency) throw Error(`Cannot hash relative module ${specifier} imported by ${from}`);
+  return {dependency, suffix};
+}
+function hashModule(name, stack = []) {
+  if (jsFiles.has(name)) return jsFiles.get(name);
+  if (stack.includes(name)) throw Error(`Circular module import: ${[...stack, name].join(' -> ')}`);
+  const source = jsSources.get(name);
+  if (source === undefined) throw Error(`Unknown module ${name}`);
+  const outputSource = source.replace(/(['"`])(\.{1,2}\/[^'"`]*)(\1)/g, (match, quote, specifier) => {
+    const {dependency, suffix} = resolveModule(name, specifier);
+    const hashed = hashModule(dependency, [...stack, name]);
+    const relative = path.posix.relative(path.posix.dirname(name), hashed.file);
+    return quote + (relative.startsWith('.') ? relative : './' + relative) + suffix + quote;
+  });
+  const file = hashedName(name, outputSource);
+  const entry = {file, source: outputSource, url:`/${file}`};
+  jsFiles.set(name, entry);
+  return entry;
+}
+for (const name of jsSources.keys()) hashModule(name);
+const js = name => {
+  const entry = jsFiles.get(name);
+  if (!entry) throw Error(`Unknown module ${name}`);
+  return entry.url;
+};
+// Analytics is an ES module with splitting, so its entry, shared chunks and lazy PostHog
+// chunk all need content hashes and their imports must point to the hashed files.
+const analyticsBuild = await bundle({entryPoints:[path.join(root, 'analytics.mjs')], outdir:output, entryNames:'analytics', chunkNames:'[name]', bundle:true, write:false, minify:true, target:['es2020'], format:'esm', splitting:true, publicPath:'/', define:{__POSTHOG_KEY__:JSON.stringify(posthogKey), __POSTHOG_HOST__:JSON.stringify(posthogHost), __PRODUCTION__:JSON.stringify(production), __GA_MEASUREMENT_ID__:JSON.stringify(gaMeasurementId), __PUBLIC_PATHS__:JSON.stringify(publicPaths)}});
+const analyticsOutputs = new Map(analyticsBuild.outputFiles.map(file => [path.basename(file.path), file.text]));
+const analyticsFiles = new Map();
+function hashAnalyticsChunk(name, stack = []) {
+  if (analyticsFiles.has(name)) return analyticsFiles.get(name);
+  if (stack.includes(name)) throw Error(`Circular analytics chunk import: ${[...stack, name].join(' -> ')}`);
+  const source = analyticsOutputs.get(name);
+  if (source === undefined) throw Error(`Unknown analytics chunk ${name}`);
+  const outputSource = source.replace(/(['"])\/([A-Za-z0-9_.-]+\.js)\1/g, (match, quote, target) => {
+    if (target === name || !analyticsOutputs.has(target)) return match;
+    return quote + '/' + hashAnalyticsChunk(target, [...stack, name]).file + quote;
+  });
+  const file = hashedName(name, outputSource);
+  const entry = {file, source: outputSource, url:`/${file}`};
+  analyticsFiles.set(name, entry);
+  return entry;
+}
+for (const name of [...analyticsOutputs.keys()].sort()) hashAnalyticsChunk(name);
+const analytics = name => {
+  const entry = analyticsFiles.get(name);
+  if (!entry) throw Error(`Unknown analytics chunk ${name}`);
+  return entry.url;
+};
+const analyticsUrl = analytics('analytics.js');
+const themeHead = `${themeScriptTag(themeOptions)}\n  <link rel="stylesheet" href="${cssUrl}"><link rel="modulepreload" href="${js('theme-toggle.js')}"><script type="module" src="${js('theme.js')}"></script>`;
 const renderThemeToggle = labels => renderToggle({variant:'segmented', transition:'fade', night:'dim', ...labels, ...themeOptions});
 const themeToggle = renderThemeToggle({label:'Appearance', light:'Light', system:'System', dark:'Dark'});
 const nepaliThemeToggle = renderThemeToggle({label:'थिम', light:'लाइट', system:'सिस्टम', dark:'डार्क'});
-const template = (await readFile(path.join(root, 'index.html'), 'utf8')).replace('<!-- THEME_HEAD -->', themeHead).replace('<!-- THEME_TOGGLE -->', themeToggle);
+const template = (await readFile(path.join(root, 'index.html'), 'utf8'))
+  .replace('<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css">', '')
+  .replace('src="/analytics.js"', `src="${analyticsUrl}"`)
+  .replace('src="/site.js"', `src="${js('site.js')}"`)
+  .replace('src="/web-tool.mjs"', `src="${js('web-tool.mjs')}"`)
+  .replace('<!-- THEME_HEAD -->', themeHead).replace('<!-- THEME_TOGGLE -->', themeToggle);
 const header = template.match(/<a class="app-bar"[\s\S]*?<\/header>/)[0];
 const footer = template.match(/<footer class="site-footer">[\s\S]*?<\/footer>/)[0];
 
@@ -75,6 +185,8 @@ function localize(html, locale, slug = '') {
     .replaceAll('href="/typing-guide/"', 'href="/ne/typing-guide/"')
     .replaceAll('href="/mac/"', 'href="/ne/mac/"')
     .replaceAll('href="/windows/"', 'href="/ne/windows/"')
+    .replaceAll('href="/iphone/"', 'href="/ne/iphone/"')
+    .replaceAll('href="/android/"', 'href="/ne/android/"')
     .replaceAll('href="/download/"', 'href="/ne/download/"')
     .replaceAll('href="/faq/"', 'href="/ne/faq/"')
     .replaceAll('href="/about/"', 'href="/ne/about/"')
@@ -107,12 +219,13 @@ function metadata(locale, slug, title, description) {
   const appId = origin + '/#mac-app';
   const windowsAppId = origin + '/#windows-app';
   const publisherId = origin + '/#organization';
-  const mainEntityId = content?.kind === 'article' ? url + '#article' : !slug ? webappId : slug === 'mac' ? appId : slug === 'windows' && windowsRelease ? windowsAppId : null;
+  const mobileApp = mobileApps[slug];
+  const mainEntityId = content?.kind === 'article' ? url + '#article' : !slug ? webappId : slug === 'mac' ? appId : slug === 'windows' && windowsRelease ? windowsAppId : mobileApp ? mobileApp.id : null;
   const articleImage = content?.kind === 'article' && content.image;
-  const socialImage = articleImage ? {file:articleImage.src.replace('/assets/', ''),width:articleImage.width,height:articleImage.height,alt:escape(articleImage.alt)} : slug === 'mac' ? {file:'neptype-mac.png',width:720,height:540,alt:locale === 'ne' ? 'Mac मा NepType नेपाली टाइपिङ एप' : 'NepType Nepali typing app on Mac'}
+  const socialImage = content?.image ? {file:content.image.src.replace('/assets/', ''),width:content.image.width,height:content.image.height,alt:escape(content.image.alt)} : slug === 'mac' ? {file:'neptype-mac.png',width:720,height:540,alt:locale === 'ne' ? 'Mac मा NepType नेपाली टाइपिङ एप' : 'NepType Nepali typing app on Mac'}
     : {file:`neptype-web-${locale}.png`,width:1200,height:630,alt:locale === 'ne' ? 'NepType अनलाइन प्याडमा रोमन लेखाइ र नेपाली युनिकोड नतिजा' : 'NepType online typing pad with Roman input and Nepali Unicode output'};
   const graph = [
-    {'@type': 'Organization', '@id': publisherId, name: 'NepType', url: origin + '/about/', logo: origin + '/assets/neptype-icon.png'},
+    {'@type': 'Organization', '@id': publisherId, name: 'NepType', url: origin + '/about/', logo: origin + '/assets/neptype-icon.png', sameAs: [repository, iosAppUrl, androidAppUrl]},
     {'@type': 'WebSite', '@id': origin + '/#website', name: 'NepType', url: origin + '/', inLanguage: ['en', 'ne'], publisher: {'@id': publisherId}},
     {'@type': content?.kind === 'collection' ? 'CollectionPage' : 'WebPage', '@id': url + '#page', url, name: title, description, inLanguage: locale, isPartOf: {'@id': origin + '/#website'},
       ...(mainEntityId ? {mainEntity: {'@id': mainEntityId}} : {}),
@@ -128,6 +241,7 @@ function metadata(locale, slug, title, description) {
   if (!slug) graph.push({'@type': 'WebApplication', '@id': webappId, name: 'NepType Online Typing Pad', url: canonical(locale, '') + '#try', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript and an initial network connection', isAccessibleForFree: true, offers: {'@type': 'Offer', price: 0, priceCurrency: 'USD', url: url + '#try'}, description: homeDescriptions[locale], inLanguage: ['en', 'ne'], sameAs: repository});
   if (slug === 'mac') graph.push({'@type': 'SoftwareApplication', '@id': appId, name: 'NepType for Mac', url, applicationCategory: 'UtilitiesApplication', operatingSystem: 'macOS', description, isAccessibleForFree: true, ...(downloadUrl ? {offers: {'@type': 'Offer', price: 0, priceCurrency: 'USD', url}} : {}), image: origin + '/assets/neptype-icon.png', screenshot: origin + '/assets/neptype-mac.png', sameAs: repository, ...(downloadUrl ? {downloadUrl, softwareVersion:macRelease.version, softwareRequirements:'macOS 13 or later; Apple silicon or Intel'} : {})});
   if (slug === 'windows' && windowsRelease) graph.push({'@type':'SoftwareApplication', '@id':windowsAppId, name:'NepType for Windows', url, applicationCategory:'UtilitiesApplication', operatingSystem:'Windows 10 or 11 (x64)', description, isAccessibleForFree:true, offers:{'@type':'Offer',price:0,priceCurrency:'USD',url}, downloadUrl:windowsRelease.url, softwareVersion:windowsRelease.version, sameAs:repository});
+  if (mobileApp) graph.push({'@type': 'MobileApplication', '@id': mobileApp.id, name: mobileApp.name, url, applicationCategory: 'UtilitiesApplication', operatingSystem: mobileApp.operatingSystem, description, isAccessibleForFree: true, offers: {'@type': 'Offer', price: 0, priceCurrency: 'USD', url: mobileApp.installUrl}, installUrl: mobileApp.installUrl, inLanguage: ['en', 'ne'], image: origin + '/assets/neptype-icon.png', screenshot: origin + content.screenshot.src, sameAs: repository});
   if (slug) graph.push({'@type': 'BreadcrumbList', '@id': url + '#breadcrumb', itemListElement: [
     {'@type': 'ListItem', position: 1, name: 'NepType', item: canonical(locale, '')},
     ...(slug.startsWith('articles/') ? [{'@type':'ListItem',position:2,name:locale === 'ne' ? 'लेखहरू' : 'Articles',item:canonical(locale,'articles')}] : []),
@@ -155,7 +269,7 @@ ${hasNepali(slug) ? `  <meta property="og:locale:alternate" content="${locale ==
   <meta name="twitter:description" content="${escape(description)}">
   <meta name="twitter:image" content="${origin}/assets/${socialImage.file}">
   <meta name="twitter:image:alt" content="${socialImage.alt}">
-  <link rel="preload" href="/assets/fonts/${locale === 'ne' ? 'noto-sans-devanagari' : 'dm-sans-latin'}.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="${fontUrl(locale === 'ne' ? 'noto-sans-devanagari.woff2' : 'dm-sans-latin.woff2')}" as="font" type="font/woff2" crossorigin>
   <script type="application/ld+json">${JSON.stringify({'@context': 'https://schema.org', '@graph': graph}).replaceAll('<', '\\u003c')}</script>`;
 }
 
@@ -175,10 +289,12 @@ function renderImage(image, loading = 'lazy') {
   return `<img src="${escape(image.src)}" width="${image.width}" height="${image.height}" alt="${escape(image.alt)}" loading="${loading}">`;
 }
 
-function renderSections(sections, locale) {
+// A phone page shows its screenshot right after the numbered setup steps.
+function renderSections(sections, locale, screenshot) {
   const href = value => locale === 'ne' && value.startsWith('/') && !value.startsWith('/ne/') ? '/ne' + value : value;
   return sections.map(([heading, text, extra = {}]) => `${heading ? `<h2>${escape(heading)}</h2>` : ''}${extra.blocks ? renderBlocks([text, ...extra.blocks], href) : `<p>${escape(text)}</p>`}
     ${extra.steps ? `<ol>${extra.steps.map(step => `<li>${escape(step)}</li>`).join('')}</ol>` : ''}
+    ${extra.steps && screenshot ? `<figure class="phone-screenshot">${renderImage(screenshot)}</figure>` : ''}
     ${extra.note ? `<p class="setup-note">${escape(extra.note)}</p>` : ''}
     ${extra.code ? `<pre><code>${escape(extra.code)}</code></pre>` : ''}
     ${extra.examples ? `<div class="table-scroll"><table><caption>${locale === 'ne' ? 'Nepali + EN का उदाहरण' : 'Nepali + EN examples'}</caption><thead><tr><th scope="col">${locale === 'ne' ? 'रोमन लेखाइ' : 'Roman input'}</th><th scope="col">${locale === 'ne' ? 'नेपाली पाठ' : 'Nepali output'}</th></tr></thead><tbody>${extra.examples.map(([roman, output]) => `<tr><td><code>${escape(roman)}</code></td><td lang="ne">${escape(output)}</td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -196,7 +312,7 @@ function displayDate(value, locale) {
 
 // The form itself comes from report-form.mjs, which also reads the word an app puts after # in the link.
 function renderReportPage(locale, content) {
-  return `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><div id="report-page" data-heading="h1"><h1>${escape(content.heading)}</h1></div><noscript><p>${locale === 'ne' ? 'यो फारमलाई JavaScript चाहिन्छ।' : 'This form needs JavaScript.'}</p></noscript><script type="module" src="/report-form.mjs"></script></main>`;
+  return `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><div id="report-page" data-heading="h1"><h1>${escape(content.heading)}</h1></div><noscript><p>${locale === 'ne' ? 'यो फारमलाई JavaScript चाहिन्छ।' : 'This form needs JavaScript.'}</p></noscript><script type="module" src="${js('report-form.mjs')}"></script></main>`;
 }
 
 function renderArticleList(content, locale) {
@@ -214,19 +330,20 @@ function finish(html, locale, slug, title, description) {
 
 await rm(output, {recursive: true, force: true});
 await mkdir(path.join(output, 'assets'), {recursive: true});
-for (const asset of ['neptype-icon.png', 'neptype-mac.png', 'neptype-web-en.png', 'neptype-web-ne.png']) {
+for (const asset of ['neptype-icon.png', 'neptype-mac.png', 'neptype-web-en.png', 'neptype-web-ne.png', 'neptype-iphone.png', 'neptype-iphone-preview.png', 'neptype-android.png', 'neptype-android-preview.png']) {
   await copyFile(path.join(root, 'assets', asset), path.join(output, 'assets', asset));
 }
-for (const directory of ['fonts', 'articles']) await cp(path.join(root, 'assets', directory), path.join(output, 'assets', directory), {recursive: true});
+await mkdir(path.join(output, 'assets', 'fonts'), {recursive: true});
+for (const name of (await readdir(fontDirectory)).sort()) {
+  const font = fonts.get(name);
+  if (font) await writeFile(path.join(output, 'assets', 'fonts', font.file), font.data);
+  else await copyFile(path.join(fontDirectory, name), path.join(output, 'assets', 'fonts', name));
+}
+await cp(path.join(root, 'assets', 'articles'), path.join(output, 'assets', 'articles'), {recursive: true});
 // Only production assets are published; design variations and evidence stay in the repo.
-for (const asset of ['site.js', 'theme.js', 'platform.mjs', 'web-engine.mjs', 'web-tool.mjs', 'suggestion-shortcuts.mjs', 'report-form.mjs', 'engine-worker.mjs']) await copyFile(path.join(root, asset), path.join(output, asset));
-// Without JavaScript nothing sets data-theme, so repeat the light tokens for a light system.
-const finalCss = await readFile(path.join(root, 'final.css'), 'utf8');
-const lightTokens = finalCss.match(/html\.final-site\[data-theme="light"\](\{[^}]*\})/)[1];
-await writeFile(path.join(output, 'final.css'), `${finalCss}\n@media(prefers-color-scheme:light){html.final-site:not([data-theme])${lightTokens}}\n`);
-const themePackage = path.dirname(fileURLToPath(import.meta.resolve('nepali-theme-toggle/package.json')));
-await copyFile(path.join(themePackage, 'dist', 'nepali-theme-toggle.js'), path.join(output, 'theme-toggle.js'));
-await copyFile(path.join(themePackage, 'dist', 'styles.css'), path.join(output, 'theme-toggle.css'));
+for (const {file, source} of jsFiles.values()) await writeFile(path.join(output, file), source);
+for (const {file, source} of analyticsFiles.values()) await writeFile(path.join(output, file), source);
+await writeFile(path.join(output, cssFile), combinedCss);
 // Build the same Rust engine and embedded dictionary used by native adapters.
 execFileSync('bash', [path.join(root, '../scripts/build-web-engine.sh')], {stdio:'inherit'});
 const wasm = await readFile(path.join(root, 'engine-build/neptype_engine_bg.wasm'));
@@ -256,11 +373,6 @@ await writeFile(path.join(output, 'engine-config.json'), JSON.stringify(engineCo
 await writeFile(path.join(output, 'assets/neptype-dictionaries.json'), JSON.stringify(dictionary));
 await copyFile(path.join(root, '../engine/data/RUST-LICENSES.txt'), path.join(output, 'assets/RUST-LICENSES.txt'));
 for (const license of ['CMUDICT-LICENSE.txt','GOOGLE-NE-ATTRIBUTION.txt','AKSHARANTAR-ATTRIBUTION.txt','SAMBAT-ATTRIBUTION.txt']) await copyFile(path.join(root, '../data/sources', license), path.join(output, 'assets', license));
-await bundle({entryPoints:[path.join(root, 'analytics.mjs')], outfile:path.join(output, 'analytics.js'), bundle:true, minify:true, target:['es2020'], format:'iife', define:{__POSTHOG_KEY__:JSON.stringify(posthogKey), __POSTHOG_HOST__:JSON.stringify(posthogHost), __PRODUCTION__:JSON.stringify(production), __GA_MEASUREMENT_ID__:JSON.stringify(gaMeasurementId), __PUBLIC_PATHS__:JSON.stringify(publicPaths)}});
-let styles = await readFile(path.join(root, 'styles.css'), 'utf8');
-// Self-host licensed fonts to avoid the external stylesheet and connection chain.
-styles = await readFile(path.join(root, 'fonts.css'), 'utf8') + '\n' + styles.replace(/^@import url\([^\n]+\);\n/, '');
-await writeFile(path.join(output, 'styles.css'), styles);
 
 const urls = [];
 for (const locale of ['en', 'ne']) {
@@ -273,18 +385,24 @@ for (const locale of ['en', 'ne']) {
   for (const [slug, translated] of Object.entries(pages)) {
     const content = translated[locale];
     if (!content) continue;
-    const sections = renderSections(content.sections, locale);
+    const sections = renderSections(content.sections, locale, content.screenshot);
     const byline = content.kind === 'article' ? `<p class="article-byline">${locale === 'ne' ? 'लेखन: ' : 'By '}<a href="${route(locale, 'about')}">${locale === 'ne' ? 'NepType परियोजना' : 'NepType project'}</a> · <time datetime="${content.published}">${escape(displayDate(content.published,locale))}</time></p>` : '';
     const related = `<p class="page-tool-link"><a href="${route(locale)}#try">${locale === 'ne' ? 'अनलाइन नेपाली टाइपिङ प्याड खोल्नुहोस्' : 'Open the online Nepali typing pad'} →</a></p>`;
     const nativeDownload = slug === 'mac' ? downloadUrl : slug === 'windows' ? windowsRelease?.url : null;
-    const linkUrl = nativeDownload || repository;
+    const storeUrl = slug === 'iphone' ? iosAppUrl : slug === 'android' ? androidAppUrl : null;
+    const linkUrl = nativeDownload || storeUrl || repository;
     const linkText = nativeDownload ? (slug === 'windows' ? (locale === 'ne' ? 'Windows का लागि डाउनलोड गर्नुहोस्' : 'Download for Windows') : (locale === 'ne' ? 'Mac का लागि डाउनलोड गर्नुहोस् (.dmg)' : 'Download for Mac (.dmg)')) : content.link;
-    const linkEvent = nativeDownload ? 'neptype_download_clicked' : 'neptype_source_opened';
+    const linkEvent = nativeDownload || storeUrl ? 'neptype_download_clicked' : 'neptype_source_opened';
+    const platformName = slug === 'windows' ? 'Windows' : slug === 'iphone' ? 'iOS' : slug === 'android' ? 'Android' : '';
     const privacyControl = slug === 'privacy' ? `<p id="analytics"><button class="button" id="analytics-toggle" type="button" hidden>${locale === 'ne' ? 'एनालिटिक्स सेटिङ' : 'Analytics settings'}</button></p>` : '';
-    const pageAction = (linkText ? `<p><a class="button" href="${escape(linkUrl)}" data-analytics-event="${linkEvent}" data-placement="${slug}"${slug === 'windows' ? ' data-platform="Windows"' : ''}${nativeDownload ? '' : ' target="_blank" rel="noopener noreferrer"'}>${escape(linkText)}</a></p>` : '');
-    const nativePage = slug === 'mac' || slug === 'windows';
-    const body = slug === 'download' ? renderDownloadPage(locale, releases, escape) : content.kind === 'report' ? renderReportPage(locale, content) : `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><h1>${escape(content.heading)}</h1>${byline}${content.image ? `<figure>${renderImage(content.image, 'eager')}</figure>` : ''}${nativePage ? pageAction + (nativeDownload ? `<p>${locale === 'ne' ? 'निःशुल्क डाउनलोड' : 'Free download'}${(facts => facts ? ' · ' + escape(facts) : '')(releaseFacts(locale, slug === 'mac' ? releases.macInfo : releases.windowsInfo))}${locale === 'ne' ? '।' : '.'}</p>` : '') : ''}${sections}${renderArticleList(content,locale)}${related}${nativePage ? '' : pageAction}${privacyControl}</main>`;
-    let html = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title>${themeHead}<link rel="icon" href="/assets/neptype-icon.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"><script src="/analytics.js" defer></script><script type="module" src="/site.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${slug === 'download' ? header.replace(/<a class="app-bar"[\s\S]*?<\/a>/, '') : header}${body}${footer}</body></html>`;
+    const pageAction = (linkText ? `<p><a class="button" href="${escape(linkUrl)}" data-analytics-event="${linkEvent}" data-placement="${slug}"${platformName ? ` data-platform="${platformName}"` : ''}${nativeDownload ? '' : ' target="_blank" rel="noopener noreferrer"'}>${escape(linkText)}</a></p>` : '');
+    const phonePage = slug === 'iphone' || slug === 'android';
+    const phoneFacts = slug === 'iphone' ? (locale === 'ne' ? 'निःशुल्क · iOS 17 वा पछिल्लो।' : 'Free · iOS 17 or later.')
+      : slug === 'android' ? (locale === 'ne' ? 'निःशुल्क · Android 9 वा पछिल्लो।' : 'Free · Android 9 or later.') : null;
+    const nativePage = slug === 'mac' || slug === 'windows' || phonePage;
+    const facts = phoneFacts ? `<p>${escape(phoneFacts)}</p>` : nativeDownload ? `<p>${locale === 'ne' ? 'निःशुल्क डाउनलोड' : 'Free download'}${(facts => facts ? ' · ' + escape(facts) : '')(releaseFacts(locale, slug === 'mac' ? releases.macInfo : releases.windowsInfo))}${locale === 'ne' ? '।' : '.'}</p>` : '';
+    const body = slug === 'download' ? renderDownloadPage(locale, releases, escape) : content.kind === 'report' ? renderReportPage(locale, content) : `<main id="main" class="document-page container"><a class="back-link" href="${route(locale)}">${locale === 'ne' ? 'NepType गृहपृष्ठ' : 'NepType home'}</a><h1>${escape(content.heading)}</h1>${byline}${content.image && !phonePage ? `<figure>${renderImage(content.image, 'eager')}</figure>` : ''}${nativePage ? pageAction + facts : ''}${sections}${renderArticleList(content,locale)}${related}${nativePage ? '' : pageAction}${privacyControl}</main>`;
+    let html = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title>${themeHead}<link rel="icon" href="/assets/neptype-icon.png"><script type="module" src="${analyticsUrl}"></script><script type="module" src="${js('site.js')}"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${slug === 'download' ? header.replace(/<a class="app-bar"[\s\S]*?<\/a>/, '') : header}${body}${footer}</body></html>`;
     html = localize(html, locale, slug).replaceAll('href="#features"', `href="${route(locale)}#features"`).replaceAll('href="#platforms"', `href="${route(locale)}#platforms"`).replaceAll('href="#try"', `href="${route(locale)}#try"`);
     html = finish(html, locale, slug, content.title, content.description);
     const pageDirectory = path.join(output, route(locale, slug));
@@ -316,6 +434,6 @@ if (windowsFeed) {
 await writeFile(path.join(output, 'robots.txt'), `User-agent: *\nAllow: /\n${production ? `Sitemap: ${origin}/sitemap.xml\n` : ''}`);
 if (!production) await writeFile(path.join(output, '_headers'), '/*\n  X-Robots-Tag: noindex, follow\n');
 const notFoundHeader = header.replaceAll('href="#try"', 'href="/#try"');
-const notFound = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | NepType</title><meta name="robots" content="noindex">${themeHead}<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/final.css"><script type="module" src="/site.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${notFoundHeader}<main id="main" class="document-page container"><h1>Page not found.</h1><p><a href="/">Back to NepType</a></p></main></body></html>`;
+const notFound = `<!doctype html><html lang="en" data-design="graphite" class="final-site"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | NepType</title><meta name="robots" content="noindex">${themeHead}<script type="module" src="${js('site.js')}"></script></head><body><a class="skip-link" href="#main">Skip to content</a>${notFoundHeader}<main id="main" class="document-page container"><h1>Page not found.</h1><p><a href="/">Back to NepType</a></p></main></body></html>`;
 await writeFile(path.join(output, '404.html'), notFound);
 console.log(`Built ${urls.length} static pages for ${origin} (${production ? 'indexable production' : 'noindex preview'}).`);

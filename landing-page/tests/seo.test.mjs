@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile, access} from 'node:fs/promises';
+import {readFile, access, readdir} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -13,6 +13,12 @@ await initRust({module_or_path:await readFile(new URL('../engine-build/neptype_e
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = new URL('../dist/', import.meta.url);
 const read = name => readFile(new URL(name, dist), 'utf8');
+const hashedAsset = /^([a-z0-9-]+)\.([0-9a-f]{12})\.(css|js|mjs|woff2)$/;
+const readHashed = async pattern => {
+  const [file] = (await readdir(dist)).filter(name => pattern.test(name));
+  assert.ok(file, `missing built asset ${pattern}`);
+  return read(file);
+};
 // ENGINE_CDN_BASE stays empty: Netlify runs these tests with the real R2 keys, and a production
 // build with them set deletes old engines from the live bucket.
 function build(context) {
@@ -21,6 +27,20 @@ function build(context) {
 }
 const matches = (html, pattern) => [...html.matchAll(pattern)];
 const graph = html => JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1])['@graph'];
+// Search results show about 160 description characters and 580–600px of a title. Description length is
+// exact and enforced; title width is approximate, so long titles only warn and never fail the build.
+const descriptionLimit = 160;
+const titleLimit = 65;
+const titlePixelLimit = 600;
+const devanagari = /[\u0900-\u097F]/u;
+const graphemes = new Intl.Segmenter('en', {granularity: 'grapheme'});
+// Segment first so Devanagari matras and the virama ride along with their consonant cluster
+// instead of each costing a full character width. Approximate, and only used for warnings.
+const estimatedTitleWidth = text => [...graphemes.segment(text)].reduce((width, {segment}) => {
+  const chars = [...segment];
+  if (devanagari.test(chars[0])) return width + 10;
+  return width + chars.reduce((sum, char) => sum + (/[A-Z0-9@#%&MW]/.test(char) ? 13 : /[ ilI.,:;'’!|]/.test(char) ? 5 : 10), 0);
+}, 0);
 
 test('indexing requires explicit production context and a safe canonical origin', () => {
   for (const context of ['', 'dev', 'deploy-preview', 'branch-deploy', 'preview-server']) {
@@ -33,16 +53,16 @@ test('indexing requires explicit production context and a safe canonical origin'
   }
 });
 
-test('production pages expose unique crawlable content, correct locales and valid links', async () => {
+test('production pages expose unique crawlable content, correct locales and valid links', async t => {
   build('production');
   assert.match(JSON.parse(await read('engine-config.json')).compressed, /^\/engine\//, 'test builds must not use the live engine storage');
   const sitemap = await read('sitemap.xml');
   const urls = matches(sitemap, /<loc>(.*?)<\/loc>/g).map(match => match[1]);
   const articles = await loadArticles();
   const englishOnly = new Set(articles.filter(article => article.englishOnly).map(article => `/articles/${article.slug}/`));
-  assert.equal(urls.length, 24 + articles.flatMap(articleLocales).length);
+  assert.equal(urls.length, 28 + articles.flatMap(articleLocales).length);
   assert.equal(new Set(urls).size, urls.length);
-  const titles = new Set(), descriptions = new Set(), documents = new Map();
+  const titles = new Set(), descriptions = new Set(), titleWarnings = [], documents = new Map();
   for (const url of urls) {
     const pathname = new URL(url).pathname;
     documents.set(pathname, await read(pathname.slice(1) + 'index.html'));
@@ -55,6 +75,8 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.equal(matches(html, /<title>/g).length, 1, pathname);
     const title = html.match(/<title>(.*?)<\/title>/s)[1];
     const description = html.match(/name="description" content="([^"]+)"/)[1];
+    assert.ok([...description].length <= descriptionLimit, `${pathname}: description is ${[...description].length} characters (limit ${descriptionLimit}): shorten it and keep the meaning`);
+    if ([...title].length > titleLimit || estimatedTitleWidth(title) > titlePixelLimit) titleWarnings.push(`${pathname}: title is ${[...title].length} characters (~${estimatedTitleWidth(title)}px, soft limit ${titleLimit} chars / ${titlePixelLimit}px): consider shortening it`);
     assert.ok(!titles.has(title), `duplicate title: ${title}`); titles.add(title);
     assert.ok(!descriptions.has(description), `duplicate description: ${description}`); descriptions.add(description);
     assert.match(html, new RegExp(`rel="canonical" href="https://neptype.com${pathname}"`));
@@ -88,6 +110,7 @@ test('production pages expose unique crawlable content, correct locales and vali
       assert.equal(app.isAccessibleForFree, true);
       assert.match(html, /free|निःशुल्क|नि:शुल्क|निशुल्क/i);
       if (app.downloadUrl) assert.ok(html.includes(`href="${app.downloadUrl}"`));
+      if (app.installUrl) assert.ok(html.includes(`href="${app.installUrl}"`));
       assert.equal(app.aggregateRating, undefined);
       assert.equal(app.review, undefined);
     }
@@ -102,17 +125,29 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(!html.includes('<!-- HOME_HELP -->'));
     assert.ok(html.includes(`href="${ne ? '/ne' : ''}/privacy/"`), `${pathname}: privacy footer link`);
     assert.ok(html.includes(`href="${ne ? '/ne' : ''}/terms/"`), `${pathname}: terms footer link`);
+    assert.ok(html.includes(`href="${ne ? '/ne' : ''}/iphone/"`), `${pathname}: iPhone link`);
+    assert.ok(html.includes(`href="${ne ? '/ne' : ''}/android/"`), `${pathname}: Android link`);
+    if (ne) for (const slug of ['iphone', 'android']) {
+      const englishLinks = matches(html, new RegExp(`href="/${slug}/"`, 'g')).length;
+      assert.equal(englishLinks, pathname === `/ne/${slug}/` ? 1 : 0, `${pathname}: unlocalized ${slug} link`);
+    }
     assert.ok(!html.includes('Playfair'));
     assert.ok(!html.includes('fonts.googleapis.com'));
-    assert.ok(html.includes('rel="preload" href="/assets/fonts/'));
+    assert.match(html, /rel="preload" href="\/assets\/fonts\/[a-z-]+\.[0-9a-f]{12}\.woff2"/);
+    assert.match(html, new RegExp(`rel="preload" href="/assets/fonts/${ne ? 'noto-sans-devanagari' : 'dm-sans-latin'}\\.[0-9a-f]{12}\\.woff2" as="font" type="font/woff2" crossorigin>`), `${pathname}: preloads its own hashed font`);
     assert.ok(!html.includes('fonts.gstatic.com'));
-    // Appearance: no-flash head script before stylesheets, one server-rendered Light/System/Dark control.
+    // Appearance: no-flash head script before the stylesheet, one server-rendered Light/System/Dark control.
     assert.equal(matches(html, /<script>\(function\(\)\{var d=document\.documentElement,p;try\{p=localStorage\.getItem\("theme"\)/g).length, 1, `${pathname}: inline theme script`);
     const themeScriptAt = html.indexOf('localStorage.getItem("theme")');
     const firstStyleAt = html.indexOf('<link rel="stylesheet"');
     assert.ok(themeScriptAt > 0 && firstStyleAt > themeScriptAt, `${pathname}: theme script before stylesheets`);
-    assert.ok(html.indexOf('/theme-toggle.css') < html.indexOf('/styles.css'), `${pathname}: toggle styles before main styles`);
-    assert.ok(html.indexOf('src="/theme.js"') > 0, `${pathname}: toggle element module`);
+    const stylesheets = matches(html, /<link rel="stylesheet" href="([^"]+)">/g).map(match => match[1]);
+    assert.equal(stylesheets.length, 1, `${pathname}: stylesheets combined into one`);
+    assert.match(stylesheets[0], /^\/styles\.[0-9a-f]{12}\.css$/, `${pathname}: hashed stylesheet`);
+    assert.match(html, /<link rel="modulepreload" href="\/theme-toggle\.[0-9a-f]{12}\.js">/, `${pathname}: hashed toggle module preload`);
+    assert.match(html, /<script type="module" src="\/theme\.[0-9a-f]{12}\.js"><\/script>/, `${pathname}: hashed toggle element module`);
+    assert.match(html, /<script type="module" src="\/analytics\.[0-9a-f]{12}\.js"><\/script>/, `${pathname}: hashed analytics module`);
+    assert.ok(!html.includes('src="/analytics.js"'), `${pathname}: plain analytics entry`);
     assert.equal(matches(html, /<nepali-theme-toggle\b/g).length, 1, `${pathname}: one header toggle`);
     const [group, light, system, dark] = ne ? ['थिम', 'लाइट', 'सिस्टम', 'डार्क'] : ['Appearance', 'Light', 'System', 'Dark'];
     assert.ok(html.includes(`<nepali-theme-toggle variant="segmented" transition="fade" night="dim" storage-key="theme" attribute="data-theme" default-preference="system" label="${group}" label-light="${light}" label-system="${system}" label-dark="${dark}"`), `${pathname}: toggle options`);
@@ -132,6 +167,7 @@ test('production pages expose unique crawlable content, correct locales and vali
     }
     assert.ok(html.includes(`href="${pathname === '/' || pathname === '/ne/' ? '' : ne ? '/ne/' : '/'}#try"`), `${pathname}: tool is reachable`);
   }
+  for (const warning of titleWarnings) t.diagnostic(warning);
   assert.ok(!urls.some(url => /\/(?:ne\/)?app\//.test(url)), 'no duplicate editor route');
   for (const file of ['app/index.html','ne/app/index.html']) await assert.rejects(access(new URL(file,dist)));
   for (const pathname of ['/','/ne/']) {
@@ -155,6 +191,9 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(html.includes(`property="og:image" content="https://neptype.com/assets/neptype-web-${locale}.png"`));
     assert.ok(html.includes('property="og:image:width" content="1200"'));
     assert.ok(!html.includes('href="/app/') && !html.includes('href="/ne/app/'));
+    const phonePrefix = locale === 'ne' ? '/ne' : '';
+    assert.ok(html.includes(`<a href="${phonePrefix}/iphone/"><span class="platform-name">`), `${pathname}: iPhone platform card`);
+    assert.ok(html.includes(`<a href="${phonePrefix}/android/"><span class="platform-name">`), `${pathname}: Android platform card`);
   }
   assert.match(documents.get('/mac/'), /property="og:image" content="https:\/\/neptype.com\/assets\/neptype-mac.png"/);
   const home = documents.get('/');
@@ -163,6 +202,52 @@ test('production pages expose unique crawlable content, correct locales and vali
   assert.ok(graph(home).some(entity => entity['@type'] === 'WebApplication'));
   assert.ok(!graph(documents.get('/privacy/')).some(entity => /Application$/.test(entity['@type'])));
   assert.ok(graph(documents.get('/mac/')).some(entity => entity['@type'] === 'SoftwareApplication' && entity.operatingSystem === 'macOS'));
+  const organization = graph(documents.get('/')).find(entity => entity['@type'] === 'Organization');
+  assert.deepEqual(organization.sameAs, ['https://github.com/anuphunt/nep-type', 'https://apps.apple.com/app/id6829130224', 'https://play.google.com/store/apps/details?id=app.neptype']);
+  for (const [slug, name, operatingSystem, installUrl, screenshot] of [
+    ['iphone', 'NepType for iPhone', 'iOS 17 or later', 'https://apps.apple.com/app/id6829130224', 'https://neptype.com/assets/neptype-iphone.png'],
+    ['android', 'NepType for Android', 'Android 9 or later', 'https://play.google.com/store/apps/details?id=app.neptype', 'https://neptype.com/assets/neptype-android.png']
+  ]) for (const [locale, prefix] of [['en', ''], ['ne', 'ne/']]) {
+    const path = `/${prefix}${slug}/`, html = documents.get(path), preview = screenshot.replace('.png', '-preview.png');
+    assert.ok(html, path);
+    const apps = graph(html).filter(entity => entity['@type'] === 'MobileApplication');
+    assert.equal(apps.length, 1, path);
+    const app = apps[0];
+    assert.equal(app.name, name, path);
+    assert.equal(app.operatingSystem, operatingSystem, path);
+    assert.equal(app.installUrl, installUrl, path);
+    assert.equal(app.offers.price, 0, path);
+    assert.equal(app.offers.priceCurrency, 'USD', path);
+    assert.equal(app.offers.url, installUrl, path);
+    assert.equal(app.isAccessibleForFree, true, path);
+    assert.deepEqual(app.inLanguage, ['en', 'ne'], path);
+    assert.equal(app.screenshot, screenshot, path);
+    assert.equal(app.image, 'https://neptype.com/assets/neptype-icon.png', path);
+    assert.equal(app.aggregateRating, undefined, path);
+    assert.equal(app.review, undefined, path);
+    assert.equal(app.sameAs, 'https://github.com/anuphunt/nep-type', path);
+    assert.ok(html.includes(`href="${installUrl}"`), `${path}: store link`);
+    assert.ok(html.includes(`property="og:image" content="${preview}"`), `${path}: og:image`);
+    assert.ok(html.includes(`name="twitter:image" content="${preview}"`), `${path}: twitter:image`);
+    assert.ok(html.includes(`property="og:image:width" content="1200"`), `${path}: og:image width`);
+    assert.ok(html.includes(`property="og:image:height" content="630"`), `${path}: og:image height`);
+    const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+    const ctaAt = main.indexOf(`class="button" href="${installUrl}"`);
+    const facts = locale === 'ne' ? `निःशुल्क · ${slug === 'android' ? 'Android 9 वा पछिल्लो' : 'iOS 17 वा पछिल्लो'}।` : `Free · ${operatingSystem}.`;
+    const factsAt = main.indexOf(`<p>${facts}</p>`);
+    const sectionsAt = main.indexOf('<h2>');
+    assert.ok(ctaAt > 0 && ctaAt < sectionsAt, `${path}: store CTA at top`);
+    assert.ok(factsAt > ctaAt && factsAt < sectionsAt, `${path}: free facts after CTA`);
+    assert.equal(matches(main, new RegExp(`data-placement="${slug}"`, 'g')).length, 1, `${path}: one CTA`);
+    assert.ok(main.includes(`data-placement="${slug}" data-platform="${slug === 'android' ? 'Android' : 'iOS'}"`), `${path}: analytics platform`);
+    const figures = matches(main, /<figure[^>]*><img src="([^"]+)" width="(\d+)" height="(\d+)"/g);
+    assert.deepEqual(figures.map(match => 'https://neptype.com' + match[1]), [screenshot], `${path}: one screenshot`);
+    assert.ok(main.indexOf('<figure') > main.indexOf('</ol>'), `${path}: screenshot after the setup steps`);
+    // Width and height sit at a fixed place in every PNG header.
+    const size = async url => { const png = await readFile(new URL(new URL(url).pathname.slice(1), dist)); return [png.readUInt32BE(16), png.readUInt32BE(20)]; };
+    assert.deepEqual(await size(screenshot), figures[0].slice(2, 4).map(Number), `${path}: screenshot size`);
+    assert.deepEqual(await size(preview), [1200, 630], `${path}: preview size`);
+  }
   for (const path of ['/typing-guide/', '/ne/typing-guide/']) {
     const article = graph(documents.get(path)).find(entity => entity['@type'] === 'Article');
     assert.equal(article.datePublished, '2026-11-01');
@@ -175,12 +260,72 @@ test('production pages expose unique crawlable content, correct locales and vali
   assert.ok(notFoundPage.indexOf('localStorage.getItem("theme")') > 0 && notFoundPage.indexOf('localStorage.getItem("theme")') < notFoundPage.indexOf('<link rel="stylesheet"'));
   assert.equal(matches(notFoundPage, /<nepali-theme-toggle\b/g).length, 1, '404: one header toggle');
   assert.ok(notFoundPage.includes('role="radiogroup" aria-label="Appearance"'), '404: control markup');
-  assert.ok(!(await read('styles.css')).includes('@import'));
   for (const file of ['concept.html','designs.html','previews/graphite.png']) await assert.rejects(access(new URL(file, dist)), file);
-  assert.ok((await read('theme-toggle.js')).includes('nepali-theme-toggle'));
-  assert.ok((await read('theme-toggle.css')).includes(':not(:defined)'));
-  for (const asset of ['neptype-mac.png','neptype-web-en.png','neptype-web-ne.png']) {
-    const digest = async file => createHash('sha256').update(await readFile(file)).digest('hex');
+  const digest = async file => createHash('sha256').update(await readFile(file)).digest('hex');
+  const builtFiles = (await readdir(dist)).filter(name => /\.(?:css|js|mjs)$/.test(name)).sort();
+  assert.deepEqual(builtFiles.map(file => file.match(hashedAsset)?.[1]).sort(), ['analytics','chunk','engine-worker','module','platform','report-form','site','styles','suggestion-shortcuts','theme','theme-toggle','web-engine','web-tool']);
+  for (const file of builtFiles) {
+    const [, , hash] = file.match(hashedAsset);
+    assert.equal((await digest(new URL(file, dist))).slice(0, 12), hash, `${file}: filename matches content`);
+  }
+  const fontFiles = (await readdir(new URL('assets/fonts/', dist))).filter(name => name.endsWith('.woff2'));
+  assert.equal(fontFiles.length, 5);
+  for (const file of fontFiles) {
+    const [, , hash] = file.match(hashedAsset);
+    assert.equal((await digest(new URL('assets/fonts/' + file, dist))).slice(0, 12), hash, `${file}: filename matches content`);
+  }
+  const combinedCss = await readHashed(/^styles\.[0-9a-f]{12}\.css$/);
+  assert.ok(!combinedCss.includes('@import'));
+  assert.ok(!combinedCss.includes('fonts.gstatic.com'));
+  assert.ok(combinedCss.includes(':not(:defined)'));
+  const cascade = ['nepali-theme-toggle:not(:defined)', '/* Google Fonts variable subsets;', ':root{--bg:#1e1e1e', '/* Selected Graphite direction.', '@media(prefers-color-scheme:light){html.final-site:not([data-theme])'];
+  for (const marker of cascade) assert.ok(combinedCss.includes(marker), marker);
+  for (let index = 1; index < cascade.length; index++) assert.ok(combinedCss.indexOf(cascade[index - 1]) < combinedCss.indexOf(cascade[index]), `${cascade[index - 1]} before ${cascade[index]}`);
+  const cssFonts = matches(combinedCss, /url\(\s*['"]?(\/assets\/fonts\/[^)'"\s]+)['"]?\s*\)/g).map(match => match[1]);
+  assert.equal(cssFonts.length, 5);
+  for (const ref of cssFonts) {
+    assert.match(ref, /^\/assets\/fonts\/[a-z0-9-]+\.[0-9a-f]{12}\.woff2$/);
+    await assert.doesNotReject(access(new URL(ref.slice(1), dist)), `CSS font ${ref}`);
+  }
+  const relativeSpecifier = /(['"`])(\.{1,2}\/[^'"`]*)(\1)/g;
+  for (const file of builtFiles.filter(file => /\.m?js$/.test(file))) {
+    const source = await read(file);
+    for (const other of builtFiles.filter(name => /\.m?js$/.test(name) && name !== file && source.includes(name))) {
+      assert.match(source, new RegExp(`['"\`](?:\\.{1,2}/|/)${other.replaceAll('.', '\\.')}['"\`]`), `${file}: ${other} must use an explicit relative or root path`);
+    }
+    for (const match of source.matchAll(relativeSpecifier)) {
+      const [, , specifier] = match;
+      const [, rawPath] = specifier.match(/^([^?#]+)([?#].*)?$/);
+      const target = new URL(rawPath, 'https://site.invalid/' + file).pathname.slice(1);
+      assert.match(target, /^[a-z0-9-]+\.[0-9a-f]{12}\.(?:js|mjs)$/, `${file} -> ${specifier}`);
+      await assert.doesNotReject(access(new URL(target, dist)), `${file}: missing module ${specifier}`);
+    }
+  }
+  assert.ok((await readHashed(/^theme-toggle\.[0-9a-f]{12}\.js$/)).includes('nepali-theme-toggle'));
+  // Split analytics keeps its hashed entry, shared chunk and lazy PostHog chunk linked to each other.
+  const analyticsSource = await readHashed(/^analytics\.[0-9a-f]{12}\.js$/);
+  const lazyAnalytics = await readHashed(/^module\.[0-9a-f]{12}\.js$/);
+  const sharedChunkUrl = analyticsSource.match(/from["'](\/chunk\.[0-9a-f]{12}\.js)["']/)?.[1];
+  assert.ok(sharedChunkUrl, 'analytics entry imports the hashed shared chunk');
+  assert.match(analyticsSource, /import\("\/module\.[0-9a-f]{12}\.js"\)/, 'analytics entry lazy-loads the hashed PostHog chunk');
+  assert.ok(lazyAnalytics.includes(sharedChunkUrl), 'lazy PostHog chunk imports the hashed shared chunk');
+  assert.ok(lazyAnalytics.includes('PostHog'), 'lazy analytics chunk contains PostHog');
+  const netlify = await readFile(new URL('../../netlify.toml', import.meta.url), 'utf8');
+  // Netlify placeholders and splats match dots in filenames, and a trailing slash is optional.
+  const netlifyPattern = pattern => {
+    const source = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/:\w+/g, '[^/]+').replaceAll('*', '.*');
+    const withSlash = pattern !== '/' && source.endsWith('/') ? source.slice(0, -1) + '/?' : source;
+    return new RegExp(`^${withSlash}$`);
+  };
+  const rules = [...netlify.matchAll(/\[\[headers\]\]\s+for = "([^"]+)"\s+\[headers\.values\]([^[]*)/g)].map(([, pattern, values]) => ({
+    pattern:netlifyPattern(pattern), cache:values.match(/Cache-Control = "([^"]+)"/)?.[1]}));
+  const cache = address => rules.filter(rule => rule.cache && rule.pattern.test(address)).map(rule => rule.cache);
+  const immutable = 'public, max-age=31536000, immutable', revalidate = 'public, max-age=0, must-revalidate';
+  for (const file of builtFiles) assert.deepEqual(cache('/' + file), [immutable], file);
+  for (const file of fontFiles) assert.deepEqual(cache('/assets/fonts/' + file), [immutable], file);
+  for (const pathname of urls.map(url => new URL(url).pathname).concat('/404.html')) assert.deepEqual(cache(pathname), [revalidate], pathname);
+  assert.deepEqual(cache('/assets/fonts/NOTICE.txt'), []);
+  for (const asset of ['neptype-mac.png','neptype-web-en.png','neptype-web-ne.png','neptype-iphone.png','neptype-iphone-preview.png','neptype-android.png','neptype-android-preview.png']) {
     assert.equal(await digest(new URL('assets/' + asset, dist)), await digest(new URL('../assets/' + asset, import.meta.url)), asset);
   }
   for (const path of ['/articles/','/ne/articles/','/articles/type-nepali-and-english-together/','/ne/articles/type-nepali-and-english-together/']) assert.ok(documents.has(path), path);
@@ -195,7 +340,6 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.deepEqual(items, newest.map(({slug}) => `https://neptype.com/${prefix}articles/${slug}/`));
   }
   assert.ok(!urls.some(url => url.endsWith('.xml')));
-  assert.ok(!(await read('styles.css')).includes('fonts.gstatic.com'));
   for (const file of ['dmsans-OFL.txt','notosansdevanagari-OFL.txt','NOTICE.txt']) assert.ok((await read('assets/fonts/' + file)).length > 100);
   await assert.rejects(access(new URL('_headers', dist)));
 });
