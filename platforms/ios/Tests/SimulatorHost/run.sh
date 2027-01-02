@@ -31,6 +31,10 @@ mkdir -p "$project/../../evidence/native-keyboard"
 for variant in dark shift light suggestions all-suggestions report report-thanks my-words-row add-word add-word-no-access typing-mode settings settings-no-access full-access emoji swipe swipe-nepali swipe-trail swipe-trail-light; do
   cp "$container/tmp/neptype-native-keyboard-$variant.png" "$project/../../evidence/native-keyboard/$variant.png"
 done
+mkdir -p "$project/../../evidence/number-row"
+for variant in nepali-en-320 nepali-en-430 english-393 traditional-393; do
+  cp "$container/tmp/neptype-number-row-$variant.png" "$project/../../evidence/number-row/iphone-$variant.png"
+done
 mkdir -p "$project/../../evidence/nepali-digits"
 cp "$container/tmp/neptype-nepali-digits-all-nepali.png" "$project/../../evidence/nepali-digits/iphone-all-nepali-digits.png"
 cp "$container/tmp/neptype-nepali-digits-settings.png" "$project/../../evidence/nepali-digits/iphone-settings-digits.png"

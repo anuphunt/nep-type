@@ -230,7 +230,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         keyboard.testLiteralField = false
         try? FileManager.default.removeItem(at: Self.myWordsFolder)
         keyboard.testMyWords = MyWords(folder: Self.myWordsFolder)
-        host.addChild(keyboard); keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 253); host.view.addSubview(keyboard.view); keyboard.didMove(toParent: host)
+        host.addChild(keyboard); keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: keyboard.testPreferredHeight); host.view.addSubview(keyboard.view); keyboard.didMove(toParent: host)
         window.rootViewController = host; window.makeKeyAndVisible(); self.window = window
         text.becomeFirstResponder()
         // A timer, not the main queue: work the keyboard sends to that queue must arrive while a check waits.
@@ -272,7 +272,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testReset()
         }
         func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
-        func size(_ width: CGFloat) { view.frame = CGRect(x: 0, y: 340, width: width, height: 253); view.setNeedsLayout(); view.layoutIfNeeded(); descendants(view).forEach { $0.layoutIfNeeded() } }
+        func size(_ width: CGFloat) { view.frame = CGRect(x: 0, y: 340, width: width, height: keyboard.testPreferredHeight); view.setNeedsLayout(); view.layoutIfNeeded(); descendants(view).forEach { $0.layoutIfNeeded() } }
         func rect(_ v: UIView) -> CGRect { v.convert(v.bounds, to: view) }
         func fits(_ width: CGFloat) -> Bool {
             size(width)
@@ -287,7 +287,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func down(_ point: CGPoint) -> FakeTouch { let t = FakeTouch(point, in: view); grid.touchesBegan([t], with: nil); return t }
         func down(_ label: String) -> FakeTouch { if find(label) == nil { print("FAIL missing key \(label)"); fflush(stdout); exit(1) }; return down(CGPoint(x: rect(find(label)!).midX, y: rect(find(label)!).midY)) }
         func up(_ touch: FakeTouch) { grid.touchesEnded([touch], with: nil) }
-        func tap(_ label: String) { up(down(label)); keyboard.testFinishConversion() }
+        func tap(_ label: String) { grid.layoutIfNeeded(); up(down(label)); keyboard.testFinishConversion() }
         func popup() -> UIView? { descendants(view).first { String(describing: type(of: $0)).contains("KeyPopup") && !$0.isHidden } }
         func first(_ word: String) -> String { var s = InputSession(); _ = s.append(word); return s.candidates.first ?? "" }
 
@@ -312,7 +312,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             let loading = KeyboardViewController()
             duringProxyRead = { [unowned loading] in
                 if width == 0 { loading.textDidChange(nil); loading.selectionDidChange(nil) }
-                else { loading.view.frame = CGRect(x: 0, y: 0, width: width, height: 253); loading.view.setNeedsLayout(); loading.view.layoutIfNeeded() }
+                else { loading.view.frame = CGRect(x: 0, y: 0, width: width, height: loading.testPreferredHeight); loading.view.setNeedsLayout(); loading.view.layoutIfNeeded() }
             }
             loading.loadViewIfNeeded()
             check("survives_event_while_loading_\(Int(width))", find("q", in: loading.view) != nil || find("Q", in: loading.view) != nil)
@@ -1436,6 +1436,47 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             setLowercase(true); UserDefaults.standard.removeObject(forKey: settingKey); clear(); size(380)
         }
 
+        // Number row above the letters, on by default.
+        func numberRowSwitch(in panel: SettingsPanel?) -> UISwitch? { panel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-number-row" } } }
+        func setNumberRow(_ on: Bool) {
+            if keyboard.settingsPanel == nil { press("Keyboard settings") }
+            numberRowSwitch(in: keyboard.settingsPanel)?.isOn = on
+            numberRowSwitch(in: keyboard.settingsPanel)?.sendActions(for: .valueChanged)
+            if keyboard.settingsPanel != nil { press("Close settings") }
+            size(view.bounds.width)
+        }
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey)
+        keyboard.viewWillAppear(false); size(393)
+        check("number_row_on_by_default", find("1") != nil && find("0") != nil && find("q") != nil && rect(find("1")!).maxY <= rect(find("q")!).minY + 0.5)
+        keyboard.overrideUserInterfaceStyle = .light
+        size(320); capture("neptype-number-row-nepali-en-320.png")
+        size(430); capture("neptype-number-row-nepali-en-430.png")
+        selectMode("English"); size(393); capture("neptype-number-row-english-393.png")
+        selectMode("All Nepali"); check("number_row_all_nepali_digits", find("१") != nil && find("q") != nil)
+        UserDefaults.standard.set(false, forKey: KeyboardViewController.nepaliDigitsKey)
+        keyboard.viewWillAppear(false); size(393)
+        check("number_row_all_nepali_ascii_when_digits_off", find("1") != nil && find("१") == nil)
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
+        selectMode("Traditional"); check("number_row_traditional", find("१") != nil && find("ट") != nil && find("q") == nil)
+        size(393); capture("neptype-number-row-traditional-393.png")
+        selectMode("Nepali + EN")
+        press("Keyboard settings")
+        check("number_row_setting_named", numberRowSwitch(in: keyboard.settingsPanel)?.accessibilityLabel == "Number row" && numberRowSwitch(in: keyboard.settingsPanel)?.isOn == true)
+        press("Close settings")
+        clear(); press("3"); press("Space"); textIs("number_row_nepali_en_tap", "3 ")
+        clear(); write("ghar"); press("2"); textIs("number_row_after_nepali_word", first("ghar") + "2")
+        selectMode("English"); clear(); write("office"); press("2"); textIs("number_row_after_english_word", "office2")
+        selectMode("All Nepali"); clear(); press("३"); press("Space"); textIs("number_row_all_nepali_tap", "३ ")
+        selectMode("Traditional"); clear(); press("१"); textIs("number_row_traditional_tap", "१")
+        selectMode("Nepali + EN")
+        setNumberRow(false)
+        check("number_row_off_hides_digits", find("1") == nil && find("q") != nil)
+        check("number_row_off_saved", KeyboardViewController.savedNumberRow == false)
+        setNumberRow(true)
+        check("number_row_on_again", find("1") != nil && find("q") != nil)
+        keyboard.overrideUserInterfaceStyle = .unspecified
+        size(380); clear()
+
         // Nepali digits (#25, #355): a tap types ०–९ only in All Nepali, where the switch works.
         // A held digit key types the same digit in the other script.
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.nepaliDigitsKey)
@@ -1770,7 +1811,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         // Drive the actual touch decoder by row and column. No key title lookup here.
         func directPoint(row: Int, column: Int, count: Int, columns: CGFloat = 11) -> CGPoint {
             size(320)
-            let y = Set(grid.subviews.compactMap { ($0 as? UIButton).map { $0.frame.midY } }).sorted()[row]
+            let rowsY = Set(grid.subviews.compactMap { ($0 as? UIButton).map { $0.frame.midY } }).sorted()
+            // A number row sits above the letters; Traditional checks still mean the letter rows.
+            let y = rowsY[row + (rowsY.count == 5 ? 1 : 0)]
             let fullWidth = grid.bounds.width
             let pitch = (fullWidth - 13 + 6) / columns
             let offset = CGFloat(column) - CGFloat(count - 1) / 2
@@ -1813,6 +1856,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         for (layer, reference) in referenceLayers { verifyPositions(layer, reference) }
         verifyPositions(.symbols, numberReference)
         let top = NepaliKeyLayout.rows(for: .letters)[0]
+        // Letter holds offer digits only while the number row is off.
+        UserDefaults.standard.set(false, forKey: KeyboardViewController.numberRowKey)
+        keyboard.viewWillAppear(false); size(320)
         for (column, digit) in "१२३४५६७८९०".enumerated() {
             clear()
             check("traditional_digit_popup_\(column)", holdDirectKey(directPoint(row: 0, column: column, count: top.count)))
@@ -1821,6 +1867,10 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear()
         check("traditional_ascii_digit_popup", holdDirectKey(directPoint(row: 0, column: 0, count: top.count), choosing: 1))
         exactScalars("traditional_ascii_digit_hold", "1")
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey)
+        keyboard.viewWillAppear(false); size(320)
+        check("traditional_number_row_hides_letter_digit_hold", !holdDirectKey(directPoint(row: 0, column: 0, count: top.count)))
+        clear(); check("traditional_number_row_hold_offers_ascii", holdDigit("१") == ["1"]); textIs("traditional_number_row_hold_types_ascii", "1")
         clear()
         let count = NepaliKeyLayout.rows(for: .letters)[2].count
         check("traditional_joiner_popup", holdDirectKey(directPoint(row: 2, column: 8, count: count + 2), choosing: 1))

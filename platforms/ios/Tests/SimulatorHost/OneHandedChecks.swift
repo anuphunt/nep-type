@@ -135,12 +135,17 @@ import UIKit
             check(name + "tap", text.text == "a")
             // The key with a menu that is nearest the empty space.
             let (letter, digit) = side == .left ? ("उ", "०") : ("ट", "१")
+            // Letter holds offer digits only while the number row is off.
+            UserDefaults.standard.set(false, forKey: KeyboardViewController.numberRowKey)
+            keyboard.viewWillAppear(false)
             mode("Traditional"); size(393); clear()
             let key = rect(find(letter)!), held = down(middle(letter)); wait(0.46)
             let menu = views.first { $0.accessibilityIdentifier == "direct-alternates-popup" && !$0.isHidden }.map(rect)
             check(name + "held_menu", menu.map { $0.minX >= 0 && $0.maxX <= 393 && $0.minX <= key.midX && $0.maxX >= key.midX && $0.maxY <= key.minY } == true)
             up(held); keyboard.testFinishConversion()
             check(name + "held_menu_types", text.text == digit)
+            UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey)
+            keyboard.viewWillAppear(false)
             mode("English"); size(393)
             clear(); glide("world"); waitUntil { text.text == "world " }
             check(name + "swipe", text.text == "world ")
@@ -250,7 +255,7 @@ import UIKit
     private func remembered(_ appear: () -> Void) {
         choose(.left)
         let second = KeyboardViewController(); second.testEditor = keyboard.testEditor; second.testLiteralField = false; second.testScreen = phone
-        second.view.frame = CGRect(x: 0, y: 0, width: 393, height: 253); second.view.layoutIfNeeded(); second.view.setNeedsLayout(); second.view.layoutIfNeeded()
+        second.view.frame = CGRect(x: 0, y: 0, width: 393, height: second.testPreferredHeight); second.view.layoutIfNeeded(); second.view.setNeedsLayout(); second.view.layoutIfNeeded()
         let keys = descendants(second.view).first { type(of: $0) == type(of: grid) }!
         check("one_handed_second_keyboard", keys.frame.minX == 0 && keys.frame.width == 320)
         defaults.set("right", forKey: OneHanded.key); appear()
