@@ -951,6 +951,7 @@ final class KeyboardViewController: UIInputViewController {
         applyKeyboardHeight()
         shownPage = nil
         shownNumberRow = nil
+        directRows.removeAll()
         placeKeys()
         observedFieldEditor = editor
         observedFieldDocument = editor.documentIdentifier
