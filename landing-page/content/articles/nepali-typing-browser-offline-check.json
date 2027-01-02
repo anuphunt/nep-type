@@ -78,7 +78,7 @@
     "scope": "Public website only; no existing signed-in browser session, user draft, system connectivity setting or native app modified."
   },
   "en": {
-    "title": "Offline Nepali typing: check the browser before disconnecting | NepType",
+    "title": "Test Nepali typing offline: check the browser pad first | NepType",
     "heading": "Can you keep typing Nepali when the connection drops?",
     "description": "Test an already loaded NepType pad before going offline. Check typing and copying, understand reload limits, and save your text outside the browser tab.",
     "sections": [
@@ -171,7 +171,7 @@
     ]
   },
   "ne": {
-    "title": "अफलाइन नेपाली टाइपिङ: इन्टरनेट बन्द गर्नुअघि जाँच्नुहोस् | NepType",
+    "title": "अफलाइन नेपाली टाइपिङ: इन्टरनेट बन्द गर्नुअघि जाँच | NepType",
     "heading": "इन्टरनेट छुटेपछि पनि नेपाली लेख्न मिल्छ?",
     "description": "NepType प्याड लोड गरेपछि इन्टरनेट बन्द गरेर लेखाइ र कपी जाँच्नुहोस्। पृष्ठ फेरि खोल्ने सीमा बुझ्नुहोस् र आफ्नो पाठ अर्को फाइलमा राख्नुहोस्।",
     "sections": [

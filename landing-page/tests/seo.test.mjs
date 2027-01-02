@@ -21,6 +21,20 @@ function build(context) {
 }
 const matches = (html, pattern) => [...html.matchAll(pattern)];
 const graph = html => JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1])['@graph'];
+// Search results show about 160 description characters and 580–600px of a title. Description length is
+// exact and enforced; title width is approximate, so long titles only warn and never fail the build.
+const descriptionLimit = 160;
+const titleLimit = 65;
+const titlePixelLimit = 600;
+const devanagari = /[\u0900-\u097F]/u;
+const graphemes = new Intl.Segmenter('en', {granularity: 'grapheme'});
+// Segment first so Devanagari matras and the virama ride along with their consonant cluster
+// instead of each costing a full character width. Approximate, and only used for warnings.
+const estimatedTitleWidth = text => [...graphemes.segment(text)].reduce((width, {segment}) => {
+  const chars = [...segment];
+  if (devanagari.test(chars[0])) return width + 10;
+  return width + chars.reduce((sum, char) => sum + (/[A-Z0-9@#%&MW]/.test(char) ? 13 : /[ ilI.,:;'’!|]/.test(char) ? 5 : 10), 0);
+}, 0);
 
 test('indexing requires explicit production context and a safe canonical origin', () => {
   for (const context of ['', 'dev', 'deploy-preview', 'branch-deploy', 'preview-server']) {
@@ -33,7 +47,7 @@ test('indexing requires explicit production context and a safe canonical origin'
   }
 });
 
-test('production pages expose unique crawlable content, correct locales and valid links', async () => {
+test('production pages expose unique crawlable content, correct locales and valid links', async t => {
   build('production');
   assert.match(JSON.parse(await read('engine-config.json')).compressed, /^\/engine\//, 'test builds must not use the live engine storage');
   const sitemap = await read('sitemap.xml');
@@ -42,7 +56,7 @@ test('production pages expose unique crawlable content, correct locales and vali
   const englishOnly = new Set(articles.filter(article => article.englishOnly).map(article => `/articles/${article.slug}/`));
   assert.equal(urls.length, 24 + articles.flatMap(articleLocales).length);
   assert.equal(new Set(urls).size, urls.length);
-  const titles = new Set(), descriptions = new Set(), documents = new Map();
+  const titles = new Set(), descriptions = new Set(), titleWarnings = [], documents = new Map();
   for (const url of urls) {
     const pathname = new URL(url).pathname;
     documents.set(pathname, await read(pathname.slice(1) + 'index.html'));
@@ -55,6 +69,8 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.equal(matches(html, /<title>/g).length, 1, pathname);
     const title = html.match(/<title>(.*?)<\/title>/s)[1];
     const description = html.match(/name="description" content="([^"]+)"/)[1];
+    assert.ok([...description].length <= descriptionLimit, `${pathname}: description is ${[...description].length} characters (limit ${descriptionLimit}): shorten it and keep the meaning`);
+    if ([...title].length > titleLimit || estimatedTitleWidth(title) > titlePixelLimit) titleWarnings.push(`${pathname}: title is ${[...title].length} characters (~${estimatedTitleWidth(title)}px, soft limit ${titleLimit} chars / ${titlePixelLimit}px): consider shortening it`);
     assert.ok(!titles.has(title), `duplicate title: ${title}`); titles.add(title);
     assert.ok(!descriptions.has(description), `duplicate description: ${description}`); descriptions.add(description);
     assert.match(html, new RegExp(`rel="canonical" href="https://neptype.com${pathname}"`));
@@ -132,6 +148,7 @@ test('production pages expose unique crawlable content, correct locales and vali
     }
     assert.ok(html.includes(`href="${pathname === '/' || pathname === '/ne/' ? '' : ne ? '/ne/' : '/'}#try"`), `${pathname}: tool is reachable`);
   }
+  for (const warning of titleWarnings) t.diagnostic(warning);
   assert.ok(!urls.some(url => /\/(?:ne\/)?app\//.test(url)), 'no duplicate editor route');
   for (const file of ['app/index.html','ne/app/index.html']) await assert.rejects(access(new URL(file,dist)));
   for (const pathname of ['/','/ne/']) {
