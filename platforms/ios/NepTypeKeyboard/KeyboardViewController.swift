@@ -1633,7 +1633,7 @@ final class KeyboardViewController: UIInputViewController {
             let digits = Array(activeDigitKeys())
             // Held, a digit key types the same digit in the other script. English typing and
             // fields that must stay 0–9 offer none.
-            let offersOtherScript = !literal && (session.language != .english || typesDirectly)
+            let offersOtherScript = !literal && (convertedSession.language != .english || typesDirectly)
             // The row reads 1 2 … 9 0, as on the system keyboard.
             for (index, button) in digitButtons.enumerated() {
                 let digit = String(digits[Self.digit(atKey: index)])
@@ -4092,9 +4092,9 @@ final class KeyboardViewController: UIInputViewController {
     /// What the digit keys type here: 0–9 in literal fields, English or with the setting off.
     private func activeDigitKeys() -> String {
         if typesDirectly { return "०१२३४५६७८९" }
-        guard !literalField, Self.nepaliDigits(session.language) else { return "0123456789" }
+        guard !literalField, Self.nepaliDigits(convertedSession.language) else { return "0123456789" }
         let before = String((editor.contextBefore ?? "").suffix(129))
-        return session.digitKeys(before: before, clippedBefore: before.count >= 129, enabled: Self.savedNepaliDigits)
+        return convertedSession.digitKeys(before: before, clippedBefore: before.count >= 129, enabled: Self.savedNepaliDigits)
     }
     private func typeEnglish(_ value: String) {
         let isLetter = value.count == 1 && value.allSatisfy { $0.isASCII && $0.isLetter }
