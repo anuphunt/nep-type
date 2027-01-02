@@ -6,7 +6,7 @@ const test=new URLSearchParams(location.search).get('analytics_test')==='1';
 const configured=__PRODUCTION__&&Boolean((key&&host)||gaId);
 let storage;
 try{storage=window.localStorage;}catch{storage={getItem:()=>null,setItem(){},removeItem(){}};}
-let consent=readConsent(storage),ready=false,initialized=false,loaded=document.readyState==='complete',generation=0,posthog,library;
+let consent=readConsent(storage),ready=false,initialized=false,loaded=document.readyState==='complete',generation=0,posthog,library,queue=[];
 const allowed=()=>configured&&!test&&!privacySignal&&consent!=='denied';
 const page=analyticsPage(location.href,__PUBLIC_PATHS__),referrer=analyticsReferrer(document.referrer);
 const google=googleAnalytics({id:gaId,page,referrer,allowed});
@@ -14,9 +14,16 @@ function loadLibrary(){
   if(!library)library=import('posthog-js').then(module=>module.default).catch(error=>{library=undefined;throw error;});
   return library;
 }
-function capture(event,input={}) {
-  if(!ready||!allowed()||!safeEvents.has(event))return;
+function send(event,input) {
   posthog.capture(event,{app:'neptype',language:document.documentElement.lang,is_test:false,...coarseProperties(input)},{transport:'sendBeacon',send_instantly:true});
+}
+function capture(event,input={}) {
+  if(!allowed()||!safeEvents.has(event))return;
+  if(!ready){
+    if(key&&host)queue.push([event,input]);
+    return;
+  }
+  send(event,input);
 }
 window.NepTypeAnalytics={capture};
 async function start() {
@@ -47,9 +54,11 @@ async function start() {
       initialized=true;
     }else posthog.opt_in_capturing({captureEventName:false});
     ready=true;capture('neptype_pageview');
+    const pending=queue;queue=[];
+    for(const [event,input] of pending)send(event,input);
   }
 }
-function stop(){generation++;ready=false;google.stop();if(initialized)posthog?.opt_out_capturing();}
+function stop(){generation++;ready=false;queue=[];google.stop();if(initialized)posthog?.opt_out_capturing();}
 function choose(value){
   consent=value;
   try{storage.setItem(consentKey,value);if(value==='granted')storage.removeItem(legacyOptOutKey);else storage.setItem(legacyOptOutKey,'true');}catch{/* Choice applies to this page if storage is unavailable. */}
