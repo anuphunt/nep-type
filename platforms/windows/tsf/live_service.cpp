@@ -136,6 +136,12 @@ struct Key {
     int choice() const { return control && !shift && !alt && !windows && virtual_key >= '1' && virtual_key <= '9' ? static_cast<int>(virtual_key - '1') : -1; }
     bool shortcut() const { return control || alt || windows; }
 };
+// In apps that leave keys to Windows (Rich Edit), a Ctrl+Alt key comes only when asked for (PreserveKey).
+struct AltShortcut { GUID id; TF_PRESERVEDKEY key; };
+constexpr AltShortcut alt_shortcuts[] = {
+    {{0x3f0c6d52,0x8b1e,0x4a57,{0x9d,0x24,0x6e,0x71,0xc3,0x58,0xa0,0x01}}, {VK_SPACE, TF_MOD_CONTROL | TF_MOD_SHIFT | TF_MOD_ALT}},
+    {{0x3f0c6d52,0x8b1e,0x4a57,{0x9d,0x24,0x6e,0x71,0xc3,0x58,0xa0,0x02}}, {'M', TF_MOD_CONTROL | TF_MOD_SHIFT | TF_MOD_ALT}},
+};
 bool modifier_key(WPARAM key) {
     return key == VK_SHIFT || key == VK_LSHIFT || key == VK_RSHIFT ||
         key == VK_CONTROL || key == VK_LCONTROL || key == VK_RCONTROL ||
@@ -243,6 +249,7 @@ public:
             hr = keys_->AdviseKeyEventSink(client, static_cast<ITfKeyEventSink*>(this), TRUE);
             activation_trace("advise-keys",hr,client);
             if (FAILED(hr)) { source_->UnadviseSink(sink_cookie_); sink_cookie_ = TF_INVALID_COOKIE; source_.reset(); keys_.reset(); learned_.reset(); engine_.reset(); return hr; }
+            for (const auto& shortcut : alt_shortcuts) keys_->PreserveKey(client, shortcut.id, &shortcut.key, L"NepType", 7);
             thread_ = ComPtr<ITfThreadMgr>(thread); client_ = client; active_ = true;
             // English if it was left on in this app (while it runs, or saved when the person asked);
             // otherwise the Nepali mode chosen for every app.
@@ -264,6 +271,7 @@ public:
         close_lookups();
         if (!states_.empty()) return E_FAIL;
         if (keys_) {
+            for (const auto& shortcut : alt_shortcuts) keys_->UnpreserveKey(shortcut.id, &shortcut.key);
             const auto hr = keys_->UnadviseKeyEventSink(client_);
             if (FAILED(hr)) return hr;
             keys_.reset();
@@ -403,8 +411,18 @@ public:
         if (!eaten) return E_POINTER; *eaten = key < eaten_.size() && eaten_[key];
         if (key < eaten_.size()) eaten_[key] = false; return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE OnPreservedKey(ITfContext*, REFGUID, BOOL* eaten) override {
-        if (!eaten) return E_POINTER; *eaten = FALSE; return S_OK;
+    HRESULT STDMETHODCALLTYPE OnPreservedKey(ITfContext* context, REFGUID id, BOOL* eaten) override {
+        if (!eaten) return E_POINTER; *eaten = FALSE;
+        for (const auto& shortcut : alt_shortcuts)
+            if (shortcut.id == id) {
+                const auto key = shortcut.key.uVKey;
+                const auto result = OnKeyDown(context, key, alt_held_ == key ? 1LL << 30 : 0, eaten);
+                // Windows repeats it while it is held, but does not tell when it goes up: look for that.
+                alt_held_ = notify_ && SetTimer(notify_, kAltTimer, 10, nullptr) ? key : 0;
+                eaten_[key] = false;
+                return result;
+            }
+        return S_OK;
     }
 private:
     // What a key does, inside an edit the app granted. `voice`: it is the shortcut that starts a
@@ -979,6 +997,9 @@ private:
         if (notify_) KillTimer(notify_, kVoiceTimer);
     }
     static constexpr UINT kLookupReady = WM_APP + 0x4e;
+    static constexpr UINT_PTR kLayoutTimer = 0x4e;
+    static constexpr UINT_PTR kAltTimer = 0x41;
+    int layout_tries_ = 0;
     // Starts working out the suggestions for the word as it is now. A newer word's lookup
     // takes the place of one that has not started.
     void start_lookup(State& state, TfEditCookie cookie) {
@@ -1029,6 +1050,28 @@ private:
         } catch (...) { state.policy.accept_roman(pending.asked); }
         window_.arrange(state.adapter.candidates(), state.policy.selected());
     }
+    void show_answer(const std::shared_ptr<State>& state) {
+        // The window is placed at the caret, which is read under a lock the app grants.
+        ComPtr<ITfTextInputProcessorEx> self(static_cast<ITfTextInputProcessorEx*>(this));
+        const auto ticket = state->answered;
+        auto* edit = new(std::nothrow) Edit([this, self, state, ticket](TfEditCookie cookie) -> HRESULT {
+            if (!active_ || state->retired || state->disabled || state->lookup || state->answered != ticket || !state->host.active()) return S_OK;
+            window_.show(state->context.get(), cookie, state->adapter.candidates(), state->policy.selected(), mode_);
+            // Google Docs places a letter only after its key: ask again, for half a second at most.
+            if (window_.waiting() && notify_ && layout_tries_++ < 20) SetTimer(notify_, kLayoutTimer, 25, nullptr);
+            return S_OK;
+        });
+        if (!edit) return;
+        HRESULT result = E_FAIL;
+        state->context->RequestEditSession(client_, edit, TF_ES_ASYNCDONTCARE | TF_ES_READ, &result);
+        edit->Release();
+    }
+    // The app had no layout for the word a moment ago. A newer key made its own lookup.
+    void layout_retry() {
+        if (notify_) KillTimer(notify_, kLayoutTimer);
+        if (!active_ || !window_.waiting()) return;
+        for (const auto& item : states_) if (item.second->answered) { const auto state = item.second; show_answer(state); return; }
+    }
     // On this thread, after the worker posted that an answer is ready.
     void lookup_ready() {
         if (!active_ || !lookups_) return;
@@ -1042,17 +1085,8 @@ private:
             state->lookup.reset();
             if (state->retired || state->disabled || !state->policy.accept(asked, answer->second)) return;
             state->answered = ticket;
-            // The window is placed at the caret, which is read under a lock the app grants.
-            ComPtr<ITfTextInputProcessorEx> self(static_cast<ITfTextInputProcessorEx*>(this));
-            auto* edit = new(std::nothrow) Edit([this, self, state, ticket](TfEditCookie cookie) -> HRESULT {
-                if (!active_ || state->retired || state->disabled || state->lookup || state->answered != ticket || !state->host.active()) return S_OK;
-                window_.show(state->context.get(), cookie, state->adapter.candidates(), state->policy.selected(), mode_);
-                return S_OK;
-            });
-            if (!edit) return;
-            HRESULT result = E_FAIL;
-            state->context->RequestEditSession(client_, edit, TF_ES_ASYNCDONTCARE | TF_ES_READ, &result);
-            edit->Release();
+            layout_tries_ = 0;
+            show_answer(state);
             return;
         }
     }
@@ -1068,6 +1102,16 @@ private:
         auto* self = reinterpret_cast<TextService*>(GetWindowLongPtrW(window, GWLP_USERDATA));
         if (message == kLookupReady) {
             if (self) { try { self->lookup_ready(); } catch (...) {} }
+            return 0;
+        }
+        if (message == WM_TIMER && first == kLayoutTimer) {
+            if (self) { try { self->layout_retry(); } catch (...) {} }
+            return 0;
+        }
+        if (message == WM_TIMER && first == kAltTimer) {
+            if (self && self->alt_held_ && GetAsyncKeyState(static_cast<int>(self->alt_held_)) < 0) return 0;
+            KillTimer(window, kAltTimer);
+            if (self) self->alt_held_ = 0;
             return 0;
         }
         if (message == kVoiceReady || (message == WM_TIMER && first == kVoiceTimer)) {
@@ -1248,7 +1292,7 @@ private:
             state->retired = true; state->lookup.reset(); state->answered = 0; cleanup(state);
             if (unadvise(state)) item = states_.erase(item); else ++item;
         }
-        eaten_.fill(false);
+        eaten_.fill(false); alt_held_ = 0;
     }
     bool unadvise(const std::shared_ptr<State>& state) {
         if (state->source && state->edit_sink_cookie != TF_INVALID_COOKIE) {
@@ -1276,6 +1320,7 @@ private:
     bool nepali_digits_ = false;
     std::map<ITfContext*, std::shared_ptr<State>> states_;
     std::array<bool, 256> eaten_{};
+    UINT alt_held_ = 0; // the key of alt_shortcuts that is down
     // Roman typed for words in this app. Memory only, never stored.
     std::map<std::u16string, std::u16string> typed_roman_;
     CandidateWindow window_;
