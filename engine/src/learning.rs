@@ -204,6 +204,20 @@ impl Table {
             self.spellings.remove(&key);
         }
     }
+    /// Counts a pick of the letters as typed for `roman` in capitals. It lowers the words stored
+    /// for its small letters, so they can be undone, and says nothing for the small letters.
+    fn keep_capitals(&mut self, roman: &str, now: i64) {
+        let key = learned_key(roman);
+        let Some(entry) = self.spellings.get_mut(&key) else { return };
+        entry.fade(now);
+        for (_, score) in entry.words.iter_mut().filter(|(word, _)| **word != key) {
+            *score = score.saturating_sub(PENALTY);
+        }
+        entry.words.retain(|_, score| *score > 0);
+        if entry.words.is_empty() {
+            self.spellings.remove(&key);
+        }
+    }
     /// Adds spellings saved by an earlier version. `saved` came first; `pending` waited for a
     /// second pick. A spelling already in the table is left as it is.
     pub fn import(&mut self, saved: &BTreeMap<String, String>, pending: &BTreeMap<String, String>, now: i64) {
@@ -257,13 +271,16 @@ impl Table {
         if mode != 1 {
             let (roman, word) = word_parts(roman, word);
             // A word in capitals shares the key of its small letters. Keeping the capitals says
-            // nothing about those, unless it undoes a word learned for them, and neither does
-            // their own first word (NEPAL as नेपाल).
+            // nothing about those but that a word learned for them is not wanted, and picking
+            // their own first word (NEPAL as नेपाल) says nothing either.
             let capitals = roman.len() >= 2 && all_capitals(roman);
-            if capitals && roman == word && !self.spellings.contains_key(&learned_key(roman)) {
+            if my_words.first(roman, mode, None).is_some() {
                 return;
             }
-            if my_words.first(roman, mode, None).is_some() {
+            if capitals && roman == word {
+                if picked {
+                    self.keep_capitals(roman, now);
+                }
                 return;
             }
             self.pick(roman, word, picked, now, &|roman| if capitals { own_first(&roman.to_ascii_lowercase(), mode) } else { own_first(roman, mode) });

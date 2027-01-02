@@ -603,11 +603,29 @@ fn picks_for_a_word_in_capitals_say_little_about_its_small_letters() {
         table.pick_in("KAM", "कम", 0, true, 1_800_000_000);
     }
     assert_eq!(table.preferences().get("kam").map(String::as_str), Some("कम"));
-    // Keeping the capitals undoes a learned word.
-    for _ in 0..3 {
-        table.pick_in("KAM", "KAM", 0, true, 1_800_000_000);
+    // Keeping the capitals undoes a learned word, and teaches nothing for the small letters.
+    for picks in 1..=3 {
+        let mut table = learning::Table::default();
+        for _ in 0..picks {
+            table.pick_in("KAM", "कम", 0, true, 1_800_000_000);
+        }
+        // Two picks undo two; a word picked more often takes more.
+        for _ in 0..2 * (picks - 1).max(1) {
+            table.pick_in("KAM", "KAM", 0, true, 1_800_000_000);
+        }
+        assert!(table.preferences().is_empty());
+        for _ in 0..8 {
+            table.pick_in("KAM", "KAM", 0, true, 1_800_000_000);
+        }
+        assert_eq!(table, learning::Table::default());
     }
-    assert_ne!(table.preferences().get("kam").map(String::as_str), Some("कम"));
+    // Small letters that were taught to stay Roman stay so.
+    for _ in 0..2 {
+        table.pick_in("mero", "mero", 0, true, 1_800_000_000);
+    }
+    let taught = table.clone();
+    table.pick_in("MERO", "MERO", 0, true, 1_800_000_000);
+    assert_eq!(table, taught);
 }
 
 #[test]
