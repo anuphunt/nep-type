@@ -1005,11 +1005,10 @@ final class KeyboardViewController: UIInputViewController {
     private var numberRowEnabled: Bool {
         guard Self.savedNumberRow else { return false }
         if UIDevice.current.userInterfaceIdiom != .phone { return true }
-        let width = view.bounds.width
-        if width > 600 { return false }
-        let screen = screenSize
-        if width > min(screen.width, screen.height) + 1 { return false }
-        return true
+        // Hide on a phone held sideways. Width alone is not enough: a test host can be a
+        // few points wider than the screen while the phone is still upright.
+        if let orientation = view.window?.windowScene?.interfaceOrientation, orientation.isLandscape { return false }
+        return view.bounds.width <= 600 || view.bounds.width == 0
     }
     /// The letters page shows the number row.
     private var showsNumberRow: Bool { numberRowEnabled && page == .letters }
@@ -4315,6 +4314,10 @@ final class KeyboardViewController: UIInputViewController {
         } else if asWritten {
             // A held digit in the other script never joins the word being typed.
             commitAccepted(adding: value, keepContext: false)
+        } else if digitIndex != nil, isComposing, convertedSession.roman.contains(where: \.isLetter) {
+            // A digit finishes a letter word: write the current choice, then the digit.
+            let digit = localizeDigit ? String(Array(activeDigitKeys())[digitIndex!]) : value
+            commitAccepted(adding: digit, keepContext: false)
         } else if !asNewWord, !afterShortcut, correctTouchedWord(typing: value) {
             // The word at the caret takes the letter.
         } else if !isComposing && editor.documentIdentifier == nil {

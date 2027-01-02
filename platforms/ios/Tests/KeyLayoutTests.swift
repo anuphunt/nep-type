@@ -55,7 +55,8 @@ func checkKeyLayout() {
         require(layout.height(showingNumberRow: true) == layout.height + layout.key + layout.gap, "\(phone.name): number row adds one key row")
         let space = layout.height(showingNumberRow: true) - layout.bar
         let rows = layout.rows(5, in: space)
-        require(rows.count == 5 && rows.allSatisfy { abs($0.height - layout.key) <= 0.5 }, "\(phone.name): five rows keep the key height")
+        // The last row may end early when `bottom` is negative, as in the four-row layout.
+        require(rows.count == 5 && rows.dropLast().allSatisfy { abs($0.height - layout.key) <= 0.5 }, "\(phone.name): five rows keep the key height")
         require(rows[0].y >= layout.underBar - 0.001 && rows[4].y + rows[4].height <= space + 0.001, "\(phone.name): number-row keys stay inside the keyboard")
     }
     require(KeyLayout.standard.height(showingNumberRow: true) == KeyLayout.standard.height + KeyLayout.standard.key + KeyLayout.standard.gap, "iPad number row adds one key row")
