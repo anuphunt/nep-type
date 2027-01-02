@@ -928,6 +928,29 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             }
         }
     }
+    /// Asks the output-mode switch what VoiceOver asks: the name, state and place of each choice, and
+    /// what a double tap on it does.
+    func modeIsSpoken(_ mode: UISegmentedControl) -> Bool {
+        let names = ["Nepali + EN", "All Nepali"]
+        guard !mode.isAccessibilityElement, mode.accessibilityElementCount() == names.count else { return false }
+        let choices = names.indices.compactMap { mode.accessibilityElement(at: $0) as? UIAccessibilityElement }
+        guard choices.map(\.accessibilityLabel) == names,
+              names.indices.allSatisfy({ mode.index(ofAccessibilityElement: choices[$0]) == $0 }) else { return false }
+        let bounds = UIAccessibility.convertToScreenCoordinates(mode.bounds, in: mode)
+        let first = choices[0].accessibilityFrame, second = choices[1].accessibilityFrame
+        guard first.width > 40, abs(first.width - second.width) < 1, abs(first.maxX - second.minX) < 1,
+              abs(first.minX - bounds.minX) < 1, abs(second.maxX - bounds.maxX) < 1, abs(first.height - bounds.height) < 1 else { return false }
+        let selected = mode.selectedSegmentIndex
+        var changes = 0
+        let counter = UIAction { _ in changes += 1 }
+        mode.addAction(counter, for: .valueChanged)
+        defer { mode.removeAction(counter, for: .valueChanged) }
+        // To the other choice and back, so the typing pad ends as it was.
+        return [1 - selected, selected].enumerated().allSatisfy { step, index in
+            choices[index].accessibilityActivate() && mode.selectedSegmentIndex == index && changes == step + 1
+                && names.indices.allSatisfy { choices[$0].accessibilityTraits == ($0 == index ? [.button, .selected] : .button) }
+        }
+    }
     func checkLayoutAndHelp() {
         let root = controller.view!
         let mode = descendants(controller.view).first { $0.accessibilityIdentifier == "language-switch" } as! UISegmentedControl
@@ -938,10 +961,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 controller.additionalSafeAreaInsets.bottom = inset
                 root.setNeedsLayout(); root.layoutIfNeeded()
                 if width == 320 && inset == 0 {
-                    let labels = (mode.accessibilityElements ?? []).compactMap { ($0 as? NSObject)?.value(forKey: "accessibilityLabel") as? String }
                     checks["mode_narrow_titles_and_labels"] = mode.titleForSegment(at: 0) == "ने+EN"
                         && mode.titleForSegment(at: 1) == "ने"
-                        && labels == ["Nepali + EN", "All Nepali"]
+                        && modeIsSpoken(mode)
                 }
                 let all = descendants(root)
                 let outer = all.first { $0.accessibilityIdentifier == "typing-pad-scroll" } as! UIScrollView
@@ -977,10 +999,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         }
         controller.additionalSafeAreaInsets = .zero
         root.frame = original; root.setNeedsLayout(); root.layoutIfNeeded()
-        let wideLabels = (mode.accessibilityElements ?? []).compactMap { ($0 as? NSObject)?.value(forKey: "accessibilityLabel") as? String }
         checks["mode_wide_titles_and_labels"] = mode.titleForSegment(at: 0) == "Nepali + EN"
             && mode.titleForSegment(at: 1) == "All Nepali"
-            && wideLabels == ["Nepali + EN", "All Nepali"]
+            && modeIsSpoken(mode)
         button("typing-help")?.sendActions(for: .touchUpInside)
         waitFor("help_available", { self.controller.presentedViewController?.viewIfLoaded != nil }) {
             let help = self.controller.presentedViewController!
