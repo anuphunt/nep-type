@@ -198,12 +198,19 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.equal(app.review, undefined, path);
     assert.equal(app.sameAs, 'https://github.com/anuphunt/nep-type', path);
     assert.ok(html.includes(`href="${installUrl}"`), `${path}: store link`);
-    assert.ok(html.includes(`src="/assets/neptype-${slug}.png"`), `${path}: screenshot`);
-    assert.ok(html.includes('<figure class="phone-screenshot">'), `${path}: sized screenshot`);
     assert.ok(html.includes(`property="og:image" content="${screenshot}"`), `${path}: og:image`);
     assert.ok(html.includes(`name="twitter:image" content="${screenshot}"`), `${path}: twitter:image`);
     assert.ok(html.includes(`property="og:image:width" content="${slug === 'android' ? '1080' : '1320'}"`), `${path}: og:image width`);
     assert.ok(html.includes(`property="og:image:height" content="${slug === 'android' ? '2400' : '759'}"`), `${path}: og:image height`);
+    const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+    const ctaAt = main.indexOf(`class="button" href="${installUrl}"`);
+    const facts = locale === 'ne' ? `निःशुल्क · ${slug === 'android' ? 'Android 9 वा पछिल्लो' : 'iOS 17 वा पछिल्लो'}।` : `Free · ${operatingSystem}.`;
+    const factsAt = main.indexOf(`<p>${facts}</p>`);
+    const sectionsAt = main.indexOf('<h2>');
+    assert.ok(ctaAt > 0 && ctaAt < sectionsAt, `${path}: store CTA at top`);
+    assert.ok(factsAt > ctaAt && factsAt < sectionsAt, `${path}: free facts after CTA`);
+    assert.equal(matches(main, new RegExp(`data-placement="${slug}"`, 'g')).length, 1, `${path}: one CTA`);
+    assert.ok(!main.includes('<figure'), `${path}: no hero screenshot before instructions`);
   }
   for (const path of ['/typing-guide/', '/ne/typing-guide/']) {
     const article = graph(documents.get(path)).find(entity => entity['@type'] === 'Article');
@@ -218,7 +225,6 @@ test('production pages expose unique crawlable content, correct locales and vali
   assert.equal(matches(notFoundPage, /<nepali-theme-toggle\b/g).length, 1, '404: one header toggle');
   assert.ok(notFoundPage.includes('role="radiogroup" aria-label="Appearance"'), '404: control markup');
   assert.ok(!(await read('styles.css')).includes('@import'));
-  assert.ok((await read('final.css')).includes('.document-page .phone-screenshot img'));
   for (const file of ['concept.html','designs.html','previews/graphite.png']) await assert.rejects(access(new URL(file, dist)), file);
   assert.ok((await read('theme-toggle.js')).includes('nepali-theme-toggle'));
   assert.ok((await read('theme-toggle.css')).includes(':not(:defined)'));
