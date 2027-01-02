@@ -38,8 +38,8 @@ function renderDownloads(locale, {mac, windows, macInfo, windowsInfo}, escape, e
   const platforms = [
     {id:'macOS', name:'Mac', requirement:ne ? 'macOS 13 वा पछिल्लो' : 'macOS 13 or later', architecture:'Apple silicon · Intel', url:mac, facts:releaseFacts(locale, macInfo), slug:'mac', label:ne ? 'Mac का लागि डाउनलोड' : 'Download for Mac', file:'.dmg'},
     {id:'Windows', name:'Windows', requirement:'Windows 10 / 11', architecture:ne ? 'Intel वा AMD · x64' : 'Intel or AMD · x64', url:windows, facts:releaseFacts(locale, windowsInfo), slug:'windows', label:ne ? 'Windows का लागि डाउनलोड गर्नुहोस्' : 'Download for Windows', file:'.exe'},
-    {id:'iOS', name:'iPhone', requirement:ne ? 'iOS 17 वा पछिल्लो' : 'iOS 17 or later', architecture:ne ? 'नेपाली किबोर्ड' : 'Nepali keyboard', url:iosAppUrl, label:ne ? 'App Store मा हेर्नुहोस्' : 'Get on the App Store', file:'App Store'},
-    {id:'Android', name:'Android', requirement:ne ? 'Android 9 वा पछिल्लो' : 'Android 9 or later', architecture:ne ? 'नेपाली किबोर्ड' : 'Nepali keyboard', url:androidAppUrl, label:ne ? 'Google Play मा हेर्नुहोस्' : 'Get it on Google Play', file:'Google Play'},
+    {id:'iOS', name:'iPhone', requirement:ne ? 'iOS 17 वा पछिल्लो' : 'iOS 17 or later', architecture:ne ? 'नेपाली किबोर्ड' : 'Nepali keyboard', url:iosAppUrl, label:ne ? 'App Store मा हेर्नुहोस्' : 'Get on the App Store', file:'App Store', slug:'iphone'},
+    {id:'Android', name:'Android', requirement:ne ? 'Android 9 वा पछिल्लो' : 'Android 9 or later', architecture:ne ? 'नेपाली किबोर्ड' : 'Nepali keyboard', url:androidAppUrl, label:ne ? 'Google Play मा हेर्नुहोस्' : 'Get it on Google Play', file:'Google Play', slug:'android'},
     {id:'Linux', name:'Linux', requirement:ne ? 'Linux का लागि' : 'For Linux', architecture:ne ? 'प्याकेजको विवरण आउन बाँकी छ' : 'Package details to come'}
   ];
   const cards = platforms.map(p => `<article class="download-card${p.url ? '' : ' download-card-pending'}" data-platform-card="${p.id}" aria-labelledby="platform-${p.id}">

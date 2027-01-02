@@ -103,6 +103,12 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(!html.includes('<!-- HOME_HELP -->'));
     assert.ok(html.includes(`href="${ne ? '/ne' : ''}/privacy/"`), `${pathname}: privacy footer link`);
     assert.ok(html.includes(`href="${ne ? '/ne' : ''}/terms/"`), `${pathname}: terms footer link`);
+    assert.ok(html.includes(`href="${ne ? '/ne' : ''}/iphone/"`), `${pathname}: iPhone link`);
+    assert.ok(html.includes(`href="${ne ? '/ne' : ''}/android/"`), `${pathname}: Android link`);
+    if (ne) for (const slug of ['iphone', 'android']) {
+      const englishLinks = matches(html, new RegExp(`href="/${slug}/"`, 'g')).length;
+      assert.equal(englishLinks, pathname === `/ne/${slug}/` ? 1 : 0, `${pathname}: unlocalized ${slug} link`);
+    }
     assert.ok(!html.includes('Playfair'));
     assert.ok(!html.includes('fonts.googleapis.com'));
     assert.ok(html.includes('rel="preload" href="/assets/fonts/'));
@@ -156,6 +162,9 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(html.includes(`property="og:image" content="https://neptype.com/assets/neptype-web-${locale}.png"`));
     assert.ok(html.includes('property="og:image:width" content="1200"'));
     assert.ok(!html.includes('href="/app/') && !html.includes('href="/ne/app/'));
+    const phonePrefix = locale === 'ne' ? '/ne' : '';
+    assert.ok(html.includes(`<a href="${phonePrefix}/iphone/"><span class="platform-name">`), `${pathname}: iPhone platform card`);
+    assert.ok(html.includes(`<a href="${phonePrefix}/android/"><span class="platform-name">`), `${pathname}: Android platform card`);
   }
   assert.match(documents.get('/mac/'), /property="og:image" content="https:\/\/neptype.com\/assets\/neptype-mac.png"/);
   const home = documents.get('/');
@@ -182,7 +191,7 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.equal(app.offers.priceCurrency, 'USD', path);
     assert.equal(app.offers.url, installUrl, path);
     assert.equal(app.isAccessibleForFree, true, path);
-    assert.equal(app.inLanguage, locale, path);
+    assert.deepEqual(app.inLanguage, ['en', 'ne'], path);
     assert.equal(app.screenshot, screenshot, path);
     assert.equal(app.image, 'https://neptype.com/assets/neptype-icon.png', path);
     assert.equal(app.aggregateRating, undefined, path);
@@ -190,6 +199,11 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.equal(app.sameAs, 'https://github.com/anuphunt/nep-type', path);
     assert.ok(html.includes(`href="${installUrl}"`), `${path}: store link`);
     assert.ok(html.includes(`src="/assets/neptype-${slug}.png"`), `${path}: screenshot`);
+    assert.ok(html.includes('<figure class="phone-screenshot">'), `${path}: sized screenshot`);
+    assert.ok(html.includes(`property="og:image" content="${screenshot}"`), `${path}: og:image`);
+    assert.ok(html.includes(`name="twitter:image" content="${screenshot}"`), `${path}: twitter:image`);
+    assert.ok(html.includes(`property="og:image:width" content="${slug === 'android' ? '1080' : '1320'}"`), `${path}: og:image width`);
+    assert.ok(html.includes(`property="og:image:height" content="${slug === 'android' ? '2400' : '759'}"`), `${path}: og:image height`);
   }
   for (const path of ['/typing-guide/', '/ne/typing-guide/']) {
     const article = graph(documents.get(path)).find(entity => entity['@type'] === 'Article');
@@ -204,6 +218,7 @@ test('production pages expose unique crawlable content, correct locales and vali
   assert.equal(matches(notFoundPage, /<nepali-theme-toggle\b/g).length, 1, '404: one header toggle');
   assert.ok(notFoundPage.includes('role="radiogroup" aria-label="Appearance"'), '404: control markup');
   assert.ok(!(await read('styles.css')).includes('@import'));
+  assert.ok((await read('final.css')).includes('.document-page .phone-screenshot img'));
   for (const file of ['concept.html','designs.html','previews/graphite.png']) await assert.rejects(access(new URL(file, dist)), file);
   assert.ok((await read('theme-toggle.js')).includes('nepali-theme-toggle'));
   assert.ok((await read('theme-toggle.css')).includes(':not(:defined)'));
