@@ -144,6 +144,18 @@ import UIKit
             check(name + "held_menu", menu.map { $0.minX >= 0 && $0.maxX <= 393 && $0.minX <= key.midX && $0.maxX >= key.midX && $0.maxY <= key.minY } == true)
             up(held); keyboard.testFinishConversion()
             check(name + "held_menu_types", text.text == digit)
+            // A Roman letter at the same edge, pressed in the space beside it that still counts as the key.
+            mode("Nepali + EN"); size(393); clear()
+            let letterKey = rect(find(edge)!), beside = down(CGPoint(x: side == .left ? letterKey.maxX + past : letterKey.minX + past, y: letterKey.midY)); wait(0.46)
+            beside.point.x += 1; grid.touchesMoved([beside], with: nil)
+            let digits = views.first { $0.accessibilityIdentifier == "direct-alternates-popup" && !$0.isHidden }.map(rect)
+            if side == .left {
+                let image = UIGraphicsImageRenderer(size: view.bounds.size).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
+                try? image.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + "neptype-letter-digits-one-handed.png"))
+            }
+            check(name + "letter_digits", digits.map { $0.minX >= 0 && $0.maxX <= 393 && $0.minX <= letterKey.midX && $0.maxX >= letterKey.midX } == true)
+            up(beside); keyboard.testFinishConversion()
+            check(name + "letter_digits_type", text.text == (edge == "p" ? "0" : "1"))
             mode("English"); size(393)
             clear(); wait(0.3) // UIKit reports the cleared text late, which would drop the swipe
             glide("world"); waitUntil { text.text == "world " }

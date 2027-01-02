@@ -2,15 +2,15 @@
 
 ## Context
 
-Line-level facts below are from `main` at 52c921ad.
+The facts below were checked again on `main` at 946e13b4, after #513 and #495.
 
 - `KeyGridView` opens `DirectAlternatePopup` after 0.4 s for any key with `directAlternates`, and reports the choice through `onDirectAlternate`. Traditional letters and the digit keys use it. The first value is under the finger, and the popup opens to the left when it would not fit on the right.
 - `updateKeyboard` refreshes the digit keys through `offerHeldDigit`, which sets the choice, corner digit, hint and VoiceOver action together. It handles one choice per key.
-- `showsNumberRow` is computed live from the setting, orientation and width. What is drawn is `shownNumberRow`, which changes only in `updateKeyboard`. Turning the phone runs `viewDidLayoutSubviews`, which changes the height but refreshes the keys only if the globe key changed, so the drawn row can be out of date until the next key press.
+- `showsNumberRow` is computed live from the setting, orientation and width. What is drawn is `shownNumberRow`, which changes only in `updateKeyboard`. Since #513, `viewDidLayoutSubviews` calls `updateKeyboard()` when the two differ.
 - Swiping and holds have never met on one key: swiping is off in Traditional, and digit keys have no `letter`. For a letter that can swipe, `moved` returns before it reaches the open popup, and the hold timer keeps running after a swipe has started.
 - Android (`HeldKeys.letter`, `KeyboardView.waitForMenu` and `openMenu`) already has the behavior wanted here.
 
-This spec assumes the behavior agreed on 2027-01-01, which `main` does not have yet: the row is off by default, digits follow the mode only, and a tapped digit does not end a Roman word. No code starts before that follow-up has merged.
+#513 brought the behavior agreed on 2027-01-01: the row is off by default, digits follow the mode only, and a tapped digit does not end a Roman word.
 
 ## Goals / Non-Goals
 
@@ -41,11 +41,11 @@ The values are `[digit, other script]`, or `[digit]` in English and literal fiel
 
 A drift can even end outside the popup's range, where a jitter would clear the choice.
 
-The popup therefore remembers where the finger was when it opened. Until the finger has moved 8 points from there in any direction, the first choice stays. After that, being outside the popup's range clears the choice, straight up or down included, and switching to another choice needs 8 points sideways. Otherwise the finger's place decides, as today. This is in the shared popup, so Traditional and the digit keys get it too; a deliberate slide to the next cell is longer than 8 points.
+The popup therefore remembers where the finger was when it opened. While the finger is within 8 points of there, the first choice is the one chosen, also after sliding away and back. Farther than that, being outside the popup's range clears the choice, straight up or down included, and switching to another choice needs 8 points sideways. Otherwise the finger's place decides, as today. This is in the shared popup, so Traditional and the digit keys get it too; a deliberate slide to the next cell is longer than 8 points.
 
 ### Turning the phone refreshes the keys
 
-When `showsNumberRow` differs from `shownNumberRow` after layout, `viewDidLayoutSubviews` calls `updateKeyboard()`. The row, corner digits and holds then change together. If the follow-up to `phone-number-row` already does this, nothing is added here.
+#513 already refreshes the keys when the drawn row no longer matches. The corner digits and holds are set in the same `updateKeyboard()`, so they change with the row and nothing is added here.
 
 ### Swipe and hold exclude each other
 
@@ -73,7 +73,6 @@ Turning on the number row removes the holds. A separate switch would be a second
 - [A slow press types a digit instead of the letter] → same delay as the other held keys; the preview changes to the digit before the finger lifts; Delete removes it; the number row turns the holds off.
 - [A rest at the start of a swipe opens the digits] → only on `q` to `p` and only after 0.4 s without passing the swipe distance; checks cover both orders.
 - [Corner digits crowd wide letters such as `W` on narrow keys] → screenshots at 320 points and in one-handed mode, with capital and lowercase keys.
-- [`main` and #495 change the same code before this is built] → re-read the code and update this design before implementing.
 
 ## Migration Plan
 

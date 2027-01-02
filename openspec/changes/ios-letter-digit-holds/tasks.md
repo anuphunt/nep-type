@@ -8,7 +8,7 @@
 
 - [ ] 2.1 In `updateKeyboard`, offer the digits of `q` to `p` on the Roman letters page while `showsNumberRow` is false, and clear them otherwise, extending `offerHeldDigit` to several choices so that the corner digit, hint and VoiceOver actions are set with them; verify in the simulator host the offered digits and corners for English, Nepali + EN, All Nepali and a literal field, and none on `a` or with the row on
 - [ ] 2.2 Write a chosen digit through its digit key when it is the digit that key types now, and as written otherwise, finishing waiting letters first; verify `covid19`, `mp3`, `घर२`, `10` from `q` and `p`, and the quick `mp` case
-- [ ] 2.3 Refresh the keys from `viewDidLayoutSubviews` when the drawn number row no longer matches `showsNumberRow`; verify by going upright, sideways and back with no key press or `viewWillAppear` between, checking the row, corners and holds each time, and verify the **Number row** switch does the same
+- [ ] 2.3 Verify by going upright, sideways and back with no key press or `viewWillAppear` between, checking the row, corners and holds each time, and verify the **Number row** switch does the same
 - [ ] 2.4 Verify that Shift does not change the digit, a tap still types the letter, and lifting away from the choices types nothing
 - [ ] 2.5 Keep the popup's first choice until the finger has moved 8 points sideways since it opened; verify with a 1-point move after a press just past the right edge of `e` and after a short drift from `w` to the left, to the right and down, that a real slide still picks `३`, that a slide straight down types nothing on `e` and on a Traditional letter, and that the existing Traditional and digit-key hold checks pass
 

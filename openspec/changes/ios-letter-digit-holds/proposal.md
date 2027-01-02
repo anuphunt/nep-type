@@ -29,4 +29,4 @@ None.
 ## Impact
 
 - `platforms/ios/NepTypeKeyboard/KeyboardViewController.swift` and the checks in `platforms/ios/Tests/SimulatorHost/main.swift`.
-- Needs the follow-up to `phone-number-row` first: row off by default, no Nepali digits setting on phones, and a tapped digit that no longer ends the word. It edits the same files, as does pull request 495.
+- Builds on #513 (row off by default, digits by mode) and #495, both merged.
