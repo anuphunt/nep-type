@@ -1065,7 +1065,9 @@ fn short_before_i(word: &str, other: &str) -> bool {
 /// the ending is the usual chat spelling of छ, except where `generated_choices` corrects an
 /// unseen -चे to -छे (garche).
 fn promoted_word(key: &str) -> Option<String> {
-    let word = trusted_word(key);
+    // A typed nai is the emphatic नै (garnai parcha is गर्नै पर्छ), not the far more common गर्ने.
+    let emphatic = |w: &String| key.ends_with("nai") && w.ends_with("ने") && phonetic(key).ends_with("नै");
+    let word = trusted_word(key).filter(|w| !emphatic(w));
     if !word.as_ref().is_some_and(|w| w.ends_with('छ')) {
         return word;
     }
@@ -2993,6 +2995,20 @@ fn context_until(source: &str, mode: u8, finished: bool) -> Vec<Choice> {
                             || nepali_in(&choices[i + 1].preferred, &WATER_AFTER_NEPALI)
                     });
                 set(&mut choices[i], if water && !subject { "पानी" } else { "पनि" });
+            }
+        }
+        // "khai" alone is खै (where, who knows), but खाई (having eaten) after a meal word, and
+        // before a verb that says the eating is done (khana khai, khai sakyo). Only the word
+        // before is known on a keyboard.
+        for i in 0..words.len() {
+            if lower[i] == "khai" && !words[i].literal {
+                let previous = (i > 0 && contiguous(i - 1, i)).then(|| choices[i - 1].preferred.as_str());
+                let done = i + 1 < words.len()
+                    && contiguous(i, i + 1)
+                    && signals::eating_done(&lower[i + 1], &choices[i + 1].preferred, previous.is_some());
+                if done || previous.is_some_and(signals::meal) {
+                    set(&mut choices[i], "खाई");
+                }
             }
         }
         // "satta" after a word ending in को is सट्टा (instead of), not सत्ता (power).

@@ -222,6 +222,9 @@
     "aja": [
       "आज"
     ],
+    "akalamai": [
+      "अकालमै"
+    ],
     "ali": [
       "अलि"
     ],
@@ -359,6 +362,9 @@
     "bajar": [
       "बजार"
     ],
+    "baklai": [
+      "बाक्लै"
+    ],
     "banaucha": [
       "बनाउँछ"
     ],
@@ -435,9 +441,16 @@
     "barsa": [
       "वर्ष"
     ],
+    "barsai": [
+      "वर्षै",
+      "बर्साइ"
+    ],
     "barsha": [
       "वर्षा",
       "वर्ष"
+    ],
+    "barshai": [
+      "वर्षै"
     ],
     "basa": [
       "बस"
@@ -1011,6 +1024,9 @@
     "chara": [
       "चरा"
     ],
+    "charabtai": [
+      "चारवटै"
+    ],
     "chau": [
       "छौ"
     ],
@@ -1082,6 +1098,11 @@
     ],
     "chu": [
       "छु"
+    ],
+    "chutai": [
+      "छुट्टै",
+      "छुटै",
+      "चुटाइ"
     ],
     "confirm": [
       "कन्फर्म"
@@ -1314,6 +1335,9 @@
     ],
     "dui": [
       "दुई"
+    ],
+    "duibtai": [
+      "दुईवटै"
     ],
     "dukhi": [
       "दुःखी",
@@ -2024,6 +2048,11 @@
     "kahile": [
       "कहिले"
     ],
+    "kahilai": [
+      "कहिल्यै",
+      "कहिलै",
+      "कहिले"
+    ],
     "kahilekahi": [
       "कहिलेकाहीँ",
       "कहिलेकाहीं"
@@ -2092,6 +2121,11 @@
     ],
     "keta": [
       "केटा"
+    ],
+    "khai": [
+      "खै",
+      "खाई",
+      "खाइ"
     ],
     "khairacha": [
       "खाइराछ"
@@ -2946,6 +2980,9 @@
     "nepalimai": [
       "नेपालीमै"
     ],
+    "nepalai": [
+      "नेपालै"
+    ],
     "neptype": [
       "नेप्टाइप"
     ],
@@ -3159,6 +3196,9 @@
     ],
     "pakka": [
       "पक्का"
+    ],
+    "panchabtai": [
+      "पाँचवटै"
     ],
     "panjala": [
       "पञ्जाला",
@@ -3654,8 +3694,17 @@
     "sapana": [
       "सपना"
     ],
+    "sarai": [
+      "साह्रै",
+      "सारै",
+      "सराइ",
+      "सराई"
+    ],
     "sarkar": [
       "सरकार"
+    ],
+    "satabtai": [
+      "सातवटै"
     ],
     "sathi": [
       "साथी"
@@ -4064,6 +4113,10 @@
     "tan": [
       "तन"
     ],
+    "tannai": [
+      "टन्नै",
+      "तान्नै"
+    ],
     "tapai": [
       "तपाईं",
       "तपाई"
@@ -4108,6 +4161,16 @@
     ],
     "thaxa": [
       "थाछ"
+    ],
+    "thadai": [
+      "ठाडै",
+      "ठडाई"
+    ],
+    "thaila": [
+      "थैला"
+    ],
+    "thailaa": [
+      "थैला"
     ],
     "thik": [
       "ठीक",
@@ -4155,6 +4218,9 @@
     ],
     "tyatikai": [
       "त्यत्तिकै"
+    ],
+    "tyatibelai": [
+      "त्यतिबेलै"
     ],
     "tyeta": [
       "त्यता"
@@ -6465,9 +6531,364 @@
     "madatale": [
       "मद्दतले",
       "मदतले"
+    ],
+    "varsai": [
+      "वर्षै"
+    ],
+    "charabatai": [
+      "चारवटै"
+    ],
+    "charbatai": [
+      "चारवटै"
+    ],
+    "charawatai": [
+      "चारवटै"
+    ],
+    "charvatai": [
+      "चारवटै"
+    ],
+    "satabatai": [
+      "सातवटै"
+    ],
+    "satbatai": [
+      "सातवटै"
+    ],
+    "duibatai": [
+      "दुईवटै"
+    ],
+    "tinbtai": [
+      "तीनवटै"
+    ],
+    "chhawatai": [
+      "छवटै"
+    ],
+    "chawatai": [
+      "छवटै"
+    ],
+    "chhavatai": [
+      "छवटै"
+    ],
+    "chavatai": [
+      "छवटै"
+    ],
+    "chhabatai": [
+      "छवटै"
+    ],
+    "chabatai": [
+      "छवटै"
+    ],
+    "aathwatai": [
+      "आठवटै"
+    ],
+    "athwatai": [
+      "आठवटै"
+    ],
+    "aathvatai": [
+      "आठवटै"
+    ],
+    "athvatai": [
+      "आठवटै"
+    ],
+    "aathbatai": [
+      "आठवटै"
+    ],
+    "athbatai": [
+      "आठवटै"
+    ],
+    "athabatai": [
+      "आठवटै"
+    ],
+    "naubatai": [
+      "नौवटै"
+    ],
+    "daswatai": [
+      "दसवटै"
+    ],
+    "dasvatai": [
+      "दसवटै"
+    ],
+    "dasbatai": [
+      "दसवटै"
+    ],
+    "yeutai": [
+      "एउटै"
+    ],
+    "chhutai": [
+      "छुट्टै",
+      "छुटै"
+    ],
+    "xutai": [
+      "छुट्टै",
+      "छुटै"
+    ],
+    "kahilei": [
+      "कहिल्यै",
+      "कहिलै",
+      "कहिले"
+    ],
+    "kailai": [
+      "कहिल्यै",
+      "कैल्यै",
+      "कहिले"
+    ],
+    "kailei": [
+      "कहिल्यै",
+      "कैल्यै",
+      "कहिले"
+    ],
+    "ahilai": [
+      "अहिल्यै",
+      "अहिले"
+    ],
+    "ailai": [
+      "अहिल्यै",
+      "अहिले"
+    ],
+    "jahilai": [
+      "जहिल्यै",
+      "जहिले"
+    ],
+    "jahilei": [
+      "जहिल्यै",
+      "जहिले"
+    ],
+    "jailai": [
+      "जहिल्यै",
+      "जहिले"
+    ],
+    "uhilai": [
+      "उहिल्यै",
+      "उहिले"
+    ],
+    "pahilai": [
+      "पहिल्यै",
+      "पहिलै",
+      "पहिले"
+    ],
+    "pahilei": [
+      "पहिल्यै",
+      "पहिलै",
+      "पहिले"
+    ],
+    "pailai": [
+      "पहिल्यै",
+      "पहिलै",
+      "पहिले"
+    ],
+    "saarai": [
+      "साह्रै",
+      "सारै"
+    ],
+    "yatibelai": [
+      "यतिबेलै"
+    ],
+    "katibelai": [
+      "कतिबेलै"
+    ],
+    "jatibelai": [
+      "जतिबेलै"
+    ],
+    "tyasbelai": [
+      "त्यसबेलै"
+    ],
+    "yasbelai": [
+      "यसबेलै"
+    ],
+    "usbelai": [
+      "उसबेलै"
+    ],
+    "belai": [
+      "बेलै"
+    ],
+    "sangei": [
+      "सँगै"
+    ],
+    "testei": [
+      "त्यस्तै",
+      "तेस्तै"
+    ],
+    "sabbai": [
+      "सबै",
+      "सब्बै"
+    ],
+    "kehai": [
+      "केही"
+    ],
+    "kohai": [
+      "कोही"
+    ],
+    "tyahai": [
+      "त्यही"
+    ],
+    "yahai": [
+      "यही"
+    ],
+    "mattai": [
+      "मात्रै",
+      "मात्तै"
+    ],
+    "sappai": [
+      "सप्पै"
+    ],
+    "barabarai": [
+      "बराबरै"
+    ],
+    "muftai": [
+      "मुफ्तै"
+    ],
+    "adhurai": [
+      "अधुरै"
+    ],
+    "ajai": [
+      "आजै",
+      "अझै"
+    ],
+    "afanai": [
+      "आफ्नै"
+    ],
+    "aphanai": [
+      "आफ्नै"
+    ],
+    "bhakharai": [
+      "भर्खरै"
+    ],
+    "chaddai": [
+      "छाड्दै"
+    ],
+    "chaubisai": [
+      "चौबीसै"
+    ],
+    "gahrai": [
+      "गाह्रै"
+    ],
+    "garhai": [
+      "गाह्रै"
+    ],
+    "gaahrai": [
+      "गाह्रै"
+    ],
+    "hidai": [
+      "हिँड्दै",
+      "हिँडाइ"
+    ],
+    "hindai": [
+      "हिँड्दै",
+      "हिँडाइ"
+    ],
+    "spastai": [
+      "स्पष्टै"
+    ],
+    "swabhabikai": [
+      "स्वाभाविकै"
+    ],
+    "swabhawikai": [
+      "स्वाभाविकै"
+    ],
+    "paidalai": [
+      "पैदलै"
+    ],
+    "paidlai": [
+      "पैदलै"
+    ],
+    "chhorai": [
+      "छोरै"
+    ],
+    "chotai": [
+      "छोटै",
+      "चोटाई"
+    ],
+    "bichai": [
+      "बीचै",
+      "बिछाइ"
+    ],
+    "bhasai": [
+      "भाषाई"
+    ],
+    "bhashai": [
+      "भाषाई"
+    ],
+    "dashai": [
+      "दसैँ",
+      "दशैँ",
+      "दशैं"
+    ],
+    "jai": [
+      "जय",
+      "जाइ",
+      "जाई"
+    ],
+    "khelai": [
+      "खेलाई",
+      "खेलाइ"
+    ],
+    "khelaai": [
+      "खेलाई",
+      "खेलाइ"
+    ],
+    "khuwai": [
+      "खुवाई",
+      "खुवाइ"
+    ],
+    "chorai": [
+      "चोराई",
+      "चोराइ"
+    ],
+    "chutyai": [
+      "छुट्याई"
+    ],
+    "sinchai": [
+      "सिँचाइ",
+      "सिंचाई"
+    ],
+    "sinchaai": [
+      "सिँचाइ",
+      "सिंचाई"
+    ],
+    "dhilai": [
+      "ढिलाइ",
+      "ढिलाई"
+    ],
+    "dhilaai": [
+      "ढिलाइ",
+      "ढिलाई"
+    ],
+    "sarasafai": [
+      "सरसफाइ",
+      "सरसफाई"
+    ],
+    "sarasaphai": [
+      "सरसफाइ",
+      "सरसफाई"
+    ],
+    "aguwai": [
+      "अगुवाइ",
+      "अगुवाई"
+    ],
+    "sathibhai": [
+      "साथीभाइ",
+      "साथीभाई"
+    ],
+    "saathibhai": [
+      "साथीभाइ",
+      "साथीभाई"
     ]
   },
   "forms": {
+    "khaiko": [
+      "खाईको",
+      "खाइको"
+    ],
+    "khailai": [
+      "खाईलाई"
+    ],
+    "khaile": [
+      "खाईले",
+      "खाइले"
+    ],
+    "khaima": [
+      "खाईमा",
+      "खाइमा"
+    ],
     "khuta": [
       "खुट्टा",
       "खुटा"
@@ -6489,6 +6910,18 @@
     "ausadi": [
       "औषधि",
       "औषधी"
+    ],
+    "saraiko": [
+      "सराईको",
+      "सराइको"
+    ],
+    "sarailai": [
+      "सराईलाई",
+      "सराइलाई"
+    ],
+    "saraima": [
+      "सराईमा",
+      "सराइमा"
     ],
     "stithi": [
       "स्थिति"
@@ -11239,6 +11672,75 @@
     ],
     "bahubarshe": [
       "बहुवर्षे"
+    ],
+    "lekhaiko": [
+      "लेखाइको",
+      "लेखाईको",
+      "लेखेको"
+    ],
+    "dashaiko": [
+      "दसैँको",
+      "दशैँको",
+      "दशैको"
+    ],
+    "ekchinmai": [
+      "एकछिनमै"
+    ],
+    "chinmai": [
+      "छिनमै",
+      "चीनमै"
+    ],
+    "chinamai": [
+      "छिनमै",
+      "चीनमै"
+    ],
+    "chhetramai": [
+      "क्षेत्रमै"
+    ],
+    "chhetrakai": [
+      "क्षेत्रकै"
+    ],
+    "jillamai": [
+      "जिल्लामै"
+    ],
+    "jibanmai": [
+      "जीवनमै"
+    ],
+    "jibanamai": [
+      "जीवनमै"
+    ],
+    "bhasakai": [
+      "भाषाकै"
+    ],
+    "matramai": [
+      "मात्रामै"
+    ],
+    "barsasangai": [
+      "वर्षासँगै"
+    ],
+    "warsasangai": [
+      "वर्षासँगै"
+    ],
+    "chhutae": [
+      "छुटाए"
+    ],
+    "chutae": [
+      "छुटाए"
+    ],
+    "sarae": [
+      "सराई",
+      "सराए"
+    ],
+    "sarayi": [
+      "सराई",
+      "सराइ"
+    ],
+    "jayi": [
+      "जयी",
+      "जाई"
+    ],
+    "kinabhanai": [
+      "किनभने"
     ]
   },
   "additional_provenance": {
@@ -11269,6 +11771,7 @@
     "spelling-guide-words-2026-12-29": "Words and numbers whose first choice was another word or not a word, found by typing the examples of a Nepali spelling guide and their close relatives. The guide's lists are not copied: the entries are single everyday words and project-chosen Roman spellings. Number words from 19 to 48 take the long ई the guide asks for (बाईस, पैँतालीस), with the short form kept as a choice; the nasal stays ँ as elsewhere in NepType. Words built on a root keep its letters (पूर्वेली, विश्वासिलो, विदेशिनु, एकवर्षे). sane is left alone because it is also an English word. गरी, सेट and समाधि stay choices for gori, sete and samdhi. Awaiting review by a Nepali reader.",
     "bacha-2026-12-30": "bacha and bachha as बच्चा, the child people mean, with the same endings (bachako, bachalai, bachaharu and the bachha forms). बच्चा is the most used word for these letters; the engine had given वाचा for bacha and बछ for bachha, and did not offer बच्चा. बचा, वाचा and बाछा stay as choices. bachcha and baccha already gave बच्चा. vacha stays वाचा. bachaka stays वाचक. The same dropped double consonant, when the plain reading is the same word written once, is handled by the engine: ulekh is उल्लेख, khuta is खुट्टा, pachhilo is पछिल्लो. kacha and kachha are कच्चा (काँच kept for kacha), sacha and sachha are सच्चा, salah is सल्लाह (सलह kept), dili is दिल्ली. khuta is खुट्टा, pachhilo is पछिल्लो, mathilo is माथिल्लो, madat is मद्दत (मदत kept). pata stays पात, paka stays पाक, kaka stays काका, utar stays उतार. Awaiting review by a Nepali reader.",
     "conjunct-dd-nj-2026-12-30": "Chat spellings that write द्ध as dd and ञ्ज as nj, including shraddanjali and shrddanjali for श्रद्धाञ्जली. A typed final a keeps आ on names and words that already had it: manjula मञ्जुला, niranjana निरञ्जना, panjala पञ्जाला, siddama सिद्धमा. shradda and shraddako stay श्रद्धा and श्रद्धाको, with श्राद्ध kept as a choice. vyanjan is व्यञ्जन, with व्यंजन kept second. Awaiting review by a Nepali reader.",
+    "khai-ai-2027-01-01": "Public X report: khai as खै, the colloquial don't-know / where word, with खाई kept as a choice; before a form of सक्नु or हाल्नु the engine still writes खाई (khai sakyo). Then every Nepali Wikipedia word in ै, ाइ, ाई or ्यै, with its common endings, was typed in its usual Roman spellings, and the cases where the first choice was not a word, or was a rarer or non-standard spelling, were set by hand. Final ai is ै on emphatic words: sarai साह्रै (सारै kept), chutai and chhutai छुट्टै (छुटै kept), barsai वर्षै, tannai टन्नै, thadai ठाडै, nepalai नेपालै, tyatibelai त्यतिबेलै and the other -belai words, and the वटै numbers in their b, v and w spellings. It is ्यै on time words: kahilai कहिल्यै, ahilai अहिल्यै, jahilai जहिल्यै, pahilai पहिल्यै, with the ले and लै forms kept. It stays ाइ or ाई on nouns and verbs: sinchai सिँचाइ, dhilai ढिलाइ, khelai खेलाई, chorai चोराई. Spellings that are not words are not listed. Left as they were: dubaima दुबईमा, bhai भाइ, dai दाइ, malai मलाई, tapai तपाईं, gai गाई, aai आइ, kamai कमाइ, padhai पढाइ, declined खाई and सराई forms. Awaiting review by a Nepali reader.",
     "jatha-2026-12-31": "jatha as जथा, the reading of the typed letters and the stem of जथाभावी. जेठ had gone first because Nepali Wikipedia uses it often and a typed a can be read as ए; जेठ and जेठा stay as choices. jathako and jathama follow the same stem. jetha, jeth and jetho stay जेठ, जेठो. Awaiting review by a Nepali reader."
   }
 }
