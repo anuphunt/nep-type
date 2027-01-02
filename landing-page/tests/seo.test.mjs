@@ -60,7 +60,7 @@ test('production pages expose unique crawlable content, correct locales and vali
   const urls = matches(sitemap, /<loc>(.*?)<\/loc>/g).map(match => match[1]);
   const articles = await loadArticles();
   const englishOnly = new Set(articles.filter(article => article.englishOnly).map(article => `/articles/${article.slug}/`));
-  assert.equal(urls.length, 24 + articles.flatMap(articleLocales).length);
+  assert.equal(urls.length, 28 + articles.flatMap(articleLocales).length);
   assert.equal(new Set(urls).size, urls.length);
   const titles = new Set(), descriptions = new Set(), titleWarnings = [], documents = new Map();
   for (const url of urls) {
@@ -110,6 +110,7 @@ test('production pages expose unique crawlable content, correct locales and vali
       assert.equal(app.isAccessibleForFree, true);
       assert.match(html, /free|निःशुल्क|नि:शुल्क|निशुल्क/i);
       if (app.downloadUrl) assert.ok(html.includes(`href="${app.downloadUrl}"`));
+      if (app.installUrl) assert.ok(html.includes(`href="${app.installUrl}"`));
       assert.equal(app.aggregateRating, undefined);
       assert.equal(app.review, undefined);
     }
@@ -124,6 +125,12 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(!html.includes('<!-- HOME_HELP -->'));
     assert.ok(html.includes(`href="${ne ? '/ne' : ''}/privacy/"`), `${pathname}: privacy footer link`);
     assert.ok(html.includes(`href="${ne ? '/ne' : ''}/terms/"`), `${pathname}: terms footer link`);
+    assert.ok(html.includes(`href="${ne ? '/ne' : ''}/iphone/"`), `${pathname}: iPhone link`);
+    assert.ok(html.includes(`href="${ne ? '/ne' : ''}/android/"`), `${pathname}: Android link`);
+    if (ne) for (const slug of ['iphone', 'android']) {
+      const englishLinks = matches(html, new RegExp(`href="/${slug}/"`, 'g')).length;
+      assert.equal(englishLinks, pathname === `/ne/${slug}/` ? 1 : 0, `${pathname}: unlocalized ${slug} link`);
+    }
     assert.ok(!html.includes('Playfair'));
     assert.ok(!html.includes('fonts.googleapis.com'));
     assert.match(html, /rel="preload" href="\/assets\/fonts\/[a-z-]+\.[0-9a-f]{12}\.woff2"/);
@@ -184,6 +191,9 @@ test('production pages expose unique crawlable content, correct locales and vali
     assert.ok(html.includes(`property="og:image" content="https://neptype.com/assets/neptype-web-${locale}.png"`));
     assert.ok(html.includes('property="og:image:width" content="1200"'));
     assert.ok(!html.includes('href="/app/') && !html.includes('href="/ne/app/'));
+    const phonePrefix = locale === 'ne' ? '/ne' : '';
+    assert.ok(html.includes(`<a href="${phonePrefix}/iphone/"><span class="platform-name">`), `${pathname}: iPhone platform card`);
+    assert.ok(html.includes(`<a href="${phonePrefix}/android/"><span class="platform-name">`), `${pathname}: Android platform card`);
   }
   assert.match(documents.get('/mac/'), /property="og:image" content="https:\/\/neptype.com\/assets\/neptype-mac.png"/);
   const home = documents.get('/');
@@ -192,6 +202,52 @@ test('production pages expose unique crawlable content, correct locales and vali
   assert.ok(graph(home).some(entity => entity['@type'] === 'WebApplication'));
   assert.ok(!graph(documents.get('/privacy/')).some(entity => /Application$/.test(entity['@type'])));
   assert.ok(graph(documents.get('/mac/')).some(entity => entity['@type'] === 'SoftwareApplication' && entity.operatingSystem === 'macOS'));
+  const organization = graph(documents.get('/')).find(entity => entity['@type'] === 'Organization');
+  assert.deepEqual(organization.sameAs, ['https://github.com/anuphunt/nep-type', 'https://apps.apple.com/app/id6829130224', 'https://play.google.com/store/apps/details?id=app.neptype']);
+  for (const [slug, name, operatingSystem, installUrl, screenshot] of [
+    ['iphone', 'NepType for iPhone', 'iOS 17 or later', 'https://apps.apple.com/app/id6829130224', 'https://neptype.com/assets/neptype-iphone.png'],
+    ['android', 'NepType for Android', 'Android 9 or later', 'https://play.google.com/store/apps/details?id=app.neptype', 'https://neptype.com/assets/neptype-android.png']
+  ]) for (const [locale, prefix] of [['en', ''], ['ne', 'ne/']]) {
+    const path = `/${prefix}${slug}/`, html = documents.get(path), preview = screenshot.replace('.png', '-preview.png');
+    assert.ok(html, path);
+    const apps = graph(html).filter(entity => entity['@type'] === 'MobileApplication');
+    assert.equal(apps.length, 1, path);
+    const app = apps[0];
+    assert.equal(app.name, name, path);
+    assert.equal(app.operatingSystem, operatingSystem, path);
+    assert.equal(app.installUrl, installUrl, path);
+    assert.equal(app.offers.price, 0, path);
+    assert.equal(app.offers.priceCurrency, 'USD', path);
+    assert.equal(app.offers.url, installUrl, path);
+    assert.equal(app.isAccessibleForFree, true, path);
+    assert.deepEqual(app.inLanguage, ['en', 'ne'], path);
+    assert.equal(app.screenshot, screenshot, path);
+    assert.equal(app.image, 'https://neptype.com/assets/neptype-icon.png', path);
+    assert.equal(app.aggregateRating, undefined, path);
+    assert.equal(app.review, undefined, path);
+    assert.equal(app.sameAs, 'https://github.com/anuphunt/nep-type', path);
+    assert.ok(html.includes(`href="${installUrl}"`), `${path}: store link`);
+    assert.ok(html.includes(`property="og:image" content="${preview}"`), `${path}: og:image`);
+    assert.ok(html.includes(`name="twitter:image" content="${preview}"`), `${path}: twitter:image`);
+    assert.ok(html.includes(`property="og:image:width" content="1200"`), `${path}: og:image width`);
+    assert.ok(html.includes(`property="og:image:height" content="630"`), `${path}: og:image height`);
+    const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+    const ctaAt = main.indexOf(`class="button" href="${installUrl}"`);
+    const facts = locale === 'ne' ? `निःशुल्क · ${slug === 'android' ? 'Android 9 वा पछिल्लो' : 'iOS 17 वा पछिल्लो'}।` : `Free · ${operatingSystem}.`;
+    const factsAt = main.indexOf(`<p>${facts}</p>`);
+    const sectionsAt = main.indexOf('<h2>');
+    assert.ok(ctaAt > 0 && ctaAt < sectionsAt, `${path}: store CTA at top`);
+    assert.ok(factsAt > ctaAt && factsAt < sectionsAt, `${path}: free facts after CTA`);
+    assert.equal(matches(main, new RegExp(`data-placement="${slug}"`, 'g')).length, 1, `${path}: one CTA`);
+    assert.ok(main.includes(`data-placement="${slug}" data-platform="${slug === 'android' ? 'Android' : 'iOS'}"`), `${path}: analytics platform`);
+    const figures = matches(main, /<figure[^>]*><img src="([^"]+)" width="(\d+)" height="(\d+)"/g);
+    assert.deepEqual(figures.map(match => 'https://neptype.com' + match[1]), [screenshot], `${path}: one screenshot`);
+    assert.ok(main.indexOf('<figure') > main.indexOf('</ol>'), `${path}: screenshot after the setup steps`);
+    // Width and height sit at a fixed place in every PNG header.
+    const size = async url => { const png = await readFile(new URL(new URL(url).pathname.slice(1), dist)); return [png.readUInt32BE(16), png.readUInt32BE(20)]; };
+    assert.deepEqual(await size(screenshot), figures[0].slice(2, 4).map(Number), `${path}: screenshot size`);
+    assert.deepEqual(await size(preview), [1200, 630], `${path}: preview size`);
+  }
   for (const path of ['/typing-guide/', '/ne/typing-guide/']) {
     const article = graph(documents.get(path)).find(entity => entity['@type'] === 'Article');
     assert.equal(article.datePublished, '2026-11-01');
@@ -269,7 +325,7 @@ test('production pages expose unique crawlable content, correct locales and vali
   for (const file of fontFiles) assert.deepEqual(cache('/assets/fonts/' + file), [immutable], file);
   for (const pathname of urls.map(url => new URL(url).pathname).concat('/404.html')) assert.deepEqual(cache(pathname), [revalidate], pathname);
   assert.deepEqual(cache('/assets/fonts/NOTICE.txt'), []);
-  for (const asset of ['neptype-mac.png','neptype-web-en.png','neptype-web-ne.png']) {
+  for (const asset of ['neptype-mac.png','neptype-web-en.png','neptype-web-ne.png','neptype-iphone.png','neptype-iphone-preview.png','neptype-android.png','neptype-android-preview.png']) {
     assert.equal(await digest(new URL('assets/' + asset, dist)), await digest(new URL('../assets/' + asset, import.meta.url)), asset);
   }
   for (const path of ['/articles/','/ne/articles/','/articles/type-nepali-and-english-together/','/ne/articles/type-nepali-and-english-together/']) assert.ok(documents.has(path), path);
