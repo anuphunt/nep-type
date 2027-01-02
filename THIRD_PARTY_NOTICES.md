@@ -273,6 +273,11 @@ The Linux platform icon on the public website is the Linux/Tux glyph from
 Simple Icons is released under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/);
 the glyph is drawn with `currentColor` so it follows each theme's Linux brand token.
 
+The glyph is based on Tux, the Linux mascot, drawn by Larry Ewing with The GIMP.
+Larry Ewing permits use and modification of the image provided that they and
+The GIMP are acknowledged if someone asks. Simple Icons' CC0 release covers its
+own files and does not replace those terms.
+
 ## Nepali Theme Toggle (website theme package)
 
 The public website uses the published
