@@ -43,6 +43,16 @@ desktop data; 73.39% public-full top-1 / 90.15% top-5 / 6.11% word CER; 9.68% lo
 WER in editor mode). The reference was benchmarked separately on 2027-01-02; no code or
 data was copied.
 
+Expanded benchmark breakdown (report §7, official scorers): the final stack leads all four
+word suites (`balanced-2000` 81.80/92.75/4.98, `frequent-2000` 91.65/96.85/1.66,
+`entities-2000` 69.95/87.55/10.29, `public-full` 80.89/92.20/5.28 as top-1/top-5/CER)
+and all three substantial word categories on top-1/top-5/CER. On 120 long sentences it has
+the best WER/exact among the compared engines (7.86% / 21 of 120); Nikit editor keeps a
+lower sentence CER (1.85% vs 2.07%). Sentence WER is lower than both comparators in 9/12
+categories. Human-NE (4,075) is not published in either repository; Nikit's site reports
+87.6% for standard/lite only, so it was not independently benchmarked here. Full tables are
+in `benchmark-breakdown.json`.
+
 ## Run the side-by-side typing pad (recommended prototype)
 
 Requires Rust (the checkout's pinned toolchain) and Python 3. From the PR checkout:
@@ -102,6 +112,9 @@ modified.
 | `protected_issue_keys.txt` | 1,464 protected issue/regression keys used by the reranker gate. |
 | `verify-phase3-final.md` / `.json.gz` | Final public verify summary and per-case results (101,346 cases, 0 broken). |
 | `sentence-benchmark-final.json` | Final official 120-case long-sentence benchmark score. |
+| `sentence-benchmark-old.json` | Official 120-case long-sentence report for the original full engine (10.90% WER / 1.97% CER / 21 exact). |
+| `word-benchmark-final.json`, `word-benchmark-old.json` | Official v1.1.0 word-benchmark reports for the final compact stack and original full engine across all four overlapping suites. |
+| `benchmark-breakdown.json` | Derived word suite/category/length/pairwise tables and sentence category/length/pairwise tables for final, full, Hamro 6.0.1 and Nikit standard; includes Human-NE availability note. |
 | `reference/nikit-standard-words.json` | Official v1.1.0 word-benchmark report for the MIT open-reference `NikitHamal/transliteration` standard profile (commit `931605e2`, release `desktop-data-v11`). |
 | `reference/nikit-standard-sentences-editor.json` and `-word-composition.json` | Official v1.1.0 long-sentence reports for the same open reference in editor and word-composition modes. |
 | `core_guarded_exact2.pack` | Actual 11,001,534-byte guarded core pack (pack id `50051e166812f02f0be0b4c6912e68ff5a9d2565fb189ba436b6fdfd538211b7`). |
@@ -124,6 +137,10 @@ Binaries can be checked with `sha256sum` (macOS: `shasum -a 256`):
 - `build_speller_index.py`: `af59d40fa54d54c0a1283b828029d0710f3e969217001d389435f1e08ad8a087`
 - `verify-phase3-final.md`: `e8a46dd3fbac5d4058f66dfc987b4c04b048daf983cb0fbaa07456a050689a25`
 - `sentence-benchmark-final.json`: `7946f5358d9b0573d9edae4aed264e47dfd02eac437abfcfd07c5fde1566c9ab`
+- `sentence-benchmark-old.json`: `e38af1cffcbced64bd31628df45260722a3f9d9e220d2ef1106d0e3400e7e085`
+- `word-benchmark-final.json`: `99d34db392fa5f47ecdec1371d3ec6d63d6d805f31c486763c1b93d26cf20806`
+- `word-benchmark-old.json`: `af74e0b43882ab2c7c22334768a69cd6529c77f56fdaa86a64a005cec43a14f5`
+- `benchmark-breakdown.json`: `7db876451d43387d1c9f3921090dda68f7abf81c786740aa4d35ca1e41d3daf4`
 - `reference/nikit-standard-words.json`: `e6f82c0075c67bb56d1f463491a66eb417d165784523e2c48ace56db44a163cd`
 - `reference/nikit-standard-sentences-editor.json`: `47acc191bff5c0494ed4a37d0dd5ad92df209328b786cc44d95a1f8f2bf9aa9e`
 - `reference/nikit-standard-sentences-word-composition.json`: `0bc46fb7180f49f4adb39c480fec8b458d44f7353d99db18f17b96be288ab28e`

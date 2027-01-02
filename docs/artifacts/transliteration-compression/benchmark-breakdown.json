@@ -1,0 +1,2024 @@
+{
+  "benchmark": {
+    "id": "nepalipi-public-words",
+    "version": "1.0.0",
+    "wordCases": 4092,
+    "sentenceCases": 120,
+    "notes": [
+      "Official word scorer rules replicated and validated against score.mjs outputs.",
+      "Word comparisons use all-Nepali mode (first candidate/top-5).",
+      "Suites overlap; do not pool.",
+      "Human-NE 4,075 is not present in the public benchmark or Nikit repo; publisher-reported only."
+    ]
+  },
+  "wordSuites": {
+    "public-full": {
+      "final": {
+        "n": 4092,
+        "top1": 0.8088954056695992,
+        "top3": 0.8932062561094819,
+        "top5": 0.9220430107526881,
+        "top1Count": 3310,
+        "top3Count": 3655,
+        "top5Count": 3773,
+        "cer": 0.05283467858635881,
+        "edits": 1643,
+        "refChars": 31097,
+        "emptyCount": 0
+      },
+      "old": {
+        "n": 4092,
+        "top1": 0.7091886608015641,
+        "top3": 0.8450635386119257,
+        "top5": 0.9132453567937439,
+        "top1Count": 2902,
+        "top3Count": 3458,
+        "top5Count": 3737,
+        "cer": 0.0806187092002444,
+        "edits": 2507,
+        "refChars": 31097,
+        "emptyCount": 0
+      },
+      "hamro": {
+        "n": 4092,
+        "top1": 0.7216520039100685,
+        "top3": 0.8673020527859238,
+        "top5": 0.8875855327468231,
+        "top1Count": 2953,
+        "top3Count": 3549,
+        "top5Count": 3632,
+        "cer": 0.06949223397755411,
+        "edits": 2161,
+        "refChars": 31097,
+        "emptyCount": 0
+      },
+      "nikit": {
+        "n": 4092,
+        "top1": 0.7338709677419355,
+        "top3": 0.876099706744868,
+        "top5": 0.9015151515151515,
+        "top1Count": 3003,
+        "top3Count": 3585,
+        "top5Count": 3689,
+        "cer": 0.06109914139627617,
+        "edits": 1900,
+        "refChars": 31097,
+        "emptyCount": 0
+      }
+    },
+    "balanced-2000": {
+      "final": {
+        "n": 2000,
+        "top1": 0.818,
+        "top3": 0.899,
+        "top5": 0.9275,
+        "top1Count": 1636,
+        "top3Count": 1798,
+        "top5Count": 1855,
+        "cer": 0.049759441112502474,
+        "edits": 755,
+        "refChars": 15173,
+        "emptyCount": 0
+      },
+      "old": {
+        "n": 2000,
+        "top1": 0.7115,
+        "top3": 0.8495,
+        "top5": 0.918,
+        "top1Count": 1423,
+        "top3Count": 1699,
+        "top5Count": 1836,
+        "cer": 0.07849469452316615,
+        "edits": 1191,
+        "refChars": 15173,
+        "emptyCount": 0
+      },
+      "hamro": {
+        "n": 2000,
+        "top1": 0.736,
+        "top3": 0.874,
+        "top5": 0.898,
+        "top1Count": 1472,
+        "top3Count": 1748,
+        "top5Count": 1796,
+        "cer": 0.06452250708495354,
+        "edits": 979,
+        "refChars": 15173,
+        "emptyCount": 0
+      },
+      "nikit": {
+        "n": 2000,
+        "top1": 0.7435,
+        "top3": 0.8895,
+        "top5": 0.914,
+        "top1Count": 1487,
+        "top3Count": 1779,
+        "top5Count": 1828,
+        "cer": 0.05720688064324787,
+        "edits": 868,
+        "refChars": 15173,
+        "emptyCount": 0
+      }
+    },
+    "frequent-2000": {
+      "final": {
+        "n": 2000,
+        "top1": 0.9165,
+        "top3": 0.959,
+        "top5": 0.9685,
+        "top1Count": 1833,
+        "top3Count": 1918,
+        "top5Count": 1937,
+        "cer": 0.016571724495080268,
+        "edits": 288,
+        "refChars": 17379,
+        "emptyCount": 0
+      },
+      "old": {
+        "n": 2000,
+        "top1": 0.871,
+        "top3": 0.9485,
+        "top5": 0.9675,
+        "top1Count": 1742,
+        "top3Count": 1897,
+        "top5Count": 1935,
+        "cer": 0.024397261062201508,
+        "edits": 424,
+        "refChars": 17379,
+        "emptyCount": 0
+      },
+      "hamro": {
+        "n": 2000,
+        "top1": 0.8625,
+        "top3": 0.9405,
+        "top5": 0.947,
+        "top1Count": 1725,
+        "top3Count": 1881,
+        "top5Count": 1894,
+        "cer": 0.026008400943667645,
+        "edits": 452,
+        "refChars": 17379,
+        "emptyCount": 0
+      },
+      "nikit": {
+        "n": 2000,
+        "top1": 0.87,
+        "top3": 0.956,
+        "top5": 0.962,
+        "top1Count": 1740,
+        "top3Count": 1912,
+        "top5Count": 1924,
+        "cer": 0.023821853961677887,
+        "edits": 414,
+        "refChars": 17379,
+        "emptyCount": 0
+      }
+    },
+    "entities-2000": {
+      "final": {
+        "n": 2000,
+        "top1": 0.6995,
+        "top3": 0.8275,
+        "top5": 0.8755,
+        "top1Count": 1399,
+        "top3Count": 1655,
+        "top5Count": 1751,
+        "cer": 0.10286246218291832,
+        "edits": 1326,
+        "refChars": 12891,
+        "emptyCount": 0
+      },
+      "old": {
+        "n": 2000,
+        "top1": 0.543,
+        "top3": 0.7405,
+        "top5": 0.859,
+        "top1Count": 1086,
+        "top3Count": 1481,
+        "top5Count": 1718,
+        "cer": 0.15918082383057947,
+        "edits": 2052,
+        "refChars": 12891,
+        "emptyCount": 0
+      },
+      "hamro": {
+        "n": 2000,
+        "top1": 0.5785,
+        "top3": 0.794,
+        "top5": 0.8285,
+        "top1Count": 1157,
+        "top3Count": 1588,
+        "top5Count": 1657,
+        "cer": 0.12978046699247536,
+        "edits": 1673,
+        "refChars": 12891,
+        "emptyCount": 0
+      },
+      "nikit": {
+        "n": 2000,
+        "top1": 0.5955,
+        "top3": 0.796,
+        "top5": 0.841,
+        "top1Count": 1191,
+        "top3Count": 1592,
+        "top5Count": 1682,
+        "cer": 0.11271429679621442,
+        "edits": 1453,
+        "refChars": 12891,
+        "emptyCount": 0
+      }
+    }
+  },
+  "wordCategoriesPublicFull": {
+    "AK-Freq": {
+      "final": {
+        "n": 2092,
+        "top1": 0.9134799235181644,
+        "top3": 0.9560229445506692,
+        "top5": 0.9665391969407265,
+        "top1Count": 1911,
+        "top3Count": 2000,
+        "top5Count": 2022,
+        "cer": 0.017411842249807755,
+        "edits": 317,
+        "refChars": 18206,
+        "emptyCount": 0
+      },
+      "old": {
+        "n": 2092,
+        "top1": 0.8680688336520076,
+        "top3": 0.9450286806883366,
+        "top5": 0.9651051625239006,
+        "top1Count": 1816,
+        "top3Count": 1977,
+        "top5Count": 2019,
+        "cer": 0.02499176095792596,
+        "edits": 455,
+        "refChars": 18206,
+        "emptyCount": 0
+      },
+      "hamro": {
+        "n": 2092,
+        "top1": 0.858508604206501,
+        "top3": 0.9373804971319312,
+        "top5": 0.9440726577437859,
+        "top1Count": 1796,
+        "top3Count": 1961,
+        "top5Count": 1975,
+        "cer": 0.026804350214215095,
+        "edits": 488,
+        "refChars": 18206,
+        "emptyCount": 0
+      },
+      "nikit": {
+        "n": 2092,
+        "top1": 0.8661567877629063,
+        "top3": 0.9526768642447419,
+        "top5": 0.9593690248565966,
+        "top1Count": 1812,
+        "top3Count": 1993,
+        "top5Count": 2007,
+        "cer": 0.024552345380643745,
+        "edits": 447,
+        "refChars": 18206,
+        "emptyCount": 0
+      }
+    },
+    "AK-NEI": {
+      "final": {
+        "n": 1173,
+        "top1": 0.7399829497016198,
+        "top3": 0.8491048593350383,
+        "top5": 0.887468030690537,
+        "top1Count": 868,
+        "top3Count": 996,
+        "top5Count": 1041,
+        "cer": 0.09004863941106875,
+        "edits": 685,
+        "refChars": 7607,
+        "emptyCount": 0
+      },
+      "old": {
+        "n": 1173,
+        "top1": 0.6044330775788577,
+        "top3": 0.783461210571185,
+        "top5": 0.876385336743393,
+        "top1Count": 709,
+        "top3Count": 919,
+        "top5Count": 1028,
+        "cer": 0.13816221900880768,
+        "edits": 1051,
+        "refChars": 7607,
+        "emptyCount": 0
+      },
+      "hamro": {
+        "n": 1173,
+        "top1": 0.5959079283887468,
+        "top3": 0.8124467178175618,
+        "top5": 0.8422847399829497,
+        "top1Count": 699,
+        "top3Count": 953,
+        "top5Count": 988,
+        "cer": 0.12606809517549625,
+        "edits": 959,
+        "refChars": 7607,
+        "emptyCount": 0
+      },
+      "nikit": {
+        "n": 1173,
+        "top1": 0.6146632566069906,
+        "top3": 0.8005115089514067,
+        "top5": 0.8508098891730606,
+        "top1Count": 721,
+        "top3Count": 939,
+        "top5Count": 998,
+        "cer": 0.10503483633495465,
+        "edits": 799,
+        "refChars": 7607,
+        "emptyCount": 0
+      }
+    },
+    "AK-NEF": {
+      "final": {
+        "n": 816,
+        "top1": 0.6421568627450981,
+        "top3": 0.7965686274509803,
+        "top5": 0.8578431372549019,
+        "top1Count": 524,
+        "top3Count": 650,
+        "top5Count": 700,
+        "cer": 0.12181085747170535,
+        "edits": 635,
+        "refChars": 5213,
+        "emptyCount": 0
+      },
+      "old": {
+        "n": 816,
+        "top1": 0.4534313725490196,
+        "top3": 0.6776960784313726,
+        "top5": 0.8333333333333334,
+        "top1Count": 370,
+        "top3Count": 553,
+        "top5Count": 680,
+        "cer": 0.19086898139267217,
+        "edits": 995,
+        "refChars": 5213,
+        "emptyCount": 0
+      },
+      "hamro": {
+        "n": 816,
+        "top1": 0.5526960784313726,
+        "top3": 0.7659313725490197,
+        "top5": 0.8075980392156863,
+        "top1Count": 451,
+        "top3Count": 625,
+        "top5Count": 659,
+        "cer": 0.1360061384999041,
+        "edits": 709,
+        "refChars": 5213,
+        "emptyCount": 0
+      },
+      "nikit": {
+        "n": 816,
+        "top1": 0.5698529411764706,
+        "top3": 0.7879901960784313,
+        "top5": 0.8259803921568627,
+        "top1Count": 465,
+        "top3Count": 643,
+        "top5Count": 674,
+        "cer": 0.12392096681373489,
+        "edits": 646,
+        "refChars": 5213,
+        "emptyCount": 0
+      }
+    },
+    "Wikidata": {
+      "final": {
+        "n": 7,
+        "top1": 0.5714285714285714,
+        "top3": 0.7142857142857143,
+        "top5": 0.8571428571428571,
+        "top1Count": 4,
+        "top3Count": 5,
+        "top5Count": 6,
+        "cer": 0.09523809523809523,
+        "edits": 4,
+        "refChars": 42,
+        "emptyCount": 0
+      },
+      "old": {
+        "n": 7,
+        "top1": 0.5714285714285714,
+        "top3": 0.7142857142857143,
+        "top5": 0.8571428571428571,
+        "top1Count": 4,
+        "top3Count": 5,
+        "top5Count": 6,
+        "cer": 0.09523809523809523,
+        "edits": 4,
+        "refChars": 42,
+        "emptyCount": 0
+      },
+      "hamro": {
+        "n": 7,
+        "top1": 0.42857142857142855,
+        "top3": 0.8571428571428571,
+        "top5": 0.8571428571428571,
+        "top1Count": 3,
+        "top3Count": 6,
+        "top5Count": 6,
+        "cer": 0.11904761904761904,
+        "edits": 5,
+        "refChars": 42,
+        "emptyCount": 0
+      },
+      "nikit": {
+        "n": 7,
+        "top1": 0.14285714285714285,
+        "top3": 0.8571428571428571,
+        "top5": 0.8571428571428571,
+        "top1Count": 1,
+        "top3Count": 6,
+        "top5Count": 6,
+        "cer": 0.19047619047619047,
+        "edits": 8,
+        "refChars": 42,
+        "emptyCount": 0
+      }
+    },
+    "Multiple sources": {
+      "final": {
+        "n": 4,
+        "top1": 0.75,
+        "top3": 1.0,
+        "top5": 1.0,
+        "top1Count": 3,
+        "top3Count": 4,
+        "top5Count": 4,
+        "cer": 0.06896551724137931,
+        "edits": 2,
+        "refChars": 29,
+        "emptyCount": 0
+      },
+      "old": {
+        "n": 4,
+        "top1": 0.75,
+        "top3": 1.0,
+        "top5": 1.0,
+        "top1Count": 3,
+        "top3Count": 4,
+        "top5Count": 4,
+        "cer": 0.06896551724137931,
+        "edits": 2,
+        "refChars": 29,
+        "emptyCount": 0
+      },
+      "hamro": {
+        "n": 4,
+        "top1": 1.0,
+        "top3": 1.0,
+        "top5": 1.0,
+        "top1Count": 4,
+        "top3Count": 4,
+        "top5Count": 4,
+        "cer": 0.0,
+        "edits": 0,
+        "refChars": 29,
+        "emptyCount": 0
+      },
+      "nikit": {
+        "n": 4,
+        "top1": 1.0,
+        "top3": 1.0,
+        "top5": 1.0,
+        "top1Count": 4,
+        "top3Count": 4,
+        "top5Count": 4,
+        "cer": 0.0,
+        "edits": 0,
+        "refChars": 29,
+        "emptyCount": 0
+      }
+    }
+  },
+  "wordLengthBucketsPublicFull": {
+    "<=5": {
+      "rule": "<=5",
+      "byEngine": {
+        "final": {
+          "n": 792,
+          "top1": 0.7348484848484849,
+          "top3": 0.898989898989899,
+          "top5": 0.9368686868686869,
+          "top1Count": 582,
+          "top3Count": 712,
+          "top5Count": 742,
+          "cer": 0.10979395992097093,
+          "edits": 389,
+          "refChars": 3543,
+          "emptyCount": 0
+        },
+        "old": {
+          "n": 792,
+          "top1": 0.6792929292929293,
+          "top3": 0.8863636363636364,
+          "top5": 0.9305555555555556,
+          "top1Count": 538,
+          "top3Count": 702,
+          "top5Count": 737,
+          "cer": 0.14366356195314706,
+          "edits": 509,
+          "refChars": 3543,
+          "emptyCount": 0
+        },
+        "hamro": {
+          "n": 792,
+          "top1": 0.6414141414141414,
+          "top3": 0.8800505050505051,
+          "top5": 0.9040404040404041,
+          "top1Count": 508,
+          "top3Count": 697,
+          "top5Count": 716,
+          "cer": 0.13660739486311035,
+          "edits": 484,
+          "refChars": 3543,
+          "emptyCount": 0
+        },
+        "nikit": {
+          "n": 792,
+          "top1": 0.6414141414141414,
+          "top3": 0.898989898989899,
+          "top5": 0.9368686868686869,
+          "top1Count": 508,
+          "top3Count": 712,
+          "top5Count": 742,
+          "cer": 0.12644651425345751,
+          "edits": 448,
+          "refChars": 3543,
+          "emptyCount": 0
+        }
+      }
+    },
+    "6-8": {
+      "rule": "6-8",
+      "byEngine": {
+        "final": {
+          "n": 1628,
+          "top1": 0.7794840294840295,
+          "top3": 0.8697788697788698,
+          "top5": 0.9066339066339066,
+          "top1Count": 1269,
+          "top3Count": 1416,
+          "top5Count": 1476,
+          "cer": 0.07299057245602099,
+          "edits": 751,
+          "refChars": 10289,
+          "emptyCount": 0
+        },
+        "old": {
+          "n": 1628,
+          "top1": 0.6646191646191646,
+          "top3": 0.8151105651105651,
+          "top5": 0.8968058968058968,
+          "top1Count": 1082,
+          "top3Count": 1327,
+          "top5Count": 1460,
+          "cer": 0.11254738069783264,
+          "edits": 1158,
+          "refChars": 10289,
+          "emptyCount": 0
+        },
+        "hamro": {
+          "n": 1628,
+          "top1": 0.6953316953316954,
+          "top3": 0.8501228501228502,
+          "top5": 0.8777641277641277,
+          "top1Count": 1132,
+          "top3Count": 1384,
+          "top5Count": 1429,
+          "cer": 0.09320633686461269,
+          "edits": 959,
+          "refChars": 10289,
+          "emptyCount": 0
+        },
+        "nikit": {
+          "n": 1628,
+          "top1": 0.7045454545454546,
+          "top3": 0.8476658476658476,
+          "top5": 0.8783783783783784,
+          "top1Count": 1147,
+          "top3Count": 1380,
+          "top5Count": 1430,
+          "cer": 0.08494508698610166,
+          "edits": 874,
+          "refChars": 10289,
+          "emptyCount": 0
+        }
+      }
+    },
+    "9-11": {
+      "rule": "9-11",
+      "byEngine": {
+        "final": {
+          "n": 904,
+          "top1": 0.838495575221239,
+          "top3": 0.8882743362831859,
+          "top5": 0.915929203539823,
+          "top1Count": 758,
+          "top3Count": 803,
+          "top5Count": 828,
+          "cer": 0.04666666666666667,
+          "edits": 364,
+          "refChars": 7800,
+          "emptyCount": 0
+        },
+        "old": {
+          "n": 904,
+          "top1": 0.706858407079646,
+          "top3": 0.8141592920353983,
+          "top5": 0.9026548672566371,
+          "top1Count": 639,
+          "top3Count": 736,
+          "top5Count": 816,
+          "cer": 0.07576923076923077,
+          "edits": 591,
+          "refChars": 7800,
+          "emptyCount": 0
+        },
+        "hamro": {
+          "n": 904,
+          "top1": 0.7367256637168141,
+          "top3": 0.8606194690265486,
+          "top5": 0.8783185840707964,
+          "top1Count": 666,
+          "top3Count": 778,
+          "top5Count": 794,
+          "cer": 0.060897435897435896,
+          "edits": 475,
+          "refChars": 7800,
+          "emptyCount": 0
+        },
+        "nikit": {
+          "n": 904,
+          "top1": 0.7654867256637168,
+          "top3": 0.8683628318584071,
+          "top5": 0.8882743362831859,
+          "top1Count": 692,
+          "top3Count": 785,
+          "top5Count": 803,
+          "cer": 0.047948717948717946,
+          "edits": 374,
+          "refChars": 7800,
+          "emptyCount": 0
+        }
+      }
+    },
+    "12+": {
+      "rule": "12+",
+      "byEngine": {
+        "final": {
+          "n": 768,
+          "top1": 0.9127604166666666,
+          "top3": 0.9427083333333334,
+          "top5": 0.9466145833333334,
+          "top1Count": 701,
+          "top3Count": 724,
+          "top5Count": 727,
+          "cer": 0.01468568409931326,
+          "edits": 139,
+          "refChars": 9465,
+          "emptyCount": 0
+        },
+        "old": {
+          "n": 768,
+          "top1": 0.8372395833333334,
+          "top3": 0.90234375,
+          "top5": 0.9427083333333334,
+          "top1Count": 643,
+          "top3Count": 693,
+          "top5Count": 724,
+          "cer": 0.02630744849445325,
+          "edits": 249,
+          "refChars": 9465,
+          "emptyCount": 0
+        },
+        "hamro": {
+          "n": 768,
+          "top1": 0.8424479166666666,
+          "top3": 0.8984375,
+          "top5": 0.90234375,
+          "top1Count": 647,
+          "top3Count": 690,
+          "top5Count": 693,
+          "cer": 0.02567353407290016,
+          "edits": 243,
+          "refChars": 9465,
+          "emptyCount": 0
+        },
+        "nikit": {
+          "n": 768,
+          "top1": 0.8541666666666666,
+          "top3": 0.921875,
+          "top5": 0.9296875,
+          "top1Count": 656,
+          "top3Count": 708,
+          "top5Count": 714,
+          "cer": 0.021553090332805072,
+          "edits": 204,
+          "refChars": 9465,
+          "emptyCount": 0
+        }
+      }
+    }
+  },
+  "wordPairwisePublicFull": {
+    "final_vs_old": {
+      "top1": {
+        "finalOnly": 408,
+        "oldOnly": 0,
+        "both": 2902,
+        "neither": 782
+      },
+      "top5": {
+        "finalOnly": 36,
+        "oldOnly": 0,
+        "both": 3737,
+        "neither": 319
+      }
+    },
+    "final_vs_hamro": {
+      "top1": {
+        "finalOnly": 603,
+        "hamroOnly": 246,
+        "both": 2707,
+        "neither": 536
+      },
+      "top5": {
+        "finalOnly": 266,
+        "hamroOnly": 125,
+        "both": 3507,
+        "neither": 194
+      }
+    },
+    "final_vs_nikit": {
+      "top1": {
+        "finalOnly": 551,
+        "nikitOnly": 244,
+        "both": 2759,
+        "neither": 538
+      },
+      "top5": {
+        "finalOnly": 212,
+        "nikitOnly": 128,
+        "both": 3561,
+        "neither": 191
+      }
+    },
+    "old_vs_hamro": {
+      "top1": {
+        "oldOnly": 354,
+        "hamroOnly": 405,
+        "both": 2548,
+        "neither": 785
+      },
+      "top5": {
+        "oldOnly": 258,
+        "hamroOnly": 153,
+        "both": 3479,
+        "neither": 202
+      }
+    },
+    "old_vs_nikit": {
+      "top1": {
+        "oldOnly": 316,
+        "nikitOnly": 417,
+        "both": 2586,
+        "neither": 773
+      },
+      "top5": {
+        "oldOnly": 203,
+        "nikitOnly": 155,
+        "both": 3534,
+        "neither": 200
+      }
+    },
+    "hamro_vs_nikit": {
+      "top1": {
+        "hamroOnly": 261,
+        "nikitOnly": 311,
+        "both": 2692,
+        "neither": 828
+      },
+      "top5": {
+        "hamroOnly": 117,
+        "nikitOnly": 174,
+        "both": 3515,
+        "neither": 286
+      }
+    }
+  },
+  "wordPairwiseSuites": {
+    "final_vs_old": {
+      "balanced-2000": {
+        "top1": {
+          "finalOnly": 213,
+          "oldOnly": 0,
+          "both": 1423,
+          "neither": 364
+        },
+        "top5": {
+          "finalOnly": 19,
+          "oldOnly": 0,
+          "both": 1836,
+          "neither": 145
+        }
+      },
+      "frequent-2000": {
+        "top1": {
+          "finalOnly": 91,
+          "oldOnly": 0,
+          "both": 1742,
+          "neither": 167
+        },
+        "top5": {
+          "finalOnly": 2,
+          "oldOnly": 0,
+          "both": 1935,
+          "neither": 63
+        }
+      },
+      "entities-2000": {
+        "top1": {
+          "finalOnly": 313,
+          "oldOnly": 0,
+          "both": 1086,
+          "neither": 601
+        },
+        "top5": {
+          "finalOnly": 33,
+          "oldOnly": 0,
+          "both": 1718,
+          "neither": 249
+        }
+      }
+    },
+    "final_vs_hamro": {
+      "balanced-2000": {
+        "top1": {
+          "finalOnly": 279,
+          "hamroOnly": 115,
+          "both": 1357,
+          "neither": 249
+        },
+        "top5": {
+          "finalOnly": 125,
+          "hamroOnly": 66,
+          "both": 1730,
+          "neither": 79
+        }
+      },
+      "frequent-2000": {
+        "top1": {
+          "finalOnly": 154,
+          "hamroOnly": 46,
+          "both": 1679,
+          "neither": 121
+        },
+        "top5": {
+          "finalOnly": 48,
+          "hamroOnly": 5,
+          "both": 1889,
+          "neither": 58
+        }
+      },
+      "entities-2000": {
+        "top1": {
+          "finalOnly": 440,
+          "hamroOnly": 198,
+          "both": 959,
+          "neither": 403
+        },
+        "top5": {
+          "finalOnly": 214,
+          "hamroOnly": 120,
+          "both": 1537,
+          "neither": 129
+        }
+      }
+    },
+    "final_vs_nikit": {
+      "balanced-2000": {
+        "top1": {
+          "finalOnly": 267,
+          "nikitOnly": 118,
+          "both": 1369,
+          "neither": 246
+        },
+        "top5": {
+          "finalOnly": 98,
+          "nikitOnly": 71,
+          "both": 1757,
+          "neither": 74
+        }
+      },
+      "frequent-2000": {
+        "top1": {
+          "finalOnly": 145,
+          "nikitOnly": 52,
+          "both": 1688,
+          "neither": 115
+        },
+        "top5": {
+          "finalOnly": 32,
+          "nikitOnly": 19,
+          "both": 1905,
+          "neither": 44
+        }
+      },
+      "entities-2000": {
+        "top1": {
+          "finalOnly": 399,
+          "nikitOnly": 191,
+          "both": 1000,
+          "neither": 410
+        },
+        "top5": {
+          "finalOnly": 178,
+          "nikitOnly": 109,
+          "both": 1573,
+          "neither": 140
+        }
+      }
+    },
+    "old_vs_hamro": {
+      "balanced-2000": {
+        "top1": {
+          "oldOnly": 158,
+          "hamroOnly": 207,
+          "both": 1265,
+          "neither": 370
+        },
+        "top5": {
+          "oldOnly": 122,
+          "hamroOnly": 82,
+          "both": 1714,
+          "neither": 82
+        }
+      },
+      "frequent-2000": {
+        "top1": {
+          "oldOnly": 109,
+          "hamroOnly": 92,
+          "both": 1633,
+          "neither": 166
+        },
+        "top5": {
+          "oldOnly": 47,
+          "hamroOnly": 6,
+          "both": 1888,
+          "neither": 59
+        }
+      },
+      "entities-2000": {
+        "top1": {
+          "oldOnly": 240,
+          "hamroOnly": 311,
+          "both": 846,
+          "neither": 603
+        },
+        "top5": {
+          "oldOnly": 207,
+          "hamroOnly": 146,
+          "both": 1511,
+          "neither": 136
+        }
+      }
+    },
+    "old_vs_nikit": {
+      "balanced-2000": {
+        "top1": {
+          "oldOnly": 146,
+          "nikitOnly": 210,
+          "both": 1277,
+          "neither": 367
+        },
+        "top5": {
+          "oldOnly": 93,
+          "nikitOnly": 85,
+          "both": 1743,
+          "neither": 79
+        }
+      },
+      "frequent-2000": {
+        "top1": {
+          "oldOnly": 98,
+          "nikitOnly": 96,
+          "both": 1644,
+          "neither": 162
+        },
+        "top5": {
+          "oldOnly": 31,
+          "nikitOnly": 20,
+          "both": 1904,
+          "neither": 45
+        }
+      },
+      "entities-2000": {
+        "top1": {
+          "oldOnly": 215,
+          "nikitOnly": 320,
+          "both": 871,
+          "neither": 594
+        },
+        "top5": {
+          "oldOnly": 170,
+          "nikitOnly": 134,
+          "both": 1548,
+          "neither": 148
+        }
+      }
+    },
+    "hamro_vs_nikit": {
+      "balanced-2000": {
+        "top1": {
+          "hamroOnly": 128,
+          "nikitOnly": 143,
+          "both": 1344,
+          "neither": 385
+        },
+        "top5": {
+          "hamroOnly": 53,
+          "nikitOnly": 85,
+          "both": 1743,
+          "neither": 119
+        }
+      },
+      "frequent-2000": {
+        "top1": {
+          "hamroOnly": 63,
+          "nikitOnly": 78,
+          "both": 1662,
+          "neither": 197
+        },
+        "top5": {
+          "hamroOnly": 10,
+          "nikitOnly": 40,
+          "both": 1884,
+          "neither": 66
+        }
+      },
+      "entities-2000": {
+        "top1": {
+          "hamroOnly": 197,
+          "nikitOnly": 231,
+          "both": 960,
+          "neither": 612
+        },
+        "top5": {
+          "hamroOnly": 106,
+          "nikitOnly": 131,
+          "both": 1551,
+          "neither": 212
+        }
+      }
+    }
+  },
+  "sentenceSummary": {
+    "final": {
+      "n": 120,
+      "exactCount": 21,
+      "exact": 0.175,
+      "wordEdits": 207,
+      "referenceWords": 2634,
+      "wer": 0.0785876993166287,
+      "characterEdits": 328,
+      "referenceCharacters": 15824,
+      "cer": 0.020728008088978768,
+      "errors": 0
+    },
+    "hamro": {
+      "n": 120,
+      "exactCount": 19,
+      "exact": 0.15833333333333333,
+      "wordEdits": 325,
+      "referenceWords": 2634,
+      "wer": 0.12338648443432043,
+      "characterEdits": 377,
+      "referenceCharacters": 15824,
+      "cer": 0.023824570273003033,
+      "errors": 0
+    },
+    "nikit_editor": {
+      "n": 120,
+      "exactCount": 18,
+      "exact": 0.15,
+      "wordEdits": 255,
+      "referenceWords": 2634,
+      "wer": 0.09681093394077449,
+      "characterEdits": 293,
+      "referenceCharacters": 15824,
+      "cer": 0.01851617795753286,
+      "errors": 0
+    },
+    "nikit_composition": {
+      "n": 120,
+      "exactCount": 18,
+      "exact": 0.15,
+      "wordEdits": 309,
+      "referenceWords": 2634,
+      "wer": 0.11731207289293849,
+      "characterEdits": 326,
+      "referenceCharacters": 15824,
+      "cer": 0.020601617795753285,
+      "errors": 0
+    }
+  },
+  "sentenceCategories": {
+    "final": {
+      "home": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 11,
+        "referenceWords": 196,
+        "wer": 0.05612244897959184,
+        "characterEdits": 21,
+        "referenceCharacters": 1155,
+        "cer": 0.01818181818181818,
+        "errors": 0
+      },
+      "education": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 17,
+        "referenceWords": 207,
+        "wer": 0.0821256038647343,
+        "characterEdits": 31,
+        "referenceCharacters": 1304,
+        "cer": 0.023773006134969327,
+        "errors": 0
+      },
+      "health": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 19,
+        "referenceWords": 206,
+        "wer": 0.09223300970873786,
+        "characterEdits": 32,
+        "referenceCharacters": 1265,
+        "cer": 0.025296442687747035,
+        "errors": 0
+      },
+      "work": {
+        "n": 10,
+        "exactCount": 3,
+        "exact": 0.3,
+        "wordEdits": 11,
+        "referenceWords": 211,
+        "wer": 0.052132701421800945,
+        "characterEdits": 17,
+        "referenceCharacters": 1229,
+        "cer": 0.013832384052074858,
+        "errors": 0
+      },
+      "shopping": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 20,
+        "referenceWords": 208,
+        "wer": 0.09615384615384616,
+        "characterEdits": 34,
+        "referenceCharacters": 1187,
+        "cer": 0.02864363942712721,
+        "errors": 0
+      },
+      "family": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 19,
+        "referenceWords": 208,
+        "wer": 0.09134615384615384,
+        "characterEdits": 36,
+        "referenceCharacters": 1232,
+        "cer": 0.02922077922077922,
+        "errors": 0
+      },
+      "finance": {
+        "n": 10,
+        "exactCount": 3,
+        "exact": 0.3,
+        "wordEdits": 8,
+        "referenceWords": 224,
+        "wer": 0.03571428571428571,
+        "characterEdits": 9,
+        "referenceCharacters": 1310,
+        "cer": 0.006870229007633588,
+        "errors": 0
+      },
+      "travel": {
+        "n": 10,
+        "exactCount": 0,
+        "exact": 0,
+        "wordEdits": 21,
+        "referenceWords": 227,
+        "wer": 0.09251101321585903,
+        "characterEdits": 30,
+        "referenceCharacters": 1354,
+        "cer": 0.022156573116691284,
+        "errors": 0
+      },
+      "community": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 19,
+        "referenceWords": 242,
+        "wer": 0.07851239669421488,
+        "characterEdits": 33,
+        "referenceCharacters": 1520,
+        "cer": 0.021710526315789475,
+        "errors": 0
+      },
+      "technology": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 25,
+        "referenceWords": 235,
+        "wer": 0.10638297872340426,
+        "characterEdits": 31,
+        "referenceCharacters": 1451,
+        "cer": 0.021364576154376293,
+        "errors": 0
+      },
+      "weather": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 16,
+        "referenceWords": 231,
+        "wer": 0.06926406926406926,
+        "characterEdits": 24,
+        "referenceCharacters": 1383,
+        "cer": 0.01735357917570499,
+        "errors": 0
+      },
+      "celebrations": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 21,
+        "referenceWords": 239,
+        "wer": 0.08786610878661087,
+        "characterEdits": 30,
+        "referenceCharacters": 1434,
+        "cer": 0.02092050209205021,
+        "errors": 0
+      }
+    },
+    "hamro": {
+      "home": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 26,
+        "referenceWords": 196,
+        "wer": 0.1326530612244898,
+        "characterEdits": 27,
+        "referenceCharacters": 1155,
+        "cer": 0.023376623376623377,
+        "errors": 0
+      },
+      "education": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 32,
+        "referenceWords": 207,
+        "wer": 0.15458937198067632,
+        "characterEdits": 43,
+        "referenceCharacters": 1304,
+        "cer": 0.032975460122699383,
+        "errors": 0
+      },
+      "health": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 36,
+        "referenceWords": 206,
+        "wer": 0.17475728155339806,
+        "characterEdits": 44,
+        "referenceCharacters": 1265,
+        "cer": 0.034782608695652174,
+        "errors": 0
+      },
+      "work": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 27,
+        "referenceWords": 211,
+        "wer": 0.12796208530805686,
+        "characterEdits": 29,
+        "referenceCharacters": 1229,
+        "cer": 0.023596419853539462,
+        "errors": 0
+      },
+      "shopping": {
+        "n": 10,
+        "exactCount": 0,
+        "exact": 0,
+        "wordEdits": 39,
+        "referenceWords": 208,
+        "wer": 0.1875,
+        "characterEdits": 37,
+        "referenceCharacters": 1187,
+        "cer": 0.031171019376579612,
+        "errors": 0
+      },
+      "family": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 45,
+        "referenceWords": 208,
+        "wer": 0.21634615384615385,
+        "characterEdits": 40,
+        "referenceCharacters": 1232,
+        "cer": 0.032467532467532464,
+        "errors": 0
+      },
+      "finance": {
+        "n": 10,
+        "exactCount": 4,
+        "exact": 0.4,
+        "wordEdits": 8,
+        "referenceWords": 224,
+        "wer": 0.03571428571428571,
+        "characterEdits": 9,
+        "referenceCharacters": 1310,
+        "cer": 0.006870229007633588,
+        "errors": 0
+      },
+      "travel": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 25,
+        "referenceWords": 227,
+        "wer": 0.11013215859030837,
+        "characterEdits": 27,
+        "referenceCharacters": 1354,
+        "cer": 0.019940915805022157,
+        "errors": 0
+      },
+      "community": {
+        "n": 10,
+        "exactCount": 0,
+        "exact": 0,
+        "wordEdits": 23,
+        "referenceWords": 242,
+        "wer": 0.09504132231404959,
+        "characterEdits": 40,
+        "referenceCharacters": 1520,
+        "cer": 0.02631578947368421,
+        "errors": 0
+      },
+      "technology": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 22,
+        "referenceWords": 235,
+        "wer": 0.09361702127659574,
+        "characterEdits": 29,
+        "referenceCharacters": 1451,
+        "cer": 0.019986216402481046,
+        "errors": 0
+      },
+      "weather": {
+        "n": 10,
+        "exactCount": 3,
+        "exact": 0.3,
+        "wordEdits": 22,
+        "referenceWords": 231,
+        "wer": 0.09523809523809523,
+        "characterEdits": 25,
+        "referenceCharacters": 1383,
+        "cer": 0.018076644974692697,
+        "errors": 0
+      },
+      "celebrations": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 20,
+        "referenceWords": 239,
+        "wer": 0.08368200836820083,
+        "characterEdits": 27,
+        "referenceCharacters": 1434,
+        "cer": 0.01882845188284519,
+        "errors": 0
+      }
+    },
+    "nikit_editor": {
+      "home": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 19,
+        "referenceWords": 196,
+        "wer": 0.09693877551020408,
+        "characterEdits": 17,
+        "referenceCharacters": 1155,
+        "cer": 0.01471861471861472,
+        "errors": 0
+      },
+      "education": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 26,
+        "referenceWords": 207,
+        "wer": 0.12560386473429952,
+        "characterEdits": 24,
+        "referenceCharacters": 1304,
+        "cer": 0.018404907975460124,
+        "errors": 0
+      },
+      "health": {
+        "n": 10,
+        "exactCount": 0,
+        "exact": 0,
+        "wordEdits": 26,
+        "referenceWords": 206,
+        "wer": 0.1262135922330097,
+        "characterEdits": 29,
+        "referenceCharacters": 1265,
+        "cer": 0.02292490118577075,
+        "errors": 0
+      },
+      "work": {
+        "n": 10,
+        "exactCount": 3,
+        "exact": 0.3,
+        "wordEdits": 14,
+        "referenceWords": 211,
+        "wer": 0.06635071090047394,
+        "characterEdits": 12,
+        "referenceCharacters": 1229,
+        "cer": 0.009764035801464606,
+        "errors": 0
+      },
+      "shopping": {
+        "n": 10,
+        "exactCount": 0,
+        "exact": 0,
+        "wordEdits": 32,
+        "referenceWords": 208,
+        "wer": 0.15384615384615385,
+        "characterEdits": 34,
+        "referenceCharacters": 1187,
+        "cer": 0.02864363942712721,
+        "errors": 0
+      },
+      "family": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 23,
+        "referenceWords": 208,
+        "wer": 0.11057692307692307,
+        "characterEdits": 21,
+        "referenceCharacters": 1232,
+        "cer": 0.017045454545454544,
+        "errors": 0
+      },
+      "finance": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 15,
+        "referenceWords": 224,
+        "wer": 0.06696428571428571,
+        "characterEdits": 18,
+        "referenceCharacters": 1310,
+        "cer": 0.013740458015267175,
+        "errors": 0
+      },
+      "travel": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 23,
+        "referenceWords": 227,
+        "wer": 0.1013215859030837,
+        "characterEdits": 30,
+        "referenceCharacters": 1354,
+        "cer": 0.022156573116691284,
+        "errors": 0
+      },
+      "community": {
+        "n": 10,
+        "exactCount": 3,
+        "exact": 0.3,
+        "wordEdits": 17,
+        "referenceWords": 242,
+        "wer": 0.07024793388429752,
+        "characterEdits": 26,
+        "referenceCharacters": 1520,
+        "cer": 0.017105263157894738,
+        "errors": 0
+      },
+      "technology": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 23,
+        "referenceWords": 235,
+        "wer": 0.09787234042553192,
+        "characterEdits": 30,
+        "referenceCharacters": 1451,
+        "cer": 0.02067539627842867,
+        "errors": 0
+      },
+      "weather": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 17,
+        "referenceWords": 231,
+        "wer": 0.0735930735930736,
+        "characterEdits": 23,
+        "referenceCharacters": 1383,
+        "cer": 0.016630513376717282,
+        "errors": 0
+      },
+      "celebrations": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 20,
+        "referenceWords": 239,
+        "wer": 0.08368200836820083,
+        "characterEdits": 29,
+        "referenceCharacters": 1434,
+        "cer": 0.020223152022315203,
+        "errors": 0
+      }
+    },
+    "nikit_composition": {
+      "home": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 29,
+        "referenceWords": 196,
+        "wer": 0.14795918367346939,
+        "characterEdits": 28,
+        "referenceCharacters": 1155,
+        "cer": 0.024242424242424242,
+        "errors": 0
+      },
+      "education": {
+        "n": 10,
+        "exactCount": 3,
+        "exact": 0.3,
+        "wordEdits": 21,
+        "referenceWords": 207,
+        "wer": 0.10144927536231885,
+        "characterEdits": 24,
+        "referenceCharacters": 1304,
+        "cer": 0.018404907975460124,
+        "errors": 0
+      },
+      "health": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 27,
+        "referenceWords": 206,
+        "wer": 0.13106796116504854,
+        "characterEdits": 30,
+        "referenceCharacters": 1265,
+        "cer": 0.023715415019762844,
+        "errors": 0
+      },
+      "work": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 24,
+        "referenceWords": 211,
+        "wer": 0.11374407582938388,
+        "characterEdits": 22,
+        "referenceCharacters": 1229,
+        "cer": 0.01790073230268511,
+        "errors": 0
+      },
+      "shopping": {
+        "n": 10,
+        "exactCount": 0,
+        "exact": 0,
+        "wordEdits": 33,
+        "referenceWords": 208,
+        "wer": 0.15865384615384615,
+        "characterEdits": 29,
+        "referenceCharacters": 1187,
+        "cer": 0.02443133951137321,
+        "errors": 0
+      },
+      "family": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 38,
+        "referenceWords": 208,
+        "wer": 0.18269230769230768,
+        "characterEdits": 32,
+        "referenceCharacters": 1232,
+        "cer": 0.025974025974025976,
+        "errors": 0
+      },
+      "finance": {
+        "n": 10,
+        "exactCount": 3,
+        "exact": 0.3,
+        "wordEdits": 14,
+        "referenceWords": 224,
+        "wer": 0.0625,
+        "characterEdits": 14,
+        "referenceCharacters": 1310,
+        "cer": 0.010687022900763359,
+        "errors": 0
+      },
+      "travel": {
+        "n": 10,
+        "exactCount": 0,
+        "exact": 0,
+        "wordEdits": 30,
+        "referenceWords": 227,
+        "wer": 0.13215859030837004,
+        "characterEdits": 31,
+        "referenceCharacters": 1354,
+        "cer": 0.022895125553914326,
+        "errors": 0
+      },
+      "community": {
+        "n": 10,
+        "exactCount": 3,
+        "exact": 0.3,
+        "wordEdits": 18,
+        "referenceWords": 242,
+        "wer": 0.0743801652892562,
+        "characterEdits": 27,
+        "referenceCharacters": 1520,
+        "cer": 0.017763157894736842,
+        "errors": 0
+      },
+      "technology": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 23,
+        "referenceWords": 235,
+        "wer": 0.09787234042553192,
+        "characterEdits": 31,
+        "referenceCharacters": 1451,
+        "cer": 0.021364576154376293,
+        "errors": 0
+      },
+      "weather": {
+        "n": 10,
+        "exactCount": 2,
+        "exact": 0.2,
+        "wordEdits": 24,
+        "referenceWords": 231,
+        "wer": 0.1038961038961039,
+        "characterEdits": 25,
+        "referenceCharacters": 1383,
+        "cer": 0.018076644974692697,
+        "errors": 0
+      },
+      "celebrations": {
+        "n": 10,
+        "exactCount": 1,
+        "exact": 0.1,
+        "wordEdits": 28,
+        "referenceWords": 239,
+        "wer": 0.11715481171548117,
+        "characterEdits": 33,
+        "referenceCharacters": 1434,
+        "cer": 0.02301255230125523,
+        "errors": 0
+      }
+    },
+    "final_vs_hamro_wins": {
+      "lowerWer": [
+        "home",
+        "education",
+        "health",
+        "work",
+        "shopping",
+        "family",
+        "travel",
+        "community",
+        "weather"
+      ],
+      "tiedWer": [
+        "finance"
+      ],
+      "higherWer": [
+        "technology",
+        "celebrations"
+      ],
+      "lowerCer": [
+        "home",
+        "education",
+        "health",
+        "work",
+        "shopping",
+        "family",
+        "community",
+        "weather"
+      ],
+      "tiedCer": [
+        "finance"
+      ],
+      "higherCer": [
+        "travel",
+        "technology",
+        "celebrations"
+      ],
+      "moreExact": [
+        "health",
+        "work",
+        "shopping",
+        "family",
+        "community"
+      ],
+      "sameExact": [
+        "education",
+        "technology",
+        "celebrations"
+      ],
+      "fewerExact": [
+        "home",
+        "finance",
+        "travel",
+        "weather"
+      ]
+    },
+    "final_vs_nikit_editor_wins": {
+      "lowerWer": [
+        "home",
+        "education",
+        "health",
+        "work",
+        "shopping",
+        "family",
+        "finance",
+        "travel",
+        "weather"
+      ],
+      "tiedWer": [],
+      "higherWer": [
+        "community",
+        "technology",
+        "celebrations"
+      ],
+      "lowerCer": [
+        "finance"
+      ],
+      "tiedCer": [
+        "shopping",
+        "travel"
+      ],
+      "higherCer": [
+        "home",
+        "education",
+        "health",
+        "work",
+        "family",
+        "community",
+        "technology",
+        "weather",
+        "celebrations"
+      ],
+      "moreExact": [
+        "education",
+        "health",
+        "shopping",
+        "finance",
+        "weather",
+        "celebrations"
+      ],
+      "sameExact": [
+        "work",
+        "family"
+      ],
+      "fewerExact": [
+        "home",
+        "travel",
+        "community",
+        "technology"
+      ]
+    }
+  },
+  "sentenceLengthBuckets": {
+    "<=15": {
+      "n": 0,
+      "byEngine": {
+        "final": {
+          "n": 0,
+          "exactCount": 0,
+          "wer": 0.0,
+          "cer": 0.0,
+          "wordEdits": 0,
+          "characterEdits": 0
+        },
+        "hamro": {
+          "n": 0,
+          "exactCount": 0,
+          "wer": 0.0,
+          "cer": 0.0,
+          "wordEdits": 0,
+          "characterEdits": 0
+        },
+        "nikit_editor": {
+          "n": 0,
+          "exactCount": 0,
+          "wer": 0.0,
+          "cer": 0.0,
+          "wordEdits": 0,
+          "characterEdits": 0
+        },
+        "nikit_composition": {
+          "n": 0,
+          "exactCount": 0,
+          "wer": 0.0,
+          "cer": 0.0,
+          "wordEdits": 0,
+          "characterEdits": 0
+        }
+      }
+    },
+    "16-20": {
+      "n": 28,
+      "byEngine": {
+        "final": {
+          "n": 28,
+          "exactCount": 3,
+          "wer": 0.08166969147005444,
+          "cer": 0.02609727164887307,
+          "wordEdits": 45,
+          "characterEdits": 88
+        },
+        "hamro": {
+          "n": 28,
+          "exactCount": 4,
+          "wer": 0.19600725952813067,
+          "cer": 0.029952550415183868,
+          "wordEdits": 108,
+          "characterEdits": 101
+        },
+        "nikit_editor": {
+          "n": 28,
+          "exactCount": 4,
+          "wer": 0.10707803992740472,
+          "cer": 0.0166073546856465,
+          "wordEdits": 59,
+          "characterEdits": 56
+        },
+        "nikit_composition": {
+          "n": 28,
+          "exactCount": 4,
+          "wer": 0.1724137931034483,
+          "cer": 0.025800711743772242,
+          "wordEdits": 95,
+          "characterEdits": 87
+        }
+      }
+    },
+    "21-25": {
+      "n": 89,
+      "byEngine": {
+        "final": {
+          "n": 89,
+          "exactCount": 18,
+          "wer": 0.07780548628428928,
+          "cer": 0.01934300483575121,
+          "wordEdits": 156,
+          "characterEdits": 232
+        },
+        "hamro": {
+          "n": 89,
+          "exactCount": 15,
+          "wer": 0.10523690773067332,
+          "cer": 0.022177755544438887,
+          "wordEdits": 211,
+          "characterEdits": 266
+        },
+        "nikit_editor": {
+          "n": 89,
+          "exactCount": 14,
+          "wer": 0.0942643391521197,
+          "cer": 0.019092879773219943,
+          "wordEdits": 189,
+          "characterEdits": 229
+        },
+        "nikit_composition": {
+          "n": 89,
+          "exactCount": 13,
+          "wer": 0.10423940149625935,
+          "cer": 0.01934300483575121,
+          "wordEdits": 209,
+          "characterEdits": 232
+        }
+      }
+    },
+    "26+": {
+      "n": 3,
+      "byEngine": {
+        "final": {
+          "n": 3,
+          "exactCount": 0,
+          "wer": 0.07692307692307693,
+          "cer": 0.017467248908296942,
+          "wordEdits": 6,
+          "characterEdits": 8
+        },
+        "hamro": {
+          "n": 3,
+          "exactCount": 0,
+          "wer": 0.07692307692307693,
+          "cer": 0.021834061135371178,
+          "wordEdits": 6,
+          "characterEdits": 10
+        },
+        "nikit_editor": {
+          "n": 3,
+          "exactCount": 0,
+          "wer": 0.08974358974358974,
+          "cer": 0.017467248908296942,
+          "wordEdits": 7,
+          "characterEdits": 8
+        },
+        "nikit_composition": {
+          "n": 3,
+          "exactCount": 1,
+          "wer": 0.0641025641025641,
+          "cer": 0.015283842794759825,
+          "wordEdits": 5,
+          "characterEdits": 7
+        }
+      }
+    }
+  },
+  "sentencePairwise": {
+    "final_vs_hamro": {
+      "wordEditsBetter": 57,
+      "wordEditsWorse": 16,
+      "wordEditsTie": 47,
+      "exactA": 21,
+      "exactB": 19
+    },
+    "final_vs_nikit_editor": {
+      "wordEditsBetter": 48,
+      "wordEditsWorse": 31,
+      "wordEditsTie": 41,
+      "exactA": 21,
+      "exactB": 18
+    },
+    "final_vs_nikit_composition": {
+      "wordEditsBetter": 63,
+      "wordEditsWorse": 18,
+      "wordEditsTie": 39,
+      "exactA": 21,
+      "exactB": 18
+    },
+    "hamro_vs_nikit_editor": {
+      "wordEditsBetter": 36,
+      "wordEditsWorse": 52,
+      "wordEditsTie": 32,
+      "exactA": 19,
+      "exactB": 18
+    }
+  },
+  "humanNe": {
+    "cases": 4075,
+    "sourceStatus": "not_in_public_repo_or_nikit_repo",
+    "nikitSiteReported": {
+      "standard": "87.6%",
+      "lite": "87.6%",
+      "metricLabel": "site catalog field humanNe",
+      "url": "https://nikithamal.github.io/transliteration/"
+    },
+    "note": "Nikit site/model catalog lists 87.6% for both standard and lite; raw inputs/references and per-model details are not published in the repo. Not independently benchmarkable for NepType here."
+  }
+}

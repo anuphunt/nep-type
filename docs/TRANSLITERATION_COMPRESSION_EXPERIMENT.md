@@ -360,7 +360,7 @@ the final phase-3 model reaches 80.9% with 408 fixed and 0 broken.
 
 ---
 
-## 7. Benchmark context: full engine vs old core vs Hamro 6.0.1 and the open reference
+## 7. Benchmark context: expanded suites, categories and reference comparison
 
 Official Nepalipi benchmark v1.1.0 scorers; word results use all-Nepali/first-candidate
 scoring. Hamro 6.0.1 was run on the user's installed app through its native C API
@@ -377,29 +377,117 @@ table, 4.73 MB compact stem-bigram LM; **17.60 MB / 16.79 MiB** of desktop data)
 build inside installed Hamro 6.0.1 is not established, and its measured scores differ
 slightly, so treat the two as related reference points rather than identical binaries.
 
-| Metric | Hamro 6.0.1 | Nikit standard (open ref) | Full engine | Old 8 MB core | Guarded 11 MB core | New 22.4 MB char model alone |
-|---|---:|---:|---:|---:|---:|---:|
-| balanced-2000 top-1 | 73.60% | **74.35%** | 71.15% | 68.95% | 71.15% | 66.95% |
-| balanced-2000 top-5 | 89.80% | 91.40% | **91.80%** | 85.00% | **91.80%** | 84.65% |
-| public-full top-1 | 72.17% | **73.39%** | 70.92% | 68.06% | 70.92% | 65.22% |
-| public-full top-5 | 88.76% | 90.15% | **91.32%** | 84.80% | **91.32%** | 83.60% |
-| public-full word CER | 6.95% | **6.11%** | 8.06% | 8.61% | 8.06% | — |
-| long-sentence WER | 12.34% | **9.68%** | 10.97% | 10.97% | 10.97% | — |
-| long-sentence CER | 2.38% | **1.85%** | 1.97% | 2.02% | 1.97% | — |
-| long-sentence exact (of 120) | 19 | 18 | **21** | — | **21** | — |
+### 7.1 Word suites (all-Nepali)
 
-Nikit's numbers above are the Rust CLI in editor mode (`tlm`, 120 lines through
-`convert_text`); its word-composition mode gives 11.73% WER / 2.06% CER / 18 exact. Its
-`standard` download is often quoted as 6.5 MB, which is the model file alone; all shared
-desktop assets above total 17.60 MB. Hamro and Nikit are close on the public words, and the
-open reference is better than the old full engine on word top-1/CER and long-sentence WER/CER.
+Each cell is **top-1 / top-5 / word CER**; higher top-1/top-5 and lower CER are better.
 
-The guarded 11 MB core matches the original full engine on every public verify result, so
-its benchmark numbers are identical to the full engine. The phase-3 integrated reranker
-changes the comparison: on the same 4,092 public words it reaches **80.9% top-1 / 92.2%
-top-5** (from 70.9% / 91.3%), and the final sentence result is **7.86% WER / 2.07% CER /
-21/120 exact** (§10.6), at the cost of a 42.70 MiB data stack. The separate 22.4 MB
-generator remains a candidate-only experiment.
+| Suite (n) | New compact (42.70 MiB) | Hamro 6.0.1 | Nikit standard (open ref) | Full engine |
+|---|---:|---:|---:|---:|
+| balanced-2000 (2,000) | **81.80 / 92.75 / 4.98** | 73.60 / 89.80 / 6.45 | 74.35 / 91.40 / 5.72 | 71.15 / 91.80 / 7.85 |
+| frequent-2000 (2,000) | **91.65 / 96.85 / 1.66** | 86.25 / 94.70 / 2.60 | 87.00 / 96.20 / 2.38 | 87.10 / 96.75 / 2.44 |
+| entities-2000 (2,000) | **69.95 / 87.55 / 10.29** | 57.85 / 82.85 / 12.98 | 59.55 / 84.10 / 11.27 | 54.30 / 85.90 / 15.92 |
+| public-full (4,092) | **80.89 / 92.20 / 5.28** | 72.17 / 88.76 / 6.95 | 73.39 / 90.15 / 6.11 | 70.92 / 91.32 / 8.06 |
+
+The official suites overlap and must not be pooled: `frequent-2000` is AK-Freq;
+`entities-2000` is 1,173 AK-NEI + 816 AK-NEF + 7 Wikidata + 4 multiple-source cases;
+`balanced-2000` is 1,024 AK-Freq + 574 AK-NEI + 400 AK-NEF + 2 multiple-source cases.
+Top-3 figures, which show the same ordering, are in `benchmark-breakdown.json`.
+
+- The new compact reranker leads every word suite on top-1, top-5 and CER. Most of its gain
+  over the full engine is **first-choice ranking**: +9.97 pp public-full top-1, +10.65 pp
+  balanced, +15.65 pp entities and +4.55 pp frequent (all-Nepali). Top-5 gains are smaller
+  (+0.88, +0.95, +1.65, +0.10 pp) because the old engine already had high candidate
+  coverage; the reranker mainly chooses the right first candidate from candidates it
+  already returned.
+- Head-to-head on public-full, the new engine wins top-1 on 603 cases where Hamro misses
+  (Hamro wins 246; both 2,707, neither 536), and 551 vs 244 against Nikit (both 2,759,
+  neither 538). Top-5: 266 vs 125 against Hamro and 212 vs 128 against Nikit. The old
+  engine loses top-1 to Nikit (316 vs 417) but edges it on top-5 (203 vs 155), which is
+  exactly the ranking gap the strict reranker targets.
+
+### 7.2 Word categories and length
+
+Public-full category breakdown (**top-1 / top-5 / CER**):
+
+| Category (n) | New compact | Hamro 6.0.1 | Nikit standard | Full engine |
+|---|---:|---:|---:|---:|
+| AK-Freq (2,092) | **91.35 / 96.65 / 1.74** | 85.85 / 94.41 / 2.68 | 86.62 / 95.94 / 2.46 | 86.81 / 96.51 / 2.50 |
+| AK-NEI (1,173) | **74.00 / 88.75 / 9.00** | 59.59 / 84.23 / 12.61 | 61.47 / 85.08 / 10.50 | 60.44 / 87.64 / 13.82 |
+| AK-NEF (816) | **64.22 / 85.78 / 12.18** | 55.27 / 80.76 / 13.60 | 56.99 / 82.60 / 12.39 | 45.34 / 83.33 / 19.09 |
+| Wikidata (7) | 57.14 / 85.71 / 9.52 | 42.86 / 85.71 / 11.90 | 14.29 / 85.71 / 19.05 | 57.14 / 85.71 / 9.52 |
+| Multiple sources (4) | 75.00 / 100.00 / 6.90 | 100.00 / 100.00 / 0.00 | 100.00 / 100.00 / 0.00 | 75.00 / 100.00 / 6.90 |
+
+The three substantial categories all favour the new engine. Versus the full engine, top-1
+gains are +4.54 pp on AK-Freq, +13.56 pp on AK-NEI and +18.88 pp on AK-NEF; the entity
+categories also gain top-5 and CER (for example AK-NEF CER 19.09% → 12.18%). Versus Nikit
+the new engine is +12.53 pp top-1 on AK-NEI and +7.23 pp on AK-NEF. Wikidata (7) and
+multiple-source (4) cells are too small to interpret.
+
+By Roman length on public-full (`<=5` n=792, `6–8` n=1,628, `9–11` n=904, `12+` n=768),
+the new engine leads all four buckets on top-1 and CER, and is at least tied for the top-5
+lead in every bucket. Top-1 is
+73.48 / 77.95 / 83.85 / 91.28% and CER is 10.98 / 7.30 / 4.67 / 1.47%; the full engine is
+67.93 / 66.46 / 70.69 / 83.72% top-1. Top-5 ties Nikit in `<=5` (93.69% each) and leads
+the longer buckets (90.66 / 91.59 / 94.66% vs 87.84 / 88.83 / 92.97%). Exact per-bucket
+figures for all systems are in `benchmark-breakdown.json`.
+
+### 7.3 Long-sentence benchmark
+
+| Metric (120 sentences) | New compact | Hamro 6.0.1 | Nikit standard editor | Nikit standard word-comp | Full engine |
+|---|---:|---:|---:|---:|---:|
+| Exact | **21/120 (17.5%)** | 19/120 (15.8%) | 18/120 (15.0%) | 18/120 (15.0%) | **21/120** |
+| WER | **7.86%** | 12.34% | 9.68% | 11.73% | 10.90% |
+| CER | 2.07% | 2.38% | **1.85%** | 2.06% | 1.97% |
+
+Nikit editor mode uses the Rust CLI (`tlm`, 120 lines through `convert_text`); its
+word-composition mode is shown separately. The new engine has the best WER and exact count,
+but Nikit keeps a lower sentence CER: the new engine makes fewer wrong-word errors, while
+its remaining errors average more characters each. Its `standard` download is often quoted
+as 6.5 MB, which is the model file alone; all shared desktop assets total 17.60 MB. The
+guarded 11 MB core matches the original full engine on every public verify result, so the
+pre-reranker benchmark numbers are identical to the full engine.
+
+Sentence categories (each n=10; cell is **exact/10 · WER / CER**):
+
+| Category | New compact | Hamro 6.0.1 | Nikit standard editor |
+|---|---:|---:|---:|
+| home | 1 · 5.61 / 1.82 | 2 · 13.27 / 2.34 | 2 · 9.69 / 1.47 |
+| education | 2 · 8.21 / 2.38 | 2 · 15.46 / 3.30 | 1 · 12.56 / 1.84 |
+| health | 2 · 9.22 / 2.53 | 1 · 17.48 / 3.48 | 0 · 12.62 / 2.29 |
+| work | 3 · 5.21 / 1.38 | 2 · 12.80 / 2.36 | 3 · 6.64 / 0.98 |
+| shopping | 1 · 9.62 / 2.86 | 0 · 18.75 / 3.12 | 0 · 15.38 / 2.86 |
+| family | 2 · 9.13 / 2.92 | 1 · 21.63 / 3.25 | 2 · 11.06 / 1.70 |
+| finance | 3 · 3.57 / 0.69 | 4 · 3.57 / 0.69 | 2 · 6.70 / 1.37 |
+| travel | 0 · 9.25 / 2.22 | 1 · 11.01 / 1.99 | 1 · 10.13 / 2.22 |
+| community | 2 · 7.85 / 2.17 | 0 · 9.50 / 2.63 | 3 · 7.02 / 1.71 |
+| technology | 1 · 10.64 / 2.14 | 1 · 9.36 / 2.00 | 2 · 9.79 / 2.07 |
+| weather | 2 · 6.93 / 1.74 | 3 · 9.52 / 1.81 | 1 · 7.36 / 1.66 |
+| celebrations | 2 · 8.79 / 2.09 | 2 · 8.37 / 1.88 | 1 · 8.37 / 2.02 |
+
+The new engine has lower category WER than Hamro in 9/12 categories (ties finance; loses
+technology and celebrations), and lower WER than Nikit editor in 9/12 (loses community,
+technology and celebrations). Category exact counts are noisy at n=10; overall it is ahead.
+Pairwise per-sentence word edits: new engine is better / worse / tied on **57 / 16 / 47**
+sentences against Hamro and **48 / 31 / 41** against Nikit editor (and 63 / 18 / 39 against
+Nikit word-composition). The 120 sentences contain no case under 16 reference words: 28 are
+16–20 words, 89 are 21–25 and 3 are 26+. The new engine has lower WER than both Hamro and
+Nikit editor in the 16–20 bucket (8.17% vs 19.60% / 10.71%) and 21–25 bucket (7.78% vs
+10.52% / 9.43%); the 26+ bucket has only 3 cases.
+
+### 7.4 Additional benchmark context: Human-NE
+
+Nikit's comparison table references a separate **4,075-word Human-NE** set, and its model
+catalog reports `humanNe: 87.6%` for both `standard` and `lite`. The raw Human-NE inputs and
+references are not in the public Nepalipi benchmark or the Nikit repository, and the site
+does not define the metric; it could therefore not be rerun locally for any engine here and
+is excluded from the tables above. It is publisher-reported context only, not an
+independently verified result.
+
+Full breakdown data (top-3, all categories, length buckets, pairwise overlaps and sentence
+outputs) is in
+[`benchmark-breakdown.json`](artifacts/transliteration-compression/benchmark-breakdown.json);
+the official final/old word reports and old sentence report are alongside it.
+The separate 22.4 MB generator remains a candidate-only experiment.
 
 ---
 
@@ -676,6 +764,12 @@ exact checksums and run instructions are in the artifact README.
   and `.json.gz` — final 101,346-case public verify summary/per-case evidence (0 broken).
 - [`sentence-benchmark-final.json`](artifacts/transliteration-compression/sentence-benchmark-final.json)
   — final 120-case long-sentence benchmark score (WER 7.86%, CER 2.07%, exact 21/120).
+- [`word-benchmark-final.json`](artifacts/transliteration-compression/word-benchmark-final.json),
+  [`word-benchmark-old.json`](artifacts/transliteration-compression/word-benchmark-old.json),
+  [`sentence-benchmark-old.json`](artifacts/transliteration-compression/sentence-benchmark-old.json)
+  and [`benchmark-breakdown.json`](artifacts/transliteration-compression/benchmark-breakdown.json)
+  — official word/sentence reports and the expanded suite, category, length and pairwise
+  breakdown behind §7.
 
 ### Guarded core and phase-1/2 evidence
 
