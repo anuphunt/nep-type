@@ -2997,20 +2997,6 @@ fn context_until(source: &str, mode: u8, finished: bool) -> Vec<Choice> {
                 set(&mut choices[i], if water && !subject { "पानी" } else { "पनि" });
             }
         }
-        // "khai" alone is खै (where, who knows), but खाई (having eaten) after a meal word, and
-        // before a verb that says the eating is done (khana khai, khai sakyo). Only the word
-        // before is known on a keyboard.
-        for i in 0..words.len() {
-            if lower[i] == "khai" && !words[i].literal {
-                let previous = (i > 0 && contiguous(i - 1, i)).then(|| choices[i - 1].preferred.as_str());
-                let done = i + 1 < words.len()
-                    && contiguous(i, i + 1)
-                    && signals::eating_done(&lower[i + 1], &choices[i + 1].preferred, previous.is_some());
-                if done || previous.is_some_and(signals::meal) {
-                    set(&mut choices[i], "खाई");
-                }
-            }
-        }
         // "satta" after a word ending in को is सट्टा (instead of), not सत्ता (power).
         for i in 0..words.len() {
             if lower[i] == "satta" && !words[i].literal && i > 0 && contiguous(i - 1, i) && choices[i - 1].preferred.ends_with("को") {

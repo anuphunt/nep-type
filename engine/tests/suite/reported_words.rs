@@ -1408,12 +1408,12 @@ fn jatha_keeps_the_typed_a() {
 }
 
 #[test]
-fn khai_and_other_final_ai_as_ai_vowel() {
-    // Public X report: khai is खै, not खाई. The same final ai is the ै vowel on other
-    // everyday words that had gone to ाई or ाइ. The old first choice stays a later one.
+fn final_ai_as_ai_vowel() {
+    // The final ai is the ै vowel on everyday words that had gone to ाई or ाइ. The old first
+    // choice stays a later one. khai itself stays खाई: khai_is_the_verb_first.
     first(&[
-        ("khai", "खै"),
-        ("Khai", "खै"),
+        ("khai", "खाई"),
+        ("Khai", "खाई"),
         ("sarai", "साह्रै"),
         ("saarai", "साह्रै"),
         ("thaila", "थैला"),
@@ -1440,7 +1440,7 @@ fn khai_and_other_final_ai_as_ai_vowel() {
         ("panchabtai", "पाँचवटै"),
         ("duibtai", "दुईवटै"),
     ]);
-    assert!(core::candidates("khai").iter().any(|c| c == "खाई"));
+    assert!(core::candidates("khai").iter().any(|c| c == "खै"));
     assert!(core::candidates("khai").iter().any(|c| c == "खाइ"));
     assert!(core::candidates("sarai").iter().any(|c| c == "सराई"));
     for (typed, later) in [
@@ -1510,60 +1510,44 @@ fn khai_and_other_final_ai_as_ai_vowel() {
     assert_eq!(all("pai"), "पाई");
     assert_eq!(all("dubai"), "दुबै");
     assert_eq!(mixed("dubai"), "दुबै");
-    assert_eq!(mixed("khai"), "खै");
+    assert_eq!(mixed("khai"), "खाई");
     assert_eq!(mixed("mail"), "mail");
-    assert_eq!(all("khai"), "खै");
+    assert_eq!(all("khai"), "खाई");
     assert_eq!(all("mail"), "मेल");
 }
 
 #[test]
-fn khai_before_a_finished_meal_is_khaai() {
-    // khai sakyo and khana khai halyo are खाई (having eaten); खै is the question or "who knows".
+fn khai_is_the_verb_first() {
+    // khai sakyo is खाई (having eaten). A keyboard inserts khai before the verb is typed, so खाई
+    // comes first everywhere and खै (where, who knows) is the next choice.
     for mode in [0, 2] {
-        let text = |s: &str| core::render(s, mode, &Default::default()).text;
         for (typed, written) in [
-            ("khana khai sakyo", "खाना खाई सक्यो"),
+            ("khai", "खाई"),
             ("khai sakyo", "खाई सक्यो"),
             ("khai halyo", "खाई हाल्यो"),
             ("khai sakeko", "खाई सकेको"),
             ("khai sakepachhi", "खाई सकेपछि"),
-            ("khai sakiyo", "खाई सकियो"),
-            ("khai haleko", "खाई हालेको"),
-            ("khai raheko", "खाई रहेको"),
             ("khai rahyo", "खाई रह्यो"),
-            ("khai rahanchha", "खाई रहन्छ"),
             ("khai diyo", "खाई दियो"),
-            ("usle bhat khai diyo", "उसले भात खाई दियो"),
+            ("khana khai sakyo", "खाना खाई सक्यो"),
             ("bhat khai", "भात खाई"),
-            ("bhat khai sakchu", "भात खाई सक्छु"),
-            ("maile khana khai sake", "मैले खाना खाई सकेँ"),
-            ("khai", "खै"),
-            ("khai kaha", "खै कहाँ"),
-            ("khai ta", "खै त"),
-            ("khai k bhayo", "खै के भयो"),
-            ("khai tha chaina", "खै थ छैन"),
-            ("khai diyeko", "खै दिएको"),
-            ("khai diyena", "खै दिएन"),
-            ("khai deu", "खै देउ"),
-            ("khai rahechha", "खै रहेछ"),
-            ("khai rahenachha", "खै रहेनछ"),
-            ("khai hera", "खै हेर"),
-            ("khai sakchu", "खै सक्छु"),
-            ("khai malai thaha chaina", "खै मलाई थाहा छैन"),
-            ("mero kalam khai", "मेरो कलम खै"),
+            ("khai k bhayo", "खाई के भयो"),
+            ("khai tha chaina", "खाई थ छैन"),
         ] {
-            assert_eq!(text(typed), written, "{typed} in mode {mode}");
+            assert_eq!(core::render(typed, mode, &Default::default()).text, written, "{typed} in mode {mode}");
+            let mut session = core::Session { mode, ..Default::default() };
+            let words: Vec<String> = typed
+                .split(' ')
+                .map(|word| {
+                    session.append(word);
+                    if word == "khai" {
+                        assert_eq!(session.candidates()[..2], ["खाई", "खै"], "{typed} in mode {mode}");
+                    }
+                    session.commit(true, false).unwrap()
+                })
+                .collect();
+            assert_eq!(words.join(" "), written, "{typed} word by word in mode {mode}");
         }
-        // A keyboard has only the words before: a meal decides it, and खाई stays a choice.
-        let typed = |context: &[&str]| {
-            core::Session { roman: "khai".into(), context: context.iter().map(|w| w.to_string()).collect(), mode, ..Default::default() }.candidates()
-        };
-        assert_eq!(typed(&["khana"])[0], "खाई");
-        assert_eq!(typed(&["bhat"])[0], "खाई");
-        assert_eq!(typed(&["kalam"])[0], "खै");
-        assert_eq!(typed(&[])[0], "खै");
-        assert!(typed(&[]).iter().any(|c| c == "खाई"));
-        assert!(typed(&["bhat"]).iter().any(|c| c == "खै"));
     }
 }
 
