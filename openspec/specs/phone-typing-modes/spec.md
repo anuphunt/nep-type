@@ -3,9 +3,7 @@
 ## Purpose
 
 The four typing modes of the iPhone and Android keyboards, English, Nepali + EN, All Nepali and Traditional: how people move between them, how the choice is kept, and how the Traditional keys type Devanagari letters directly.
-
 ## Requirements
-
 ### Requirement: Four typing modes in one cycle
 The iPhone and Android keyboards SHALL have four typing modes: English, Nepali + EN, All Nepali and Traditional. In a normal text field, tapping the mode control in the top bar SHALL move to the next mode in that order, and from Traditional to English. The keys, the mode control and the label on Space SHALL change at once. The short label SHALL be `EN`, `ने+EN`, `ने` and `कख` in that order. A new install SHALL start in Nepali + EN. Entering or leaving Traditional SHALL show the letters page with Shift reset; switching between the other three modes SHALL keep the page.
 
@@ -79,14 +77,14 @@ In Traditional, each key SHALL write its Nepali text as final text, with no Roma
 - **THEN** only U+200C is written, not its label
 
 ### Requirement: Digits and full stop in Traditional
-In Traditional the digit keys SHALL type ०–९ whatever the Nepali digits switch was saved as. Holding one of the first ten keys of the top letter row SHALL offer that key's Nepali digit under the finger and the same English digit next to it; on Android only while the number row is off. The full stop key on the letters page SHALL write `।` as is, following "Space before ।". On the first symbols page and the extra-letters page it SHALL show and write `.` as is, also after a Nepali word. On Android's second symbols page it SHALL stay `>`.
+In Traditional the digit keys SHALL type ०–९ whatever an earlier version saved for Nepali digits. Holding a digit key SHALL offer its English digit. Holding one of the first ten keys of the top letter row SHALL offer that key's Nepali digit under the finger and the same English digit next to it, only while the number row is off. The full stop key on the letters page SHALL write `।` as is, following "Space before ।". On the first symbols page and the extra-letters page it SHALL show and write `.` as is, also after a Nepali word. On Android's second symbols page it SHALL stay `>`.
 
 #### Scenario: Switch saved off
-- **WHEN** Nepali digits was turned off in All Nepali, the mode is Traditional and the person taps the first digit key
+- **WHEN** an earlier version saved Nepali digits as off, the mode is Traditional and the person taps the first digit key
 - **THEN** `१` is written
 
 #### Scenario: Held digit
-- **WHEN** the person holds the first key of the top letter row and lifts
+- **WHEN** the number row is off, the person holds the first key of the top letter row and lifts
 - **THEN** `१` is written
 
 #### Scenario: Purnabiram with a space
@@ -100,3 +98,8 @@ In Traditional the digit keys SHALL type ०–९ whatever the Nepali digits sw
 #### Scenario: Android number row
 - **WHEN** the Android number row is on in Traditional
 - **THEN** it shows ०–९ above the letters, and a held top-row letter offers no digit, and holding `३` in the row types `3`
+
+#### Scenario: iPhone number row
+- **WHEN** the iPhone number row is on in Traditional
+- **THEN** it shows ०–९ above the letters, a held top-row letter offers no digit, and holding `३` in the row types `3`
+

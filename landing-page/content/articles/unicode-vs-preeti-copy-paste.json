@@ -133,7 +133,7 @@
   "en": {
     "title": "Unicode vs Preeti: why copied Nepali text changes | NepType",
     "heading": "Unicode or Preeti? Check the text before changing its font",
-    "description": "See why a Preeti word copies as Latin letters, and what boxes or a dotted circle mean in Unicode text. Check a short sample before you change the font, convert or retype.",
+    "description": "See why Preeti copies as Latin letters and what boxes or a dotted circle mean in Unicode. Check a sample before changing the font, converting or retyping.",
     "sections": [
       [
         "Check the stored text first",
@@ -264,7 +264,7 @@
   "ne": {
     "title": "युनिकोड र प्रीतिको फरक: नेपाली पाठ कपी गर्दा के हुन्छ? | NepType",
     "heading": "युनिकोड कि प्रीति? फन्ट फेर्नुअघि पाठ चिन्नुहोस्",
-    "description": "प्रीतिमा नेपाली देखिएको शब्द कपी गर्दा किन अंग्रेजी अक्षर आउँछ, र युनिकोड पाठमा बाकस वा थोप्लाको गोलो देखिनुको अर्थ के हो? फन्ट फेर्नु, रूपान्तरण गर्नु वा फेरि लेख्नुअघि छोटो नमुना जाँच्नुहोस्।",
+    "description": "प्रीतिमा नेपाली देखिएको शब्द कपी गर्दा किन अंग्रेजी अक्षर आउँछ र युनिकोडमा बाकस वा थोप्लाको गोलो देखिनुको अर्थ के हो? फन्ट फेर्नुअघि छोटो नमुना जाँच्नुहोस्।",
     "sections": [
       [
         "पहिले पाठमा कुन अक्षर छन् हेर्नुहोस्",

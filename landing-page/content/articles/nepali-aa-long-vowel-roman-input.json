@@ -287,7 +287,7 @@
   "en": {
     "title": "When to type aa for आ in Roman Nepali typing | NepType",
     "heading": "When to type aa for आ: खाना, मामा and तारा with Roman input",
-    "description": "In NepType, aa writes आ and a single a writes अ. See why sag stays in Roman letters and khaana comes out short, how tara, taara and taaraa differ, and how to pick कम when kam gives काम.",
+    "description": "NepType uses aa for आ and a for अ. See why sag stays Roman and khaana comes out short, how tara and taaraa differ, and how to pick कम when kam gives काम.",
     "sections": [
       [
         "aa writes आ and a single a writes अ",
@@ -414,7 +414,7 @@
   "ne": {
     "title": "रोमनबाट नेपाली लेख्दा आ का लागि aa कहिले लेख्ने | NepType",
     "heading": "आ का लागि aa कहिले लेख्ने: रोमनबाट खाना, मामा र तारा",
-    "description": "NepType मा aa ले आ र एउटा a ले अ लेख्छ। sag किन रोमनमै रहन्छ र khaana किन छोटो आउँछ, tara, taara र taaraa मा के फरक छ, र kam लेख्दा काम आए कम कसरी रोज्ने, हेर्नुहोस्।",
+    "description": "NepType मा aa ले आ र एउटा a ले अ लेख्छ। sag किन रोमनमै रहन्छ र khaana किन छोटो आउँछ, tara र taaraa मा के फरक छ, र kam लेख्दा काम आए कम कसरी रोज्ने, हेर्नुहोस्।",
     "sections": [
       [
         "aa लेख्दा आ, एउटा a लेख्दा अ",

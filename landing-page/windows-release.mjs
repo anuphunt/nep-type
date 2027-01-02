@@ -76,7 +76,7 @@ function keyboardPage(release, locale, source) {
   if (locale === 'ne') return {
     title: 'Windows का लागि नेपाली किबोर्ड (प्रिभ्यु) | NepType',
     heading: 'Windows का लागि नेपाली किबोर्ड।',
-    description: 'Win+Space थिचेर अरू Windows एपमा रोमन अक्षरबाट नेपाली लेख्नुहोस्: namaste लेख्दा नमस्ते आउँछ। Windows 10 वा 11 (x64) का लागि निःशुल्क प्रिभ्यु, डिजिटल हस्ताक्षर बिनाको।',
+    description: 'Win+Space थिचेर अरू Windows एपमा रोमनबाट नेपाली लेख्नुहोस्: namaste लेख्दा नमस्ते आउँछ। Windows 10 वा 11 (x64) का लागि निःशुल्क, हस्ताक्षर बिनाको प्रिभ्यु।',
     sections: [
       ['NepType इन्स्टल गर्नुहोस्', 'Windows 10 वा 11 चल्ने Intel वा AMD 64-bit (x64) कम्प्युटरका लागि। ARM64 मा परीक्षण गरिएको छैन।', {
         steps: ['NepType को पुरानो टाइपिङ प्याड इन्स्टल गर्नुभएको छ भने पहिले Windows Settings > Apps > Installed apps बाट हटाउनुहोस्।', 'NepType को .exe इन्स्टलर डाउनलोड गरेर खोल्नुहोस्। किबोर्ड यो कम्प्युटरका सबै प्रयोगकर्ताका लागि इन्स्टल हुने भएकाले Windows ले एडमिनिस्ट्रेटरको अनुमति माग्छ।', 'सेटअपले तपाईंको खातामा किबोर्ड चालु गर्ने विकल्प दिन्छ। अरू खाताले Settings > Time & language > Language & region बाट NepType Nepali Keyboard थप्न सक्छन्।', 'Win+Space थिचेर NepType Nepali Keyboard रोज्नुहोस्।'],

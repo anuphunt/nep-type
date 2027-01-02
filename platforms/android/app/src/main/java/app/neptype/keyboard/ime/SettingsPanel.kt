@@ -51,8 +51,6 @@ class SettingsPanel(
     private val autoCorrectEnglishOn: Boolean,
     private val swipeTypingOn: Boolean,
     private val purnabiramSpaceOn: Boolean,
-    /** Whether the digit keys type ०–९ in a typing mode. */
-    private val nepaliDigitsOn: (TypingMode) -> Boolean,
     /** The three voice typing choices, or null where voice typing cannot run. */
     private val voice: VoiceChoices?,
     private val listener: Listener
@@ -64,7 +62,6 @@ class SettingsPanel(
         fun onNumberRow(on: Boolean)
         fun onAutoCorrectEnglish(on: Boolean)
         fun onSwipeTyping(on: Boolean)
-        fun onDevanagariDigits(on: Boolean)
         fun onPurnabiramSpace(on: Boolean)
         /** [key] is one of the voice settings of [KeyboardSettings]. */
         fun onVoice(key: String, on: Boolean)
@@ -76,8 +73,6 @@ class SettingsPanel(
     class VoiceChoices(val on: Boolean, val loanwords: Boolean, val digits: Boolean)
 
     private val modes = ArrayList<Pair<TypingMode, TextView>>()
-    private var digits: Switch? = null
-    private var showingDigits = false
 
     init {
         orientation = VERTICAL
@@ -145,7 +140,7 @@ class SettingsPanel(
     }
 
     private fun modePicker() = picker(TypingMode.entries, modes, { it.title }, { it.title }, { it == mode }) {
-        if (it != mode) { mode = it; showMode(); listener.onMode(it); showDigits() }
+        if (it != mode) { mode = it; showMode(); listener.onMode(it) }
     }.also { showMode() }
 
     /** A new choice closes the panel, so there is nothing to redraw. On its side the phone only shows the choice. */
@@ -195,17 +190,6 @@ class SettingsPanel(
         }
     }
 
-    /** Without a saved choice the switch follows the mode, and showing that saves nothing. */
-    private fun showDigits() {
-        val switch = digits ?: return
-        showingDigits = true
-        switch.isChecked = nepaliDigitsOn(mode)
-        showingDigits = false
-        // The choice applies in All Nepali. Traditional always types ०–९ and the other modes never do.
-        switch.isEnabled = mode == TypingMode.ALL_NEPALI
-        switch.alpha = if (switch.isEnabled) 1f else 0.4f
-    }
-
     private fun rows() = LinearLayout(context).apply {
         orientation = VERTICAL
         background = rounded(colors.key, context.dpf(10f))
@@ -219,8 +203,6 @@ class SettingsPanel(
         addView(switch("Auto-correct English", autoCorrectEnglishOn) { listener.onAutoCorrectEnglish(it) })
         addView(divider())
         addView(switch("Swipe typing", swipeTypingOn) { listener.onSwipeTyping(it) })
-        addView(divider())
-        addView(switch("Nepali digits (१२३)", nepaliDigitsOn(mode)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it; showDigits() })
         addView(divider())
         addView(switch("Space before ।", purnabiramSpaceOn) { listener.onPurnabiramSpace(it) })
         addView(divider())
