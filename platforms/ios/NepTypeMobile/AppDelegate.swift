@@ -109,7 +109,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     /// The Roman box's placeholder; the Nepali box shows what the engine makes of it.
     static let exampleSource = "aba nepalima message lekhna sajilo bhayo"
     private let candidates = UIStackView()
-    private let mode = UISegmentedControl(items: ["Nepali + EN", "All Nepali"])
+    private let mode = OutputModeControl(names: ["Nepali + EN", "All Nepali"])
     private var modeWidth: NSLayoutConstraint?
     private var appearanceSwitch: FlagSwitchControl!
     private let appearance = AppearanceManager.shared
@@ -254,7 +254,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let initialDark = pref == .dark || (pref == .system && traitCollection.userInterfaceStyle == .dark)
         appearanceSwitch = FlagSwitchControl(preference: pref, dark: initialDark, onToggle: { [weak self] in self?.toggleAppearance() })
         appearanceSwitch.accessibilityIdentifier = "appearance-switch"
-        let toolbar = row([brand, UIView(), mode, appearanceSwitch, help], spacing: 8)
+        let gap = UIView()
+        let toolbar = row([brand, gap, mode, appearanceSwitch, help], spacing: 8)
+        toolbar.setCustomSpacing(0, after: gap)
         toolbar.accessibilityIdentifier = "typing-toolbar"
         toolbar.heightAnchor.constraint(equalToConstant: 44).isActive = true
         toolbar.translatesAutoresizingMaskIntoConstraints = false
@@ -412,7 +414,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
             toolbar.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            toolbar.widthAnchor.constraint(lessThanOrEqualToConstant: 392), toolbarWidth,
+            toolbar.widthAnchor.constraint(lessThanOrEqualToConstant: 400), toolbarWidth,
             toolbar.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             toolbar.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             // UIKit moves this edge with the software keyboard, including
@@ -503,26 +505,14 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
             if narrow != compactMode {
                 compactMode = narrow
                 mode.removeAllSegments()
-                let titles = narrow ? ["ने+EN", "ने"] : ["Nepali + EN", "All Nepali"]
+                // The narrow titles are abbreviations; VoiceOver still reads the full names.
+                let titles = narrow ? ["ने+EN", "ने"] : mode.names
                 for (i, title) in titles.enumerated() { mode.insertSegment(withTitle: title, at: i, animated: false) }
                 mode.selectedSegmentIndex = composer.state.language == .allNepali ? 1 : 0
                 modeWidth?.constant = narrow ? 112 : 166
-                // The narrow visible titles are abbreviations; VoiceOver always hears the full names.
-                if narrow { labelModeSegments() }
             }
         }
     }
-    private func labelModeSegments() {
-        let labels = ["Nepali + EN", "All Nepali"]
-        for (index, segment) in (mode.accessibilityElements ?? []).enumerated() where index < labels.count {
-            if let element = segment as? UIAccessibilityElement {
-                element.accessibilityLabel = labels[index]
-            } else if let object = segment as? NSObject {
-                object.setValue(labels[index], forKey: "accessibilityLabel")
-            }
-        }
-    }
-
     private func toggleAppearance() {
         let oldDark = view.traitCollection.userInterfaceStyle == .dark
         let next = AppearancePreference.tapped(resolvedDark: oldDark)
@@ -1355,5 +1345,60 @@ final class IconButton: UIButton {
     var sharedEdges = UIEdgeInsets.zero
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         bounds.inset(by: sharedEdges).contains(point)
+    }
+}
+
+/// Segments whose spoken names do not depend on their visible titles. UIKit makes its own segment
+/// elements only while an assistive technology runs, so names set on those can be missed or lost.
+final class OutputModeControl: UISegmentedControl {
+    let names: [String]
+    private lazy var segments = names.indices.map { Segment(index: $0, control: self) }
+
+    init(names: [String]) {
+        self.names = names
+        super.init(frame: .zero)
+        for (index, name) in names.enumerated() { insertSegment(withTitle: name, at: index, animated: false) }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isAccessibilityElement: Bool { get { false } set {} }
+    override var accessibilityElements: [Any]? { get { segments } set {} }
+    override func accessibilityElementCount() -> Int { segments.count }
+    override func accessibilityElement(at index: Int) -> Any? { segments.indices.contains(index) ? segments[index] : nil }
+    override func index(ofAccessibilityElement element: Any) -> Int {
+        segments.firstIndex { $0 === element as AnyObject } ?? NSNotFound
+    }
+
+    private final class Segment: UIAccessibilityElement {
+        private let index: Int
+        private weak var control: OutputModeControl?
+
+        init(index: Int, control: OutputModeControl) {
+            self.index = index
+            self.control = control
+            super.init(accessibilityContainer: control)
+            accessibilityLabel = control.names[index]
+        }
+        override var accessibilityTraits: UIAccessibilityTraits {
+            get { control?.selectedSegmentIndex == index ? [.button, .selected] : .button }
+            set {}
+        }
+        override var accessibilityFrame: CGRect {
+            get {
+                guard let control else { return .zero }
+                let width = control.bounds.width / CGFloat(control.names.count)
+                let place = control.effectiveUserInterfaceLayoutDirection == .rightToLeft ? control.names.count - 1 - index : index
+                return UIAccessibility.convertToScreenCoordinates(CGRect(x: CGFloat(place) * width, y: 0, width: width, height: control.bounds.height), in: control)
+            }
+            set {}
+        }
+        override func accessibilityActivate() -> Bool {
+            guard let control, control.isEnabled else { return false }
+            if control.selectedSegmentIndex != index {
+                control.selectedSegmentIndex = index
+                control.sendActions(for: .valueChanged)
+            }
+            return true
+        }
     }
 }
