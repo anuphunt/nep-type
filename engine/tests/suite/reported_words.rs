@@ -1242,3 +1242,167 @@ fn english_loanwords_offer_the_usual_nepali_spelling() {
     assert_eq!(core::render("ma office janchu", 0, &Default::default()).text, "म office जान्छु");
     assert_eq!(core::render("ma office janchu", 2, &Default::default()).text, "म अफिस जान्छु");
 }
+
+#[test]
+fn eak_as_ek_with_an_extra_a() {
+    // Reported: eak gave इक, wanted एक. Chat writes ए as ea, as eauta already does for एउटा.
+    // इक stays a choice. English ea and एअर are left alone.
+    first(&[
+        ("eak", "एक"),
+        ("eakko", "एकको"),
+        ("eakka", "एकका"),
+        ("eakki", "एक्की"),
+        ("eakma", "एकमा"),
+        ("eaklai", "एक्लै"),
+        ("eakbata", "एकबाट"),
+        ("eaksanga", "एकसँग"),
+        ("eakdam", "एकदम"),
+        ("eakdamai", "एकदमै"),
+        ("eakai", "एकै"),
+        ("eaklo", "एक्लो"),
+        ("eakta", "एकता"),
+        ("eakdin", "एकदिन"),
+        ("eakjana", "एकजना"),
+        ("eakpatak", "एकपटक"),
+        ("eakchhin", "एकछिन"),
+        ("eakharu", "एकहरू"),
+        ("eaksanga", "एकसँग"),
+        ("eauti", "एउटी"),
+        ("eautai", "एउटै"),
+        ("eauta", "एउटा"),
+        ("ek", "एक"),
+        ("euta", "एउटा"),
+    ]);
+    let eak = core::candidates("eak");
+    assert!(eak.iter().any(|c| c == "इक"), "eak keeps इक: {eak:?}");
+    assert!(core::candidates("eaklai").iter().any(|c| c == "एकलाई"), "eaklai offers एकलाई");
+    // eakle is in the English list, so the letters stay first; एकले is the Nepali choice.
+    assert!(core::candidates("eakle").iter().any(|c| c == "एकले"));
+    // Spellings that only share ea stay as they were.
+    first(&[
+        ("eai", "एआई"),
+        ("ik", "इक"),
+        ("gaera", "गएर"),
+        ("khaera", "खाएर"),
+        ("bhaeko", "भएको"),
+    ]);
+    assert_eq!(core::candidates("eke")[0], "eke");
+    assert_eq!(core::candidates("eake")[0], "एअके");
+    let session = |roman: &str, mode| core::Session { roman: roman.into(), mode, ..Default::default() }.candidates();
+    assert_eq!(session("eak", 2)[0], "एक");
+    assert_eq!(session("eak", 0)[0], "एक");
+    assert_eq!(session("eakka", 2)[0], "एकका");
+    assert_eq!(session("eakka", 0)[0], "एकका");
+    assert_eq!(session("eakle", 2)[0], "एकले");
+    assert_eq!(session("eakle", 0)[0], "eakle");
+    assert_eq!(session("each", 2)[0], "इच");
+    assert_eq!(session("easy", 2)[0], "इजी");
+    assert_eq!(session("east", 2)[0], "इस्ट");
+    assert_eq!(session("eagle", 2)[0], "इगल");
+    assert_eq!(session("ear", 2)[0], "एअर");
+    assert_eq!(session("kea", 2)[0], "की");
+    assert_eq!(session("tea", 2)[0], "टी");
+    assert_eq!(session("each", 0)[0], "each");
+    assert_eq!(session("easy", 0)[0], "easy");
+    assert_eq!(core::render("eak din", 2, &Default::default()).text, "एक दिन");
+}
+
+#[test]
+fn chat_x_between_vowels_is_chha() {
+    // Chat writes छ as x even between vowels: raixa is रैछ, as raichha already is.
+    // The same letters with chh already give the छ form; x should follow that reading.
+    first(&[
+        ("raixa", "रैछ"),
+        ("raixan", "रैछन्"),
+        ("raixau", "रैछौ"),
+        ("raixu", "रैछु"),
+        ("raixaina", "रैछैन"),
+        ("garexa", "गरेछ"),
+        ("garexu", "गरेछु"),
+        ("garexan", "गरेछन्"),
+        ("garexau", "गरेछौ"),
+        ("bhayexa", "भएछ"),
+        ("bhayexan", "भयेछन्"),
+        ("aaixa", "आइछ"),
+        ("khaixa", "खाइछ"),
+        ("khaixan", "खाइछन्"),
+        ("bhanexa", "भनेछ"),
+        ("sunexa", "सुनेछ"),
+        ("liexa", "लिएछ"),
+        ("piexa", "पिएछ"),
+        ("lekhexa", "लेखेछ"),
+        ("padhexa", "पढेछ"),
+        ("sutexa", "सुतेछ"),
+        ("jaaixa", "जाइछ"),
+        ("kataixa", "कतैछ"),
+        ("katiraixa", "कतिरैछ"),
+        ("bhairaixa", "भाइरैछ"),
+        ("gayexa", "गयेछ"),
+        ("aayexa", "आएछ"),
+    ]);
+    assert_eq!(core::candidates("raixa")[1], "रहेछ");
+    assert!(core::candidates("raixa").iter().any(|c| c == "रेक्सा"));
+    let mixed = |s: &str| core::render(s, 0, &Default::default()).text;
+    assert_eq!(mixed("hijo raixa"), "हिजो रैछ");
+    assert_eq!(mixed("tyo garexa"), "त्यो गरेछ");
+    assert_eq!(mixed("maile khaixa"), "मैले खाइछ");
+    assert_eq!(mixed("kati raixa"), "कति रैछ");
+    // क्ष, क्स loanwords and English stay as they were.
+    first(&[
+        ("raxa", "रक्षा"),
+        ("diexa", "दीक्षा"),
+        ("ixa", "इच्छा"),
+        ("nexa", "नक्सा"),
+        ("rexa", "रेक्सा"),
+        ("vixa", "भिक्षा"),
+        ("moxa", "मोक्ष"),
+        ("garxa", "गर्छ"),
+        ("jadaixa", "जाँदैछ"),
+        ("aauxa", "आउँछ"),
+        ("lenexa", "lenexa"),
+    ]);
+    let mixed_first = |w: &str| core::Session { roman: w.into(), mode: 0, ..Default::default() }.candidates()[0].clone();
+    assert_eq!(mixed_first("taxi"), "taxi");
+    assert_eq!(mixed_first("extra"), "extra");
+    assert_eq!(mixed_first("alexa"), "alexa");
+    assert_eq!(mixed_first("lenexa"), "lenexa");
+    assert_eq!(mixed("taxi aayo"), "taxi आयो");
+}
+
+#[test]
+fn jatha_keeps_the_typed_a() {
+    // जथा, the stem of जथाभावी. जेठ had gone first from a typed a read as ए.
+    first(&[
+        ("jatha", "जथा"),
+        ("Jatha", "जथा"),
+        ("jathako", "जथाको"),
+        ("jathama", "जथामा"),
+        ("jathale", "जथाले"),
+        ("jathalai", "जथालाई"),
+        ("jathaharu", "जथाहरू"),
+        ("jathabhabi", "जथाभावी"),
+        ("jathabhawi", "जथाभावी"),
+        ("jathatatha", "जथातथा"),
+    ]);
+    let all = core::candidates("jatha");
+    assert!(all.iter().any(|c| c == "जेठ"), "jatha keeps जेठ: {all:?}");
+    assert!(all.iter().any(|c| c == "जेठा"), "jatha keeps जेठा: {all:?}");
+    let mixed = |roman: &str| core::Session { roman: roman.into(), mode: 0, ..Default::default() }.candidates();
+    assert_eq!(mixed("Jatha")[0], "जथा");
+    assert_eq!(core::render("Jatha", 0, &Default::default()).text, "जथा");
+    // Spellings that type e still give the जेठ family, and jattha stays जत्था.
+    first(&[
+        ("jetha", "जेठ"),
+        ("jeth", "जेठ"),
+        ("jetho", "जेठो"),
+        ("jethi", "जेठी"),
+        ("jattha", "जत्था"),
+        ("gardatha", "गर्दथे"),
+        ("gatha", "गाथा"),
+        ("latha", "लथा"),
+        ("hatha", "हथा"),
+    ]);
+    // katha is an English word in the letter-only list; Nepali + EN still writes कथा.
+    assert!(core::candidates("katha").iter().any(|c| c == "कथा"));
+    assert_eq!(mixed("katha")[0], "कथा");
+}
