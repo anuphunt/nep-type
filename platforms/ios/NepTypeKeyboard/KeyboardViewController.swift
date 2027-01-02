@@ -4132,7 +4132,17 @@ final class KeyboardViewController: UIInputViewController {
                 updateKeyboard()
                 return
             }
-            if state == .intact { edit { editor.unmarkText() } }
+            if state == .intact {
+                // Commit the marked word and the literal together. A separate
+                // insertion after unmarkText can replace the still-marked word
+                // on the real UIKit proxy.
+                commitEnglishComposition(boundary: value)
+                if shift != .locked { shift = .automatic }
+                lastShiftTap = 0
+                updateKeyboard()
+                return
+            }
+            if state == .lost { edit { editor.unmarkText() } }
             clearEnglishComposition()
         }
         insertLiteralCharacter(value)
@@ -4332,6 +4342,20 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         if editor.hasSelection { forgetComposition() }
+        let doubleSpace = Self.savedDoubleSpacePurnabiram, elapsed = lastSpaceTap == 0 ? -1 : now - lastSpaceTap
+        // A word corrected by the first Space is still marked: one write ends it, as releasing it
+        // and deleting its space in the same turn can hit a stale mark.
+        if let restore = correctionRestore, !hostAutocorrectionOff, restoreMarkState() == .intact,
+           DoubleSpace.decide(before: restore.span, enabled: doubleSpace, composing: session.isComposing, literalField: literalField, elapsed: elapsed) == .fullStop {
+            joinStep()
+            edit { editor.insertText(String(restore.span.dropLast()) + ". ") }
+            correctionRestore = nil
+            session.reset()
+            lastSpaceTap = 0
+            if page != .letters { page = .letters }
+            updateKeyboard()
+            return
+        }
         if correctionRestore != nil {
             let ok = releaseRestoreForBoundary()
             if !ok { updateKeyboard(); return }
@@ -4339,7 +4363,7 @@ final class KeyboardViewController: UIInputViewController {
         if !englishComposition.isEmpty {
             switch handleEnglishBoundary(" ") {
             case .handled:
-                lastSpaceTap = correctionRestore != nil ? 0 : now
+                lastSpaceTap = now
                 if page != .letters { page = .letters }
                 updateKeyboard()
                 return
@@ -4348,6 +4372,7 @@ final class KeyboardViewController: UIInputViewController {
                 return
             case .literal:
                 insertLiteralCharacter(" ")
+                lastSpaceTap = now
                 if page != .letters { page = .letters }
                 updateKeyboard()
                 return
@@ -4356,7 +4381,7 @@ final class KeyboardViewController: UIInputViewController {
         if let outcome = handleSessionPendingBoundary(" ") {
             switch outcome {
             case .handled:
-                lastSpaceTap = 0
+                lastSpaceTap = now
                 if page != .letters { page = .letters }
                 updateKeyboard()
                 return
@@ -4365,6 +4390,7 @@ final class KeyboardViewController: UIInputViewController {
                 return
             case .literal:
                 insertLiteralCharacter(" ")
+                lastSpaceTap = now
                 if page != .letters { page = .letters }
                 updateKeyboard()
                 return
@@ -4372,7 +4398,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         confirmOwnership()
         let before = editor.contextBefore ?? ""
-        if let decided = DoubleSpace.decide(before: before, enabled: Self.savedDoubleSpacePurnabiram, composing: session.isComposing, literalField: literalField, elapsed: lastSpaceTap == 0 ? -1 : now - lastSpaceTap) {
+        if let decided = DoubleSpace.decide(before: before, enabled: doubleSpace, composing: session.isComposing, literalField: literalField, elapsed: elapsed) {
             joinStep()
             edit { editor.deleteBackward() }
             let mark = decided == .purnabiram ? Transliterator().purnabiram(after: String(before.suffix(48)), language: session.language)?.mark ?? "।" : "."

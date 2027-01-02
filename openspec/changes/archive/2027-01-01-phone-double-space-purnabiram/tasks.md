@@ -17,6 +17,11 @@
 - [x] 3.1 Run `cd platforms/android && gradle testDebugUnitTest` when the Android SDK is present, or record the environment blocker; verify existing unit tests still pass
 - [x] 3.2 Run the iPhone simulator host when a Mac is available, or record that CI is the check; verify existing double-space and undo checks still pass
 
+## 4. Maintainer's decisions after review
+
+- [x] 4.1 Convert after closing brackets and quotes by the letter before them in both helpers; verify the JVM and core tests cover Nepali, English, digit, danda, space and several closing marks
+- [x] 4.2 Count the Space that corrected an English word as a tap on both phones; verify the simulator host covers English and Nepali + EN, a slow second tap, the setting off, Delete and Undo, and the Android unit test covers the swallow rule
+
 ## Workflow follow-up
 
 - Archive the change after the project's review requirements are satisfied.

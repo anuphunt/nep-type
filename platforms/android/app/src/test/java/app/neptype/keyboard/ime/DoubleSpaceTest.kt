@@ -36,14 +36,30 @@ class DoubleSpaceTest {
     }
 
     @Test
+    fun convertsAfterAClosingBracketOrQuote() {
+        for (close in listOf(")", "\"", "'", "”", "’", "\")", ")”")) {
+            assertEquals(close, DoubleSpace.Mark.PURNABIRAM, decide("(घर$close "))
+            assertEquals(close, DoubleSpace.Mark.PURNABIRAM, decide("नमस्ते$close\u00A0"))
+            assertEquals(close, DoubleSpace.Mark.FULL_STOP, decide("म (ok$close "))
+            assertNull(close, decide("(5$close "))
+            assertNull(close, decide("(३$close "))
+            assertNull(close, decide("घर।$close "))
+            assertNull(close, decide("ok.$close "))
+            assertNull(close, decide("घर $close "))
+            assertNull(close, decide("$close "))
+        }
+        assertNull(decide("घर( "))
+        assertNull(decide("घर “ "))
+        assertEquals("(घर)। ", DoubleSpace.replaced("(घर) ", "।"))
+    }
+
+    @Test
     fun staysASpaceWhenTheShortcutDoesNotApply() {
         assertNull(decide("३ "))
         assertNull(decide("5 "))
         assertNull(decide("घर। "))
         assertNull(decide("ok. "))
         assertNull(decide("घर, "))
-        assertNull(decide("ok) "))
-        assertNull(decide("ok\" "))
         assertNull(decide("घर  "))
         assertNull(decide(""))
         assertNull(decide(" "))
@@ -78,7 +94,10 @@ class DoubleSpaceTest {
             .substringBefore("private fun returnKey()")
         val swallow = spaceKey.substringAfter("if (automaticSpace) {").substringBefore("confirmOwnership()")
         assertTrue("swallowed suggestion Space is recorded as a Space tap", swallow.contains("lastSpaceTap = now"))
-        assertTrue(swallow.contains("DoubleSpace.endsWithSpace"))
+        // The space after a correction came from the person's own tap, so the next one is not swallowed.
+        assertTrue(swallow.contains("if (lastSpaceTap == 0L && DoubleSpace.endsWithSpace(before(1)))"))
+        val corrected = spaceKey.substringAfter("applyPendingBoundary(\" \")) {").substringBefore("return")
+        assertTrue(corrected.contains("lastSpaceTap = now"))
         assertTrue(spaceKey.contains("if (lastSpaceTap == 0L) -1L else now - lastSpaceTap"))
     }
 }

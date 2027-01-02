@@ -4,6 +4,9 @@ package app.neptype.keyboard.ime
 object DoubleSpace {
     const val INTERVAL_MS = 500L
 
+    /** Marks that close a bracket or quote: the letter they follow decides. */
+    private const val CLOSING = ")\"'”’"
+
     enum class Mark { PURNABIRAM, FULL_STOP }
 
     /**
@@ -20,7 +23,7 @@ object DoubleSpace {
         if (!enabled || composing || literalField) return null
         if (elapsedMs < 0L || elapsedMs >= INTERVAL_MS) return null
         if (!endsWithSpace(before) || before.length < 2) return null
-        val previous = before[before.length - 2]
+        val previous = before.dropLast(1).trimEnd { it in CLOSING }.lastOrNull() ?: return null
         return when {
             isNepaliWord(previous) -> Mark.PURNABIRAM
             isEnglishLetter(previous) -> Mark.FULL_STOP

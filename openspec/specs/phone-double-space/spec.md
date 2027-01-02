@@ -36,8 +36,42 @@ With **Double-space ।** on, the same two Space taps SHALL replace the trailing
 - **WHEN** the mode is Nepali + EN, the text before the caret is `म office` and a space, and the person taps Space again within half a second
 - **THEN** the text is `म office. `
 
+### Requirement: Double Space after a closing bracket or quote
+With **Double-space ।** on, when one or more closing marks stand directly before the trailing space, the character before those marks SHALL decide as the two requirements above describe: a Nepali word character writes `।`, an English letter writes `.`, and anything else keeps the second space. The closing marks are `)`, `"`, `'`, `”` and `’`. They SHALL stay as typed, with the full stop after them.
+
+#### Scenario: Nepali word in brackets
+- **WHEN** the text before the caret is `(घर)` and a space, and the person taps Space again within half a second
+- **THEN** the text is `(घर)। `
+
+#### Scenario: Quoted English word
+- **WHEN** the text before the caret is `"ok"` and a space, and the person taps Space again within half a second
+- **THEN** the text is `"ok". `
+
+#### Scenario: Several closing marks
+- **WHEN** the text before the caret is `("घर")` and a space, and the person taps Space again within half a second
+- **THEN** the text is `("घर")। `
+
+#### Scenario: No letter before the closing mark
+- **WHEN** the text before the caret is `(5)`, `घर।"` or `घर "` and a space, and the person taps Space again within half a second
+- **THEN** a second space is written and no full stop is added
+
+### Requirement: Double Space after an automatic correction
+In English and Nepali + EN, when the first Space replaces an English word with its automatic correction, that Space SHALL count as a Space tap and the next Space SHALL NOT be swallowed. With **Double-space ।** on, a second Space within half a second SHALL write `.` and an ordinary space after the corrected word, and SHALL end the offer to restore the typed word. Otherwise the second Space SHALL write a space.
+
+#### Scenario: Corrected word
+- **WHEN** **Auto-correct English** is on and the person types `teh`, Space, and Space again within half a second
+- **THEN** the first Space writes `the ` and the second makes it `the. `
+
+#### Scenario: Delete after it
+- **WHEN** the text has just become `the. ` this way and the person taps Delete
+- **THEN** the text is `the.`
+
+#### Scenario: Slow second tap or setting off
+- **WHEN** the first Space wrote `the `, and the second comes after more than half a second or **Double-space ।** is off
+- **THEN** the text is `the` and two spaces
+
 ### Requirement: Where double Space stays a space
-The second Space SHALL stay a space when **Double-space ।** is off, the field types plain letters, the two taps are more than half a second apart, there is no space before the caret, or the character before that space is a digit, a danda, other punctuation, another space, or missing. A Roman word still being composed SHALL be committed with its space on the first Space; the second Space then uses the finished word.
+The second Space SHALL stay a space when **Double-space ।** is off, the field types plain letters, the two taps are more than half a second apart, there is no space before the caret, or the character before that space is a digit, a danda, punctuation other than a closing mark, another space, or missing. It SHALL also stay a space after closing marks that do not directly follow a letter ("Double Space after a closing bracket or quote"). A Roman word still being composed SHALL be committed with its space on the first Space; the second Space then uses the finished word.
 
 #### Scenario: Setting off
 - **WHEN** **Double-space ।** is off, the text before the caret is `घर` and a space, and the person taps Space again within half a second
@@ -48,7 +82,7 @@ The second Space SHALL stay a space when **Double-space ।** is off, the field 
 - **THEN** a second space is written and no full stop is added
 
 #### Scenario: After punctuation or at the start
-- **WHEN** the caret is at the start of the text, after two spaces, or after `।`, `.`, `,`, `)` or `"` and a space, and the person taps Space again within half a second
+- **WHEN** the caret is at the start of the text, after two spaces, or after `।`, `.`, `,` or `(` and a space, and the person taps Space again within half a second
 - **THEN** a second space is written
 
 #### Scenario: Slow second tap

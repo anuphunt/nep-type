@@ -4,6 +4,9 @@ import Foundation
 enum DoubleSpace {
     static let interval: TimeInterval = 0.5
 
+    /// Marks that close a bracket or quote: the letter they follow decides.
+    private static let closing: Set<Unicode.Scalar> = [")", "\"", "'", "”", "’"]
+
     enum Mark { case purnabiram, fullStop }
 
     /// The mark a second Space writes after `before`, or nil when the tap stays a space.
@@ -41,10 +44,8 @@ enum DoubleSpace {
         return String(before.dropLast()) + mark + " "
     }
 
+    /// The character before the trailing space and any closing marks.
     private static func previousScalar(_ before: String) -> Unicode.Scalar? {
-        var scalars = before.unicodeScalars
-        guard !scalars.isEmpty else { return nil }
-        scalars.removeLast()
-        return scalars.last
+        before.unicodeScalars.dropLast().last { !closing.contains($0) }
     }
 }

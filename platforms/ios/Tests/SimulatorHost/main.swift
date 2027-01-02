@@ -21,6 +21,9 @@ final class ViewEditor: NepTypeDocumentEditing {
     var excludeMarked = false
     /// Models a host that cannot retain a marked boundary and unmarks it at once.
     var dropMarkedText = false
+    /// Models the real UIKit proxy: insertText right after unmarkText replaces the still-marked word.
+    var replaceMarkedAfterUnmark = false
+    private var staleUnmarked: String?
     /// Models a short/clipped context before the caret.
     var maxBefore: Int?
     /// The app takes this many deletes more.
@@ -79,17 +82,35 @@ final class ViewEditor: NepTypeDocumentEditing {
         marks.append(text)
         view.setMarkedText(text, selectedRange: selectedRange)
         if dropMarkedText { view.unmarkText() }
+        staleUnmarked = nil
         wrote("mark:" + text)
     }
-    func unmarkText() { unmarks += 1; view.unmarkText() }
-    func insertText(_ text: String) { inserts.append(text); view.insertText(text); wrote(text) }
+    func unmarkText() {
+        unmarks += 1
+        if replaceMarkedAfterUnmark, let marked = markedText, !marked.isEmpty { staleUnmarked = marked }
+        view.unmarkText()
+    }
+    func insertText(_ text: String) {
+        inserts.append(text)
+        if replaceMarkedAfterUnmark, let stale = staleUnmarked, !stale.isEmpty {
+            staleUnmarked = nil
+            if (contextBefore ?? "").hasSuffix(stale) {
+                for _ in stale { view.deleteBackward() }
+            }
+        } else {
+            staleUnmarked = nil
+        }
+        view.insertText(text); wrote(text)
+    }
     func deleteBackward() {
         deletes += 1
+        staleUnmarked = nil
         guard deletesLeft > 0 else { return }
         deletesLeft -= 1
         view.deleteBackward(); wrote("delete")
     }
     func adjustTextPosition(byCharacterOffset offset: Int) {
+        staleUnmarked = nil
         if countsLetters {
             let text = view.text!, caret = String.Index(utf16Offset: NSMaxRange(view.selectedRange), in: text)
             guard let target = text.index(caret, offsetBy: offset, limitedBy: offset < 0 ? text.startIndex : text.endIndex) else { return }
@@ -719,6 +740,17 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("language_english", find("Typing mode")?.accessibilityValue == "English")
         press("Delete"); press("Delete"); textIs("english_delete", "ok"); press("Typing mode")
         clear(); press("Numbers and symbols"); press("5"); press("Space"); press("Space"); textIs("double_space_skips_number", "5  ")
+        func symbol(_ value: String) { press("Numbers and symbols"); press(value); press("Letters") }
+        for (name, close) in [("parenthesis", ")"), ("quote", "\"")] {
+            clear(); write("ma"); symbol(close); press("Space"); press("Space"); textIs("double_space_nepali_\(name)", first("ma") + close + "। ")
+            check("double_space_\(name)_caret_at_end", text.selectedRange == NSRange(location: text.text.utf16.count, length: 0))
+            press("Delete"); press("Delete"); textIs("double_space_\(name)_delete", first("ma") + close)
+            selectMode("English"); clear(); write("ok"); symbol(close); press("Space"); press("Space"); textIs("double_space_english_\(name)", "ok" + close + ". ")
+            clear(); symbol("5"); symbol(close); press("Space"); press("Space"); textIs("double_space_number_\(name)", "5" + close + "  ")
+            selectMode("Nepali + EN")
+        }
+        clear("घर x"); text.selectedRange = NSRange(location: 2, length: 0); keyboard.textDidChange(text); press("Space"); press("Space")
+        check("double_space_mid_text", text.text == "घर।  x" && text.selectedRange.location == 4)
         selectMode("All Nepali"); clear(); press("Numbers and symbols"); press("३"); press("Space"); press("Space"); textIs("double_space_skips_nepali_number", "३  ")
         selectMode("Nepali + EN")
         press("Keyboard settings")
@@ -2171,6 +2203,22 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             press("Restore teh"); wait()
             reset()
 
+            // The Space that corrected a word is the first of a double Space.
+            for name in ["English", "Nepali + EN"] {
+                setTypingMode(name)
+                reset(); write("teh"); press("Space"); press("Space"); textIs("double_space_corrected_\(name)", "the. ")
+                check("double_space_corrected_done_\(name)", currentMarked() == "" && find("Restore teh") == nil && text.selectedRange.location == 5)
+                press("Delete"); textIs("double_space_corrected_delete_\(name)", "the."); press("Delete"); textIs("double_space_corrected_delete_again_\(name)", "the")
+                reset(); write("teh"); press("Space"); press("Space"); press("Space"); textIs("double_space_corrected_third_\(name)", "the.  ")
+                reset(); write("teh"); press("Space"); wait(0.6); press("Space"); textIs("double_space_corrected_slow_\(name)", "the  ")
+                reset(); write("teh"); press("Choose the"); press("Space"); textIs("double_space_tapped_correction_swallows_\(name)", "the ")
+                press("Space"); textIs("double_space_tapped_correction_\(name)", "the. ")
+                UserDefaults.standard.set(false, forKey: KeyboardViewController.doubleSpacePurnabiramKey)
+                reset(); write("teh"); press("Space"); press("Space"); textIs("double_space_corrected_off_\(name)", "the  ")
+                UserDefaults.standard.removeObject(forKey: KeyboardViewController.doubleSpacePurnabiramKey)
+            }
+            setTypingMode("English"); reset()
+
             // Off preserves existing English suggestions and Nepali + EN Session layout/conversion.
             setAutoCorrect(false)
             setTypingMode("English")
@@ -2434,6 +2482,47 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             reset("म घर "); placeCaret(("म घर " as NSString).length)
             write("teh")
             check("existing_devanagari_context_no_pending", selectedSlot() != "the" && find("Choose the") == nil)
+
+            // A literal after a marked English word must commit both together. The simulator
+            // UITextView applies unmarkText at once, so this host replaces the still-marked
+            // word if insertText follows unmarkText, as the real UIKit proxy can.
+            let staleLiteralHost = ViewEditor(text)
+            staleLiteralHost.replaceMarkedAfterUnmark = true
+            keyboard.testEditor = staleLiteralHost
+            func typeLiteral(_ value: String) {
+                if find("Letters") != nil { press("Letters") }
+                press("Numbers and symbols")
+                if find(value) == nil { press("More symbols") }
+                press(value)
+                press("Letters")
+            }
+            setTypingMode("English"); setAutoCorrect(true)
+            reset(); write("it"); typeLiteral("'")
+            check("english_apostrophe_stays_marked", text.text == "it'" && currentMarked() == "it'")
+            let slashInserts = staleLiteralHost.inserts.count, slashUnmarks = staleLiteralHost.unmarks
+            typeLiteral("/")
+            textIs("english_apostrophe_slash_keeps_word", "it'/")
+            check("english_apostrophe_slash_single_insert", staleLiteralHost.inserts.count == slashInserts + 1 && staleLiteralHost.inserts.last == "it'/" && staleLiteralHost.unmarks == slashUnmarks && currentMarked() == "")
+            press("Delete")
+            textIs("english_apostrophe_slash_delete_only_slash", "it'")
+            reset(); write("app"); typeLiteral("'"); typeLiteral("/")
+            textIs("english_app_apostrophe_slash_keeps_word", "app'/")
+            reset(); write("it"); typeLiteral("/")
+            textIs("english_plain_slash_keeps_word", "it/")
+            reset(); write("it"); typeLiteral("'"); typeLiteral("1")
+            textIs("english_apostrophe_digit_keeps_word", "it'1")
+            reset(); write("it"); typeLiteral("'"); typeLiteral("@")
+            textIs("english_apostrophe_at_keeps_word", "it'@")
+            reset(); write("it"); typeLiteral("'")
+            tap("Emoji"); pick("😀")
+            textIs("english_apostrophe_emoji_keeps_word", "it'😀")
+            press("Letters")
+            setTypingMode("Nepali + EN"); setAutoCorrect(true)
+            reset(); write("app"); typeLiteral("'"); typeLiteral("/")
+            textIs("nepali_en_app_apostrophe_slash_joins_composition", "app'/")
+            keyboard.testEditor = ViewEditor(text)
+            setTypingMode("English"); setAutoCorrect(true)
+            reset()
 
             // Emoji and paste preserve an active English word and any restore span as typed.
             setTypingMode("English"); setAutoCorrect(true)

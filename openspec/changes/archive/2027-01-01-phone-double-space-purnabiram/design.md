@@ -15,7 +15,7 @@ A suggestion tap writes the word and a space and sets `automaticSpace`. The next
 ## Decisions
 
 ### Decide from the text before the caret
-A helper returns whether to convert and which mark. It looks at the suffix: one trailing space, then the previous character by Unicode scalar (Android) or by walking scalars (iPhone). Nepali if the scalar is in U+0900–U+097F except U+0964–U+096F, or is ZWJ/ZWNJ. English if the scalar is an English letter. Anything else, including digits, does not convert.
+A helper returns whether to convert and which mark. It looks at the suffix: one trailing space, then any closing marks (`)`, `"`, `'`, `”`, `’`), then the previous character by Unicode scalar. Nepali if the scalar is in U+0900–U+097F except U+0964–U+096F, or is ZWJ/ZWNJ. English if the scalar is an English letter. Anything else, including digits, does not convert.
 
 Alternative: reuse `Character.isLetter` after NFC. Rejected: Android `Char` is not a grapheme, and the iPhone already has a scalar rule in `WordAtCaret`.
 
@@ -28,6 +28,9 @@ The conversion runs only when nothing is composing. The first Space takes the ex
 ### Swallowed automatic space counts as a Space tap
 When a suggestion already added the space, the next Space is still swallowed, and that tap is recorded as a Space tap. A second Space within 0.5 s can then convert. Without this, the person needs three taps after a suggestion.
 
+### The Space that corrected a word is the first of the two
+Android marked the space after a correction as automatic, so it swallowed the next Space; iPhone cleared the tap time. Both now record the correcting Space as a tap, and Android swallows a Space only when a suggestion, not a Space tap, wrote the one before it. On iPhone the corrected word is still marked text while Restore is offered, so the word, full stop and space are written in one insert that replaces the mark.
+
 ### Setting storage matches the other switches
 Android `KeyboardSettings` and iPhone `UserDefaults`, key `neptype.keyboard.doubleSpacePurnabiram`. Absent reads on, like Auto-correct English. The switch sits next to **Space before ।**.
 
@@ -37,7 +40,7 @@ After a Nepali word the keyboard still asks `purnabiram` so **Space before ।**
 ## Risks / Trade-offs
 
 - [A person wanted `।` after `३`] → they can type `।` from the symbols page or the held full-stop key. Digits stay conservative.
-- [A closing `)` or quote no longer converts] → those are punctuation, as the request asked. The previous shortcut converted them.
+- [A straight quote can open as well as close] → it counts only directly after a letter, where it closes.
 - [iPhone grapheme `isLetter` already worked for many marks] → the helper makes the rule the same on both phones and adds ZWJ/ZWNJ.
 
 ## Migration Plan
