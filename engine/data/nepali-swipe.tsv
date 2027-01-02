@@ -1,4 +1,4 @@
-# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43295, "spellings": 72792, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "74df0ca875ee08c281cbfc9790ba59708338ec22abf325649e5616aa277aec35", "english-nepali.tsv": "1d5da991f9664f516a1694e086ad5d20a099d010a6b1b4bb4bb8ad08c6873678", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
+# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43308, "spellings": 72809, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "74df0ca875ee08c281cbfc9790ba59708338ec22abf325649e5616aa277aec35", "english-nepali.tsv": "1a4fdf466f9dc7ad690dc7e618a4583fd5c38af6a6643134b13a72df86fe6fe2", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
 अँ	17	aan an
 अँगका	0	angka
 अँगार	0	angaar angar
@@ -3099,6 +3099,7 @@
 इकोनोमिक	15	ikonomik
 इकोनोमिक्स	36	ikonomiksa
 इकोनोमी	22	ikonomi
+इकोलोजी	8	ecology
 इकोसिस्टम	4	ecosystem
 इक्वल	13	ikbal ikwal equal
 इक्विटी	20	ikbiti ikwiti
@@ -3357,6 +3358,7 @@
 इन्धनको	67	indhanko
 इन्फन्ट्री	21	inphantri infantri infantry
 इन्फर्नो	5	inferno
+इन्फर्मेसन	3	information
 इन्फिनिटी	5	infinity
 इन्फिल्ड	5	infield
 इन्फेक्सन	7	infection
@@ -4829,6 +4831,7 @@
 एटा	20	eta
 एटिएम	23	etiem atm
 एटिक	3	attic
+एटिमोलोजी	4	etymology
 एटी	6	eighty
 एटोमिक	10	etomik
 एट्रिब्युसन	7	attribution
@@ -4941,7 +4944,7 @@
 एन्ड्र्यु	12	endryu
 एन्थम	4	anthem
 एन्थोनी	43	enthoni
-एन्थोलोजी	11	entholoji
+एन्थोलोजी	11	entholoji anthology
 एन्फा	71	enpha enfa
 एन्फाको	14	enphako enfako
 एन्फाले	16	enphale enfale
@@ -9171,6 +9174,7 @@
 गन्धार	17	gandhar
 गन्न	12	ganna
 गफ	21	gaph gaf guffaw
+गभर्नमेन्ट	8	government
 गभर्नर	261	gabharnar governor
 गभर्नरको	38	gabharnarko
 गभर्निङ	7	governing
@@ -13245,6 +13249,7 @@
 जियाङ्सी	11	jiyangsi
 जियाङ्सु	12	jiyangsu
 जियाले	12	jiyale
+जियोलोजी	4	geology
 जिरा	43	jira
 जिरी	39	jiri
 जिरूले	43	jirule
@@ -14251,7 +14256,9 @@
 टेक्टोनिक	11	tektonik
 टेक्निक	7	technique
 टेक्निकल	33	teknikal technical
-टेक्नोलोजी	72	teknoloji
+टेक्निक्स	4	techniques
+टेक्नोलोजी	72	teknoloji technology
+टेक्नोलोजीज	4	technologies
 टेक्सटाइल	12	teksatail textile
 टेक्सस	17	teksas
 टेक्ससमा	13	teksasma
@@ -14997,7 +15004,7 @@
 डेमी	25	demi
 डेमोक्रेट	12	demokret
 डेमोक्रेटिक	109	demokretik
-डेमोक्रेसी	16	demokresi
+डेमोक्रेसी	16	demokresi democracy
 डेमोक्र्याट	11	demokryat
 डेमोक्र्याटिक	15	demokryatik
 डेर	11	der dare
@@ -16425,6 +16432,7 @@
 थियो	72727	thiyo
 थियों	20	thiyon
 थियोडोर	14	thiyodor
+थियोलोजिकल	6	theological
 थियौ	34	thiyau
 थियौं	11	thiyaun
 थिरबम	11	thirabam
@@ -23571,7 +23579,7 @@
 प्रेसमा	14	presma
 प्रेसर	34	presar
 प्रेसिङ	3	pressing
-प्रेसिडेन्ट	23	presidenta
+प्रेसिडेन्ट	23	presidenta president
 प्रेसिडेन्सी	26	presidensi
 प्रेस्टिज	9	prestige
 प्रो	223	pro
@@ -23934,6 +23942,7 @@
 फिज	3	fees fizz
 फिजिकल	8	physical
 फिजिक्स	6	physics
+फिजियोलोजी	7	physiology
 फिजी	161	phiji fiji
 फिजीको	13	phijiko fijiko
 फिजीमा	21	phijima fijima
@@ -25628,6 +25637,8 @@
 बायोग्यास	16	bayogyas
 बायोग्राफी	11	bayographi bayografi
 बायोमास	10	bayomas
+बायोलोजिकल	5	biological
+बायोलोजी	8	biology
 बार	177	bar
 बारको	12	barko
 बारपाक	28	barapak barpak
@@ -29358,6 +29369,7 @@
 माइक्रोनेसिया	11	maikronesiya
 माइक्रोनेसियाको	15	maikronesiyako
 माइक्रोफोन	18	maikrophon maikrofon
+माइक्रोबायोलोजी	4	microbiology
 माइक्रोसफ्ट	132	maikrosaphta maikrosafta microsoft
 माइक्रोसफ्टका	14	maikrosaphtaka maikrosaftaka
 माइक्रोसफ्टको	30	maikrosaphtako maikrosaftako
@@ -39396,6 +39408,7 @@
 साइ	20	sai shy sigh
 साइकल	92	saikal cycle
 साइको	16	saiko
+साइकोलोजी	7	psychology
 साइक्लिङ	7	cycling
 साइज	12	saij shies sighs size
 साइट	147	sait cite sight site

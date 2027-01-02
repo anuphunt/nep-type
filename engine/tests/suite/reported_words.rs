@@ -1169,3 +1169,76 @@ fn chat_rahechha_and_run_together_kati() {
         ("mancheraxa", "मान्छेराछ"),
     ]);
 }
+
+#[test]
+fn english_loanwords_offer_the_usual_nepali_spelling() {
+    // Public X report: ideology typed straight through should offer आइडियोलोजी.
+    // CMUdict had written -ology as आलजी (आइडिआलजी, बाइआलजी). Nepali writes ओलोजी.
+    let mixed = |w: &str| core::Session { roman: w.into(), mode: 0, ..Default::default() }.candidates();
+    let all = |w: &str| core::Session { roman: w.into(), mode: 2, ..Default::default() }.candidates();
+    for (typed, nepali) in [
+        ("ideology", "आइडियोलोजी"),
+        ("technology", "टेक्नोलोजी"),
+        ("biology", "बायोलोजी"),
+        ("psychology", "साइकोलोजी"),
+        ("sociology", "सोसियोलोजी"),
+        ("geology", "जियोलोजी"),
+        ("ecology", "इकोलोजी"),
+        ("ideological", "आइडियोलोजिकल"),
+        ("biological", "बायोलोजिकल"),
+        ("university", "युनिभर्सिटी"),
+        ("government", "गभर्नमेन्ट"),
+        ("education", "एजुकेशन"),
+        ("information", "इन्फर्मेसन"),
+        ("application", "एप्लिकेसन"),
+        ("situation", "सिचुएशन"),
+        ("election", "इलेक्शन"),
+        ("democracy", "डेमोक्रेसी"),
+        ("computer", "कम्प्युटर"),
+        ("mobile", "मोबाइल"),
+        ("internet", "इन्टरनेट"),
+        ("office", "अफिस"),
+        ("doctor", "डाक्टर"),
+        ("hospital", "हस्पिटल"),
+        ("facebook", "फेसबुक"),
+        ("youtube", "युट्युब"),
+        ("president", "प्रेसिडेन्ट"),
+        ("minister", "मिनिस्टर"),
+        ("company", "कम्पनी"),
+        ("system", "सिस्टम"),
+        ("program", "प्रोग्राम"),
+    ] {
+        let mixed_choices = mixed(typed);
+        assert_eq!(mixed_choices[0], typed, "{typed} stays English in Nepali + EN: {mixed_choices:?}");
+        assert!(mixed_choices.iter().any(|c| c == nepali), "{typed} offers {nepali} in Nepali + EN: {mixed_choices:?}");
+        let all_choices = all(typed);
+        assert_eq!(all_choices[0], nepali, "{typed} in All Nepali: {all_choices:?}");
+        assert!(all_choices.iter().any(|c| c == typed), "{typed} keeps its Roman letters: {all_choices:?}");
+    }
+    // Station already offered both स्टेशन and स्टेसन; leave that ranking as it was.
+    assert_eq!(mixed("station")[0], "station");
+    assert!(all("station").iter().any(|c| c == "स्टेसन"));
+    assert!(all("station").iter().any(|c| c == "स्टेशन"));
+    // Native Nepali words typed in Roman keep their current first choice.
+    first(&[
+        ("ma", "म"),
+        ("namaste", "नमस्ते"),
+        ("sarkar", "सरकार"),
+        ("aspatal", "अस्पताल"),
+        ("vidyalaya", "विद्यालय"),
+        ("karyalaya", "कार्यालय"),
+        ("chhu", "छु"),
+        ("garchu", "गर्छु"),
+        ("nepal", "नेपाल"),
+        ("kathmandu", "काठमाडौं"),
+        ("bhai", "भाइ"),
+        ("dai", "दाइ"),
+        ("lai", "लाई"),
+        ("malai", "मलाई"),
+        ("tapai", "तपाईं"),
+        ("hospital", "हस्पिटल"),
+    ]);
+    assert_eq!(mixed("mail")[0], "mail");
+    assert_eq!(core::render("ma office janchu", 0, &Default::default()).text, "म office जान्छु");
+    assert_eq!(core::render("ma office janchu", 2, &Default::default()).text, "म अफिस जान्छु");
+}
