@@ -58,12 +58,12 @@ test('all-platform cards expose only available installers; pending Windows remai
       assert.ok(!html.includes('href="undefined"'));
       assert.ok(!html.includes('<button'));
       const cardFor = platform => html.match(new RegExp(`<article[^>]*data-platform-card="${platform}"[\\s\\S]*?</article>`))[0];
-      for (const [platform,url] of [['iOS',iosAppUrl], ['Android',androidAppUrl]]) {
+      for (const [platform,url,slug] of [['iOS',iosAppUrl,'iphone'], ['Android',androidAppUrl,'android']]) {
         const card = cardFor(platform);
         assert.ok(card.includes(`href="${url}"`));
         assert.ok(card.includes('neptype_download_clicked'));
         assert.ok(!card.includes('coming-soon'));
-        assert.ok(card.includes(`href="${locale === 'ne' ? '/ne' : ''}/#try"`));
+        assert.ok(card.includes(`href="${locale === 'ne' ? '/ne' : ''}/${slug}/"`), `${platform}: setup page link`);
       }
       const linux = cardFor('Linux');
       assert.ok(!linux.includes('neptype_download_clicked'));

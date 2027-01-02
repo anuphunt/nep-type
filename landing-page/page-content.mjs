@@ -81,6 +81,54 @@ export const pages = {
       ]
     }
   },
+  iphone: {
+    en: {
+      title: 'Nepali Keyboard for iPhone | NepType', heading: 'Type Nepali on iPhone.',
+      description: 'Install NepType, a free Nepali keyboard for iPhone. Add it in Keyboard settings, then type Roman letters and get Nepali.',
+      image: {src: '/assets/neptype-iphone-preview.png', width: 1200, height: 630, alt: 'NepType Nepali keyboard on iPhone suggesting नमस्ते for namaste'},
+      screenshot: {src: '/assets/neptype-iphone.png', width: 660, height: 1434, alt: 'NepType Nepali keyboard on iPhone suggesting नमस्ते for namaste'},
+      sections: [
+        ['Install NepType', 'Add the keyboard once, then use it in your messages, notes and other apps.', {steps: ['Download NepType from the App Store.', 'Open Settings > General > Keyboard > Keyboards > Add New Keyboard and choose NepType.', 'Tap where you want to write, touch and hold the globe key, and choose NepType.']}],
+        ['Write in Nepali', 'Type Roman letters and tap the Nepali spelling you mean. Nepali + EN keeps recognized English words, and All Nepali writes in Nepali letters.'],
+        ['Works on your phone', 'NepType is free for iPhone on iOS 17 or later. The keyboard works on the device and sends no typed text.']
+      ], link: 'Get NepType on the App Store'
+    },
+    ne: {
+      title: 'iPhone मा नेपाली किबोर्ड | NepType', heading: 'iPhone मा नेपाली टाइप गर्नुहोस्।',
+      description: 'iPhone का लागि निःशुल्क नेपाली किबोर्ड NepType इन्स्टल गर्नुहोस्, किबोर्ड सेटिङमा थप्नुहोस् र रोमन अक्षरबाट नेपाली लेख्नुहोस्।',
+      image: {src: '/assets/neptype-iphone-preview.png', width: 1200, height: 630, alt: 'iPhone मा NepType नेपाली किबोर्ड: namaste लेख्दा नमस्ते सुझाव आउँछ'},
+      screenshot: {src: '/assets/neptype-iphone.png', width: 660, height: 1434, alt: 'iPhone मा NepType नेपाली किबोर्ड: namaste लेख्दा नमस्ते सुझाव आउँछ'},
+      sections: [
+        ['NepType इन्स्टल गर्नुहोस्', 'किबोर्ड एकपटक थपेपछि म्यासेज, नोट र अन्य एपमा प्रयोग गर्न सकिन्छ।', {steps: ['App Store बाट NepType डाउनलोड गर्नुहोस्।', 'Settings > General > Keyboard > Keyboards > Add New Keyboard खोलेर NepType रोज्नुहोस्।', 'लेख्ने ठाउँमा ट्याप गर्नुहोस्, ग्लोब बटन थिचिराख्नुहोस् र NepType रोज्नुहोस्।']}],
+        ['नेपालीमा लेख्नुहोस्', 'रोमन अक्षर टाइप गर्नुहोस् र चाहेको नेपाली हिज्जेमा ट्याप गर्नुहोस्। Nepali + EN ले चिनेका अंग्रेजी शब्द राख्छ, र All Nepali ले नेपाली अक्षरमै लेख्छ।'],
+        ['फोनमै चल्छ', 'NepType iOS 17 वा पछिल्लो संस्करण भएको iPhone मा निःशुल्क चल्छ। किबोर्ड फोनमै चल्छ र टाइप गरेको पाठ कतै पठाउँदैन।']
+      ], link: 'App Store मा NepType हेर्नुहोस्'
+    }
+  },
+  android: {
+    en: {
+      title: 'Nepali Keyboard for Android | NepType', heading: 'Type Nepali on Android.',
+      description: 'Install NepType, a free Nepali keyboard for Android. Turn it on in keyboard settings, then type Roman letters and get Nepali.',
+      image: {src: '/assets/neptype-android-preview.png', width: 1200, height: 630, alt: 'NepType Nepali keyboard on Android suggesting नमस्ते for namaste'},
+      screenshot: {src: '/assets/neptype-android.png', width: 660, height: 1430, alt: 'NepType Nepali keyboard on Android suggesting नमस्ते for namaste'},
+      sections: [
+        ['Install NepType', 'Turn the keyboard on once, then use it in your messages, notes and other apps.', {steps: ['Download NepType from Google Play.', 'Open Settings > System > Keyboard > On-screen keyboard and turn on NepType. On some phones, look under Languages & input.', 'Tap where you want to write, tap the keyboard icon at the bottom of the screen, and choose NepType.']}],
+        ['Write in Nepali', 'Type Roman letters and tap the Nepali spelling you mean. Nepali + EN keeps recognized English words, and All Nepali writes in Nepali letters.'],
+        ['Works on your phone', 'NepType is free on Android 9 or later. The keyboard works on the device and sends no typed text.']
+      ], link: 'Get it on Google Play'
+    },
+    ne: {
+      title: 'Android मा नेपाली किबोर्ड | NepType', heading: 'Android मा नेपाली टाइप गर्नुहोस्।',
+      description: 'Android का लागि निःशुल्क नेपाली किबोर्ड NepType इन्स्टल गर्नुहोस्, किबोर्ड सेटिङमा सक्रिय गर्नुहोस् र रोमन अक्षरबाट नेपाली लेख्नुहोस्।',
+      image: {src: '/assets/neptype-android-preview.png', width: 1200, height: 630, alt: 'Android मा NepType नेपाली किबोर्ड: namaste लेख्दा नमस्ते सुझाव आउँछ'},
+      screenshot: {src: '/assets/neptype-android.png', width: 660, height: 1430, alt: 'Android मा NepType नेपाली किबोर्ड: namaste लेख्दा नमस्ते सुझाव आउँछ'},
+      sections: [
+        ['NepType इन्स्टल गर्नुहोस्', 'किबोर्ड एकपटक सक्रिय गरेपछि म्यासेज, नोट र अन्य एपमा प्रयोग गर्न सकिन्छ।', {steps: ['Google Play बाट NepType डाउनलोड गर्नुहोस्।', 'Settings > System > Keyboard > On-screen keyboard खोलेर NepType सक्रिय गर्नुहोस्। केही फोनमा यो Languages & input भित्र हुन्छ।', 'लेख्ने ठाउँमा ट्याप गर्नुहोस्, स्क्रिनको तल्लो भागमा रहेको किबोर्ड आइकनमा ट्याप गर्नुहोस् र NepType रोज्नुहोस्।']}],
+        ['नेपालीमा लेख्नुहोस्', 'रोमन अक्षर टाइप गर्नुहोस् र चाहेको नेपाली हिज्जेमा ट्याप गर्नुहोस्। Nepali + EN ले चिनेका अंग्रेजी शब्द राख्छ, र All Nepali ले नेपाली अक्षरमै लेख्छ।'],
+        ['फोनमै चल्छ', 'NepType Android 9 वा पछिल्लो संस्करण भएको फोनमा निःशुल्क चल्छ। किबोर्ड फोनमै चल्छ र टाइप गरेको पाठ कतै पठाउँदैन।']
+      ], link: 'Google Play मा NepType हेर्नुहोस्'
+    }
+  },
   mac: {
     en: {
       title: 'Nepali Typing for Mac — Offline Typing Pad | NepType', heading: 'Type Nepali offline on Mac.',

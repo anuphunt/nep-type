@@ -87,6 +87,11 @@
     Cache-Control = "public, max-age=0, must-revalidate"
 
 [[headers]]
+  for = "/android/"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
   for = "/articles/"
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
@@ -103,6 +108,11 @@
 
 [[headers]]
   for = "/faq/"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/iphone/"
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
 
