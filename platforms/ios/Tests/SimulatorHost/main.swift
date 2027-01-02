@@ -266,7 +266,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func down(_ point: CGPoint) -> FakeTouch { let t = FakeTouch(point, in: view); grid.touchesBegan([t], with: nil); return t }
         func down(_ label: String) -> FakeTouch { if find(label) == nil { print("FAIL missing key \(label)"); fflush(stdout); exit(1) }; return down(CGPoint(x: rect(find(label)!).midX, y: rect(find(label)!).midY)) }
         func up(_ touch: FakeTouch) { grid.touchesEnded([touch], with: nil) }
-        func tap(_ label: String) { up(down(label)); keyboard.testFinishConversion() }
+        func tap(_ label: String) { grid.layoutIfNeeded(); up(down(label)); keyboard.testFinishConversion() }
         func popup() -> UIView? { descendants(view).first { String(describing: type(of: $0)).contains("KeyPopup") && !$0.isHidden } }
         func first(_ word: String) -> String { var s = InputSession(); _ = s.append(word); return s.candidates.first ?? "" }
 
