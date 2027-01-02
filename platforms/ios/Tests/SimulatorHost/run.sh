@@ -41,4 +41,8 @@ cp "$container/tmp/neptype-nepali-digits-nepali-en.png" "$project/../../evidence
 for variant in nepali-en-320 nepali-en-430 all-nepali; do
   cp "$container/tmp/neptype-held-digit-$variant.png" "$project/../../evidence/nepali-digits/iphone-held-digit-$variant.png"
 done
+mkdir -p "$project/../../evidence/letter-digits"
+for variant in nepali-en-375 nepali-en-440 held-375 held-440 all-nepali-375 all-nepali-440 english-375 english-440 capitals-320 one-handed; do
+  cp "$container/tmp/neptype-letter-digits-$variant.png" "$project/../../evidence/letter-digits/iphone-$variant.png"
+done
 python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); sys.exit(0 if r["passed"] else 1)' "$result"

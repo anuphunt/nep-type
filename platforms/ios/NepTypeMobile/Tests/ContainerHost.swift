@@ -928,20 +928,42 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             }
         }
     }
+    /// Asks the output-mode switch what VoiceOver asks: the name, state and place of each choice, and
+    /// what a double tap on it does.
+    func modeIsSpoken(_ mode: UISegmentedControl) -> Bool {
+        let names = ["Nepali + EN", "All Nepali"]
+        guard !mode.isAccessibilityElement, mode.accessibilityElementCount() == names.count else { return false }
+        let choices = names.indices.compactMap { mode.accessibilityElement(at: $0) as? UIAccessibilityElement }
+        guard choices.map(\.accessibilityLabel) == names,
+              names.indices.allSatisfy({ mode.index(ofAccessibilityElement: choices[$0]) == $0 }) else { return false }
+        let bounds = UIAccessibility.convertToScreenCoordinates(mode.bounds, in: mode)
+        let first = choices[0].accessibilityFrame, second = choices[1].accessibilityFrame
+        guard first.width > 40, abs(first.width - second.width) < 1, abs(first.maxX - second.minX) < 1,
+              abs(first.minX - bounds.minX) < 1, abs(second.maxX - bounds.maxX) < 1, abs(first.height - bounds.height) < 1 else { return false }
+        let selected = mode.selectedSegmentIndex
+        var changes = 0
+        let counter = UIAction { _ in changes += 1 }
+        mode.addAction(counter, for: .valueChanged)
+        defer { mode.removeAction(counter, for: .valueChanged) }
+        // To the other choice and back, so the typing pad ends as it was.
+        return [1 - selected, selected].enumerated().allSatisfy { step, index in
+            choices[index].accessibilityActivate() && mode.selectedSegmentIndex == index && changes == step + 1
+                && names.indices.allSatisfy { choices[$0].accessibilityTraits == ($0 == index ? [.button, .selected] : .button) }
+        }
+    }
     func checkLayoutAndHelp() {
         let root = controller.view!
         let mode = descendants(controller.view).first { $0.accessibilityIdentifier == "language-switch" } as! UISegmentedControl
         let original = root.frame
-        for (width, height) in [(320, 667), (393, 812), (430, 874), (700, 430)] {
+        for (width, height) in [(320, 667), (375, 667), (393, 812), (430, 874), (440, 956), (700, 430)] {
             for inset in [CGFloat(0), CGFloat(300)] {
                 root.frame = CGRect(x: 0, y: 0, width: width, height: height)
                 controller.additionalSafeAreaInsets.bottom = inset
                 root.setNeedsLayout(); root.layoutIfNeeded()
                 if width == 320 && inset == 0 {
-                    let labels = (mode.accessibilityElements ?? []).compactMap { ($0 as? NSObject)?.value(forKey: "accessibilityLabel") as? String }
                     checks["mode_narrow_titles_and_labels"] = mode.titleForSegment(at: 0) == "ने+EN"
                         && mode.titleForSegment(at: 1) == "ने"
-                        && labels == ["Nepali + EN", "All Nepali"]
+                        && modeIsSpoken(mode)
                 }
                 let all = descendants(root)
                 let outer = all.first { $0.accessibilityIdentifier == "typing-pad-scroll" } as! UIScrollView
@@ -958,6 +980,14 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 checks["workspace_above_suggestions_" + tag] = workspaceFrame.maxY <= dockFrame.minY + 1
                 let documentFrame = document.convert(document.bounds, to: outer)
                 checks["entire_document_reachable_" + tag] = documentFrame.minY >= -1 && documentFrame.maxY <= outer.contentSize.height + 1
+                // Nothing in the toolbar is squeezed: the appearance switch is whole and the name, where shown, is not cut.
+                let toolbar = all.first { $0.accessibilityIdentifier == "typing-toolbar" }!
+                let toggle = all.first { $0.accessibilityIdentifier == "appearance-switch" }!
+                let name = descendants(toolbar).first { ($0 as? UILabel)?.text == "NepType" }!
+                let toolbarFrame = toolbar.convert(toolbar.bounds, to: root)
+                checks["toolbar_fits_" + tag] = toggle.bounds.width >= toggle.intrinsicContentSize.width
+                    && name.superview!.isHidden == false && (name.isHidden || name.bounds.width >= name.intrinsicContentSize.width - 0.5)
+                    && name.isHidden == (width < 430) && toolbarFrame.minX >= 15.5 && toolbarFrame.maxX <= CGFloat(width) - 15.5
                 let copy = button("copy-output")!, clear = button("clear")!, share = button("share-output")!
                 // Copy sits in a share+copy group inside the output header, so compare in root coordinates:
                 // copy and clear share a right edge, and each is vertically centred in its panel header.
@@ -977,10 +1007,9 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         }
         controller.additionalSafeAreaInsets = .zero
         root.frame = original; root.setNeedsLayout(); root.layoutIfNeeded()
-        let wideLabels = (mode.accessibilityElements ?? []).compactMap { ($0 as? NSObject)?.value(forKey: "accessibilityLabel") as? String }
         checks["mode_wide_titles_and_labels"] = mode.titleForSegment(at: 0) == "Nepali + EN"
             && mode.titleForSegment(at: 1) == "All Nepali"
-            && wideLabels == ["Nepali + EN", "All Nepali"]
+            && modeIsSpoken(mode)
         button("typing-help")?.sendActions(for: .touchUpInside)
         waitFor("help_available", { self.controller.presentedViewController?.viewIfLoaded != nil }) {
             let help = self.controller.presentedViewController!

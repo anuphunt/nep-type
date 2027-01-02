@@ -60,11 +60,16 @@ const UNSEEN: i32 = -(20.0 * SCALE) as i32;
 const CONTEXT: usize = 6;
 
 pub fn gram_hash(gram: &[u16]) -> u64 {
-    let mut h: u64 = 0xcbf29ce484222325 ^ gram.len() as u64;
-    for id in gram {
-        h = (h ^ *id as u64).wrapping_mul(0x100000001b3);
-        h ^= h >> 29;
-    }
+    hash_end(gram.iter().fold(hash_start(gram.len()), hash_step))
+}
+fn hash_start(len: usize) -> u64 {
+    0xcbf29ce484222325 ^ len as u64
+}
+fn hash_step(h: u64, id: &u16) -> u64 {
+    let h = (h ^ *id as u64).wrapping_mul(0x100000001b3);
+    h ^ (h >> 29)
+}
+fn hash_end(h: u64) -> u64 {
     h.wrapping_mul(0x9e3779b97f4a7c15)
 }
 
@@ -117,6 +122,15 @@ struct Path {
     out: String,
 }
 
+/// What every unit after one context shares, for each number of units left out of it.
+struct Before {
+    /// What backing off from each longer context costs in total so far.
+    penalties: [i32; CONTEXT + 2],
+    /// The hash of a chain of the context and one more unit, up to that unit. None when the
+    /// model has no chain that starts with the context, so no unit after it needs looking up.
+    chains: [Option<u64>; CONTEXT + 1],
+}
+
 impl<'a> Model<'a> {
     pub fn parse(data: &'a [u8]) -> Option<Self> {
         if data.len() < 20 || &data[..8] != MAGIC {
@@ -144,8 +158,7 @@ impl<'a> Model<'a> {
         static SHARED: OnceLock<Option<Model<'static>>> = OnceLock::new();
         SHARED.get_or_init(|| Model::parse(model())).as_ref()
     }
-    fn lookup(&self, gram: &[u16]) -> Option<(i16, i16)> {
-        let h = gram_hash(gram);
+    fn lookup(&self, h: u64) -> Option<(i16, i16)> {
         let fingerprint = ((h >> 32) as u32) | 1;
         let mut at = (h % self.slots as u64) as usize;
         loop {
@@ -160,28 +173,27 @@ impl<'a> Model<'a> {
             at = (at + 1) % self.slots;
         }
     }
-    /// What backing off from each context, longest first, costs in total so far. The same
-    /// for every unit that follows `context`.
-    fn penalties(&self, context: &[u16; CONTEXT]) -> [i32; CONTEXT + 2] {
-        let mut out = [0i32; CONTEXT + 2];
+    fn before(&self, context: &[u16; CONTEXT]) -> Before {
+        let mut out = Before { penalties: [0; CONTEXT + 2], chains: [None; CONTEXT + 1] };
         for skip in (CONTEXT + 1 - self.order)..=CONTEXT {
-            let bow = if skip < CONTEXT { self.lookup(&context[skip..]).map_or(NO_VALUE, |(_, b)| b) } else { NO_VALUE };
-            out[skip + 1] = out[skip] + if bow == NO_VALUE { 0 } else { bow as i32 };
+            let units = &context[skip..];
+            // The model holds the context of every chain it holds.
+            let found = if units.is_empty() { Some((NO_VALUE, NO_VALUE)) } else { self.lookup(gram_hash(units)) };
+            let bow = found.map_or(NO_VALUE, |(_, bow)| bow);
+            out.penalties[skip + 1] = out.penalties[skip] + if bow == NO_VALUE { 0 } else { bow as i32 };
+            out.chains[skip] = found.map(|_| units.iter().fold(hash_start(units.len() + 1), hash_step));
         }
         out
     }
-    /// How likely `unit` is after `context`, backing off to shorter contexts.
-    fn unit_score(&self, context: &[u16; CONTEXT], penalties: &[i32; CONTEXT + 2], unit: u16) -> i32 {
-        let mut gram = [0u16; CONTEXT + 1];
+    /// How likely `unit` is after a context, backing off to shorter contexts.
+    fn unit_score(&self, before: &Before, unit: u16) -> i32 {
         for skip in (CONTEXT + 1 - self.order)..=CONTEXT {
-            let n = CONTEXT - skip;
-            gram[..n].copy_from_slice(&context[skip..]);
-            gram[n] = unit;
-            if let Some((p, _)) = self.lookup(&gram[..=n]).filter(|(p, _)| *p != NO_VALUE) {
-                return penalties[skip] + p as i32;
+            let Some(chain) = before.chains[skip] else { continue };
+            if let Some((p, _)) = self.lookup(hash_end(hash_step(chain, &unit))).filter(|(p, _)| *p != NO_VALUE) {
+                return before.penalties[skip] + p as i32;
             }
         }
-        penalties[CONTEXT + 1] + UNSEEN
+        before.penalties[CONTEXT + 1] + UNSEEN
     }
     /// The most likely Nepali spellings of the lowercase Roman `word`, best first, with
     /// their scores. `allow(text, complete)` can reject a partial or finished spelling.
@@ -209,8 +221,16 @@ impl<'a> Model<'a> {
                     kept.push(path);
                 }
             }
+            // Many paths differ only before the units the model looks back at, so they share what
+            // follows: each score is looked up once.
+            let mut shared: Vec<(&[u16], Before, HashMap<u16, i32>)> = Vec::new();
             for path in kept {
-                let penalties = self.penalties(&path.context);
+                let context = &path.context[CONTEXT + 1 - self.order..];
+                let at = shared.iter().position(|(seen, _, _)| *seen == context).unwrap_or_else(|| {
+                    shared.push((context, self.before(&path.context), HashMap::new()));
+                    shared.len() - 1
+                });
+                let (_, before, scores) = &mut shared[at];
                 for size in 1..=MAX_ROMAN.min(n - i) {
                     let Some(units) = self.by_roman.get(&letters[i..i + size]) else { continue };
                     for &unit in units {
@@ -224,7 +244,8 @@ impl<'a> Model<'a> {
                         let mut context = path.context;
                         context.rotate_left(1);
                         context[CONTEXT - 1] = unit;
-                        beams[i + size].push(Path { score: path.score + self.unit_score(&path.context, &penalties, unit), context, out });
+                        let score = *scores.entry(unit).or_insert_with(|| self.unit_score(before, unit));
+                        beams[i + size].push(Path { score: path.score + score, context, out });
                     }
                 }
             }
@@ -234,7 +255,7 @@ impl<'a> Model<'a> {
             if path.out.is_empty() || !allow(&path.out, true) {
                 continue;
             }
-            let score = path.score + self.unit_score(&path.context, &self.penalties(&path.context), EOS);
+            let score = path.score + self.unit_score(&self.before(&path.context), EOS);
             match finished.iter_mut().find(|(_, out)| *out == path.out) {
                 Some(entry) => entry.0 = entry.0.max(score),
                 None => finished.push((score, path.out)),

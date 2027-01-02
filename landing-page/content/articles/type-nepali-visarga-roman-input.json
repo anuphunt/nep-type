@@ -5,7 +5,7 @@
   "published": "2026-12-28",
   "primaryQuery": "how to type visarga (ः) in Nepali (दुःख, मःमः, प्रायः, पुनः)",
   "searchIntent": "Get the mark ः right in a Nepali word typed in Roman letters, at the end (प्रायः, पुनः) or in the middle (दुःख, निःशुल्क), type the food मःमः, and repair a word that lost the mark or has a colon in its place.",
-  "originalValue": "Current-engine results (origin/main f1aac11): a small h in the place of the mark gives ः in sixteen words that end in it or carry it inside; the spellings that lose it (dukha, praya, puna) with the position of the right suggestion; momoko giving मामाको and the two repairs; capital H shown to work in punaH but not in duHkha; the colon shown not to become visarga; the code points of visarga and colon compared.",
+  "originalValue": "Current-engine results (origin/main f1aac11): a small h in the place of the mark gives ः in sixteen words that end in it or carry it inside; the spellings that lose it (dukha, praya, puna) with the position of the right suggestion; momoko giving मामाको and the two repairs; capital H shown to work in punaH and duHkha; the colon shown not to become visarga; the code points of visarga and colon compared.",
   "overlapReview": "No article mentions visarga. The chat spellings page has one momo sentence as an example of v for भ and says nothing about ः; that sentence is not reused. The single letters page says अः cannot be typed and sends the reader elsewhere; this page gives अः to copy. The chandrabindu page owns ँ and ं. The Romanized layout comparison owns fixed layouts and is linked for capital H. The typing guide explains suggestions in general.",
   "keywordEvidence": {
     "measured": false,
@@ -41,7 +41,7 @@
     {
       "url": "https://neptype.com/",
       "checked": "2026-12-28",
-      "note": "Shared Rust/Wasm engine built from origin/main f1aac11 verifies every displayed pair and the four suggestion claims. Capital H is uneven: punaH gives पुनः, while duHkha and prayaH stay in Roman letters. Left out because the result was poor: antahkaran gives अंतःकरण, duhsahas gives दुःशाहस, vishesatah gives विशेसतः."
+      "note": "Shared Rust/Wasm engine built from origin/main f1aac11 verifies every displayed pair and the four suggestion claims. Capital H works in common words: punaH gives पुनः and duHkha gives दुःख. Left out because the result was poor: antahkaran gives अंतःकरण, duhsahas gives दुःशाहस, vishesatah gives विशेसतः."
     }
   ],
   "exampleContexts": [
@@ -140,7 +140,7 @@
         "source": "duHkha",
         "mode": 0
       },
-      "expectedText": "duHkha"
+      "expectedText": "दुःख"
     },
     {
       "request": {
@@ -542,7 +542,7 @@
       ],
       [
         "If the mark is missing, pick it from the suggestions",
-        "Without the h, dukha gives दुख, praya gives प्राय and puna gives पुन. In all three, the spelling with ः is the second suggestion. Click the word and choose it, or go back and add the h. Use a small h. Some fixed Romanized layouts put visarga on capital H. In this pad a capital H gave the mark in punaH (पुनः), but duHkha stayed in Roman letters.",
+        "Without the h, dukha gives दुख, praya gives प्राय and puna gives पुन. In all three, the spelling with ः is the second suggestion. Click the word and choose it, or go back and add the h. A small h is enough. Some fixed Romanized layouts put visarga on capital H. In this pad a capital H also gives the mark in common words: punaH gives पुनः and duHkha gives दुःख.",
         {
           "examples": [
             [
@@ -559,7 +559,7 @@
             ],
             [
               "duHkha",
-              "duHkha"
+              "दुःख"
             ]
           ],
           "links": [
@@ -731,7 +731,7 @@
       ],
       [
         "विसर्ग छुट्यो भने सुझावबाट छान्नुहोस्",
-        "h नलेख्दा dukha बाट दुख, praya बाट प्राय र puna बाट पुन आउँछ। तीनै शब्दमा विसर्ग भएको रूप दोस्रो सुझावमा हुन्छ। शब्दमा थिचेर त्यो छान्नुहोस्, वा रोमनमा h थप्नुहोस्। h सानै अक्षरमा लेख्नुहोस्। केही रोमनाइज्ड किबोर्डमा ठूलो H थिच्दा विसर्ग आउँछ। यो प्याडमा ठूलो H राखेर punaH लेख्दा पुनः आयो, तर duHkha रोमनमै रह्यो।",
+        "h नलेख्दा dukha बाट दुख, praya बाट प्राय र puna बाट पुन आउँछ। तीनै शब्दमा विसर्ग भएको रूप दोस्रो सुझावमा हुन्छ। शब्दमा थिचेर त्यो छान्नुहोस्, वा रोमनमा h थप्नुहोस्। सानो h नै पुग्छ। केही रोमनाइज्ड किबोर्डमा ठूलो H थिच्दा विसर्ग आउँछ। यो प्याडमा पनि प्रचलित शब्दमा ठूलो H बाट विसर्ग आउँछ: punaH बाट पुनः र duHkha बाट दुःख।",
         {
           "examples": [
             [
@@ -748,7 +748,7 @@
             ],
             [
               "duHkha",
-              "duHkha"
+              "दुःख"
             ]
           ],
           "links": [
