@@ -125,9 +125,10 @@ builds, the Android build and the website tests on every pull request.
 - **Internal notes stay out of Git.** Planning, audit and setup notes listed in
   `.gitignore` are kept locally on purpose. Do not un-ignore or force-add them.
 - **The apps send no typed text.** The keyboards have no network access for
-  typing. Website analytics require the visitor's consent and must never
-  capture typed input. Keep it that way, and keep the analytics privacy tests
-  in `landing-page/tests/` passing.
+  typing. Website analytics start automatically unless the visitor turned them off
+  or their browser sends Do Not Track or Global Privacy Control, and must never
+  capture typed input. Keep it that way, and keep the analytics privacy tests in
+  `landing-page/tests/` passing.
 - **Before pushing,** check `git status` for untracked files you did not mean
   to add, and never use `git push --all` or `--mirror` (local backup and agent
   checkpoint refs are not meant for GitHub).
