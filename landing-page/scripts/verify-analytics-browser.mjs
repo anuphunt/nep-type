@@ -127,7 +127,7 @@ try{
  // A tag response arriving after revoke must not initialize a destination or emit a page view.
  {
   let release;const delayed=new Promise(resolve=>release=resolve);const {context,requests}=await setup({},delayed);const p=await context.newPage();
-  await p.goto('https://neptype.test/',{waitUntil:'domcontentloaded'});await settings(p).click();await p.locator('[data-revoke]').click();release();
+  await p.goto('https://neptype.test/',{waitUntil:'load'});await settings(p).click();await p.locator('[data-revoke]').click();release();
   await p.waitForFunction(()=>window.__vendorCalls);assert.equal(await p.evaluate(()=>Boolean(window.__fixtureConfig)),false);assert.equal(requests.filter(r=>r.url.includes('/g/collect')).length,0);
   checks.push('Delayed Google tag response after revoke has no config or collection');await context.close();
  }

@@ -14,6 +14,11 @@ Kept: every common English word (engine/data/english-common-words.txt) with a
 pronunciation, and any other CMUdict word whose spelling is attested 5+ times in the
 trusted list. Everyday words reviewed by hand (data/sources/english-nepali-reviewed.tsv)
 take precedence. Nothing here reads either test set or the Nepalipi benchmark.
+
+CMUdict writes the reduced vowel of -ology as आ (आइडिआलजी, बाइआलजी). Nepali writes
+ओलोजी, and यो where the English letters before -ology end in i or e (आइडियोलोजी,
+बायोलोजी). The same rewrite is applied to -ologies, -ological and -ologically, then
+Nepali Wikipedia decides among the rewritten forms when it uses one.
 """
 import itertools
 from pathlib import Path
@@ -142,6 +147,75 @@ OVERRIDES = {
     "video": "भिडियो",
 }
 
+# Longest English ending first, with the CMUdict Nepali pieces it produces and the
+# Nepali ending those pieces should become.
+OLOGY_ENDINGS = [
+    ("ologically", [
+        ("अलाजिक्ली", "ोलोजिकली"), ("अलाजिकली", "ोलोजिकली"),
+        ("लाजिक्ली", "ोलोजिकली"), ("लाजिकली", "ोलोजिकली"),
+        ("ाजिक्ली", "ोजिक्ली"),
+    ]),
+    ("ological", [
+        ("अलाजिकल", "ोलोजिकल"), ("लाजिकल", "ोलोजिकल"), ("ाजिकल", "ोजिकल"),
+    ]),
+    ("ologies", [
+        ("आलजिज", "ओलोजीज"), ("ाालजिज", "ोलोजीज"), ("ालजिज", "ोलोजीज"),
+        ("आलजीज", "ओलोजीज"), ("ालजीज", "ोलोजीज"),
+    ]),
+    ("ology", [
+        ("आलजी", "ओलोजी"), ("ाालजी", "ोलोजी"), ("ालजी", "ोलोजी"), ("ोलजी", "ोलोजी"),
+    ]),
+]
+
+
+def rewrite_ology(english, nepali):
+    """Nepali -ology spelling: ओलोजी, with यो after an English i or e (biology, ideology)."""
+    for ending, pairs in OLOGY_ENDINGS:
+        if not english.endswith(ending):
+            continue
+        out = nepali
+        for src, dst in pairs:
+            if src in out:
+                out = out.replace(src, dst)
+                break
+        stem = english[: -len(ending)]
+        if stem.endswith(("i", "e", "y")):
+            out = out.replace("ाइओ", "ायो").replace("ाइो", "ायो")
+            out = out.replace("िओ", "ियो").replace("िो", "ियो")
+            out = out.replace("ेओ", "ेयो")
+        # zoological: जु + ोलोजिकल is not a Nepali cluster; Nepali writes जुलोजिकल.
+        out = out.replace("ुोलो", "ुलो")
+        return out
+    return None
+
+
+def apply_nepali_ology(kept, freq):
+    """Prefer the Nepali -ology spelling, or a Wikipedia form of it."""
+    for english, nepali in list(kept.items()):
+        rewritten = rewrite_ology(english, nepali)
+        if not rewritten:
+            continue
+        choices = [rewritten, nepali]
+        if "techn" in english:
+            choices = [c.replace("टेकन", "टेक्न") for c in choices] + choices
+        attested = [c for c in dict.fromkeys(choices) if freq.get(c, 0) >= 5]
+        if attested:
+            kept[english] = max(attested, key=lambda w: freq[w])
+        elif freq.get(nepali, 0) >= 5 and freq.get(rewritten, 0) < freq.get(nepali, 0):
+            kept[english] = nepali
+        else:
+            kept[english] = rewritten
+
+
+def apply_techn_conjunct(kept, freq):
+    """English techn- is टेक्न in Nepali (टेक्निकल already, टेकनालजी was not)."""
+    for english, nepali in list(kept.items()):
+        if "techn" not in english or "टेकन" not in nepali:
+            continue
+        joined = nepali.replace("टेकन", "टेक्न")
+        if freq.get(joined, 0) >= freq.get(nepali, 0):
+            kept[english] = joined
+
 
 def main():
     freq = {}
@@ -190,6 +264,8 @@ def main():
             kept[word] = best[2]
         elif word in common:
             kept[word] = best[2]
+    apply_nepali_ology(kept, freq)
+    apply_techn_conjunct(kept, freq)
     reviewed = 0
     for line in (ROOT / "data/sources/english-nepali-reviewed.tsv").read_text(encoding="utf8").splitlines():
         if line and not line.startswith("#"):
@@ -197,6 +273,7 @@ def main():
             kept[english] = nepali
             reviewed += 1
     kept.update(OVERRIDES)
+    attested = sum(1 for w in kept.values() if freq.get(w, 0) >= 5)
     out = ROOT / "engine/data/english-nepali.tsv"
     lines = [f"# English words as written in Nepali, from CMUdict pronunciations (see "
              f"scripts/build-english-nepali.py); {len(kept)} words, {attested} attested in the trusted list, {reviewed} reviewed by hand."]

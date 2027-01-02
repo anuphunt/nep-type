@@ -23,9 +23,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
+import app.neptype.keyboard.core.OneHanded
 import app.neptype.keyboard.core.SwipeKey
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.SetupStyle
@@ -181,6 +183,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         /** The shortcut at [index] of the list that was drawn, which [version] names. */
         fun onShortcutTap(version: Int, index: Int)
         fun onGlobeHold()
+        /** A round button beside the keys: full width, or the other side. */
+        fun onOneHanded(side: OneHanded)
         fun letterContext(): CharSequence?
         /** The letter table of the typing mode. */
         fun letterModel(): KeyLetterModel
@@ -210,6 +214,21 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     // Layout
     private var keyLayout = KeyLayout.TABLET
+    /** The saved choice. It applies only where [oneHandedApplies]. */
+    var oneHanded = OneHanded.OFF
+        set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
+    /** Null at full width. */
+    private var oneHandedLayout: OneHandedLayout? = null
+    /** The side the keys are laid out for, which a new choice changes only at the next layout. */
+    private var shownSide = OneHanded.OFF
+    /** Where the bar and keys start: 0 at full width. */
+    private var blockLeft = 0f
+    private var roundButtons: List<RoundButton> = emptyList()
+    /** A full-width page lies over the round buttons. */
+    var roundButtonsCovered = false
+        set(value) { if (field != value) { field = value; notifyAccessibilityChanged() } }
+    val oneHandedOffered get() = OneHandedLayout.offered(resources.configuration.smallestScreenWidthDp)
+    val oneHandedApplies get() = OneHandedLayout.applies(resources.configuration.smallestScreenWidthDp, screenSize().let { it.x > it.y })
     /** The keypad grid renders 4×4 and ignores the letter number-row height. */
     var keypadMode = false
         set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
@@ -246,6 +265,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     // Touches
     private val active = HashMap<Int, Key>()
+    private var roundPointer = -1
+    private var roundPressed: OneHanded? = null
     private val swipe = SwipeGesture()
     private val swipeTrail = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val swipeTrailPath = android.graphics.Path()
@@ -345,15 +366,59 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val metrics = resources.displayMetrics
-        keyLayout = if (resources.configuration.smallestScreenWidthDp >= 600) KeyLayout.TABLET else {
-            val screen = screenSize()
-            val short = min(screen.x, screen.y) / metrics.density
-            KeyLayout.phone(short, max(screen.x, screen.y) / metrics.density, sideways = screen.x > screen.y, spaceBelow / metrics.density)
-        }
-        val height = context.dpf(keyLayout.height + if (showsNumberRow && !keypadMode) keyLayout.numberRow else 0f).toInt()
-        setMeasuredDimension(width, height)
+        val before = keyLayout
+        val (full, small) = layouts(width)
+        keyLayout = small?.keys ?: full
+        oneHandedLayout = small
+        val side = if (small == null) OneHanded.OFF else oneHanded
+        // Both sides, and full width on a tall screen, have the same height: no size change would lay the keys out again.
+        if (side != shownSide || keyLayout != before) stale = true
+        shownSide = side
+        setMeasuredDimension(width, heightFor(full, small))
     }
+
+    private var stale = false
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        if (!stale) return
+        stale = false
+        layoutKeys()
+        invalidate()
+        notifyAccessibilityChanged()
+    }
+
+    /** The full-width layout, and the one-handed one when it is on and applies. */
+    private fun layouts(width: Int): Pair<KeyLayout, OneHandedLayout?> {
+        if (resources.configuration.smallestScreenWidthDp >= 600) return KeyLayout.TABLET to null
+        val density = resources.displayMetrics.density
+        val screen = screenSize()
+        val long = max(screen.x, screen.y) / density
+        val full = KeyLayout.phone(min(screen.x, screen.y) / density, long, sideways = screen.x > screen.y, spaceBelow / density)
+        val on = oneHanded != OneHanded.OFF && oneHandedApplies && width > 0
+        return full to if (on) OneHandedLayout.of(full, width / density, long) else null
+    }
+
+    private fun heightFor(full: KeyLayout, small: OneHandedLayout?): Int {
+        val keys = small?.keys ?: full
+        return context.dpf((small?.height ?: full.height) + if (showsNumberRow && !keypadMode) keys.numberRow else 0f).toInt()
+    }
+
+    /**
+     * The place of a page over the bar and keys, or over the keys alone. It is worked out from the
+     * choice, not the last layout, so an open page can move in the same step as the keys.
+     */
+    fun pagePlace(belowBar: Boolean): FrameLayout.LayoutParams {
+        val (full, small) = layouts(width)
+        val height = heightFor(full, small)
+        val top = if (belowBar) context.dpf((small?.keys ?: full).bar).toInt() else 0
+        if (small == null) return FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, height - top).apply { topMargin = top }
+        val left = context.dpf(small.left(oneHanded)).toInt()
+        val right = context.dpf(small.left(oneHanded) + small.width).toInt()
+        return FrameLayout.LayoutParams(right - left, height - context.dpf(small.lift).toInt() - top).apply { topMargin = top; leftMargin = left }
+    }
+
+    private fun keyDp(value: Float) = context.dpf(value * (oneHandedLayout?.keyScale ?: 1f))
+    private fun barDp(value: Float) = context.dpf(value * if (oneHandedLayout == null) 1f else OneHandedLayout.BAR_SCALE)
 
     /** The whole screen in pixels: the configuration leaves out the bars on older Android. */
     private fun screenSize(): Point {
@@ -365,7 +430,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { layoutKeys() }
 
     private fun layoutBar(notifyChanges: Boolean = false) {
-        val w = width.toFloat()
+        val w = oneHandedLayout?.let { context.dpf(it.width) } ?: width.toFloat()
         if (w <= 0f) {
             barLayout = BarLayout(emptyList(), null)
             return
@@ -377,32 +442,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (notifyChanges && previous.isNotEmpty() && previous != updated) notifyAccessibilityChanged()
     }
 
-    private fun barMetrics() = BarMetrics(
-        sideInset = context.dpf(6.5f),
-        rightSlotWidth = context.dpf(44f),
-        modePadding = context.dpf(10f),
-        modeArrowGap = context.dpf(4f),
-        modeArrowSize = context.dpf(14f),
-        emojiSlotWidth = context.dpf(44f),
-        pasteVerticalInset = context.dpf(if (keyLayout.bar <= 36f) 4f else 6f),
-        pastePadding = context.dpf(10f),
-        pasteIconSize = context.dpf(18f),
-        pasteIconGap = context.dpf(6f),
-        restoreSideMargin = context.dpf(RestoreChip.SIDE_MARGIN_DP),
-        restoreEdgePadding = context.dpf(RestoreChip.EDGE_PADDING_DP),
-        restoreIconSize = context.dpf(RestoreChip.ICON_SIZE_DP),
-        restoreIconGap = context.dpf(RestoreChip.ICON_GAP_DP),
-        minWordCell = context.dpf(56f),
-        shortcutGap = context.dpf(2f),
-        shortcutPlace = context.dpf(12f),
-    )
+    private fun barMetrics() = BarMetrics.of(context::dpf, lowBar = keyLayout.bar <= 36f, oneHanded = oneHandedLayout != null)
 
     private fun measureBarText(value: String, style: BarTextStyle): Float {
         measurePaint.typeface = when (style) {
             BarTextStyle.RestoreWord -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
             else -> Typeface.DEFAULT
         }
-        measurePaint.textSize = context.dpf(when (style) {
+        measurePaint.textSize = barDp(when (style) {
             BarTextStyle.ModeChip -> 15f
             BarTextStyle.Literal -> 16f
             BarTextStyle.Suggestion -> 17f
@@ -413,8 +460,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     private fun layoutKeys() {
-        val w = width.toFloat()
-        if (w <= 0) return
+        if (width <= 0) return
+        val small = oneHandedLayout
+        blockLeft = small?.let { context.dpf(it.left(shownSide)) } ?: 0f
+        roundButtons = small?.buttons(shownSide, toDp(height.toFloat())).orEmpty()
+        val blockBottom = height - context.dpf(small?.lift ?: 0f)
         layoutBar(notifyChanges = true)
         val bar = barHeight
 
@@ -422,18 +472,20 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (rows.isEmpty()) return
         val inset = context.dpf(keyLayout.side)
         val gap = context.dpf(keyLayout.keyGap)
+        val w = small?.let { context.dpf(it.gridWidth) } ?: width.toFloat()
+        val origin = small?.let { context.dpf(it.gridLeft(shownSide)) } ?: 0f
         if (keypadMode) {
             if (rows.size != KeypadGrid.ROWS || rows.any { it.size != KeypadGrid.COLUMNS }) return
             val frames = KeypadGrid.frames(
                 width = w,
                 barHeight = bar,
-                gridHeight = height - bar,
+                gridHeight = blockBottom - bar,
                 inset = inset,
                 gap = gap,
                 topInset = topInset,
                 bottomInset = bottomInset,
                 rowSpacing = rowSpacing,
-            )
+            ).map { it.copy(left = it.left + origin, right = it.right + origin) }
             var index = 0
             for (buttons in rows) for (key in buttons) {
                 val frame = frames[index++]
@@ -446,13 +498,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         keypadFrames = emptyList()
         val width = w - 2 * inset
         val keyWidth = max(1f, (width - 9 * gap) / 10)
-        val gridHeight = height - bar
+        val gridHeight = blockBottom - bar
         val keyHeight = max(1f, (gridHeight - topInset - bottomInset - rowSpacing * (rows.size - 1)) / rows.size)
         // Shift, Delete, 123 and Return fill the space beside the seven letters of the third row.
         val function = max(1f, (width - 7 * keyWidth - 8 * gap) / 2)
         for ((index, buttons) in rows.withIndex()) {
             val y = bar + topInset + index * (keyHeight + rowSpacing)
-            fun place(key: Key, x: Float, keyW: Float) = key.frame.set(inset + x, y, inset + x + max(1f, keyW), y + keyHeight)
+            fun place(key: Key, x: Float, keyW: Float) = key.frame.set(origin + inset + x, y, origin + inset + x + max(1f, keyW), y + keyHeight)
             if (buttons.isEmpty()) continue
             if (buttons.size == NepaliKeyLayout.COLUMNS) {
                 val (starts, each) = NepaliKeyLayout.grid(width, gap)
@@ -492,13 +544,33 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(colors.background)
-        if (barState.visible) drawBar(canvas)
+        if (barState.visible) {
+            canvas.save()
+            canvas.translate(blockLeft, 0f)
+            drawBar(canvas)
+            canvas.restore()
+        }
+        for (button in roundButtons) drawRoundButton(canvas, button)
         if (!keysHidden) {
             for (key in keys) drawKey(canvas, key)
             if (KeyPreview.enabled && !previewSuppressed && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
             if (swipe.isActive && swipe.drawPoints.size > 1) drawSwipeTrail(canvas)
             else if (trailFadePoints.size > 1) drawFadingTrail(canvas)
         }
+    }
+
+    private fun drawRoundButton(canvas: Canvas, button: RoundButton) {
+        val x = context.dpf(button.centerX)
+        val y = context.dpf(button.centerY)
+        val radius = context.dpf(button.size / 2)
+        fill.color = if (roundPressed == button.target) colors.pressed else colors.key
+        canvas.drawCircle(x, y, radius, fill)
+        val icon = when (button.target) {
+            OneHanded.OFF -> Icon.FULL_WIDTH
+            OneHanded.LEFT -> Icon.CHEVRON_LEFT
+            OneHanded.RIGHT -> Icon.CHEVRON_RIGHT
+        }
+        IconPainter.draw(canvas, icon, RectF(x - radius, y - radius, x + radius, y + radius), radius * 1.2f, colors.secondaryText)
     }
 
     private fun trailAlpha(now: Long, time: Long, extra: Float = 1f): Int {
@@ -577,29 +649,29 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 is BarSlot.StaticLabel -> drawLiteralLabel(canvas, slot)
                 is BarSlot.Suggestion -> drawSuggestion(canvas, slot, rect, index)
                 is BarSlot.Emoji -> {
-                    text.textSize = context.dpf(22f)
+                    text.textSize = barDp(22f)
                     text.typeface = Typeface.DEFAULT
                     text.textAlign = Paint.Align.CENTER
                     text.color = colors.text
                     canvas.drawText(slot.emoji, rect.centerX(), baseline(rect), text)
                 }
                 is BarSlot.Overflow -> IconPainter.draw(
-                    canvas, if (slot.open) Icon.CHEVRON_UP else Icon.CHEVRON_DOWN, rect, context.dpf(20f), colors.text,
+                    canvas, if (slot.open) Icon.CHEVRON_UP else Icon.CHEVRON_DOWN, rect, barDp(20f), colors.text,
                 )
                 is BarSlot.Settings -> {
-                    IconPainter.draw(canvas, Icon.GEAR, rect, context.dpf(22f), colors.secondaryText)
+                    IconPainter.draw(canvas, Icon.GEAR, rect, barDp(22f), colors.secondaryText)
                     if (slot.updateAvailable) {
                         fill.color = SetupStyle.blue
-                        canvas.drawCircle(rect.centerX() + context.dpf(10f), rect.centerY() - context.dpf(9f), context.dpf(4f), fill)
+                        canvas.drawCircle(rect.centerX() + barDp(10f), rect.centerY() - barDp(9f), barDp(4f), fill)
                     }
                 }
                 is BarSlot.Restore -> drawRestoreChip(canvas, slot.key, slot.display, rect)
                 is BarSlot.VoiceRestore -> drawRestoreChip(canvas, slot.key, slot.display, rect)
-                is BarSlot.Mic -> IconPainter.draw(canvas, Icon.MIC, rect, context.dpf(22f), colors.secondaryText)
+                is BarSlot.Mic -> IconPainter.draw(canvas, Icon.MIC, rect, barDp(22f), colors.secondaryText)
                 is BarSlot.History -> {
                     // Dimmed as the cursor drag dims the keys, only less.
                     val color = if (slot.enabled) colors.secondaryText else (colors.secondaryText and 0x00FFFFFF) or (0x59 shl 24)
-                    IconPainter.draw(canvas, if (slot.undo) Icon.UNDO else Icon.REDO, rect, context.dpf(22f), color)
+                    IconPainter.draw(canvas, if (slot.undo) Icon.UNDO else Icon.REDO, rect, barDp(22f), color)
                 }
                 is BarSlot.Paste -> drawPasteChip(canvas, slot)
                 is BarSlot.Shortcut -> if (slot.bounds.width > 0f) drawShortcut(canvas, slot)
@@ -615,7 +687,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         canvas.drawRoundRect(pill, pill.height() / 2f, pill.height() / 2f, fill)
         text.typeface = Typeface.DEFAULT
         text.textAlign = Paint.Align.CENTER
-        text.textSize = context.dpf(15f)
+        text.textSize = barDp(15f)
         text.color = colors.text
         canvas.drawText(slot.display, pill.centerX(), baseline(pill), text)
         canvas.restore()
@@ -623,28 +695,28 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     private fun drawLiteralLabel(canvas: Canvas, slot: BarSlot.StaticLabel) {
         chipText.typeface = Typeface.DEFAULT
-        chipText.textSize = context.dpf(16f)
+        chipText.textSize = barDp(16f)
         chipText.color = colors.secondaryText
         val fm = chipText.fontMetrics
         canvas.drawText(slot.text, slot.bounds.left, slot.bounds.centerY - (fm.ascent + fm.descent) / 2f, chipText)
     }
 
     private fun drawSuggestion(canvas: Canvas, slot: BarSlot.Suggestion, rect: RectF, index: Int) {
-        val radius = context.dpf(5f)
+        val radius = barDp(5f)
         val item = slot.item
         if (item.selected) {
             fill.color = colors.selectedPrediction
             canvas.drawRoundRect(
-                RectF(rect.left + 1f, rect.top + context.dpf(4f), rect.right - 1f, rect.bottom - context.dpf(4f)),
+                RectF(rect.left + 1f, rect.top + barDp(4f), rect.right - 1f, rect.bottom - barDp(4f)),
                 radius, radius, fill,
             )
         }
         text.textAlign = Paint.Align.CENTER
-        text.textSize = context.dpf(17f)
+        text.textSize = barDp(17f)
         text.typeface = if (item.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
         text.color = colors.text
         val label = if (item.original) "“${item.shown}”" else item.shown
-        val available = rect.width() - context.dpf(12f)
+        val available = rect.width() - barDp(12f)
         val fitted = TextUtils.ellipsize(label, text, available, TextUtils.TruncateAt.END).toString()
         if (item.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
         else canvas.drawCompletion(fitted, item.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
@@ -657,13 +729,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     private fun drawRestoreChip(canvas: Canvas, key: String, display: String, rect: RectF) {
-        val radius = context.dpf(5f)
-        val pill = RectF(rect.left + 1f, rect.top + context.dpf(4f), rect.right - 1f, rect.bottom - context.dpf(4f))
+        val radius = barDp(5f)
+        val pill = RectF(rect.left + 1f, rect.top + barDp(4f), rect.right - 1f, rect.bottom - barDp(4f))
         fill.style = Paint.Style.FILL
         fill.color = if (barPressedKey == key) colors.pressed else colors.selectedPrediction
         canvas.drawRoundRect(pill, radius, radius, fill)
         fill.style = Paint.Style.STROKE
-        fill.strokeWidth = context.dpf(RestoreChip.PILL_BORDER_DP)
+        fill.strokeWidth = barDp(RestoreChip.PILL_BORDER_DP)
         fill.color = (colors.hint and 0x00FFFFFF) or (RestoreChip.PILL_BORDER_ALPHA shl 24)
         val inset = fill.strokeWidth / 2f
         canvas.drawRoundRect(
@@ -671,9 +743,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             radius, radius, fill,
         )
         fill.style = Paint.Style.FILL
-        val icon = context.dpf(RestoreChip.ICON_SIZE_DP)
-        val gap = context.dpf(RestoreChip.ICON_GAP_DP)
-        text.textSize = context.dpf(17f)
+        val icon = barDp(RestoreChip.ICON_SIZE_DP)
+        val gap = barDp(RestoreChip.ICON_GAP_DP)
+        text.textSize = barDp(17f)
         text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         text.color = colors.text
         val wordWidth = if (display.isEmpty()) 0f else text.measureText(display)
@@ -693,14 +765,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fill.color = if (barPressedKey == slot.key) colors.pressed else colors.key
         val radius = pill.height() / 2f
         canvas.drawRoundRect(pill, radius, radius, fill)
-        val icon = context.dpf(18f)
-        val pad = context.dpf(10f)
-        val gap = context.dpf(6f)
+        val icon = barDp(18f)
+        val pad = barDp(10f)
+        val gap = barDp(6f)
         val top = pill.centerY() - icon / 2f
         IconPainter.draw(canvas, Icon.CLIPBOARD, RectF(pill.left + pad, top, pill.left + pad + icon, top + icon), icon, colors.text)
         if (slot.preview.isNotEmpty()) {
             chipText.typeface = Typeface.DEFAULT
-            chipText.textSize = context.dpf(15f)
+            chipText.textSize = barDp(15f)
             chipText.color = colors.text
             val fm = chipText.fontMetrics
             canvas.drawText(
@@ -716,13 +788,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun drawModeChip(canvas: Canvas, slot: BarSlot.Mode) {
         val rect = boundsRect(slot.bounds)
         chipText.typeface = Typeface.DEFAULT
-        chipText.textSize = context.dpf(15f)
+        chipText.textSize = barDp(15f)
         chipText.color = colors.secondaryText
-        val x = slot.bounds.left + context.dpf(10f)
+        val x = slot.bounds.left + barDp(10f)
         val fm = chipText.fontMetrics
         canvas.drawText(slot.mode.shortLabel, x, slot.bounds.centerY - (fm.ascent + fm.descent) / 2f, chipText)
-        val arrows = context.dpf(14f)
-        val ax = x + chipText.measureText(slot.mode.shortLabel) + context.dpf(4f)
+        val arrows = barDp(14f)
+        val ax = x + chipText.measureText(slot.mode.shortLabel) + barDp(4f)
         IconPainter.draw(canvas, Icon.SWAP, RectF(ax, 0f, ax + arrows, barHeight), arrows, colors.secondaryText)
         fill.color = colors.divider
         val h = rect.height() * 0.65f
@@ -733,7 +805,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val r = key.frame
         // Flat keys, as on Gboard. ?123 and the action key are pills.
         val pill = key.style == Key.Style.PAGE || key.style == Key.Style.ACTION
-        val radius = if (pill) r.height() / 2 else context.dpf(8f)
+        val radius = if (pill) r.height() / 2 else keyDp(8f)
         fill.color = when {
             key.pressed && !pill -> colors.pressed
             key.style == Key.Style.FUNCTION -> colors.functionKey
@@ -748,36 +820,38 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val faded = if (dim) (color and 0x00FFFFFF) or (0x26 shl 24) else color
         val icon = key.icon
         if (icon != null) {
-            IconPainter.draw(canvas, icon, r, context.dpf(key.iconSize), faded)
+            IconPainter.draw(canvas, icon, r, keyDp(key.iconSize), faded)
         } else if (key.label.isNotEmpty()) {
             text.typeface = Typeface.DEFAULT
-            val maxWidth = r.width() - context.dpf(4f)
+            val maxWidth = r.width() - keyDp(4f)
             val sub = key.subLabel
+            val letter = oneHandedLayout != null && key.kind == Key.Kind.CHARACTER
+            val mainSize = if (letter) context.dpf(key.textSize * OneHandedLayout.LETTER_SCALE) else keyDp(key.textSize)
             if (sub == null) {
-                text.textSize = context.dpf(key.textSize)
+                text.textSize = mainSize
                 text.color = faded
                 val measured = text.measureText(key.label)
                 if (measured > maxWidth) text.textSize *= max(0.6f, maxWidth / measured)
                 // After the 60% shrink a long app action label still overflows: cut it short instead.
-                val label = if (text.measureText(key.label) > maxWidth)
+                // Not one that was shrunk to fit: rounding can leave it a hair too wide.
+                val label = if (measured * 0.6f > maxWidth)
                     TextUtils.ellipsize(key.label, text, maxWidth, TextUtils.TruncateAt.END).toString() else key.label
                 // Nepali letters fill the key up to their headline, so one with a corner digit sits lower.
-                val drop = if (key.output != null && key.hint != null) context.dpf(3.5f) else 0f
+                val drop = if (key.output != null && key.hint != null) keyDp(3.5f) else 0f
                 canvas.drawText(label, r.centerX(), baseline(r) + drop, text)
             } else {
-                val mainSize = key.textSize
                 val subSize = 12f
-                text.textSize = context.dpf(mainSize)
+                text.textSize = mainSize
                 val mainWidth = text.measureText(key.label)
                 small.typeface = Typeface.DEFAULT
                 small.textAlign = Paint.Align.CENTER
-                small.textSize = context.dpf(subSize)
+                small.textSize = keyDp(subSize)
                 val subWidth = small.measureText(sub)
-                val gap = context.dpf(4f)
+                val gap = keyDp(4f)
                 val total = mainWidth + gap + subWidth
                 val scale = if (total > maxWidth) maxWidth / total else 1f
-                text.textSize = context.dpf(mainSize * scale)
-                small.textSize = context.dpf(subSize * scale)
+                text.textSize = mainSize * scale
+                small.textSize = keyDp(subSize * scale)
                 val fittedMain = text.measureText(key.label)
                 val fittedSub = small.measureText(sub)
                 val start = r.centerX() - (fittedMain + gap + fittedSub) / 2f
@@ -790,15 +864,15 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             }
         }
         key.hint?.let { hint ->
-            small.textSize = context.dpf(if (key.output != null) 10f else 12f)
+            small.textSize = keyDp(if (key.output != null) 10f else 12f)
             small.typeface = Typeface.DEFAULT
             small.color = if (dim) (colors.hint and 0x00FFFFFF) or (0x26 shl 24) else colors.hint
-            canvas.drawText(hint, r.right - context.dpf(5f), r.top + context.dpf(if (key.output != null) 2.5f else 4f) - small.fontMetrics.ascent * 0.72f, small)
+            canvas.drawText(hint, r.right - keyDp(5f), r.top + keyDp(if (key.output != null) 2.5f else 4f) - small.fontMetrics.ascent * 0.72f, small)
         }
         if (key.kind == Key.Kind.SPACE && spaceIndicator.isNotEmpty()) {
-            small.textSize = context.dpf(10f)
+            small.textSize = keyDp(10f)
             small.color = if (dim) (colors.secondaryText and 0x00FFFFFF) or (0x26 shl 24) else colors.secondaryText
-            canvas.drawText(spaceIndicator, r.right - context.dpf(6f), r.bottom - context.dpf(5f), small)
+            canvas.drawText(spaceIndicator, r.right - keyDp(6f), r.bottom - keyDp(5f), small)
         }
     }
 
@@ -863,6 +937,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         barPointer = -1
         barPressedKey = null
         barTouch.cancel()
+        roundPointer = -1
+        roundPressed = null
         invalidate()
     }
 
@@ -881,7 +957,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun began(id: Int, x: Float, y: Float) {
         // An active glide owns the keyboard until it ends or is cancelled.
         if (swipe.isActive) return
-        if (y < barHeight && barState.visible) { barBegan(id, x); return }
+        val round = roundButtonAt(x, y)
+        if (round != null) { roundBegan(id, round, x, y); return }
+        if (oneHandedLayout?.takes(toDp(x), toDp(y), shownSide, toDp(height.toFloat())) == false) return
+        if (y < barHeight && barState.visible) { barBegan(id, x - blockLeft); return }
         if (keysHidden || cursorPointer >= 0) return
         val index = if (keypadMode) KeypadGrid.nearest(x, y, keypadFrames)
             else decoder.choose(PointF(x, y), targets, listener?.letterContext(), listener?.letterModel())
@@ -890,7 +969,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (!key.enabled) return
         listener?.onKeyTouchStart()
         // Fast typing overlaps fingers: finish the earlier key first, in order.
-        for (earlier in active.filterValues { (it.typesOnRelease || it.kind == Key.Kind.DELETE) && it.kind != Key.Kind.SYSTEM }.keys.toList()) ended(earlier, x, y)
+        finishHeldKeys(x, y)
         active[id] = key
         if (key.kind == Key.Kind.CHARACTER && key.letter != null && menuPointer < 0 && listener?.canSwipe() == true) {
             val threshold = max(context.dpf(40f), key.frame.width() * 1.4f)
@@ -912,7 +991,45 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         invalidate()
     }
 
-    private fun moved(id: Int, x: Float, y: Float) {
+    private fun finishHeldKeys(x: Float, y: Float) {
+        for (earlier in active.filterValues { (it.typesOnRelease || it.kind == Key.Kind.DELETE) && it.kind != Key.Kind.SYSTEM }.keys.toList()) ended(earlier, x, y)
+    }
+
+    private fun roundButtonAt(x: Float, y: Float) = roundButtons.firstOrNull { it.touches(toDp(x), toDp(y)) }
+
+    /** A gesture that moving the keys would break. */
+    private val gestureUnderWay get() = swipe.isActive || cursorPointer >= 0 || menuPointer >= 0 || deleteSwiping
+
+    private fun roundBegan(id: Int, button: RoundButton, x: Float, y: Float) {
+        if (roundPointer >= 0 || gestureUnderWay) return
+        finishHeldKeys(x, y)
+        roundPointer = id
+        roundPressed = button.target
+        tapFeedback()
+        invalidate()
+    }
+
+    private fun roundEnded(x: Float, y: Float) {
+        val pressed = roundPressed
+        roundPointer = -1
+        roundPressed = null
+        invalidate()
+        if (pressed == null || roundButtonAt(x, y)?.target != pressed || gestureUnderWay) return
+        // A key pressed since then types before it moves away from its finger.
+        finishHeldKeys(x, y)
+        // A finger resting on the bar would seem to slide as far as the bar moves, and turn the suggestion page.
+        barPointer = -1
+        barPressedKey = null
+        barTouch.cancel()
+        listener?.onOneHanded(pressed)
+    }
+
+    private fun moved(id: Int, viewX: Float, y: Float) {
+        val x = if (id == barPointer) viewX - blockLeft else viewX
+        if (id == roundPointer) {
+            if (roundPressed != null && roundButtonAt(x, y)?.target != roundPressed) { roundPressed = null; invalidate() }
+            return
+        }
         if (id == barPointer) {
             val scrolled = barTouch.scroll(x, touchSlop)
             if (barTouch.scrolling) {
@@ -968,7 +1085,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     private fun ended(id: Int, x: Float, y: Float) {
-        if (id == barPointer) { barEnded(x); return }
+        if (id == barPointer) { barEnded(x - blockLeft); return }
+        if (id == roundPointer) { roundEnded(x, y); return }
         if (id == swipe.pointerId) {
             val wasSwipe = swipe.started
             val points = if (wasSwipe) swipe.rawPoints.map { it.x to it.y } else emptyList()
@@ -1259,10 +1377,14 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                 val action = slot.action
                 if (action == null && slot !is BarSlot.History) continue
                 val shortcut = slot as? BarSlot.Shortcut
-                list += Node.Bar(boundsRect(shortcut?.place ?: slot.bounds), slot.label, enabled = action != null, shortcut) { dispatchBarAction(action) }
+                list += Node.Bar(boundsRect(shortcut?.place ?: slot.bounds).apply { offset(blockLeft, 0f) }, slot.label, enabled = action != null, shortcut) { dispatchBarAction(action) }
             }
         }
         if (!keysHidden) keys.forEach { list += Node.KeyNode(it) }
+        if (!roundButtonsCovered) for (button in roundButtons) {
+            val touch = RectF(context.dpf(button.left), context.dpf(button.top), context.dpf(button.right), context.dpf(button.bottom))
+            list += Node.Bar(touch, button.label) { listener?.onOneHanded(button.target) }
+        }
         return list
     }
 

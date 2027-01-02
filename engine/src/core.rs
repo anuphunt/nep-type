@@ -1065,7 +1065,9 @@ fn short_before_i(word: &str, other: &str) -> bool {
 /// the ending is the usual chat spelling of छ, except where `generated_choices` corrects an
 /// unseen -चे to -छे (garche).
 fn promoted_word(key: &str) -> Option<String> {
-    let word = trusted_word(key);
+    // A typed nai is the emphatic नै (garnai parcha is गर्नै पर्छ), not the far more common गर्ने.
+    let emphatic = |w: &String| key.ends_with("nai") && w.ends_with("ने") && phonetic(key).ends_with("नै");
+    let word = trusted_word(key).filter(|w| !emphatic(w));
     if !word.as_ref().is_some_and(|w| w.ends_with('छ')) {
         return word;
     }
@@ -1203,6 +1205,20 @@ fn plain_candidates_with_chat(input: &str, chat_rahechha: bool) -> Vec<String> {
         if let Some(better) = better_first(&input.to_lowercase(), &list[at], &list) {
             list.retain(|c| c != &better);
             list.insert(at, better);
+        }
+    }
+    // Chat x for छ between vowels (raixa, garexa): keep the other readings of the chh spelling.
+    let key = input.to_lowercase();
+    if x_between_vowels(&key) {
+        if let Some(at) = list.iter().position(|c| native(c)) {
+            let rewritten = key.replace('x', "chh");
+            let chha = plain_candidates_with_chat(&rewritten, true);
+            if chha.first().is_some_and(|w| w == &list[at]) && chat_chha_ending(&list[at]) {
+                let extras: Vec<String> = chha.into_iter().filter(|w| native(w) && !list.contains(w)).take(4).collect();
+                if !extras.is_empty() {
+                    list.splice(at + 1..at + 1, extras);
+                }
+            }
         }
     }
     // A k, j or d typed without its h before another consonant (lekna, bujnu) also offers the
@@ -1384,6 +1400,13 @@ const CHAT_RAHECHHA: &[(&str, &str, &str)] = &[
     ("raichu", "रैछु", "रहेछु"),
     ("raichha", "रैछ", "रहेछ"),
     ("raicha", "रैछ", "रहेछ"),
+    ("raixaina", "रैछैन", "रहेनछ"),
+    ("raixan", "रैछन्", "रहेछन्"),
+    ("raixau", "रैछौ", "रहेछौ"),
+    ("raixas", "रैछस्", "रहेछस्"),
+    ("raixin", "रैछिन्", "रहेछिन्"),
+    ("raixu", "रैछु", "रहेछु"),
+    ("raixa", "रैछ", "रहेछ"),
     ("rachhan", "राछन्", "रहेछन्"),
     ("rachan", "राछन्", "रहेछन्"),
     ("rachhau", "राछौ", "रहेछौ"),
@@ -1627,6 +1650,79 @@ fn syllable(text: &str) -> bool {
 }
 /// Everyday spellings NepType keeps first, with any ending after them: ठूलो, रुप, सहर.
 pub(crate) const EVERYDAY_STEMS: [&str; 3] = ["ठूल", "रुप", "सहर"];
+/// Chat endings that write छ as x, longest first.
+const CHAT_X_ENDINGS: [&str; 12] = ["xainan", "xainas", "xainau", "xaina", "xaun", "xau", "xan", "xas", "xin", "xa", "xu", "xe"];
+fn chat_chha_ending(word: &str) -> bool {
+    ["छैनस्", "छैनन्", "छैनौ", "छैन", "छिन्", "छौँ", "छस्", "छन्", "छौ", "छु", "छे", "छ"].iter().any(|e| word.ends_with(e))
+}
+fn x_between_vowels(key: &str) -> bool {
+    let b = key.as_bytes();
+    b.windows(3).any(|w| b"aeiou".contains(&w[0]) && w[1] == b'x' && b"aeiou".contains(&w[2]))
+}
+/// Whether a छ form from a chat x spelling is a real Nepali word: Nepali text uses it,
+/// its stem is a known verb, or a generated क्स reading hid a common word plus छ (कतैछ).
+fn chat_chha_known(key: &str, current: &str, word: &str) -> bool {
+    let d = Dictionaries::shared();
+    if d.frequency(word) > 0 {
+        return true;
+    }
+    // रैछन् is known when रैछ is: drop the person ending and keep छ.
+    for (long, short) in [("छैनन्", "छैन"), ("छैनस्", "छैन"), ("छैनौ", "छैन"), ("छैन", "छ"), ("छिन्", "छ"), ("छन्", "छ"), ("छौँ", "छ"), ("छौ", "छ"), ("छस्", "छ"), ("छु", "छ"), ("छे", "छ")] {
+        if let Some(stem) = word.strip_suffix(long) {
+            if d.frequency(&format!("{stem}{short}")) > 0 {
+                return true;
+            }
+        }
+    }
+    const ENDS: [&str; 12] = ["छैनस्", "छैनन्", "छैनौ", "छैन", "छिन्", "छौँ", "छस्", "छन्", "छौ", "छु", "छे", "छ"];
+    let Some(stem) = ENDS.iter().find_map(|e| word.strip_suffix(e)).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    // Strip only the participle vowel (गरे → गर, खाइ → खा), not the stem vowel.
+    let verb = stem
+        .strip_suffix(['े', 'ै', 'ि', 'ी', 'ु', 'ू', 'ो', 'ौ', 'ए', 'ऐ', 'इ', 'ई', 'उ', 'ऊ', 'ओ', 'औ'])
+        .unwrap_or(stem);
+    if verb.chars().count() >= 2 {
+        let evidence = |endings: &[&str]| {
+            let counts: Vec<u32> = endings.iter().map(|e| d.frequency(&format!("{verb}{e}"))).collect();
+            counts.iter().filter(|n| **n > 0).count() >= 2 && counts.iter().sum::<u32>() >= VERB_EVIDENCE
+        };
+        if evidence(&CONSONANT_STEM_ENDINGS) || evidence(&VOWEL_STEM_ENDINGS) {
+            return true;
+        }
+    }
+    // कतैछ is कतै plus छ. रेछ is not a word, even though रे is common, so the stem has to
+    // be long and the क्स reading unused.
+    if d.frequency(current) > 0 || !current.contains("क्स") || stem.chars().count() < 3 || d.frequency(stem) < fallback::WEIGHTS.min_count {
+        return false;
+    }
+    let prefix = CHAT_X_ENDINGS.iter().find_map(|e| key.strip_suffix(e)).unwrap_or("");
+    if prefix.len() < 3 {
+        return false;
+    }
+    candidates(prefix).into_iter().find(|c| native(c)).is_some_and(|first| first == stem)
+}
+/// Chat writes छ as x, including between vowels: raixa is रैछ, garexa is गरेछ. x between
+/// vowels stays क्स in English and loanwords (taxi, रेक्सा), and क्ष stays क्ष (रक्षा, दीक्षा).
+fn chat_x_as_chha(key: &str, current: &str) -> Option<String> {
+    if key.len() < 3 || !key.bytes().all(|b| b.is_ascii_lowercase()) || !key.contains('x') || current.contains('छ') {
+        return None;
+    }
+    if !CHAT_X_ENDINGS.iter().any(|e| key.ends_with(e)) {
+        return None;
+    }
+    let d = Dictionaries::shared();
+    if d.english_common(key) || d.stays_english(key) || english_spelling(key).is_some() || current.contains('ष') {
+        return None;
+    }
+    // A common क्स word keeps its reading (नक्सा, अलेक्सा, डिलक्स).
+    if d.frequency(current) >= 20 {
+        return None;
+    }
+    let rewritten = key.replace('x', "chh");
+    let word = signals::applied(&rewritten, plain_candidates_with_chat(&rewritten, false)).into_iter().find(|c| native(c))?;
+    (chat_chha_ending(&word) && word != current && chat_chha_known(key, current, &word)).then_some(word)
+}
 /// A better first word than `current` for the typed `key`, from the suggestions `options`
 /// or a fuller spelling of the key; None keeps `current`.
 fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> {
@@ -1635,7 +1731,8 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
     // A spelling set in common-spelling-preferences.json is not put to the vote.
     let settled = Dictionaries::shared().settled(key) && Dictionaries::shared().lexicon.get(key).is_some_and(|v| v[0] == first);
     let marked = if settled { None } else { nasal_mark(key, first, options) };
-    missing_nasal(key, marked.as_deref().unwrap_or(first)).or(marked).or(better)
+    let now = marked.as_deref().unwrap_or(first);
+    chat_x_as_chha(key, now).or_else(|| missing_nasal(key, now)).or(marked).or(better)
 }
 /// Verb stems with a nasal vowel of their own, as read without it and as written.
 const NASAL_STEMS: [(&str, &str); 21] = [
@@ -2898,6 +2995,20 @@ fn context_until(source: &str, mode: u8, finished: bool) -> Vec<Choice> {
                             || nepali_in(&choices[i + 1].preferred, &WATER_AFTER_NEPALI)
                     });
                 set(&mut choices[i], if water && !subject { "पानी" } else { "पनि" });
+            }
+        }
+        // "khai" alone is खै (where, who knows), but खाई (having eaten) after a meal word, and
+        // before a verb that says the eating is done (khana khai, khai sakyo). Only the word
+        // before is known on a keyboard.
+        for i in 0..words.len() {
+            if lower[i] == "khai" && !words[i].literal {
+                let previous = (i > 0 && contiguous(i - 1, i)).then(|| choices[i - 1].preferred.as_str());
+                let done = i + 1 < words.len()
+                    && contiguous(i, i + 1)
+                    && signals::eating_done(&lower[i + 1], &choices[i + 1].preferred, previous.is_some());
+                if done || previous.is_some_and(signals::meal) {
+                    set(&mut choices[i], "खाई");
+                }
             }
         }
         // "satta" after a word ending in को is सट्टा (instead of), not सत्ता (power).

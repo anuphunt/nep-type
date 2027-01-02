@@ -5,7 +5,7 @@
 use crate::core::{english_spelling, native, phonetic, plain_candidates, unique};
 use crate::dictionary::Dictionaries;
 use crate::fallback;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::{Mutex, OnceLock};
 
@@ -405,7 +405,13 @@ pub(crate) fn decided(word: &str, start: usize, text: &[u16], mode: u8, preferre
 /// The choices for `word` with its signals applied to `list`, the choices for its letters.
 pub(crate) fn applied(word: &str, mut list: Vec<String>) -> Vec<String> {
     let key = word.to_ascii_lowercase();
-    if let (Some(better), Some(at)) = (better(&key), list.iter().position(|c| native(c))) {
+    // eak follows ek, including एकलाई after एक्लै, so the extra-a spelling offers the same words.
+    if let Some(shorter) = extra_a_choices(&key) {
+        let mut seen = HashSet::new();
+        let mut merged: Vec<String> = shorter.into_iter().filter(|c| native(c) && seen.insert(c.clone())).collect();
+        merged.extend(list.into_iter().filter(|c| seen.insert(c.clone())));
+        list = merged;
+    } else if let (Some(better), Some(at)) = (better(&key), list.iter().position(|c| native(c))) {
         list.retain(|c| *c != better);
         list.insert(at.min(list.len()), better);
     }
@@ -448,6 +454,11 @@ pub(crate) fn better(key: &str) -> Option<String> {
         if key == "chin" {
             return Some("चीन".into());
         }
+        // The extra-a spelling can already be first among the plain choices and still lose
+        // in a sentence, where the preferred reading is the older एअक्क of eakka.
+        if let Some(word) = extra_a_after_e(key) {
+            return Some(word);
+        }
         let list = plain_candidates(key);
         let first = list.iter().find(|c| native(c))?;
         respelled(key, first).or_else(|| exact(key, first)).filter(|w| w != first)
@@ -457,7 +468,28 @@ pub(crate) fn better(key: &str) -> Option<String> {
 fn reached(key: &str) -> Option<String> {
     plain_candidates(key).into_iter().find(|c| native(c)).filter(|c| common(key, c))
 }
+/// Chat sometimes writes ए as ea: eak is एक, as eauta is already एउटा. The extra a is
+/// dropped only for those two stems, so English ea (each, easy) and एअर stay as they are.
+/// The shorter spelling is read with `candidates`, which is safe: ek and euta do not start
+/// with eak or eaut, so this does not recurse.
+fn extra_a_after_e(key: &str) -> Option<String> {
+    extra_a_choices(key).and_then(|list| list.into_iter().find(|c| native(c)))
+}
+fn extra_a_choices(key: &str) -> Option<Vec<String>> {
+    if !(key.starts_with("eak") || key.starts_with("eaut")) {
+        return None;
+    }
+    if Dictionaries::shared().lexicon.contains_key(key) {
+        return None;
+    }
+    let shorter = format!("e{}", &key[2..]);
+    let list = crate::core::candidates(&shorter);
+    list.iter().find(|c| native(c)).is_some_and(|c| c.starts_with('ए')).then_some(list)
+}
 fn respelled(key: &str, first: &str) -> Option<String> {
+    if let Some(word) = extra_a_after_e(key).filter(|w| w != first) {
+        return Some(word);
+    }
     if key.contains("gny") {
         if let Some(word) = reached(&key.replace("gny", "gy")).filter(|w| w.contains("ज्ञ")) {
             return Some(word);
@@ -598,6 +630,19 @@ pub(crate) fn joined_words<'a>(source: &str, start: usize, text: &'a str) -> Opt
 pub(crate) fn theft_verb(written: &str) -> bool {
     let word = written.replace('\u{200d}', "");
     matches!(word.as_str(), "भयो" | "हुन्छ" | "भएको" | "हुने") || (word.starts_with("गर") && !["गरिब", "गरीब", "गरिमा", "गरम", "गरुड", "गरल", "गर्भ", "गर्मी", "गर्व", "गर्दन", "गर्जन", "गर्त"].iter().any(|w| word.starts_with(w)))
+}
+/// Whether the verb after khai says the eating is finished: a form of हाल्नु, a past form of
+/// सक्नु, or रहेको. Other forms of सक्नु and राख्नु count only after a word (khana khai sakchu),
+/// as khai sakdina can also be खै, सक्दिन.
+pub(crate) fn eating_done(typed: &str, written: &str, after_word: bool) -> bool {
+    let starts = |list: &[&str]| list.iter().any(|v| written.starts_with(v));
+    typed == "hale"
+        || starts(&["हाल्", "हाले", "हाली", "सक्य", "सके", "सकि", "रहेको", "रहेका", "रहेकी"]) && !starts(&["सकिन्", "सकिँ"])
+        || after_word && starts(&["सक्", "सकिन्", "राख्", "राखे"])
+}
+/// Whether the word before khai is a meal that is eaten.
+pub(crate) fn meal(written: &str) -> bool {
+    matches!(written, "खाना" | "खाजा" | "भात" | "दालभात" | "रोटी" | "मासु" | "नास्ता")
 }
 /// Whether the word before chori says whose or which daughter: a possessive, a number word or
 /// a word for her place in the family (mero, uski, euta, kanchhi).
