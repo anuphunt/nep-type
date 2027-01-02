@@ -360,29 +360,46 @@ the final phase-3 model reaches 80.9% with 408 fixed and 0 broken.
 
 ---
 
-## 7. Benchmark context: full engine vs old core vs Hamro 6.0.1
+## 7. Benchmark context: full engine vs old core vs Hamro 6.0.1 and the open reference
 
-Official Nepalipi benchmark v1.1.0 scorers, all-Nepali mode unless noted; Hamro 6.0.1 was
-run on the user's installed app through its native C API (`hamro_engine_suggest`) for
-behaviour comparison only. No Hamro code or data was copied into this project.
+Official Nepalipi benchmark v1.1.0 scorers; word results use all-Nepali/first-candidate
+scoring. Hamro 6.0.1 was run on the user's installed app through its native C API
+(`hamro_engine_suggest`) for behaviour comparison only. The open-source reference is
+[NikitHamal/transliteration](https://github.com/NikitHamal/transliteration) (MIT, commit
+`931605e2`, `standard` profile, release `desktop-data-v11` data), benchmarked separately on
+2027-01-02 with the same official scorers. No Hamro or Nikit code/data was copied into this
+project.
 
-| Metric | Hamro 6.0.1 | Full engine | Old 8 MB core | Guarded 11 MB core | New 22.4 MB char model alone |
-|---|---:|---:|---:|---:|---:|
-| balanced-2000 top-1 | **73.60%** | 71.15% | 68.95% | 71.15% | 66.95% |
-| balanced-2000 top-5 | 89.80% | **91.80%** | 85.00% | **91.80%** | 84.65% |
-| public-full top-1 | **72.17%** | 70.92% | 68.06% | 70.92% | 65.22% |
-| public-full top-5 | 88.76% | **91.32%** | 84.80% | **91.32%** | 83.60% |
-| public-full word CER | **6.95%** | 8.06% | 8.61% | 8.06% | — |
-| long-sentence WER | 12.34% | **10.97%** | 10.97% | **10.97%** | — |
-| long-sentence CER | 2.38% | **1.97%** | 2.02% | **1.97%** | — |
-| long-sentence exact (of 120) | 19 | **21** | — | **21** | — |
+Hamro Patro publicly thanked Nikit Hamal for "contributions and guidance in improving our
+transliteration engine"; this repository is the corresponding open MIT stack (Rust +
+web/desktop, 147k-word compact lexicon, 6.36 MB packed int8 seq2seq, 2.42 MB frequency
+table, 4.73 MB compact stem-bigram LM; **17.60 MB / 16.79 MiB** of desktop data). The exact
+build inside installed Hamro 6.0.1 is not established, and its measured scores differ
+slightly, so treat the two as related reference points rather than identical binaries.
 
-The guarded 11 MB core matches the full engine on every public verify result, so its
-benchmark numbers are identical to the full engine. Hamro remains ahead on word top-1 and
-word CER; our engine leads on top-5 coverage and long-sentence WER/CER. The phase-3
-integrated reranker converts much of the candidate coverage into top-1 (public words 80.9%,
-sentences 93.5%; §10.5), while the separate 22.4 MB generator remains a candidate-only
-experiment.
+| Metric | Hamro 6.0.1 | Nikit standard (open ref) | Full engine | Old 8 MB core | Guarded 11 MB core | New 22.4 MB char model alone |
+|---|---:|---:|---:|---:|---:|---:|
+| balanced-2000 top-1 | 73.60% | **74.35%** | 71.15% | 68.95% | 71.15% | 66.95% |
+| balanced-2000 top-5 | 89.80% | 91.40% | **91.80%** | 85.00% | **91.80%** | 84.65% |
+| public-full top-1 | 72.17% | **73.39%** | 70.92% | 68.06% | 70.92% | 65.22% |
+| public-full top-5 | 88.76% | 90.15% | **91.32%** | 84.80% | **91.32%** | 83.60% |
+| public-full word CER | 6.95% | **6.11%** | 8.06% | 8.61% | 8.06% | — |
+| long-sentence WER | 12.34% | **9.68%** | 10.97% | 10.97% | 10.97% | — |
+| long-sentence CER | 2.38% | **1.85%** | 1.97% | 2.02% | 1.97% | — |
+| long-sentence exact (of 120) | 19 | 18 | **21** | — | **21** | — |
+
+Nikit's numbers above are the Rust CLI in editor mode (`tlm`, 120 lines through
+`convert_text`); its word-composition mode gives 11.73% WER / 2.06% CER / 18 exact. Its
+`standard` download is often quoted as 6.5 MB, which is the model file alone; all shared
+desktop assets above total 17.60 MB. Hamro and Nikit are close on the public words, and the
+open reference is better than the old full engine on word top-1/CER and long-sentence WER/CER.
+
+The guarded 11 MB core matches the original full engine on every public verify result, so
+its benchmark numbers are identical to the full engine. The phase-3 integrated reranker
+changes the comparison: on the same 4,092 public words it reaches **80.9% top-1 / 92.2%
+top-5** (from 70.9% / 91.3%), and the final sentence result is **7.86% WER / 2.07% CER /
+21/120 exact** (§10.6), at the cost of a 42.70 MiB data stack. The separate 22.4 MB
+generator remains a candidate-only experiment.
 
 ---
 
@@ -406,7 +423,8 @@ experiment.
 - **Licensing:** Aksharantar, Wikipedia and Nepali-Flow-Colloquial data have their own
   terms; Aksharantar commercial redistribution was already flagged as unresolved in
   existing project notices and must be reviewed before distribution. The Hamro comparison
-  used the installed app's public engine API and copied no proprietary code or data.
+  used the installed app's public engine API and copied no proprietary code or data; the
+  open NikitHamal reference is MIT-licensed and was only benchmarked separately (§7).
 - **Public benchmark caveat:** the official benchmark's word cases come from Aksharantar's
   test split (already observed in earlier project work), so it is not a blind set; future
   reranker/LM work should also be evaluated on zero-leak held-out conversational data.
@@ -620,7 +638,8 @@ optimised baseline, vs original engine 10.90% / 1.97% / 21/120 and Hamro 12.34% 
 - Lexicon/data structures: minimal perfect hashing, FST/trie front-coding, rank/block
   pruning, delta/varint compression; front-coded sorted blocks chosen for lookup speed and
   zlib size.
-- Open-source stack reviewed: MIT NikitHamal Rust int8 seq2seq + lexicon, IndicXlit ONNX
+- Open-source stack reviewed: MIT [NikitHamal/transliteration](https://github.com/NikitHamal/transliteration)
+  (Rust int8 seq2seq + compact lexicon/frequency/bigram-LM; measured in §7), IndicXlit ONNX
   int8, NepaliXlit/LipiMix; crates `tract`, `fst`, `phf`, `daachorse`.
 - Context decoding: compact bigram/trigram LM (50k vocab, 3.38 MB gz) and sentence decoder
   prototypes gave small aligned gains on public tokens/dev but naive LM reranking worsened

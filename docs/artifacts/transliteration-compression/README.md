@@ -36,7 +36,12 @@ optimisations.
 - Tests: 44 library + 362 behavioural suite tests pass; 1 structural source-row test is
   expected to differ for the pruned guarded pack.
 
-See the report §10 for the full tables, latency, memory observations and limits.
+See the report §10 for the final stack tables, latency, memory observations and limits, and
+§7 for the external comparison including the open MIT reference
+[`NikitHamal/transliteration`](https://github.com/NikitHamal/transliteration) (17.60 MB
+desktop data; 73.39% public-full top-1 / 90.15% top-5 / 6.11% word CER; 9.68% long-sentence
+WER in editor mode). The reference was benchmarked separately on 2027-01-02; no code or
+data was copied.
 
 ## Run the side-by-side typing pad (recommended prototype)
 
@@ -97,6 +102,8 @@ modified.
 | `protected_issue_keys.txt` | 1,464 protected issue/regression keys used by the reranker gate. |
 | `verify-phase3-final.md` / `.json.gz` | Final public verify summary and per-case results (101,346 cases, 0 broken). |
 | `sentence-benchmark-final.json` | Final official 120-case long-sentence benchmark score. |
+| `reference/nikit-standard-words.json` | Official v1.1.0 word-benchmark report for the MIT open-reference `NikitHamal/transliteration` standard profile (commit `931605e2`, release `desktop-data-v11`). |
+| `reference/nikit-standard-sentences-editor.json` and `-word-composition.json` | Official v1.1.0 long-sentence reports for the same open reference in editor and word-composition modes. |
 | `core_guarded_exact2.pack` | Actual 11,001,534-byte guarded core pack (pack id `50051e166812f02f0be0b4c6912e68ff5a9d2565fb189ba436b6fdfd538211b7`). |
 | `translit_ak_m1_2.model` | 22,369,905-byte order-4 candidate-generator experiment (not used by the final stack). |
 | `build_guarded_core.py` | Rebuilds `core_guarded_exact2.pack` bit-for-bit from the production pack. |
@@ -117,6 +124,9 @@ Binaries can be checked with `sha256sum` (macOS: `shasum -a 256`):
 - `build_speller_index.py`: `af59d40fa54d54c0a1283b828029d0710f3e969217001d389435f1e08ad8a087`
 - `verify-phase3-final.md`: `e8a46dd3fbac5d4058f66dfc987b4c04b048daf983cb0fbaa07456a050689a25`
 - `sentence-benchmark-final.json`: `7946f5358d9b0573d9edae4aed264e47dfd02eac437abfcfd07c5fde1566c9ab`
+- `reference/nikit-standard-words.json`: `e6f82c0075c67bb56d1f463491a66eb417d165784523e2c48ace56db44a163cd`
+- `reference/nikit-standard-sentences-editor.json`: `47acc191bff5c0494ed4a37d0dd5ad92df209328b786cc44d95a1f8f2bf9aa9e`
+- `reference/nikit-standard-sentences-word-composition.json`: `0bc46fb7180f49f4adb39c480fec8b458d44f7353d99db18f17b96be288ab28e`
 
 ## What the shadow patch changes
 
