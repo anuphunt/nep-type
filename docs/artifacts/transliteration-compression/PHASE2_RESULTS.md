@@ -1,6 +1,8 @@
 # Phase 2 results: verified reranker, compact speller index, compact LM
 
-Status: experimental update to PR #489. No production files changed.
+Historical phase-2 milestone for PR #489; the final integrated stack and final numbers are
+in [report §10](../../TRANSLITERATION_COMPRESSION_EXPERIMENT.md#10-phase-3-integrated-shadow-build-final-experimental-result).
+No production files changed.
 
 ## 1. Strict word reranker — full public verify result
 
@@ -92,7 +94,7 @@ the new model as an extra candidate source in the offline prototype. The final s
 choice (shipped 17.6 MB vs new 22.25 MB with regression guard) still needs a decision; the
 40 MB budget works if pack/LM/index are stored compressed or the smaller shipped model is used.
 
-## 5. Next
+## Next at phase 2 (all since addressed in the final shadow build; see report §10)
 
 1. Integrate strict reranker feature computation (or the verified rule) into the shadow Rust
    engine candidate path and re-run full verify + issue tests.

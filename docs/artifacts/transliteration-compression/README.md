@@ -1,159 +1,187 @@
-# Experimental artifacts: regression-guarded compact transliteration core
+# Experimental artifacts: compact offline transliteration prototype
 
-These are the actual experimental binaries and evidence for PR #489. They are committed
-to the draft branch so the core can be reviewed and run directly; **no production file,
-manifest, pack path or baseline is changed by this PR.** This folder is experimental and
-the binary artifacts should not be merged into `main`.
+Artifacts for draft PR #489. This branch adds the report, experimental data/code and a local
+side-by-side typing prototype; **no production source, pack, model, baseline or frontend on
+`main` is changed.** These are experiment artifacts and are not necessarily meant to be
+merged as-is.
 
-Source report: [`docs/TRANSLITERATION_COMPRESSION_EXPERIMENT.md`](../../../TRANSLITERATION_COMPRESSION_EXPERIMENT.md)
+Final report: [`docs/TRANSLITERATION_COMPRESSION_EXPERIMENT.md`](../../TRANSLITERATION_COMPRESSION_EXPERIMENT.md)
 
-## Contents
+## Final shadow stack (42.70 MiB)
 
-| File | Size | SHA-256 | What it is |
-|---|---:|---|---|
-| `core_guarded_exact2.pack` | 11,001,534 B | `8d8cbc2960699d79a23a9f9f3bf9490f60a56dc844d637cbdd7fd5d7351e5f53` | **The actual regression-guarded compact core pack** (NEPTYPE3 schema, 11.00 MB raw / 3.40 MB zlib). Pack id `50051e166812f02f0be0b4c6912e68ff5a9d2565fb189ba436b6fdfd538211b7`. |
-| `translit_ak_m1_2.model` | 22,369,905 B | `8cd7a89f05f941f7ea0ab0d2abeed1dffbb69255d033f53d50fae357c214f306` | New order-4 `NTXLIT1` character generator (min3=1, min4=2) trained from the official Aksharantar Nepali train split. Candidate generator only; not wired into the engine/reranker yet. |
-| `build_guarded_core.py` | 8.5 KB | `015c73c02e3cc549ea105fb66d071747839470c981837369582e037c58e2a03c` | Rebuilds `core_guarded_exact2.pack` from the production pack; reproduces the committed pack **bit-for-bit**. |
-| `allowed_values.txt.gz` | 558 KB | `9f28df8dd05dc502f0d6e253ff4a2c7bb35be297e3f179e1b2009b13768c2d71` | Snapshot of the 155,311 allowed Nepali values used for the tested build (see source-drift note below). |
-| `protected_lookup_keys.txt.gz` | 304 KB | `d9137b15b27d2ec6de5b44f83e1d6657f9af1b30b41e2bb9f8e8db1996414228` | 112,509 lookup keys whose full pack rows are preserved verbatim. |
-| `pool_required_spellings.txt.gz` | 1.1 MB | `6d7ee25c48ee2213c976d762bfa1b593aa833284c6896d3de3422c31221765dc` | 268,240 inventory spellings required for exact `spelled`/`spelling_starts` behaviour. |
-| `test_cases.json.gz` | 17 KB | `ad2ff621136dacad0d59e95cf33106abdb916d9b1568d48a57c988ccfd07b31b` | 1,435 typed→expected pairs extracted from `engine/tests` for the issue-regression audit. |
-| `shadow-instrumentation.patch` | 4.2 KB | `a45d5dfd365877fd97202e2f863296409efa44640476a7779d55a652db85cf88` | Temporary change applied to a shadow checkout of `engine/src/dictionary.rs` to select an experimental pack via env vars and log lookups/pool queries. Not for production. |
-| `verify-core_guarded_exact2.md` | 862 B | `2aa7a9dff7a7d2064a15a192f820ce559ecd7cfd5871e4c3a6b131a314c53aa9` | Public verify summary: 0 broken, 0 fell out of top 5 on 101,366 cases. |
-| `verify-core_guarded_exact2.json.gz` | 645 KB | `ea503a3afe478c5da74cab8d475a4d33f740ab1d3435972d32461f3aec9820ca` | Full per-case public verify results (all 101,366 cases). |
-| `report.html` | 22 KB | `639e6e9d6d028f1c4ba1e86035045eb3dc33b3d2068671e277a94f48c356dec6` | Static evidence dashboard (architecture, pack breakdown, regression tables, benchmark context). |
-| `comparison-snapshot.html` | 50 KB | `3301e9690bea67db033816317db1e9f5f5a2b6c491216f41c2f5206b282922ed` | Static snapshot of the local comparison studio with precomputed full-vs-guarded outputs and char-model candidates; no server required. |
-| `typing-demo/` | scripts + HTML | — | **Runnable local typing pad**: `start.sh` / `start.command` builds a throwaway shadow engine with the guarded pack and serves a full typing UI at `http://127.0.0.1:8793/`. |
-| `typing-demo-preview.png` | 252 KB | — | Screenshot of the runnable typing pad. |
+The phase-3 shadow engine combines the regression-guarded 11.00 MB core, the shipped
+17.59 MB character model, a block-compressed LEX2 lexicon, a persistent SPEL1 speller index
+and a strict 98-feature reranker, plus sentence postposition joining and exact runtime
+optimisations.
 
-Checksums can be verified with `sha256sum core_guarded_exact2.pack` (macOS:
-`shasum -a 256 core_guarded_exact2.pack`).
+| File | Bytes | Role |
+|---|---:|---|
+| `core_guarded_exact2.pack` | 11,001,534 | regression-guarded core pack (NEPTYPE3) |
+| `translit.model` (shipped, not duplicated here) | 17,593,873 | order-4 character candidate generator |
+| `lex.bin.zlib` | 12,725,933 | LEX2 sorted block-compressed frequency lexicon |
+| `speller.bin` | 3,457,013 | SPEL1 persistent trigram/reverse speller index |
+| **Total** | **44,778,353** | **42.70 MiB** (39.41 MiB without `speller.bin`) |
 
-## Run the full typing pad locally
+### Final measured results
 
-The actual runnable typing experience is in [`typing-demo/`](typing-demo/):
+- Public verify suite (final current checkout, 101,346 cases, exit 0): **0 broken, 0 top-5
+  drops** in every set. All-Nepali words **70.9% → 80.9%** top-1 (408 fixed), mixed words
+  **61.3%** unchanged; All-Nepali sentences **71.4% → 93.5%** (568 fixed), mixed sentences
+  **70.1% → 90.8%** (532 fixed); English/realtext unchanged.
+- Official 120-case long-sentence benchmark: **WER 7.86% / CER 2.07% / exact 21/120**,
+  identical to the optimised baseline and 0 errors.
+- Latency: faster than the original engine on every measured workload — engine open 1.10x,
+  first word 1.47x/1.61x, prefix typing 1.54x/1.95x, full words 1.32x/1.40x, long sentences
+  1.45x/1.30x (All-Nepali/mixed; median/avg from the report §10.7).
+- Tests: 44 library + 362 behavioural suite tests pass; 1 structural source-row test is
+  expected to differ for the pruned guarded pack.
+
+See the report §10 for the full tables, latency, memory observations and limits.
+
+## Run the side-by-side typing pad (recommended prototype)
+
+Requires Rust (the checkout's pinned toolchain) and Python 3. From the PR checkout:
 
 ```sh
-# from the PR checkout (needs Rust + Python 3; macOS or Linux)
-docs/artifacts/transliteration-compression/typing-demo/start.sh
-# macOS: or double-click start.command
+docs/artifacts/transliteration-compression/side-by-side-demo/start.sh
+# opens http://127.0.0.1:8792/  (macOS: double-click side-by-side-demo/start.command)
 ```
 
-It builds a **throwaway shadow engine** under `${TMPDIR:-/tmp}` with
-`shadow-instrumentation.patch` and `external-pack,external-model` features, points it at the
-committed `core_guarded_exact2.pack` + `engine/data/translit.model`, and starts a local web
-pad at **http://127.0.0.1:8793/** (opens in the browser; `NEPTYPE_DEMO_PORT=...` overrides
-the port). It uses the real Rust document engine for live Roman→Nepali conversion,
-Nepali + EN / All Nepali modes, current-word candidate chips, and copy output. Nothing is
-written to production files, and no text leaves localhost.
+The script builds both real Rust shared libraries in a throwaway directory under
+`${TMPDIR:-/tmp}` and serves a single local page with two live cards:
 
-![Typing pad preview](typing-demo-preview.png)
+- **Previous engine** — original full pack (287.29 MB) + shipped model.
+- **New compact engine** — guarded core + LEX2 + SPEL1 + strict reranker + sentence join
+  (42.70 MiB data stack), using `NEPTYPE_STRICT_BEAM=64` and `NEPTYPE_SPELLER_SHARED=3`.
 
-## How the guarded core was built
+Features: live Roman→Nepali conversion, Nepali + EN / All Nepali modes, clickable candidate
+chips for the active word (applied to that engine only), copy output, same/diff tag and
+per-engine timing. Everything is local; no telemetry and no typed text leaves the machine.
+`NEPTYPE_DEMO_PORT=...` overrides the port. Suggestion chips use each engine's ranked
+candidate API; document output uses the full document renderer, so the first chip and
+current document word can differ (for example the new reranker's word-level top choice can be
+applied with one click).
 
-1. A temporary copy of the engine was built with `external-pack,external-model` and the
-   `shadow-instrumentation.patch` change to `dictionary.rs`, which:
-   - permits an experimental pack named by `NEPTYPE_SHADOW_PACK_BYTES` /
-     `NEPTYPE_SHADOW_PACK_ID`; and
-   - logs pack row lookups (`intentional`/`typos`) and successful inventory queries
-     (`spelled`/`spelling_starts`) when log env vars are set.
-2. Running the **full production pack** through:
-   - all 101,366 public verify cases,
-   - all 1,435 issue/regression test pairs (both modes),
-   - `cargo test --release --tests`
-   produced the protected-key and required-spelling logs under `gboard/log*`.
-3. The pack builder takes the full production pack and produces `core_guarded_exact2.pack`:
-   - for every protected lookup key: copies the full row (all values, exact order) from
-     both `typos` and `intentional`;
-   - for all other keys: keeps only values in the core allowed set;
-   - spelling pool: keeps allowed values **plus** all 268,240 required spellings;
-   - `meta` and `english` sections are copied unchanged from the production pack;
-   - non-protected typo rows are dropped; protected typo rows are preserved verbatim.
-   The resulting pack has 357,618 rows / 383,784 pairs and 352,412 pool spellings.
-4. Validation with the shadow engine (against the original full pack):
-   - 101,366 public verify cases: **0 top-1 breaks, 0 top-5 drops, 0 exact first-suggestion
-     differences**;
-   - 1,435 issue pairs (both modes): **0 differences**;
-   - Rust behavioural tests: **362/362 pass** (the only failing test is
-     `dictionary::every_packed_row_matches_its_source`, a structural source-checksum test
-     that a deliberately pruned pack cannot satisfy).
+If the production `engine/data/neptype.pack` is missing (it is gitignored), `start.sh` stages
+it with `scripts/engine-data.py check` before building. Tracked production files are not
+modified.
 
-### Reproduce the pack bit-for-bit
+![Side-by-side typing pad preview](side-by-side-preview.png)
 
-From a checkout at this PR with the production pack generated at
-`engine/data/neptype.pack` (287,286,998 bytes, as produced by
-`python3 scripts/engine-data.py refresh`):
+## Output, process and error/fallback validation
+
+- **Output:** full 101,346-case public verify run against the original engine: 0 broken and
+  0 top-5 drops; guarded-core phase-1 check on the earlier 101,366-case snapshot also had 0
+  exact first-suggestion differences and 0 differences on 1,435 issue pairs; sentence
+  benchmark unchanged at WER 7.86% / CER 2.07% / 21/120 exact.
+- **Process:** `build_guarded_core.py` rebuilds the pack bit-for-bit;
+  `build_speller_index.py` rebuilds `speller.bin` bit-for-bit; tokenizer parity on 304,874
+  strings; decode-cache parity at beam/want 64/20 and 16/8; runtime feature parity on all 98
+  reranker features; independent final verify rerun identical (apart from included fixes).
+- **Errors/fallbacks:** strict reranker only overrides standalone lowercase ASCII words in
+  All-Nepali mode above score threshold 3.0 and skips protected/trusted/reviewed/English
+  bases; sentence join applies only to long lowercase prose (≥15 source words); demo server
+  handles empty input, invalid modes, malformed JSON (HTTP 400) and invalid choices by
+  falling back to the document renderer; `NEPTYPE_RAW_ENGINE` reproduces the baseline path.
+  Not yet covered: private verify sets, mobile resource failures, corrupted LEX2/SPEL1 files
+  and pack-update/fingerprint compatibility.
+
+## Artifact index
+
+| File / folder | What it is |
+|---|---|
+| `side-by-side-demo/` | Runnable final previous-vs-new prototype: `index.html`, `server.py`, `start.sh`, `start.command`, and `phase3-engine.patch` (experiment-only shadow engine diff). |
+| `side-by-side-preview.png` | Screenshot of the side-by-side typing pad. |
+| `lex.bin.zlib`, `speller.bin` | Final LEX2 lexicon and SPEL1 speller data files; reader/format code is in `phase3-engine.patch` (`freq.rs`, `speller.rs`). |
+| `build_speller_index.py` | Pure-Python stdlib builder reproducing `speller.bin` (3,457,013 B, SHA-256 `aacf3ea4…f2b82c5`) from `core_guarded_exact2.pack`. |
+| `protected_issue_keys.txt` | 1,464 protected issue/regression keys used by the reranker gate. |
+| `verify-phase3-final.md` / `.json.gz` | Final public verify summary and per-case results (101,346 cases, 0 broken). |
+| `sentence-benchmark-final.json` | Final official 120-case long-sentence benchmark score. |
+| `core_guarded_exact2.pack` | Actual 11,001,534-byte guarded core pack (pack id `50051e166812f02f0be0b4c6912e68ff5a9d2565fb189ba436b6fdfd538211b7`). |
+| `translit_ak_m1_2.model` | 22,369,905-byte order-4 candidate-generator experiment (not used by the final stack). |
+| `build_guarded_core.py` | Rebuilds `core_guarded_exact2.pack` bit-for-bit from the production pack. |
+| `allowed_values.txt.gz`, `protected_lookup_keys.txt.gz`, `pool_required_spellings.txt.gz`, `test_cases.json.gz` | Inputs/snapshots for the guarded-core build and issue-pair audit. |
+| `shadow-instrumentation.patch` | Temporary pack-override/logging patch used to derive the guarded core lists. |
+| `verify-core_guarded_exact2.md` / `.json.gz` | Phase-1 guarded-core verify evidence (earlier 101,366-case snapshot). |
+| `PHASE2_RESULTS.md` | Historical phase-2 reranker/speller/LM prototype results. |
+| `typing-demo/` | Earlier core-only typing pad (guarded pack + shipped model, port 8793); kept working, but the side-by-side demo is the full final prototype. |
+| `report.html`, `comparison-snapshot.html` | Phase-1 static evidence dashboard and precomputed full-vs-guarded comparison snapshot. |
+
+Binaries can be checked with `sha256sum` (macOS: `shasum -a 256`):
+
+- `core_guarded_exact2.pack`: `8d8cbc2960699d79a23a9f9f3bf9490f60a56dc844d637cbdd7fd5d7351e5f53`
+- `lex.bin.zlib`: `38e945828cd5217effe8311c34b348c697580745e4762aa568c792a09c6334b1`
+- `speller.bin`: `aacf3ea4809b8f819bcca64078e74ac023d5c9fce1ec2ee158383e976f2b82c5`
+- `translit_ak_m1_2.model`: `8cd7a89f05f941f7ea0ab0d2abeed1dffbb69255d033f53d50fae357c214f306`
+- `side-by-side-demo/phase3-engine.patch`: `8f7f9bbd73e52a1fb93126af1f95272d1542c68b1fb51806f5f743864fe295cd`
+- `build_speller_index.py`: `af59d40fa54d54c0a1283b828029d0710f3e969217001d389435f1e08ad8a087`
+- `verify-phase3-final.md`: `e8a46dd3fbac5d4058f66dfc987b4c04b048daf983cb0fbaa07456a050689a25`
+- `sentence-benchmark-final.json`: `7946f5358d9b0573d9edae4aed264e47dfd02eac437abfcfd07c5fde1566c9ab`
+
+## What the shadow patch changes
+
+`side-by-side-demo/phase3-engine.patch` applies to the engine source in this checkout. It:
+
+- adds `freq.rs` (LEX2 block-compressed lexicon loader with 128-block LRU cache),
+  `speller.rs` (SPEL1 trigram + reverse-index speller), `strict.rs` (98-feature strict
+  reranker, threshold 3.0, gate/protected keys) and `sentence.rs` (long-prose postposition
+  join);
+- modifies `core.rs`, `translit.rs`, `dictionary.rs` and `ffi.rs` for exact decode/startup
+  optimisations, the reranker/speller promotion hook, tokenizer replacement, cached
+  frequency/English lookups and sentence joining;
+- adds the `flate2` dependency and build module declarations.
+
+Experiment-only env knobs: `NEPTYPE_SHADOW_PACK_BYTES` / `NEPTYPE_SHADOW_PACK_ID` select the
+guarded pack, `NEPTYPE_STRICT_BEAM` / `NEPTYPE_SPELLER_SHARED` set evaluation defaults
+(64 / 3), `NEPTYPE_RAW_ENGINE` restores the baseline path, and `NEPTYPE_LOOKUP_LOG` /
+`NEPTYPE_POOL_LOG` were used to derive the guarded core.
+
+The patch is experimental code, not production cleanup: it carries the shadow pack override,
+debug knobs and hard-coded model weights/protected keys. See the report for what could be
+taken forward versus what is heuristic.
+
+## Reproduce the guarded core and speller
+
+From a checkout at this PR with the production pack generated at `engine/data/neptype.pack`
+(287,286,998 bytes):
 
 ```sh
 python3 docs/artifacts/transliteration-compression/build_guarded_core.py \
   --out /tmp/core_guarded_exact2.rebuilt.pack
-sha256sum /tmp/core_guarded_exact2.rebuilt.pack
+shasum -a 256 /tmp/core_guarded_exact2.rebuilt.pack
 # expected: 8d8cbc2960699d79a23a9f9f3bf9490f60a56dc844d637cbdd7fd5d7351e5f53
-```
 
-The script was checked to reproduce the committed 11,001,534-byte pack exactly.
+cd docs/artifacts/transliteration-compression
+python3 build_speller_index.py
+# writes speller.bin; expected SHA-256 above
+```
 
 > **Source snapshot note:** `allowed_values.txt.gz` is the exact 155,311-value allowed set
 > the tested pack was built with. A few words in `engine/data` changed around #470; using
 > that snapshot keeps the committed artifact and its verification results reproducible.
-> The core allowed set was computed from the pack's `meta` lexicon plus
-> `trusted-words.tsv`, `english-nepali.tsv` and `common-spelling-preferences.json` as they
-> existed during the experiment.
 
-## Run the guarded core with the real Rust engine
+## Earlier core-only run and verification recipe
 
-This requires a temporary checkout/build; production files are not changed.
+The guarded core can also be run with `shadow-instrumentation.patch` and
+`evaluation/verify/verify.py` in a temporary checkout; see the report and
+`verify-core_guarded_exact2.md` for the phase-1 evidence. The final phase-3 verify was run
+with the shadow engine environment:
 
 ```sh
-# In a temporary copy of this repository:
-git apply /path/to/shadow-instrumentation.patch
-# Build the experimental shared library with external pack/model loading:
-CARGO_TARGET_DIR=/tmp/nep-exp-target cargo build --release \
-  --manifest-path engine/Cargo.toml --features external-pack,external-model
-
-# Prepare a data directory with the guarded pack and the production char model:
-mkdir -p /tmp/nep-exp-data
-cp docs/artifacts/transliteration-compression/core_guarded_exact2.pack \
-   /tmp/nep-exp-data/neptype.pack
-cp engine/data/translit.model /tmp/nep-exp-data/translit.model
-
-# Run the public verify suite against the guarded pack:
-export NEPTYPE_ENGINE_LIBRARY=/tmp/nep-exp-target/release/libneptype_engine.dylib
+export NEPTYPE_ENGINE_LIBRARY=/path/to/libneptype_engine.dylib
 export NEPTYPE_DICTIONARY_DIR="$PWD/build/shared-engine/dictionaries"
-export NEPTYPE_DATA_DIR=/tmp/nep-exp-data
+export NEPTYPE_DATA_DIR=/path/to/data-dir   # neptype.pack + translit.model
 export NEPTYPE_SHADOW_PACK_BYTES=11001534
 export NEPTYPE_SHADOW_PACK_ID=50051e166812f02f0be0b4c6912e68ff5a9d2565fb189ba436b6fdfd538211b7
-python3 evaluation/verify/verify.py \
-  --results /tmp/verify-core-guarded.json \
-  --report /tmp/verify-core-guarded.md
+export NEPTYPE_STRICT_BEAM=64
+export NEPTYPE_SPELLER_SHARED=3
+python3 evaluation/verify/verify.py --workers 8 \
+  --results /tmp/verify-phase3-final.json \
+  --report /tmp/verify-phase3-final.md
 ```
 
-Expected output: the same table as `verify-core_guarded_exact2.md` — 0 broken, 0 fell out
-of top 5 for every set. `NEPTYPE_LOOKUP_LOG` / `NEPTYPE_POOL_LOG` are only needed when
-re-deriving the protected-key/spelling lists; leave them unset for normal verification.
+## Caveats
 
-## New character generator model
-
-`translit_ak_m1_2.model` is a 22,369,905-byte `NTXLIT1` model (order 4, min3=1, min4=2)
-trained from the official Aksharantar Nepali train split (no evaluation/validation keys;
-see report §5). It is included for inspection/reproduction of the candidate-coverage
-experiments. It is **not** loaded by the production engine in this PR and the reranker
-that would turn its candidate lists into top-1 choices is not implemented.
-
-## HTML artifacts
-
-- `report.html` — static evidence dashboard (architecture change, 287 MB breakdown,
-  regression guard tables, char-model results, benchmark context, open questions).
-- `comparison-snapshot.html` — static snapshot of the local comparison studio with
-  precomputed examples from the original full engine vs the guarded core, plus per-word
-  top-5 candidates from the new 22.4 MB and shipped 17.6 MB char models.
-
-Both are self-contained static HTML; open them locally in a browser. They do not call an
-engine or network when opened.
-
-## Caveat
-
-These are experimental artifacts for review. They are not a production pack format, not
-signed/versioned for word updates, and not intended to be merged as-is. The guarded core
-proves the regression mechanism on all available public checks and engine tests; private
-`reviewed`/`variants`/`typos` sets still need to be run when available.
+Experimental prototype only. Private `reviewed`/`variants`/`typos` verify sets are skipped
+when their exports are absent; performance is measured on macOS desktop only; licensing of
+Aksharantar/Wikipedia/Nepali-Flow data needs review before distribution. See report §8.

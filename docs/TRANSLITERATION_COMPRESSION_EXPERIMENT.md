@@ -1,12 +1,14 @@
 # Experimental: compact offline transliteration (287 MB toward 40 MB)
 
-**Status:** experimental research draft — **no production code, pack, model, baseline or
-frontend has been changed.** This document records the architecture investigation, phase-3
-integrated shadow results and open review questions. The final shadow build (guarded core +
-shipped character model + block-compressed lexicon + persistent speller index + strict
-98-feature reranker + sentence join) is green on public verify at **80.9% words / 93.5%
-sentences top-1, 0 regressions**, uses **42.70 MiB** of data (39.41 MiB without the speller
-index), and is faster than the original engine on every measured workload.
+**Status:** experimental research prototype — **no production code, pack, model, baseline or
+frontend on `main` has been changed.** This branch adds this report, experimental artifacts,
+and a local side-by-side typing prototype. This document records the architecture
+investigation, phase-3 integrated shadow results and open review questions. The final shadow
+build (guarded core + shipped character model + block-compressed lexicon + persistent speller
+index + strict 98-feature reranker + sentence join) is green on public verify at **80.9%
+words / 93.5% sentences top-1, 0 regressions**, uses **42.70 MiB** of data (39.41 MiB
+without the speller index), and is faster than the original engine on every measured
+workload.
 
 ## Goal
 
@@ -100,7 +102,7 @@ and composition behaviour. Any production integration must keep both gates passi
 
 ---
 
-## 3. How the architecture changes (proposed)
+## 3. How the architecture changes (proposed and prototyped)
 
 ### Today
 
@@ -113,28 +115,34 @@ Roman input
    └─ ranking / context arbitration → Nepali output
 ```
 
-### Proposed compact architecture
+### Final phase-3 shadow architecture (42.70 MiB)
+
+This is the architecture actually assembled and measured in §10; it is still an
+experiment-only patch, not production code.
 
 ```
 Roman input
    │
-   ├─ regression-guarded compact lexicon  (~11 MB raw / ~3.4 MB zlib)
+   ├─ regression-guarded compact lexicon  (11.00 MB raw / 3.40 MB zlib)
    │    trusted/reviewed core + full rows/pool for every protected regression lookup
    │
-   ├─ character-level WFST / n-gram generator  (~22.4 MB for best order-4 model)
+   ├─ shipped order-4 character generator  (17.59 MB)
    │    top-K Nepali candidate generation for OOV / long-tail words
    │
-   ├─ word bigram/trigram LM  (target ~6–10 MB quantised; to be integrated)
-   │    context-aware candidate scoring on held-out conversational text
+   ├─ LEX2 block-compressed frequency lexicon  (12.73 MB)
+   │    corpus/Aksharantar/trusted/reviewed/English-count features for ranking
    │
-   ├─ compact speller (replacing the 172 MB typo table)
+   ├─ SPEL1 persistent speller index  (3.46 MB)
+   │    trigram postings + reverse map; replaces the 172 MB typo table
    │
    ├─ protected overrides: trusted/reviewed/English/issue-test cases
    │
-   └─ joint pairwise reranker / decoder → final ranked candidates
+   ├─ strict 98-feature linear reranker  (threshold 3.0; standalone All-Nepali words)
+   │
+   └─ sentence postposition join (long lowercase prose) → final output
 ```
 
-### What the 40 MB profile could contain
+### What the earlier 40 MB target proposed
 
 | Component | Measured / target size |
 |---|---:|
@@ -143,10 +151,13 @@ Roman input
 | Remaining for quantised word LM + speller + headers | **~6.6 MB** under a 40 MB raw budget |
 | If pack is stored compressed instead of raw | ~14 MB remains |
 
-A 10 MB (`Lite`) profile would require a smaller character model (e.g. the int8 student
-prototype below) and a more compact/block-compressed pack; a 20 MB (`Standard`) profile
-could keep the 17.6 MB shipped model plus ~2–3 MB of guarded data. These are proposals, not
-implemented formats yet.
+The final shadow build instead kept the shipped 17.59 MB character model and added the
+12.73 MB LEX2 frequency lexicon and 3.46 MB SPEL1 speller index. A separate bigram/trigram
+LM decoder was prototyped but not wired into the final build; LM unigram counts are folded
+into LEX2. A 10 MB (`Lite`) profile would require a smaller character model (e.g. the int8
+student prototype below) and a more compact/block-compressed pack; a 20 MB (`Standard`)
+profile could keep the 17.6 MB shipped model plus ~2–3 MB of guarded data. These profile
+sizes are proposals, not implemented formats yet.
 
 ---
 
@@ -311,14 +322,19 @@ A separate compact sequence-to-sequence student was trained:
 
 ---
 
-## 6. Word LM, speller and reranker status (not integrated yet)
+## 6. Word LM, speller and reranker
+
+This section records the phase-2 prototypes. The strict reranker and SPEL1 speller were
+integrated into the phase-3 shadow build in §10; the bigram/trigram sentence decoder remains
+experimental.
 
 ### 6.1 LM corpus and counts
 
 - Corpus: Nepali Wikipedia + Nepali-Flow-Colloquial = **8.23M tokens**, 482k vocabulary.
 - Count thresholds ≥2: **652k bigrams**, **404k trigrams** (`lm_counts.pkl`).
-- Planned use: quantised word bigram/trigram LM in the joint decoder; not yet aligned to
-  the final vocabulary or integrated into Rust.
+- Final use: unigram counts and word-frequency metadata are folded into LEX2 as reranker
+  features. The separate quantised bigram/trigram sentence decoder was prototyped but not
+  integrated into the final shadow build.
 
 ### 6.2 Reranker experiments (all rejected as standalone solutions)
 
@@ -330,16 +346,17 @@ A separate compact sequence-to-sequence student was trained:
   transfer to common conversational/benchmark words.
 - Simple lexicon composition and trusted/reviewed-only gating also did not improve.
 
-What is needed instead:
+What the final integrated reranker does:
 
-- pairwise/joint reranker over `engine.top5 ∪ char_model.topK ∪ guarded lexicon` with a
-  **protected base override** (trusted/reviewed/issue cases must never move down);
-- trained/calibrated on **in-domain held-out conversational data**, not random pack rows;
-- calibrated confidence threshold so it only overrides when it is clearly better;
-- include context (bigram/trigram LM) and candidate-source features in a joint decoder.
+- scores pairwise candidates over `engine.topK ∪ char_model.topK` with frequency,
+  lexicon, string and candidate-source features;
+- applies a **protected base override** (trusted/reviewed/English/issue cases never move
+  down) and a calibrated confidence threshold;
+- is integrated in the shadow engine for standalone lowercase ASCII words in All-Nepali
+  mode (§10.3), with 98 offline features derived from the committed data files.
 
-Until that works, the full/guarded lexicon top-1 stays the baseline; the char union numbers
-above are coverage ceilings, not achieved top-1.
+The phase-2 strict rule first moved only 22 words (71.5% all-Nepali words, 0 regressions);
+the final phase-3 model reaches 80.9% with 408 fixed and 0 broken.
 
 ---
 
@@ -362,26 +379,30 @@ behaviour comparison only. No Hamro code or data was copied into this project.
 
 The guarded 11 MB core matches the full engine on every public verify result, so its
 benchmark numbers are identical to the full engine. Hamro remains ahead on word top-1 and
-word CER; our engine leads on top-5 coverage and long-sentence WER/CER. The new char
-generator raises candidate coverage to 92.62% top-5 / 77.39% oracle top-1, but the reranker
-is the missing piece to convert that into actual top-1.
+word CER; our engine leads on top-5 coverage and long-sentence WER/CER. The phase-3
+integrated reranker converts much of the candidate coverage into top-1 (public words 80.9%,
+sentences 93.5%; §10.5), while the separate 22.4 MB generator remains a candidate-only
+experiment.
 
 ---
 
 ## 8. What is still missing / limitations
 
-- **No production integration yet:** no Swift/Java/Kotlin/Python/JS/Wasm changes, no pack
-  format change, no baseline updates. All experiments live in temporary directories and
-  ignored `build/reports/`; `engine/src`, `engine/data`, `data/` and evaluation baselines
-  are untouched.
-- **Reranker and quantised LM are not built/integrated.** Union top-5/oracle numbers are
-  ceilings, not end-to-end quality.
+- **Prototype only:** `main`'s engine source, production pack, model, baselines and platform
+  frontends are untouched. The phase-3 shadow engine lives as a patch under
+  `docs/artifacts/transliteration-compression/side-by-side-demo/` and is built in a
+  throwaway directory by the local demo.
+- **Not a production format spec:** NEPTYPE3 is still the raw guarded core format; LEX2 and
+  SPEL1 are experimental formats introduced by the shadow patch. Word updates, pack
+  fingerprints, signing/versioning and mobile integration are not designed yet.
+- **Bigram/trigram sentence decoder is experimental:** the final build uses the strict
+  98-feature reranker for standalone All-Nepali words and a heuristic postposition join for
+  long lowercase prose; full sentence LM decoding is not wired in.
 - **Private verify sets were skipped** (`reviewed`, `variants`, `typos`) because their
-  exports are not on this machine. The guarded core should be re-audited with them when
-  available.
-- **Pack format is still raw** in this prototype. The 11 MB pack is measured raw and zlib;
-  block compression/random access would need a format spec and engine changes.
-- **No performance/memory benchmark yet** for the guarded pack, char model + reranker path.
+  exports are not on this machine. The guarded core and reranker should be re-audited with
+  them when available.
+- **Performance is macOS desktop only:** latency was measured on release dylibs on this
+  machine (§10.7). Mobile CPU/battery/memory behaviour still needs measurement.
 - **Licensing:** Aksharantar, Wikipedia and Nepali-Flow-Colloquial data have their own
   terms; Aksharantar commercial redistribution was already flagged as unresolved in
   existing project notices and must be reviewed before distribution. The Hamro comparison
@@ -394,18 +415,17 @@ is the missing piece to convert that into actual top-1.
 
 ## 9. Questions for review
 
-1. Does this direction make sense as the next architecture step, and is **40 MB** still
-   the right overall budget (or do you want 10/20/40 MB profiles prioritised)?
-2. Is the **11 MB regression-guarded core** an acceptable compact-lexicon baseline before
-   investing in a compressed pack format (3.40 MB zlib) and reranker?
-3. Should the next PR be a **spec** for the compact pack + regression-gate format, or a
-   prototype PR for the **reranker/LM** on top of the guarded core? (Per contributing
-   guidance, a change of this size probably needs a spec first.)
+1. Does this direction make sense as the next architecture step, and is **40 MB** still the
+   right overall budget (or do you want 10/20/40 MB profiles prioritised)?
+2. Is the **11 MB regression-guarded core** an acceptable compact-lexicon baseline?
+3. Which pieces from this experiment are worth taking to production first: the guarded core
+   + compact pack format, LEX2 reranker features, SPEL1 speller, sentence joins, or the
+   exact runtime optimisations? Which should stay experiment-only?
 4. Is it acceptable to use the public verify suite + engine issue tests as the hard
    regression gate, with private sets added when available?
-5. Which model path do you prefer for the character generator: the **22.4 MB order-4
-   n-gram/WFST model** (strongest measured candidate coverage) or a smaller neural student
-   (~1.7 MB int8) plus a stronger reranker? Could support both as size profiles.
+5. Which model path do you prefer for the character generator: keep the **17.59 MB shipped
+   order-4 model** (used by the final shadow stack), adopt the **22.4 MB candidate model**,
+   or use a smaller neural student (~1.7 MB int8) plus a stronger reranker?
 6. How should word updates and dictionary fingerprints work if the pack becomes compacted
    and/or compressed? (Current fingerprint/manifest checks expect the full pack bytes.)
 7. Is there anything in the old 287 MB rows or eval assumptions that must be considered
@@ -420,7 +440,9 @@ The final prototype integrates the guarded compact core, the shipped 17.59 MB or
 character model, a block-compressed lexicon table, a persistent compressed speller index,
 an unrestricted standalone strict reranker, long-prose postposition joining and a set of
 exact decode/startup optimisations. Nothing in production was changed; the build lives in
-the temporary shadow engine.
+the temporary shadow engine, committed as
+`docs/artifacts/transliteration-compression/side-by-side-demo/phase3-engine.patch` and
+built by the local side-by-side demo.
 
 ### 10.1 Final data stack (42.70 MiB)
 
@@ -493,7 +515,55 @@ zero-width marker suffix (ZWNJ tokens separated by ZWSP) is appended after the s
 danda; it adds no visible text and keeps verify alignment. This raised verify sentence
 word accuracy to 93.5% with zero regressions.
 
-### 10.5 Final verification and benchmark numbers
+### 10.5 Output, process and error/fallback validation
+
+**Output validation — did quality improve or stay intact?**
+
+- Full public verify suite (`evaluation/verify/verify.py`, final current checkout: 101,346
+  cases; earlier phase-1/2 snapshots reported 101,366 before the suite snapshot changed):
+  **0 broken top-1 cases and 0 top-5 drops** in every set, with 408 additional all-Nepali
+  word fixes and 1,100 sentence fixes (532 mixed + 568 all-Nepali). See the table below.
+- Guarded core vs original full engine on the earlier 101,366-case snapshot:
+  **0 top-1 breaks, 0 top-5 drops, 0 exact first-suggestion differences**; 1,435 issue
+  pairs in both modes: **0 differences**.
+- Official 120-case long-sentence benchmark: WER **7.86%**, CER **2.07%**, exact
+  **21/120** — identical to the optimised baseline, with no quality regression.
+- Rust tests: **44** library tests and **362** behavioural suite tests pass; 1 structural
+  source-row test is expected to differ for the deliberately pruned guarded pack.
+
+**Process validation — can the result be reproduced and are the internals consistent?**
+
+- `build_guarded_core.py` rebuilds the committed 11,001,534-byte pack bit-for-bit;
+  `build_speller_index.py` rebuilds the committed 3,457,013-byte SPEL1 file bit-for-bit
+  from the committed pack.
+- Hand-written tokenizer replaces the regex in `context_until` with exact token parity on
+  **304,874** generated/edge-case strings plus verify/sentence corpora.
+- Exact decode caches were checked for canonical parity at beam/want 64/20 (`EXACT64`) and
+  16/8 (`EXACT16`); all 98 reranker features were audited for runtime-vs-Python parity
+  (the only constant feature `fl_tie` is reproduced as 0).
+- Independent final verify rerun exited 0, 101,346 cases in 34 s, identical to the prior
+  SPEL1 baseline (apart from the included +5 word fix); sentence predictions were identical
+  to the scored baseline.
+- Experiments are gated so `NEPTYPE_RAW_ENGINE` reproduces the baseline engine path in the
+  same process.
+
+**Error/fallback validation — what happens on misses, gates and malformed requests?**
+
+- Guarded core: missing long-tail rows are bounded by preserving 112,509 protected lookup
+  keys and 268,240 required pool spellings; measured as 0 breaks/top-5 drops.
+- Strict reranker: only runs on standalone lowercase ASCII words in All-Nepali mode and
+  only overrides when its score delta exceeds threshold 3.0; English, protected, trusted
+  and reviewed bases are skipped, leaving the engine's original top choice in place.
+- Sentence join: only applies to long lowercase prose (≥15 source words), using a fixed
+  postposition list; other text passes through unchanged.
+- Local demo server: empty input returns empty output, unknown modes normalise to 0,
+  malformed JSON returns HTTP 400, and an invalid choice falls back to the default
+  document render; a chip choice applies only to that card. These behaviours were
+  exercised against the running prototype.
+- Not yet validated as error paths: private verify sets, mobile resource failures,
+  corrupted/truncated LEX2/SPEL1 files, and pack-update/fingerprint compatibility.
+
+### 10.6 Final verification and benchmark numbers
 
 `python3 evaluation/verify/verify.py --workers 8` (101,346 cases, 34 s, exit 0; results
 identical to the previous SPEL1 baseline apart from the +5 all-Nepali word gain already
@@ -515,7 +585,7 @@ Relative context: Hamro 6.0.1 on the public-full all-Nepali suite scored 72.17% 
 120-case long-sentence set: **WER 7.86% / CER 2.07% / exact 21/120**, identical to the
 optimised baseline, vs original engine 10.90% / 1.97% / 21/120 and Hamro 12.34% / 2.38%.
 
-### 10.6 Tests and measured cost
+### 10.7 Tests and measured cost
 
 - Rust tests with guarded pack: 362 behavioural suite tests pass (1 structural source-row
   test expected to differ because the core pack is guarded); unit/integration tests pass
@@ -541,7 +611,7 @@ optimised baseline, vs original engine 10.90% / 1.97% / 21/120 and Hamro 12.34% 
   ~81 MiB after the first arbitrary word, ~124 MiB after 300 standalone words and ~101 MiB
   after 120 long sentences.
 
-### 10.7 Literature and approaches surveyed
+### 10.8 Literature and approaches surveyed
 
 - Neural transliteration: IndicXlit (MIT, int8 ONNX, 13.1 MB) reached 66.1% benchmark top-1
   standalone and 91.6% top-5 union with engine candidates, but was kept out of the 40 MB
@@ -561,65 +631,61 @@ optimised baseline, vs original engine 10.90% / 1.97% / 21/120 and Hamro 12.34% 
 
 ## 11. Artifacts and reproduction
 
-### Committed experimental artifacts
+All committed artifacts live under
+[`docs/artifacts/transliteration-compression/`](artifacts/transliteration-compression/README.md);
+exact checksums and run instructions are in the artifact README.
 
-The actual core pack, candidate-generator model, builder, verification results and static
-HTML reports are committed in this draft PR under
-[`docs/artifacts/transliteration-compression/`](artifacts/transliteration-compression/README.md):
+### Final phase-3 stack and prototype
+
+- [`side-by-side-demo/`](artifacts/transliteration-compression/side-by-side-demo/)
+  — **primary runnable prototype**: one command builds the previous full engine and the new
+  compact shadow engine into `${TMPDIR:-/tmp}`, then serves both live at
+  `http://127.0.0.1:8792/` (`start.sh`, or `start.command` on macOS). Includes
+  `phase3-engine.patch` (the experiment-only shadow engine diff) and `server.py` /
+  `index.html`.
+- [`side-by-side-preview.png`](artifacts/transliteration-compression/side-by-side-preview.png)
+  — screenshot of the comparison prototype.
+- [`lex.bin.zlib`](artifacts/transliteration-compression/lex.bin.zlib) (12,725,933 B) and
+  [`speller.bin`](artifacts/transliteration-compression/speller.bin) (3,457,013 B) — final
+  LEX2 lexicon and SPEL1 speller data; their readers/formats are in `freq.rs` and
+  `speller.rs` in the patch.
+- [`build_speller_index.py`](artifacts/transliteration-compression/build_speller_index.py)
+  — rebuilds `speller.bin` bit-for-bit from the guarded pack.
+- [`protected_issue_keys.txt`](artifacts/transliteration-compression/protected_issue_keys.txt)
+  — 1,464 protected issue/regression keys for the reranker gate.
+- [`verify-phase3-final.md`](artifacts/transliteration-compression/verify-phase3-final.md)
+  and `.json.gz` — final 101,346-case public verify summary/per-case evidence (0 broken).
+- [`sentence-benchmark-final.json`](artifacts/transliteration-compression/sentence-benchmark-final.json)
+  — final 120-case long-sentence benchmark score (WER 7.86%, CER 2.07%, exact 21/120).
+
+### Guarded core and phase-1/2 evidence
 
 - [`core_guarded_exact2.pack`](artifacts/transliteration-compression/core_guarded_exact2.pack)
-  — the actual 11,001,534-byte regression-guarded core pack
+  — actual 11,001,534-byte regression-guarded core pack
   (SHA-256 `8d8cbc2960699d79a23a9f9f3bf9490f60a56dc844d637cbdd7fd5d7351e5f53`).
 - [`translit_ak_m1_2.model`](artifacts/transliteration-compression/translit_ak_m1_2.model)
-  — the 22,369,905-byte new order-4 character generator.
+  — 22,369,905-byte order-4 candidate-generator experiment.
 - [`build_guarded_core.py`](artifacts/transliteration-compression/build_guarded_core.py)
-  — rebuilds the pack bit-for-bit from the production pack; inputs and checksums are in
-  the artifact README.
+  — rebuilds the guarded pack bit-for-bit; inputs and snapshots are alongside it.
 - [`shadow-instrumentation.patch`](artifacts/transliteration-compression/shadow-instrumentation.patch)
-  — temporary shadow-engine patch used to run an experimental pack and derive the
-  protected lookup/spelling lists; not for production.
+  — temporary pack-override/logging patch used to derive the protected keys and spellings.
 - [`verify-core_guarded_exact2.md`](artifacts/transliteration-compression/verify-core_guarded_exact2.md)
-  + `verify-core_guarded_exact2.json.gz` — public verify evidence (0 broken, 0 top-5 drops).
+  + `.json.gz` — earlier 101,366-case guarded-core verify evidence.
+- [`PHASE2_RESULTS.md`](artifacts/transliteration-compression/PHASE2_RESULTS.md) — historical
+  phase-2 reranker/speller/LM results.
+- [`typing-demo/`](artifacts/transliteration-compression/typing-demo/) — earlier core-only
+  typing pad (guarded pack + shipped model, port 8793); kept working, while
+  `side-by-side-demo` is the full final prototype.
 - [`report.html`](artifacts/transliteration-compression/report.html) and
   [`comparison-snapshot.html`](artifacts/transliteration-compression/comparison-snapshot.html)
-  — self-contained static HTML evidence dashboard and precomputed full-vs-guarded
-  comparison snapshot.
-- See the artifact
-  [README](artifacts/transliteration-compression/README.md) for exact checksums and
-  commands to run the guarded core against `evaluation/verify/verify.py` in a temporary
-  checkout.
+  — phase-1 static dashboard and precomputed full-vs-guarded comparison snapshot.
 
-### Temporary workspace artifacts
+### Temporary workspace
 
-The rest of the experiment workspace is under
+The full training/log workspace remains under
 `/private/var/folders/4s/x8hb_cgs7l59_x27bn3s3dwc0000gn/T/opencode/`:
-`/private/var/folders/4s/x8hb_cgs7l59_x27bn3s3dwc0000gn/T/opencode/`:
-
-- `shadow-audit/data/*.pack` — shadow pack variants, including `core_guarded_exact2.pack`
-  (11,001,534 bytes); `summary.json` has section sizes and fingerprints.
-- `shadow-audit/results/verify-*.json|md` — raw verify results for variants.
-- `shadow-audit/build_core_guarded_exact2.py` — guarded-pack builder; logging/instrumented
-  shadow engine source copy is in `shadow-audit/src/` (temporary only).
-- `gboard/` — char-model training pairs (`data/full_train_pairs.tsv`,
-  `allintent_pairs.tsv`, `train_holdout.tsv`), LM counts (`data/lm_counts.pkl`), char
-  model files (`translit_ak_m1_2.model` 22.4 MB, etc.), candidate TSVs, reranker scripts
-  and regression audit logs.
-- `nepalipi-benchmark/` — official benchmark repo/scorers used for comparison;
-  `hamro-analysis/` + `hamro-probe/` — Hamro 6.0.1 native comparison outputs.
-- `build/reports/nepali-comparison.html` + `start-comparison.command` — local live
-  comparison studio (original 287 MB engine vs regression-guarded 11 MB core, plus
-  per-word candidates from new/shipped char models). Ignored by Git and not portable
-  without the local packs/models.
-
-Reproduction sketch (shadow environment only):
-
-```sh
-# run public verify against the guarded pack (shadow library with env pack override)
-python3 evaluation/verify/verify.py --results verify-core_guarded_exact2.json
-# build/extract engine issue test pairs and compare both modes against full pack
-# (see gboard/test_cases.json and gboard/run_tests_pack.py)
-```
-
-The actual tested core pack, new character model, builder, verification results and HTML
-artifacts are committed under `docs/artifacts/transliteration-compression/` for review.
-The remaining large training/log workspace files stay temporary and are not committed.
+`shadow-audit/` (shadow pack variants, instrumented source copy, raw verify/benchmark logs),
+`gboard/` (char-model training pairs, LM counts, candidate TSVs, reranker scripts and audit
+logs), `nepalipi-benchmark/` (official benchmark/scorers) and `hamro-analysis/` +
+`hamro-probe/` (Hamro 6.0.1 native comparison outputs). Ignored local `build/reports/`
+contains older comparison studio pages; they are not needed by the committed prototype.

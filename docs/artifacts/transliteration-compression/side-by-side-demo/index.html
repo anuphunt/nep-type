@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NepType · previous vs new typing pad</title>
+<style>
+:root{--bg:#0a0f1e;--panel:#131b33;--line:#2a375a;--text:#e9eeff;--muted:#96a5c9;--dim:#6e7ea6;--blue:#7c9cff;--teal:#5ee0c0;--good:#3ddc97;--bad:#ff6b81;--warn:#ffcc66;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;--deva:"Noto Sans Devanagari","Kohinoor Devanagari","Mangal",var(--sans);}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1100px 550px at 85% -10%,#1b2a57 0%,transparent 55%),radial-gradient(800px 450px at -10% 20%,#11352e 0%,transparent 52%),var(--bg);color:var(--text);font-family:var(--sans);line-height:1.5;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1260px;margin:0 auto;padding:0 20px}
+header{padding:28px 0 16px;border-bottom:1px solid rgba(255,255,255,.06)}
+.eyebrow{font-size:11.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--teal);font-weight:750}
+h1{font-size:clamp(25px,3.5vw,40px);line-height:1.08;letter-spacing:-.02em;margin:8px 0}h1 span{background:linear-gradient(90deg,#a9bcff,#5ee0c0);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{color:#c2ceec;font-size:14.5px;max-width:920px;margin:0}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;color:#cfdaf7;background:rgba(19,27,51,.75);text-decoration:none}.pill:hover{border-color:var(--blue);color:#fff}.pill b{color:var(--teal);font-weight:650}
+main{padding:20px 0 60px}.card{background:linear-gradient(180deg,rgba(27,38,70,.92),rgba(17,25,47,.92));border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 34px rgba(0,0,0,.2)}
+.editor{padding:16px}
+label.lbl{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:750;margin-bottom:8px}
+textarea#input{width:100%;min-height:124px;resize:vertical;border:1px solid var(--line);border-radius:12px;background:#0b1226;color:#f1f5ff;padding:13px 14px;font-family:var(--mono);font-size:18px;line-height:1.55;outline:none}
+textarea#input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(124,156,255,.16)}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:11px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0b1226}.seg button{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:650;padding:8px 12px;cursor:pointer}.seg button.active{background:rgba(124,156,255,.24);color:#fff}
+.examples{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.ex{appearance:none;border:1px solid var(--line);background:#0c142b;color:#cbd7f4;border-radius:999px;padding:4px 10px;font-family:var(--mono);font-size:12px;cursor:pointer}.ex:hover{border-color:var(--teal);color:#fff}
+.status{font-size:12px;color:var(--muted);margin-top:10px;min-height:18px}.status.ok{color:var(--good)}.status.err{color:var(--bad)}
+.setup{display:none;margin-top:12px;border:1px solid rgba(255,204,102,.45);background:rgba(255,204,102,.08);border-radius:12px;padding:12px 14px;color:#ffe7b4;font-size:13.5px}.setup code{display:block;font-family:var(--mono);font-size:12px;background:#0a1022;color:#e8eeff;border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin:8px 0;white-space:pre-wrap;word-break:break-all}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.engine{padding:16px 18px;position:relative;overflow:hidden}.engine:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue)}.engine.next:before{background:var(--teal)}
+.eng-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}.eng-title{font-weight:750;font-size:16px;letter-spacing:-.01em}.eng-size{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-radius:999px;padding:3px 8px;color:#bcd0ff;white-space:nowrap}
+.eng-desc{font-size:12px;color:var(--dim);margin:2px 0 10px}
+.eng-output{font-family:var(--deva);font-size:29px;line-height:1.65;word-break:break-word;min-height:88px;color:#f2f5ff;white-space:pre-wrap}.eng-output.loading{color:var(--dim);font-family:var(--sans);font-size:13px;animation:pulse 1.1s ease-in-out infinite}@keyframes pulse{50%{opacity:.45}}
+.eng-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;padding-top:9px;border-top:1px solid rgba(255,255,255,.07);flex-wrap:wrap}
+.eng-meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tag{display:inline-flex;border-radius:999px;padding:2px 8px;border:1px solid var(--line);font-size:11px;color:#b9c6e8;white-space:nowrap}.tag.info{color:#cfdbff;border-color:rgba(124,156,255,.45);background:rgba(124,156,255,.08)}.tag.same{color:#b9f7db;border-color:rgba(61,220,151,.4);background:rgba(61,220,151,.08)}.tag.diff{color:#ffe6b0;border-color:rgba(255,204,102,.4);background:rgba(255,204,102,.08)}
+.copy{appearance:none;border:1px solid var(--line);background:#0d1630;color:#d9e4ff;border-radius:8px;font:inherit;font-size:11.5px;padding:4px 9px;cursor:pointer}.copy:hover{border-color:var(--blue);color:#fff}
+.sugg-label{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:750;margin:14px 0 3px}.sugg-token{font-family:var(--mono);color:#dfe8ff;font-size:13px;margin-bottom:8px;min-height:18px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{appearance:none;border:1px solid var(--line);background:rgba(255,255,255,.05);color:#d7e2fb;border-radius:9px;padding:6px 10px;font-family:var(--deva);font-size:16px;line-height:1.45;cursor:pointer}.chip:hover{border-color:var(--teal);background:rgba(94,224,192,.12);color:#fff}.chip.first{border-color:rgba(94,224,192,.5);background:rgba(94,224,192,.12);color:#c9fff2}
+.empty{color:var(--dim);font-size:12.5px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}@media(max-width:560px){.kpis{grid-template-columns:1fr}}.kpi{padding:12px 15px}.kpi .l{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:750}.kpi .v{font-size:21px;font-weight:800;letter-spacing:-.02em;margin-top:2px}.kpi .n{font-size:11.5px;color:var(--dim);margin-top:2px}
+.callout{border-left:3px solid var(--blue);background:rgba(124,156,255,.08);padding:11px 14px;border-radius:0 10px 10px 0;color:#cfd9f5;font-size:13.5px;margin:14px 0}.foot{margin-top:24px;color:var(--dim);font-size:12px;border-top:1px solid rgba(255,255,255,.07);padding-top:14px}code{font-family:var(--mono);font-size:12px;background:rgba(255,255,255,.06);padding:1px 5px;border-radius:5px;color:#e2eaff}
+</style></head><body>
+<header><div class="wrap">
+<div class="eyebrow">NepType · prototype frontend · side-by-side typing pad</div>
+<h1>Type Roman Nepali. <span>Previous and new engine, side by side.</span></h1>
+<p class="lede">One live typing pad running both the <b>previous full engine</b> and the <b>new compact optimized engine</b> (guarded 11 MB core + LEX2 + SPEL1 + strict reranker + sentence join). Both outputs and current-word suggestions update locally as you type; nothing leaves this machine.</p>
+<div class="pills"><span class="pill"><b>~305 MB</b> previous engine</span><span class="pill"><b>42.70 MiB</b> new data stack</span><span class="pill"><b>0</b> broken public verify cases</span><span class="pill">offline · 127.0.0.1 only</span><a class="pill" href="/transliteration-compression-report.html" target="_blank" rel="noopener">Evidence dashboard (phase 1) ↗</a><span class="pill" id="api-pill">API: checking…</span></div>
+</div></header>
+<main><div class="wrap">
+<div class="card editor">
+<label class="lbl" for="input">Roman Nepali input</label>
+<textarea id="input" spellcheck="false" autocomplete="off">ma office janchu</textarea>
+<div class="toolbar"><div class="seg" id="mode-seg"><button data-m="0" class="active">Nepali + EN</button><button data-m="2">All Nepali</button></div><span class="pill">Type freely — suggestions appear for the current word</span></div>
+<div class="examples" id="examples"></div>
+<div class="status" id="status">Connecting to local engines…</div>
+<div class="setup" id="setup"><b>Start the side-by-side typing pad.</b> From the PR checkout run:<code>docs/artifacts/transliteration-compression/side-by-side-demo/start.sh</code>or double-click <code>start.command</code> (needs Rust + Python 3; builds both engines into <code>$TMPDIR</code>).</div>
+</div>
+<div class="grid2">
+<div class="card engine" id="card-previous">
+ <div class="eng-head"><div><div class="eng-title">Previous engine</div><div class="eng-desc">Original full pack + shipped character model · production transcriber</div></div><span class="eng-size">~305 MB</span></div>
+ <div class="eng-output loading" id="out-previous">Type something…</div>
+ <div class="eng-foot"><div class="eng-meta"><span class="tag info" id="time-previous">— ms</span><span class="tag" id="cmp-previous">baseline</span></div><button class="copy" data-copy="previous">Copy output</button></div>
+ <div class="sugg-label">Suggestions for current word</div><div class="sugg-token" id="token-previous">—</div><div class="chips" id="chips-previous"><span class="empty">Start typing to see candidates.</span></div>
+</div>
+<div class="card engine next" id="card-new">
+ <div class="eng-head"><div><div class="eng-title">New compact engine</div><div class="eng-desc">Guarded 11 MB core + LEX2 lexicon + SPEL1 speller + strict reranker + sentence join</div></div><span class="eng-size">42.70 MiB</span></div>
+ <div class="eng-output loading" id="out-new">Type something…</div>
+ <div class="eng-foot"><div class="eng-meta"><span class="tag info" id="time-new">— ms</span><span class="tag" id="cmp-new">—</span></div><button class="copy" data-copy="new">Copy output</button></div>
+ <div class="sugg-label">Suggestions for current word</div><div class="sugg-token" id="token-new">—</div><div class="chips" id="chips-new"><span class="empty">Start typing to see candidates.</span></div>
+</div>
+</div>
+<div class="kpis">
+<div class="card kpi"><div class="l">Data footprint</div><div class="v">42.70 MiB</div><div class="n">down from ~305 MB · 39.41 MiB without speller index</div></div>
+<div class="card kpi"><div class="l">Public verify top-1</div><div class="v">80.9% / 93.5%</div><div class="n">words / sentences · 0 broken · 408 words fixed</div></div>
+<div class="card kpi"><div class="l">Sentence benchmark</div><div class="v">WER 7.86%</div><div class="n">CER 2.07% · exact 21/120 · identical to prior final</div></div>
+<div class="card kpi"><div class="l">Speed</div><div class="v">Faster everywhere</div><div class="n">1.10x open · 1.30x–1.95x typing workloads</div></div>
+</div>
+<div class="callout"><b>What am I testing?</b> Type or paste Roman Nepali above; both engines transliterate the whole document live. Click a suggestion chip in either card to apply that word choice to that engine only, so you can compare the other engine's default side by side. The new engine intentionally differs on improved words and joined prose (for example a long sentence with <code>ghar bata</code> → <code>घरबाट</code>), while public verify records 0 broken cases and 0 top-5 drops. A toggle “Only differences” is not needed here: the new card tags each run as same/differs and both timings are shown.</div>
+<div class="foot">Local prototype · both cards are real Rust shared-library runs bound to 127.0.0.1 · no telemetry, no typed text leaves this machine. Suggestion chips use each engine’s ranked candidate API; document output uses the full document renderer. Click a chip to apply that word choice to that engine only. New stack: <code>neptype.pack</code> 11,001,534 B + <code>lex.bin.zlib</code> 12,725,933 B + <code>speller.bin</code> 3,457,013 B + <code>translit.model</code> 17,593,873 B, strict beam 64 / speller shared 3. Previous engine = original full pack + shipped model.</div>
+</div></main>
+<script>
+(function(){'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VARIANT_IDS=['previous','new'];
+const EXAMPLES=[
+ 'ma office janchu',
+ 'mero kutuhaltako gunharumadhye hotelharusamma',
+ 'ghar bata niskanu agadi dhoka ramrari banda gareko chha ki chhaina gas nibheko chha ki chhaina bhanera ek patak',
+ 'chhatraharupratiko',
+ 'aaja mausam ramro chha',
+ 'mero naam ram',
+ 'padhna bandharule barister'
+];
+let mode=0, seq=0, timer=null, last=null;
+let choices={previous:null,new:null};
+$('examples').innerHTML=EXAMPLES.map((x,i)=>'<button class="ex" data-i="'+i+'">'+esc(x.length>38?x.slice(0,35)+'…':x)+'</button>').join('');
+document.querySelectorAll('#examples .ex').forEach(b=>b.addEventListener('click',()=>{$('input').value=EXAMPLES[Number(b.dataset.i)];clearChoices();schedule(0);}));
+function clearChoices(){choices={previous:null,new:null};}
+function setStatus(t,cls){const s=$('status');s.textContent=t;s.className='status'+(cls?' '+cls:'');}
+function showSetup(show){$('setup').style.display=show?'block':'none';}
+async function health(){
+ try{const r=await fetch('/api/health',{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();if(!j.ok)throw 0;
+  $('api-pill').textContent='API: connected';$('api-pill').style.borderColor='rgba(61,220,151,.45)';showSetup(false);return true;
+ }catch(e){$('api-pill').textContent='API: not running';$('api-pill').style.borderColor='rgba(255,107,129,.5)';showSetup(true);return false;}
+}
+function renderChips(id,cands,token){
+ $('token-'+id).textContent=token?'“'+token+'”':'—';
+ const box=$('chips-'+id);
+ if(!cands||!cands.length){box.innerHTML='<span class="empty">No active word at the caret.</span>';return;}
+ box.innerHTML=cands.slice(0,12).map((c,i)=>'<button class="chip'+(i===0?' first':'')+'" data-c="'+esc(c)+'">'+esc(c)+'</button>').join('');
+ box.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{choices[id]=b.dataset.c;schedule(0);}));
+}
+function render(id,j,peer){
+ const r=j.results[id];if(!r)return;
+ $('out-'+id).textContent=r.output||' ';$('out-'+id).className='eng-output';
+ $('time-'+id).textContent=r.ms+' ms';
+ if(id==='previous'){$('cmp-previous').textContent='baseline';$('cmp-previous').className='tag';}
+ else{const same=peer&&peer.output===r.output;$('cmp-new').textContent=same?'same output as previous':'differs from previous';$('cmp-new').className='tag '+(same?'same':'diff');}
+ renderChips(id,r.candidates,r.token);
+}
+async function run(){
+ const text=$('input').value;const my=++seq;
+ for(const id of VARIANT_IDS){
+  $('out-'+id).textContent='Transliterating…';$('out-'+id).className='eng-output loading';
+  $('time-'+id).textContent='— ms';
+ }
+ try{
+  const r=await fetch('/api/type',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,mode,choices})});
+  const j=await r.json();if(my!==seq)return;
+  if(!r.ok||!j.ok)throw new Error(j.error||('HTTP '+r.status));
+  last=j;
+  render('previous',j,j.results.new);render('new',j,j.results.previous);
+  const p=j.results.previous,n=j.results.new;
+  const same=p.output===n.output;
+  setStatus('Ready · previous '+p.ms+' ms · new '+n.ms+' ms · '+(mode===0?'Nepali + EN':'All Nepali')+(same?' · output same':' · output differs'),'ok');
+ }catch(e){if(my!==seq)return;setStatus('Engine error: '+e.message,'err');}
+}
+function schedule(ms){clearTimeout(timer);timer=setTimeout(run,ms==null?140:ms);}
+$('input').addEventListener('input',()=>{clearChoices();schedule(undefined);});
+$('mode-seg').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{mode=Number(b.dataset.m);clearChoices();$('mode-seg').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));schedule(0);}));
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.copy');if(!b||!last)return;const id=b.dataset.copy;const r=last.results[id];if(!r)return;if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(r.output||'').then(()=>setStatus('Copied '+id+' output.','ok')).catch(()=>{});});
+(async()=>{if(await health())schedule(0);else{$('out-previous').textContent='Start the local server above.';$('out-new').textContent='Start the local server above.';}})();
+})();
+</script></body></html>
