@@ -3,10 +3,10 @@
 ## MODIFIED Requirements
 
 ### Requirement: Digits and full stop in Traditional
-In Traditional the digit keys SHALL type ०–९ whatever the Nepali digits switch was saved as. Holding one of the first ten keys of the top letter row SHALL offer that key's Nepali digit under the finger and the same English digit next to it, only while the number row is off. The full stop key on the letters page SHALL write `।` as is, following "Space before ।". On the first symbols page and the extra-letters page it SHALL show and write `.` as is, also after a Nepali word. On Android's second symbols page it SHALL stay `>`.
+In Traditional the digit keys SHALL type ०–९ whatever an earlier version saved for Nepali digits. Holding a digit key SHALL offer its English digit. Holding one of the first ten keys of the top letter row SHALL offer that key's Nepali digit under the finger and the same English digit next to it, only while the number row is off. The full stop key on the letters page SHALL write `।` as is, following "Space before ।". On the first symbols page and the extra-letters page it SHALL show and write `.` as is, also after a Nepali word. On Android's second symbols page it SHALL stay `>`.
 
 #### Scenario: Switch saved off
-- **WHEN** Nepali digits was turned off in All Nepali, the mode is Traditional and the person taps the first digit key
+- **WHEN** an earlier version saved Nepali digits as off, the mode is Traditional and the person taps the first digit key
 - **THEN** `१` is written
 
 #### Scenario: Held digit

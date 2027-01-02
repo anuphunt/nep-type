@@ -926,7 +926,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 key.label = digit
                 key.description = digit
                 // The corner shows what a hold types: the same digit in the other script.
-                key.hint = HeldKeys.digit(digit, nepaliTyping = !literal && language != TypingLanguage.ENGLISH)?.choices?.first()
+                key.hint = HeldKeys.digit(digit, literal)?.choices?.first()
             }
         }
         updatePage(view)
@@ -1260,7 +1260,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         swiped = null
         val panel = SettingsPanel(this, palette, view.barHeight.toInt(), mode,
             if (view.oneHandedOffered) KeyboardSettings.oneHanded(prefs) else null, view.oneHandedApplies, savedNumberRow,
-            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), KeyboardSettings.purnabiramSpace(prefs), ::nepaliDigits,
+            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), KeyboardSettings.purnabiramSpace(prefs),
             if (voiceDevice.offered) SettingsPanel.VoiceChoices(KeyboardSettings.voiceTyping(prefs), KeyboardSettings.voiceLoanwords(prefs),
                 KeyboardSettings.voiceDigits(prefs)) else null, object : SettingsPanel.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
@@ -1281,7 +1281,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 updateKeyboard()
                 if (on) keyboard?.let { warmSwipeLayout(it) }
             }
-            override fun onDevanagariDigits(on: Boolean) { prefs.edit().putBoolean(DEVANAGARI_DIGITS, on).apply() }
             override fun onPurnabiramSpace(on: Boolean) {
                 KeyboardSettings.setPurnabiramSpace(prefs, on)
                 InputSession.purnabiramSpace = on
@@ -1323,9 +1322,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private val savedNumberRow get() = KeyboardSettings.numberRow(prefs)
-    /** Null until the person flips the setting; then the choice holds in every mode. */
-    private val savedNepaliDigits get() = if (prefs.contains(DEVANAGARI_DIGITS)) prefs.getBoolean(DEVANAGARI_DIGITS, false) else null
-    private fun nepaliDigits(mode: TypingMode) = mode.nepaliDigits(savedNepaliDigits, InputSession.nepaliDigitsDefault(mode.language))
     /** On a phone held sideways, one more row would cover the text being typed. Rotating rebuilds the keyboard. */
     private val numberRowFits get() = resources.configuration.let {
         it.orientation != Configuration.ORIENTATION_LANDSCAPE || it.smallestScreenWidthDp >= 600
@@ -1443,7 +1439,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         override val language get() = session.language
         override val loanwords get() = KeyboardSettings.voiceLoanwords(prefs)
         override val digits get() = KeyboardSettings.voiceDigits(prefs)
-        override val nepaliDigits get() = nepaliDigits(mode)
+        override val nepaliDigits get() = mode.nepaliDigits
         override val purnabiramSpace get() = InputSession.purnabiramSpace
         override val privateField get() = ((editorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         override fun convert(transcript: String, before: String, after: String, mode: Int, flags: Int): Array<String>? {
@@ -2961,11 +2957,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun activeDigitKeys(): String {
-        if (literalField || !nepaliDigits(mode))
+        if (literalField || !mode.nepaliDigits)
             return "0123456789"
         if (typesDirectly) return NepaliKeyLayout.DIGITS
         val preceding = before(129)
-        return session.digitKeys(preceding, clippedBefore = preceding.length >= 129, enabled = savedNepaliDigits)
+        return session.digitKeys(preceding, clippedBefore = preceding.length >= 129)
     }
 
     private fun digitIndex(id: String): Int? =
@@ -3431,7 +3427,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (page != Page.LETTERS && key.id != "stop" && key.id != "comma" && digitIndex(key.id) == null) return null
         val english = literalField || session.language == TypingLanguage.ENGLISH
         // The digit keys, on the symbols page and in the number row.
-        if (digitIndex(key.id) != null) return HeldKeys.digit(key.label, nepaliTyping = !english)
+        if (digitIndex(key.id) != null) return HeldKeys.digit(key.label, literalField)
         return when {
             key.id == "stop" -> HeldKeys.stop(nepali = key.label == "।")
             key.id == "comma" -> HeldKeys.comma
@@ -3476,6 +3472,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (tapped?.autoCorrected == true) forgetTapped()
         refreshEnglishForBoundary()
         if (pendingCorrection != null && EnglishAutocorrect.isClosingBoundary(value) && applyPendingBoundary(value)) {
+            finishTypingKey()
+            return
+        }
+        // An English word being typed is the editor's composing text: written alone, the mark would replace it.
+        if (englishComposition.isNotEmpty()) {
+            commitEnglishRaw(value)
             finishTypingKey()
             return
         }
@@ -3679,7 +3681,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val DELETE_REPEAT_INTERVAL = 50L
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
-        private const val DEVANAGARI_DIGITS = KeyboardSettings.DEVANAGARI_DIGITS
         private const val SWIPE_REACH = 1000
         /** Loads the dictionary, then looks up completions. */
         private val background = Executors.newSingleThreadExecutor()

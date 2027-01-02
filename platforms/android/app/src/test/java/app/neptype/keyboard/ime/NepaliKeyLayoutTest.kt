@@ -42,13 +42,8 @@ class NepaliKeyLayoutTest {
     }
 
     @Test
-    fun traditionalAlwaysTypesNepaliDigits() {
-        for (saved in listOf(null, true, false)) {
-            assertTrue(TypingMode.TRADITIONAL.nepaliDigits(saved, standard = false))
-            assertEquals(saved ?: true, TypingMode.ALL_NEPALI.nepaliDigits(saved, standard = true))
-            for (mode in listOf(TypingMode.ENGLISH, TypingMode.NEPALI)) assertEquals(false, mode.nepaliDigits(saved, standard = true))
-        }
-    }
+    fun theModeDecidesTheDigits() =
+        assertEquals(listOf(TypingMode.ALL_NEPALI, TypingMode.TRADITIONAL), TypingMode.entries.filter { it.nepaliDigits })
 
     @Test
     fun keysMatchTheIPhone() {
@@ -83,7 +78,7 @@ class NepaliKeyLayoutTest {
             assertNull(NepaliKeyLayout.digit(false, 0, column, numberRowShown = true))
             assertNull("no digit on the Shift letters", NepaliKeyLayout.digit(true, 0, column, numberRowShown = false))
         }
-        assertEquals(HeldMenu(listOf("3"), 0), HeldKeys.digit(NepaliKeyLayout.DIGITS[3].toString(), nepaliTyping = true))
+        assertEquals(HeldMenu(listOf("3"), 0), HeldKeys.digit(NepaliKeyLayout.DIGITS[3].toString(), literal = false))
     }
 
     @Test

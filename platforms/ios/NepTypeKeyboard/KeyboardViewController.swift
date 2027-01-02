@@ -375,18 +375,10 @@ final class KeyboardViewController: UIInputViewController {
     /// "Space before ।", off until the person turns it on.
     static let purnabiramSpaceKey = "neptype.keyboard.purnabiramSpace"
     static var savedPurnabiramSpace: Bool { UserDefaults.standard.object(forKey: purnabiramSpaceKey) as? Bool ?? false }
-    /// Whether 0–9 types ०–९ in All Nepali. Nil until the person flips the switch, which any mode can do.
-    static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
-    static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
-    /// Digit keys above the letters. Absent reads on.
+    /// Digit keys above the letters, off until the person turns them on.
     static let numberRowKey = "neptype.keyboard.numberRow"
     static var savedNumberRow: Bool {
-        (UserDefaults.standard.object(forKey: numberRowKey) as? Bool) ?? true
-    }
-    /// The saved choice, or the engine's default for `language`.
-    /// Only All Nepali types ०–९: Nepali + EN keeps 0–9 whatever the switch says.
-    static func nepaliDigits(_ language: TypingLanguage) -> Bool {
-        language == .allNepali && (savedNepaliDigits ?? InputSession.nepaliDigitsDefault(language))
+        (UserDefaults.standard.object(forKey: numberRowKey) as? Bool) ?? false
     }
 
     // MARK: Ownership of the marked word
@@ -974,7 +966,8 @@ final class KeyboardViewController: UIInputViewController {
         guard viewsReady else { return }
         use(currentLayout(width: view.bounds.width))
         placeKeys()
-        if bottomRowHasGlobe != needsInputModeSwitchKey { updateKeyboard() }
+        // Turning the phone shows or hides the number row.
+        if bottomRowHasGlobe != needsInputModeSwitchKey || (shownNumberRow ?? showsNumberRow) != showsNumberRow { updateKeyboard() }
         updateModeName()
         if let width = predictions.superview?.bounds.width, width != barWidth {
             barWidth = width
@@ -1632,14 +1625,12 @@ final class KeyboardViewController: UIInputViewController {
         warmSwipeLayout()
         if !digitButtons.isEmpty {
             let digits = Array(activeDigitKeys())
-            // Held, a digit key types the same digit in the other script. English typing and
-            // fields that must stay 0–9 offer none.
-            let offersOtherScript = !literal && (convertedSession.language != .english || typesDirectly)
+            // Held, a digit key types the same digit in the other script. Fields that must stay 0–9 offer none.
             // The row reads 1 2 … 9 0, as on the system keyboard.
             for (index, button) in digitButtons.enumerated() {
                 let digit = String(digits[Self.digit(atKey: index)])
                 if typesDirectly { button.directText = digit }
-                offerHeldDigit(offersOtherScript ? Self.otherScriptDigit(digit) : nil, on: button)
+                offerHeldDigit(literal ? nil : Self.otherScriptDigit(digit), on: button)
                 guard button.currentTitle != digit else { continue }
                 button.setTitle(digit, for: .normal)
                 button.accessibilityLabel = digit
@@ -1963,6 +1954,9 @@ final class KeyboardViewController: UIInputViewController {
                 }
             }
         }
+        if direct == .symbols {
+            for button in rows[0] { offerHeldDigit(button.directText.flatMap(Self.otherScriptDigit), on: button) }
+        }
         directRows[direct] = rows
         return rows
     }
@@ -2097,7 +2091,7 @@ final class KeyboardViewController: UIInputViewController {
         hideAllSuggestions()
         grid.cancelTouches()
         let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, mode: mode, haptics: haptics, keyPreview: grid.showsPreview,
-                                  nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
+                                  purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
                                   swipeTyping: Self.savedSwipeTyping, numberRow: Self.savedNumberRow, showLowercaseKeys: Self.savedShowLowercaseKeys,
                                   oneHanded: UIDevice.current.userInterfaceIdiom == .phone && OneHanded.fits(screen: screenSize) ? oneHanded : nil)
         // Back to the keys right away, as with a mode, so the person sees where they are now.
@@ -2128,7 +2122,6 @@ final class KeyboardViewController: UIInputViewController {
             self?.showLowercaseKeys = on
             self?.updateKeyboard()
         }
-        panel.onNepaliDigits = { on in UserDefaults.standard.set(on, forKey: Self.nepaliDigitsKey) }
         panel.onPurnabiramSpace = { [weak self] on in
             UserDefaults.standard.set(on, forKey: Self.purnabiramSpaceKey)
             InputSession.purnabiramSpace = on
@@ -4024,8 +4017,8 @@ final class KeyboardViewController: UIInputViewController {
         } else if directPage != nil {
             return
         }
-        // Digit keys type their 0–9 even while they show ०–९; the engine localizes it.
-        if let index = digitButtons.firstIndex(where: { $0 === sender }).map({ Self.digit(atKey: $0 - digitButtons.startIndex) }) {
+        // Digit keys type their 0–9 even while they show ०–९; the engine localizes it. Traditional has no engine step.
+        if !typesDirectly, let index = digitButtons.firstIndex(where: { $0 === sender }).map({ Self.digit(atKey: $0 - digitButtons.startIndex) }) {
             type(String(index), digitIndex: index)
             return
         }
@@ -4071,12 +4064,7 @@ final class KeyboardViewController: UIInputViewController {
     @discardableResult
     private func typeHeldDigit(_ value: String, from key: NativeKeyButton) -> Bool {
         guard digitButtons.contains(where: { $0 === key }), key.directAlternates.contains(value),
-              !literalField, session.language != .english || typesDirectly else { return false }
-        if typesDirectly {
-            type(value)
-            return true
-        }
-        guard directPage == nil else { return false }
+              !literalField else { return false }
         type(value, asWritten: true)
         return true
     }
@@ -4085,17 +4073,18 @@ final class KeyboardViewController: UIInputViewController {
     /// Order is 1 2 … 9 0.
     private var digitButtons: ArraySlice<NativeKeyButton> {
         if showsNumberRow { return numberRowButtons.prefix(10) }
-        guard page == .symbols, directPage == nil else { return [] }
-        return pages[.symbols]?.first?.prefix(10) ?? []
+        guard page == .symbols else { return [] }
+        let rows = directPage == nil ? pages[.symbols] : directRows[.symbols]
+        return rows?.first?.prefix(10) ?? []
     }
     /// The digit the key at `position` in that row types.
     static func digit(atKey position: Int) -> Int { (position + 1) % 10 }
-    /// What the digit keys type here: 0–9 in literal fields, English or with the setting off.
+    /// What the digit keys type here: ०–९ in All Nepali and Traditional, 0–9 in the other modes and literal fields.
     private func activeDigitKeys() -> String {
         if typesDirectly { return "०१२३४५६७८९" }
-        guard !literalField, Self.nepaliDigits(convertedSession.language) else { return "0123456789" }
+        guard !literalField, convertedSession.language == .allNepali else { return "0123456789" }
         let before = String((editor.contextBefore ?? "").suffix(129))
-        return convertedSession.digitKeys(before: before, clippedBefore: before.count >= 129, enabled: Self.savedNepaliDigits)
+        return convertedSession.digitKeys(before: before, clippedBefore: before.count >= 129, enabled: nil)
     }
     private func typeEnglish(_ value: String) {
         let isLetter = value.count == 1 && value.allSatisfy { $0.isASCII && $0.isLetter }
@@ -4315,10 +4304,6 @@ final class KeyboardViewController: UIInputViewController {
         } else if asWritten {
             // A held digit in the other script never joins the word being typed.
             commitAccepted(adding: value, keepContext: false)
-        } else if digitIndex != nil, isComposing, convertedSession.roman.contains(where: \.isLetter) {
-            // A digit finishes a letter word: write the current choice, then the digit.
-            let digit = localizeDigit ? String(Array(activeDigitKeys())[digitIndex!]) : value
-            commitAccepted(adding: digit, keepContext: false)
         } else if !asNewWord, !afterShortcut, correctTouchedWord(typing: value) {
             // The word at the caret takes the letter.
         } else if !isComposing && editor.documentIdentifier == nil {
@@ -5730,10 +5715,8 @@ extension KeyboardViewController: VoiceKeyboardHost {
     var voiceFullAccess: Bool { testFullAccess ?? hasFullAccess }
     var voiceLanguage: TypingLanguage { convertedSession.language }
     var voiceFlags: UInt32 {
-        let language = voiceLanguage
-        // The digit keys of Traditional are always ०–९.
-        let digits = typesDirectly || Self.nepaliDigits(language)
-        return VoiceSettings(.standard).flags(nepaliDigits: digits, purnabiramSpace: Self.savedPurnabiramSpace)
+        // Traditional works in All Nepali, so its dictated numbers are ०–९ too.
+        VoiceSettings(.standard).flags(nepaliDigits: voiceLanguage == .allNepali, purnabiramSpace: Self.savedPurnabiramSpace)
     }
     func voiceWillListen() {
         swipeRequest += 1

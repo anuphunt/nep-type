@@ -32,16 +32,12 @@ for variant in dark shift light suggestions all-suggestions report report-thanks
   cp "$container/tmp/neptype-native-keyboard-$variant.png" "$project/../../evidence/native-keyboard/$variant.png"
 done
 mkdir -p "$project/../../evidence/number-row"
-for variant in nepali-en-320 nepali-en-430 english-393 traditional-393; do
+for variant in settings-320 settings-430 nepali-en-320 nepali-en-430 english-393 all-nepali-393 traditional-393; do
   cp "$container/tmp/neptype-number-row-$variant.png" "$project/../../evidence/number-row/iphone-$variant.png"
 done
 mkdir -p "$project/../../evidence/nepali-digits"
 cp "$container/tmp/neptype-nepali-digits-all-nepali.png" "$project/../../evidence/nepali-digits/iphone-all-nepali-digits.png"
-cp "$container/tmp/neptype-nepali-digits-settings.png" "$project/../../evidence/nepali-digits/iphone-settings-digits.png"
 cp "$container/tmp/neptype-nepali-digits-nepali-en.png" "$project/../../evidence/nepali-digits/iphone-nepali-en-digits.png"
-for variant in settings-320 settings-430; do
-  cp "$container/tmp/neptype-nepali-digits-$variant.png" "$project/../../evidence/nepali-digits/iphone-$variant-digits.png"
-done
 for variant in nepali-en-320 nepali-en-430 all-nepali; do
   cp "$container/tmp/neptype-held-digit-$variant.png" "$project/../../evidence/nepali-digits/iphone-held-digit-$variant.png"
 done

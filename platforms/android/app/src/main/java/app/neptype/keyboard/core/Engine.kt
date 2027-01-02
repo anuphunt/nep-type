@@ -441,10 +441,10 @@ class InputSession {
             candidates = from.candidates; markedText = from.markedText; composingText = from.composingText; tail = from.tail; continuesNepali = from.continuesNepali
         }
     }
-    /** [enabled] is the saved choice; without one the typing mode decides. */
-    fun digitKeys(before: String, clippedBefore: Boolean, enabled: Boolean?): String =
+    /** What the 0–9 keys type here. The typing mode decides, and a code such as `covid19` keeps 0–9. */
+    fun digitKeys(before: String, clippedBefore: Boolean): String =
         RustEngine.query(mapOf("op" to "digitKeys", "state" to payload, "before" to before,
-            "clippedBefore" to clippedBefore, "enabled" to enabled)) as String
+            "clippedBefore" to clippedBefore, "enabled" to null)) as String
 
     companion object {
         /**
@@ -455,9 +455,6 @@ class InputSession {
         @Volatile var learned: Map<String, String> = emptyMap()
         /** "Space before ।" ([KeyboardSettings.purnabiramSpace]), sent with each change like [learned]. */
         @Volatile var purnabiramSpace = false
-        /** Whether 0–9 types Nepali digits in [language] before a choice is saved. */
-        fun nepaliDigitsDefault(language: TypingLanguage) =
-            RustEngine.query(mapOf("op" to "nepaliDigitsDefault", "mode" to language.mode)) as Boolean
     }
 
     fun append(text: String, localizeDigit: Boolean = false) =
