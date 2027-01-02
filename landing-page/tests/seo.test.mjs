@@ -26,7 +26,15 @@ const graph = html => JSON.parse(html.match(/<script type="application\/ld\+json
 const descriptionLimit = 160;
 const titleLimit = 65;
 const titlePixelLimit = 600;
-const estimatedTitleWidth = text => [...text].reduce((width, char) => width + (/[\u0900-\u097F]/.test(char) ? 10 : /[A-Z0-9@#%&MW]/.test(char) ? 13 : /[ ilI.,:;'’!|]/.test(char) ? 5 : 10), 0);
+const devanagari = /[\u0900-\u097F]/u;
+const graphemes = new Intl.Segmenter('en', {granularity: 'grapheme'});
+// Segment first so Devanagari matras and the virama ride along with their consonant cluster
+// instead of each costing a full character width. Approximate, and only used for warnings.
+const estimatedTitleWidth = text => [...graphemes.segment(text)].reduce((width, {segment}) => {
+  const chars = [...segment];
+  if (devanagari.test(chars[0])) return width + 10;
+  return width + chars.reduce((sum, char) => sum + (/[A-Z0-9@#%&MW]/.test(char) ? 13 : /[ ilI.,:;'’!|]/.test(char) ? 5 : 10), 0);
+}, 0);
 
 test('indexing requires explicit production context and a safe canonical origin', () => {
   for (const context of ['', 'dev', 'deploy-preview', 'branch-deploy', 'preview-server']) {

@@ -135,7 +135,7 @@
   "en": {
     "title": "Transliteration vs translation in Nepali typing | NepType",
     "heading": "What happens when you type English into a Nepali typing pad",
-    "description": "A Roman-to-Nepali pad changes letters, not meaning. Happy birthday becomes ह्याप्पी बर्थडे; see what to type for जन्मदिनको शुभकामना and when to translate.",
+    "description": "A Roman-to-Nepali pad changes letters, not meaning. In All Nepali mode happy birthday is ह्याप्पी बर्थडे; type जन्मदिनको शुभकामना for the wish, or translate.",
     "sections": [
       [
         "What the pad does with an English sentence",
@@ -230,7 +230,7 @@
   "ne": {
     "title": "लिप्यन्तरण कि अनुवाद? अङ्ग्रेजी टाइप गर्दा के हुन्छ | NepType",
     "heading": "नेपाली टाइपिङ प्याडमा अङ्ग्रेजी लेख्दा के हुन्छ",
-    "description": "रोमन-नेपाली प्याडले अर्थ होइन, अक्षर फेर्छ। happy birthday लेख्दा ह्याप्पी बर्थडे आयो। जन्मदिनको शुभकामना पाउन के लेख्ने र कहिले अनुवाद चाहिन्छ, हेर्नुहोस्।",
+    "description": "प्याडले अर्थ होइन, अक्षर फेर्छ। All Nepali मोडमा happy birthday ह्याप्पी बर्थडे बन्छ; जन्मदिनको शुभकामना पाउन के लेख्ने र कहिले अनुवाद चाहिन्छ, हेर्नुहोस्।",
     "sections": [
       [
         "अङ्ग्रेजी वाक्य लेख्दा प्याडले के गर्छ",
