@@ -64,7 +64,7 @@ private final class HeldTouch: UITouch {
     // MARK: The keyboard
 
     private let settings = [KeyboardViewController.nepaliModeKey, KeyboardViewController.englishKey,
-                            KeyboardViewController.nepaliDigitsKey, KeyboardViewController.purnabiramSpaceKey, "voiceEnglishWords", "voiceNumbersAsDigits"]
+                            "neptype.keyboard.nepaliDigits", KeyboardViewController.purnabiramSpaceKey, "voiceEnglishWords", "voiceNumbersAsDigits"]
     private func make(_ r: Rig, home: Bool, width: CGFloat) -> (KeyboardViewController, UIView) {
         let host = UIViewController(), keyboard = KeyboardViewController()
         host.view.backgroundColor = UIColor(white: 0.13, alpha: 1)
@@ -73,7 +73,7 @@ private final class HeldTouch: UITouch {
         keyboard.testOpenApp = { [weak r] url, done in r?.host.opened.append(url); done(true) }
         window.rootViewController = host
         host.addChild(keyboard)
-        keyboard.view.frame = CGRect(x: 0, y: 100, width: width, height: 253)
+        keyboard.view.frame = CGRect(x: 0, y: 100, width: width, height: keyboard.testPreferredHeight)
         host.view.addSubview(keyboard.view)
         keyboard.didMove(toParent: host)
         keyboard.view.layoutIfNeeded()
@@ -405,11 +405,11 @@ private final class HeldTouch: UITouch {
             let r = Rig(), (keyboard, _) = at(r)
             return keyboard.voiceFlags
         }
-        let all = TypingMode.allNepali.rawValue, digits = KeyboardViewController.nepaliDigitsKey
+        let all = TypingMode.allNepali.rawValue, removedDigitsKey = "neptype.keyboard.nepaliDigits"
         check("flags_default", flags(nil, [:]) == 3)
         check("flags_one_off", flags(nil, ["voiceNumbersAsDigits": false]) == 1 && flags(nil, ["voiceEnglishWords": false]) == 2 && flags(nil, ["voiceNumbersAsDigits": false, "voiceEnglishWords": false]) == 0)
-        check("flags_nepali_digits", flags(all, [digits: true]) == 7 && flags(all, [digits: false]) == 3 && flags(nil, [digits: true]) == 3)
-        check("flags_traditional", flags(TypingMode.traditional.rawValue, [digits: false]) == 7)
+        check("flags_nepali_digits", flags(all, [:]) == 7 && flags(all, [removedDigitsKey: false]) == 7 && flags(nil, [removedDigitsKey: true]) == 3)
+        check("flags_traditional", flags(TypingMode.traditional.rawValue, [removedDigitsKey: false]) == 7)
         check("flags_full_stop", flags(nil, [KeyboardViewController.purnabiramSpaceKey: true]) == 11)
         settings.forEach(UserDefaults.standard.removeObject)
         InputSession.purnabiramSpace = false

@@ -72,9 +72,9 @@ enum NepaliKeyLayout {
         ["क्ष", "त्र", "ज्ञ", "—", "…"]
     ]
 
-    static func alternates(for layer: Layer, row: Int, column: Int) -> [String] {
+    static func alternates(for layer: Layer, row: Int, column: Int, numberRowShown: Bool = false) -> [String] {
         if layer == .letters, row == 0, (0..<10).contains(column) {
-            return [String(Array("१२३४५६७८९०")[column]), String((column + 1) % 10)]
+            return numberRowShown ? [] : [String(Array("१२३४५६७८९०")[column]), String((column + 1) % 10)]
         }
         if layer == .letters, row == 2, column == 7 {
             // NepType keeps the invisible joiners on the halant, not as keycaps.

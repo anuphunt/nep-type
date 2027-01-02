@@ -21,6 +21,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import app.neptype.keyboard.core.KeyboardSettings
+import app.neptype.keyboard.core.OneHanded
 import app.neptype.keyboard.ui.BetaRow
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.MaxWidthFrame
@@ -42,23 +43,25 @@ class SettingsPanel(
     private val colors: KeyboardColors,
     barHeight: Int,
     private var mode: TypingMode,
+    /** The saved side, or null where the keyboard has no one-handed mode. */
+    oneHanded: OneHanded?,
+    private val oneHandedApplies: Boolean,
     private val numberRowOn: Boolean,
     updateAvailable: Boolean,
     private val autoCorrectEnglishOn: Boolean,
     private val swipeTypingOn: Boolean,
     private val purnabiramSpaceOn: Boolean,
-    /** Whether the digit keys type ०–९ in a typing mode. */
-    private val nepaliDigitsOn: (TypingMode) -> Boolean,
     /** The three voice typing choices, or null where voice typing cannot run. */
     private val voice: VoiceChoices?,
     private val listener: Listener
 ) : LinearLayout(context) {
     interface Listener {
         fun onMode(mode: TypingMode)
+        /** A side other than the saved one. */
+        fun onOneHanded(side: OneHanded)
         fun onNumberRow(on: Boolean)
         fun onAutoCorrectEnglish(on: Boolean)
         fun onSwipeTyping(on: Boolean)
-        fun onDevanagariDigits(on: Boolean)
         fun onPurnabiramSpace(on: Boolean)
         /** [key] is one of the voice settings of [KeyboardSettings]. */
         fun onVoice(key: String, on: Boolean)
@@ -70,8 +73,6 @@ class SettingsPanel(
     class VoiceChoices(val on: Boolean, val loanwords: Boolean, val digits: Boolean)
 
     private val modes = ArrayList<Pair<TypingMode, TextView>>()
-    private var digits: Switch? = null
-    private var showingDigits = false
 
     init {
         orientation = VERTICAL
@@ -85,6 +86,10 @@ class SettingsPanel(
             if (updateAvailable) addView(updateRow(), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = context.dp(10) })
             addView(context.label("Typing mode", 13f, colors.secondaryText).apply { setPadding(context.dp(4), 0, 0, context.dp(5)) })
             addView(modePicker(), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(42)))
+            if (oneHanded != null) {
+                addView(context.label("One-handed keyboard", 13f, colors.secondaryText).apply { setPadding(context.dp(4), context.dp(10), 0, context.dp(5)) })
+                addView(oneHandedPicker(oneHanded), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(42)))
+            }
             addView(rows(), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(10) })
         }
         addView(ScrollView(context).apply {
@@ -134,51 +139,55 @@ class SettingsPanel(
         addView(update, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(44)))
     }
 
-    private fun modePicker() = LinearLayout(context).apply {
+    private fun modePicker() = picker(TypingMode.entries, modes, { it.title }, { it.title }, { it == mode }) {
+        if (it != mode) { mode = it; showMode(); listener.onMode(it) }
+    }.also { showMode() }
+
+    /** A new choice closes the panel, so there is nothing to redraw. On its side the phone only shows the choice. */
+    private fun oneHandedPicker(side: OneHanded): View {
+        val cells = ArrayList<Pair<OneHanded, TextView>>()
+        val picker = picker(OneHanded.entries, cells, { it.title }, { "One-handed keyboard, ${it.title}" }, { it == side }) {
+            if (it != side) listener.onOneHanded(it)
+        }
+        showChoice(cells, side)
+        if (!oneHandedApplies) { picker.alpha = 0.4f; cells.forEach { (_, cell) -> cell.isEnabled = false } }
+        return picker
+    }
+
+    private fun <T> picker(choices: List<T>, cells: MutableList<Pair<T, TextView>>, title: (T) -> String, spoken: (T) -> String,
+        isOn: (T) -> Boolean, choose: (T) -> Unit) = LinearLayout(context).apply {
         background = rounded(colors.settingsTrack, context.dpf(10f))
         setPadding(context.dp(3), context.dp(3), context.dp(3), context.dp(3))
-        for (choice in TypingMode.entries) {
+        for (choice in choices) {
             val cell = object : TextView(context) {
                 override fun getAccessibilityClassName(): CharSequence = RadioButton::class.java.name
                 override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
                     super.onInitializeAccessibilityNodeInfo(info)
                     info.isCheckable = true
-                    info.isChecked = choice == mode
+                    info.isChecked = isOn(choice)
                 }
             }
-            cell.text = choice.title
+            cell.text = title(choice)
+            if (spoken(choice) != title(choice)) cell.contentDescription = spoken(choice)
             // Four names share the row: they shrink on a narrow phone rather than being cut off.
             cell.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP)
             cell.maxLines = 1
             cell.gravity = Gravity.CENTER
             cell.setTextColor(colors.text)
-            cell.setOnClickListener {
-                cell.tapFeedback()
-                if (choice != mode) { mode = choice; showMode(); listener.onMode(choice); showDigits() }
-            }
-            modes += choice to cell
+            cell.setOnClickListener { cell.tapFeedback(); choose(choice) }
+            cells += choice to cell
             addView(cell, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
-        showMode()
     }
 
-    private fun showMode() {
-        for ((choice, cell) in modes) {
-            val on = choice == mode
+    private fun showMode() = showChoice(modes, mode)
+
+    private fun <T> showChoice(cells: List<Pair<T, TextView>>, chosen: T) {
+        for ((choice, cell) in cells) {
+            val on = choice == chosen
             cell.background = if (on) rounded(colors.popup, context.dpf(8f)) else null
             cell.typeface = if (on) semibold() else Typeface.DEFAULT
         }
-    }
-
-    /** Without a saved choice the switch follows the mode, and showing that saves nothing. */
-    private fun showDigits() {
-        val switch = digits ?: return
-        showingDigits = true
-        switch.isChecked = nepaliDigitsOn(mode)
-        showingDigits = false
-        // The choice applies in All Nepali. Traditional always types ०–९ and the other modes never do.
-        switch.isEnabled = mode == TypingMode.ALL_NEPALI
-        switch.alpha = if (switch.isEnabled) 1f else 0.4f
     }
 
     private fun rows() = LinearLayout(context).apply {
@@ -194,8 +203,6 @@ class SettingsPanel(
         addView(switch("Auto-correct English", autoCorrectEnglishOn) { listener.onAutoCorrectEnglish(it) })
         addView(divider())
         addView(switch("Swipe typing", swipeTypingOn) { listener.onSwipeTyping(it) })
-        addView(divider())
-        addView(switch("Nepali digits (१२३)", nepaliDigitsOn(mode)) { if (!showingDigits) listener.onDevanagariDigits(it) }.also { digits = it; showDigits() })
         addView(divider())
         addView(switch("Space before ।", purnabiramSpaceOn) { listener.onPurnabiramSpace(it) })
         addView(divider())

@@ -671,9 +671,9 @@
     "pass": "Humanizer pass on 2026-12-31 over the first draft of both languages (draft kept in the run scratch folder). English: the ambiguous link \"In other words\", the staged warning \"Take care with the shorter word\", \"less certain\" and the unsupported \"usual pronunciation\" were rewritten; an unsupported remark that the word also appears with a short i was cut to what the suggestions show; \"yearly\" was removed from the description of the rite. Nepali: the same pronunciation claim, short-i remark and warning were rewritten, and the awkward sentence about a single d was shortened. Examples, outputs, links and dates are unchanged. A later correction on the same day changed the flower example from ful (फुल) to phool (फूल), and reworded the satta and chhuti sentences in both languages. AI editorial pass, not human or expert review."
   },
   "en": {
-    "title": "Type double letters in Nepali: बच्चा, शुद्ध, श्रद्धाञ्जली | NepType",
+    "title": "Type double letters in Nepali: बच्चा, शुद्ध, श्रद्धा | NepType",
     "heading": "How to type double letters in Nepali: बच्चा, खुट्टा, शुद्ध and श्रद्धाञ्जली",
-    "description": "Type the doubled letter twice: bachcha gives बच्चा, khutta gives खुट्टा and shuddha gives शुद्ध. See which words need both letters, and why shradha gives श्राद्ध and not श्रद्धा.",
+    "description": "Type doubled letters twice: bachcha gives बच्चा, khutta gives खुट्टा and shuddha gives शुद्ध. See which words need both letters and why shradha gives श्राद्ध.",
     "sections": [
       [
         "Type the letter twice",
@@ -871,7 +871,7 @@
   "ne": {
     "title": "बच्चा, शुद्ध, श्रद्धाञ्जली रोमनबाट कसरी लेख्ने? | NepType",
     "heading": "बच्चा, खुट्टा, शुद्ध र श्रद्धाञ्जली रोमनबाट कसरी लेख्ने?",
-    "description": "दोहोरो अक्षर रोमनमा पनि दुई पटक लेख्नुहोस्: bachcha बाट बच्चा, khutta बाट खुट्टा र shuddha बाट शुद्ध आउँछ। एउटै अक्षरले कहाँ पुग्दैन र shradha लेख्दा किन श्राद्ध आउँछ, हेर्नुहोस्।",
+    "description": "दोहोरो अक्षर रोमनमा पनि दुई पटक लेख्नुहोस्: bachcha बाट बच्चा, khutta बाट खुट्टा र shuddha बाट शुद्ध आउँछ। shradha लेख्दा किन श्राद्ध आउँछ, हेर्नुहोस्।",
     "sections": [
       [
         "दोहोरिने अक्षर दुई पटक लेख्नुहोस्",

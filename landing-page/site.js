@@ -8,12 +8,12 @@ const isNepali = document.documentElement.lang === 'ne';
 const projectLink = `<a href="https://github.com/anuphunt/nep-type" target="_blank" rel="noopener noreferrer">${isNepali ? 'GitHub मा हेर्नुहोस्' : 'View on GitHub'}</a>`;
 const platforms = {
   iOS: ['NepType for iPhone', 'NepType for iPhone is available on the App Store.', 'Available now'],
-  Android: ['NepType for Android', 'The Android keyboard is in development. A download isn’t available yet.', 'In progress'],
+  Android: ['NepType for Android', 'NepType for Android is available on Google Play.', 'Available now'],
   Linux: ['NepType for Linux', 'Linux support is experimental. A public package isn’t available yet.', 'In progress']
 };
 const nepaliPlatforms = {
   iOS: ['iPhone का लागि NepType', 'iPhone का लागि NepType App Store मा उपलब्ध छ।', 'उपलब्ध छ'],
-  Android: ['Android का लागि NepType', 'Android किबोर्डको काम हुँदैछ। डाउनलोड उपलब्ध भइसकेको छैन।', 'काम हुँदैछ'],
+  Android: ['Android का लागि NepType', 'Android का लागि NepType Google Play मा उपलब्ध छ।', 'उपलब्ध छ'],
   Linux: ['Linux का लागि NepType', 'Linux संस्करण परीक्षणको चरणमा छ। सार्वजनिक प्याकेज उपलब्ध भइसकेको छैन।', 'काम हुँदैछ']
 };
 function showDialog(heading, html) {

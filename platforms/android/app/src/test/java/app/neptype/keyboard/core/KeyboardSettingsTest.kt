@@ -13,7 +13,11 @@ class KeyboardSettingsTest {
         val loader = javaClass.classLoader
         lateinit var editor: SharedPreferences.Editor
         editor = Proxy.newProxyInstance(loader, arrayOf(SharedPreferences.Editor::class.java)) { _, method, args ->
-            if (method.name.startsWith("put")) { values[args[0] as String] = args[1]; editor } else null
+            when {
+                method.name.startsWith("put") -> { values[args[0] as String] = args[1]; editor }
+                method.name == "remove" -> { values.remove(args[0]); editor }
+                else -> null
+            }
         } as SharedPreferences.Editor
         return Proxy.newProxyInstance(loader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
             when {
@@ -25,12 +29,45 @@ class KeyboardSettingsTest {
     }
 
     @Test
+    fun oneHandedAbsentOrUnknownReadsOffAndOffRemovesIt() {
+        val stored = mutableMapOf<String, Any?>()
+        val prefs = memoryPreferences(stored)
+        assertEquals(OneHanded.OFF, KeyboardSettings.oneHanded(prefs))
+        KeyboardSettings.setOneHanded(prefs, OneHanded.LEFT)
+        assertEquals(mapOf<String, Any?>("neptype.keyboard.oneHanded" to "left"), stored)
+        KeyboardSettings.setOneHanded(prefs, OneHanded.RIGHT)
+        assertEquals(OneHanded.RIGHT, KeyboardSettings.oneHanded(prefs))
+        KeyboardSettings.setOneHanded(prefs, OneHanded.OFF)
+        assertTrue(stored.isEmpty())
+        stored[KeyboardSettings.ONE_HANDED] = "middle"
+        assertEquals(OneHanded.OFF, KeyboardSettings.oneHanded(prefs))
+    }
+
+    @Test
     fun absentKeyReadsOn() {
         val stored = mutableMapOf<String, Any?>()
         val prefs = memoryPreferences(stored)
         assertTrue(KeyboardSettings.autoCorrectEnglish(prefs))
         assertTrue(stored.isEmpty())
     }
+
+    @Test
+    fun numberRowAbsentKeyReadsOffAndPersists() {
+        val stored = mutableMapOf<String, Any?>()
+        val prefs = memoryPreferences(stored)
+        assertFalse(KeyboardSettings.numberRow(prefs))
+        assertTrue(stored.isEmpty())
+        KeyboardSettings.setNumberRow(prefs, true)
+        assertTrue(KeyboardSettings.numberRow(prefs))
+        assertEquals(true, stored[KeyboardSettings.NUMBER_ROW])
+        KeyboardSettings.setNumberRow(prefs, false)
+        assertFalse(KeyboardSettings.numberRow(prefs))
+        assertEquals(false, stored[KeyboardSettings.NUMBER_ROW])
+    }
+
+    @Test
+    fun numberRowSavedOnStaysOn() =
+        assertTrue(KeyboardSettings.numberRow(memoryPreferences(mutableMapOf("neptype.keyboard.numberRow" to true))))
 
     @Test
     fun swipeTypingAbsentKeyReadsOnAndPersists() {

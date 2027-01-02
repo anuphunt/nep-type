@@ -96,6 +96,9 @@ import UIKit
             }
             mode("Traditional"); size(393); capture("neptype-one-handed-\(side.rawValue)-traditional.png")
             mode("Nepali + EN")
+            UserDefaults.standard.set(true, forKey: KeyboardViewController.numberRowKey); keyboard.viewWillAppear(false)
+            size(393); check(name + "number_row", find("1").map { rect($0).minX >= left } == true && find("0").map { rect($0).maxX <= right } == true && keysAre(left, right))
+            UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey); keyboard.viewWillAppear(false); size(393)
             press("Numbers and symbols"); size(393); check(name + "numbers", keysAre(left, right) && !arrow.isHidden)
             press("More symbols"); size(393); check(name + "symbols", keysAre(left, right)); press("Letters")
             keyboard.testLiteralField = true; keyboard.textDidChange(nil); size(393)
@@ -142,8 +145,14 @@ import UIKit
             up(held); keyboard.testFinishConversion()
             check(name + "held_menu_types", text.text == digit)
             mode("English"); size(393)
-            clear(); glide("world"); waitUntil { text.text == "world " }
+            clear(); wait(0.3) // UIKit reports the cleared text late, which would drop the swipe
+            glide("world"); waitUntil { text.text == "world " }
             check(name + "swipe", text.text == "world ")
+            UserDefaults.standard.set(true, forKey: KeyboardViewController.numberRowKey); keyboard.viewWillAppear(false); size(393)
+            clear(); wait(0.3)
+            glide("world"); waitUntil { text.text == "world " }
+            check(name + "swipe_under_the_number_row", text.text == "world ")
+            UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey); keyboard.viewWillAppear(false); size(393)
 
             clear(); let row = middle(edge).y, side = past > 0 ? rect(grid).maxX : rect(grid).minX
             let point = CGPoint(x: side + past, y: row), beyond = CGPoint(x: side + past * 1.6, y: row)
@@ -243,14 +252,14 @@ import UIKit
         keyboard.testScreen = CGSize(width: 440, height: 956); size(440); size(440)
         check("one_handed_largest_screen", keysAre(120, 440) && !arrow.isHidden); capture("neptype-one-handed-right-440.png")
         keyboard.testScreen = phone; size(393); size(393)
-        let pad = SettingsPanel(barHeight: 44, mode: .nepali, haptics: .off, keyPreview: true, nepaliDigits: false)
+        let pad = SettingsPanel(barHeight: 44, mode: .nepali, haptics: .off, keyPreview: true)
         check("one_handed_no_setting_when_not_offered", !descendants(pad).contains { $0.accessibilityIdentifier?.hasPrefix("keyboard-one-handed") == true })
     }
 
     private func remembered(_ appear: () -> Void) {
         choose(.left)
         let second = KeyboardViewController(); second.testEditor = keyboard.testEditor; second.testLiteralField = false; second.testScreen = phone
-        second.view.frame = CGRect(x: 0, y: 0, width: 393, height: 253); second.view.layoutIfNeeded(); second.view.setNeedsLayout(); second.view.layoutIfNeeded()
+        second.view.frame = CGRect(x: 0, y: 0, width: 393, height: second.testPreferredHeight); second.view.layoutIfNeeded(); second.view.setNeedsLayout(); second.view.layoutIfNeeded()
         let keys = descendants(second.view).first { type(of: $0) == type(of: grid) }!
         check("one_handed_second_keyboard", keys.frame.minX == 0 && keys.frame.width == 320)
         defaults.set("right", forKey: OneHanded.key); appear()

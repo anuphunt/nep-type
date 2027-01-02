@@ -82,7 +82,7 @@ try {
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     let releaseCss;
     const cssGate = new Promise(resolve => { releaseCss = resolve; });
-    await page.route('**/styles.css', async route => { await cssGate; await route.continue(); });
+    await page.route('**/styles.*.css', async route => { await cssGate; await route.continue(); });
     const navigation = page.goto(base + '/faq/', {waitUntil: 'commit'});
     await navigation;
     await page.waitForFunction(() => document.documentElement.dataset.theme !== undefined, null, {timeout: 5000});
@@ -423,7 +423,7 @@ try {
     const context = await makeContext({colorScheme: 'light'});
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
-    await page.route('**/dm-sans-latin.woff2', async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.continue(); });
+    await page.route('**/dm-sans-latin.*.woff2', async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.continue(); });
     await page.goto(base + '/typing-guide/', {waitUntil: 'domcontentloaded'});
     const heading = async () => page.locator('h1').evaluate(el => { const r = el.getBoundingClientRect(); return {top: r.top, height: r.height}; });
     const before = await heading();

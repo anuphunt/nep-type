@@ -17,6 +17,9 @@ struct KeyLayout: Equatable {
 
     /// The whole keyboard, with its four rows.
     var height: CGFloat { bar + underBar + bottom + 4 * key + 3 * gap }
+    /// Extra height for a number row: one key and one gap, so the letter keys keep their size.
+    var numberRowExtra: CGFloat { key + gap }
+    func height(showingNumberRow: Bool) -> CGFloat { height + (showingNumberRow ? numberRowExtra : 0) }
 
     /// iPad.
     static let standard = KeyLayout(key: 43, gap: 11, bottom: 0, stretches: true)

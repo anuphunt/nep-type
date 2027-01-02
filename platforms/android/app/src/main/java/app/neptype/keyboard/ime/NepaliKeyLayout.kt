@@ -18,12 +18,8 @@ enum class TypingMode(val saved: String, val title: String, val shortName: Strin
     /** Traditional has its own pages and Shift letters, so neither carries over to or from it. */
     fun swapsKeys(to: TypingMode) = (this == TRADITIONAL) != (to == TRADITIONAL)
 
-    /** Whether the digit keys type ०–९. The [saved] choice, else the [standard] one, applies in All Nepali. */
-    fun nepaliDigits(saved: Boolean?, standard: Boolean) = when (this) {
-        TRADITIONAL -> true
-        ALL_NEPALI -> saved ?: standard
-        ENGLISH, NEPALI -> false
-    }
+    /** Whether the digit keys type ०–९ and dictated numbers are written with them. */
+    val nepaliDigits get() = this == ALL_NEPALI || this == TRADITIONAL
 
     companion object {
         /** [nepali] is the last chosen mode other than English. */
