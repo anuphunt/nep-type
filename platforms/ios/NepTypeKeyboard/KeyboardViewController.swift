@@ -375,9 +375,6 @@ final class KeyboardViewController: UIInputViewController {
     /// "Space before ।", off until the person turns it on.
     static let purnabiramSpaceKey = "neptype.keyboard.purnabiramSpace"
     static var savedPurnabiramSpace: Bool { UserDefaults.standard.object(forKey: purnabiramSpaceKey) as? Bool ?? false }
-    /// "Double-space ।", on until the person turns it off.
-    static let doubleSpacePurnabiramKey = "neptype.keyboard.doubleSpacePurnabiram"
-    static var savedDoubleSpacePurnabiram: Bool { UserDefaults.standard.object(forKey: doubleSpacePurnabiramKey) as? Bool ?? true }
     /// Whether 0–9 types ०–९ in All Nepali. Nil until the person flips the switch, which any mode can do.
     static let nepaliDigitsKey = "neptype.keyboard.nepaliDigits"
     static var savedNepaliDigits: Bool? { UserDefaults.standard.object(forKey: nepaliDigitsKey) as? Bool }
@@ -2102,7 +2099,7 @@ final class KeyboardViewController: UIInputViewController {
         hideAllSuggestions()
         grid.cancelTouches()
         let panel = SettingsPanel(update: refreshUpdateNotice(), barHeight: barHeight.constant, mode: mode, haptics: haptics, keyPreview: grid.showsPreview,
-                                  nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, doubleSpacePurnabiram: Self.savedDoubleSpacePurnabiram, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
+                                  nepaliDigits: Self.nepaliDigits(.allNepali), purnabiramSpace: Self.savedPurnabiramSpace, autoCorrectEnglish: Self.savedAutoCorrectEnglish,
                                   swipeTyping: Self.savedSwipeTyping, numberRow: Self.savedNumberRow, showLowercaseKeys: Self.savedShowLowercaseKeys,
                                   oneHanded: UIDevice.current.userInterfaceIdiom == .phone && OneHanded.fits(screen: screenSize) ? oneHanded : nil)
         // Back to the keys right away, as with a mode, so the person sees where they are now.
@@ -2138,9 +2135,6 @@ final class KeyboardViewController: UIInputViewController {
             UserDefaults.standard.set(on, forKey: Self.purnabiramSpaceKey)
             InputSession.purnabiramSpace = on
             self?.updateKeyboard()
-        }
-        panel.onDoubleSpacePurnabiram = { on in
-            UserDefaults.standard.set(on, forKey: Self.doubleSpacePurnabiramKey)
         }
         panel.onAutoCorrectEnglish = { [weak self] on in
             UserDefaults.standard.set(on, forKey: Self.autoCorrectEnglishKey)
@@ -4422,13 +4416,12 @@ final class KeyboardViewController: UIInputViewController {
             updateKeyboard()
             return
         }
-        let doubleSpace = Self.savedDoubleSpacePurnabiram
         // A field that stopped correcting since the last Space is not the one it was typed in.
         let elapsed = lastSpaceTap == 0 || correctionRestore != nil && hostAutocorrectionOff ? -1 : now - lastSpaceTap
         // A word corrected by the first Space is still marked: one write ends it, as releasing it
         // and deleting its space in the same turn can hit a stale mark.
         if let restore = correctionRestore, restoreMarkState() == .intact,
-           DoubleSpace.decide(before: restore.span, enabled: doubleSpace, composing: session.isComposing, literalField: literalField, elapsed: elapsed) == .fullStop {
+           DoubleSpace.decide(before: restore.span, composing: session.isComposing, literalField: literalField, elapsed: elapsed) == .fullStop {
             joinStep()
             edit { editor.insertText(String(restore.span.dropLast()) + ". ") }
             correctionRestore = nil
@@ -4480,7 +4473,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         confirmOwnership()
         let before = editor.contextBefore ?? ""
-        if let decided = DoubleSpace.decide(before: before, enabled: doubleSpace, composing: session.isComposing, literalField: literalField, elapsed: elapsed) {
+        if let decided = DoubleSpace.decide(before: before, composing: session.isComposing, literalField: literalField, elapsed: elapsed) {
             joinStep()
             edit { editor.deleteBackward() }
             let mark = decided == .purnabiram ? Transliterator().purnabiram(after: String(before.suffix(48)), language: session.language)?.mark ?? "।" : "."

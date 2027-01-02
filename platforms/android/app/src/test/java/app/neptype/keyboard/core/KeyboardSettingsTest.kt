@@ -89,20 +89,6 @@ class KeyboardSettingsTest {
         assertFalse(KeyboardSettings.swipeTyping(memoryPreferences(mutableMapOf("neptype.keyboard.swipeTyping" to false))))
 
     @Test
-    fun doubleSpacePurnabiramAbsentKeyReadsOnAndPersists() {
-        val stored = mutableMapOf<String, Any?>()
-        val prefs = memoryPreferences(stored)
-        assertTrue(KeyboardSettings.doubleSpacePurnabiram(prefs))
-        assertTrue(stored.isEmpty())
-        KeyboardSettings.setDoubleSpacePurnabiram(prefs, false)
-        assertFalse(KeyboardSettings.doubleSpacePurnabiram(prefs))
-        assertEquals(false, stored["neptype.keyboard.doubleSpacePurnabiram"])
-        KeyboardSettings.setDoubleSpacePurnabiram(prefs, true)
-        assertTrue(KeyboardSettings.doubleSpacePurnabiram(prefs))
-        assertEquals(true, stored["neptype.keyboard.doubleSpacePurnabiram"])
-    }
-
-    @Test
     fun spaceBeforePurnabiramAbsentKeyReadsOffAndPersists() {
         val stored = mutableMapOf<String, Any?>()
         val prefs = memoryPreferences(stored)

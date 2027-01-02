@@ -15,12 +15,11 @@ object DoubleSpace {
      */
     fun decide(
         before: String,
-        enabled: Boolean,
         composing: Boolean,
         literalField: Boolean,
         elapsedMs: Long,
     ): Mark? {
-        if (!enabled || composing || literalField) return null
+        if (composing || literalField) return null
         if (elapsedMs < 0L || elapsedMs >= INTERVAL_MS) return null
         if (!endsWithSpace(before) || before.length < 2) return null
         val previous = before.dropLast(1).trimEnd { it in CLOSING }.lastOrNull() ?: return null

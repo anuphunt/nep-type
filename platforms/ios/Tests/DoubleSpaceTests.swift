@@ -1,8 +1,8 @@
 import Foundation
 
 func checkDoubleSpace() {
-    func decide(_ before: String, enabled: Bool = true, composing: Bool = false, literal: Bool = false, elapsed: TimeInterval = 0.1) -> DoubleSpace.Mark? {
-        DoubleSpace.decide(before: before, enabled: enabled, composing: composing, literalField: literal, elapsed: elapsed)
+    func decide(_ before: String, composing: Bool = false, literal: Bool = false, elapsed: TimeInterval = 0.1) -> DoubleSpace.Mark? {
+        DoubleSpace.decide(before: before, composing: composing, literalField: literal, elapsed: elapsed)
     }
     require(decide("घर ") == .purnabiram, "letter ending")
     require(decide("नमस्ते ") == .purnabiram, "vowel sign ending")
@@ -36,7 +36,6 @@ func checkDoubleSpace() {
     require(decide("") == nil, "start of text")
     require(decide(" ") == nil, "only a space")
     require(decide("घर") == nil, "no trailing space")
-    require(decide("घर ", enabled: false) == nil, "setting off")
     require(decide("घर ", composing: true) == nil, "still composing")
     require(decide("घर ", literal: true) == nil, "literal field")
     require(decide("घर ", elapsed: 0.5) == nil, "slow second tap")

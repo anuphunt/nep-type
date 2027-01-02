@@ -11,8 +11,8 @@ enum DoubleSpace {
 
     /// The mark a second Space writes after `before`, or nil when the tap stays a space.
     /// `elapsed` is the time since the previous Space tap, or a negative value when there was none.
-    static func decide(before: String, enabled: Bool, composing: Bool, literalField: Bool, elapsed: TimeInterval) -> Mark? {
-        if !enabled || composing || literalField { return nil }
+    static func decide(before: String, composing: Bool, literalField: Bool, elapsed: TimeInterval) -> Mark? {
+        if composing || literalField { return nil }
         if elapsed < 0 || elapsed >= interval { return nil }
         guard endsWithSpace(before), let previous = previousScalar(before) else { return nil }
         if isNepaliWord(previous) { return .purnabiram }

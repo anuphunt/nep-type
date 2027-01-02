@@ -8,7 +8,7 @@ A suggestion tap writes the word and a space and sets `automaticSpace`. The next
 
 ## Goals / Non-Goals
 
-**Goals:** one decision for both phones; Nepali marks count; digits and punctuation do not; pending composition still commits on the first Space; a setting on by default.
+**Goals:** one decision for both phones; Nepali marks count; digits and punctuation do not; pending composition still commits on the first Space; always on.
 
 **Non-Goals:** desktop keyboards, typing pads, changing the typed `.` rule, help text, a new engine call.
 
@@ -31,8 +31,8 @@ When a suggestion already added the space, the next Space is still swallowed, an
 ### The Space that corrected a word is the first of the two
 Android marked the space after a correction as automatic, so it swallowed the next Space; iPhone cleared the tap time. Both now record the correcting Space as a tap, and Android swallows a Space only when a suggestion, not a Space tap, wrote the one before it. On iPhone the corrected word is still marked text while Restore is offered, so the word, full stop and space are written in one insert that replaces the mark.
 
-### Setting storage matches the other switches
-Android `KeyboardSettings` and iPhone `UserDefaults`, key `neptype.keyboard.doubleSpacePurnabiram`. Absent reads on, like Auto-correct English. The switch sits next to **Space before ।**.
+### No setting
+The maintainer decided the shortcut is always on. An earlier version of this change had a **Double-space ।** switch; it was removed before release, so no saved value needs reading.
 
 ### The mark still comes from the engine
 After a Nepali word the keyboard still asks `purnabiram` so **Space before ।** can write the no-break space. After an English letter it writes `.` as today. If the engine returns nothing, `।` is used.
@@ -45,4 +45,4 @@ After a Nepali word the keyboard still asks `purnabiram` so **Space before ।**
 
 ## Migration Plan
 
-Ship in the next phone builds. Turning the setting off restores two spaces. No stored text is rewritten.
+Ship in the next phone builds. No stored text is rewritten.

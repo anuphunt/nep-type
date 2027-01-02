@@ -1260,7 +1260,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         swiped = null
         val panel = SettingsPanel(this, palette, view.barHeight.toInt(), mode,
             if (view.oneHandedOffered) KeyboardSettings.oneHanded(prefs) else null, view.oneHandedApplies, savedNumberRow,
-            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), KeyboardSettings.purnabiramSpace(prefs), KeyboardSettings.doubleSpacePurnabiram(prefs), ::nepaliDigits,
+            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), KeyboardSettings.purnabiramSpace(prefs), ::nepaliDigits,
             if (voiceDevice.offered) SettingsPanel.VoiceChoices(KeyboardSettings.voiceTyping(prefs), KeyboardSettings.voiceLoanwords(prefs),
                 KeyboardSettings.voiceDigits(prefs)) else null, object : SettingsPanel.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
@@ -1286,9 +1286,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 KeyboardSettings.setPurnabiramSpace(prefs, on)
                 InputSession.purnabiramSpace = on
                 updateKeyboard()
-            }
-            override fun onDoubleSpacePurnabiram(on: Boolean) {
-                KeyboardSettings.setDoubleSpacePurnabiram(prefs, on)
             }
             override fun onVoice(key: String, on: Boolean) { KeyboardSettings.setVoice(prefs, key, on); updateKeyboard() }
             override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
@@ -3163,7 +3160,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         val context = before(48)
         val mark = DoubleSpace.decide(
-            context, KeyboardSettings.doubleSpacePurnabiram(prefs), session.isComposing, literalField,
+            context, session.isComposing, literalField,
             if (lastSpaceTap == 0L) -1L else now - lastSpaceTap,
         )
         if (mark != null) {

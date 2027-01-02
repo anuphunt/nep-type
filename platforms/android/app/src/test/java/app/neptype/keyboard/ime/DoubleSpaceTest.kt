@@ -10,11 +10,10 @@ import org.junit.Test
 class DoubleSpaceTest {
     private fun decide(
         before: String,
-        enabled: Boolean = true,
         composing: Boolean = false,
         literal: Boolean = false,
         elapsed: Long = 100,
-    ) = DoubleSpace.decide(before, enabled, composing, literal, elapsed)
+    ) = DoubleSpace.decide(before, composing, literal, elapsed)
 
     @Test
     fun convertsAfterNepaliLettersAndMarks() {
@@ -64,7 +63,6 @@ class DoubleSpaceTest {
         assertNull(decide(""))
         assertNull(decide(" "))
         assertNull(decide("घर"))
-        assertNull(decide("घर ", enabled = false))
         assertNull(decide("घर ", composing = true))
         assertNull(decide("घर ", literal = true))
         assertNull(decide("घर ", elapsed = 500))

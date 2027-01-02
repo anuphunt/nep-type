@@ -27,7 +27,6 @@ object KeyboardSettings {
     }
 
     const val PURNABIRAM_SPACE = "neptype.keyboard.purnabiramSpace"
-    const val DOUBLE_SPACE_PURNABIRAM = "neptype.keyboard.doubleSpacePurnabiram"
 
     fun autoCorrectEnglish(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(AUTO_CORRECT_ENGLISH, true)
@@ -50,14 +49,6 @@ object KeyboardSettings {
 
     fun setPurnabiramSpace(prefs: SharedPreferences, on: Boolean) {
         prefs.edit().putBoolean(PURNABIRAM_SPACE, on).apply()
-    }
-
-    /** "Double-space ।", on until the person turns it off. */
-    fun doubleSpacePurnabiram(prefs: SharedPreferences): Boolean =
-        prefs.getBoolean(DOUBLE_SPACE_PURNABIRAM, true)
-
-    fun setDoubleSpacePurnabiram(prefs: SharedPreferences, on: Boolean) {
-        prefs.edit().putBoolean(DOUBLE_SPACE_PURNABIRAM, on).apply()
     }
 
     /** The same key and values as on iPhone. Absent or unknown reads Off. */

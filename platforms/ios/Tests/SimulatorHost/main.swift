@@ -753,15 +753,6 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("double_space_mid_text", text.text == "घर।  x" && text.selectedRange.location == 4)
         selectMode("All Nepali"); clear(); press("Numbers and symbols"); press("३"); press("Space"); press("Space"); textIs("double_space_skips_nepali_number", "३  ")
         selectMode("Nepali + EN")
-        press("Keyboard settings")
-        func doubleSpaceSwitch() -> UISwitch? { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-double-space-purnabiram" } } }
-        check("double_space_starts_on", doubleSpaceSwitch()?.isOn == true && doubleSpaceSwitch()?.accessibilityLabel == "Double-space ।" && KeyboardViewController.savedDoubleSpacePurnabiram)
-        doubleSpaceSwitch()?.isOn = false; doubleSpaceSwitch()?.sendActions(for: .valueChanged); press("Close settings")
-        check("double_space_saved_off", !KeyboardViewController.savedDoubleSpacePurnabiram)
-        clear(); write("ma"); press("Space"); press("Space"); textIs("double_space_off_keeps_spaces", first("ma") + "  ")
-        press("Keyboard settings"); doubleSpaceSwitch()?.isOn = true; doubleSpaceSwitch()?.sendActions(for: .valueChanged); press("Close settings")
-        UserDefaults.standard.removeObject(forKey: KeyboardViewController.doubleSpacePurnabiramKey)
-        keyboard.viewWillAppear(false); check("double_space_absent_reads_on", KeyboardViewController.savedDoubleSpacePurnabiram)
         clear(); write("ghar"); press("Choose " + first("ghar")); press("Space"); press("Space"); textIs("double_space_after_suggestion", first("ghar") + "। ")
 
         // Delete, stale suggestion, paging
@@ -2263,9 +2254,6 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
                 reset(); write("teh"); press("Space"); wait(0.6); press("Space"); textIs("double_space_corrected_slow_\(name)", "the  ")
                 reset(); write("teh"); press("Choose the"); press("Space"); textIs("double_space_tapped_correction_swallows_\(name)", "the ")
                 press("Space"); textIs("double_space_tapped_correction_\(name)", "the. ")
-                UserDefaults.standard.set(false, forKey: KeyboardViewController.doubleSpacePurnabiramKey)
-                reset(); write("teh"); press("Space"); press("Space"); textIs("double_space_corrected_off_\(name)", "the  ")
-                UserDefaults.standard.removeObject(forKey: KeyboardViewController.doubleSpacePurnabiramKey)
             }
             setTypingMode("English"); reset()
 

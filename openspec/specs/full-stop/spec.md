@@ -183,7 +183,7 @@ Every NepType keyboard, and the typing pads on Mac, Windows, Linux and the websi
 - **THEN** the setting is off and typing works
 
 ### Requirement: What the setting writes
-With "Space before ।" on, in Nepali + EN and All Nepali, a purnabiram NepType writes from a full stop, a double Space with **Double-space ।** on, or a keyboard's `।` key, including in suggestions, SHALL have exactly one no-break space (U+00A0) before it when it follows text on its line directly or after one space. After two or more spaces, at the start of a line, or after another purnabiram, only the mark SHALL be written. A full stop typed on its own ("Full stop on its own") SHALL also write only the mark, since the text before it is not known then. This SHALL replace "no space" wherever another requirement in this spec has the purnabiram take the place of a space. Whether a full stop becomes a purnabiram SHALL NOT depend on the setting. `,`, `?`, `!`, `॥` and a short form's full stop SHALL get no added space. English mode SHALL be unaffected.
+With "Space before ।" on, in Nepali + EN and All Nepali, a purnabiram NepType writes from a full stop, a double Space or a keyboard's `।` key, including in suggestions, SHALL have exactly one no-break space (U+00A0) before it when it follows text on its line directly or after one space. After two or more spaces, at the start of a line, or after another purnabiram, only the mark SHALL be written. A full stop typed on its own ("Full stop on its own") SHALL also write only the mark, since the text before it is not known then. This SHALL replace "no space" wherever another requirement in this spec has the purnabiram take the place of a space. Whether a full stop becomes a purnabiram SHALL NOT depend on the setting. `,`, `?`, `!`, `॥` and a short form's full stop SHALL get no added space. English mode SHALL be unaffected.
 
 In the scenarios below the setting is on and the space shown before `।` in a result is a no-break space.
 
@@ -224,7 +224,7 @@ In the scenarios below the setting is on and the space shown before `।` in a r
 - **THEN** the choices and their order are as with the setting off, except that the one ending in a purnabiram is `घर ।`
 
 #### Scenario: Double Space on a phone
-- **WHEN** **Double-space ।** is on, the text before the caret is `घर` and the person taps Space twice quickly
+- **WHEN** the text before the caret is `घर` and the person taps Space twice quickly
 - **THEN** the text is `घर ।` followed by an ordinary space
 
 #### Scenario: Purnabiram key on the iPhone
