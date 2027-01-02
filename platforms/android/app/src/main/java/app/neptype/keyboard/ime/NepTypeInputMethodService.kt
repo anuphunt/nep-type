@@ -41,6 +41,7 @@ import app.neptype.keyboard.core.SwipeKey
 import app.neptype.keyboard.core.KeyboardDays
 import app.neptype.keyboard.core.KeyboardUse
 import app.neptype.keyboard.core.KeyboardSettings
+import app.neptype.keyboard.core.OneHanded
 import app.neptype.keyboard.core.LearnedChoices
 import app.neptype.keyboard.core.MyWords
 import app.neptype.keyboard.core.SharedEngine
@@ -354,6 +355,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         keyboard = view
         showsNumberRow = savedNumberRow && numberRowFits
         view.showsNumberRow = showsNumberRow
+        view.oneHanded = KeyboardSettings.oneHanded(prefs)
         val frame = FrameLayout(this)
         frame.setBackgroundColor(palette.background)
         frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -1256,12 +1258,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val updateAvailable = view.currentBarState.updateAvailable
         swipeRequest++
         swiped = null
-        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), mode, savedNumberRow,
+        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), mode,
+            if (view.oneHandedOffered) KeyboardSettings.oneHanded(prefs) else null, view.oneHandedApplies, savedNumberRow,
             updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), KeyboardSettings.purnabiramSpace(prefs), ::nepaliDigits,
             if (voiceDevice.offered) SettingsPanel.VoiceChoices(KeyboardSettings.voiceTyping(prefs), KeyboardSettings.voiceLoanwords(prefs),
                 KeyboardSettings.voiceDigits(prefs)) else null, object : SettingsPanel.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
             override fun onMode(mode: TypingMode) { setMode(mode); hideSettings() }
+            override fun onOneHanded(side: OneHanded) { this@NepTypeInputMethodService.onOneHanded(side); hideSettings() }
             override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
             override fun onAutoCorrectEnglish(on: Boolean) {
                 KeyboardSettings.setAutoCorrectEnglish(prefs, on)
@@ -1290,6 +1294,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         })
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
         view.keysHidden = true
+        view.roundButtonsCovered = true
         settingsPanel = panel
         coverBar(view)
         updateKeyboard()
@@ -1301,6 +1306,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         settingsPanel = null
         applyNumberRowChoice()
         keyboard?.keysHidden = false
+        keyboard?.roundButtonsCovered = false
         uncoverBar()
     }
 
@@ -1334,6 +1340,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (wanted) page = Page.LETTERS
         shownPage = null
         keyboard?.showsNumberRow = wanted
+    }
+
+    /**
+     * From the settings or a round button. Only the bar, the keys and an open page move: the text, the word
+     * being typed and a swipe still being worked out stay as they are.
+     */
+    override fun onOneHanded(side: OneHanded) {
+        KeyboardSettings.setOneHanded(prefs, side)
+        val view = keyboard ?: return
+        view.oneHanded = side
+        emojiPanel?.dismissTones()
+        for (page in listOf(emojiPanel, voicePanel)) page?.layoutParams = view.pagePlace(belowBar = false)
+        candidatePanel?.layoutParams = view.pagePlace(belowBar = true)
     }
 
     private fun openApp() {
@@ -1467,7 +1486,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 override fun onDone() = voice.controller.done()
                 override fun onClose() = voice.controller.closeProblem()
             })
-            frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
+            frame.addView(panel, view.pagePlace(belowBar = false))
             view.keysHidden = true
             voicePanel = panel
             page = Page.LETTERS
@@ -1521,7 +1540,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hideAllSuggestions()
         view.cancelTouches()
         val panel = EmojiPanel(this, palette, EmojiMemory(prefs), { insertEmoji(it) }, { hideEmoji() }, ::onDeleteDown, ::onDeleteUp)
-        frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
+        frame.addView(panel, view.pagePlace(belowBar = false))
         view.keysHidden = true
         emojiPanel = panel
         page = Page.LETTERS
@@ -2007,9 +2026,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val palette = colors ?: return
         view.cancelTouches()
         val panel = CandidatePanel(this, palette, { choose(it) }, { openMyWord() }, { reportWord() })
-        val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (view.height - view.gridTop).toInt())
-        params.topMargin = view.gridTop.toInt()
-        frame.addView(panel, params)
+        frame.addView(panel, view.pagePlace(belowBar = true))
         panel.show(all.first, all.second, all.third, completionParts())
         showRows(panel, literalField)
         candidatePanel = panel
@@ -2091,6 +2108,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             onOther = { hideAddWord(); openMyWords(roman) }, onClose = { hideAddWord() })
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
         view.keysHidden = true
+        view.roundButtonsCovered = true
         addWordPanel = panel
         coverBar(view)
         updateKeyboard()
@@ -2100,6 +2118,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         root?.removeView(panel)
         addWordPanel = null
         keyboard?.keysHidden = false
+        keyboard?.roundButtonsCovered = false
         uncoverBar()
     }
     /** The form for [roman] in the app. The spelling goes only to NepType's own screen. */

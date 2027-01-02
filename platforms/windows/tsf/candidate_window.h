@@ -21,6 +21,7 @@ class CandidateWindow {
 public:
     ~CandidateWindow() { hide(); }
     void hide() {
+        waiting_ = false;
         if (ime_visible_ && window_) NotifyWinEvent(EVENT_OBJECT_IME_HIDE, window_, OBJID_CLIENT, CHILDID_SELF);
         ime_visible_ = false;
         hide_windows();
@@ -31,6 +32,7 @@ public:
               bool stop = false, bool navigation = false) {
         if (choices.empty()) { hide(); return; }
         arrange(choices, selected);
+        waiting_ = false;
         const std::wstring more = candidate_more_line(rows_, expanded_);
         RECT caret{};
         const auto placement = caret_rect(context, cookie, caret);
@@ -41,7 +43,7 @@ public:
             // being composed. Keep an already-visible box where it is; a box that
             // is opening fresh waits for real layout instead of using a stale caret.
             RECT shown{};
-            if (!window_ || notice_ || !GetWindowRect(window_, &shown)) { hide(); return; }
+            if (!window_ || notice_ || !GetWindowRect(window_, &shown)) { hide(); waiting_ = true; return; }
             keep = true; keep_x = shown.left; keep_y = shown.top; caret = shown;
         }
         // Replacing the popup for a new key keeps the accessible list open so
@@ -205,6 +207,8 @@ public:
         RECT area{};
         return window_ && GetWindowRect(window_, &area) ? std::optional<RECT>(area) : std::nullopt;
     }
+    // No box opened because the app had no layout for the word yet: show it again in a moment.
+    bool waiting() const { return waiting_; }
     bool showing_mode() const { return window_ && notice_; }
     // Lays out the rows for these choices without drawing them, so Ctrl+N picks what the
     // window is about to show when a key comes before it.
@@ -1112,6 +1116,7 @@ private:
     std::vector<ComPtr<CandidateAccessibleItem>> accessible_items_;
     bool provider_handed_out_ = false;
     bool notice_ = false;
+    bool waiting_ = false;
     bool hint_visible_ = false;
     bool button_hover_ = false;
     bool button_pressed_ = false;

@@ -65,7 +65,7 @@ function localize(html, locale, slug = '') {
   for (const [english, nepali] of Object.entries(labels)) {
     html = html.replaceAll(`>${english}<`, `>${nepali}<`);
   }
-  html = html.replaceAll('>NepType is also an app<', '>NepType एप पनि छ<').replaceAll('>Get it for iPhone, Mac or Windows<', '>iPhone, Mac वा Windows मा लिनुहोस्<');
+  html = html.replaceAll('>NepType is also an app<', '>NepType एप पनि छ<').replaceAll('>Get it for phone or computer<', '>फोन वा कम्प्युटरमा लिनुहोस्<');
   html = html.replaceAll('Local processing</span>', 'उपकरणमै प्रशोधन</span>')
     .replaceAll('Works offline</span>', 'अफलाइन चल्छ</span>')
     .replaceAll('No connection needed</span>', 'इन्टरनेट चाहिँदैन</span>')
