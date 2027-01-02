@@ -1,4 +1,4 @@
-# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43388, "spellings": 72994, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "3875aedbdaced7585502b6837cdb18bd865ecd2be26cf62d765b846dc69e0676", "english-nepali.tsv": "1a4fdf466f9dc7ad690dc7e618a4583fd5c38af6a6643134b13a72df86fe6fe2", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
+# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43435, "spellings": 73056, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "68d1787019569b6045671d7383b387137b790e432d8a65ff421e7fe56deee7b5", "english-nepali.tsv": "1a4fdf466f9dc7ad690dc7e618a4583fd5c38af6a6643134b13a72df86fe6fe2", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
 अँ	17	aan an
 अँगका	0	angka
 अँगार	0	angaar angar
@@ -8501,7 +8501,12 @@
 खाँडाचक्र	12	khandachakra
 खाँडादेवी	32	khandadebi khandadewi
 खाँडादेवीको	17	khandadebiko khandadewiko
-खाँडो	13	khando
+खाँडो	13	khado khaado khando
+खाँडोको	0	khadoko
+खाँडोमा	0	khadoma
+खाँडोलाई	0	khadolai
+खाँडोले	0	khadole
+खाँडोहरू	0	khadoharu
 खाँदा	91	khanda
 खाँदाखाँदै	0	khaadaakhaadai khadakhadai
 खाँदै	38	khandai
@@ -8568,6 +8573,8 @@
 खाती	12	khati
 खातुन	15	khatun
 खादा	13	khada
+खादो	0	khado khaado
+खादोको	0	khadoko
 खाद्य	592	khadya
 खाद्यपदार्थ	23	khadyapadartha khadyapdartha
 खाद्यपदार्थको	11	khadyapadarthako khadyapdarthako
@@ -10664,6 +10671,10 @@
 घाँटीमा	127	ghantima
 घाँटीलाई	13	ghantilai
 घाँटीसम्म	3	ghatisamma
+घाँडो	3	ghaado
+घाँडोको	0	ghaadoko
+घाँडोमा	0	ghaadoma
+घाँडोले	0	ghaadole
 घाँस	409	ghans
 घाँसका	19	ghanska
 घाँसको	178	ghansko
@@ -10697,6 +10708,7 @@
 घाटीको	34	ghatiko
 घाटीमा	17	ghatima
 घाटु	31	ghatu
+घाडो	0	ghaado
 घात	25	ghat
 घातक	175	ghatak
 घाना	51	ghana
@@ -21283,6 +21295,11 @@
 पाठ्यक्रममा	61	pathyakramma
 पाठ्यक्रमहरू	37	pathyakramharu
 पाठ्यपुस्तक	32	pathyapustak
+पाडा	9	paado
+पाडो	0	paado
+पाडोको	0	paadoko
+पाडोमा	0	paadoma
+पाडोले	0	paadole
 पाणिनि	24	panini
 पाणिनी	39	panini
 पाण्डव	238	pandab pandaw
@@ -21361,6 +21378,8 @@
 पादुकोण	37	padukon
 पादुकोणको	13	padukonko
 पादुकोणले	17	padukonle
+पादो	0	paado
+पादोको	0	paadoko
 पान	85	pan pawn
 पानको	92	panko
 पाना	25	pana
@@ -23886,7 +23905,13 @@
 फाँटमा	33	phantma fantma
 फाँटहरू	16	phantharu fantharu
 फाँडेर	3	fadera phadera
+फाँडो	4	phando phaando phado
+फाँडोको	0	phandoko phadoko
+फाँडोमा	0	phandoma phadoma
+फाँडोले	0	phandole phadole
 फाँड्नु	0	fadnu phadnu
+फाँदो	0	phando phaando phado
+फाँदोको	0	phandoko
 फाँसी	45	phansi fansi
 फाँसीको	12	phansiko fansiko
 फाइट	27	phait fait fight
@@ -33726,7 +33751,8 @@
 लडेर	58	lader
 लड्छन्	19	ladchan ladchhan
 लड्छौँ	0	ladxaun
-लड्डु	21	laddu
+लड्डु	21	ladoo laddu
+लड्डू	5	ladoo
 लड्दा	22	ladda
 लड्दै	33	laddai
 लड्न	133	ladna
@@ -33934,10 +33960,31 @@
 लाटो	40	lato
 लाटोकोसेरो	30	latokosero
 लाठी	24	lathi
+लाडो	0	lado laado
+लाडोका	0	ladoka
+लाडोकी	0	ladoki
+लाडोको	0	ladoko
+लाडोबाट	0	ladobata
+लाडोमा	0	ladoma ladomaa
+लाडोलाई	0	ladolai
+लाडोले	0	ladole
+लाडोसँग	0	ladosanga
+लाडोहरू	0	ladoharu
+लाडोहरूको	0	ladoharuko
+लाडोहरूलाई	0	ladoharulai
+लाडोहरूले	0	ladoharule
 लात	11	lat
 लातिन	23	latin
 लात्भिया	31	latbhiya
 लात्भियाली	16	latbhiyali
+लादो	0	lado laado
+लादोका	0	ladoka
+लादोकी	0	ladoki
+लादोको	0	ladoko
+लादोलाई	0	ladolai
+लादोले	0	ladole
+लादोसँग	0	ladosanga
+लादोहरू	0	ladoharu
 लान	18	lan
 लाना	11	lana
 लाने	31	lane
@@ -34433,7 +34480,7 @@
 लेडी	94	ledi lady
 लेण्डुप	10	lendup
 लेदर	8	lather leather
-लेदो	53	ledo
+लेदो	53	laado ledo
 लेन	46	len lain lane
 लेनको	22	lenko
 लेनदेन	44	lenaden lenden

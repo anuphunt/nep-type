@@ -1612,3 +1612,65 @@ fn final_ai_across_everyday_words() {
         ("kinabhanai", "किनभने"),
     ]);
 }
+
+#[test]
+fn lado_and_other_retroflex_do_words() {
+    // lado is लाडो, not the dental reading लादो. The same typed d for ड on other
+    // everyday -do words whose first choice had been a dental form or not a word.
+    first(&[
+        ("lado", "लाडो"),
+        ("Lado", "लाडो"),
+        ("ladoko", "लाडोको"),
+        ("ladoka", "लाडोका"),
+        ("ladoki", "लाडोकी"),
+        ("ladoma", "लाडोमा"),
+        ("ladole", "लाडोले"),
+        ("ladolai", "लाडोलाई"),
+        ("ladobata", "लाडोबाट"),
+        ("ladosanga", "लाडोसँग"),
+        ("ladoharu", "लाडोहरू"),
+        ("ladoharuko", "लाडोहरूको"),
+        ("ladoharule", "लाडोहरूले"),
+        ("phando", "फाँडो"),
+        ("phaando", "फाँडो"),
+        ("phado", "फाँडो"),
+        ("phandoko", "फाँडोको"),
+        ("phandoma", "फाँडोमा"),
+        ("khado", "खाँडो"),
+        ("khaado", "खाँडो"),
+        ("khadoko", "खाँडोको"),
+        ("khadoma", "खाँडोमा"),
+        ("khadole", "खाँडोले"),
+        ("ghaado", "घाँडो"),
+        ("ghaadoma", "घाँडोमा"),
+        ("paado", "पाडो"),
+        ("paadoko", "पाडोको"),
+        ("ladoo", "लड्डु"),
+    ]);
+    let lado = core::candidates("lado");
+    assert!(lado.iter().any(|c| c == "लादो"), "lado keeps लादो: {lado:?}");
+    let laado = core::candidates("laado");
+    assert_eq!(laado[0], "लेदो", "laado stays लेदो: {laado:?}");
+    assert!(laado.iter().any(|c| c == "लाडो"), "laado offers लाडो: {laado:?}");
+    // Words that already had the right retroflex or dental spelling stay first.
+    first(&[
+        ("jado", "जाडो"),
+        ("chado", "चाँडो"),
+        ("bado", "बडो"),
+        ("thado", "ठाडो"),
+        ("khando", "खाँडो"),
+        ("ghando", "घाँडो"),
+        ("pado", "पद"),
+        ("nadi", "नदी"),
+        ("laddu", "लड्डु"),
+        ("bhando", "भाँडो"),
+        ("gadi", "गाडी"),
+    ]);
+    // kodo and ledo can stay in Roman letters when typed alone; Nepali + EN still
+    // writes कोदो and लेदो.
+    let mixed = |w: &str| core::Session { roman: w.into(), mode: 0, ..Default::default() }.candidates()[0].clone();
+    assert_eq!(mixed("kodo"), "कोदो");
+    assert_eq!(mixed("ledo"), "लेदो");
+    assert_eq!(mixed("lado"), "लाडो");
+    assert_eq!(core::Session { roman: "lado".into(), mode: 2, ..Default::default() }.candidates()[0], "लाडो");
+}

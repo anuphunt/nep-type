@@ -6871,6 +6871,48 @@
     "saathibhai": [
       "साथीभाइ",
       "साथीभाई"
+    ],
+    "lado": [
+      "लाडो",
+      "लादो"
+    ],
+    "laado": [
+      "लेदो",
+      "लाडो",
+      "लादो"
+    ],
+    "ladoo": [
+      "लड्डु",
+      "लड्डू"
+    ],
+    "phando": [
+      "फाँडो",
+      "फाँदो"
+    ],
+    "phaando": [
+      "फाँडो",
+      "फाँदो"
+    ],
+    "phado": [
+      "फाँडो",
+      "फाँदो"
+    ],
+    "khado": [
+      "खाँडो",
+      "खादो"
+    ],
+    "khaado": [
+      "खाँडो",
+      "खादो"
+    ],
+    "ghaado": [
+      "घाँडो",
+      "घाडो"
+    ],
+    "paado": [
+      "पाडो",
+      "पाडा",
+      "पादो"
     ]
   },
   "forms": {
@@ -11741,6 +11783,106 @@
     ],
     "kinabhanai": [
       "किनभने"
+    ],
+    "ladoko": [
+      "लाडोको",
+      "लादोको"
+    ],
+    "ladoka": [
+      "लाडोका",
+      "लादोका"
+    ],
+    "ladoki": [
+      "लाडोकी",
+      "लादोकी"
+    ],
+    "ladoma": [
+      "लाडोमा"
+    ],
+    "ladomaa": [
+      "लाडोमा"
+    ],
+    "ladole": [
+      "लाडोले",
+      "लादोले"
+    ],
+    "ladolai": [
+      "लाडोलाई",
+      "लादोलाई"
+    ],
+    "ladobata": [
+      "लाडोबाट"
+    ],
+    "ladosanga": [
+      "लाडोसँग",
+      "लादोसँग"
+    ],
+    "ladoharu": [
+      "लाडोहरू",
+      "लादोहरू"
+    ],
+    "ladoharuko": [
+      "लाडोहरूको"
+    ],
+    "ladoharule": [
+      "लाडोहरूले"
+    ],
+    "ladoharulai": [
+      "लाडोहरूलाई"
+    ],
+    "phandoko": [
+      "फाँडोको",
+      "फाँदोको"
+    ],
+    "phandoma": [
+      "फाँडोमा"
+    ],
+    "phandole": [
+      "फाँडोले"
+    ],
+    "phadoko": [
+      "फाँडोको"
+    ],
+    "phadoma": [
+      "फाँडोमा"
+    ],
+    "phadole": [
+      "फाँडोले"
+    ],
+    "khadoko": [
+      "खाँडोको",
+      "खादोको"
+    ],
+    "khadoma": [
+      "खाँडोमा"
+    ],
+    "khadole": [
+      "खाँडोले"
+    ],
+    "khadolai": [
+      "खाँडोलाई"
+    ],
+    "khadoharu": [
+      "खाँडोहरू"
+    ],
+    "ghaadoko": [
+      "घाँडोको"
+    ],
+    "ghaadoma": [
+      "घाँडोमा"
+    ],
+    "ghaadole": [
+      "घाँडोले"
+    ],
+    "paadoko": [
+      "पाडोको",
+      "पादोको"
+    ],
+    "paadoma": [
+      "पाडोमा"
+    ],
+    "paadole": [
+      "पाडोले"
     ]
   },
   "additional_provenance": {
@@ -11772,6 +11914,7 @@
     "bacha-2026-12-30": "bacha and bachha as बच्चा, the child people mean, with the same endings (bachako, bachalai, bachaharu and the bachha forms). बच्चा is the most used word for these letters; the engine had given वाचा for bacha and बछ for bachha, and did not offer बच्चा. बचा, वाचा and बाछा stay as choices. bachcha and baccha already gave बच्चा. vacha stays वाचा. bachaka stays वाचक. The same dropped double consonant, when the plain reading is the same word written once, is handled by the engine: ulekh is उल्लेख, khuta is खुट्टा, pachhilo is पछिल्लो. kacha and kachha are कच्चा (काँच kept for kacha), sacha and sachha are सच्चा, salah is सल्लाह (सलह kept), dili is दिल्ली. khuta is खुट्टा, pachhilo is पछिल्लो, mathilo is माथिल्लो, madat is मद्दत (मदत kept). pata stays पात, paka stays पाक, kaka stays काका, utar stays उतार. Awaiting review by a Nepali reader.",
     "conjunct-dd-nj-2026-12-30": "Chat spellings that write द्ध as dd and ञ्ज as nj, including shraddanjali and shrddanjali for श्रद्धाञ्जली. A typed final a keeps आ on names and words that already had it: manjula मञ्जुला, niranjana निरञ्जना, panjala पञ्जाला, siddama सिद्धमा. shradda and shraddako stay श्रद्धा and श्रद्धाको, with श्राद्ध kept as a choice. vyanjan is व्यञ्जन, with व्यंजन kept second. Awaiting review by a Nepali reader.",
     "khai-ai-2027-01-01": "Public X report: khai as खै, the colloquial don't-know / where word, with खाई kept as a choice; before a form of सक्नु or हाल्नु the engine still writes खाई (khai sakyo). Then every Nepali Wikipedia word in ै, ाइ, ाई or ्यै, with its common endings, was typed in its usual Roman spellings, and the cases where the first choice was not a word, or was a rarer or non-standard spelling, were set by hand. Final ai is ै on emphatic words: sarai साह्रै (सारै kept), chutai and chhutai छुट्टै (छुटै kept), barsai वर्षै, tannai टन्नै, thadai ठाडै, nepalai नेपालै, tyatibelai त्यतिबेलै and the other -belai words, and the वटै numbers in their b, v and w spellings. It is ्यै on time words: kahilai कहिल्यै, ahilai अहिल्यै, jahilai जहिल्यै, pahilai पहिल्यै, with the ले and लै forms kept. It stays ाइ or ाई on nouns and verbs: sinchai सिँचाइ, dhilai ढिलाइ, khelai खेलाई, chorai चोराई. Spellings that are not words are not listed. Left as they were: dubaima दुबईमा, bhai भाइ, dai दाइ, malai मलाई, tapai तपाईं, gai गाई, aai आइ, kamai कमाइ, padhai पढाइ, declined खाई and सराई forms. Awaiting review by a Nepali reader.",
-    "jatha-2026-12-31": "jatha as जथा, the reading of the typed letters and the stem of जथाभावी. जेठ had gone first because Nepali Wikipedia uses it often and a typed a can be read as ए; जेठ and जेठा stay as choices. jathako and jathama follow the same stem. jetha, jeth and jetho stay जेठ, जेठो. Awaiting review by a Nepali reader."
+    "jatha-2026-12-31": "jatha as जथा, the reading of the typed letters and the stem of जथाभावी. जेठ had gone first because Nepali Wikipedia uses it often and a typed a can be read as ए; जेठ and जेठा stay as choices. jathako and jathama follow the same stem. jetha, jeth and jetho stay जेठ, जेठो. Awaiting review by a Nepali reader.",
+    "lado-2027-01-02": "lado as लाडो, the colloquial word people mean, with लादो kept as a choice. The same typed d for ड on other -do words the Wikipedia list misses or a generated dental reading hid: ladole, ladoharu and the other लाडो endings; phando, phaando and phado as फाँडो (फाँदो kept); khado and khaado as खाँडो, as khando already gives; ghaado as घाँडो, as ghando already gives; paado as पाडो, with पाडा kept. ladoo as लड्डु, the sweet, as laddu already gives. laado stays लेदो, the mud, with लाडो offered after it. Left as they were: pado पद (पाडो is not offered first), kodo कोदो, jado जाडो, nadi नदी, gando गन्दो, and English look-alikes such as judo and dando in Nepali + EN. Awaiting review by a Nepali reader."
   }
 }
