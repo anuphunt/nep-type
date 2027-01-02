@@ -1242,3 +1242,67 @@ fn english_loanwords_offer_the_usual_nepali_spelling() {
     assert_eq!(core::render("ma office janchu", 0, &Default::default()).text, "म office जान्छु");
     assert_eq!(core::render("ma office janchu", 2, &Default::default()).text, "म अफिस जान्छु");
 }
+
+#[test]
+fn eak_as_ek_with_an_extra_a() {
+    // Reported: eak gave इक, wanted एक. Chat writes ए as ea, as eauta already does for एउटा.
+    // इक stays a choice. English ea and एअर are left alone.
+    first(&[
+        ("eak", "एक"),
+        ("eakko", "एकको"),
+        ("eakka", "एकका"),
+        ("eakki", "एक्की"),
+        ("eakma", "एकमा"),
+        ("eaklai", "एक्लै"),
+        ("eakbata", "एकबाट"),
+        ("eaksanga", "एकसँग"),
+        ("eakdam", "एकदम"),
+        ("eakdamai", "एकदमै"),
+        ("eakai", "एकै"),
+        ("eaklo", "एक्लो"),
+        ("eakta", "एकता"),
+        ("eakdin", "एकदिन"),
+        ("eakjana", "एकजना"),
+        ("eakpatak", "एकपटक"),
+        ("eakchhin", "एकछिन"),
+        ("eakharu", "एकहरू"),
+        ("eaksanga", "एकसँग"),
+        ("eauti", "एउटी"),
+        ("eautai", "एउटै"),
+        ("eauta", "एउटा"),
+        ("ek", "एक"),
+        ("euta", "एउटा"),
+    ]);
+    let eak = core::candidates("eak");
+    assert!(eak.iter().any(|c| c == "इक"), "eak keeps इक: {eak:?}");
+    assert!(core::candidates("eaklai").iter().any(|c| c == "एकलाई"), "eaklai offers एकलाई");
+    // eakle is in the English list, so the letters stay first; एकले is the Nepali choice.
+    assert!(core::candidates("eakle").iter().any(|c| c == "एकले"));
+    // Spellings that only share ea stay as they were.
+    first(&[
+        ("eai", "एआई"),
+        ("ik", "इक"),
+        ("gaera", "गएर"),
+        ("khaera", "खाएर"),
+        ("bhaeko", "भएको"),
+    ]);
+    assert_eq!(core::candidates("eke")[0], "eke");
+    assert_eq!(core::candidates("eake")[0], "एअके");
+    let session = |roman: &str, mode| core::Session { roman: roman.into(), mode, ..Default::default() }.candidates();
+    assert_eq!(session("eak", 2)[0], "एक");
+    assert_eq!(session("eak", 0)[0], "एक");
+    assert_eq!(session("eakka", 2)[0], "एकका");
+    assert_eq!(session("eakka", 0)[0], "एकका");
+    assert_eq!(session("eakle", 2)[0], "एकले");
+    assert_eq!(session("eakle", 0)[0], "eakle");
+    assert_eq!(session("each", 2)[0], "इच");
+    assert_eq!(session("easy", 2)[0], "इजी");
+    assert_eq!(session("east", 2)[0], "इस्ट");
+    assert_eq!(session("eagle", 2)[0], "इगल");
+    assert_eq!(session("ear", 2)[0], "एअर");
+    assert_eq!(session("kea", 2)[0], "की");
+    assert_eq!(session("tea", 2)[0], "टी");
+    assert_eq!(session("each", 0)[0], "each");
+    assert_eq!(session("easy", 0)[0], "easy");
+    assert_eq!(core::render("eak din", 2, &Default::default()).text, "एक दिन");
+}
