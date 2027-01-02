@@ -73,7 +73,7 @@ private final class HeldTouch: UITouch {
         keyboard.testOpenApp = { [weak r] url, done in r?.host.opened.append(url); done(true) }
         window.rootViewController = host
         host.addChild(keyboard)
-        keyboard.view.frame = CGRect(x: 0, y: 100, width: width, height: 253)
+        keyboard.view.frame = CGRect(x: 0, y: 100, width: width, height: keyboard.testPreferredHeight)
         host.view.addSubview(keyboard.view)
         keyboard.didMove(toParent: host)
         keyboard.view.layoutIfNeeded()

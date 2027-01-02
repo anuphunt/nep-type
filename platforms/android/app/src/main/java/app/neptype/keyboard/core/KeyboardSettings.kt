@@ -16,6 +16,16 @@ object KeyboardSettings {
     const val AUTO_CORRECT_ENGLISH = "neptype.keyboard.autoCorrectEnglish"
     const val SWIPE_TYPING = "neptype.keyboard.swipeTyping"
 
+    /** Number row above the letters. Absent reads on, so new installs show it. */
+    const val NUMBER_ROW = "neptype.keyboard.numberRow"
+
+    fun numberRow(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(NUMBER_ROW, true)
+
+    fun setNumberRow(prefs: SharedPreferences, on: Boolean) {
+        prefs.edit().putBoolean(NUMBER_ROW, on).apply()
+    }
+
     const val PURNABIRAM_SPACE = "neptype.keyboard.purnabiramSpace"
     const val DOUBLE_SPACE_PURNABIRAM = "neptype.keyboard.doubleSpacePurnabiram"
 

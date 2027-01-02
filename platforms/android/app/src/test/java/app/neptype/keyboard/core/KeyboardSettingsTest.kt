@@ -52,6 +52,24 @@ class KeyboardSettingsTest {
     }
 
     @Test
+    fun numberRowAbsentKeyReadsOnAndPersists() {
+        val stored = mutableMapOf<String, Any?>()
+        val prefs = memoryPreferences(stored)
+        assertTrue(KeyboardSettings.numberRow(prefs))
+        assertTrue(stored.isEmpty())
+        KeyboardSettings.setNumberRow(prefs, false)
+        assertFalse(KeyboardSettings.numberRow(prefs))
+        assertEquals(false, stored[KeyboardSettings.NUMBER_ROW])
+        KeyboardSettings.setNumberRow(prefs, true)
+        assertTrue(KeyboardSettings.numberRow(prefs))
+        assertEquals(true, stored[KeyboardSettings.NUMBER_ROW])
+    }
+
+    @Test
+    fun numberRowSavedOffStaysOff() =
+        assertFalse(KeyboardSettings.numberRow(memoryPreferences(mutableMapOf("neptype.keyboard.numberRow" to false))))
+
+    @Test
     fun swipeTypingAbsentKeyReadsOnAndPersists() {
         val stored = mutableMapOf<String, Any?>()
         val prefs = memoryPreferences(stored)

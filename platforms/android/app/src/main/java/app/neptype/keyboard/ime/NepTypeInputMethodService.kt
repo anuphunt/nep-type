@@ -1266,7 +1266,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
             override fun onMode(mode: TypingMode) { setMode(mode); hideSettings() }
             override fun onOneHanded(side: OneHanded) { this@NepTypeInputMethodService.onOneHanded(side); hideSettings() }
-            override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
+            override fun onNumberRow(on: Boolean) { KeyboardSettings.setNumberRow(prefs, on) }
             override fun onAutoCorrectEnglish(on: Boolean) {
                 KeyboardSettings.setAutoCorrectEnglish(prefs, on)
                 swipeRequest++
@@ -1325,7 +1325,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateKeyboard()
     }
 
-    private val savedNumberRow get() = prefs.getBoolean(NUMBER_ROW, false)
+    private val savedNumberRow get() = KeyboardSettings.numberRow(prefs)
     /** Null until the person flips the setting; then the choice holds in every mode. */
     private val savedNepaliDigits get() = if (prefs.contains(DEVANAGARI_DIGITS)) prefs.getBoolean(DEVANAGARI_DIGITS, false) else null
     private fun nepaliDigits(mode: TypingMode) = mode.nepaliDigits(savedNepaliDigits, InputSession.nepaliDigitsDefault(mode.language))
@@ -3690,7 +3690,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val ENGLISH = "neptype.keyboard.english"
         private const val DEVANAGARI_DIGITS = KeyboardSettings.DEVANAGARI_DIGITS
         private const val SWIPE_REACH = 1000
-        private const val NUMBER_ROW = "neptype.keyboard.numberRow"
         /** Loads the dictionary, then looks up completions. */
         private val background = Executors.newSingleThreadExecutor()
         /** Converts typed letters. Space can wait for it, so it runs at the main thread's priority. */
