@@ -44,7 +44,8 @@ inline bool allows_conversion(ITfContext* context, TfEditCookie cookie) {
     if (FAILED(context->GetAppProperty(GUID_PROP_INPUTSCOPE, property.put())) || !property) return false;
     VARIANT value; VariantInit(&value);
     const auto hr = property->GetValue(cookie, range.get(), &value);
-    bool allowed = !FAILED(hr);
+    // Rich Edit (Notepad) answers E_FAIL when it declares no input scope: ordinary text.
+    bool allowed = !FAILED(hr) || (hr == E_FAIL && value.vt == VT_EMPTY);
     if (allowed && value.vt == VT_UNKNOWN && value.punkVal) {
         ComPtr<ITfInputScope> scope;
         if (FAILED(value.punkVal->QueryInterface(IID_ITfInputScope, reinterpret_cast<void**>(scope.put())))) allowed = false;

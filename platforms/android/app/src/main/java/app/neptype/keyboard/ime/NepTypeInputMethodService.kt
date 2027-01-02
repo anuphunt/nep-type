@@ -41,6 +41,7 @@ import app.neptype.keyboard.core.SwipeKey
 import app.neptype.keyboard.core.KeyboardDays
 import app.neptype.keyboard.core.KeyboardUse
 import app.neptype.keyboard.core.KeyboardSettings
+import app.neptype.keyboard.core.OneHanded
 import app.neptype.keyboard.core.LearnedChoices
 import app.neptype.keyboard.core.MyWords
 import app.neptype.keyboard.core.SharedEngine
@@ -354,6 +355,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         keyboard = view
         showsNumberRow = savedNumberRow && numberRowFits
         view.showsNumberRow = showsNumberRow
+        view.oneHanded = KeyboardSettings.oneHanded(prefs)
         val frame = FrameLayout(this)
         frame.setBackgroundColor(palette.background)
         frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -924,7 +926,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 key.label = digit
                 key.description = digit
                 // The corner shows what a hold types: the same digit in the other script.
-                key.hint = HeldKeys.digit(digit, nepaliTyping = !literal && language != TypingLanguage.ENGLISH)?.choices?.first()
+                key.hint = HeldKeys.digit(digit, literal)?.choices?.first()
             }
         }
         updatePage(view)
@@ -1256,13 +1258,15 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val updateAvailable = view.currentBarState.updateAvailable
         swipeRequest++
         swiped = null
-        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), mode, savedNumberRow,
-            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), KeyboardSettings.purnabiramSpace(prefs), ::nepaliDigits,
+        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), mode,
+            if (view.oneHandedOffered) KeyboardSettings.oneHanded(prefs) else null, view.oneHandedApplies, savedNumberRow,
+            updateAvailable, KeyboardSettings.autoCorrectEnglish(prefs), KeyboardSettings.swipeTyping(prefs), KeyboardSettings.purnabiramSpace(prefs),
             if (voiceDevice.offered) SettingsPanel.VoiceChoices(KeyboardSettings.voiceTyping(prefs), KeyboardSettings.voiceLoanwords(prefs),
                 KeyboardSettings.voiceDigits(prefs)) else null, object : SettingsPanel.Listener {
             // Back to the keys right away, so the new mode is what the person sees next.
             override fun onMode(mode: TypingMode) { setMode(mode); hideSettings() }
-            override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
+            override fun onOneHanded(side: OneHanded) { this@NepTypeInputMethodService.onOneHanded(side); hideSettings() }
+            override fun onNumberRow(on: Boolean) { KeyboardSettings.setNumberRow(prefs, on) }
             override fun onAutoCorrectEnglish(on: Boolean) {
                 KeyboardSettings.setAutoCorrectEnglish(prefs, on)
                 swipeRequest++
@@ -1277,7 +1281,6 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 updateKeyboard()
                 if (on) keyboard?.let { warmSwipeLayout(it) }
             }
-            override fun onDevanagariDigits(on: Boolean) { prefs.edit().putBoolean(DEVANAGARI_DIGITS, on).apply() }
             override fun onPurnabiramSpace(on: Boolean) {
                 KeyboardSettings.setPurnabiramSpace(prefs, on)
                 InputSession.purnabiramSpace = on
@@ -1290,6 +1293,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         })
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
         view.keysHidden = true
+        view.roundButtonsCovered = true
         settingsPanel = panel
         coverBar(view)
         updateKeyboard()
@@ -1301,6 +1305,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         settingsPanel = null
         applyNumberRowChoice()
         keyboard?.keysHidden = false
+        keyboard?.roundButtonsCovered = false
         uncoverBar()
     }
 
@@ -1316,10 +1321,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateKeyboard()
     }
 
-    private val savedNumberRow get() = prefs.getBoolean(NUMBER_ROW, false)
-    /** Null until the person flips the setting; then the choice holds in every mode. */
-    private val savedNepaliDigits get() = if (prefs.contains(DEVANAGARI_DIGITS)) prefs.getBoolean(DEVANAGARI_DIGITS, false) else null
-    private fun nepaliDigits(mode: TypingMode) = mode.nepaliDigits(savedNepaliDigits, InputSession.nepaliDigitsDefault(mode.language))
+    private val savedNumberRow get() = KeyboardSettings.numberRow(prefs)
     /** On a phone held sideways, one more row would cover the text being typed. Rotating rebuilds the keyboard. */
     private val numberRowFits get() = resources.configuration.let {
         it.orientation != Configuration.ORIENTATION_LANDSCAPE || it.smallestScreenWidthDp >= 600
@@ -1334,6 +1336,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (wanted) page = Page.LETTERS
         shownPage = null
         keyboard?.showsNumberRow = wanted
+    }
+
+    /**
+     * From the settings or a round button. Only the bar, the keys and an open page move: the text, the word
+     * being typed and a swipe still being worked out stay as they are.
+     */
+    override fun onOneHanded(side: OneHanded) {
+        KeyboardSettings.setOneHanded(prefs, side)
+        val view = keyboard ?: return
+        view.oneHanded = side
+        emojiPanel?.dismissTones()
+        for (page in listOf(emojiPanel, voicePanel)) page?.layoutParams = view.pagePlace(belowBar = false)
+        candidatePanel?.layoutParams = view.pagePlace(belowBar = true)
     }
 
     private fun openApp() {
@@ -1424,7 +1439,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         override val language get() = session.language
         override val loanwords get() = KeyboardSettings.voiceLoanwords(prefs)
         override val digits get() = KeyboardSettings.voiceDigits(prefs)
-        override val nepaliDigits get() = nepaliDigits(mode)
+        override val nepaliDigits get() = mode.nepaliDigits
         override val purnabiramSpace get() = InputSession.purnabiramSpace
         override val privateField get() = ((editorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         override fun convert(transcript: String, before: String, after: String, mode: Int, flags: Int): Array<String>? {
@@ -1467,7 +1482,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
                 override fun onDone() = voice.controller.done()
                 override fun onClose() = voice.controller.closeProblem()
             })
-            frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
+            frame.addView(panel, view.pagePlace(belowBar = false))
             view.keysHidden = true
             voicePanel = panel
             page = Page.LETTERS
@@ -1521,7 +1536,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hideAllSuggestions()
         view.cancelTouches()
         val panel = EmojiPanel(this, palette, EmojiMemory(prefs), { insertEmoji(it) }, { hideEmoji() }, ::onDeleteDown, ::onDeleteUp)
-        frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
+        frame.addView(panel, view.pagePlace(belowBar = false))
         view.keysHidden = true
         emojiPanel = panel
         page = Page.LETTERS
@@ -2007,9 +2022,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val palette = colors ?: return
         view.cancelTouches()
         val panel = CandidatePanel(this, palette, { choose(it) }, { openMyWord() }, { reportWord() })
-        val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (view.height - view.gridTop).toInt())
-        params.topMargin = view.gridTop.toInt()
-        frame.addView(panel, params)
+        frame.addView(panel, view.pagePlace(belowBar = true))
         panel.show(all.first, all.second, all.third, completionParts())
         showRows(panel, literalField)
         candidatePanel = panel
@@ -2091,6 +2104,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             onOther = { hideAddWord(); openMyWords(roman) }, onClose = { hideAddWord() })
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
         view.keysHidden = true
+        view.roundButtonsCovered = true
         addWordPanel = panel
         coverBar(view)
         updateKeyboard()
@@ -2100,6 +2114,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         root?.removeView(panel)
         addWordPanel = null
         keyboard?.keysHidden = false
+        keyboard?.roundButtonsCovered = false
         uncoverBar()
     }
     /** The form for [roman] in the app. The spelling goes only to NepType's own screen. */
@@ -2942,11 +2957,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun activeDigitKeys(): String {
-        if (literalField || !nepaliDigits(mode))
+        if (literalField || !mode.nepaliDigits)
             return "0123456789"
         if (typesDirectly) return NepaliKeyLayout.DIGITS
         val preceding = before(129)
-        return session.digitKeys(preceding, clippedBefore = preceding.length >= 129, enabled = savedNepaliDigits)
+        return session.digitKeys(preceding, clippedBefore = preceding.length >= 129)
     }
 
     private fun digitIndex(id: String): Int? =
@@ -3114,9 +3129,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         clearSwipeChoice()
         val now = SystemClock.uptimeMillis()
         if (automaticSpace) {
-            // The suggestion already added this space.
+            // The suggestion already added this space. After a correction the person's own Space wrote it.
             automaticSpace = false
-            if (before(1) == " ") { updateKeyboard(); return }
+            if (lastSpaceTap == 0L && DoubleSpace.endsWithSpace(before(1))) {
+                lastSpaceTap = now
+                updateKeyboard()
+                return
+            }
         }
         confirmOwnership()
         ensureLineState()
@@ -3135,14 +3154,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             updateKeyboard()
             return
         }
-        val context = before(3)
-        val previous = context.dropLast(1).lastOrNull()
-        if (!session.isComposing && !literalField && now - lastSpaceTap < 500 && context.endsWith(" ") && previous != null &&
-            (previous.isLetterOrDigit() || previous in ")\"'")) {
-            val nepali = previous.code in 0x0900..0x097F
+        val context = before(48)
+        val mark = DoubleSpace.decide(
+            context, session.isComposing, literalField,
+            if (lastSpaceTap == 0L) -1L else now - lastSpaceTap,
+        )
+        if (mark != null) {
             joinStep()
             edit { it.deleteSurroundingText(1, 0) }
-            insert((if (nepali) engine.purnabiram(context, session.language)?.mark ?: "।" else ".") + " ")
+            val written = if (mark == DoubleSpace.Mark.PURNABIRAM) engine.purnabiram(context, session.language)?.mark ?: "।" else "."
+            insert(written + " ")
             session.reset()
             lastSpaceTap = 0
         } else {
@@ -3412,7 +3433,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (page != Page.LETTERS && key.id != "stop" && key.id != "comma" && digitIndex(key.id) == null) return null
         val english = literalField || session.language == TypingLanguage.ENGLISH
         // The digit keys, on the symbols page and in the number row.
-        if (digitIndex(key.id) != null) return HeldKeys.digit(key.label, nepaliTyping = !english)
+        if (digitIndex(key.id) != null) return HeldKeys.digit(key.label, literalField)
         return when {
             key.id == "stop" -> HeldKeys.stop(nepali = key.label == "।")
             key.id == "comma" -> HeldKeys.comma
@@ -3457,6 +3478,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (tapped?.autoCorrected == true) forgetTapped()
         refreshEnglishForBoundary()
         if (pendingCorrection != null && EnglishAutocorrect.isClosingBoundary(value) && applyPendingBoundary(value)) {
+            finishTypingKey()
+            return
+        }
+        // An English word being typed is the editor's composing text: written alone, the mark would replace it.
+        if (englishComposition.isNotEmpty()) {
+            commitEnglishRaw(value)
             finishTypingKey()
             return
         }
@@ -3660,9 +3687,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val DELETE_REPEAT_INTERVAL = 50L
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
-        private const val DEVANAGARI_DIGITS = KeyboardSettings.DEVANAGARI_DIGITS
         private const val SWIPE_REACH = 1000
-        private const val NUMBER_ROW = "neptype.keyboard.numberRow"
         /** Loads the dictionary, then looks up completions. */
         private val background = Executors.newSingleThreadExecutor()
         /** Converts typed letters. Space can wait for it, so it runs at the main thread's priority. */

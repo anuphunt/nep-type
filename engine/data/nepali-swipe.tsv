@@ -1,4 +1,4 @@
-# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43295, "spellings": 72792, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "74df0ca875ee08c281cbfc9790ba59708338ec22abf325649e5616aa277aec35", "english-nepali.tsv": "1d5da991f9664f516a1694e086ad5d20a099d010a6b1b4bb4bb8ad08c6873678", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
+# {"built by": "scripts/build-nepali-swipe.py", "rules": 2, "minCount": 10, "words": 43388, "spellings": 72994, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)", "inputs": {"trusted-words.tsv": "74a32b26bcfcc075460b32c1028bd376463ecb9614a72de545bde46f01faf991", "common-spelling-preferences.json": "bcedbc8c11a4a22fb86e58c034da788109adccaae8a61a7817788728ce5676c5", "english-nepali.tsv": "1a4fdf466f9dc7ad690dc7e618a4583fd5c38af6a6643134b13a72df86fe6fe2", "english-everyday-words.txt": "786e3c6db84c31ddbd0282a59580ca8f7cab4347ec92895fccdc5817762075ae", "english-common-words.txt": "888c560f389654f3c9243ff6d74e423026bb27dab9d4cabcf0546005765a26fd", "english-suggestions.tsv": "15e2b985a63c296dedf60a476684638b856e0ec3bcb72d291ea5a454995c348e", "non-nepali-words.txt": "2197f1b69ae15bc5dc82b05579d845ae7139e9849fefa9a154c91b724f37f801"}}
 अँ	17	aan an
 अँगका	0	angka
 अँगार	0	angaar angar
@@ -89,6 +89,7 @@
 अकारमा	0	akaarma akarma akarmaa akarama
 अकाल	49	akal
 अकालमा	12	akalma
+अकालमै	8	akalamai
 अकिरा	19	akira
 अको	4	arko
 अकोला	22	akola
@@ -190,8 +191,9 @@
 अगावै	64	agabai agawai
 अगाष्ट	0	agasht agashta
 अगुवा	51	aguba aguwa
-अगुवाइ	12	agubai aguwai
+अगुवाइ	12	aguwai agubai
 अगुवाइमा	21	agubaima aguwaima
+अगुवाई	9	aguwai
 अगुवाईमा	10	agubaima aguwaima
 अगेन	41	agen again
 अगेन्स्ट	6	against
@@ -364,7 +366,7 @@
 अज्ञानताको	11	agyanatako agyantako
 अझ	677	ajh
 अझसम्म	10	ajhsamma
-अझै	1119	ajhai
+अझै	1119	ajhai ajai
 अझैँ	11	ajhai ajhain
 अझैपनि	25	ajhaipani ajhaipni
 अझैसम्म	13	ajhaisamma
@@ -599,6 +601,7 @@
 अधीनता	10	adhinata adhinta
 अधीनमा	299	adhinma
 अधीनस्थ	41	adhinastha
+अधुरै	8	adhurai
 अधुरो	22	adhuro
 अध्यक्ष	1660	adhyaksh adhyachh adhyaks
 अध्यक्षका	35	adhyakshka adhyakska
@@ -2032,7 +2035,7 @@
 अहिंसावादी	3	ahinsawadi
 अहिर	18	ahir
 अहिराम	20	ahiram
-अहिले	1538	ahile aile
+अहिले	1538	ahile aile ahilai ailai
 अहिलेका	24	ahileka
 अहिलेको	173	ahileko
 अहिलेपनि	10	ahilepani ahilepni
@@ -2042,6 +2045,7 @@
 अहिल्या	54	ahilya
 अहिल्याको	32	ahilyako
 अहिल्यालाई	28	ahilyalai
+अहिल्यै	0	ahilai ailai
 अहेड	3	ahead
 अहो	13	aho
 अहोम	26	ahom
@@ -2396,6 +2400,7 @@
 आजियाटा	10	ajiyata
 आजीयाटा	14	ajiyata
 आजीवन	138	ajiban ajiwan
+आजै	9	ajai
 आज्ञा	164	agya
 आज्ञाकारी	16	agyakari
 आज्ञामा	10	agyama
@@ -2407,6 +2412,7 @@
 आठबीस	17	athabis athbis
 आठराई	26	atharai athrai
 आठवटा	66	athabata athawata athabta athawta
+आठवटै	4	aathwatai athwatai aathvatai athvatai aathbatai athbatai athabatai
 आठौ	15	athau
 आठौँ	334	athaun athau
 आठौं	40	athaun
@@ -2649,7 +2655,7 @@
 आफ्नी	632	aphni afni
 आफ्नु	115	aphnu afnu
 आफ्ने	11	aphne afne
-आफ्नै	1591	aphnai afnai
+आफ्नै	1591	afanai aphanai aphnai afnai
 आफ्नो	16503	afno aphno
 आबद्ध	332	abaddha
 आबहानी	15	abahani abhani
@@ -3099,6 +3105,7 @@
 इकोनोमिक	15	ikonomik
 इकोनोमिक्स	36	ikonomiksa
 इकोनोमी	22	ikonomi
+इकोलोजी	8	ecology
 इकोसिस्टम	4	ecosystem
 इक्वल	13	ikbal ikwal equal
 इक्विटी	20	ikbiti ikwiti
@@ -3357,6 +3364,7 @@
 इन्धनको	67	indhanko
 इन्फन्ट्री	21	inphantri infantri infantry
 इन्फर्नो	5	inferno
+इन्फर्मेसन	3	information
 इन्फिनिटी	5	infinity
 इन्फिल्ड	5	infield
 इन्फेक्सन	7	infection
@@ -4479,6 +4487,7 @@
 उसका	86	uska
 उसकी	25	uski
 उसको	770	usko
+उसबेलै	0	usbelai
 उसमा	21	usma
 उसलाइ	22	usalai uslai
 उसलाई	451	uslai
@@ -4506,7 +4515,8 @@
 उहाँसँग	16	uhasang uhansang
 उहाँसँगै	4	uhasangai
 उहाले	22	uhale
-उहिले	23	uhile
+उहिले	23	uhilai uhile
+उहिल्यै	0	uhilai
 उही	144	uhi
 उहुँ	0	uhu
 ऊँचाई	21	unchai
@@ -4587,7 +4597,7 @@
 एउटामात्र	14	eutamatra
 एउटालाई	13	eutalai
 एउटी	140	euti
-एउटै	853	eutai
+एउटै	853	yeutai eutai
 एएफसी	255	eephasi eefasi eephsi eefsi
 एएफसीको	79	eephasiko eefasiko eephsiko eefsiko
 एएफसीले	15	eephasile eefasile eephsile eefsile
@@ -4609,6 +4619,7 @@
 एकचालीस	0	ekchalis ekchaalis
 एकछत्र	19	ekachatra ekachhatra
 एकछिन	35	ekachin ekachhin ekchin ekchhin
+एकछिनमै	0	ekchinmai
 एकजना	203	ekajana ekajna
 एकजुट	42	ekajut ekjut
 एकठाउँ	0	ekthau
@@ -4829,6 +4840,7 @@
 एटा	20	eta
 एटिएम	23	etiem atm
 एटिक	3	attic
+एटिमोलोजी	4	etymology
 एटी	6	eighty
 एटोमिक	10	etomik
 एट्रिब्युसन	7	attribution
@@ -4941,7 +4953,7 @@
 एन्ड्र्यु	12	endryu
 एन्थम	4	anthem
 एन्थोनी	43	enthoni
-एन्थोलोजी	11	entholoji
+एन्थोलोजी	11	entholoji anthology
 एन्फा	71	enpha enfa
 एन्फाको	14	enphako enfako
 एन्फाले	16	enphale enfale
@@ -5581,6 +5593,7 @@
 कतिको	10	katiko
 कतिपय	507	katipay
 कतिपयले	78	katipayle
+कतिबेलै	0	katibelai
 कतिलाई	12	katilai
 कतिले	22	katile
 कतिसम्म	11	katisamma
@@ -6235,15 +6248,15 @@
 कहि	23	kahi
 कहिँ	13	kahin
 कहिं	18	kahin
-कहिले	525	kahile kaile
+कहिले	525	kahile kahilai kaile kahilei kailai kailei
 कहिलेकाँही	136	kahilekaahi kahilekanhi
 कहिलेकाहिँ	18	kahilekahin
 कहिलेकाही	38	kahilekahi
 कहिलेकाहीँ	664	kahilekahi kahilekaahi kahilekahin
 कहिलेकाहीं	142	kahilekahi kahilekahin
 कहिलेदेखि	21	kahiledekhi
-कहिलै	18	kahilai
-कहिल्यै	442	kahilyai
+कहिलै	18	kahilai kahilei
+कहिल्यै	442	kahilai kahilei kailai kailei kahilyai
 कही	19	kahi
 कहीँ	39	kahi kahin
 कहीँकतै	7	kahikatai
@@ -6927,7 +6940,7 @@
 किनकि	625	kinaki kinki
 किनकी	165	kinki
 किनबेच	30	kinabech kinbech
-किनभने	765	kinabhane kinabhne
+किनभने	765	kinabhanai kinabhane kinabhne
 किनभनें	68	kinabhanen kinabhnen
 किनमेल	42	kinamel kinmel
 किनार	95	kinar
@@ -7568,7 +7581,7 @@
 केहरसिंह	52	keharasinh keharsinh
 केहरीनारायण	13	keharinarayan kehrinarayan
 केहि	739	kehi
-केही	9125	kehi kei
+केही	9125	kehi kei kehai
 केहीको	21	kehiko
 केहीमा	25	kehima
 केहीलाई	40	kehilai
@@ -7604,7 +7617,7 @@
 कैलास	15	kailas
 कैले	14	kaile
 कैलो	25	kailo
-कैल्यै	15	kailyai
+कैल्यै	15	kailai kailei kailyai
 कैवर्त	14	kaibarta kaiwarta
 को	31268	ko
 कोंकणी	20	konkani
@@ -7839,7 +7852,7 @@
 कोहिनुर	10	kohinur
 कोहिनूर	15	kohinur
 कोहिमा	15	kohima
-कोही	396	koi kohi
+कोही	396	koi kohai kohi
 कोहीलाई	15	kohilai
 कोहीले	21	kohile
 कोहेसिभ	10	kohesibh
@@ -8260,7 +8273,7 @@
 क्षेत्रअनुसार	15	kshetraanusar ksetraanusar
 क्षेत्रका	1074	kshetraka chhetraka ksetraka
 क्षेत्रकी	30	kshetraki ksetraki
-क्षेत्रकै	17	kshetrakai ksetrakai
+क्षेत्रकै	17	chhetrakai kshetrakai ksetrakai
 क्षेत्रको	6088	kshetrako chhetrako ksetrako
 क्षेत्रगत	16	kshetragat ksetragat
 क्षेत्रदेखि	19	kshetradekhi ksetradekhi
@@ -8277,7 +8290,7 @@
 क्षेत्रमध्ये	10	kshetramadhye ksetramadhye
 क्षेत्रमा	6330	kshetrama chhetrama ksetrama
 क्षेत्रमाथि	14	kshetramathi ksetramathi
-क्षेत्रमै	17	kshetramai ksetramai
+क्षेत्रमै	17	chhetramai kshetramai ksetramai
 क्षेत्रलाई	903	kshetralai chhetralai ksetralai
 क्षेत्रले	164	kshetrale chhetrale ksetrale
 क्षेत्रविस्तार	57	kshetrabistar kshetrawistar chhetrabistar chhetrawistar ksetrabistar ksetrawistar
@@ -8502,8 +8515,10 @@
 खांची	16	khanchi
 खाइ	16	khai
 खाइँदैन	3	khaidain
+खाइको	0	khaiko
 खाइने	25	khaine
 खाइन्छ	146	khaincha khainchha
+खाइमा	0	khaima
 खाइरहेको	10	khairaheko khairheko
 खाइराको	0	khairako
 खाइराछ	0	khairacha khairachha khairaxa
@@ -8511,7 +8526,12 @@
 खाइराछु	0	khairachu khairachhu khairaxu
 खाइराछैन	0	khairachaina khairachhaina khairaxaina
 खाइराछौ	0	khairachau khairachhau khairaxau
+खाइले	0	khaile
 खाई	40	khai
+खाईको	0	khaiko
+खाईमा	0	khaima
+खाईलाई	0	khailai
+खाईले	0	khaile
 खाउँला	3	khaaulaa
 खाए	69	khaye khae
 खाएँ	0	khaye khayen
@@ -8700,8 +8720,9 @@
 खुल्यो	24	khulyo
 खुल्ला	247	khulla
 खुवा	11	khuba khuwa
+खुवाइ	7	khuwai
 खुवाइन्छ	27	khubaincha khubainchha khuwaincha khuwainchha
-खुवाई	13	khubai khuwai
+खुवाई	13	khuwai khubai
 खुवाउँछन्	14	khubaunchan khubaunchhan khuwaunchan khuwaunchhan
 खुवाउँदा	10	khubaunda khuwaunda
 खुवाउन	58	khubaun khuwaun
@@ -8768,9 +8789,11 @@
 खेलहरूका	24	khelaharuka khelahruka
 खेलहरूको	101	khelharuko
 खेलहरूमा	257	khelaharuma khelahruma
+खेलाइ	0	khelai khelaai
 खेलाइएको	60	khelaieko
 खेलाइने	15	khelaine
 खेलाइन्छ	15	khelaincha khelainchha
+खेलाई	0	khelai khelaai
 खेलाईएको	15	khelaieko
 खेलाउन	16	khelaun
 खेलाउने	19	khelaune
@@ -9171,6 +9194,7 @@
 गन्धार	17	gandhar
 गन्न	12	ganna
 गफ	21	gaph gaf guffaw
+गभर्नमेन्ट	8	government
 गभर्नर	261	gabharnar governor
 गभर्नरको	38	gabharnarko
 गभर्निङ	7	governing
@@ -9766,6 +9790,7 @@
 गाविसहरूलाई	34	gabisharulai gawisharulai
 गास	9	gosh gush
 गासा	14	gasa
+गाह्रै	0	gahrai gaahrai garhai
 गाह्रो	307	gahro garo
 गिग	6	gig
 गिगाबाइट	15	gigabait gigabyte
@@ -11256,7 +11281,7 @@
 चारदेखि	13	chardekhi
 चारपाटा	11	charapata charpata
 चारवटा	287	charabata charawata charabta charawta
-चारवटै	12	charabatai charawatai charabtai charawtai
+चारवटै	12	charabtai charabatai charbatai charawatai charvatai charawtai
 चारहरू	22	charharu
 चारित्रिक	10	charitrik
 चारु	20	charu
@@ -11575,6 +11600,7 @@
 चीनबीच	11	chinabich chinbich
 चीनबीचको	10	chinabichko chinbichko
 चीनमा	406	chinma
+चीनमै	0	chinmai chinamai
 चीनलाई	59	chinlai
 चीनले	150	chinle
 चीनसँग	55	chinsang
@@ -11610,6 +11636,7 @@
 चुच्चो	117	chuchcho
 चुच्चोको	21	chuchchoko
 चुच्चोले	11	chuchchole
+चुटाइ	0	chutai
 चुट्किला	12	chutkila
 चुडामणि	12	chudamani chudamni
 चुड्का	40	chudka
@@ -11744,6 +11771,7 @@
 चोटको	11	chotko
 चोटपटक	66	chotapatak
 चोटबाट	12	chotbat
+चोटाई	0	chotai
 चोटि	29	choti
 चोटी	66	choti
 चोप	22	chop
@@ -11754,6 +11782,8 @@
 चोभारको	19	chobharko
 चोयु	18	choyu
 चोर	70	chor chore
+चोराइ	0	chorai
+चोराई	0	chorai
 चोरी	177	chori
 चोरीको	22	choriko
 चोरेको	10	choreko
@@ -11821,6 +11851,7 @@
 चौबीस	48	chaubis chaubees
 चौबीसी	34	chaubisi
 चौबीसे	32	chaubise
+चौबीसै	7	chaubisai
 चौबीसौँ	0	chaubisau
 चौर	37	chaur
 चौरजहारी	37	chaurajahari chaurajhari
@@ -11961,6 +11992,7 @@
 छलेर	10	chaler chhaler
 छल्न	16	chalna chhalna
 छवटा	82	chabata chawata chabta chawta chhabata chhawata chhabta chhawta
+छवटै	0	chawatai chhawatai chavatai chhavatai chabatai chhabatai
 छवि	131	chabi chawi chhabi chhawi
 छविको	12	chabiko chawiko chhabiko chhawiko
 छविलाल	15	chabilal chawilal chhabilal chhawilal
@@ -11990,7 +12022,7 @@
 छाडेपछि	31	chadepachi chadepachhi chadepchi chadepchhi chhadepachi chhadepachhi chhadepchi chhadepchhi
 छाडेर	132	chader chhader
 छाडौँ	3	chhadau
-छाड्दै	18	chhaddai
+छाड्दै	18	chaddai chhaddai
 छाड्न	19	chadna chhadna
 छाड्ने	26	chadne chhadne
 छातक	19	chatak chhatak
@@ -12078,6 +12110,7 @@
 छिडकाव	12	chidakab chidakaw chidkab chidkaw chhidakab chhidakaw chhidkab chhidkaw
 छिद्र	17	chidra chhidra
 छिन	175	chin chhin
+छिनमै	7	chinmai chinamai
 छिन्	1716	chin chhin
 छिन्ताङ	13	chintang chhintang
 छिन्न	10	chhinna
@@ -12105,10 +12138,11 @@
 छुचुन्द्रो	27	chuchundro chhuchundro
 छुट	59	chut chhut
 छुटकारा	60	chutakara chutkara chhutakara chhutkara
+छुटाए	3	chutae chhutae
 छुटे	16	chute chhute
 छुटेको	12	chuteko chhuteko
 छुटेपछि	17	chutepachi chutepachhi chutepchi chutepchhi chhutepachi chhutepachhi chhutepchi chhutepchhi
-छुटै	16	chutai chhutai
+छुटै	16	chutai chhutai xutai
 छुट्टा	36	chutta chhutta
 छुट्टाछुट्टै	117	chuttachuttai chuttachhuttai chhuttachuttai chhuttachhuttai
 छुट्टिए	12	chuttie chhuttie
@@ -12118,10 +12152,11 @@
 छुट्टिने	11	chuttine chhuttine
 छुट्टी	26	chutti chhutti
 छुट्टीको	14	chuttiko chhuttiko
-छुट्टै	576	chuttai chhuttai
+छुट्टै	576	chutai chhutai xutai chuttai chhuttai
 छुट्याइएका	10	chutyaieka chhutyaieka
 छुट्याइएको	67	chutyaieko chhutyaieko
 छुट्याइन्छ	14	chutyaincha chutyainchha chhutyaincha chhutyainchha
+छुट्याई	5	chutyai
 छुट्याउँछ	16	chutyaucha chutyaunch chutyaunchh chhutyaunch chhutyaunchh
 छुट्याउन	106	chutyaun chhutyaun
 छुट्याउने	44	chutyaune chhutyaune
@@ -12184,6 +12219,7 @@
 छोटा	172	chota chhota
 छोटी	24	choti chhoti
 छोटे	17	chote chhote
+छोटै	0	chotai
 छोटो	944	choto chhoto
 छोट्करीमा	10	chotkarima chhotkarima
 छोड	52	chod chhod
@@ -12264,6 +12300,7 @@
 छोरीहरू	99	choriharu chhoriharu
 छोरीहरूको	19	choriharuko chhoriharuko
 छोरीहरूलाई	16	choriharulai chhoriharulai
+छोरै	0	chhorai
 छोरो	114	choro chhoro
 छोस्क्यी	19	choskyi chhoskyi
 छौ	89	chau chhau xau
@@ -12385,12 +12422,16 @@
 जतिन	29	jatin
 जतिन्द्र	10	jatindra
 जतिबेला	50	jatibela
+जतिबेलै	0	jatibelai
 जतिसुकै	25	jatisukai
 जती	31	jati
 जत्तिकै	62	jattikai
 जत्तिको	10	jattiko
 जत्रो	32	jatro
+जथा	0	jatha
+जथाको	0	jathako
 जथाभावी	26	jathabhabi jathabhawi
+जथामा	0	jathama
 जन	374	jan
 जनअधिकार	63	janaadhikar
 जनआन्दोलन	142	janaandolan
@@ -12695,7 +12736,7 @@
 जम्माजम्मी	14	jammajammi
 जम्मु	87	jammu
 जम्मू	202	jammu
-जय	299	jay
+जय	299	jai jay
 जयंती	11	jayanti
 जयकृष्ण	12	jayakrishna jayakrisna jaykrishna jaykrisna
 जयगढ	17	jayagadh
@@ -12731,6 +12772,7 @@
 जयसिंह	22	jayasinh jaysinh
 जयस्थिति	83	jayasthiti
 जया	52	jaya
+जयी	0	jayi
 जरदारी	17	jaradari jardari
 जरा	310	jara
 जराको	57	jarako
@@ -12892,7 +12934,8 @@
 जहान	13	jahan
 जहानियाँ	13	jahaniya jahaniyan
 जहिर	15	jahir
-जहिले	49	jaile jahile
+जहिले	49	jaile jahilai jahilei jailai jahile
+जहिल्यै	5	jahilai jahilei jailai
 जहीँ	0	jahin
 जा	171	ja
 जाँ	11	jan
@@ -12939,7 +12982,7 @@
 जाइफल	19	jaiphal jaifal
 जाइफलको	18	jaiphalko jaifalko
 जाइलागे	10	jailage
-जाई	10	jai
+जाई	10	jai jayi
 जाउ	19	jau
 जाउँला	3	jaaulaa
 जाउँली	0	jauli
@@ -13245,6 +13288,7 @@
 जियाङ्सी	11	jiyangsi
 जियाङ्सु	12	jiyangsu
 जियाले	12	jiyale
+जियोलोजी	4	geology
 जिरा	43	jira
 जिरी	39	jiri
 जिरूले	43	jirule
@@ -13265,6 +13309,7 @@
 जिल्लाभित्र	15	jillabhitra
 जिल्लामध्ये	18	jillamadhye
 जिल्लामा	6409	jillama
+जिल्लामै	4	jillamai
 जिल्लालाई	272	jillalai
 जिल्लाले	399	jillale
 जिल्लासँग	64	jillasang
@@ -13340,6 +13385,7 @@
 जीवनबारे	10	jibanabare jibanbare jiwanabare jiwanbare
 जीवनभर	61	jibanabhar jiwanabhar
 जीवनमा	512	jibanma jiwanma
+जीवनमै	4	jibanmai jibanamai
 जीवनयात्रा	10	jibanayatra jibanyatra jiwanayatra jiwanyatra
 जीवनयापन	26	jibanayapan jibanyapan jiwanayapan jiwanyapan
 जीवनलाई	140	jibanlai jiwanlai
@@ -14251,7 +14297,9 @@
 टेक्टोनिक	11	tektonik
 टेक्निक	7	technique
 टेक्निकल	33	teknikal technical
-टेक्नोलोजी	72	teknoloji
+टेक्निक्स	4	techniques
+टेक्नोलोजी	72	teknoloji technology
+टेक्नोलोजीज	4	technologies
 टेक्सटाइल	12	teksatail textile
 टेक्सस	17	teksas
 टेक्ससमा	13	teksasma
@@ -14513,6 +14561,7 @@
 ठगुन्ना	13	thagunna
 ठटाल	12	thatal
 ठट्टा	29	thatta
+ठडाई	0	thadai
 ठण्डा	39	thanda
 ठप्प	18	thappa
 ठमेल	36	thamel
@@ -14555,6 +14604,7 @@
 ठाकुरले	43	thakurle
 ठाडा	25	thada
 ठाडी	14	thadi
+ठाडै	7	thadai
 ठाडो	169	thado
 ठाना	12	thana
 ठानिएको	17	thanieko
@@ -14997,7 +15047,7 @@
 डेमी	25	demi
 डेमोक्रेट	12	demokret
 डेमोक्रेटिक	109	demokretik
-डेमोक्रेसी	16	demokresi
+डेमोक्रेसी	16	demokresi democracy
 डेमोक्र्याट	11	demokryat
 डेमोक्र्याटिक	15	demokryatik
 डेर	11	der dare
@@ -15170,8 +15220,8 @@
 ढिकी	10	dhiki
 ढिपी	11	dhipi
 ढिला	25	dhila
-ढिलाइ	56	dhilai
-ढिलाई	21	dhilai
+ढिलाइ	56	dhilai dhilaai
+ढिलाई	21	dhilai dhilaai
 ढिलो	196	dhilo
 ढिलोचाँडो	3	dhilochado
 ढिस्को	17	dhisko
@@ -15577,6 +15627,7 @@
 तान्दै	12	tandai
 तान्न	24	tanna
 तान्ने	164	tanne
+तान्नै	0	tannai
 ताप	348	tap
 तापका	11	tapka
 तापको	63	tapko
@@ -15852,7 +15903,7 @@
 तीनपाटन	18	tinapatan tinpatan
 तीनमा	11	tinma
 तीनवटा	399	tinabata tinawata tinabta tinawta
-तीनवटै	67	tinabatai tinawatai tinabtai tinawtai
+तीनवटै	67	tinbtai tinabatai tinawatai tinabtai tinawtai
 तीनवर्षे	6	tinbarse tinbarshe
 तीनै	163	tinai
 तीब्र	50	tibra
@@ -16003,7 +16054,7 @@
 तेलुगुमा	15	teluguma
 तेलुगू	24	telugu
 तेश्रो	168	teshro tesro
-तेस्तै	10	testai
+तेस्तै	10	testei testai
 तेस्रा	12	tesra
 तेस्रो	2185	tesro
 तेस्रोपटक	22	tesropatak
@@ -16083,6 +16134,7 @@
 त्यतिबेलाका	23	tyatibelaka
 त्यतिबेलाको	38	tyatibelako
 त्यतिबेलासम्म	15	tyatibelasamma
+त्यतिबेलै	7	tyatibelai
 त्यती	34	tyati
 त्यतीबेला	11	tyatibela
 त्यतै	16	tetai tyatai
@@ -16114,6 +16166,7 @@
 त्यसबेलाका	18	tyasabelaka tyasbelaka
 त्यसबेलाको	37	tyasabelako tyasbelako
 त्यसबेलादेखि	48	tyasabeladekhi tyasbeladekhi
+त्यसबेलै	0	tyasbelai
 त्यसभन्दा	66	tyasabhanda
 त्यसभित्र	10	tyasabhitra tyasbhitra
 त्यसमध्ये	39	tyasamadhye
@@ -16142,7 +16195,7 @@
 त्यसो	168	teso tyaso
 त्यस्को	21	tyasko
 त्यस्ता	352	testa tyasta
-त्यस्तै	1081	testai tyastai
+त्यस्तै	1081	testai testei tyastai
 त्यस्तैगरी	13	tyastaigari tyastaigri
 त्यस्तो	489	testo tyasto
 त्यहा	73	tyaha
@@ -16156,7 +16209,7 @@
 त्यहाबाट	12	tyahabat
 त्यहि	190	tyahi
 त्यहिँ	10	tyahin
-त्यही	975	tehi tei tyahi
+त्यही	975	tehi tei tyahai tyahi
 त्यहीँ	163	tehin tyahin
 त्यहीँबाट	27	tyahibat tyahinbat
 त्यहीं	62	tyahin
@@ -16425,6 +16478,7 @@
 थियो	72727	thiyo
 थियों	20	thiyon
 थियोडोर	14	thiyodor
+थियोलोजिकल	6	theological
 थियौ	34	thiyau
 थियौं	11	thiyaun
 थिरबम	11	thirabam
@@ -16452,6 +16506,7 @@
 थेरापि	12	therapi
 थेरापिस्ट	5	therapist
 थेरापी	31	therapi therapy
+थैला	4	thaila thailaa
 थैली	51	thaili
 थैलीको	10	thailiko
 थैलीमा	14	thailima
@@ -16746,9 +16801,10 @@
 दशार्णको	12	dasharnako dasarnako
 दशावतार	10	dashabatar dashawatar dashabtar dashawtar dasabatar dasawatar dasabtar dasawtar
 दशै	37	dashai dasai
-दशैँ	17	dashain dasain dasai
+दशैँ	17	dashain dasain dasai dashai
+दशैँको	5	dashaiko
 दशैँतिहार	0	dashaintihar dashaitihar
-दशैं	97	dashain dasain
+दशैं	97	dashai dashain dasain
 दशैंको	38	dashainko dasainko
 दशैंमा	20	dasainma dashainma
 दशैको	17	dashaiko dasaiko
@@ -16760,9 +16816,10 @@
 दसकमा	36	dasakma
 दसमा	12	dasma
 दसवटा	12	dasabata dasawata dasabta dasawta
+दसवटै	0	daswatai dasvatai dasbatai
 दसहरा	10	dasahara dasahra
-दसैँ	74	dashain dasain dasai
-दसैँको	29	dasaiko dasainko
+दसैँ	74	dashain dasain dasai dashai
+दसैँको	29	dashaiko dasaiko dasainko
 दसैँतिहार	0	dasaintihar dasaitihar
 दसैँमा	17	dasainma dasaima
 दसैँलाई	4	dashailai
@@ -17201,7 +17258,7 @@
 दुईलाई	10	duilai
 दुईले	13	duile
 दुईवटा	592	duibata duiwata duibta duiwta
-दुईवटै	10	duibatai duiwatai duibtai duiwtai
+दुईवटै	10	duibtai duibatai duiwatai duiwtai
 दुईवर्षे	4	duibarse duibarshe
 दुख	72	dukh
 दुखको	10	dukhko
@@ -19678,6 +19735,7 @@
 नेपालीहरूलाई	28	nepaliharulai
 नेपालीहरूले	70	nepaliharule
 नेपाले	10	nepale
+नेपालै	5	nepalai
 नेपिडो	14	nepido
 नेपियर	38	nepiyar
 नेपोलियन	99	nepoliyan
@@ -19795,6 +19853,7 @@
 नौरथाको	12	naurathako naurthako
 नौलो	40	naulo
 नौवटा	37	naubata nauwata naubta nauwta
+नौवटै	3	naubatai
 नौवहिनी	12	naubahini nauwahini naubhini nauwhini
 नौसेना	116	nausena
 नौसेनाका	11	nausenaka
@@ -20988,19 +21047,19 @@
 पहिलादेखि	16	pahiladekhi
 पहिलानै	10	pahilanai
 पहिली	13	pahili
-पहिले	2376	pahle pahile
+पहिले	2376	pahle pahile pahilai pahilei pailai
 पहिलेका	107	pahileka
 पहिलेको	185	pahileko
 पहिलेदेखि	56	pahiledekhi
 पहिलेनै	21	pahilenai
 पहिलेपहिले	10	pahilepahile pahilephile
 पहिलेसम्म	13	pahilesamma
-पहिलै	11	pahilai
+पहिलै	11	pahilai pahilei pailai
 पहिलो	10877	pahilo
 पहिलोपटक	566	pahilopatak
 पहिलोपल्ट	38	pahilopalta
 पहिलोमा	10	pahiloma
-पहिल्यै	35	pahilyai
+पहिल्यै	35	pahilai pahilei pailai pahilyai
 पहुँच	477	pahunch
 पहुँचको	41	pahunchko
 पहुँचपिँढी	13	pahunchapindhi
@@ -21029,7 +21088,7 @@
 पाँचबिबि	17	panchabibi
 पाँचमा	15	panchma
 पाँचवटा	135	panchabata panchawata panchabta panchawta
-पाँचवटै	11	pachwatai panchabatai panchawatai panchabtai panchawtai
+पाँचवटै	11	panchabtai pachwatai panchabatai panchawatai panchawtai
 पाँचवर्षे	0	pachbarse pachbarshe panchbarse panchbarshe
 पाँचसय	12	pachsaya panchasay
 पाँचै	29	panchai
@@ -22338,6 +22397,7 @@
 पैतृक	44	paitrik
 पैदल	203	paidal
 पैदलयात्रा	17	paidalayatra paidalyatra
+पैदलै	4	paidalai paidlai
 पैदा	222	paida
 पैदावार	12	paidabar paidawar
 पैरवी	24	pairabi pairawi pairbi pairwi
@@ -23571,7 +23631,7 @@
 प्रेसमा	14	presma
 प्रेसर	34	presar
 प्रेसिङ	3	pressing
-प्रेसिडेन्ट	23	presidenta
+प्रेसिडेन्ट	23	presidenta president
 प्रेसिडेन्सी	26	presidensi
 प्रेस्टिज	9	prestige
 प्रो	223	pro
@@ -23934,6 +23994,7 @@
 फिज	3	fees fizz
 फिजिकल	8	physical
 फिजिक्स	6	physics
+फिजियोलोजी	7	physiology
 फिजी	161	phiji fiji
 फिजीको	13	phijiko fijiko
 फिजीमा	21	phijima fijima
@@ -24981,6 +25042,7 @@
 बराबरी	180	barabari barabri
 बराबरीको	12	barabariko barabriko
 बराबरीमा	154	barabarima barabrima
+बराबरै	0	barabarai
 बराम	12	baram
 बरामद	36	baramad
 बराल	134	baral
@@ -25049,6 +25111,7 @@
 बर्ष	106	barsha barsa
 बर्षको	43	barshako barsako
 बर्षमा	16	barshama barsama
+बर्साइ	0	barsai
 बर्सेनि	20	barseni
 बल	870	bal
 बलका	75	balka
@@ -25452,6 +25515,7 @@
 बाकु	21	baku
 बाक्ला	12	bakla
 बाक्लिँदै	3	baklidai baklindai
+बाक्लै	6	baklai
 बाक्लो	267	baklo
 बाख्रा	78	bakhra
 बाख्राको	33	bakhrako
@@ -25628,6 +25692,8 @@
 बायोग्यास	16	bayogyas
 बायोग्राफी	11	bayographi bayografi
 बायोमास	10	bayomas
+बायोलोजिकल	5	biological
+बायोलोजी	8	biology
 बार	177	bar
 बारको	12	barko
 बारपाक	28	barapak barpak
@@ -25877,6 +25943,7 @@
 बिचको	155	bichko
 बिचमा	252	bichma
 बिच्छेद	24	bichched bichchhed
+बिछाइ	0	bichai
 बिज	9	bees
 बिजनेस	59	bijanes bijnes business
 बिजनौर	11	bijanaur bijnaur
@@ -26142,6 +26209,7 @@
 बीचबाट	38	bichbat
 बीचमा	1478	bichma
 बीचमै	18	bichamai bichmai
+बीचै	0	bichai
 बीचैमा	10	bichaima
 बीज	43	bij
 बीजको	11	bijko
@@ -26498,6 +26566,7 @@
 बेलुका	202	beluka
 बेलुकाको	15	belukako
 बेलुकी	43	beluki
+बेलै	0	belai
 बेलैमा	16	belaima
 बेलो	3	bellow
 बेलोन	47	belon
@@ -27426,7 +27495,7 @@
 भर्	26	bhar
 भर्खर	39	bharkhar
 भर्खरको	17	bharkharko
-भर्खरै	130	bharkharai
+भर्खरै	130	bhakharai bharkharai
 भर्चुअल	44	bharchual virtual
 भर्जन	4	version
 भर्जिन	36	bharjin virgin
@@ -27720,8 +27789,10 @@
 भाषणहरू	12	bhashanharu bhasanharu
 भाषमा	12	bhashma bhasma
 भाषा	4915	bhasa bhasha
+भाषाई	8	bhasai bhashai
 भाषाका	482	bhashaka bhasaka
 भाषाकी	17	bhashaki bhasaki
+भाषाकै	7	bhasakai
 भाषाको	1800	bhashako bhasako
 भाषागत	22	bhashagat bhasagat
 भाषाबाट	137	bhashabat bhasabat
@@ -29358,6 +29429,7 @@
 माइक्रोनेसिया	11	maikronesiya
 माइक्रोनेसियाको	15	maikronesiyako
 माइक्रोफोन	18	maikrophon maikrofon
+माइक्रोबायोलोजी	4	microbiology
 माइक्रोसफ्ट	132	maikrosaphta maikrosafta microsoft
 माइक्रोसफ्टका	14	maikrosaphtaka maikrosaftaka
 माइक्रोसफ्टको	30	maikrosaphtako maikrosaftako
@@ -29519,6 +29591,7 @@
 मातृभूमि	44	matribhumi
 मातृभूमिको	19	matribhumiko
 मातेको	12	mateko
+मात्तै	0	mattai
 मात्र	5583	matra
 मात्रको	36	matrako
 मात्रमा	219	matrama
@@ -29528,10 +29601,11 @@
 मात्राको	43	matrako
 मात्रात्मक	23	matratmak
 मात्रामा	1029	matrama
+मात्रामै	4	matramai
 मात्रालाई	27	matralai
 मात्रिक	22	matrik
 मात्रृभाषा	11	matrribhasha matrribhasa
-मात्रै	634	matrai
+मात्रै	634	mattai matrai
 मात्सुसिता	16	matsusita
 माथवर	22	mathabar mathawar
 माथवरसिंह	81	mathabarasinh mathabarsinh mathawarasinh mathawarsinh
@@ -30394,6 +30468,7 @@
 मुन्सिगञ्ज	11	munsiganja
 मुन्सी	15	munsi
 मुन्सीगन्ज	10	munsiganja
+मुफ्तै	0	muftai
 मुबारक	14	mubarak
 मुभ	6	move
 मुभमेन्ट	14	mubhamenta mubhmenta
@@ -31099,6 +31174,7 @@
 यतिकै	0	yetikai
 यतिको	13	yatiko
 यतिबेला	20	yatibela
+यतिबेलै	0	yatibelai
 यतिमात्र	13	yatimatra
 यती	68	yati
 यतीको	10	yatiko
@@ -31193,6 +31269,7 @@
 यसबाहेक	322	yasabahek yasbahek
 यसबीचमा	10	yasabichma yasbichma
 यसबेला	22	yasabela yasbela
+यसबेलै	0	yasbelai
 यसभन्दा	83	yasabhanda
 यसभित्र	23	yasabhitra yasbhitra
 यसमध्ये	37	yasamadhye
@@ -31238,7 +31315,7 @@
 यहाका	13	yahaka
 यहाको	28	yahako
 यहि	199	yahi
-यही	1089	yei yahi
+यही	1089	yei yahai yahi
 यहीँ	63	yahin
 यहीँबाट	20	yahibat yahinbat
 यहीं	52	yahin
@@ -34279,6 +34356,8 @@
 लेखहरूलाई	17	lekhharulai
 लेखा	258	lekha
 लेखाइ	11	lekhai
+लेखाइको	0	lekhaiko
+लेखाईको	0	lekhaiko
 लेखाउँला	0	lekhaunla
 लेखाङ्कन	15	lekhangkan
 लेखाजोखा	22	lekhajokha
@@ -34313,7 +34392,7 @@
 लेखे	259	lekhe
 लेखेका	826	lekheka
 लेखेकी	110	lekheki
-लेखेको	236	lekheko
+लेखेको	236	lekhaiko lekheko
 लेखेर	125	lekher
 लेखौँ	0	lekhaun
 लेखौँला	0	lekhaunla
@@ -34846,14 +34925,14 @@
 वर्षायाममा	32	barshayamma barsayamma warshayamma warsayamma
 वर्षाले	39	barshale barsale warshale warsale
 वर्षावन	15	barshaban barshawan barsaban barsawan warshaban warshawan warsaban warsawan
-वर्षासँगै	5	warshasangai
+वर्षासँगै	5	warshasangai barsasangai warsasangai
 वर्षिय	20	barshiy barsiy warshiy warsiy
 वर्षीय	184	barshiy barsiy warshiy warsiy
 वर्षीया	76	barshiya barsiya warshiya warsiya
 वर्षे	309	barshe barse warshe warse
 वर्षेनि	14	barsheni warsheni warseni
 वर्षेनी	65	barsheni barseni warsheni warseni
-वर्षै	14	barshai barsai warshai warsai
+वर्षै	14	barsai barshai varsai warshai warsai
 वर्षो	13	barsho barso warsho warso
 वर्षौ	9	varshau warsau warshau
 वर्षौँ	3	barsaun barshau barshaun varshau warsau warshau
@@ -37380,7 +37459,7 @@
 सँगालो	27	sangalo
 सँगाल्नु	0	sagalnu sangalnu
 सँगिनी	18	sangini
-सँगै	460	sangai
+सँगै	460	sangai sangei
 सँग्रह	30	sangrah
 सँधै	62	sandhai
 सँस्कृति	17	sanskriti
@@ -38348,6 +38427,7 @@
 सप्तशती	13	saptashati saptasati saptashti saptasti
 सप्ताह	37	saptah
 सप्ताहमा	13	saptahma
+सप्पै	0	sappai
 सप्लाई	11	saplai
 सफर	12	saphar safar suffer
 सफल	4878	saphal safal shuffle
@@ -38386,7 +38466,7 @@
 सबा	10	saba
 सबिता	0	sabita
 सबेरै	26	saberai
-सबै	6906	sabai
+सबै	6906	sabai sabbai
 सबैका	71	sabaika
 सबैकुरा	10	sabaikura
 सबैको	283	sabaiko
@@ -38403,6 +38483,7 @@
 सबैसँग	17	sabaisang
 सब्जी	26	sabji
 सब्जीको	15	sabjiko
+सब्बै	0	sabbai
 सब्रिना	11	sabrina
 सभ	5	salve
 सभा	3345	sabha
@@ -38984,9 +39065,9 @@
 सरलीकरण	10	saralikaran sarlikaran
 सरलीकृत	56	saralikrit sarlikrit
 सरस	19	saras
-सरसफाइ	54	sarasaphai sarasafai sarasphai sarasfai
+सरसफाइ	54	sarasafai sarasaphai sarasphai sarasfai
 सरसफाइमा	10	sarasaphaima sarasafaima sarasphaima sarasfaima
-सरसफाई	41	sarasaphai sarasafai sarasphai sarasfai
+सरसफाई	41	sarasafai sarasaphai sarasphai sarasfai
 सरसल्लाह	12	sarasallah
 सरस्वति	13	sarasbati saraswati
 सरस्वती	406	sarasbati saraswati
@@ -38996,9 +39077,17 @@
 सरस्वतीले	31	sarasbatile saraswatile
 सरह	133	sarah
 सरहको	23	sarahko
+सराइ	9	sarai sarayi
 सराइकिस्तान	10	saraikistan
 सराइकी	37	saraiki
-सराई	37	sarai
+सराइको	0	saraiko
+सराइमा	0	saraima
+सराइलाई	0	sarailai
+सराई	37	sarai sarae sarayi
+सराईको	3	saraiko
+सराईमा	0	saraima
+सराईलाई	0	sarailai
+सराए	0	sarae
 सराय	10	saray
 सरावल	22	sarabal sarawal
 सराह	11	sarah
@@ -39396,6 +39485,7 @@
 साइ	20	sai shy sigh
 साइकल	92	saikal cycle
 साइको	16	saiko
+साइकोलोजी	7	psychology
 साइक्लिङ	7	cycling
 साइज	12	saij shies sighs size
 साइट	147	sait cite sight site
@@ -39515,7 +39605,7 @@
 सात	1213	sat
 सातखीरा	37	satakhira satkhira
 सातवटा	93	satabata satawata satabta satawta
-सातवटै	13	satabatai satawatai satabtai satawtai
+सातवटै	13	satabtai satabatai satbatai satawatai satawtai
 सातवाहन	40	satabahan satawahan satbahan satwahan
 साता	26	sata
 साताको	11	satako
@@ -39533,7 +39623,8 @@
 साथसाथै	356	sathasathai sathsathai
 साथी	520	sathi
 साथीको	47	sathiko
-साथीभाइ	15	sathibhai
+साथीभाइ	15	sathibhai saathibhai
+साथीभाई	6	sathibhai saathibhai
 साथीलाई	27	sathilai
 साथीले	36	sathile
 साथीसँग	17	sathisang
@@ -39752,7 +39843,7 @@
 सारेका	51	sareka
 सारेको	47	sareko
 सारेर	19	sarer
-सारै	20	sarai
+सारै	20	sarai saarai
 सारो	5	sorrow
 सारौं	10	saraun
 सार्क	119	sarka shark
@@ -39860,12 +39951,12 @@
 साहेब	32	saheb
 साहेबको	11	sahebko
 साहेबज्यू	10	sahebajyu
-साह्रै	56	sahrai
+साह्रै	56	sarai saarai sahrai
 सि	226	si
 सिँगान	16	singan
 सिँगारिएको	3	sigarieko
 सिँगार्नु	0	singarnu
-सिँचाइ	95	sinchai
+सिँचाइ	95	sinchai sinchaai
 सिँचाइको	21	sinchaiko
 सिँढी	25	sindhi
 सिँह	41	sinh
@@ -39877,7 +39968,7 @@
 सिंगापुरमा	15	singapurma
 सिंगो	25	singo
 सिंचाइ	29	sinchai
-सिंचाई	82	sinchai
+सिंचाई	82	sinchai sinchaai
 सिंचाईको	22	sinchaiko
 सिंचित	23	sinchit
 सिंजा	73	sinja
@@ -41656,6 +41747,7 @@
 स्पष्टता	33	spashtata spastata
 स्पष्टसँग	13	spashtasang spastasang
 स्पष्टीकरण	30	spashtikaran spastikaran
+स्पष्टै	4	spastai
 स्पस्ट	17	spasta
 स्पा	14	spa
 स्पाइक	15	spaik spike
@@ -41921,6 +42013,7 @@
 स्वान	17	sban swan
 स्वाप	11	sbap swap
 स्वाभाविक	92	sbabhabik sbabhawik swabhabik swabhawik
+स्वाभाविकै	5	swabhabikai swabhawikai
 स्वाभिमान	23	sbabhiman swabhiman
 स्वाभिमानी	13	sbabhimani swabhimani
 स्वामित्व	413	sbamitba sbamitwa swamitba swamitwa
@@ -42656,7 +42749,7 @@
 हाहाकार	28	hahakar
 हि	36	hi
 हिँडडुल	16	hiddul hidul hindadul
-हिँडाइ	6	hidaai
+हिँडाइ	6	hidai hidaai hindai
 हिँडाउनु	0	hidaunu
 हिँडिँदैन	0	hididaina hindidaina
 हिँडिनँ	0	hidina hindina
@@ -42677,7 +42770,7 @@
 हिँड्छौँ	0	hidxaun hindchaun hindchhaun hindxaun
 हिँड्थ्यौँ	0	hindthyaun
 हिँड्दा	17	hindda
-हिँड्दै	13	hinddai
+हिँड्दै	13	hidai hindai hinddai
 हिँड्न	42	hindna
 हिँड्नु	7	hidnu
 हिँड्नुस्	0	hidnus

@@ -3,7 +3,6 @@
 ## Purpose
 
 Defines the saved shortcuts of the iPhone and Android apps: the list and its page, the buttons above the keys, what a tap types, and how the list stays private.
-
 ## Requirements
 ### Requirement: The list
 A person SHALL be able to save up to 20 shortcuts, in an order they choose. Each SHALL have a label of 1 to 16 letters and one kind: a text of 1 to 500 letters, today's Nepali date or today's English date in one format of `bikram-sambat-date`. The text SHALL be kept exactly as entered, with spaces at its ends. A label or text of only spaces, and a text with a line break of any kind, tab or other control character, SHALL be refused with a message, and nothing SHALL be shortened or changed without saying so. Two shortcuts MAY have the same label.
@@ -78,7 +77,7 @@ A tap SHALL type the shortcut's text exactly as saved at the cursor, or in place
 The next word SHALL start fresh: until the next edit, cursor move or field change the keyboard SHALL NOT take the text, or a word in it, back to be converted, corrected or joined to new letters, and SHALL NOT offer other spellings, an emoji or full-stop choices for it.
 
 #### Scenario: Saved text
-- **WHEN** the shortcut with the text `guNa eSewa 123.45` is tapped in All Nepali with Nepali digits on
+- **WHEN** the shortcut with the text `guNa eSewa 123.45` is tapped in All Nepali
 - **THEN** exactly `guNa eSewa 123.45` is added
 
 #### Scenario: Unfinished word
@@ -138,3 +137,4 @@ The list SHALL be kept only on the device. No label or text SHALL be sent over a
 #### Scenario: Nothing learned
 - **WHEN** a shortcut has been tapped several times
 - **THEN** none of its words is in the learned choices because of that
+

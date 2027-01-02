@@ -123,6 +123,8 @@ import UIKit
         check("undo_restored_word", now == "see the " || now == "see "); while find("Undo")?.isEnabled == true, isShown("Undo") { tap("Undo") }; same("restored_all", "")
         clear(); write("teh"); press("Space"); press("Delete"); press("Delete"); press("Space"); wait(); let left = now
         tap("Undo"); check("undo_delete_into_correction", now != left && "the ".hasPrefix(now)); while isShown("Undo"), find("Undo")!.isEnabled { tap("Undo") }; same("delete_into_correction_all", "")
+        clear(); words("see"); write("teh"); press("Space"); press("Space"); wait(); same("corrected_double_space", "see the. "); tap("Undo"); same("corrected_double_space_is_one_step", "see ")
+        tap("Redo"); same("corrected_double_space_redo", "see the. ")
         // The chip goes away by itself.
         clear(); write("teh"); press("Space"); keyboard.textDidChange(nil); wait(); tap("Undo"); same("chip_gone", "")
         keyboard.testAutocorrection = nil; UserDefaults.standard.set(false, forKey: KeyboardViewController.autoCorrectEnglishKey)

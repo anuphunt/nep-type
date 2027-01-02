@@ -552,6 +552,18 @@
       "keywordEvidence": [],
       "evidenceNote": "Added and validated 2026-12-31. Qualitative. The primary query is our wording of a reader problem and is unmeasured. The basis is three reader reports: GitHub issues 446 (bacha), 447 (shrddanjali) and 328 (udhyog). Search Console (December 2 to 29, 2026) has only a loosely related row: \"how to type half letter in nepali\", 10 impressions at 8.4, which the half letters page answers.",
       "articleSlug": "type-nepali-double-letters-roman-input"
+    },
+    {
+      "id": "nepali-ba-va",
+      "status": "published",
+      "query": "how to type ब and व in Nepali words",
+      "title": "How to type ब and व in Nepali words with Roman letters",
+      "intent": "Get ब or व right inside a Nepali word typed in Roman letters, know when b and v give one word (विचार) or two different words (वर्षा, वर्ष), and repair the word when another one comes out.",
+      "angle": "Engine-checked words from b and v, pairs where the two differ, वन when ban stays in English, and words written both ways.",
+      "overlapBoundary": "ब and व inside words only. v for भ, letters typed alone and doubled consonants stay on their own pages.",
+      "keywordEvidence": [],
+      "evidenceNote": "Added and validated 2027-01-01. Qualitative. The primary query is our wording of a reader problem and is unmeasured. The basis is two reports sent from the iPhone app: GitHub issue 344 (bidambana gave बिदम्बना, wanted विडम्बना) and issue 446 (Bacha gave वाचा, wanted बच्चा). Search Console has no row for ब or व; \"spelling in nepali\" (10 impressions at 8.7, read December 31, 2026) is only loosely related.",
+      "articleSlug": "type-nepali-ba-va-letters-roman-input"
     }
   ],
   "researchFile": "research/2026-12-02-keywords.json",

@@ -115,6 +115,14 @@ test('web-font fallbacks match metrics so navigation does not shift the heading'
   assert.match(css, /\.final-site \.privacy-art \.privacy-chip\{background:var\(--privacy-chip-bg\)/);
 });
 
+test('platform icons use currentColor so both themes inherit their brand token', async () => {
+  const page = await read('download-page.mjs');
+  const icons = page.slice(page.indexOf('const icons ='), page.indexOf('const icon ='));
+  assert.ok(!icons.includes('fill="#') && !icons.includes('stroke="#'));
+  assert.ok(icons.includes("Linux:'<path fill=\"currentColor\" d=\"M12.504"));
+  for (const p of [dark, light]) assert.ok(p['logo-linux'] && p['logo-mac'] && p['logo-windows'] && p['logo-ios'] && p['logo-android']);
+});
+
 test('fresh visits reset the control to System without saving, and brand-blue links/selection apply', async () => {
   const theme = await read('theme.js');
   assert.ok(theme.includes("new StorageEvent('storage', {key: 'theme', newValue: null})"));
