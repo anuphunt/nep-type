@@ -631,6 +631,19 @@ pub(crate) fn theft_verb(written: &str) -> bool {
     let word = written.replace('\u{200d}', "");
     matches!(word.as_str(), "भयो" | "हुन्छ" | "भएको" | "हुने") || (word.starts_with("गर") && !["गरिब", "गरीब", "गरिमा", "गरम", "गरुड", "गरल", "गर्भ", "गर्मी", "गर्व", "गर्दन", "गर्जन", "गर्त"].iter().any(|w| word.starts_with(w)))
 }
+/// Whether the verb after khai says the eating is finished: a form of हाल्नु, a past form of
+/// सक्नु, or रहेको. Other forms of सक्नु and राख्नु count only after a word (khana khai sakchu),
+/// as khai sakdina can also be खै, सक्दिन.
+pub(crate) fn eating_done(typed: &str, written: &str, after_word: bool) -> bool {
+    let starts = |list: &[&str]| list.iter().any(|v| written.starts_with(v));
+    typed == "hale"
+        || starts(&["हाल्", "हाले", "हाली", "सक्य", "सके", "सकि", "रहेको", "रहेका", "रहेकी"]) && !starts(&["सकिन्", "सकिँ"])
+        || after_word && starts(&["सक्", "सकिन्", "राख्", "राखे"])
+}
+/// Whether the word before khai is a meal that is eaten.
+pub(crate) fn meal(written: &str) -> bool {
+    matches!(written, "खाना" | "खाजा" | "भात" | "दालभात" | "रोटी" | "मासु" | "नास्ता")
+}
 /// Whether the word before chori says whose or which daughter: a possessive, a number word or
 /// a word for her place in the family (mero, uski, euta, kanchhi).
 pub(crate) fn daughters(typed: &str, written: &str) -> bool {
