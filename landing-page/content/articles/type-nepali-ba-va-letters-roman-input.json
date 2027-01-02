@@ -5,7 +5,7 @@
   "published": "2027-01-01",
   "primaryQuery": "how to type ब and व in Nepali words",
   "searchIntent": "Get ब or व right inside a Nepali word typed in Roman letters, know when b and v give one word (विचार) or two different words (वर्षा, वर्ष), and repair the word when another one comes out.",
-  "originalValue": "Current-engine results (origin/main af4023a3): eight words with व that come out right from both b and v; words with ब that v breaks (vihana, vato, viralo); two pairs where b and v give different words (barsha/varsha, bacha/vacha); ban and van kept as English in Nepali + EN, with the pick and the mode that give वन; double spellings set against a grammar blog and Schmidt's dictionary, which disagree on विचार.",
+  "originalValue": "Current-engine results (origin/main 089a41ad): eight words with व that come out right from both b and v; words with ब that v breaks (vihana, vato, viralo); two pairs where b and v give different words (barsha/varsha, bacha/vacha); ban and van kept as English in Nepali + EN, with the pick and the mode that give वन; double spellings set against a grammar blog and Schmidt's dictionary, which disagree on विचार.",
   "overlapReview": "No article covers ब against व. The chat spellings page owns v for भ and is linked for it. The single letters page owns ब and व typed alone. The double letters page owns bacha as बच्चा; here it appears only as a pair with vacha. The श/ष/स and ट/ठ/ड/ढ/ण pages answer the same kind of question for other letters. The typing guide explains suggestions in general.",
   "keywordEvidence": {
     "measured": false,
@@ -41,12 +41,12 @@
     {
       "url": "https://dsal.uchicago.edu/dictionaries/schmidt/",
       "checked": "2027-01-01",
-      "note": "Headword searches in the online edition: बिचार (p. 449) and बिदेश (p. 451) are main entries; विचार and विदेश (p. 587) are marked as variants of them."
+      "note": "Headword searches in the online edition: बिचार (p. 449) and बिदेश (p. 451) are main entries; विचार and विदेश (p. 587) are marked as variants of them. बैसाख (p. 470) is the main entry for the month, बैशाख is marked as a variant of it, and वैशाख has no entry."
     },
     {
       "url": "https://neptype.com/",
       "checked": "2027-01-01",
-      "note": "Shared Rust/Wasm engine built from origin/main af4023a3 verifies every displayed pair and the suggestion choices."
+      "note": "Shared Rust/Wasm engine built from origin/main 089a41ad verifies every displayed pair and the suggestion choices."
     }
   ],
   "exampleContexts": [
@@ -69,7 +69,7 @@
       "en",
       "ne"
     ],
-    "pass": "Humanizer pass on 2027-01-01 over the first draft of both languages (draft kept in the run's scratch folder). English: the line about sound not telling you the letter, repeated from the श/ष/स page, was replaced; \"some words change completely\" and the opener \"in a few words\" were cut or rewritten; the sentence on ban and van was changed to what was observed; the school-or-office advice was replaced with a check before copying; the unexplained bewastha example got its sentence. Nepali: the same lines were rewritten, the \"not बिरालो but भिरालो\" contrast was removed, and the dictionary sentence was put in everyday words. Examples, outputs, links, dates and dictionary claims were compared with the draft and are unchanged. AI editorial pass, not human or expert review."
+    "pass": "Humanizer pass on 2027-01-01 over the first draft of both languages (draft kept in the run's scratch folder). English: the line about sound not telling you the letter, repeated from the श/ष/स page, was replaced; \"some words change completely\" and the opener \"in a few words\" were cut or rewritten; the sentence on ban and van was changed to what was observed; the school-or-office advice was replaced with a check before copying; the unexplained bewastha example got its sentence. Nepali: the same lines were rewritten, the \"not बिरालो but भिरालो\" contrast was removed, and the dictionary sentence was put in everyday words. Examples, outputs, links, dates and dictionary claims were compared with the draft and are unchanged. A later AI revision before merging replaced the bacha sentence, shortened both descriptions and corrected the spellings of वैशाख and बैसाख. AI editorial pass, not human or expert review."
   },
   "checks": [
     {
@@ -203,10 +203,10 @@
     {
       "request": {
         "op": "render",
-        "source": "bacha runa thalyo.",
+        "source": "bacha royo.",
         "mode": 0
       },
-      "expectedText": "बच्चा रुना थाल्यो।"
+      "expectedText": "बच्चा रोयो।"
     },
     {
       "request": {
@@ -582,6 +582,15 @@
     {
       "request": {
         "op": "candidates",
+        "source": "baisakh"
+      },
+      "includes": [
+        "बैसाख"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
         "source": "barsha"
       },
       "includes": [
@@ -610,7 +619,7 @@
   "en": {
     "title": "How to type ब and व in Nepali words | NepType",
     "heading": "How to type ब and व in Nepali words with Roman letters",
-    "description": "Type the whole word with b: bichar gives विचार with व and biralo gives बिरालो with ब. See where b and v give different words, such as वर्षा and वर्ष, and how to get वन when ban stays in English.",
+    "description": "How to type ब and व in Nepali words: use b for both, so bichar gives विचार and biralo gives बिरालो. See when v gives another word, and how to get वन.",
     "sections": [
       [
         "Type the whole word with b",
@@ -728,8 +737,8 @@
               "यो वर्षा धान राम्रो भयो।"
             ],
             [
-              "bacha runa thalyo.",
-              "बच्चा रुना थाल्यो।"
+              "bacha royo.",
+              "बच्चा रोयो।"
             ],
             [
               "vacha",
@@ -769,8 +778,8 @@
         }
       ],
       [
-        "बैशाख or वैशाख, विचार or बिचार",
-        "Some words are written both ways. baisakh gives बैशाख and vaisakh gives वैशाख. aaitabar gives आइतबार and aaitawar gives आइतवार. bichar always starts as विचार, but बिचार is in its suggestions. References differ: one Nepali grammar blog puts विचार and वैशाख under व, while Schmidt's A Practical Dictionary of Modern Nepali has बिचार and बिदेश as the main entries and विचार and विदेश as variants. If you have to keep to one spelling, check these words before you copy.",
+        "वैशाख or बैसाख, विचार or बिचार",
+        "Some words are written both ways. The month is usually वैशाख or बैसाख. vaisakh gives वैशाख. baisakh gives बैशाख with श, which Schmidt's dictionary lists only as a variant of बैसाख; to get बैसाख, pick it from the suggestions. aaitabar gives आइतबार and aaitawar gives आइतवार. bichar always starts as विचार, but बिचार is in its suggestions. References differ: one Nepali grammar blog puts विचार and वैशाख under व, while Schmidt's A Practical Dictionary of Modern Nepali has बैसाख, बिचार and बिदेश as the main entries and विचार and विदेश as variants. If you have to keep to one spelling, check these words before you copy.",
         {
           "examples": [
             [
@@ -823,7 +832,7 @@
   "ne": {
     "title": "ब र व भएका शब्द रोमनबाट कसरी लेख्ने? | NepType",
     "heading": "ब र व भएका शब्द रोमनबाट कसरी लेख्ने?",
-    "description": "पूरा शब्द b राखेर लेख्नुहोस्: bichar बाट व भएको विचार र biralo बाट ब भएको बिरालो आउँछ। b र v ले वर्षा र वर्ष जस्ता फरक शब्द कहाँ दिन्छन्, अनि ban बाट वन कसरी ल्याउने हेर्नुहोस्।",
+    "description": "ब र व भएका शब्द b राखेर लेख्नुहोस्: bichar बाट विचार, biralo बाट बिरालो आउँछ। b र v ले फरक शब्द कहाँ दिन्छन् र ban बाट वन कसरी ल्याउने हेर्नुहोस्।",
     "sections": [
       [
         "पूरा शब्द b राखेर लेख्नुहोस्",
@@ -941,8 +950,8 @@
               "यो वर्षा धान राम्रो भयो।"
             ],
             [
-              "bacha runa thalyo.",
-              "बच्चा रुना थाल्यो।"
+              "bacha royo.",
+              "बच्चा रोयो।"
             ],
             [
               "vacha",
@@ -982,8 +991,8 @@
         }
       ],
       [
-        "बैशाख कि वैशाख, विचार कि बिचार?",
-        "केही शब्द दुवै तरिकाले लेखिन्छन्। baisakh बाट बैशाख र vaisakh बाट वैशाख आउँछ। aaitabar बाट आइतबार र aaitawar बाट आइतवार आउँछ। bichar लेख्दा विचार आउँछ, बिचार भने सुझावमा भेटिन्छ। व्याकरण र शब्दकोशमा पनि फरक पाइन्छ। एउटा नेपाली व्याकरण ब्लगले विचार र वैशाख लाई व लेखिने शब्दमा राखेको छ। श्मिटको A Practical Dictionary of Modern Nepali मा भने बिचार र बिदेश मुख्य हिज्जे हुन्, विचार र विदेश लाई तिनकै अर्को रूप भनिएको छ। एउटै हिज्जे चलाउनुपर्ने भए कपी गर्नुअघि यस्ता शब्द हेर्नुहोस्।",
+        "वैशाख कि बैसाख, विचार कि बिचार?",
+        "केही शब्द दुवै तरिकाले लेखिन्छन्। महिनाको नाम प्रायः वैशाख वा बैसाख लेखिन्छ। vaisakh बाट वैशाख आउँछ। baisakh बाट श भएको बैशाख आउँछ, जसलाई श्मिटको शब्दकोशले बैसाख कै अर्को रूप मात्र भनेको छ। बैसाख चाहिए सुझावबाट छान्नुहोस्। aaitabar बाट आइतबार र aaitawar बाट आइतवार आउँछ। bichar लेख्दा विचार आउँछ, बिचार भने सुझावमा भेटिन्छ। व्याकरण र शब्दकोशमा पनि फरक पाइन्छ। एउटा नेपाली व्याकरण ब्लगले विचार र वैशाख लाई व लेखिने शब्दमा राखेको छ। श्मिटको A Practical Dictionary of Modern Nepali मा भने बैसाख, बिचार र बिदेश मुख्य हिज्जे हुन्, विचार र विदेश लाई तिनकै अर्को रूप भनिएको छ। एउटै हिज्जे चलाउनुपर्ने भए कपी गर्नुअघि यस्ता शब्द हेर्नुहोस्।",
         {
           "examples": [
             [
