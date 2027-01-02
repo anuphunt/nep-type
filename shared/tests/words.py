@@ -91,7 +91,11 @@ def main():
             source.write_text((ROOT / "shared/tests/words.swift").read_text(encoding="utf8").replace("import NepaliCore\n", ""), encoding="utf8")
             run("swiftc", "-I", ROOT / "shared/include", *sorted((ROOT / "Sources/NepaliCore").glob("*.swift")), source,
                 built / "libneptype_engine.a", "-o", work / "swift/words")
-            return run(work / "swift/words", work / "from-swift", file, env={**os.environ, "NEPTYPE_DATA_DIR": str(data)})
+            environment = {**os.environ, "NEPTYPE_DATA_DIR": str(data)}
+            # What an app that only checks for words calls must not settle them; the revision does.
+            for first, revision in (("none", 1), ("compatibility", 1), ("wanted", 1), ("save", 1), ("revision", 0)):
+                expect(f"Swift: {first} before the folder is set", run(work / "swift/words", saved, file, first, env=environment), str(revision))
+            return run(work / "swift/words", work / "from-swift", file, env=environment)
 
         def java():
             home, classes = args.java_home, work / "classes"

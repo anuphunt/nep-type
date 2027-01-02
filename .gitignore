@@ -65,6 +65,7 @@ evaluation/verify/private-baseline/
 # iOS simulator test results, rewritten by every run; CI uploads its own copy
 platforms/ios/Tests/SimulatorHost/last-results.json
 platforms/ios/Tests/VoiceHost/last-results.json
+platforms/ios/Tests/WordsHost/last-results.json
 platforms/ios/NepTypeMobile/Tests/last-results.json
 
 # Internal planning notes, kept local only

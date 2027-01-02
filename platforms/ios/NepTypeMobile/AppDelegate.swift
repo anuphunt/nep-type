@@ -5,11 +5,8 @@ import UIKit
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Resolve and record the appearance before analytics writes its own keys, so a
-        // fresh install is not mistaken for an existing one and left on Dark.
-        _ = AppearanceManager.shared.preference
-        AppAnalytics.shared.start()
         AppVoice.appStarted()
+        WordUpdates.registerTask()
         return true
     }
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
@@ -18,31 +15,56 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         return configuration
     }
 }
+#endif
 
 /// iOS 27 requires UIScene lifecycle adoption; apps that create their window
 /// in the app delegate are terminated at launch.
+///
+/// iOS may connect the scene when it starts the app in the background for a word check, on a locked
+/// phone too. The draft cannot be read then, and a pad without it would later save an empty one in its
+/// place. So nothing is made or counted until the scene comes to the front.
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-        guard let windowScene = scene as? UIWindowScene else { return }
+    // Tests put their own in place of these.
+    var makePad: () -> WelcomeViewController = { WelcomeViewController() }
+    var readAppearance: () -> Void = { _ = AppearanceManager.shared.preference }
+    var startAnalytics: () -> Void = { AppAnalytics.shared.start() }
+    lazy var words = WordUpdates.shared
+    /// Links that came while there was no pad.
+    private var waitingLinks: [URL] = []
+    private var pad: WelcomeViewController? { window?.rootViewController as? WelcomeViewController }
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) { open(connectionOptions.urlContexts.map(\.url)) }
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { open(contexts.map(\.url)) }
+    func open(_ links: [URL]) {
+        guard let pad else { waitingLinks += links; return }
+        if links.contains(where: { AppVoice.opened($0) }) { pad.showVoiceScreen() }
+        else if links.contains(where: { WelcomeViewController.opensMyWords($0) }) { pad.openMyWords() }
+    }
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        guard window == nil, let windowScene = scene as? UIWindowScene else { return }
+        // Resolve and record the appearance before analytics writes its own keys, so a fresh install is
+        // not mistaken for an existing one and left on Dark. Not at launch: before the phone's first
+        // unlock the saved settings cannot be read, and an existing install would look fresh.
+        readAppearance()
+        startAnalytics()
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = WelcomeViewController()
+        window.rootViewController = makePad()
         window.makeKeyAndVisible()
         self.window = window
-        open(connectionOptions.urlContexts)
-    }
-    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { open(contexts) }
-    private func open(_ contexts: Set<UIOpenURLContext>) {
-        guard let pad = window?.rootViewController as? WelcomeViewController else { return }
-        if contexts.contains(where: { AppVoice.opened($0.url) }) { pad.showVoiceScreen() }
-        else if contexts.contains(where: { WelcomeViewController.opensMyWords($0.url) }) { pad.openMyWords() }
+        let links = waitingLinks
+        waitingLinks = []
+        open(links)
     }
     func sceneDidBecomeActive(_ scene: UIScene) {
         AppAnalytics.shared.becameActive()
         AppVoice.session.becameActive()
+        words.opened()
     }
     func sceneDidEnterBackground(_ scene: UIScene) {
-        (window?.rootViewController as? WelcomeViewController)?.flushDraft()
+        // Without a pad the person never opened the app, and what waits to be counted stays.
+        guard let pad else { return }
+        pad.flushDraft()
         guard AppAnalytics.shared.isEnabled else { return }
         // iOS suspends the app moments after it leaves the screen. Ask for a few seconds so the
         // queued events are sent now and not at the next open, which may never come.
@@ -58,7 +80,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: end)
     }
 }
-#endif
 
 /// The device being set up, so iPad users are not told to open iPhone settings.
 enum DeviceCopy {
@@ -157,7 +178,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
          updates: UpdateCheck? = nil, reviewRequest: ReviewRequest? = nil, reviewDelay: TimeInterval = 2,
          showReviewPrompt: @escaping @MainActor (UIWindowScene) -> Void = ReviewRequest.showSystemPrompt,
          savedReports: @escaping () -> [(id: String, report: [String: String])] = { ReportMailbox().waiting() },
-         removeSavedReport: @escaping (String) -> Void = { ReportMailbox().remove($0) }, myWords: MyWords = .shared(), shortcuts: Shortcuts = .shared()) {
+         removeSavedReport: @escaping (String) -> Void = { ReportMailbox().remove($0) }, myWords: MyWords = .shared(), shortcuts: Shortcuts = .shared(),
+         experience: LocalExperience? = nil) {
         self.setupDefaults = setupDefaults
         self.myWords = myWords
         self.shortcuts = shortcuts
@@ -170,9 +192,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         self.reviewDelay = reviewDelay
         self.showReviewPrompt = showReviewPrompt
         #if NEPTYPE_CONTAINER_TEST
-        experience = LocalExperience(defaults: setupDefaults, persistent: false)
+        self.experience = experience ?? LocalExperience(defaults: setupDefaults, persistent: false)
         #else
-        experience = LocalExperience(defaults: setupDefaults)
+        self.experience = experience ?? LocalExperience(defaults: setupDefaults)
         #endif
         super.init(nibName: nil, bundle: nil)
     }
@@ -1192,7 +1214,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                 if let help { self?.presentVoiceScreen(from: help) }
             }))
         }
-        for view in [taps, feedback, analyticsGroup, aboutRow()] { content.addArrangedSubview(view) }
+        let words = label("NepType looks for word fixes on neptype.com about once a day. This sends nothing you type.", size: 12)
+        words.accessibilityIdentifier = "word-fixes"
+        for view in [taps, feedback, analyticsGroup, words, aboutRow()] { content.addArrangedSubview(view) }
         content.axis = .vertical; content.spacing = 18; content.translatesAutoresizingMaskIntoConstraints = false
         let scroll = UIScrollView(); scroll.translatesAutoresizingMaskIntoConstraints = false
         help.view.addSubview(scroll); scroll.addSubview(content)

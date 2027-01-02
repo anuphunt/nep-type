@@ -411,6 +411,8 @@ jobs:
         run: sh platforms/ios/NepTypeMobile/Tests/run.sh "$SIMULATOR_UDID"
       - name: iPhone voice typing on the simulator
         run: sh platforms/ios/Tests/VoiceHost/run.sh "$SIMULATOR_UDID"
+      - name: iPhone word updates on the simulator
+        run: sh platforms/ios/Tests/WordsHost/run.sh "$SIMULATOR_UDID"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -419,6 +421,7 @@ jobs:
             platforms/ios/Tests/SimulatorHost/last-results.json
             platforms/ios/NepTypeMobile/Tests/last-results.json
             platforms/ios/Tests/VoiceHost/last-results.json
+            platforms/ios/Tests/WordsHost/last-results.json
             evidence/
           if-no-files-found: ignore
   android:
