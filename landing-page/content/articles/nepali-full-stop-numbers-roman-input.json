@@ -537,9 +537,9 @@
     }
   ],
   "en": {
-    "title": "Type । in Nepali: full stop, short forms and numbers | NepType",
+    "title": "Full stop in Nepali (।), short forms and numbers | NepType",
     "heading": "Type the Nepali full stop (।), short forms like डा. and numbers with Roman input",
-    "description": "Type a period to get the Nepali full stop ।, keep dots in short forms like नं. and वि.सं., and see where to put a space and how numbers work in each mode.",
+    "description": "Type a period to get the full stop in Nepali (।). Dots stay in short forms like नं. and वि.सं., numbers follow the mode, and a switch adds a space before ।.",
     "sections": [
       [
         "A period becomes ।, and other marks stay the same",
@@ -736,9 +736,9 @@
     ]
   },
   "ne": {
-    "title": "पूर्णविराम (।), छोटकरी र अङ्क रोमनबाट लेख्ने तरिका | NepType",
+    "title": "नेपालीमा पूर्णविराम (।), छोटकरी र अङ्क लेख्ने तरिका | NepType",
     "heading": "रोमन लेखाइबाट पूर्णविराम (।), डा. जस्ता छोटकरी र अङ्क लेख्नुहोस्",
-    "description": "बिन्दु (.) लेख्दा नेपाली पूर्णविराम । बन्छ। नं. र वि.सं. जस्ता छोटकरीको बिन्दु रहन्छ, अङ्क मोडअनुसार आउँछन्, र । अघि स्पेस कहाँ राख्ने हेर्नुहोस्।",
+    "description": "बिन्दु (.) लेख्दा नेपालीमा पूर्णविराम । बन्छ। नं. र वि.सं. जस्ता छोटकरीको बिन्दु रहन्छ, अङ्क मोडअनुसार आउँछन्, र एउटा स्विचले । अघि स्पेस थप्छ।",
     "sections": [
       [
         "बिन्दु (.) लेख्दा । बन्छ, अरू चिह्न उस्तै रहन्छन्",
