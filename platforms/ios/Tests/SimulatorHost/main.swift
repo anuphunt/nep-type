@@ -680,7 +680,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); up(down(CGPoint(x: 1, y: rect(find("a")!).midY))); textIs("edge_of_home_row_types_a", "a")
         clear(); up(down(CGPoint(x: rect(find("t")!).midX, y: rect(find("t")!).maxY + 4))); textIs("gap_between_rows_types_nearest", "t")
         clear(); t1 = down("e"); check("popup_shows_letter", popup() != nil && (popup()!.subviews.first as? UILabel)?.text == "e" && rect(popup()!).minY >= 0)
-        wait(0.4); up(t1); check("popup_hides", popup() == nil && find("e")?.isHighlighted == false)
+        wait(0.3); up(t1); check("popup_hides", popup() == nil && find("e")?.isHighlighted == false)
 
         // A quick tap still shows its preview and pressed colour when the touch starts and ends
         // in one run-loop turn, as iOS can deliver it at the screen edges (#451).
@@ -708,7 +708,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); for label in ["q", "w", "p"] { up(down(label)) }; keyboard.testFinishConversion()
         textIs("quick_taps_keep_order", "qwp"); check("quick_taps_preview_newest", shows("p") && ["q", "w", "p"].allSatisfy(looksPressed))
         waitUntil { popup() == nil }; check("quick_taps_all_release", popup() == nil && ["q", "w", "p"].allSatisfy { find($0)?.isHighlighted == false })
-        clear(); up(down("q")); wait(0.05); t1 = down("q"); wait(0.4)
+        clear(); up(down("q")); wait(0.05); t1 = down("q"); wait(0.3)
         check("second_press_outlives_first_look", shows("q") && looksPressed("q")); up(t1); check("long_press_hides_at_once", popup() == nil && !looksPressed("q"))
         keyboard.testFinishConversion(); textIs("same_key_twice_types_twice", "qq")
         clear(); t1 = down("q"); grid.touchesCancelled([t1], with: nil); check("cancelled_touch_hides_at_once", popup() == nil && !looksPressed("q"))
@@ -1611,6 +1611,124 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey); keyboard.viewWillAppear(false)
         clear(); selectMode("Nepali + EN"); size(393)
 
+        // Held, the letters q to p type the digits 1 to 0 while no number row shows them.
+        do {
+            func middle(_ label: String) -> CGPoint { CGPoint(x: rect(find(label)!).midX, y: rect(find(label)!).midY) }
+            func move(_ touch: FakeTouch, _ x: CGFloat, _ y: CGFloat = 0) {
+                touch.point = CGPoint(x: touch.point.x + x, y: touch.point.y + y); grid.touchesMoved([touch], with: nil)
+            }
+            /// Holds a letter, slides to one of its digits and lifts.
+            func holdLetter(_ label: String, sliding digit: String) {
+                let touch = down(label); wait(0.46)
+                if let menu = descendants(view).first(where: { $0.accessibilityIdentifier == "direct-alternates-popup" && !$0.isHidden }),
+                   let cell = descendants(menu).first(where: { ($0 as? UILabel)?.text == digit }) {
+                    touch.point = CGPoint(x: rect(cell).midX, y: rect(cell).midY); grid.touchesMoved([touch], with: nil)
+                }
+                up(touch); keyboard.testFinishConversion()
+            }
+            func actions(_ label: String) -> [String] { find(label)?.accessibilityCustomActions?.map(\.name) ?? [] }
+            func trailShows() -> Bool { descendants(view).contains { String(describing: type(of: $0)).contains("SwipeTrailView") && !$0.isHidden } }
+            let letters = "qwertyuiop".map(String.init)
+
+            clear()
+            check("letter_digits_nepali_en_corners", letters.compactMap(cornerHint).joined() == "1234567890")
+            check("letter_digits_only_on_the_top_row", "asdfghjklzxcvbnm".allSatisfy { cornerHint(String($0)) == nil && actions(String($0)).isEmpty })
+            check("letter_digits_nepali_en_offers_both", holdDigit("e") == ["3", "३"]); textIs("letter_digits_nepali_en_lift", "3")
+            clear(); holdLetter("e", sliding: "३"); textIs("letter_digits_nepali_en_slide", "३")
+            clear(); _ = holdDigit("q"); _ = holdDigit("p"); textIs("letter_digits_edges", "10")
+            clear(); check("letter_digits_none_on_a", holdDigit("a").isEmpty); textIs("letter_digits_a_still_types", "a")
+            clear(); tap("e"); textIs("letter_digits_tap_types_the_letter", "e")
+            clear(); tap("Shift"); check("letter_digits_shift_offers_the_same", holdDigit("E") == ["3", "३"]); textIs("letter_digits_shift_types_the_same", "3")
+
+            // The digit key's own digit stays in the word; the other script ends it.
+            clear(); write("covid"); _ = holdDigit("q"); _ = holdDigit("o"); press("Space"); textIs("letter_digits_keep_covid19", "covid19 ")
+            clear(); write("ghar"); holdLetter("w", sliding: "२"); textIs("letter_digits_other_script_ends_the_word", "घर२")
+
+            // Small movements keep the digit above the key, also where the finger lies under the other one.
+            // Swipe typing is on here, as for most people: without it a drift changes the key before the digits open.
+            let hostAutocorrection = keyboard.testAutocorrection; keyboard.testAutocorrection = .default; keyboard.textDidChange(nil); clear()
+            var touch: FakeTouch, beside = ""
+            for (index, letter) in letters.dropLast().enumerated() {
+                clear(); touch = down(CGPoint(x: rect(find(letter)!).maxX + 2, y: middle(letter).y))
+                // The letter model can give the gap to the next key.
+                guard find(letter)?.isHighlighted == true else { grid.touchesCancelled([touch], with: nil); continue }
+                wait(0.46); move(touch, 1); up(touch); keyboard.testFinishConversion(); beside += text.text == String(index + 1) ? "+" : "-"
+            }
+            check("letter_digits_jitter_beside_the_key", beside.contains("+") && !beside.contains("-"))
+            for (name, x, y) in [("left", -35, 0), ("right", 35, 0), ("down", 0, 35)] as [(String, CGFloat, CGFloat)] {
+                clear(); touch = down("w"); move(touch, x, y); wait(0.46); move(touch, 1); up(touch); textIs("letter_digits_drift_\(name)", "2")
+            }
+            clear(); touch = down("e"); wait(0.46); move(touch, 0, 100); up(touch); textIs("letter_digits_slide_away_types_nothing", "")
+            clear(); touch = down("e"); wait(0.46); move(touch, 34); move(touch, -32); up(touch); textIs("letter_digits_slide_back", "3")
+
+            // Once open, the digits take the finger: no swipe and no trail.
+            clear(); touch = down("e"); wait(0.46); check("letter_digits_replace_the_preview", popup() == nil && heldChoices().count == 2)
+            for _ in 0..<5 { move(touch, 7) }
+            check("letter_digits_slide_draws_no_trail", !trailShows()); up(touch); wait(0.3); textIs("letter_digits_slide_writes_no_word", "३")
+            keyboard.testAutocorrection = hostAutocorrection; keyboard.textDidChange(nil)
+
+            // VoiceOver has the same choices, and a double tap still types the letter.
+            clear(); check("letter_digits_actions", actions("e") == ["3", "३"] && find("e")?.accessibilityHint == "Hold for 3 or ३.")
+            check("letter_digits_action_runs", find("e")?.accessibilityCustomActions?.last.flatMap { $0.actionHandler?($0) } == true); textIs("letter_digits_action_types", "३")
+            clear(); write("covid"); _ = find("q")?.accessibilityCustomActions?.first.flatMap { $0.actionHandler?($0) }; press("Space"); textIs("letter_digits_action_stays_in_the_word", "covid1 ")
+            clear(); _ = find("e")?.accessibilityActivate(); keyboard.testFinishConversion(); textIs("letter_digits_activation_types_the_letter", "e")
+
+            // 375 points is an iPhone SE, 440 a Pro Max.
+            for width in [375, 440] as [CGFloat] {
+                clear(); size(width); keyboard.overrideUserInterfaceStyle = .light; wait(0.05); capture("neptype-letter-digits-nepali-en-\(Int(width)).png")
+                let held = down("e"); wait(0.46); capture("neptype-letter-digits-held-\(Int(width)).png"); grid.touchesCancelled([held], with: nil)
+            }
+            tap("Shift"); size(320); capture("neptype-letter-digits-capitals-320.png"); tap("Shift")
+            keyboard.overrideUserInterfaceStyle = .unspecified; size(393)
+
+            // All Nepali has ०–९ under the finger, and 0–9 inside a Roman word.
+            clear(); selectMode("All Nepali"); size(393)
+            check("letter_digits_all_nepali_corners", letters.compactMap(cornerHint).joined() == "१२३४५६७८९०")
+            check("letter_digits_all_nepali_offers_both", holdDigit("e") == ["३", "3"]); textIs("letter_digits_all_nepali_lift", "३")
+            clear(); holdLetter("e", sliding: "3"); press("Space"); textIs("letter_digits_all_nepali_slide", "3 ")
+            clear(); write("mp"); check("letter_digits_ascii_inside_a_roman_word", cornerHint("e") == "3" && holdDigit("e") == ["3", "३"]); press("Space"); textIs("letter_digits_all_nepali_keep_mp3", "mp3 ")
+            // The letters are still waiting to be converted when the finger lifts.
+            clear(); keyboard.testConversionDelay = 0.8; up(down("m")); up(down("p")); touch = down("e"); wait(0.46); let shown = heldChoices().first; up(touch)
+            keyboard.testConversionDelay = 0; keyboard.testFinishConversion(); press("Space")
+            print("quick letters showed \(shown ?? "nothing")"); textIs("letter_digits_after_quick_letters", "mp3 ")
+            clear(); keyboard.overrideUserInterfaceStyle = .light; for width in [375, 440] as [CGFloat] { size(width); capture("neptype-letter-digits-all-nepali-\(Int(width)).png") }; keyboard.overrideUserInterfaceStyle = .unspecified; size(393)
+
+            // Literal fields and English offer 0–9 only.
+            keyboard.testLiteralField = true; keyboard.textDidChange(nil)
+            clear(); check("letter_digits_literal_field", holdDigit("e") == ["3"] && cornerHint("e") == "3" && actions("e") == ["3"]); textIs("letter_digits_literal_field_types", "3")
+            keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+            clear(); selectMode("English"); size(393)
+            check("letter_digits_english_offers_one", holdDigit("e") == ["3"] && actions("e") == ["3"]); textIs("letter_digits_english_types", "3")
+            clear(); write("office"); _ = holdDigit("w"); textIs("letter_digits_english_after_a_word", "office2")
+            clear(); keyboard.overrideUserInterfaceStyle = .light; for width in [375, 440] as [CGFloat] { size(width); capture("neptype-letter-digits-english-\(Int(width)).png") }; keyboard.overrideUserInterfaceStyle = .unspecified; size(393)
+
+            // A swipe that lasts longer than a hold stays a swipe.
+            keyboard.testAutocorrection = .default; keyboard.textDidChange(nil)
+            clear(); wait(0.3); let path = "world".map { middle(String($0)) }
+            touch = down(path[0]); for target in path.dropFirst() {
+                let from = touch.point; for step in 1...5 { touch.point = CGPoint(x: from.x + (target.x - from.x) * CGFloat(step) / 5, y: from.y + (target.y - from.y) * CGFloat(step) / 5); grid.touchesMoved([touch], with: nil) }
+                wait(0.15)
+            }
+            check("letter_digits_slow_swipe_opens_nothing", heldChoices().isEmpty); up(touch); waitUntil { text.text == "world " }; textIs("letter_digits_slow_swipe_writes_its_word", "world ")
+            clear(); wait(0.3); touch = down("w"); move(touch, 60, 20); wait(0.46)
+            check("letter_digits_resting_swipe_opens_nothing", heldChoices().isEmpty); grid.touchesCancelled([touch], with: nil)
+            keyboard.testAutocorrection = hostAutocorrection; keyboard.textDidChange(nil); clear()
+
+            // The digits open without the key preview too.
+            UserDefaults.standard.set(false, forKey: KeyboardViewController.keyPreviewKey); keyboard.viewWillAppear(false)
+            clear(); check("letter_digits_without_key_preview", holdDigit("e") == ["3"])
+            UserDefaults.standard.removeObject(forKey: KeyboardViewController.keyPreviewKey); keyboard.viewWillAppear(false)
+
+            // They come and go with the number row, at once when the phone turns.
+            clear(); selectMode("Nepali + EN"); setNumberRow(true); size(393)
+            func none() -> Bool { letters.allSatisfy { cornerHint($0) == nil && actions($0).isEmpty } }
+            check("letter_digits_gone_with_the_row", find("1") != nil && none() && holdDigit("e").isEmpty); textIs("letter_digits_letter_types_with_the_row", "e")
+            clear(); size(667); check("letter_digits_on_its_side", find("1") == nil && cornerHint("e") == "3" && holdDigit("e") == ["3", "३"])
+            clear(); size(393); check("letter_digits_gone_when_upright", find("1") != nil && none())
+            setNumberRow(false); UserDefaults.standard.removeObject(forKey: KeyboardViewController.numberRowKey)
+            check("letter_digits_back_without_the_row", cornerHint("e") == "3" && actions("e") == ["3", "३"]); clear(); size(393)
+        }
+
         // Expected tap positions transcribed independently from Anup’s Gboard 18.6.5
         // reference in PR #183. The moves away from MPP are intentional.
         let referenceLayers: [(NepaliKeyLayout.Layer, [[String]])] = [
@@ -1843,6 +1961,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear()
         check("traditional_ascii_digit_popup", holdDirectKey(directPoint(row: 0, column: 0, count: top.count), choosing: 1))
         exactScalars("traditional_ascii_digit_hold", "1")
+        clear(); let leaving = down(directPoint(row: 0, column: 0, count: top.count)); wait(0.46)
+        leaving.point.y += 100; grid.touchesMoved([leaving], with: nil); up(leaving); exactScalars("traditional_slide_away_types_nothing", "")
         UserDefaults.standard.set(true, forKey: KeyboardViewController.numberRowKey)
         keyboard.viewWillAppear(false); size(320)
         check("traditional_number_row_hides_letter_digit_hold", !holdDirectKey(directPoint(row: 0, column: 0, count: top.count)))

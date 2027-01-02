@@ -1638,6 +1638,7 @@ final class KeyboardViewController: UIInputViewController {
                 button.accessibilityLabel = digit
             }
         }
+        if page == .letters, !typesDirectly { updateLetterDigits() }
         updatePage()
         updateCase()
         updateVoice()
@@ -4048,28 +4049,57 @@ final class KeyboardViewController: UIInputViewController {
         if let index = nepali.firstIndex(of: character) { return String(ascii[index]) }
         return nil
     }
-    /// Sets or clears what a held digit key offers, for the finger and for VoiceOver.
-    private func offerHeldDigit(_ other: String?, on button: NativeKeyButton) {
-        let values = other.map { [$0] } ?? []
+    /// The letters q to p hold the digits 1 to 0 while no number row shows them, as on Android.
+    private var digitLetters: [NativeKeyButton] { pages[.letters]?.first ?? [] }
+    /// The digit the digit key would type now is under the finger. The Nepali modes have the other script beside it.
+    private func updateLetterDigits() {
+        let digits = showsNumberRow ? nil : Array(activeDigitKeys())
+        let offersOtherScript = !literalField && convertedSession.language != .english
+        for (index, button) in digitLetters.enumerated() {
+            let digit = digits.map { String($0[Self.digit(atKey: index)]) }
+            let other = offersOtherScript ? digit.flatMap(Self.otherScriptDigit) : nil
+            offerHeldDigits([digit, other].compactMap { $0 }, on: button)
+        }
+    }
+    private func offerHeldDigit(_ other: String?, on button: NativeKeyButton) { offerHeldDigits(other.map { [$0] } ?? [], on: button) }
+    /// Sets or clears the digits a held key offers, for the finger and for VoiceOver. The corner shows the first, which a lift types.
+    private func offerHeldDigits(_ values: [String], on button: NativeKeyButton) {
         guard button.directAlternates != values else { return }
         button.directAlternates = values
-        button.cornerHint = other
-        button.accessibilityHint = other.map { "Hold for \($0)." }
-        button.accessibilityCustomActions = other.map { value in
-            [UIAccessibilityCustomAction(name: value) { [weak self, weak button] _ in
+        button.cornerHint = values.first
+        button.accessibilityHint = values.isEmpty ? nil : "Hold for \(values.joined(separator: " or "))."
+        button.accessibilityCustomActions = values.isEmpty ? nil : values.map { value in
+            UIAccessibilityCustomAction(name: value) { [weak self, weak button] _ in
                 guard let self, let button else { return false }
                 return self.typeHeldDigit(value, from: button)
-            }]
+            }
         }
     }
     /// A digit chosen by holding a digit key is written as chosen, after the word being typed:
-    /// the engine keeps one script for the digits of a word.
+    /// the engine keeps one script for the digits of a word. A held letter also offers the digit its
+    /// digit key types now. That one is typed as the digit key, so it stays in the word.
     @discardableResult
     private func typeHeldDigit(_ value: String, from key: NativeKeyButton) -> Bool {
+        if page == .letters, !typesDirectly, key.directAlternates.contains(value), let index = digitLetters.firstIndex(where: { $0 === key }) {
+            if holdsKey({ [weak self] in self?.typeLetterDigit(value, at: index) }) { return true }
+            typeLetterDigit(value, at: index)
+            return true
+        }
         guard digitButtons.contains(where: { $0 === key }), key.directAlternates.contains(value),
               !literalField else { return false }
         type(value, asWritten: true)
         return true
+    }
+
+    private func typeLetterDigit(_ value: String, at index: Int) {
+        // Letters still being converted can change which script the digit keys type.
+        finishConversion()
+        let digit = Self.digit(atKey: index)
+        if String(Array(activeDigitKeys())[digit]) == value {
+            type(String(digit), digitIndex: digit)
+        } else {
+            type(value, asWritten: true)
+        }
     }
 
     /// The digit keys on screen: the number row on the letters page, or the symbols-page row.
@@ -5332,6 +5362,7 @@ private final class KeyGridView: UIView {
         }
         if !swipeStarted, swipeLength >= swipeThreshold, !swipeStartFrame.contains(point) {
             swipeStarted = true
+            stopWaitingForAlternates()
             if let key = swipeTouch.flatMap({ active[$0] }) { showReleased(key) }
             onSwipeStart()
             startTrailTimer()
@@ -5574,9 +5605,7 @@ private final class KeyGridView: UIView {
         if key.kind == .delete { onDeleteUp() }
         if key.kind == .space { endCursorHold(touch) }
         if alternateTouch === touch {
-            alternateTimer?.invalidate()
-            alternateTimer = nil
-            alternateTouch = nil
+            stopWaitingForAlternates()
             alternatePopup.isHidden = true
         }
         guard lingers, let look = looks[key] else { return showReleased(key) }
@@ -5592,11 +5621,18 @@ private final class KeyGridView: UIView {
         let timer = Timer(timeInterval: 0.4, repeats: false) { [weak self, weak touch, weak key] _ in
             guard let self, let touch, let key, let container = self.popupContainer,
                   self.active[touch] === key, key.superview === self else { return }
+            // From here the finger chooses; it no longer swipes.
+            if self.swipeTouch === touch { self.resetSwipeFields() }
             self.popup.hide()
-            self.alternatePopup.show(key.directAlternates, above: key, in: container)
+            self.alternatePopup.show(key.directAlternates, above: key, in: container, finger: touch)
         }
         alternateTimer = timer
         RunLoop.main.add(timer, forMode: .common)
+    }
+    private func stopWaitingForAlternates() {
+        alternateTimer?.invalidate()
+        alternateTimer = nil
+        alternateTouch = nil
     }
 
     // MARK: Hold Space to move the cursor
@@ -5630,14 +5666,19 @@ private final class KeyGridView: UIView {
     }
 }
 
-/// Traditional only. The key grid still owns the finger until release.
+/// What a held key offers. The key grid still owns the finger until release.
 private final class DirectAlternatePopup: UIStackView {
     private var choices: [String] = []
     private var selection: Int?
     private var bottomOfOrigin: CGFloat = 0
+    /// The choice above the key, and where the finger was when the choices opened.
+    private var first = 0
+    private var opened = CGPoint.zero
+    /// A key also takes touches beside it, which can lie under another choice. Less movement than this never leaves the first one.
+    private static let slideStart: CGFloat = 8
     var selectedValue: String? { selection.map { choices[$0] } }
 
-    func show(_ values: [String], above key: UIButton, in container: UIView) {
+    func show(_ values: [String], above key: UIButton, in container: UIView, finger: UITouch) {
         for view in arrangedSubviews { removeArrangedSubview(view); view.removeFromSuperview() }
         distribution = .fillEqually
         backgroundColor = KeyboardColors.popup
@@ -5668,12 +5709,16 @@ private final class DirectAlternatePopup: UIStackView {
             addArrangedSubview(label)
         }
         isHidden = false
-        select(opensLeft ? choices.count - 1 : 0)
+        opened = container.convert(finger.location(in: container), to: self)
+        first = opensLeft ? choices.count - 1 : 0
+        select(first)
     }
 
     func move(to point: CGPoint) {
+        if hypot(point.x - opened.x, point.y - opened.y) < Self.slideStart { select(first); return }
         guard point.y >= -24, point.y <= bottomOfOrigin + 8, point.x >= -8,
               point.x <= bounds.width + 8, bounds.width > 0 else { select(nil); return }
+        if abs(point.x - opened.x) < Self.slideStart { select(first); return }
         let index = Int(point.x / (bounds.width / CGFloat(choices.count)))
         select(max(0, min(choices.count - 1, index)))
     }
