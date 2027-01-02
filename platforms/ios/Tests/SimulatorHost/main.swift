@@ -21,6 +21,9 @@ final class ViewEditor: NepTypeDocumentEditing {
     var excludeMarked = false
     /// Models a host that cannot retain a marked boundary and unmarks it at once.
     var dropMarkedText = false
+    /// Models the real UIKit proxy: insertText right after unmarkText replaces the still-marked word.
+    var replaceMarkedAfterUnmark = false
+    private var staleUnmarked: String?
     /// Models a short/clipped context before the caret.
     var maxBefore: Int?
     /// The app takes this many deletes more.
@@ -79,17 +82,35 @@ final class ViewEditor: NepTypeDocumentEditing {
         marks.append(text)
         view.setMarkedText(text, selectedRange: selectedRange)
         if dropMarkedText { view.unmarkText() }
+        staleUnmarked = nil
         wrote("mark:" + text)
     }
-    func unmarkText() { unmarks += 1; view.unmarkText() }
-    func insertText(_ text: String) { inserts.append(text); view.insertText(text); wrote(text) }
+    func unmarkText() {
+        unmarks += 1
+        if replaceMarkedAfterUnmark, let marked = markedText, !marked.isEmpty { staleUnmarked = marked }
+        view.unmarkText()
+    }
+    func insertText(_ text: String) {
+        inserts.append(text)
+        if replaceMarkedAfterUnmark, let stale = staleUnmarked, !stale.isEmpty {
+            staleUnmarked = nil
+            if (contextBefore ?? "").hasSuffix(stale) {
+                for _ in stale { view.deleteBackward() }
+            }
+        } else {
+            staleUnmarked = nil
+        }
+        view.insertText(text); wrote(text)
+    }
     func deleteBackward() {
         deletes += 1
+        staleUnmarked = nil
         guard deletesLeft > 0 else { return }
         deletesLeft -= 1
         view.deleteBackward(); wrote("delete")
     }
     func adjustTextPosition(byCharacterOffset offset: Int) {
+        staleUnmarked = nil
         if countsLetters {
             let text = view.text!, caret = String.Index(utf16Offset: NSMaxRange(view.selectedRange), in: text)
             guard let target = text.index(caret, offsetBy: offset, limitedBy: offset < 0 ? text.startIndex : text.endIndex) else { return }
@@ -2420,6 +2441,47 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             reset("म घर "); placeCaret(("म घर " as NSString).length)
             write("teh")
             check("existing_devanagari_context_no_pending", selectedSlot() != "the" && find("Choose the") == nil)
+
+            // A literal after a marked English word must commit both together. The simulator
+            // UITextView applies unmarkText at once, so this host replaces the still-marked
+            // word if insertText follows unmarkText, as the real UIKit proxy can.
+            let staleLiteralHost = ViewEditor(text)
+            staleLiteralHost.replaceMarkedAfterUnmark = true
+            keyboard.testEditor = staleLiteralHost
+            func typeLiteral(_ value: String) {
+                if find("Letters") != nil { press("Letters") }
+                press("Numbers and symbols")
+                if find(value) == nil { press("More symbols") }
+                press(value)
+                press("Letters")
+            }
+            setTypingMode("English"); setAutoCorrect(true)
+            reset(); write("it"); typeLiteral("'")
+            check("english_apostrophe_stays_marked", text.text == "it'" && currentMarked() == "it'")
+            let slashInserts = staleLiteralHost.inserts.count, slashUnmarks = staleLiteralHost.unmarks
+            typeLiteral("/")
+            textIs("english_apostrophe_slash_keeps_word", "it'/")
+            check("english_apostrophe_slash_single_insert", staleLiteralHost.inserts.count == slashInserts + 1 && staleLiteralHost.inserts.last == "it'/" && staleLiteralHost.unmarks == slashUnmarks && currentMarked() == "")
+            press("Delete")
+            textIs("english_apostrophe_slash_delete_only_slash", "it'")
+            reset(); write("app"); typeLiteral("'"); typeLiteral("/")
+            textIs("english_app_apostrophe_slash_keeps_word", "app'/")
+            reset(); write("it"); typeLiteral("/")
+            textIs("english_plain_slash_keeps_word", "it/")
+            reset(); write("it"); typeLiteral("'"); typeLiteral("1")
+            textIs("english_apostrophe_digit_keeps_word", "it'1")
+            reset(); write("it"); typeLiteral("'"); typeLiteral("@")
+            textIs("english_apostrophe_at_keeps_word", "it'@")
+            reset(); write("it"); typeLiteral("'")
+            tap("Emoji"); pick("😀")
+            textIs("english_apostrophe_emoji_keeps_word", "it'😀")
+            press("Letters")
+            setTypingMode("Nepali + EN"); setAutoCorrect(true)
+            reset(); write("app"); typeLiteral("'"); typeLiteral("/")
+            textIs("nepali_en_app_apostrophe_slash_joins_composition", "app'/")
+            keyboard.testEditor = ViewEditor(text)
+            setTypingMode("English"); setAutoCorrect(true)
+            reset()
 
             // Emoji and paste preserve an active English word and any restore span as typed.
             setTypingMode("English"); setAutoCorrect(true)

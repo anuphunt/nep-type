@@ -4126,7 +4126,17 @@ final class KeyboardViewController: UIInputViewController {
                 updateKeyboard()
                 return
             }
-            if state == .intact { edit { editor.unmarkText() } }
+            if state == .intact {
+                // Commit the marked word and the literal together. A separate
+                // insertion after unmarkText can replace the still-marked word
+                // on the real UIKit proxy.
+                commitEnglishComposition(boundary: value)
+                if shift != .locked { shift = .automatic }
+                lastShiftTap = 0
+                updateKeyboard()
+                return
+            }
+            if state == .lost { edit { editor.unmarkText() } }
             clearEnglishComposition()
         }
         insertLiteralCharacter(value)
