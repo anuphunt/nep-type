@@ -3,8 +3,10 @@
 **Status:** experimental research draft — **no production code, pack, model, baseline or
 frontend has been changed.** This document records the architecture investigation, phase-3
 integrated shadow results and open review questions. The final shadow build (guarded core +
-shipped character model + compact lexicon + strict 98-feature reranker + sentence join) is
-green on public verify at 80.8% words / 93.5% sentences top-1, 0 regressions, 37.6 MiB data.
+shipped character model + block-compressed lexicon + persistent speller index + strict
+98-feature reranker + sentence join) is green on public verify at **80.9% words / 93.5%
+sentences top-1, 0 regressions**, uses **42.70 MiB** of data (39.41 MiB without the speller
+index), and is faster than the original engine on every measured workload.
 
 ## Goal
 
@@ -415,27 +417,56 @@ is the missing piece to convert that into actual top-1.
 ## 10. Phase 3: integrated shadow build (final experimental result)
 
 The final prototype integrates the guarded compact core, the shipped 17.59 MB order-4
-character model, a single compressed lexicon table, an unrestricted standalone strict
-reranker and long-prose postposition joining. Nothing in production was changed; the build
-lives in the temporary shadow engine.
+character model, a block-compressed lexicon table, a persistent compressed speller index,
+an unrestricted standalone strict reranker, long-prose postposition joining and a set of
+exact decode/startup optimisations. Nothing in production was changed; the build lives in
+the temporary shadow engine.
 
-### 10.1 Final data stack (37.60 MiB)
+### 10.1 Final data stack (42.70 MiB)
 
 | File | Bytes | Role |
 |---|---:|---|
 | `core_guarded_exact2.pack` | 11,001,534 | regression-guarded dictionary pack |
 | `translit.model` (shipped) | 17,593,873 | order-4 character candidate generator |
-| `lex.bin.zlib` | 10,827,737 | unified front-coded lexicon table, zlib-9 |
-| **Total** | **39,423,144** | **37.60 MiB** (down from ~305 MB) |
+| `lex.bin.zlib` | 12,725,933 | unified front-coded lexicon table, block-compressed (`LEX2`) |
+| `speller.bin` | 3,457,013 | persistent speller index (`SPEL1`) with selective zlib blocks |
+| **Total** | **44,778,353** | **42.70 MiB** (down from ~305 MB; 39.41 MiB without `speller.bin`) |
 
 `lex.bin.zlib` replaces the separate 4.4 MB unigram table and 7.7 MB frequency table and
 holds 2,668,636 sorted front-coded entries (39.68 MB raw) with fields: full-train corpus
 count (2,325,972 words), Aksharantar count (2,224,849), unigram LM count (482,057 words /
 8,232,038 tokens), trusted count (109,565), reviewed flag (17,946) and English-key flag
-(42,356). The table is decompressed once lazily; lookup is block-indexed binary search plus
-at most 64 front-coded entries.
+(42,356). `LEX2` splits the table into 2,607 independently zlib-9-compressed blocks of
+1,024 entries plus a compressed block index; startup loads only the block index, and a
+128-block LRU cache decompresses blocks lazily, so each lookup is binary search in one
+cached block instead of decompressing the whole table.
 
-### 10.2 Strict reranker
+`speller.bin` makes the existing speller's candidate and minimum-key-distance behaviour
+available without its ~230 ms lazy in-process index build. It holds the 344,750 lowercase
+aksh entries (lengths), 3,666,410 trigram postings in 7,332 non-empty lists with delta
+varints, and a reverse map of 103,133 cleaned spellings to entry indices in 1,612 sorted
+blocks. Each posting list and reverse block is independently zlib-9 compressed (offsets
+remain in the header), so only the queried lists are decompressed; entry keys are still
+reconstructed from the pack's aksh restart blocks.
+
+### 10.2 Runtime and startup optimisations
+
+- Compact decode representation: arena-backed `Path`, prepared context hashes, reciprocal
+  `lookup_hash` and in-place beam trimming; EOS, transition and full-decode caches were
+  checked for exact canonical parity at beam/want 64/20 (`EXACT64`) and 16/8 (`EXACT16`).
+- Strict reranker computes one frequency row per candidate/base, caches contexts and
+  defers `raw_by_clean`; speller candidate search uses a fixed DP buffer, bitset union and
+  Myers bit-parallel distance.
+- Hand-written exact tokenizer replaces `regex::Regex` in `context_until`, removing its
+  one-time ~10 ms compile on first arbitrary input; token parity was verified against the
+  regex on 300,000 generated strings plus fixed edge cases and all verify/sentence corpora.
+- Embedded sorted English lists initialize directly as parsed slices instead of building
+  `HashMap`s, trimming first-word symbol setup.
+- All optimisations are gated so `NEPTYPE_RAW_ENGINE` reproduces the baseline engine path
+  in the same process; final evaluation sets `NEPTYPE_STRICT_BEAM=64` and
+  `NEPTYPE_SPELLER_SHARED=3`.
+
+### 10.3 Strict reranker
 
 - **98 features**, all reproducible offline from the three files above: engine/char rank
   and score features, LM/trusted/reviewed/row features, string/style/suffix/stem features,
@@ -453,7 +484,7 @@ at most 64 front-coded entries.
   (reproduced as 0 in Rust). Three remaining public word breaks at earlier thresholds were
   resolved by the final model/threshold plus protecting `davidka`, `paintingko`, `isuzu`.
 
-### 10.3 Sentence postposition join
+### 10.4 Sentence postposition join
 
 For long lowercase prose (>=15 source words, no uppercase), postpositions (`को, का, की,
 ले, मा, बाट, लाई, सित, सँग, संग, देखि, द्वारा, जस्तै, जसो`) are attached to the preceding
@@ -462,35 +493,55 @@ zero-width marker suffix (ZWNJ tokens separated by ZWSP) is appended after the s
 danda; it adds no visible text and keeps verify alignment. This raised verify sentence
 word accuracy to 93.5% with zero regressions.
 
-### 10.4 Final verification and benchmark numbers
+### 10.5 Final verification and benchmark numbers
 
-`python3 evaluation/verify/verify.py --workers 8` (101,346 cases, 48 s, exit 0):
+`python3 evaluation/verify/verify.py --workers 8` (101,346 cases, 34 s, exit 0; results
+identical to the previous SPEL1 baseline apart from the +5 all-Nepali word gain already
+included below):
 
 | Set | Mode | Before | After top-1 | Top-5 | Fixed | Broken |
 |---|---|---:|---:|---:|---:|---:|
-| nepalipi-words | all-nepali | 70.9% | **80.8%** | 92.2% | 403 | **0** |
+| nepalipi-words | all-nepali | 70.9% | **80.9%** | 92.2% | 408 | **0** |
 | nepalipi-words | mixed | 61.3% | 61.3% | 90.1% | 0 | **0** |
 | nepalipi-sentences | all-nepali | 71.4% | **93.5%** | 97.0% | 568 | **0** |
 | nepalipi-sentences | mixed | 70.1% | **90.8%** | 95.6% | 532 | **0** |
+| english-kept | mixed | 99.9% | 99.9% | 100.0% | 0 | **0** |
 | english-in-nepali | all-nepali | 93.5% | 93.5% | 99.8% | 0 | **0** |
+| realtext | mixed | 97.3% | 97.3% | 99.6% | 0 | **0** |
 | realtext | all-nepali | 97.0% | 97.0% | 99.3% | 0 | **0** |
 
 Relative context: Hamro 6.0.1 on the public-full all-Nepali suite scored 72.17% top-1 /
 88.76% top-5; original full engine words 70.92% / 91.32%. Benchmark sentence scorer on the
-120-case long-sentence set: **WER 7.86% / CER 2.07% / exact 21/120**, vs original engine
-10.90% / 1.97% / 21/120 and Hamro 12.34% / 2.38%.
+120-case long-sentence set: **WER 7.86% / CER 2.07% / exact 21/120**, identical to the
+optimised baseline, vs original engine 10.90% / 1.97% / 21/120 and Hamro 12.34% / 2.38%.
 
-### 10.5 Tests and measured cost
+### 10.6 Tests and measured cost
 
 - Rust tests with guarded pack: 362 behavioural suite tests pass (1 structural source-row
   test expected to differ because the core pack is guarded); unit/integration tests pass
   (44 + 9 + 4 + 8 + 1 + 3, plus ignored).
-- Latency (warm process, release dylib, macOS): open engine 50 ms; first standalone word
-  283 ms (lazy model + lexicon load); warm standalone word 17.8 ms avg (500 words);
-  long-sentence document 44.2 ms avg (120 sentences). Peak RSS: 44 MiB after open, 120 MiB
-  after first word, ~233 MiB after 500 words.
+- Latency (median of 3 fresh processes, release dylibs, macOS; original ABI6 baseline vs
+  optimised shadow build):
 
-### 10.6 Literature and approaches surveyed
+| Workload | Original | Optimised | Speedup |
+|---|---:|---:|---:|
+| Open engine | 42.32 ms | 38.62 ms | 1.10x |
+| First standalone word, All-Nepali (`kathmandu`) | 11.82 ms | 8.06 ms | 1.47x |
+| First standalone word, mixed (`kathmandu`) | 11.69 ms | 7.24 ms | 1.61x |
+| Prefix typing, 300 words / all prefixes, All-Nepali | 8.941 ms avg | 5.815 ms avg | 1.54x |
+| Prefix typing, 300 words / all prefixes, mixed | 9.899 ms avg | 5.074 ms avg | 1.95x |
+| Full standalone words, All-Nepali (300 words) | 16.159 ms avg | 12.275 ms avg | 1.32x |
+| Full standalone words, mixed (300 words) | 15.344 ms avg | 10.966 ms avg | 1.40x |
+| Long-sentence document, All-Nepali (120 cases) | 50.397 ms avg | 34.663 ms avg | 1.45x |
+| Long-sentence document, mixed (120 cases) | 46.965 ms avg | 36.165 ms avg | 1.30x |
+
+- First-call checks on other arbitrary words were also faster in fresh processes (All-Nepali
+  / mixed): `mero` 8.87/8.88 ms → 4.91/4.09 ms, `ramro` 11.60/11.59 ms → 7.78/6.81 ms,
+  `nuhauneharuko` 17.08/17.60 ms → 11.49/12.19 ms. Observed peak RSS: ~54 MiB after open,
+  ~81 MiB after the first arbitrary word, ~124 MiB after 300 standalone words and ~101 MiB
+  after 120 long sentences.
+
+### 10.7 Literature and approaches surveyed
 
 - Neural transliteration: IndicXlit (MIT, int8 ONNX, 13.1 MB) reached 66.1% benchmark top-1
   standalone and 91.6% top-5 union with engine candidates, but was kept out of the 40 MB
