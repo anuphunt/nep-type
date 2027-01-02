@@ -2586,14 +2586,14 @@ fn context_until(source: &str, mode: u8, finished: bool) -> Vec<Choice> {
     context_after(source, mode, finished, false)
 }
 /// `context_until`, reading Nepali typed with Caps Lock in Nepali + EN as its small letters.
-/// `capitals` says that such a word came before the text, with only words in capitals since.
+/// `capitals` says that the word before the last one was typed that way (`Session::capitals`).
 fn context_after(source: &str, mode: u8, finished: bool, capitals: bool) -> Vec<Choice> {
     if mode != 0 || !source.bytes().any(|b| b.is_ascii_uppercase()) {
         return context_of(source, mode, finished);
     }
     let text: Vec<u16> = source.encode_utf16().collect();
     let words = tokens(source);
-    let nepali = signals::caps_lock(&words, &text, capitals);
+    let (nepali, _) = signals::caps_lock(&words, &text, capitals);
     if !nepali.contains(&true) {
         return context_of(source, mode, finished);
     }
@@ -4439,8 +4439,8 @@ pub struct Session {
     /// The last word committed was a number, so a unit after it (10 km) stays as typed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub after_number: bool,
-    /// The words just committed are Nepali typed with Caps Lock (MERO GHAR), so a short word in
-    /// capitals may be too.
+    /// The words just committed are a Nepali sentence typed with Caps Lock (MERO GHAR), so the
+    /// next word in capitals is read as Nepali too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub capitals: bool,
     /// The word chosen before typing went on, as its Roman and what was picked.
@@ -4874,6 +4874,7 @@ impl Session {
         // The context holds Roman words, and unfinished letters can read as another word or
         // as English, so the whole word goes in as people would type it (namas: namaste).
         let roman = crate::resume::spelling(value, "", "").map_or_else(|| self.roman.clone(), |(roman, _)| roman);
+        self.capitals = false;
         self.context.push(roman);
         if self.context.len() > 4 {
             self.context.remove(0);
@@ -4901,6 +4902,15 @@ impl Session {
         self.picked = None;
         self.joined.clear();
     }
+    /// Whether `word`, written as `text`, leaves a Nepali sentence typed with Caps Lock. Nepali
+    /// picked for a word in capitals makes it one, so the rest of a name follows (अनुप ढकाल).
+    fn in_capitals(&self, word: &str, text: &str) -> bool {
+        if signals::all_capitals(word) && native(text) {
+            return true;
+        }
+        let text = self.context.iter().map(String::as_str).chain([word]).collect::<Vec<_>>().join(" ");
+        signals::caps_lock(&tokens(&text), &text.encode_utf16().collect::<Vec<_>>(), self.capitals).1
+    }
     pub fn commit(&mut self, keep_context: bool, keep_literal_state: bool) -> Option<String> {
         if self.roman.is_empty() {
             return None;
@@ -4917,7 +4927,7 @@ impl Session {
                 self.context.clear();
                 self.capitals = false;
             }
-            self.capitals = suffix.is_empty() && signals::all_capitals(&word) && (self.capitals || signals::capitals_nepali(&word));
+            self.capitals = suffix.is_empty() && self.in_capitals(&word, &result);
             if suffix.is_empty() {
                 self.context.push(word.clone());
                 if self.context.len() > 4 {
@@ -4953,7 +4963,7 @@ impl Session {
             return false;
         }
         if !self.code_before_token && self.word_in(roman).is_some_and(|(_, word, _)| word == roman) {
-            self.capitals = signals::all_capitals(roman) && (self.capitals || signals::capitals_nepali(roman));
+            self.capitals = self.in_capitals(roman, text);
             self.context.push(roman.to_string());
             if self.context.len() > 4 {
                 self.context.remove(0);

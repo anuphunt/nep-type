@@ -21,8 +21,8 @@
 - `M` is also read as ं or ँ, `H` as ः, `R` before a consonant as ऋ, and `GY` as ज्ञ.
 - A word that ends in capitals is Nepali when a common Nepali word agrees with them.
 - Capitals that fit no word are taken as a slip when the small letters are a sure Nepali word.
-- A well-known Nepali word typed all in capitals is written in Nepali in Nepali + EN too. Short forms stay. `GAADI`, which a test kept in Roman on purpose, becomes गाडी.
-- Picking the capitals for such a word teaches nothing about the small letters.
+- A Nepali sentence typed all in capitals is written in Nepali in Nepali + EN too. Words in capitals side by side convert together or not at all, so names and headlines (`ANUP DHAKAL`, `NEPAL RASTRA BANK`) stay as typed. Short forms stay.
+- Picking the capitals for a word in capitals, or the usual word for its small letters, teaches nothing about the small letters.
 - `mERO` is read as `MERO`.
 - A well-known short form keeps its letters before an ending in capitals.
 - A capital `T` or `D` at the start moves the matching ट, ठ, ड or ढ word up to second place. The first choice does not change.
@@ -37,9 +37,9 @@ None.
 ### Modified Capabilities
 
 - `typed-signals`: more capitals name a letter, words all in capitals and Caps Lock slips are read, and two kinds of name stay as typed.
-- `learned-word-choices`: picking the letters as typed for a word in capitals is not learned.
+- `learned-word-choices`: picking the letters as typed for a word in capitals, or the usual word of its small letters, is not learned.
 
 ## Impact
 
-- `engine/src/signals.rs`, and small changes in `core.rs` and `learning.rs`.
+- `engine/src/signals.rs`, and small changes in `core.rs` and `learning.rs`. `translit.rs` looks up fewer chains for the same scores, which keeps these words about as fast as others.
 - Every platform gets this from the engine. No app, C ABI, stored data or dictionary pack change.

@@ -256,14 +256,17 @@ impl Table {
     pub fn pick_beside(&mut self, roman: &str, word: &str, mode: u8, picked: bool, now: i64, my_words: &MyWords) {
         if mode != 1 {
             let (roman, word) = word_parts(roman, word);
-            // Keeping a word in capitals says nothing about its small letters, which share its key.
-            if roman == word && roman.len() >= 2 && all_capitals(roman) {
+            // A word in capitals shares the key of its small letters. Keeping the capitals says
+            // nothing about those, unless it undoes a word learned for them, and neither does
+            // their own first word (NEPAL as नेपाल).
+            let capitals = roman.len() >= 2 && all_capitals(roman);
+            if capitals && roman == word && !self.spellings.contains_key(&learned_key(roman)) {
                 return;
             }
             if my_words.first(roman, mode, None).is_some() {
                 return;
             }
-            self.pick(roman, word, picked, now, &|roman| own_first(roman, mode));
+            self.pick(roman, word, picked, now, &|roman| if capitals { own_first(&roman.to_ascii_lowercase(), mode) } else { own_first(roman, mode) });
         }
     }
 }

@@ -92,7 +92,7 @@ A pick SHALL take 50 points from every other word of the same spelling. A word l
 - **THEN** the suggestions keep the engine's own order, and after two more picks of the engine's own first word nothing is stored for the spelling
 
 ### Requirement: Picks that are not learned
-A pick of the engine's own first word for a spelling with no stored words SHALL store nothing. The engine's own first word is the first suggestion for the spelling alone, in the typing mode of the pick, with nothing learned. A pick SHALL be ignored unless the spelling is 1 to 64 ASCII letters and the word is at most 1024 bytes with no control characters. A spelling SHALL be stored by the shape of what was typed: a word with a capital after its first letter and at least one small letter SHALL keep its capitals, with the first letter in lower case, and any other word SHALL be stored in lower case. So `guNa` and `guna` are two spellings, and a word learned for one SHALL NOT change the other. Every frontend that looks up a learned word SHALL use the same shape.
+A pick of the engine's own first word for a spelling with no stored words SHALL store nothing. The engine's own first word is the first suggestion for the spelling alone, in the typing mode of the pick, with nothing learned. A pick SHALL be ignored unless the spelling is 1 to 64 ASCII letters and the word is at most 1024 bytes with no control characters. A spelling SHALL be stored by the shape of what was typed: a word with a capital after its first letter and at least one small letter SHALL keep its capitals, with the first letter in lower case, and any other word SHALL be stored in lower case. A pick of the letters as typed for a word of two or more letters all in capitals SHALL store nothing when nothing is stored for its small letters, because it says nothing about them. When a word is stored, the pick SHALL count as any other, so a learned word can be undone. For such a word the engine's own first word SHALL be that of its small letters, so picking नेपाल for `NEPAL` SHALL store nothing either. So `guNa` and `guna` are two spellings, and a word learned for one SHALL NOT change the other. Every frontend that looks up a learned word SHALL use the same shape.
 
 #### Scenario: Picking the first suggestion
 - **WHEN** nothing is stored for `pani` and the first suggestion is picked
@@ -125,6 +125,18 @@ A pick of the engine's own first word for a spelling with no stored words SHALL 
 #### Scenario: A sentence start
 - **WHEN** पानी is picked twice for `Pani`
 - **THEN** पानी comes first for `pani`
+
+#### Scenario: Keeping capitals
+- **WHEN** the person types `MERO` twice in Nepali + EN and picks `MERO` each time
+- **THEN** nothing is learned and `mero` still gives मेरो first
+
+#### Scenario: Undoing with the capitals
+- **WHEN** कम is learned for `kam` and the person picks `KAM` for `KAM` three times
+- **THEN** कम no longer comes first for `KAM`
+
+#### Scenario: Picking the usual word for capitals
+- **WHEN** the person types `NEPAL` in Nepali + EN and picks नेपाल twice
+- **THEN** nothing is learned, and `NEPAL` still stays as typed the next time
 
 ### Requirement: Using a learned word keeps it fresh
 When a learned word that comes first is written without being picked (Space or punctuation accepts it), a system keyboard SHALL tell the engine. The engine SHALL count it as a pick that takes no points from other words, at most once in 24 hours for a spelling. It SHALL change nothing when the word is not the one that comes first for the spelling, or when the time is before 1 January 2026. Typing pads report picks only. A learned word that a swipe writes SHALL be reported as a use only when the person goes on (another key or swipe, Space, Return or punctuation), and SHALL NOT be reported when the word is replaced or the next key is Delete.

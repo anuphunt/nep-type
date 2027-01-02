@@ -30,6 +30,12 @@ fn cached<K: Hash + Eq + Clone, V: Clone>(cache: &'static Cache<K, V>, key: &K, 
     value
 }
 
+/// `plain_candidates`, kept: the checks here ask for the same few spellings many times.
+pub(crate) fn plain(key: &str) -> Vec<String> {
+    static CACHE: Cache<String, Vec<String>> = OnceLock::new();
+    cached(&CACHE, &key.to_string(), || plain_candidates(key))
+}
+
 /// Whether `word` is a reviewed word for the lowercase letters `key`, or a word seen at least
 /// 20 times that the usual reading rules read from them, with or without a nasal mark.
 pub(crate) fn common(key: &str, word: &str) -> bool {
@@ -342,7 +348,7 @@ pub(crate) fn capitals(word: &str) -> Capitals {
             return if only_tdn(word) && nepali() { Capitals::Nepali } else { Capitals::Name };
         }
         if caps_slip(word) {
-            return if reviewed(&key) { Capitals::Nepali } else { Capitals::Name };
+            return if reviewed(&key).is_some() { Capitals::Nepali } else { Capitals::Name };
         }
         if is_able(word) {
             return Capitals::Name;
@@ -387,62 +393,112 @@ pub(crate) fn fitting(word: &str, completions: Vec<String>) -> Vec<String> {
 // ---- Words all in capitals ------------------------------------------------------------
 
 /// Short forms that stay in capitals beside Nepali and before an ending in capitals (TVMA).
-/// US and UN are left out: उस and उन take the same endings (USMA, UNKI).
-const SHORT_FORMS: [&str; 70] = [
-    "AIG", "APF", "ATM", "BB", "BBA", "BBS", "BIS", "CCTV", "CDO", "CEE", "CEO", "CIAA", "CIB", "CPN", "CS", "CTEVT", "CV", "DAO", "DIG", "DNA", "DSP", "DV", "EGP", "EU", "FIFA", "FM",
-    "GDP", "GPA", "GPS", "ID", "IELTS", "INGO", "IOE", "IPO", "IVF", "JEE", "KTM", "KU", "LED", "MBA", "MBBS", "MP", "NASA", "NATO", "NEA", "NEPSE", "NGO", "NOC", "NPL", "NRB", "NRN",
-    "NTC", "OCT", "OTP", "PC", "PDF", "PM", "PP", "PSC", "QR", "SAARC", "SEE", "SLC", "SMS", "SSP", "TU", "TV", "UML", "UNI", "USA",
+/// US, UN and UNI are left out: उस, उन and उनी take the same endings (USMA, UNKI, UNIHARU).
+const SHORT_FORMS: [&str; 77] = [
+    "AIG", "AIIMS", "APF", "ATM", "BB", "BBA", "BBS", "BIS", "CAAN", "CCTV", "CDO", "CEE", "CEO", "CIAA", "CIB", "CPN", "CS", "CTEVT", "CV", "DAO", "DIG", "DNA", "DSP", "DV", "EGP", "EU",
+    "FIFA", "FM", "GDP", "GPA", "GPS", "ID", "IELTS", "INGO", "IOE", "IPO", "IVF", "JEE", "KTM", "KU", "LED", "MBA", "MBBS", "MP", "NARC", "NASA", "NAST", "NATO", "NEA", "NEPSE", "NGO",
+    "NOC", "NPL", "NRB", "NRN", "NTC", "OCT", "OTP", "PC", "PDF", "PM", "PP", "PSC", "QR", "SAARC", "SEE", "SLC", "SMS", "SSP", "TOEFL", "TU", "TV", "UML", "UNDP", "UNESCO",
+    "UNICEF", "USA",
 ];
 pub(crate) fn all_capitals(word: &str) -> bool {
     !word.is_empty() && word.bytes().all(|b| b.is_ascii_uppercase())
 }
 /// How often a word that the English list also has (mero, ho) must be seen in Nepali text.
 const WELL_USED: u32 = 100;
-/// A reviewed Nepali word that is not an English one, nor the Devanagari of one (oncology).
-fn reviewed(key: &str) -> bool {
+/// The Nepali of a reviewed word that is not an English one, nor the Devanagari of one (oncology).
+fn reviewed(key: &str) -> Option<&'static str> {
     let d = Dictionaries::shared();
-    !english(key) && d.lexicon.get(key).and_then(|v| v.first()).is_some_and(|w| {
-        let least = if d.known(key) || english_spelling(key).is_some() { WELL_USED } else { fallback::WEIGHTS.min_count_over_generated };
-        native(w) && d.frequency(w).max(if d.everyday(w) && !d.known(key) { least } else { 0 }) >= least
-    })
+    let word = d.lexicon.get(key)?.first().filter(|w| native(w) && !english(key))?;
+    let least = if d.known(key) || english_spelling(key).is_some() { WELL_USED } else { fallback::WEIGHTS.min_count_over_generated };
+    (d.frequency(word) >= least || (d.everyday(word) && !d.known(key))).then_some(word)
 }
-/// A word of four or more capitals that is a reviewed Nepali word, alone or before an ending
-/// (NEPAL, NEPALMA), so Caps Lock was on.
-pub(crate) fn capitals_nepali(word: &str) -> bool {
-    if word.len() < 4 || !all_capitals(word) || SHORT_FORMS.contains(&word) {
-        return false;
-    }
-    let key = word.to_ascii_lowercase();
-    if english(&key) {
-        return false;
-    }
-    reviewed(&key) || (3..key.len()).any(|at| fallback::ending(&key[at..]).is_some() && !SHORT_FORMS.contains(&&word[..at]) && reviewed(&key[..at]))
-}
-/// A shorter word in capitals that may be Nepali after one that is (MERO GHAR MA).
-fn short_nepali(word: &str) -> bool {
-    let key = word.to_ascii_lowercase();
-    (2..4).contains(&word.len()) && all_capitals(word) && !SHORT_FORMS.contains(&word) && !unit(word) && (reviewed(&key) || fallback::ending(&key).is_some() || matches!(key.as_str(), "ho" | "hau"))
-}
-/// Which of `words` are Nepali typed with Caps Lock. `running` says that such a word came
-/// before them with only words in capitals since.
-pub(crate) fn caps_lock(words: &[crate::core::Token], text: &[u16], mut running: bool) -> Vec<bool> {
-    let mut end = 0;
-    words
-        .iter()
-        .map(|w| {
-            let joined = text[end..w.start].iter().all(|u| *u == 32 || *u == 9);
-            end = w.end;
-            if w.literal || !all_capitals(&w.text) {
-                running = false;
-                return false;
-            }
-            running &= joined;
-            let long = capitals_nepali(&w.text);
-            let nepali = long || (running && short_nepali(&w.text));
-            running |= long;
-            nepali
+/// Words only a Nepali sentence has: whose, who, what, when, where, how much, and the everyday
+/// words that open one. Names and nouns (NEPAL, MAYA, GHAR) are left out, because shops, banks
+/// and headlines are called by them.
+const PLAINLY_NEPALI: [&str; 75] = [
+    "मेरो", "मेरा", "मेरी", "हाम्रो", "हाम्रा", "हाम्री", "तिम्रो", "तिम्रा", "तिम्री", "तेरो", "तेरा", "तेरी", "उसको", "उनको", "यसको", "त्यसको", "आफ्नो", "आफ्ना", "आफ्नी",
+    "हामी", "तिमी", "तपाईं", "तपाईँ", "उनी", "उहाँ", "यिनी", "मलाई", "हामीलाई", "तिमीलाई", "उसलाई", "उनलाई", "मैले", "तैंले", "तैँले", "उसले", "उनले", "यसले", "त्यसले",
+    "कस्तो", "कस्ता", "कस्ती", "यस्तो", "त्यस्तो", "किन", "कति", "कसरी", "कहिले", "कसले", "कसको", "कसलाई", "कहाँ", "यहाँ", "त्यहाँ", "जहाँ", "आज", "भोलि", "हिजो", "अहिले",
+    "पहिले", "पछि", "सधैं", "सधैँ", "सबै", "धेरै", "केही", "कोही", "राम्रो", "ठीक", "ठिक", "छिटो", "बिस्तारै", "किनभने", "धन्यवाद", "माफ", "भने",
+];
+/// How a verb that ends a sentence is written (छ, गर्छु, आयो, हुनुहुन्छ, गर्नुस्, जान्छौँ).
+const VERB_ENDINGS: [&str; 22] =
+    ["छ", "छु", "छौ", "छौं", "छौँ", "छन्", "छिन्", "छस्", "छैन", "छैनन्", "छैनौ", "छैनौं", "छैनौँ", "यो", "दैन", "दैनन्", "होइन", "थिए", "थिएन", "नुस्", "होला", "एको"];
+/// Whether `key` is a reviewed word before an ending and is read that way (nepalma, tapaiko),
+/// not a name that only looks like one (sharma, janaki).
+fn inflected(key: &str) -> bool {
+    !english(key)
+        && (3..key.len()).any(|at| {
+            let (stem, rest) = key.split_at(at);
+            let Some(ending) = fallback::ending(rest).filter(|_| !SHORT_FORMS.contains(&stem.to_ascii_uppercase().as_str())) else { return false };
+            reviewed(stem).is_some_and(|stem| plain(key).iter().find(|c| native(c)).and_then(|w| w.strip_suffix(ending)) == Some(stem))
         })
-        .collect()
+}
+/// Whether a word of four or more letters in capitals is sure to be Nepali typed with Caps
+/// Lock, whatever is beside it (MERO, CHHAINA, NEPALMA).
+fn plainly_nepali(key: &str) -> bool {
+    key.len() >= 4 && !SHORT_FORMS.contains(&key.to_ascii_uppercase().as_str()) && (reviewed(key).is_some_and(|w| PLAINLY_NEPALI.contains(&w) || VERB_ENDINGS.iter().any(|e| w.ends_with(e))) || inflected(key))
+}
+/// A short word that makes a sentence of the Nepali word in capitals before it (ANUP KO GHAR).
+fn joins(key: &str) -> bool {
+    matches!(key, "ko" | "le" | "lai" | "ho" | "cha")
+}
+/// Whether a word in capitals is Nepali in a run of them that is (MERO NAAM ANUP DHAKAL HO).
+fn nepali_in_run(word: &str) -> bool {
+    let key = word.to_ascii_lowercase();
+    if !all_capitals(word) || SHORT_FORMS.contains(&word) || unit(word) || word.len() < 2 {
+        return false;
+    }
+    if word.len() < 4 {
+        return reviewed(&key).is_some() || fallback::ending(&key).is_some() || matches!(key.as_str(), "ho" | "hau" | "rai" | "oli" | "jha" | "sah");
+    }
+    // Beside plain Nepali the small letters decide, so a name both languages have converts too
+    // (SURESH ACHARYA), when Nepali text uses the word.
+    reviewed(&key).is_some()
+        || inflected(&key)
+        || (!english(&key)
+            && plain(&key).iter().find(|c| native(c)).is_some_and(|c| {
+                let bare = c.replace('\u{200d}', "");
+                Dictionaries::shared().frequency(&bare) >= fallback::WEIGHTS.min_count
+                    && (fallback::natural_reading(&key, &bare) || english_spelling(&key) == Some(c.as_str()))
+            }))
+}
+/// Which of `words` are Nepali typed with Caps Lock, and whether a word after them would be in
+/// such a run. Words in capitals with only spaces between them are a run: all its Nepali words
+/// are written in Nepali when one of them is plainly Nepali, and none otherwise, so a name or a
+/// headline is never half written in it (ANUP DHAKAL). `running` says that the word before the
+/// last one is in such a run, as `Session::capitals` keeps it.
+pub(crate) fn caps_lock(words: &[crate::core::Token], text: &[u16], running: bool) -> (Vec<bool>, bool) {
+    let spaces = |from: usize, to: usize| text[from..to].iter().all(|u| *u == 32 || *u == 9);
+    // Not part of a longer word the tokenizer split at a letter outside ASCII (ÉMERO).
+    let letter = |at: Option<usize>| at.and_then(|at| text.get(at)).is_some_and(|u| *u > 127 && char::from_u32(u32::from(*u)).is_some_and(char::is_alphabetic));
+    let part = |w: &crate::core::Token| {
+        !w.literal && (all_capitals(&w.text) || caps_slip(&w.text)) && !letter(w.start.checked_sub(1)) && !letter(Some(w.end))
+    };
+    let mut nepali = vec![false; words.len()];
+    let (mut at, mut sure) = (0, false);
+    while at < words.len() {
+        let first = at;
+        at += 1;
+        if !part(&words[first]) {
+            sure = false;
+            continue;
+        }
+        while at < words.len() && part(&words[at]) && spaces(words[at - 1].end, words[at].start) {
+            at += 1;
+        }
+        let run = &words[first..at];
+        let keys: Vec<String> = run.iter().map(|w| w.text.to_ascii_lowercase()).collect();
+        sure = (running && at == words.len() && (first == 0 || run.len() > 1))
+            || keys.iter().any(|key| plainly_nepali(key))
+            || keys.windows(2).any(|pair| joins(&pair[1]) && pair[0].len() >= 4 && reviewed(&pair[0]).is_some());
+        if sure {
+            for (is, word) in nepali[first..at].iter_mut().zip(run) {
+                *is = nepali_in_run(&word.text);
+            }
+        }
+    }
+    (nepali, sure && words.last().is_some_and(|w| spaces(w.end, text.len())))
 }
 /// A short form before a Nepali ending in capitals (TVMA: TV, मा).
 fn capital_ending(word: &str) -> Option<(&str, &'static str)> {
@@ -507,7 +563,9 @@ fn short_form_choices(word: &str) -> Vec<String> {
     let mut out = vec![format!("{stem}{ending}")];
     if stem.bytes().all(|b| b.is_ascii_uppercase()) {
         let key = stem.to_ascii_lowercase();
-        let usual = Dictionaries::shared().lexicon.get(&key).and_then(|v| v.iter().find(|w| native(w)).cloned()).or_else(|| english_spelling(&key).map(String::from));
+        // The spelling the short form has alone (NATO: नाटो).
+        let known = english_spelling(&key).is_some() || Dictionaries::shared().lexicon.get(&key).is_some_and(|v| v.iter().any(|w| native(w)));
+        let usual = known.then(|| plain_candidates(&key).into_iter().find(|w| native(w))).flatten();
         out.extend(usual.map(|usual| format!("{usual}{ending}")));
     }
     out

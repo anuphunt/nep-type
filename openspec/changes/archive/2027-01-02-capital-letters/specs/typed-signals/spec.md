@@ -1,47 +1,75 @@
 ## ADDED Requirements
 
 ### Requirement: Nepali typed with Caps Lock is written in Nepali
-In Nepali + EN, a word all in capitals SHALL be written in Nepali, as its small letters are, when it has four or more letters and is a well-known Nepali word, or one with a Nepali ending. A **well-known Nepali word** SHALL mean a reviewed word, not a common English one, that is an everyday word or is seen at least 20 times in the trusted list, or at least 100 times when an English list also has its letters (`mero`, and not `oncology`). A word of two or three capitals that is a well-known Nepali word, a Nepali ending, `HO` or `HAU`, and is neither a unit nor in the fixed list of short forms, SHALL be written as its small letters are in that place, when a word of four or more letters that this requirement reads as Nepali comes before it with only words in capitals and spaces between. It SHALL stay in capitals where its small letters stay in Roman. Any other word all in capitals SHALL stay as typed, with its Nepali readings among the choices. The capitals as typed SHALL stay a choice. This SHALL hold in a document and in a keyboard session, whatever the person picked for the words before. Anything but spaces between two words SHALL end the run. All Nepali SHALL read words all in capitals as before, apart from a short form with an ending in capitals.
+In Nepali + EN, words all in capitals with only spaces between them SHALL be one **run**. When a run has a word that is plainly Nepali, every word of the run that is Nepali SHALL be written as its small letters are in that place. When it has none, every word of the run SHALL stay as typed, so a name, a shop or a headline is never half converted. A word with a small first letter and capitals after it SHALL count as part of a run.
+
+A **well-known Nepali word** SHALL mean a reviewed word, not a common English one, that is an everyday word or is seen at least 20 times in the trusted list, or at least 100 times when an English list also has its letters (`mero`, and not `oncology`). These SHALL be **plainly Nepali**:
+
+- a well-known Nepali word of four or more letters that is in the engine's fixed list of pronouns, question words and everyday sentence words, or is a verb form that ends a sentence (`MERO`, `KASTO`, `AAJA`, `CHHAINA`);
+- a word of four or more letters that is a well-known Nepali word of three or more letters with a Nepali ending, and that the engine reads that way (`NEPALMA`, and not `SHARMA` or `JANAKI`);
+- `KO`, `LE`, `LAI`, `HO` or `CHA` right after a well-known Nepali word of four or more letters (`ANUP KO`).
+
+A name or a noun (`NEPAL`, `ANUP`, `GHAR`) SHALL NOT be plainly Nepali by itself.
+
+In a run that has a plainly Nepali word, a word of two or three letters is Nepali when it is a well-known Nepali word, a Nepali ending, `HO`, `HAU`, or one of the surnames `RAI`, `OLI`, `JHA` and `SAH`. A longer word is Nepali when it is a well-known Nepali word, has a Nepali ending as above, or is no common English word and its first Nepali reading is natural, or its usual spelling as a loan, and is seen at least 5 times in the trusted list (`SURESH`). Units and the fixed list of short forms SHALL stay as typed.
+
+A document SHALL be read whole. A keyboard session hands over each word before the next is typed, so there the words before the first plainly Nepali word SHALL stay as typed, and the words after it SHALL be written as in a document, whatever the person picked for the words before. A Nepali word that the person picks for letters in capitals, or that they taught the keyboard, SHALL count as plainly Nepali for the words after it. The capitals as typed SHALL stay a choice, and so SHALL the Nepali readings of a word that stays. Anything but spaces between two words SHALL end the run, and capitals that touch a letter outside ASCII (`ÉMERO`) SHALL stay as typed. All Nepali SHALL read words all in capitals as before, apart from a short form with an ending in capitals.
 
 #### Scenario: A sentence
-- **WHEN** the person types `MERO GHAR RAMRO CHHA` in Nepali + EN, in a document or word by word on a keyboard
-- **THEN** the text is `मेरो घर राम्रो छ`
+- **WHEN** the person types `MERO GHAR RAMRO CHHA`, `MERO NAAM ANUP HO` or `MERO NAAM ANUP DHAKAL HO` in Nepali + EN, in a document or word by word on a keyboard
+- **THEN** the text is `मेरो घर राम्रो छ`, `मेरो नाम अनुप हो` or `मेरो नाम अनुप ढकाल हो`
+
+#### Scenario: A name
+- **WHEN** the person types `ANUP DHAKAL`, `SITA SHRESTHA`, `KIRAN GURUNG` or `MAYA RAI` in Nepali + EN, in a document or on a keyboard
+- **THEN** the text stays as typed
+
+#### Scenario: A company or a headline
+- **WHEN** the person types `NEPAL RASTRA BANK`, `BREAKING NEWS FROM NEPAL`, `NEPAL IVF CENTER` or `POKHARA PET SHOP` in Nepali + EN, in a document or on a keyboard
+- **THEN** the text stays as typed
+
+#### Scenario: A name that starts with a plain word
+- **WHEN** the person types `HAMRO PATRO` in Nepali + EN
+- **THEN** the text is `हाम्रो पात्रो`
 
 #### Scenario: One word
-- **WHEN** the person types `NEPAL`, `KATHMANDU` or `NEPALMA` in Nepali + EN
-- **THEN** the first choice is नेपाल, काठमाडौं or नेपालमा, and the capitals are a choice
+- **WHEN** the person types `NEPAL`, `ANUP` or `KATHMANDU` alone in Nepali + EN
+- **THEN** the text stays as typed, and नेपाल, अनुप or काठमाडौं is the second choice
+
+#### Scenario: One plain word
+- **WHEN** the person types `MERO`, `NEPALMA` or `CHHAINA` alone in Nepali + EN
+- **THEN** the first choice is मेरो, नेपालमा or छैन, and the capitals are a choice
+
+#### Scenario: A name before the plain word
+- **WHEN** the person types `ANUP GHAR GAYO` in Nepali + EN
+- **THEN** a document gives `अनुप घर गयो`, and a keyboard gives `ANUP GHAR गयो`
+
+#### Scenario: They
+- **WHEN** the person types `UNIHARU CHHAN` in Nepali + EN, in a document or on a keyboard
+- **THEN** the text is `उनीहरू छन्`
+
+#### Scenario: Picking the Nepali name
+- **WHEN** the person types `ANUP` on a keyboard in Nepali + EN, picks अनुप and types `DHAKAL`
+- **THEN** the first choice is ढकाल
 
 #### Scenario: Short forms stay
 - **WHEN** the person types `NATO`, `FIFA`, `NASA`, `NEPSE`, `SEBON`, `SAARC`, `UNESCO`, `KTM`, `NEA`, `UML`, `PM`, `TV`, `OK` or `MA` alone in Nepali + EN
 - **THEN** the text stays as typed
 
-#### Scenario: An ending after an English word
-- **WHEN** the person types `MERO OFFICE MA CHHA` in Nepali + EN, in a document or on a keyboard
-- **THEN** the text is `मेरो OFFICE मा छ`
+#### Scenario: English and short forms in a Nepali sentence
+- **WHEN** the person types `MERO OFFICE MA CHHA`, `MERO KTM` or `MERO ATM HARAYO` in Nepali + EN, in a document or on a keyboard
+- **THEN** the text is `मेरो OFFICE मा छ`, `मेरो KTM` or `मेरो ATM हरायो`
 
 #### Scenario: A long run
-- **WHEN** the person types `GHAR MA KO CHA RA HO` in Nepali + EN
-- **THEN** `HO` is written the same in a document and on a keyboard
-
-#### Scenario: Short forms after a Nepali word
-- **WHEN** the person types `NEPAL SEE`, `NEPAL NPL`, `NEPAL CEE`, `POKHARA KM`, `NEPAL MAN` or `MERO KTM` in Nepali + EN
-- **THEN** the second word stays as typed
-
-#### Scenario: A short word first
-- **WHEN** the person types `MA GHAR` in Nepali + EN
-- **THEN** the text is `MA घर`
-
-#### Scenario: A short form in a sentence
-- **WHEN** the person types `MERO ATM HARAYO` in Nepali + EN
-- **THEN** `ATM` stays as typed
+- **WHEN** the person types `MERO GHAR MA KO CHA RA HO` in Nepali + EN
+- **THEN** the text is the same in a document and on a keyboard
 
 #### Scenario: English in capitals
 - **WHEN** the person types `I AM GOING HOME`, `ONCOLOGY DEPARTMENT`, `AQUA PARK` or `SALE OPEN NOW` in Nepali + EN
 - **THEN** the text stays as typed
 
 #### Scenario: A new sentence
-- **WHEN** a keyboard session has committed `MERO GHAR!` or `GHAR,` and the person types `MA`
-- **THEN** the first choice is `MA`
+- **WHEN** a keyboard session has committed `MERO!` or `MERO,` and the person types `GHAR`
+- **THEN** the first choice is `GHAR`
 
 ## MODIFIED Requirements
 
@@ -179,7 +207,7 @@ While a word with a named capital is unfinished and the rules above read it as N
 - **THEN** the completions or choices include तपाईं
 
 ### Requirement: A short form or name keeps its letters before a Nepali ending
-In both Nepali modes, two or more capitals followed by a Nepali ending in lower case SHALL be written with the capitals kept and the ending in Nepali. A name that stays as typed, or an English name with a capital inside, followed by an ending of two or more letters SHALL be written the same way, unless the letters from its last capital are an English word (`getFile`, `dataTable`) or the word ends in `able` or `ible` (`getDrawable`). When the capitals are one vowel typed twice, as in `AAma`, the word SHALL be read in lower case instead. A short form in the engine's fixed list (`SHORT_FORMS` in `signals.rs`, which leaves out `US` and `UN` because उस and उन take the same endings) followed by a Nepali ending in capitals SHALL be written the same way, unless the whole word in small letters is a reviewed Nepali word or an English word. A short form of two letters SHALL NOT be split from a word that reads naturally as a known Nepali word, and `TU`, `KU` and `CS` SHALL NOT be split at all (`TUKI` टुकी). In All Nepali, a short form with a usual Nepali spelling SHALL take it. The former suggestions and the letters as typed SHALL stay choices.
+In both Nepali modes, two or more capitals followed by a Nepali ending in lower case SHALL be written with the capitals kept and the ending in Nepali. A name that stays as typed, or an English name with a capital inside, followed by an ending of two or more letters SHALL be written the same way, unless the letters from its last capital are an English word (`getFile`, `dataTable`) or the word ends in `able` or `ible` (`getDrawable`). When the capitals are one vowel typed twice, as in `AAma`, the word SHALL be read in lower case instead. A short form in the engine's fixed list (`SHORT_FORMS` in `signals.rs`, which leaves out `US`, `UN` and `UNI` because उस, उन and उनी take the same endings) followed by a Nepali ending in capitals SHALL be written the same way, unless the whole word in small letters is a reviewed Nepali word or an English word. A short form of two letters SHALL NOT be split from a word that reads naturally as a known Nepali word, and `TU`, `KU` and `CS` SHALL NOT be split at all (`TUKI` टुकी). In All Nepali, a short form with a usual Nepali spelling SHALL take it, the one it has alone (`NATOKO` नाटोको). The former suggestions and the letters as typed SHALL stay choices.
 
 #### Scenario: Short forms
 - **WHEN** the person types `ATMma paisa chaina`, `USAma`, `TVma`, `IDko`, `USko`, `UNko` or `PDFharu` in Nepali + EN

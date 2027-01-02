@@ -27,10 +27,14 @@ The first pass asks for a word that has every named letter (`suKa` → सुख
 ### 3. Respelling instead of new data
 A breathy capital with no `h` after it is looked up with one (`suKa` as `sukha`), `R` before a consonant as `ri`, `M` before a consonant other than `p`, `b`, `m` as `n`, and `GY` as `gy`. The choices for the respelled letters join the list before agreement is checked. Main already has पृथ्वी for `prithvi`, अंग्रेजी for `angreji` and विज्ञान for `vigyan`.
 
-### 4. All capitals use the reviewed list
-A word of four or more letters is written in Nepali when it, or it before a Nepali ending, is a *reviewed* word that Nepali text really uses. Reviewed alone is not enough, because it also holds the Devanagari of English words (`oncology`, `aqua`), so a word an English list has must be seen 100 times. Reviewed holds `mero`, `ghar`, `ramro`, `nepal` and `kathmandu`, and not `nato`, `fifa`, `nasa`, `nepse`, `sebon` or `saarc`, which the trusted list would let through. Words of two or three letters (`MA`, `CHA`) are as likely short forms, so they need a Nepali word in capitals before them in the sentence. The document walks its words for this. The session keeps one stored flag, set and cleared with `context`, because `context` holds only four words. The words found are lowered in a copy of the text, so the sentence rules treat them as small letters, and what they leave in Roman gets its capitals back.
+### 4. Capitals convert together or not at all
+Converting each well-known word by itself half converts names: `अनुप DHAKAL`, `नेपाल RASTRA BANK`. So the words of a run decide together, and only a word that no name or headline is likely to be made of can say that a run is Nepali: a pronoun, a question word, a verb form, a word with a Nepali ending. The list lives in `signals.rs` and is matched on the Nepali word, so every usual Roman spelling of it counts. `HAMRO PATRO` and `MERO SHARE` do start with one; the first converts whole, and the second is read as `MERO OFFICE` is.
 
-Cost: someone who wants `NEPAL` in Roman letters in Nepali + EN has to pick it, as for `nepal` today. That pick is not learned: both spellings share one key, so it would also turn `nepal` Roman. An English headline with a Nepali name becomes mixed (`BREAKING NEWS FROM नेपाल`), as it does in small letters. Waiting for a whole sentence was rejected, because on a keyboard the first words would already be written in Roman.
+Once a run is Nepali its words are lowered in a copy of the text, so the sentence rules read them as small letters, and what they leave in Roman gets its capitals back. This reads surnames such as `DHAKAL` too, which the reviewed list alone left out. Reviewed alone is not enough for the words that do convert, because it also holds the Devanagari of English words (`oncology`, `aqua`), so a word an English list has must be seen 100 times.
+
+A keyboard cannot change a word it has written. So the first words wait for a plain one and stay as typed until then: `ANUP GHAR GAYO` is `ANUP GHAR गयो` on a keyboard and `अनुप घर गयो` in a document. Making the document copy the keyboard was rejected, because it would only make the document worse. Converting nouns (`GHAR`, `PAISA`) at the start was rejected too, because they start names of shops and companies as often (`GHAR JAGGA REAL ESTATE`, `KHANA HOUSE`), and leaving letters as typed loses nothing: the Nepali word is the second choice. The session keeps one stored flag, set and cleared with `context`, because `context` holds only four words.
+
+Cost: a Nepali sentence typed with Caps Lock that starts with a name or noun keeps that word in Roman on a keyboard, and a phrase with no plain word at all (`RATO GAADI`) stays Roman, as it did before this change.
 
 ### 5. Short forms before an ending in capitals
 `TVMA` has nothing that marks where the ending starts, so a fixed list of short forms is needed. It lives in `signals.rs`. A reviewed Nepali word wins over it.
@@ -42,4 +46,4 @@ Second place helps the person who meant it on every platform and cannot change a
 
 - [A name is read as Nepali] → the typed letters stay a choice, and every code name in this repository is compared before and after.
 - [A short form is a reviewed word] → tests list common Nepali and world short forms.
-- [More lookups per key] → only for words with capitals, and results are cached as today.
+- [More lookups per key] → only for words with capitals. The choices for a spelling are kept, so its several checks look it up once. A word read under two spellings (`aMgreji`: `amgreji`, `angreji`) still needs two full lookups, so the spelling model skips every chain whose start it does not hold; its scores are the same.

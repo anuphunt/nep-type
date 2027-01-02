@@ -5,7 +5,7 @@
   "published": "2026-12-13",
   "primaryQuery": "how to type ट in Roman Nepali",
   "searchIntent": "Get ट, ठ, ड, ढ or ण (and not त, थ, द, ध or न) inside a Nepali word typed in Roman letters, and repair the word when the wrong letter comes out.",
-  "originalValue": "Current-engine results (origin/main dc27464, December 12 engine changes included) for the five retroflex letters inside words: fifteen words that come out right from plain small letters, two that do not (dar gives दर for डर, aduwa gives अडुवा for अदुवा) with the suggestion pick, three pairs separated by a fuller Roman spelling (badhi/baadhi, danda/daanda, budhi/buddhi), and what a capital T, D or N does after PR 100 (read as the small letter; it does not select the retroflex). Every example was typed in the built pad in both locales with Copy and clipboard readback.",
+  "originalValue": "Current-engine results (origin/main dc27464, December 12 engine changes included) for the five retroflex letters inside words: fifteen words that come out right from plain small letters, two that do not (dar gives दर for डर, aduwa gives अडुवा for अदुवा) with the suggestion pick, three pairs separated by a fuller Roman spelling (badhi/baadhi, danda/daanda, budhi/buddhi), and what a capital T, D or N does inside a word (it selects the retroflex) and at the start (it does not). Every example was typed in the built pad in both locales with Copy and clipboard readback.",
   "overlapReview": "type-single-nepali-letters-roman-input owns alphabet rows and letters typed alone; it lists nine whole words in one section and gives no repair when a word comes out with the wrong letter. This page is about words: none of its example words repeat that section (tarkari, topi, bato and the rest are new), it adds wrong results with repairs, spelling pairs and capitals inside words, and it links there for single letters. The aa page owns आ length and is linked for the daanda/baadhi spellings. The Romanized-layout page owns fixed key charts; no key mapping is claimed here. The typing guide explains suggestions in general and does not mention these letters.",
   "keywordEvidence": {
     "measured": false,
@@ -763,8 +763,8 @@
         }
       ],
       [
-        "शब्दको बीचको ठूलो T, D वा N ले अक्षर छान्छ",
-        "ट का लागि ठूलो T लेख्ने बानी छ भने यहाँ त्यसो गर्नु पर्दैन। roTi बाट रोटी र baTo बाट बाटो आउँछ, roti र bato लेख्दा पनि त्यही आउँछ। एउटै अक्षरले दुई शब्द बन्ने ठाउँमा भने बीचको ठूलो अक्षर काम लाग्छ: pati बाट पति र paTi बाट पाटी आउँछ। शब्दको सुरुको ठूलो अक्षरले केही छान्दैन, किनभने फोनले वाक्यको सुरुमा त्यो आफैँ राख्छ। Dar lagchha. बाट दर लाग्छ। नै आउँछ र Ta बाट त। प्याडले चिनेको शब्दमा झुक्किएर ठूलो अक्षर परे पनि फरक पर्दैन: thuLo बाट ठूलो आउँछ।",
+        "शब्दको बीचमा ठूलो अक्षरको T, D वा N ले ट, ड वा ण छान्छ",
+        "ट का लागि ठूलो अक्षरको T लेख्ने बानी छ भने यहाँ त्यसो गर्नु पर्दैन। roTi बाट रोटी र baTo बाट बाटो आउँछ, roti र bato लेख्दा पनि त्यही आउँछ। एउटै अक्षरले दुई शब्द बन्ने ठाउँमा भने बीचको ठूलो अक्षर काम लाग्छ: pati बाट पति र paTi बाट पाटी आउँछ। शब्दको सुरुको ठूलो अक्षरले केही छान्दैन, किनभने फोनले वाक्यको सुरुमा त्यो आफैँ राख्छ। Dar lagchha. बाट दर लाग्छ। नै आउँछ र Ta बाट त। प्याडले चिनेको शब्दमा झुक्किएर ठूलो अक्षर परे पनि फरक पर्दैन: thuLo बाट ठूलो आउँछ।",
         {
           "examples": [
             [
