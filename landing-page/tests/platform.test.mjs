@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {detectPlatform, downloadAction, iosAppUrl} from '../platform.mjs';
+import {detectPlatform, downloadAction, androidAppUrl, iosAppUrl} from '../platform.mjs';
 import {renderDownloadPage, renderHomeDownloads} from '../download-page.mjs';
 
 test('device detection handles desktop, mobile, reduced UA and iPad desktop mode', () => {
@@ -30,14 +30,15 @@ test('primary actions keep verified release URLs, honest Windows copy and locali
       assert.equal(action.platform, platform);
     }
     const prefix = locale === 'ne' ? '/ne' : '';
-    const ios = downloadAction('iOS', locale, releases);
-    assert.equal(ios.href, iosAppUrl);
-    assert.equal(ios.event, 'neptype_download_clicked');
-    for (const platform of ['Android','Linux']) {
+    for (const [platform,url] of [['iOS',iosAppUrl], ['Android',androidAppUrl]]) {
       const action = downloadAction(platform, locale, releases);
-      assert.equal(action.href, prefix + '/#try');
-      assert.equal(action.event, 'neptype_tool_cta_clicked');
+      assert.equal(action.href, url);
+      assert.equal(action.event, 'neptype_download_clicked');
+      assert.equal(action.platform, platform);
     }
+    const linux = downloadAction('Linux', locale, releases);
+    assert.equal(linux.href, prefix + '/#try');
+    assert.equal(linux.event, 'neptype_tool_cta_clicked');
     for (const platform of ['unknown', 'Windows', 'macOS']) {
       const action = downloadAction(platform, locale, {});
       assert.equal(action.href, prefix + '/download/');
@@ -53,21 +54,22 @@ test('all-platform cards expose only available installers; pending Windows remai
     for (const windows of [undefined,'https://example.com/verified.exe']) {
       const html = renderDownloadPage(locale, {mac:'https://example.com/app.dmg',windows,macVersion:'1.0',windowsVersion:'1.0-preview.1'}, escape);
       assert.equal([...html.matchAll(/data-platform-card=/g)].length, 5);
-      assert.equal([...html.matchAll(/class="button platform-download"/g)].length, windows ? 3 : 2);
+      assert.equal([...html.matchAll(/class="button platform-download"/g)].length, windows ? 4 : 3);
       assert.ok(!html.includes('href="undefined"'));
       assert.ok(!html.includes('<button'));
-      const iosCard = html.match(/<article[^>]*data-platform-card="iOS"[\s\S]*?<\/article>/)[0];
-      assert.ok(iosCard.includes(`href="${iosAppUrl}"`));
-      assert.ok(iosCard.includes('neptype_download_clicked'));
-      assert.ok(!iosCard.includes('coming-soon'));
-      assert.ok(iosCard.includes(`href="${locale === 'ne' ? '/ne' : ''}/#try"`));
-      for (const platform of ['Android','Linux']) {
-        const card = html.match(new RegExp(`<article[^>]*data-platform-card="${platform}"[\\s\\S]*?</article>`))[0];
-        assert.ok(!card.includes('neptype_download_clicked'));
-        assert.match(card, /class="coming-soon"/);
-        assert.ok(card.includes(locale === 'ne' ? 'छिट्टै आउँदैछ' : 'Coming soon'));
+      const cardFor = platform => html.match(new RegExp(`<article[^>]*data-platform-card="${platform}"[\\s\\S]*?</article>`))[0];
+      for (const [platform,url] of [['iOS',iosAppUrl], ['Android',androidAppUrl]]) {
+        const card = cardFor(platform);
+        assert.ok(card.includes(`href="${url}"`));
+        assert.ok(card.includes('neptype_download_clicked'));
+        assert.ok(!card.includes('coming-soon'));
         assert.ok(card.includes(`href="${locale === 'ne' ? '/ne' : ''}/#try"`));
       }
+      const linux = cardFor('Linux');
+      assert.ok(!linux.includes('neptype_download_clicked'));
+      assert.match(linux, /class="coming-soon"/);
+      assert.ok(linux.includes(locale === 'ne' ? 'छिट्टै आउँदैछ' : 'Coming soon'));
+      assert.ok(linux.includes(`href="${locale === 'ne' ? '/ne' : ''}/#try"`));
     }
   }
 });
@@ -79,7 +81,7 @@ test('homepage embeds the complete download component with a valid heading hiera
     const page = renderDownloadPage(locale,releases,escape);
     const home = renderHomeDownloads(locale,releases,escape);
     assert.equal([...home.matchAll(/data-platform-card=/g)].length,5);
-    assert.equal([...home.matchAll(/class="button platform-download"/g)].length,3);
+    assert.equal([...home.matchAll(/class="button platform-download"/g)].length,4);
     assert.match(home, /<section id="downloads"/);
     assert.match(home, /<h2 id="downloads-title">/);
     assert.equal([...home.matchAll(/<h3 id="platform-/g)].length,5);
@@ -96,6 +98,7 @@ test('the phone app bar names the visitor\'s device in both languages', async ()
   assert.equal(appBarLabel('iOS', 'en'), 'Download on the App Store');
   assert.equal(appBarLabel('macOS', 'en'), 'Download for Mac');
   assert.equal(appBarLabel('Windows', 'en'), 'Download for Windows');
-  assert.equal(appBarLabel('Android', 'en'), 'Get it for iPhone, Mac or Windows');
+  assert.equal(appBarLabel('Android', 'en'), 'Get it on Google Play');
+  assert.equal(appBarLabel('unknown', 'en'), 'Get it for phone or computer');
   for (const platform of ['iOS', 'macOS', 'Windows', 'Android', 'unknown']) assert.match(appBarLabel(platform, 'ne'), /[ऀ-ॿ]/);
 });

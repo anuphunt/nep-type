@@ -19,6 +19,11 @@ async function publish(t, files) {
 test('the site builds before the first word update', async t => {
   await assert.rejects(readdir(path.join(await publish(t, {}), 'updates')), /ENOENT/);
 });
+test('revision 0 is published alone, before the first word update', async t => {
+  const output = await publish(t, {'v1/latest.json':'{"revision": 0}\n'});
+  assert.deepEqual(await readdir(path.join(output, 'updates/words/v1')), ['latest.json']);
+  await assert.rejects(publish(t, {'v1/latest.json':'{"revision": 0}', 'v1/words-1.txt':'one'}), /words-0\.txt is missing/);
+});
 test('word updates are published byte for byte, and nothing else is', async t => {
   const output = await publish(t, {'v1/latest.json':'{"revision":2}\n', 'v1/words-1.txt':'one', 'v1/words-2.txt':'दुई\n', 'v1/.DS_Store':'x', 'notes.txt':'x'});
   assert.deepEqual((await readdir(path.join(output, 'updates/words/v1'))).sort(), ['latest.json', 'words-1.txt', 'words-2.txt']);

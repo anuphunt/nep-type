@@ -103,7 +103,7 @@ const iosVoice = {
 
 // Word updates in the Android app, from the first public Android release that fetches them. The
 // policy must be online before that release is.
-export const androidWordUpdatesPublished = false;
+export const androidWordUpdatesPublished = true;
 
 const androidWordUpdates = {
   en: {
